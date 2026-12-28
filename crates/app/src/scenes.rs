@@ -1731,6 +1731,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("welcome-agent-preview", |s| {
         demo_welcome_task(s);
     }),
+    ("welcome-agent-preview-codex", |s| {
+        s.config.agents.program = Provider::Codex.key().into();
+        demo_welcome_task(s);
+    }),
     // The website's picture of a task (`site/horizon/ask.webp`): a run at work, in the window
     // the other pictures there have (1040x620 at scale 2).
     ("site-agent", |s| {

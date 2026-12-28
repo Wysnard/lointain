@@ -42,10 +42,17 @@ const FEATURES_OFF: &[&str] = &[
     "computer_use", "browser_use", "browser_use_external", "in_app_browser",
 ];
 
+/// Its way with a network that is gone: it tries again for ever. Off, it gives up in seconds and
+/// says so.
+const TRIES_FOR_EVER: &str = "unbounded_connection_retries";
+/// How many tries in a row that reach no server end the task all the same, for a Codex that goes on
+/// trying: with its waits of 5 and 10 seconds, a network gone for a quarter of a minute.
+const OFFLINE_TRIES: u32 = 3;
+
 /// The settings of the one thread, over the person's own. The isolation alone leaves nothing of
 /// these; they are the second lock, should it ever leave something.
 fn config(effort: Option<&str>) -> Value {
-    let features: serde_json::Map<String, Value> = FEATURES_OFF.iter().map(|f| ((*f).to_string(), json!(false))).collect();
+    let features: serde_json::Map<String, Value> = FEATURES_OFF.iter().chain([&TRIES_FOR_EVER]).map(|f| ((*f).to_string(), json!(false))).collect();
     let mut config = json!({
         "features": features,
         "web_search": "disabled",
@@ -122,6 +129,9 @@ pub enum Do {
     Locked,
     /// It is not locked, or used something that is not Lointain's (its name): stop it now.
     Unlocked(String),
+    /// It did something of a kind Lointain has never heard of (its name): stopped the same way, but
+    /// it is Lointain that is behind.
+    Unfamiliar(String),
     /// It said whether it is signed in, all a look asks. `None` when it did not say.
     SignedIn(Option<bool>),
     /// The turn is over: the agent's last words, or why it failed.
@@ -155,9 +165,10 @@ const TOOLS_HELLO: u64 = 1;
 const TOOLS_LIST: u64 = 2;
 const FIRST_CALL: u64 = 10;
 
-/// The items of a turn that are words or Lointain's own tools. Any other kind is something Codex
-/// does by itself, and so is one this list has never heard of.
+/// The items of a turn that are words or Lointain's own tools. Any other kind ends the task: one of
+/// [`ITS_OWN`] is something Codex does by itself, and one in neither list may be.
 const PASSIVE: &[&str] = &["userMessage", "hookPrompt", "agentMessage", "functionCallOutput", "plan", "reasoning", "dynamicToolCall", "contextCompaction"];
+const ITS_OWN: &[&str] = &["commandExecution", "fileChange", "mcpToolCall", "collabAgentToolCall", "subAgentActivity", "webSearch", "imageView", "sleep", "imageGeneration", "enteredReviewMode", "exitedReviewMode"];
 
 /// One conversation with Codex, from its first line to its end. It never does anything by itself:
 /// each line in gives the lines out. Once it is over it answers nothing.
@@ -178,6 +189,8 @@ pub struct Session {
     next_call: u64,
     words: String,
     trouble: Option<(Outcome, Option<String>)>,
+    /// Tries in a row that reached no server.
+    offline: u32,
 }
 
 fn request(id: u64, method: &str, params: &Value) -> String {
@@ -211,17 +224,19 @@ fn model(answer: &Value) -> Option<(String, Option<String>)> {
 fn why(error: &Value) -> (Outcome, Option<String>) {
     let said = error["message"].as_str().unwrap_or_default();
     let info = &error["codexErrorInfo"];
-    // `{"httpConnectionFailed": {"httpStatusCode": 401}}`, and its like.
-    let http = info.as_object().and_then(|o| o.values().next()).map(|v| v["httpStatusCode"].as_u64());
+    // `{"httpConnectionFailed": {"httpStatusCode": 401}}`: a connection that failed, and with what.
+    let http = ["httpConnectionFailed", "responseStreamConnectionFailed", "responseStreamDisconnected", "responseTooManyFailedAttempts"].iter().find_map(|kind| info.get(*kind)).map(|v| v["httpStatusCode"].as_u64());
     let low = said.to_lowercase();
     let says = |words: &[&str]| words.iter().any(|w| low.contains(w));
     let outcome = match (info.as_str(), http) {
         (Some("unauthorized"), _) | (_, Some(Some(401))) => Outcome::NotSignedIn,
-        (Some("usageLimitExceeded" | "sessionBudgetExceeded" | "rateLimitExceeded"), _) if says(&["credits", "billing"]) && !says(&["limit"]) => Outcome::NoCredit,
-        (Some("usageLimitExceeded" | "sessionBudgetExceeded" | "rateLimitExceeded"), _) | (_, Some(Some(429))) => Outcome::PlanLimit,
+        (Some("usageLimitExceeded" | "sessionBudgetExceeded"), _) if says(&["credits", "billing"]) && !says(&["limit"]) => Outcome::NoCredit,
+        (Some("usageLimitExceeded" | "sessionBudgetExceeded"), _) => Outcome::PlanLimit,
         (Some("apiKeySpendLimitExceeded" | "projectSpendLimitExceeded" | "organizationSpendLimitExceeded" | "gatewaySpendLimitExceeded"), _) => Outcome::NoCredit,
         _ if says(&["newer version of codex", "upgrade to the latest"]) => Outcome::Outdated,
         _ if says(&["exceeded your current quota", "insufficient_quota"]) => Outcome::NoCredit,
+        // Too much at once, for a moment: not the plan's limit, which has a kind of its own.
+        (Some("rateLimitExceeded" | "serverOverloaded" | "flexUnavailable"), _) | (_, Some(Some(429 | 503 | 529))) => Outcome::Busy,
         _ if says(&["not logged in", "401 unauthorized", "please log in", "please sign in", "log out and sign in"]) => Outcome::NotSignedIn,
         // It never reached a server.
         (_, Some(None)) => Outcome::Offline,
@@ -239,7 +254,7 @@ impl Session {
 
     /// Asks only whether it is signed in.
     pub fn look(version: &str) -> Session {
-        Session { stage: Stage::Hello, task: None, cwd: String::new(), version: version.into(), tools: None, tools_gone: false, calls: BTreeMap::new(), next_call: FIRST_CALL, words: String::new(), trouble: None }
+        Session { stage: Stage::Hello, task: None, cwd: String::new(), version: version.into(), tools: None, tools_gone: false, calls: BTreeMap::new(), next_call: FIRST_CALL, words: String::new(), trouble: None, offline: 0 }
     }
 
     /// The first lines, once both processes run.
@@ -399,8 +414,10 @@ impl Session {
                 let item = &params["item"];
                 let kind = item["type"].as_str().unwrap_or("?");
                 if !PASSIVE.contains(&kind) {
-                    return self.over(Do::Unlocked(kind.to_string()));
+                    let kind = kind.to_string();
+                    return self.over(if ITS_OWN.contains(&kind.as_str()) { Do::Unlocked(kind) } else { Do::Unfamiliar(kind) });
                 }
+                self.offline = 0;
                 if kind == "agentMessage" && method == "item/completed" {
                     // It answered: whatever was in the way before is past.
                     self.trouble = None;
@@ -412,7 +429,12 @@ impl Session {
             }
             // It tries again by itself; kept for a process that ends before it says more.
             "error" if params["willRetry"] == true => {
-                self.trouble = Some(why(&params["error"]));
+                let why = why(&params["error"]);
+                self.offline = if why.0 == Outcome::Offline { self.offline + 1 } else { 0 };
+                if self.offline >= OFFLINE_TRIES {
+                    return self.fail(why);
+                }
+                self.trouble = Some(why);
                 vec![]
             }
             "error" => {

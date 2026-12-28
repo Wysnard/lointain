@@ -1,1 +1,122 @@
-[{"file": "crates/core/src/codex.rs", "find": "if answer[\"isolatedDynamicTools\"] != true {", "replace": "if answer[\"isolatedDynamicTools\"] == false {", "why": "an answer without the word counts as locked"}, {"file": "crates/core/src/codex.rs", "find": "            \"isolatedDynamicTools\": true,\n", "replace": "", "why": "the lock is not asked for"}, {"file": "crates/core/src/codex.rs", "find": "            \"environments\": [],\n", "replace": "", "why": "the thread keeps the Mac as its environment"}, {"file": "crates/core/src/codex.rs", "find": "if !PASSIVE.contains(&kind) {", "replace": "if kind == \"commandExecution\" {", "why": "only a command of its own is noticed"}, {"file": "crates/core/src/codex.rs", "find": "\"dynamicToolCall\", \"contextCompaction\"]", "replace": "\"dynamicToolCall\", \"contextCompaction\", \"webSearch\"]", "why": "a web search of its own passes"}, {"file": "crates/core/src/codex.rs", "find": "params[\"namespace\"].is_null() && ", "replace": "", "why": "a tool of another group passes"}, {"file": "crates/core/src/codex.rs", "find": "params[\"threadId\"] == thread.as_str()", "replace": "!thread.is_empty()", "why": "a call from another thread passes"}, {"file": "crates/core/src/codex.rs", "find": " && TOOL_NAMES.contains(&name)", "replace": "", "why": "any tool name passes"}, {"file": "crates/core/src/codex.rs", "find": "        if id != expected {\n            return vec![];\n        }\n", "replace": "", "why": "an answer to anything moves it on"}, {"file": "crates/core/src/codex.rs", "find": "if said == Some(false) {", "replace": "if said == Some(true) && false {", "why": "a signed-out Codex goes on"}, {"file": "crates/core/src/codex.rs", "find": "\"notify\": [],", "replace": "", "why": "the person's notify program hears of the task"}, {"file": "crates/core/src/codex.rs", "find": "self.calls.insert(call, id);", "replace": "self.calls.insert(call, json!(call));", "why": "an answer goes back under the wrong id"}, {"file": "crates/core/src/codex.rs", "find": "let Some(asked) = self.calls.remove(&id) else", "replace": "let Some(asked) = self.calls.get(&id).cloned() else", "why": "a call is answered twice"}, {"file": "crates/core/src/codex.rs", "find": "\"error\": { \"code\": -32601, \"message\": \"refused\" }", "replace": "\"result\": { \"decision\": \"accept\" }", "why": "an approval is given"}, {"file": "crates/core/src/codex.rs", "find": "        self.stage = Stage::Over;\n        self.calls.clear();", "replace": "        self.calls.clear();", "why": "it goes on after its end"}, {"file": "crates/core/src/codex.rs", "find": "\"success\": error.is_none() && result[\"isError\"] != true", "replace": "\"success\": true", "why": "a failed tool looks like one that worked"}, {"file": "crates/core/src/codex.rs", "find": "ends_with(MODEL_FAMILY)", "replace": "starts_with(MODEL_FAMILY)", "why": "the everyday model is never found"}, {"file": "crates/core/src/codex.rs", "find": "(_, Some(needs)) => Some(!needs)", "replace": "(_, Some(needs)) => Some(needs)", "why": "signed in and out are swapped"}]
+[
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "if answer[\"isolatedDynamicTools\"] != true {",
+  "replace": "if answer[\"isolatedDynamicTools\"] == false {",
+  "why": "an answer without the word counts as locked"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "            \"isolatedDynamicTools\": true,\n",
+  "replace": "",
+  "why": "the lock is not asked for"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "            \"environments\": [],\n",
+  "replace": "",
+  "why": "the thread keeps the Mac as its environment"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "if !PASSIVE.contains(&kind) {",
+  "replace": "if kind == \"commandExecution\" {",
+  "why": "only a command of its own is noticed"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "\"dynamicToolCall\", \"contextCompaction\"]",
+  "replace": "\"dynamicToolCall\", \"contextCompaction\", \"webSearch\"]",
+  "why": "a web search of its own passes"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "params[\"namespace\"].is_null() && ",
+  "replace": "",
+  "why": "a tool of another group passes"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "params[\"threadId\"] == thread.as_str()",
+  "replace": "!thread.is_empty()",
+  "why": "a call from another thread passes"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": " && TOOL_NAMES.contains(&name)",
+  "replace": "",
+  "why": "any tool name passes"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "        if id != expected {\n            return vec![];\n        }\n",
+  "replace": "",
+  "why": "an answer to anything moves it on"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "if said == Some(false) {",
+  "replace": "if said == Some(true) && false {",
+  "why": "a signed-out Codex goes on"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "\"notify\": [],",
+  "replace": "",
+  "why": "the person's notify program hears of the task"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "self.calls.insert(call, id);",
+  "replace": "self.calls.insert(call, json!(call));",
+  "why": "an answer goes back under the wrong id"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "let Some(asked) = self.calls.remove(&id) else",
+  "replace": "let Some(asked) = self.calls.get(&id).cloned() else",
+  "why": "a call is answered twice"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "\"error\": { \"code\": -32601, \"message\": \"refused\" }",
+  "replace": "\"result\": { \"decision\": \"accept\" }",
+  "why": "an approval is given"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "        self.stage = Stage::Over;\n        self.calls.clear();",
+  "replace": "        self.calls.clear();",
+  "why": "it goes on after its end"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "\"success\": error.is_none() && result[\"isError\"] != true",
+  "replace": "\"success\": true",
+  "why": "a failed tool looks like one that worked"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "ends_with(MODEL_FAMILY)",
+  "replace": "starts_with(MODEL_FAMILY)",
+  "why": "the everyday model is never found"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "(_, Some(needs)) => Some(!needs)",
+  "replace": "(_, Some(needs)) => Some(needs)",
+  "why": "signed in and out are swapped"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "if self.offline >= OFFLINE_TRIES {",
+  "replace": "if false {",
+  "why": "a Codex that tries for ever is waited for"
+ },
+ {
+  "file": "crates/core/src/codex.rs",
+  "find": "if ITS_OWN.contains(&kind.as_str()) { Do::Unlocked(kind) }",
+  "replace": "if true { Do::Unlocked(kind) }",
+  "why": "a new kind is told as a foreign tool"
+ }
+]

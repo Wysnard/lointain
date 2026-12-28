@@ -69,6 +69,7 @@ fn a_task_goes_from_hello_to_its_answer() {
     assert_eq!((&start["ephemeral"], &start["environments"], &start["approvalPolicy"], &start["sandbox"]), (&json!(true), &json!([]), &json!("never"), &json!("read-only")));
     assert_eq!((&start["baseInstructions"], &start["developerInstructions"]), (&json!(SYSTEM_PROMPT), &json!("")));
     assert_eq!((&start["config"]["features"]["shell_tool"], &start["config"]["web_search"], &start["config"]["notify"]), (&json!(false), &json!("disabled"), &json!([])));
+    assert_eq!(start["config"]["features"]["unbounded_connection_retries"], false);
     let names: Vec<_> = start["dynamicTools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["open", "read", "click", "type", "scroll", "screenshot", "tabs", "say", "ask", "finish"]);
     assert_eq!((&start["model"], &start["config"]["model_reasoning_effort"]), (&json!("gpt-6.2-sol"), &json!("low")));
@@ -153,13 +154,15 @@ fn a_codex_that_does_not_say_the_thread_is_isolated_never_hears_the_task() {
 
 #[test]
 fn anything_that_is_not_lointain_s_ends_the_task_and_every_other_request_is_refused() {
-    for kind in ["commandExecution", "fileChange", "webSearch", "mcpToolCall", "imageView", "collabAgentToolCall", "subAgentActivity", "sleep", "imageGeneration", "somethingNew"] {
+    for kind in ["commandExecution", "fileChange", "webSearch", "mcpToolCall", "imageView", "collabAgentToolCall", "subAgentActivity", "sleep", "imageGeneration"] {
         for method in ["item/started", "item/completed"] {
             let mut s = working();
             assert_eq!(s.codex_said(&note(method, &json!({ "item": { "type": kind } }))), [Do::Unlocked(kind.into())]);
             assert!(s.is_over());
         }
     }
+    // One it has never heard of may be either: stopped too, and told apart.
+    assert_eq!(working().codex_said(&note("item/started", &json!({ "item": { "type": "somethingNew" } }))), [Do::Unfamiliar("somethingNew".into())]);
     for kind in ["userMessage", "agentMessage", "reasoning", "plan", "dynamicToolCall", "contextCompaction"] {
         assert_eq!(working().codex_said(&note("item/started", &json!({ "item": { "type": kind } }))), [], "{kind}");
     }
@@ -279,16 +282,20 @@ fn each_failure_of_codex_is_told_apart() {
         (http("responseStreamConnectionFailed", &json!(401)), "x", Outcome::NotSignedIn),
         (json!("other"), "unexpected status 401 Unauthorized", Outcome::NotSignedIn),
         (json!("usageLimitExceeded"), "You've hit your usage limit. Try again at 3pm.", Outcome::PlanLimit),
-        (json!("rateLimitExceeded"), "x", Outcome::PlanLimit),
-        (http("responseTooManyFailedAttempts", &json!(429)), "x", Outcome::PlanLimit),
+        (json!("rateLimitExceeded"), "x", Outcome::Busy),
+        (http("responseTooManyFailedAttempts", &json!(429)), "x", Outcome::Busy),
+        (json!("serverOverloaded"), "x", Outcome::Busy),
+        (json!({ "activeTurnNotSteerable": { "turnKind": "review" } }), "x", Outcome::Failed),
+        (json!({ "somethingNew": {} }), "x", Outcome::Failed),
+        (json!("cyberPolicy"), "x", Outcome::Failed),
         (json!("usageLimitExceeded"), "Your workspace is out of credits.", Outcome::NoCredit),
         (json!("apiKeySpendLimitExceeded"), "x", Outcome::NoCredit),
         (json!("other"), "You exceeded your current quota", Outcome::NoCredit),
         (json!("badRequest"), "The model requires a newer version of Codex.", Outcome::Outdated),
         (http("httpConnectionFailed", &Value::Null), "x", Outcome::Offline),
         (Value::Null, "error sending request for url (https://…)", Outcome::Offline),
-        (http("responseStreamDisconnected", &json!(503)), "x", Outcome::Failed),
-        (json!("serverOverloaded"), "x", Outcome::Failed),
+        (http("responseStreamDisconnected", &json!(503)), "x", Outcome::Busy),
+        (http("responseStreamDisconnected", &json!(500)), "x", Outcome::Failed),
         (json!("modelNotFound"), "x", Outcome::Failed),
     ] {
         let error = json!({ "message": message, "codexErrorInfo": info });
@@ -307,6 +314,18 @@ fn a_try_it_makes_again_ends_nothing_and_says_why_if_codex_then_goes() {
     assert_eq!(s.ended_early("").0, Outcome::Offline);
     s.codex_said(&note("item/completed", &json!({ "item": { "type": "agentMessage", "text": "Back." } })));
     assert_eq!(s.ended_early("").0, Outcome::Crashed, "it had answered since");
+    // One that never stops trying is not waited for: three in a row that reach no server.
+    for round in [2, 2, 3] {
+        for n in 1..=round {
+            let out = s.codex_said(&note("error", &retry));
+            assert_eq!(!out.is_empty(), n == 3, "{n}");
+            if n == 3 {
+                assert!(matches!(&out[..], [Do::Over(Err((Outcome::Offline, _)))]), "{out:?}");
+            }
+        }
+        s.codex_said(&note("item/started", &json!({ "item": { "type": "reasoning" } })));
+    }
+    let s = working();
     assert_eq!(s.ended_early("error: unrecognized subcommand 'app-server'").0, Outcome::Outdated);
 }
 

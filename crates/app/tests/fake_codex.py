@@ -124,8 +124,10 @@ class Task:
                 return self.fail("You've hit your usage limit. Try again at 3pm.", "usageLimitExceeded")
             elif verb == "offline":
                 error = {"message": "Reconnecting... 1/5", "codexErrorInfo": {"responseStreamConnectionFailed": {"httpStatusCode": None}}}
-                note("error", error=error, willRetry=True, threadId="t-1", turnId="u-1")
-                return self.fail("stream disconnected before completion", {"responseTooManyFailedAttempts": {"httpStatusCode": None}})
+                # As the real one does unless told otherwise: it never gives up.
+                while True:
+                    note("error", error=error, willRetry=True, threadId="t-1", turnId="u-1")
+                    time.sleep(0.2)
             elif verb == "outdated":
                 return self.fail("The model requires a newer version of Codex.", "badRequest")
             elif verb == "crash":

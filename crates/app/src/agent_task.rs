@@ -85,6 +85,9 @@ pub struct Tasks {
     pub starter: Option<Starter>,
     /// The agents on this Mac, as last looked ([`look_for_agents`]).
     pub here: Vec<Provider>,
+    /// Tasks the person had the other agent go on with, and what the setting said then: they stay
+    /// with it until the person chooses. The setting is left alone.
+    instead: BTreeMap<FolderId, (Provider, String)>,
     live: BTreeMap<FolderId, Live>,
     inbox: Option<(mpsc::Sender<(u64, FolderId, Msg)>, mpsc::Receiver<(u64, FolderId, Msg)>)>,
     generation: u64,
@@ -130,6 +133,12 @@ pub fn look_for_agents(s: &mut State) {
 pub fn stand_in(s: &State, f: &Folder, outcome: Outcome) -> Option<Provider> {
     let other = ran(f)?.other();
     (matches!(outcome, Outcome::PlanLimit | Outcome::NoCredit) && s.tasks.here.contains(&other)).then_some(other)
+}
+
+/// The agent the task over `fid` goes to now: the other one, where the person had it go on, else
+/// the chosen one.
+fn agent_for(s: &State, fid: FolderId) -> Provider {
+    s.tasks.instead.get(&fid).filter(|(_, then)| *then == s.config.agents.program).map_or_else(|| agent(s), |(other, _)| *other)
 }
 
 /// The agent that ran, or runs, the task on `f`, when Lointain knows it.
@@ -340,6 +349,20 @@ fn ask_in(s: &mut State, sp: SpaceId, words: &str, clock: f64) -> Option<FolderI
     Some(fid)
 }
 
+/// Runs the task of a handed-back folder again with `other`, this task only.
+pub fn run_instead(s: &mut State, fid: FolderId, other: Provider, clock: f64) -> bool {
+    let before = s.tasks.instead.insert(fid, (other, s.config.agents.program.clone()));
+    let runs = run_again(s, fid, clock);
+    if !runs {
+        // Not started: nothing changed hands.
+        match before {
+            Some(b) => s.tasks.instead.insert(fid, b),
+            None => s.tasks.instead.remove(&fid),
+        };
+    }
+    runs
+}
+
 /// Runs the task of a handed-back folder again, in that folder.
 pub fn run_again(s: &mut State, fid: FolderId, clock: f64) -> bool {
     let Some(sid) = s.b.folder_space(fid) else { return false };
@@ -363,7 +386,7 @@ fn start(s: &mut State, fid: FolderId, secret: &[u8], words: String, clock: f64)
     end_process(s, fid);
     // One that ran before may have been another agent's: the folder wears the mark of this one.
     look_for_agents(s);
-    let who = agent(s);
+    let who = agent_for(s, fid);
     s.b.set_folder_agent(fid, who.name());
     let token = s.runs.start(fid, secret);
     // It works in the person's Space, with the pages open there.

@@ -586,10 +586,10 @@ fn converse(mut session: Session, codex: Command, tools: Option<Command>, limit:
                         t.say(&line);
                     }
                 }
-                Do::Unlocked(what) => {
+                Do::Unlocked(_) | Do::Unfamiliar(_) => {
                     // Before its next step: no grace.
                     signal_group(codex.child.id(), libc::SIGKILL);
-                    hear(Do::Unlocked(what));
+                    hear(step);
                 }
                 other => {
                     locked |= other == Do::Locked;
@@ -664,6 +664,10 @@ fn run_codex(job: &Job, program: &Path, token: &Path, dir: &RunDir, marker: &str
             eprintln!("lointain: Codex had a tool that is not Lointain's ({}): stopped", lointain_core::agent_row::agent_text(&what, 60));
             tell(Msg::Over(Err((Outcome::Unlocked, None))));
         }
+        Do::Unfamiliar(what) => {
+            eprintln!("lointain: Codex did something this Lointain does not know ({}): stopped", lointain_core::agent_row::agent_text(&what, 60));
+            tell(Msg::Over(Err((Outcome::TooNew, None))));
+        }
         Do::Over(end) => tell(Msg::Over(end)),
         Do::SignedIn(_) | Do::TellCodex(_) | Do::TellTools(_) => {}
     };
@@ -721,10 +725,14 @@ pub fn check(agent: Provider, program: Option<PathBuf>) -> Found {
     let ask = || -> Option<bool> {
         let marker = random_name();
         let dir = RunDir::new(&marker).ok()?;
+        let left = |alive: Vec<u32>| if !alive.is_empty() {
+            eprintln!("lointain: processes of a look at the agent would not end: {alive:?}");
+        };
         if agent == Provider::Codex {
             let (mut said, mut alive) = (None, vec![]);
             let mut hear = |d: Do| if let Do::SignedIn(is) = d { said = is };
             let _ = converse(Session::look(env!("CARGO_PKG_VERSION")), codex_command(&program, &dir, &marker), None, STATUS_WAIT, &marker, &Handle::default(), &mut hear, &mut alive);
+            left(alive);
             return said;
         }
         let settings = carried_settings().and_then(|s| dir.private("settings.json", &s).ok());
@@ -732,9 +740,7 @@ pub fn check(agent: Provider, program: Option<PathBuf>) -> Found {
         env.push((MARKER.into(), marker.clone()));
         let mut alive = vec![];
         let said = asked_signed_in(&program, settings.as_deref(), &env, &dir.0.join("work"), &marker, &Handle::default(), &mut alive);
-        if !alive.is_empty() {
-            eprintln!("lointain: processes of a look at the agent would not end: {alive:?}");
-        }
+        left(alive);
         said.ok()?
     };
     Found::of(true, ask())

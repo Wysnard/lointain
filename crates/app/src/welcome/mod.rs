@@ -52,6 +52,8 @@ const PREVIEW_ACTIVE_JPG: &[u8] = include_bytes!("../../assets/welcome/Active.jp
 const PREVIEW_SPLIT_JPG: &[u8] = include_bytes!("../../assets/welcome/Split.jpg");
 const PREVIEW_PERSONAL_JPG: &[u8] = include_bytes!("../../assets/welcome/Personal.jpg");
 const PREVIEW_AGENT_JPG: &[u8] = include_bytes!("../../assets/welcome/Agent.jpg");
+/// The same with Codex's mark.
+const PREVIEW_CODEX_JPG: &[u8] = include_bytes!("../../assets/welcome/Agent-codex.jpg");
 /// The website’s paintings (`site/horizon/landscapes.webp`), one for each part of the day, cut so their land shows over the browser.
 const FAR_DAWN_JPG: &[u8] = include_bytes!("../../assets/welcome/far-dawn.jpg");
 const FAR_ALPS_JPG: &[u8] = include_bytes!("../../assets/welcome/far-alps.jpg");
@@ -530,10 +532,14 @@ fn asset_split(night: bool) -> &'static Pixels {
     CELLS[usize::from(night)].get_or_init(|| ImageLoader::new("split", PREVIEW_SPLIT_JPG, transform)).pixels()
 }
 
-fn asset_agent(night: bool) -> &'static Pixels {
-    static CELLS: [OnceLock<ImageLoader>; 2] = [const { OnceLock::new() }; 2];
+fn asset_agent(agent: Provider, night: bool) -> &'static Pixels {
+    static CELLS: [[OnceLock<ImageLoader>; 2]; 2] = [const { [const { OnceLock::new() }; 2] }; 2];
     let transform = if night { AssetTransform::Night(&night::AGENT) } else { AssetTransform::None };
-    CELLS[usize::from(night)].get_or_init(|| ImageLoader::new("agent", PREVIEW_AGENT_JPG, transform)).pixels()
+    let (name, jpg) = match agent {
+        Provider::Claude => ("agent", PREVIEW_AGENT_JPG),
+        Provider::Codex => ("agent-codex", PREVIEW_CODEX_JPG),
+    };
+    CELLS[usize::from(agent == Provider::Codex)][usize::from(night)].get_or_init(|| ImageLoader::new(name, jpg, transform)).pixels()
 }
 
 fn asset_personal(night: bool) -> &'static Pixels {
@@ -560,7 +566,7 @@ fn asset_far(step: Step, night: bool) -> &'static Pixels {
 /// Ensures all onboarding assets finish decoding (used in deterministic tests).
 #[cfg(test)]
 pub(crate) fn wait_assets_ready() {
-    let _ = (asset_command(false), asset_active(false), asset_split(false), asset_agent(false), asset_personal(false));
+    let _ = (asset_command(false), asset_active(false), asset_split(false), asset_agent(Provider::Claude, false), asset_agent(Provider::Codex, false), asset_personal(false));
     for step in Step::ALL {
         let _ = asset_far(step, false);
     }

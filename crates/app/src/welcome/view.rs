@@ -843,11 +843,11 @@ fn preview_figure(s: &State, l: &Look, fit: Fit, reveal_kind: Option<RevealKind>
             DemoView::Command => asset_command(l.deep),
             DemoView::Sidebar => asset_active(l.deep),
             DemoView::Split => asset_split(l.deep),
-            DemoView::Agent => asset_agent(l.deep),
+            DemoView::Agent => asset_agent(crate::agent_task::agent(s), l.deep),
         },
         Step::MakeItYours => asset_personal(l.deep),
         // Where a task is typed; and, once there is an agent, its answer.
-        Step::Agent if s.welcome.agent.ready() => asset_agent(l.deep),
+        Step::Agent if s.welcome.agent.ready() => asset_agent(crate::agent_task::agent(s), l.deep),
         Step::Agent => asset_command(l.deep),
         Step::Ready => asset_active(l.deep),
     };
@@ -918,7 +918,7 @@ fn preview_figure(s: &State, l: &Look, fit: Fit, reveal_kind: Option<RevealKind>
                     ));
             }
             RevealKind::Sidebar => {
-                let base = if s.welcome.demo == DemoView::Agent || s.welcome.step == Step::Agent { asset_agent(l.deep) } else { asset_active(l.deep) };
+                let base = if s.welcome.demo == DemoView::Agent || s.welcome.step == Step::Agent { asset_agent(crate::agent_task::agent(s), l.deep) } else { asset_active(l.deep) };
                 // Sidebar slides out from left edge while page area glides into place.
                 stage = stage
                     .child(clipped_layer(

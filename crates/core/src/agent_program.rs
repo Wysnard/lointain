@@ -96,10 +96,10 @@ pub fn pick(chosen: &str, installed: impl Fn(Provider) -> bool) -> Provider {
 /// can go on in its place, that first.
 pub fn next_step(outcome: Outcome, agent: Option<Provider>, other: Option<Provider>) -> &'static str {
     match (outcome, agent, other) {
-        (Outcome::PlanLimit, _, Some(Provider::Claude)) => "Go on with Claude Code from now on, or run this again when the limit resets.",
-        (Outcome::PlanLimit, _, Some(Provider::Codex)) => "Go on with Codex from now on, or run this again when the limit resets.",
-        (Outcome::NoCredit, _, Some(Provider::Claude)) => "Go on with Claude Code from now on, or add credit and run this again.",
-        (Outcome::NoCredit, _, Some(Provider::Codex)) => "Go on with Codex from now on, or add credit and run this again.",
+        (Outcome::PlanLimit, _, Some(Provider::Claude)) => "Go on with Claude Code, or run this again when the limit resets.",
+        (Outcome::PlanLimit, _, Some(Provider::Codex)) => "Go on with Codex, or run this again when the limit resets.",
+        (Outcome::NoCredit, _, Some(Provider::Claude)) => "Go on with Claude Code, or add credit and run this again.",
+        (Outcome::NoCredit, _, Some(Provider::Codex)) => "Go on with Codex, or add credit and run this again.",
         (Outcome::Outdated, Some(Provider::Codex), _) => "Run “codex update” in Terminal, then run this again.",
         _ => outcome.next(),
     }

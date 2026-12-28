@@ -350,6 +350,11 @@ fn what_leaks(own: &Own) -> Vec<String> {
         let ours = lointain_core::mcp::TOOL_NAMES;
         leaks.extend(tools.iter().filter(|t| !ours.contains(&t.strip_prefix("functions.").unwrap_or(t))).map(|t| format!("tool {t}")));
         leaks.extend(ours.iter().filter(|t| !tools.iter().any(|n| n.strip_prefix("functions.").unwrap_or(n) == **t)).map(|t| format!("no {t}")));
+        // As for a person signed in with ChatGPT: the everyday model, at its own effort.
+        if tools.len() == ours.len() {
+            println!("model: {} {}", body["model"], body["reasoning"]);
+            assert!(body["model"].as_str().is_some_and(|m| m.ends_with("-sol")), "{}", body["model"]);
+        }
         let whole = body.to_string();
         let home = std::env::var("HOME").unwrap();
         for (what, mark) in [("the home folder", home.as_str()), ("AGENTS.md", "AGENTS.md"), ("a skill list", "# Using skills"), ("a command list", "Approved command prefixes")] {
@@ -364,13 +369,30 @@ fn what_leaks(own: &Own) -> Vec<String> {
     leaks
 }
 
+/// The real Codex in `own`, before the stand-in model.
+fn before_a_model(tag: &str, file: &str) -> Own {
+    let own = Own::with(tag, file);
+    std::fs::copy(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/codex_before_a_model.py"), own.codex()).unwrap();
+    std::fs::write(own.0.join("real"), agent_proc::find(Provider::Codex).expect("Codex on this Mac").display().to_string()).unwrap();
+    own
+}
+
+#[test]
+#[ignore = "needs Codex on this Mac; calls no model"]
+fn the_real_codex_says_soon_that_it_reaches_no_server() {
+    let own = before_a_model("real-offline", "offline");
+    let from = Instant::now();
+    let ran = start_at(Provider::Codex, "say ok", own.codex());
+    let msgs = rest(&ran);
+    println!("offline after {:?}: {msgs:?}", from.elapsed());
+    assert_eq!(ended(&msgs).as_ref().map_err(|e| e.0), Err(Outcome::Offline));
+    assert!(from.elapsed() < Duration::from_secs(40), "{:?}", from.elapsed());
+}
+
 #[test]
 #[ignore = "needs Codex on this Mac; calls no model"]
 fn the_real_codex_is_locked() {
-    let real = agent_proc::find(Provider::Codex).expect("Codex on this Mac");
-    let own = Own::with("real", "x");
-    std::fs::copy(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/codex_before_a_model.py"), own.codex()).unwrap();
-    std::fs::write(own.0.join("real"), real.display().to_string()).unwrap();
+    let own = before_a_model("real", "x");
     assert_eq!(what_leaks(&own), Vec::<String>::new());
     let calls = std::fs::read_to_string(own.0.join("sent.json")).unwrap();
     assert!(calls.contains("function_call_output"), "a tool was called and its answer came back: {calls}");

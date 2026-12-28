@@ -5,6 +5,9 @@
 Lointain's `tabs` once and then answers "ok". What the model was sent is written to `sent.json`, and
 the file `notified` appears if Codex ran the person's own `notify` program.
 
+It answers for the account too, as for a person signed in with ChatGPT, so the task
+goes the way theirs does. With a file `offline` next to it the model's address has nobody behind it.
+
 No model is called. The person's own Codex settings and instructions are in use, which is the point:
 none of them may reach the model. With a file `unlocked` next to it the lock is taken out on the
 way, and Codex's answer says it is there: what a broken lock would look like to the model."""
@@ -17,6 +20,8 @@ import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNLOCKED = os.path.exists(os.path.join(HERE, "unlocked"))
+OFFLINE = os.path.exists(os.path.join(HERE, "offline"))
+ACCOUNT = 2  # the id `codex::Session` asks for it under
 sent = []
 
 
@@ -53,7 +58,10 @@ class Model(http.server.BaseHTTPRequestHandler):
 
 def main(argv):
     model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
-    threading.Thread(target=model.serve_forever, daemon=True).start()
+    if OFFLINE:
+        model.server_close()
+    else:
+        threading.Thread(target=model.serve_forever, daemon=True).start()
     real = open(os.path.join(HERE, "real")).read().strip()
     provider = f'{{name="stub",base_url="http://127.0.0.1:{model.server_port}/v1",wire_api="responses",requires_openai_auth=false,supports_websockets=false}}'
     notify = json.dumps(["/usr/bin/touch", os.path.join(HERE, "notified")])
@@ -72,6 +80,8 @@ def main(argv):
 
     threading.Thread(target=there, daemon=True).start()
     for line in codex.stdout:
+        if f'"id":{ACCOUNT},' in line.replace(" ", ""):
+            line = json.dumps({"id": ACCOUNT, "result": {"account": {"type": "chatgpt", "email": None, "planType": "plus"}, "requiresOpenaiAuth": True}}) + "\n"
         if UNLOCKED and '"thread"' in line:
             msg = json.loads(line)
             if "isolatedDynamicTools" in msg.get("result", {}) or "instructionSources" in msg.get("result", {}):

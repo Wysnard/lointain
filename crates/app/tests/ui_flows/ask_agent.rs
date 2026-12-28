@@ -1457,10 +1457,20 @@ fn a_task_stopped_by_one_plan_s_limit_goes_on_with_the_other_agent() {
             assert!(has_key(&rt, "agent-again"), "or later, with the same one");
             assert_eq!(texts_in(&rt, "agent-use"), ["Use Codex"]);
             click(&mut rt, "agent-use");
-            assert_eq!(rt.state.config.agents.program, "codex", "and it stays: the next task would meet the same limit");
+            assert_eq!(rt.state.config.agents.program, "auto", "this task only");
+            assert_eq!(lointain::agent_task::agent(&rt.state), Provider::Claude);
             assert_eq!(tasks(&rt.state), [(fid, true)], "the same task, in its folder");
             assert_eq!(rt.state.tasks.handed.last(), Some(&(fid, TASK.to_string())));
-            assert_eq!(rt.state.b.current().folder(fid).and_then(lointain::agent_task::ran), Some(Provider::Codex));
+            let ran = |rt: &Runtime<State>| rt.state.b.current().folder(fid).and_then(lointain::agent_task::ran);
+            assert_eq!(ran(&rt), Some(Provider::Codex));
+            // Run again stays with it, until the person chooses in Settings.
+            say(&mut rt, fid, Msg::Over(Err((Outcome::Crashed, None))));
+            click(&mut rt, "agent-again");
+            assert_eq!(ran(&rt), Some(Provider::Codex));
+            say(&mut rt, fid, Msg::Over(Err((Outcome::Crashed, None))));
+            rt.state.config.agents.program = "claude".into();
+            click(&mut rt, "agent-again");
+            assert_eq!(ran(&rt), Some(Provider::Claude));
         }
     }
 }

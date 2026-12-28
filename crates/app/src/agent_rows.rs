@@ -243,7 +243,7 @@ pub enum Act {
     SignIn,
     Install,
     Again,
-    /// Go on with this agent instead, from now on.
+    /// Go on with this agent instead, for this task.
     Use(Provider),
 }
 
@@ -316,11 +316,9 @@ pub fn press(s: &mut State, fid: FolderId, act: Act, tx: &mut Tx) {
         Act::SignIn => crate::agent_task::sign_in(s, agent_of(s, fid)),
         Act::Install => crate::agent_task::read_how(s, agent_of(s, fid)),
         Act::Again | Act::Use(_) => {
-            // The other agent from now on, not for this once: the next task would meet the same limit.
-            if let Act::Use(other) = act {
-                crate::settings::set_agent_program(s, other.key());
-            }
-            if crate::agent_task::run_again(s, fid, crate::agent_pill::now(s, tx)) {
+            let now = crate::agent_pill::now(s, tx);
+            let runs = if let Act::Use(other) = act { crate::agent_task::run_instead(s, fid, other, now) } else { crate::agent_task::run_again(s, fid, now) };
+            if runs {
                 vacate(s, fid);
             }
         }
