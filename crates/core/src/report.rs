@@ -16,7 +16,7 @@ use crate::commands::Action;
 
 /// What Chromium's news and internal lifecycle failures are called in the log. A command is called
 /// by its id.
-pub const EVENTS: [&str; 21] = [
+pub const EVENTS: [&str; 17] = [
     "started",
     "chromium ready",
     "page loaded",
@@ -30,14 +30,10 @@ pub const EVENTS: [&str; 21] = [
     "worker panic",
     "helper crashed",
     "startup problem",
-    "session save failed",
-    "history failed",
     "agent started",
     "agent failed",
     "agent stopped",
-    "extension failed",
     "tab slept",
-    "tab woke",
 ];
 
 /// How many lines are kept.
@@ -112,15 +108,13 @@ impl Recent {
 pub const MAX_FAILURES: usize = 16;
 
 /// Whitelisted startup and subsystem failure codes. Never a path, URL, or user string.
-pub const SUBSYSTEM_FAILURES: [&str; 9] = [
+pub const SUBSYSTEM_FAILURES: [&str; 7] = [
     "startup.config",
     "startup.session",
     "startup.history",
     "startup.jars",
     "startup.mods",
     "startup.extensions",
-    "session.save",
-    "history.write",
     "agent.failed",
 ];
 
@@ -210,8 +204,6 @@ impl Failure {
                 "startup.jars" => "startup: jars".into(),
                 "startup.mods" => "startup: mods".into(),
                 "startup.extensions" => "startup: extensions".into(),
-                "session.save" => "session save failed".into(),
-                "history.write" => "history write failed".into(),
                 "agent.failed" => "agent failed".into(),
                 other => format!("subsystem: {other}"),
             },
@@ -248,10 +240,14 @@ impl Failures {
     fn told(&self, end: u64) -> String {
         self.0
             .iter()
-            .filter(|(at, _)| end.saturating_sub(*at) < LAST_SECS)
             .map(|(at, f)| {
                 let ago = end.saturating_sub(*at);
-                format!("{:>7}  {}\n", format!("-{}:{:02}", ago / 60, ago % 60), f.describe())
+                let stamp = if ago >= 3600 {
+                    format!("-{}:{:02}:{:02}", ago / 3600, (ago % 3600) / 60, ago % 60)
+                } else {
+                    format!("-{}:{:02}", ago / 60, ago % 60)
+                };
+                format!("{stamp:>7}  {}\n", f.describe())
             })
             .collect()
     }
@@ -284,6 +280,8 @@ pub struct Panic {
     pub when: u64,
     #[serde(default = "default_main_thread")]
     pub main_thread: bool,
+    #[serde(default)]
+    pub version: String,
 }
 
 /// Fatal signals caught by the async-signal-safe handler.
@@ -302,16 +300,19 @@ pub struct SignalCrash {
     pub signal: String,
     #[serde(default)]
     pub when: u64,
+    #[serde(default)]
+    pub version: String,
 }
 
 impl SignalCrash {
-    /// Parses the simple line format written by the signal handler: `<pid> <SIGNAL> <when>`.
+    /// Parses the simple line format written by the signal handler: `<pid> <SIGNAL> <when> [<version>]`.
     pub fn parse_line(s: &str) -> Option<Self> {
         let mut parts = s.split_whitespace();
         let pid: u32 = parts.next()?.parse().ok()?;
         let signal = known_signal(parts.next()?)?.to_string();
         let when: u64 = parts.next().and_then(|w| w.parse().ok()).unwrap_or(0);
-        Some(SignalCrash { pid, signal, when })
+        let ver = parts.next().and_then(version).unwrap_or("").to_string();
+        Some(SignalCrash { pid, signal, when, version: ver })
     }
 }
 
@@ -365,8 +366,9 @@ impl ProcessKind {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CrashFacts {
     pub pid: u32,
+    pub parent_pid: Option<u32>,
     pub process: ProcessKind,
-    /// `.ips` header `bug_type`, e.g. `"309"` (crash), `"202"` (hang/CPU), `"298"` (jetsam).
+    /// `.ips` header `bug_type` (1-4 digits, e.g. `"309"` for crash).
     pub bug_type: String,
     pub exception: String,
     /// Leading whitelisted token of `exception.subtype`, e.g. `KERN_INVALID_ADDRESS`.
@@ -425,11 +427,11 @@ fn termination_code(v: &Value) -> String {
     String::new()
 }
 
-/// Short numeric/token `bug_type` from the `.ips` header JSON line.
+/// Short numeric `bug_type` (1 to 4 ASCII digits) from the `.ips` header JSON line.
 fn bug_type_token(header: &str) -> String {
     let Ok(h) = serde_json::from_str::<Value>(header) else { return String::new() };
     let s = h["bug_type"].as_str().unwrap_or("");
-    if !s.is_empty() && s.len() <= 16 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.') {
+    if (1..=4).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit()) {
         s.into()
     } else {
         String::new()
@@ -519,6 +521,7 @@ impl CrashFacts {
             .unwrap_or_default();
         Some(CrashFacts {
             pid: u32::try_from(v["pid"].as_u64()?).ok()?,
+            parent_pid: v["parentPid"].as_u64().and_then(|p| u32::try_from(p).ok()),
             process,
             bug_type: bug_type_token(header),
             exception: token(&v["exception"]["type"]),
@@ -790,7 +793,7 @@ mod tests {
     /// A crash file in the shape macOS writes, with something private in every place that has room.
     fn planted_for(pid: u32, proc_name: &str) -> String {
         let body = serde_json::json!({
-            "pid": pid, "procName": proc_name, "procPath": "/Users/margaux/Applications/Lointain.app/Contents/MacOS/lointain",
+            "pid": pid, "parentPid": 1, "procName": proc_name, "procPath": "/Users/margaux/Applications/Lointain.app/Contents/MacOS/lointain",
             "userID": 501, "crashReporterKey": "hunter2", "responsibleProc": "My diary",
             "exception": {"type": "EXC_BAD_ACCESS", "signal": "SIGSEGV", "subtype": "KERN_INVALID_ADDRESS bank.example"},
             "termination": {"namespace": "SIGNAL", "code": 11, "indicator": "hunter2", "byProc": "margaux", "reasons": ["https://bank.example/My diary"]},
@@ -809,7 +812,7 @@ mod tests {
                 {"name": "margaux-tool.dylib", "path": "/Users/margaux/Library/margaux-tool.dylib"}
             ]
         });
-        format!("{{\"app_name\":\"{proc_name}\",\"bug_type\":\"309\"}}\n{body}")
+        format!("{{\"app_name\":\"{proc_name}\",\"bug_type\":\"bank.example\"}}\n{body}")
     }
 
     fn planted(pid: u32) -> String {
@@ -859,7 +862,7 @@ mod tests {
             crash_text(
                 &crashed(
                     &Running { version: version.into(), ..running() },
-                    Some(Panic { pid: 7, at: at.into(), when: 0, main_thread: true }),
+                    Some(Panic { pid: 7, at: at.into(), when: 0, main_thread: true, version: String::new() }),
                     None,
                     None,
                 )
@@ -905,13 +908,25 @@ mod tests {
         for s in ["RECENT FAILURES", "worker panic at an unknown place", "caught panic at app/src/state/mod.rs:42", "GPU helper crashed (SIGABRT)", "The page ran out of memory.", "startup: session", "THE LAST MINUTES", "YOUR SETUP"] {
             assert!(bug.contains(s), "{s:?} not in {bug}");
         }
+        // Failures older than an hour (e.g. startup problems) stay visible for the whole session.
+        let later_bug = bug_text(&recent, &failures, 10_000, &setup());
+        assert!(later_bug.contains("startup: session") && later_bug.contains("-2:30:01"), "{later_bug}");
+        // bug_type and termination.code reject non-numeric secrets.
+        for bad in ["margaux", "hunter2", "bank.example", "309a", "12345"] {
+            let f = planted(7).replace("bank.example", bad);
+            assert!(CrashFacts::read(&f).unwrap().bug_type.is_empty(), "{bad}");
+        }
+        for bad in ["margaux", "hunter2", "bank.example", "309a"] {
+            let f2 = planted(7).replace("\"code\":11", &format!("\"code\":\"{bad}\""));
+            assert!(CrashFacts::read(&f2).unwrap().termination_code.is_empty(), "{bad}");
+        }
     }
 
     #[test]
     fn only_a_crash_there_is_proof_of_is_one() {
         let r = running();
-        let panic = |pid, main_thread| Some(Panic { pid, at: "app/src/lib.rs:1".into(), when: 0, main_thread });
-        let sig = |pid, signal: &str| Some(SignalCrash { pid, signal: signal.into(), when: 1005 });
+        let panic = |pid, main_thread| Some(Panic { pid, at: "app/src/lib.rs:1".into(), when: 0, main_thread, version: String::new() });
+        let sig = |pid, signal: &str| Some(SignalCrash { pid, signal: signal.into(), when: 1005, version: String::new() });
         assert_eq!(crashed(&r, None, None, None), None, "a force quit or a power cut");
         assert_eq!(crashed(&r, panic(8, true), sig(8, "SIGSEGV"), CrashFacts::read(&planted(9))), None, "another process");
         assert_eq!(crashed(&r, panic(7, false), None, None), None, "worker panic alone does not prove main crash");
@@ -928,28 +943,30 @@ mod tests {
 
     #[test]
     fn signal_crash_line_parses_strictly() {
-        assert_eq!(SignalCrash::parse_line("42 SIGSEGV 1700000000"), Some(SignalCrash { pid: 42, signal: "SIGSEGV".into(), when: 1700000000 }));
+        assert_eq!(SignalCrash::parse_line("42 SIGSEGV 1700000000 0.7.0"), Some(SignalCrash { pid: 42, signal: "SIGSEGV".into(), when: 1700000000, version: "0.7.0".into() }));
+        assert_eq!(SignalCrash::parse_line("42 SIGSEGV 1700000000 margaux"), Some(SignalCrash { pid: 42, signal: "SIGSEGV".into(), when: 1700000000, version: String::new() }));
         assert_eq!(SignalCrash::parse_line("42 SIGKILL 1700000000"), None);
         assert_eq!(SignalCrash::parse_line("42 margaux 1700000000"), None);
         assert_eq!(SignalCrash::parse_line("not-a-pid SIGABRT"), None);
     }
 
     #[test]
-    fn jetsam_and_hang_ips_metadata_is_captured_safely() {
+    fn guard_and_non_signal_termination_metadata_is_captured_safely() {
         let body = serde_json::json!({
-            "pid": 7, "procName": "lointain",
-            "termination": {"namespace": "JETSAM", "code": "0x8badf00d", "indicator": "/Users/margaux/secret"},
+            "pid": 7, "parentPid": 1, "procName": "lointain",
+            "termination": {"namespace": "GUARD", "code": "0x2", "indicator": "/Users/margaux/secret"},
             "faultingThread": 0,
             "threads": [{"frames": []}],
             "usedImages": []
         });
-        let raw = format!("{{\"app_name\":\"lointain\",\"bug_type\":\"202\"}}\n{body}");
-        let facts = CrashFacts::read(&raw).expect("jetsam/hang ips");
-        assert_eq!(facts.bug_type, "202");
-        assert_eq!(facts.termination_namespace, "JETSAM");
-        assert_eq!(facts.termination_code, "0x8badf00d");
+        let raw = format!("{{\"app_name\":\"lointain\",\"bug_type\":\"309\"}}\n{body}");
+        let facts = CrashFacts::read(&raw).expect("guard ips");
+        assert_eq!(facts.bug_type, "309");
+        assert_eq!(facts.parent_pid, Some(1));
+        assert_eq!(facts.termination_namespace, "GUARD");
+        assert_eq!(facts.termination_code, "0x2");
         let text = crash_text(&crashed(&running(), None, None, Some(facts)).unwrap(), &Recent::default(), 1000, &setup());
-        assert!(text.contains("termination JETSAM 0x8badf00d") && text.contains("report type 202") && !text.contains("margaux"), "{text}");
+        assert!(text.contains("termination GUARD 0x2") && !text.contains("margaux"), "{text}");
     }
 
     #[test]

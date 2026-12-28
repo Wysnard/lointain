@@ -7058,3 +7058,17 @@ ts	id	event	commit	hash	note	result
 2026-12-28T13:30:50Z	report-sent-as-shown	sync	01fcae8f	304c555403c766f2	Added Bug/Idea toggle text sync, summary height hold, and Recent failures display; all 18 report ui_flows pass	holds
 2026-12-28T13:30:51Z	report-send-ends	sync	01fcae8f	304c555403c766f2	Send lifecycle unchanged; verified with ui_flows report::a_failed and report::after_a_crash	holds
 2026-12-28T13:32:12Z	report-says-nothing-private	mutate	01fcae8f	03ec8751adc12c3a	killed 7, survived 3, invalid 0. 10 planted of 1372 possible, seed 1. Report in verify/mutation/report-says-nothing-private.txt	killed 7 of 10
+2026-12-28T13:50:36Z	report-says-nothing-private	mutate	eacef5e3	53e334de538ef749	killed 11, survived 1, invalid 0. 12 planted. Report in verify/mutation/report-says-nothing-private.txt	killed 11 of 12
+2026-12-28T13:50:36Z	report-says-nothing-private	run	eacef5e3	53e334de538ef749	exit 0, 0.4 s	holds
+2026-12-28T13:50:37Z	report-only-a-real-crash	run	eacef5e3	199c15c0d63f842e	exit 0, 8.2 s	holds
+2026-12-28T13:50:45Z	report-sent-as-shown	run	eacef5e3	336f51789f4302ce	exit 0, 0.7 s	holds
+2026-12-28T13:50:46Z	report-send-ends	run	eacef5e3	336f51789f4302ce	exit 0, 0.3 s	holds
+2026-12-28T13:50:46Z	report-says-nothing-private	sync	eacef5e3	53e334de538ef749	12/12 written privacy defects killed (including bug_type, subtype, termination, signal, worker panic, page status)	holds
+2026-12-28T13:50:46Z	report-only-a-real-crash	sync	eacef5e3	199c15c0d63f842e	Matched helper parentPid, private_ended_at guard, SA_ONSTACK, exact crash timestamp, version in early crash marks	holds
+2026-12-28T13:50:46Z	report-sent-as-shown	sync	eacef5e3	336f51789f4302ce	Reopened feedback refreshes diagnostics, 19/19 ui_flows::report pass	holds
+2026-12-28T13:50:46Z	report-send-ends	sync	eacef5e3	336f51789f4302ce	Send lifecycle verified after Round 1 review fixes	holds
+2026-12-28T13:52:18Z	report-says-nothing-private	mutate	eacef5e3	850a4c9277ac4335	killed 12, survived 0, invalid 0. 12 planted. Report in verify/mutation/report-says-nothing-private.txt	killed 12 of 12
+2026-12-28T13:52:18Z	report-says-nothing-private	run	eacef5e3	850a4c9277ac4335	exit 0, 4.8 s	holds
+2026-12-28T13:52:23Z	report-only-a-real-crash	run	eacef5e3	50f38c9ed938734d	exit 0, 8 s	holds
+2026-12-28T13:52:31Z	report-says-nothing-private	sync	eacef5e3	850a4c9277ac4335	12/12 written privacy defects killed (100%)	holds
+2026-12-28T13:52:31Z	report-only-a-real-crash	sync	eacef5e3	50f38c9ed938734d	Synced with updated report.rs tests	holds

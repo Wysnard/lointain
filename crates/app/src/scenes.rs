@@ -2772,12 +2772,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         c.reading = true;
         s.reports.card = Some(c);
     }),
-    ("report-jetsam", |s| {
-        demo_crash(s);
-        let mut c = report::Card::demo_jetsam_crash();
-        c.reading = true;
-        s.reports.card = Some(c);
-    }),
     ("report-page", |s| {
         SCENES.iter().find(|(n, _)| *n == "recovery-crashed").unwrap().1(s);
         s.bar_inline = true;

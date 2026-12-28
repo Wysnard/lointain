@@ -395,6 +395,27 @@ fn toggling_bug_and_idea_moves_nothing() {
     }
 }
 
+/// Reopening a feedback card that was put aside rebuilds its diagnostics so new failures appear
+/// while the user's written words are preserved.
+#[test]
+fn reopened_feedback_refreshes_diagnostics_and_keeps_words() {
+    let mut rt = app(STANDARD, accept);
+    rt.update(|s, tx| s.run(Action::Feedback, tx));
+    frames(&mut rt);
+    click(&mut rt, "report-note");
+    type_text(&mut rt, "started before failure");
+    click(&mut rt, "report-cancel");
+    rt.update(|s, tx| {
+        s.reports.record_subsystem_failure(false, "agent.failed");
+        s.run(Action::Feedback, tx);
+    });
+    frames(&mut rt);
+    assert!(says(&rt, "started before failure") && says(&rt, "Recent failures"));
+    click(&mut rt, "report-read");
+    let shown = info_of(&rt, "report-text").unwrap().text.unwrap();
+    assert!(shown.contains("agent failed"), "{shown}");
+}
+
 fn scene_state(s: &mut State, name: &str) {
     lointain::SCENES.iter().find(|(n, _)| *n == name).unwrap().1(s);
 }

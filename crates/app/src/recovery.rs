@@ -48,6 +48,8 @@ pub struct RecoveryState {
     pub termination_status: Option<String>,
     /// Truthful crash termination summary or additional engine note when reported.
     pub detail_note: Option<String>,
+    /// Unix seconds when this tab crashed, for matching a renderer `.ips` file.
+    pub crashed_at: Option<u64>,
     /// Whether the user expanded the technical details disclosure.
     pub details_open: bool,
     /// True while a real retry (`Command::Reload` / `Command::Navigate`) is in flight.
@@ -63,6 +65,7 @@ impl RecoveryState {
             error_name: None,
             termination_status: None,
             detail_note: None,
+            crashed_at: None,
             details_open: false,
             retrying: false,
         }
@@ -76,6 +79,7 @@ impl RecoveryState {
             error_name: Some("ERR_INTERNET_DISCONNECTED".into()),
             termination_status: None,
             detail_note: None,
+            crashed_at: None,
             details_open: false,
             retrying: false,
         }
@@ -89,6 +93,7 @@ impl RecoveryState {
             error_name: None,
             termination_status: None,
             detail_note: Some("The page process ended unexpectedly.".into()),
+            crashed_at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs()),
             details_open: false,
             retrying: false,
         }

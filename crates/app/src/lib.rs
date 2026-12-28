@@ -581,7 +581,10 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     for e in s.engine.take_events() {
         kinds.push(event_kind(&e));
-        if let Some(word) = report::word(&e) {
+        let stray_close = matches!(&e, lointain_engine::Event::Closed(k) if s.b.tab(lointain_core::TabId(*k)).is_none());
+        if !stray_close
+            && let Some(word) = report::word(&e)
+        {
             s.reports.note(s.b.private_space().is_some(), word);
         }
         changed |= s.on_engine(e, tx);

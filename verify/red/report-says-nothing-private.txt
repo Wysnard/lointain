@@ -1,24 +1,25 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core report::tests
-# defect: crates/core/src/report.rs:321 arithmetic: - becomes +
+# defect: crates/core/src/report.rs:49 edit: private browsing commands are logged
 # exit: 101
-# digest: b3c8d52a46f96457
-FAIL  report-says-nothing-private. a planted defect made the check fail at crates/core/src/report.rs:321: arithmetic: - becomes + (exit 101)
+# digest: e2de6a2367519674
+FAIL  report-says-nothing-private. a planted defect made the check fail at crates/core/src/report.rs:49: edit: private browsing commands are logged (exit 101)
 running 9 tests
-.... 4/9
-report::tests::a_panic_says_where_and_not_on_whose_mac --- FAILED
-....
+..... 5/9
+report::tests::the_same_word_is_written_once_in_a_while --- FAILED
+...
 failures:
 
----- report::tests::a_panic_says_where_and_not_on_whose_mac stdout ----
+---- report::tests::the_same_word_is_written_once_in_a_while stdout ----
 
-thread 'report::tests::a_panic_says_where_and_not_on_whose_mac' (13615745) panicked at crates/core/src/report.rs:323:24:
-index out of bounds: the len is 4 but the index is 5
+thread 'report::tests::the_same_word_is_written_once_in_a_while' (13794414) panicked at crates/core/src/report.rs:989:9:
+assertion failed: !r.add(99, "https://bank.example") && !r.add(99, "private.open") &&
+    !r.add(99, "private.end")
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    report::tests::a_panic_says_where_and_not_on_whose_mac
+    report::tests::the_same_word_is_written_once_in_a_while
 
 test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 344 filtered out; finished in 0.22s
 

@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-core report::tests
 mutate report-says-nothing-private
 files crates/core/src/report.rs
-planted 6 edits from the list you wrote.
-killed    6. The check failed on a planted defect.
+planted 12 edits from the list you wrote.
+killed    12. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     6 of 6 caught of the defects that ran, 100%.
+score     12 of 12 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,9 +13,15 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/report.rs:40  edit: the log takes any word. exit 101
-  killed    crates/core/src/report.rs:65  edit: the log is read back unchecked. exit 101
-  killed    crates/core/src/report.rs:147  edit: a stranger's library is named. exit 101
-  killed    crates/core/src/report.rs:248  edit: Chromium's error is sent unchecked. exit 101
-  killed    crates/core/src/report.rs:168  edit: a page process's file is read. exit 101
-  killed    crates/core/src/report.rs:108  edit: a panic names the builder's folder. exit 101
+  killed    crates/core/src/report.rs:49  edit: private browsing commands are logged. exit 101
+  killed    crates/core/src/report.rs:464  edit: a stranger's library is named. exit 101
+  killed    crates/core/src/report.rs:698  edit: Chromium's error is sent unchecked. exit 101
+  killed    crates/core/src/report.rs:541  edit: a page process's file is read as a browser crash. exit 101
+  killed    crates/core/src/report.rs:325  edit: a panic names the builder's folder. exit 101
+  killed    crates/core/src/report.rs:434  edit: bug_type lets private words through. exit 101
+  killed    crates/core/src/report.rs:403  edit: exception.subtype leaks text after first token. exit 101
+  killed    crates/core/src/report.rs:424  edit: termination code lets freeform text through. exit 101
+  killed    crates/core/src/report.rs:312  edit: signal crash line accepts unknown signal. exit 101
+  killed    crates/core/src/report.rs:162  edit: worker panic failure leaks arbitrary path. exit 101
+  killed    crates/core/src/report.rs:697  edit: page status is sent unchecked. exit 101
+  killed    crates/core/src/report.rs:569  edit: redundant termination SIGNAL line is not suppressed. exit 101

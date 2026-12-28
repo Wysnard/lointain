@@ -98,7 +98,13 @@ fn install_panic_hook_once() {
             bridge.main_panicked.store(true, Ordering::Relaxed);
             if let Ok(guard) = bridge.file.lock()
                 && let Some(file) = guard.as_ref()
-                && let Ok(bytes) = serde_json::to_vec(&Panic { pid: std::process::id(), at: at.clone(), when: unix_now(), main_thread: true })
+                && let Ok(bytes) = serde_json::to_vec(&Panic {
+                    pid: std::process::id(),
+                    at: at.clone(),
+                    when: unix_now(),
+                    main_thread: true,
+                    version: env!("CARGO_PKG_VERSION").into(),
+                })
             {
                 let _ = std::fs::write(file, bytes);
             }
@@ -182,6 +188,8 @@ mod sig {
                     push(b" ");
                     let now = libc::time(std::ptr::null_mut());
                     push(fmt_u64(if now > 0 { now as u64 } else { 0 }, &mut num));
+                    push(b" ");
+                    push(env!("CARGO_PKG_VERSION").as_bytes());
                     push(b"\n");
                     let _ = libc::write(fd, out.as_ptr().cast(), pos);
                     let _ = libc::close(fd);
@@ -211,11 +219,12 @@ mod sig {
         }
         SIGNAL_PATH_LEN.store(bytes.len(), Ordering::Release);
         let signals = [libc::SIGSEGV, libc::SIGBUS, libc::SIGABRT, libc::SIGILL, libc::SIGFPE, libc::SIGTRAP];
-        // SAFETY: `sigaction` with our async-signal-safe `on_fatal_signal` and `SA_RESETHAND`.
+        // SAFETY: `sigaction` with our async-signal-safe `on_fatal_signal`, `SA_RESETHAND`, and
+        // `SA_ONSTACK` so stack overflow signals still run on the alternate stack.
         unsafe {
             let mut sa: libc::sigaction = std::mem::zeroed();
             sa.sa_sigaction = on_fatal_signal as *const () as usize;
-            sa.sa_flags = libc::SA_RESETHAND;
+            sa.sa_flags = libc::SA_RESETHAND | libc::SA_ONSTACK;
             libc::sigemptyset(&mut sa.sa_mask);
             for s in signals {
                 libc::sigaction(s, &sa, std::ptr::null_mut());
@@ -266,9 +275,9 @@ pub fn start(dir: &Path) -> LastRun {
     // was written, synthesize `Running` from that proof so the crash is still caught.
     if left.is_none() {
         if let Some(p) = panic.as_ref().filter(|p| p.pid != my_pid && p.main_thread) {
-            left = Some(Running { pid: p.pid, started: p.when.saturating_sub(60), version: env!("CARGO_PKG_VERSION").into() });
+            left = Some(Running { pid: p.pid, started: p.when.saturating_sub(60), version: p.version.clone() });
         } else if let Some(s) = signal.as_ref().filter(|s| s.pid != my_pid) {
-            left = Some(Running { pid: s.pid, started: s.when.saturating_sub(60), version: env!("CARGO_PKG_VERSION").into() });
+            left = Some(Running { pid: s.pid, started: s.when.saturating_sub(60), version: s.version.clone() });
         }
     }
     let me = Running { pid: my_pid, started: now, version: env!("CARGO_PKG_VERSION").into() };
@@ -300,19 +309,19 @@ pub fn start(dir: &Path) -> LastRun {
 /// it is looked for until `patience` is over. A panic or fatal signal is proof enough, but the file
 /// says more.
 fn find_crash(left: &Running, panic: Option<Panic>, signal: Option<SignalCrash>, folders: &[PathBuf], patience: Duration) -> Option<(Crash, u64)> {
+    let exact_time = panic
+        .as_ref()
+        .filter(|p| p.pid == left.pid && p.when > 0)
+        .map(|p| p.when)
+        .or_else(|| signal.as_ref().filter(|s| s.pid == left.pid && s.when > 0).map(|s| s.when));
     let began = std::time::Instant::now();
     loop {
         if let Some((facts, at)) = crash_file_in(left, folders) {
-            return rules::crashed(left, panic, signal, Some(facts)).map(|c| (c, at));
+            return rules::crashed(left, panic, signal, Some(facts)).map(|c| (c, exact_time.unwrap_or(at)));
         }
         let (waited, left_to_wait) = (began.elapsed(), patience.saturating_sub(began.elapsed()));
         if left_to_wait.is_zero() {
-            let at = panic
-                .as_ref()
-                .filter(|p| p.pid == left.pid && p.when > 0)
-                .map(|p| p.when)
-                .or_else(|| signal.as_ref().filter(|s| s.pid == left.pid && s.when > 0).map(|s| s.when))
-                .unwrap_or_else(unix_now);
+            let at = exact_time.unwrap_or_else(unix_now);
             return rules::crashed(left, panic, signal, None).map(|c| (c, at));
         }
         std::thread::sleep(left_to_wait.min(Duration::from_secs(if waited.as_secs() < 30 { 1 } else { 5 })));
@@ -339,8 +348,9 @@ fn crash_file_in(left: &Running, folders: &[PathBuf]) -> Option<(CrashFacts, u64
     })
 }
 
-/// The newest macOS `.ips` file for a Lointain CEF helper process written since `since`.
-fn find_helper_crash(folders: &[PathBuf], since: u64, only: Option<ProcessKind>) -> Option<(CrashFacts, u64)> {
+/// The newest macOS `.ips` file for a Lointain CEF helper process of `parent_pid`, written between
+/// `since` and `until`.
+fn find_helper_crash(folders: &[PathBuf], since: u64, until: Option<u64>, parent_pid: u32, only: Option<ProcessKind>) -> Option<(CrashFacts, u64)> {
     let mut best: Option<(CrashFacts, u64)> = None;
     for folder in folders {
         let Ok(entries) = std::fs::read_dir(folder) else { continue };
@@ -354,7 +364,7 @@ fn find_helper_crash(folders: &[PathBuf], since: u64, only: Option<ProcessKind>)
             let Ok(meta) = e.metadata() else { continue };
             let Ok(at) = meta.modified().and_then(|m| m.duration_since(UNIX_EPOCH).map_err(std::io::Error::other)) else { continue };
             let at = at.as_secs();
-            if at < since || meta.len() > 8 * 1024 * 1024 {
+            if at < since || until.is_some_and(|u| at > u) || meta.len() > 8 * 1024 * 1024 {
                 continue;
             }
             if best.as_ref().is_some_and(|(_, prev)| at <= *prev) {
@@ -362,6 +372,9 @@ fn find_helper_crash(folders: &[PathBuf], since: u64, only: Option<ProcessKind>)
             }
             let Ok(raw) = std::fs::read_to_string(e.path()) else { continue };
             let Some(facts) = CrashFacts::read_helper(&raw) else { continue };
+            if facts.parent_pid != Some(parent_pid) {
+                continue;
+            }
             if only.is_some_and(|k| facts.process != k) {
                 continue;
             }
@@ -561,28 +574,10 @@ impl Card {
         Self::new(Kind::Crash, rules::crash_text(&crash, &recent, 100, &setup()))
     }
 
-    pub(crate) fn demo_jetsam_crash() -> Self {
-        let facts = CrashFacts {
-            pid: 1,
-            process: ProcessKind::Browser,
-            bug_type: "202".into(),
-            exception: String::new(),
-            subtype: String::new(),
-            signal: String::new(),
-            termination_namespace: "FRONTBOARD".into(),
-            termination_code: "0x8badf00d".into(),
-            build: "65ea738a-81f5-3266-b185-dce44bf92ead".into(),
-            main_thread: true,
-            frames: vec!["lointain + 0x4a1f20".into(), "AppKit + 0x1c4d8  -[NSApplication run]".into()],
-        };
-        let recent = Recent::read("5 page loaded\n26 space.next\n99 download\n");
-        let crash = Crash { version: env!("CARGO_PKG_VERSION").into(), panic: None, signal: None, facts: Some(facts) };
-        Self::new(Kind::Crash, rules::crash_text(&crash, &recent, 100, &setup()))
-    }
-
     pub(crate) fn demo_page_helper() -> Self {
         let helper = CrashFacts {
             pid: 88,
+            parent_pid: Some(1),
             process: ProcessKind::HelperRenderer,
             bug_type: "309".into(),
             exception: "EXC_BAD_ACCESS".into(),
@@ -612,6 +607,7 @@ impl Card {
         let frames = ["lointain + 0x4a1f20", "lointain + 0x49e0b8", "AppKit + 0x1c4d8  -[NSWindow close]", "lointain + 0x11c4d4"].map(String::from).to_vec();
         let facts = CrashFacts {
             pid: 1,
+            parent_pid: Some(1),
             process: ProcessKind::Browser,
             bug_type: "309".into(),
             exception: "EXC_BAD_ACCESS".into(),
@@ -672,8 +668,9 @@ pub struct Reports {
     log: Option<Log>,
     /// Whitelisted runtime failures observed in this session.
     failures: Failures,
-    /// When this run started (Unix seconds), for matching recent helper `.ips` files.
-    started: u64,
+    /// Earliest Unix second from which helper `.ips` files may be read (never before start, and
+    /// bumped past the end of private browsing so no private crash ever leaks).
+    helper_since: u64,
     crash: Option<Receiver<String>>,
     answer: Option<Receiver<Result<(), String>>>,
     /// Shared bridge with the process-wide panic hook.
@@ -707,7 +704,7 @@ impl Default for Reports {
             page_aside: None,
             log: None,
             failures: Failures::default(),
-            started: unix_now(),
+            helper_since: unix_now(),
             crash: None,
             answer: None,
             bridge: panic_bridge(),
@@ -730,40 +727,40 @@ impl Default for Reports {
 
 impl Reports {
     pub fn begin(&mut self, last: LastRun) {
-        (self.log, self.crash, self.started, self.bridge) = (last.log, last.crash, last.started, last.bridge);
+        (self.log, self.crash, self.helper_since, self.bridge) = (last.log, last.crash, last.started, last.bridge);
     }
 
     /// Writes `word` in the log. Nothing is written while there is `private` browsing, on screen or
     /// not: what a page out of view did would tell of it.
     pub fn note(&mut self, private: bool, word: &str) {
-        if !private && let Some(log) = &mut self.log {
+        if private {
+            self.helper_since = self.helper_since.max(unix_now() + 2);
+            return;
+        }
+        if let Some(log) = &mut self.log {
             log.add(word);
         }
     }
 
     /// Records a whitelisted non-fatal failure for this session. Silent during private browsing.
     pub fn record_failure(&mut self, private: bool, failure: Failure) {
-        if !private {
-            self.failures.add(unix_now(), failure);
+        if private {
+            self.helper_since = self.helper_since.max(unix_now() + 2);
+            return;
         }
+        self.failures.add(unix_now(), failure);
     }
 
     /// Records a whitelisted startup or subsystem failure code (e.g. `"startup.session"`).
     pub fn record_subsystem_failure(&mut self, private: bool, code: &'static str) {
-        if !private {
-            let now = unix_now();
-            if self.failures.add(now, Failure::Subsystem(code)) {
-                let event = if code.starts_with("startup.") {
-                    "startup problem"
-                } else if code == "session.save" {
-                    "session save failed"
-                } else if code.starts_with("history.") {
-                    "history failed"
-                } else {
-                    "agent failed"
-                };
-                self.note(false, event);
-            }
+        if private {
+            self.helper_since = self.helper_since.max(unix_now() + 2);
+            return;
+        }
+        let now = unix_now();
+        if self.failures.add(now, Failure::Subsystem(code)) {
+            let event = if code.starts_with("startup.") { "startup problem" } else { "agent failed" };
+            self.note(false, event);
         }
     }
 
@@ -817,19 +814,26 @@ pub fn open_feedback(s: &mut State, tx: &mut Tx) {
     // Check for any recent helper crash in this session (only when the user opens feedback, never
     // while idle) so GPU/Plugin/Renderer helper crashes appear in "Something is broken" reports.
     let private = s.b.private_space().is_some();
-    if !private && !s.bar_inline {
+    if private {
+        s.reports.helper_since = s.reports.helper_since.max(unix_now() + 2);
+    } else if !s.bar_inline {
         let folders = diagnostic_folders();
-        if let Some((h, at)) = find_helper_crash(&folders, s.reports.started, None) {
-            s.reports.failures.add(at, Failure::HelperCrashed { process: h.process, exception: h.exception, signal: h.signal });
+        if let Some((h, at)) = find_helper_crash(&folders, s.reports.helper_since, None, std::process::id(), None)
+            && s.reports.failures.add(at, Failure::HelperCrashed { process: h.process, exception: h.exception, signal: h.signal })
+        {
             s.reports.note(false, "helper crashed");
         }
     }
     // A card with words on it stays: closing it is the person's to do.
     if !s.reports.card.as_ref().is_some_and(|c| c.kind.feedback() || c.written() || c.sending) {
-        let card = s.reports.words_aside.take().unwrap_or_else(|| {
-            let text = rules::bug_text(&s.reports.recent(), &s.reports.failures, unix_now(), &setup());
-            Card::new(Kind::Bug, text)
-        });
+        let text = rules::bug_text(&s.reports.recent(), &s.reports.failures, unix_now(), &setup());
+        let mut card = Card::new(Kind::Bug, text);
+        if let Some(aside) = s.reports.words_aside.take() {
+            (card.note, card.email) = (aside.note, aside.email);
+            if aside.kind == Kind::Idea {
+                card.set_feedback_kind(Kind::Idea);
+            }
+        }
         s.reports.show(card);
     }
     take_keys(s, tx);
@@ -840,9 +844,14 @@ pub fn open_feedback(s: &mut State, tx: &mut Tx) {
 pub fn open_page(s: &mut State, id: TabId, tx: &mut Tx) {
     let Some(rec) = s.recovery.get(&id) else { return };
     let private = s.b.private_space().is_some();
-    let helper = if !private && !s.bar_inline {
+    let helper = if private {
+        s.reports.helper_since = s.reports.helper_since.max(unix_now() + 2);
+        None
+    } else if !s.bar_inline {
         let folders = diagnostic_folders();
-        find_helper_crash(&folders, s.reports.started, Some(ProcessKind::HelperRenderer)).map(|(f, _)| f)
+        let since = rec.crashed_at.map_or(s.reports.helper_since, |t| t.saturating_sub(5).max(s.reports.helper_since));
+        let until = rec.crashed_at.map(|t| t + 120);
+        find_helper_crash(&folders, since, until, std::process::id(), Some(ProcessKind::HelperRenderer)).map(|(f, _)| f)
     } else {
         None
     };
@@ -1361,7 +1370,7 @@ mod tests {
     }
 
     fn ips(pid: u32, process: &str) -> String {
-        format!("{{}}\n{{\"pid\":{pid},\"procName\":\"{process}\",\"exception\":{{\"type\":\"EXC_CRASH\",\"signal\":\"SIGABRT\"}},\"faultingThread\":0}}")
+        format!("{{}}\n{{\"pid\":{pid},\"parentPid\":1,\"procName\":\"{process}\",\"exception\":{{\"type\":\"EXC_CRASH\",\"signal\":\"SIGABRT\"}},\"faultingThread\":0}}")
     }
 
     /// A panic Lointain lived through is no crash: the frame loop that goes on takes the note back
@@ -1420,17 +1429,20 @@ mod tests {
         assert!(text.contains("signal SIGSEGV"), "{text}");
     }
 
-    /// Helper `.ips` crashes (Renderer and GPU) are discovered without being mistaken for browser crashes.
+    /// Helper `.ips` crashes (Renderer and GPU) are discovered only for this process's `parentPid`
+    /// and within the time window, never from another build or before private browsing ended.
     #[test]
     fn helper_crashes_are_found_by_kind() {
         let d = folder("helper");
         let since = unix_now() - 60;
         std::fs::write(d.join("lointain Helper (GPU)-1.ips"), ips(90, "lointain Helper (GPU)")).unwrap();
         std::fs::write(d.join("lointain Helper (Renderer)-2.ips"), ips(91, "lointain Helper (Renderer)")).unwrap();
-        let (ren, _) = find_helper_crash(&[d.clone()], since, Some(ProcessKind::HelperRenderer)).expect("renderer");
+        assert!(find_helper_crash(&[d.clone()], since, None, 999, None).is_none(), "other parentPid ignored");
+        let (ren, _) = find_helper_crash(&[d.clone()], since, Some(unix_now() + 60), 1, Some(ProcessKind::HelperRenderer)).expect("renderer");
         assert_eq!(ren.process, ProcessKind::HelperRenderer);
-        let (gpu, _) = find_helper_crash(&[d], since, Some(ProcessKind::HelperGpu)).expect("gpu");
+        let (gpu, _) = find_helper_crash(&[d.clone()], since, None, 1, Some(ProcessKind::HelperGpu)).expect("gpu");
         assert_eq!(gpu.process, ProcessKind::HelperGpu);
+        assert!(find_helper_crash(&[d], unix_now() + 2, None, 1, None).is_none(), "before private_ended_at ignored");
     }
 
     /// macOS writes the file a moment after the crash: a quick relaunch still finds it.
@@ -1455,10 +1467,11 @@ mod tests {
         r.note(true, "tab.close");
         r.note(false, "tab.pin");
         r.record_subsystem_failure(true, "startup.session");
-        r.record_subsystem_failure(false, "session.save");
+        r.record_subsystem_failure(false, "startup.config");
         let log = std::fs::read_to_string(d.join(RECENT)).unwrap();
-        assert!(log.contains("started") && log.contains("tab.pin") && log.contains("session save failed") && !log.contains("tab.close") && !log.contains("startup problem"), "{log}");
+        assert!(log.contains("started") && log.contains("tab.pin") && log.contains("startup problem") && !log.contains("tab.close"), "{log}");
         assert_eq!(r.failures.len(), 1);
+        assert!(r.helper_since >= unix_now(), "private browsing bumped helper_since");
         r.quit(&d);
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
     }
