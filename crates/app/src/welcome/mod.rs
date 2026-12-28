@@ -50,7 +50,7 @@ const PREVIEW_ACTIVE_JPG: &[u8] = include_bytes!("../../assets/welcome/Active.jp
 const PREVIEW_SPLIT_JPG: &[u8] = include_bytes!("../../assets/welcome/Split.jpg");
 const PREVIEW_PERSONAL_JPG: &[u8] = include_bytes!("../../assets/welcome/Personal.jpg");
 const PREVIEW_AGENT_JPG: &[u8] = include_bytes!("../../assets/welcome/Agent.jpg");
-/// The website’s paintings (`site/horizon/landscapes.webp`), one for each part of the day, cut so their land is high.
+/// The website’s paintings (`site/horizon/landscapes.webp`), one for each part of the day, cut so their land shows over the browser.
 const FAR_DAWN_JPG: &[u8] = include_bytes!("../../assets/welcome/far-dawn.jpg");
 const FAR_ALPS_JPG: &[u8] = include_bytes!("../../assets/welcome/far-alps.jpg");
 const FAR_COAST_JPG: &[u8] = include_bytes!("../../assets/welcome/far-coast.jpg");
@@ -1275,18 +1275,6 @@ mod tests {
         for size in [(720.0, 480.0), (900.0, 600.0), (1320.0, 860.0), (1520.0, 950.0), (1920.0, 1200.0), (2560.0, 1440.0)] {
             let [_, _, _, h] = rect_of(&welcome_runtime(size, Step::Welcome), "welcome-title").unwrap();
             assert!(h < 60.0, "{size:?}: the title is {h} tall, which is two lines");
-        }
-    }
-
-    /// The land of every painting is between a fifth and two fifths of its height.
-    #[test]
-    fn the_browser_stands_low_enough_to_show_the_land() {
-        for size in [(720.0, 480.0), (1100.0, 700.0), (1320.0, 860.0), (1920.0, 1200.0)] {
-            let rt = welcome_runtime(size, Step::Welcome);
-            let (panel, figure) = (rect_of(&rt, "welcome-preview-panel").unwrap(), rect_of(&rt, "welcome-preview-card").unwrap());
-            let over = (figure[1] - panel[1]) / panel[3];
-            assert!(over >= 0.36, "{size:?}: only {over:.2} of the painting is over the browser");
-            assert!(figure[1] + figure[3] <= panel[1] + panel[3], "{size:?}: it stands in the panel");
         }
     }
 

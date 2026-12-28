@@ -106,12 +106,6 @@ impl Layout {
         }
     }
 
-    /// The room beside the picture of the browser, and under it.
-    fn fig_gap(&self) -> f32 {
-        let panel_w = ((self.win_w - 16.0) * self.right_frac - 12.0).max(0.0);
-        ((panel_w - self.fig_w) * 0.5).clamp(8.0, 24.0)
-    }
-
     fn subtitle_size(&self) -> f32 {
         if self.short_h { 14.0 } else { 16.0 }
     }
@@ -1183,10 +1177,7 @@ fn preview_panel(s: &State, l: &Look, lay: Layout, reduced_motion: bool) -> El {
         .radius(9.0)
         .clip_rounded(9.0)
         .gradient(l.sky, l.sky_low)
-        // The browser stands low, so the land is seen over it.
-        .items_center()
-        .justify_end()
-        .pb(lay.fig_gap())
+        .center()
         .child(far_layer)
         .child(haze)
         .child(figure);
