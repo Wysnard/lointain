@@ -673,7 +673,7 @@ impl State {
     /// Opens or focuses the native History tab (`lointain://history`) in the current Space.
     /// Never creates duplicate History tabs in the same Space; retains filters & scroll on return.
     pub fn open_history(&mut self) -> Option<TabId> {
-        self.close_appearance();
+        self.close_appearance_picker();
         self.close_site_info();
         self.dismiss_tab_menu_quiet();
         let existing = self.b.current().ordered().find(|&id| self.is_history_tab(id));

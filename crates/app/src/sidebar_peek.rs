@@ -207,7 +207,6 @@ pub fn is_held_open(s: &State) -> bool {
         || s.drag.is_some()
         || s.spaces_footer.is_reordering()
         || s.tab_menu.is_some()
-        || s.appearance_open
         || s.site_info.is_some()
         || s.zoom_popover.is_some()
         || s.nav_history.is_open()
@@ -322,7 +321,7 @@ pub fn reveal_now(s: &mut State, sticky: bool, tx: &mut Tx) -> bool {
 pub fn dismiss(s: &mut State, tx: &mut Tx) -> bool {
     let was_visible = s.peek.hide_now();
     let dismissed_hover = s.hover_preview.dismiss_hard();
-    let closed_app = s.close_appearance();
+    s.close_appearance_picker();
     let closed_site = s.close_site_info();
     let closed_zoom = s.close_zoom_popover();
     let closed_nav = s.close_nav_history();
@@ -344,7 +343,7 @@ pub fn dismiss(s: &mut State, tx: &mut Tx) -> bool {
             s.engine.send(lointain_engine::Command::FocusUi);
         }
     }
-    if was_visible || dismissed_hover || closed_app || closed_site || closed_zoom || closed_nav || had_menu || had_editor || had_rename || had_create || had_selection || had_reorder {
+    if was_visible || dismissed_hover || closed_site || closed_zoom || closed_nav || had_menu || had_editor || had_rename || had_create || had_selection || had_reorder {
         if s.peek.reduced_motion.get() {
             tx.instant();
         } else {
@@ -680,7 +679,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> El {
     let (win_w, win_h) = if inline { cx.window_size() } else { window_size(s) };
     let [x, y, card_w, card_h] = card_rect(win_w, win_h, s.theme.layout.sidebar_width, on_right);
 
-    let content = crate::view::sidebar_content(s, &l, reduced_transparency, card_h, reduced_motion, true);
+    let content = crate::view::sidebar_content(s, &l, card_h, reduced_motion, true);
 
     let mut surface = col()
         .key("sidebar-peek-surface")
@@ -723,7 +722,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> El {
             }
         })
         .on_background_press(|s: &mut State| {
-            s.close_appearance();
+            s.close_appearance_picker();
             s.close_site_info();
             s.close_zoom_popover();
             s.close_nav_history();

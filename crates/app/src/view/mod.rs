@@ -4,6 +4,7 @@
 use lointain_core::url;
 use lointain_core::TabId;
 use lointain_ui::button::IconButton;
+use lointain_ui::labels::Dot;
 use lointain_ui::folder_row::{FolderRow, PEEK_ICON, page_letter, peek_shown};
 use lointain_ui::window_buttons::{self, WindowButtons};
 use rune::{Color, Cursor, Cx, El, Tx, col, el, icon, row, spacer, text};
@@ -23,7 +24,7 @@ pub use pins::LIFTED_SIZE;
 #[cfg(test)] pub(crate) use pins::{is_pulling_out, lifted_rect};
 pub(crate) use pins::{PULL_OUT_MARGIN, can_drop_item_on_space, is_pulling_out_for, lifted_crosses_sidebar, lifted_in_peek_overlay, sidebar_edge};
 use pins::lifted;
-pub(crate) use sidebar::sidebar_content;
+pub(crate) use sidebar::{sidebar_content, space_menu_open};
 use sidebar::sidebar;
 
 pub const PAGE: &str = "page";
@@ -116,7 +117,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         // out toward its window edge, so nothing in it reflows while it moves.
         let w = s.theme.layout.sidebar_width;
         let offset_x = if on_right { w * (1.0 - v) } else { -w * (1.0 - v) };
-        el().w(w * v).h_full().clip_rounded(0.0).child(sidebar(s, &l, reduced_transparency, win_h, reduced_motion).absolute(offset_x, 0.0).opacity(v.powf(2.0)))
+        el().w(w * v).h_full().clip_rounded(0.0).child(sidebar(s, &l, win_h, reduced_motion).absolute(offset_x, 0.0).opacity(v.powf(2.0)))
     });
     // Hidden (or when the sidebar is on the right, leaving top-left for macOS traffic lights),
     // the page drops below the traffic lights and takes the outer gutter on its free edge.
@@ -207,7 +208,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     {
         root = root.child(card);
     }
-    if s.appearance_open || s.site_info.is_some() || s.zoom_popover.is_some() || s.nav_history.is_open() || s.renaming.is_some() || s.creating_space.is_some() || (!s.sidebar && s.peek.is_visible()) {
+    if s.site_info.is_some() || s.zoom_popover.is_some() || s.nav_history.is_open() || s.renaming.is_some() || s.creating_space.is_some() || (!s.sidebar && s.peek.is_visible()) {
         root = root.on_background_press(|s: &mut State, tx: &mut Tx| {
             if s.renaming.is_some() {
                 s.commit_space_rename_from_blur(tx);
@@ -218,7 +219,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             if !s.sidebar && s.peek.is_visible() {
                 crate::sidebar_peek::dismiss(s, tx);
             } else {
-                s.close_appearance();
+                s.close_appearance_picker();
                 s.close_site_info();
                 s.close_zoom_popover_with_tx(tx);
                 s.close_nav_history();
@@ -306,11 +307,14 @@ fn collapsed_strip(s: &State, l: &Look, v: f32, win_w: f32) -> El {
     let find_open = s.bar.open && s.bar.mode == BarMode::Find;
     let find_btn = strip_button(l, "strip-find", &icons::SEARCH, "Find in page", can_find, find_open, |s, tx| crate::find::toggle(s, tx));
 
+    let space = (!s.b.in_private()).then(|| strip_space(s, l, win_w));
     let left_badge = if s.b.in_private() { crate::private::strip_badge(s, l) } else { crate::private::away_badge(s, l) };
     let has_private_badge = s.b.in_private() || s.b.private_space().is_some();
 
-    let left_min = 76.0 + 85.0 + if s.b.in_private() { 220.0 } else if has_private_badge { 130.0 } else { 0.0 };
+    let left_min = 76.0 + 85.0 + if s.b.in_private() { 220.0 } else if has_private_badge { 130.0 } else { 0.0 } + if s.b.in_private() { 0.0 } else { strip_space_w(s, win_w) };
     let right_min = 14.0 + 27.0 + if ext_count > 0 { ext_count as f32 * 30.0 + 4.0 } else { 0.0 };
+    // The address stays in the middle of the window while there is room for it there.
+    let right_min = if win_w - 2.0 * left_min >= 140.0 { right_min.max(left_min) } else { right_min };
     let symmetric = (!has_private_badge && win_w >= 560.0) || win_w >= 960.0;
 
     let mut left_group = row()
@@ -318,6 +322,7 @@ fn collapsed_strip(s: &State, l: &Look, v: f32, win_w: f32) -> El {
         .center_y()
         .child(el().w(76.0).shrink_by(0.0))
         .child(controls)
+        .children(space)
         .child(left_badge);
     let strip_zoom = crate::zoom::strip_badge(s, l);
     let mut right_group = row()
@@ -353,6 +358,46 @@ fn collapsed_strip(s: &State, l: &Look, v: f32, win_w: f32) -> El {
         strip = strip.child(left_group).child(spacer()).child(middle).child(spacer()).child(right_group);
     }
     strip
+}
+
+/// The most room the Space's name gets in the strip.
+fn strip_space_most(win_w: f32) -> f32 {
+    (win_w * 0.16).clamp(96.0, 180.0)
+}
+
+/// About how much it takes, with the room around it.
+fn strip_space_w(s: &State, win_w: f32) -> f32 {
+    (s.b.current().name.chars().count() as f32 * 8.0 + 34.0).min(strip_space_most(win_w)) + 12.0
+}
+
+/// The Space on screen, in the strip: its dot and its name, which open its menu. It says whose
+/// logins the page has, so it stays in a narrow window too.
+fn strip_space(s: &State, l: &Look, win_w: f32) -> El {
+    let sp = s.b.current();
+    let open = space_menu_open(s);
+    let mut b = row()
+        .key(crate::tab_menu::STRIP_SPACE)
+        .role("button")
+        .label(format!("Space {}", sp.name))
+        .expanded(open)
+        .ml(4.0)
+        .h(27.0)
+        .px(8.0)
+        .gap(6.0)
+        .center_y()
+        .shrink_by(0.0)
+        .max_w(strip_space_most(win_w))
+        .radius(s.theme.radius.control)
+        .hover_fill(l.wash(0.06))
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut State, tx: &mut Tx| s.press_space_name(crate::tab_menu::STRIP_SPACE, None, tx))
+        .on_secondary_press_local(|s: &mut State, p, tx| s.open_space_menu(s.b.active_space, p, crate::tab_menu::STRIP_SPACE.into(), tx))
+        .child(Dot::new(l, l.space).view().shrink_by(0.0))
+        .child(text(sp.name.clone()).font(l.font(12.0, 550.0)).color(l.ink.alpha(0.85)).truncate().min_w(0.0).shrink());
+    if open {
+        b = b.fill(l.wash(0.08));
+    }
+    b
 }
 
 /// The middle of the top strip while the sidebar is hidden: security cue, host, and page title.

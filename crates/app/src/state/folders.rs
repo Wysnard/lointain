@@ -105,7 +105,7 @@ impl State {
         crate::switcher::dismiss_quiet(self);
         self.renaming = None;
         self.clear_new_space();
-        self.close_appearance();
+        self.close_appearance_picker();
         self.close_site_info();
         if !self.sidebar && !self.peek.is_visible() {
             self.sidebar = true;
@@ -239,7 +239,7 @@ impl State {
         self.dismiss_tab_menu_quiet();
         self.dismiss_page_menu_quiet();
         crate::switcher::dismiss_quiet(self);
-        self.close_appearance();
+        self.close_appearance_picker();
         self.close_site_info();
         self.close_zoom_popover();
         self.close_nav_history();
@@ -353,7 +353,7 @@ impl State {
         self.dismiss_tab_menu_quiet();
         self.dismiss_page_menu_quiet();
         crate::switcher::dismiss_quiet(self);
-        self.close_appearance();
+        self.close_appearance_picker();
         self.close_site_info();
         self.close_zoom_popover();
         self.close_nav_history();

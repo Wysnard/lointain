@@ -252,6 +252,8 @@ pub struct Menu<'a, S> {
     transparency: f32,
     items: usize,
     rows: Vec<El>,
+    /// What a screen reader is on, when that is a part of the line that is lit.
+    within: Option<String>,
 }
 
 impl<'a, S: 'static> Menu<'a, S> {
@@ -260,7 +262,7 @@ impl<'a, S: 'static> Menu<'a, S> {
     /// screen reader says `label`. `keys` says where the caller keeps them, and is told where the
     /// mouse is.
     pub fn new(l: &'a Look, key: &'static str, label: impl Into<String>, list: List<'a>, now: &ListKeys, keys: KeysOf<S>) -> Self {
-        Menu { l, key, label: label.into(), list, held: now.held(), keys, glass: None, transparency: 0.0, items: 0, rows: Vec::new() }
+        Menu { l, key, label: label.into(), list, held: now.held(), keys, glass: None, transparency: 0.0, items: 0, rows: Vec::new(), within: None }
     }
 
     /// Puts the system's blur on the layer under the rows, seen through the card as much as the
@@ -310,6 +312,29 @@ impl<'a, S: 'static> Menu<'a, S> {
         self
     }
 
+    /// The next line drawn by the caller, for one that is no plain row: a row of colours, or a few
+    /// words and a button. `draw` is given the menu's colours and whether the keys are on the line,
+    /// and answers with the key of the part they are on, if it has parts. What a press on it does
+    /// is the caller's, and Return on it comes to the caller's keys as on any other line.
+    pub fn own(mut self, draw: impl FnOnce(&Colors, bool) -> (El, Option<String>)) -> Self {
+        let keys = self.keys;
+        let i = self.items;
+        debug_assert!(self.list.item(i).is_some(), "{}: more rows than lines", self.key);
+        let lit = self.held == Some(i);
+        let (part, within) = draw(&colors_in_space(self.l, self.see_through()), lit);
+        if lit {
+            self.within = within;
+        }
+        self.items += 1;
+        self.rows.push(col().w_full().shrink_by(0.0).key(format!("{}-item-{i}", self.key)).child(part).on_pointer_move_local(move |s: &mut S, ev: PointerEvent, tx: &mut Tx| {
+            let pos = [ev.window_x, ev.window_y];
+            if keys(s, pos).is_some_and(|keys| keys.leave(pos)) {
+                tx.instant();
+            }
+        }));
+        self
+    }
+
     /// The menu, there at once and gone at once. `on_key` hears every key, and `close` runs for
     /// Escape and for a press outside.
     pub fn view(self, on_key: impl Fn(&mut S, &KeyEvent, &mut Tx) -> bool + 'static, close: impl Fn(&mut S, &mut Tx) + 'static) -> El {
@@ -327,7 +352,7 @@ impl<'a, S: 'static> Menu<'a, S> {
             .instant_changes()
             .transition(Transition::none());
         match self.held {
-            Some(i) => card.active_descendant(format!("{}-item-{i}", self.key)),
+            Some(i) => card.active_descendant(self.within.unwrap_or_else(|| format!("{}-item-{i}", self.key))),
             None => card,
         }
     }

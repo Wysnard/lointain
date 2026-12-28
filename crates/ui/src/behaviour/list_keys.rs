@@ -150,6 +150,19 @@ impl ListKeys {
         moved && self.hold(i)
     }
 
+    /// The mouse is over something in the list that is no plain line, at `pos` in the window: no line
+    /// is lit under it. One that has not moved takes nothing from the keys. True when that is news.
+    pub fn leave(&mut self, pos: [f32; 2]) -> bool {
+        let moved = self.mouse != Some(pos);
+        self.mouse = Some(pos);
+        let news = moved && self.held().is_some();
+        if news {
+            self.at = RovingFocus::new();
+            self.typed.reset();
+        }
+        news
+    }
+
     /// What `ev` means in `list`. `clock` is the time, in seconds: letters typed close together are
     /// one word. A key with a name, such as Down or Escape, means the same with ⌘, ⌥ or ⌃ held, as
     /// when a menu was opened with ⌃ and a click; a letter is then a shortcut and not typed. A list
@@ -317,6 +330,18 @@ mod tests {
         assert_eq!(ListKeys::on(1).press(&ev(Key::Right), 0.0, &menu()), Hit::Nothing);
         // Left and Right are a right-click menu's only.
         assert_eq!(ListKeys::on(0).press(&ev(Key::Left), 0.0, &List::pull_down(items(&[false]))), Hit::Nothing);
+    }
+
+    #[test]
+    fn a_mouse_over_what_is_no_line_lights_none_but_a_still_one_takes_nothing() {
+        let mut keys = ListKeys::on(2);
+        assert!(keys.leave([5.0, 5.0]));
+        assert_eq!(keys.held(), None);
+        assert!(!keys.leave([6.0, 5.0]), "no news: none was lit");
+        // The arrows moved on under a mouse that stays where it is.
+        assert!(keys.hold(1));
+        assert!(!keys.leave([6.0, 5.0]));
+        assert_eq!(keys.held(), Some(1));
     }
 
     #[test]

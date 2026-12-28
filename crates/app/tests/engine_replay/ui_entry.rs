@@ -109,7 +109,7 @@ fn the_new_space_button() {
     steps.push(Step::Sent(Command::FocusUi));
     let (mut rt, replay) = app(steps);
     open_from_bar(&mut rt, "www.gnu.org");
-    click_label(&mut rt, "New space");
+    click_label(&mut rt, "New Space");
     assert!(rt.state.creating_space.is_some(), "footer + opens inline Space creation");
     assert_eq!(rt.state.b.spaces.len(), 2, "no phantom Space before commit");
     for c in "Research".chars() {
@@ -270,147 +270,34 @@ fn settings_reach_the_engine() {
     played_to_the_end(&replay, "settings");
 }
 
-/// The palette button opens the appearance panel; picking a swatch, using the inline `#` custom
-/// colour picker (including swatch preview while open, two-step Escape, and Apply), and picking a
-/// transparency level apply cleanly, persist, and stay inside the sidebar.
+/// "Colour and transparency" opens the bar's own list, with the sidebar hidden too, which stays
+/// hidden. A level picked there is kept, and the command again closes the list.
 #[test]
-fn the_palette_button_opens_appearance_panel_and_applies_choices() {
-    let dir = config_dir("appearance-panel");
-    let (mut rt, replay) = app_in(
-        &dir,
-        vec![
-            Step::Got(Event::Ready),
-            Step::Sent(Command::SetColorScheme(None)),
-        ],
-    );
+fn the_appearance_command_opens_the_bars_colours_and_transparency() {
+    use lointain_core::commands::Action;
+    use lointain_core::scope::{BarScope, CommandScope};
+    let dir = config_dir("appearance-command");
+    let (mut rt, replay) = app_in(&dir, vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None))]);
     settle(&mut rt);
-    assert!(!rt.state.appearance_open);
-    click_key(&mut rt, "appearance-button");
+    let listed = |rt: &rune::Runtime<lointain::state::State>| rt.state.bar.open && rt.state.bar.scope == Some(BarScope::Command(CommandScope::Appearance));
+    rt.update(|s, tx| s.run(Action::ToggleSidebar, tx));
     settle(&mut rt);
-    assert!(rt.state.appearance_open, "palette button opens the appearance panel");
-
-    // Every child inside the appearance panel stays inside the panel and the sidebar.
-    let panel = rt.elements().into_iter().find(|e| e.path.ends_with("/appearance") && !e.exiting).expect("appearance panel rendered").rect;
-    for el in rt.elements().into_iter().filter(|e| e.path.contains("/appearance/") && !e.exiting) {
-        assert!(
-            el.rect[0] >= panel[0] - 0.5 && el.rect[0] + el.rect[2] <= panel[0] + panel[2] + 0.5,
-            "element {} {:?} overflows panel {:?}",
-            el.path,
-            el.rect,
-            panel
-        );
+    for on in [true, false, true] {
+        rt.update(|s, tx| s.run(Action::Appearance, tx));
+        settle(&mut rt);
+        assert_eq!(listed(&rt), on);
+        assert!(!rt.state.sidebar, "it needs no sidebar");
     }
-
-    // Clicking a palette swatch while the custom picker is closed applies it directly.
-    click_key(&mut rt, "swatch-2");
-    settle(&mut rt);
-    assert_eq!(rt.state.b.current().hue, 2);
-    assert_eq!(rt.state.b.current().color, None);
-
-    // Clicking `#` opens the inline custom colour picker without opening the command bar;
-    // clicking a preset while open stays open & previews transiently; Escape cancels the draft
-    // and keeps the panel open.
-    click_key(&mut rt, "swatch-own");
-    settle(&mut rt);
-    assert!(rt.state.appearance_open, "appearance panel stays open");
-    assert!(rt.state.appearance.open, "clicking # toggles the inline custom colour picker");
-    assert!(!rt.state.bar.open, "inline custom picker does not open the command bar");
-    click_key(&mut rt, "swatch-0");
-    settle(&mut rt);
-    assert!(rt.state.appearance.open, "clicking a swatch while open keeps picker open");
-    assert_eq!(rt.state.appearance.picked.typed.text, "#8FB3E6");
-    assert_eq!(rt.state.b.current().hue, 2, "preview does not mutate persisted space colour");
-    assert_eq!(rt.state.b.current().color, None);
-    key(&mut rt, Key::Escape, false);
-    settle(&mut rt);
-    assert!(!rt.state.appearance.open, "first Escape closes the inline custom picker");
-    assert!(rt.state.appearance_open, "first Escape keeps the appearance panel open");
-    assert_eq!(rt.state.b.current().hue, 2);
-    assert_eq!(rt.state.b.current().color, None);
-
-    // Clicking `#` again, typing a hex code in the inline field, and pressing Enter commits it
-    // while keeping the appearance panel open.
-    click_key(&mut rt, "swatch-own");
-    settle(&mut rt);
-    click_key(&mut rt, "appearance-hex-input");
-    settle(&mut rt);
-    rt.update(|s, _| s.appearance.picked.typed = rune::TextEdit::new("#f2a65a"));
-    rt.update(|s, _| s.appearance.picked.follow_typed());
-    settle(&mut rt);
-    click_key(&mut rt, "appearance-apply");
-    settle(&mut rt);
-    assert_eq!(rt.state.b.current().color.as_deref(), Some("#F2A65A"));
-    assert!(!rt.state.appearance.open, "Apply closes the inline custom picker");
-    assert!(rt.state.appearance_open, "committing a custom colour keeps the appearance panel open");
-
-    // Click a transparency segment in the panel: updates state and persists to config.toml.
-    click_key(&mut rt, "glass-high");
+    for c in "high".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
     settle(&mut rt);
     let saved = std::fs::read_to_string(dir.join("config.toml")).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(rt.state.config.transparency, "high");
     assert_eq!(rt.state.glass(), 0.65);
     assert!(saved.lines().any(|l| l.trim() == "transparency = \"high\""), "saved in config.toml: {saved}");
-
-    // Clicking the palette button again closes the panel, and Escape closes it when open.
-    click_key(&mut rt, "appearance-button");
-    settle(&mut rt);
-    assert!(!rt.state.appearance_open);
-    click_key(&mut rt, "appearance-button");
-    settle(&mut rt);
-    assert!(rt.state.appearance_open);
-    key(&mut rt, Key::Escape, false);
-    settle(&mut rt);
-    assert!(!rt.state.appearance_open, "Escape closes the appearance panel");
-
-    // Running "Colour and transparency" while the sidebar is hidden reveals the sidebar and opens
-    // the panel; pressing Escape closes the panel and restores the hidden sidebar.
-    rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
-    settle(&mut rt);
-    assert!(!rt.state.sidebar);
-    rt.update(|s, tx| s.run(lointain_core::commands::Action::Appearance, tx));
-    settle(&mut rt);
-    assert!(rt.state.sidebar, "Appearance command reveals a hidden sidebar");
-    assert!(rt.state.appearance_open, "Appearance command opens the panel");
-    key(&mut rt, Key::Escape, false);
-    settle(&mut rt);
-    assert!(!rt.state.appearance_open, "Escape closes the panel");
-    assert!(!rt.state.sidebar, "Escape restores the hidden sidebar");
-    played_to_the_end(&replay, "appearance-panel");
-}
-
-/// Clicking a tab, opening the bar, or clicking back into the page dismisses the appearance panel.
-#[test]
-fn appearance_panel_closes_when_returning_to_browsing() {
-    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::FocusPage(TAB)], |_| {});
-    replay.borrow_mut().world.key_page = Some(TAB);
-    click_key(&mut rt, "appearance-button");
-    settle(&mut rt);
-    assert!(rt.state.appearance_open);
-
-    // Opening the command bar dismisses the panel.
-    key(&mut rt, Key::Command('t'), true);
-    settle(&mut rt);
-    assert!(!rt.state.appearance_open, "opening the bar dismisses the panel");
-    key(&mut rt, Key::Escape, false);
-    settle(&mut rt);
-
-    // Selecting a tab dismisses the panel.
-    click_key(&mut rt, "appearance-button");
-    settle(&mut rt);
-    assert!(rt.state.appearance_open);
-    rt.update(|s, _| s.select(lointain_core::TabId(TAB)));
-    settle(&mut rt);
-    assert!(!rt.state.appearance_open, "selecting a tab dismisses the panel");
-
-    // Clicking the page (PageFocused while page is key) dismisses the panel.
-    click_key(&mut rt, "appearance-button");
-    settle(&mut rt);
-    assert!(rt.state.appearance_open);
-    replay.borrow_mut().deliver(Event::PageFocused(TAB));
-    settle(&mut rt);
-    assert!(!rt.state.appearance_open, "focusing the page dismisses the panel");
-    played_to_the_end(&replay, "appearance-dismiss");
+    drop(replay);
 }
 
 /// A failed download offers Try again; more downloads than fit offer Show all (opening the

@@ -1,7 +1,7 @@
 //! Lointain's only appearance choices: each space's colour and how much of the desktop shows
-//! through the window frame. They are reached from the palette button's panel at the foot of the
-//! sidebar (`appearance::panel`) and from the command bar ("Colour: Green",
-//! "Colour: #A1B2C3" when a colour is typed, "Transparency: High").
+//! through the window frame. A colour is chosen in the Space's own menu (`tab_menu.rs`), in Settings
+//! and in the command bar ("Colour: Green", "Colour: #A1B2C3" when a colour is typed); the
+//! transparency, which is every Space's, in Settings and in the bar ("Transparency: High").
 //!
 //! A space's colour is kept with the session (`Space::color`, `Space::hue`); the transparency in
 //! config.toml (`transparency = "…"`), rewritten in place so every other line stays.
@@ -13,10 +13,9 @@ use lointain_core::config::TRANSPARENCY;
 use lointain_core::theme::Theme;
 use lointain_core::{SpaceColor, SpaceId};
 use lointain_ui::color_picker::{ColorPicker, Picked, Swatch, read_hex};
-use lointain_ui::popover::{self, Popover};
-use rune::{Cursor, El, ScrollSpec, Transition, Tx, col, el, row, text};
+use rune::{El, Tx};
 
-use crate::look::{Edges, Look, color};
+use crate::look::{Look, color};
 use crate::state::State;
 
 /// The palette's names, in the order of Air's `spaces` (indexed by `Space::hue`).
@@ -31,7 +30,7 @@ const GLASS: &str = "look:glass:";
 
 // ---- Custom colour picker state -----------------------------------------------------------------
 
-/// The custom-colour picker of the sidebar's Appearance popover, or of Settings ([`Place`]).
+/// The custom-colour picker of a Space's menu, or of Settings ([`Place`]).
 ///
 /// The draft never mutates the space until Apply is activated; closing the picker (Escape, `#`,
 /// outside click, space switch, entering private, hiding sidebar, etc.) discards it cleanly so
@@ -83,21 +82,22 @@ pub fn colour_name(theme: &Theme, hex: &str) -> String {
 /// open at a time.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Place {
-    Panel,
+    /// The Space's own menu (`tab_menu.rs`).
+    Menu,
     Settings,
 }
 
 impl Place {
     fn picker(self, s: &State) -> &PickerState {
         match self {
-            Place::Panel => &s.appearance,
+            Place::Menu => &s.appearance,
             Place::Settings => &s.settings.picker,
         }
     }
 
     fn picker_mut(self, s: &mut State) -> &mut PickerState {
         match self {
-            Place::Panel => &mut s.appearance,
+            Place::Menu => &mut s.appearance,
             Place::Settings => &mut s.settings.picker,
         }
     }
@@ -105,7 +105,7 @@ impl Place {
     /// The space it gives a colour to.
     fn space(self, s: &State) -> SpaceId {
         match self {
-            Place::Panel => target_space(s),
+            Place::Menu => crate::tab_menu::colour_space(s).unwrap_or(s.b.active_space),
             Place::Settings => crate::settings::target_space_id(s),
         }
     }
@@ -113,7 +113,7 @@ impl Place {
     /// `swatch-2`, or `settings-swatch-2`.
     fn swatch_key(self, of: impl std::fmt::Display) -> String {
         match self {
-            Place::Panel => format!("swatch-{of}"),
+            Place::Menu => format!("swatch-{of}"),
             Place::Settings => format!("settings-swatch-{of}"),
         }
     }
@@ -121,14 +121,14 @@ impl Place {
     /// What the picker's parts are named after.
     fn picker_key(self) -> &'static str {
         match self {
-            Place::Panel => "appearance",
+            Place::Menu => "appearance",
             Place::Settings => "settings-colour",
         }
     }
 
     fn set(self, s: &mut State, space: SpaceId, c: SpaceColor) {
         match self {
-            Place::Panel => set_colour_for(s, space, c),
+            Place::Menu => set_colour_for(s, space, c),
             Place::Settings => {
                 let name = match &c {
                     SpaceColor::Palette(i) => SWATCHES[i % SWATCHES.len()].to_string(),
@@ -142,7 +142,7 @@ impl Place {
     /// The draft for `space`, while a picker is in sight with one.
     fn draft(self, s: &State, space: SpaceId) -> Option<String> {
         let in_sight = match self {
-            Place::Panel => s.appearance_open,
+            Place::Menu => crate::tab_menu::colour_space(s).is_some(),
             Place::Settings => crate::settings::space_colour_shows(s),
         };
         if in_sight { self.picker(s).draft(space) } else { None }
@@ -154,11 +154,55 @@ impl Place {
         self.draft(s, space).unwrap_or_else(own)
     }
 
-    /// Closes the picker, its draft forgotten, and gives the keys to the swatch that opened it.
+    /// Closes the picker, its draft forgotten, and gives the keys back.
     pub fn cancel(self, s: &mut State, tx: &mut Tx) {
         s.close_appearance_picker();
-        tx.focus(self.swatch_key("own"), true);
+        self.focus_own(tx, true);
         tx.animated();
+    }
+
+    /// The keys to the swatch that opens the picker. A menu has them itself, for all its lines.
+    fn focus_own(self, tx: &mut Tx, ring: bool) {
+        match self {
+            Place::Menu => tx.focus("tab-menu", false),
+            Place::Settings => tx.focus(self.swatch_key("own"), ring),
+        }
+    }
+
+    /// Picks swatch `at` of [`colour_swatches`], from the left. The palette's give the space their
+    /// colour at once, or the open picker a place to start from; the last opens and closes the picker.
+    pub fn pick(self, s: &mut State, at: usize, tx: &mut Tx) {
+        let space = self.space(s);
+        if let Some(&i) = SWATCH_ORDER.get(at) {
+            if self.picker(s).open {
+                let hex = s.theme.space_color(i).to_string();
+                self.picker_mut(s).preview(space, &hex);
+            } else {
+                self.set(s, space, SpaceColor::Palette(i));
+            }
+        } else {
+            let was_open = self.picker(s).open;
+            s.close_appearance_picker();
+            if was_open {
+                self.focus_own(tx, tx.focus_visible());
+            } else {
+                let cur = s.b.space(space).unwrap_or_else(|| s.b.current()).color(&s.theme).to_string();
+                self.picker_mut(s).open_for(space, &cur);
+                tx.focus_when_shown(format!("{}-field", self.picker_key()), tx.focus_visible());
+            }
+        }
+        tx.animated();
+    }
+
+    /// Which of [`colour_swatches`] `hex` is, from the left: the last when it is not the palette's.
+    pub fn at(s: &State, hex: &str) -> usize {
+        let i = palette_index_for_hex(&s.theme, hex);
+        SWATCH_ORDER.iter().position(|&o| Some(o) == i).unwrap_or(SWATCH_ORDER.len())
+    }
+
+    /// The key of swatch `at`.
+    pub fn key_at(self, at: usize) -> String {
+        SWATCH_ORDER.get(at).map_or_else(|| self.swatch_key("own"), |i| self.swatch_key(i))
     }
 }
 
@@ -268,12 +312,12 @@ pub fn glass_level(id: &str) -> Option<f32> {
     TRANSPARENCY.iter().find(|(n, _)| *n == level).map(|(_, g)| *g)
 }
 
-/// Plain scope subtitle for a bar appearance row ("This space" vs "All spaces").
+/// Plain scope subtitle for a bar appearance row ("This Space" vs "All Spaces").
 pub fn subtitle_for(id: &str) -> Option<&'static str> {
     if id.starts_with(COLOUR) || id.starts_with(OWN) {
-        Some("This space")
+        Some("This Space")
     } else if id.starts_with(GLASS) {
-        Some("All spaces")
+        Some("All Spaces")
     } else {
         None
     }
@@ -287,7 +331,7 @@ pub fn preview_colour(s: &State) -> Option<String> {
         return None;
     }
     let space = s.b.active_space;
-    if let Some(hex) = Place::Panel.draft(s, space).or_else(|| Place::Settings.draft(s, space)) {
+    if let Some(hex) = Place::Menu.draft(s, space).or_else(|| Place::Settings.draft(s, space)) {
         return Some(hex);
     }
     if !s.bar.open {
@@ -390,7 +434,7 @@ pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
             rows.push(FollowupItem {
                 kind: Kind::Command,
                 title: format!("Colour: {hex}"),
-                subtitle: "This space · custom hex colour".into(),
+                subtitle: "This Space · custom hex colour".into(),
                 action_label: "Apply",
                 target: FollowupTarget::Mod(format!("{OWN}{hex}")),
                 badge: Some("Hex"),
@@ -473,9 +517,6 @@ pub fn run(s: &mut State, id: &str) -> bool {
         set_colour(s, SpaceColor::Palette(i));
     } else if let Some(hex) = id.strip_prefix(OWN) {
         set_colour(s, SpaceColor::Own(hex.into()));
-        if std::mem::take(&mut s.return_to_appearance) {
-            s.appearance_open = true;
-        }
     } else if id == HINT {
         // Non-destructive hint row: pressing Enter before finishing a hex code leaves the space's colour alone.
         s.notify("Type 3 or 6 hex digits after #, e.g. colour #F2A65A");
@@ -488,19 +529,6 @@ pub fn run(s: &mut State, id: &str) -> bool {
 }
 
 // ---- Applying colours & transparency ------------------------------------------------------------
-
-/// The normal Space the open Appearance popover is editing (a targeted background Space when
-/// opened from its Space dot context menu, otherwise the active Space).
-pub fn target_space(s: &State) -> SpaceId {
-    s.appearance_space
-        .filter(|&id| s.b.space(id).is_some_and(|sp| !sp.private))
-        .unwrap_or(s.b.active_space)
-}
-
-/// The colour to show for `space` in the panel: its draft, or what the bar previews.
-fn panel_preview_colour(s: &State, space_id: SpaceId) -> Option<String> {
-    Place::Panel.draft(s, space_id).or_else(|| if space_id == s.b.active_space { preview_colour(s) } else { None })
-}
 
 /// Gives `space` colour `c` and keeps it with the session without switching spaces.
 pub fn set_colour_for(s: &mut State, space: SpaceId, c: SpaceColor) {
@@ -518,9 +546,7 @@ pub fn set_colour(s: &mut State, c: SpaceColor) {
 /// Sets how see-through the frame is, now and in config.toml.
 pub fn set_transparency(s: &mut State, level: &str) {
     s.config.transparency = level.to_string();
-    if !s.appearance_open {
-        s.notify(format!("Transparency: {}", title(level)));
-    }
+    s.notify(format!("Transparency: {}", title(level)));
     if let Err(e) = remember(&s.dir.join("config.toml"), "transparency", level) {
         s.warn(format!("Couldn't save transparency to config.toml ({e}). It applies until you quit."));
     }
@@ -531,36 +557,11 @@ pub fn set_transparency(s: &mut State, level: &str) {
 /// The swatches: the palette with Grey first, then `#` for any other colour. A swatch gives the
 /// space its colour at once, or the open picker a place to start from. The caller sets the row.
 pub fn colour_swatches(s: &State, l: &Look, place: Place, shown_hex: &str, draw: impl for<'a> Fn(Swatch<'a>) -> Swatch<'a>) -> Vec<El> {
-    let active = palette_index_for_hex(&s.theme, shown_hex);
-    let mut all: Vec<El> = SWATCH_ORDER
-        .iter()
-        .map(|&i| {
-            let hex = s.theme.space_color(i).to_string();
-            let swatch = draw(Swatch::new(l, SWATCHES[i], color(&hex))).on(active == Some(i));
-            swatch.press(move |s: &mut State, tx| {
-                let space = place.space(s);
-                if place.picker(s).open {
-                    place.picker_mut(s).preview(space, &hex);
-                } else {
-                    place.set(s, space, SpaceColor::Palette(i));
-                }
-                tx.animated();
-            }).key(place.swatch_key(i))
-        })
-        .collect();
-    let own = draw(Swatch::new(l, "Custom colour", color(shown_hex))).any(true).on(active.is_none()).open(picker_open(s, place));
-    all.push(own.press(move |s: &mut State, tx| {
-        let was_open = place.picker(s).open;
-        s.close_appearance_picker();
-        if !was_open {
-            let space = place.space(s);
-            let cur = s.b.space(space).unwrap_or_else(|| s.b.current()).color(&s.theme).to_string();
-            place.picker_mut(s).open_for(space, &cur);
-            tx.focus_when_shown(format!("{}-field", place.picker_key()), tx.focus_visible());
-        }
-        tx.animated();
-    }).key(place.swatch_key("own")));
-    all
+    let on = Place::at(s, shown_hex);
+    let press = |swatch: Swatch, at: usize| draw(swatch).on(on == at).press(move |s: &mut State, tx| place.pick(s, at, tx)).key(place.key_at(at));
+    let palette = SWATCH_ORDER.iter().enumerate().map(|(at, &i)| press(Swatch::new(l, SWATCHES[i], color(s.theme.space_color(i))), at));
+    let own = Swatch::new(l, "Custom colour", color(shown_hex)).any(true).open(picker_open(s, place));
+    palette.chain([press(own, SWATCH_ORDER.len())]).collect()
 }
 
 /// Whether the picker of `place` is open on the space it shows.
@@ -585,183 +586,13 @@ pub fn colour_picker(s: &State, l: &Look, place: Place, width: f32) -> Option<El
             let space = place.space(s);
             place.set(s, space, next);
             s.close_appearance_picker();
-            tx.focus(place.swatch_key("own"), tx.focus_visible());
+            place.focus_own(tx, tx.focus_visible());
         })
         .on_escape(move |s: &mut State, tx| place.cancel(s, tx))
         // A page beside it must not take the pointer in the middle of a drag.
         .on_hold(|s: &mut State, held| s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(held)))
         .edit(move |s: &mut State| &mut place.picker_mut(s).picked);
     Some(picker)
-}
-
-// ---- Appearance panel view ----------------------------------------------------------------------
-
-/// The floating Appearance popover anchored above the spaces bar: the space's colour (seven
-/// recommended swatches with Grey first + `#` inline custom picker) and the four labelled
-/// transparency levels shared across all spaces.
-pub fn panel(s: &State, l: &Look, reduced_transparency: bool, win_h: f32) -> Option<El> {
-    if !s.appearance_open {
-        return None;
-    }
-    let r = s.theme.radius.control;
-    let max_panel_h = (win_h - 58.0).max(120.0);
-    let field_w = (s.theme.layout.sidebar_width - 42.0).max(120.0);
-
-    let mut inner = col().w_full().pt(14.0).pb(12.0).px(11.0).gap(11.0);
-    let in_private = s.b.in_private();
-
-    if !in_private {
-        let space_id = target_space(s);
-        let sp = s.b.space(space_id).unwrap_or_else(|| s.b.current());
-        let shown_hex = panel_preview_colour(s, space_id).unwrap_or_else(|| sp.color(&s.theme).to_ascii_uppercase());
-        let active_name = colour_name(&s.theme, &shown_hex);
-
-        let colour_head = row()
-            .key("appearance-colour-head")
-            .w_full()
-            .px(2.0)
-            .gap(6.0)
-            .center_y()
-            .child(
-                text(format!("{} colour", sp.name))
-                    .key("appearance-space-name")
-                    .font(l.font(12.5, 580.0).tracking(-0.015 * 12.5))
-                    .color(l.ink)
-                    .truncate()
-                    .grow(1.0)
-                    .min_w(0.0),
-            )
-            .child(
-                text(active_name)
-                    .key("appearance-selected")
-                    .font(l.font(11.5, 500.0))
-                    .color(l.muted)
-                    .shrink_by(0.0),
-            );
-
-        let swatches = row()
-            .key("swatches")
-            .role("radiogroup")
-            .label(format!("Colour for {}", sp.name))
-            .w_full()
-            .justify_between()
-            .center_y();
-        let swatches = colour_swatches(s, l, Place::Panel, &shown_hex, |b| b).into_iter().fold(swatches, |r, b| r.child(b));
-
-        let mut colour_group = col().w_full().gap(10.0).child(colour_head).child(swatches);
-        if let Some(picker) = colour_picker(s, l, Place::Panel, field_w) {
-            colour_group = colour_group.child(picker);
-        }
-        inner = inner.child(colour_group);
-        // Each Space is its own cookie jar: say so, quietly, with the way to start it afresh.
-        inner = inner.child(el().w_full().h(1.0).fill(l.line)).child(crate::jars::logins_group(l, sp));
-    }
-
-    let solid_private = in_private && crate::private::is_night(s);
-    let glass_disabled = solid_private || reduced_transparency;
-    let track_fill = if l.dark { l.ink.alpha(0.08) } else { color("#F1F1F0") };
-    let mut levels = row()
-        .key("levels")
-        .role("radiogroup")
-        .label("Transparency for all spaces")
-        .w_full()
-        .padding(2.0)
-        .gap(2.0)
-        .radius(r)
-        .fill(track_fill);
-
-    for (name, _) in TRANSPARENCY {
-        let on = s.config.transparency.eq_ignore_ascii_case(name);
-        let shown_on = on && !glass_disabled;
-        let weight = if name == "medium" { 1.4 } else { 1.0 };
-        let label_text = title(name);
-        let fg = if shown_on { l.ink } else { l.muted };
-        let font = l.font(11.0, if shown_on { 580.0 } else { 480.0 });
-        let mut b = row()
-            .key(format!("glass-{name}"))
-            .role("radio")
-            .checked(shown_on)
-            .aria_disabled(glass_disabled)
-            .focusable(!glass_disabled)
-            .press_on_return()
-            .label(format!("Transparency {label_text}"))
-            .w(0.0)
-            .min_w(0.0)
-            .grow(weight)
-            .h(25.0)
-            .center()
-            .radius((r - 2.0).max(2.0))
-            .child(text(label_text).font(font).color(fg));
-        if !glass_disabled {
-            b = b.cursor(Cursor::Pointer).on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                set_transparency(s, name);
-                tx.animated();
-            });
-        }
-        if shown_on {
-            b = b.fill(if l.dark { l.ink.alpha(0.15) } else { l.surface }).shade(l.shadow_tab);
-        } else if !glass_disabled {
-            b = b.hover_fill(l.wash(0.06));
-        }
-        levels = levels.child(b);
-    }
-    if glass_disabled {
-        levels = levels.opacity(0.55);
-    }
-
-    let glass_head = row()
-        .w_full()
-        .px(2.0)
-        .gap(6.0)
-        .center_y()
-        .child(
-            text("Transparency")
-                .font(l.font(12.5, 580.0).tracking(-0.015 * 12.5))
-                .color(l.ink)
-                .truncate()
-                .grow(1.0)
-                .min_w(0.0),
-        )
-        .child(text("All Spaces").font(l.font(11.5, 500.0)).color(l.muted).shrink_by(0.0));
-
-    let mut glass_group = col().w_full().gap(9.0).child(glass_head).child(levels);
-    if solid_private {
-        glass_group = glass_group.child(
-            text("Private browsing stays dark and solid. Change transparency from a normal space.")
-                .font(l.font(10.5, 450.0))
-                .color(l.muted)
-                .wrap()
-                .w_full(),
-        );
-    } else if reduced_transparency {
-        glass_group = glass_group.child(
-            text("Reduce Transparency is on in macOS Settings.")
-                .font(l.font(10.5, 450.0))
-                .color(l.muted)
-                .wrap()
-                .w_full(),
-        );
-    }
-    if !in_private {
-        inner = inner.child(el().w_full().h(1.0).fill(l.line));
-    }
-    inner = inner.child(glass_group);
-
-    let scroll = col()
-        .key("appearance-scroll")
-        .w_full()
-        .max_h(max_panel_h)
-        .clip_rounded(popover::RADIUS)
-        .scroll(ScrollSpec::default())
-        .child(inner);
-
-    let card = Popover::new(l, "Appearance").body(scroll).view()
-        .key("appearance")
-        .pin(Some(10.0), None, Some(10.0), Some(48.0))
-        .on_background_press(|_: &mut State| {})
-        .transition(Transition::none());
-
-    Some(card)
 }
 
 // ---- Typed colours, titles & remembered choices -------------------------------------------------
@@ -959,59 +790,6 @@ mod tests {
     }
 
     #[test]
-    fn panel_never_overflows_sidebar_across_modes_and_min_size() {
-        use rune::{Env, Runtime};
-        for size in [(1320.0, 860.0), (720.0, 480.0)] {
-            for mode in ["palette", "own", "private"] {
-                let mut s = State::demo();
-                s.appearance_open = true;
-                match mode {
-                    "own" => s.b.set_color(s.b.active_space, SpaceColor::Own("#1B2A4A".into())).unwrap(),
-                    "private" => {
-                        s.b.open_private("Private");
-                    }
-                    _ => {}
-                }
-                let mut rt = Runtime::new(s, crate::view::view, size, Env::new(true, 1.0));
-                rt.frame(0.0);
-                rt.frame(1.0);
-                let elems = rt.elements();
-                let sidebar = elems.iter().find(|e| e.path.ends_with("/sidebar") && !e.exiting).expect("sidebar").rect;
-                let panel = elems.iter().find(|e| e.path.ends_with("/appearance") && !e.exiting).expect("panel").rect;
-                assert!(panel[0] >= sidebar[0] - 0.5 && panel[0] + panel[2] <= sidebar[0] + sidebar[2] + 0.5, "{mode} {size:?}: panel {panel:?} overflows sidebar {sidebar:?}");
-                for el in elems.iter().filter(|e| e.path.contains("/appearance/") && !e.exiting) {
-                    assert!(
-                        el.rect[0] >= panel[0] - 0.5 && el.rect[0] + el.rect[2] <= panel[0] + panel[2] + 0.5,
-                        "{mode} {size:?}: {} {:?} overflows panel {:?}",
-                        el.path,
-                        el.rect,
-                        panel
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn reduced_transparency_renders_opaque_frame() {
-        use rune::{Env, Runtime};
-        let mut s = State::demo();
-        s.config.transparency = "medium".into();
-        s.appearance_open = true;
-        let mut rt = Runtime::new(s, crate::view::view, (1320.0, 860.0), Env::new(true, 1.0));
-        rt.set_system_reduced_transparency(true);
-        rt.frame(0.0);
-        rt.frame(1.0);
-        assert!(rt.system_reduced_transparency());
-        let elems = rt.elements();
-        assert!(elems.iter().any(|e| e.text.as_deref().is_some_and(|t| t.contains("Reduce Transparency"))));
-        // Clicking High while Reduce Transparency is on does nothing (control is disabled).
-        rt.click("glass-high");
-        rt.frame(1.2);
-        assert_eq!(rt.state.config.transparency, "medium");
-    }
-
-    #[test]
     fn bar_preview_follows_highlighted_colour_and_transparency() {
         let mut s = State::demo();
         s.bar.open = true;
@@ -1067,7 +845,8 @@ mod tests {
 
     #[test]
     fn inline_picker_preset_clicks_sync_all_stay_open_and_commit_or_cancel_cleanly() {
-        let mut rt = app_rt((1320.0, 860.0), |s| s.appearance_open = true);
+        let mut rt = app_rt((1320.0, 860.0), |_| {});
+        click_el(&mut rt, "space-name");
         // Default Personal space starts neutral Grey with picker closed (no demo blue draft).
         assert_eq!(rt.state.b.current().hue, lointain_core::theme::DEFAULT_SPACE_HUE);
         assert_eq!(rt.state.b.current().color, None);
@@ -1083,7 +862,7 @@ mod tests {
 
         // Clicking `#` opens the inline custom picker without opening the command bar.
         click_el(&mut rt, "swatch-own");
-        assert!(rt.state.appearance_open);
+        assert!(rt.state.tab_menu.is_some());
         assert!(rt.state.appearance.open);
         assert!(!rt.state.bar.open);
         assert_eq!(rt.state.appearance.picked.typed.text, "#8CCB9B");
@@ -1107,7 +886,7 @@ mod tests {
             let selected_text = rt
                 .elements()
                 .into_iter()
-                .find(|e| e.key.as_deref() == Some("appearance-selected") && !e.exiting)
+                .find(|e| e.key.as_deref() == Some("space-colour-name") && !e.exiting)
                 .and_then(|e| e.text);
             assert_eq!(selected_text.as_deref(), Some(SWATCHES[idx]));
         }
@@ -1160,22 +939,22 @@ mod tests {
 
         // First Escape cancels draft and restores exact prior colour (Green), keeping popover open.
         press_key(&mut rt, Key::Escape);
-        assert!(rt.state.appearance_open, "first Esc keeps popover open");
+        assert!(rt.state.tab_menu.is_some(), "first Esc keeps the menu open");
         assert!(!rt.state.appearance.open, "first Esc closes inline custom picker");
         assert_eq!(preview_colour(&rt.state), None);
         assert_eq!(rt.state.b.current().hue, 2);
         assert_eq!(rt.state.b.current().color, None);
 
-        // Second Escape closes the popover itself.
+        // Second Escape closes the menu itself.
         press_key(&mut rt, Key::Escape);
-        assert!(!rt.state.appearance_open, "second Esc closes popover");
+        assert!(!rt.state.tab_menu.is_some(), "second Esc closes the menu");
 
         // Reopen -> `#` -> click Blue swatch -> Apply preserves Palette(0) identity!
-        click_el(&mut rt, "appearance-button");
+        click_el(&mut rt, "space-name");
         click_el(&mut rt, "swatch-own");
         click_el(&mut rt, "swatch-0");
         click_el(&mut rt, "appearance-apply");
-        assert!(rt.state.appearance_open, "Apply keeps popover open");
+        assert!(rt.state.tab_menu.is_some(), "Apply keeps the menu open");
         assert!(!rt.state.appearance.open, "Apply closes inline custom picker");
         assert_eq!(rt.state.b.current().hue, 0, "palette index preserved");
         assert_eq!(rt.state.b.current().color, None, "palette identity preserved without Own override");
@@ -1202,11 +981,12 @@ mod tests {
 
     #[test]
     fn transient_draft_never_leaks_across_outside_click_space_switch_private_or_sidebar_hide() {
-        let mut rt = app_rt((1320.0, 860.0), |s| s.appearance_open = true);
+        let mut rt = app_rt((1320.0, 860.0), |_| {});
+        click_el(&mut rt, "space-name");
         let personal = rt.state.b.spaces[0].id;
         let work = rt.state.b.spaces[1].id;
 
-        // Outside click closes popover and discards draft.
+        // Outside click closes the menu and discards draft.
         click_el(&mut rt, "swatch-own");
         rt.state.appearance.picked.set("#FF5500");
         rt.frame(1.0);
@@ -1215,18 +995,20 @@ mod tests {
         rt.pointer_down(800.0, 400.0);
         rt.pointer_up(800.0, 400.0);
         rt.frame(1.0);
-        assert!(!rt.state.appearance_open);
+        assert!(!rt.state.tab_menu.is_some());
         assert!(!rt.state.appearance.open);
         assert_eq!(preview_colour(&rt.state), None);
         assert_eq!(rt.state.b.space(personal).unwrap().color, None);
 
         // Space switch discards draft without leaking to either space.
-        click_el(&mut rt, "appearance-button");
+        click_el(&mut rt, "space-name");
         click_el(&mut rt, "swatch-own");
         rt.state.appearance.picked.set("#FF5500");
         rt.frame(1.0);
-        click_el(&mut rt, &format!("space-{}", work.0));
+        rt.update(|s, _| s.switch_space(work));
+        rt.frame(1.0);
         assert_eq!(rt.state.b.active_space, work);
+        assert!(rt.state.tab_menu.is_none());
         assert!(!rt.state.appearance.open);
         assert_eq!(preview_colour(&rt.state), None);
         assert_eq!(rt.state.b.space(personal).unwrap().color, None);
@@ -1234,6 +1016,7 @@ mod tests {
 
         // Entering Private discards draft and hides swatches.
         click_el(&mut rt, &format!("space-{}", personal.0));
+        click_el(&mut rt, "space-name");
         click_el(&mut rt, "swatch-own");
         rt.state.appearance.picked.set("#FF5500");
         rt.frame(1.0);
@@ -1244,68 +1027,18 @@ mod tests {
         assert_eq!(preview_colour(&rt.state), None);
         assert!(rt.elements().iter().all(|e| e.key.as_deref() != Some("swatches")));
 
-        // Hiding sidebar closes popover & discards draft.
+        // Hiding sidebar closes the menu & discards draft.
         rt.update(|s, _| s.end_private());
         rt.frame(1.0);
+        click_el(&mut rt, "space-name");
         click_el(&mut rt, "swatch-own");
         rt.state.appearance.picked.set("#FF5500");
         rt.frame(1.0);
         rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
         rt.frame(1.0);
         assert!(!rt.state.sidebar);
-        assert!(!rt.state.appearance_open);
+        assert!(!rt.state.tab_menu.is_some());
         assert!(!rt.state.appearance.open);
         assert_eq!(preview_colour(&rt.state), None);
-    }
-
-    #[test]
-    fn popover_fits_compact_720x480_right_sidebar_and_labelled_transparency_segments() {
-        for side in ["left", "right"] {
-            for size in [(1320.0, 860.0), (720.0, 480.0)] {
-                for mode in ["closed", "custom", "error", "private"] {
-                    let mut rt = app_rt(size, |s| {
-                        s.config.sidebar.side = side.into();
-                        s.appearance_open = true;
-                        match mode {
-                            "custom" => {
-                                s.appearance.open_for(s.b.active_space, "#C8C8C8");
-                                s.appearance.picked.set("#6E9AE8");
-                            }
-                            "error" => {
-                                s.appearance.open_for(s.b.active_space, "#C8C8C8");
-                                s.appearance.picked.typed = TextEdit::new("#12");
-                                s.appearance.picked.error = true;
-                            }
-                            "private" => {
-                                s.b.open_private("Private");
-                            }
-                            _ => {}
-                        }
-                    });
-                    rt.set_system_reduced_motion(true);
-                    rt.frame(1.0);
-                    let elems = rt.elements();
-                    let sidebar = elems.iter().find(|e| e.key.as_deref() == Some("sidebar") && !e.exiting).expect("sidebar").rect;
-                    let panel = elems.iter().find(|e| e.key.as_deref() == Some("appearance") && !e.exiting).expect("panel").rect;
-                    let spaces = elems.iter().find(|e| e.key.as_deref() == Some("spaces") && !e.exiting).expect("spaces").rect;
-                    assert!(panel[0] >= sidebar[0] - 0.5 && panel[0] + panel[2] <= sidebar[0] + sidebar[2] + 0.5, "{side} {size:?} {mode}: panel X overflow");
-                    assert!(panel[1] >= -0.5, "{side} {size:?} {mode}: panel top clipped: {panel:?}");
-                    assert!(panel[1] + panel[3] <= spaces[1] + 0.5, "{side} {size:?} {mode}: panel {panel:?} overlaps spaces bar {spaces:?}");
-
-                    // Labelled None/Low/Medium/High transparency segments exist and stay inside panel.
-                    for (name, label) in [("none", "None"), ("low", "Low"), ("medium", "Medium"), ("high", "High")] {
-                        let seg = elems
-                            .iter()
-                            .find(|e| e.key.as_deref() == Some(&format!("glass-{name}")) && !e.exiting)
-                            .unwrap_or_else(|| panic!("{side} {size:?} {mode}: missing glass-{name}"));
-                        assert!(seg.rect[2] >= 36.0, "{side} {size:?} {mode}: glass-{name} too narrow: {:?}", seg.rect);
-                        assert!(
-                            elems.iter().any(|e| e.path.starts_with(&seg.path) && e.text.as_deref() == Some(label)),
-                            "{side} {size:?} {mode}: glass-{name} missing visible label {label}"
-                        );
-                    }
-                }
-            }
-        }
     }
 }

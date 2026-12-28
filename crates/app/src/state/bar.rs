@@ -843,12 +843,11 @@ impl State {
         self.renaming = None;
         self.clear_new_space();
         self.focused_tab = None;
-        self.close_appearance();
+        self.close_appearance_picker();
         self.close_site_info();
         self.close_zoom_popover();
         self.close_nav_history();
         self.copy_hint.dismiss();
-        self.return_to_appearance = false;
         self.private_info_open = false;
         let start = match mode {
             BarMode::Edit => self.b.active_tab().map(|t| t.url.clone()).unwrap_or_default(),
@@ -911,13 +910,6 @@ impl State {
         self.bar.saved_sel = 0;
         self.bar.pop_swallow_repeat = false;
         crate::suggest::clear(self);
-        if std::mem::take(&mut self.return_to_appearance) {
-            self.appearance_open = true;
-        } else if std::mem::take(&mut self.appearance_revealed_sidebar) {
-            self.landed = None;
-            self.sidebar = false;
-            self.sidebar_anim = None;
-        }
         crate::sync_bar_overlay(self, None, false, tx);
         if focus_header {
             self.engine.send(Command::FocusUi);
@@ -987,10 +979,6 @@ impl State {
         {
             tx.instant();
             return;
-        }
-        let reopen_panel = self.return_to_appearance && item.as_ref().is_some_and(|it| matches!(&it.target, Target::Mod(id) if id.starts_with("look:own:")));
-        if !reopen_panel {
-            self.return_to_appearance = false;
         }
         let picked = item.as_ref().and_then(|it| self.picked_page(it));
         self.close_bar(tx);

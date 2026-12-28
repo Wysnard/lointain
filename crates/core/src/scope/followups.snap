@@ -664,7 +664,7 @@ Search | Search Custom in a split for “rust async” | Open beside this tab | 
 ## new_tab_in_split Custom "localhost:8080"
 Open | Open localhost:8080 in a split | Open beside this tab | Open beside | SearchSplit("http://localhost:8080") | None | None | false
 ## new_space demo ""
-Space | Create space “Space 4” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 4") | None | None | false
+Space | Create Space “Space 4” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 4") | None | None | false
 ## rename_space demo None ""
 Space | Type a new name for “Personal” | Space name cannot be empty · Esc to cancel |  | Prompt | None | None | false
 ## rename_space demo Some(SpaceId(1)) ""
@@ -678,7 +678,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## new_folder demo kept=true ""
 ## new_folder demo kept=false ""
 ## new_space demo "  "
-Space | Create space “Space 4” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 4") | None | None | false
+Space | Create Space “Space 4” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 4") | None | None | false
 ## rename_space demo None "  "
 Space | Type a new name for “Personal” | Space name cannot be empty · Esc to cancel |  | Prompt | None | None | false
 ## rename_space demo Some(SpaceId(1)) "  "
@@ -692,15 +692,15 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## new_folder demo kept=true "  "
 ## new_folder demo kept=false "  "
 ## new_space demo "Work"
-Space | Create space “Work” | A space named “Work” already exists | Create | CreateSpace("Work") | None | None | false
+Space | Create Space “Work” | A Space named “Work” already exists | Create | CreateSpace("Work") | None | None | false
 ## rename_space demo None "Work"
-Space | Rename “Personal” to “Work” | Another space is already named “Work” | Rename | RenameSpace { space: SpaceId(1), name: "Work" } | None | None | false
+Space | Rename “Personal” to “Work” | Another Space is already named “Work” | Rename | RenameSpace { space: SpaceId(1), name: "Work" } | None | None | false
 ## rename_space demo Some(SpaceId(1)) "Work"
-Space | Rename “Personal” to “Work” | Another space is already named “Work” | Rename | RenameSpace { space: SpaceId(1), name: "Work" } | None | None | false
+Space | Rename “Personal” to “Work” | Another Space is already named “Work” | Rename | RenameSpace { space: SpaceId(1), name: "Work" } | None | None | false
 ## rename_space demo Some(SpaceId(2)) "Work"
 Space | Already named “Work” | Type a different name, or Esc to cancel |  | Prompt | None | None | false
 ## rename_space demo Some(SpaceId(13)) "Work"
-Space | Rename “Empty” to “Work” | Another space is already named “Work” | Rename | RenameSpace { space: SpaceId(13), name: "Work" } | None | None | false
+Space | Rename “Empty” to “Work” | Another Space is already named “Work” | Rename | RenameSpace { space: SpaceId(13), name: "Work" } | None | None | false
 ## rename_space demo Some(SpaceId(999)) "Work"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## new_folder demo kept=true "Work"
@@ -708,15 +708,15 @@ Command | Create kept folder “Work” | New kept folder in Personal | Create |
 ## new_folder demo kept=false "Work"
 Command | Create regular folder “Work” | New regular folder in Personal | Create | CreateFolder { name: "Work", kept: false } | None | None | false
 ## new_space demo "personal"
-Space | Create space “personal” | A space named “personal” already exists | Create | CreateSpace("personal") | None | None | false
+Space | Create Space “personal” | A Space named “personal” already exists | Create | CreateSpace("personal") | None | None | false
 ## rename_space demo None "personal"
 Space | Rename “Personal” to “personal” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "personal" } | None | None | false
 ## rename_space demo Some(SpaceId(1)) "personal"
 Space | Rename “Personal” to “personal” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "personal" } | None | None | false
 ## rename_space demo Some(SpaceId(2)) "personal"
-Space | Rename “Work” to “personal” | Another space is already named “personal” | Rename | RenameSpace { space: SpaceId(2), name: "personal" } | None | None | false
+Space | Rename “Work” to “personal” | Another Space is already named “personal” | Rename | RenameSpace { space: SpaceId(2), name: "personal" } | None | None | false
 ## rename_space demo Some(SpaceId(13)) "personal"
-Space | Rename “Empty” to “personal” | Another space is already named “personal” | Rename | RenameSpace { space: SpaceId(13), name: "personal" } | None | None | false
+Space | Rename “Empty” to “personal” | Another Space is already named “personal” | Rename | RenameSpace { space: SpaceId(13), name: "personal" } | None | None | false
 ## rename_space demo Some(SpaceId(999)) "personal"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## new_folder demo kept=true "personal"
@@ -724,7 +724,7 @@ Command | Create kept folder “personal” | New kept folder in Personal | Crea
 ## new_folder demo kept=false "personal"
 Command | Create regular folder “personal” | New regular folder in Personal | Create | CreateFolder { name: "personal", kept: false } | None | None | false
 ## new_space demo "Fresh"
-Space | Create space “Fresh” | New space, with its own logins | Create | CreateSpace("Fresh") | None | None | false
+Space | Create Space “Fresh” | New Space, with its own logins | Create | CreateSpace("Fresh") | None | None | false
 ## rename_space demo None "Fresh"
 Space | Rename “Personal” to “Fresh” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Fresh" } | None | None | false
 ## rename_space demo Some(SpaceId(1)) "Fresh"
@@ -740,7 +740,7 @@ Command | Create kept folder “Fresh” | New kept folder in Personal | Create 
 ## new_folder demo kept=false "Fresh"
 Command | Create regular folder “Fresh” | New regular folder in Personal | Create | CreateFolder { name: "Fresh", kept: false } | None | None | false
 ## new_space demo "Reading"
-Space | Create space “Reading” | New space, with its own logins | Create | CreateSpace("Reading") | None | None | false
+Space | Create Space “Reading” | New Space, with its own logins | Create | CreateSpace("Reading") | None | None | false
 ## rename_space demo None "Reading"
 Space | Rename “Personal” to “Reading” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Reading" } | None | None | false
 ## rename_space demo Some(SpaceId(1)) "Reading"
@@ -756,7 +756,7 @@ Command | “Reading” already exists in Personal | Choose a different folder n
 ## new_folder demo kept=false "Reading"
 Command | “Reading” already exists in Personal | Choose a different folder name |  | Prompt | None | None | false
 ## new_space demo "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-Space | Create space “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 40 characters | Create | CreateSpace("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") | None | None | false
+Space | Create Space “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 40 characters | Create | CreateSpace("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") | None | None | false
 ## rename_space demo None "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 Space | Rename “Personal” to “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 40 characters | Rename | RenameSpace { space: SpaceId(1), name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } | None | None | false
 ## rename_space demo Some(SpaceId(1)) "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
@@ -800,7 +800,7 @@ Command | Pin or unpin tab | Pin to top of sidebar | Toggle | Action(PinTab) | N
 Space | Personal | 3 tabs | Current | Space(SpaceId(1)) | None | None | false
 Space | Work | 1 tab | Switch | Space(SpaceId(2)) | None | None | false
 Space | Empty | 0 tabs | Switch | Space(SpaceId(13)) | None | None | false
-Command | New space | Create a new space | Create | Action(NewSpace) | None | None | false
+Command | New Space | Create a new Space | Create | Action(NewSpace) | None | None | false
 ## space_scope demo SpaceId(1) ""
 Command | Keep this page in Personal | docs.rs | Keep | KeepCurrentInSpace(SpaceId(1)) | None | Some("ACTIONS") | false
 Command | Rename Space | Rename Personal | Rename | EnterScope(RenameSpace { space: Some(SpaceId(1)), from_space_scope: true }) | None | Some("ACTIONS") | false
@@ -931,7 +931,7 @@ Command | Trip | Shelved folder · has “trip.example” · from Personal · 59
 Tab | kept.example | kept.example/c | Switch to tab | SelectTab(TabId(8)) | None | Some("IN THIS FOLDER") | false
 Command | Stop keeping this folder | Its link becomes a regular tab | Stop keeping | FolderAction { folder: FolderId(9), action: ReleaseFolder } | None | Some("FOLDER") | false
 Command | Duplicate this folder | A copy of “Reading” | Duplicate | FolderAction { folder: FolderId(9), action: DuplicateFolder } | None | Some("FOLDER") | false
-Command | Folder colour | Its space’s colour, a palette colour, or #hex | Pick | FolderAction { folder: FolderId(9), action: FolderColour } | None | Some("FOLDER") | false
+Command | Folder colour | Its Space’s colour, a palette colour, or #hex | Pick | FolderAction { folder: FolderId(9), action: FolderColour } | None | Some("FOLDER") | false
 Command | Close tabs in this folder | Pages close, links stay | Close | FolderAction { folder: FolderId(9), action: CloseFolderTabs } | None | Some("FOLDER") | false
 Command | Let go of this folder | Leaves with its kept link for the shelf, to restore whole | Let go | FolderAction { folder: FolderId(9), action: LetGoFolder } | None | Some("FOLDER") | false
 ## folder_scope demo FolderId(9) "kept"
@@ -947,7 +947,7 @@ Command | Close tabs in this folder | Pages close, links stay | Close | FolderAc
 Tab | Reg D | reg.example/d | Switch to tab | SelectTab(TabId(10)) | None | Some("IN THIS FOLDER") | false
 Command | Keep this folder | Its tab becomes a kept link | Keep | FolderAction { folder: FolderId(11), action: KeepFolder } | None | Some("FOLDER") | false
 Command | Duplicate this folder | A copy of “Inbox” | Duplicate | FolderAction { folder: FolderId(11), action: DuplicateFolder } | None | Some("FOLDER") | false
-Command | Folder colour | Its space’s colour, a palette colour, or #hex | Pick | FolderAction { folder: FolderId(11), action: FolderColour } | None | Some("FOLDER") | false
+Command | Folder colour | Its Space’s colour, a palette colour, or #hex | Pick | FolderAction { folder: FolderId(11), action: FolderColour } | None | Some("FOLDER") | false
 Command | Close tabs in this folder | Pages close, the folder stays | Close | FolderAction { folder: FolderId(11), action: CloseFolderTabs } | None | Some("FOLDER") | false
 Command | Let go of this folder | Leaves with its tab for the shelf, to restore whole | Let go | FolderAction { folder: FolderId(11), action: LetGoFolder } | None | Some("FOLDER") | false
 ## folder_scope demo FolderId(11) "kept"
@@ -963,7 +963,7 @@ Command | Folder is no longer available | Return to the command bar | Back | Can
 ## folder_scope demo FolderId(999) "zzz"
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## new_space solo ""
-Space | Create space “Space 2” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 2") | None | None | false
+Space | Create Space “Space 2” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 2") | None | None | false
 ## rename_space solo None ""
 Space | Type a new name for “Solo” | Space name cannot be empty · Esc to cancel |  | Prompt | None | None | false
 ## rename_space solo Some(SpaceId(1)) ""
@@ -973,7 +973,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## new_folder solo kept=true ""
 ## new_folder solo kept=false ""
 ## new_space solo "  "
-Space | Create space “Space 2” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 2") | None | None | false
+Space | Create Space “Space 2” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 2") | None | None | false
 ## rename_space solo None "  "
 Space | Type a new name for “Solo” | Space name cannot be empty · Esc to cancel |  | Prompt | None | None | false
 ## rename_space solo Some(SpaceId(1)) "  "
@@ -983,7 +983,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## new_folder solo kept=true "  "
 ## new_folder solo kept=false "  "
 ## new_space solo "Work"
-Space | Create space “Work” | New space, with its own logins | Create | CreateSpace("Work") | None | None | false
+Space | Create Space “Work” | New Space, with its own logins | Create | CreateSpace("Work") | None | None | false
 ## rename_space solo None "Work"
 Space | Rename “Solo” to “Work” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Work" } | None | None | false
 ## rename_space solo Some(SpaceId(1)) "Work"
@@ -995,7 +995,7 @@ Command | Create kept folder “Work” | New kept folder in Solo | Create | Cre
 ## new_folder solo kept=false "Work"
 Command | Create regular folder “Work” | New regular folder in Solo | Create | CreateFolder { name: "Work", kept: false } | None | None | false
 ## new_space solo "personal"
-Space | Create space “personal” | New space, with its own logins | Create | CreateSpace("personal") | None | None | false
+Space | Create Space “personal” | New Space, with its own logins | Create | CreateSpace("personal") | None | None | false
 ## rename_space solo None "personal"
 Space | Rename “Solo” to “personal” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "personal" } | None | None | false
 ## rename_space solo Some(SpaceId(1)) "personal"
@@ -1007,7 +1007,7 @@ Command | Create kept folder “personal” | New kept folder in Solo | Create |
 ## new_folder solo kept=false "personal"
 Command | Create regular folder “personal” | New regular folder in Solo | Create | CreateFolder { name: "personal", kept: false } | None | None | false
 ## new_space solo "Fresh"
-Space | Create space “Fresh” | New space, with its own logins | Create | CreateSpace("Fresh") | None | None | false
+Space | Create Space “Fresh” | New Space, with its own logins | Create | CreateSpace("Fresh") | None | None | false
 ## rename_space solo None "Fresh"
 Space | Rename “Solo” to “Fresh” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Fresh" } | None | None | false
 ## rename_space solo Some(SpaceId(1)) "Fresh"
@@ -1019,7 +1019,7 @@ Command | Create kept folder “Fresh” | New kept folder in Solo | Create | Cr
 ## new_folder solo kept=false "Fresh"
 Command | Create regular folder “Fresh” | New regular folder in Solo | Create | CreateFolder { name: "Fresh", kept: false } | None | None | false
 ## new_space solo "Reading"
-Space | Create space “Reading” | New space, with its own logins | Create | CreateSpace("Reading") | None | None | false
+Space | Create Space “Reading” | New Space, with its own logins | Create | CreateSpace("Reading") | None | None | false
 ## rename_space solo None "Reading"
 Space | Rename “Solo” to “Reading” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Reading" } | None | None | false
 ## rename_space solo Some(SpaceId(1)) "Reading"
@@ -1031,7 +1031,7 @@ Command | Create kept folder “Reading” | New kept folder in Solo | Create | 
 ## new_folder solo kept=false "Reading"
 Command | Create regular folder “Reading” | New regular folder in Solo | Create | CreateFolder { name: "Reading", kept: false } | None | None | false
 ## new_space solo "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-Space | Create space “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 40 characters | Create | CreateSpace("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") | None | None | false
+Space | Create Space “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 40 characters | Create | CreateSpace("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") | None | None | false
 ## rename_space solo None "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 Space | Rename “Solo” to “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 40 characters | Rename | RenameSpace { space: SpaceId(1), name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } | None | None | false
 ## rename_space solo Some(SpaceId(1)) "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
@@ -1055,11 +1055,11 @@ Command | No private browsing to end | Return to the command bar | Back | Cancel
 ## end_private solo "solo"
 Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
 ## split_with solo ""
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab solo ""
 ## spaces solo ""
 Space | Solo | 0 tabs | Current | Space(SpaceId(1)) | None | None | false
-Command | New space | Create a new space | Create | Action(NewSpace) | None | None | false
+Command | New Space | Create a new Space | Create | Action(NewSpace) | None | None | false
 ## space_scope solo SpaceId(1) ""
 Command | Rename Space | Rename Solo | Rename | EnterScope(RenameSpace { space: Some(SpaceId(1)), from_space_scope: true }) | None | Some("ACTIONS") | false
 Command | Colour and transparency | Change Solo’s colour or glass | Customize | Action(Appearance) | None | Some("ACTIONS") | false
@@ -1068,7 +1068,7 @@ Command | Rename Space | Rename Solo | Rename | EnterScope(RenameSpace { space: 
 ## space_scope solo SpaceId(999) ""
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with solo "docs"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab solo "docs"
 ## spaces solo "docs"
 ## space_scope solo SpaceId(1) "docs"
@@ -1076,7 +1076,7 @@ Command | Colour and transparency | Change Solo’s colour or glass | Customize 
 ## space_scope solo SpaceId(999) "docs"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with solo "work"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab solo "work"
 ## spaces solo "work"
 ## space_scope solo SpaceId(1) "work"
@@ -1084,7 +1084,7 @@ Command | New kept folder | Organize kept links in Solo | Create | Action(NewKep
 ## space_scope solo SpaceId(999) "work"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with solo "kept"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab solo "kept"
 ## spaces solo "kept"
 ## space_scope solo SpaceId(1) "kept"
@@ -1092,7 +1092,7 @@ Command | New kept folder | Organize kept links in Solo | Create | Action(NewKep
 ## space_scope solo SpaceId(999) "kept"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with solo "up"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab solo "up"
 ## spaces solo "up"
 ## space_scope solo SpaceId(1) "up"
@@ -1100,7 +1100,7 @@ Command | Colour and transparency | Change Solo’s colour or glass | Customize 
 ## space_scope solo SpaceId(999) "up"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with solo "in"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab solo "in"
 ## spaces solo "in"
 ## space_scope solo SpaceId(1) "in"
@@ -1108,7 +1108,7 @@ Command | New kept folder | Organize kept links in Solo | Create | Action(NewKep
 ## space_scope solo SpaceId(999) "in"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with solo "zzz"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab solo "zzz"
 ## spaces solo "zzz"
 ## space_scope solo SpaceId(1) "zzz"
@@ -1131,7 +1131,7 @@ Command | Folder is no longer available | Return to the command bar | Back | Can
 ## folder_scope solo FolderId(999) "zzz"
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## new_space private ""
-Space | Create space “Space 3” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 3") | None | None | false
+Space | Create Space “Space 3” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 3") | None | None | false
 ## rename_space private None ""
 Command | Leave private browsing to rename a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
 ## rename_space private Some(SpaceId(1)) ""
@@ -1145,7 +1145,7 @@ Command | Leave private browsing to rename a Space | Return to the command bar |
 ## new_folder private kept=true ""
 ## new_folder private kept=false ""
 ## new_space private "  "
-Space | Create space “Space 3” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 3") | None | None | false
+Space | Create Space “Space 3” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 3") | None | None | false
 ## rename_space private None "  "
 Command | Leave private browsing to rename a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
 ## rename_space private Some(SpaceId(1)) "  "
@@ -1159,7 +1159,7 @@ Command | Leave private browsing to rename a Space | Return to the command bar |
 ## new_folder private kept=true "  "
 ## new_folder private kept=false "  "
 ## new_space private "Work"
-Space | Create space “Work” | A space named “Work” already exists | Create | CreateSpace("Work") | None | None | false
+Space | Create Space “Work” | A Space named “Work” already exists | Create | CreateSpace("Work") | None | None | false
 ## rename_space private None "Work"
 Command | Leave private browsing to rename a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
 ## rename_space private Some(SpaceId(1)) "Work"
@@ -1175,7 +1175,7 @@ Command | Create kept folder “Work” | New kept folder in Private | Create | 
 ## new_folder private kept=false "Work"
 Command | Create regular folder “Work” | New regular folder in Private | Create | CreateFolder { name: "Work", kept: false } | None | None | false
 ## new_space private "personal"
-Space | Create space “personal” | A space named “personal” already exists | Create | CreateSpace("personal") | None | None | false
+Space | Create Space “personal” | A Space named “personal” already exists | Create | CreateSpace("personal") | None | None | false
 ## rename_space private None "personal"
 Command | Leave private browsing to rename a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
 ## rename_space private Some(SpaceId(1)) "personal"
@@ -1191,7 +1191,7 @@ Command | Create kept folder “personal” | New kept folder in Private | Creat
 ## new_folder private kept=false "personal"
 Command | Create regular folder “personal” | New regular folder in Private | Create | CreateFolder { name: "personal", kept: false } | None | None | false
 ## new_space private "Fresh"
-Space | Create space “Fresh” | New space, with its own logins | Create | CreateSpace("Fresh") | None | None | false
+Space | Create Space “Fresh” | New Space, with its own logins | Create | CreateSpace("Fresh") | None | None | false
 ## rename_space private None "Fresh"
 Command | Leave private browsing to rename a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
 ## rename_space private Some(SpaceId(1)) "Fresh"
@@ -1207,7 +1207,7 @@ Command | Create kept folder “Fresh” | New kept folder in Private | Create |
 ## new_folder private kept=false "Fresh"
 Command | Create regular folder “Fresh” | New regular folder in Private | Create | CreateFolder { name: "Fresh", kept: false } | None | None | false
 ## new_space private "Reading"
-Space | Create space “Reading” | New space, with its own logins | Create | CreateSpace("Reading") | None | None | false
+Space | Create Space “Reading” | New Space, with its own logins | Create | CreateSpace("Reading") | None | None | false
 ## rename_space private None "Reading"
 Command | Leave private browsing to rename a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
 ## rename_space private Some(SpaceId(1)) "Reading"
@@ -1223,7 +1223,7 @@ Command | Create kept folder “Reading” | New kept folder in Private | Create
 ## new_folder private kept=false "Reading"
 Command | Create regular folder “Reading” | New regular folder in Private | Create | CreateFolder { name: "Reading", kept: false } | None | None | false
 ## new_space private "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-Space | Create space “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 40 characters | Create | CreateSpace("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") | None | None | false
+Space | Create Space “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 40 characters | Create | CreateSpace("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") | None | None | false
 ## rename_space private None "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 Command | Leave private browsing to rename a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
 ## rename_space private Some(SpaceId(1)) "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
@@ -1257,7 +1257,7 @@ Command | End private browsing | Closes 1 private tab and clears cookies | End |
 Command | Cancel | Keep private browsing open | Back | Cancel | None | None | false
 Command | End private browsing | Closes 1 private tab and clears cookies | End | ConfirmEndPrivate | None | None | true
 ## split_with private ""
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab private ""
 Command | Move tab up | One slot up | Move | Action(MoveTabUp) | None | Some("THIS SPACE") | false
 Command | Move tab down | One slot down | Move | Action(MoveTabDown) | None | Some("THIS SPACE") | false
@@ -1265,7 +1265,7 @@ Command | Pin or unpin tab | Pin to top of sidebar | Toggle | Action(PinTab) | N
 ## spaces private ""
 Space | Personal | 2 tabs | Switch | Space(SpaceId(1)) | None | None | false
 Space | Work | 0 tabs | Switch | Space(SpaceId(2)) | None | None | false
-Command | New space | Create a new space | Create | Action(NewSpace) | None | None | false
+Command | New Space | Create a new Space | Create | Action(NewSpace) | None | None | false
 ## space_scope private SpaceId(1) ""
 Space | Switch to Personal | Leave private browsing and switch Space | Switch | Space(SpaceId(1)) | None | Some("ACTIONS") | false
 ## space_scope private SpaceId(2) ""
@@ -1275,7 +1275,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## space_scope private SpaceId(999) ""
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with private "docs"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab private "docs"
 ## spaces private "docs"
 ## space_scope private SpaceId(1) "docs"
@@ -1285,7 +1285,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## space_scope private SpaceId(999) "docs"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with private "work"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab private "work"
 ## spaces private "work"
 Space | Work | 0 tabs | Switch | Space(SpaceId(2)) | None | None | false
@@ -1297,7 +1297,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## space_scope private SpaceId(999) "work"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with private "kept"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab private "kept"
 ## spaces private "kept"
 ## space_scope private SpaceId(1) "kept"
@@ -1308,7 +1308,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## space_scope private SpaceId(999) "kept"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with private "up"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab private "up"
 Command | Move tab up | One slot up | Move | Action(MoveTabUp) | None | Some("THIS SPACE") | false
 Command | Pin or unpin tab | Pin to top of sidebar | Toggle | Action(PinTab) | None | Some("THIS SPACE") | false
@@ -1320,7 +1320,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## space_scope private SpaceId(999) "up"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with private "in"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab private "in"
 Command | Pin or unpin tab | Pin to top of sidebar | Toggle | Action(PinTab) | None | Some("THIS SPACE") | false
 ## spaces private "in"
@@ -1333,7 +1333,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## space_scope private SpaceId(999) "in"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with private "zzz"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab private "zzz"
 ## spaces private "zzz"
 ## space_scope private SpaceId(1) "zzz"
@@ -1355,7 +1355,7 @@ Command | Folder is no longer available | Return to the command bar | Back | Can
 ## folder_scope private FolderId(999) "zzz"
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## new_space lone ""
-Space | Create space “Space 2” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 2") | None | None | false
+Space | Create Space “Space 2” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 2") | None | None | false
 ## rename_space lone None ""
 Space | Type a new name for “Lone” | Space name cannot be empty · Esc to cancel |  | Prompt | None | None | false
 ## rename_space lone Some(SpaceId(1)) ""
@@ -1365,7 +1365,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## new_folder lone kept=true ""
 ## new_folder lone kept=false ""
 ## new_space lone "  "
-Space | Create space “Space 2” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 2") | None | None | false
+Space | Create Space “Space 2” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 2") | None | None | false
 ## rename_space lone None "  "
 Space | Type a new name for “Lone” | Space name cannot be empty · Esc to cancel |  | Prompt | None | None | false
 ## rename_space lone Some(SpaceId(1)) "  "
@@ -1375,7 +1375,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## new_folder lone kept=true "  "
 ## new_folder lone kept=false "  "
 ## new_space lone "Work"
-Space | Create space “Work” | New space, with its own logins | Create | CreateSpace("Work") | None | None | false
+Space | Create Space “Work” | New Space, with its own logins | Create | CreateSpace("Work") | None | None | false
 ## rename_space lone None "Work"
 Space | Rename “Lone” to “Work” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Work" } | None | None | false
 ## rename_space lone Some(SpaceId(1)) "Work"
@@ -1387,7 +1387,7 @@ Command | Create kept folder “Work” | New kept folder in Lone | Create | Cre
 ## new_folder lone kept=false "Work"
 Command | Create regular folder “Work” | New regular folder in Lone | Create | CreateFolder { name: "Work", kept: false } | None | None | false
 ## new_space lone "personal"
-Space | Create space “personal” | New space, with its own logins | Create | CreateSpace("personal") | None | None | false
+Space | Create Space “personal” | New Space, with its own logins | Create | CreateSpace("personal") | None | None | false
 ## rename_space lone None "personal"
 Space | Rename “Lone” to “personal” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "personal" } | None | None | false
 ## rename_space lone Some(SpaceId(1)) "personal"
@@ -1399,7 +1399,7 @@ Command | Create kept folder “personal” | New kept folder in Lone | Create |
 ## new_folder lone kept=false "personal"
 Command | Create regular folder “personal” | New regular folder in Lone | Create | CreateFolder { name: "personal", kept: false } | None | None | false
 ## new_space lone "Fresh"
-Space | Create space “Fresh” | New space, with its own logins | Create | CreateSpace("Fresh") | None | None | false
+Space | Create Space “Fresh” | New Space, with its own logins | Create | CreateSpace("Fresh") | None | None | false
 ## rename_space lone None "Fresh"
 Space | Rename “Lone” to “Fresh” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Fresh" } | None | None | false
 ## rename_space lone Some(SpaceId(1)) "Fresh"
@@ -1411,7 +1411,7 @@ Command | Create kept folder “Fresh” | New kept folder in Lone | Create | Cr
 ## new_folder lone kept=false "Fresh"
 Command | Create regular folder “Fresh” | New regular folder in Lone | Create | CreateFolder { name: "Fresh", kept: false } | None | None | false
 ## new_space lone "Reading"
-Space | Create space “Reading” | New space, with its own logins | Create | CreateSpace("Reading") | None | None | false
+Space | Create Space “Reading” | New Space, with its own logins | Create | CreateSpace("Reading") | None | None | false
 ## rename_space lone None "Reading"
 Space | Rename “Lone” to “Reading” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Reading" } | None | None | false
 ## rename_space lone Some(SpaceId(1)) "Reading"
@@ -1423,7 +1423,7 @@ Command | Create kept folder “Reading” | New kept folder in Lone | Create | 
 ## new_folder lone kept=false "Reading"
 Command | Create regular folder “Reading” | New regular folder in Lone | Create | CreateFolder { name: "Reading", kept: false } | None | None | false
 ## new_space lone "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-Space | Create space “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 40 characters | Create | CreateSpace("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") | None | None | false
+Space | Create Space “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 40 characters | Create | CreateSpace("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") | None | None | false
 ## rename_space lone None "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 Space | Rename “Lone” to “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 40 characters | Rename | RenameSpace { space: SpaceId(1), name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } | None | None | false
 ## rename_space lone Some(SpaceId(1)) "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
@@ -1447,14 +1447,14 @@ Command | No private browsing to end | Return to the command bar | Back | Cancel
 ## end_private lone "solo"
 Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
 ## split_with lone ""
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab lone ""
 Command | Move tab up | One slot up | Move | Action(MoveTabUp) | None | Some("THIS SPACE") | false
 Command | Move tab down | One slot down | Move | Action(MoveTabDown) | None | Some("THIS SPACE") | false
 Command | Pin or unpin tab | Pin to top of sidebar | Toggle | Action(PinTab) | None | Some("THIS SPACE") | false
 ## spaces lone ""
 Space | Lone | 1 tab | Current | Space(SpaceId(1)) | None | None | false
-Command | New space | Create a new space | Create | Action(NewSpace) | None | None | false
+Command | New Space | Create a new Space | Create | Action(NewSpace) | None | None | false
 ## space_scope lone SpaceId(1) ""
 Command | Keep this page in Lone | lone.example | Keep | KeepCurrentInSpace(SpaceId(1)) | None | Some("ACTIONS") | false
 Command | Rename Space | Rename Lone | Rename | EnterScope(RenameSpace { space: Some(SpaceId(1)), from_space_scope: true }) | None | Some("ACTIONS") | false
@@ -1465,7 +1465,7 @@ Tab | lone.example | lone.example | Switch to tab | SelectTab(TabId(2)) | Some("
 ## space_scope lone SpaceId(999) ""
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with lone "docs"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab lone "docs"
 ## spaces lone "docs"
 ## space_scope lone SpaceId(1) "docs"
@@ -1473,7 +1473,7 @@ Command | Colour and transparency | Change Lone’s colour or glass | Customize 
 ## space_scope lone SpaceId(999) "docs"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with lone "work"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab lone "work"
 ## spaces lone "work"
 ## space_scope lone SpaceId(1) "work"
@@ -1481,7 +1481,7 @@ Command | New kept folder | Organize kept links in Lone | Create | Action(NewKep
 ## space_scope lone SpaceId(999) "work"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with lone "kept"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab lone "kept"
 ## spaces lone "kept"
 ## space_scope lone SpaceId(1) "kept"
@@ -1490,7 +1490,7 @@ Command | Keep this page in Lone | lone.example | Keep | KeepCurrentInSpace(Spac
 ## space_scope lone SpaceId(999) "kept"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with lone "up"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab lone "up"
 Command | Move tab up | One slot up | Move | Action(MoveTabUp) | None | Some("THIS SPACE") | false
 Command | Pin or unpin tab | Pin to top of sidebar | Toggle | Action(PinTab) | None | Some("THIS SPACE") | false
@@ -1500,7 +1500,7 @@ Command | Colour and transparency | Change Lone’s colour or glass | Customize 
 ## space_scope lone SpaceId(999) "up"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with lone "in"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab lone "in"
 Command | Pin or unpin tab | Pin to top of sidebar | Toggle | Action(PinTab) | None | Some("THIS SPACE") | false
 ## spaces lone "in"
@@ -1510,7 +1510,7 @@ Command | New kept folder | Organize kept links in Lone | Create | Action(NewKep
 ## space_scope lone SpaceId(999) "in"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with lone "zzz"
-Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
+Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab lone "zzz"
 ## spaces lone "zzz"
 ## space_scope lone SpaceId(1) "zzz"
@@ -1565,7 +1565,7 @@ Command | Search engine URL | search.url · https://duckduckgo.com/?q={} | Edit 
 Command | Search suggestions | search.suggest · Auto | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
 Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
-Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Open extensions in | sidebar.extension_open · Popup over page | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("SIDEBAR") | false
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
@@ -1579,7 +1579,7 @@ Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(Setti
 Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
-Command | Startup spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
+Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Enable Luau mods | mods.enabled · On | Turn off | SetConfig { key: "mods.enabled", raw: "false" } | Some("On") | Some("EXTENSIONS & MODS") | false
 Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
@@ -1595,7 +1595,7 @@ Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | Ent
 Command | Search suggestions | search.suggest · Auto | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
 Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("SIDEBAR") | false
-Command | Startup spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
+Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
 Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Home page URL | home · None | Edit | EnterScope(SettingEdit("home")) | None | Some("GENERAL") | false
@@ -1609,15 +1609,15 @@ Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | En
 Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("GENERAL") | false
 Command | Open extensions in | sidebar.extension_open · Popup over page | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("SIDEBAR") | false
-Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 ## settings default "dark"
 Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
-Command | Startup spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
+Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("GENERAL") | false
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
-Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
@@ -1632,7 +1632,7 @@ Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEd
 Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
 Command | Downloads in sidebar | downloads.sidebar · On | Turn off | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("On") | Some("DOWNLOADS") | false
 Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
-Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("GENERAL") | false
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
@@ -2401,7 +2401,7 @@ Command | Search engine URL | search.url · https://kagi.com/search?q={} | Edit 
 Command | Search suggestions | search.suggest · Off | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
 Command | Show sidebar on launch | sidebar.visible · Off | Turn on | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Sidebar side | sidebar.side · Right | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
-Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Open extensions in | sidebar.extension_open · Full tab | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("SIDEBAR") | false
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
@@ -2415,7 +2415,7 @@ Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(Se
 Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
 Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
-Command | Startup spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
+Command | Startup Spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Enable Luau mods | mods.enabled · Off | Turn on | SetConfig { key: "mods.enabled", raw: "true" } | Some("Off") | Some("EXTENSIONS & MODS") | false
 Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
@@ -2437,21 +2437,21 @@ Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope
 Command | Search engine name | search.name · Custom | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
-Command | Startup spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
+Command | Startup Spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Search engine URL | search.url · https://kagi.com/search?q={} | Edit | EnterScope(SettingEdit("search.url")) | None | Some("SEARCH") | false
 Command | Home page URL | home · Custom | Edit | EnterScope(SettingEdit("home")) | None | Some("GENERAL") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("GENERAL") | false
 Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
-Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 ## settings changed "dark"
 Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
-Command | Startup spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
+Command | Startup Spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("GENERAL") | false
-Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
@@ -2468,7 +2468,7 @@ Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | Ent
 Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Downloads in sidebar | downloads.sidebar · Off | Turn on | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Off") | Some("DOWNLOADS") | false
 Command | Sidebar side | sidebar.side · Right | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
-Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
 Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("GENERAL") | false
@@ -2762,16 +2762,16 @@ Command | Reset Sidebar side to default | Currently Right | Reset | SetConfig { 
 ## setting_edit changed sidebar.swipe_spaces ""
 Command | On | sidebar.swipe_spaces = true | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | None | false
 Command | Off | sidebar.swipe_spaces = false | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("Current") | None | false
-Command | Reset Swipe between spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed sidebar.swipe_spaces "on"
 Command | On | sidebar.swipe_spaces = true | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | None | false
-Command | Reset Swipe between spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
 Command | Off | sidebar.swipe_spaces = false | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("Current") | None | false
 ## setting_edit changed sidebar.swipe_spaces "off"
 Command | Off | sidebar.swipe_spaces = false | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("Current") | None | false
-Command | Reset Swipe between spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed sidebar.swipe_spaces "auto"
-Command | Reset Swipe between spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed sidebar.swipe_spaces "90"
 ## setting_edit changed sidebar.swipe_spaces "3 h"
 ## setting_edit changed sidebar.swipe_spaces "30 m"
@@ -2781,7 +2781,7 @@ Command | Reset Swipe between spaces to default | Currently Off | Reset | SetCon
 ## setting_edit changed sidebar.swipe_spaces "duck"
 ## setting_edit changed sidebar.swipe_spaces "https://x.example/?q={}"
 ## setting_edit changed sidebar.swipe_spaces "two"
-Command | Reset Swipe between spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed sidebar.swipe_spaces "bad value"
 ## setting_edit changed sidebar.extensions ""
 Command | On | sidebar.extensions = true | Apply | SetConfig { key: "sidebar.extensions", raw: "true" } | None | None | false
@@ -3131,7 +3131,7 @@ Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 w
 Command | Remove “one” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Reset Startup spaces to default | Currently one, two, three | Reset | SetConfig { key: "spaces", raw: "[\"Personal\",\"Work\"]" } | None | Some("ACTIONS") | false
+Command | Reset Startup Spaces to default | Currently one, two, three | Reset | SetConfig { key: "spaces", raw: "[\"Personal\",\"Work\"]" } | None | Some("ACTIONS") | false
 ## setting_edit changed spaces "on"
 Command | Add space “on” | spaces (4 total) | Add | SetConfig { key: "spaces", raw: "[\"one\",\"two\",\"three\",\"on\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
@@ -3495,8 +3495,8 @@ Command | Next tab | tab.next · ⌃⌘↓ | Rebind | EnterScope(ShortcutEdit("t
 Command | Previous tab | tab.prev · ⌃⌘↑ | Rebind | EnterScope(ShortcutEdit("tab.prev")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Move tab down | tab.move_down · ⌥⇧⌘↓ | Rebind | EnterScope(ShortcutEdit("tab.move_down")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Move tab up | tab.move_up · ⌥⇧⌘↑ | Rebind | EnterScope(ShortcutEdit("tab.move_up")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Next space | space.next · ⌃⌘→ | Rebind | EnterScope(ShortcutEdit("space.next")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Previous space | space.prev · ⌃⌘← | Rebind | EnterScope(ShortcutEdit("space.prev")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Next Space | space.next · ⌃⌘→ | Rebind | EnterScope(ShortcutEdit("space.next")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Previous Space | space.prev · ⌃⌘← | Rebind | EnterScope(ShortcutEdit("space.prev")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Go to space 1 | space.1 · ⌃⌘1 | Rebind | EnterScope(ShortcutEdit("space.1")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Go to space 2 | space.2 · ⌃⌘2 | Rebind | EnterScope(ShortcutEdit("space.2")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Go to space 3 | space.3 · ⌃⌘3 | Rebind | EnterScope(ShortcutEdit("space.3")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3506,7 +3506,7 @@ Command | Go to space 6 | space.6 · ⌃⌘6 | Rebind | EnterScope(ShortcutEdit(
 Command | Go to space 7 | space.7 · ⌃⌘7 | Rebind | EnterScope(ShortcutEdit("space.7")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Go to space 8 | space.8 · ⌃⌘8 | Rebind | EnterScope(ShortcutEdit("space.8")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Go to space 9 | space.9 · ⌃⌘9 | Rebind | EnterScope(ShortcutEdit("space.9")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | New space | space.new · ⌘N | Rebind | EnterScope(ShortcutEdit("space.new")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | New Space | space.new · ⌘N | Rebind | EnterScope(ShortcutEdit("space.new")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Private browsing | private.open · ⇧⌘N | Rebind | EnterScope(ShortcutEdit("private.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | New tab in split | split.new_tab · ⌥⌘T | Rebind | EnterScope(ShortcutEdit("split.new_tab")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Flip split: side by side or stacked | split.flip · ⌥⌘\ | Rebind | EnterScope(ShortcutEdit("split.flip")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3526,9 +3526,9 @@ Command | Open the first extension's popup | extension.popup · Unbound | Rebind
 Command | Keyboard shortcuts | keys.open · Unbound | Rebind | EnterScope(ShortcutEdit("keys.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Rename Space | space.rename · Unbound | Rebind | EnterScope(ShortcutEdit("space.rename")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | End private browsing | private.end · Unbound | Rebind | EnterScope(ShortcutEdit("private.end")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Delete this space | space.delete · Unbound | Rebind | EnterScope(ShortcutEdit("space.delete")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Delete this Space | space.delete · Unbound | Rebind | EnterScope(ShortcutEdit("space.delete")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Shelf | shelf.open · Unbound | Rebind | EnterScope(ShortcutEdit("shelf.open")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Reset this space's logins and site data | space.reset · Unbound | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Reset this Space's logins and site data | space.reset · Unbound | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Forget unused logins… | space.forget-unused · Unbound | Rebind | EnterScope(ShortcutEdit("space.forget-unused")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Colour and transparency | appearance.open · Unbound | Rebind | EnterScope(ShortcutEdit("appearance.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Welcome and setup | welcome.open · Unbound | Rebind | EnterScope(ShortcutEdit("welcome.open")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3554,7 +3554,7 @@ Command | Developer tools | page.dev_tools · Unbound | Rebind | EnterScope(Shor
 Command | Split with… | split.with · Unbound | Rebind | EnterScope(ShortcutEdit("split.with")) | None | Some("KEYBOARD SHORTCUTS") | false
 ## shortcuts "reload"
 Command | Reload page | page.reload · ⌘R | Rebind | EnterScope(ShortcutEdit("page.reload")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Reset this space's logins and site data | space.reset · Unbound | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Reset this Space's logins and site data | space.reset · Unbound | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Reopen closed tab | tab.reopen · ⇧⌘T | Rebind | EnterScope(ShortcutEdit("tab.reopen")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Return to original URL | tab.return_original · Unbound | Rebind | EnterScope(ShortcutEdit("tab.return_original")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Forget unused logins… | space.forget-unused · Unbound | Rebind | EnterScope(ShortcutEdit("space.forget-unused")) | None | Some("KEYBOARD SHORTCUTS") | false

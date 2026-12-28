@@ -895,7 +895,7 @@ pub fn right_click_menu(s: &Docs, l: &Look) -> Shown {
 pub fn result_row(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let (words, detail, verb, glyph, code) = if p.danger {
-        ("Delete this space", "Its tabs go with it", "Run command", &icons::TRASH, "icon(&icons::TRASH, 16.0).color(l.danger_tone().ink)")
+        ("Delete this Space", "Its tabs go with it", "Run command", &icons::TRASH, "icon(&icons::TRASH, 16.0).color(l.danger_tone().ink)")
     } else {
         ("Rust async book", "rust-lang.github.io", "Switch", &icons::GLOBE, "icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l))")
     };

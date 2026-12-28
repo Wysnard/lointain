@@ -416,14 +416,13 @@ impl State {
                     let dismissed_hover = self.hover_preview.dismiss_hard();
                     let dismissed_copy_hint = self.copy_hint.dismiss_clear_interaction();
                     let cleared_focus = self.focused_tab.take().is_some();
-                    let closed_panel = self.close_appearance();
+                    self.close_appearance_picker();
                     let closed_site = self.close_site_info();
                     let closed_zoom = self.close_zoom_popover();
                     // A click in the other page of a split: it takes the keys and the sidebar.
                     // Only when its window has them: Chromium also focuses a page it has just
                     // made (a restored split's second page), which must not take them.
                     return self.page_focused(TabId(k))
-                        || closed_panel
                         || closed_site
                         || closed_zoom
                         || cleared_focus

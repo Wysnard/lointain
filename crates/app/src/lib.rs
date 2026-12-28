@@ -1490,16 +1490,6 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.close_downloads_drawer(tx);
         return true;
     }
-    if ev.key == rune::Key::Escape && s.appearance_open {
-        if s.appearance.open {
-            appearance::Place::Panel.cancel(s, tx);
-        } else {
-            s.close_appearance();
-            tx.focus("appearance-button", true);
-        }
-        tx.animated();
-        return true;
-    }
     if ev.key == rune::Key::Escape && s.copy_hint.is_active() {
         let was_visible = s.copy_hint.dismiss_escape();
         if was_visible {

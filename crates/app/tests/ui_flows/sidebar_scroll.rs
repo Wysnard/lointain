@@ -295,12 +295,12 @@ fn empty_space_and_each_section_keep_their_drop_and_menu() {
         rt.frame(1.0 / 60.0);
         t
     };
-    assert_eq!(menu_at(&mut rt, low.0, low.1), Some(MenuTarget::Sidebar(Some(Section::Regular))));
+    assert_eq!(menu_at(&mut rt, low.0, low.1), Some(MenuTarget::Sidebar(Section::Regular)));
     let huts = mid(rect(&rt, &folder_key(&rt.state, "Huts")));
     assert!(matches!(menu_at(&mut rt, huts.0, huts.1), Some(MenuTarget::Folder(_))));
     // The hairline of padding over the first kept row is the section's own.
     let kept = rect(&rt, "kept-zone");
-    assert_eq!(menu_at(&mut rt, kept[0] + 100.0, kept[1] + 0.4), Some(MenuTarget::Sidebar(Some(Section::Kept))));
+    assert_eq!(menu_at(&mut rt, kept[0] + 100.0, kept[1] + 0.4), Some(MenuTarget::Sidebar(Section::Kept)));
 }
 
 #[test]

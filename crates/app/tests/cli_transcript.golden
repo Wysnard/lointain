@@ -304,17 +304,17 @@ error: Lointain is not running. Start it with `lointain launch` or pass `--headl
 $ lointain action --list
 exit: Some(0)
 stdout:
-space.new            New space
+space.new            New Space
 space.rename         Rename Space
 private.open         Private browsing
 private.end          End private browsing
-space.delete         Delete this space
+space.delete         Delete this Space
 space.let_go         Let go of this Space
 shelf.open           Shelf
-space.reset          Reset this space's logins and site data
+space.reset          Reset this Space's logins and site data
 space.forget-unused  Forget unused logins…
-space.next           Next space
-space.prev           Previous space
+space.next           Next Space
+space.prev           Previous Space
 sidebar.toggle       Toggle sidebar
 sidebar.focus        Move the keys to the sidebar
 appearance.open      Colour and transparency
@@ -373,7 +373,7 @@ stdout:
 [
   {
     "id": "space.new",
-    "title": "New space"
+    "title": "New Space"
   },
   {
     "id": "space.rename",
@@ -389,7 +389,7 @@ stdout:
   },
   {
     "id": "space.delete",
-    "title": "Delete this space"
+    "title": "Delete this Space"
   },
   {
     "id": "space.let_go",
@@ -401,7 +401,7 @@ stdout:
   },
   {
     "id": "space.reset",
-    "title": "Reset this space's logins and site data"
+    "title": "Reset this Space's logins and site data"
   },
   {
     "id": "space.forget-unused",
@@ -409,11 +409,11 @@ stdout:
   },
   {
     "id": "space.next",
-    "title": "Next space"
+    "title": "Next Space"
   },
   {
     "id": "space.prev",
-    "title": "Previous space"
+    "title": "Previous Space"
   },
   {
     "id": "sidebar.toggle",
@@ -673,7 +673,7 @@ extension_open = "popover"
 popup = "right"
 # Extension ids kept in the dock, in order (empty: every extension with a page).
 pinned_extensions = []
-# Swipe sideways with two fingers on the sidebar to move to the next or previous space.
+# Swipe sideways with two fingers on the sidebar to move to the next or previous Space.
 swipe_spaces = true
 
 [tabs]
@@ -899,11 +899,11 @@ stdout:
     "value": "left"
   },
   {
-    "description": "Swipe sideways with two fingers on the sidebar to move to the next or previous space",
+    "description": "Swipe sideways with two fingers on the sidebar to move to the next or previous Space",
     "display": "On",
     "key": "sidebar.swipe_spaces",
     "section": "SIDEBAR",
-    "title": "Swipe between spaces",
+    "title": "Swipe between Spaces",
     "type": "bool (true|false)",
     "value": true
   },
@@ -962,7 +962,7 @@ stdout:
     "value": true
   },
   {
-    "description": "Bring back your spaces and tabs when Lointain starts",
+    "description": "Bring back your Spaces and tabs when Lointain starts",
     "display": "On",
     "key": "restore_session",
     "section": "GENERAL",
@@ -1029,7 +1029,7 @@ stdout:
     "display": "Personal, Work",
     "key": "spaces",
     "section": "GENERAL",
-    "title": "Startup spaces",
+    "title": "Startup Spaces",
     "type": "list (1+ items)",
     "value": [
       "Personal",
@@ -1390,8 +1390,8 @@ tab.next               ⌃⌘↓            Next tab
 tab.prev               ⌃⌘↑            Previous tab
 tab.move_down          ⌥⇧⌘↓           Move tab down
 tab.move_up            ⌥⇧⌘↑           Move tab up
-space.next             ⌃⌘→            Next space
-space.prev             ⌃⌘←            Previous space
+space.next             ⌃⌘→            Next Space
+space.prev             ⌃⌘←            Previous Space
 space.1                ⌃⌘1            Go to space 1
 space.2                ⌃⌘2            Go to space 2
 space.3                ⌃⌘3            Go to space 3
@@ -1401,7 +1401,7 @@ space.6                ⌃⌘6            Go to space 6
 space.7                ⌃⌘7            Go to space 7
 space.8                ⌃⌘8            Go to space 8
 space.9                ⌃⌘9            Go to space 9
-space.new              ⌘N             New space
+space.new              ⌘N             New Space
 private.open           ⇧⌘N            Private browsing
 split.new_tab          ⌥⌘T            New tab in split
 split.flip             ⌥⌘\            Flip split: side by side or stacked
@@ -1421,9 +1421,9 @@ extension.popup        (unbound)      Open the first extension's popup
 keys.open              (unbound)      Keyboard shortcuts
 space.rename           (unbound)      Rename Space
 private.end            (unbound)      End private browsing
-space.delete           (unbound)      Delete this space
+space.delete           (unbound)      Delete this Space
 shelf.open             (unbound)      Shelf
-space.reset            (unbound)      Reset this space's logins and site data
+space.reset            (unbound)      Reset this Space's logins and site data
 space.forget-unused    (unbound)      Forget unused logins…
 appearance.open        (unbound)      Colour and transparency
 welcome.open           (unbound)      Welcome and setup
@@ -1654,7 +1654,7 @@ stdout:
     ],
     "glyphs": "⌃⌘→",
     "id": "space.next",
-    "title": "Next space"
+    "title": "Next Space"
   },
   {
     "chords": [
@@ -1662,7 +1662,7 @@ stdout:
     ],
     "glyphs": "⌃⌘←",
     "id": "space.prev",
-    "title": "Previous space"
+    "title": "Previous Space"
   },
   {
     "chords": [
@@ -1742,7 +1742,7 @@ stdout:
     ],
     "glyphs": "⌘N",
     "id": "space.new",
-    "title": "New space"
+    "title": "New Space"
   },
   {
     "chords": [
@@ -1892,7 +1892,7 @@ stdout:
     "chords": [],
     "glyphs": "",
     "id": "space.delete",
-    "title": "Delete this space"
+    "title": "Delete this Space"
   },
   {
     "chords": [],
@@ -1904,7 +1904,7 @@ stdout:
     "chords": [],
     "glyphs": "",
     "id": "space.reset",
-    "title": "Reset this space's logins and site data"
+    "title": "Reset this Space's logins and site data"
   },
   {
     "chords": [],

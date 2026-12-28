@@ -488,7 +488,7 @@ fn foot(v: &LiveSide, l: &Look) -> El {
         let v = side(s);
         v.dots.go(dots_fit(v), what, false, tx)
     });
-    let rest = [(&icons::PLUS, "New space"), (&icons::PALETTE, "Colour and transparency"), (&icons::SETTINGS, "Settings")];
+    let rest = [(&icons::PLUS, "New Space"), (&icons::SETTINGS, "Settings")];
     sidebar::foot().key("side-foot").child(dots).child(spacer()).child(only_drawn(l, row().center_y(), &rest, 24.0))
 }
 

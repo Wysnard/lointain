@@ -235,7 +235,6 @@ pub fn can_show(s: &State) -> bool {
         && s.site_info.is_none()
         && s.zoom_popover.is_none()
         && !s.nav_history.is_visible()
-        && !s.appearance_open
         && s.popover.is_none()
         && s.link_preview.is_none()
         && s.drag.is_none()

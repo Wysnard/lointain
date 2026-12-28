@@ -201,13 +201,15 @@ fn every_way_in_and_out_of_private_browsing() {
         Step::Sent(Command::CloseTab(5)),
         Step::Sent(Command::EndPrivate),
         Step::Sent(Command::FocusPage(3)),
-        // ⇧⌘N, then Delete this space inside
+        // ⇧⌘N, then Delete this Space inside
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::EndPrivate),
         Step::Sent(Command::FocusPage(3)),
         // ⇧⌘↵ on "Colour and transparency"
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusPage(3)),
+        // The command opens the bar again, on its own list.
+        Step::Sent(Command::ClosePopover),
     ];
     let (mut rt, replay) = app(steps);
     open_from_bar(&mut rt, HOME);
@@ -232,16 +234,15 @@ fn every_way_in_and_out_of_private_browsing() {
     assert_eq!(rt.state.b.active_space, personal);
     private_key(&mut rt);
     shortcut(&mut rt, &replay, "space.delete");
-    assert!(rt.state.b.private_space().is_none(), "Delete this space inside ends private browsing");
+    assert!(rt.state.b.private_space().is_none(), "Delete this Space inside ends private browsing");
     assert!(rt.state.b.spaces.len() == 2, "and deletes no normal space");
-    assert!(!rt.state.appearance_open);
     key(&mut rt, Key::Command('t'), true);
     for c in "colour and transparency".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
     rt.key(KeyEvent { key: Key::Enter, mods: Mods { cmd: true, shift: true, ..Default::default() } });
     settle(&mut rt);
-    assert!(rt.state.appearance_open, "⇧⌘↵ on a command runs it");
+    assert!(rt.state.bar.scope == Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Appearance)), "⇧⌘↵ on a command runs it");
     assert!(rt.state.b.private_space().is_none(), "and opens no private space");
     played_to_the_end(&replay, "every-way-in-and-out");
 }
@@ -294,7 +295,7 @@ fn end_asks_with_several_tabs_and_an_empty_session_does_not_linger() {
 }
 
 /// ⌘N makes a new space and goes to it, as ⇧⌘N makes the private one; the bar shows ⌘N beside
-/// "New space".
+/// "New Space".
 #[test]
 fn cmd_n_makes_a_new_space() {
     let (mut rt, replay) = app(vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None))]);
@@ -311,7 +312,7 @@ fn cmd_n_makes_a_new_space() {
         s.bar.query = rune::TextEdit::new("new space");
     });
     settle(&mut rt);
-    let at = rt.state.results().iter().position(|i| i.title == "New space").expect("New space is offered");
+    let at = rt.state.results().iter().position(|i| i.title == "New Space").expect("New space is offered");
     let caps = texts_in(&rt, &format!("result-{at}"));
     assert!(caps.iter().any(|t| t == "⌘N"), "the bar shows the key beside it: {caps:?}");
     played_to_the_end(&replay, "cmd-n");

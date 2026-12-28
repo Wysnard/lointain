@@ -21,11 +21,11 @@ use super::{address_cow, folder_holds, folder_peek, hand, icon_button, nav_sideb
 
 // ---- Sidebar column -----------------------------------------------------------------------------
 
-pub(super) fn sidebar(s: &State, l: &Look, reduced_transparency: bool, win_h: f32, reduced_motion: bool) -> El {
-    sidebar_content(s, l, reduced_transparency, win_h, reduced_motion, false)
+pub(super) fn sidebar(s: &State, l: &Look, win_h: f32, reduced_motion: bool) -> El {
+    sidebar_content(s, l, win_h, reduced_motion, false)
 }
 
-pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, win_h: f32, reduced_motion: bool, peeking: bool) -> El {
+pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: bool) -> El {
     let active = s.b.current().active;
     row_motion::look(s, reduced_motion);
     let nav = active.and_then(|t| s.nav.get(&t)).copied().unwrap_or_default();
@@ -235,7 +235,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
             .label("New tab")
             .cursor(hand(s, Cursor::Pointer))
             .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
-            .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Regular), p, tx));
+            .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Section::Regular, p, tx));
         el().key("new-tab-zone").w_full().my(-10.0).py(10.0).child(new_tab)
     };
     // Dropped on the New tab row, a tab goes to the top of today's list, or is kept while the Space
@@ -343,7 +343,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         .w_full()
         .grow(1.0)
         .min_h(rows_h)
-        .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Regular), p, tx))
+        .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Section::Regular, p, tx))
         .child({
             let motion = s.row_motion.borrow();
             motion.leaving(col().w_full().frame_motion(motion.loose(first_row))).children(row_els)
@@ -511,7 +511,6 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     let foot_top = sidebar_plan_height(s, win_h) - if peeking { 6.0 } else { 10.0 } - crate::spaces_footer::FOOTER_HEIGHT - if has_ext_dock { 10.0 } else { 4.0 };
     let mut c = c
         .foot(dots)
-        .over(crate::appearance::panel(s, l, reduced_transparency, win_h).map(|p| drag::nowhere(s, p)))
         .over(crate::site_info::panel(s, l, win_h, peeking).map(|p| drag::nowhere(s, p)))
         .over(crate::zoom::panel(s, l, peeking).map(|p| drag::nowhere(s, p)))
         .over(crate::copy_hint::panel(s, l, &addr, has_site_trigger, unsafe_page, has_trailing, reduced_motion, peeking))
@@ -673,6 +672,11 @@ fn sidebar_layout_plan(
 
 // ---- Space title: name, rename & create-space editor --------------------------------------------
 
+/// The menu of the Space on screen is open.
+pub(crate) fn space_menu_open(s: &State) -> bool {
+    s.tab_menu.as_ref().is_some_and(|m| m.target == crate::tab_menu::MenuTarget::Space(s.b.active_space))
+}
+
 fn space_title(s: &State, l: &Look) -> El {
     if let Some(edit) = &s.creating_space {
         let next_hue = s.b.spaces.iter().filter(|sp| !sp.private).count();
@@ -682,8 +686,8 @@ fn space_title(s: &State, l: &Look) -> El {
             .key("space-create-input")
             .single_line()
             .max_len(lointain_core::model::MAX_SPACE_NAME)
-            .label("New space name")
-            .placeholder("New space", l.muted)
+            .label("New Space name")
+            .placeholder("New Space", l.muted)
             .color(l.ink)
             .caret(l.accent, l.accent.alpha(0.28))
             .grow(1.0)
@@ -715,7 +719,7 @@ fn space_title(s: &State, l: &Look) -> El {
                     _ => false,
                 }
             });
-        let save = IconButton::new(l, &icons::CHECK, "Create space").small().secondary().disabled(empty).press(|s: &mut State, tx: &mut rune::Tx| {
+        let save = IconButton::new(l, &icons::CHECK, "Create Space").small().secondary().disabled(empty).press(|s: &mut State, tx: &mut rune::Tx| {
             s.commit_new_space(tx);
         }).key("space-create-save");
         return ui_sidebar::name_box(l, empty && s.creating_space_empty_tried)
@@ -788,23 +792,26 @@ fn space_title(s: &State, l: &Look) -> El {
         .role("button")
         .label(format!("Space {}", sp.name))
         .focusable(true)
-        .cursor(hand(s, Cursor::Text))
+        .cursor(hand(s, Cursor::Pointer))
         .help(format!("{} · Double-click to rename", sp.name))
+        .expanded(space_menu_open(s))
+        .on_layout(|s: &mut State, r: [f32; 4]| {
+            if s.space_name_rect != Some(r) {
+                s.space_name_rect = Some(r);
+            }
+        })
+        .press_on_return()
+        .on_press(|s: &mut State, tx: &mut Tx| s.press_space_name("space-name", s.space_name_rect, tx))
         .on_double_press(|s: &mut State, tx: &mut Tx| s.start_space_rename(s.b.active_space, tx))
         .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-            let plain = !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt;
-            if plain && matches!(ev.key, Key::Enter | Key::Function(2)) {
+            let rename = ev.key == Key::Function(2) && !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt;
+            if rename {
                 s.start_space_rename(s.b.active_space, tx);
-                return true;
             }
-            if plain && matches!(&ev.key, Key::Text(t) if t == " ") {
-                s.start_space_rename(s.b.active_space, tx);
-                return true;
-            }
-            false
+            rename
         });
     let header = ui_sidebar::space_title(l, l.space)
-        .on_secondary_press_local(|s: &mut State, p, tx| s.open_space_header_menu(p, "space-name".into(), tx))
+        .on_secondary_press_local(|s: &mut State, p, tx| s.open_space_menu(s.b.active_space, p, "space-name".into(), tx))
         .child(name_btn);
     let window = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
     if !window.overflowing || s.b.in_private() {
@@ -1036,7 +1043,7 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool
         .multiselectable(true)
         .w_full()
         .shrink_by(0.0)
-        .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Kept), p, tx))
+        .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Section::Kept, p, tx))
         .children(children);
     let kept_len = sp.kept.len();
     let folder_len = kept_folders.len();
@@ -1094,7 +1101,7 @@ fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, reduced_m
         .multiselectable(true)
         .w_full()
         .shrink_by(0.0)
-        .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Regular), p, tx))
+        .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Section::Regular, p, tx))
         .children(children);
     Some(zone)
 }

@@ -256,17 +256,17 @@ impl Action {
     }
     pub fn title(self) -> &'static str {
         match self {
-            Action::NewSpace => "New space",
+            Action::NewSpace => "New Space",
             Action::RenameSpace => "Rename Space",
             Action::NewPrivate => "Private browsing",
             Action::EndPrivate => "End private browsing",
-            Action::DeleteSpace => "Delete this space",
+            Action::DeleteSpace => "Delete this Space",
             Action::ArchiveSpace => "Let go of this Space",
             Action::Shelf => "Shelf",
-            Action::SignOutSpace => "Reset this space's logins and site data",
+            Action::SignOutSpace => "Reset this Space's logins and site data",
             Action::ForgetUnusedLogins => "Forget unused logins…",
-            Action::NextSpace => "Next space",
-            Action::PrevSpace => "Previous space",
+            Action::NextSpace => "Next Space",
+            Action::PrevSpace => "Previous Space",
             Action::ToggleSidebar => "Toggle sidebar",
             Action::FocusSidebar => "Move the keys to the sidebar",
             Action::Appearance => "Colour and transparency",

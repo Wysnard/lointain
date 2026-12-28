@@ -278,7 +278,7 @@ pub fn title(s: &State, l: &Look) -> El {
     let m = mark(l);
     row()
         .key("private-title")
-        .on_secondary_press_local(|s: &mut State, p, tx| s.open_space_header_menu(p, String::new(), tx))
+        .on_secondary_press_local(|s: &mut State, p, tx| s.open_space_menu(s.b.active_space, p, "private-name".into(), tx))
         .w_full()
         .h(34.0)
         .pl(10.0)
@@ -288,10 +288,31 @@ pub fn title(s: &State, l: &Look) -> El {
         .radius(s.theme.radius.control + 2.0)
         .fill(m.alpha(0.13))
         .border(1.0, m.alpha(0.22))
-        .child(icon(&icons::MASK, 15.0).color(mark_ink(l)))
-        .child(text("PRIVATE").font(l.label()).color(mark_ink(l)))
-        .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.ink.alpha(0.7)))
-        .child(spacer())
+        .child(
+            row()
+                .key("private-name")
+                .role("button")
+                .label("Private Space")
+                .expanded(crate::view::space_menu_open(s))
+                .focusable(true)
+                .press_on_return()
+                .cursor(Cursor::Pointer)
+                .on_layout(|s: &mut State, r: [f32; 4]| {
+                    if s.space_name_rect != Some(r) {
+                        s.space_name_rect = Some(r);
+                    }
+                })
+                .on_press(|s: &mut State, tx: &mut rune::Tx| s.press_space_name("private-name", s.space_name_rect, tx))
+                .h(24.0)
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(7.0)
+                .center_y()
+                .radius(5.0)
+                .child(icon(&icons::MASK, 15.0).color(mark_ink(l)))
+                .child(text("PRIVATE").font(l.label()).color(mark_ink(l)))
+                .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.ink.alpha(0.7))),
+        )
         .child(end_button(s, l))
 }
 
