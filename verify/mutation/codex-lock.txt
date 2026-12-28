@@ -2,15 +2,10 @@ $ sh verify/cargo-test.sh -q -p lointain-core --lib codex::
 mutate codex-lock
 files crates/core/src/codex.rs
 planted 18 edits from the list you wrote.
-killed    17. The check failed on a planted defect.
-survived  1. The check passed with the defect in place.
+killed    18. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     17 of 18 caught of the defects that ran, 94.4%.
-
-survivors. Each is a defect the check did not notice.
-  crates/core/src/codex.rs:296  edit: an answer to anything moves it on
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     18 of 18 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -26,7 +21,7 @@ every defect
   killed    crates/core/src/codex.rs:382  edit: a tool of another group passes. exit 101
   killed    crates/core/src/codex.rs:382  edit: a call from another thread passes. exit 101
   killed    crates/core/src/codex.rs:382  edit: any tool name passes. exit 101
-  survived  crates/core/src/codex.rs:296  edit: an answer to anything moves it on
+  killed    crates/core/src/codex.rs:296  edit: an answer to anything moves it on. exit 101
   killed    crates/core/src/codex.rs:319  edit: a signed-out Codex goes on. exit 101
   killed    crates/core/src/codex.rs:57  edit: the person's notify program hears of the task. exit 101
   killed    crates/core/src/codex.rs:391  edit: an answer goes back under the wrong id. exit 101
