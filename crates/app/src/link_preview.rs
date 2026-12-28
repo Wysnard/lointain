@@ -196,6 +196,20 @@ fn palette(s: &State, l: &Look, private: bool) -> Palette {
             divider: l.accent.alpha(0.20),
             shadow: (18.0, 48.0, color("#000000A6")),
         }
+    } else if l.deep {
+        Palette {
+            scrim: l.scrim,
+            card_bg: l.sheet,
+            header_bg: l.surface,
+            border: Color::WHITE.alpha(0.14),
+            border_w: 1.0,
+            header_line: l.line,
+            ink: l.ink,
+            muted: l.muted,
+            accent: l.ink,
+            divider: l.line,
+            shadow: (18.0, 48.0, Color::BLACK.alpha(0.62)),
+        }
     } else {
         Palette {
             scrim: color("#141C2524"),
@@ -286,8 +300,10 @@ fn demo_body(l: &Look, p: &Palette, demo: &DemoPreviewContent, private: bool) ->
         .py(20.0)
         .gap(12.0);
 
-    let hero_bg = if private { color("#241F38") } else { color("#DFE8E4") };
-    let hero_accent = if private { p.accent.alpha(0.22) } else { color("#415F5426") };
+    // The page of a site that has a dark look of its own, as a dark Lointain asks for.
+    let night = private || l.deep;
+    let hero_bg = if private { color("#241F38") } else if night { color("#24332D") } else { color("#DFE8E4") };
+    let hero_accent = if private { p.accent.alpha(0.22) } else if night { color("#A9CDBF26") } else { color("#415F5426") };
     body = body.child(
         col()
             .w_full()
@@ -301,7 +317,7 @@ fn demo_body(l: &Look, p: &Palette, demo: &DemoPreviewContent, private: bool) ->
             .child(
                 text(demo.kicker.clone())
                     .font(l.font(10.0, 650.0).tracking(1.4))
-                    .color(if private { p.accent } else { color("#37564B") }),
+                    .color(if private { p.accent } else if night { color("#A9CDBF") } else { color("#37564B") }),
             ),
     );
 
@@ -323,7 +339,7 @@ fn demo_body(l: &Look, p: &Palette, demo: &DemoPreviewContent, private: bool) ->
         body = body.child(
             text(para.clone())
                 .font(l.font(13.5, 420.0))
-                .color(if private { p.muted } else { color("#52615A") })
+                .color(if night { p.muted } else { color("#52615A") })
                 .wrap(),
         );
     }

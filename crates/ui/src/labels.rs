@@ -43,7 +43,7 @@ impl<'a> Badge<'a> {
     pub fn view(self) -> El {
         let Badge { l, large, .. } = self;
         let (h, px, size) = if large { (24.0, 9.0, 11.5) } else { (18.0, 6.0, 10.5) };
-        let (ink, fill) = if self.strong { (accent_words(l), active_accent(l).alpha(0.14)) } else { (muted_fg(l), l.wash(0.06)) };
+        let (ink, fill) = if self.strong { (accent_words(l), active_accent(l).alpha(if l.deep { 0.06 } else { 0.14 })) } else { (muted_fg(l), l.wash(0.06)) };
         let mut b = row().h(h).px(px).gap(6.0).center_y().radius(if large { 12.0 } else { 5.0 }).fill(fill).min_w(0.0);
         if let Some(c) = self.dot {
             b = b.child(el().size(8.0, 8.0).radius(4.0).fill(c).border(1.0, l.ink.alpha(0.12)).shrink_by(0.0));
@@ -90,7 +90,7 @@ impl<'a> Message<'a> {
         let l = self.l;
         let (ink, fill, edge) = if self.error {
             let red = danger_ink(l);
-            (red, red.alpha(if l.dark { 0.14 } else { 0.08 }), red.alpha(if l.dark { 0.45 } else { 0.35 }))
+            (red, red.alpha(if l.deep { 0.08 } else if l.dark { 0.14 } else { 0.08 }), red.alpha(if l.dark { 0.45 } else { 0.35 }))
         } else {
             (l.ink, l.wash(0.05), if l.dark { l.line } else { l.ink.alpha(0.10) })
         };
@@ -125,7 +125,7 @@ pub struct Dot<'a> {
 impl<'a> Dot<'a> {
     /// A dot of `colour`.
     pub fn new(l: &'a Look, colour: Color) -> Self {
-        Dot { l, colour, size: 8.0 }
+        Dot { l, colour: l.seen(colour), size: 8.0 }
     }
 
     /// How wide it is.

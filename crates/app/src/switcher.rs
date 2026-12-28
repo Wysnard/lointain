@@ -462,17 +462,17 @@ struct Palette {
 fn palette(l: &Look) -> Palette {
     if l.dark {
         Palette {
-            panel_bg: color("#1A1724").alpha(0.96),
-            panel_border: color("#B8A6FF").alpha(0.24),
+            panel_bg: l.night_or(color("#1A1724"), l.surface).alpha(0.96),
+            panel_border: l.night_or(color("#B8A6FF").alpha(0.24), Color::WHITE.alpha(0.14)),
             panel_shadow: (22.0, 56.0, Color::BLACK.alpha(0.58)),
-            card_sel_bg: color("#B8A6FF").alpha(0.14),
-            card_hover_bg: Color::WHITE.alpha(0.06),
+            card_sel_bg: l.night_or(color("#B8A6FF").alpha(0.14), l.lift(0.11)),
+            card_hover_bg: Color::WHITE.alpha(if l.deep { 0.03 } else { 0.06 }),
             card_sel_border: l.accent,
-            thumb_bg: color("#13111C"),
+            thumb_bg: l.night_or(color("#13111C"), l.page),
             thumb_border: Color::WHITE.alpha(0.11),
-            thumb_heading: color("#F4F0FD"),
+            thumb_heading: l.night_or(color("#F4F0FD"), l.ink),
             thumb_bar: Color::WHITE.alpha(0.10),
-            foot_bg: Color::WHITE.alpha(0.045),
+            foot_bg: Color::WHITE.alpha(if l.deep { 0.015 } else { 0.045 }),
             ink: l.ink,
             muted: l.muted,
         }
@@ -499,7 +499,7 @@ fn palette(l: &Look) -> Palette {
 /// terracotta / sage / slate document bars without reading any private page pixels).
 fn placeholder_bar_color(l: &Look, idx: usize) -> Color {
     if l.dark {
-        return color("#B8A6FF").alpha(0.52);
+        return l.night_or(color("#B8A6FF"), l.space).alpha(0.52);
     }
     const TONES: [&str; 4] = ["#3C635C", "#BE5444", "#58956D", "#506BA1"];
     color(TONES[idx % TONES.len()]).alpha(0.68)

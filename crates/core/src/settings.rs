@@ -126,10 +126,9 @@ pub const TRANSPARENCY_CHOICES: &[(&str, &str)] = &[
 ];
 
 pub const PAGE_SCHEME_CHOICES: &[(&str, &str)] = &[
+    ("system", "System"),
     ("light", "Light"),
     ("dark", "Dark"),
-    ("system", "System"),
-    ("theme", "Theme"),
 ];
 
 pub const PRIVATE_LOOK_CHOICES: &[(&str, &str)] = &[
@@ -297,9 +296,9 @@ pub const SETTINGS: &[SettingSpec] = &[
         key: "pages.scheme",
         table: Some("pages"),
         field: "scheme",
-        title: "Page colour scheme",
-        description: "Light, dark, system, or theme appearance for web pages",
-        keywords: "dark mode light mode theme color appearance websites",
+        title: "Light or dark",
+        description: "Light or dark for Lointain and websites, or as your Mac is",
+        keywords: "dark mode light mode night system mac theme page colour color scheme appearance websites window",
         section: SettingSection::Appearance,
         kind: SettingKind::Enum(PAGE_SCHEME_CHOICES),
     },
@@ -308,7 +307,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("private"),
         field: "look",
         title: "Private browsing look",
-        description: "Dark Night frame or Air theme in private browsing",
+        description: "A dark Night frame, or Lointain's own look, in private browsing",
         keywords: "incognito private night theme appearance",
         section: SettingSection::Appearance,
         kind: SettingKind::Enum(PRIVATE_LOOK_CHOICES),

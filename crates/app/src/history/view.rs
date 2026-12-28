@@ -44,7 +44,7 @@ fn row_hover_bg(l: &Look) -> Color {
 }
 
 fn row_selected_bg(l: &Look) -> Color {
-    if l.dark { l.space.alpha(0.14) } else { l.on_page(color("#F2F2F3")) }
+    if l.dark { l.space.alpha(if l.deep { 0.065 } else { 0.14 }) } else { l.on_page(color("#F2F2F3")) }
 }
 
 fn danger_hover_ink(l: &Look) -> Color {
@@ -196,8 +196,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
 // ---- Header, toolbar & custom range bars --------------------------------------------------------
 
 fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, short: bool) -> El {
-    let badge_bg = if l.dark { l.space.alpha(0.24) } else { l.on_page(color("#F2F2F2")) };
-    let badge_fg = if l.dark { l.space } else { l.ink };
+    let (badge_bg, badge_fg) = if l.dark { l.tile(l.space) } else { (l.on_page(color("#F2F2F2")), l.ink) };
     let badge_sz = if short { 23.0 } else { 25.0 };
     let badge = row()
         .key("history-header-badge")

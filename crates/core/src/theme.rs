@@ -1,11 +1,15 @@
-//! Design tokens: Lointain's one look, Air (`defaults/themes/air.toml`). The person picks each
-//! space's colour and the window's transparency (config.toml); the rest is fixed. A look written
+//! Design tokens: Lointain's one look, Air, in the light (`defaults/themes/air.toml`) and in the
+//! dark (`air-dark.toml`). The person picks each space's colour, light or dark, and the window's
+//! transparency (config.toml); the rest is fixed. A look written
 //! here may still say `extends = "air"` and change a few keys, as private browsing's night does.
 
 use serde::Deserialize;
 
-/// The bundled look, as shipped in `defaults/themes`.
-pub const BUNDLED: [(&str, &str); 1] = [("air", include_str!("../../../defaults/themes/air.toml"))];
+/// The bundled look, as shipped in `defaults/themes`: light, and dark.
+pub const BUNDLED: [(&str, &str); 2] = [
+    ("air", include_str!("../../../defaults/themes/air.toml")),
+    ("air-dark", include_str!("../../../defaults/themes/air-dark.toml")),
+];
 
 /// Default palette index for the initial (Personal / first) Space: Air's neutral Grey.
 /// Appended at index 6 so saved palette indices 0..=5 (Blue, Pink, Green, Sand, Lilac, Stone)
@@ -353,6 +357,14 @@ impl Theme {
     /// Lointain's look: Air.
     pub fn default_theme() -> Theme {
         parse(bundled("air").unwrap()).expect("bundled air parses")
+    }
+    /// The same look in the dark.
+    pub fn dark_theme() -> Theme {
+        parse(bundled("air-dark").unwrap()).expect("bundled air-dark parses")
+    }
+    /// Private Night ([`night`]): a dark look that keeps its own violet, whatever the Space.
+    pub fn is_private_night(&self) -> bool {
+        self.dark() && self.name == "Private"
     }
 }
 

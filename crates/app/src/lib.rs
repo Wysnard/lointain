@@ -589,6 +589,9 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     if s.engine.flush_pending() {
         s.shown = None;
     }
+    #[cfg(feature = "tooling")]
+    scenes::dress(s);
+    changed |= s.follow_appearance();
     follow_theme_appearance(s, tx);
     bar_numbers::poll(s, clock);
     changed |= bar::settle_focus(s, clock, tx);

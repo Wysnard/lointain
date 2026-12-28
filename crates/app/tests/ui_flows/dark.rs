@@ -1,0 +1,111 @@
+//! Lointain in the dark: every screen is readable in every Space's colour, none of it wears Private
+//! browsing's violet, and it turns with the Mac.
+
+use lointain::state::State;
+use lointain::{INITIAL, SCENES, spec};
+use lointain_core::SpaceColor;
+use lointain_core::theme::Theme;
+use lointain_ui::wcag::{blend, wcag_contrast};
+use rune::{App, Color, Env, Runtime};
+
+/// The palette's hues, then colours that are hard to read on or to tell apart.
+const COLOURS: [&str; 12] =
+    ["#8FB3E6", "#E7A3B1", "#8CCB9B", "#E2C27F", "#B9A3E3", "#B8B3A8", "#C8C8C8", "#FF0000", "#FFFF00", "#000000", "#FFFFFF", "#1BA39C"];
+
+/// Violets that are not Lointain's: sites, folders and other browsers keep their own colours.
+const THEIRS: [&str; 5] = ["#8D59DF", "#5B4D8A", "#7973CA", "#B9A3E3", "#BEAAE5"];
+
+fn dark(name: &str, colour: &str, theme: Option<Theme>) -> Option<Runtime<State>> {
+    let mut s = State::demo();
+    SCENES.iter().find(|(n, _)| *n == name).unwrap_or_else(|| panic!("no scene {name}")).1(&mut s);
+    if s.b.in_private() {
+        return None;
+    }
+    s.config.pages.scheme = "dark".into();
+    s.b.set_color(s.b.active_space, SpaceColor::Own(colour.into())).unwrap();
+    if let Some(t) = theme {
+        s.theme = t;
+    }
+    INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+    rt.set_system_reduced_motion(true);
+    rt.frame(0.0);
+    rt.frame(0.5);
+    Some(rt)
+}
+
+/// The words that can't be read (under 4.5:1 over all that is drawn before them where they stand),
+/// and what is violet.
+fn faults(rt: &Runtime<State>) -> (Vec<String>, Vec<String>) {
+    let all = rt.elements();
+    let faded = |c: Color, by: f32| c.alpha(c.a * by);
+    let (mut unread, mut violet) = (vec![], vec![]);
+    for (n, e) in all.iter().enumerate() {
+        if e.exiting || e.rect[2] <= 0.0 {
+            continue;
+        }
+        let shown = e.opacity * e.layer_opacity;
+        for c in [e.effective_fill, e.text_color].into_iter().flatten().filter(|c| c.a * shown > 0.03) {
+            let [_, a, b, ..] = c.alpha(1.0).to_oklab();
+            let hue = b.atan2(a).to_degrees().rem_euclid(360.0);
+            if a.hypot(b) > 0.018 && (278.0..312.0).contains(&hue) && !THEIRS.contains(&&c.hex().to_uppercase()[..7]) {
+                violet.push(format!("{} {}", c.hex(), e.path));
+            }
+        }
+        let (Some(words), Some(ink)) = (e.text.as_deref().map(str::trim).filter(|w| !w.is_empty()), e.text_color) else { continue };
+        // A white letter on a site's own colour is the same in the light.
+        if e.disabled || shown < 0.98 || ink == Color::WHITE {
+            continue;
+        }
+        let at = [e.rect[0] + e.rect[2].min(30.0) / 2.0, e.rect[1] + e.rect[3] / 2.0];
+        let on = all[..n].iter().filter(|b| b.rect[0] <= at[0] && at[0] <= b.rect[0] + b.rect[2] && b.rect[1] <= at[1] && at[1] <= b.rect[1] + b.rect[3]);
+        let ground = on.filter_map(|b| b.effective_fill.map(|c| faded(c, b.opacity * b.layer_opacity))).fold(Color::BLACK, |under, c| blend(c, under));
+        let ratio = wcag_contrast(blend(ink, ground), ground);
+        if ratio < 4.5 {
+            unread.push(format!("{ratio:.2} “{words}” {}", e.path));
+        }
+    }
+    (unread, violet)
+}
+
+/// Every scene of the browser, each in the next of the twelve colours, and the main ones in all.
+#[test]
+fn every_screen_reads_in_every_colour() {
+    let mut wrong = vec![];
+    let main = ["dark-sidebar", "dark-start", "dark-history", "dark-bar", "dark-menu", "dark-settings", "dark-downloads", "dark-agent-card", "dark-welcome", "history-select"];
+    let each = SCENES.iter().enumerate().map(|(i, (name, _))| (*name, COLOURS[i % COLOURS.len()]));
+    let all = main.iter().flat_map(|name| COLOURS.iter().map(move |c| (*name, *c)));
+    for (name, colour) in each.chain(all) {
+        if let Some(rt) = dark(name, colour, None) {
+            wrong.extend(faults(&rt).0.into_iter().map(|w| format!("{name} in {colour}: {w}")));
+        }
+    }
+    assert!(wrong.is_empty(), "words too faint in the dark:\n  {}", wrong.join("\n  "));
+}
+
+/// In a green Space nothing of Lointain's own is violet: that says private browsing.
+#[test]
+fn no_screen_wears_private_browsings_violet() {
+    let mut wrong = vec![];
+    for (name, _) in SCENES {
+        if let Some(rt) = dark(name, "#8CCB9B", None) {
+            // A private window that is open elsewhere has its mask in the sidebar's foot and the strip.
+            let theirs = rt.state.b.private_space().is_some();
+            wrong.extend(faults(&rt).1.into_iter().filter(|w| !theirs || !(w.contains("space-") || w.contains("private-"))).map(|w| format!("{name}: {w}")));
+        }
+    }
+    assert!(wrong.is_empty(), "violet in the dark:\n  {}", wrong.join("\n  "));
+}
+
+/// The two tests above can fail: faint words and one violet card are both found.
+#[test]
+fn the_checks_find_a_planted_fault() {
+    let mut faint = Theme::dark_theme();
+    faint.colors.muted = "#6A6A70".into();
+    let (unread, violet) = faults(&dark("dark-bar", "#8CCB9B", Some(faint)).unwrap());
+    assert!(!unread.is_empty() && violet.is_empty(), "{unread:?} {violet:?}");
+    let mut lilac = Theme::dark_theme();
+    lilac.colors.line = "#B8A6FF80".into();
+    lilac.colors.ink = "#ECE0FF".into();
+    assert!(!faults(&dark("dark-bar", "#8CCB9B", Some(lilac)).unwrap()).1.is_empty());
+}

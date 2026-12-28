@@ -315,15 +315,16 @@ fn compact_720x480_focused_mode_private_night_and_zero_idle_work() {
     assert!(texts(&prt).iter().any(|t| t == "This tab stopped working"));
     assert!(prt.elements().iter().any(|e| e.key.as_deref().is_some_and(|k| k.starts_with("recovery-horizon-"))));
 
-    // 3. Custom dark theme (non-private) skips light-over-white horizon.
+    // 3. In the dark the horizon is there too, by moonlight.
     let (mut drt, _) = make_app((1280.0, 1024.0), vec![Step::Got(Event::Ready)], |s| {
-        s.theme = lointain_core::theme::parse("extends = \"air\"\nappearance = \"dark\"\n").unwrap();
+        s.config.pages.scheme = "dark".into();
         s.failed.insert(TabId(TAB));
         s.recovery.insert(TabId(TAB), RecoveryState::unavailable(SITE));
     });
     drt.frame(1.0 / 60.0);
     assert!(rect_of(&drt, "recovery-view-3").is_some());
-    assert!(rect_of(&drt, "recovery-horizon-3").is_none(), "custom dark theme must not mount light Alpine horizon");
+    assert!(drt.state.theme.dark());
+    assert!(rect_of(&drt, "recovery-horizon-3").is_some());
 }
 
 /// Scenario 15: Renderer crash & load-error recovery + Reload + Zoom + Space switch.

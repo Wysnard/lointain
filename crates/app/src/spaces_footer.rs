@@ -674,9 +674,9 @@ pub fn reorder_tooltip(s: &State, l: &Look, reduced_motion: bool) -> Option<El> 
 
     let (bg, border, ink, shadow_col) = if l.dark {
         (
-            color("#2B273A"),
-            Some((1.0, color("#B8A6FF").alpha(0.28))),
-            color("#ECE8F6"),
+            l.raised(color("#2B273A"), 0.10),
+            Some((1.0, l.night_or(color("#B8A6FF").alpha(0.28), Color::WHITE.alpha(0.16)))),
+            l.night_or(color("#ECE8F6"), l.ink),
             Color::BLACK.alpha(0.45),
         )
     } else {
@@ -1039,7 +1039,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
             if is_lifted {
                 let offset_x = r.rail_x + (w.offset as f32 - sp_idx as f32) * stride;
                 let (surf, border, shadow_col) = if l.dark {
-                    (color("#262235"), l.line, Color::BLACK.alpha(0.45))
+                    (l.raised(color("#262235"), 0.08), l.line, Color::BLACK.alpha(0.45))
                 } else {
                     (color("#FFFFFF").alpha(0.98), Color::BLACK.alpha(0.08), color("#171717").alpha(0.14))
                 };

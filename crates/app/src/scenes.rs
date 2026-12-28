@@ -6,6 +6,31 @@ use lointain_core::shelf::ShelfId;
 use lointain_ui::behaviour::ListKeys;
 use super::*;
 
+/// Any scene as it is on a dark Mac: `LOINTAIN_SCENE_DARK=1` beside `--scene NAME`. The app itself
+/// never reads it.
+pub(crate) fn dark_mac() -> bool {
+    #[cfg(feature = "tooling")]
+    {
+        static DARK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *DARK.get_or_init(|| rune::tooling::headless_run().is_some() && std::env::var_os("LOINTAIN_SCENE_DARK").is_some())
+    }
+    #[cfg(not(feature = "tooling"))]
+    false
+}
+
+/// Any scene with another colour on the Space it shows: `LOINTAIN_SCENE_COLOUR=#1BA39C`.
+#[cfg(feature = "tooling")]
+pub(crate) fn dress(s: &mut State) {
+    static COLOUR: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let hex = COLOUR.get_or_init(|| rune::tooling::headless_run().and_then(|_| std::env::var("LOINTAIN_SCENE_COLOUR").ok()));
+    if let Some(hex) = hex
+        && !s.b.in_private()
+        && s.b.current().color.as_deref() != Some(hex)
+    {
+        let _ = s.b.set_color(s.b.active_space, lointain_core::SpaceColor::Own(hex.clone()));
+    }
+}
+
 /// Named starting states for headless snapshots (`--scene NAME`).
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     // ---- Demo & command bar ---------------------------------------------------------------------
@@ -94,7 +119,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Settings));
         s.bar.query = rune::TextEdit::new("");
     }),
-    // Nested SettingEdit scope for an enum setting (Page colour scheme).
+    // Nested SettingEdit scope for an enum setting (Light or dark).
     ("bar-setting-edit", |s| {
         s.bar.open = true;
         s.bar_inline = true;
@@ -907,6 +932,34 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.b.set_color(id, lointain_core::SpaceColor::Own("#F2A65A".into())).unwrap();
         demo_space_menu(s, false);
     }),
+    // A folder in every colour, one with a colour of its own and one with none.
+    ("folders-colours", demo_folder_colours),
+    // ---- In the dark ----------------------------------------------------------------------------
+    // The Mac is dark, or Dark is picked: every Space keeps its one colour, deep.
+    ("dark-sidebar", |s| dark(s, "demo", BLUE)),
+    ("dark-start", |s| dark(s, "start", BLUE)),
+    ("dark-history", |s| dark(s, "history", BLUE)),
+    ("dark-history-pink", |s| dark(s, "history", PINK)),
+    ("dark-history-green", |s| dark(s, "history", GREEN)),
+    ("dark-history-sand", |s| dark(s, "history", SAND)),
+    ("dark-history-lilac", |s| dark(s, "history", LILAC)),
+    ("dark-history-stone", |s| dark(s, "history", STONE)),
+    ("dark-history-grey", |s| dark(s, "history", GREY)),
+    ("dark-history-own", |s| dark(s, "history", lointain_core::SpaceColor::Own("#1BA39C".into()))),
+    ("dark-bar", |s| dark(s, "bar-empty", GREEN)),
+    ("dark-menu", |s| dark(s, "tab-menu", SAND)),
+    ("dark-settings", |s| dark(s, "settings", PINK)),
+    ("dark-downloads", |s| dark(s, "downloads-drawer", GREEN)),
+    ("dark-notice", |s| dark(s, "toast-light-undo", STONE)),
+    ("dark-confirm", |s| dark(s, "confirm-delete-space", PINK)),
+    ("dark-agent", |s| dark(s, "agent-pill", GREEN)),
+    ("dark-agent-card", |s| dark(s, "agent-card-asks", LILAC)),
+    ("dark-link-preview", |s| dark(s, "link-preview", BLUE)),
+    ("dark-recovery", |s| dark(s, "recovery-offline", BLUE)),
+    ("dark-welcome", |s| dark(s, "welcome", BLUE)),
+    ("dark-folders", |s| dark(s, "folders-colours", BLUE)),
+    ("dark-folders-green", |s| dark(s, "folders-colours", GREEN)),
+    ("dark-folders-grey", |s| dark(s, "folders-colours", GREY)),
     // The second space: its palette colour washes the frame.
     ("work", |s| {
         let w = s.b.spaces[1].id;
@@ -1145,6 +1198,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar_shown = 0.0;
         s.warn_action("Download failed — old-invoice.pdf", lointain_core::toast::ToastAction::RetryDownload(1));
     }),
+    // Dark is picked, so the window and its notice are dark too.
     ("toast-dark-scheme-error", |s| {
         s.config.pages.scheme = "dark".into();
         s.warn_config("config.toml: line 14 syntax error");
@@ -4172,6 +4226,58 @@ fn demo_tab_search(s: &mut State, sel: usize) {
     s.bar.query = rune::TextEdit::new("dolomites");
     s.bar.last_len = s.bar.query.text.len();
     s.bar.sel = sel;
+}
+
+// The palette's colours, by their place in `air.toml`.
+const BLUE: lointain_core::SpaceColor = lointain_core::SpaceColor::Palette(0);
+const PINK: lointain_core::SpaceColor = lointain_core::SpaceColor::Palette(1);
+const GREEN: lointain_core::SpaceColor = lointain_core::SpaceColor::Palette(2);
+const SAND: lointain_core::SpaceColor = lointain_core::SpaceColor::Palette(3);
+const LILAC: lointain_core::SpaceColor = lointain_core::SpaceColor::Palette(4);
+const STONE: lointain_core::SpaceColor = lointain_core::SpaceColor::Palette(5);
+const GREY: lointain_core::SpaceColor = lointain_core::SpaceColor::Palette(6);
+
+/// The scene called `name` in the dark, its Space in `colour`.
+fn dark(s: &mut State, name: &str, colour: lointain_core::SpaceColor) {
+    (SCENES.iter().find(|(n, _)| *n == name).expect("a scene to darken").1)(s);
+    s.config.pages.scheme = "dark".into();
+    let _ = s.b.set_color(s.b.active_space, colour);
+}
+
+fn demo_folder_colours(s: &mut State) {
+    use lointain_core::SpaceColor::{Own, Palette};
+    let sp = s.b.active_space;
+    for id in s.b.current().ordered().collect::<Vec<_>>() {
+        let _ = s.b.close_tab(id);
+    }
+    let _ = s.b.rename_space(sp, "Dolomites");
+    let folders = [
+        ("Trains", Some(Palette(0)), true),
+        ("Hotels", Some(Palette(1)), true),
+        ("Huts", Some(Palette(2)), true),
+        ("Maps", Some(Palette(3)), true),
+        ("Food", Some(Palette(4)), false),
+        ("Archive", Some(Palette(5)), false),
+        ("Papers", Some(Palette(6)), false),
+        ("Ideas", Some(Own("#1BA39C".into())), false),
+        ("No colour", None, true),
+    ];
+    let mut first = None;
+    for (name, colour, open) in folders {
+        let site = name.to_lowercase().replace(' ', "");
+        let tabs = ["Timetable and stops", "Notes"].map(|title| {
+            let id = s.b.new_tab(sp, &format!("https://{site}.example/{}", title.len())).unwrap();
+            let tab = s.b.tab_mut(id).unwrap();
+            tab.title = title.into();
+            tab.loading = false;
+            id
+        });
+        first = first.or(Some(tabs[0]));
+        let folder = s.b.create_folder(sp, name, lointain_core::Section::Regular, &tabs).unwrap();
+        s.b.set_folder_color(sp, folder, colour).unwrap();
+        let _ = s.b.set_folder_open(sp, folder, open);
+    }
+    s.select(first.unwrap());
 }
 
 /// The menu of the Space on screen, opened from its name.

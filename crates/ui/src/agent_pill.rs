@@ -27,7 +27,7 @@ pub const GROW: Spring = Spring::new(GROW_SPRING, 0.0);
 
 /// What it is drawn with: a solid notice's colours.
 pub fn colors(l: &Look) -> notice::Colors {
-    notice::colors(l.dark, l.wash, 0.0)
+    notice::colors(l, 0.0)
 }
 
 /// How a person's agent is doing, in one line.
@@ -240,7 +240,7 @@ impl<'a> AgentCard<'a> {
     pub fn choice(&self, title: &str, detail: &str, mark: El, selected: bool) -> El {
         let l = self.l;
         let r = ResultRow::new(l, title).selected(selected).ink(colors(l).ink).height(38.0);
-        beside_field(r.face([r.lead(mark), r.words(detail)]).radius(bar::row_radius(RADIUS)).hover_fill(l.ink.alpha(0.05))).build()
+        beside_field(r.face([r.lead(mark), r.words(detail)]).radius(bar::row_radius(RADIUS)).hover_fill(l.night_or(l.ink.alpha(0.05), l.wash(0.05)))).build()
     }
 
     /// What typing here does, for its empty field.

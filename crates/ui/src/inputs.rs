@@ -28,6 +28,9 @@ pub fn active_accent(l: &Look) -> Color {
 
 /// [`active_accent`] for words, dark enough to read (>= 4.5:1) on the page and on a faint fill of it.
 pub fn accent_words(l: &Look) -> Color {
+    if l.deep {
+        return l.command_tone().ink;
+    }
     let accent = active_accent(l);
     let mut lab = accent.to_oklab();
     if !l.hinted || lab[0] <= 0.48 {
@@ -39,7 +42,7 @@ pub fn accent_words(l: &Look) -> Color {
 
 /// Lifted muted ink in Private night so unselected labels comfortably exceed 4.5:1 AA contrast.
 pub fn muted_fg(l: &Look) -> Color {
-    if l.dark { mix_oklab(l.muted, l.ink, 0.22) } else { l.muted }
+    if l.dark { l.quiet } else { l.muted }
 }
 
 // ---- Switch -------------------------------------------------------------------------------------
@@ -219,7 +222,7 @@ impl<'a> Segmented<'a> {
             }
             if on {
                 b = b
-                    .fill(if l.dark { l.ink.alpha(0.16) } else { l.page })
+                    .fill(if l.dark { l.lift(0.16) } else { l.page })
                     .shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.08) });
             } else if !disabled {
                 b = b.hover_fill(l.wash(0.05));

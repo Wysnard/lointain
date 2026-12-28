@@ -615,7 +615,7 @@ pub fn strip_badge(s: &State, l: &Look) -> El {
 pub fn away_badge(s: &State, l: &Look) -> El {
     let Some(p) = s.b.private_space().and_then(|p| s.b.space(p)) else { return el() };
     let n = p.ordered().count();
-    let m = color("#8E74F0");
+    let m = if l.deep { mark(l) } else { color("#8E74F0") };
     row()
         .key("private-away")
         .role("button")

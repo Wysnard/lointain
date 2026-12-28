@@ -17,7 +17,7 @@ use lointain_core::config_edit::{
 };
 use lointain_core::keys::{BINDINGS, Chord, Keymap};
 use lointain_engine::Command;
-use rune::{Color, Cursor, El, GridTrack, Key, KeyEvent, ScrollSpec, SurfaceFit, TextEdit, Tx, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, El, GridTrack, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, spacer, text};
 
 use crate::appearance::{self, Place, title as cap_title};
 use crate::files;
@@ -65,7 +65,7 @@ impl Section {
 
     pub fn subtitle(self) -> &'static str {
         match self {
-            Section::Appearance => "Space colour, transparency, page scheme, and private look",
+            Section::Appearance => "Space colour, light or dark, transparency, and private look",
             Section::General => "Search engine, startup spaces, sidebar, downloads, and privacy",
             Section::Shortcuts => "Choose Edit and press any key combination to rebind",
             Section::Extensions => "Install, turn on and off, site access, the dock, popups, and Luau mods",
@@ -381,9 +381,10 @@ pub fn set_transparency(s: &mut State, level: &str) {
 
 pub fn set_page_scheme(s: &mut State, scheme: &str) {
     s.config.pages.scheme = scheme.to_string();
+    s.follow_appearance();
     s.apply_theme();
     s.apply_scheme();
-    persist_config(s, Some("pages"), "scheme", &TomlValue::Str(scheme.into()), &format!("Page colour scheme: {}", cap_title(scheme)));
+    persist_config(s, Some("pages"), "scheme", &TomlValue::Str(scheme.into()), &format!("Light or dark: {}", cap_title(scheme)));
 }
 
 pub fn set_private_look(s: &mut State, look: &str) {
@@ -859,6 +860,7 @@ pub fn reset_all_defaults(s: &mut State) {
     }
     s.mod_commands = s.mods.commands();
     s.apply_config();
+    s.follow_appearance();
     s.apply_theme();
     s.apply_scheme();
     persist_config_batch(s, &edits, "Settings reset to defaults");
@@ -885,6 +887,7 @@ pub fn apply_config_from_bar(s: &mut State, key: &str, raw: &str) -> Result<Stri
     lointain_core::settings::apply_to_config(&mut s.config, spec, &tv)?;
     match spec.key {
         "pages.scheme" => {
+            s.follow_appearance();
             s.apply_theme();
             s.apply_scheme();
         }
@@ -1735,8 +1738,8 @@ mod tests {
             assert!((nav[2] - 204.0).abs() < 0.5, "{sec:?}: nav rail width {} != 204", nav[2]);
         }
 
-        // Appearance live miniature preview mounts the Alpine horizon on Air Light and System,
-        // and omits it on Dark page scheme and Private Night.
+        // The live preview is the window as it is: the horizon, on the page's own colour, light or
+        // dark all over. Private Night has none.
         let mut s = State::demo();
         s.open_settings_section(Section::Appearance);
         let mut rt = Runtime::new(s, crate::view::view, (1320.0, 860.0), Env::new(true, 1.0));
@@ -1747,11 +1750,14 @@ mod tests {
 
         rt.click("settings-scheme-system");
         rt.frame(1.2);
-        assert!(rect_of(&rt, "settings-preview-horizon").is_some(), "System scheme shows Alpine horizon in light half");
+        assert!(rect_of(&rt, "settings-preview-horizon").is_some(), "System shows the Alpine horizon");
 
         rt.click("settings-scheme-dark");
         rt.frame(1.4);
-        assert!(rect_of(&rt, "settings-preview-horizon").is_none(), "Dark scheme omits light Alpine horizon");
+        assert!(rt.state.theme.dark());
+        assert!(rect_of(&rt, "settings-preview-horizon").is_some(), "Dark shows it by moonlight");
+        let page = crate::view::look(&rt.state).page;
+        assert!(rt.elements().iter().any(|e| e.path.contains("settings-appearance-preview") && e.fill == page), "the preview's page is the dark page");
 
         let mut priv_s = State::demo();
         priv_s.b.open_private("Private");

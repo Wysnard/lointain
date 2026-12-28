@@ -38,7 +38,7 @@ impl<'a> FolderRow<'a> {
 
     /// Its own colour, on its icon and on the line of its tabs.
     pub fn colour(mut self, colour: Option<Color>) -> Self {
-        self.colour = colour;
+        self.colour = colour.map(|c| self.l.seen(c));
         self
     }
 
@@ -136,7 +136,7 @@ impl<'a> FolderRow<'a> {
             return None;
         }
         let l = self.l;
-        let (fill, edge) = if l.dark { (mix_oklab(l.frame, l.ink, 0.14), l.ink.alpha(0.12)) } else { (l.surface, l.ink.alpha(0.09)) };
+        let (fill, edge) = if l.dark { (mix_oklab(l.frame, l.ink, if l.deep { 0.09 } else { 0.14 }), l.ink.alpha(if l.deep { 0.08 } else { 0.12 })) } else { (l.surface, l.ink.alpha(0.09)) };
         let chip = |(i, page): (usize, El)| {
             let c = row().size(20.0, 20.0).center().radius(6.0).fill(fill).border(1.0, edge).shrink_by(0.0).child(page);
             // Over the one before by its margin only, so no icon is cut.
@@ -157,7 +157,12 @@ impl<'a> FolderRow<'a> {
     /// The tabs of an open one, under its row, and the line that ties them to its icon.
     pub fn tabs(&self, rows: Vec<El>) -> El {
         let l = self.l;
-        let c = self.colour.unwrap_or(l.ink.alpha(if l.dark { 0.20 } else { 0.15 }));
+        let c = match self.colour {
+            // On the dark the whole colour outshines the tabs beside it.
+            Some(c) if l.deep => c.alpha(DEEP_LINE),
+            Some(c) => c,
+            None => l.ink.alpha(if l.deep { 0.14 } else if l.dark { 0.20 } else { 0.15 }),
+        };
         let line = el().key("folder-line").inert().w(2.0).radius(1.0).fill(c).pin(Some(LINE_X - 1.0), Some(1.0), None, Some(5.0));
         col().w_full().child(line).children(rows)
     }
@@ -168,7 +173,7 @@ impl<'a> FolderRow<'a> {
         let ink = match (self.over, l.dark) {
             (true, true) => l.ink.alpha(0.86),
             (true, false) => ink(l),
-            (false, true) => l.muted.alpha(0.75),
+            (false, true) => if l.deep { l.quiet } else { l.muted.alpha(0.75) },
             (false, false) => icon_ink(l).alpha(0.78),
         };
         row().w_full().h(28.0).pl(36.0).center_y().radius(6.0).child(text("Drag tabs here").font(l.font(11.5, 440.0)).color(ink))
@@ -217,6 +222,9 @@ pub fn peek_shown(name: &str, tabs: usize, room: f32) -> usize {
     };
     (1..=most).rev().find(|&n| fits(n)).unwrap_or(0)
 }
+
+/// How strong the line of an open folder with a colour is on Air in the dark.
+const DEEP_LINE: f32 = 0.80;
 
 /// The icon of a page that has none of its own where only icons stand, with no title beside them:
 /// the first letter of its `site` on the Space's colour, so two of them can be told apart.

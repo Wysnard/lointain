@@ -6,14 +6,14 @@ pub mod full_screen_strip;
 pub mod updater;
 mod windows;
 pub use windows::*;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
 use cef::application_mac::{CefAppProtocol, CrAppControlProtocol, CrAppProtocol};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObjectProtocol};
 use objc2::{ClassType, DefinedClass, MainThreadMarker, define_class, extern_methods, msg_send};
-use objc2_app_kit::{NSApp, NSApplication, NSColor, NSCursor, NSEvent, NSView, NSWindow, NSWindowOrderingMode};
+use objc2_app_kit::{NSApp, NSAppearance, NSApplication, NSColor, NSCursor, NSEvent, NSView, NSWindow, NSWindowOrderingMode};
 use objc2_foundation::{NSNotification, NSPoint, NSRect, NSSize};
 
 /// Logs a Rust panic caught at an Objective-C hook boundary without ever panicking itself.
@@ -1584,10 +1584,26 @@ fn peek_mouse_down(event: &NSEvent) {
 }
 
 /// Whether macOS is currently in a dark appearance (`DarkAqua` / `VibrantDark`).
+///
+/// Asked before every frame, so the name is read only when AppKit hands out another appearance:
+/// at any other time this is one message.
 pub fn system_dark() -> bool {
+    thread_local! {
+        static LAST: RefCell<Option<(Retained<NSAppearance>, bool)>> = const { RefCell::new(None) };
+    }
     let Some(mtm) = MainThreadMarker::new() else { return false };
-    let appearance = NSApp(mtm).effectiveAppearance();
-    appearance.name().to_string().contains("Dark")
+    let now = NSApp(mtm).effectiveAppearance();
+    LAST.with(|last| {
+        let mut last = last.borrow_mut();
+        if let Some((seen, dark)) = last.as_ref()
+            && Retained::as_ptr(seen) == Retained::as_ptr(&now)
+        {
+            return *dark;
+        }
+        let dark = now.name().to_string().contains("Dark");
+        *last = Some((now, dark));
+        dark
+    })
 }
 
 /// Prints every app window (debugging aid, `LOINTAIN_DEBUG=1`).

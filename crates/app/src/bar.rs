@@ -252,7 +252,7 @@ impl RowFav<'_> {
         match *self {
             RowFav::Pixels(px, sz) => el().size(sz, sz).radius(4.0).pixels(px),
             RowFav::Brand(px, sz) => icons::brand_el(px, sz, 4.0),
-            RowFav::Swatch(c, sz) => el().size(sz, sz).radius(sz * 0.5).fill(c).border(1.0, l.line),
+            RowFav::Swatch(c, sz) => el().size(sz, sz).radius(sz * 0.5).fill(l.seen(c)).border(1.0, l.line),
             RowFav::Icon(ic, sz, c) => icon(ic, sz).color(c),
         }
     }
@@ -977,7 +977,7 @@ fn here_row(s: &State, l: &Look, look_key: u64, items: &[Item], sel: usize, h: f
                 .label(item.title.clone())
                 .checked(i == sel)
                 .cursor(Cursor::Pointer)
-                .hover_fill(l.ink.alpha(0.09))
+                .hover_fill(l.night_or(l.ink.alpha(0.09), l.wash(0.09)))
                 .on_press(move |s: &mut State, tx: &mut Tx| s.choose(Some(it.clone()), false, tx));
             if !keys.is_empty() {
                 p = p.shortcut_hint(keys.clone());

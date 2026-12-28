@@ -296,7 +296,7 @@ pub trait Engine {
     fn window_frame(&self) -> Option<[f64; 4]>;
     /// The screens' usable areas, the main one first.
     fn screen_areas(&self) -> Vec<[f64; 4]>;
-    /// Whether the host OS is currently in dark appearance (for `[pages] scheme = "system"`).
+    /// Whether the host OS is currently in dark appearance (`[pages] scheme = "system"`).
     fn system_dark(&self) -> bool {
         false
     }

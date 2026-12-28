@@ -28,7 +28,7 @@ pub(super) fn card_border(l: &Look) -> Color {
 /// Subtle fill wash paired with `active_accent(l)`.
 fn active_tint_bg(l: &Look) -> Color {
     if l.dark {
-        return l.space.alpha(0.20);
+        return l.space.alpha(if l.deep { 0.055 } else { 0.20 });
     }
     let lab = l.space.to_oklab();
     let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
@@ -92,8 +92,7 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool, width_override: Opt
 // ---- Header, nav rail & compact nav -------------------------------------------------------------
 
 fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
-    let badge_bg = if l.dark { l.space.alpha(0.24) } else { l.wash(0.105) };
-    let badge_fg = if l.dark { l.space } else { l.ink.alpha(0.68) };
+    let (badge_bg, badge_fg) = if l.dark { l.tile(l.space) } else { (l.wash(0.105), l.ink.alpha(0.68)) };
     let badge = row()
         .key("settings-header-badge")
         .size(24.0, 24.0)
@@ -166,7 +165,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         && let Some(fb) = &s.settings.feedback
         && !fb.is_err
     {
-        let pill_bg = if l.dark { l.space.alpha(0.22) } else { l.wash(0.105) };
+        let pill_bg = if l.dark { l.space.alpha(if l.deep { 0.10 } else { 0.22 }) } else { l.wash(0.105) };
         let pill_fg = l.ink;
         bar = bar.child(
             row()
@@ -241,7 +240,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
             muted_fg(l)
         };
         item = if active {
-            item.fill(if l.dark { l.ink.alpha(0.11) } else { l.page })
+            item.fill(if l.dark { l.lift(0.11) } else { l.page })
                 .shadow(1.0, 4.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.065) })
                 .edge(l.border_tab)
         } else {
@@ -371,7 +370,7 @@ fn compact_nav(s: &State, l: &Look, narrow: bool) -> El {
             )
         };
         pill = if active {
-            pill.fill(if l.dark { l.ink.alpha(0.14) } else { l.page }).border(1.0, l.line)
+            pill.fill(if l.dark { l.lift(0.14) } else { l.page }).border(1.0, l.line)
         } else {
             pill.hover_fill(l.wash(0.06))
         };
@@ -590,7 +589,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                         seg = seg.grow(1.0).w(0.0).min_w(0.0);
                     }
                     seg = if selected {
-                        seg.fill(if l.dark { l.ink.alpha(0.16) } else { l.page })
+                        seg.fill(if l.dark { l.lift(0.16) } else { l.page })
                             .shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.08) })
                     } else {
                         seg.hover_fill(l.wash(0.05))
@@ -652,12 +651,12 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
         rows.push(appearance_row(l, "Window transparency", note, seg, compact || narrow));
     }
 
-    if matches_query(query, "page colour color scheme light dark mode system websites macos appearance") {
-        let seg = Segmented::new(l, "settings-scheme").options([("light", "Light"), ("system", "System"), ("dark", "Dark")]).current(&s.config.pages.scheme).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
+    if matches_query(query, "light or dark mode night system mac macos page colour color scheme websites window appearance") {
+        let seg = Segmented::new(l, "settings-scheme").options(lointain_core::settings::PAGE_SCHEME_CHOICES.iter().copied()).current(&s.config.pages.scheme).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_page_scheme(s, val);
                 tx.animated();
             });
-        rows.push(appearance_row(l, "Page colour scheme", None, seg, compact || narrow));
+        rows.push(appearance_row(l, "Light or dark", Some("For Lointain and websites. System follows your Mac."), seg, compact || narrow));
     }
 
     if matches_query(query, "private browsing look night theme dark incognito appearance") {
@@ -715,8 +714,17 @@ fn appearance_row(l: &Look, title: &str, note: Option<&str>, control: El, stack:
     r.control(control).py(if stack { 10.0 } else { 12.0 })
 }
 
-/// Wide live miniature browser reflecting space colour, transparency level, page colour scheme
-/// (Light / System / Dark), and the faded Alpine start screen via `start::horizon_pixels()`.
+/// What light or dark is now, in words: "Dark", or "Light, as your Mac is".
+fn scheme_words(s: &State) -> String {
+    let now = if s.theme.dark() { "Dark" } else { "Light" };
+    match s.config.pages.appearance() {
+        lointain_core::config::Appearance::System => format!("{now}, as your Mac is"),
+        _ => now.into(),
+    }
+}
+
+/// Wide live miniature browser: the window as it is now, with the Space's colour, light or dark,
+/// the transparency, and the start screen's landscape.
 fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
     let space_id = target_space_id(s);
     let sp = s.b.space(space_id).unwrap_or_else(|| s.b.current());
@@ -760,6 +768,10 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
             m.alpha(0.32),
             m.alpha(0.45),
         )
+    } else if l.deep {
+        // The more it lets through, the nearer the sidebar is to the dark glass behind it.
+        let glass = |c: Color| mix_oklab(color(crate::view::DARK_FROST), c, tint_strength.clamp(0.55, 1.0));
+        (glass(preview_look.surface), glass(preview_look.frame), l.line, l.ink.alpha(0.16))
     } else if l.dark {
         (
             mix_oklab(l.surface, preview_space, 0.14),
@@ -822,7 +834,6 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
     const MINI_H: f32 = 192.0;
     const MINI_HORIZON_H: f32 = 119.0; // ~62% of 192px, matching Settings.html
 
-    let scheme = s.config.pages.scheme.to_ascii_lowercase();
     let mini_page = if s.b.in_private() {
         let page_bg = l.page;
         let page_ink = l.ink;
@@ -853,24 +864,25 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
                     .border(1.0, crate::private::mark(l).alpha(0.28))
                     .child(text(go_label).font(l.font(11.0, 500.0)).color(page_muted)),
             )
-    } else if scheme == "dark" {
-        let dark_bg = color("#18181D");
-        let dark_ink = Color::WHITE.alpha(0.92);
-        let dark_muted = Color::WHITE.alpha(0.65);
+    } else {
+        // The start screen of the Space, small: what a new tab shows with these settings, so one
+        // side of the window never says light while the other says dark.
+        let page_ink = preview_look.ink;
         col()
             .grow(1.0)
             .min_w(0.0)
             .h_full()
-            .fill(dark_bg)
+            .fill(preview_look.page)
             .items_center()
             .justify_center()
             .gap(8.0)
+            .child(crate::start::landscape(&preview_look, "settings-preview-horizon", MINI_HORIZON_H, 0.0))
             .child(
                 row()
                     .gap(6.0)
                     .center_y()
-                    .child(el().size(8.0, 8.0).radius(4.0).fill(preview_space).border(1.0, Color::WHITE.alpha(0.24)))
-                    .child(text(sp.name.clone()).font(l.font(13.0, 600.0)).color(dark_ink)),
+                    .child(el().size(8.0, 8.0).radius(4.0).fill(preview_space).border(1.0, dot_outline))
+                    .child(text(sp.name.clone()).font(l.font(13.0, 600.0)).color(page_ink)),
             )
             .child(
                 row()
@@ -879,111 +891,10 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
                     .px(9.0)
                     .center_y()
                     .radius(6.0)
-                    .fill(Color::WHITE.alpha(0.07))
-                    .border(1.0, Color::WHITE.alpha(0.14))
-                    .child(text(go_label).font(l.font(11.0, 500.0)).color(dark_muted)),
+                    .fill(if l.deep { preview_look.wash(0.05) } else { page_ink.alpha(0.05) })
+                    .border(1.0, page_ink.alpha(0.10))
+                    .child(text(go_label).font(l.font(11.0, 500.0)).color(if l.deep { preview_look.quiet } else { preview_look.muted })),
             )
-    } else if scheme == "system" {
-        let mut light_half = col().grow(1.0).min_w(0.0).h_full().fill(Color::WHITE);
-        if !l.dark {
-            light_half = light_half.child(
-                el().key("settings-preview-horizon")
-                    .pin(Some(0.0), None, Some(0.0), Some(0.0))
-                    .h(MINI_HORIZON_H)
-                    .inert()
-                    .clip_fade_linear(0.0, MINI_HORIZON_H, 0.0, 0.0)
-                    .child(
-                        el().key("settings-preview-horizon-image")
-                            .w_full()
-                            .h_full()
-                            .pixels_fit(crate::start::horizon_pixels(), SurfaceFit::Fill)
-                            .opacity(crate::start::HORIZON_BOTTOM_OPACITY),
-                    ),
-            );
-        }
-        let dark_half = col().grow(1.0).min_w(0.0).h_full().fill(color("#18181D"));
-        let chip_ink = color("#171717");
-        let chip_muted = color("#525257");
-        el().grow(1.0)
-            .min_w(0.0)
-            .h_full()
-            .child(row().w_full().h_full().child(light_half).child(dark_half))
-            .child(
-                col()
-                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                    .items_center()
-                    .justify_center()
-                    .gap(8.0)
-                    .child(
-                        row()
-                            .h(24.0)
-                            .px(10.0)
-                            .gap(6.0)
-                            .center_y()
-                            .radius(12.0)
-                            .fill(Color::WHITE.alpha(0.92))
-                            .border(1.0, Color::BLACK.alpha(0.08))
-                            .child(el().size(8.0, 8.0).radius(4.0).fill(preview_space).border(1.0, chip_ink.alpha(0.22)))
-                            .child(text(sp.name.clone()).font(l.font(12.5, 600.0)).color(chip_ink)),
-                    )
-                    .child(
-                        row()
-                            .h(24.0)
-                            .w(160.0)
-                            .px(9.0)
-                            .center_y()
-                            .radius(6.0)
-                            .fill(Color::WHITE.alpha(0.92))
-                            .border(1.0, Color::BLACK.alpha(0.10))
-                            .child(text(go_label).font(l.font(11.0, 500.0)).color(chip_muted)),
-                    ),
-            )
-    } else {
-        // Light scheme: crisp white start screen with bottom-anchored faded Alpine horizon.
-        let page_ink = color("#171717");
-        let page_muted = color("#525257").alpha(0.75);
-        let mut page = el().grow(1.0).min_w(0.0).h_full().fill(Color::WHITE);
-        if !l.dark {
-            page = page.child(
-                el().key("settings-preview-horizon")
-                    .pin(Some(0.0), None, Some(0.0), Some(0.0))
-                    .h(MINI_HORIZON_H)
-                    .inert()
-                    .clip_fade_linear(0.0, MINI_HORIZON_H, 0.0, 0.0)
-                    .child(
-                        el().key("settings-preview-horizon-image")
-                            .w_full()
-                            .h_full()
-                            .pixels_fit(crate::start::horizon_pixels(), SurfaceFit::Fill)
-                            .opacity(crate::start::HORIZON_BOTTOM_OPACITY),
-                    ),
-            );
-        }
-        page.child(
-            col()
-                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                .items_center()
-                .justify_center()
-                .gap(8.0)
-                .child(
-                    row()
-                        .gap(6.0)
-                        .center_y()
-                        .child(el().size(8.0, 8.0).radius(4.0).fill(preview_space).border(1.0, page_ink.alpha(0.22)))
-                        .child(text(sp.name.clone()).font(l.font(13.0, 600.0)).color(page_ink)),
-                )
-                .child(
-                    row()
-                        .h(24.0)
-                        .w(160.0)
-                        .px(9.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(page_ink.alpha(0.05))
-                        .border(1.0, page_ink.alpha(0.10))
-                        .child(text(go_label).font(l.font(11.0, 500.0)).color(page_muted)),
-                ),
-        )
     };
 
     let mini_browser = row()
@@ -1013,7 +924,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .gap(12.0)
         .center_y()
         .child(
-            text(format!("{} · {} · {} · Pages: {}", sp.name, active_colour, trans_label, cap_title(&s.config.pages.scheme)))
+            text(format!("{} · {} · {} · {}", sp.name, active_colour, scheme_words(s), trans_label))
                 .key("settings-preview-words")
                 .font(l.font(11.5, 500.0))
                 .color(muted_fg(l))

@@ -23,7 +23,7 @@ use rune::{Color, Cx, El, Key, KeyEvent, Tx, col, el, text};
 
 use crate::drag::{ClosedTabRestore, Undo, UndoKind};
 use crate::icons;
-use crate::look::{Look, color};
+use crate::look::{Look, color, mix_oklab};
 use crate::state::State;
 
 /// Compact confirmation popup target for destructive or Space-hiding actions.
@@ -591,13 +591,13 @@ pub struct ConfirmPalette {
 pub fn palette(l: &Look) -> ConfirmPalette {
     if l.dark {
         ConfirmPalette {
-            scrim: color("#05040A").alpha(0.54),
-            bg: color("#1E1B2A").alpha(0.96),
+            scrim: l.night_or(color("#05040A"), Color::BLACK).alpha(0.54),
+            bg: l.night_or(color("#1E1B2A"), l.surface).alpha(0.96),
             border: color("#FFFFFF").alpha(0.14),
             tile_bg: color("#FFFFFF").alpha(0.08),
             tile_danger_bg: color("#D93829").alpha(0.22),
-            ink: color("#F4F0FD"),
-            muted: color("#C2BBD0"),
+            ink: l.night_or(color("#F4F0FD"), l.ink),
+            muted: l.night_or(color("#C2BBD0"), mix_oklab(l.muted, l.ink, 0.22)),
             danger_ink: color("#FFAFA4"),
             shadow: (20.0, 56.0, color("#000000").alpha(0.62)),
         }

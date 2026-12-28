@@ -89,7 +89,7 @@ impl<'a> Card<'a> {
         let r = l.t.radius.control + if self.inset { 0.0 } else { 4.0 };
         let red = danger_ink(l);
         let (fill, edge) = if self.error {
-            (red.alpha(if l.dark { 0.14 } else { 0.08 }), red.alpha(if l.dark { 0.45 } else { 0.35 }))
+            (red.alpha(if l.deep { 0.08 } else if l.dark { 0.14 } else { 0.08 }), red.alpha(if l.dark { 0.45 } else { 0.35 }))
         } else {
             let fill = match (l.dark, self.inset, self.soft) {
                 (_, true, _) | (false, _, false) => l.page,
