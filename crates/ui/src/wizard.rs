@@ -1,8 +1,10 @@
 //! The wizard: a few steps to go through in order, one page at a time, over a foot that never moves.
 
-use rune::{Cursor, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Cursor, El, Icon, ScrollSpec, Tx, col, el, row, spacer, text};
 
-use crate::button::Button;
+use crate::behaviour::wizard::onward;
+pub use crate::behaviour::wizard::{Move, move_for_key};
+use crate::button::{Button, Size};
 use crate::{Edges, Look};
 
 static ARROW_LEFT: Icon = Icon::svg(
@@ -46,6 +48,10 @@ pub struct Fit {
     side: f32,
     foot_h: f32,
     page_h: Option<f32>,
+    /// "Back" and "Continue", which gives way before they touch.
+    foot: (f32, f32),
+    /// Their arrows. With little room the words stay and these go.
+    arrows: bool,
     /// How tall the panel the picture is in is.
     pub panel_h: f32,
     /// The largest 5:4 picture that lies well in the panel. Nothing when there is no panel.
@@ -53,8 +59,9 @@ pub struct Fit {
 }
 
 impl Fit {
-    /// For a wizard `w` by `h`. `tall` when one of the steps holds a lot: the room every step
-    /// shares is then taller, so the foot stays in one place across them.
+    /// For a wizard that is really `w` by `h`, in points: a window's own size, or for a part of one
+    /// what `on_layout` says. `tall` when one of the steps holds a lot: the room every step shares
+    /// is then taller, so the foot stays in one place across them. It needs a width of about 250.
     pub fn new(w: f32, h: f32, tall: bool) -> Fit {
         let single = w < 700.0;
         let narrow = (700.0..=860.0).contains(&w);
@@ -75,6 +82,9 @@ impl Fit {
         let panel_w = (sheet_w * share - PICTURE_EDGE).max(0.0);
         let panel_h = (sheet_h - PICTURE_EDGE * 2.0).max(0.0);
         let figure_w = (panel_w * of_panel).min((panel_h - 24.0).max(0.0) * 1.25);
+        let foot_w = (sheet_w * (1.0 - share) - side * 2.0).min(PAGE_W) - 10.0;
+        let arrows = foot_w >= 240.0;
+        let back_w = if arrows { BACK_W } else { 72.0 };
         Fit {
             w,
             narrow,
@@ -85,6 +95,8 @@ impl Fit {
             side,
             foot_h,
             page_h: (!short).then(|| page.min((sheet_h - foot_h).max(260.0))),
+            foot: (back_w, (foot_w - back_w - 8.0).clamp(0.0, NEXT_W)),
+            arrows,
             panel_h,
             figure: (figure_w, figure_w * 0.8),
         }
@@ -102,37 +114,6 @@ impl Fit {
     }
 }
 
-// ---- What a press or a key asks for -------------------------------------------------------------
-
-/// What the person asked for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Move {
-    /// To this step, from the steps at the top, Back, Continue or the keys. It can be the one on
-    /// screen.
-    To(usize),
-    /// Continue, on the last step.
-    Finish,
-    /// Leave without the rest.
-    Skip,
-}
-
-/// Where Continue leads from step `at` of `total`.
-fn onward(at: usize, total: usize) -> Move {
-    if at + 1 < total { Move::To(at + 1) } else { Move::Finish }
-}
-
-/// What a key means on step `at` of `total`: ⌘ or ⌥ with Left and Right goes back and on, and stays
-/// where it is at the ends. Return is Continue. Any other key is the step's own.
-pub fn move_for_key(ev: &KeyEvent, at: usize, total: usize) -> Option<Move> {
-    let m = ev.mods;
-    match ev.key {
-        Key::Left if (m.cmd || m.alt) && !m.ctrl && !m.shift => Some(Move::To(at.saturating_sub(1))),
-        Key::Right if (m.cmd || m.alt) && !m.ctrl && !m.shift => Some(Move::To((at + 1).min(total.saturating_sub(1)))),
-        Key::Enter if !m.cmd && !m.alt && !m.ctrl => Some(onward(at, total)),
-        _ => None,
-    }
-}
-
 // ---- What a step's page starts with -------------------------------------------------------------
 
 /// The step's title.
@@ -147,10 +128,12 @@ pub fn lead(l: &Look, fit: Fit, words: impl Into<String>) -> El {
     text(words.into()).font(l.font(size, 420.0).tracking(-0.01 * size).lh(size * 1.55)).color(l.muted).wrap().w_full()
 }
 
-/// The two together, with their room before what the step holds.
-pub fn intro(fit: Fit, title: El, lead: El) -> El {
+/// The two, one after the other, with their room before what the step holds. Give them to the step's
+/// own column with `children`: in one of their own, every step's title would be a new thing to Rune,
+/// and fade in on each change of step.
+pub fn intro(fit: Fit, title: El, lead: El) -> [El; 2] {
     let under = el().w_full().pt(fit.pick(13.0, 8.0, 8.0)).pb(fit.pick(29.0, 15.0, 10.0)).child(lead);
-    col().w_full().child(title).child(under)
+    [title, under]
 }
 
 // ---- The wizard ---------------------------------------------------------------------------------
@@ -171,14 +154,18 @@ pub struct Wizard<'a> {
     window: bool,
     body: Option<El>,
     picture: Option<Vec<El>>,
+    behind: Option<El>,
 }
 
 impl<'a> Wizard<'a> {
     /// A wizard through `steps`, their names, on the one at `at`. `key` names its pieces on the page:
-    /// `key-next`, `key-back`, `key-skip`, `key-step-0`, `key-article` for the step's page.
+    /// `key-next`, `key-back`, `key-skip`, `key-step-0`, `key-article` for the step's page, `key-root`
+    /// for all of it.
     pub fn new(l: &'a Look, key: impl Into<String>, fit: Fit, steps: impl IntoIterator<Item = impl Into<String>>, at: usize) -> Self {
-        let steps = steps.into_iter().map(Into::into).collect();
-        Wizard { l, buttons: l, key: key.into(), fit, steps, at, next: "Continue".into(), skip: None, step_first: false, window: false, body: None, picture: None }
+        let steps: Vec<String> = steps.into_iter().map(Into::into).collect();
+        debug_assert!(at < steps.len(), "step {at} of {}", steps.len());
+        let at = at.min(steps.len().saturating_sub(1));
+        Wizard { l, buttons: l, key: key.into(), fit, steps, at, next: "Continue".into(), skip: None, step_first: false, window: false, body: None, picture: None, behind: None }
     }
 
     /// The page of the step on screen. It scrolls when it is too tall.
@@ -191,6 +178,12 @@ impl<'a> Wizard<'a> {
     /// `Fit::figure` is the size of one that lies well there. Left out when there is no room.
     pub fn picture(mut self, layers: impl IntoIterator<Item = El>) -> Self {
         self.picture = Some(layers.into_iter().collect());
+        self
+    }
+
+    /// What lies behind all of it and lets every press through, such as a tint over a window of glass.
+    pub fn behind(mut self, ground: Option<El>) -> Self {
+        self.behind = ground;
         self
     }
 
@@ -224,7 +217,9 @@ impl<'a> Wizard<'a> {
         self
     }
 
-    /// Finishes it. `f` hears where the person wants to go: see [`move_for_key`] for the keys.
+    /// Finishes it. `f` hears the presses. The keys are the caller's to hear: its `on_key` gives them
+    /// to [`move_for_key`]. After a move the button pressed may be gone (there is no Back on the first
+    /// step), so a caller whose keys need the focus puts it back.
     pub fn on_move<S: 'static>(mut self, f: impl Fn(&mut S, Move, &mut Tx) + Clone + 'static) -> El {
         let fit = self.fit;
         let body = self.body.take().unwrap_or_else(el);
@@ -253,7 +248,9 @@ impl<'a> Wizard<'a> {
             sheet = sheet.child(col().w(0.0).min_w(0.0).grow(share * 100.0).h_full().pt(PICTURE_EDGE).pr(PICTURE_EDGE).pb(PICTURE_EDGE).child(panel));
         }
         let under = col().w_full().grow(1.0).min_h(0.0).px(EDGE).pb(EDGE).child(sheet);
-        col().key(self.key.clone()).w_full().h_full().child(self.header(f)).child(under)
+        // No column of its own around these: what the caller puts on this one (its fill, the way it
+        // closes) is then the wizard's, whole.
+        col().key(self.part("root")).w_full().h_full().children(self.behind.take()).child(self.header(f)).child(under)
     }
 
     fn part(&self, name: &str) -> String {
@@ -261,13 +258,16 @@ impl<'a> Wizard<'a> {
     }
 
     fn header<S: 'static>(&self, f: impl Fn(&mut S, Move, &mut Tx) + Clone + 'static) -> El {
-        let (l, wide) = (self.l, self.fit.w > 550.0);
-        let mut steps = row().key(self.part("stepper")).gap(10.0).center_y();
+        // On the narrowest, the names and Skip have the row to themselves.
+        let (l, wide, tight) = (self.l, self.fit.w > 550.0, self.fit.w < 340.0);
+        let mut steps = row().key(self.part("stepper")).gap(if tight { 2.0 } else { 10.0 }).center_y();
         for (i, name) in self.steps.iter().enumerate() {
             if i > 0 && wide {
                 steps = steps.child(el().w(26.0).h(1.0).fill(l.line));
             }
             let (on, go) = (i == self.at, f.clone());
+            // Not `rune_headless::Tabs`: its arrow keys pick as they move, and here Left and Right
+            // belong to the step on screen. The names are pressed, or reached with Tab.
             steps = steps.child(
                 row()
                     .key(self.part(&format!("step-{i}")))
@@ -286,25 +286,32 @@ impl<'a> Wizard<'a> {
             );
         }
         let skip = match &self.skip {
-            Some(words) => Button::new(self.buttons, words.clone()).small().quiet().press(move |s: &mut S, tx: &mut Tx| f(s, Move::Skip, tx)).key(self.part("skip")).w(SKIP_W),
+            Some(words) => {
+                let skip = Button::new(self.buttons, words.clone()).small().quiet().press(move |s: &mut S, tx: &mut Tx| f(s, Move::Skip, tx)).key(self.part("skip"));
+                if tight { skip } else { skip.w(SKIP_W) }
+            }
             None => el().w(if wide { SKIP_W } else { EDGE }),
         };
         // It also clears macOS's window buttons.
-        let across = el().w(if wide { SKIP_W } else { EDGE });
-        let header = row().key(self.part("header")).w_full().h(HEADER_H).px(18.0).center_y();
+        let across = el().w(if wide { SKIP_W } else if tight { 0.0 } else { EDGE });
+        let header = row().key(self.part("header")).w_full().h(HEADER_H).px(if tight { EDGE } else { 18.0 }).center_y();
         let header = if self.window { header.window_drag() } else { header };
         header.child(across).child(spacer()).child(steps).child(spacer()).child(skip)
     }
 
     fn foot<S: 'static>(&self, f: impl Fn(&mut S, Move, &mut Tx) + Clone + 'static) -> El {
         let (at, go, on) = (self.at, f.clone(), onward(self.at, self.steps.len()));
+        let (back_w, next_w) = self.fit.foot;
         let back = if at > 0 {
-            Button::new(self.buttons, "Back").large().icon(&ARROW_LEFT).press(move |s: &mut S, tx: &mut Tx| f(s, Move::To(at - 1), tx)).key(self.part("back")).w(BACK_W)
+            let back = Button::new(self.buttons, "Back").large();
+            let back = if self.fit.arrows { back.icon(&ARROW_LEFT) } else { back };
+            back.press(move |s: &mut S, tx: &mut Tx| f(s, Move::To(at - 1), tx)).key(self.part("back")).w(back_w)
         } else {
-            el().w(BACK_W)
+            el().key(self.part("back-placeholder")).w(back_w).h(Size::Large.height())
         };
-        let next = Button::new(self.buttons, self.next.clone()).large().primary_if(!self.step_first).trailing_icon(&ARROW_RIGHT);
-        let next = next.press(move |s: &mut S, tx: &mut Tx| go(s, on, tx)).key(self.part("next")).w(NEXT_W);
+        let next = Button::new(self.buttons, self.next.clone()).large().primary_if(!self.step_first);
+        let next = if self.fit.arrows { next.trailing_icon(&ARROW_RIGHT) } else { next };
+        let next = next.press(move |s: &mut S, tx: &mut Tx| go(s, on, tx)).key(self.part("next")).w(next_w);
         col()
             .key(self.part("footer"))
             .w_full()
@@ -318,20 +325,14 @@ impl<'a> Wizard<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rune::Mods;
 
+    /// The welcome fills a window with no title bar: without this it could not be moved.
     #[test]
-    fn the_keys_go_back_and_on_and_stay_at_the_ends() {
-        let press = |key: Key, mods: Mods, at| move_for_key(&KeyEvent { key, mods }, at, 3);
-        let (none, cmd, alt) = (Mods::default(), Mods { cmd: true, ..Mods::default() }, Mods { alt: true, ..Mods::default() });
-        for m in [cmd, alt] {
-            assert_eq!([0, 1, 2].map(|at| press(Key::Left, m, at)), [0, 0, 1].map(|i| Some(Move::To(i))));
-            assert_eq!([0, 1, 2].map(|at| press(Key::Right, m, at)), [1, 2, 2].map(|i| Some(Move::To(i))));
-            assert_eq!(press(Key::Enter, m, 0), None, "a chord is not Continue");
-        }
-        assert_eq!([0, 1, 2].map(|at| press(Key::Enter, none, at)), [Some(Move::To(1)), Some(Move::To(2)), Some(Move::Finish)]);
-        assert_eq!((press(Key::Left, none, 1), press(Key::Down, none, 1)), (None, None), "the step's own");
-        assert_eq!(press(Key::Left, Mods { shift: true, ..cmd }, 1), None);
+    fn its_top_moves_the_window_it_fills() {
+        let t = lointain_core::theme::Theme::default_theme();
+        let l = Look::new(&t, lointain_core::theme::DEFAULT_SPACE_COLOR);
+        let top = |window: bool| Wizard::new(&l, "w", Fit::new(800.0, 600.0, false), ["A", "B"], 0).window(window).header(|_: &mut (), _, _| {}).window_drag_mode();
+        assert!(top(true) == row().window_drag().window_drag_mode() && top(false) == row().window_drag_mode());
     }
 
     #[test]

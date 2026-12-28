@@ -927,6 +927,7 @@ fn wizard() {
     };
     let (first, asks, last) = ("Where are you going?", "Add your calendar", "Ready to go");
     let next = at(&rt, "trip-next").rect;
+    let primary = at(&rt, "trip-next").fill;
     assert!(title(&rt) == first && !has(&rt, "trip-back"), "nowhere to go back to");
     click(&mut rt, "trip-next");
     assert_eq!((title(&rt).as_str(), at(&rt, "trip-next").rect), (asks, next), "Continue stays where it is");
@@ -946,18 +947,33 @@ fn wizard() {
     // Return is the primary button: the step's own first, then Continue.
     press(&mut rt, Key::Enter);
     assert_eq!(title(&rt), asks);
+    assert!(at(&rt, "trip-connect").fill == primary && at(&rt, "trip-next").fill != primary, "only the step's own is the primary one");
     press(&mut rt, Key::Enter);
     assert_eq!(title(&rt), "Your calendar is ready");
     press(&mut rt, Key::Enter);
     assert_eq!(title(&rt), last);
     press(&mut rt, Key::Enter);
-    assert!(!has(&rt, "trip") && has(&rt, "trip-again"), "and the last one ends it");
+    assert!(!has(&rt, "trip-root") && has(&rt, "trip-again"), "and the last one ends it");
     click(&mut rt, "trip-again");
     click(&mut rt, "trip-skip");
-    assert!(!has(&rt, "trip"), "Skip leaves at once");
+    assert!(!has(&rt, "trip-root"), "Skip leaves at once");
+
+    // The example with its keys, as its code says.
+    let step = |rt: &Runtime<Docs>| (rt.state.keys_step, rt.state.keys_done);
+    click(&mut rt, "keys-wizard-next");
+    assert!(at(&rt, "keys-window").focused, "the keys stay in it");
+    press(&mut rt, Key::Enter);
+    assert_eq!(step(&rt), (1, true), "Return sets up first");
+    option(&mut rt, Key::Left);
+    option(&mut rt, Key::Left);
+    assert_eq!(step(&rt), (0, true));
+    option(&mut rt, Key::Right);
+    press(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
+    assert_eq!(step(&rt), (0, false), "done, it starts again");
 
     // At any width, on every step, its foot is whole and the picture gives way first.
-    for (w, picture) in [(390.0, false), (700.0, false), (1240.0, true), (1600.0, true)] {
+    for (w, picture) in [(320.0, false), (390.0, false), (700.0, false), (1240.0, true), (1600.0, true)] {
         for (show, words) in crate::live_wizard::SHOWS {
             let mut rt = app().headless_runtime((w, 6000.0), Env::new(false, 1.0));
             rt.state.live_wizard(show);
@@ -967,6 +983,11 @@ fn wizard() {
             for key in ["trip-next", "trip-skip"] {
                 let r = at(&rt, key).rect;
                 assert!(r[0] >= x && r[0] + r[2] <= x + bw && r[1] >= y && r[1] + r[3] <= y + bh, "{words} at {w}: {key} {r:?}");
+            }
+            // The examples too: names, Skip and both buttons whole, and none over another.
+            for (of, line) in [("plain-wizard", ["back", "next"]), ("first-wizard", ["back", "next"]), ("first-wizard", ["step-2", "skip"]), ("plain-wizard", ["step-0", "step-2"])] {
+                let [sheet, a, b] = ["root", line[0], line[1]].map(|k| at(&rt, &format!("{of}-{k}")).rect);
+                assert!(a[0] >= sheet[0] && a[0] + a[2] <= b[0] && b[0] + b[2] <= sheet[0] + sheet[2], "{of} at {w}: {line:?} {a:?} {b:?} in {sheet:?}");
             }
             assert_eq!(has(&rt, "trip-picture"), picture, "{words} at {w}");
         }

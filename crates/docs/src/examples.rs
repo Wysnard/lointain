@@ -1662,34 +1662,101 @@ examples! {
 
     /// Wizard
     fn plain_wizard(l, s) {
-        let fit = wizard::Fit::new(600.0, 360.0, false);
+        // How big it really is, which `on_layout` says. No step holds a lot: `false`.
+        let fit = wizard::Fit::new(s.wizard_w.get(), 360.0, false);
         let title = wizard::title(l, fit, "Make it yours");
         let about = wizard::lead(l, fit, "Choose how you search. You can change it later.");
-        let steps = Wizard::new(l, "plain-wizard", fit, ["Welcome", "Make it yours", "Ready"], s.step)
-            .body(wizard::intro(fit, title, about))
-            .on_move(|s: &mut State, what, _| {
-                if let Move::To(step) = what {
-                    s.step = step;
-                }
+        let steps = Wizard::new(l, "plain-wizard", fit, ["Welcome", "Search", "Ready"], s.step)
+            .body(col().w_full().children(wizard::intro(fit, title, about)))
+            .on_move(|s: &mut State, what, _| match what {
+                Move::To(step) => s.step = step,
+                // Done, or left early: close it here. This one starts again.
+                Move::Finish | Move::Skip => s.step = 0,
+                Move::Stay => {}
             });
         // It lies on the frame of its window.
-        col().w_full().h(360.0).radius(12.0).fill(l.frame).child(steps)
+        col()
+            .w_full()
+            .h(360.0)
+            .radius(12.0)
+            .fill(l.frame)
+            .on_layout(|s: &mut State, r: [f32; 4]| s.wizard_w.set(r[2]))
+            .child(steps)
     }
 
     /// With something to do first
     /// The step has the primary button, so going on is the plain one, and says that this can wait.
-    fn wizard_step_first(l, _) {
-        let fit = wizard::Fit::new(600.0, 360.0, false);
+    fn wizard_step_first(l, s) {
+        let fit = wizard::Fit::new(s.wizard_w.get(), 360.0, false);
         let title = wizard::title(l, fit, "Set up your agent");
         let about = wizard::lead(l, fit, "It runs on your Mac.");
         let set_up = Button::new(l, "Set up…").primary().press(save);
         let row = ControlRow::new(l, "Claude Code").note("Not on this Mac yet").control(set_up);
-        let steps = Wizard::new(l, "first-wizard", fit, ["Welcome", "Your agent", "Ready"], 1)
-            .body(col().w_full().child(wizard::intro(fit, title, about)).child(row))
+        let steps = Wizard::new(l, "first-wizard", fit, ["Start", "Agent", "Ready"], 1)
+            .body(col().w_full().children(wizard::intro(fit, title, about)).child(row))
             .next("Set up later")
             .step_first(true)
             .skip("Skip setup")
             .on_move(|_: &mut State, _, _| {});
         col().w_full().h(360.0).radius(12.0).fill(l.frame).child(steps)
+    }
+
+    /// With its keys
+    /// They are the caller’s to hear, on something that has the focus. Return belongs to the step
+    /// while it has something to do, and a held one goes nowhere. After a move the button pressed may
+    /// be gone, so the focus goes back to the wizard. Press in it, then ⌥→, ⌥← and Return.
+    fn wizard_keys(l, s) {
+        const STEPS: [&str; 3] = ["Start", "Agent", "Ready"];
+        fn go(s: &mut State, what: Move, tx: &mut Tx) {
+            match what {
+                Move::To(step) => s.keys_step = step,
+                Move::Finish | Move::Skip => (s.keys_step, s.keys_done) = (0, false),
+                Move::Stay => {}
+            }
+            tx.focus("keys-window", false);
+        }
+        fn set_up(s: &mut State, tx: &mut Tx) {
+            s.keys_done = true;
+            tx.focus("keys-window", false);
+        }
+        fn asks(s: &State) -> bool {
+            s.keys_step == 1 && !s.keys_done
+        }
+        fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+            let Some(what) = wizard::move_for_key(ev, s.keys_step, STEPS.len()) else {
+                return false;
+            };
+            match ev.key {
+                Key::Enter if tx.key_repeat() => {}
+                Key::Enter if asks(s) => set_up(s, tx),
+                _ => go(s, what, tx),
+            }
+            true
+        }
+        let fit = wizard::Fit::new(s.wizard_w.get(), 360.0, false);
+        let (title, about) = match s.keys_step {
+            0 => ("Welcome", "Three steps, and none of them has to be done now."),
+            1 if asks(s) => ("Set up your agent", "It runs on your Mac."),
+            1 => ("Your agent is ready", "Ask it from the command bar."),
+            _ => ("Ready", "That was all."),
+        };
+        let start = wizard::intro(fit, wizard::title(l, fit, title), wizard::lead(l, fit, about));
+        let button = asks(s).then(|| Button::new(l, "Set up…").primary().press(set_up));
+        let steps = Wizard::new(l, "keys-wizard", fit, STEPS, s.keys_step)
+            .body(col().w_full().children(start).children(button))
+            .next(if asks(s) { "Set up later" } else { "Continue" })
+            .step_first(asks(s))
+            .on_move(go);
+        col()
+            .key("keys-window")
+            .w_full()
+            .h(360.0)
+            .radius(12.0)
+            .fill(l.frame)
+            .focusable(true)
+            .role("group")
+            .label("Setting up")
+            .on_key(on_key)
+            .child(steps)
     }
 }

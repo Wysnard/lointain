@@ -13,20 +13,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
     let fit = Fit::new(win_w, win_h, s.config.agents.ask);
     let raw_glass = s.glass();
     let glass = if reduced_transparency { 0.0 } else { raw_glass.clamp(0.0, 1.0) };
-
-    // Air Refined shell background: crisp neutral `#F3F3F2` in headless & default Grey,
-    // native macOS Liquid Glass + subtle frame tint when running live.
-    let mut root = col().key("welcome-root").w_full().h_full();
-    root = if glass > 0.0 && rune::tooling::headless_run().is_none() {
-        root.system_material(rune::SystemMaterial::Glass)
-    } else {
-        root.fill(around(l))
-    };
-    if glass > 0.0 && rune::tooling::headless_run().is_none() {
-        let tint_alpha = (1.0 - glass * 0.95).clamp(0.55, 1.0);
-        let tint = mix_oklab(around(l), l.wash, (glass * 0.35).min(0.25));
-        root = root.child(el().w_full().h_full().fill(tint.alpha(tint_alpha)).absolute(0.0, 0.0).inert());
-    }
+    let glassy = glass > 0.0 && rune::tooling::headless_run().is_none();
 
     let body = match s.welcome.step {
         Step::Welcome => step_welcome(s, l, fit),
@@ -34,7 +21,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         Step::Agent => step_agent(s, l, fit),
         Step::Ready => step_ready(s, l, fit),
     };
-    let steps = Step::offered(s.config.agents.ask).map(Step::label);
+    let steps = steps(s).map(Step::label);
     // While the agent's step has something to do, that is the page's black button, not going on.
     let waiting = s.welcome.step == Step::Agent && s.welcome.agent.waiting();
     let next = match s.welcome.step {
@@ -49,9 +36,16 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .step_first(agent_first(s) || waiting)
         .skip("Skip setup")
         .buttons_in(&buttons(l))
+        .behind(glassy.then(|| {
+            let tint_alpha = (1.0 - glass * 0.95).clamp(0.55, 1.0);
+            let tint = mix_oklab(around(l), l.wash, (glass * 0.35).min(0.25));
+            el().w_full().h_full().fill(tint.alpha(tint_alpha)).absolute(0.0, 0.0).inert()
+        }))
         .window(true)
         .on_move(go);
-    root.child(wizard)
+    // Air Refined shell background: crisp neutral `#F3F3F2` in headless & default Grey,
+    // native macOS Liquid Glass + subtle frame tint when running live.
+    if glassy { wizard.system_material(rune::SystemMaterial::Glass) } else { wizard.fill(around(l)) }
 }
 
 // ---- Its colours --------------------------------------------------------------------------------
@@ -417,7 +411,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
 
     col()
         .w_full()
-        .child(wizard::intro(fit, heading, subtitle))
+        .children(wizard::intro(fit, heading, subtitle))
         .child(search_row)
         .child(space_row)
         .child(import_row)
@@ -564,7 +558,7 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
     col()
         .key("welcome-setup")
         .w_full()
-        .child(wizard::intro(fit, heading, subtitle))
+        .children(wizard::intro(fit, heading, subtitle))
         .child(program)
         .child(last)
 }
@@ -700,7 +694,7 @@ fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
 
     let mut content = col()
         .w_full()
-        .child(wizard::intro(fit, heading, subtitle))
+        .children(wizard::intro(fit, heading, subtitle))
         .child(list);
 
     if !is_default {

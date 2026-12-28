@@ -889,20 +889,27 @@ fn go_step(s: &mut State, step: Step, tx: &mut Tx) {
     commit_motion(s, tx);
 }
 
-/// Where the step on screen is among those offered, and how many they are.
+/// The steps the wizard goes through. The agent's stays for as long as it is on screen, when the
+/// setting goes off meanwhile (config.toml is read again as it changes).
+fn steps(s: &State) -> impl Iterator<Item = Step> + use<> {
+    Step::offered(s.config.agents.ask || s.welcome.step == Step::Agent)
+}
+
+/// Where the step on screen is among them, and how many they are.
 fn step_at(s: &State) -> (usize, usize) {
-    let agent = s.config.agents.ask;
-    (Step::offered(agent).position(|x| x == s.welcome.step).unwrap_or(0), Step::offered(agent).count())
+    (steps(s).position(|x| x == s.welcome.step).unwrap_or(0), steps(s).count())
 }
 
 /// What the person asked the wizard for.
 fn go(s: &mut State, what: Move, tx: &mut Tx) {
     match what {
         Move::To(i) => {
-            if let Some(step) = Step::offered(s.config.agents.ask).nth(i) {
+            if let Some(step) = steps(s).nth(i) {
                 go_step(s, step, tx);
             }
         }
+        // At either end the key is taken, and nothing moves.
+        Move::Stay => {}
         Move::Finish | Move::Skip => {
             s.finish_welcome();
             tx.animated();
@@ -1106,10 +1113,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
     let (at, total) = step_at(s);
     if let Some(what) = move_for_key(ev, at, total) {
-        // At either end the key is taken, and nothing moves.
-        if what != Move::To(at) {
-            go(s, what, tx);
-        }
+        go(s, what, tx);
         return true;
     }
 
@@ -1884,6 +1888,32 @@ mod tests {
         assert!(rect_of(&rt, "welcome-summary-agent").is_none());
         click_key(&mut rt, "welcome-back");
         assert_eq!(rt.state.welcome.step, Step::MakeItYours);
+
+        // Turned off while its step is on screen: Back and Continue still lead to its neighbours.
+        for (key, to) in [("welcome-back", Step::MakeItYours), ("welcome-next", Step::Ready)] {
+            let mut rt = welcome_runtime((1320.0, 860.0), Step::Agent);
+            rt.state.config.agents.ask = false;
+            rt.frame(1.0 / 60.0);
+            click_key(&mut rt, key);
+            assert_eq!(rt.state.welcome.step, to, "{key}");
+            assert!(!all_texts(&rt).iter().any(|t| t == "Your agent"), "and then it is gone");
+        }
+    }
+
+    /// In the light the wizard's own buttons stay grey, whichever colour is tried on the rest.
+    #[test]
+    fn the_wizards_buttons_keep_their_grey() {
+        let fills = |hue: usize| {
+            let mut s = State::demo();
+            s.welcome.seed_demo(Step::MakeItYours);
+            let id = personal_space_id(&s);
+            let _ = s.b.set_color(id, SpaceColor::Palette(hue));
+            crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+            let mut rt = App::new(crate::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+            (0..3).for_each(|_| _ = rt.frame(1.0));
+            ["welcome-back", "welcome-next"].map(|k| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(k)).unwrap().fill)
+        };
+        assert_eq!(fills(DEFAULT_SPACE_HUE), fills(0));
     }
 
     #[test]

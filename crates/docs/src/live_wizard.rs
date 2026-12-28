@@ -67,6 +67,7 @@ impl LiveWizard {
         self.shown = None;
         match what {
             Move::To(step) => self.at = step,
+            Move::Stay => {}
             Move::Finish | Move::Skip => self.over = Some(what),
         }
     }
@@ -102,7 +103,6 @@ fn on_key(s: &mut Docs, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
         Key::Enter if tx.key_repeat() => {}
         Key::Enter if v.asks() => connect(s, tx),
-        _ if what == Move::To(v.at) => {}
         _ => go(s, what, tx),
     }
     true
@@ -126,8 +126,9 @@ fn page(v: &LiveWizard, l: &Look, fit: Fit) -> El {
         1 => vec![ControlRow::new(l, "Calendar").note("Not connected yet").control(Button::new(l, "Connect").primary().press(connect).key("trip-connect"))],
         _ => vec![fact("Place", place), fact("Travel", if v.train { "By train" } else { "By car" }), fact("Calendar", if v.connected { "Connected" } else { "Not connected" })],
     };
-    let rows = col().w_full().gap(12.0).children(card::divided(l, rows));
-    col().w_full().child(wizard::intro(fit, wizard::title(l, fit, title).key("trip-title"), wizard::lead(l, fit, lead))).child(rows)
+    // Another step's rows are other rows.
+    let rows = col().key(format!("trip-rows-{}", v.at)).w_full().gap(12.0).children(card::divided(l, rows));
+    col().w_full().children(wizard::intro(fit, wizard::title(l, fit, title).key("trip-title"), wizard::lead(l, fit, lead))).child(rows)
 }
 
 /// A small page about the trip, with a line more for each step.
