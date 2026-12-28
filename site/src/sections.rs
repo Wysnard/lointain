@@ -15,12 +15,20 @@ const RUNE: &str = "https://github.com/anomalyco/rune";
 
 const SWATCHES: [&str; 6] = ["Blue", "Pink", "Green", "Sand", "Lilac", "Stone"];
 
-/// Top bar: clean Air header with minimalist geometric brand mark, text nav, and a black pill CTA.
+/// The app icon's mark at `d` points: a ring with its lower half filled. The same shape as
+/// `scripts/icon.swift`, whose stroke is 1.5 on a 20.16 circle.
+fn horizon_mark(d: f32, ink: rune::Color) -> El {
+    let r = d / 2.0;
+    // A whole disc pushed up out of a half-height box, which cuts it at the horizon. A box half the
+    // disc's height cannot round its own lower corners that far.
+    let lower = col().size(d, r).clip_rounded(0.0).justify_end()
+        .child(el().size(d, d).shrink_by(0.0).radius(r).fill(ink));
+    col().size(d, d).radius(r).border(d * 1.5 / 20.16, ink).justify_end().child(lower)
+}
+
+/// Top bar: clean Air header with the app's Horizon mark, text nav, and a black pill CTA.
 pub fn topbar(look: &Look, bp: Bp) -> El {
-    let brand_mark = row().key("brand-mark").size(20.0, 16.0).radius(5.0)
-        .fill(look.ink).px(2.5).py(2.5).gap(2.0).center_y()
-        .child(el().w(4.0).h_full().radius(2.0).fill(look.page.alpha(0.45)))
-        .child(el().grow(1.0).h_full().radius(2.5).fill(look.page));
+    let brand_mark = horizon_mark(16.0, look.ink).key("brand-mark");
     let brand = row().key("brand").gap(8.0).center_y().h(44.0).href("/").label("Lointain")
         .child(brand_mark)
         .child(text("Lointain").font(look.ui_strong()).color(look.ink));
