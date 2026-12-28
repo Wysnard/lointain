@@ -268,6 +268,8 @@ impl<'a, S: 'static> ColorPicker<'a, S> {
         let faded = |e: El| if disabled { e.opacity(0.45) } else { e };
 
         // What the square and the strip share: `at` reads the pointer, `step` a key.
+        // Uses custom slider wiring until `rune_headless::ColorPicker` supports track inset,
+        // configurable Shift steps, and a drag-hold hook (anomalyco/rune#13051).
         type At = fn(&Drag, &Picked) -> (f32, f32, f32);
         type Step = fn(&KeyEvent, &Picked) -> Option<(f32, f32, f32)>;
         let slider = |part: &str, name: &str, cursor: Cursor, at: At, step: Step| {
