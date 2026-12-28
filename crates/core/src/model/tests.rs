@@ -1158,3 +1158,21 @@ fn a_folder_finds_its_space_again_once_that_is_back() {
     assert_eq!(b.space(back).unwrap().folders.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["One", "Two"]);
     assert!(b.check().is_empty(), "{:?}", b.check());
 }
+
+/// Private browsing is a signal: its colour comes from no palette place and no pick.
+#[test]
+fn the_private_space_keeps_its_own_colour() {
+    let theme = crate::theme::Theme::default_theme();
+    for more in 0..3 {
+        let mut b = Browser::default();
+        for i in 0..more {
+            b.new_space(&format!("Space {i}"));
+        }
+        let (p, _) = b.open_private("Private");
+        assert_eq!(b.current().color(&theme), crate::theme::PRIVATE_COLOUR, "{more} more Spaces");
+        for c in [SpaceColor::Palette(3), SpaceColor::Own("#E2C27F".into())] {
+            assert_eq!(b.set_color(p, c), Err(Refused::PrivateColor));
+        }
+        assert_eq!(b.current().color(&theme), crate::theme::PRIVATE_COLOUR);
+    }
+}

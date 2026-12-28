@@ -470,7 +470,7 @@ fn folder_entries(s: &State, l: &Look, m: &TabMenu, fid: FolderId) -> Vec<Entry>
         Section::FolderColour => {
             let mut out = vec![entry("Folder colour", Lead::Icon(&icons::BACK), Action::Back)];
             // The space's own colour, named, so it never reads as a second Grey.
-            let space_colour = if sp.color.is_some() { "Space colour".to_string() } else { format!("Space colour ({})", lointain_core::theme::space_name(sp.hue)) };
+            let space_colour = if sp.private || sp.color.is_some() { "Space colour".to_string() } else { format!("Space colour ({})", lointain_core::theme::space_name(sp.hue)) };
             let mut same = entry(space_colour, Lead::SpaceDot(l.space_of(sp)), Action::FolderColour(None));
             same.checked = f.color.is_none();
             same.sep_before = true;

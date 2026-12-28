@@ -58,7 +58,7 @@ APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
-  theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <name|hex|none>
+  theme [cmd]          show | transparency <level> | scheme <mode> | color <name|hex|none>
   extensions [cmd]     list | add <folder> | remove <folder> | pin <id> | unpin <id>
                        Live, through Chromium (same as Settings → Extensions):
                        info [ext] | settings [ext] | enable <ext> | disable <ext>
@@ -502,10 +502,8 @@ APP & CONFIG:
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Theme(Scheme("dark")) })
 ["theme", "pages"]
   => Err("usage: lointain theme scheme <system|light|dark>")
-["theme", "private-look", "night"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Theme(PrivateLook("night")) })
 ["theme", "private"]
-  => Err("usage: lointain theme private-look <night|theme>")
+  => Err("unknown theme subcommand 'private' (expected show, transparency, scheme, color)")
 ["theme", "space-color", "blue"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Theme(SpaceColor("blue")) })
 ["theme", "color", "#112233"]
@@ -513,7 +511,7 @@ APP & CONFIG:
 ["theme", "colour"]
   => Err("usage: lointain theme color <grey|blue|pink|green|sand|lilac|stone|#rrggbb|none>")
 ["theme", "bogus"]
-  => Err("unknown theme subcommand 'bogus' (expected show, transparency, scheme, private-look, color)")
+  => Err("unknown theme subcommand 'bogus' (expected show, transparency, scheme, color)")
 ["extensions"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(List) })
 ["ext", "list"]

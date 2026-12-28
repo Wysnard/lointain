@@ -995,19 +995,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar_shown = 0.0;
         s.private_info_open = true;
     }),
-    ("private-start-theme", |s| {
-        s.config.private.look = "theme".into();
-        s.b.open_private("Private");
-    }),
-    ("private-start-theme-expanded", |s| {
-        s.config.private.look = "theme".into();
-        s.b.open_private("Private");
-        s.private_info_open = true;
-    }),
-    ("private-theme", |s| {
-        s.config.private.look = "theme".into();
-        demo_private(s);
-    }),
     ("private-bar", |s| {
         demo_private(s);
         s.bar.open = true;

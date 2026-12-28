@@ -1562,7 +1562,6 @@ Command | Open saved PDFs in Lointain | downloads.preview_pdfs · On | Turn off 
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Light or dark | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
-Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
 Command | Show icon labels | icon_labels · Off | Turn on | SetConfig { key: "icon_labels", raw: "true" } | Some("Off") | Some("LOOK") | false
 Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("LOOK") | false
 Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("LOOK") | false
@@ -1596,7 +1595,6 @@ Command | Search suggestions | search.suggest · Auto | Edit | EnterScope(Settin
 Command | Light or dark | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
 Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("LOOK") | false
 Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
-Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
@@ -1610,7 +1608,6 @@ Command | Open extensions in | sidebar.extension_open · Popup over page | Choos
 Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SPACES AND LOGINS") | false
 ## settings default "dark"
 Command | Light or dark | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
-Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
 Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
 Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
 Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("AGENT") | false
@@ -1638,7 +1635,6 @@ Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterSc
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
 Command | Enable Luau mods | mods.enabled · On | Turn off | SetConfig { key: "mods.enabled", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
-Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
@@ -1757,23 +1753,6 @@ Command | System | Follows your Mac | Current | SetConfig { key: "pages.scheme",
 ## setting_edit default pages.scheme "two"
 Command | System | Follows your Mac | Current | SetConfig { key: "pages.scheme", raw: "system" } | Some("Current") | None | false
 ## setting_edit default pages.scheme "bad value"
-## setting_edit default private.look ""
-Command | Night | private.look = "night" | Current | SetConfig { key: "private.look", raw: "night" } | Some("Current") | None | false
-Command | Air theme | private.look = "theme" | Apply | SetConfig { key: "private.look", raw: "theme" } | None | None | false
-## setting_edit default private.look "on"
-Command | Night | private.look = "night" | Current | SetConfig { key: "private.look", raw: "night" } | Some("Current") | None | false
-## setting_edit default private.look "off"
-## setting_edit default private.look "auto"
-## setting_edit default private.look "90"
-## setting_edit default private.look "3 h"
-## setting_edit default private.look "30 m"
-## setting_edit default private.look "never"
-## setting_edit default private.look "soonish"
-## setting_edit default private.look "Kagi"
-## setting_edit default private.look "duck"
-## setting_edit default private.look "https://x.example/?q={}"
-## setting_edit default private.look "two"
-## setting_edit default private.look "bad value"
 ## setting_edit default icon_labels ""
 Command | On | icon_labels = true | Apply | SetConfig { key: "icon_labels", raw: "true" } | None | None | false
 Command | Off | icon_labels = false | Current | SetConfig { key: "icon_labels", raw: "false" } | Some("Current") | None | false
@@ -2371,7 +2350,6 @@ Command | Open saved PDFs in Lointain | downloads.preview_pdfs · Off | Turn on 
 Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Light or dark | pages.scheme · Dark | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
-Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
 Command | Show icon labels | icon_labels · On | Turn off | SetConfig { key: "icon_labels", raw: "false" } | Some("On") | Some("LOOK") | false
 Command | Sidebar side | sidebar.side · Right | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("LOOK") | false
 Command | Show sidebar on launch | sidebar.visible · Off | Turn on | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Off") | Some("LOOK") | false
@@ -2400,7 +2378,6 @@ Command | Open saved PDFs in Lointain | downloads.preview_pdfs · Off | Turn on 
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
 Command | Show icon labels | icon_labels · On | Turn off | SetConfig { key: "icon_labels", raw: "false" } | Some("On") | Some("LOOK") | false
 Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
-Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
 Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
 Command | Search suggestions | search.suggest · Off | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
 Command | Light or dark | pages.scheme · Dark | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
@@ -2418,7 +2395,6 @@ Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScop
 Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SPACES AND LOGINS") | false
 ## settings changed "dark"
 Command | Light or dark | pages.scheme · Dark | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
-Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
 Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
 Command | Startup Spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
 Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("AGENT") | false
@@ -2436,7 +2412,6 @@ Command | Show sidebar on launch | sidebar.visible · Off | Turn on | SetConfig 
 Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
 Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
-Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
 Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
 Command | Light or dark | pages.scheme · Dark | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
 Command | Show downloads in sidebar | downloads.sidebar · Off | Turn on | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Off") | Some("GENERAL") | false
@@ -2582,27 +2557,6 @@ Command | Reset Light or dark to default | Currently Dark | Reset | SetConfig { 
 ## setting_edit changed pages.scheme "two"
 Command | System | Follows your Mac | Apply | SetConfig { key: "pages.scheme", raw: "system" } | None | None | false
 ## setting_edit changed pages.scheme "bad value"
-## setting_edit changed private.look ""
-Command | Night | private.look = "night" | Apply | SetConfig { key: "private.look", raw: "night" } | None | None | false
-Command | Air theme | private.look = "theme" | Current | SetConfig { key: "private.look", raw: "theme" } | Some("Current") | None | false
-Command | Reset Private browsing look to default | Currently Air theme | Reset | SetConfig { key: "private.look", raw: "night" } | None | Some("ACTIONS") | false
-## setting_edit changed private.look "on"
-Command | Night | private.look = "night" | Apply | SetConfig { key: "private.look", raw: "night" } | None | None | false
-Command | Reset Private browsing look to default | Currently Air theme | Reset | SetConfig { key: "private.look", raw: "night" } | None | Some("ACTIONS") | false
-Command | Air theme | private.look = "theme" | Current | SetConfig { key: "private.look", raw: "theme" } | Some("Current") | None | false
-## setting_edit changed private.look "off"
-## setting_edit changed private.look "auto"
-## setting_edit changed private.look "90"
-## setting_edit changed private.look "3 h"
-## setting_edit changed private.look "30 m"
-## setting_edit changed private.look "never"
-## setting_edit changed private.look "soonish"
-## setting_edit changed private.look "Kagi"
-## setting_edit changed private.look "duck"
-## setting_edit changed private.look "https://x.example/?q={}"
-## setting_edit changed private.look "two"
-Command | Reset Private browsing look to default | Currently Air theme | Reset | SetConfig { key: "private.look", raw: "night" } | None | Some("ACTIONS") | false
-## setting_edit changed private.look "bad value"
 ## setting_edit changed icon_labels ""
 Command | On | icon_labels = true | Current | SetConfig { key: "icon_labels", raw: "true" } | Some("Current") | None | false
 Command | Off | icon_labels = false | Apply | SetConfig { key: "icon_labels", raw: "false" } | None | None | false

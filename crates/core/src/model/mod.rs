@@ -291,8 +291,12 @@ impl Folder {
 }
 
 impl Space {
-    /// The space's colour: the one it picked, else its palette colour in `theme`.
+    /// The space's colour: the one it picked, else its palette colour in `theme`. The private
+    /// Space has its own, always.
     pub fn color<'a>(&'a self, theme: &'a crate::theme::Theme) -> &'a str {
+        if self.private {
+            return crate::theme::PRIVATE_COLOUR;
+        }
         self.color.as_deref().unwrap_or_else(|| theme.space_color(self.hue))
     }
     /// The split `id` is in, if any.
@@ -481,6 +485,8 @@ pub enum Refused {
     AcrossPrivate,
     /// A space colour that is not `#rgb` or `#rrggbb`.
     BadColor,
+    /// The private Space keeps its own colour.
+    PrivateColor,
     /// A folder step that needs an agent owner, on a folder with none.
     NotOwned,
     /// A folder with fewer than two open tabs cannot show two of them in split.
@@ -1350,7 +1356,7 @@ impl Browser {
 
     /// Gives space `id` a colour: a palette index, or a colour of its own (`#rgb` or
     /// `#rrggbb`, kept as written). Refused (`NoSuchSpace`, `BadColor`) and nothing changes
-    /// when the space is gone or the colour is not one.
+    /// when the space is gone or the colour is not one, or (`PrivateColor`) it is the private one.
     pub fn set_color(&mut self, id: SpaceId, color: SpaceColor) -> Result<(), Refused> {
         if let SpaceColor::Own(hex) = &color
             && !(hex.starts_with('#') && matches!(hex.len(), 4 | 7) && crate::theme::parse_hex(hex).is_some())
@@ -1358,6 +1364,9 @@ impl Browser {
             return Err(Refused::BadColor);
         }
         let sp = self.spaces.iter_mut().find(|s| s.id == id).ok_or(Refused::NoSuchSpace)?;
+        if sp.private {
+            return Err(Refused::PrivateColor);
+        }
         match color {
             SpaceColor::Palette(i) => (sp.hue, sp.color) = (i, None),
             SpaceColor::Own(hex) => sp.color = Some(hex),
@@ -1428,11 +1437,11 @@ impl Browser {
             return (id, false);
         }
         let id = SpaceId(self.fresh());
-        let hue = self.spaces.len();
         self.spaces.push(Space {
             id,
             name: name.into(),
-            hue,
+            // Never read: `Space::color` has the private Space's own.
+            hue: crate::theme::DEFAULT_SPACE_HUE,
             color: None,
             pinned: vec![],
             kept: vec![],

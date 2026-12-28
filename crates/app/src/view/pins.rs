@@ -594,7 +594,7 @@ pub(super) fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>, win_size: (
     let border = if already_open {
         l.line
     } else if s.b.in_private() {
-        crate::private::mark(l).alpha(if l.dark { 0.32 } else { 0.36 })
+        crate::private::mark(l).alpha(0.32)
     } else if l.dark {
         Color::WHITE.alpha(0.14)
     } else {

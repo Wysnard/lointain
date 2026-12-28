@@ -462,7 +462,7 @@ struct Palette {
 fn palette(l: &Look) -> Palette {
     if l.dark {
         Palette {
-            panel_bg: l.night_or(color("#1A1724"), l.surface).alpha(0.96),
+            panel_bg: l.surface.alpha(0.96),
             panel_border: l.night_or(color("#B8A6FF").alpha(0.24), Color::WHITE.alpha(0.14)),
             panel_shadow: (22.0, 56.0, Color::BLACK.alpha(0.58)),
             card_sel_bg: l.night_or(color("#B8A6FF").alpha(0.14), l.lift(0.11)),

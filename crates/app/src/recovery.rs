@@ -249,7 +249,7 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
     let compact_h = h < 480.0;
     let r = s.theme.radius.page;
 
-    let private_night = s.b.in_private() && l.dark;
+    let private_night = s.b.in_private();
     let horizon_pixels: Option<(&'static Pixels, f32)> = if !l.dark {
         Some((crate::start::horizon_pixels(), HORIZON_LIGHT_OPACITY))
     } else if private_night {

@@ -220,7 +220,7 @@ pub fn stacked_lifted_badge(
     let sz = BADGE_SIZE;
     let radius = s.theme.radius.control;
     let border = if s.b.in_private() {
-        crate::private::mark(l).alpha(if l.dark { 0.36 } else { 0.38 })
+        crate::private::mark(l).alpha(0.36)
     } else if l.dark {
         Color::WHITE.alpha(0.16)
     } else {

@@ -737,7 +737,7 @@ mod tests {
         let air = lointain_core::theme::Theme::default_theme();
         for (label, theme, page_bg) in [
             ("air-light", &air, Color::WHITE),
-            ("night-dark", &crate::private::night(&air), color("#12101A")),
+            ("night-dark", &crate::private::night(&air), color("#08060F")),
         ] {
             let p = palette(&Look::new(theme, theme.space_color(0)));
             let surf = blend(p.bg, page_bg);

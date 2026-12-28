@@ -450,7 +450,7 @@ mod tests {
         let night = crate::private::night(&air);
         for (name, theme, private, page_bg) in [
             ("air", &air, false, Color::WHITE),
-            ("private-night", &night, true, color("#12101A")),
+            ("private-night", &night, true, color("#08060F")),
         ] {
             let l = Look::new(theme, theme.space_color(0));
             let p = palette(&l, private);

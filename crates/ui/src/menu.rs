@@ -406,7 +406,7 @@ mod tests {
         spaces.extend(STEPS.iter().flat_map(|r| STEPS.iter().flat_map(move |g| STEPS.iter().map(move |b| format!("#{r:02X}{g:02X}{b:02X}")))));
         let dark = night(&air);
         let mut looks: Vec<_> = spaces.iter().map(|hex| (Look::new(&air, hex), Color::WHITE)).collect();
-        looks.push((Look::new(&dark, dark.space_color(0)), color("#12101A")));
+        looks.push((Look::new(&dark, dark.space_color(0)), color("#08060F")));
         for (l, page) in &looks {
             for c in [colors(l, true), colors_in_space(l, Some(0.0))] {
                 let fill = blend(c.fill, *page);

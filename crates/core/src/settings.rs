@@ -161,11 +161,6 @@ pub const PAGE_SCHEME_CHOICES: &[(&str, &str)] = &[
     ("dark", "Dark"),
 ];
 
-pub const PRIVATE_LOOK_CHOICES: &[(&str, &str)] = &[
-    ("night", "Night"),
-    ("theme", "Air theme"),
-];
-
 pub const SIDEBAR_SIDE_CHOICES: &[(&str, &str)] = &[
     ("left", "Left"),
     ("right", "Right"),
@@ -371,16 +366,6 @@ pub const SETTINGS: &[SettingSpec] = &[
         keywords: "dark mode light mode night system mac theme page colour color scheme appearance websites window",
         section: SettingSection::Look,
         kind: SettingKind::Enum(PAGE_SCHEME_CHOICES),
-    },
-    SettingSpec {
-        key: "private.look",
-        table: Some("private"),
-        field: "look",
-        title: "Private browsing look",
-        description: "A dark Night frame, or Lointain's own look, in private browsing",
-        keywords: "incognito private night theme appearance",
-        section: SettingSection::Look,
-        kind: SettingKind::Enum(PRIVATE_LOOK_CHOICES),
     },
     SettingSpec {
         key: "icon_labels",
@@ -795,7 +780,6 @@ pub fn value_of(cfg: &Config, spec: &SettingSpec) -> TomlValue {
         "sidebar.popup" => TomlValue::Str(cfg.sidebar.popup.clone()),
         "sidebar.pinned_extensions" => TomlValue::StrArray(cfg.sidebar.pinned_extensions.clone()),
         "pages.scheme" => TomlValue::Str(cfg.pages.scheme.clone()),
-        "private.look" => TomlValue::Str(cfg.private.look.clone()),
         "downloads.folder" => TomlValue::Str(cfg.downloads.folder.clone()),
         "downloads.sidebar" => TomlValue::Bool(cfg.downloads.sidebar),
         "downloads.preview_pdfs" => TomlValue::Bool(cfg.downloads.preview_pdfs),
@@ -835,7 +819,6 @@ pub fn apply_to_config(cfg: &mut Config, spec: &SettingSpec, val: &TomlValue) ->
         ("sidebar.popup", TomlValue::Str(s)) => cfg.sidebar.popup = s.clone(),
         ("sidebar.pinned_extensions", TomlValue::StrArray(v)) => cfg.sidebar.pinned_extensions = v.clone(),
         ("pages.scheme", TomlValue::Str(s)) => cfg.pages.scheme = s.clone(),
-        ("private.look", TomlValue::Str(s)) => cfg.private.look = s.clone(),
         ("downloads.folder", TomlValue::Str(s)) => cfg.downloads.folder = s.clone(),
         ("downloads.sidebar", TomlValue::Bool(b)) => cfg.downloads.sidebar = *b,
         ("downloads.preview_pdfs", TomlValue::Bool(b)) => cfg.downloads.preview_pdfs = *b,
@@ -1089,7 +1072,6 @@ mod tests {
             ("sidebar.popup", "left"),
             ("sidebar.pinned_extensions", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
             ("pages.scheme", "dark"),
-            ("private.look", "theme"),
             ("downloads.folder", "~/Desktop"),
             ("downloads.sidebar", "false"),
             ("downloads.preview_pdfs", "false"),
@@ -1134,7 +1116,7 @@ mod tests {
             ("unknown.key", "1"),
             ("transparency", "ultra"),
             ("pages.scheme", "neon"),
-            ("private.look", "midnight"),
+            ("private.look", "night"),
             ("sidebar.side", "top"),
             ("sidebar.extension_open", "window"),
             ("sidebar.popup", "bottom"),

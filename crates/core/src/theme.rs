@@ -368,8 +368,12 @@ impl Theme {
     }
 }
 
-/// The night look: a frame darker than any bundled theme, with a cold violet cast and one
-/// lavender accent, so a glance says "private" before any word does.
+/// The private Space's own colour: no palette place, no pick and no theme changes it.
+pub const PRIVATE_COLOUR: &str = "#B8A6FF";
+
+/// Private browsing's one look, on a light and on a dark Mac: the lights are off. A frame far darker
+/// than any Space's, with a cold violet cast, and violet only in its marks and edges, so a glance
+/// says that nothing here is kept before any word does.
 const NIGHT: &str = r##"
 extends = "air"
 name = "Private"
@@ -377,14 +381,14 @@ appearance = "dark"
 spaces = ["#B8A6FF"]
 
 [colors]
-frame = "#0B0A10"
-tint = 0.06
-surface = "#1A1724"
+frame = "#0E0A1A"
+tint = 0.0
+surface = "#1A1628"
 ink = "#ECE8F6"
 muted = "#C4BED9"
 line = "#B8A6FF1F"
 accent = "#B8A6FF"
-page = "#12101A"
+page = "#08060F"
 scrim = "#05040866"
 query = "#7BB8FF"
 command = "#E5B869"

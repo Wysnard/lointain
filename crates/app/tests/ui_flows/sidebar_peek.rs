@@ -606,12 +606,11 @@ fn private_night_solid_surface_text_only_preview_and_end_private_cleanup() {
         s.peek.show_sticky();
     });
 
-    // Private Night palette must be solid (zero frost, alpha 1.0, dawn wash active).
+    // Private Night palette must be solid (zero frost, alpha 1.0).
     let l = lointain::view::look(&rt.state);
     let pal = palette(&rt.state, &l, false);
     assert!(!pal.frost, "Private Night peek card must never be frosted");
     assert!((pal.bg.a - 1.0).abs() < 1e-6, "Private Night peek card must be solid opaque");
-    assert!(pal.private_dawn);
 
     // Snapshot 02 in Private Night while peeking remains strictly text-only.
     let bg = rt

@@ -99,14 +99,6 @@ fn a_website_lies_on_white_and_the_start_screen_on_the_hint() {
 }
 
 #[test]
-fn private_browsing_in_the_air_look_has_no_hint() {
-    let rt = run_scene("private-start-theme", (1280.0, 800.0), |s| {
-        s.b.spaces.iter_mut().for_each(|sp| sp.color = Some("#E7A3B1".into()));
-    });
-    assert_eq!(card(&rt, "page"), Color::WHITE);
-}
-
-#[test]
 fn another_space_or_colour_reaches_the_page() {
     let mut rt = in_colour("settings", "#8FB3E6");
     let settle = |rt: &mut Runtime<State>, from: f64| (0..60).for_each(|i| {
