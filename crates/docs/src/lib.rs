@@ -119,6 +119,7 @@ pub struct Docs {
     step: usize,
     keys_step: usize,
     side_step: usize,
+    engine: &'static str,
     keys_done: bool,
 }
 
@@ -185,6 +186,7 @@ impl Default for Docs {
             step: 1,
             keys_step: 0,
             side_step: 0,
+            engine: "duck",
             keys_done: false,
         }
     }

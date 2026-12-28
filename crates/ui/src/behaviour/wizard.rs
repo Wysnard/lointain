@@ -1,6 +1,6 @@
 //! What a press or a key asks of a wizard.
 
-use rune::{Key, KeyEvent};
+use rune::{Key, KeyEvent, Tx};
 
 /// What the person asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +32,30 @@ pub fn move_for_key(ev: &KeyEvent, at: usize, total: usize) -> Option<Move> {
         Key::Right if (m.cmd || m.alt) && !m.ctrl && !m.shift => Some(if at + 1 < total { Move::To(at + 1) } else { Move::Stay }),
         Key::Enter if !m.cmd && !m.alt && !m.ctrl => Some(onward(at, total)),
         _ => None,
+    }
+}
+
+/// Whether the control that has the focus keeps this key, so the wizard leaves it alone. One reached
+/// with the keys, which shows its ring, keeps Return. One only clicked shows none, and Return goes on. A
+/// text field keeps every key: give it an `on_enter` that goes on. `home` is the key of the element that
+/// hears the wizard's keys, with `on_key_preview`: `on_key` would come after a control that takes Return.
+pub fn is_taken(ev: &KeyEvent, home: &str, tx: &Tx) -> bool {
+    tx.text_focused() || ev.key == Key::Enter && tx.focus_visible() && tx.focused().is_some_and(|key| key != home)
+}
+
+/// Keeps the keys in the wizard named `key` after a move. One of its buttons that has the ring keeps
+/// it, so Back can be pressed again. Anything else gives the focus to `home`: what the step held is
+/// gone, as Back is on the first step.
+pub fn keep_focus(what: Move, key: &str, home: &str, tx: &mut Tx) {
+    let own = tx.focused().and_then(|k| k.strip_prefix(key)).and_then(|k| k.strip_prefix('-'));
+    let stays = match (what, own) {
+        (Move::Stay, _) => return,
+        (Move::To(step), Some("back")) => step > 0,
+        (Move::To(_), Some(own)) => ["next", "skip"].contains(&own),
+        _ => false,
+    };
+    if !(stays && tx.focus_visible()) {
+        tx.focus(home.to_string(), false);
     }
 }
 

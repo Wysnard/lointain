@@ -3,7 +3,7 @@
 use rune::{Cursor, El, Icon, ScrollSpec, Tx, col, el, row, spacer, text};
 
 use crate::behaviour::wizard::onward;
-pub use crate::behaviour::wizard::{Move, move_for_key};
+pub use crate::behaviour::wizard::{Move, is_taken, keep_focus, move_for_key};
 use crate::button::{Button, Size};
 use crate::{Edges, Look};
 
@@ -60,13 +60,13 @@ pub struct Fit {
 
 impl Fit {
     /// For a wizard that is really `w` by `h`, in points: a window's own size, or for a part of one
-    /// what `on_layout` says. `tall` when one of the steps holds a lot: the room every step shares
-    /// is then taller, so the foot stays in one place across them. It needs a width of about 250. Its `narrow`, `single`, `short`
-    /// and `tiny` say what gave way, for a step that lays itself out by them, and `pick` one of three
-    /// lengths.
+    /// what `on_layout` says. It needs a width of about 250. `tall` when one of the steps holds a lot:
+    /// the room every step shares is then taller, so the foot stays in one place across them. Its
+    /// `narrow`, `single`, `short` and `tiny` say what gave way, for a step that lays itself out by
+    /// them. `pick` gives one of three lengths by the same.
     pub fn new(w: f32, h: f32, tall: bool) -> Fit {
-        let single = w < 640.0;
-        let narrow = (640.0..=860.0).contains(&w);
+        let single = w < 600.0;
+        let narrow = (600.0..=860.0).contains(&w);
         let short = h <= if tall { 720.0 } else { 650.0 };
         let (share, side, of_panel) = if single {
             (0.0, (w * 0.05).clamp(16.0, 32.0), 0.0)
@@ -176,7 +176,8 @@ impl<'a> Wizard<'a> {
         self
     }
 
-    /// What is drawn beside the page, from the back to the front, in the middle of a panel of sky.
+    /// What is drawn beside the page, on a panel of sky. The last lies in the middle. Any before it lie
+    /// behind and place themselves, with `pin` or `absolute`.
     /// `Fit::figure` is the size of one that lies well there. Left out when there is no room.
     pub fn picture(mut self, layers: impl IntoIterator<Item = El>) -> Self {
         self.picture = Some(layers.into_iter().collect());
@@ -220,9 +221,9 @@ impl<'a> Wizard<'a> {
         self
     }
 
-    /// Finishes it. `f` hears the presses. The keys are the caller's to hear: its `on_key` gives them
-    /// to [`move_for_key`]. After a move the button pressed may be gone (there is no Back on the first
-    /// step), so a caller whose keys need the focus puts it back.
+    /// Finishes it. `f` hears the presses. The keys are the caller's to hear, with `on_key_preview`: those
+    /// not [`is_taken`] go to [`move_for_key`]. After a move the button pressed may be gone (there is no Back on the first
+    /// step): [`keep_focus`] sees to that.
     pub fn on_move<S: 'static>(mut self, f: impl Fn(&mut S, Move, &mut Tx) + Clone + 'static) -> El {
         let fit = self.fit;
         let body = self.body.take().unwrap_or_else(el);
@@ -366,9 +367,9 @@ mod tests {
 
     #[test]
     fn the_picture_gives_way_first() {
-        assert!(Fit::new(630.0, 800.0, false).single && !Fit::new(640.0, 800.0, false).single);
-        assert_eq!(Fit::new(630.0, 800.0, false).figure, (0.0, 0.0));
-        for (w, h) in [(640.0, 400.0), (720.0, 480.0), (1000.0, 700.0), (1320.0, 860.0), (2400.0, 700.0)] {
+        assert!(Fit::new(590.0, 800.0, false).single && !Fit::new(600.0, 800.0, false).single);
+        assert_eq!(Fit::new(590.0, 800.0, false).figure, (0.0, 0.0));
+        for (w, h) in [(600.0, 400.0), (720.0, 480.0), (1000.0, 700.0), (1320.0, 860.0), (2400.0, 700.0)] {
             let fit = Fit::new(w, h, true);
             assert!(fit.figure.1 <= fit.panel_h && fit.figure.0 <= (w - 16.0) * fit.share, "{w}x{h}: {fit:?}");
         }

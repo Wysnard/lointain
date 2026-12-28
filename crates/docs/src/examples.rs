@@ -1670,8 +1670,15 @@ examples! {
             _ => ("Ready", "That was all."),
         };
         let start = wizard::intro(fit, wizard::title(l, fit, title), wizard::lead(l, fit, about));
+        let row = (s.step == 1).then(|| {
+            let engines = Segmented::new(l, "wizard-search")
+                .options([("duck", "DuckDuckGo"), ("google", "Google")])
+                .current(s.engine)
+                .pick(|s: &mut State, engine, _| s.engine = engine);
+            ControlRow::new(l, "Search with").control(engines)
+        });
         let steps = Wizard::new(l, "plain-wizard", fit, ["Welcome", "Search", "Ready"], s.step)
-            .body(col().w_full().children(start))
+            .body(col().w_full().children(start).children(row))
             .on_move(|s: &mut State, what, _| match what {
                 Move::To(step) => s.step = step,
                 // Done, or left early: close it here. This one starts again.
@@ -1690,12 +1697,13 @@ examples! {
 
     /// With a picture
     /// It shows what the step does, and follows what is picked. `Fit::figure` is the size that lies
-    /// well beside the page. Below 640 points of width there is none, so nothing in it is needed.
+    /// well beside the page. Below 600 points of width there is none, so nothing in it is needed.
     fn wizard_picture(l, s) {
         let fit = wizard::Fit::new(s.wizard_w.get(), 420.0, false);
         let (w, h) = fit.figure;
         let line = |of: f32| el().w(w * of).h(6.0).radius(3.0).fill(l.wash(0.14));
-        let side = col().w(w * 0.3).h_full().padding(10.0).gap(8.0).children([0.2, 0.16, 0.18].map(line));
+        let lines = [0.2, 0.16, 0.18].map(line);
+        let side = col().w(w * 0.3).h_full().padding(10.0).gap(8.0).children(lines);
         let page = el().w(0.0).grow(1.0).h_full().radius(7.0).fill(l.page);
         let parts = if s.side == "left" { [side, page] } else { [page, side] };
         let window = row().size(w, h).padding(6.0).radius(11.0).fill(l.frame);
@@ -1722,11 +1730,11 @@ examples! {
     }
 
     /// With its keys
-    /// They are the caller’s to hear, on something that has the focus: give it that as the wizard
-    /// opens, with `tx.focus`, and again after a move, because the button pressed may be gone. A
-    /// button reached with Tab keeps its own Return, and Space goes to a name. Otherwise Return belongs to the step while it has
-    /// something to do, here with `step_first`, and a held one goes nowhere. Press in it, then ⌥→, ⌥←
-    /// and Return.
+    /// They are the caller’s to hear, with `on_key_preview`, on something that has the focus: give it
+    /// that as the wizard opens, with `tx.focus`, and `keep_focus` sees to it after a move. A button
+    /// reached with Tab keeps its own Return (`is_taken`), and Space goes to a name. Otherwise Return
+    /// belongs to the step while it has something to do, here with `step_first`, and a held one goes
+    /// nowhere. Press in it, then ⌥→, ⌥← and Return.
     fn wizard_keys(l, s) {
         const STEPS: [&str; 3] = ["Start", "Agent", "Ready"];
         fn go(s: &mut State, what: Move, tx: &mut Tx) {
@@ -1735,7 +1743,7 @@ examples! {
                 Move::Finish | Move::Skip => (s.keys_step, s.keys_done) = (0, false),
                 Move::Stay => {}
             }
-            tx.focus("keys-window", false);
+            wizard::keep_focus(what, "keys-wizard", "keys-window", tx);
         }
         fn set_up(s: &mut State, tx: &mut Tx) {
             s.keys_done = true;
@@ -1745,8 +1753,7 @@ examples! {
             s.keys_step == 1 && !s.keys_done
         }
         fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-            // A button that has the focus is pressed by its own Return.
-            if ev.key == Key::Enter && tx.focused() != Some("keys-window") {
+            if wizard::is_taken(ev, "keys-window", tx) {
                 return false;
             }
             let Some(what) = wizard::move_for_key(ev, s.keys_step, STEPS.len()) else {
@@ -1786,7 +1793,7 @@ examples! {
             .focusable(true)
             .role("group")
             .label("Setting up")
-            .on_key(on_key)
+            .on_key_preview(on_key)
             .child(steps)
     }
 }

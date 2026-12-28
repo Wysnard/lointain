@@ -98,8 +98,7 @@ pub fn focus(tx: &mut Tx) {
 
 fn go(s: &mut Docs, what: Move, tx: &mut Tx) {
     s.play.wizard.go(what);
-    // The button pressed may be gone: Back on the first step, all of them at the end.
-    focus(tx);
+    wizard::keep_focus(what, "trip", "trip-window", tx);
     tx.instant();
 }
 
@@ -111,8 +110,7 @@ fn connect(s: &mut Docs, tx: &mut Tx) {
 
 fn on_key(s: &mut Docs, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let v = &s.play.wizard;
-    // A button that has the focus is pressed by its own Return.
-    if ev.key == Key::Enter && tx.focused() != Some("trip-window") {
+    if wizard::is_taken(ev, "trip-window", tx) {
         return false;
     }
     let Some(what) = wizard::move_for_key(ev, v.at, STEPS.len()).filter(|_| v.over.is_none()) else { return false };
@@ -234,7 +232,7 @@ pub fn view(v: &LiveWizard, l: &Look, w: Width) -> El {
             .skip("Skip")
             .on_move(go),
     };
-    let window = col().key("trip-window").w_full().h(height).fill(l.frame).focusable(true).role("group").label("A trip to plan").on_key(on_key).on_layout(|s: &mut Docs, r: [f32; 4]| s.play.wizard.room = Some(r[2])).child(inside);
+    let window = col().key("trip-window").w_full().h(height).fill(l.frame).focusable(true).role("group").label("A trip to plan").on_key_preview(on_key).on_layout(|s: &mut Docs, r: [f32; 4]| s.play.wizard.room = Some(r[2])).child(inside);
     let window = if narrow { window.max_w(NARROW) } else { window };
     row().w_full().justify_center().child(window)
 }

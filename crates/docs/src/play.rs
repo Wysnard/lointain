@@ -1035,7 +1035,7 @@ pub fn agent_pill(s: &Docs, l: &Look, w: Width) -> El {
 /// The wizard to use, and a button for each thing it can be at.
 pub fn wizard(s: &Docs, l: &Look, w: Width) -> El {
     let v = &s.play.wizard;
-    let shows = live_wizard::SHOWS.into_iter().fold(row().w_full().flex_wrap().gap(8.0).justify_center(), |r, (show, words)| {
+    let shows = live_wizard::SHOWS.into_iter().filter(|(show, _)| w != Width::Phone || *show != live_wizard::Show::Narrow).fold(row().w_full().flex_wrap().gap(8.0).justify_center(), |r, (show, words)| {
         let on = v.shown() == Some(show);
         let b = Button::new(l, words).size(if matches!(w, Width::Phone | Width::Narrow) { Size::Large } else { Size::Small }).variant(if on { Variant::Secondary } else { Variant::Quiet });
         let b = b.press(move |s: &mut Docs, tx: &mut Tx| {

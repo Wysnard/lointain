@@ -957,6 +957,19 @@ fn wizard() {
     };
     tab_to(&mut rt, "trip-back");
     press(&mut rt, Key::Enter);
+    assert!(title(&rt) == asks && at(&rt, "trip-back").focused, "and keeps the ring, to be pressed again");
+    press(&mut rt, Key::Enter);
+    assert!(title(&rt) == first && at(&rt, "trip-window").focused, "there is no Back here, so the wizard has the keys");
+
+    // A control only clicked does not: Return goes on, and leaves what was picked.
+    click(&mut rt, "trip-train");
+    let off = at(&rt, "trip-train").fill;
+    press(&mut rt, Key::Enter);
+    assert_eq!(title(&rt), asks);
+    click(&mut rt, "trip-back");
+    assert_eq!(at(&rt, "trip-train").fill, off, "the switch is as it was left");
+    click(&mut rt, "trip-place-city");
+    press(&mut rt, Key::Enter);
     assert_eq!(title(&rt), asks);
     tab_to(&mut rt, "trip-step-0");
     press(&mut rt, Key::Enter);
@@ -977,6 +990,32 @@ fn wizard() {
     click(&mut rt, "trip-again");
     click(&mut rt, "trip-skip");
     assert!(!has(&rt, "trip-root"), "Skip leaves at once");
+
+    // A text field in a step keeps its keys: ⌥← goes back a word there, not a step.
+    #[derive(Default)]
+    struct Typed {
+        words: rune::TextEdit,
+        moves: usize,
+    }
+    let spec = AppSpec::new("field", (400.0, 300.0), Typed::default, |s: &Typed, _| {
+        let t = Theme::default_theme();
+        let l = Look::new(&t, t.space_color(theme::DEFAULT_SPACE_HUE));
+        let field = lointain_ui::field::Field::new(&l, "name", "Name", &s.words).edit(|s: &mut Typed| &mut s.words);
+        rune::col().key("home").w_full().h_full().focusable(true).child(field).on_key_preview(|s: &mut Typed, ev, tx| {
+            let ours = !lointain_ui::wizard::is_taken(ev, "home", tx) && lointain_ui::wizard::move_for_key(ev, 1, 3).is_some();
+            s.moves += usize::from(ours);
+            ours
+        })
+    });
+    let mut field = App::new(spec).headless_runtime((400.0, 300.0), Env::new(false, 1.0));
+    field.frame(1.0);
+    for (on, moves) in [("name", 0), ("home", 1)] {
+        field.click(on);
+        field.frame(1.0);
+        field.key(KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::default() } });
+        field.frame(1.0);
+        assert_eq!(field.state.moves, moves, "with the focus on {on}");
+    }
 
     // The example with its keys, as its code says.
     let step = |rt: &Runtime<Docs>| (rt.state.keys_step, rt.state.keys_done);
@@ -999,7 +1038,7 @@ fn wizard() {
     assert_eq!(step(&rt), (0, false), "done, it starts again");
 
     // At any width, on every step, its foot is whole and the picture gives way first.
-    for (w, picture) in [(320.0, false), (390.0, false), (660.0, false), (700.0, true), (1240.0, true), (1600.0, true)] {
+    for (w, picture) in [(320.0, false), (390.0, false), (640.0, false), (700.0, true), (900.0, true), (960.0, true), (1240.0, true), (1600.0, true)] {
         for (show, words) in crate::live_wizard::SHOWS {
             let mut rt = app().headless_runtime((w, 6000.0), Env::new(false, 1.0));
             rt.state.live_wizard(show);
@@ -1010,6 +1049,7 @@ fn wizard() {
                 let r = at(&rt, key).rect;
                 assert!(r[0] >= x && r[0] + r[2] <= x + bw && r[1] >= y && r[1] + r[3] <= y + bh, "{words} at {w}: {key} {r:?}");
             }
+            assert!(w < 960.0 || has(&rt, "picture-wizard-picture"), "the example with a picture has one at {w}");
             // The examples too: names, Skip and both buttons whole, and none over another.
             for (of, line) in [("plain-wizard", ["back", "next"]), ("keys-wizard", ["step-2", "skip"]), ("plain-wizard", ["step-0", "step-2"])] {
                 let [sheet, a, b] = ["root", line[0], line[1]].map(|k| at(&rt, &format!("{of}-{k}")).rect);
