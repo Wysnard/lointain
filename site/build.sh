@@ -84,6 +84,18 @@ s = s.replace("__THEME__", open(os.environ["THEME"]).read())
 loader = """<script type="module">
       // The page is already here as static HTML. Rune loads only where WebGPU exists, after the
       // static page has painted, draws the same page and hides the static copy on its first frame.
+      // A browser can take the GPU away from the live page later (WebKit does once its tabs hold too many
+      // surfaces). The static copy is gone by then and Rune would leave one line of error, so load the
+      // page again: live once more, or static if that fails too within a minute (as crates/docs/index.html).
+      const FAILED = "lointain-demo-gpu-failed";
+      let failed = null;
+      try { failed = sessionStorage.getItem(FAILED); } catch {}
+      addEventListener("runegpufallback", event => {
+        if (document.querySelector("div[data-rune-static]")) return;
+        try { sessionStorage.setItem(FAILED, Date.now() - Number(failed) < 60_000 ? "static" : Date.now()); } catch { return; }
+        event.preventDefault();
+        location.reload();
+      });
       const start = () => import("./app.js").then(rune => rune.default()).catch(error => console.error(error));
       function afterFirstPaint(then) {
         const type = PerformanceObserver.supportedEntryTypes?.includes("largest-contentful-paint") ? "largest-contentful-paint" : "paint";
@@ -93,7 +105,9 @@ loader = """<script type="module">
         observer.observe({ type, buffered: true });
         setTimeout(go, 3000);
       }
-      afterFirstPaint(async () => {
+      // Static only this once: the next load tries the live page again.
+      if (failed === "static") sessionStorage.removeItem(FAILED);
+      else afterFirstPaint(async () => {
         const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
         if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) start();
       });

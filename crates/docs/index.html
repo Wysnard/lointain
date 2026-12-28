@@ -144,15 +144,35 @@ __THEME__
       // The page is already here as HTML. Check for a real hardware WebGPU adapter immediately
       // without delaying on `load` so live WASM downloads in parallel; browsers without WebGPU
       // download nothing more and keep the HTML, in the look picked last time.
-      const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
-      if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) {
-        import("./app.js").then(rune => rune.default()).catch(err => console.error(err));
-      } else {
+      const keepHtml = () => {
         // The bar to type in is a picture here: say so, where it would say what Return did.
         for (const e of document.querySelectorAll('[aria-label="Show it"]')) e.style.display = "none";
         for (const e of document.querySelectorAll("[role=status]")) {
           if (e.textContent.startsWith("Click the bar and type.")) (e.querySelector("p, div") ?? e).textContent = "This is a still picture. To type in it, open the page in a recent Chrome, Edge or Safari (it needs WebGPU).";
         }
+      };
+
+      // The browser can take the GPU away from a page that is already live (WebKit does once its
+      // tabs hold too many surfaces). The HTML is gone by then and Rune would leave one line of
+      // error, so load the page again: live once more, or as HTML if that fails too within a minute.
+      const FAILED = "lointain-docs-gpu-failed";
+      let failed = null;
+      try { failed = sessionStorage.getItem(FAILED); } catch {}
+      addEventListener("runegpufallback", event => {
+        // Before its first frame Rune leaves the HTML where it is.
+        if (document.querySelector("div[data-rune-static]")) return keepHtml();
+        try { sessionStorage.setItem(FAILED, Date.now() - Number(failed) < 60_000 ? "html" : Date.now()); } catch { return; }
+        event.preventDefault();
+        location.reload();
+      });
+
+      const adapter = failed === "html" ? null : await navigator.gpu?.requestAdapter().catch(() => null);
+      if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) {
+        import("./app.js").then(rune => rune.default()).catch(err => console.error(err));
+      } else {
+        keepHtml();
+        // Only this once: the next load tries the live page again.
+        if (failed === "html") sessionStorage.removeItem(FAILED);
       }
 
       // Quick-jump overlay (`/` or Cmd/Ctrl+K or the floating Jump button) works at any scroll
