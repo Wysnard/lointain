@@ -62,11 +62,6 @@ keep_days = 365
 # Mac is, and it follows when the Mac changes), "light" or "dark".
 scheme = "system"
 
-[private]
-# Private browsing (⇧⌘N): "night" gives the private space its own dark frame, so you always
-# know where you are; "theme" keeps Lointain's own look, with the private marks only.
-look = "night"
-
 [downloads]
 # Downloads go straight here, no dialog. ~ is your home folder.
 folder = "~/Downloads"

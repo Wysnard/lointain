@@ -21,8 +21,8 @@ __THEME__
       :root { --rune-sans: "Inter", ui-sans-serif, system-ui, sans-serif; --rune-mono: ui-monospace, "SF Mono", Menlo, monospace; --rune-selection: color-mix(in srgb, var(--accent) 13%, transparent); --rune-focus: var(--accent); }
       html { scroll-padding-top: 80px; }
       /* Its icons take this colour, so a Mac in dark mode does not draw them white on white. */
-      body { margin: 0; background: var(--page); color: var(--ink); }
-      html.night { background: var(--page); }
+      body { margin: 0; background: var(--page); color: var(--ink); color-scheme: light; }
+      html.night, html.night body { background: var(--surface); color: var(--ink); color-scheme: dark; }
       html.night-boot [data-rune-static] { opacity: 0; }
       #dj-trigger { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--card); color: var(--ink); font: 500 13.5px/1 var(--rune-sans); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); cursor: pointer; }
       #dj-trigger kbd { font: 11px/1 var(--rune-mono); color: var(--muted); padding: 2px 5px; border-radius: 4px; border: 1px solid var(--line); }

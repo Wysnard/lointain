@@ -673,10 +673,10 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
     // All spaces section (quiet top divider, clean rows with hairlines matching Settings.png).
     let mut rows: Vec<El> = vec![];
     if finds(query, &["transparency"], "transparency glass frost window frame desktop shows through blur opacity appearance") {
-        let solid_private = s.b.in_private() && crate::private::is_night(s);
+        let solid_private = s.b.in_private();
         let disabled = solid_private || reduced_transparency;
         let note = if solid_private {
-            Some("Private night look stays solid; change transparency from a normal space.")
+            Some("Private browsing stays solid. Change transparency from another Space.")
         } else if reduced_transparency {
             Some("Reduce Transparency is enabled in macOS System Settings.")
         } else {
@@ -697,14 +697,6 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                 tx.animated();
             });
         rows.push(appearance_row(l, "Light or dark", Some("For Lointain, and for websites that have a dark version. System follows your Mac."), seg, compact || narrow));
-    }
-
-    if finds(query, &["private.look"], "private browsing look night theme dark incognito appearance") {
-        let seg = Segmented::new(l, "settings-private").options([("night", "Night"), ("theme", "Air")]).current(&s.config.private.look).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
-                set_private_look(s, val);
-                tx.animated();
-            });
-        rows.push(appearance_row(l, "Private browsing look", None, seg, compact || narrow));
     }
 
     if finds(query, &["icon_labels"], "icon labels minimalist compact captions text pickers appearance") {
@@ -791,18 +783,16 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
     let space_id = target_space_id(s);
     let sp = s.b.space(space_id).unwrap_or_else(|| s.b.current());
     let shown = Place::Settings.shown_hex(s, space_id);
-    let active_colour = if s.b.in_private() {
-        if crate::private::is_night(s) { "Night".to_string() } else { "Air theme".to_string() }
-    } else {
-        appearance::colour_name(&s.theme, &shown)
-    };
-    let solid_private = s.b.in_private() && crate::private::is_night(s);
-    let trans_label = if solid_private {
-        "Solid (Private night)".to_string()
-    } else if reduced_transparency {
+    let solid_private = s.b.in_private();
+    let trans_label = if reduced_transparency {
         "Solid (Reduce Transparency)".to_string()
     } else {
         format!("Transparency: {}", cap_title(&s.config.transparency))
+    };
+    let words = if solid_private {
+        format!("{} · Always dark · Solid", sp.name)
+    } else {
+        format!("{} · {} · {} · {}", sp.name, appearance::colour_name(&s.theme, &shown), scheme_words(s), trans_label)
     };
 
     // Strength mirrors the transparency levels (None strongest -> High lightest over white).
@@ -822,7 +812,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
         Look::new(&s.theme, &shown)
     };
     let preview_space = preview_look.space;
-    let (outer_fill, mini_sidebar_fill, outer_border, window_border) = if s.b.in_private() && crate::private::is_night(s) {
+    let (outer_fill, mini_sidebar_fill, outer_border, window_border) = if s.b.in_private() {
         let m = l.private;
         (
             mix_oklab(l.frame, m, 0.12),
@@ -986,7 +976,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .gap(12.0)
         .center_y()
         .child(
-            text(format!("{} · {} · {} · {}", sp.name, active_colour, scheme_words(s), trans_label))
+            text(words)
                 .key("settings-preview-words")
                 .font(l.font(11.5, 500.0))
                 .color(muted_fg(l))

@@ -867,18 +867,15 @@ fn run_theme(dir: &Path, parsed: &ParsedCli, tc: &ThemeCmd, timeout: Duration, j
             let out = serde_json::json!({
                 "transparency": loaded.config.transparency,
                 "pages_scheme": loaded.config.pages.scheme,
-                "private_look": loaded.config.private.look,
             });
             emit(json, &out, || {
                 println!("transparency: {}", loaded.config.transparency);
                 println!("pages.scheme: {}", loaded.config.pages.scheme);
-                println!("private.look: {}", loaded.config.private.look);
             });
             Ok(0)
         }
         ThemeCmd::Transparency(level) => save_theme_setting(&path, "transparency", "transparency", level, |c| &c.transparency, json),
         ThemeCmd::Scheme(mode) => save_theme_setting(&path, "pages.scheme", "pages_scheme", mode, |c| &c.pages.scheme, json),
-        ThemeCmd::PrivateLook(look) => save_theme_setting(&path, "private.look", "private_look", look, |c| &c.private.look, json),
         ThemeCmd::SpaceColor(color) => {
             let data = call_target(dir, parsed, &IpcRequest::SpaceColor { color: color.clone() }, timeout)?;
             emit(json, &data, || {
@@ -894,7 +891,7 @@ fn run_theme(dir: &Path, parsed: &ParsedCli, tc: &ThemeCmd, timeout: Duration, j
     }
 }
 
-/// Saves one appearance setting for `theme transparency|scheme|private-look`: `key` is its
+/// Saves one appearance setting for `theme transparency|scheme`: `key` is its
 /// config key, `json_key` its name in the `--json` answer, `read` where it sits in `Config`.
 fn save_theme_setting(path: &Path, key: &str, json_key: &str, value: &str, read: fn(&Config) -> &String, json: bool) -> Result<i32, String> {
     let (spec, tv) = settings_schema::parse_assignment(key, value)?;
@@ -1690,7 +1687,6 @@ mod tests {
             ("sidebar.popup", "left"),
             ("sidebar.pinned_extensions", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
             ("pages.scheme", "dark"),
-            ("private.look", "theme"),
             ("downloads.folder", "~/."), // a folder every machine has
             ("downloads.sidebar", "false"),
             ("downloads.preview_pdfs", "false"),
@@ -1740,7 +1736,6 @@ mod tests {
         assert_eq!(loaded.config.sidebar.popup, "left");
         assert_eq!(loaded.config.sidebar.pinned_extensions, vec!["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]);
         assert_eq!(loaded.config.pages.scheme, "dark");
-        assert_eq!(loaded.config.private.look, "theme");
         assert_eq!(loaded.config.downloads.folder, "~/.");
         assert!(!loaded.config.downloads.sidebar);
         assert!(!loaded.config.downloads.preview_pdfs);
@@ -1783,11 +1778,11 @@ mod tests {
         assert_eq!(after_all.ai, loaded.config.ai, "a hidden setting is not wiped unseen");
         assert_eq!(Config { extensions: vec![], ai: Default::default(), ..after_all }, Config::default());
 
-        // Theme private-look shortcut works and validates.
-        let parsed = lointain_core::cli::parse_args(&["theme".into(), "private-look".into(), "theme".into()]).unwrap();
-        assert_eq!(run_theme(&dir, &parsed, &ThemeCmd::PrivateLook("theme".into()), Duration::from_secs(1), true).unwrap(), 0);
-        assert_eq!(files::load(&dir).config.private.look, "theme");
-        assert!(run_theme(&dir, &parsed, &ThemeCmd::PrivateLook("invalid".into()), Duration::from_secs(1), true).is_err());
+        // The theme scheme shortcut works and validates.
+        let parsed = lointain_core::cli::parse_args(&["theme".into(), "scheme".into(), "light".into()]).unwrap();
+        assert_eq!(run_theme(&dir, &parsed, &ThemeCmd::Scheme("light".into()), Duration::from_secs(1), true).unwrap(), 0);
+        assert_eq!(files::load(&dir).config.pages.scheme, "light");
+        assert!(run_theme(&dir, &parsed, &ThemeCmd::Scheme("invalid".into()), Duration::from_secs(1), true).is_err());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -8,6 +8,15 @@ fn redraws() -> u64 {
     lointain::UI_PERF.with(|g| g.borrow().as_ref().map_or(0, |p| p.redraws))
 }
 
+/// The processor time this thread has had, in milliseconds: its own work, without the time a busy
+/// machine kept it waiting for its turn.
+fn worked() -> f64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: a valid clock and a timespec to write to.
+    assert_eq!(unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) }, 0);
+    t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
+}
+
 /// The History tab over 50,000 pages and 250,000 visits in a file: opening it, typing in its
 /// search, sorting and scrolling never wait for the database, not even while another program
 /// holds it up. Its rows come when they are read; then idle frames do nothing.
@@ -42,13 +51,17 @@ fn a_large_history_never_holds_up_the_browser_ui() {
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
     rt.update(|s, _| s.open_tab("https://just-visited.example/"));
     let mut worst: (f64, String) = (0.0, String::new());
+    let mut longest: (f64, String) = (0.0, String::new());
     let mut frame = |rt: &mut Runtime<State>, what: &str, step: &mut dyn FnMut(&mut Runtime<State>)| {
-        let at = std::time::Instant::now();
+        let (at, before) = (std::time::Instant::now(), worked());
         step(rt);
         rt.frame(1.0 / 60.0);
-        let ms = at.elapsed().as_secs_f64() * 1000.0;
+        let (ms, took) = (worked() - before, at.elapsed().as_secs_f64() * 1000.0);
         if ms > worst.0 {
             worst = (ms, what.to_string());
+        }
+        if took > longest.0 {
+            longest = (took, what.to_string());
         }
         ms
     };
@@ -85,6 +98,9 @@ fn a_large_history_never_holds_up_the_browser_ui() {
     }
     for on in [true, false] {
         folding = folding.max(frame(&mut rt, "Select over folds", &mut |rt| rt.update(|s, _| s.history_ui.select_mode(on))));
+        // Rows that come in from no height never fill the window: only those on screen may.
+        let drawn = rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("history-row-"))).count();
+        assert!(drawn < 150, "Select {on} drew {drawn} rows");
     }
     let mut idle = |rt: &mut Runtime<State>| { frame(rt, "rows arriving", &mut |_| {}); };
     // A word typed letter by letter: the last question's answer lands.
@@ -110,11 +126,12 @@ fn a_large_history_never_holds_up_the_browser_ui() {
         frame(&mut rt, "scrolling", &mut |rt| rt.wheel(list[0] + 200.0, list[1] + 200.0, -900.0));
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
-    eprintln!("large history: folding {folding:.1} ms, opening {opening:.1} ms, worst frame {:.1} ms ({}); rows after {first:.0} ms, a search {searched:.0} ms, sorted by site {sorted:.0} ms; {} rows read", worst.0, worst.1, shown(&rt).2);
+    eprintln!("large history: folding {folding:.1} ms, opening {opening:.1} ms, worst frame {:.1} ms ({}), longest {:.1} ms ({}); rows after {first:.0} ms, a search {searched:.0} ms, sorted by site {sorted:.0} ms; {} rows read", worst.0, worst.1, longest.0, longest.1, shown(&rt).2);
     assert!(shown(&rt).2 > 1000, "scrolling reads on");
-    // About 8 ms in this debug build. Room for a busy machine, none for a wait: the shortest the
-    // held-up database would make is the seconds above.
+    // About 15 ms of work in this debug build. A wait is no work, so it has a limit of its own, which
+    // a busy machine stays under: the held-up database makes one of seconds (`LOCKED`).
     assert!(worst.0 < 100.0, "{} took {:.1} ms of the main thread", worst.1, worst.0);
+    assert!(longest.0 < 1000.0, "{} held up the main thread for {:.1} ms", longest.1, longest.0);
     for _ in 0..100 {
         rt.frame(1.0 / 60.0);
         std::thread::sleep(std::time::Duration::from_millis(1));

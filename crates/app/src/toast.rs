@@ -30,7 +30,7 @@ pub const RADIUS: f32 = lointain_ui::notice::RADIUS;
 
 /// Browser feedback follows the chrome, independently of the website's color scheme.
 pub fn is_dark(s: &State) -> bool {
-    (s.b.in_private() && crate::private::is_night(s)) || s.theme.dark()
+    s.b.in_private() || s.theme.dark()
 }
 
 fn surface(s: &State, l: &Look, reduced: bool) -> Colors {
@@ -360,7 +360,7 @@ mod tests {
         let (air, dark) = (Theme::default_theme(), Theme::dark_theme());
         for (label, l, page_bg) in [
             ("light-on-white", Look::new(&air, "#B9A3E3"), Color::WHITE),
-            ("dark-on-night", Look::new(&night(&air), "#B9A3E3"), color("#12101A")),
+            ("dark-on-night", Look::new(&night(&air), "#B9A3E3"), color("#08060F")),
             ("dark-on-white", Look::new(&dark, "#B9A3E3"), Color::WHITE),
             ("dark-sand", Look::new(&dark, "#E2C27F"), color("#121212")),
         ] {

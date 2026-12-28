@@ -60,7 +60,7 @@ APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
-  theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <name|hex|none>
+  theme [cmd]          show | transparency <level> | scheme <mode> | color <name|hex|none>
   extensions [cmd]     list | add <folder> | remove <folder> | pin <id> | unpin <id>
                        Live, through Chromium (same as Settings → Extensions):
                        info [ext] | settings [ext] | enable <ext> | disable <ext>
@@ -137,7 +137,7 @@ APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
-  theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <name|hex|none>
+  theme [cmd]          show | transparency <level> | scheme <mode> | color <name|hex|none>
   extensions [cmd]     list | add <folder> | remove <folder> | pin <id> | unpin <id>
                        Live, through Chromium (same as Settings → Extensions):
                        info [ext] | settings [ext] | enable <ext> | disable <ext>
@@ -214,7 +214,7 @@ APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
-  theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <name|hex|none>
+  theme [cmd]          show | transparency <level> | scheme <mode> | color <name|hex|none>
   extensions [cmd]     list | add <folder> | remove <folder> | pin <id> | unpin <id>
                        Live, through Chromium (same as Settings → Extensions):
                        info [ext] | settings [ext] | enable <ext> | disable <ext>
@@ -700,11 +700,6 @@ keep_days = 365
 # Mac is, and it follows when the Mac changes), "light" or "dark".
 scheme = "system"
 
-[private]
-# Private browsing (⇧⌘N): "night" gives the private space its own dark frame, so you always
-# know where you are; "theme" keeps Lointain's own look, with the private marks only.
-look = "night"
-
 [downloads]
 # Downloads go straight here, no dialog. ~ is your home folder.
 folder = "~/Downloads"
@@ -756,9 +751,6 @@ stdout:
   "pages": {
     "scheme": "system"
   },
-  "private": {
-    "look": "night"
-  },
   "ai": {
     "provider": "",
     "model": "",
@@ -789,7 +781,6 @@ downloads.preview_pdfs   On                       [bool (true|false)]
 history.keep_days        1 year                   [days (whole number, 0 = forever)]
 transparency             Medium                   [none|low|medium|high]
 pages.scheme             System                   [system|light|dark]
-private.look             Night                    [night|theme]
 icon_labels              Off                      [bool (true|false)]
 sidebar.side             Left                     [left|right]
 sidebar.visible          On                       [bool (true|false)]
@@ -868,15 +859,6 @@ stdout:
     "title": "Light or dark",
     "type": "system|light|dark",
     "value": "system"
-  },
-  {
-    "description": "A dark Night frame, or Lointain's own look, in private browsing",
-    "display": "Night",
-    "key": "private.look",
-    "section": "LOOK",
-    "title": "Private browsing look",
-    "type": "night|theme",
-    "value": "night"
   },
   {
     "description": "Show short text captions on icon pickers in Settings and Welcome",
@@ -1077,12 +1059,12 @@ $ lointain config get nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
 
 $ lointain --json config get nope.key
 exit: Some(1)
 stdout:
-{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys."}
+{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys."}
 stderr:
 
 $ lointain config set transparency high
@@ -1119,9 +1101,6 @@ stdout:
     },
     "pages": {
       "scheme": "dark"
-    },
-    "private": {
-      "look": "night"
     },
     "restore_session": true,
     "search": {
@@ -1212,9 +1191,6 @@ stdout:
     "pages": {
       "scheme": "system"
     },
-    "private": {
-      "look": "night"
-    },
     "restore_session": true,
     "search": {
       "name": "DuckDuckGo",
@@ -1252,7 +1228,7 @@ $ lointain config reset nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
 
 $ lointain --json config reset
 exit: Some(0)
@@ -1284,9 +1260,6 @@ stdout:
     },
     "pages": {
       "scheme": "system"
-    },
-    "private": {
-      "look": "night"
     },
     "restore_session": true,
     "search": {
@@ -2208,7 +2181,6 @@ exit: Some(0)
 stdout:
 transparency: medium
 pages.scheme: system
-private.look: night
 stderr:
 
 $ lointain --json theme show
@@ -2216,7 +2188,6 @@ exit: Some(0)
 stdout:
 {
   "pages_scheme": "system",
-  "private_look": "night",
   "transparency": "medium"
 }
 stderr:
@@ -2254,26 +2225,6 @@ stdout:
   "pages_scheme": "system"
 }
 stderr:
-
-$ lointain theme private-look theme
-exit: Some(0)
-stdout:
-private.look = theme
-stderr:
-
-$ lointain --json theme private-look night
-exit: Some(0)
-stdout:
-{
-  "private_look": "night"
-}
-stderr:
-
-$ lointain theme private-look bogus
-exit: Some(1)
-stdout:
-stderr:
-error: invalid value 'bogus' for 'private.look' (expected one of: night, theme)
 
 $ lointain theme color blue
 exit: Some(1)

@@ -67,7 +67,7 @@ use lointain_core::keys::AgentKey;
 use lointain_core::{Folder, FolderId, SpaceId, TabId, url};
 use lointain_engine::Command;
 use lointain_engine::seam::Host;
-use lointain_ui::agent_pill::{self as ui_pill, AgentCard, AgentPill, CARD_W, GROW_SPRING, HEAD_H, MIN_H as PILL_H, PILL_W};
+use lointain_ui::agent_pill::{self as ui_pill, AgentCard, AgentPill, CARD_W, HEAD_H, MIN_H as PILL_H, PILL_W};
 use lointain_ui::bar as ui_bar;
 use lointain_ui::button::{Button, IconButton};
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Transition, Tx, col, el, icon, row, text};
@@ -109,9 +109,8 @@ const GROW_SECS: f64 = 0.30;
 impl Growing {
     /// How large the box is at `clock` on its way to `to`, as Rune draws `GROW`.
     fn size(&self, to: [f32; 2], clock: f64) -> [f32; 2] {
-        let t = (clock - (self.until - GROW_SECS)).max(0.0) as f32 * std::f32::consts::TAU / GROW_SPRING;
-        let left = (1.0 + t) * (-t).exp();
-        [0, 1].map(|i| to[i] + (self.start[i] - to[i]) * left)
+        let t = (clock - (self.until - GROW_SECS)).max(0.0) as f32;
+        [0, 1].map(|i| GROW.sample(self.start[i], 0.0, to[i], t).0)
     }
 }
 

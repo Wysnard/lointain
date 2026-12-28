@@ -386,9 +386,9 @@ impl State {
     }
 
     /// How much of the desktop shows through the window frame now: the config's transparency,
-    /// except in private browsing's night look, which stays solid.
+    /// except in private browsing, which stays solid.
     pub fn glass(&self) -> f32 {
-        if self.b.in_private() && crate::private::is_night(self) { 0.0 } else { self.config.glass() }
+        if self.b.in_private() { 0.0 } else { self.config.glass() }
     }
 
     pub fn apply_theme(&mut self) {

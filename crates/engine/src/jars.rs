@@ -98,8 +98,9 @@ fn delete_in_background(paths: Vec<PathBuf>) {
 
 /// Waits for any background jar-trash deletion threads started by [`tidy`] to finish.
 pub(crate) fn wait_for_trash_cleanup() {
-    let handles: Vec<_> = std::mem::take(&mut *TRASH_THREADS.lock().unwrap_or_else(|e| e.into_inner()));
-    for h in handles {
+    // Locked until they have finished: with the list emptied first, a second caller (tests run side
+    // by side) would find nothing to wait for while its own deletion still ran.
+    for h in TRASH_THREADS.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
         let _ = h.join();
     }
 }

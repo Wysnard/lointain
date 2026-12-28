@@ -16,7 +16,7 @@ const COLOURS: [&str; 12] =
 /// colours, and one scene is of a person who picks a violet.
 const THEIRS: [&str; 6] = ["#BCA0EF", "#8D59DF", "#5B4D8A", "#7973CA", "#B9A3E3", "#BEAAE5"];
 
-/// In place of a colour: private browsing in Air's look, which has its own.
+/// In place of a colour: private browsing, which has its own.
 const PRIVATE: &str = "private";
 
 fn dark(name: &str, colour: &str, theme: Option<Theme>) -> Option<Runtime<State>> {
@@ -26,9 +26,7 @@ fn dark(name: &str, colour: &str, theme: Option<Theme>) -> Option<Runtime<State>
         return None;
     }
     s.config.pages.scheme = "dark".into();
-    if colour == PRIVATE {
-        s.config.private.look = "theme".into();
-    } else {
+    if colour != PRIVATE {
         s.b.set_color(s.b.active_space, SpaceColor::Own(colour.into())).unwrap();
     }
     if let Some(t) = theme {
@@ -42,12 +40,19 @@ fn dark(name: &str, colour: &str, theme: Option<Theme>) -> Option<Runtime<State>
     Some(rt)
 }
 
+/// `fg` over `bg` as the screen mixes them, in sRGB: `blend` mixes light, which makes a pale wash on
+/// a nearly black ground twice as light as it is drawn. The Spaces are held to the stricter `blend`.
+fn drawn(fg: Color, bg: Color) -> Color {
+    let mix = |f: f32, b: f32| rune::color::srgb_decode(rune::color::srgb_encode(f) * fg.a + rune::color::srgb_encode(b) * (1.0 - fg.a));
+    Color { r: mix(fg.r, bg.r), g: mix(fg.g, bg.g), b: mix(fg.b, bg.b), a: 1.0 }
+}
+
 /// The words that can't be read (under 4.5:1 over all that is drawn before them where they stand),
 /// and what is violet.
 fn faults(rt: &Runtime<State>) -> (Vec<String>, Vec<String>) {
     let all = rt.elements();
+    let blend = if rt.state.b.in_private() { drawn } else { blend };
     let faded = |c: Color, by: f32| c.alpha(c.a * by);
-    let dawn = rt.state.b.in_private().then(|| lointain::private::frame_ends(&lointain::private::look(&rt.state)).0);
     let (mut unread, mut violet) = (vec![], vec![]);
     for (n, e) in all.iter().enumerate() {
         if e.exiting || e.rect[2] <= 0.0 {
@@ -69,9 +74,7 @@ fn faults(rt: &Runtime<State>) -> (Vec<String>, Vec<String>) {
         }
         let at = [e.rect[0] + e.rect[2].min(30.0) / 2.0, e.rect[1] + e.rect[3] / 2.0];
         let on = all[..n].iter().filter(|b| b.rect[0] <= at[0] && at[0] <= b.rect[0] + b.rect[2] && b.rect[1] <= at[1] && at[1] <= b.rect[1] + b.rect[3]);
-        // Private browsing's frame is a gradient, which has no fill here: its lighter end, the glass covered.
-        let fill = |b: &rune::ElementInfo| if dawn.is_some() && b.path == "inline-root/main-layer" { dawn } else { b.effective_fill };
-        let ground = on.filter_map(|b| fill(b).map(|c| faded(c, b.opacity * b.layer_opacity))).fold(Color::BLACK, |under, c| blend(c, under));
+        let ground = on.filter_map(|b| b.effective_fill.map(|c| faded(c, b.opacity * b.layer_opacity))).fold(Color::BLACK, |under, c| blend(c, under));
         let ratio = wcag_contrast(blend(faded(ink, shown), ground), ground);
         // What is set aside on purpose, or on its way in, is faded, and still has to be read.
         if ratio < if shown < 0.98 { 4.2 } else { 4.5 } {

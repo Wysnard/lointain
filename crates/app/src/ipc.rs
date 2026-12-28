@@ -1391,6 +1391,7 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                         true,
                     )
                 }
+                Err(lointain_core::Refused::PrivateColor) => (IpcResponse::err("private browsing keeps its own colour".to_string()), false),
                 Err(_) => (
                     IpcResponse::err(format!(
                         "invalid space color '{color}' (use grey, blue, pink, green, sand, lilac, stone, #rrggbb, or none)"

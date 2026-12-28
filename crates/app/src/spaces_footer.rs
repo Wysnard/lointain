@@ -896,7 +896,7 @@ pub fn view(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El {
         return view_inner(s, l, reduced_motion, dock_above);
     }
     use std::hash::{Hash, Hasher};
-    let night = s.b.in_private() && crate::private::is_night(s);
+    let night = s.b.in_private();
     let theirs_key = if night { Look::new(&s.theme, s.theme.space_color(0)).fingerprint() } else { l.fingerprint() };
     let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -920,7 +920,7 @@ pub fn view(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El {
 
 fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El {
     let night;
-    let theirs = if s.b.in_private() && crate::private::is_night(s) {
+    let theirs = if s.b.in_private() {
         night = Look::new(&s.theme, s.theme.space_color(0));
         &night
     } else {

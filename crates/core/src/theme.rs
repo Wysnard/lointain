@@ -174,7 +174,7 @@ pub fn parse(src: &str, mode: Mode) -> Result<Theme, ThemeError> {
         _ => (f.name, f.spaces),
     };
     let grey = if mode == Mode::Night { &f.inputs.night_private } else { DEFAULT_SPACE_COLOR };
-    let Palette { colors, borders, shadows, .. } = derive::derive(&f.inputs, mode, derive::read(grey), true);
+    let Palette { colors, borders, shadows, .. } = derive::derive(&f.inputs, mode, derive::read(grey));
     Ok(Theme { name, mode, spaces, inputs: f.inputs, radius: f.radius, layout: f.layout, motion: f.motion, effects: f.effects, font: f.font, colors, borders, shadows, own: vec![] })
 }
 
@@ -244,9 +244,9 @@ impl Theme {
         strength * (self.scheme().overlay * 1.25).min(1.0)
     }
 
-    /// Everything a Space of this colour is drawn with. `hinted`: see [`derive::derive`].
-    pub fn palette(&self, space: Rgba, hinted: bool) -> Palette {
-        let mut p = derive::derive(&self.inputs, self.mode, space, hinted);
+    /// Everything a Space of this colour is drawn with.
+    pub fn palette(&self, space: Rgba) -> Palette {
+        let mut p = derive::derive(&self.inputs, self.mode, space);
         for (name, c) in &self.own {
             *p.colors.get_mut(name).expect("a colour's name") = *c;
         }
@@ -261,6 +261,8 @@ impl Theme {
     }
 }
 
+/// The private Space's own colour: no palette place, no pick and no theme changes it.
+pub const PRIVATE_COLOUR: &str = "#B8A6FF";
 /// Private Night over `base`: its layout, type, motion and corners with the night's colours.
 pub fn night(base: &Theme) -> Theme {
     static T: std::sync::OnceLock<Theme> = std::sync::OnceLock::new();
@@ -332,7 +334,7 @@ mod tests {
             for mode in [Mode::Light, Mode::Dark, Mode::Night] {
                 let t = parse(&src, mode).unwrap();
                 for space in &t.spaces {
-                    let c = t.palette(read(space), true).colors;
+                    let c = t.palette(read(space)).colors;
                     for (name, sign) in [("ink", c.ink), ("muted", c.muted), ("quiet", c.quiet), ("danger_ink", c.danger_ink), ("good_ink", c.good_ink), ("warn_ink", c.warn_ink)] {
                         for (on, ground) in [("page", c.page), ("card", c.card), ("surface", c.surface)] {
                             assert!(contrast(sign, ground) >= 4.5, "{what}, {mode:?}, {space}: {name} on the {on} is {:.2}", contrast(sign, ground));
@@ -363,8 +365,8 @@ mod tests {
         near(dark.colors.surface, "#2B2B2B");
         near(dark.colors.ink, "#EDEDEF");
         let night = night(&light);
-        near(night.colors.page, "#12101A");
-        near(night.colors.surface, "#1A1724");
+        near(night.colors.page, "#08060F");
+        near(night.colors.surface, "#1A1628");
         near(night.colors.ink, "#ECE8F6");
         near(night.colors.accent, "#B8A6FF");
     }

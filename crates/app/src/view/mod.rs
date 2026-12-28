@@ -102,7 +102,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // the top-left corner when private browsing began.
     root = root.child(
         if s.b.in_private() {
-            crate::private::frame(&l)
+            el().w_full().h_full().fill(l.frame)
         } else if glass > 0.0 {
             el().w_full().h_full().fill(l.frame_at(glass))
         } else {

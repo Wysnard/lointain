@@ -88,8 +88,6 @@ pub struct Look {
     pub shadow_float: Option<(f32, f32, Color)>,
     pub shadow_dialog: Option<(f32, f32, Color)>,
     family: Option<rune::Family>,
-    /// Air outside private browsing, which has a hint to give and words that must read on it.
-    pub(crate) hinted: bool,
     fp: u64,
     query_tone: ModeTone,
     command_tone: ModeTone,
@@ -126,19 +124,12 @@ impl Look {
     /// Cached per `(Theme, space)` in a tiny thread-local LRU so per-frame `view()` calls pay
     /// zero hex parsing, OKLab conversions, or `Theme` string clones.
     pub fn new(t: &Theme, space: &str) -> Look {
-        Self::cached(t, space, true)
+        Self::cached(t, space)
     }
 
-    /// Private browsing on Air: a plain page and plain cards in the light, where the frame alone has a
-    /// colour, and in the dark its own violet, which no Space's rule turns away from violet.
-    pub fn plain(t: &Theme, space: &str) -> Look {
-        Self::cached(t, space, false)
-    }
-
-    fn cached(t: &Theme, space: &str, hinted: bool) -> Look {
+    fn cached(t: &Theme, space: &str) -> Look {
         struct Entry {
             space: String,
-            hinted: bool,
             look: Look,
         }
         thread_local! {
@@ -146,24 +137,24 @@ impl Look {
         }
         CACHE.with(|c| {
             let mut entries = c.borrow_mut();
-            if let Some(pos) = entries.iter().position(|e| e.space == space && e.hinted == hinted && *e.look.t == *t) {
+            if let Some(pos) = entries.iter().position(|e| e.space == space && *e.look.t == *t) {
                 if pos > 0 {
                     let hit = entries.remove(pos);
                     entries.insert(0, hit);
                 }
                 return entries[0].look.clone();
             }
-            let built = Self::build(t, space, hinted);
+            let built = Self::build(t, space);
             if entries.len() >= 8 {
                 entries.pop();
             }
-            entries.insert(0, Entry { space: space.to_string(), hinted, look: built.clone() });
+            entries.insert(0, Entry { space: space.to_string(), look: built.clone() });
             built
         })
     }
 
-    pub(crate) fn build(t: &Theme, space: &str, hinted: bool) -> Look {
-        let Palette { colors: c, borders: b, shadows: s, space, wash } = t.palette(derive::read(space), hinted);
+    pub(crate) fn build(t: &Theme, space: &str) -> Look {
+        let Palette { colors: c, borders: b, shadows: s, space, wash } = t.palette(derive::read(space));
         let (dark, deep) = (t.dark(), t.mode == Mode::Dark);
         let mut look = Look {
             border_page: edge(b.page),
@@ -183,7 +174,6 @@ impl Look {
             shadow_dialog: shade(s.dialog),
             dark,
             deep,
-            hinted: hinted && !dark,
             frame: paint(c.frame),
             line: paint(c.line),
             surface: paint(c.surface),
@@ -289,10 +279,10 @@ impl Look {
         h.finish()
     }
 
-    /// The quiet grey, in place of a `faint` ink too pale to read on a hinted page. A dark look and
-    /// private browsing keep the faint one.
+    /// The quiet grey, in place of a `faint` ink too pale to read on a hinted page. A dark look
+    /// keeps the faint one.
     pub fn quiet_for(&self, faint: Color) -> Color {
-        if self.hinted { self.quiet } else { faint }
+        if self.dark { faint } else { self.quiet }
     }
 
     /// A space's colour: the one it picked, else its palette colour.
@@ -309,7 +299,7 @@ impl Look {
     /// The tile and the glyph of an icon in `colour`, in a dark look.
     pub fn tile(&self, colour: Color) -> (Color, Color) {
         if !self.deep {
-            return (colour.alpha(0.24), colour);
+            return (colour.alpha(0.18), colour);
         }
         let mut lab = colour.to_oklab();
         lab[0] = lab[0].max(0.82);
@@ -436,18 +426,11 @@ fn tone_of(dark: bool, ink: Color) -> ModeTone {
     ModeTone { ink, fill, border, row_fill }
 }
 
-/// A named family for Rune, which keeps family names for the life of the app: each distinct name
-/// is kept once, so editing the theme back and forth does not grow memory.
+/// The theme's font family; none when it names none. Rune keeps each distinct name once, so editing
+/// the theme back and forth does not grow memory.
 fn family(name: &str) -> Option<rune::Family> {
-    use std::cell::RefCell;
-    use std::collections::HashMap;
     let name = name.trim();
-    if name.is_empty() {
-        return None;
-    }
-    thread_local! { static NAMES: RefCell<HashMap<String, &'static str>> = RefCell::new(HashMap::new()); }
-    let kept = NAMES.with(|n| *n.borrow_mut().entry(name.to_string()).or_insert_with(|| Box::leak(name.to_string().into_boxed_str())));
-    Some(rune::Family::Named(kept))
+    if name.is_empty() { None } else { rune::Family::try_intern(name) }
 }
 
 
@@ -519,9 +502,8 @@ mod tests {
             assert_eq!((l.page, l.surface), (Color::WHITE, Color::WHITE), "{grey}");
         }
         for hex in spaces(&air) {
-            let (l, plain) = (Look::new(&air, &hex), Look::plain(&air, &hex));
+            let l = Look::new(&air, &hex);
             assert_eq!(l.sheet, Color::WHITE, "{hex}: a website's sheet");
-            assert_eq!((plain.page, plain.surface, plain.frame), (Color::WHITE, Color::WHITE, l.frame), "{hex}: private browsing");
             if chroma(l.space) < 0.06 {
                 continue;
             }
@@ -627,8 +609,8 @@ mod tests {
         }
     }
 
-    /// Private browsing's frame falls from a violet dawn to near black. No Space is close to it, not
-    /// even one in its own violet, and dark Lilac is well over on the pink side.
+    /// Private browsing's frame is nearly black. No Space is close to it, not even one in its own
+    /// violet, and dark Lilac is well over on the pink side of its marks.
     #[test]
     fn private_browsing_is_told_from_every_space_in_the_dark() {
         let dark = Theme::dark_theme();
@@ -639,15 +621,8 @@ mod tests {
             let l = Look::new(&dark, hex);
             assert!(apart(l.frame, private.frame) > 0.12 && apart(l.page, private.page) > 0.05, "{hex}");
         }
-        // Private browsing in Air's look is deep too, in the violet the Spaces turn away from.
-        let violet = color("#8E74F0");
-        let air = Look::plain(&dark, &violet.hex());
-        for (on, c) in [("frame", air.frame), ("page", air.page), ("card", air.surface)] {
-            assert!((hue(c) - hue(violet)).abs() < 4.0 && chroma(c) > 0.018, "{on}: {}", hue(c));
-        }
         let lilac = Look::new(&dark, dark.space_color(4));
-        assert!(hue(lilac.frame) - hue(air.frame) > 15.0, "{} beside {}", hue(lilac.frame), hue(air.frame));
-        assert!(hue(lilac.frame) - hue(color("#B8A6FF")) > 15.0, "{} beside {}", hue(lilac.frame), hue(color("#B8A6FF")));
+        assert!(hue(lilac.frame) - hue(private.accent) > 15.0, "{} beside {}", hue(lilac.frame), hue(private.accent));
     }
 
     /// As in the light, a swipe or a drag in the colour picker draws a look per colour on the way.
@@ -703,7 +678,7 @@ mod tests {
         ];
         for (theme, hex) in cases {
             let cached = Look::new(theme, hex);
-            let fresh = Look::build(theme, hex, true);
+            let fresh = Look::build(theme, hex);
             assert_eq!((cached.dark, cached.deep), (fresh.dark, fresh.deep));
             assert_eq!(cached.frame, fresh.frame);
             assert_eq!(cached.surface, fresh.surface);

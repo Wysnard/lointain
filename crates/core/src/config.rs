@@ -24,7 +24,6 @@ pub struct Config {
     pub mods: Mods,
     pub downloads: Downloads,
     pub pages: Pages,
-    pub private: Private,
     pub ai: Ai,
     pub tabs: Tabs,
     pub shelf: Shelf,
@@ -100,20 +99,6 @@ pub struct Ai {
     pub model: String,
     /// Optional local endpoint (e.g. "http://127.0.0.1:11434" for Ollama).
     pub endpoint: String,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
-#[serde(default)]
-pub struct Private {
-    /// How the private space looks: "night" (its own dark frame, whatever the theme) or "theme"
-    /// (the theme's own colours, with the private marks only).
-    pub look: String,
-}
-
-impl Default for Private {
-    fn default() -> Self {
-        Private { look: "night".into() }
-    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -292,7 +277,6 @@ impl Default for Config {
             mods: Mods { enabled: true },
             downloads: Downloads::default(),
             pages: Pages::default(),
-            private: Private::default(),
             ai: Ai::default(),
             tabs: Tabs::default(),
             shelf: Shelf::default(),
@@ -350,6 +334,14 @@ fn glass(level: &str) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Private browsing has one look now. A config.toml that still picks one loads, and says nothing.
+    #[test]
+    fn a_config_that_still_picks_a_private_look_loads() {
+        for look in ["\"night\"", "\"theme\"", "3"] {
+            assert_eq!(Config::parse(&format!("[private]\nlook = {look}\n")).unwrap(), Config::default(), "{look}");
+        }
+    }
 
     /// A config.toml written when `[pages] scheme` was for websites only still loads, and says the
     /// same about the whole of Lointain. "theme", which had websites match it, follows the Mac now.

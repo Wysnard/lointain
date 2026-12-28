@@ -129,7 +129,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
                 .virtual_sticky_headers(shown.headings())
                 .scroll_anchor_off_top()
                 .on_visible_rows(|s: &mut State, seen| {
-                    s.history_ui.listing.seen = seen.end;
+                    s.history_ui.listing.seen = seen;
                     false
                 });
             col().w_full().max_w(LIST_MAX_W).min_w(0.0).px(list_pad_x).pb(16.0).child(list)

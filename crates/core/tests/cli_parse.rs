@@ -221,7 +221,6 @@ const TABLE: &[&[&str]] = &[
     &["theme", "glass"],
     &["theme", "scheme", "dark"],
     &["theme", "pages"],
-    &["theme", "private-look", "night"],
     &["theme", "private"],
     &["theme", "space-color", "blue"],
     &["theme", "color", "#112233"],

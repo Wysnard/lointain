@@ -33,7 +33,7 @@ pub fn accent_words(l: &Look) -> Color {
     }
     let accent = active_accent(l);
     let mut lab = accent.to_oklab();
-    if !l.hinted || lab[0] <= 0.48 {
+    if l.dark || lab[0] <= 0.48 {
         return accent;
     }
     lab[0] = 0.48;

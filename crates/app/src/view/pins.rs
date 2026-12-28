@@ -594,7 +594,7 @@ pub(super) fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>, win_size: (
     let border = if already_open {
         l.line
     } else if s.b.in_private() {
-        l.private.alpha(if l.dark { 0.32 } else { 0.36 })
+        l.private.alpha(0.32)
     } else {
         l.border_float.1
     };

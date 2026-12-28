@@ -353,9 +353,8 @@ pub fn seen_in_the_dark(colour: Rgba) -> Rgba {
 
 // ---- The rules ----------------------------------------------------------------------------------
 
-/// Every colour of a look, for the Space whose colour is `picked`. `hinted` is false for private browsing
-/// on Air: its pages are plain in the light, and its violet is not turned in the dark.
-pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba, hinted: bool) -> Palette {
+/// Every colour of a look, for the Space whose colour is `picked`.
+pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
     let light = mode == Mode::Light;
     let night = mode == Mode::Night;
     let s = match mode {
@@ -364,10 +363,10 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba, hinted: bool) -> Palett
         Mode::Night => &inputs.night,
     };
     let h = &inputs.hues;
-    let seed = Seed::of(picked, s, light, hinted && !night);
+    let seed = Seed::of(picked, s, light, !night);
 
     // ---- Grounds
-    let hue = if light && !hinted { 0.0 } else { s.hue };
+    let hue = s.hue;
     let ground = |more: f32| {
         let l = (s.page * (1.0 + more)).min(1.0);
         let c = hue * l;
@@ -405,7 +404,7 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba, hinted: bool) -> Palett
         let [_, a, b] = to_oklab(private_seed);
         b.atan2(a).to_degrees()
     };
-    let private_ink = if night { private_seed } else { sign(private_hue, 6.0, 0.19) };
+    let private_ink = sign(private_hue, 6.0, 0.19);
     let danger_ink = sign(h.red, 5.4, RED);
     let warn_ink = sign(h.orange, 5.4, RED);
     let good_ink = sign(h.green, 5.4, RED);
