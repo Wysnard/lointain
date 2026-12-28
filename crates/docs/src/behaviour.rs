@@ -973,9 +973,29 @@ fn wizard() {
     assert_eq!(title(&rt), asks);
     tab_to(&mut rt, "trip-step-0");
     press(&mut rt, Key::Enter);
-    assert_eq!((title(&rt).as_str(), rt.state.play.wizard.connected()), (asks, false), "a name leaves Return alone");
+    assert!(rt.state.play.wizard.connected(), "on a name Return is the primary button, as in the welcome: here the step's own");
+    click(&mut rt, "show-asks");
+    tab_to(&mut rt, "trip-step-0");
     press(&mut rt, space());
+    assert!(at(&rt, "trip-step-0").focused, "the name gone to keeps the ring");
     assert_eq!((title(&rt).as_str(), rt.state.play.wizard.connected()), (first, false));
+
+    // Nor does one reached with Tab and changed with the keys: only a button has a Return of its own.
+    for (on, change) in [("trip-place-lakes", Key::Right), ("trip-train", space())] {
+        click(&mut rt, "trip-step-0");
+        tab_to(&mut rt, on);
+        press(&mut rt, change);
+        let (place, train) = (rt.state.play.wizard.place(), at(&rt, "trip-train").fill);
+        press(&mut rt, Key::Enter);
+        assert_eq!(title(&rt), asks, "from {on}");
+        click(&mut rt, "trip-step-0");
+        assert_eq!((rt.state.play.wizard.place(), at(&rt, "trip-train").fill), (place, train), "{on} is as it was left");
+    }
+    click(&mut rt, "trip-next");
+    tab_to(&mut rt, "trip-connect");
+    press(&mut rt, Key::Enter);
+    assert!(rt.state.play.wizard.connected());
+    click(&mut rt, "show-first");
 
     // Return is the primary button: the step's own first, then Continue.
     press(&mut rt, Key::Enter);
@@ -1002,7 +1022,7 @@ fn wizard() {
         let l = Look::new(&t, t.space_color(theme::DEFAULT_SPACE_HUE));
         let field = lointain_ui::field::Field::new(&l, "name", "Name", &s.words).edit(|s: &mut Typed| &mut s.words);
         rune::col().key("home").w_full().h_full().focusable(true).child(field).on_key_preview(|s: &mut Typed, ev, tx| {
-            let ours = !lointain_ui::wizard::is_taken(ev, "home", tx) && lointain_ui::wizard::move_for_key(ev, 1, 3).is_some();
+            let ours = !lointain_ui::wizard::is_taken(ev, "w", &[], tx) && lointain_ui::wizard::move_for_key(ev, 1, 3).is_some();
             s.moves += usize::from(ours);
             ours
         })
@@ -1049,6 +1069,8 @@ fn wizard() {
                 let r = at(&rt, key).rect;
                 assert!(r[0] >= x && r[0] + r[2] <= x + bw && r[1] >= y && r[1] + r[3] <= y + bh, "{words} at {w}: {key} {r:?}");
             }
+            let (name, control) = (rt.elements().into_iter().find(|e| !e.exiting && e.path.contains("plain-wizard") && e.text.as_deref() == Some("Search") && !e.path.contains("stepper")).expect("the row's name").rect, at(&rt, "wizard-search").rect);
+            assert!(name[0] + name[2] <= control[0] && name[3] < 25.0, "at {w}: {name:?} beside {control:?}");
             assert!(w < 960.0 || has(&rt, "picture-wizard-picture"), "the example with a picture has one at {w}");
             // The examples too: names, Skip and both buttons whole, and none over another.
             for (of, line) in [("plain-wizard", ["back", "next"]), ("keys-wizard", ["step-2", "skip"]), ("plain-wizard", ["step-0", "step-2"])] {

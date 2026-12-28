@@ -153,7 +153,7 @@ pub const ALL: &[Page] = &[
             "Give a page one primary button. When the step has something to do first, say so with `step_first`, and let the button that goes on say that it can wait.",
             "On the last step, sum up what was chosen, and name what happens next on the button.",
             "Make the `Fit` from the width and the height it is really drawn at: a window’s own, or what `on_layout` says. Inside a step, `Fit::pick` gives closer rows when there is less room.",
-            "Give it its keys, with `move_for_key`: ⌘ or ⌥ with Left and Right goes back and on, and Return is the primary button. When that is the step’s own, take Return before you ask.",
+            "Give it its keys, in `on_key_preview`: what `is_taken` leaves goes to `move_for_key`. ⌘ or ⌥ with Left and Right goes back and on, and Return is the primary button. When that is the step’s own, take Return before you ask.",
             "The picture shows what the step does. Nothing in it is needed: a small window leaves it out.",
         ],
         live: Some(play::wizard),

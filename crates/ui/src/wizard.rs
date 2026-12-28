@@ -221,9 +221,9 @@ impl<'a> Wizard<'a> {
         self
     }
 
-    /// Finishes it. `f` hears the presses. The keys are the caller's to hear, with `on_key_preview`: those
-    /// not [`is_taken`] go to [`move_for_key`]. After a move the button pressed may be gone (there is no Back on the first
-    /// step): [`keep_focus`] sees to that.
+    /// Finishes it. `f` hears the presses. The keys are the caller's to hear, with `on_key_preview`:
+    /// those not [`is_taken`] go to [`move_for_key`]. After a move the button pressed may be gone (there
+    /// is no Back on the first step): [`keep_focus`] sees to that.
     pub fn on_move<S: 'static>(mut self, f: impl Fn(&mut S, Move, &mut Tx) + Clone + 'static) -> El {
         let fit = self.fit;
         let body = self.body.take().unwrap_or_else(el);

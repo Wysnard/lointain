@@ -22,9 +22,10 @@ pub(crate) fn onward(at: usize, total: usize) -> Move {
     if at + 1 < total { Move::To(at + 1) } else { Move::Finish }
 }
 
-/// What a key means on step `at` of `total`, for the caller's `on_key`. ⌘ or ⌥ with Left and Right
-/// goes back and on, and `Stay`s at the ends. Return is Continue: a step that has something to do
-/// first takes Return before it asks here. `None` is a key that is not the wizard's.
+/// What a key means on step `at` of `total`, for the caller's `on_key_preview`, once
+/// [`is_taken`] said no. ⌘ or ⌥ with Left and Right goes back and on, and `Stay`s at the ends. Return
+/// is Continue: a step that has something to do first takes Return before it asks here. `None` is a
+/// key that is not the wizard's.
 pub fn move_for_key(ev: &KeyEvent, at: usize, total: usize) -> Option<Move> {
     let m = ev.mods;
     match ev.key {
@@ -35,23 +36,33 @@ pub fn move_for_key(ev: &KeyEvent, at: usize, total: usize) -> Option<Move> {
     }
 }
 
-/// Whether the control that has the focus keeps this key, so the wizard leaves it alone. One reached
-/// with the keys, which shows its ring, keeps Return. One only clicked shows none, and Return goes on. A
-/// text field keeps every key: give it an `on_enter` that goes on. `home` is the key of the element that
-/// hears the wizard's keys, with `on_key_preview`: `on_key` would come after a control that takes Return.
-pub fn is_taken(ev: &KeyEvent, home: &str, tx: &Tx) -> bool {
-    tx.text_focused() || ev.key == Key::Enter && tx.focus_visible() && tx.focused().is_some_and(|key| key != home)
+/// Whether what has the focus keeps this key, so the wizard named `key` leaves it alone. Return is a
+/// button's own when it was reached with the keys and shows its ring: Back, Continue and Skip, and the
+/// step's own `buttons`, by their keys. With the ring on anything else, or after a click, Return goes on.
+/// A text field keeps every key: give it an `on_enter` that goes on. Hear the wizard's keys with
+/// `on_key_preview`: `on_key` would come after a control that takes Return for itself.
+pub fn is_taken(ev: &KeyEvent, key: &str, buttons: &[&str], tx: &Tx) -> bool {
+    let on_a_button = || tx.focused().is_some_and(|on| buttons.contains(&on) || own(on, key).is_some_and(|part| BUTTONS.contains(&part)));
+    tx.text_focused() || ev.key == Key::Enter && tx.focus_visible() && on_a_button()
+}
+
+/// The parts of a wizard that are buttons.
+const BUTTONS: [&str; 3] = ["back", "next", "skip"];
+
+/// Which part of the wizard named `key` the element `on` is: `back` for `key-back`.
+fn own<'a>(on: &'a str, key: &str) -> Option<&'a str> {
+    on.strip_prefix(key)?.strip_prefix('-')
 }
 
 /// Keeps the keys in the wizard named `key` after a move. One of its buttons that has the ring keeps
-/// it, so Back can be pressed again. Anything else gives the focus to `home`: what the step held is
-/// gone, as Back is on the first step.
+/// it, so Back can be pressed again, and so does the name of the step gone to. Anything else gives the
+/// focus to `home`, the element that hears the wizard's keys: what the step held is gone, as Back is on
+/// the first step.
 pub fn keep_focus(what: Move, key: &str, home: &str, tx: &mut Tx) {
-    let own = tx.focused().and_then(|k| k.strip_prefix(key)).and_then(|k| k.strip_prefix('-'));
-    let stays = match (what, own) {
+    let stays = match (what, tx.focused().and_then(|on| own(on, key))) {
         (Move::Stay, _) => return,
         (Move::To(step), Some("back")) => step > 0,
-        (Move::To(_), Some(own)) => ["next", "skip"].contains(&own),
+        (Move::To(step), Some(part)) => BUTTONS.contains(&part) || part.strip_prefix("step-") == Some(step.to_string().as_str()),
         _ => false,
     };
     if !(stays && tx.focus_visible()) {

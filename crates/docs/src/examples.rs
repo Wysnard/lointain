@@ -1672,10 +1672,10 @@ examples! {
         let start = wizard::intro(fit, wizard::title(l, fit, title), wizard::lead(l, fit, about));
         let row = (s.step == 1).then(|| {
             let engines = Segmented::new(l, "wizard-search")
-                .options([("duck", "DuckDuckGo"), ("google", "Google")])
+                .options([("duck", "Duck"), ("google", "Google")])
                 .current(s.engine)
                 .pick(|s: &mut State, engine, _| s.engine = engine);
-            ControlRow::new(l, "Search with").control(engines)
+            ControlRow::new(l, "Search").control(engines)
         });
         let steps = Wizard::new(l, "plain-wizard", fit, ["Welcome", "Search", "Ready"], s.step)
             .body(col().w_full().children(start).children(row))
@@ -1753,7 +1753,7 @@ examples! {
             s.keys_step == 1 && !s.keys_done
         }
         fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-            if wizard::is_taken(ev, "keys-window", tx) {
+            if wizard::is_taken(ev, "keys-wizard", &["keys-set-up"], tx) {
                 return false;
             }
             let Some(what) = wizard::move_for_key(ev, s.keys_step, STEPS.len()) else {
@@ -1775,7 +1775,7 @@ examples! {
         };
         let start = wizard::intro(fit, wizard::title(l, fit, title), wizard::lead(l, fit, about));
         let row = asks(s).then(|| {
-            let button = Button::new(l, "Set up…").primary().press(set_up);
+            let button = Button::new(l, "Set up…").primary().press(set_up).key("keys-set-up");
             ControlRow::new(l, "Claude Code").note("Not on this Mac yet").control(button)
         });
         let steps = Wizard::new(l, "keys-wizard", fit, STEPS, s.keys_step)

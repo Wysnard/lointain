@@ -68,6 +68,11 @@ impl LiveWizard {
     }
 
     #[cfg(test)]
+    pub fn place(&self) -> &'static str {
+        self.place
+    }
+
+    #[cfg(test)]
     pub fn connected(&self) -> bool {
         self.connected
     }
@@ -110,7 +115,7 @@ fn connect(s: &mut Docs, tx: &mut Tx) {
 
 fn on_key(s: &mut Docs, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let v = &s.play.wizard;
-    if wizard::is_taken(ev, "trip-window", tx) {
+    if wizard::is_taken(ev, "trip", &["trip-connect"], tx) {
         return false;
     }
     let Some(what) = wizard::move_for_key(ev, v.at, STEPS.len()).filter(|_| v.over.is_none()) else { return false };
