@@ -453,8 +453,13 @@ fn apply_page_cursor() {
     if LEGACY_POINTER.with(|l| *l) || crate::pages_ignore_mouse() || !OVER_PAGE.with(|o| o.get()) {
         return;
     }
-    if page_at(NSEvent::mouseLocation()).is_some_and(|p| p.isKeyWindow()) {
-        return;
+    let at = NSEvent::mouseLocation();
+    if let Some(page) = page_at(at) {
+        // Skips windows that let clicks through, such as the link status pill.
+        let top = || MainThreadMarker::new().map_or(0, |mtm| NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(at, 0, mtm));
+        if !crate::pointer::app_sets_cursor(page.isKeyWindow(), page.windowNumber(), top) {
+            return;
+        }
     }
     let cursor = PAGE_CURSOR.with(|c| c.try_borrow().ok().and_then(|c| c.clone()));
     if let Some(cursor) = cursor {

@@ -13,7 +13,7 @@ The browser UI (Rune), Chromium's browser-side work and every trackpad event on 
   - `pointer_moved`: while the pointer is over the page, the browser window's cursor rects are off and Rune is told the pointer left. Moves aimed at the browser window are dropped, or rebuilt for the page when its window is not key.
   - `crossing_over_page`: the browser window's enter, exit and cursor-update events over the page are dropped. AppKit answered each exit with the arrow, so the hand over a link flickered.
   - `page_follows_main`: `CefNSWindow` reports itself main while its parent is, and a child window never becomes main. Chromium ignores moves in a window that is neither key nor main, so after a click in the sidebar the page showed no hover. The browser window's close, minimise and zoom buttons also stay coloured while the page has the keys. Key is left alone, because Chromium takes ⌘ shortcuts only in the key window.
-  - `page_cursor`: from CEF's `on_cursor_change`, the app sets the page's cursor while the browser UI is key. Chromium sets it only in the key window.
+  - `page_cursor`: from CEF's `on_cursor_change`, the app sets the page's cursor while the browser UI is key. Chromium sets it only in the key window. Never over a card on the page (`pointer::app_sets_cursor`): there the cursor is the card's.
 
   `moves_dropped` in the perf line counts the dropped moves and crossings. `LOINTAIN_POINTER=legacy` turns all of this off for a comparison. `LOINTAIN_CURSOR_TRACE=1` logs every `[NSCursor set]` with its event and callers. It is slow (call stacks), so its perf numbers don't count.
 
