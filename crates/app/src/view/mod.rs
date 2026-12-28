@@ -461,13 +461,15 @@ fn single_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: 
             .h_full()
             .child(crate::history::view(s, l, Some(card_w), Some(card_h)));
     }
+    // What Lointain draws lies on the page's colour, a website on a plain sheet.
+    let web = s.b.current().active.is_some_and(|t| !s.is_recovery_tab(t));
     let card = || {
         col()
             .key("card")
             .grow(1.0)
             .w_full()
             .radius(s.theme.radius.page)
-            .fill(l.page)
+            .fill(if web { l.sheet } else { l.page })
             .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
             .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
     };

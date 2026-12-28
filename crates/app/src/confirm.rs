@@ -588,8 +588,8 @@ pub struct ConfirmPalette {
     pub shadow: (f32, f32, Color),
 }
 
-pub fn palette(dark: bool) -> ConfirmPalette {
-    if dark {
+pub fn palette(l: &Look) -> ConfirmPalette {
+    if l.dark {
         ConfirmPalette {
             scrim: color("#05040A").alpha(0.54),
             bg: color("#1E1B2A").alpha(0.96),
@@ -604,7 +604,7 @@ pub fn palette(dark: bool) -> ConfirmPalette {
     } else {
         ConfirmPalette {
             scrim: color("#172331").alpha(0.16),
-            bg: color("#FFFFFF").alpha(0.97),
+            bg: l.surface.alpha(0.97),
             border: color("#121A20").alpha(0.10),
             tile_bg: color("#171717").alpha(0.055),
             tile_danger_bg: color("#B42318").alpha(0.10),
@@ -631,7 +631,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else {
         Look::new(&s.theme, s.b.current().color(&s.theme))
     };
-    let pal = palette(l.dark);
+    let pal = palette(&l);
     let (win_w, _win_h) = cx.window_size();
     let resetting = matches!(confirm, SpaceConfirm::SignOut { .. });
     let card_w = (win_w - 32.0).clamp(280.0, if resetting { 460.0 } else { 398.0 });
@@ -731,11 +731,12 @@ mod tests {
 
     #[test]
     fn confirm_palettes_meet_wcag_aa_contrast_in_light_and_dark() {
-        for (label, dark, page_bg) in [
-            ("air-light", false, Color::WHITE),
-            ("night-dark", true, color("#12101A")),
+        let air = lointain_core::theme::Theme::default_theme();
+        for (label, theme, page_bg) in [
+            ("air-light", &air, Color::WHITE),
+            ("night-dark", &crate::private::night(&air), color("#12101A")),
         ] {
-            let p = palette(dark);
+            let p = palette(&Look::new(theme, theme.space_color(0)));
             let surf = blend(p.bg, page_bg);
             assert!(wcag_contrast(p.ink, surf) >= 7.0, "{label}: heading ink contrast < 7.0");
             assert!(wcag_contrast(p.muted, surf) >= 4.5, "{label}: body muted contrast < 4.5");
@@ -748,7 +749,7 @@ mod tests {
         let air = lointain_core::theme::Theme::default_theme();
         for (label, theme) in [("air", &air), ("private night", &crate::private::night(&air))] {
             let l = Look::new(theme, theme.space_color(0));
-            let card = blend(palette(l.dark).bg, l.page);
+            let card = blend(palette(&l).bg, l.page);
             for variant in [Variant::Primary, Variant::Secondary, Variant::Quiet] {
                 for danger in [false, true] {
                     let c = colors(&l, variant, danger);

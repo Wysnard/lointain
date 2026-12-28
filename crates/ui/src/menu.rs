@@ -32,7 +32,7 @@ pub struct Colors {
 
 /// The colours of a menu; `glass` when the system blurs what is behind it.
 pub fn colors(l: &Look, glass: bool) -> Colors {
-    let fill = color(if l.dark { "#201D2C" } else { "#FEFEFE" }).alpha(if glass { 0.96 } else { 1.0 });
+    let fill = (if l.dark { color("#201D2C") } else { l.on_surface(color("#FEFEFE")) }).alpha(if glass { 0.96 } else { 1.0 });
     if l.dark {
         Colors {
             fill,
@@ -57,7 +57,7 @@ pub fn colors(l: &Look, glass: bool) -> Colors {
             muted: color("#606168"),
             lit: color("#171717").alpha(0.065),
             danger_ink: color("#AC3528"),
-            danger_lit: color("#FCECE8"),
+            danger_lit: l.on_surface(color("#FCECE8")),
             far: (7.0, 25.0, Color::BLACK.alpha(0.12)),
             near: contact_shadow(5.0, Color::BLACK.alpha(0.07)),
         }

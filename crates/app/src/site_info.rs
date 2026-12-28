@@ -610,7 +610,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
         (color("#FFF1E9"), color("#AA492F"))
     };
     let danger_fg = if l.dark { color("#F28BA8") } else { color("#B43826") };
-    let subtle_bg = if l.dark { l.wash(0.08) } else { color("#F5F5F4") };
+    let subtle_bg = if l.dark { l.wash(0.08) } else { l.on_surface(color("#F5F5F4")) };
     let hover_bg = if l.dark { l.wash(0.09) } else { l.ink.alpha(0.06) };
     let icon_muted = if l.dark { l.muted } else { color("#616267") };
 

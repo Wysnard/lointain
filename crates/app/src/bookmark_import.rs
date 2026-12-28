@@ -620,7 +620,7 @@ pub fn seed_demo_done(s: &mut State) {
 // ---- view helpers (matching Settings Air / Private Night tokens) --------------------------------
 
 fn muted_fg(l: &Look) -> Color {
-    if l.dark { l.ink.alpha(0.62) } else { l.ink.alpha(0.56) }
+    if l.dark { l.ink.alpha(0.62) } else { l.quiet_for(l.ink.alpha(0.56)) }
 }
 
 fn card_border(l: &Look) -> Color {

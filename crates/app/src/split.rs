@@ -536,7 +536,8 @@ fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: boo
     let show_focus = focused && !matches!(layout(s), Layout::Single);
     let edge = unfocused_pane_edge(s, l);
     let shade = if show_focus { focused_pane_shadow(s, l) } else { l.shadow_page };
-    let mut c = col().key(key).radius(s.theme.radius.page).fill(l.page).shade(shade).edge(edge);
+    let web = tab.is_some_and(|t| !s.is_native_tab(t) && !s.is_recovery_tab(t));
+    let mut c = col().key(key).radius(s.theme.radius.page).fill(if web { l.sheet } else { l.page }).shade(shade).edge(edge);
     if show_focus {
         let (ow, oc) = focused_pane_outline(s, l);
         c = c.outline(ow, 0.0, oc).focus_visible_within_ring(2.0, 0.0, focus_ring_color(l));
@@ -806,7 +807,7 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
             space_tone(l.space, 0.673, 0.079),
             ink,
             ink.alpha(0.74),
-            Color::WHITE,
+            l.surface,
             (0.0, Color::TRANSPARENT),
             (6.0, 24.0, space_tone(l.space, 0.358, 0.075).alpha(0.125)),
         )

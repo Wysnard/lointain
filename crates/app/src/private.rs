@@ -249,7 +249,7 @@ pub fn look(s: &State) -> Look {
         let space = t.space_color(0).to_string();
         Look::new(&t, &space)
     } else {
-        Look::new(&s.theme, s.b.current().color(&s.theme))
+        Look::plain(&s.theme, s.b.current().color(&s.theme))
     }
 }
 

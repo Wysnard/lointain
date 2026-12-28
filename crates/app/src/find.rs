@@ -249,7 +249,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
     let field = text_input(&s.bar.query, l.font(14.0, 450.0))
         .key(crate::bar::INPUT)
         .label("Find in page")
-        .placeholder("Find in page", l.muted.alpha(0.75))
+        .placeholder("Find in page", l.quiet_for(l.muted.alpha(0.75)))
         .color(l.ink)
         .caret(l.accent, l.accent.alpha(0.3))
         .grow(1.0)
@@ -347,7 +347,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         if l.dark {
             l.surface.alpha(0.92)
         } else if l.t.name == "Air" {
-            AIR_FIND_GLASS
+            l.on_surface(AIR_FIND_GLASS)
         } else {
             l.surface.alpha(0.92)
         }
