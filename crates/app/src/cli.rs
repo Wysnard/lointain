@@ -1675,7 +1675,6 @@ mod tests {
         let dir = temp_dir("all-settings");
         let updates: &[(&str, &str)] = &[
             ("transparency", "high"),
-            ("home", "https://example.com"),
             ("extensions", "/tmp/ext-a, /tmp/ext-b"),
             ("spaces", "Home, Work, Reading"),
             ("restore_session", "false"),
@@ -1726,7 +1725,6 @@ mod tests {
         let loaded = files::load(&dir);
         assert!(loaded.config_ok, "problems: {:?}", loaded.problems);
         assert_eq!(loaded.config.transparency, "high");
-        assert_eq!(loaded.config.home, "https://example.com");
         assert_eq!(loaded.config.extensions, vec!["/tmp/ext-a", "/tmp/ext-b"]);
         assert_eq!(loaded.config.spaces, vec!["Home", "Work", "Reading"]);
         assert!(!loaded.config.restore_session);

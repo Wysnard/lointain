@@ -119,13 +119,17 @@ fn settings_controls_apply_live_and_persist() {
     settle(&mut rt);
     assert!(rt.state.settings_active());
 
+    // It opens on General, the first section; the colour scheme is in Look.
+    rt.click("settings-nav-look");
+    settle(&mut rt);
+
     // Change page colour scheme to Dark -> sends SetColorScheme(Some(true))
     rt.click("settings-scheme-dark");
     settle(&mut rt);
     assert_eq!(rt.state.config.pages.scheme, "dark");
 
-    // Switch to General & Search -> pick Kagi preset
-    rt.click("settings-nav-general");
+    // Switch to Search -> pick Kagi preset
+    rt.click("settings-nav-search");
     settle(&mut rt);
     rt.click("settings-preset-kagi");
     settle(&mut rt);

@@ -1,5 +1,9 @@
 //! The Settings tab's layout.
 
+use lointain::settings::Section;
+use lointain::state::State;
+use rune::{Env, Runtime, TextEdit};
+
 use crate::common::*;
 
 #[test]
@@ -14,6 +18,133 @@ fn split_settings_shows_every_transparency_label_in_full() {
                 .find(|e| !e.exiting && e.path.starts_with(&seg.path) && e.text.as_deref() == Some(label))
                 .unwrap_or_else(|| panic!("{size:?}: {label} text"));
             assert!(!t.text_cut, "{size:?}: {label} is truncated");
+        }
+    }
+}
+
+/// Settings on `section`, tall enough to draw all of it, with every extension control there.
+fn page(section: Section) -> Box<Runtime<State>> {
+    let mut s = State::demo();
+    lointain::ext_manager::seed_demo_extensions(&mut s, None, None);
+    s.ext_bridge.snapshot = Some(lointain::ext_manager::demo_snapshot(&s, true));
+    let first = s.extensions[0].id.clone();
+    s.open_extensions_settings(Some(&first));
+    s.open_settings_section(section);
+    let mut rt = Box::new(Runtime::new(s, lointain::view::view, (1320.0, 4000.0), Env::new(true, 1.0)));
+    rt.frame(0.0);
+    rt.frame(1.0);
+    rt
+}
+
+/// The key of the control that changes `setting`, or what it starts with.
+fn control(setting: &str) -> &'static str {
+    match setting {
+        "downloads.folder" => "settings-downloads-folder",
+        "downloads.sidebar" => "settings-toggle-downloads-sidebar",
+        "downloads.preview_pdfs" => "settings-toggle-preview-pdfs",
+        "history.keep_days" => "settings-keep-history-",
+        "transparency" => "settings-glass-",
+        "pages.scheme" => "settings-scheme-",
+        "private.look" => "settings-private-",
+        "icon_labels" => "settings-toggle-icon-labels",
+        "sidebar.side" => "settings-sidebar-side-",
+        "sidebar.visible" => "settings-toggle-sidebar-visible",
+        "search.name" => "settings-search-name",
+        "search.url" => "settings-search-url",
+        "search.suggest" => "settings-search-suggest-mode-",
+        "restore_session" => "settings-toggle-restore",
+        "tabs.sleep_after" => "settings-sleep-after-",
+        "tabs.max_awake" => "settings-max-awake-",
+        "shelf.keep_days" => "settings-keep-days-",
+        "sidebar.swipe_spaces" => "settings-toggle-swipe-spaces",
+        "spaces" => "settings-new-space-input",
+        "agents.ask" => "settings-toggle-ask-agent",
+        "sidebar.extensions" => "settings-toggle-sidebar-ext",
+        "sidebar.extension_open" => "settings-extension-open-",
+        "sidebar.popup" => "settings-popup-side-",
+        "sidebar.pinned_extensions" => "settings-ext-pin-",
+        "extensions" => "settings-ext-load-unpacked",
+        "mods.enabled" => "settings-toggle-mods",
+        other => panic!("{other} has no control named here: say where Settings changes it"),
+    }
+}
+
+fn draws(rt: &Runtime<State>, key: &str) -> bool {
+    rt.elements().iter().any(|e| !e.exiting && e.key.as_deref().is_some_and(|k| if key.ends_with('-') { k.starts_with(key) } else { k == key }))
+}
+
+/// Every setting on offer is on one page, the one the bar and the CLI group it under, and a search
+/// for its name, or for its page's, shows it.
+#[test]
+fn every_setting_is_on_its_own_page_only_and_the_search_finds_it() {
+    let mut pages: Vec<_> = Section::ALL.iter().map(|&sec| (sec, page(sec))).collect();
+    for spec in lointain_core::settings::offered() {
+        let on: Vec<Section> = pages.iter().filter(|(_, rt)| draws(rt, control(spec.key))).map(|(sec, _)| *sec).collect();
+        assert_eq!(on.len(), 1, "{} is on {on:?}", spec.key);
+        assert_eq!(on[0].settings(), Some(spec.section), "{}", spec.key);
+        // Searched for from a page that has none of them.
+        let rt = &mut pages.iter_mut().find(|(sec, _)| *sec == Section::Shortcuts).unwrap().1;
+        for words in [spec.title, spec.section.title()] {
+            rt.update(|s, _| s.settings.search = TextEdit::new(words));
+            rt.frame(2.0);
+            assert!(draws(rt, control(spec.key)), "{} by {words:?}", spec.key);
+        }
+        rt.update(|s, _| s.settings.search = TextEdit::new(""));
+        rt.frame(3.0);
+    }
+}
+
+/// An address opens its section, by the names it has now and the ones it had before.
+#[test]
+fn an_address_opens_its_section_old_names_too() {
+    for (addr, section) in [
+        ("lointain://settings/appearance", Section::Look),
+        ("lointain://settings/general", Section::General),
+        ("lointain://settings/Look", Section::Look),
+        ("lointain://settings/spaces", Section::Spaces),
+        ("lointain://settings/agent", Section::Agent),
+        ("lointain://settings/shortcuts", Section::Shortcuts),
+        ("lointain://settings/extensions", Section::Extensions),
+        ("chrome://extensions", Section::Extensions),
+    ] {
+        let mut s = State::demo();
+        assert_eq!(s.settings.section, Section::ALL[0], "it opens on the first");
+        s.open_settings_section(Section::Tabs);
+        s.open_tab(addr);
+        assert!(s.settings_active(), "{addr}");
+        assert_eq!(s.settings.section, section, "{addr}");
+    }
+}
+
+/// What is quiet in the bookmark import still reads: 4.5:1 on its card, light and night.
+#[test]
+fn the_import_s_captions_read_on_their_card() {
+    use lointain_ui::wcag::wcag_contrast;
+    for night in [false, true] {
+        let mut s = State::demo();
+        if night {
+            s.b.open_private("Private");
+        }
+        let l = lointain::view::look(&s);
+        assert_eq!(l.dark, night);
+        let ratio = wcag_contrast(lointain_ui::inputs::muted_fg(&l), if night { l.surface } else { l.page });
+        assert!(ratio >= 4.5, "night={night}: {ratio:.2}");
+    }
+}
+
+/// The narrow bar of sections says each name in full, or shows its icon alone.
+#[test]
+fn a_narrow_pane_never_cuts_a_section_s_name() {
+    for size in [COMPACT, STANDARD, (1100.0, 700.0), (1320.0, 860.0)] {
+        let rt = settled_scene("settings-split", size);
+        let els = rt.elements();
+        let root = maybe_el(&els, "settings-root").expect("Settings").rect;
+        for sec in Section::ALL {
+            let tab = maybe_el(&els, &format!("settings-nav-{}", sec.id())).unwrap_or_else(|| panic!("{size:?}: {sec:?}"));
+            assert!(tab.rect[0] >= root[0] && tab.rect[0] + tab.rect[2] <= root[0] + root[2], "{size:?}: {sec:?} is outside");
+            for t in els.iter().filter(|e| !e.exiting && e.path.starts_with(&format!("{}/", tab.path)) && e.text.is_some()) {
+                assert!(!t.text_cut && t.rect[2] <= tab.rect[2], "{size:?}: {:?} is cut", t.text);
+            }
         }
     }
 }

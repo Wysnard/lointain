@@ -393,7 +393,7 @@ impl State {
         true
     }
 
-    /// Asks before forgetting kept logins (Settings → General → Logins per Space, the bar).
+    /// Asks before forgetting kept logins (Settings → Spaces and logins, the bar).
     pub(crate) fn open_forget_jars_popup(&mut self, jars: Vec<(String, u64)>, return_focus: Option<String>, tx: &mut Tx) {
         if jars.is_empty() {
             self.notify("No unused logins: every set belongs to a Space");
