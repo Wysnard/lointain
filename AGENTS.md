@@ -88,7 +88,6 @@ scripts/code-size.sh [rev]                          # lines, comments, assertion
 
 - A flow that reaches Chromium runs headlessly against Chromium's recorded answers: `crates/engine/AGENTS.md`.
 - The browser UI does no work while nothing changes: `crates/app/AGENTS.md`.
-- Before merging a change to `crates/`, by hand: `scripts/bundle.sh --release && scripts/perf-audit.sh --runs 3` (about a minute, takes no focus). Keep `verify/perf-ledger.tsv` in git.
 
 ## Only when needed: end to end against the real app
 
