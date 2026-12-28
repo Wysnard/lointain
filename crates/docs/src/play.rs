@@ -470,7 +470,7 @@ fn two_rows(s: &Docs, l: &Look) -> [El; 2] {
 
 pub fn card(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
-    let mut c = Card::new(l).soft(p.many).inset(p.small).error(p.error);
+    let mut c = Card::new(l).inset(p.small).error(p.error);
     if !p.icon {
         c = c.title("Startup");
     }
@@ -479,7 +479,6 @@ pub fn card(s: &Docs, l: &Look) -> Shown {
         live: row().w_full().max_w(380.0).child(c.view()),
         code: chain("Card::new(l)".into(), &[
             (!p.icon, ".title(\"Startup\")"),
-            (p.many, ".soft(true)"),
             (p.small, ".inset(true)"),
             (p.error, ".error(true)"),
             (p.open, ".rows([sidebar, setup])"),
@@ -497,7 +496,6 @@ pub fn card(s: &Docs, l: &Look) -> Shown {
                 p.open = !p.open;
                 p.icon = p.open;
             }),
-            flip(l, "Soft", p.many, |p| p.many = !p.many),
             flip(l, "Inset", p.small, |p| p.small = !p.small),
             flip(l, "Error", p.error, |p| p.error = !p.error),
         ],

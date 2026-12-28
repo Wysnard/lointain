@@ -513,7 +513,7 @@ mod tests {
         let air = Theme::default_theme();
         for t in [air.clone(), theme::night(&air)] {
             let l = Look::new(&t, t.space_color(0));
-            for behind in [l.surface, l.page, crate::wcag::blend(lit(&l), l.surface)] {
+            for behind in [l.card, l.page, crate::wcag::blend(lit(&l), l.card)] {
                 for mark in [Comment, Text, Name, Number] {
                     let ratio = wcag_contrast(ink(&l, mark), behind);
                     assert!(ratio >= 4.5, "{mark:?}, dark {}: {ratio:.2}", l.dark);

@@ -12,11 +12,11 @@ pub struct Look {
     pub t: Theme,
     /// The demo window frame, tinted by the first space's colour as the app tints it.
     pub frame: Color,
-    /// The marketing page's background: pure white (`t.colors.page`).
+    /// The marketing page's background, as the browser's own pages (`t.colors.page`).
     pub bg: Color,
     /// Soft warm-grey card fill (`t.colors.frame`, `#F7F7F5`).
     pub card: Color,
-    /// Elevated white surface (`t.colors.surface`, `#FFFFFF`).
+    /// Elevated white surface (`t.colors.card`, `#FFFFFF`).
     pub surface: Color,
     pub ink: Color,
     pub muted: Color,
@@ -46,7 +46,7 @@ impl Look {
             frame: lointain_ui::Look::new(&t, t.space_color(0)).frame,
             bg,
             card,
-            surface: paint(t.colors.surface),
+            surface: paint(t.colors.card),
             ink: paint(t.colors.ink),
             muted: paint(t.colors.muted),
             line,

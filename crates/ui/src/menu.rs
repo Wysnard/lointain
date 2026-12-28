@@ -33,13 +33,13 @@ pub struct Colors {
 /// The colours of a menu; `glass` when the system blurs what is behind it.
 pub fn colors(l: &Look, glass: bool) -> Colors {
     Colors {
-        fill: l.card.alpha(if glass { 0.96 } else { 1.0 }),
+        fill: l.popover.alpha(if glass { 0.96 } else { 1.0 }),
         edge: l.border_float.1,
         rim: l.rim,
         line: l.line,
         ink: l.ink,
         muted: l.quiet,
-        lit: l.card_lit,
+        lit: l.popover_lit,
         danger_ink: l.danger_ink,
         danger_lit: l.danger_fill,
         far: l.shadow_float,

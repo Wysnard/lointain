@@ -2280,8 +2280,8 @@ mod tests {
             let l = Look::new(theme, theme.space_color(0));
             let meta_idle = ui_bar::meta(&l, false);
             let meta_sel = ui_bar::meta(&l, true);
-            let sel_bg = blend(ui_bar::selected_wash(&l), l.surface);
-            assert!(wcag(blend(meta_idle, l.surface), l.surface) >= 4.5, "{name}: metadata on surface < 4.5");
+            let sel_bg = blend(ui_bar::selected_wash(&l), l.card);
+            assert!(wcag(blend(meta_idle, l.card), l.card) >= 4.5, "{name}: metadata on surface < 4.5");
             assert!(wcag(blend(meta_sel, sel_bg), sel_bg) >= 4.5, "{name}: metadata on selected row < 4.5");
         }
     }

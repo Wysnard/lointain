@@ -620,7 +620,7 @@ fn page_colour(s: &State, l: &Look, id: TabId) -> rune::Color {
 /// The icon a page has of its own.
 fn own_icon(s: &State, l: &Look, id: TabId, size: f32) -> Option<El> {
     if s.is_settings_tab(id) {
-        let (bg, fg) = if l.dark { l.tile(l.space) } else { (crate::look::mix_oklab(l.surface, l.space, 0.24), crate::look::mix_oklab(l.space, l.ink, 0.48)) };
+        let (bg, fg) = if l.dark { l.tile(l.space) } else { (crate::look::mix_oklab(l.card, l.space, 0.24), crate::look::mix_oklab(l.space, l.ink, 0.48)) };
         return Some(row()
             .size(size, size)
             .center()
@@ -635,7 +635,7 @@ fn own_icon(s: &State, l: &Look, id: TabId, size: f32) -> Option<El> {
         return Some(crate::extensions::glyph(s, l, ext_id, name, size));
     }
     if s.is_history_tab(id) {
-        let (bg, fg) = if l.dark { l.tile(l.space) } else { (crate::look::mix_oklab(l.surface, l.space, 0.24), crate::look::mix_oklab(l.space, l.ink, 0.48)) };
+        let (bg, fg) = if l.dark { l.tile(l.space) } else { (crate::look::mix_oklab(l.card, l.space, 0.24), crate::look::mix_oklab(l.space, l.ink, 0.48)) };
         return Some(row()
             .size(size, size)
             .center()
@@ -652,7 +652,7 @@ fn own_icon(s: &State, l: &Look, id: TabId, size: f32) -> Option<El> {
     } else if l.dark {
         l.tile(c)
     } else {
-        (crate::look::mix_oklab(l.surface, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.ink, 0.58))
+        (crate::look::mix_oklab(l.card, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.ink, 0.58))
     };
     if s.b.tab(id).is_some_and(|t| url::is_pdf_url(&t.url)) {
         return Some(row()

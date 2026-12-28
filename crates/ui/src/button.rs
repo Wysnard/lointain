@@ -94,7 +94,7 @@ pub fn colors(l: &Look, variant: Variant, danger: bool) -> Colors {
         Variant::Primary if danger => {
             Colors { fill: l.danger_solid, hover: l.danger_solid_hover, ink: l.on_dark }
         }
-        Variant::Primary => Colors { fill: l.accent, hover: mix_oklab(l.accent, l.surface, 0.12), ink: l.on_fill(l.accent) },
+        Variant::Primary => Colors { fill: l.accent, hover: mix_oklab(l.accent, l.card, 0.12), ink: l.on_fill(l.accent) },
         Variant::Secondary => {
             // Red words need a fainter wash behind them on dark.
             let (rest, hover) = if !l.dark { (0.06, 0.11) } else if l.deep { (0.045, 0.085) } else if danger { (0.07, 0.12) } else { (0.10, 0.16) };

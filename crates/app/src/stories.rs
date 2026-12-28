@@ -247,7 +247,7 @@ fn result_row() -> Story<Shown> {
         let (glyph, title, detail, verb) = if danger { (&icons::TRASH, "Delete space", "", "Run command") } else { (&icons::GLOBE, s.title, "rust-lang.github.io", "Switch") };
         let r = ResultRow::new(l, title).selected(selected).danger(danger).number(Some(3));
         let r = r.view([r.lead(icon(glyph, 16.0).color(tint)), r.words(detail), r.digit(), r.action(verb, None)]);
-        on(l.surface, s.knobs.get(&BAR_W), r)
+        on(l.card, s.knobs.get(&BAR_W), r)
     })
     .variant("Unselected", |_| {})
     .variant("Selected", set(&SELECTED, 1))
@@ -262,7 +262,7 @@ fn key_caps() -> Story<Shown> {
     const GROUPS: &[Group] = &[AROUND];
     story("Labels/Key cap", "", GROUPS, |_, l| {
         let caps = row().gap(8.0).center_y().child(bar::key_cap(l, "esc")).child(bar::key_cap(l, "⌘T")).child(bar::return_cap(l, false, None)).child(bar::return_cap(l, true, None));
-        on(l.surface, 240.0, col().gap(18.0).child(caps).child(bar::hint(l, "⌥↵", "Ask your agent")).child(sidebar::key_hint(l, "↑↓", "Move")))
+        on(l.card, 240.0, col().gap(18.0).child(caps).child(bar::hint(l, "⌥↵", "Ask your agent")).child(sidebar::key_hint(l, "↑↓", "Move")))
     })
 }
 
@@ -303,7 +303,7 @@ fn button() -> Story<Shown> {
         if s.on(&KEYS) {
             b = b.keys("⇧⌘C");
         }
-        on(l.surface, 220.0, row().center().child(b.press(|_: &mut Shown, _| {}).key("button")))
+        on(l.card, 220.0, row().center().child(b.press(|_: &mut Shown, _| {}).key("button")))
     })
     .variant("Primary", set(&VARIANT, 0))
     .variant("Secondary", |_| {})
@@ -357,7 +357,7 @@ fn icon_button() -> Story<Shown> {
         } else {
             row().gap(6.0).child(one(&icons::BACK, "Back")).child(one(&icons::RELOAD, "Reload")).child(one(&icons::SETTINGS, "Settings")).child(one(&icons::CLOSE, "Close"))
         };
-        on(l.surface, 160.0, all.center())
+        on(l.card, 160.0, all.center())
     })
     .variant("Quiet", |_| {})
     .variant("Secondary", set(&VARIANT, 1))
@@ -453,7 +453,7 @@ fn color_picker() -> Story<Shown> {
         if s.on(&APPLY) {
             c = c.apply("Apply", |_: &mut Shown, _, _| {});
         }
-        on(l.surface, s.knobs.get(&PICKER_W), c.edit(|s: &mut Shown| &mut s.colour))
+        on(l.card, s.knobs.get(&PICKER_W), c.edit(|s: &mut Shown| &mut s.colour))
     })
     .variant("Grey", |_| {})
     .variant("Blue", |s| _ = s.colour.set("#3B82F6"))
@@ -479,7 +479,7 @@ fn swatch() -> Story<Shown> {
     story("Inputs/Swatch", "", GROUPS, |s, l| {
         let picked = s.on(&PICKED);
         let flip = move |s: &mut Shown, _: &mut Tx| s.knobs.set(&PICKED, if picked { 0.0 } else { 1.0 });
-        on(l.surface, 120.0, row().center().child(Swatch::new(l, "Colour", l.space).large(s.on(&LARGE)).named(s.on(&NAMED)).on(picked).any(s.on(&ANY)).open(s.on(&OPEN)).press(flip).key("swatch")))
+        on(l.card, 120.0, row().center().child(Swatch::new(l, "Colour", l.space).large(s.on(&LARGE)).named(s.on(&NAMED)).on(picked).any(s.on(&ANY)).open(s.on(&OPEN)).press(flip).key("swatch")))
     })
     .variant("At rest", set(&SPACE, 0))
     .variant("Picked", |s| {

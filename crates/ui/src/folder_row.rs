@@ -136,7 +136,7 @@ impl<'a> FolderRow<'a> {
             return None;
         }
         let l = self.l;
-        let (fill, edge) = if l.dark { (mix_oklab(l.frame, l.ink, if l.deep { 0.09 } else { 0.14 }), l.ink.alpha(if l.deep { 0.08 } else { 0.12 })) } else { (l.surface, l.ink.alpha(0.09)) };
+        let (fill, edge) = if l.dark { (mix_oklab(l.frame, l.ink, if l.deep { 0.09 } else { 0.14 }), l.ink.alpha(if l.deep { 0.08 } else { 0.12 })) } else { (l.card, l.ink.alpha(0.09)) };
         let chip = |(i, page): (usize, El)| {
             let c = row().size(20.0, 20.0).center().radius(6.0).fill(fill).border(1.0, edge).shrink_by(0.0).child(page);
             // Over the one before by its margin only, so no icon is cut.
@@ -189,7 +189,7 @@ impl<'a> FolderRow<'a> {
             (_, _, true) => l.accent.alpha(0.6),
             _ => l.quiet,
         };
-        row().w_full().h(l.t.layout.row_height).pl(9.0).pr(5.0).gap(9.0).center_y().radius(l.t.radius.control).fill(l.surface).border(1.0, border).child(self.icon())
+        row().w_full().h(l.t.layout.row_height).pl(9.0).pr(5.0).gap(9.0).center_y().radius(l.t.radius.control).fill(l.card).border(1.0, border).child(self.icon())
     }
 
     /// The row, with `parts` in it from the start to the end. One that is `None` is left out.

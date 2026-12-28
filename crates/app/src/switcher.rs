@@ -461,7 +461,7 @@ struct Palette {
 
 fn palette(l: &Look) -> Palette {
     Palette {
-        panel_bg: l.surface.alpha(0.96),
+        panel_bg: l.card.alpha(0.96),
         panel_border: l.border_float.1,
         panel_shadow: l.shadow_dialog,
         card_sel_bg: if l.deep { l.lift(0.11) } else { l.accent.alpha(if l.dark { 0.14 } else { 0.055 }) },

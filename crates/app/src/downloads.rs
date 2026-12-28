@@ -555,7 +555,7 @@ struct Palette {
 
 fn palette(l: &Look) -> Palette {
     Palette {
-        paper: if l.dark { l.card } else { l.surface },
+        paper: if l.dark { l.popover } else { l.card },
         // Thin in the dark, so that the letters on a tile keep >= 4.5:1.
         wash: l.ink.alpha(if l.deep { 0.012 } else if l.dark { 0.035 } else { 0.055 }),
         line: l.line,

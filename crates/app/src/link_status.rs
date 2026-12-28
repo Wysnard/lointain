@@ -312,7 +312,7 @@ struct Palette {
 
 fn palette(l: &Look, private: bool) -> Palette {
     Palette {
-        bg: l.surface.alpha(0.97),
+        bg: l.card.alpha(0.97),
         border: if private && l.dark && !l.deep { l.private.alpha(0.18) } else { l.line },
         shadow: l.shadow_chip,
         host_ink: l.ink,

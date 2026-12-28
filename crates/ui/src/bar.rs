@@ -203,11 +203,11 @@ impl<'a> CommandBar<'a> {
         let r = l.t.radius.bar;
         let blur = self.glass != Glass::Opaque;
         let fill = if !blur {
-            l.surface
+            l.card
         } else if l.dark {
-            l.surface.alpha(0.88)
+            l.card.alpha(0.88)
         } else {
-            l.surface.alpha(0.86)
+            l.card.alpha(0.86)
         };
         // Quiet: no mode stripe; the selected row and its verb say what Return does.
         let mut content = col().w_full().fill(fill);

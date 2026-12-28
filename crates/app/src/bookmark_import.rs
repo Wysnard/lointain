@@ -624,7 +624,7 @@ fn card_border(l: &Look) -> Color {
 }
 
 fn card_fill(l: &Look) -> Color {
-    if l.dark { l.surface } else { l.page }
+    l.card
 }
 
 fn err_fg(l: &Look) -> Color {

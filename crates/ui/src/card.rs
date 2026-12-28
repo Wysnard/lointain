@@ -14,7 +14,6 @@ pub struct Card<'a> {
     title: Option<String>,
     padding: f32,
     gap: f32,
-    soft: bool,
     inset: bool,
     error: bool,
     rows: bool,
@@ -24,7 +23,7 @@ pub struct Card<'a> {
 impl<'a> Card<'a> {
     /// An empty card.
     pub fn new(l: &'a Look) -> Self {
-        Card { l, title: None, padding: 20.0, gap: 14.0, soft: false, inset: false, error: false, rows: false, children: Vec::new() }
+        Card { l, title: None, padding: 20.0, gap: 14.0, inset: false, error: false, rows: false, children: Vec::new() }
     }
 
     /// What the card is about, at its top.
@@ -45,13 +44,7 @@ impl<'a> Card<'a> {
         self
     }
 
-    /// A faint grey instead of white, for a card that holds other cards.
-    pub fn soft(mut self, soft: bool) -> Self {
-        self.soft = soft;
-        self
-    }
-
-    /// Tighter corners, for a card inside another one.
+    /// For a card inside another one: the page's colour shows again, and its corners are tighter.
     pub fn inset(mut self, inset: bool) -> Self {
         self.inset = inset;
         self
@@ -90,12 +83,7 @@ impl<'a> Card<'a> {
         let (fill, edge) = if self.error {
             (red.alpha(if l.deep { 0.08 } else if l.dark { 0.14 } else { 0.08 }), red.alpha(if l.dark { 0.45 } else { 0.35 }))
         } else {
-            let fill = match (l.dark, self.inset, self.soft) {
-                (_, true, _) | (false, _, false) => l.page,
-                (true, ..) => l.surface,
-                (false, _, true) => l.wash(0.025),
-            };
-            (fill, if l.dark { l.line } else { l.ink.alpha(0.10) })
+            (if self.inset { l.page } else { l.card }, l.line)
         };
         let mut c = col().w_full().min_w(0.0).radius(r).fill(fill).border(1.0, edge);
         c = if self.rows { c.clip_rounded(r) } else { c.padding(self.padding).gap(self.gap) };

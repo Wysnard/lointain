@@ -258,7 +258,7 @@ pub fn name_box(l: &Look, wrong: bool) -> El {
         (_, true) => l.accent.alpha(0.65),
         _ => l.quiet,
     };
-    let b = row().w_full().h(28.0).pl(6.0).pr(3.0).gap(6.0).center_y().radius(l.t.radius.control).fill(l.surface).border(1.0, border);
+    let b = row().w_full().h(28.0).pl(6.0).pr(3.0).gap(6.0).center_y().radius(l.t.radius.control).fill(l.card).border(1.0, border);
     if l.dark { b } else { b.shade(l.shadow_control) }
 }
 

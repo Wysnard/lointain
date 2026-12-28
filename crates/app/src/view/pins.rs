@@ -609,7 +609,7 @@ pub(super) fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>, win_size: (
         .size(sz, sz)
         .center()
         .radius(s.theme.radius.control)
-        .fill(l.surface)
+        .fill(l.card)
         .border(1.0, border)
         .shade(l.shadow_near)
         .shade(l.shadow_lifted)

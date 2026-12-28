@@ -333,7 +333,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
         let bg = if open {
             l.row_lit
         } else {
-            l.surface
+            l.card
         };
         let aria = format!(
             "Filters: {}, {}, {}",

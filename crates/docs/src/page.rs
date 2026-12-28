@@ -51,7 +51,7 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
     let framed = |e: El| e.w_full().px(gutter);
     let words = article(s, l, w, page);
     // As in the browser's window: the frame takes the colour, and the page is a sheet on it.
-    let words = words.fill(l.surface);
+    let words = words.fill(l.page);
     let body = if w == Width::Phone || w == Width::Narrow {
         // From one side of the window to the other.
         col().w_full().gap(20.0).pt(20.0).child(components(s, l, true).px(gutter - 10.0)).child(words.w_full().px(gutter).pt(SHEET).pb(96.0))

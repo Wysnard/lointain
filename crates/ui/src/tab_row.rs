@@ -444,7 +444,7 @@ pub fn page_icon(l: &Look, glyph: &'static Icon, colour: Color, size: f32) -> El
 /// The fill and the ink of a page's stand-in icon: neutral on Air in the dark, where a square of the
 /// Space's colour is seen before the folders' own colours are.
 pub(crate) fn page_colours(l: &Look, colour: Color) -> (Color, Color) {
-    if l.deep { l.no_icon() } else if l.dark { l.tile(colour) } else { (mix_oklab(l.surface, colour, 0.30).alpha(0.88), mix_oklab(colour, l.ink, 0.58)) }
+    if l.deep { l.no_icon() } else if l.dark { l.tile(colour) } else { (mix_oklab(l.card, colour, 0.30).alpha(0.88), mix_oklab(colour, l.ink, 0.58)) }
 }
 
 #[cfg(test)]

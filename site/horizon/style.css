@@ -111,7 +111,7 @@ small { display: block; font: 600 1.5cqw var(--rune-sans); text-transform: upper
 .photo { position: absolute; inset: 31% 4% 5%; border-radius: 1cqw; background-position: var(--crop); background-size: 203% 310% }
 .spaces .page, .split .page { right: 39%; font-size: 4cqw }
 .notes { left: 62.6%; font: 2cqw/2 var(--rune-sans); letter-spacing: normal }
-.private .page { background: var(--card) }
+.private .page { background: var(--popover) }
 small { font-size: max(12px, 1.5cqw) }
 .notes { font-size: max(12px, 2cqw); line-height: 1.55 }
 @container (max-width: 510px) {

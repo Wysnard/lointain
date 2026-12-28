@@ -19,7 +19,7 @@ pub struct Look {
     /// Private Night, which keeps a violet of its own.
     pub deep: bool,
     pub frame: Color,
-    pub surface: Color,
+    pub card: Color,
     pub ink: Color,
     pub muted: Color,
     pub line: Color,
@@ -34,9 +34,9 @@ pub struct Look {
     pub quiet: Color,
     pub scrim: Color,
     // What each of these is for is said once, in `Colors` (crates/core/src/theme.rs).
-    pub card: Color,
-    pub card_high: Color,
-    pub card_lit: Color,
+    pub popover: Color,
+    pub popover_high: Color,
+    pub popover_lit: Color,
     pub rim: Color,
     pub row_line: Color,
     pub row_hover: Color,
@@ -176,7 +176,7 @@ impl Look {
             deep,
             frame: paint(c.frame),
             line: paint(c.line),
-            surface: paint(c.surface),
+            card: paint(c.card),
             ink: paint(c.ink),
             muted: paint(c.muted),
             accent: paint(c.accent),
@@ -184,9 +184,9 @@ impl Look {
             sheet: paint(c.sheet),
             quiet: paint(c.quiet),
             scrim: paint(c.scrim),
-            card: paint(c.card),
-            card_high: paint(c.card_high),
-            card_lit: paint(c.card_lit),
+            popover: paint(c.popover),
+            popover_high: paint(c.popover_high),
+            popover_lit: paint(c.popover_lit),
             rim: paint(c.rim),
             row_line: paint(c.row_line),
             row_hover: paint(c.row_hover),
@@ -250,9 +250,9 @@ impl Look {
         (&self.t.name, &self.t.font.family).hash(&mut h);
         (self.dark, self.deep).hash(&mut h);
         self.size.to_bits().hash(&mut h);
-        let colors = [self.frame, self.surface, self.ink, self.muted, self.line, self.accent, self.page, self.sheet, self.quiet, self.scrim, self.space, self.wash];
+        let colors = [self.frame, self.card, self.ink, self.muted, self.line, self.accent, self.page, self.sheet, self.quiet, self.scrim, self.space, self.wash];
         let meant = [
-            self.card, self.card_high, self.card_lit, self.rim, self.row_line, self.row_hover,
+            self.popover, self.popover_high, self.popover_lit, self.rim, self.row_line, self.row_hover,
             self.row_lit, self.picked, self.danger_ink, self.danger_fill, self.danger_solid, self.danger_solid_hover,
             self.failed, self.warn_ink, self.warn_fill, self.good_ink, self.good_fill, self.private,
             self.private_ink, self.file_archive, self.file_pdf, self.file_text, self.file_data, self.file_image,
@@ -304,7 +304,7 @@ impl Look {
         let mut lab = colour.to_oklab();
         lab[0] = lab[0].max(0.82);
         let k = (0.11 / lab[1].hypot(lab[2]).max(1e-4)).min(1.0);
-        (mix_oklab(self.surface, colour, 0.18), Color::from_oklab([lab[0], lab[1] * k, lab[2] * k, 1.0]).alpha(colour.a))
+        (mix_oklab(self.card, colour, 0.18), Color::from_oklab([lab[0], lab[1] * k, lab[2] * k, 1.0]).alpha(colour.a))
     }
 
     /// The tile and the glyph of a page with no icon of its own, on Air in the dark.
@@ -481,7 +481,7 @@ mod tests {
         for hex in spaces(&air) {
             let l = Look::new(&air, &hex);
             // The deepest a row of a list gets on each: the one that is picked.
-            for (on, bg) in [("page", l.page), ("card", l.surface), ("lit row", crate::wcag::blend(l.row_lit, l.page)), ("lit row of a card", crate::wcag::blend(l.card_lit, l.card))] {
+            for (on, bg) in [("page", l.page), ("card", l.card), ("lit row", crate::wcag::blend(l.row_lit, l.page)), ("lit row of a menu", crate::wcag::blend(l.popover_lit, l.popover))] {
                 for (what, ink, least) in [("ink", l.ink, 7.0), ("muted", l.muted, 4.5), ("quiet", l.quiet, 4.5)] {
                     let got = wcag_contrast(ink, bg);
                     assert!(got >= least, "{hex}: {what} on the {on} is {got:.2}");
@@ -499,11 +499,13 @@ mod tests {
         };
         for grey in ["#C8C8C8", "#000000", "#FFFFFF", "#808080"] {
             let l = Look::new(&air, grey);
-            assert_eq!((l.page, l.surface), (Color::WHITE, Color::WHITE), "{grey}");
+            assert_eq!(l.card, Color::WHITE, "{grey}");
+            assert!(chroma(l.page) < 0.0005, "{grey}: the page has a hue");
         }
         for hex in spaces(&air) {
             let l = Look::new(&air, &hex);
             assert_eq!(l.sheet, Color::WHITE, "{hex}: a website's sheet");
+            assert!(l.page.to_oklab()[0] > l.frame.to_oklab()[0], "{hex}: the frame is lighter than the page on it");
             if chroma(l.space) < 0.06 {
                 continue;
             }
@@ -519,7 +521,21 @@ mod tests {
         assert!(chroma(stone.page) > 0.0005 && chroma(stone.page) < chroma(Look::new(&air, air.space_color(0)).page) * 0.5, "Stone gives less than Blue");
         let night = lointain_core::theme::night(&air);
         let l = Look::new(&night, night.space_color(0));
-        assert_eq!((l.page, l.surface), (paint(night.colors.page), paint(night.colors.surface)), "a dark look keeps its own");
+        assert_eq!((l.page, l.card), (paint(night.colors.page), paint(night.colors.card)), "a dark look keeps its own");
+    }
+
+    /// A card the colour of its page is only a thin line, and looks like nothing.
+    #[test]
+    fn a_card_stands_off_the_page_in_every_look() {
+        let (air, dark) = (Theme::default_theme(), Theme::dark_theme());
+        let night = lointain_core::theme::night(&air);
+        for (name, t) in [("light", &air), ("dark", &dark), ("night", &night)] {
+            for hex in spaces(t) {
+                let l = Look::new(t, &hex);
+                let step = l.card.to_oklab()[0] - l.page.to_oklab()[0];
+                assert!(step > 0.015, "{name}, {hex}: a card is {step:.4} lighter than its page");
+            }
+        }
     }
 
     #[test]
@@ -568,8 +584,8 @@ mod tests {
             let l = Look::new(&dark, &hex);
             assert!(l.dark && l.deep);
             let light = |c: Color| c.to_oklab()[0];
-            assert!((light(l.frame) - 0.316).abs() < 0.01 && (light(l.page) - 0.235).abs() < 0.01 && (light(l.surface) - 0.29).abs() < 0.01, "{hex}");
-            let mut grounds = vec![("frame", l.frame), ("page", l.page), ("card", l.surface)];
+            assert!((light(l.frame) - 0.316).abs() < 0.01 && (light(l.page) - 0.235).abs() < 0.01 && (light(l.card) - 0.29).abs() < 0.01, "{hex}");
+            let mut grounds = vec![("frame", l.frame), ("page", l.page), ("card", l.card)];
             for (_, t) in lointain_core::config::TRANSPARENCY {
                 grounds.extend(glass.map(|g| ("glass", crate::wcag::blend(l.frame_at(t), g))));
             }
@@ -593,7 +609,7 @@ mod tests {
             assert!((55.0..92.0).contains(&hue(l.frame)), "{hex}: {}", hue(l.frame));
         }
         for l in [&grey, &of("#000000"), &of("#FFFFFF")] {
-            assert!([l.frame, l.page, l.surface].iter().all(|c| chroma(*c) < 0.002));
+            assert!([l.frame, l.page, l.card].iter().all(|c| chroma(*c) < 0.002));
         }
         assert!(chroma(stone.frame) > 0.016 && apart(stone.frame, grey.frame) > 0.016, "{}", chroma(stone.frame));
         assert!(apart(stone.seen(color("#B8B3A8")), grey.space) > 0.03, "a Stone folder beside a Grey one");
@@ -635,7 +651,7 @@ mod tests {
             for i in 0..=100 {
                 let l = Look::new(&dark, &mix_oklab(a, b, i as f32 / 100.0).hex());
                 if let Some(last) = last.replace(l.clone()) {
-                    for (what, step) in [("frame", apart(l.frame, last.frame)), ("page", apart(l.page, last.page)), ("card", apart(l.surface, last.surface))] {
+                    for (what, step) in [("frame", apart(l.frame, last.frame)), ("page", apart(l.page, last.page)), ("card", apart(l.card, last.card))] {
                         assert!(step < 0.012, "{from} to {to}: the {what} jumps {step:.4} at {i}%");
                     }
                 }
@@ -681,7 +697,7 @@ mod tests {
             let fresh = Look::build(theme, hex);
             assert_eq!((cached.dark, cached.deep), (fresh.dark, fresh.deep));
             assert_eq!(cached.frame, fresh.frame);
-            assert_eq!(cached.surface, fresh.surface);
+            assert_eq!(cached.card, fresh.card);
             assert_eq!(cached.ink, fresh.ink);
             assert_eq!(cached.muted, fresh.muted);
             assert_eq!(cached.line, fresh.line);

@@ -484,8 +484,8 @@ mod tests {
         let night = crate::private::night(&air);
         for (name, theme) in [("air", &air), ("private-night", &night)] {
             let l = Look::new(theme, theme.space_color(0));
-            assert!(wcag_contrast(l.ink, l.surface) >= 7.0, "{name}: popover ink vs surface");
-            let reset_bg = blend(if l.dark { l.wash(0.08) } else { Color::BLACK.alpha(0.036) }, l.surface);
+            assert!(wcag_contrast(l.ink, l.card) >= 7.0, "{name}: popover ink vs surface");
+            let reset_bg = blend(if l.dark { l.wash(0.08) } else { Color::BLACK.alpha(0.036) }, l.card);
             assert!(wcag_contrast(l.ink, reset_bg) >= 4.5, "{name}: Reset button ink vs fill");
             let addr_bg = blend(if l.dark { l.wash(0.065) } else { Color::WHITE.alpha(0.68) }, l.frame);
             let badge_bg = blend(if l.dark { l.wash(0.11) } else { l.ink.alpha(0.055) }, addr_bg);

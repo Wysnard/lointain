@@ -985,7 +985,7 @@ pub struct Palette {
 /// Proposal 05 surface tokens harmonized with Air light and Private Night / dark themes.
 pub fn palette(l: &Look, blur: bool) -> Palette {
     Palette {
-        bg: l.surface.alpha(if blur { 0.96 } else { 1.0 }),
+        bg: l.card.alpha(if blur { 0.96 } else { 1.0 }),
         border: l.border_float.1,
         rim: l.rim,
         sep: l.line,

@@ -865,11 +865,10 @@ examples! {
     }
 
     /// A card in a card
-    /// The outer one is soft, the inner one inset.
-    fn card_soft(l, _) {
+    /// The inner one is `inset`: the page shows again inside the card.
+    fn card_inset(l, _) {
         let line = |name: &str| row().w_full().px(14.0).py(10.0).child(text(name.to_string()).font(l.body()).color(l.ink));
         Card::new(l)
-            .soft(true)
             .padding(16.0)
             .gap(12.0)
             .title("Mods")

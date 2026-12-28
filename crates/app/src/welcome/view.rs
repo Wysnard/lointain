@@ -72,7 +72,7 @@ fn around(l: &Look) -> Color {
 
 /// The line that is picked, on the page.
 fn picked(l: &Look) -> Color {
-    if l.deep { l.surface } else { l.row_lit }
+    if l.deep { l.card } else { l.row_lit }
 }
 
 /// Whether setting the agent up is what the page asks for: its button is the black one, and Return's.
@@ -216,7 +216,7 @@ fn key_chip(l: &Look, keys: &str) -> El {
         .py(3.0)
         .center_y()
         .radius(5.0)
-        .fill(l.surface)
+        .fill(l.card)
         .border(1.0, l.line)
         .child(text(keys.to_string()).font(l.font(12.5, 450.0)).color(l.ink))
 }

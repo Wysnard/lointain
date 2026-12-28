@@ -32,7 +32,8 @@ rose = 3.0
 
 # What makes the light, the dark and private browsing's night. What each is: `Scheme` in derive.rs.
 [inputs.light]
-page = 1.0
+# Not white, so that a card, which is, stands off it.
+page = 0.982
 frame = 0.976
 wash = 0.85
 most = 0.11

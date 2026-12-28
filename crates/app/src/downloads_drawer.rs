@@ -137,8 +137,8 @@ struct DrawerPalette {
 
 fn palette(l: &Look) -> DrawerPalette {
     DrawerPalette {
-        paper: if l.dark { l.card } else { l.surface.alpha(0.95) },
-        doc_bg: l.card_high,
+        paper: if l.dark { l.popover } else { l.card.alpha(0.95) },
+        doc_bg: l.popover_high,
         wash: l.ink.alpha(if l.deep { 0.025 } else if l.dark { 0.07 } else { 0.06 }),
         line: l.line,
         bar: crate::downloads::file_mark(l),

@@ -145,8 +145,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .h(if compact { 44.0 } else { 50.0 })
         .px(if narrow { 10.0 } else if compact { 12.0 } else { 20.0 })
         .gap(if narrow { 8.0 } else { 12.0 })
-        .center_y()
-        .fill(l.wash(0.025));
+        .center_y();
 
     if narrow {
         bar = bar.child(badge).child(search_box);
@@ -194,8 +193,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .h_full()
         .px(10.0)
         .py(16.0)
-        .gap(3.0)
-        .fill(l.wash(0.025));
+        .gap(3.0);
 
     let searching = !s.settings.search.text.trim().is_empty();
     for sec in Section::ALL {
@@ -240,7 +238,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
             muted_fg(l)
         };
         item = if active {
-            item.fill(if l.dark { l.lift(0.11) } else { l.page })
+            item.fill(if l.dark { l.lift(0.11) } else { l.card })
                 .shade(l.shadow_control)
                 .edge(l.border_tab)
         } else {
@@ -322,8 +320,7 @@ fn compact_nav(s: &State, l: &Look, narrow: bool, icons: bool) -> El {
         .px(6.0)
         .gap(if icons { 4.0 } else { 0.0 })
         .justify_between()
-        .center_y()
-        .fill(l.wash(0.024));
+        .center_y();
     let searching = !s.settings.search.text.trim().is_empty();
     for sec in Section::ALL {
         let active = !searching && s.settings.section == sec;
@@ -371,7 +368,7 @@ fn compact_nav(s: &State, l: &Look, narrow: bool, icons: bool) -> El {
             pill.child(name)
         };
         pill = if active {
-            pill.fill(if l.dark { l.lift(0.14) } else { l.page }).border(1.0, l.line)
+            pill.fill(if l.dark { l.lift(0.14) } else { l.card }).border(1.0, l.line)
         } else {
             pill.hover_fill(l.wash(0.06))
         };
@@ -629,7 +626,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                         seg = seg.grow(1.0).w(0.0).min_w(0.0);
                     }
                     seg = if selected {
-                        seg.fill(if l.dark { l.lift(0.16) } else { l.page })
+                        seg.fill(if l.dark { l.lift(0.16) } else { l.card })
                             .shade(l.shadow_control)
                     } else {
                         seg.hover_fill(l.wash(0.05))
@@ -823,10 +820,10 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
     } else if l.deep {
         // The more it lets through, the nearer the sidebar is to the dark glass behind it.
         let glass = |c: Color| mix_oklab(l.frost, c, tint_strength.clamp(0.55, 1.0));
-        (glass(preview_look.surface), glass(preview_look.frame), l.line, l.ink.alpha(0.16))
+        (glass(preview_look.card), glass(preview_look.frame), l.line, l.ink.alpha(0.16))
     } else if l.dark {
         (
-            mix_oklab(l.surface, preview_space, 0.14),
+            mix_oklab(l.card, preview_space, 0.14),
             preview_look.frame,
             l.line,
             l.ink.alpha(0.20),
@@ -1899,7 +1896,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                         .px(11.0)
                         .center_y()
                         .radius(13.0)
-                        .fill(if l.dark { l.surface } else { l.page })
+                        .fill(l.card)
                         .border(1.0, accent)
                         .shade(l.shadow_control)
                         .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(11.5, 550.0)).color(accent_words(l))),
@@ -2090,7 +2087,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
         toolbar_rows.push(ControlRow::new(l, "Extension popup placement").note("Which corner of the page an extension popup opens from when using popup mode.").stacked(compact || narrow).control(seg).key(row_key("Extension popup placement")));
     }
     if !toolbar_rows.is_empty() {
-        let mut card = Card::new(l).padding(pad).gap(14.0).soft(true).view()
+        let mut card = Card::new(l).padding(pad).gap(14.0).view()
             .key("settings-card-toolbar-&-popups")
             .child(text("TOOLBAR & POPUPS").font(l.label()).color(muted_fg(l)));
         for ch in card::divided(l, toolbar_rows) {
@@ -2134,7 +2131,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                 tx.animated();
             }).key("settings-toggle-mods"));
 
-        let mut card = Card::new(l).padding(pad).gap(12.0).soft(true).view()
+        let mut card = Card::new(l).padding(pad).gap(12.0).view()
             .key("settings-card-luau-mods")
             .child(header);
 

@@ -222,8 +222,8 @@ fn look_for(mode: Mode, colour: &str) -> Look {
 fn tint(colour: &str) -> String {
     let rule = |selector: &str, mode| {
         let c = theme_for(mode).palette(derive::read(colour)).colors;
-        let [frame, surface, card] = [c.frame, c.surface, c.card].map(derive::hex);
-        format!("{selector}{{--frame:{frame};--surface:{surface};--card:{card}}}")
+        let [frame, page, card, popover] = [c.frame, c.page, c.card, c.popover].map(derive::hex);
+        format!("{selector}{{--frame:{frame};--page:{page};--card:{card};--popover:{popover}}}")
     };
     rule(":root", Mode::Light) + &rule("html.dark", Mode::Dark)
 }

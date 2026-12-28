@@ -134,9 +134,9 @@ impl<'a> Checkbox<'a> {
         let l = self.l;
         let b = row().size(17.0, 17.0).center().shrink_by(0.0).radius(5.0);
         let b = if self.on {
-            b.fill(l.ink).child(icon(&icons::CHECK, 11.5).color(l.surface))
+            b.fill(l.ink).child(icon(&icons::CHECK, 11.5).color(l.card))
         } else {
-            b.fill(l.surface).border(1.25, l.ink.alpha(if l.dark { 0.45 } else { 0.32 }))
+            b.fill(l.card).border(1.25, l.ink.alpha(if l.dark { 0.45 } else { 0.32 }))
         };
         if self.disabled { b.opacity(0.45) } else { b }
     }
@@ -250,7 +250,7 @@ impl<'a> Segmented<'a> {
             }
             if on {
                 b = b
-                    .fill(if l.dark { l.lift(0.16) } else { l.page })
+                    .fill(if l.dark { l.lift(0.16) } else { l.card })
                     .shade(l.shadow_control);
             } else if !disabled {
                 b = b.hover_fill(l.wash(0.05));

@@ -761,14 +761,14 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
 
     let (zone_fill, border_color, cue_ink, caption_ink, pill_fill, pill_border) = if s.b.in_private() {
         let m = l.private;
-        (m.alpha(0.11), m.alpha(0.68), l.ink, l.muted, l.surface.alpha(0.96), (1.0, m.alpha(0.35)))
+        (m.alpha(0.11), m.alpha(0.68), l.ink, l.muted, l.card.alpha(0.96), (1.0, m.alpha(0.35)))
     } else if l.dark {
         (
             l.space.alpha(if l.deep { 0.035 } else { 0.11 }),
             l.space.alpha(0.68),
             l.ink,
             if l.deep { l.ink.alpha(0.84) } else { l.muted },
-            l.surface.alpha(0.96),
+            l.card.alpha(0.96),
             (1.0, l.space.alpha(0.35)),
         )
     } else {
@@ -778,7 +778,7 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
             space_tone(l.space, 0.673, 0.079),
             ink,
             ink.alpha(0.74),
-            l.surface,
+            l.card,
             (0.0, Color::TRANSPARENT),
         )
     };
@@ -913,7 +913,7 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
         Axis::Row => (col(), el().size(15.0, 1.0).my(2.0)),
         Axis::Column => (row(), el().size(1.0, 15.0).mx(2.0)),
     };
-    let tint = l.surface.alpha(if opaque { 1.0 } else { 0.90 });
+    let tint = l.card.alpha(if opaque { 1.0 } else { 0.90 });
     if inline {
         rail = rail.absolute(x, y).shade(l.shadow_lifted).fill(tint).border(1.0, l.line);
     } else if !opaque {

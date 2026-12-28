@@ -478,7 +478,7 @@ pub fn panel(
         .gap(2.0)
         .center_y()
         .radius(8.0)
-        .fill(if l.dark { l.card } else { l.surface })
+        .fill(if l.dark { l.popover } else { l.card })
         .edge(l.border_float)
         .shade(l.shadow_chip)
         .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })

@@ -29,7 +29,7 @@ impl<'a> Popover<'a> {
     /// The panel, as wide as the caller makes it, and keyed as the caller likes.
     pub fn view(self) -> El {
         let l = self.l;
-        let p = col().radius(RADIUS).fill(l.card);
+        let p = col().radius(RADIUS).fill(l.popover);
         let p = p.edge(l.border_float).shade(l.shadow_float).shade(l.shadow_near);
         // What it holds is there with it: left alone, Rune fades each part in.
         let p = if let Some(body) = self.body { p.child(body.instant_entrances()) } else { p };

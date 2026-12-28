@@ -103,7 +103,7 @@ impl<'a> PinTile<'a> {
     /// under it.
     pub fn number(&self, keys: &str) -> Option<El> {
         let l = self.l;
-        Some(row().pin(None, None, Some(2.0), Some(2.0)).h(15.0).px(3.0).center().radius(4.0).fill(l.surface).child(number_text(l, keys)))
+        Some(row().pin(None, None, Some(2.0), Some(2.0)).h(15.0).px(3.0).center().radius(4.0).fill(l.card).child(number_text(l, keys)))
     }
 
     /// The button in the top corner that closes the page, while it has one and the mouse or the
@@ -113,7 +113,7 @@ impl<'a> PinTile<'a> {
             return None;
         }
         let l = self.l;
-        let on = l.surface;
+        let on = l.card;
         Some(row().pin(None, Some(2.0), Some(2.0), None).size(17.0, 17.0).center().radius(5.0).fill(on.alpha(0.92)).hover_fill(on).child(icon(&icons::MINUS, 12.0).color(l.muted)))
     }
 

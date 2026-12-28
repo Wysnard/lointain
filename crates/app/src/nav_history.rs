@@ -677,7 +677,7 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
     let rect = compute_panel_rect(menu.anchor, menu.items.len(), win_size);
     let list_max_h = (rect[3] - PANEL_PAD * 2.0 - CAPTION_HEIGHT).max(ROW_HEIGHT);
 
-    let bg = l.surface.alpha(0.97);
+    let bg = l.card.alpha(0.97);
     let hover_bg = if l.dark { l.wash(0.11) } else { l.ink.alpha(0.055) };
     let caption_color = l.muted;
     let host_color = l.muted;
@@ -862,7 +862,7 @@ mod tests {
         let night = crate::private::night(&air);
         for (name, theme) in [("air", &air), ("private-night", &night)] {
             let l = Look::new(theme, theme.space_color(0));
-            let surface = l.surface;
+            let surface = l.card;
             assert!(wcag_contrast(l.ink, surface) >= 7.0, "{name}: title ink vs surface");
             assert!(wcag_contrast(l.muted, surface) >= 4.5, "{name}: caption/host muted vs surface");
         }

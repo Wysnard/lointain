@@ -191,7 +191,7 @@ pub fn shape(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     let lifted = |key: &str, n: &str, about: &str, shade: Option<(f32, f32, Color)>| {
         use lointain_ui::Edges;
         col().key(format!("lift-{key}")).gap(3.0)
-            .child(el().w_full().h(64.0).radius(12.0).fill(l.surface).border(1.0, l.wash(0.10)).shade(shade).mb(20.0))
+            .child(el().w_full().h(64.0).radius(12.0).fill(l.card).border(1.0, l.wash(0.10)).shade(shade).mb(20.0))
             .child(name(l, n))
             .child(small(l, about.to_string()))
     };

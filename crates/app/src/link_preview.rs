@@ -186,7 +186,7 @@ fn palette(s: &State, l: &Look, private: bool) -> Palette {
         Palette {
             scrim: l.scrim,
             card_bg: l.page,
-            header_bg: l.surface,
+            header_bg: l.card,
             border: l.accent.alpha(0.45),
             border_w: 1.5,
             header_line: l.accent.alpha(0.18),
@@ -200,7 +200,7 @@ fn palette(s: &State, l: &Look, private: bool) -> Palette {
         Palette {
             scrim: l.scrim,
             card_bg: l.sheet,
-            header_bg: l.surface,
+            header_bg: l.card,
             border: l.border_float.1,
             border_w: 1.0,
             header_line: l.line,

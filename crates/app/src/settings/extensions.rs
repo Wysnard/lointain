@@ -101,7 +101,7 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
             .child(controls)
     };
 
-    let mut card = Card::new(l).padding(pad).gap(12.0).soft(true).view()
+    let mut card = Card::new(l).padding(pad).gap(12.0).view()
         .key("settings-card-chrome-extensions")
         .child(head);
 
@@ -430,7 +430,7 @@ fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
             })
             .child(text(a.label()).font(l.font(11.5, if on { 600.0 } else { 500.0 })).color(if on { l.ink } else { muted_fg(l) }));
         if on {
-            b = b.fill(if l.dark { l.lift(0.16) } else { l.page }).shade(l.shadow_control);
+            b = b.fill(if l.dark { l.lift(0.16) } else { l.card }).shade(l.shadow_control);
         } else {
             b = b.hover_fill(l.wash(0.05));
         }
@@ -637,7 +637,7 @@ pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, s
             .child(spacer())
             .child(back)
     };
-    let mut card = Card::new(l).padding(pad).gap(12.0).soft(true).view()
+    let mut card = Card::new(l).padding(pad).gap(12.0).view()
         .key("settings-card-ext-shortcuts")
         .child(head);
     if let Some(e) = &s.ext_bridge.error {
@@ -700,7 +700,7 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
                 .px(11.0)
                 .center_y()
                 .radius(13.0)
-                .fill(if l.dark { l.surface } else { l.page })
+                .fill(l.card)
                 .border(1.0, accent)
                 .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(11.5, 550.0)).color(super::view::accent_words(l))),
         );
@@ -777,7 +777,7 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
                 })
                 .child(text(label).font(l.font(11.0, if on { 600.0 } else { 500.0 })).color(if on { l.ink } else { muted_fg(l) }));
             if on {
-                b = b.fill(if l.dark { l.lift(0.16) } else { l.page }).shade(l.shadow_control);
+                b = b.fill(if l.dark { l.lift(0.16) } else { l.card }).shade(l.shadow_control);
             } else {
                 b = b.hover_fill(l.wash(0.05));
             }

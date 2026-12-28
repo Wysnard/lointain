@@ -137,7 +137,7 @@ fn the_import_s_words_read_on_their_card() {
         // The one word on a dark button is the button's own.
         for e in words.iter().filter(|e| !e.text.as_deref().unwrap().starts_with("Import ") || e.text.as_deref() == Some("Import from")) {
             let ink = e.text_color.unwrap();
-            for ground in [l.page, if night { l.surface } else { l.page }] {
+            for ground in [l.page, if night { l.card } else { l.page }] {
                 let seen = Color { r: ground.r + (ink.r - ground.r) * ink.a, g: ground.g + (ink.g - ground.g) * ink.a, b: ground.b + (ink.b - ground.b) * ink.a, a: 1.0 };
                 let ratio = wcag_contrast(seen, ground);
                 assert!(ratio >= 4.5, "night={night}: {:?} at {ratio:.2}", e.text);

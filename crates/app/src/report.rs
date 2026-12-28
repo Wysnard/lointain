@@ -1210,7 +1210,7 @@ fn sent(c: &Card, l: &Look, text_h: f32, hold_h: Option<f32>, private: bool) -> 
         .center_y()
         .child(text("What will be sent").font(l.font(12.5, 600.0)).color(l.ink).grow(1.0))
         .child(button.key("report-read").expanded(c.reading).controls("report-text"));
-    let mut b = card::Card::new(l).soft(true).padding(12.0).gap(10.0).child(head);
+    let mut b = card::Card::new(l).inset(true).padding(12.0).gap(10.0).child(head);
     if c.reading {
         let mono = TextStyle::new(11.0, 450.0).family(Family::SystemMono).lh(16.0);
         let whole = text(c.text.clone()).key("report-text").font(mono).color(l.ink).wrap_anywhere().selectable(true);
@@ -1362,7 +1362,7 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, su
         .padding(14.0)
         .gap(12.0)
         .radius(RADIUS)
-        .fill(l.surface)
+        .fill(l.card)
         .border(1.0, if l.dark { l.line } else { l.ink.alpha(0.10) })
         .on_key(on_card_key)
         .on_layout_tx(|s: &mut State, r: [f32; 4], tx: &mut Tx| {

@@ -27,10 +27,10 @@ pub fn colors(l: &Look, glass: f32) -> Colors {
     let wash = l.wash;
     let fill = if l.deep {
         // Lighter than the page and the frame, so it stands off either.
-        l.card.alpha(1.0 - glass * 0.02)
+        l.popover.alpha(1.0 - glass * 0.02)
     } else if l.dark {
         // Even a white page behind the notice must leave the coral sign legible.
-        mix_oklab(l.surface, wash, 0.14).alpha(1.0 - glass * 0.12)
+        mix_oklab(l.card, wash, 0.14).alpha(1.0 - glass * 0.12)
     } else {
         mix_oklab(l.gloss, wash, 0.34).alpha(1.0 - glass * 0.38)
     };

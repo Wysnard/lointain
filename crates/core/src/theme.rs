@@ -336,7 +336,7 @@ mod tests {
                 for space in &t.spaces {
                     let c = t.palette(read(space)).colors;
                     for (name, sign) in [("ink", c.ink), ("muted", c.muted), ("quiet", c.quiet), ("danger_ink", c.danger_ink), ("good_ink", c.good_ink), ("warn_ink", c.warn_ink)] {
-                        for (on, ground) in [("page", c.page), ("card", c.card), ("surface", c.surface)] {
+                        for (on, ground) in [("page", c.page), ("card", c.card), ("popover", c.popover)] {
                             assert!(contrast(sign, ground) >= 4.5, "{what}, {mode:?}, {space}: {name} on the {on} is {:.2}", contrast(sign, ground));
                         }
                     }
@@ -357,16 +357,17 @@ mod tests {
             assert!((0..4).all(|i| (a[i] - b[i]).abs() < 0.035), "{} is not {want}", hex(c));
         };
         let (light, dark) = (Theme::default_theme(), Theme::dark_theme());
-        assert_eq!((hex(light.colors.page), hex(light.colors.sheet), hex(light.colors.card)), ("#FFFFFF".into(), "#FFFFFF".into(), "#FFFFFF".into()));
+        assert_eq!([light.colors.sheet, light.colors.card, light.colors.popover].map(hex), ["#FFFFFF"; 3]);
+        near(light.colors.page, "#F9F9F9");
         near(light.colors.ink, "#171717");
         near(light.colors.muted, "#525257");
         near(light.colors.danger_ink, "#A6372A");
         near(dark.colors.page, "#1E1E1E");
-        near(dark.colors.surface, "#2B2B2B");
+        near(dark.colors.card, "#2B2B2B");
         near(dark.colors.ink, "#EDEDEF");
         let night = night(&light);
         near(night.colors.page, "#08060F");
-        near(night.colors.surface, "#1A1628");
+        near(night.colors.card, "#1A1628");
         near(night.colors.ink, "#ECE8F6");
         near(night.colors.accent, "#B8A6FF");
     }

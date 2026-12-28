@@ -326,9 +326,9 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
 
     let blur = s.theme.effects.bar_blur && !reduced_transparency;
     let fill = if blur {
-        l.surface.alpha(if l.dark { 0.92 } else { 0.94 })
+        l.card.alpha(if l.dark { 0.92 } else { 0.94 })
     } else {
-        l.surface
+        l.card
     };
     let r = (s.theme.radius.bar - 1.0).max(10.0);
     let mut glass_layer = row()
@@ -520,7 +520,7 @@ mod tests {
         let night = crate::private::night(&air);
         for (name, theme) in [("air", &air), ("private-night", &night)] {
             let l = Look::new(theme, theme.space_color(0));
-            let bg = l.surface;
+            let bg = l.card;
             let active_color = if l.dark { l.accent } else { l.ink };
             let (warn_ink, warn_fill) = (l.warn_ink, l.warn_fill);
             assert!(contrast(active_color, bg) >= 4.5, "{name}: active match contrast < 4.5");

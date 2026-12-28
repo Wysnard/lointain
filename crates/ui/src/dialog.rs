@@ -83,7 +83,7 @@ impl<'a> Dialog<'a> {
             .padding(if compact { 12.0 } else { 18.0 })
             .gap(if compact { 7.0 } else { 10.0 })
             .radius(15.0)
-            .fill(l.surface)
+            .fill(l.card)
             .edge(l.border_float)
             .shade(l.shadow_dialog);
         if self.icon.is_some() || self.tag.is_some() {

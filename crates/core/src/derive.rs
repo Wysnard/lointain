@@ -192,14 +192,14 @@ tokens! {
     page,
     /// The card a website lies on. It never takes the Space's colour.
     sheet,
-    /// Dialogs, fields and cards.
-    surface,
-    /// What floats: menus, popovers, tooltips.
+    /// Cards, dialogs and the command bar: what lies on a page or over it.
     card,
-    /// What stands off a card, or is held over the window.
-    card_high,
+    /// What floats: menus, popovers, tooltips.
+    popover,
+    /// What stands off a popover, or is held over the window.
+    popover_high,
     /// The row of a menu that is pointed at.
-    card_lit,
+    popover_lit,
     /// Over the page while a dialog is open.
     scrim,
     /// The lighter hairline just inside the edge of a floating card.
@@ -284,6 +284,9 @@ tokens! {
 
 /// A colour this strong gives its whole hue; a duller one less, so Stone gives less than Blue.
 const CLEAR: f32 = 0.06;
+/// The palest wash the light frame takes. A paler one, from a white or a yellow, would make the frame
+/// lighter than the page on it.
+const PALEST: f32 = 0.953;
 /// A dot or an icon in the dark is at least this light.
 const DOT: f32 = 0.68;
 /// How the hues turn in the dark, from one to the other, straight from each pair to the next. A deep
@@ -308,9 +311,9 @@ impl Seed {
         if light {
             // Any typed colour becomes a pastel, its hue kept. A pale grey goes nearly white.
             let k = if chroma < 0.004 { 0.0 } else { (chroma / CLEAR).min(1.0) / chroma };
-            let to = if chroma < 0.004 && l >= 0.80 { 0.953 } else { s.wash };
+            let to = if chroma < 0.004 && l >= 0.80 { PALEST } else { s.wash };
             let c = (s.most / chroma.max(1e-4)).min(1.0);
-            return Seed { way: [a * k, b * k], wash: [l.max(to), a * c, b * c] };
+            return Seed { way: [a * k, b * k], wash: [l.max(to).min(PALEST), a * c, b * c] };
         }
         // A colour with next to none, or nearly black, has no hue to go by: it comes in from nothing.
         let some = ((chroma - 0.002) / 0.006).clamp(0.0, 1.0) * ((l - 0.06) / 0.12).clamp(0.0, 1.0);
@@ -376,7 +379,7 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
     };
     let under = if light { 0.0 } else { hue * s.frame };
     let frame = mix([s.frame, under * seed.way[0], under * seed.way[1]], seed.wash, s.tint);
-    let (page, surface, card) = (ground(0.0), ground(0.23), ground(0.37));
+    let (page, card, popover) = (ground(0.0), ground(0.23), ground(0.37));
 
     // ---- Words and signs
     // Where they are hardest to read: the darkest ground in the light, the lightest in the dark. It is
@@ -412,7 +415,7 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
     // ---- Washes
     let wash = |strength: f32| with_alpha(ink, strength * s.overlay);
     // Behind a sign: the card with a little of it.
-    let behind = |sign: Rgba| from_oklab(mix(surface, to_oklab(sign), 0.12));
+    let behind = |sign: Rgba| from_oklab(mix(card, to_oklab(sign), 0.12));
     let sky = |sign: Rgba| from_oklab(mix(page, to_oklab(sign), 0.10 * s.overlay));
     let shade = from_oklab([(s.page - 0.75).max(0.0), 0.0, if light { -0.043 } else { 0.0 }]);
     let line = with_alpha(accent, if night { 0.12 } else { 0.10 });
@@ -425,11 +428,11 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
         // Lighter than the dark page a site is asked for, and darker than the frame, so that the card's
         // edge still shows. Private browsing's is its own page.
         sheet: from_oklab(if night { page } else { [(s.page * 1.13).min(1.0), 0.0, 0.0] }),
-        surface: from_oklab(surface),
         card: from_oklab(card),
-        card_high: from_oklab(ground(0.515)),
+        popover: from_oklab(popover),
+        popover_high: from_oklab(ground(0.515)),
         // On white there is nothing lighter to go to, so there it is ink.
-        card_lit: if light { wash(0.085) } else { from_oklab(ground(0.76)) },
+        popover_lit: if light { wash(0.085) } else { from_oklab(ground(0.76)) },
         scrim: with_alpha(shade, 0.12 * s.shadow),
         rim: if light { with_alpha(on_dark, 0.55) } else { with_alpha(ink, 0.06) },
         shade,

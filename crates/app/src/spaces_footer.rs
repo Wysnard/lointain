@@ -673,7 +673,7 @@ pub fn reorder_tooltip(s: &State, l: &Look, reduced_motion: bool) -> Option<El> 
     let bottom_y = 10.0 + FOOTER_HEIGHT + 7.0;
 
     // Dark on the light window, and a raised card on a dark one.
-    let (bg, border, ink) = if l.dark { (l.card_high, Some(l.border_float), l.ink) } else { (l.ink, None, l.on_dark) };
+    let (bg, border, ink) = if l.dark { (l.popover_high, Some(l.border_float), l.ink) } else { (l.ink, None, l.on_dark) };
 
     let mut pill = row()
         .key("space-reorder-tooltip")
@@ -773,7 +773,7 @@ pub fn help_look(l: &Look, reduced_motion: bool) -> HelpLook {
     let ring_c = l.line;
     let (fade_in, fade_out) = if reduced_motion { (0.0, 0.0) } else { (0.10, 0.08) };
     HelpLook::system(l.dark)
-        .fill(l.surface)
+        .fill(l.card)
         .ink(l.ink)
         .ring(1.0, ring_c)
         .radius(8.0)
@@ -1022,7 +1022,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
             if is_lifted {
                 let offset_x = r.rail_x + (w.offset as f32 - sp_idx as f32) * stride;
                 dot = dot
-                    .fill(l.card_high)
+                    .fill(l.popover_high)
                     .edge(l.border_float)
                     .shade(l.shadow_chip)
                     .offset(offset_x, REORDER_LIFT_Y)

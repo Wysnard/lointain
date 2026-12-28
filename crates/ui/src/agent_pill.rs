@@ -292,7 +292,7 @@ impl<'a> AgentCard<'a> {
         };
         let edge = if self.typing { l.accent.alpha(0.48) } else { colors(l).edge };
         let input = row().w_full().h(40.0).pl(12.0).pr(6.0).gap(8.0).center_y()
-            .fill(l.surface).border(1.0, edge).radius(11.0).child(field).child(button);
+            .fill(l.card).border(1.0, edge).radius(11.0).child(field).child(button);
         col().w_full().h(50.0).px(10.0).child(input)
     }
 
