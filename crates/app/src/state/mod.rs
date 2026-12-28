@@ -865,6 +865,44 @@ impl State {
         })
     }
 
+    /// Lowercased hosts still referenced by non-private open, sleeping, pinned, kept, or archived
+    /// tabs (including pinned/kept tabs' original `saved_url`). Used when pruning orphaned favicons
+    /// so active/kept tabs and archived Spaces keep their icons.
+    pub(crate) fn kept_icon_hosts(&self) -> HashSet<String> {
+        let mut hosts = HashSet::new();
+        let mut push = |u: &str| {
+            if let Some(h) = url::host_str(u) {
+                hosts.insert(h.to_ascii_lowercase());
+            }
+        };
+        for (&id, tab) in &self.b.tabs {
+            if self.b.is_private(id) {
+                continue;
+            }
+            push(&tab.url);
+            if let Some(saved) = &tab.saved_url {
+                push(saved);
+            }
+        }
+        let mut push_archived = |t: &lointain_core::ArchivedTab| {
+            push(&t.url);
+            if let Some(saved) = &t.saved_url {
+                push(saved);
+            }
+        };
+        for sp in &self.b.archived {
+            for t in sp.pinned.iter().chain(&sp.kept).chain(&sp.tabs).chain(sp.folders.iter().flat_map(|f| &f.tabs)) {
+                push_archived(t);
+            }
+        }
+        for entry in &self.b.archived_folders {
+            for t in &entry.folder.tabs {
+                push_archived(t);
+            }
+        }
+        hosts
+    }
+
     /// Pushes a fully constructed toast onto the queue, resetting its timer anchor and measured
     /// height so the next poll frames and times it cleanly.
     pub fn push_toast(&mut self, toast: lointain_core::toast::Toast) {

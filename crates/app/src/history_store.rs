@@ -337,6 +337,21 @@ impl HistoryStore {
         self.ask(move |_, _| Ok(Some(delete_set_aside(&dir))))
     }
 
+    /// Deletes `favicons/<host>.rgba` files in `dir` for hosts no longer present in `history.db`
+    /// or `kept_hosts`, and answers with the hosts from `mem_hosts` that are also no longer live.
+    pub fn prune_icons(&self, dir: &Path, mut kept_hosts: HashSet<String>, mem_hosts: Vec<String>) -> Answer<Vec<String>> {
+        let dir = dir.to_path_buf();
+        self.ask(move |db, _| {
+            db.hosts_into(&mut kept_hosts)?;
+            crate::files::prune_icons(&dir, &kept_hosts);
+            let drop_mem = mem_hosts
+                .into_iter()
+                .filter(|h| !kept_hosts.contains(&h.to_ascii_lowercase()))
+                .collect();
+            Ok(Some(drop_mem))
+        })
+    }
+
     /// Deletes the visits more than `days` old at `now`. No answer when it failed, or when `now`
     /// is not believed (`believes`): nothing went then.
     pub(crate) fn expire(&mut self, now: u64, days: u32) -> Answer<Expired> {
@@ -703,6 +718,18 @@ impl Db {
         let mut picks = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         picks.reverse();
         Ok(picks)
+    }
+
+    /// Inserts the lowercased host of every page currently in the database into `out`.
+    fn hosts_into(&self, out: &mut HashSet<String>) -> rusqlite::Result<()> {
+        let mut st = self.conn.prepare_cached("SELECT url FROM page")?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            if let Some(host) = url::host_str(r.get_ref(0)?.as_str()?) {
+                out.insert(host.to_ascii_lowercase());
+            }
+        }
+        Ok(())
     }
 
     /// The rows that answer `query`. `None` when nobody waits for them any more.
