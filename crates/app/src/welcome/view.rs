@@ -586,8 +586,8 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
 /// What the agent is, said wherever it can be set up: before anything is installed.
 pub(crate) fn agent_needs(agent: Provider) -> &'static str {
     match agent {
-        Provider::Claude => "Lointain works with Claude Code, by Anthropic. It runs on your Mac and needs a paid Claude account.",
-        Provider::Codex => "Lointain works with Codex, by OpenAI. It runs on your Mac and signs in with your ChatGPT account.",
+        Provider::Claude => "Claude Code, by Anthropic, runs on your Mac and needs a paid Claude account.",
+        Provider::Codex => "Codex, by OpenAI, runs on your Mac and signs in with your ChatGPT account.",
     }
 }
 

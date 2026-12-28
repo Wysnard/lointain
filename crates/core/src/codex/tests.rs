@@ -142,6 +142,10 @@ fn a_codex_that_does_not_say_the_thread_is_isolated_never_hears_the_task() {
         for a in [answer(HELLO, &json!({})), answer(ACCOUNT, &account()), answer(MODELS, &models())] {
             assert!(!has_words(&s.codex_said(&a)));
         }
+        // A yes to something else that was asked is no yes to this.
+        for id in [HELLO, ACCOUNT, MODELS, TURN, 99] {
+            assert_eq!(s.codex_said(&answer(id, &thread(&json!(true)))), [], "{id}");
+        }
         let out = s.codex_said(&answer(THREAD, &thread(&said)));
         assert!(matches!(&out[..], [Do::Over(Err((Outcome::Outdated, Some(_))))]), "{out:?}");
     }

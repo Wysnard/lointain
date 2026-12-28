@@ -1423,7 +1423,8 @@ fn failure(s: &State, l: &Look, card: AgentCard, f: &Folder) -> El {
     let buttons = agent_rows::fixes(s, f).into_iter().enumerate().map(|(i, act)| {
         Button::new(l, act.words()).primary_if(i == 0).press(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, act, tx))).key(format!("agent-{}", act.name()))
     });
-    card.failed(outcome.line(), next_step(outcome, agent_task::ran(f)), detail, buttons)
+    let next = next_step(outcome, agent_task::ran(f), agent_task::stand_in(s, f, outcome).filter(|_| s.config.agents.ask));
+    card.failed(outcome.line(), next, detail, buttons)
 }
 
 /// The shape `is` is about to take the place of: not laid out yet, it is drawn at that one's size.

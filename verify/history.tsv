@@ -7086,3 +7086,15 @@ ts	id	event	commit	hash	note	result
 2026-12-28T14:27:18Z	report-only-a-real-crash	sync	0d573a56	f78313f34a64aa3c	Reduced PANIC_WAIT from 60s to 8s so signal/panic crashes are offered promptly even when macOS throttles .ips	holds
 2026-12-28T14:27:18Z	report-sent-as-shown	sync	0d573a56	fa87eb0c17ceda5e	Synced with PANIC_WAIT change	holds
 2026-12-28T14:27:18Z	report-send-ends	sync	0d573a56	fa87eb0c17ceda5e	Synced with PANIC_WAIT change	holds
+2026-12-28T14:45:17Z	codex-lock	add	4bfa8a6c	930fba5faa3a940e	The task's words reach Codex once at most, and only after it answered that the thread asked for has Lointain's tools only; any item, tool or thread that is not Lointain's ends the task, every other request is refused, each tool call gets one answer under its own id, and a session ends once	unchecked
+2026-12-28T14:45:17Z	agent-choice	add	4bfa8a6c	b6a38a15845ed362	A task goes to the chosen agent, and with none chosen to the one on this Mac, Claude Code before Codex; each is looked for, installed after a typed yes and signed in its own way, and a path in a script stays one word	unchecked
+2026-12-28T14:45:17Z	waived-crates-core-src-codex-tests-rs	waive	4bfa8a6c		Test code: they are the checks, not what is checked	waived
+2026-12-28T14:45:17Z	waived-crates-core-src-agent-program-tests-rs	waive	4bfa8a6c		Test code: they are the checks, not what is checked	waived
+2026-12-28T14:45:17Z	waived-crates-app-tests-whole-app-agent-proc-rs	waive	4bfa8a6c		Test code: they are the checks, not what is checked	waived
+2026-12-28T14:45:17Z	waived-crates-app-tests-fake-codex-py	waive	4bfa8a6c		Test code: they are the checks, not what is checked	waived
+2026-12-28T14:45:17Z	waived-crates-app-tests-codex-before-a-model-py	waive	4bfa8a6c		Test code: they are the checks, not what is checked	waived
+2026-12-28T14:45:17Z	waived-crates-app-tests-ui-flows-settings-rs	waive	4bfa8a6c		Test code: they are the checks, not what is checked	waived
+2026-12-28T14:45:17Z	codex-lock	run	4bfa8a6c	930fba5faa3a940e	exit 0, 0.2 s	holds
+2026-12-28T14:45:17Z	agent-choice	run	4bfa8a6c	b6a38a15845ed362	exit 0, 6.8 s	holds
+2026-12-28T14:47:34Z	codex-lock	mutate	4bfa8a6c	930fba5faa3a940e	killed 17, survived 1, invalid 0. 18 planted. Report in verify/mutation/codex-lock.txt	killed 17 of 18
+2026-12-28T14:50:25Z	agent-choice	mutate	4bfa8a6c	b6a38a15845ed362	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/agent-choice.txt	killed 8 of 8

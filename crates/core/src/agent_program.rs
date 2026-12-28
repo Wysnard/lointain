@@ -92,10 +92,15 @@ pub fn pick(chosen: &str, installed: impl Fn(Provider) -> bool) -> Provider {
     Provider::from_key(chosen).unwrap_or_else(|| Provider::ALL.into_iter().find(|&p| installed(p)).unwrap_or(Provider::Claude))
 }
 
-/// The one thing to do after `outcome`, for the agent it happened to.
-pub fn next_step(outcome: Outcome, agent: Option<Provider>) -> &'static str {
-    match (outcome, agent) {
-        (Outcome::Outdated, Some(Provider::Codex)) => "Run “codex update” in Terminal, then run this again.",
+/// The one thing to do after `outcome`, for the agent it happened to; with `other`, the one that
+/// can go on in its place, that first.
+pub fn next_step(outcome: Outcome, agent: Option<Provider>, other: Option<Provider>) -> &'static str {
+    match (outcome, agent, other) {
+        (Outcome::PlanLimit, _, Some(Provider::Claude)) => "Go on with Claude Code from now on, or run this again when the limit resets.",
+        (Outcome::PlanLimit, _, Some(Provider::Codex)) => "Go on with Codex from now on, or run this again when the limit resets.",
+        (Outcome::NoCredit, _, Some(Provider::Claude)) => "Go on with Claude Code from now on, or add credit and run this again.",
+        (Outcome::NoCredit, _, Some(Provider::Codex)) => "Go on with Codex from now on, or add credit and run this again.",
+        (Outcome::Outdated, Some(Provider::Codex), _) => "Run “codex update” in Terminal, then run this again.",
         _ => outcome.next(),
     }
 }

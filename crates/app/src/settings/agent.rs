@@ -62,7 +62,7 @@ pub(super) fn cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
         return;
     }
     let pad = if compact { 14.0 } else { 20.0 };
-    let mut rows = vec![ControlRow::new(l, "Your agent").note("Tasks go to this one. It is the program on your Mac, signed in as you signed it in.").stacked(compact || narrow).control(which(s, l, compact || narrow)), status(s, l, narrow), ControlRow::new(l, "Ask your agent from the command bar").control(switch(s, l))];
+    let mut rows = vec![status(s, l, compact || narrow), ControlRow::new(l, "Ask your agent from the command bar").control(switch(s, l))];
     // Off, with no agent to hand it to, or in private browsing, the keys do nothing.
     if crate::agent_task::offered(s) && matches!(s.welcome.agent.found(), Some(Found::Ready | Found::Unsure)) {
         rows.push(ControlRow::new(l, "Give it a task").note("Open the bar, type it, then hand it over.").control(keys(s, l)).key("settings-agent-keys"));
@@ -80,19 +80,10 @@ pub(super) fn cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
     out.push(Card::new(l).title(if s.config.agents.ask { "What it may do" } else { "What it may do once it is on" }).padding(pad).children(card::divided(l, may)).view().key("settings-card-agent-may"));
 }
 
-/// The agent, what a look found, and the one button while something is missing.
+/// Which agent it is, what a look found of it, and the one button while something is missing.
 fn status(s: &State, l: &Look, stack: bool) -> El {
     let setup = &s.welcome.agent;
     let ready = setup.ready();
-    let end = setup.need().map(|_| {
-        Button::new(l, welcome::agent_button(setup))
-            .primary_if(!setup.waiting())
-            .press(|s: &mut State, tx: &mut Tx| {
-                welcome::set_up_agent(s, tx.clock());
-                tx.animated();
-            })
-            .key("settings-agent-setup")
-    });
     // Its mark stands by the words it belongs to.
     let note = row()
         .w_full()
@@ -101,29 +92,37 @@ fn status(s: &State, l: &Look, stack: bool) -> El {
         .center_y()
         .children(ready.then(|| icon(&icons::CHECK, 13.0).color(l.good_ink).shrink_by(0.0)))
         .child(text(welcome::agent_note(setup)).key("settings-agent-note").role("status").font(l.small()).color(if ready { l.good_ink } else { muted_fg(l) }).wrap().grow(1.0).w(0.0).min_w(0.0));
-    let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text(s.welcome.agent_is.name()).font(l.font(13.0, 550.0)).color(l.ink)).child(note);
+    let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text("Your agent").font(l.font(13.0, 550.0)).color(l.ink)).child(note);
     let who = row().grow(1.0).min_w(0.0).gap(12.0).center_y().child(icons::agent_el(l, s.welcome.agent_is.name(), 28.0)).child(words);
-    let line = if stack && setup.need().is_some() {
-        col().w_full().min_w(0.0).gap(10.0).child(who.grow(0.0).w_full()).children(end)
+    let line = if stack {
+        col().w_full().min_w(0.0).gap(10.0).child(who.grow(0.0).w_full()).child(which(s, l, true))
     } else {
-        row().w_full().min_w(0.0).gap(16.0).center_y().child(who).children(end)
+        row().w_full().min_w(0.0).gap(16.0).center_y().child(who).child(which(s, l, false))
     };
+    let block = col().key("settings-agent-status").w_full().min_w(0.0).gap(12.0).child(line);
+    if setup.need().is_none() && s.welcome.agent_trouble.is_none() {
+        return block;
+    }
+    // What is missing, and the button that sees to it.
     let say = welcome::agent_say(s);
-    let mut block = col().key("settings-agent-status").w_full().min_w(0.0).gap(10.0).child(line);
-    if matches!(setup.found(), Some(Found::NotInstalled | Found::SignedOut | Found::Unsure)) {
-        block = block.child(text(welcome::agent_needs(s.welcome.agent_is)).key("settings-agent-needs").font(l.small()).color(muted_fg(l)).wrap());
-    }
-    if !say.is_empty() {
-        let trouble = s.welcome.agent_trouble.is_some();
-        block = block.child(text(say).key("settings-agent-say").role("status").font(l.small()).color(if trouble { l.danger_tone().ink } else { muted_fg(l) }).wrap());
-    }
-    if s.welcome.agent_trouble.is_some() && setup.found() == Some(Found::NotInstalled) {
-        block = block.child(row().child(Button::new(l, "Read how").small().press(|s: &mut State, tx: &mut Tx| {
-            crate::agent_task::read_how(s, s.welcome.agent_is);
-            tx.animated();
-        }).key("settings-agent-read")));
-    }
-    block
+    let trouble = s.welcome.agent_trouble.is_some();
+    let what = col().min_w(0.0).gap(4.0)
+        .child(text(welcome::agent_needs(s.welcome.agent_is)).key("settings-agent-needs").font(l.small()).color(muted_fg(l)).wrap())
+        .children((!say.is_empty()).then(|| text(say).key("settings-agent-say").role("status").font(l.small()).color(if trouble { l.danger_tone().ink } else { muted_fg(l) }).wrap()));
+    let set_up = Button::new(l, welcome::agent_button(setup)).primary_if(!setup.waiting()).press(|s: &mut State, tx: &mut Tx| {
+        welcome::set_up_agent(s, tx.clock());
+        tx.animated();
+    }).key("settings-agent-setup");
+    let by_hand = (trouble && setup.found() == Some(Found::NotInstalled)).then(|| Button::new(l, "Read how").press(|s: &mut State, tx: &mut Tx| {
+        crate::agent_task::read_how(s, s.welcome.agent_is);
+        tx.animated();
+    }).key("settings-agent-read"));
+    let buttons = row().gap(8.0).shrink_by(0.0).children(by_hand).child(set_up);
+    block.child(if stack {
+        col().w_full().min_w(0.0).gap(10.0).child(what.w_full()).child(buttons)
+    } else {
+        row().w_full().min_w(0.0).gap(16.0).center_y().child(what.grow(1.0)).child(buttons)
+    })
 }
 
 /// Claude Code or Codex. With none chosen, the one on this Mac is lit.

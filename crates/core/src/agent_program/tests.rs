@@ -137,10 +137,13 @@ fn each_agent_is_known_by_its_key_and_its_name_and_told_its_own_way_to_update() 
         assert_eq!(p.other().other(), p);
         assert!(p.other() != p && p.installer().starts_with("https://") && p.install_url().starts_with("https://"));
         for o in Outcome::ALL {
-            let step = next_step(o, Some(p));
+            let step = next_step(o, Some(p), None);
             assert!(step.ends_with('.') && !step.contains(p.other().key()), "{o:?} {step}");
+            let with = next_step(o, Some(p), Some(p.other()));
+            let shares = matches!(o, Outcome::PlanLimit | Outcome::NoCredit);
+            assert_eq!(with.contains(p.other().name()) && with.contains("run this again"), shares, "{o:?} {with}");
         }
     }
-    assert!(next_step(Outcome::Outdated, Some(Provider::Codex)).contains("codex update"));
-    assert!(next_step(Outcome::Outdated, Some(Provider::Claude)).contains("claude update"));
+    assert!(next_step(Outcome::Outdated, Some(Provider::Codex), None).contains("codex update"));
+    assert!(next_step(Outcome::Outdated, Some(Provider::Claude), None).contains("claude update"));
 }

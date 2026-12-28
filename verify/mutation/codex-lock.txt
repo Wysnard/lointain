@@ -1,0 +1,38 @@
+$ sh verify/cargo-test.sh -q -p lointain-core --lib codex::
+mutate codex-lock
+files crates/core/src/codex.rs
+planted 18 edits from the list you wrote.
+killed    17. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     17 of 18 caught of the defects that ran, 94.4%.
+
+survivors. Each is a defect the check did not notice.
+  crates/core/src/codex.rs:296  edit: an answer to anything moves it on
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/codex.rs:364  edit: an answer without the word counts as locked. exit 101
+  killed    crates/core/src/codex.rs:354  edit: the lock is not asked for. exit 101
+  killed    crates/core/src/codex.rs:349  edit: the thread keeps the Mac as its environment. exit 101
+  killed    crates/core/src/codex.rs:401  edit: only a command of its own is noticed. exit 101
+  killed    crates/core/src/codex.rs:160  edit: a web search of its own passes. exit 101
+  killed    crates/core/src/codex.rs:382  edit: a tool of another group passes. exit 101
+  killed    crates/core/src/codex.rs:382  edit: a call from another thread passes. exit 101
+  killed    crates/core/src/codex.rs:382  edit: any tool name passes. exit 101
+  survived  crates/core/src/codex.rs:296  edit: an answer to anything moves it on
+  killed    crates/core/src/codex.rs:319  edit: a signed-out Codex goes on. exit 101
+  killed    crates/core/src/codex.rs:57  edit: the person's notify program hears of the task. exit 101
+  killed    crates/core/src/codex.rs:391  edit: an answer goes back under the wrong id. exit 101
+  killed    crates/core/src/codex.rs:462  edit: a call is answered twice. exit 101
+  killed    crates/core/src/codex.rs:379  edit: an approval is given. exit 101
+  killed    crates/core/src/codex.rs:261  edit: it goes on after its end. exit 101
+  killed    crates/core/src/codex.rs:509  edit: a failed tool looks like one that worked. exit 101
+  killed    crates/core/src/codex.rs:206  edit: the everyday model is never found. exit 101
+  killed    crates/core/src/codex.rs:195  edit: signed in and out are swapped. exit 101

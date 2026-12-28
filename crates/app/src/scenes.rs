@@ -1210,6 +1210,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.welcome.agent_trouble = Some(crate::agent_task::no_terminal_install(Provider::Claude));
     }),
     ("welcome-setup-ready", |s| demo_agent_setup(s, Found::Ready, false)),
+    // Only Codex on this Mac and nothing chosen: it is the agent, with nothing to do.
+    ("welcome-setup-only-codex", |s| {
+        demo_agent_setup(s, Found::Ready, false);
+        demo_codex(s, Found::Ready, false);
+        s.config.agents.program = lointain_core::agent_program::AUTO.into();
+        s.tasks.here = vec![Provider::Codex];
+    }),
     ("welcome-setup-codex", |s| {
         demo_agent_setup(s, Found::SignedOut, false);
         demo_codex(s, Found::SignedOut, false);
