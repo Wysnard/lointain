@@ -78,6 +78,13 @@ pub fn pick(at: (f64, f64), pages: &[[f64; 4]]) -> Option<usize> {
     pages.iter().position(|r| inside(at, *r))
 }
 
+/// Whether the app sets the page's cursor itself, for window `page` under the pointer. Chromium does
+/// while the page is key. `top` is the window a click there would reach: when that is a card over
+/// the page (feedback, the agent, a toast), the cursor is the card's, such as a text field's I-beam.
+pub fn app_sets_cursor(page_is_key: bool, page: isize, top: impl FnOnce() -> isize) -> bool {
+    !page_is_key && top() == page
+}
+
 /// Geometry of the hidden-sidebar auto-reveal zones, in parent top-left content-view points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PeekZone {
@@ -202,6 +209,14 @@ impl BarScrollLatch {
 mod tests {
     use super::*;
     const PAGE: [f64; 4] = [100.0, 50.0, 800.0, 600.0];
+
+    #[test]
+    fn the_page_cursor_never_shows_over_a_card_on_the_page() {
+        let (page, card) = (7, 9);
+        assert!(app_sets_cursor(false, page, || page), "the sidebar has the keys: a link still shows the hand");
+        assert!(!app_sets_cursor(false, page, || card), "a card's text field keeps its I-beam");
+        assert!(!app_sets_cursor(true, page, || unreachable!("no window lookup while Chromium sets it")));
+    }
 
     #[test]
     fn going_onto_the_page_hands_it_the_pointer() {
