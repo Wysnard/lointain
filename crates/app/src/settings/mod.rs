@@ -710,6 +710,8 @@ pub fn toggle_ask_agent(s: &mut State) {
 /// nothing of this one, so it is looked at afresh where that shows.
 pub fn set_agent_program(s: &mut State, program: &str) {
     s.config.agents.program = program.to_string();
+    // Also for the tasks the other one had gone on with.
+    crate::agent_task::back_to_chosen(s);
     let label = lointain_core::settings::display_value(&s.config, lointain_core::settings::find("agents.program").expect("a setting"));
     persist_config(s, Some("agents"), "program", &TomlValue::Str(program.into()), &format!("Your agent: {label}"));
 }

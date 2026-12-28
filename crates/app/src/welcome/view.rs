@@ -1,6 +1,5 @@
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::button::Button;
-use lointain_ui::inputs::Segmented;
 use lointain_ui::wizard::{self, Fit, Wizard};
 
 use super::*;
@@ -43,6 +42,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .picture(if fit.single { vec![] } else { preview_layers(s, l, fit, reduced_motion) })
         .next(next)
         .step_first(agent_first(s) || waiting)
+        .waits(s.welcome.step == Step::Agent && !s.welcome.agent_chosen)
         .skip("Skip setup")
         .name(if win_w >= 900.0 { horizon::wordmark(l, 15.0) } else { horizon::mark(l.ink, 14.0) })
         .buttons_in(&buttons(l))
@@ -80,7 +80,7 @@ fn picked(l: &Look) -> Color {
 /// One that is here and says nothing of its sign-in may well work.
 pub(super) fn agent_first(s: &State) -> bool {
     let setup = &s.welcome.agent;
-    s.welcome.step == Step::Agent && !setup.waiting() && matches!(setup.found(), Some(Found::NotInstalled | Found::SignedOut))
+    s.welcome.step == Step::Agent && s.welcome.agent_chosen && !setup.waiting() && matches!(setup.found(), Some(Found::NotInstalled | Found::SignedOut))
 }
 
 // ---- Step 1: Welcome (interactive Command / Sidebar / Split demos) ------------------------------
@@ -134,7 +134,7 @@ fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
             .on_press(move |s: &mut State, tx: &mut rune::Tx| select_demo(s, demo, tx))
             .child(match demo {
                 // Its mark says which agent this is about: the words do not name it.
-                DemoView::Agent => crate::icons::agent_el(l, crate::agent_task::agent(s).name(), 20.0),
+                DemoView::Agent if s.welcome.agent_chosen => crate::icons::agent_el(l, crate::agent_task::agent(s).name(), 20.0),
                 _ => icon(glyph, 20.0).color(l.ink),
             })
             .child(text(demo.title()).font(choice_font).color(l.ink).grow(1.0).min_w(0.0).truncate());
@@ -483,10 +483,14 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
     let note_font = l.font(13.0, 420.0).lh(13.0 * 1.45);
     let grey = l.muted;
     let setup = &s.welcome.agent;
-    let (found, ready, waiting) = (setup.found(), setup.ready(), setup.waiting());
+    let chosen = s.welcome.agent_chosen;
+    // Of an agent nobody chose nothing is left to do.
+    let (found, ready, waiting) = if chosen { (setup.found(), setup.ready(), setup.waiting()) } else { (None, false, false) };
 
-    let heading = title(l, fit, if ready { "Your agent is ready" } else if found.is_none() { "Your agent" } else { "Set up your agent" }).key("welcome-setup-title").role("status");
-    let subtitle = wizard::lead(l, fit, if ready {
+    let heading = title(l, fit, if !chosen { "Choose your agent" } else if ready { "Your agent is ready" } else if found.is_none() { "Your agent" } else { "Set up your agent" }).key("welcome-setup-title").role("status");
+    let subtitle = wizard::lead(l, fit, if !chosen {
+        "It does the tasks you hand over from the command bar, with an account of yours. You can change it later in Settings."
+    } else if ready {
         "It works beside you in your Space while you browse, and is told to ask before it pays, books or sends."
     } else {
         agent_needs(s.welcome.agent_is)
@@ -508,7 +512,6 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
                         .child(label)
                         .child(
                             row().w_full().gap(6.0).center_y()
-                                .children((ready && key == "welcome-setup-program").then(|| icon(&icons::CHECK, 15.0).color(l.good_ink).shrink_by(0.0).label("Done")))
                                 .child(text(note.to_string()).key(format!("{key}-note")).font(note_font.clone()).color(grey).wrap().grow(1.0).w(0.0).min_w(0.0)),
                         ),
                 )
@@ -530,23 +533,47 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
                 .key("welcome-setup-btn"),
         ),
     };
-    let note = agent_note(setup);
-    // Which one is the label: a press on the other name chooses it.
-    let which = Segmented::new(&buttons(l), "welcome-agent-program")
-        .options(Provider::ALL.map(|p| (p.key(), p.name())))
-        .current(s.welcome.agent_is.key())
-        .pick(|s: &mut State, program, tx| {
-            choose_agent(s, program);
-            tx.animated();
-        });
-    let program = line("welcome-setup-program", row().pb(3.0).child(which), note, end);
+    // Both, side by side: a press on one chooses it. Under each name, what was found of it, or what it
+    // takes; at the end of the chosen one, the button for what is left.
+    let mut end = end;
+    let mut options = col().key("welcome-agent-program").role("radiogroup").label("Your agent").w_full().gap(fit.pick(8.0, 6.0, 4.0));
+    for p in Provider::ALL {
+        let on = chosen && p == s.welcome.agent_is;
+        let known = if p == s.welcome.agent_is { setup.found() } else { s.welcome.agents_said[p as usize] };
+        let note = match known {
+            _ if on => agent_note(setup),
+            Some(Found::Ready) => "Installed and signed in",
+            Some(Found::SignedOut | Found::Unsure) => "Installed",
+            _ if p == Provider::Claude => "By Anthropic. Needs a paid Claude account.",
+            _ => "By OpenAI. Uses your ChatGPT account.",
+        };
+        let mark = (on && ready).then(|| icon(&icons::CHECK, 15.0).color(l.good_ink).shrink_by(0.0).label("Done"));
+        let pick = row().key(format!("welcome-agent-program-{}", p.key())).grow(1.0).min_w(0.0).px(12.0).py(fit.pick(12.0, 8.0, 6.0)).gap(12.0).center_y().radius(9.0)
+            .cursor(Cursor::Pointer).role("radio").checked(on).focusable(true).focus_selected(on).label(p.name())
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                // Pressed again, the chosen one stays as it is.
+                if !s.welcome.agent_chosen || s.welcome.agent_is != p {
+                    choose_agent(s, p.key());
+                    tx.animated();
+                }
+            })
+            .child(crate::icons::agent_el(l, p.name(), 24.0))
+            .child(col().grow(1.0).min_w(0.0).gap(2.0).child(name(p.name())).child(
+                row().w_full().gap(6.0).center_y().children(mark)
+                    .child(text(note).key(format!("welcome-agent-note-{}", p.key())).font(note_font.clone()).color(grey).wrap().grow(1.0).w(0.0).min_w(0.0)),
+            ));
+        let pick = if on { pick } else { pick.hover_fill(l.wash(0.05)) };
+        let card = row().w_full().center_y().radius(9.0).border(1.0, if on { l.ink } else { l.line }).fill(if on { picked(l) } else { Color::TRANSPARENT });
+        options = options.child(card.child(pick).children(if on { end.take().map(|b| el().pr(12.0).shrink_by(0.0).child(b)) } else { None }));
+    }
+    let program = el().w_full().pb(row_py).child(options);
 
     // What happens now, in one place whatever the state.
-    let mut say = agent_say(s).to_string();
-    if s.welcome.agent_trouble.is_none() && !waiting && matches!(found, Some(Found::NotInstalled | Found::SignedOut)) {
+    let mut say = if chosen { agent_say(s).to_string() } else { "No agent for now? Skip setup, and choose one later in Settings.".into() };
+    if chosen && s.welcome.agent_trouble.is_none() && !waiting && matches!(found, Some(Found::NotInstalled | Found::SignedOut)) {
         say.push_str(" To do it later, type “Welcome” in ⌘T.");
     }
-    let trouble = s.welcome.agent_trouble.is_some();
+    let trouble = chosen && s.welcome.agent_trouble.is_some();
     // Terminal would not open: the page that says how, in a tab of the browser itself.
     let by_hand = (trouble && found == Some(Found::NotInstalled)).then(|| {
         Button::new(&buttons(l), "Read how")
@@ -855,7 +882,7 @@ fn preview_figure(s: &State, l: &Look, fit: Fit, reveal_kind: Option<RevealKind>
         },
         Step::MakeItYours => asset_personal(l.deep),
         // Where a task is typed; and, once there is an agent, its answer.
-        Step::Agent if s.welcome.agent.ready() => asset_agent(crate::agent_task::agent(s), l.deep),
+        Step::Agent if s.welcome.agent_chosen && s.welcome.agent.ready() => asset_agent(crate::agent_task::agent(s), l.deep),
         Step::Agent => asset_command(l.deep),
         Step::Ready => asset_active(l.deep),
     };

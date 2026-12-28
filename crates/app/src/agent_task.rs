@@ -117,9 +117,9 @@ pub fn offered(s: &State) -> bool {
     s.config.agents.ask && !s.b.in_private()
 }
 
-/// The agent a task goes to: the one chosen in Settings, else the one on this Mac.
+/// The agent a task goes to: the one chosen in the welcome or in Settings.
 pub fn agent(s: &State) -> Provider {
-    agent_program::pick(&s.config.agents.program, |p| s.tasks.here.contains(&p))
+    agent_program::pick(&s.config.agents.program)
 }
 
 /// Looks which agents are on this Mac: at the start, before each task, when one fails, and before
@@ -141,6 +141,11 @@ pub fn stand_in(s: &State, f: &Folder, outcome: Outcome) -> Option<Provider> {
 /// the chosen one.
 fn agent_for(s: &State, fid: FolderId) -> Provider {
     s.tasks.instead.get(&fid).filter(|(_, then)| *then == s.config.agents.program).map_or_else(|| agent(s), |(other, _)| *other)
+}
+
+/// The person chose an agent, or the same one again: every task goes to that one.
+pub(crate) fn back_to_chosen(s: &mut State) {
+    s.tasks.instead.clear();
 }
 
 /// The agent that ran, or runs, the task on `f`, when Lointain knows it.

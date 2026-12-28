@@ -7,7 +7,6 @@ use lointain_core::agent_setup::{Found, Need};
 use lointain_ui::bar::key_cap;
 use lointain_ui::button::Button;
 use lointain_ui::card::{self, Card, ControlRow};
-use lointain_core::agent_program::AUTO;
 use lointain_core::agent_row::Provider;
 use lointain_ui::inputs::{Segmented, Switch, muted_fg};
 
@@ -98,9 +97,7 @@ fn status(s: &State, l: &Look, stack: bool) -> El {
         .center_y()
         .children(ready.then(|| icon(&icons::CHECK, 13.0).color(l.good_ink).shrink_by(0.0)))
         .child(text(welcome::agent_note(setup)).key("settings-agent-note").role("status").font(l.small()).color(if ready { l.good_ink } else { muted_fg(l) }).wrap().grow(1.0).w(0.0).min_w(0.0));
-    // Automatic does not say which it came to: the title does.
-    let title = if chosen(s).is_none() { format!("Your agent: {}", s.welcome.agent_is.name()) } else { "Your agent".into() };
-    let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text(title).font(l.font(13.0, 550.0)).color(l.ink)).child(note);
+    let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text("Your agent").font(l.font(13.0, 550.0)).color(l.ink)).child(note);
     let who = row().grow(1.0).min_w(0.0).gap(12.0).center_y().child(icons::agent_el(l, s.welcome.agent_is.name(), 28.0)).child(words);
     let line = if stack {
         col().w_full().min_w(0.0).gap(10.0).child(who.grow(0.0).w_full()).child(which(s, l, true))
@@ -188,13 +185,9 @@ fn chatgpt(s: &State, l: &Look, stack: bool) -> El {
     row.key("settings-chatgpt")
 }
 
-fn chosen(s: &State) -> Option<Provider> {
-    Provider::from_key(&s.config.agents.program)
-}
-
-/// Automatic, the one on this Mac, or one of the two by name.
+/// One of the two, by name.
 fn which(s: &State, l: &Look, stretch: bool) -> El {
-    Segmented::new(l, "settings-agent-program").options(lointain_core::settings::AGENT_PROGRAM_CHOICES.iter().copied()).current(chosen(s).map_or(AUTO, Provider::key)).stretch(stretch).pick(|s: &mut State, program, tx| {
+    Segmented::new(l, "settings-agent-program").options(lointain_core::settings::AGENT_PROGRAM_CHOICES.iter().copied()).current(crate::agent_task::agent(s).key()).stretch(stretch).pick(|s: &mut State, program, tx| {
         welcome::choose_agent(s, program);
         tx.animated();
     })

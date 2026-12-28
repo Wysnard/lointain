@@ -178,7 +178,6 @@ pub const SIDEBAR_POPUP_CHOICES: &[(&str, &str)] = &[
 
 /// `agent_program::pick` says what each means.
 pub const AGENT_PROGRAM_CHOICES: &[(&str, &str)] = &[
-    (crate::agent_program::AUTO, "Automatic"),
     ("claude", "Claude Code"),
     ("codex", "Codex"),
 ];
@@ -514,7 +513,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("agents"),
         field: "program",
         title: "Agent for your tasks",
-        description: "The agent your tasks go to: Claude Code or Codex. Automatic takes the one on this Mac, Claude Code when both are",
+        description: "The agent your tasks go to: Claude Code or Codex.",
         keywords: "agent agents claude code codex openai anthropic chatgpt program which switch choose",
         section: SettingSection::Agent,
         kind: SettingKind::Enum(AGENT_PROGRAM_CHOICES),
@@ -1145,6 +1144,7 @@ mod tests {
             ("icon_labels", "2"),
             ("agents.ask", "sometimes"),
             ("agents.program", "gemini"),
+            ("agents.program", "auto"),
             ("sidebar.visible", "nah"),
             ("sidebar.extensions", "yep"),
             ("downloads.sidebar", "nope"),

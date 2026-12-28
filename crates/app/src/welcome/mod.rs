@@ -247,6 +247,8 @@ pub struct WelcomeState {
     pub agent: Setup,
     /// Which agent that is. When another is chosen, what was known is forgotten ([`follow_agent`]).
     pub(crate) agent_is: Provider,
+    /// The person said which agent it is to be. Until then the agent's step asks, and goes no further.
+    pub(crate) agent_chosen: bool,
     /// What each agent last said, shown when it is chosen again until it answers anew.
     agents_said: [Option<Found>; 2],
     /// Why Terminal could not be opened for it.
@@ -276,6 +278,7 @@ impl Default for WelcomeState {
             reduced_motion: AtomicBool::new(false),
             agent: Setup::default(),
             agent_is: Provider::Claude,
+            agent_chosen: true,
             agents_said: [None; 2],
             agent_trouble: None,
             confirm_wait: None,
@@ -627,6 +630,8 @@ impl State {
         // What it knew may be long past: a sign-out since then would still read as ready.
         self.welcome.agent = Setup::default();
         self.welcome.agents_said = [None; 2];
+        // Asked the first time. Later the choice made then, or in Settings, is there to change.
+        self.welcome.agent_chosen = self.dir.join(".welcome-done").exists();
         self.welcome.agent_trouble = None;
         self.open_menu.close();
         self.welcome.trigger_reveal(RevealKind::Command);
@@ -737,7 +742,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             changed |= apply_bg_message(s, msg);
         }
         // The button that had the keys is gone: they go to Continue, not to its neighbour, Back.
-        if s.welcome.open && s.welcome.step == Step::Agent && s.welcome.agent.ready() && !was_ready {
+        if s.welcome.open && s.welcome.step == Step::Agent && s.welcome.agent_chosen && s.welcome.agent.ready() && !was_ready {
             tx.focus("welcome-next", false);
         }
     }
@@ -779,7 +784,7 @@ fn poll_agent(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     let tick = s.welcome.agent.tick(clock);
     if tick.look {
-        start_agent_look(s);
+        start_agent_look(s, s.welcome.agent_is);
     }
     if let Some(wake) = tick.wake {
         tx.wake_after(Duration::from_secs_f64(wake));
@@ -793,7 +798,8 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
         // An answer about the agent that was chosen before says nothing of this one.
         BgMessage::Agent(about, found) if about != s.welcome.agent_is => {
             s.welcome.agents_said[about as usize] = Some(found);
-            return false;
+            // Its line on the page where the two stand side by side.
+            return s.welcome.open && s.welcome.step == Step::Agent;
         }
         BgMessage::Agent(about, found) => {
             s.welcome.agents_said[about as usize] = Some(found);
@@ -911,7 +917,11 @@ fn step_at(s: &State) -> (usize, usize) {
 fn go(s: &mut State, what: Move, tx: &mut Tx) {
     match what {
         Move::To(i) => {
-            if let Some(step) = steps(s).nth(i) {
+            let Some(step) = steps(s).nth(i) else { return };
+            // Past the agent's step only once one is chosen: until then every way on leads there.
+            let asks = !s.welcome.agent_chosen && steps(s).any(|x| x == Step::Agent);
+            let step = if asks && step == Step::Ready { Step::Agent } else { step };
+            if step != s.welcome.step || !asks {
                 go_step(s, step, tx);
             }
         }
@@ -951,14 +961,27 @@ pub(crate) fn came_back(s: &mut State) {
     }
 }
 
+/// ↑ and ↓ on the agent's step: the other one, or the first and the last while none is chosen.
+fn agent_beside(s: &State, down: bool) -> Provider {
+    match s.welcome.agent_chosen {
+        true => s.welcome.agent_is.other(),
+        false if down => Provider::ALL[0],
+        false => Provider::ALL[1],
+    }
+}
+
 /// Looks at the person's agent unless a look is under way. Previews and tests have no agent.
 pub(crate) fn look_at_agent(s: &mut State) {
     if s.tasks.starter.is_some() {
-        // First which it is: with none chosen, one may have been installed since.
+        // One may have been installed since.
         crate::agent_task::look_for_agents(s);
         follow_agent(s);
         if s.welcome.agent.look() {
-            start_agent_look(s);
+            start_agent_look(s, s.welcome.agent_is);
+            // Asked to choose, the person sees of both what is there.
+            if s.welcome.open && !s.welcome.agent_chosen {
+                start_agent_look(s, s.welcome.agent_is.other());
+            }
         }
     }
 }
@@ -975,9 +998,8 @@ fn follow_agent(s: &mut State) -> bool {
     other
 }
 
-fn start_agent_look(s: &mut State) {
+fn start_agent_look(s: &mut State, agent: Provider) {
     let Some(starter) = &s.tasks.starter else { return };
-    let agent = s.welcome.agent_is;
     let program = starter.find(agent);
     let plan = crate::chatgpt::pays_for(s, agent).then(|| (s.dir.clone(), s.chatgpt.server.clone()));
     let sender = s.welcome.add_job();
@@ -988,6 +1010,7 @@ fn start_agent_look(s: &mut State) {
 
 /// The person chose which agent their tasks go to, here or in Settings.
 pub(crate) fn choose_agent(s: &mut State, program: &str) {
+    s.welcome.agent_chosen = true;
     crate::settings::set_agent_program(s, program);
     follow_agent(s);
     look_at_agent(s);
@@ -1123,6 +1146,8 @@ fn request_default_browser(s: &mut State) {
 /// - `Up`/`Down`/`Enter`: navigates open dropdown menus; on Step 1 without a dropdown, `Up`/`Down`
 ///   and `1`/`2`/`3` switch the interactive Command / Sidebar / Split demonstrations.
 /// - `⌘←`/`⌘→` or `Alt+←`/`Alt+→`: move between steps.
+/// - `Up`/`Down` on the agent's step choose one. While none is chosen, `Enter` presses what has the
+///   focus and nothing leads past the step.
 /// - `Enter` (unmodified, no open dropdown): sets the agent up while its step says something is
 ///   missing, else advances to the next step or finishes on the last.
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -1138,6 +1163,18 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
     if ev.key == Key::Escape {
         return false;
+    }
+
+    if plain && s.welcome.step == Step::Agent {
+        if let Key::Up | Key::Down = ev.key {
+            let other = agent_beside(s, ev.key == Key::Down);
+            choose_agent(s, other.key());
+            tx.animated();
+            return true;
+        }
+        if ev.key == Key::Enter && !s.welcome.agent_chosen {
+            return false;
+        }
     }
 
     // Return is the black button's, and that is the agent's while something is missing.
@@ -1278,6 +1315,18 @@ mod tests {
             for f in [Found::NotInstalled, Found::SignedOut, Found::Unsure, Found::Ready] {
                 states.extend([(Setup::seeded(Some(f), false), None), (Setup::seeded(Some(f), f != Found::Ready), None)]);
             }
+            for f in [Found::Ready, Found::NotInstalled] {
+                let mut s = State::demo();
+                s.welcome.seed_demo(Step::Agent);
+                s.welcome.agent = Setup::seeded(Some(f), false);
+                s.welcome.agent_chosen = false;
+                crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+                let mut rt = App::new(crate::spec()).headless_runtime(size, Env::new(true, 1.0));
+                rt.frame(0.0);
+                rt.frame(1.0 / 60.0);
+                let (body, article) = (rect_of(&rt, "welcome-setup").unwrap(), rect_of(&rt, "welcome-article").unwrap());
+                assert!(body[1] + body[3] <= article[1] + article[3] + 0.5, "asking {size:?}: {body:?} in {article:?}");
+            }
             states.push((Setup::seeded(Some(Found::NotInstalled), false), Some(crate::agent_task::no_terminal_install(Provider::Claude))));
             for (agent, trouble) in states {
                 let mut s = State::demo();
@@ -1411,6 +1460,9 @@ mod tests {
         // Advance to the last step: summary reflects Kagi + Blue truthfully.
         click_key(&mut rt, "welcome-next");
         assert_eq!(rt.state.welcome.step, Step::Agent);
+        click_key(&mut rt, "welcome-agent-program-claude");
+        let saved = Config::parse(&std::fs::read_to_string(dir.join("config.toml")).unwrap()).unwrap();
+        assert_eq!(saved.agents.program, "claude");
         click_key(&mut rt, "welcome-next");
         assert_eq!(rt.state.welcome.step, Step::Ready);
         let texts = all_texts(&rt);
@@ -1572,6 +1624,7 @@ mod tests {
 
         // Ready step shows Imported from Chrome.
         click_key(&mut rt, "welcome-next");
+        click_key(&mut rt, "welcome-agent-program-claude");
         click_key(&mut rt, "welcome-next");
         assert!(rect_of(&rt, "welcome-summary-imported").is_some());
 
@@ -1861,6 +1914,8 @@ mod tests {
         rt.state.open_welcome();
         assert_eq!(rt.state.welcome.agent.found(), None);
         go(&mut rt, Step::Agent);
+        click_key(&mut rt, "welcome-agent-program-claude");
+        looked(&mut rt);
         assert_eq!(rt.state.welcome.agent.found(), Some(Found::SignedOut));
         // And signed in, then out, with the page open: entering a step looks again.
         std::fs::write(stub.0.join("in"), "").unwrap();
@@ -1921,20 +1976,59 @@ mod tests {
         assert_eq!(stub.asked(), asked);
     }
 
-    /// With none chosen the step is about the agent on this Mac; the other is one press away, and
-    /// what was known of the first, or is still being asked of it, says nothing of the second.
+    /// The first time neither agent is chosen for the person: the page says what is there of both,
+    /// and no button, key or name at the top leads past it before they chose.
     #[test]
-    fn the_agent_step_is_about_the_one_on_this_mac_until_the_other_is_chosen() {
+    fn the_welcome_goes_no_further_until_an_agent_is_chosen() {
         let stub = Stub::new("which");
         std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake_codex.py"), stub.0.join("codex")).unwrap();
         let mut rt = stub.runtime();
         rt.state.tasks.starter.as_mut().unwrap().programs.push((Provider::Codex, stub.0.join("codex")));
-        go(&mut rt, Step::Agent);
-        assert_eq!(rt.state.config.agents.program, "auto");
-        assert_eq!((rt.state.welcome.agent_is, rt.state.welcome.agent.found()), (Provider::Codex, Some(Found::Ready)));
-        assert_eq!(text_of(&rt, "welcome-setup-title").as_deref(), Some("Your agent is ready"));
+        rt.state.open_welcome();
+        assert!(!rt.state.welcome.agent_chosen);
+        rt.frame(0.001);
+        // Straight to the end: it asks on the way.
+        click_key(&mut rt, "welcome-step-3");
+        assert_eq!(rt.state.welcome.step, Step::Agent);
+        looked(&mut rt);
+        for _ in 0..500 {
+            if rt.state.welcome.agents_said.iter().all(Option::is_some) {
+                break;
+            }
+            rt.frame(0.001);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        rt.frame(0.5);
+        assert_eq!(text_of(&rt, "welcome-setup-title").as_deref(), Some("Choose your agent"));
+        assert_eq!(text_of(&rt, "welcome-agent-note-codex").as_deref(), Some("Installed and signed in"));
+        assert!(text_of(&rt, "welcome-agent-note-claude").unwrap().contains("Anthropic"));
+        assert!(rect_of(&rt, "welcome-setup-btn").is_none(), "nothing to set up of an agent nobody chose");
+        let cmd = Mods { cmd: true, ..Default::default() };
+        for (key, mods) in [(Key::Enter, Mods::default()), (Key::Right, cmd)] {
+            rt.key(KeyEvent { key, mods });
+            rt.frame(0.01);
+        }
+        click_key(&mut rt, "welcome-next");
+        click_key(&mut rt, "welcome-step-3");
+        assert_eq!((rt.state.welcome.step, rt.state.welcome.agent_chosen), (Step::Agent, false));
+        // Back is not on.
+        click_key(&mut rt, "welcome-back");
+        assert_eq!(rt.state.welcome.step, Step::MakeItYours);
+        click_key(&mut rt, "welcome-next");
+        looked(&mut rt);
 
-        click_key(&mut rt, "welcome-agent-program-claude");
+        click_key(&mut rt, "welcome-agent-program-codex");
+        assert_eq!(rt.state.config.agents.program, "codex");
+        looked(&mut rt);
+        assert_eq!(text_of(&rt, "welcome-setup-title").as_deref(), Some("Your agent is ready"));
+        rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
+        rt.frame(0.01);
+        assert_eq!(rt.state.welcome.step, Step::Ready);
+        go(&mut rt, Step::Agent);
+
+        // The arrow keys choose too, and what was known of one says nothing of the other.
+        rt.key(KeyEvent { key: Key::Up, mods: Mods::default() });
+        rt.frame(0.001);
         assert_eq!(rt.state.config.agents.program, "claude");
         assert!(!rt.state.welcome.agent.ready(), "Codex's answer is not Claude Code's");
         looked(&mut rt);
@@ -1957,6 +2051,21 @@ mod tests {
         assert_eq!(rt.state.welcome.agent.found(), Some(Found::SignedOut));
         click_key(&mut rt, "welcome-setup-btn");
         script(&mut rt, "codex' login;");
+    }
+
+    /// Opened again later, the welcome has the choice that was made; skipped, nothing was asked.
+    #[test]
+    fn the_choice_is_asked_the_first_time_only() {
+        let stub = Stub::new("once");
+        let mut rt = stub.runtime();
+        rt.state.dir = stub.0.clone();
+        rt.state.open_welcome();
+        assert!(!rt.state.welcome.agent_chosen);
+        rt.frame(0.001);
+        click_key(&mut rt, "welcome-skip");
+        assert!(!rt.state.welcome.open && crate::agent_task::agent(&rt.state) == Provider::Claude);
+        rt.state.open_welcome();
+        assert!(rt.state.welcome.agent_chosen);
     }
 
     #[test]

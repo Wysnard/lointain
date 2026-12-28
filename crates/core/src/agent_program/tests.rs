@@ -113,19 +113,15 @@ fn each_agent_is_looked_for_where_finder_s_search_path_does_not_reach() {
     assert_eq!(newest_first(["v9.11.0", "v22.1.0", "v18.20.4"].map(String::from).to_vec()), ["v22.1.0", "v18.20.4", "v9.11.0"]);
 }
 
-/// Every setting against every mix of what is installed.
 #[test]
-fn the_chosen_agent_is_used_and_with_none_chosen_the_first_on_this_mac() {
-    use Provider::{Claude, Codex};
-    for claude in [false, true] {
-        for codex in [false, true] {
-            let here = |p: Provider| if p == Claude { claude } else { codex };
-            assert_eq!(pick("claude", here), Claude);
-            assert_eq!(pick("codex", here), Codex, "chosen, it is used even before it is installed");
-            for none in [AUTO, "", "gemini"] {
-                assert_eq!(pick(none, here), if codex && !claude { Codex } else { Claude }, "{none:?} {claude} {codex}");
-            }
-        }
+fn the_chosen_agent_is_used_and_claude_code_until_one_is() {
+    assert_eq!(pick(&crate::config::Config::default().agents.program), Provider::Claude);
+    for p in Provider::ALL {
+        assert_eq!(pick(p.key()), p);
+    }
+    // "auto" was a choice for a while, in builds nobody else had.
+    for none in ["", "auto", "gemini", "Codex"] {
+        assert_eq!(pick(none), Provider::Claude, "{none:?}");
     }
 }
 

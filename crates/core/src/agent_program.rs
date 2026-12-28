@@ -13,9 +13,6 @@ pub const SYSTEM_PROMPT: &str = "You carry out one task in the person's web brow
 
 // ---- Which agent --------------------------------------------------------------------------------
 
-/// The setting that leaves the choice to what is on the Mac.
-pub const AUTO: &str = "auto";
-
 impl Provider {
     pub const ALL: [Provider; 2] = [Provider::Claude, Provider::Codex];
 
@@ -86,10 +83,9 @@ impl Provider {
     }
 }
 
-/// The agent a task goes to: the one chosen, else the first that is on this Mac, Claude Code
-/// before Codex, else Claude Code. A value that names neither chooses nothing.
-pub fn pick(chosen: &str, installed: impl Fn(Provider) -> bool) -> Provider {
-    Provider::from_key(chosen).unwrap_or_else(|| Provider::ALL.into_iter().find(|&p| installed(p)).unwrap_or(Provider::Claude))
+/// The agent a task goes to: the one chosen. A value that names neither is Claude Code.
+pub fn pick(chosen: &str) -> Provider {
+    Provider::from_key(chosen).unwrap_or(Provider::Claude)
 }
 
 /// The one thing to do after `outcome`, for the agent it happened to. That the other could go on

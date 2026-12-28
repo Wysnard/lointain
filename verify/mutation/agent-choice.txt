@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-core --lib agent_program::
 mutate agent-choice
 files crates/core/src/agent_program.rs
-planted 8 edits from the list you wrote.
-killed    8. The check failed on a planted defect.
+planted 7 edits from the list you wrote.
+killed    7 (3 by a timeout). The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     8 of 8 caught of the defects that ran, 100%.
+score     7 of 7 caught of the defects that ran, 100%. Without the 3 that only ran out of time: 4 of 7, 57.1%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,11 +13,10 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/agent_program.rs:92  edit: with only Codex here, Claude Code is used. exit 101
-  killed    crates/core/src/agent_program.rs:20  edit: with both here, Codex is taken. exit 101
-  killed    crates/core/src/agent_program.rs:92  edit: a chosen agent that is not here is swapped for the other. exit 101
-  killed    crates/core/src/agent_program.rs:84  edit: Codex is signed in the way Claude Code is. exit 101
-  killed    crates/core/src/agent_program.rs:187  edit: the installer ends by starting Codex. exit 101
-  killed    crates/core/src/agent_program.rs:198  edit: a bare Return installs. exit 101
-  killed    crates/core/src/agent_program.rs:162  edit: a quote in a path breaks out of the script. exit 101
-  killed    crates/core/src/agent_program.rs:99  edit: Codex is told to update Claude Code. exit 101
+  killed    crates/core/src/agent_program.rs:88  edit: with none chosen, Codex is used. exit 101
+  killed    crates/core/src/agent_program.rs:88  edit: the choice is not heard. timed out after 73 s
+  killed    crates/core/src/agent_program.rs:81  edit: Codex is signed in the way Claude Code is. timed out after 73 s
+  killed    crates/core/src/agent_program.rs:193  edit: the installer ends by starting Codex. timed out after 73 s
+  killed    crates/core/src/agent_program.rs:204  edit: a bare Return installs. exit 101
+  killed    crates/core/src/agent_program.rs:168  edit: a quote in a path breaks out of the script. exit 101
+  killed    crates/core/src/agent_program.rs:95  edit: Codex is told to update Claude Code. exit 101

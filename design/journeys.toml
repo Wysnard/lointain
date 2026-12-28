@@ -54,10 +54,16 @@ mark = "welcome-swatches"
 note = "The picture takes the colour at once, so people see what a Space's colour does."
 
 [[journey.row.step]]
+name = "Choose the agent"
+scene = "welcome-setup-choose"
+mark = "welcome-agent-program"
+note = "Claude Code or Codex: neither is chosen for the person, and Continue waits until one is. Under each name stands whether it is on this Mac. Skip setup goes on without one."
+
+[[journey.row.step]]
 name = "Set up the agent"
 scene = "welcome-setup"
 mark = "welcome-setup-btn"
-note = "It looks for Claude Code or Codex on this Mac and says what is missing. A press on the other name chooses that one. One button opens Terminal, which asks before it installs anything and then signs the person in. Set up later goes on without it."
+note = "It says what the chosen one still misses. A press on the other name chooses that one. One button opens Terminal, which asks before it installs anything and then signs the person in. Set up later goes on without it."
 
 [[journey.row.step]]
 name = "Finish in Terminal"
@@ -1238,7 +1244,6 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 [scenes_without_a_step.looks_of]
 "welcome-look" = ["welcome-sidebar", "welcome-split"]
 "welcome-setup" = ["welcome-setup-looking", "welcome-setup-sign-in", "welcome-setup-unsure", "welcome-setup-trouble", "welcome-setup-codex"]
-"welcome-setup-ready" = ["welcome-setup-only-codex"]
 "bar-empty" = ["bar-empty-action", "bar-empty-kept", "bar-empty-folder", "bar-empty-split", "bar-empty-settings", "bar-empty-private"]
 "start" = ["start-new"]
 "bar-complete" = ["bar", "bar-pdf"]

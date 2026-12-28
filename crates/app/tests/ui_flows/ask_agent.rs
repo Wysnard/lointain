@@ -1475,7 +1475,7 @@ fn the_bar_finds_the_choice_by_the_agents_names() {
         assert!(rows.iter().any(|i| i.target == Target::Mod("setting:open:agents.program".into())), "{word}: {:?}", rows.iter().map(|i| &i.title).collect::<Vec<_>>());
         press(&mut rt, Key::Enter);
         frames(&mut rt, 3);
-        assert!(!rt.state.bar.open && rt.state.config.agents.program == "auto", "{word}: Return is a search");
+        assert!(!rt.state.bar.open && rt.state.config.agents.program == "claude", "{word}: Return is a search");
     }
 }
 
@@ -1495,7 +1495,7 @@ fn a_task_one_agent_cannot_do_goes_on_with_the_other() {
             assert!(has_key(&rt, "agent-again"), "or later, with the same one");
             assert_eq!(texts_in(&rt, "agent-use"), ["Go on with Codex"]);
             click(&mut rt, "agent-use");
-            assert_eq!(rt.state.config.agents.program, "auto", "this task only");
+            assert_eq!(rt.state.config.agents.program, "claude", "this task only");
             assert!(rt.state.toast.active().is_some_and(|t| t.action == Some(ToastAction::AlwaysUse(Provider::Codex))), "and a way to keep it");
             assert_eq!(lointain::agent_task::agent(&rt.state), Provider::Claude);
             assert_eq!(tasks(&rt.state), [(fid, true)], "the same task, in its folder");
@@ -1507,7 +1507,7 @@ fn a_task_one_agent_cannot_do_goes_on_with_the_other() {
             click(&mut rt, "agent-again");
             assert_eq!(ran(&rt), Some(Provider::Codex));
             say(&mut rt, fid, Msg::Over(Err((Outcome::Crashed, None))));
-            rt.state.config.agents.program = "claude".into();
+            lointain::settings::set_agent_program(&mut rt.state, "claude");
             click(&mut rt, "agent-again");
             assert_eq!(ran(&rt), Some(Provider::Claude));
         }

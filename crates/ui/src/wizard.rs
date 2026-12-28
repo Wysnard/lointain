@@ -159,6 +159,7 @@ pub struct Wizard<'a> {
     skip: Option<String>,
     name: Option<El>,
     step_first: bool,
+    waits: bool,
     window: bool,
     body: Option<El>,
     picture: Option<Vec<El>>,
@@ -173,7 +174,7 @@ impl<'a> Wizard<'a> {
         let steps: Vec<String> = steps.into_iter().map(Into::into).collect();
         debug_assert!(at < steps.len(), "step {at} of {}", steps.len());
         let at = at.min(steps.len().saturating_sub(1));
-        Wizard { l, buttons: l, key: key.into(), fit, steps, at, next: "Continue".into(), skip: None, name: None, step_first: false, window: false, body: None, picture: None, behind: None }
+        Wizard { l, buttons: l, key: key.into(), fit, steps, at, next: "Continue".into(), skip: None, name: None, step_first: false, waits: false, window: false, body: None, picture: None, behind: None }
     }
 
     /// The page of the step on screen. It scrolls when it is too tall.
@@ -219,6 +220,13 @@ impl<'a> Wizard<'a> {
     /// The step has a primary button of its own, so going on is the plain one.
     pub fn step_first(mut self, first: bool) -> Self {
         self.step_first = first;
+        self
+    }
+
+    /// The step asks something that has to be answered first: the button that goes on is faded. The
+    /// caller holds back the keys and the names at the top, which lead there too.
+    pub fn waits(mut self, waits: bool) -> Self {
+        self.waits = waits;
         self
     }
 
@@ -344,7 +352,7 @@ impl<'a> Wizard<'a> {
         } else {
             el().key(self.part("back-placeholder")).w(back_w).h(Size::Large.height())
         };
-        let next = Button::new(self.buttons, self.next.clone()).large().primary_if(!self.step_first);
+        let next = Button::new(self.buttons, self.next.clone()).large().primary_if(!self.step_first).disabled(self.waits);
         let next = if self.fit.arrows { next.trailing_icon(&ARROW_RIGHT) } else { next };
         let next = next.press(move |s: &mut S, tx: &mut Tx| go(s, on, tx)).key(self.part("next")).w(next_w);
         col()

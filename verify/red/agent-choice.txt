@@ -1,36 +1,27 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib agent_program::
-# defect: crates/core/src/agent_program.rs:92 edit: with only Codex here, Claude Code is used
+# defect: crates/core/src/agent_program.rs:88 edit: with none chosen, Codex is used
 # exit: 101
-# digest: b3e5b3cfd24a1e50
-FAIL  agent-choice. a planted defect made the check fail at crates/core/src/agent_program.rs:92: edit: with only Codex here, Claude Code is used (exit 101)
-warning: unused variable: `installed`
-  --> crates/core/src/agent_program.rs:91:27
-   |
-91 | pub fn pick(chosen: &str, installed: impl Fn(Provider) -> bool) -> Provider {
-   |                           ^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_installed`
-   |
-   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
-
-
-running 5 tests
-.. 2/5
-agent_program::tests::the_chosen_agent_is_used_and_with_none_chosen_the_first_on_this_mac --- FAILED
+# digest: 03647ea259081c30
+FAIL  agent-choice. a planted defect made the check fail at crates/core/src/agent_program.rs:88: edit: with none chosen, Codex is used (exit 101)
+running 6 tests
+... 3/6
+agent_program::tests::the_chosen_agent_is_used_and_claude_code_until_one_is --- FAILED
 ..
 failures:
 
----- agent_program::tests::the_chosen_agent_is_used_and_with_none_chosen_the_first_on_this_mac stdout ----
+---- agent_program::tests::the_chosen_agent_is_used_and_claude_code_until_one_is stdout ----
 
-thread 'agent_program::tests::the_chosen_agent_is_used_and_with_none_chosen_the_first_on_this_mac' (14488345) panicked at crates/core/src/agent_program/tests.rs:126:17:
-assertion `left == right` failed: "auto" false true
-  left: Claude
- right: Codex
+thread 'agent_program::tests::the_chosen_agent_is_used_and_claude_code_until_one_is' (15894773) panicked at crates/core/src/agent_program/tests.rs:124:9:
+assertion `left == right` failed: ""
+  left: Codex
+ right: Claude
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    agent_program::tests::the_chosen_agent_is_used_and_with_none_chosen_the_first_on_this_mac
+    agent_program::tests::the_chosen_agent_is_used_and_claude_code_until_one_is
 
-test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 363 filtered out; finished in 7.45s
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 375 filtered out; finished in 6.88s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

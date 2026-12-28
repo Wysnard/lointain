@@ -768,7 +768,7 @@ stdout:
   },
   "agents": {
     "ask": true,
-    "program": "auto"
+    "program": "claude"
   }
 }
 stderr:
@@ -795,7 +795,7 @@ shelf.keep_days          30 days                  [days (whole number, 0 = never
 sidebar.swipe_spaces     On                       [bool (true|false)]
 spaces                   Personal, Work           [list (1+ items)]
 agents.ask               On                       [bool (true|false)]
-agents.program           Automatic                [auto|claude|codex]
+agents.program           Claude Code              [claude|codex]
 sidebar.extensions       On                       [bool (true|false)]
 sidebar.extension_open   Popup over page          [popover|tab]
 sidebar.popup            Top right                [right|left]
@@ -983,13 +983,13 @@ stdout:
     "value": true
   },
   {
-    "description": "The agent your tasks go to: Claude Code or Codex. Automatic takes the one on this Mac, Claude Code when both are",
-    "display": "Automatic",
+    "description": "The agent your tasks go to: Claude Code or Codex.",
+    "display": "Claude Code",
     "key": "agents.program",
     "section": "AGENT",
     "title": "Agent for your tasks",
-    "type": "auto|claude|codex",
-    "value": "auto"
+    "type": "claude|codex",
+    "value": "claude"
   },
   {
     "description": "Show installed extensions in a dock above the Spaces bar",
@@ -1091,7 +1091,7 @@ stdout:
   "config": {
     "agents": {
       "ask": true,
-      "program": "auto"
+      "program": "claude"
     },
     "ai": {
       "endpoint": "",
@@ -1179,7 +1179,7 @@ stdout:
   "config": {
     "agents": {
       "ask": true,
-      "program": "auto"
+      "program": "claude"
     },
     "ai": {
       "endpoint": "",
@@ -1250,7 +1250,7 @@ stdout:
   "config": {
     "agents": {
       "ask": true,
-      "program": "auto"
+      "program": "claude"
     },
     "ai": {
       "endpoint": "",

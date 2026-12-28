@@ -1575,7 +1575,7 @@ Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | Ent
 Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SPACES AND LOGINS") | false
 Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
 Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("AGENT") | false
-Command | Agent for your tasks | agents.program · Automatic | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
+Command | Agent for your tasks | agents.program · Claude Code | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
 Command | Open extensions in | sidebar.extension_open · Popup over page | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("EXTENSIONS") | false
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
@@ -1598,7 +1598,7 @@ Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig 
 Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
-Command | Agent for your tasks | agents.program · Automatic | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
+Command | Agent for your tasks | agents.program · Claude Code | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
 Command | Search engine URL | search.url · https://duckduckgo.com/?q={} | Edit | EnterScope(SettingEdit("search.url")) | None | Some("SEARCH") | false
@@ -1618,7 +1618,7 @@ Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConf
 Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
-Command | Agent for your tasks | agents.program · Automatic | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
+Command | Agent for your tasks | agents.program · Claude Code | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 ## settings default "search"
@@ -1637,8 +1637,8 @@ Command | Ask your agent from the command bar | agents.ask · On | Turn off | Se
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
-Command | Agent for your tasks | agents.program · Automatic | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Enable Luau mods | mods.enabled · On | Turn off | SetConfig { key: "mods.enabled", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
+Command | Agent for your tasks | agents.program · Claude Code | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
@@ -2139,17 +2139,14 @@ Command | Off | agents.ask = false | Apply | SetConfig { key: "agents.ask", raw:
 ## setting_edit default agents.ask "two"
 ## setting_edit default agents.ask "bad value"
 ## setting_edit default agents.program ""
-Command | Automatic | agents.program = "auto" | Current | SetConfig { key: "agents.program", raw: "auto" } | Some("Current") | None | false
-Command | Claude Code | agents.program = "claude" | Apply | SetConfig { key: "agents.program", raw: "claude" } | None | None | false
+Command | Claude Code | agents.program = "claude" | Current | SetConfig { key: "agents.program", raw: "claude" } | Some("Current") | None | false
 Command | Codex | agents.program = "codex" | Apply | SetConfig { key: "agents.program", raw: "codex" } | None | None | false
 ## setting_edit default agents.program "on"
-Command | Claude Code | agents.program = "claude" | Apply | SetConfig { key: "agents.program", raw: "claude" } | None | None | false
+Command | Claude Code | agents.program = "claude" | Current | SetConfig { key: "agents.program", raw: "claude" } | Some("Current") | None | false
 Command | Codex | agents.program = "codex" | Apply | SetConfig { key: "agents.program", raw: "codex" } | None | None | false
-Command | Automatic | agents.program = "auto" | Current | SetConfig { key: "agents.program", raw: "auto" } | Some("Current") | None | false
 ## setting_edit default agents.program "off"
 ## setting_edit default agents.program "auto"
-Command | Automatic | agents.program = "auto" | Current | SetConfig { key: "agents.program", raw: "auto" } | Some("Current") | None | false
-Command | Claude Code | agents.program = "claude" | Apply | SetConfig { key: "agents.program", raw: "claude" } | None | None | false
+Command | Claude Code | agents.program = "claude" | Current | SetConfig { key: "agents.program", raw: "claude" } | Some("Current") | None | false
 ## setting_edit default agents.program "90"
 ## setting_edit default agents.program "3 h"
 ## setting_edit default agents.program "30 m"
@@ -3045,19 +3042,16 @@ Command | Reset Ask your agent from the command bar to default | Currently Off |
 ## setting_edit changed agents.ask "two"
 ## setting_edit changed agents.ask "bad value"
 ## setting_edit changed agents.program ""
-Command | Automatic | agents.program = "auto" | Apply | SetConfig { key: "agents.program", raw: "auto" } | None | None | false
 Command | Claude Code | agents.program = "claude" | Apply | SetConfig { key: "agents.program", raw: "claude" } | None | None | false
 Command | Codex | agents.program = "codex" | Current | SetConfig { key: "agents.program", raw: "codex" } | Some("Current") | None | false
-Command | Reset Agent for your tasks to default | Currently Codex | Reset | SetConfig { key: "agents.program", raw: "auto" } | None | Some("ACTIONS") | false
+Command | Reset Agent for your tasks to default | Currently Codex | Reset | SetConfig { key: "agents.program", raw: "claude" } | None | Some("ACTIONS") | false
 ## setting_edit changed agents.program "on"
 Command | Claude Code | agents.program = "claude" | Apply | SetConfig { key: "agents.program", raw: "claude" } | None | None | false
 Command | Codex | agents.program = "codex" | Current | SetConfig { key: "agents.program", raw: "codex" } | Some("Current") | None | false
-Command | Automatic | agents.program = "auto" | Apply | SetConfig { key: "agents.program", raw: "auto" } | None | None | false
-Command | Reset Agent for your tasks to default | Currently Codex | Reset | SetConfig { key: "agents.program", raw: "auto" } | None | Some("ACTIONS") | false
+Command | Reset Agent for your tasks to default | Currently Codex | Reset | SetConfig { key: "agents.program", raw: "claude" } | None | Some("ACTIONS") | false
 ## setting_edit changed agents.program "off"
 ## setting_edit changed agents.program "auto"
-Command | Automatic | agents.program = "auto" | Apply | SetConfig { key: "agents.program", raw: "auto" } | None | None | false
-Command | Reset Agent for your tasks to default | Currently Codex | Reset | SetConfig { key: "agents.program", raw: "auto" } | None | Some("ACTIONS") | false
+Command | Reset Agent for your tasks to default | Currently Codex | Reset | SetConfig { key: "agents.program", raw: "claude" } | None | Some("ACTIONS") | false
 Command | Claude Code | agents.program = "claude" | Apply | SetConfig { key: "agents.program", raw: "claude" } | None | None | false
 ## setting_edit changed agents.program "90"
 ## setting_edit changed agents.program "3 h"
