@@ -300,7 +300,7 @@ fn view_with_horizon<'a>(
         card = card.child(landscape_of(l, "start-horizon", h, s.theme.radius.page, pixels()));
     }
 
-    let quiet = if l.deep { l.quiet } else { l.muted };
+    let quiet = l.muted;
     // Native foreground controls: Space dot, Space title, "Go anywhere" command bar pill, recents.
     let hint = row()
         .key("start-go")
@@ -396,7 +396,7 @@ fn recents(s: &State, l: &Look) -> Option<El> {
         let line = ResultRow::new(l, r.title.clone()).height(38.0);
         let note = open_here(s, &r.url).map(|_| "Switch to tab");
         let to = r.url.clone();
-        line.face([line.lead(site_glyph(s, &host, 18.0)), line.words(&host_label(&r.url)), line.note(note), line.keys(&n.to_string())])
+        line.face([line.lead(site_glyph(s, l, &host, 18.0)), line.words(&host_label(&r.url)), line.note(note), line.keys(&n.to_string())])
             .key(recent_key(n))
             .role("button")
             .label(r.title.clone())

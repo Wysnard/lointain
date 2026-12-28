@@ -14,6 +14,7 @@ pub mod cli;
 pub mod commands;
 pub mod config;
 pub mod config_edit;
+pub mod derive;
 pub mod duplicate;
 pub mod ext_manage;
 pub mod history;

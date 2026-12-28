@@ -20,7 +20,7 @@ use lointain_ui::popover::Popover;
 use rune::{Cursor, El, Key, KeyEvent, Transition, Tx, row, spacer, text};
 
 use crate::icons;
-use crate::look::{Look, color};
+use crate::look::Look;
 use crate::state::State;
 
 /// Exact top offset inside the docked `252pt` sidebar: `38pt` top row + `10pt` gap + `36pt` address + `6pt` gap.
@@ -324,7 +324,7 @@ pub fn badge(s: &State, l: &Look) -> Option<El> {
     } else if open {
         l.ink.alpha(0.11)
     } else {
-        color("#171717").alpha(0.055)
+        l.ink.alpha(0.055)
     };
     let hover_bg = if l.dark { l.wash(0.18) } else { l.ink.alpha(0.10) };
 
@@ -369,7 +369,7 @@ pub fn strip_badge(s: &State, l: &Look) -> Option<El> {
     } else if open {
         l.ink.alpha(0.11)
     } else {
-        color("#171717").alpha(0.055)
+        l.ink.alpha(0.055)
     };
     let hover_bg = if l.dark { l.wash(0.16) } else { l.ink.alpha(0.09) };
 
@@ -488,7 +488,7 @@ mod tests {
             let reset_bg = blend(if l.dark { l.wash(0.08) } else { Color::BLACK.alpha(0.036) }, l.surface);
             assert!(wcag_contrast(l.ink, reset_bg) >= 4.5, "{name}: Reset button ink vs fill");
             let addr_bg = blend(if l.dark { l.wash(0.065) } else { Color::WHITE.alpha(0.68) }, l.frame);
-            let badge_bg = blend(if l.dark { l.wash(0.11) } else { color("#171717").alpha(0.055) }, addr_bg);
+            let badge_bg = blend(if l.dark { l.wash(0.11) } else { l.ink.alpha(0.055) }, addr_bg);
             assert!(wcag_contrast(l.ink, badge_bg) >= 4.5, "{name}: badge ink vs fill");
         }
     }

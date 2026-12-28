@@ -1,30 +1,74 @@
-# Air: Lointain's one look, here in the light. Quiet: each space washes the frame in its colour,
-# and gives a hint of it to what Lointain draws (its pages, bar, menus and cards; `page` and
-# `surface` below are the plain colours the hint is added to). A grey space and private browsing
-# keep them plain, and so do websites. The text and accent are near-black, so colour comes only
-# from the space. air-dark.toml is the same look in the dark. The person picks one colour per
-# space, light or dark for the whole of Lointain (config.toml `[pages] scheme`), and how much of
-# the desktop shows through the frame (`transparency`); everything else here is fixed.
+# What Lointain's look is made from: the browser, the website and the docs. Only the inputs are here. Every
+# colour, line and shadow, in the light and in the dark, is worked out from them and from the one colour a
+# person picks for a Space, by `derive` (crates/core/src/derive.rs). So nothing here has a light and a dark
+# value to keep in step: change an input, and all that follows from it follows, in every look.
+#
+# The person picks each Space's colour, light or dark for the whole of Lointain (config.toml `[pages]
+# scheme`), and how much of the desktop shows through the frame (`transparency`).
+#
+# After a change, write the web pages' copy: LOINTAIN_WRITE_CSS=1 cargo test -p lointain-core theme_css
 name = "Air"
-appearance = "light"
-# The palette a space's colour starts from, in order: blue, pink, green, sand, lilac, stone, grey.
-# Neutral grey is appended at index 6 (default for the first Space) so saved indices 0..=5 keep
-# their exact colours (Blue, Pink, Green, Sand, Lilac, Stone).
+# The palette a Space's colour starts from, in order: blue, pink, green, sand, lilac, stone, grey. New ones
+# go at the end: a Space is saved with its place in this list.
 spaces = ["#8FB3E6", "#E7A3B1", "#8CCB9B", "#E2C27F", "#B9A3E3", "#B8B3A8", "#C8C8C8"]
 
-[colors]
-frame = "#F7F7F5"
+[inputs]
+# Private browsing's colour, on Air and in its own night.
+private = "#8E74F0"
+night_private = "#B8A6FF"
+# The website's sky, at its two ends.
+dawn = "#F7DDC7"
+dusk = "#101324"
+
+# The hues that mean something, in degrees of OKLCH, the same in every Space.
+[inputs.hues]
+red = 29.0
+orange = 38.0
+amber = 80.0
+green = 156.0
+blue = 255.0
+lilac = 299.0
+rose = 3.0
+
+# What makes the light, the dark and private browsing's night. What each is: `Scheme` in derive.rs.
+[inputs.light]
+page = 1.0
+frame = 0.976
+wash = 0.85
+most = 0.11
 tint = 0.48
-surface = "#FFFFFF"
-ink = "#171717"
-muted = "#525257"
-line = "#1717171A"
-accent = "#171717"
-page = "#FFFFFF"
-scrim = "#17233121"
-query = "#8FB3E6"
-command = "#B9A3E3"
-danger = "#E7A3B1"
+hue = 0.008
+ink = 13.9
+read = 1.0
+overlay = 0.8
+shadow = 1.0
+edge = 0.09
+
+[inputs.dark]
+page = 0.235
+frame = 0.218
+wash = 0.34
+most = 0.06
+tint = 0.80
+hue = 0.10
+ink = 10.8
+read = 1.34
+overlay = 0.4
+shadow = 3.8
+edge = 0.13
+
+[inputs.night]
+page = 0.165
+frame = 0.155
+wash = 0.774
+most = 0.126
+tint = 0.0
+hue = 0.13
+ink = 14.5
+read = 2.05
+overlay = 0.85
+shadow = 3.4
+edge = 0.20
 
 [radius]
 page = 10.0
@@ -47,15 +91,3 @@ bar_blur = true
 [font]
 family = ""
 size = 13.0
-
-[borders]
-page = { width = 0.0, color = "" }
-bar = { width = 1.0, color = "#00000010" }
-notice = { width = 1.0, color = "" }
-active_tab = { width = 0.0, color = "" }
-
-[shadows]
-page = { y = 1.0, blur = 6.0, color = "#00000012" }
-bar = { y = 18.0, blur = 55.0, color = "#14213525" }
-active_tab = { y = 1.0, blur = 3.0, color = "#00000014" }
-notice = { y = 0.0, blur = 0.0, color = "#00000000" }

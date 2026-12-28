@@ -22,7 +22,7 @@ use std::time::Duration;
 use lointain_core::TabId;
 use rune::{Color, El, Transition, Tx, row, text};
 
-use crate::look::{Look, color};
+use crate::look::{Edges, Look};
 use crate::state::State;
 
 /// Hover / focus dwell time before showing the copy shortcut hint (`650ms`).
@@ -414,7 +414,7 @@ pub fn inline_el(
     if keycaps.is_empty() {
         return None;
     }
-    let cap_bg = if l.dark { Color::WHITE.alpha(if l.deep { 0.05 } else { 0.12 }) } else { l.ink.alpha(0.075) };
+    let cap_bg = l.ink.alpha(if l.deep { 0.05 } else if l.dark { 0.12 } else { 0.075 });
     let aria_shortcut = keycaps.concat();
     let mut cluster = row()
         .key(TOOLTIP_KEY)
@@ -429,7 +429,7 @@ pub fn inline_el(
             text("Copy")
                 .key("copy-hint-label")
                 .font(l.font(11.0, 450.0))
-                .color(if l.deep { l.quiet } else { l.muted })
+                .color(l.muted)
                 .mr(2.0),
         );
     for (idx, cap) in keycaps.into_iter().enumerate() {
@@ -464,21 +464,7 @@ pub fn panel(
     }
 
     let panel_top = if peeking { PANEL_TOP_PEEK } else { PANEL_TOP_ABOVE };
-    let (bg, border, shadow_col, cap_bg) = if l.dark {
-        (
-            l.raised(color("#201C30"), 0.05),
-            Color::WHITE.alpha(0.14),
-            Color::BLACK.alpha(0.38),
-            Color::WHITE.alpha(if l.deep { 0.05 } else { 0.11 }),
-        )
-    } else {
-        (
-            l.on_surface(color("#FCFCFB")),
-            Color::BLACK.alpha(0.08),
-            color("#111827").alpha(0.10),
-            l.ink.alpha(0.075),
-        )
-    };
+    let cap_bg = l.ink.alpha(if l.deep { 0.05 } else if l.dark { 0.11 } else { 0.075 });
 
     let aria_shortcut = keycaps.concat();
     let mut card = row()
@@ -492,15 +478,15 @@ pub fn panel(
         .gap(2.0)
         .center_y()
         .radius(8.0)
-        .fill(bg)
-        .border(1.0, border)
-        .shadow(2.0, if l.dark { 10.0 } else { 8.0 }, shadow_col)
+        .fill(if l.dark { l.card } else { l.surface })
+        .edge(l.border_float)
+        .shade(l.shadow_chip)
         .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
         .child(
             text("Copy link")
                 .key("copy-hint-label")
                 .font(l.font(11.5, 450.0))
-                .color(if l.deep { l.quiet } else { l.muted })
+                .color(l.muted)
                 .mr(5.0),
         );
 

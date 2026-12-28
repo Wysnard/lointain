@@ -8,7 +8,7 @@
 use rune::{Color, El, Icon, TextStyle, col, el, icon, row, spacer, text};
 
 use crate::labels::Dot;
-use crate::{Edges, Look, color, icons, mix_oklab};
+use crate::{Edges, Look, icons, mix_oklab};
 
 // ---- Tokens -------------------------------------------------------------------------------------
 
@@ -39,8 +39,8 @@ pub fn pin_fill(l: &Look) -> Color {
 }
 
 /// The active tab's or tile's lifted white on Air.
-pub fn active_fill() -> Color {
-    Color::WHITE.alpha(0.94)
+pub fn active_fill(l: &Look) -> Color {
+    l.gloss.alpha(0.94)
 }
 
 /// A quiet icon in the sidebar, dark themes included.
@@ -177,8 +177,8 @@ pub fn address(l: &Look, site: bool, badge: bool) -> El {
         .gap(if site { 3.0 } else { 8.0 })
         .center_y()
         .radius(l.t.radius.control)
-        .fill(if l.dark { l.wash(0.065) } else { Color::WHITE.alpha(0.68) })
-        .hover_fill(if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.86) })
+        .fill(if l.dark { l.wash(0.065) } else { l.gloss.alpha(0.68) })
+        .hover_fill(if l.dark { l.wash(0.10) } else { l.gloss.alpha(0.86) })
         .hover_group()
 }
 
@@ -205,7 +205,7 @@ pub fn address_words(l: &Look, words: &str, page: bool) -> El {
     let t = text(words)
         .font(if l.dark { l.body() } else { regular(l) })
         .color(match page {
-            false => if l.deep { l.quiet } else { l.muted },
+            false => l.muted,
             true if l.dark => l.ink,
             true => ink(l),
         })
@@ -256,10 +256,10 @@ pub fn name_box(l: &Look, wrong: bool) -> El {
     let border = match (wrong, l.dark) {
         (true, _) => l.danger_tone().ink,
         (_, true) => l.accent.alpha(0.65),
-        _ => color("#81858A"),
+        _ => l.quiet,
     };
     let b = row().w_full().h(28.0).pl(6.0).pr(3.0).gap(6.0).center_y().radius(l.t.radius.control).fill(l.surface).border(1.0, border);
-    if l.dark { b } else { b.shadow(1.0, 4.0, Color::BLACK.alpha(0.06)) }
+    if l.dark { b } else { b.shade(l.shadow_control) }
 }
 
 // ---- New tab and the key list --------------------------------------------------------------------
@@ -280,7 +280,7 @@ pub const KEYS_FOOT_H: f32 = 58.0;
 
 /// The line that opens a new tab, with the key that does it.
 pub fn new_tab(l: &Look, keys: &str) -> El {
-    let quiet = if l.deep { l.quiet } else if l.dark { l.muted } else { ink(l) };
+    let quiet = if l.dark { l.muted } else { ink(l) };
     let words = text("New tab").font(if l.dark { l.body() } else { regular(l) }).color(quiet).grow(1.0);
     let r = row()
         .w_full()
@@ -305,7 +305,7 @@ pub fn chord(l: &Look, keys: &str) -> El {
     if keys.is_empty() {
         return el();
     }
-    row().h(20.0).px(6.0).center_y().radius(5.0).border(1.0, l.line).child(text(keys.to_string()).font(l.font(11.0, 600.0)).color(if l.deep { l.quiet } else { l.muted }))
+    row().h(20.0).px(6.0).center_y().radius(5.0).border(1.0, l.line).child(text(keys.to_string()).font(l.font(11.0, 600.0)).color(l.muted))
 }
 
 // ---- The foot: Spaces ---------------------------------------------------------------------------
@@ -319,5 +319,5 @@ pub fn foot() -> El {
 
 /// Lights an icon button of the foot whose panel or page is open.
 pub fn foot_open(b: El, l: &Look) -> El {
-    b.fill(if l.dark { l.lift(0.14) } else { active_fill() }).shade(l.shadow_tab)
+    b.fill(if l.dark { l.lift(0.14) } else { active_fill(l) }).shade(l.shadow_tab)
 }

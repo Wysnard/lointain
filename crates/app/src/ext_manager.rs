@@ -965,7 +965,7 @@ fn extension_tile(s: &State, e: &Extension, l: &Look, size: f32) -> El {
                 .radius(7.0)
                 .fill(crate::extensions::monogram_fill(l, &e.id))
                 .shrink_by(0.0)
-                .child(text(letter).font(l.font((size * 0.44).clamp(11.0, 14.0), 700.0)).color(Color::WHITE))
+                .child(text(letter).font(l.font((size * 0.44).clamp(11.0, 14.0), 700.0)).color(l.on_dark))
         }
     }
 }

@@ -62,11 +62,12 @@ else
     done
 fi
 
-# The template's tokens. Colours from the Air theme file, as the app reads it.
-theme=defaults/themes/air.toml
+# The template's tokens: the theme's colours, as the browser draws with them, and those a <meta> needs
+# written out.
+theme=defaults/themes/theme.css
 get() {
     local v
-    v=$(sed -n "s/^$1 = \"\(#[0-9A-Fa-f]*\)\"/\1/p" "$theme" | head -1)
+    v=$(sed -n "s/^  --$1: \(#[0-9a-f]*\);/\1/p" "$theme" | head -1)
     [[ -n $v ]] || { echo "site/build.sh: missing colour '$1' in $theme" >&2; exit 1; }
     printf '%s' "$v"
 }
@@ -74,11 +75,12 @@ title=$(sed -n 's/^pub const TITLE: &str = "\(.*\)";/\1/p' site/src/lib.rs)
 description=$(sed -n 's/^pub const DESCRIPTION: &str = "\(.*\)";/\1/p' site/src/lib.rs)
 template=$(mktemp "${TMPDIR:-/tmp}/lointain-site.XXXXXX")
 trap 'rm -f "$template"' EXIT
-HAS_WASM=$([[ -f "$out/app.js" ]] && echo 1 || echo 0) TITLE=$title DESCRIPTION=$description URL=$url BG=$(get page) INK=$(get ink) ACCENT=$(get accent) python3 -c '
+HAS_WASM=$([[ -f "$out/app.js" ]] && echo 1 || echo 0) TITLE=$title DESCRIPTION=$description URL=$url BG=$(get page) THEME=$theme python3 -c '
 import os, sys, html
 s = open(sys.argv[1]).read()
-for k in ["TITLE", "DESCRIPTION", "URL", "BG", "INK", "ACCENT"]:
+for k in ["TITLE", "DESCRIPTION", "URL", "BG"]:
     s = s.replace(f"__{k}__", html.escape(os.environ[k], quote=True))
+s = s.replace("__THEME__", open(os.environ["THEME"]).read())
 loader = """<script type="module">
       // The page is already here as static HTML. Rune loads only where WebGPU exists, after the
       // static page has painted, draws the same page and hides the static copy on its first frame.
@@ -105,7 +107,8 @@ cargo run -q -p lointain-site -- --html "$out/demo.html" --html-widths 280,320,3
 # Keep the interactive Rune page available without booting WebGPU on the tour.
 mkdir -p "$out/horizon"
 cp site/horizon/* "$out/horizon/"
-python3 - "$template" "$out/index.html" <<'PY'
+cat "$theme" site/horizon/style.css > "$out/horizon/style.css"
+python3 - "$template" "$out/index.html" "$(get horizon)" <<'PY'
 from pathlib import Path
 import sys
 head, marker, _ = Path(sys.argv[1]).read_text().partition("<!-- rune:css -->")
@@ -120,7 +123,7 @@ for prefix in ('rel="canonical" href="', 'property="og:url" content="'):
 demo.write_text(page)
 prefix = 'name="theme-color" content="'
 start = head.index(prefix) + len(prefix)
-head = head[:start] + "#f7ddc7" + head[head.index('"', start):]
+head = head[:start] + sys.argv[3] + head[head.index('"', start):]
 Path(sys.argv[2]).write_text(head + Path("site/tour.html").read_text())
 PY
 

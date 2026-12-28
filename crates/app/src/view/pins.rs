@@ -3,7 +3,7 @@ use rune::{Color, Cursor, El, Transition, el, icon, row, text};
 
 use crate::drag::{self, Spot};
 use crate::icons;
-use crate::look::Look;
+use crate::look::{Edges, Look};
 use crate::state::State;
 
 use super::{audio_button, favicon, hand, pointer_at_sidebar_edge, sidebar_on_right};
@@ -66,7 +66,7 @@ pub(super) fn insert_line_color(s: &State, l: &Look) -> Color {
 /// and `#999a9c` dashed border on Air, adapted for dark themes and Private Night).
 pub(super) fn pin_slot_style(s: &State, l: &Look, over: bool) -> (Color, Color) {
     if s.b.in_private() {
-        let m = crate::private::mark(l);
+        let m = l.private;
         (m.alpha(if over { 0.12 } else { 0.06 }), m.alpha(if over { 0.72 } else { 0.45 }))
     } else if l.dark {
         (l.lift(if l.deep { if over { 0.05 } else { 0.015 } } else if over { 0.08 } else { 0.04 }), l.muted.alpha(if over { 0.75 } else { 0.50 }))
@@ -585,7 +585,7 @@ pub(super) fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>, win_size: (
                 )
             } else if let Some((u, title)) = s.history_drag.first() {
                 let host = lointain_core::history::host_label(u);
-                (title.clone(), crate::history::site_glyph(s, &host, 18.0), false)
+                (title.clone(), crate::history::site_glyph(s, l, &host, 18.0), false)
             } else {
                 ("History page".into(), icon(&icons::HISTORY, 16.0).color(l.ink), false)
             }
@@ -594,17 +594,9 @@ pub(super) fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>, win_size: (
     let border = if already_open {
         l.line
     } else if s.b.in_private() {
-        crate::private::mark(l).alpha(0.32)
-    } else if l.dark {
-        Color::WHITE.alpha(0.14)
+        l.private.alpha(0.32)
     } else {
-        Color::BLACK.alpha(0.05)
-    };
-    let (sh1, sh2) = if l.dark {
-        ((2.0, 6.0, Color::BLACK.alpha(0.34)), (6.0, 14.0, Color::BLACK.alpha(0.24)))
-    } else {
-        let ink = crate::look::color("#161820");
-        ((2.0, 5.0, ink.alpha(0.08)), (6.0, 14.0, ink.alpha(0.06)))
+        l.border_float.1
     };
     let mut badge = row()
         .key("lifted")
@@ -619,8 +611,8 @@ pub(super) fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>, win_size: (
         .radius(s.theme.radius.control)
         .fill(l.surface)
         .border(1.0, border)
-        .shadow(sh1.0, sh1.1, sh1.2)
-        .shadow(sh2.0, sh2.1, sh2.2)
+        .shade(l.shadow_near)
+        .shade(l.shadow_lifted)
         .child(glyph);
     if already_open {
         badge = badge.opacity(0.75);

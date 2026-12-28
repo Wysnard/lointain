@@ -15,11 +15,11 @@ use std::collections::{BTreeMap, HashSet};
 
 use lointain_core::{Browser, CloseOutcome, Placement, Section, Space, SpaceId, Split, TabId, TabKind};
 use lointain_ui::button::IconButton;
-use rune::{Color, El, Mods, Transition, Tx, row, spacer, text};
+use rune::{El, Mods, Transition, Tx, row, spacer, text};
 
 use crate::drag::{ClosedTabRestore, MovedTabOrigin, Undo, UndoKind};
 use crate::icons;
-use crate::look::{Edges, Look, color};
+use crate::look::{Edges, Look};
 use crate::state::State;
 use crate::tab_menu::{Section as MenuSection, space_move_targets};
 
@@ -169,19 +169,7 @@ pub fn tray(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
     let compact = s.theme.layout.sidebar_width < 220.0;
     let btn_w = if compact { 26.0 } else { 30.0 };
 
-    let (bg, border, shadow) = if l.dark {
-        (
-            l.raised(color("#211E2E"), 0.05).alpha(0.96),
-            (1.0, Color::WHITE.alpha(0.14)),
-            Some((2.0, 12.0, Color::BLACK.alpha(0.42))),
-        )
-    } else {
-        (
-            l.surface.alpha(0.96),
-            (1.0, l.ink.alpha(0.08)),
-            Some((2.0, 9.0, Color::BLACK.alpha(0.08))),
-        )
-    };
+    let (bg, border, shadow) = (l.card.alpha(0.96), l.border_float, l.shadow_chip);
 
     let folder_tip = if can_folder {
         "New folder"

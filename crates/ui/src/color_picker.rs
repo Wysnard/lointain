@@ -5,9 +5,10 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 
 use rune::{Color, Cursor, DragHandler, El, Key, KeyEvent, Phase, Pixels, TextEdit, Transition, Tx, col, el, row, text};
+use lointain_core::theme::DEFAULT_SPACE_COLOR;
 use rune_headless::{Slider, SliderChangePhase};
 
-use crate::button::{Button, danger_ink};
+use crate::button::Button;
 use crate::field::Field;
 use crate::{Look, color, mix_oklab};
 
@@ -59,7 +60,7 @@ pub struct Picked {
 
 impl Default for Picked {
     fn default() -> Self {
-        Picked::new("#C8C8C8")
+        Picked::new(DEFAULT_SPACE_COLOR)
     }
 }
 
@@ -68,7 +69,7 @@ impl Picked {
     pub fn new(hex: &str) -> Self {
         let mut p = Picked { typed: TextEdit::new(""), error: false, hue: FIRST_HUE, hex: String::new(), pointer: Pointer::Away, before: None };
         if !p.set(hex) {
-            p.set("#C8C8C8");
+            p.set(DEFAULT_SPACE_COLOR);
         }
         p
     }
@@ -405,7 +406,7 @@ impl<'a, S: 'static> ColorPicker<'a, S> {
             return all;
         }
         let wrong = text("Enter 3 or 6 hex digits.").key(format!("{key}-error")).role("alert");
-        all.child(wrong.font(l.font(11.0, 500.0)).color(danger_ink(l)).px(2.0))
+        all.child(wrong.font(l.font(11.0, 500.0)).color(l.danger_ink).px(2.0))
     }
 }
 
@@ -469,12 +470,11 @@ impl<'a> Swatch<'a> {
         let fill = match (empty, l.dark) {
             (false, _) => colour,
             (true, true) => l.wash(if l.deep { 0.07 } else { 0.10 }),
-            (true, false) => l.on_surface(color("#F4F4F3")),
+            (true, false) => l.row_lit,
         };
         let edge = match (empty, l.dark) {
             (true, _) => l.ink.alpha(0.12),
-            (false, true) => Color::WHITE.alpha(0.16),
-            (false, false) => Color::BLACK.alpha(0.08),
+            (false, dark) => l.ink.alpha(if dark { 0.16 } else { 0.08 }),
         };
         // How wide the colour, the ring around it and the ring's line are, and the size of the #.
         let (dot_w, ring_w, line, sign) = match (named, large) {
@@ -485,19 +485,15 @@ impl<'a> Swatch<'a> {
         let mut dot = row().size(dot_w, dot_w).radius(dot_w * 0.5).center().fill(fill).border(1.0, edge);
         if any {
             let ink = match (empty, colour.luminance() > 0.45) {
-                (true, _) => if l.deep { l.quiet } else { l.muted },
-                (false, true) => color("#121016"),
-                (false, false) => Color::WHITE,
+                (true, _) => l.muted,
+                (false, true) => l.on_light,
+                (false, false) => l.on_dark,
             };
             dot = dot.child(text("#").font(l.font(sign, 580.0)).color(ink));
         }
         // A shade deeper than the colour. A grey's own would be too faint to see.
         let lab = colour.to_oklab();
-        let ring = match (lab[1].hypot(lab[2]) < 0.01, l.dark) {
-            (false, _) => mix_oklab(colour, l.ink, 0.48),
-            (true, true) => l.ink.alpha(0.85),
-            (true, false) => color("#404047"),
-        };
+        let ring = if lab[1].hypot(lab[2]) < 0.01 { l.ink.alpha(0.85) } else { mix_oklab(colour, l.ink, 0.48) };
         let mut b = row()
             .h(ring_w)
             .shrink_by(0.0)
@@ -547,7 +543,7 @@ mod tests {
     #[test]
     fn a_grey_leaves_the_handle_where_it_was_and_starts_it_on_blue() {
         assert_eq!(Picked::new("#808080").hue(), FIRST_HUE);
-        for grey in ["#C8C8C8", "#FFFFFF", "#000000", "#fff", "#000", "808080"] {
+        for grey in [DEFAULT_SPACE_COLOR, "#FFFFFF", "#000000", "#fff", "#000", "808080"] {
             let mut p = Picked::new("#E7A3B1");
             let hue = p.hue();
             assert!(p.set(grey), "{grey}");
@@ -571,7 +567,7 @@ mod tests {
         for bad in ["", "#", "#12", "#1234", "#12345", "#1234567", "#GGGGGG", "blue", "##123", "ééé"] {
             assert_eq!(read_hex(bad), None, "{bad:?}");
         }
-        assert_eq!(Picked::new("blue").hex(), "#C8C8C8");
+        assert_eq!(Picked::new("blue").hex(), DEFAULT_SPACE_COLOR);
     }
 
     struct Shown {
@@ -632,7 +628,7 @@ mod tests {
         assert!((hue_of(rt.state.picked.hex()).expect("a hue") - FIRST_HUE).abs() < 3.0);
         rt.cancel_pointer();
         rt.frame(0.1);
-        assert_eq!(rt.state.picked.hex(), "#C8C8C8", "cancelled, it is grey again");
+        assert_eq!(rt.state.picked.hex(), DEFAULT_SPACE_COLOR, "cancelled, it is grey again");
     }
 
     #[test]

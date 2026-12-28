@@ -18,7 +18,7 @@ use lointain_core::{FolderId, Placement, Section, Space, SpaceId, Split, TabId};
 use rune::{Color, El, Transition, el, row, text};
 
 use crate::drag::{MovedTabOrigin, Spot, Undo, UndoKind};
-use crate::look::{Look, color};
+use crate::look::{Edges, Look};
 use crate::state::State;
 use crate::tab_selection::selection_folder_section;
 
@@ -220,33 +220,16 @@ pub fn stacked_lifted_badge(
     let sz = BADGE_SIZE;
     let radius = s.theme.radius.control;
     let border = if s.b.in_private() {
-        crate::private::mark(l).alpha(0.36)
-    } else if l.dark {
-        Color::WHITE.alpha(0.16)
+        l.private.alpha(0.36)
     } else {
-        Color::BLACK.alpha(0.08)
+        l.border_float.1
     };
-    let (sh1, sh2, back_sh) = if l.dark {
-        (
-            (2.0, 6.0, Color::BLACK.alpha(0.36)),
-            (6.0, 14.0, Color::BLACK.alpha(0.26)),
-            (2.0, 8.0, Color::BLACK.alpha(0.28)),
-        )
-    } else {
-        let ink = color("#161820");
-        (
-            (2.0, 5.0, ink.alpha(0.10)),
-            (5.0, 14.0, ink.alpha(0.09)),
-            (2.0, 8.0, ink.alpha(0.08)),
-        )
-    };
-
     let (pill_bg, pill_fg) = if s.b.in_private() {
-        (crate::private::mark(l), color("#141319"))
+        (l.private, l.on_fill(l.private))
     } else if l.dark {
         (l.ink, l.surface)
     } else {
-        (color("#242424"), Color::WHITE)
+        (l.ink, l.on_dark)
     };
 
     // Tilted back card (`transform: rotate(-11deg) translate(-4px, -2px)` in `drag.html`).
@@ -256,7 +239,7 @@ pub fn stacked_lifted_badge(
         .radius(radius)
         .fill(l.surface)
         .border(1.0, border)
-        .shadow(back_sh.0, back_sh.1, back_sh.2)
+        .shade(l.shadow_near)
         .offset(-4.0, -2.0)
         .rotate(-11.0_f32.to_radians())
         .absolute(0.0, 0.0)
@@ -271,8 +254,8 @@ pub fn stacked_lifted_badge(
         .radius(radius)
         .fill(l.surface)
         .border(1.0, border)
-        .shadow(sh1.0, sh1.1, sh1.2)
-        .shadow(sh2.0, sh2.1, sh2.2)
+        .shade(l.shadow_near)
+        .shade(l.shadow_lifted)
         .absolute(0.0, 0.0)
         .instant_changes()
         .transition(Transition::none())

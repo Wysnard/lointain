@@ -28,11 +28,11 @@ use crate::state::State;
 // ---- Visual helpers ----------------------------------------------------------------------------
 
 fn quiet_line(l: &Look) -> Color {
-    if l.dark { l.line } else { l.on_page(color("#ECECEE")) }
+    l.row_line
 }
 
 fn control_border(l: &Look) -> Color {
-    if l.dark { l.line } else { l.on_page(color("#E5E5E6")) }
+    l.line
 }
 
 fn muted_ink(l: &Look) -> Color {
@@ -40,19 +40,19 @@ fn muted_ink(l: &Look) -> Color {
 }
 
 fn row_hover_bg(l: &Look) -> Color {
-    if l.dark { l.wash(0.08) } else { l.on_page(color("#F5F5F5")) }
+    l.row_hover
 }
 
 fn row_selected_bg(l: &Look) -> Color {
-    if l.dark { l.space.alpha(if l.deep { 0.065 } else { 0.14 }) } else { l.on_page(color("#F2F2F3")) }
+    if l.dark { l.space.alpha(if l.deep { 0.065 } else { 0.14 }) } else { l.row_lit }
 }
 
 fn danger_hover_ink(l: &Look) -> Color {
-    if l.dark { l.danger_tone().ink } else { color("#A1372A") }
+    l.danger_ink
 }
 
 /// Renders a 20×20 site glyph/favicon for a history row or drag badge.
-pub(crate) fn site_glyph(s: &State, host: &str, size: f32) -> El {
+pub(crate) fn site_glyph(s: &State, l: &Look, host: &str, size: f32) -> El {
     let radius = (size * 0.25).max(4.0);
     if let Some(px) = s.host_icons.get(host) {
         return el().size(size, size).radius(radius).pixels(px).shrink_by(0.0);
@@ -60,14 +60,14 @@ pub(crate) fn site_glyph(s: &State, host: &str, size: f32) -> El {
     if let Some(px) = icons::host_pixels(host) {
         return icons::brand_el(px, size, radius).shrink_by(0.0);
     }
-    let (letter, hex) = site_badge(host);
+    let (letter, own) = site_badge(host);
     row()
         .size(size, size)
         .center()
         .radius(radius)
-        .fill(color(hex))
+        .fill(own.map_or_else(|| l.badge_for(host), color))
         .shrink_by(0.0)
-        .child(text(letter).font(rune::TextStyle::new((size * 0.6).max(10.0), 650.0)).color(Color::WHITE))
+        .child(text(letter).font(rune::TextStyle::new((size * 0.6).max(10.0), 650.0)).color(l.on_dark))
 }
 
 // ---- Main view ---------------------------------------------------------------------------------
@@ -197,7 +197,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
 // ---- Header, toolbar & custom range bars --------------------------------------------------------
 
 fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, short: bool) -> El {
-    let (badge_bg, badge_fg) = if l.dark { l.tile(l.space) } else { (l.on_page(color("#F2F2F2")), l.ink) };
+    let (badge_bg, badge_fg) = if l.dark { l.tile(l.space) } else { (l.row_lit, l.ink) };
     let badge_sz = if short { 23.0 } else { 25.0 };
     let badge = row()
         .key("history-header-badge")
@@ -331,7 +331,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
             + usize::from(s.history_ui.sort != HistorySort::MostRecent)
             + usize::from(s.history_ui.group != HistoryGroup::ByDate);
         let bg = if open {
-            if l.dark { l.wash(0.10) } else { l.on_page(color("#F2F2F3")) }
+            l.row_lit
         } else {
             l.surface
         };
@@ -355,7 +355,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
             .radius(7.0)
             .fill(bg)
             .border(1.0, control_border(l))
-            .hover_fill(if l.dark { l.wash(0.08) } else { l.on_page(color("#F6F6F7")) })
+            .hover_fill(l.row_hover)
             .cursor(Cursor::Pointer)
             .shrink_by(0.0)
             .on_press(|s: &mut State, tx: &mut rune::Tx| {
@@ -495,7 +495,7 @@ fn private_notice(l: &Look, compact: bool) -> El {
         .gap(6.0)
         .center_y()
         .shrink_by(0.0)
-        .child(icon(&icons::MASK, 13.0).color(crate::private::mark(l)).shrink_by(0.0))
+        .child(icon(&icons::MASK, 13.0).color(l.private).shrink_by(0.0))
         .child(
             col()
                 .grow(1.0)
@@ -764,7 +764,7 @@ fn fold_line(s: &State, l: &Look, shown: &Shown, fold: usize, open: bool, fit: F
     if !open {
         link = link.child(text(titles).key("fold-titles").font(l.font(size, 420.0)).color(muted_ink(l)).truncate().shrink().ml(3.0));
     }
-    r = r.child(site_glyph(s, &rows[0].host, if fit.compact { 18.0 } else { 20.0 })).child(link);
+    r = r.child(site_glyph(s, l, &rows[0].host, if fit.compact { 18.0 } else { 20.0 })).child(link);
     if fit.site > 0.0 {
         r = r.child(columns(s, l, rows, true, fit));
     }
@@ -881,7 +881,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
 
     // 3. Site glyph / cached favicon (20×20 desktop, 18×18 compact).
     let glyph_sz = if compact { 18.0 } else { 20.0 };
-    r = r.child(site_glyph(s, &item.host, glyph_sz).key("icon"));
+    r = r.child(site_glyph(s, l, &item.host, glyph_sz).key("icon"));
 
     // 4. The title, then the columns. NO bookmark icon!
     let link = row()
@@ -1190,7 +1190,7 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short
     let mut list = col().w_full().gap(2.0);
     for sp_id in spaces {
         let Some(sp) = s.b.space(sp_id) else { continue };
-        let dot_c = if sp.private { crate::private::mark(l) } else { l.space_of(sp) };
+        let dot_c = if sp.private { l.private } else { l.space_of(sp) };
         let all_kept = !entries.is_empty() && entries.iter().all(|(u, _)| s.b.has_kept_url(sp_id, u));
         let batch = entries.to_vec();
         let mut r = row()

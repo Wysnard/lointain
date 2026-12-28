@@ -628,7 +628,7 @@ fn card_fill(l: &Look) -> Color {
 }
 
 fn err_fg(l: &Look) -> Color {
-    if l.dark { color("#F28B82") } else { color("#C5221F") }
+    l.danger_ink
 }
 
 fn tile_icon(l: &Look, ic: &'static rune::Icon) -> El {
@@ -778,7 +778,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
             Some(_) => "Not found",
             None => "",
         };
-        Choice::new(kind.id(), kind.short()).dot(color(kind.swatch())).note(note)
+        Choice::new(kind.id(), kind.short()).dot(color(s.theme.space_color(kind.swatch()))).note(note)
     });
     let picked = match &st.source {
         ImportSource::Browser(kind) => kind.id(),
@@ -827,7 +827,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     // Private Spaces take no kept folders.
     let spaces = s.b.spaces.iter().filter(|sp| !sp.private);
     let dest_btn = Dropdown::new(l, "settings-import-dest", "Destination Space")
-        .options(spaces.map(|sp| Choice::new(sp.id.0.to_string(), sp.name.clone()).dot(color(sp.color.as_deref().unwrap_or("#C8C8C8")))))
+        .options(spaces.map(|sp| Choice::new(sp.id.0.to_string(), sp.name.clone()).dot(l.space_of(sp))))
         .current(dest_id.map(|id| id.0.to_string()).unwrap_or_default())
         .open(&s.open_menu)
         .within("settings-root")

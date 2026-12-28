@@ -1,10 +1,10 @@
 //! Menus: the card that floats, its rows, the line between groups and the word over one. The tab
 //! and page menus, a dropdown's options and the lists behind a toolbar button are all made of these.
 
-use rune::{Color, Cursor, El, Icon, KeyEvent, PointerEvent, ScrollSpec, Shadow, Transition, Tx, col, el, icon, row, text};
+use rune::{Color, Cursor, El, Icon, KeyEvent, PointerEvent, ScrollSpec, Transition, Tx, col, el, icon, row, text};
 
 use crate::behaviour::{List, ListKeys};
-use crate::{Edges, Look, color, contact_shadow, icons, mix_oklab};
+use crate::{Edges, Look, icons, mix_oklab};
 
 /// The height of a row, of the line between two groups with the room around it, and the room
 /// between the card's edge and its rows. A menu that must know its height before it is drawn adds
@@ -26,41 +26,24 @@ pub struct Colors {
     pub lit: Color,
     pub danger_ink: Color,
     pub danger_lit: Color,
-    pub far: (f32, f32, Color),
-    pub near: Shadow,
+    pub far: Option<(f32, f32, Color)>,
+    pub near: Option<(f32, f32, Color)>,
 }
 
 /// The colours of a menu; `glass` when the system blurs what is behind it.
 pub fn colors(l: &Look, glass: bool) -> Colors {
-    let fill = (if l.dark { l.raised(color("#201D2C"), 0.075) } else { l.on_surface(color("#FEFEFE")) }).alpha(if glass { 0.96 } else { 1.0 });
-    if l.dark {
-        Colors {
-            fill,
-            edge: l.bar_border_or(Color::WHITE.alpha(0.09)),
-            rim: l.ink.alpha(0.06),
-            line: Color::WHITE.alpha(0.09),
-            ink: l.night_or(color("#EFECFA"), l.ink),
-            muted: l.night_or(color("#BDB7D3"), mix_oklab(l.muted, l.ink, 0.22)),
-            lit: l.raised(color("#383248"), 0.19),
-            danger_ink: color("#FFAFA6"),
-            danger_lit: l.night_or(color("#482C38"), mix_oklab(l.surface, color("#FFAFA6"), 0.16)),
-            far: (10.0, 28.0, Color::BLACK.alpha(0.52)),
-            near: contact_shadow(6.0, Color::BLACK.alpha(0.30)),
-        }
-    } else {
-        Colors {
-            fill,
-            edge: Color::BLACK.alpha(0.09),
-            rim: Color::WHITE.alpha(if glass { 0.65 } else { 0.45 }),
-            line: Color::BLACK.alpha(0.09),
-            ink: color("#212123"),
-            muted: color("#606168"),
-            lit: color("#171717").alpha(0.065),
-            danger_ink: color("#AC3528"),
-            danger_lit: l.on_surface(color("#FCECE8")),
-            far: (7.0, 25.0, Color::BLACK.alpha(0.12)),
-            near: contact_shadow(5.0, Color::BLACK.alpha(0.07)),
-        }
+    Colors {
+        fill: l.card.alpha(if glass { 0.96 } else { 1.0 }),
+        edge: l.border_float.1,
+        rim: l.rim,
+        line: l.line,
+        ink: l.ink,
+        muted: l.quiet,
+        lit: l.card_lit,
+        danger_ink: l.danger_ink,
+        danger_lit: l.danger_fill,
+        far: l.shadow_float,
+        near: l.shadow_near,
     }
 }
 
@@ -76,7 +59,7 @@ fn solidity(transparency: f32) -> f32 {
 /// the two look alike over a light page.
 fn as_the_frame(l: &Look, transparency: f32, solid: f32) -> Color {
     let frame = l.frame_at(transparency);
-    crate::wcag::blend(frame.alpha((frame.a / solid).min(1.0)), color("#F5F5F3")).alpha(solid)
+    crate::wcag::blend(frame.alpha((frame.a / solid).min(1.0)), l.frost).alpha(solid)
 }
 
 /// The colours of a right-click menu: a menu's, on a card in the sidebar's own colour. With
@@ -86,15 +69,15 @@ pub fn colors_in_space(l: &Look, glass: Option<f32>) -> Colors {
     let mut c = colors(l, glass.is_some());
     if !l.dark {
         // The Space's colour is deeper than a menu's near white: its grey and red are too.
-        c.muted = color("#505158");
-        c.danger_ink = color("#962A1F");
+        c.muted = l.muted;
+        c.danger_ink = mix_oklab(l.danger_ink, l.ink, 0.15);
     }
     // A dark card stays as it is: a white page behind it would take its pale words.
     if let Some(t) = glass.filter(|t| *t > 0.0 && !l.dark) {
         c.fill = c.fill.alpha(solidity(t));
         // Grey and red need a nearly white card.
         c.muted = c.ink;
-        c.danger_ink = color("#5E0D07");
+        c.danger_ink = mix_oklab(l.danger_ink, l.ink, 0.55);
     }
     if l.dark {
         let tint = |on: Color| mix_oklab(on.alpha(1.0), l.wash, 0.14).alpha(on.a);
@@ -389,12 +372,13 @@ fn card_in(c: Colors, rows: Vec<El>, glass: Option<fn(El) -> El>) -> El {
         None => layer,
     };
     // Only around the card: under it, the shadow would show through and grey the middle.
-    col().role("menu").radius(RADIUS).shade(Some(c.far)).box_shadow(c.near).shadow_outside().outline(1.0, 0.0, c.edge).child(layer)
+    col().role("menu").radius(RADIUS).shade(c.far).shade(c.near).shadow_outside().outline(1.0, 0.0, c.edge).child(layer)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::color;
     use crate::wcag::{blend, wcag_contrast};
     use lointain_core::theme::{Theme, night};
 

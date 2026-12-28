@@ -4,7 +4,6 @@
 use rune::{El, Icon, col, el, icon, row, text};
 
 use crate::Look;
-use crate::button::danger_ink;
 use crate::inputs::{muted_fg, quiet_line};
 
 // ---- Card ---------------------------------------------------------------------------------------
@@ -87,7 +86,7 @@ impl<'a> Card<'a> {
     pub fn view(self) -> El {
         let l = self.l;
         let r = l.t.radius.control + if self.inset { 0.0 } else { 4.0 };
-        let red = danger_ink(l);
+        let red = l.danger_ink;
         let (fill, edge) = if self.error {
             (red.alpha(if l.deep { 0.08 } else if l.dark { 0.14 } else { 0.08 }), red.alpha(if l.dark { 0.45 } else { 0.35 }))
         } else {

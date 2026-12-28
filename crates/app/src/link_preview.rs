@@ -176,7 +176,7 @@ struct Palette {
     muted: Color,
     accent: Color,
     divider: Color,
-    shadow: (f32, f32, Color),
+    shadow: Option<(f32, f32, Color)>,
 }
 
 fn palette(s: &State, l: &Look, private: bool) -> Palette {
@@ -184,7 +184,7 @@ fn palette(s: &State, l: &Look, private: bool) -> Palette {
         let night = crate::private::night(&s.theme);
         let l = Look::new(&night, night.space_color(0));
         Palette {
-            scrim: color("#05040866"),
+            scrim: l.scrim,
             card_bg: l.page,
             header_bg: l.surface,
             border: l.accent.alpha(0.45),
@@ -194,35 +194,21 @@ fn palette(s: &State, l: &Look, private: bool) -> Palette {
             muted: l.muted,
             accent: l.accent,
             divider: l.accent.alpha(0.20),
-            shadow: (18.0, 48.0, color("#000000A6")),
+            shadow: l.shadow_dialog,
         }
-    } else if l.deep {
+    } else {
         Palette {
             scrim: l.scrim,
             card_bg: l.sheet,
             header_bg: l.surface,
-            border: Color::WHITE.alpha(0.14),
+            border: l.border_float.1,
             border_w: 1.0,
             header_line: l.line,
             ink: l.ink,
             muted: l.muted,
             accent: l.ink,
             divider: l.line,
-            shadow: (18.0, 48.0, Color::BLACK.alpha(0.62)),
-        }
-    } else {
-        Palette {
-            scrim: color("#141C2524"),
-            card_bg: l.sheet,
-            header_bg: l.on_surface(color("#FAFAF9")),
-            border: color("#00000018"),
-            border_w: 1.0,
-            header_line: color("#00000014"),
-            ink: color("#242426"),
-            muted: color("#68686D"),
-            accent: color("#242426"),
-            divider: color("#00000014"),
-            shadow: (16.0, 46.0, color("#11203430")),
+            shadow: l.shadow_dialog,
         }
     }
 }
@@ -408,7 +394,7 @@ fn render_in_app(s: &State, preview: &LinkPreview, area: [f64; 4], window_w: f64
         .clip_rounded(CARD_RADIUS)
         .fill(p.card_bg)
         .edge((p.border_w, p.border))
-        .shade(Some(p.shadow))
+        .shade(p.shadow)
         // Absorb clicks on the card so they don't dismiss via the scrim behind it.
         .on_press(|_: &mut State| {})
         .child(header)

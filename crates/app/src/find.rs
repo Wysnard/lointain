@@ -10,10 +10,10 @@
 
 use lointain_engine::Command;
 use lointain_ui::button::IconButton;
-use rune::{Color, El, Key, KeyEvent, Tx, el, icon, row, text, text_input};
+use rune::{El, Key, KeyEvent, Tx, el, icon, row, text, text_input};
 
 use crate::icons;
-use crate::look::{Edges, Look, color, contact_shadow};
+use crate::look::{Edges, Look};
 use crate::state::{BarMode, State};
 
 /// Compact Air Refined Find pill height (`5pt` vertical padding + `29pt` controls + `1pt` rim).
@@ -22,24 +22,6 @@ pub const PILL_HEIGHT: f32 = 40.0;
 pub const PILL_MAX_WIDTH: f32 = 350.0;
 /// Minimum usable width when squeezed into a narrow window or split pane.
 pub const PILL_MIN_WIDTH: f32 = 220.0;
-/// Frosted alabaster glass tint (`#FCFDFFEF`, ~94% alpha) for Air light mode.
-const AIR_FIND_GLASS: Color = Color { r: 252.0 / 255.0, g: 253.0 / 255.0, b: 1.0, a: 0.94 };
-/// Primary soft elevation shadow (`0 9px 28px #1421351C`).
-const AIR_FIND_SHADOW: (f32, f32, Color) = (9.0, 28.0, Color { r: 20.0 / 255.0, g: 33.0 / 255.0, b: 53.0 / 255.0, a: 28.0 / 255.0 });
-/// Subtle contact shadow (`0 2px 6px #1421350C`).
-const AIR_FIND_CONTACT: Color = Color { r: 20.0 / 255.0, g: 33.0 / 255.0, b: 53.0 / 255.0, a: 12.0 / 255.0 };
-
-/// Subtle warm status tint `(ink, fill)` for "No matches", keeping the rest of the pill neutral.
-/// Matches approved Proposal 04 (`#A23E1F` on `#FFF0E9` in Air light; `#FFC4A9` on `#49302B` in
-/// Private Night), preserving >= 6.7:1 WCAG AA/AAA contrast in both themes.
-pub(crate) fn no_matches_tone(dark: bool) -> (Color, Color) {
-    if dark {
-        (color("#FFC4A9"), color("#49302B"))
-    } else {
-        (color("#A23E1F"), color("#FFF0E9"))
-    }
-}
-
 /// What Chromium last reported for the current search.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Found {
@@ -281,7 +263,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
                     .child(text("…").font(l.font(12.0, 450.0)).color(l.muted).shrink_by(0.0)),
             ),
             Some(Found { count: 0, .. }) => {
-                let (warn_ink, warn_fill) = no_matches_tone(l.dark);
+                let (warn_ink, warn_fill) = (l.warn_ink, l.warn_fill);
                 Some(
                     count_row
                         .label("No matches")
@@ -344,24 +326,17 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
 
     let blur = s.theme.effects.bar_blur && !reduced_transparency;
     let fill = if blur {
-        if l.dark {
-            l.surface.alpha(0.92)
-        } else if l.t.name == "Air" {
-            l.on_surface(AIR_FIND_GLASS)
-        } else {
-            l.surface.alpha(0.92)
-        }
+        l.surface.alpha(if l.dark { 0.92 } else { 0.94 })
     } else {
         l.surface
     };
     let r = (s.theme.radius.bar - 1.0).max(10.0);
-    let rim = if l.dark { l.ink.alpha(0.06) } else { Color::WHITE.alpha(if blur { 0.65 } else { 0.45 }) };
     let mut glass_layer = row()
         .w_full()
         .h_full()
         .radius(r)
         .clip_rounded(r)
-        .border(1.0, rim)
+        .border(1.0, l.rim)
         .child(content.fill(fill));
     if blur {
         if s.bar_inline {
@@ -375,11 +350,6 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
     // Proposal 04: keep the field border neutral even when there are no matches; only the status
     // badge carries the warm no-matches tint.
     let border = l.border_bar;
-    let primary_shadow = if !l.dark && l.t.name == "Air" {
-        Some(AIR_FIND_SHADOW)
-    } else {
-        l.shadow_bar.map(|(y, b, c)| (y * 0.42, b * 0.5, c.alpha(c.a * 0.85)))
-    };
     let mut pill = row()
         .key("find")
         .role("search")
@@ -387,8 +357,8 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .w(pill_w)
         .h(pill_h)
         .radius(r)
-        .shade(primary_shadow)
-        .box_shadow(contact_shadow(6.0, if l.dark { Color::BLACK.alpha(0.32) } else { AIR_FIND_CONTACT }))
+        .shade(l.shadow_float)
+        .shade(l.shadow_near)
         .on_press(|_s: &mut State| {})
         .on_layout(|s: &mut State, r: [f32; 4]| {
             s.bar.card_rect = Some(r);
@@ -552,7 +522,7 @@ mod tests {
             let l = Look::new(theme, theme.space_color(0));
             let bg = l.surface;
             let active_color = if l.dark { l.accent } else { l.ink };
-            let (warn_ink, warn_fill) = no_matches_tone(l.dark);
+            let (warn_ink, warn_fill) = (l.warn_ink, l.warn_fill);
             assert!(contrast(active_color, bg) >= 4.5, "{name}: active match contrast < 4.5");
             assert!(contrast(l.muted, bg) >= 4.5, "{name}: count muted contrast < 4.5");
             assert!(contrast(warn_ink, warn_fill) >= 4.5, "{name}: no-matches badge contrast < 4.5");

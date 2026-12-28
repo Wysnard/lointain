@@ -2,7 +2,7 @@
 
 use rune::{Color, Cursor, El, Transition, Tx, el, icon, row, text};
 
-use crate::{Look, color, icons, mix_oklab};
+use crate::{Edges, Look, icons, mix_oklab};
 
 // ---- Inks ---------------------------------------------------------------------------------------
 
@@ -20,7 +20,7 @@ pub fn active_accent(l: &Look) -> Color {
     let lab = l.space.to_oklab();
     let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
     if chroma < 0.04 {
-        mix_oklab(color(&l.t.colors.query), l.ink, 0.52)
+        l.calm
     } else {
         mix_oklab(l.space, l.ink, 0.35)
     }
@@ -40,9 +40,9 @@ pub fn accent_words(l: &Look) -> Color {
     Color::from_oklab(lab)
 }
 
-/// Lifted muted ink in Private night so unselected labels comfortably exceed 4.5:1 AA contrast.
+/// The ink of unselected labels.
 pub fn muted_fg(l: &Look) -> Color {
-    if l.dark { l.quiet } else { l.muted }
+    l.muted
 }
 
 // ---- Switch -------------------------------------------------------------------------------------
@@ -77,7 +77,7 @@ impl<'a> Switch<'a> {
     /// The switch, which runs `f` when it is flipped: a click, Return or Space.
     pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
         let track = if self.on { on_track(self.l) } else if self.l.deep { self.l.lift(0.32) } else { self.l.wash(0.18) };
-        let thumb = el().size(18.0, 18.0).radius(9.0).fill(Color::WHITE).shadow(0.0, 2.0, Color::BLACK.alpha(0.20));
+        let thumb = el().size(18.0, 18.0).radius(9.0).fill(self.l.on_dark).shade(self.l.shadow_control);
         let face = el()
             .size(38.0, 22.0)
             .shrink_by(0.0)
@@ -238,7 +238,7 @@ impl<'a> Segmented<'a> {
             if on {
                 b = b
                     .fill(if l.dark { l.lift(0.16) } else { l.page })
-                    .shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.08) });
+                    .shade(l.shadow_control);
             } else if !disabled {
                 b = b.hover_fill(l.wash(0.05));
             }

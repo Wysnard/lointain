@@ -12,7 +12,7 @@ use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
 use rune::{Color, Cursor, El, ImageCache, Pixels, SurfaceFit, Transition, col, el, icon, row, spacer, text};
 
 use crate::icons;
-use crate::look::{Look, color};
+use crate::look::{Edges, Look};
 use crate::state::{BarMode, State};
 
 /// Desktop alpine dusk horizon height as a fraction of window width (`min(38vw, 47%)`).
@@ -240,23 +240,22 @@ pub fn look(s: &State) -> Look {
     Look::new(&night(&s.theme), lointain_core::theme::PRIVATE_COLOUR)
 }
 
-pub use lointain_ui::tab_row::{private_ink as mark_ink, private_mark as mark};
 
 /// The page card's edge in private browsing: a violet hairline you see from across the room.
 pub fn page_edge(l: &Look) -> (f32, Color) {
-    (1.5, mark(l).alpha(0.6))
+    (1.5, l.private.alpha(0.6))
 }
 
 /// And its glow, the same violet, soft.
 pub fn page_glow(l: &Look) -> (f32, f32, Color) {
-    (0.0, 30.0, mark(l).alpha(0.30))
+    (0.0, 30.0, l.private.alpha(0.30))
 }
 
 /// The sidebar's title in the private space: the mask, PRIVATE, and the way out.
 pub fn title(s: &State, l: &Look) -> El {
     let sp = s.b.current();
     let n = sp.ordered().count();
-    let m = mark(l);
+    let m = l.private;
     row()
         .key("private-title")
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_space_menu(s.b.active_space, p, "private-name".into(), tx))
@@ -290,8 +289,8 @@ pub fn title(s: &State, l: &Look) -> El {
                 .gap(7.0)
                 .center_y()
                 .radius(5.0)
-                .child(icon(&icons::MASK, 15.0).color(mark_ink(l)))
-                .child(text("PRIVATE").font(l.label()).color(mark_ink(l)))
+                .child(icon(&icons::MASK, 15.0).color(l.private_ink))
+                .child(text("PRIVATE").font(l.label()).color(l.private_ink))
                 .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.ink.alpha(0.7))),
         )
         .child(end_button(s, l))
@@ -309,7 +308,7 @@ fn end_button(s: &State, l: &Look) -> El {
     let armed = s.end_armed.is_some_and(|t| t.elapsed() < ARMED);
     // Short either way, so it fits the PRIVATE pill at any tab count.
     let label = if armed { format!("Close {}?", if n > 9 { "all".to_string() } else { n.to_string() }) } else { "End".to_string() };
-    let ink = mark_ink(l);
+    let ink = l.private_ink;
     row()
         .key("private-end")
         .role("button")
@@ -319,9 +318,9 @@ fn end_button(s: &State, l: &Look) -> El {
         .gap(5.0)
         .center_y()
         .radius(12.0)
-        .border(1.0, mark(l).alpha(if armed { 0.9 } else { 0.45 }))
-        .fill(mark(l).alpha(if armed { 0.22 } else { 0.0 }))
-        .hover_fill(mark(l).alpha(0.16))
+        .border(1.0, l.private.alpha(if armed { 0.9 } else { 0.45 }))
+        .fill(l.private.alpha(if armed { 0.22 } else { 0.0 }))
+        .hover_fill(l.private.alpha(0.16))
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             let n = s.b.current().ordered().count();
@@ -355,8 +354,8 @@ fn start_with_horizon<'a>(
     reduced_motion: bool,
     pixels: impl FnOnce() -> &'a Pixels,
 ) -> El {
-    let m = mark(l);
-    let ink = mark_ink(l);
+    let m = l.private;
+    let ink = l.private_ink;
     let compact = window_h <= 600.0;
     let short = window_h <= 650.0;
 
@@ -440,9 +439,9 @@ fn start_with_horizon<'a>(
         .mb(if compact { 8.0 } else { 17.0 })
         .center_y()
         .radius(s.theme.radius.control + 5.0)
-        .fill(Color::WHITE.alpha(0.055))
+        .fill(l.wash(0.06))
         .border(1.0, m.alpha(0.25))
-        .shadow(3.0, 12.0, Color::BLACK.alpha(0.08))
+        .shade(l.shadow_control)
         .hover_fill(m.alpha(0.11))
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
@@ -503,7 +502,7 @@ fn start_with_horizon<'a>(
             .radius(10.0)
             .fill(l.page)
             .border(1.0, m.alpha(0.20))
-            .shadow(6.0, 18.0, Color::BLACK.alpha(0.25))
+            .shade(l.shadow_lifted)
             .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
             .child(
                 text("Sites you visit can still identify you. Your network provider or employer may also see which sites you visit.")
@@ -569,7 +568,7 @@ fn start_with_horizon<'a>(
 /// With the sidebar hidden, the top strip still says where you are and how to leave: the
 /// mask, PRIVATE, the tab count and End.
 pub fn strip_badge(s: &State, l: &Look) -> El {
-    let m = mark(l);
+    let m = l.private;
     let sp = s.b.current();
     let n = sp.ordered().count();
     row()
@@ -584,8 +583,8 @@ pub fn strip_badge(s: &State, l: &Look) -> El {
         .radius(14.0)
         .fill(m.alpha(0.14))
         .border(1.0, m.alpha(0.25))
-        .child(icon(&icons::MASK, 14.0).color(mark_ink(l)))
-        .child(text("PRIVATE").font(l.label()).color(mark_ink(l)))
+        .child(icon(&icons::MASK, 14.0).color(l.private_ink))
+        .child(text("PRIVATE").font(l.label()).color(l.private_ink))
         .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.ink.alpha(0.7)))
         .child(end_button(s, l))
 }
@@ -595,7 +594,7 @@ pub fn strip_badge(s: &State, l: &Look) -> El {
 pub fn away_badge(s: &State, l: &Look) -> El {
     let Some(p) = s.b.private_space().and_then(|p| s.b.space(p)) else { return el() };
     let n = p.ordered().count();
-    let m = if l.deep { mark(l) } else { color("#8E74F0") };
+    let m = l.private;
     row()
         .key("private-away")
         .role("button")
@@ -612,7 +611,7 @@ pub fn away_badge(s: &State, l: &Look) -> El {
         .hover_fill(m.alpha(0.24))
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State| s.open_private())
-        .child(icon(&icons::MASK, 13.0).color(if l.dark { m } else { color("#4B32B8") }))
+        .child(icon(&icons::MASK, 13.0).color(l.private_ink))
         .child(text(match n { 0 => "Private".to_string(), 1 => "Private · 1 tab".into(), _ => format!("Private · {n} tabs") }).font(l.font(11.5, 650.0)).color(l.ink.alpha(0.8)))
 }
 
@@ -622,7 +621,7 @@ pub fn ended_notice(s: &State, l: &Look, msg: &str) -> Option<El> {
     let rest = msg.strip_prefix("Private browsing ended")?;
     let detail = rest.trim_start_matches([':', '.', ' ']);
     let detail = if detail.is_empty() { "Nothing kept".to_string() } else { upper_first(detail) };
-    let m = mark(l);
+    let m = l.private;
     Some(
         row()
             .key("notice")
@@ -659,7 +658,7 @@ fn upper_first(s: &str) -> String {
 pub fn ended_strip(l: &Look, msg: &str) -> Option<El> {
     let rest = msg.strip_prefix("Private browsing ended")?;
     let detail = rest.trim_start_matches([':', '.', ' ']);
-    let m = mark(l);
+    let m = l.private;
     Some(
         row()
             .key("notice-strip")

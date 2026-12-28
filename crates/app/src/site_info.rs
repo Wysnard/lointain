@@ -19,7 +19,7 @@ use lointain_ui::popover::{self, Popover};
 use rune::{Cursor, El, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::icons;
-use crate::look::{Look, color};
+use crate::look::Look;
 use crate::state::State;
 
 /// Exact top offset inside the `252pt` sidebar: `38pt` top row + `10pt` gap + `36pt` address + `6pt` gap.
@@ -602,17 +602,11 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
     // Reserve bottom clearance so compact 720×480 windows never overlap the sidebar space footer.
     let max_panel_h = (win_h - panel_top - 56.0).max(160.0);
 
-    let (emblem_bg, emblem_fg) = if info.secure {
-        if l.dark { (color("#1D3528"), color("#7ED7A7")) } else { (color("#EFF5F0"), color("#37684C")) }
-    } else if l.dark {
-        (color("#381E24"), color("#F28BA8"))
-    } else {
-        (color("#FFF1E9"), color("#AA492F"))
-    };
-    let danger_fg = if l.dark { color("#F28BA8") } else { color("#B43826") };
-    let subtle_bg = if l.dark { l.wash(0.08) } else { l.on_surface(color("#F5F5F4")) };
+    let (emblem_bg, emblem_fg) = if info.secure { (l.good_fill, l.good_ink) } else { (l.warn_fill, l.warn_ink) };
+    let danger_fg = l.danger_ink;
+    let subtle_bg = if l.dark { l.wash(0.08) } else { l.row_hover };
     let hover_bg = if l.dark { l.wash(0.09) } else { l.ink.alpha(0.06) };
-    let icon_muted = if l.dark { l.muted } else { color("#616267") };
+    let icon_muted = l.muted;
 
     // Header: 25×25 circular emblem + domain + connection state + Close (×)
     let emblem = row()

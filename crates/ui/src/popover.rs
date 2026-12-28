@@ -1,8 +1,8 @@
 //! The popover: a small panel that floats beside what opened it.
 
-use rune::{Color, El, col};
+use rune::{El, col};
 
-use crate::{Edges, Look, color};
+use crate::{Edges, Look};
 
 /// The roundness of a popover's corners, for a list inside that scrolls up to them.
 pub const RADIUS: f32 = 12.0;
@@ -29,12 +29,8 @@ impl<'a> Popover<'a> {
     /// The panel, as wide as the caller makes it, and keyed as the caller likes.
     pub fn view(self) -> El {
         let l = self.l;
-        let p = col().radius(RADIUS).fill(l.raised(l.surface, 0.075));
-        let p = if l.dark {
-            p.edge(l.border_notice).shadow(8.0, 24.0, Color::BLACK.alpha(0.45))
-        } else {
-            p.border(1.0, Color::BLACK.alpha(0.075)).shadow(8.0, 24.0, color("#141E30").alpha(0.13)).shadow(2.0, 5.0, Color::BLACK.alpha(0.06))
-        };
+        let p = col().radius(RADIUS).fill(l.card);
+        let p = p.edge(l.border_float).shade(l.shadow_float).shade(l.shadow_near);
         // What it holds is there with it: left alone, Rune fades each part in.
         let p = if let Some(body) = self.body { p.child(body.instant_entrances()) } else { p };
         rune_headless::Dialog::new("popover").label(self.label).content(p).build_panel()

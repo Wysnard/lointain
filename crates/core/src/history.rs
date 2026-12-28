@@ -666,31 +666,24 @@ impl<'q, R: Fn(u64) -> Option<LocalStamp>> TimelineBuilder<'q, R> {
     }
 }
 
-/// Deterministic badge initial & subtle accent hex for a site host without a cached favicon.
-pub fn site_badge(host: &str) -> (String, &'static str) {
-    const PALETTE: [&str; 11] = [
-        "#385949", "#DA342B", "#768E3C", "#242424", "#8D59DF",
-        "#35363C", "#4685CD", "#84725A", "#57565A", "#2F3241", "#B35D38",
-    ];
+/// The letter on the tile of a site without a cached favicon, and the site's own colour where it is
+/// known. Any other site takes one of the look's (`Look::badge_for`).
+pub fn site_badge(host: &str) -> (String, Option<&'static str>) {
     let clean = host.trim().trim_start_matches("www.");
     let ch = clean.chars().find(|c| c.is_alphanumeric()).unwrap_or('•').to_ascii_uppercase();
-    let mut hash: u64 = 5381;
-    for b in clean.as_bytes() {
-        hash = hash.wrapping_mul(33).wrapping_add(*b as u64);
-    }
     let color = match clean.to_ascii_lowercase().as_str() {
-        "fieldwork.press" => "#385949",
-        "sbb.ch" => "#DA342B",
-        "komoot.com" => "#768E3C",
-        "notion.so" => "#242424",
-        "figma.com" => "#8D59DF",
-        "developer.apple.com" => "#35363C",
-        "fonts.google.com" => "#4685CD",
-        "forestis.it" => "#84725A",
-        "schgaguler.com" => "#57565A",
-        "github.com" => "#2F3241",
-        "are.na" => "#B35D38",
-        _ => PALETTE[(hash as usize) % PALETTE.len()],
+        "fieldwork.press" => Some("#385949"),
+        "sbb.ch" => Some("#DA342B"),
+        "komoot.com" => Some("#768E3C"),
+        "notion.so" => Some("#242424"),
+        "figma.com" => Some("#8D59DF"),
+        "developer.apple.com" => Some("#35363C"),
+        "fonts.google.com" => Some("#4685CD"),
+        "forestis.it" => Some("#84725A"),
+        "schgaguler.com" => Some("#57565A"),
+        "github.com" => Some("#2F3241"),
+        "are.na" => Some("#B35D38"),
+        _ => None,
     };
     (ch.to_string(), color)
 }

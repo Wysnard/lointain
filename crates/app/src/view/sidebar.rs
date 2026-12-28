@@ -99,7 +99,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
     // The zoom badge shows exactly when the zoom is not 100%.
     let has_trailing = zoom_key.is_some();
     let build_address = || {
-        let warn_icon_color = if l.dark { l.night_or(crate::look::color("#F28BA8"), crate::look::color("#FFB3C5")) } else { crate::look::color("#AA492F") };
+        let warn_icon_color = l.warn_ink;
         let leading = if has_site_trigger {
             let btn_label = if secure { "Site information" } else { "Site information — Not secure" };
             let glyph = if secure {
@@ -933,7 +933,7 @@ fn keep_slot(s: &State, l: &Look, h: f32) -> El {
         .border(1.0, border)
         .border_dash(4.0, 3.0)
         .transition(Transition::none())
-        .child(text("Drop to keep in this Space").font(l.font(11.5, 500.0)).color(if over { l.ink } else if l.deep { l.quiet } else { l.muted }))
+        .child(text("Drop to keep in this Space").font(l.font(11.5, 500.0)).color(if over { l.ink } else { l.muted }))
 }
 
 /// Whether the New tab row is that place: a tab is dragged, and there is no kept row to drop it by.

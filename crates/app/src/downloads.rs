@@ -17,7 +17,7 @@ use lointain_ui::button::Button;
 use rune::{Color, Cursor, El, Transition, col, el, icon, row, spacer, text};
 
 use crate::icons;
-use crate::look::{Edges, Look, color};
+use crate::look::{Edges, Look};
 use crate::state::State;
 
 /// In-flight pause/resume command awaiting CEF confirmation via `Event::Download`.
@@ -554,28 +554,27 @@ struct Palette {
 }
 
 fn palette(l: &Look) -> Palette {
-    if l.dark {
-        Palette {
-            paper: l.raised(color("#211E2E"), 0.05),
-            // Calibrated for Rune's linear-light blending (~sRGB #FFFFFF0F over #211E2E) so
-            // lavender tile labels keep >= 4.5:1 WCAG AA contrast and coral alerts keep >= 3:1.
-            wash: Color::WHITE.alpha(if l.deep { 0.012 } else { 0.035 }),
-            line: Color::WHITE.alpha(0.08),
-            bar: l.night_or(crate::private::mark(l), l.space),
-            coral: l.night_or(color("#F06449"), color("#FFA691")),
-            soft: l.night_or(l.muted, l.quiet),
-            panel_edge: (1.0, Color::WHITE.alpha(0.06)),
-        }
+    Palette {
+        paper: if l.dark { l.card } else { l.surface },
+        // Thin in the dark, so that the letters on a tile keep >= 4.5:1.
+        wash: l.ink.alpha(if l.deep { 0.012 } else if l.dark { 0.035 } else { 0.055 }),
+        line: l.line,
+        bar: file_mark(l),
+        coral: l.failed,
+        soft: l.muted,
+        panel_edge: if l.dark { (1.0, l.rim) } else { (0.0, Color::TRANSPARENT) },
+    }
+}
+
+/// How far a download is, and the kind of its file: the Space's colour in the dark, violet in Private
+/// Night.
+pub(crate) fn file_mark(l: &Look) -> Color {
+    if l.deep {
+        l.space
+    } else if l.dark {
+        l.private
     } else {
-        Palette {
-            paper: l.surface,
-            wash: color("#171717").alpha(0.055),
-            line: color("#171717").alpha(0.085),
-            bar: color("#484951"),
-            coral: color("#D9462B"),
-            soft: l.muted,
-            panel_edge: (0.0, Color::TRANSPARENT),
-        }
+        l.muted
     }
 }
 
@@ -718,7 +717,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
                 .child(body)
                 .child(icon(&icons::CHEVRON_RIGHT, 12.0).color(pal.soft).shrink_by(0.0));
             if !l.dark {
-                card = card.shadow(1.0, 3.0, Color::BLACK.alpha(0.05));
+                card = card.shade(l.shadow_control);
             }
             return Some(col().key("downloads").w_full().shrink_by(0.0).child(card));
         }
@@ -763,7 +762,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
         .fill(pal.paper)
         .edge(pal.panel_edge);
     if !l.dark {
-        panel = panel.shadow(1.0, 3.0, Color::BLACK.alpha(0.05));
+        panel = panel.shade(l.shadow_control);
     }
     for (idx, i) in visible.iter().rev().take(n).enumerate() {
         if idx > 0 {

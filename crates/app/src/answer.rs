@@ -79,8 +79,8 @@ pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
         .radius(15.0)
         // Solid: this card is read, and the sidebar's words behind it showed through.
         .fill(pal.bg.alpha(1.0))
-        .edge((1.0, pal.border))
-        .shade(Some(pal.shadow))
+        .edge(pal.border)
+        .shade(pal.shadow)
         .on_press(|_: &mut State| {})
         .child(header)
         .child(asked)

@@ -4,8 +4,8 @@
 use rune::{Color, Cursor, El, col, el, icon, row, text};
 
 use crate::sidebar::{button_hover, glyph_ink, icon_ink, ink};
-use crate::tab_row::{held_over, highlight, keys_on, page_colours, private_mark, rest, shell};
-use crate::{Look, color, icons, mix_oklab};
+use crate::tab_row::{held_over, highlight, keys_on, page_colours, rest, shell};
+use crate::{Look, icons, mix_oklab};
 
 /// The middle of the folder's icon, which the line under it hangs from.
 const LINE_X: f32 = 18.0;
@@ -173,7 +173,7 @@ impl<'a> FolderRow<'a> {
         let ink = match (self.over, l.dark) {
             (true, true) => l.ink.alpha(0.86),
             (true, false) => ink(l),
-            (false, true) => if l.deep { l.quiet } else { l.muted.alpha(0.75) },
+            (false, true) => if l.deep { l.muted } else { l.muted.alpha(0.75) },
             (false, false) => icon_ink(l).alpha(0.78),
         };
         row().w_full().h(28.0).pl(36.0).center_y().radius(6.0).child(text("Drag tabs here").font(l.font(11.5, 440.0)).color(ink))
@@ -185,9 +185,9 @@ impl<'a> FolderRow<'a> {
         let l = self.l;
         let border = match (wrong, self.private, l.dark) {
             (true, ..) => l.danger_tone().ink,
-            (_, true, _) => private_mark(l).alpha(0.75),
+            (_, true, _) => l.private.alpha(0.75),
             (_, _, true) => l.accent.alpha(0.6),
-            _ => color("#606777"),
+            _ => l.quiet,
         };
         row().w_full().h(l.t.layout.row_height).pl(9.0).pr(5.0).gap(9.0).center_y().radius(l.t.radius.control).fill(l.surface).border(1.0, border).child(self.icon())
     }

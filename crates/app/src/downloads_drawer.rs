@@ -18,7 +18,7 @@ use rune::{Color, Cursor, El, Key, ScrollSpec, TextEdit, Transition, Tx, col, el
 use crate::downloads::{self, Item};
 use crate::file_drag;
 use crate::icons;
-use crate::look::{Look, color};
+use crate::look::Look;
 use crate::state::State;
 
 pub const SEARCH_KEY: &str = "downloads-search";
@@ -112,28 +112,15 @@ pub fn extension_label(name: &str) -> String {
         .unwrap_or_else(|| "FILE".into())
 }
 
-/// Semantic accent colour for the file-type badge label (aligned with `downloads.html` + Private Night).
+/// The colour of a file's kind, for the letters on its tile.
 fn extension_color(l: &Look, ext: &str) -> Color {
-    let dark = l.dark;
     match ext {
-        "ZIP" | "GZ" | "TAR" | "7Z" | "DMG" | "PKG" => {
-            if dark { color("#E5BC6E") } else { color("#96691C") }
-        }
-        "PDF" => {
-            if dark { color("#F2958B") } else { color("#B64B40") }
-        }
-        "TXT" | "MD" | "LOG" | "DOC" | "DOCX" | "RS" | "TOML" | "HTML" => {
-            if dark { color("#95BCE8") } else { color("#456386") }
-        }
-        "GPX" | "KML" | "CSV" | "JSON" | "XLS" | "XLSX" => {
-            if dark { color("#84CCA3") } else { color("#417A58") }
-        }
-        "JPG" | "JPEG" | "PNG" | "WEBP" | "GIF" | "SVG" | "HEIC" => {
-            if dark { l.night_or(color("#C6B7FF"), color("#EBAFCB")) } else { color("#6B558E") }
-        }
-        _ => {
-            if dark { l.night_or(color("#C4BED9"), l.ink.alpha(0.82)) } else { color("#606269") }
-        }
+        "ZIP" | "GZ" | "TAR" | "7Z" | "DMG" | "PKG" => l.file_archive,
+        "PDF" => l.file_pdf,
+        "TXT" | "MD" | "LOG" | "DOC" | "DOCX" | "RS" | "TOML" | "HTML" => l.file_text,
+        "GPX" | "KML" | "CSV" | "JSON" | "XLS" | "XLSX" => l.file_data,
+        "JPG" | "JPEG" | "PNG" | "WEBP" | "GIF" | "SVG" | "HEIC" => l.file_image,
+        _ => l.quiet,
     }
 }
 
@@ -149,26 +136,14 @@ struct DrawerPalette {
 }
 
 fn palette(l: &Look) -> DrawerPalette {
-    if l.dark {
-        DrawerPalette {
-            paper: l.raised(color("#211E2E"), 0.05),
-            doc_bg: l.raised(color("#2A2539"), 0.10),
-            wash: Color::WHITE.alpha(if l.deep { 0.025 } else { 0.07 }),
-            line: Color::WHITE.alpha(0.11),
-            bar: l.night_or(crate::private::mark(l), l.space),
-            coral: l.night_or(color("#F06449"), color("#FFA691")),
-            soft: l.night_or(l.muted, l.quiet),
-        }
-    } else {
-        DrawerPalette {
-            paper: Color::WHITE.alpha(0.95),
-            doc_bg: Color::WHITE,
-            wash: color("#171717").alpha(0.06),
-            line: color("#13151B").alpha(0.10),
-            bar: color("#202124"),
-            coral: color("#B64335"),
-            soft: l.muted,
-        }
+    DrawerPalette {
+        paper: if l.dark { l.card } else { l.surface.alpha(0.95) },
+        doc_bg: l.card_high,
+        wash: l.ink.alpha(if l.deep { 0.025 } else if l.dark { 0.07 } else { 0.06 }),
+        line: l.line,
+        bar: crate::downloads::file_mark(l),
+        coral: l.failed,
+        soft: l.muted,
     }
 }
 

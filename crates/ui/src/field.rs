@@ -5,7 +5,7 @@ use rune::{Align, Cursor, El, Family, Icon, Key, KeyEvent, TextEdit, Tx, auto_gr
 use rune_headless::TextField;
 
 use crate::Look;
-use crate::button::{Size, danger_ink};
+use crate::button::Size;
 use crate::inputs::{active_accent, muted_fg};
 
 type Run<S> = Box<dyn Fn(&mut S, &mut Tx)>;
@@ -30,7 +30,7 @@ fn edges(l: &Look, size: Size) -> El {
 /// Shared outer box styling for [`Field`] and [`TextArea`]: error border, focus-within ring,
 /// `role="textbox"` container routing, and disabled opacity.
 fn finish_box(mut b: El, l: &Look, error: bool, disabled: bool) -> El {
-    let edge = if error { danger_ink(l) } else { active_accent(l) };
+    let edge = if error { l.danger_ink } else { active_accent(l) };
     if error {
         b = b.border(1.0, edge.alpha(0.55));
     }

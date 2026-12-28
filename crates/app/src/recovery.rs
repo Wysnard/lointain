@@ -293,7 +293,7 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
     }
 
     let icon_color = if private_night {
-        crate::private::mark(l).alpha(0.86)
+        l.private.alpha(0.86)
     } else if l.dark {
         l.muted
     } else {

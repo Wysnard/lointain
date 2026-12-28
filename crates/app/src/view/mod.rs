@@ -28,8 +28,6 @@ pub(crate) use sidebar::{sidebar_content, space_menu_open};
 use sidebar::sidebar;
 
 pub const PAGE: &str = "page";
-/// About what macOS's dark glass looks like over a dim desktop, for pictures with no glass.
-pub(crate) const DARK_FROST: &str = "#1C1C1E";
 
 /// True when the sidebar is configured on the right edge of the window (`[sidebar] side = "right"`).
 pub(crate) fn sidebar_on_right(s: &State) -> bool {
@@ -90,7 +88,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         if rune::tooling::headless_run().is_some() {
             // Headless snaps have no AppKit glass view behind a transparent window; stand
             // in for macOS's glass frost, light or dark, so Air's translucent wash reads honestly.
-            root.fill(crate::look::color(if l.dark { DARK_FROST } else { "#F5F5F3" }))
+            root.fill(l.frost)
         } else {
             // Liquid Glass (NSGlassEffectView) on macOS 26+, falling back to Popover on earlier macOS.
             root.system_material(rune::SystemMaterial::Glass)
@@ -613,7 +611,7 @@ pub(crate) fn folder_holds(s: &State, f: &lointain_core::Folder) -> String {
 /// The colour a page with no icon stands on.
 fn page_colour(s: &State, l: &Look, id: TabId) -> rune::Color {
     if s.b.is_private(id) {
-        crate::private::mark(l)
+        l.private
     } else {
         s.b.tab(id).and_then(|t| s.b.space(t.space)).map_or(l.space, |sp| l.space_of(sp))
     }
@@ -699,7 +697,7 @@ fn hand(s: &State, normal: Cursor) -> Cursor {
 /// Speaker toggle colour: neutral ink on Air (`#353539`-equivalent), lavender on Private Night.
 fn audio_ink(s: &State, l: &Look) -> Color {
     if s.b.in_private() {
-        crate::private::mark_ink(l)
+        l.private_ink
     } else if l.dark {
         l.ink.alpha(0.88)
     } else {
@@ -858,7 +856,7 @@ mod tests {
             let addr_bg = blend(Color::WHITE.alpha(0.68), l.frame);
             let addr_fg = blend(lointain_ui::sidebar::ink(&l), addr_bg);
             assert!(contrast(addr_fg, addr_bg) >= 4.5, "{hex}: address label contrast < 4.5");
-            let active_bg = blend(lointain_ui::sidebar::active_fill(), l.frame);
+            let active_bg = blend(lointain_ui::sidebar::active_fill(&l), l.frame);
             assert!(contrast(l.ink, active_bg) >= 7.0, "{hex}: active tab label contrast < 7.0");
         }
     }

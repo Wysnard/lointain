@@ -8,7 +8,7 @@ use rune::{Align, Cursor, Easing, El, LoopSpec, ScrollSpec, Spring, TextEdit, Tx
 
 use crate::button::{Button, IconButton, Variant};
 use crate::result_row::{ResultRow, beside_field};
-use crate::{Look, bar, icons, mix_oklab, notice};
+use crate::{Edges, Look, bar, icons, mix_oklab, notice};
 
 /// The corners of the pill, and of the card it opens into.
 pub const RADIUS: f32 = 14.0;
@@ -141,12 +141,7 @@ pub fn shell(l: &Look, inside: El) -> El {
 
 /// The shadow under it. The card has the keys, so it stands `higher`.
 pub fn lifted(l: &Look, shell: El, higher: bool) -> El {
-    let (y, blur, c) = colors(l).shadow;
-    if higher {
-        shell.shadow(y * 5.0, blur * 4.5, c.alpha((c.a * 2.4).min(0.34)))
-    } else {
-        shell.shadow(y * 4.0, blur * 3.5, c.alpha((c.a * 2.0).min(0.3)))
-    }
+    shell.shade(if higher { l.shadow_dialog } else { l.shadow_float })
 }
 
 /// The mark of an agent that has none of its own.

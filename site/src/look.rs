@@ -30,7 +30,7 @@ pub struct Look {
 }
 
 // Hex to colour, shared with the browser so both read the theme alike.
-pub use lointain_ui::color;
+pub use lointain_ui::{color, paint};
 
 impl Look {
     /// Air, Lointain's one bundled look.
@@ -39,22 +39,22 @@ impl Look {
     }
 
     pub fn new(t: Theme) -> Look {
-        let card = color(&t.colors.frame);
-        let bg = color(&t.colors.page);
-        let line = color(&t.colors.line);
+        let card = paint(t.colors.frame);
+        let bg = paint(t.colors.page);
+        let line = paint(t.colors.line);
         Look {
             frame: lointain_ui::Look::new(&t, t.space_color(0)).frame,
             bg,
             card,
-            surface: color(&t.colors.surface),
-            ink: color(&t.colors.ink),
-            muted: color(&t.colors.muted),
+            surface: paint(t.colors.surface),
+            ink: paint(t.colors.ink),
+            muted: paint(t.colors.muted),
             line,
-            accent: color(&t.colors.accent),
+            accent: paint(t.colors.accent),
             page: bg,
-            scrim: color(&t.colors.scrim),
-            page_shadow: color(&t.shadows.page.color),
-            tab_shadow: color(&t.shadows.active_tab.color),
+            scrim: paint(t.colors.scrim),
+            page_shadow: paint(t.shadows.page.color),
+            tab_shadow: paint(t.shadows.active_tab.color),
             t,
         }
     }

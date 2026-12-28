@@ -1,15 +1,20 @@
-//! Design tokens: Lointain's one look, Air, in the light (`defaults/themes/air.toml`) and in the
-//! dark (`air-dark.toml`). The person picks each space's colour, light or dark, and the window's
-//! transparency (config.toml); the rest is fixed. A look written
-//! here may still say `extends = "air"` and change a few keys, as private browsing's night does.
+//! Lointain's one look, Air, in the light, in the dark, and in private browsing's night. The file
+//! (`defaults/themes/air.toml`) holds what it is made from, and its sizes and motion; every colour, edge
+//! and shadow is worked out from that by `derive`. The person picks each space's colour, light or dark,
+//! and the window's transparency (config.toml). `CSS` is the same for what is not drawn by Rune.
 
 use serde::Deserialize;
 
-/// The bundled look, as shipped in `defaults/themes`: light, and dark.
-pub const BUNDLED: [(&str, &str); 2] = [
-    ("air", include_str!("../../../defaults/themes/air.toml")),
-    ("air-dark", include_str!("../../../defaults/themes/air-dark.toml")),
-];
+use crate::derive::{self, Borders, Colors, Inputs, Mode, Palette, Rgba, Scheme, Shadows};
+
+const AIR: &str = include_str!("../../../defaults/themes/air.toml");
+
+/// The looks as custom properties, for the website and the docs' HTML: `:root` in the light,
+/// `.theme-dark` and `.theme-night`. Written by [`css`]; `theme_css_is_current` fails when it is old.
+pub const CSS: &str = include_str!("../../../defaults/themes/theme.css");
+
+/// The first Space's colour, for what has no theme at hand. `the_look_parses` holds it to the palette.
+pub const DEFAULT_SPACE_COLOR: &str = "#C8C8C8";
 
 /// Default palette index for the initial (Personal / first) Space: Air's neutral Grey.
 /// Appended at index 6 so saved palette indices 0..=5 (Blue, Pink, Green, Sand, Lilac, Stone)
@@ -38,125 +43,39 @@ pub fn space_palette_index(name: &str) -> Option<usize> {
     SPACE_NAMES.iter().position(|n| n.eq_ignore_ascii_case(&lower))
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+/// The file as it is written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    name: String,
+    spaces: Vec<String>,
+    inputs: Inputs,
+    radius: Radius,
+    layout: Layout,
+    motion: Motion,
+    effects: Effects,
+    font: Font,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
     pub name: String,
-    /// "dark" or "light": which way text and shadows go.
-    pub appearance: String,
-    pub colors: Colors,
+    pub mode: Mode,
     /// One colour per space, in order; spaces past the end wrap around.
     pub spaces: Vec<String>,
+    pub inputs: Inputs,
     pub radius: Radius,
     pub layout: Layout,
     pub motion: Motion,
     pub effects: Effects,
     pub font: Font,
-    /// Edges: each element's line width and colour. Missing in an old theme file: Dusk's.
-    #[serde(default)]
+    /// What a grey Space is drawn with, for what has no Space: a page of the web, the window's own edge.
+    /// `Look` asks [`Theme::palette`] for a Space's.
+    pub colors: Colors,
     pub borders: Borders,
-    /// Drop shadows under the page card, the command bar, the selected tab and notices.
-    #[serde(default)]
     pub shadows: Shadows,
-}
-
-/// A line around an element. `color` "" is the theme's `[colors] line`.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-pub struct Line {
-    pub width: f32,
-    #[serde(default)]
-    pub color: String,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-#[serde(default)]
-pub struct Borders {
-    /// The hairline around the page card.
-    pub page: Line,
-    /// The command bar's and the find bar's edge.
-    pub bar: Line,
-    /// Notices and download cards in the sidebar.
-    pub notice: Line,
-    /// The selected tab's row.
-    pub active_tab: Line,
-}
-
-/// A drop shadow: how far down it falls (`y`), how soft it is (`blur`, 0 = none) and its colour.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-pub struct Shade {
-    pub y: f32,
-    pub blur: f32,
-    pub color: String,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-#[serde(default)]
-pub struct Shadows {
-    pub page: Shade,
-    pub bar: Shade,
-    pub active_tab: Shade,
-    pub notice: Shade,
-}
-
-fn line(width: f32, color: &str) -> Line {
-    Line { width, color: color.into() }
-}
-fn shade(y: f32, blur: f32, color: &str) -> Shade {
-    Shade { y, blur, color: color.into() }
-}
-
-impl Default for Borders {
-    /// Dusk's: what every dark theme had before these keys existed.
-    fn default() -> Self {
-        Borders { page: line(1.0, ""), bar: line(1.0, "#FFFFFF1A"), notice: line(1.0, ""), active_tab: line(0.0, "") }
-    }
-}
-impl Default for Shadows {
-    fn default() -> Self {
-        Shadows { page: shade(2.0, 14.0, "#00000059"), bar: shade(24.0, 60.0, "#0000008C"), active_tab: shade(1.0, 4.0, "#00000040"), notice: shade(0.0, 0.0, "#00000000") }
-    }
-}
-
-impl Shadows {
-    /// Paper's: what every light theme had before these keys existed.
-    pub fn light() -> Self {
-        Shadows { page: shade(2.0, 14.0, "#0000001A"), bar: shade(24.0, 60.0, "#00000038"), active_tab: shade(1.0, 4.0, "#00000014"), notice: shade(0.0, 0.0, "#00000000") }
-    }
-}
-
-impl Borders {
-    pub fn named(&self) -> [(&'static str, &Line); 4] {
-        [("page", &self.page), ("bar", &self.bar), ("notice", &self.notice), ("active_tab", &self.active_tab)]
-    }
-}
-impl Shadows {
-    pub fn named(&self) -> [(&'static str, &Shade); 4] {
-        [("page", &self.page), ("bar", &self.bar), ("active_tab", &self.active_tab), ("notice", &self.notice)]
-    }
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-pub struct Colors {
-    /// The window frame around the page.
-    pub frame: String,
-    /// How strongly the active space's colour tints the frame (0 to 1).
-    pub tint: f32,
-    /// Raised things: the command bar, hovered rows.
-    pub surface: String,
-    pub ink: String,
-    pub muted: String,
-    pub line: String,
-    pub accent: String,
-    /// What shows in the page card before a page paints.
-    pub page: String,
-    pub scrim: String,
-    /// Semantic mode tones for the command bar (optional in older/custom themes; missing keys
-    /// fall back to the bundled Air theme in `parse`).
-    #[serde(default)]
-    pub query: String,
-    #[serde(default)]
-    pub command: String,
-    #[serde(default)]
-    pub danger: String,
+    /// Colours put in place of the ones worked out, by name: a test's, to see what a bad one does.
+    own: Vec<(String, Rgba)>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -199,7 +118,6 @@ pub struct Font {
 #[derive(Debug, PartialEq)]
 pub enum ThemeError {
     Toml(String),
-    UnknownBase(String),
     BadColor(String, String),
     /// A number outside what the window can be drawn with: key, value, lowest, highest.
     OutOfRange(String, f32, f32, f32),
@@ -209,208 +127,146 @@ impl std::fmt::Display for ThemeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ThemeError::Toml(e) => write!(f, "theme file: {e}"),
-            ThemeError::UnknownBase(b) => write!(f, "theme extends \"{b}\", which is not a bundled theme"),
             ThemeError::BadColor(k, v) => write!(f, "colour {k} = \"{v}\" is not #rgb, #rgba, #rrggbb or #rrggbbaa"),
             ThemeError::OutOfRange(k, v, lo, hi) => write!(f, "{k} = {v} is outside {lo} to {hi}"),
         }
     }
 }
 
-pub fn bundled(name: &str) -> Option<&'static str> {
-    BUNDLED.iter().find(|(n, _)| *n == name).map(|(_, s)| *s)
-}
-
-/// Reads a theme. A file with `extends` is laid over that bundled theme, key by key.
-pub fn parse(src: &str) -> Result<Theme, ThemeError> {
-    let user: toml::Table = src.parse().map_err(|e: toml::de::Error| ThemeError::Toml(e.message().to_string()))?;
-    let base_name = user.get("extends").and_then(|v| v.as_str()).map(str::to_string);
-    let mut merged = match &base_name {
-        Some(b) => bundled_table(b, 0)?,
-        None => toml::Table::new(),
-    };
-    merge(&mut merged, user);
-    let (has_borders, has_shadows) = (merged.contains_key("borders"), merged.contains_key("shadows"));
-    let mut theme: Theme = toml::Value::Table(merged).try_into().map_err(|e: toml::de::Error| ThemeError::Toml(e.message().to_string()))?;
-    // Fill any missing semantic bar tones from the bundled Air theme rather than hardcoded hexes.
-    if theme.colors.query.is_empty() || theme.colors.command.is_empty() || theme.colors.danger.is_empty() {
-        let air = bundled_table("air", 0)?;
-        if let Some(c) = air.get("colors").and_then(|v| v.as_table()) {
-            let pick = |k: &str| c.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
-            if theme.colors.query.is_empty() {
-                theme.colors.query = pick("query");
-            }
-            if theme.colors.command.is_empty() {
-                theme.colors.command = pick("command");
-            }
-            if theme.colors.danger.is_empty() {
-                theme.colors.danger = pick("danger");
-            }
-        }
+/// Reads a look file, for the light, the dark or private browsing's night.
+pub fn parse(src: &str, mode: Mode) -> Result<Theme, ThemeError> {
+    let f: File = toml::from_str(src).map_err(|e| ThemeError::Toml(e.message().to_string()))?;
+    let i = &f.inputs;
+    let seeds = [("private", &i.private), ("night_private", &i.night_private), ("dawn", &i.dawn), ("dusk", &i.dusk)];
+    for (k, v) in seeds.into_iter().map(|(k, v)| (k.to_string(), v)).chain(f.spaces.iter().enumerate().map(|(n, v)| (format!("spaces[{n}]"), v))) {
+        parse_hex(v).ok_or_else(|| ThemeError::BadColor(k, v.clone()))?;
     }
-    // A light theme written before these tables existed keeps the light edges and shadows it had.
-    if !theme.dark() {
-        if !has_borders {
-            theme.borders.bar.color = "#00000014".into();
-        }
-        if !has_shadows {
-            theme.shadows = Shadows::light();
-        }
-    }
-    for (k, v) in theme.colors.named() {
-        parse_hex(v).ok_or_else(|| ThemeError::BadColor(k.into(), v.into()))?;
-    }
-    for (k, l) in theme.borders.named() {
-        if !l.color.is_empty() {
-            parse_hex(&l.color).ok_or_else(|| ThemeError::BadColor(format!("[borders] {k}"), l.color.clone()))?;
-        }
-        if !(0.0..=8.0).contains(&l.width) || l.width.is_nan() {
-            return Err(ThemeError::OutOfRange(format!("[borders] {k} width"), l.width, 0.0, 8.0));
-        }
-    }
-    for (k, sh) in theme.shadows.named() {
-        parse_hex(&sh.color).ok_or_else(|| ThemeError::BadColor(format!("[shadows] {k}"), sh.color.clone()))?;
-        if !(0.0..=120.0).contains(&sh.blur) || sh.blur.is_nan() {
-            return Err(ThemeError::OutOfRange(format!("[shadows] {k} blur"), sh.blur, 0.0, 120.0));
-        }
-        if !(-40.0..=60.0).contains(&sh.y) || sh.y.is_nan() {
-            return Err(ThemeError::OutOfRange(format!("[shadows] {k} y"), sh.y, -40.0, 60.0));
-        }
-    }
-    for (i, v) in theme.spaces.iter().enumerate() {
-        parse_hex(v).ok_or_else(|| ThemeError::BadColor(format!("spaces[{i}]"), v.clone()))?;
-    }
-    // A slipped digit must not blank the window: a number out of range is a mistake like a bad
-    // colour, so the last good theme stays and the notice names the key.
-    let ranges: [(&str, f32, f32, f32); 13] = [
-        ("[layout] sidebar_width", theme.layout.sidebar_width, 160.0, 480.0),
-        ("[layout] gutter", theme.layout.gutter, 0.0, 40.0),
-        ("[layout] row_height", theme.layout.row_height, 24.0, 64.0),
-        ("[layout] bar_width", theme.layout.bar_width, 400.0, 1200.0),
-        ("[radius] page", theme.radius.page, 0.0, 40.0),
-        ("[radius] control", theme.radius.control, 0.0, 24.0),
-        ("[radius] bar", theme.radius.bar, 0.0, 40.0),
-        ("[font] size", theme.font.size, 10.0, 20.0),
-        ("[colors] tint", theme.colors.tint, 0.0, 1.0),
-        ("[motion] bar", theme.motion.bar, 0.0, 2.0),
-        ("[motion] sidebar", theme.motion.sidebar, 0.0, 2.0),
-        ("spaces (how many)", theme.spaces.len() as f32, 1.0, 64.0),
-        ("[layout] sidebar_width + gutter", theme.layout.sidebar_width + theme.layout.gutter, 160.0, 520.0),
+    let mut ranges = vec![
+        ("[layout] sidebar_width".to_string(), f.layout.sidebar_width, 160.0, 480.0),
+        ("[layout] gutter".into(), f.layout.gutter, 0.0, 40.0),
+        ("[layout] row_height".into(), f.layout.row_height, 24.0, 64.0),
+        ("[layout] bar_width".into(), f.layout.bar_width, 400.0, 1200.0),
+        ("[radius] page".into(), f.radius.page, 0.0, 40.0),
+        ("[radius] control".into(), f.radius.control, 0.0, 24.0),
+        ("[radius] bar".into(), f.radius.bar, 0.0, 40.0),
+        ("[font] size".into(), f.font.size, 10.0, 20.0),
+        ("[motion] bar".into(), f.motion.bar, 0.0, 2.0),
+        ("[motion] sidebar".into(), f.motion.sidebar, 0.0, 2.0),
+        ("spaces (how many)".into(), f.spaces.len() as f32, 1.0, 64.0),
+        ("[layout] sidebar_width + gutter".into(), f.layout.sidebar_width + f.layout.gutter, 160.0, 520.0),
     ];
+    for (name, s) in [("light", &i.light), ("dark", &i.dark), ("night", &i.night)] {
+        let Scheme { page, frame, wash, most, tint, hue, ink, read, overlay, shadow, edge } = *s;
+        for (k, v, lo, hi) in [
+            ("page", page, 0.0, 1.0), ("frame", frame, 0.0, 1.0), ("wash", wash, 0.0, 1.0), ("most", most, 0.0, 0.4), ("tint", tint, 0.0, 1.0), ("hue", hue, 0.0, 0.4),
+            ("ink", ink, 7.0, 21.0), ("read", read, 1.0, 3.0), ("overlay", overlay, 0.0, 1.0), ("shadow", shadow, 0.0, 6.0), ("edge", edge, 0.0, 1.0),
+        ] {
+            ranges.push((format!("[inputs.{name}] {k}"), v, lo, hi));
+        }
+    }
     for (k, v, lo, hi) in ranges {
-        if !(lo..=hi).contains(&v) || v.is_nan() {
-            return Err(ThemeError::OutOfRange(k.into(), v, lo, hi));
+        if !(lo..=hi).contains(&v) {
+            return Err(ThemeError::OutOfRange(k, v, lo, hi));
         }
     }
-    Ok(theme)
+    let (name, spaces) = match mode {
+        Mode::Night => ("Private".to_string(), vec![f.inputs.night_private.clone()]),
+        _ => (f.name, f.spaces),
+    };
+    let grey = if mode == Mode::Night { &f.inputs.night_private } else { DEFAULT_SPACE_COLOR };
+    let Palette { colors, borders, shadows, .. } = derive::derive(&f.inputs, mode, derive::read(grey));
+    Ok(Theme { name, mode, spaces, inputs: f.inputs, radius: f.radius, layout: f.layout, motion: f.motion, effects: f.effects, font: f.font, colors, borders, shadows, own: vec![] })
 }
 
-/// A bundled theme as a table, its own `extends` chain resolved (Ink extends Paper extends Dusk).
-fn bundled_table(name: &str, depth: u8) -> Result<toml::Table, ThemeError> {
-    let src = bundled(name).ok_or_else(|| ThemeError::UnknownBase(name.to_string()))?;
-    let table = src.parse::<toml::Table>().map_err(|e| ThemeError::Toml(e.to_string()))?;
-    match table.get("extends").and_then(|v| v.as_str()) {
-        Some(base) if base != name && depth < 4 => {
-            let mut under = bundled_table(base, depth + 1)?;
-            merge(&mut under, table);
-            Ok(under)
+/// [`CSS`], from the look: `danger_ink` is `--danger-ink`, a float's shadow is `--shadow-float`, its line
+/// `--border-float`, and a page's corner `--radius-page`. They are a grey Space's: a page of the web has
+/// no Space.
+pub fn css() -> String {
+    let air = Theme::default_theme();
+    let dark = Theme::dark_theme();
+    let low = |c: Rgba| derive::hex(c).to_ascii_lowercase();
+    let mut out = String::from("/* Written from defaults/themes/air.toml by `css` in crates/core/src/theme.rs. Change that, then:\n   LOINTAIN_WRITE_CSS=1 cargo test -p lointain-core theme_css */\n");
+    for (selector, scheme, t) in [(":root", "light", &air), (".theme-dark", "dark", &dark), (".theme-night", "dark", &night(&air))] {
+        out += &format!("{selector} {{\n  color-scheme: {scheme};\n");
+        for (name, c) in t.colors.named() {
+            out += &format!("  --{}: {};\n", name.replace('_', "-"), low(*c));
         }
-        _ => Ok(table),
-    }
-}
-
-fn merge(into: &mut toml::Table, from: toml::Table) {
-    for (k, v) in from {
-        match (into.get_mut(&k), v) {
-            (Some(toml::Value::Table(a)), toml::Value::Table(b)) => merge(a, b),
-            (_, v) => {
-                into.insert(k, v);
+        for (name, line) in t.borders.named() {
+            out += &format!("  --border-{}: {}px solid {};\n", name.replace('_', "-"), line.width, low(line.color));
+        }
+        for (name, s) in t.shadows.named() {
+            out += &format!("  --shadow-{}: 0 {}px {}px {};\n", name.replace('_', "-"), s.y, s.blur, low(s.color));
+        }
+        if selector == ":root" {
+            // The website's one sky goes from dawn to dusk on a light page.
+            out += &format!("  --dusk: {};\n  --dusk-haze: {};\n", low(dark.colors.horizon), low(dark.colors.haze));
+            for (name, r) in [("page", t.radius.page), ("control", t.radius.control), ("bar", t.radius.bar)] {
+                out += &format!("  --radius-{name}: {r}px;\n");
             }
         }
+        out += "}\n";
     }
-}
-
-impl Colors {
-    pub fn named(&self) -> [(&'static str, &str); 11] {
-        [
-            ("frame", &self.frame),
-            ("surface", &self.surface),
-            ("ink", &self.ink),
-            ("muted", &self.muted),
-            ("line", &self.line),
-            ("accent", &self.accent),
-            ("page", &self.page),
-            ("scrim", &self.scrim),
-            ("query", &self.query),
-            ("command", &self.command),
-            ("danger", &self.danger),
-        ]
-    }
+    out
 }
 
 impl Theme {
     pub fn dark(&self) -> bool {
-        self.appearance != "light"
+        self.mode != Mode::Light
     }
     pub fn space_color(&self, hue: usize) -> &str {
         &self.spaces[hue % self.spaces.len().max(1)]
     }
     /// Lointain's look: Air.
     pub fn default_theme() -> Theme {
-        parse(bundled("air").unwrap()).expect("bundled air parses")
+        parse(AIR, Mode::Light).expect("air.toml parses")
     }
     /// The same look in the dark.
     pub fn dark_theme() -> Theme {
-        parse(bundled("air-dark").unwrap()).expect("bundled air-dark parses")
+        parse(AIR, Mode::Dark).expect("air.toml parses")
     }
     /// Private Night ([`night`]): a dark look that keeps its own violet, whatever the Space.
     pub fn is_private_night(&self) -> bool {
-        self.dark() && self.name == "Private"
+        self.mode == Mode::Night
+    }
+
+    /// The inputs of this mode.
+    pub fn scheme(&self) -> &Scheme {
+        match self.mode {
+            Mode::Light => &self.inputs.light,
+            Mode::Dark => &self.inputs.dark,
+            Mode::Night => &self.inputs.night,
+        }
+    }
+
+    /// How solid the fill of what is on is, for the strength a view asks for: a little more than a wash,
+    /// because its words are in the ink itself.
+    pub fn lift(&self, strength: f32) -> f32 {
+        strength * (self.scheme().overlay * 1.25).min(1.0)
+    }
+
+    /// Everything a Space of this colour is drawn with.
+    pub fn palette(&self, space: Rgba) -> Palette {
+        let mut p = derive::derive(&self.inputs, self.mode, space);
+        for (name, c) in &self.own {
+            *p.colors.get_mut(name).expect("a colour's name") = *c;
+        }
+        p
+    }
+
+    /// Puts a colour in place of the one worked out, to see what a bad one does. For tests: nothing the
+    /// browser draws is set by hand.
+    pub fn with_own(mut self, name: &str, hex: &str) -> Theme {
+        self.own.push((name.into(), derive::read(hex)));
+        self
     }
 }
 
 /// The private Space's own colour: no palette place, no pick and no theme changes it.
 pub const PRIVATE_COLOUR: &str = "#B8A6FF";
-
-/// Private browsing's one look, on a light and on a dark Mac: the lights are off. A frame far darker
-/// than any Space's, with a cold violet cast, and violet only in its marks and edges, so a glance
-/// says that nothing here is kept before any word does.
-const NIGHT: &str = r##"
-extends = "air"
-name = "Private"
-appearance = "dark"
-spaces = ["#B8A6FF"]
-
-[colors]
-frame = "#0E0A1A"
-tint = 0.0
-surface = "#1A1628"
-ink = "#ECE8F6"
-muted = "#C4BED9"
-line = "#B8A6FF1F"
-accent = "#B8A6FF"
-page = "#08060F"
-scrim = "#05040866"
-query = "#7BB8FF"
-command = "#E5B869"
-danger = "#F28BA8"
-
-[borders]
-page = { width = 1.0, color = "#B8A6FF40" }
-bar = { width = 1.0, color = "#B8A6FF33" }
-notice = { width = 1.0, color = "#B8A6FF2E" }
-active_tab = { width = 0.0, color = "" }
-
-[shadows]
-page = { y = 0.0, blur = 28.0, color = "#7C5CFF29" }
-bar = { y = 24.0, blur = 60.0, color = "#000000A6" }
-active_tab = { y = 1.0, blur = 4.0, color = "#00000059" }
-notice = { y = 0.0, blur = 0.0, color = "#00000000" }
-"##;
-
 /// Private Night over `base`: its layout, type, motion and corners with the night's colours.
 pub fn night(base: &Theme) -> Theme {
     static T: std::sync::OnceLock<Theme> = std::sync::OnceLock::new();
-    let mut t = T.get_or_init(|| parse(NIGHT).expect("the night look parses")).clone();
+    let mut t = T.get_or_init(|| parse(AIR, Mode::Night).expect("air.toml parses")).clone();
     // The person's layout, type and motion stay: only the colours go dark.
     t.layout = base.layout.clone();
     t.font = base.font.clone();
@@ -436,6 +292,7 @@ pub fn parse_hex(s: &str) -> Option<[f32; 4]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::derive::{hex, luminance, read};
 
     #[test]
     fn the_look_parses() {
@@ -446,8 +303,7 @@ mod tests {
         assert_eq!(t.space_color(0), "#8FB3E6", "index 0 stays Blue");
         assert_eq!(t.space_color(1), "#E7A3B1", "index 1 stays Pink");
         assert_eq!(t.space_color(2), "#8CCB9B", "index 2 stays Green");
-        assert_eq!(t.space_color(DEFAULT_SPACE_HUE), "#C8C8C8", "default index 6 is neutral Grey");
-        assert_eq!(t.colors.query, "#8FB3E6", "semantic search blue stays intact");
+        assert_eq!(t.space_color(DEFAULT_SPACE_HUE), DEFAULT_SPACE_COLOR, "default index 6 is neutral Grey");
         assert_eq!(space_palette_index("grey"), Some(6));
         assert_eq!(space_palette_index("Gray"), Some(6));
         assert_eq!(space_palette_index("blue"), Some(0));
@@ -456,29 +312,116 @@ mod tests {
     }
 
     #[test]
-    fn a_look_overrides_one_key() {
-        let t = parse("extends = \"air\"\n[colors]\naccent = \"#ff00aa\"\n").unwrap();
-        let base = Theme::default_theme();
-        assert_eq!(t.colors.accent, "#ff00aa");
-        assert_eq!(t.colors.frame, base.colors.frame);
-        assert_eq!(t.radius, base.radius);
-        assert_eq!(t.shadows, base.shadows);
+    fn theme_css_is_current() {
+        if std::env::var_os("LOINTAIN_WRITE_CSS").is_some() {
+            std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/../../defaults/themes/theme.css"), css()).unwrap();
+        } else {
+            assert_eq!(CSS, css(), "run: LOINTAIN_WRITE_CSS=1 cargo test -p lointain-core theme_css");
+        }
+    }
+
+    fn contrast(a: Rgba, b: Rgba) -> f32 {
+        let (a, b) = (luminance(a) + 0.05, luminance(b) + 0.05);
+        (a / b).max(b / a)
+    }
+
+    /// The point of deriving them: change an input, and both the light and the dark follow, and still read.
+    #[test]
+    fn every_look_follows_its_inputs() {
+        for (what, from, to) in [("a paler dark page", "page = 0.235", "page = 0.27"), ("a darker light frame", "frame = 0.976", "frame = 0.94"), ("another red", "red = 29.0", "red = 15.0")] {
+            let src = AIR.replacen(from, to, 1);
+            assert_ne!(src, AIR, "{what}: air.toml has no {from}");
+            for mode in [Mode::Light, Mode::Dark, Mode::Night] {
+                let t = parse(&src, mode).unwrap();
+                for space in &t.spaces {
+                    let c = t.palette(read(space)).colors;
+                    for (name, sign) in [("ink", c.ink), ("muted", c.muted), ("quiet", c.quiet), ("danger_ink", c.danger_ink), ("good_ink", c.good_ink), ("warn_ink", c.warn_ink)] {
+                        for (on, ground) in [("page", c.page), ("card", c.card), ("surface", c.surface)] {
+                            assert!(contrast(sign, ground) >= 4.5, "{what}, {mode:?}, {space}: {name} on the {on} is {:.2}", contrast(sign, ground));
+                        }
+                    }
+                }
+            }
+        }
+        let red = |src: &str, mode| parse(src, mode).unwrap().colors.danger_ink;
+        for mode in [Mode::Light, Mode::Dark, Mode::Night] {
+            assert_ne!(red(AIR, mode), red(&AIR.replacen("red = 29.0", "red = 15.0", 1), mode), "{mode:?}: one red for every look");
+        }
+    }
+
+    /// What the owner knows the looks by.
+    #[test]
+    fn the_looks_are_the_ones_we_know() {
+        let near = |c: Rgba, want: &str| {
+            let (a, b) = (derive::srgb(c), parse_hex(want).unwrap());
+            assert!((0..4).all(|i| (a[i] - b[i]).abs() < 0.035), "{} is not {want}", hex(c));
+        };
+        let (light, dark) = (Theme::default_theme(), Theme::dark_theme());
+        assert_eq!((hex(light.colors.page), hex(light.colors.sheet), hex(light.colors.card)), ("#FFFFFF".into(), "#FFFFFF".into(), "#FFFFFF".into()));
+        near(light.colors.ink, "#171717");
+        near(light.colors.muted, "#525257");
+        near(light.colors.danger_ink, "#A6372A");
+        near(dark.colors.page, "#1E1E1E");
+        near(dark.colors.surface, "#2B2B2B");
+        near(dark.colors.ink, "#EDEDEF");
+        let night = night(&light);
+        near(night.colors.page, "#08060F");
+        near(night.colors.surface, "#1A1628");
+        near(night.colors.ink, "#ECE8F6");
+        near(night.colors.accent, "#B8A6FF");
+    }
+
+    /// A rule for a colour nothing draws would be changed one day with no effect, and nobody would know.
+    #[test]
+    fn every_colour_is_drawn() {
+        fn read(dir: &std::path::Path, out: &mut String) {
+            for path in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
+                if path.is_dir() {
+                    read(&path, out);
+                } else if path.extension().is_some_and(|e| e == "rs" || e == "css" || e == "html") && !path.ends_with("ui/src/look.rs") {
+                    *out += &std::fs::read_to_string(&path).unwrap();
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut drawn = String::new();
+        for dir in ["crates/ui/src", "crates/app/src", "site"] {
+            read(&root.join(dir), &mut drawn);
+        }
+        let word = |after: &str| !after.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '-');
+        let used = |what: &str| drawn.match_indices(what).any(|(i, w)| word(&drawn[i + w.len()..]));
+        for (name, _) in Theme::default_theme().colors.named() {
+            // The shadows' own colour and the bar's three modes are read under other names.
+            let by = match name {
+                "shade" => ".shadow_float".to_string(),
+                "query" | "command" | "danger" => format!(".{name}_tone()"),
+                _ => format!(".{name}"),
+            };
+            assert!(used(&by) || used(&format!("var(--{}", name.replace('_', "-"))), "nothing draws {name}: take its rule out, or use it");
+        }
     }
 
     #[test]
     fn errors_name_the_problem() {
-        assert_eq!(parse("extends = \"dusk\"").unwrap_err(), ThemeError::UnknownBase("dusk".into()));
-        assert!(matches!(parse("extends = \"air\"\n[colors]\nink = \"red\"").unwrap_err(), ThemeError::BadColor(k, _) if k == "ink"));
-        assert!(matches!(parse("extends = \"air\"\n[colors\n").unwrap_err(), ThemeError::Toml(_)));
-        assert_eq!(parse("extends = \"air\"\n[shadows]\nbar = { y = 1, blur = 500, color = \"#000\" }\n").unwrap_err().to_string(), "[shadows] bar blur = 500 is outside 0 to 120");
-        assert_eq!(parse("extends = \"air\"\n[borders]\nbar = { width = 20 }\n").unwrap_err().to_string(), "[borders] bar width = 20 is outside 0 to 8");
-        assert_eq!(parse("extends = \"air\"\n[layout]\nsidebar_width = -50\n").unwrap_err().to_string(), "[layout] sidebar_width = -50 is outside 160 to 480");
+        let with = |from: &str, to: &str| {
+            let src = AIR.replacen(from, to, 1);
+            assert_ne!(src, AIR, "air.toml has no {from}");
+            parse(&src, Mode::Dark).unwrap_err().to_string()
+        };
+        assert_eq!(with("dawn = \"#F7DDC7\"", "dawn = \"peach\""), "colour dawn = \"peach\" is not #rgb, #rgba, #rrggbb or #rrggbbaa");
+        assert_eq!(with("page = 0.235", "page = 23.5"), "[inputs.dark] page = 23.5 is outside 0 to 1");
+        assert_eq!(with("sidebar_width = 252.0", "sidebar_width = -50.0"), "[layout] sidebar_width = -50 is outside 160 to 480");
+        assert!(with("red = 29.0", "").contains("missing field `red`"));
+        assert!(with("red = 29.0", "red = 29.0\nred_dark = 27.0").contains("unknown field `red_dark`"), "nothing is said that nothing reads");
     }
 
     #[test]
-    fn hex() {
+    fn hexes() {
         assert_eq!(parse_hex("#fff"), Some([1.0, 1.0, 1.0, 1.0]));
         assert_eq!(parse_hex("#00000080").map(|c| (c[3] * 255.0).round()), Some(128.0));
         assert_eq!(parse_hex("fff"), None);
+        for there in ["#8FB3E6", "#12101A", "#FF000080"] {
+            assert_eq!(hex(read(there)), there);
+        }
     }
 }

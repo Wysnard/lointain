@@ -1,0 +1,603 @@
+//! Every colour Lointain draws with, worked out from a few inputs: [`derive`] takes the inputs of
+//! `defaults/themes/air.toml`, whether it is light, dark or private browsing's night, and the one colour a
+//! person picked for the Space. No finished colour is written anywhere, in the light or in the dark: each
+//! is a rule here, and the rule is the same for the three.
+//!
+//! Three rules make nearly all of them:
+//! - **A ground** (the page, a card, a menu) is the page's lightness and so much more. In the light that
+//!   stops at white, so they are all white there; in the dark each stands off the one under it.
+//! - **Words and signs** are as light as they must be to be read: each has a contrast, on the ground
+//!   where it is hardest, and its lightness comes from that. So a dark one turns pale by itself.
+//! - **A wash** (a lit row, a line) is the ink, thin.
+
+use serde::Deserialize;
+
+/// Linear red, green, blue, and alpha: what a colour is before it is written as a hex.
+pub type Rgba = [f32; 4];
+
+/// Which of the looks: the browser is light or dark as the person picked, and private browsing has a
+/// night of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Light,
+    Dark,
+    /// Dark, and in the private colour whatever the Space.
+    Night,
+}
+
+/// What everything is worked out from (`air.toml`).
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Inputs {
+    /// Private browsing's colour on Air, and in its own night.
+    pub private: String,
+    pub night_private: String,
+    /// The website's sky, at its two ends.
+    pub dawn: String,
+    pub dusk: String,
+    pub hues: Hues,
+    pub light: Scheme,
+    pub dark: Scheme,
+    pub night: Scheme,
+}
+
+/// `[inputs.hues]`: the hues that mean something, in degrees of OKLCH. They are the same in every Space: Delete is
+/// red in a green one too.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Hues {
+    pub red: f32,
+    pub orange: f32,
+    pub amber: f32,
+    pub green: f32,
+    pub blue: f32,
+    pub lilac: f32,
+    pub rose: f32,
+}
+
+/// `[inputs.light]`, `[inputs.dark]` and `[inputs.night]`: what makes one another. Lightness goes from 0 (black) to 1 (white),
+/// in OKLCH.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Scheme {
+    /// How light a page is. Every card and menu follows.
+    pub page: f32,
+    /// How light the window's frame is, before the Space's colour is laid on it.
+    pub frame: f32,
+    /// That colour: how light it is made, how colourful at most, and how much of it the frame takes.
+    pub wash: f32,
+    pub most: f32,
+    pub tint: f32,
+    /// How much of the Space's hue the pages and cards take, for how light they are.
+    pub hue: f32,
+    /// The contrast of plain words, where they are hardest to read.
+    pub ink: f32,
+    /// The contrast of quieter words and of signs, as a share of the usual one.
+    pub read: f32,
+    /// How strong a thin wash of ink is.
+    pub overlay: f32,
+    /// How strong shadows are, and the lines around what floats.
+    pub shadow: f32,
+    pub edge: f32,
+}
+
+/// A line around an element.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Line {
+    pub width: f32,
+    pub color: Rgba,
+}
+
+/// A drop shadow: how far down it falls (`y`), how soft it is (`blur`, 0 = none) and its colour.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shade {
+    pub y: f32,
+    pub blur: f32,
+    pub color: Rgba,
+}
+
+/// Everything [`derive`] works out.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Palette {
+    pub colors: Colors,
+    pub borders: Borders,
+    pub shadows: Shadows,
+    /// The Space's own colour as a dot or an icon, and as the wash the frame takes.
+    pub space: Rgba,
+    pub wash: Rgba,
+}
+
+/// A struct whose every field is one kind of value, with its names. The words over a name are what it is
+/// for, in the docs too.
+macro_rules! tokens {
+    ($(#[$meta:meta])* $table:ident: $value:ty; $($(#[doc = $about:literal])+ $name:ident,)+) => {
+        $(#[$meta])*
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct $table {
+            $($(#[doc = $about])+ pub $name: $value,)+
+        }
+
+        impl $table {
+            /// Each with its name, in the order they are written.
+            pub fn named(&self) -> Vec<(&'static str, &$value)> {
+                vec![$((stringify!($name), &self.$name)),+]
+            }
+
+            pub fn get_mut(&mut self, name: &str) -> Option<&mut $value> {
+                match name {
+                    $(stringify!($name) => Some(&mut self.$name),)+
+                    _ => None,
+                }
+            }
+
+            /// What `name` is for.
+            pub fn about(name: &str) -> &'static str {
+                match name {
+                    $(stringify!($name) => concat!($($about),+).trim(),)+
+                    _ => "",
+                }
+            }
+        }
+    };
+}
+
+tokens! {
+    /// The lines around things.
+    Borders: Line;
+    /// The hairline around the page card.
+    page,
+    /// The command bar's and the find bar's edge.
+    bar,
+    /// Notices and download cards in the sidebar.
+    notice,
+    /// What floats over a page: menus, popovers, dialogs, previews.
+    float,
+    /// The selected tab's row.
+    active_tab,
+}
+
+tokens! {
+    /// The nearer to what is under it a thing is, the shorter its shadow.
+    Shadows: Shade;
+    /// The page card.
+    page,
+    /// The command bar.
+    bar,
+    /// The selected tab's row.
+    active_tab,
+    /// Notices and download cards in the sidebar.
+    notice,
+    /// The part of a control that is on: a segment, a raised row.
+    control,
+    /// A small label over the window: a tooltip, a link's address, a tag.
+    chip,
+    /// The tight one right under a floating card, with its wider one.
+    near,
+    /// A thing held by the mouse, with the tight one.
+    lifted,
+    /// A menu, a popover, a preview.
+    float,
+    /// A dialog, and what stands in the middle of the window.
+    dialog,
+}
+
+tokens! {
+    /// Every colour Lointain draws with, by what it is for.
+    Colors: Rgba;
+    /// The window around the page.
+    frame,
+    /// What the frame lies over where the desktop shows through, in a picture of the window.
+    frost,
+    /// The sheet one of Lointain's own pages is on.
+    page,
+    /// The card a website lies on. It never takes the Space's colour.
+    sheet,
+    /// Dialogs, fields and cards.
+    surface,
+    /// What floats: menus, popovers, tooltips.
+    card,
+    /// What stands off a card, or is held over the window.
+    card_high,
+    /// The row of a menu that is pointed at.
+    card_lit,
+    /// Over the page while a dialog is open.
+    scrim,
+    /// The lighter hairline just inside the edge of a floating card.
+    rim,
+    /// What shadows are made of.
+    shade,
+    /// Words.
+    ink,
+    /// Quieter words.
+    muted,
+    /// Times, hosts and counts. Reads on a lit row too.
+    quiet,
+    /// Hairlines between things.
+    line,
+    /// The one main action.
+    accent,
+    /// The line between the rows of a list on a page.
+    row_line,
+    /// A row that is pointed at.
+    row_hover,
+    /// A row that is on, and a badge.
+    row_lit,
+    /// A tab picked with others.
+    picked,
+    /// Searching the web, in the command bar.
+    query,
+    /// Running a command.
+    command,
+    /// Destroying something, in the command bar.
+    danger,
+    /// A control that is on, in a Space with no colour of its own to say so.
+    calm,
+    /// Red words, on a page, a card or a dialog.
+    danger_ink,
+    /// Behind red words.
+    danger_fill,
+    /// The button that destroys something.
+    danger_solid,
+    /// The same, pointed at.
+    danger_solid_hover,
+    /// The sign of a thing that failed.
+    failed,
+    /// The words of a warning.
+    warn_ink,
+    /// Behind the words of a warning.
+    warn_fill,
+    /// It worked, or it is safe.
+    good_ink,
+    /// Behind the sign that says so.
+    good_fill,
+    /// Private browsing, as a fill or an edge.
+    private,
+    /// Private browsing, in words and icons.
+    private_ink,
+    /// An archive or a disk image, in the downloads.
+    file_archive,
+    /// A PDF.
+    file_pdf,
+    /// Text and code.
+    file_text,
+    /// Tables, tracks and other data.
+    file_data,
+    /// A picture.
+    file_image,
+    /// The top of the sky behind the welcome's photograph.
+    sky,
+    /// The foot of that sky.
+    sky_low,
+    /// Over the website, at dawn and at dusk.
+    horizon,
+    /// The haze at its top, and the dark at its foot.
+    haze,
+    /// Words and signs on a deep colour.
+    on_dark,
+    /// Words and signs on a pale colour.
+    on_light,
+    /// White laid thinly on the light frame, for what is raised off it.
+    gloss,
+}
+
+// ---- The Space's colour -------------------------------------------------------------------------
+
+/// A colour this strong gives its whole hue; a duller one less, so Stone gives less than Blue.
+const CLEAR: f32 = 0.06;
+/// A dot or an icon in the dark is at least this light.
+const DOT: f32 = 0.68;
+/// How the hues turn in the dark, from one to the other, straight from each pair to the next. A deep
+/// yellow is olive, so yellows go to amber. A deep lilac is Private browsing's violet, so lilacs go
+/// towards pink and violets hurry past. It only ever goes up, so no two colours meet or change places,
+/// and one Space's colour blends into another's with no jump.
+const TURNS: [(f32, f32); 9] =
+    [(0.0, 0.0), (45.0, 45.0), (66.0, 57.0), (85.0, 71.0), (110.0, 88.0), (150.0, 150.0), (272.0, 266.0), (300.0, 315.0), (360.0, 360.0)];
+
+/// The hue of the picked colour, on its way to a look.
+struct Seed {
+    /// Its direction in OKLab: 1 long for a clear colour, shorter for a dull one, 0 for a grey.
+    way: [f32; 2],
+    wash: [f32; 3],
+}
+
+impl Seed {
+    /// `turned`: a Space's in the dark. Private browsing keeps the violet a Space turns from.
+    fn of(picked: Rgba, s: &Scheme, light: bool, turned: bool) -> Seed {
+        let [l, a, b] = to_oklab(picked);
+        let chroma = a.hypot(b);
+        if light {
+            // Any typed colour becomes a pastel, its hue kept. A pale grey goes nearly white.
+            let k = if chroma < 0.004 { 0.0 } else { (chroma / CLEAR).min(1.0) / chroma };
+            let to = if chroma < 0.004 && l >= 0.80 { 0.953 } else { s.wash };
+            let c = (s.most / chroma.max(1e-4)).min(1.0);
+            return Seed { way: [a * k, b * k], wash: [l.max(to), a * c, b * c] };
+        }
+        // A colour with next to none, or nearly black, has no hue to go by: it comes in from nothing.
+        let some = ((chroma - 0.002) / 0.006).clamp(0.0, 1.0) * ((l - 0.06) / 0.12).clamp(0.0, 1.0);
+        let hue = b.atan2(a).to_degrees().rem_euclid(360.0);
+        let hue = if turned { turn(hue) } else { hue }.to_radians();
+        let chroma = warmer(chroma) * some;
+        let k = (chroma / CLEAR).min(1.0);
+        // A colour as loud as a pure red is a little stronger here too, or it would be a pink's twin.
+        let c = chroma.min(s.most) + ((chroma - 0.12) / 0.10).clamp(0.0, 1.0) * 0.022;
+        Seed { way: [hue.cos() * k, hue.sin() * k], wash: [s.wash, hue.cos() * c, hue.sin() * c] }
+    }
+}
+
+/// A dull colour such as Stone needs more of its little colour to be told from a grey in the dark. A
+/// clear one has enough.
+fn warmer(chroma: f32) -> f32 {
+    chroma * (1.0 + 0.9 * (1.0 - chroma / CLEAR).clamp(0.0, 1.0))
+}
+
+fn turn(hue: f32) -> f32 {
+    let i = TURNS.iter().skip(1).position(|(to, _)| hue <= *to).unwrap_or(TURNS.len() - 2);
+    let ((x0, y0), (x1, y1)) = (TURNS[i], TURNS[i + 1]);
+    y0 + (hue - x0) / (x1 - x0) * (y1 - y0)
+}
+
+/// A colour light enough to be seen on Air's dark frame, its hue kept: the palette is already. A dull
+/// one, Stone, is a little warmer too, so that its dot and its folder are not a grey's.
+pub fn seen_in_the_dark(colour: Rgba) -> Rgba {
+    let [light, a, b] = to_oklab(colour);
+    let chroma = a.hypot(b);
+    if light >= DOT && (chroma < 0.002 || chroma >= CLEAR) {
+        return colour;
+    }
+    // A colour this light holds less of a deep blue or red: past it the hue would turn.
+    let lifted = ((DOT - light) / 0.08).clamp(0.0, 1.0);
+    let k = 1.0 + ((0.14 / chroma.max(1e-4)).min(1.0) - 1.0) * lifted;
+    let k = k * warmer(chroma) / chroma.max(1e-4);
+    with_alpha(from_oklab([light.max(DOT), a * k, b * k]), colour[3])
+}
+
+// ---- The rules ----------------------------------------------------------------------------------
+
+/// Every colour of a look, for the Space whose colour is `picked`.
+pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
+    let light = mode == Mode::Light;
+    let night = mode == Mode::Night;
+    let s = match mode {
+        Mode::Light => &inputs.light,
+        Mode::Dark => &inputs.dark,
+        Mode::Night => &inputs.night,
+    };
+    let h = &inputs.hues;
+    let seed = Seed::of(picked, s, light, !night);
+
+    // ---- Grounds
+    let hue = s.hue;
+    let ground = |more: f32| {
+        let l = (s.page * (1.0 + more)).min(1.0);
+        let c = hue * l;
+        // White holds no colour, so a hint of one makes it a little darker, or it would not be seen.
+        let l = if light { l - 2.0 * c * seed.way[0].hypot(seed.way[1]) } else { l };
+        [l, c * seed.way[0], c * seed.way[1]]
+    };
+    let under = if light { 0.0 } else { hue * s.frame };
+    let frame = mix([s.frame, under * seed.way[0], under * seed.way[1]], seed.wash, s.tint);
+    let (page, surface, card) = (ground(0.0), ground(0.23), ground(0.37));
+
+    // ---- Words and signs
+    // Where they are hardest to read: the darkest ground in the light, the lightest in the dark. It is
+    // the same in every Space, so the words are too.
+    let frame_l = s.frame + (s.wash - s.frame) * s.tint;
+    let card_l = (s.page * 1.37).min(1.0);
+    let hardest = if light { frame_l.min(card_l) } else { frame_l.max(card_l) }.powi(3);
+    let on_ground = |contrast: f32| if light { (hardest + 0.05) / contrast - 0.05 } else { (hardest + 0.05) * contrast - 0.05 };
+    // A grey, a little cool. Private browsing's night has its violet in the words too.
+    let words = |contrast: f32, strength: f32| {
+        let l = on_ground(contrast).clamp(0.0, 1.0).cbrt();
+        let (c, way) = if night { (0.045 * l * strength, seed.way) } else { (0.010 * strength, polar(286.0)) };
+        from_oklab([l, c * way[0], c * way[1]])
+    };
+    // The paler a colour is, the less of it there is to have.
+    let sign = |hue: f32, contrast: f32, strength: f32| at_luminance(on_ground(contrast * s.read), hue, strength);
+    // White words on it reach this contrast.
+    let solid = |hue: f32, contrast: f32, strength: f32| at_luminance(1.05 / contrast - 0.05, hue, strength);
+
+    let ink = words(s.ink, if light { 0.0 } else { 0.3 });
+    let (on_dark, on_light) = ([1.0; 4], from_oklab([0.178, 0.004, -0.012]));
+    let accent = if night { picked } else { ink };
+    let private_seed = read(if night { &inputs.night_private } else { &inputs.private });
+    let private_hue = {
+        let [_, a, b] = to_oklab(private_seed);
+        b.atan2(a).to_degrees()
+    };
+    let private_ink = sign(private_hue, 6.0, 0.19);
+    let danger_ink = sign(h.red, 5.4, RED);
+    let warn_ink = sign(h.orange, 5.4, RED);
+    let good_ink = sign(h.green, 5.4, RED);
+
+    // ---- Washes
+    let wash = |strength: f32| with_alpha(ink, strength * s.overlay);
+    // Behind a sign: the card with a little of it.
+    let behind = |sign: Rgba| from_oklab(mix(surface, to_oklab(sign), 0.12));
+    let sky = |sign: Rgba| from_oklab(mix(page, to_oklab(sign), 0.10 * s.overlay));
+    let shade = from_oklab([(s.page - 0.75).max(0.0), 0.0, if light { -0.043 } else { 0.0 }]);
+    let line = with_alpha(accent, if night { 0.12 } else { 0.10 });
+    let dawn = read(if light { &inputs.dawn } else { &inputs.dusk });
+
+    let colors = Colors {
+        frame: from_oklab(frame),
+        frost: from_oklab([s.page * 0.97, 0.0, 0.0]),
+        page: from_oklab(page),
+        // Lighter than the dark page a site is asked for, and darker than the frame, so that the card's
+        // edge still shows. Private browsing's is its own page.
+        sheet: from_oklab(if night { page } else { [(s.page * 1.13).min(1.0), 0.0, 0.0] }),
+        surface: from_oklab(surface),
+        card: from_oklab(card),
+        card_high: from_oklab(ground(0.515)),
+        // On white there is nothing lighter to go to, so there it is ink.
+        card_lit: if light { wash(0.085) } else { from_oklab(ground(0.76)) },
+        scrim: with_alpha(shade, 0.12 * s.shadow),
+        rim: if light { with_alpha(on_dark, 0.55) } else { with_alpha(ink, 0.06) },
+        shade,
+        ink,
+        muted: words(5.8 * s.read, 1.0),
+        quiet: words(5.2 * s.read, 1.0),
+        line,
+        accent,
+        row_line: wash(0.18),
+        row_hover: wash(0.09),
+        row_lit: wash(0.12),
+        picked: wash(0.12),
+        query: sign(h.blue, 6.2, 0.18),
+        command: match mode {
+            Mode::Light => sign(h.lilac, 6.2, 0.18),
+            // The Space's own colour: lilac would say private browsing, and there it would say nothing.
+            Mode::Dark => {
+                let l = on_ground(6.2 * s.read).cbrt();
+                from_oklab([l, 0.085 * seed.way[0], 0.085 * seed.way[1]])
+            }
+            Mode::Night => sign(h.amber, 6.2, 0.18),
+        },
+        danger: sign(h.rose, 6.2, 0.18),
+        calm: sign(h.blue, 5.4, 0.04),
+        danger_ink,
+        danger_fill: behind(danger_ink),
+        danger_solid: solid(h.red, 5.6, 0.16),
+        danger_solid_hover: solid(h.red, 7.0, 0.16),
+        failed: sign(h.red, 5.0, 0.17),
+        warn_ink,
+        warn_fill: behind(warn_ink),
+        good_ink,
+        good_fill: behind(good_ink),
+        // Laid under words, so not as pale as the words of its own colour.
+        private: if light || night { private_seed } else { sign(private_hue, 4.5, 0.19) },
+        private_ink,
+        file_archive: sign(h.amber, 4.8, 0.10),
+        file_pdf: sign(h.red, 4.8, 0.13),
+        file_text: sign(h.blue, 4.8, 0.08),
+        file_data: sign(h.green, 4.8, 0.09),
+        // Lilac would say private browsing in the dark.
+        file_image: sign(if mode == Mode::Dark { h.rose } else { h.lilac }, 4.8, 0.10),
+        sky: sky(sign(h.blue, 5.0, RED)),
+        sky_low: sky(with_alpha(sign(h.amber, 1.5, 0.06), 1.0)),
+        horizon: dawn,
+        haze: if light { with_alpha(from_oklab(mix(to_oklab(dawn), [1.0, 0.0, 0.0], 0.6)), 0.6) } else { with_alpha(dawn, 0.33) },
+        on_dark,
+        on_light,
+        gloss: on_dark,
+    };
+    let edge = |width: f32, color: Rgba| Line { width, color };
+    let float = edge(1.0, with_alpha(accent, s.edge));
+    let fall = |y: f32, blur: f32, strength: f32| Shade { y, blur, color: with_alpha(shade, (strength * s.shadow).min(1.0)) };
+    Palette {
+        colors,
+        borders: Borders {
+            // Private browsing's page glows on its frame, where Air's lies on it.
+            page: if night { edge(1.0, with_alpha(accent, 0.25)) } else { edge(0.0, line) },
+            bar: float,
+            notice: if night { float } else { edge(1.0, line) },
+            float,
+            active_tab: edge(0.0, line),
+        },
+        shadows: Shadows {
+            page: if night { Shade { y: 0.0, blur: 28.0, color: with_alpha(accent, 0.13) } } else { fall(1.0, 6.0, 0.085) },
+            bar: fall(18.0, 55.0, 0.15),
+            active_tab: fall(1.0, 3.0, 0.085),
+            notice: fall(0.0, 0.0, 0.0),
+            control: fall(1.0, 3.0, 0.085),
+            chip: fall(2.0, 10.0, 0.105),
+            near: fall(2.0, 6.0, 0.07),
+            lifted: fall(6.0, 14.0, 0.075),
+            float: fall(9.0, 27.0, 0.13),
+            dialog: fall(19.0, 54.0, 0.17),
+        },
+        space: if mode == Mode::Dark { seen_in_the_dark(picked) } else { picked },
+        wash: from_oklab(seed.wash),
+    }
+}
+
+/// How colourful a sign is.
+const RED: f32 = 0.147;
+
+/// The tile of a site with no icon, or a bar that stands for its page: white reads on it. `turn` goes round
+/// the hues from 0 to 1, but for the violets, which would say private browsing.
+pub fn badge(turn: f32) -> Rgba {
+    at_luminance(1.05 / 5.8 - 0.05, 330.0 + turn.rem_euclid(1.0) * 290.0, 0.08)
+}
+
+// ---- Colour arithmetic --------------------------------------------------------------------------
+
+fn polar(hue: f32) -> [f32; 2] {
+    [hue.to_radians().cos(), hue.to_radians().sin()]
+}
+
+/// The colour of this hue whose luminance is `y`, `strength` colourful for a mid lightness, less for a
+/// pale one, and never more than a screen can show.
+fn at_luminance(y: f32, hue: f32, strength: f32) -> Rgba {
+    let y = y.clamp(0.0, 1.0);
+    let way = polar(hue);
+    let mut l = y.cbrt();
+    let mut out = [0.0; 4];
+    for _ in 0..3 {
+        let mut c = strength * (1.5 - l);
+        while c > 0.004 && linear([l, c * way[0], c * way[1]]).iter().any(|v| !(-0.001..=1.001).contains(v)) {
+            c -= 0.004;
+        }
+        out = from_oklab([l, c * way[0], c * way[1]]);
+        l = (l * (y / luminance(out).max(1e-4)).cbrt()).clamp(0.0, 1.0);
+    }
+    out
+}
+
+pub fn luminance([r, g, b, _]: Rgba) -> f32 {
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+pub fn with_alpha([r, g, b, _]: Rgba, a: f32) -> Rgba {
+    [r, g, b, a]
+}
+
+fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
+}
+
+fn to_oklab([r, g, b, _]: Rgba) -> [f32; 3] {
+    let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+    [
+        0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+        1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
+        0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
+    ]
+}
+
+fn linear([l, a, b]: [f32; 3]) -> [f32; 3] {
+    let x = (l + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
+    let y = (l - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
+    let z = (l - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
+    [
+        4.076_741_7 * x - 3.307_711_6 * y + 0.230_969_94 * z,
+        -1.268_438 * x + 2.609_757_4 * y - 0.341_319_4 * z,
+        -0.004_196_086_3 * x - 0.703_418_6 * y + 1.707_614_7 * z,
+    ]
+}
+
+fn from_oklab(lab: [f32; 3]) -> Rgba {
+    // White itself, and not a hair under it: a website's sheet is compared with it.
+    let [r, g, b] = linear(lab).map(|v| if v > 0.9999 { 1.0 } else { v.max(0.0) });
+    [r, g, b, 1.0]
+}
+
+/// A checked hex as a colour. `Theme` checks each of the inputs when it reads them.
+pub fn read(hex: &str) -> Rgba {
+    let [r, g, b, a] = crate::theme::parse_hex(hex).unwrap_or([1.0, 0.0, 1.0, 1.0]);
+    let decode = |c: f32| if c <= 0.040_45 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+    [decode(r), decode(g), decode(b), a]
+}
+
+/// Red, green and blue as a screen takes them, in 0..=1, and alpha.
+pub fn srgb([r, g, b, a]: Rgba) -> [f32; 4] {
+    let encode = |c: f32| if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 };
+    [encode(r.clamp(0.0, 1.0)), encode(g.clamp(0.0, 1.0)), encode(b.clamp(0.0, 1.0)), a.clamp(0.0, 1.0)]
+}
+
+/// `#RRGGBB`, or `#RRGGBBAA` when it lets something through.
+pub fn hex(c: Rgba) -> String {
+    let [r, g, b, a] = srgb(c).map(|v| (v * 255.0).round() as u8);
+    if a == 255 { format!("#{r:02X}{g:02X}{b:02X}") } else { format!("#{r:02X}{g:02X}{b:02X}{a:02X}") }
+}

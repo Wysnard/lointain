@@ -1,10 +1,11 @@
 //! The pages about no component: colour, type, shape and icons. Every value is read from the theme
 //! or measured on what is drawn, so they say what the browser does.
 
+use lointain_core::derive::{Colors, Shadows, hex};
 use lointain_core::theme::{self, Theme};
 use lointain_ui::button::Size;
 use lointain_ui::wcag::{blend, wcag_contrast};
-use lointain_ui::{Look, color, icons as set, menu, notice};
+use lointain_ui::{Look, color, paint, icons as set, menu, notice};
 use rune::{Color, Cursor, El, TextStyle, Tx, col, el, icon, row, text};
 
 use crate::Docs;
@@ -62,20 +63,13 @@ pub fn colour(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     let t = theme_of(s);
     let on = |ink: Color| format!("{:.1} on the page", wcag_contrast(blend(ink, l.page), l.page));
     let what = |name: &str| match name {
-        "frame" => "The window around the page, before the Space tints it.".into(),
-        "surface" => "Dialogs and cards, before the Space gives its hint of colour.".into(),
-        "ink" => format!("Words. {}.", on(l.ink)),
-        "muted" => format!("Quieter words. {}.", on(l.muted)),
-        "line" => "Hairlines between things.".into(),
-        "accent" => "The one main action.".into(),
-        "page" => "The sheet a page is on, before the Space gives its hint of colour. A website’s stays as it is.".into(),
-        "scrim" => "Over the page while a dialog is open.".into(),
-        "query" => "Searching the web, in the command bar.".into(),
-        "command" => "Running a command.".into(),
-        "danger" => "Destroying something. Its words are a deeper red.".into(),
-        _ => String::new(),
+        "ink" | "muted" | "quiet" => format!("{} {}.", Colors::about(name), on(paint(**t.colors.named().iter().find_map(|(n, c)| (*n == name).then_some(c)).unwrap()))),
+        _ => Colors::about(name).into(),
     };
-    let roles = t.colors.named().into_iter().map(|(n, hex)| swatch(l, n, n, color(hex), format!("{hex}\n{}", what(n)))).collect();
+    // Private Night is always dark. Air has a dark look too, from the same rules.
+    let dark = Theme::dark_theme();
+    let values = |here: &str, dark: &str| if s.night || here == dark { here.to_string() } else { format!("{here}, dark {dark}") };
+    let roles = t.colors.named().into_iter().zip(dark.colors.named()).map(|((n, c), (_, dark))| swatch(l, n, n, paint(*c), format!("{}\n{}", values(&hex(*c), &hex(*dark)), what(n)))).collect();
     let spaces = t.spaces.iter().zip(theme::SPACE_NAMES).map(|(hex, n)| swatch(l, &format!("space-{n}"), n, color(hex), hex.clone())).collect();
     vec![("roles", "What each colour is for", grid(w, roles)), ("spaces", "The Spaces’ colours", grid(w, spaces))]
 }
@@ -137,7 +131,6 @@ pub fn shape(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
             .child(col().w(0.0).grow(1.0).min_w(0.0).gap(2.0).child(name(l, n)).child(small(l, about)))
             .child(small(l, format!("{h} pt")).shrink_by(0.0))));
     }
-    let c = menu::colors(l, false);
     let lifted = |key: &str, n: &str, about: &str, shade: Option<(f32, f32, Color)>| {
         use lointain_ui::Edges;
         col().key(format!("lift-{key}")).gap(3.0)
@@ -145,12 +138,11 @@ pub fn shape(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
             .child(name(l, n))
             .child(small(l, about.to_string()))
     };
-    let shadows = vec![
-        lifted("tab", "The tab on screen", "Just off the frame.", l.shadow_tab),
-        lifted("page", "The page", "A sheet on the window.", l.shadow_page),
-        lifted("menu", "A menu", "Over the page.", Some(c.far)),
-        lifted("bar", "The command bar", "Over everything.", l.shadow_bar),
+    let shades = [
+        ("page", l.shadow_page), ("bar", l.shadow_bar), ("active_tab", l.shadow_tab), ("control", l.shadow_control), ("chip", l.shadow_chip),
+        ("near", l.shadow_near), ("lifted", l.shadow_lifted), ("float", l.shadow_float), ("dialog", l.shadow_dialog),
     ];
+    let shadows = shades.into_iter().map(|(n, shade)| lifted(n, n, Shadows::about(n), shade)).collect();
     vec![("corners", "Corners", grid(w, corners)), ("heights", "Heights", heights), ("shadows", "Shadows", grid(w, shadows))]
 }
 
