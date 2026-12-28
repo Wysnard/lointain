@@ -301,3 +301,15 @@ fn space_colour_and_transparency_controls_switch_cleanly() {
         assert_eq!(paths(&page_with(1200.0, st)), base);
     }
 }
+
+/// The favicon repeats the app icon's numbers: a change to the icon's shape or ink must reach it
+/// (and `horizon_mark` and `.brand::before`, which draw the same mark).
+#[test]
+fn the_favicon_is_the_app_icon() {
+    let icon = include_str!("../../scripts/icon.swift");
+    let index = include_str!("../index.html");
+    assert!(icon.contains("let d = 480 * u") && icon.contains("d * 1.5 / 20.16") && icon.contains("hex(0x171717)"));
+    // In the icon's 1024 grid: a 480 ring, its stroke 480 * 1.5 / 20.16.
+    assert!(index.contains("r='222.14'") && index.contains("stroke-width='35.71'") && index.contains("%23171717"));
+    assert!(index.contains("M272 512A240 240 0 0 0 752 512Z"));
+}
