@@ -25,6 +25,7 @@ const PIN_TILE: &str = include_str!("../../ui/src/pin_tile.rs");
 const SPACE_DOT: &str = include_str!("../../ui/src/space_dot.rs");
 const WINDOW_BUTTONS: &str = include_str!("../../ui/src/window_buttons.rs");
 const AGENT_PILL: &str = include_str!("../../ui/src/agent_pill.rs");
+const HORIZON: &str = include_str!("../../ui/src/horizon.rs");
 const HORIZONTAL_LIST: &str = include_str!("../../ui/src/horizontal_list.rs");
 const WIZARD: &str = include_str!("../../ui/src/wizard.rs");
 const WIZARD_KEYS: &str = include_str!("../../ui/src/behaviour/wizard.rs");
@@ -220,7 +221,7 @@ pub fn parse_pieces(names: &[&str]) -> Vec<(String, String)> {
         }
         // At the start of a line: a method of the same name is inside an `impl`.
         // Two files may have a function of the same name: `sidebar::list` says which.
-        let all = [("bar", BAR), ("sidebar", SIDEBAR), ("tab_row", TAB_ROW), ("folder_row", FOLDER_ROW), ("pin_tile", PIN_TILE), ("space_dot", SPACE_DOT), ("card", CARD), ("agent_pill", AGENT_PILL), ("horizontal_list", HORIZONTAL_LIST), ("wizard", WIZARD), ("wizard", WIZARD_KEYS)];
+        let all = [("bar", BAR), ("sidebar", SIDEBAR), ("tab_row", TAB_ROW), ("folder_row", FOLDER_ROW), ("pin_tile", PIN_TILE), ("space_dot", SPACE_DOT), ("card", CARD), ("agent_pill", AGENT_PILL), ("horizontal_list", HORIZONTAL_LIST), ("horizon", HORIZON), ("wizard", WIZARD), ("wizard", WIZARD_KEYS)];
         let (of, name) = name.split_once("::").map_or((None, name), |(file, name)| (Some(file), name));
         // One that holds what to run says so: `pub fn more<S: 'static>(`.
         let at = |src: &str| ["(", "<"].iter().find_map(|after| src.find(&format!("\npub fn {name}{after}")));

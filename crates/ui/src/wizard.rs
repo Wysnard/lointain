@@ -104,6 +104,11 @@ impl Fit {
         }
     }
 
+    /// How large a step's title is.
+    pub fn title_size(&self) -> f32 {
+        if self.short { 30.0 } else { (self.w * 0.031).clamp(33.0, 48.0) }
+    }
+
     /// One of three lengths: with room, `short`, or `tiny`.
     pub fn pick(&self, roomy: f32, short: f32, tiny: f32) -> f32 {
         if self.tiny {
@@ -120,7 +125,7 @@ impl Fit {
 
 /// The step's title.
 pub fn title(l: &Look, fit: Fit, words: impl Into<String>) -> El {
-    let size = if fit.short { 30.0 } else { (fit.w * 0.031).clamp(33.0, 48.0) };
+    let size = fit.title_size();
     text(words.into()).font(l.font(size, 520.0).tracking(-0.045 * size).lh(size * 1.09)).color(l.ink).wrap()
 }
 
@@ -152,6 +157,7 @@ pub struct Wizard<'a> {
     at: usize,
     next: String,
     skip: Option<String>,
+    name: Option<El>,
     step_first: bool,
     window: bool,
     body: Option<El>,
@@ -167,7 +173,7 @@ impl<'a> Wizard<'a> {
         let steps: Vec<String> = steps.into_iter().map(Into::into).collect();
         debug_assert!(at < steps.len(), "step {at} of {}", steps.len());
         let at = at.min(steps.len().saturating_sub(1));
-        Wizard { l, buttons: l, key: key.into(), fit, steps, at, next: "Continue".into(), skip: None, step_first: false, window: false, body: None, picture: None, behind: None }
+        Wizard { l, buttons: l, key: key.into(), fit, steps, at, next: "Continue".into(), skip: None, name: None, step_first: false, window: false, body: None, picture: None, behind: None }
     }
 
     /// The page of the step on screen. It scrolls when it is too tall.
@@ -203,6 +209,13 @@ impl<'a> Wizard<'a> {
         self
     }
 
+    /// Whose it is, small, at the top left past a window's own buttons, on every step. Left out when
+    /// the top is narrow.
+    pub fn name(mut self, name: El) -> Self {
+        self.name = Some(name);
+        self
+    }
+
     /// The step has a primary button of its own, so going on is the plain one.
     pub fn step_first(mut self, first: bool) -> Self {
         self.step_first = first;
@@ -227,6 +240,7 @@ impl<'a> Wizard<'a> {
     pub fn on_move<S: 'static>(mut self, f: impl Fn(&mut S, Move, &mut Tx) + Clone + 'static) -> El {
         let fit = self.fit;
         let body = self.body.take().unwrap_or_else(el);
+        let name = self.name.take();
         let picture = self.picture.take().filter(|_| !fit.single);
 
         let article = col().key(self.part("article")).w_full().max_w(PAGE_W).px(5.0).py(fit.pick(12.0, 15.0, 10.0)).scroll(ScrollSpec::default()).child(body);
@@ -254,14 +268,14 @@ impl<'a> Wizard<'a> {
         let under = col().w_full().grow(1.0).min_h(0.0).px(EDGE).pb(EDGE).child(sheet);
         // No column of its own around these: what the caller puts on this one (its fill, the way it
         // closes) is then the wizard's, whole.
-        col().key(self.part("root")).w_full().h_full().children(self.behind.take()).child(self.header(f)).child(under)
+        col().key(self.part("root")).w_full().h_full().children(self.behind.take()).child(self.header(name, f)).child(under)
     }
 
     fn part(&self, name: &str) -> String {
         format!("{}-{name}", self.key)
     }
 
-    fn header<S: 'static>(&self, f: impl Fn(&mut S, Move, &mut Tx) + Clone + 'static) -> El {
+    fn header<S: 'static>(&self, name: Option<El>, f: impl Fn(&mut S, Move, &mut Tx) + Clone + 'static) -> El {
         let (l, wide, tight) = (self.l, self.fit.w > 550.0, self.fit.w < 340.0);
         let mut steps = row().key(self.part("stepper")).gap(if tight { 2.0 } else { 10.0 }).center_y();
         let all = self.names_fit(wide);
@@ -306,7 +320,8 @@ impl<'a> Wizard<'a> {
         let across = el().w(if wide { SKIP_W } else { 0.0 });
         let header = row().key(self.part("header")).w_full().h(HEADER_H).px(if wide { 18.0 } else { EDGE }).center_y();
         let header = if self.window { header.window_drag() } else { header };
-        header.child(across).child(spacer()).child(steps).child(spacer()).child(skip)
+        let name = name.filter(|_| wide).map(|name| row().key(self.part("name")).absolute(SKIP_W, 0.0).h(HEADER_H).center_y().inert().child(name));
+        header.children(name).child(across).child(spacer()).child(steps).child(spacer()).child(skip)
     }
 
     /// Whether every name has its room at the top, by the length of the words: when not, only the one
@@ -351,7 +366,7 @@ mod tests {
     fn its_top_moves_the_window_it_fills() {
         let t = lointain_core::theme::Theme::default_theme();
         let l = Look::new(&t, lointain_core::theme::DEFAULT_SPACE_COLOR);
-        let top = |window: bool| Wizard::new(&l, "w", Fit::new(800.0, 600.0, false), ["A", "B"], 0).window(window).header(|_: &mut (), _, _| {}).window_drag_mode();
+        let top = |window: bool| Wizard::new(&l, "w", Fit::new(800.0, 600.0, false), ["A", "B"], 0).window(window).header(None, |_: &mut (), _, _| {}).window_drag_mode();
         assert!(top(true) == row().window_drag().window_drag_mode() && top(false) == row().window_drag_mode());
     }
 

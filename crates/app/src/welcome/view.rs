@@ -4,6 +4,14 @@ use lointain_ui::wizard::{self, Fit, Wizard};
 
 use super::*;
 use crate::look::Edges;
+use lointain_ui::horizon;
+
+/// A step's title: the horizon's serif. It is narrower than Inter, so a little larger, up to where
+/// "Welcome to Lointain" still fits its column in one line.
+fn title(l: &Look, fit: Fit, words: &str) -> El {
+    let size = (fit.title_size() * 1.1).round().min(48.0);
+    wizard::title(l, fit, words).font(horizon::title(size).lh(size * 1.09))
+}
 
 // ---- View ---------------------------------------------------------------------------------------
 
@@ -35,6 +43,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .next(next)
         .step_first(agent_first(s) || waiting)
         .skip("Skip setup")
+        .name(if win_w >= 900.0 { horizon::wordmark(l, 15.0) } else { horizon::mark(l.ink, 14.0) })
         .buttons_in(&buttons(l))
         .behind(glassy.then(|| {
             let tint_alpha = (1.0 - glass * 0.95).clamp(0.55, 1.0);
@@ -85,12 +94,11 @@ fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
 
     let logo = el()
         .key("welcome-logo")
-        .size(logo_sz, logo_sz)
-        .pixels_fit(asset_beacon(), SurfaceFit::Fit);
+        .child(horizon::mark(l.ink, (logo_sz * 0.68).round()));
 
     // With the agent's card, a short window has no room for the pictures' extras.
     let agent = s.config.agents.ask;
-    let heading = wizard::title(l, fit, "Welcome to Lointain");
+    let heading = title(l, fit, "Welcome to Lointain").key("welcome-title");
 
     let subtitle = wizard::lead(l, fit, "Explore the browser before you set it up. Choose a feature to see it in action.");
 
@@ -195,6 +203,8 @@ fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
                 })
                 .child(subtitle),
         );
+    } else {
+        content = content.child(el().h(6.0));
     }
     content.child(choices).child(tip)
 }
@@ -225,7 +235,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
     let row_py = fit.pick(18.0, 10.0, 8.0);
     let label_font = l.font(if fit.narrow { 14.0 } else { 15.0 }, 560.0);
 
-    let heading = wizard::title(l, fit, "Make it yours");
+    let heading = title(l, fit, "Make it yours");
 
     let subtitle = wizard::lead(l, fit, "Choose how you search and give your Personal Space a colour. You can change both in Settings.");
 
@@ -474,7 +484,7 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
     let setup = &s.welcome.agent;
     let (found, ready, waiting) = (setup.found(), setup.ready(), setup.waiting());
 
-    let heading = wizard::title(l, fit, if ready { "Your agent is ready" } else if found.is_none() { "Your agent" } else { "Set up your agent" }).key("welcome-setup-title").role("status");
+    let heading = title(l, fit, if ready { "Your agent is ready" } else if found.is_none() { "Your agent" } else { "Set up your agent" }).key("welcome-setup-title").role("status");
     let subtitle = wizard::lead(l, fit, if ready {
         "It works beside you in your Space while you browse, and is told to ask before it pays, books or sends."
     } else {
@@ -619,7 +629,7 @@ pub(super) fn agent_summary(setup: &Setup) -> &'static str {
 fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
     let line_py = fit.pick(15.0, 10.0, 8.0);
 
-    let heading = wizard::title(l, fit, "Ready to browse");
+    let heading = title(l, fit, "Ready to browse");
 
     let subtitle = wizard::lead(l, fit, "Here’s your setup. Make Lointain your default if you’d like links from other apps to open here.");
 
@@ -658,7 +668,7 @@ fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
         DefaultBrowserStatus::Checking => ("Checking…".into(), el()),
         DefaultBrowserStatus::IsDefault => (
             "Lointain".into(),
-            el().size(18.0, 18.0).radius(4.0).pixels_fit(asset_beacon(), SurfaceFit::Fit),
+            horizon::mark(l.ink, 16.0),
         ),
         DefaultBrowserStatus::Other { current_name: Some(name) } => {
             let ic = match icons::browser_name_pixels(name) {
@@ -771,33 +781,37 @@ fn summary_line(l: &Look, key: &'static str, left: &str, right: String, badge: E
     c
 }
 
-// ---- Right photographic Alps panel & animated preview card --------------------------------------
+// ---- Right panel: the far landscape & the animated preview card ---------------------------------
 
 /// What lies in the wizard's panel, from the back.
 fn preview_layers(s: &State, l: &Look, fit: Fit, reduced_motion: bool) -> Vec<El> {
-    let (e_scene, e_alps) = if reduced_motion { (1.0, 1.0) } else { s.welcome.current_reveal_progress() };
+    let (e_scene, e_far) = if reduced_motion { (1.0, 1.0) } else { s.welcome.current_reveal_progress() };
     let reveal_kind = if reduced_motion { None } else { s.welcome.reveal.map(|r| r.kind) };
 
-    // Subtle Alps parallax over 400ms (`scale(1.022) translateY(0.55%)` -> `none`).
-    let alps_scale = 1.0 + 0.022 * (1.0 - e_alps);
-    let alps_dy = fit.panel_h * 0.0055 * (1.0 - e_alps);
+    // Subtle parallax over 400ms (`scale(1.022) translateY(0.55%)` -> `none`).
+    let far_scale = 1.0 + 0.022 * (1.0 - e_far);
+    let far_dy = fit.panel_h * 0.0055 * (1.0 - e_far);
 
-    let alps_layer = el()
-        .key("welcome-alps")
+    let far_layer = el()
+        .key("welcome-far")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .transition(Transition::none())
         .instant_changes()
-        .scale(alps_scale)
-        .offset(0.0, alps_dy)
+        .scale(far_scale)
+        .offset(0.0, far_dy)
         .inert()
-        .pixels_fit(asset_alps(), SurfaceFit::Fill)
-        .opacity(if l.deep { 0.42 } else { 1.0 });
+        .pixels_fit(asset_far(s.welcome.step, l.deep), SurfaceFit::Fill);
+    // The next step's is ready before it is asked for.
+    if let Some(next) = steps(s).nth(step_at(s).0 + 1) {
+        asset_far(next, l.deep);
+    }
 
     let figure = preview_figure(s, l, fit, reveal_kind, e_scene, reduced_motion);
 
-    // The photograph takes the Space's colour in the dark, as the rest of the screen does.
-    let tint = if l.deep { el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert().fill(l.wash.alpha(0.45)) } else { el() };
-    vec![alps_layer, tint, figure]
+    // By day it has a haze over its sky, as on the website.
+    let night = l.deep || s.welcome.step == Step::Ready;
+    let haze = if night { el() } else { el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert().gradient(l.page.alpha(0.42), l.page.alpha(0.0)) };
+    vec![far_layer, haze, figure]
 }
 
 fn preview_figure(s: &State, l: &Look, fit: Fit, reveal_kind: Option<RevealKind>, e: f32, reduced_motion: bool) -> El {

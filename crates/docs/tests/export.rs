@@ -15,6 +15,10 @@ fn every_page_is_written_as_html() {
     let said = String::from_utf8_lossy(&run.stderr);
     assert!(run.status.success(), "{}", said.lines().filter(|l| l.contains("quiet_icons") || l.contains("panicked")).collect::<Vec<_>>().join("\n"));
 
+    // The titles' serif is a list of families, not one name with commas in it.
+    let html = std::fs::read_to_string(out.join("horizon.html")).expect("the page is written");
+    assert!(html.contains("font-family:Georgia, Gelasio, serif;") && !html.contains("\"Georgia, "), "the titles are in the serif");
+
     // An icon left out is a square with nothing in it.
     for page in ["agent-pill", "folder", "result-row", "right-click-menu", "sidebar", "tab-row", "tile", "wizard"] {
         let html = std::fs::read_to_string(out.join(format!("{page}.html"))).expect("the page is written");

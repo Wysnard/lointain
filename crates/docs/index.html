@@ -17,10 +17,65 @@ __THEME__
       @font-face { font-family: "Inter"; src: url("Inter-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; unicode-range: U+21B5; }
       @font-face { font-family: "Inter"; src: url("Inter-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; unicode-range: U+21B5; }
       @font-face { font-family: "Inter"; src: url("Inter-SemiBold.ttf") format("truetype"); font-weight: 600 700; font-display: swap; unicode-range: U+21B5; }
+      /* The titles' serif, only fetched where Georgia is not installed. */
+      @font-face { font-family: "Gelasio"; src: url("first/Gelasio-Titles.ttf") format("truetype"); font-weight: 400 700; font-display: swap; }
       :root { --rune-sans: "Inter", ui-sans-serif, system-ui, sans-serif; --rune-mono: ui-monospace, "SF Mono", Menlo, monospace; --rune-selection: color-mix(in srgb, var(--accent) 13%, transparent); --rune-focus: var(--accent); }
       html { scroll-padding-top: 80px; }
       /* Its icons take this colour. */
       html, body { margin: 0; background: var(--frame); color: var(--ink); }
+      /* Only the side columns stick. Long menus scroll within the window, clear of Jump. */
+      @media (min-width: 900px) {
+        [data-rune-static] :is(#components, #contents) {
+          position: sticky;
+          top: 0;
+          max-height: calc(100dvh - 16px);
+          overflow-y: auto;
+          scrollbar-width: thin;
+        }
+        [data-rune-static] #contents { max-height: calc(100dvh - 72px); }
+        [data-rune-static] :is(#components, #contents) > * { flex-shrink: 0; }
+
+        /* In the live page Rune puts the same links over its canvas, at their drawn offsets.
+           Let the browser move and paint those links together, covering the scrolling drawing. */
+        [data-rune-a11y] :is(#components, #contents) {
+          position: sticky !important;
+          top: 0 !important;
+          left: auto !important;
+          margin-top: 77px !important; /* 57px header and 20px above the sheet */
+          overflow: hidden auto !important;
+          pointer-events: auto !important;
+          background: var(--frame) !important;
+          scrollbar-width: none;
+          /* Mask the canvas below a menu that stops short of the bottom edge. */
+          box-shadow: 0 72px var(--frame);
+        }
+        [data-rune-a11y] #components {
+          float: left;
+          margin-left: 14px !important;
+          /* Leave the live filter on the canvas until it scrolls past the top. */
+          clip-path: inset(56px 0 -72px);
+          scroll-padding-top: 56px;
+          top: -56px !important;
+          max-height: calc(100dvh + 40px);
+        }
+        [data-rune-a11y] #contents {
+          float: right;
+          margin-right: 24px !important;
+          max-height: calc(100dvh - 72px);
+        }
+        [data-rune-a11y] :is(#components, #contents) p {
+          color: var(--ink) !important;
+          font: 650 13.5px/17px var(--rune-sans) !important;
+        }
+        [data-rune-a11y] :is(#components, #contents) a span { color: var(--muted) !important; }
+        [data-rune-a11y] #components a { border-radius: 8px; }
+        [data-rune-a11y] #components a:hover { background: var(--row-hover) !important; }
+        [data-rune-a11y] #components a[aria-current] { background: color-mix(in srgb, var(--query) 15%, transparent) !important; }
+        [data-rune-a11y] #components a:is(:hover, [aria-current]) span { color: var(--ink) !important; }
+        [data-rune-a11y] #contents a:hover span { color: var(--query) !important; }
+        /* The theme popover is drawn on the canvas over the right column. */
+        [data-rune-a11y]:has([role=dialog][aria-label="Theme"]) #contents { visibility: hidden; }
+      }
       #dj-trigger { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--card); color: var(--ink); font: 500 13.5px/1 var(--rune-sans); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); cursor: pointer; }
       #dj-trigger kbd { font: 11px/1 var(--rune-mono); color: var(--muted); padding: 2px 5px; border-radius: 4px; border: 1px solid var(--line); }
       #dj-trigger:focus-visible { outline: 2px solid var(--private); outline-offset: 2px; }
@@ -89,15 +144,35 @@ __THEME__
       // The page is already here as HTML. Check for a real hardware WebGPU adapter immediately
       // without delaying on `load` so live WASM downloads in parallel; browsers without WebGPU
       // download nothing more and keep the HTML, in the look picked last time.
-      const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
-      if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) {
-        import("./app.js").then(rune => rune.default()).catch(err => console.error(err));
-      } else {
+      const keepHtml = () => {
         // The bar to type in is a picture here: say so, where it would say what Return did.
         for (const e of document.querySelectorAll('[aria-label="Show it"]')) e.style.display = "none";
         for (const e of document.querySelectorAll("[role=status]")) {
           if (e.textContent.startsWith("Click the bar and type.")) (e.querySelector("p, div") ?? e).textContent = "This is a still picture. To type in it, open the page in a recent Chrome, Edge or Safari (it needs WebGPU).";
         }
+      };
+
+      // The browser can take the GPU away from a page that is already live (WebKit does once its
+      // tabs hold too many surfaces). The HTML is gone by then and Rune would leave one line of
+      // error, so load the page again: live once more, or as HTML if that fails too within a minute.
+      const FAILED = "lointain-docs-gpu-failed";
+      let failed = null;
+      try { failed = sessionStorage.getItem(FAILED); } catch {}
+      addEventListener("runegpufallback", event => {
+        // Before its first frame Rune leaves the HTML where it is.
+        if (document.querySelector("div[data-rune-static]")) return keepHtml();
+        try { sessionStorage.setItem(FAILED, Date.now() - Number(failed) < 60_000 ? "html" : Date.now()); } catch { return; }
+        event.preventDefault();
+        location.reload();
+      });
+
+      const adapter = failed === "html" ? null : await navigator.gpu?.requestAdapter().catch(() => null);
+      if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) {
+        import("./app.js").then(rune => rune.default()).catch(err => console.error(err));
+      } else {
+        keepHtml();
+        // Only this once: the next load tries the live page again.
+        if (failed === "html") sessionStorage.removeItem(FAILED);
       }
 
       // Quick-jump overlay (`/` or Cmd/Ctrl+K or the floating Jump button) works at any scroll
