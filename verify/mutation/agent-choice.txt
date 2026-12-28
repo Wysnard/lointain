@@ -17,7 +17,7 @@ every defect
   killed    crates/core/src/agent_program.rs:20  edit: with both here, Codex is taken. exit 101
   killed    crates/core/src/agent_program.rs:92  edit: a chosen agent that is not here is swapped for the other. exit 101
   killed    crates/core/src/agent_program.rs:84  edit: Codex is signed in the way Claude Code is. exit 101
-  killed    crates/core/src/agent_program.rs:191  edit: the installer ends by starting Codex. exit 101
-  killed    crates/core/src/agent_program.rs:202  edit: a bare Return installs. exit 101
-  killed    crates/core/src/agent_program.rs:166  edit: a quote in a path breaks out of the script. exit 101
-  killed    crates/core/src/agent_program.rs:103  edit: Codex is told to update Claude Code. exit 101
+  killed    crates/core/src/agent_program.rs:187  edit: the installer ends by starting Codex. exit 101
+  killed    crates/core/src/agent_program.rs:198  edit: a bare Return installs. exit 101
+  killed    crates/core/src/agent_program.rs:162  edit: a quote in a path breaks out of the script. exit 101
+  killed    crates/core/src/agent_program.rs:99  edit: Codex is told to update Claude Code. exit 101

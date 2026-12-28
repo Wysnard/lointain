@@ -14,6 +14,7 @@ use lointain::state::State;
 use lointain_core::agent_row::{Provider, Verb};
 use lointain_core::agent_task::Outcome;
 use lointain_core::cli::{FolderCmd, IpcRequest, IpcResponse, RunToken};
+use lointain_core::toast::ToastAction;
 use lointain_core::{FolderId, Section, TabId};
 use rune::{Key, Mods, Runtime};
 
@@ -1443,21 +1444,23 @@ fn a_task_goes_to_the_chosen_agent_and_wears_its_mark_everywhere() {
 }
 
 #[test]
-fn a_task_stopped_by_one_plan_s_limit_goes_on_with_the_other_agent() {
+fn a_task_one_agent_cannot_do_goes_on_with_the_other() {
     for outcome in Outcome::ALL {
         for both in [false, true] {
             let (mut rt, fid) = running();
             rt.state.tasks.here = if both { Provider::ALL.to_vec() } else { vec![Provider::Claude] };
             say(&mut rt, fid, Msg::Over(Err((outcome, None))));
-            let offered = both && matches!(outcome, Outcome::PlanLimit | Outcome::NoCredit);
+            // Not what would be the same for both: no network, a crash, the person's own Stop.
+            let offered = both && matches!(outcome, Outcome::NotInstalled | Outcome::NotSignedIn | Outcome::PlanLimit | Outcome::NoCredit | Outcome::Busy | Outcome::Outdated | Outcome::TooNew);
             assert_eq!(has_key(&rt, "agent-use"), offered, "{outcome:?} {both}");
             if !offered {
                 continue;
             }
             assert!(has_key(&rt, "agent-again"), "or later, with the same one");
-            assert_eq!(texts_in(&rt, "agent-use"), ["Use Codex"]);
+            assert_eq!(texts_in(&rt, "agent-use"), ["Go on with Codex"]);
             click(&mut rt, "agent-use");
             assert_eq!(rt.state.config.agents.program, "auto", "this task only");
+            assert!(rt.state.toast.active().is_some_and(|t| t.action == Some(ToastAction::AlwaysUse(Provider::Codex))), "and a way to keep it");
             assert_eq!(lointain::agent_task::agent(&rt.state), Provider::Claude);
             assert_eq!(tasks(&rt.state), [(fid, true)], "the same task, in its folder");
             assert_eq!(rt.state.tasks.handed.last(), Some(&(fid, TASK.to_string())));

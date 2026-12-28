@@ -977,6 +977,7 @@ impl State {
             lointain_core::toast::ToastAction::ReadAnswer(folder) => {
                 crate::agent_task::open_answer(self, lointain_core::FolderId(*folder), tx);
             }
+            lointain_core::toast::ToastAction::AlwaysUse(agent) => crate::settings::set_agent_program(self, agent.key()),
             lointain_core::toast::ToastAction::CopyAnswer(folder) => {
                 crate::agent_task::seen(self, lointain_core::FolderId(*folder));
                 self.copy_answer(lointain_core::FolderId(*folder), tx);

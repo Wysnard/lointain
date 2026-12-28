@@ -128,11 +128,11 @@ pub fn look_for_agents(s: &mut State) {
     }
 }
 
-/// The other agent, when `outcome` is one it does not share (a plan's limit, no credit) and it is
-/// on this Mac too: the task can go on with it.
+/// The other agent, when `outcome` is about the one that ran ([`Outcome::of_the_agent`]) and the
+/// other is on this Mac too: the task can go on with it.
 pub fn stand_in(s: &State, f: &Folder, outcome: Outcome) -> Option<Provider> {
     let other = ran(f)?.other();
-    (matches!(outcome, Outcome::PlanLimit | Outcome::NoCredit) && s.tasks.here.contains(&other)).then_some(other)
+    (outcome.of_the_agent() && s.tasks.here.contains(&other)).then_some(other)
 }
 
 /// The agent the task over `fid` goes to now: the other one, where the person had it go on, else
@@ -353,7 +353,10 @@ fn ask_in(s: &mut State, sp: SpaceId, words: &str, clock: f64) -> Option<FolderI
 pub fn run_instead(s: &mut State, fid: FolderId, other: Provider, clock: f64) -> bool {
     let before = s.tasks.instead.insert(fid, (other, s.config.agents.program.clone()));
     let runs = run_again(s, fid, clock);
-    if !runs {
+    if runs {
+        // For this task: the next one goes to the chosen agent again, unless they say so here.
+        s.push_toast(Toast::info(format!("This task goes on with {}", other.name())).with_action(ToastAction::AlwaysUse(other)));
+    } else {
         // Not started: nothing changed hands.
         match before {
             Some(b) => s.tasks.instead.insert(fid, b),

@@ -164,14 +164,14 @@ fn a_narrow_pane_never_cuts_a_section_s_name() {
     }
 }
 
-/// The keys that hand a task over show only where they work, and a person hears of the paid
+/// The keys that hand a task over show only where they work (or may: a look moves nothing), and a person hears of the paid
 /// account before the button that installs.
 #[test]
 fn the_agent_page_is_true_in_every_state() {
     for (scene, keys, needs) in [
         ("settings-agent", true, false),
         ("settings-agent-unsure", true, true),
-        ("settings-agent-looking", false, false),
+        ("settings-agent-looking", true, false),
         ("settings-agent-install", false, true),
         ("settings-agent-waiting", false, true),
         ("settings-agent-sign-in", false, true),

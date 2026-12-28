@@ -168,6 +168,16 @@ impl Outcome {
         }
     }
 
+    /// Whether it says something of the agent that ran, its program, account or server, that would
+    /// not be so of another one.
+    pub fn of_the_agent(self) -> bool {
+        use Outcome::*;
+        match self {
+            NotInstalled | NotSignedIn | PlanLimit | NoCredit | Busy | Outdated | TooNew => true,
+            Offline | Unlocked | Crashed | Failed | Stopped | TimedOut | Interrupted => false,
+        }
+    }
+
     pub fn fix(self) -> Option<Fix> {
         match self {
             Outcome::NotInstalled => Some(Fix::Install),

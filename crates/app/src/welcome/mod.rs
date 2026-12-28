@@ -247,6 +247,8 @@ pub struct WelcomeState {
     pub agent: Setup,
     /// Which agent that is. When another is chosen, what was known is forgotten ([`follow_agent`]).
     pub(crate) agent_is: Provider,
+    /// What each agent last said, shown when it is chosen again until it answers anew.
+    agents_said: [Option<Found>; 2],
     /// Why Terminal could not be opened for it.
     pub agent_trouble: Option<&'static str>,
     confirm_wait: Option<ConfirmWait>,
@@ -274,6 +276,7 @@ impl Default for WelcomeState {
             reduced_motion: AtomicBool::new(false),
             agent: Setup::default(),
             agent_is: Provider::Claude,
+            agents_said: [None; 2],
             agent_trouble: None,
             confirm_wait: None,
             bg_jobs: Vec::new(),
@@ -623,6 +626,7 @@ impl State {
         self.welcome.demo = DemoView::Command;
         // What it knew may be long past: a sign-out since then would still read as ready.
         self.welcome.agent = Setup::default();
+        self.welcome.agents_said = [None; 2];
         self.welcome.agent_trouble = None;
         self.open_menu.close();
         self.welcome.trigger_reveal(RevealKind::Command);
@@ -787,8 +791,12 @@ fn poll_agent(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
     match msg {
         // An answer about the agent that was chosen before says nothing of this one.
-        BgMessage::Agent(about, _) if about != s.welcome.agent_is => return false,
-        BgMessage::Agent(_, found) => {
+        BgMessage::Agent(about, found) if about != s.welcome.agent_is => {
+            s.welcome.agents_said[about as usize] = Some(found);
+            return false;
+        }
+        BgMessage::Agent(about, found) => {
+            s.welcome.agents_said[about as usize] = Some(found);
             let news = s.welcome.agent.waiting() && found == Found::Ready;
             if found == Found::Ready {
                 s.welcome.agent_trouble = None;
@@ -956,7 +964,7 @@ fn follow_agent(s: &mut State) -> bool {
     let agent = crate::agent_task::agent(s);
     let other = std::mem::replace(&mut s.welcome.agent_is, agent) != agent;
     if other {
-        s.welcome.agent = Setup::default();
+        s.welcome.agent = Setup::seeded(s.welcome.agents_said[agent as usize], false);
         s.welcome.agent_trouble = None;
     }
     other

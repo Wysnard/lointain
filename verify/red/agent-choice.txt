@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib agent_program::
 # defect: crates/core/src/agent_program.rs:92 edit: with only Codex here, Claude Code is used
 # exit: 101
-# digest: 68adcd80ca3891fa
+# digest: b3e5b3cfd24a1e50
 FAIL  agent-choice. a planted defect made the check fail at crates/core/src/agent_program.rs:92: edit: with only Codex here, Claude Code is used (exit 101)
 warning: unused variable: `installed`
   --> crates/core/src/agent_program.rs:91:27
@@ -21,7 +21,7 @@ failures:
 
 ---- agent_program::tests::the_chosen_agent_is_used_and_with_none_chosen_the_first_on_this_mac stdout ----
 
-thread 'agent_program::tests::the_chosen_agent_is_used_and_with_none_chosen_the_first_on_this_mac' (14342013) panicked at crates/core/src/agent_program/tests.rs:126:17:
+thread 'agent_program::tests::the_chosen_agent_is_used_and_with_none_chosen_the_first_on_this_mac' (14488345) panicked at crates/core/src/agent_program/tests.rs:126:17:
 assertion `left == right` failed: "auto" false true
   left: Claude
  right: Codex
@@ -31,6 +31,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     agent_program::tests::the_chosen_agent_is_used_and_with_none_chosen_the_first_on_this_mac
 
-test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 363 filtered out; finished in 6.37s
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 363 filtered out; finished in 7.45s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

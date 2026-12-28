@@ -1116,6 +1116,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.open_settings_section(settings::Section::Agent);
         demo_codex(s, Found::Ready, false);
     }),
+    ("settings-agent-codex-install", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        demo_codex(s, Found::NotInstalled, false);
+    }),
     ("settings-agent-off", |s| {
         s.config.agents.ask = false;
         s.open_settings_section(settings::Section::Agent);
@@ -1720,6 +1724,20 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         crate::agent_rows::say(s, fid, "reading the ferry times");
     }),
     ("ask-offline", |s| demo_failed(s, Outcome::Offline, None)),
+    ("ask-busy", |s| demo_failed(s, Outcome::Busy, None)),
+    ("ask-too-new", |s| {
+        demo_codex(s, Found::Ready, false);
+        demo_failed(s, Outcome::TooNew, None);
+    }),
+    ("ask-codex-outdated", |s| {
+        demo_codex(s, Found::Ready, false);
+        demo_failed(s, Outcome::Outdated, None);
+    }),
+    // Signed out, with the other agent on this Mac too.
+    ("ask-signed-out-other", |s| {
+        s.tasks.here = Provider::ALL.to_vec();
+        demo_failed(s, Outcome::NotSignedIn, None);
+    }),
     ("ask-failed", |s| demo_failed(s, Outcome::Failed, Some("API Error: 529 Overloaded. This is a server-side issue, usually temporary."))),
     ("ask-stopped", |s| {
         let fid = demo_task_at_work(s);

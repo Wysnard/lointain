@@ -14,7 +14,7 @@ use super::view::finds;
 use super::*;
 use crate::welcome;
 
-const WORDS: &str = "ask your agent claude code codex openai chatgpt anthropic which command bar option return task installed signed in sign in login set up terminal keys allowed may do permissions ai assistant";
+const WORDS: &str = "your agent for your tasks ask claude code codex openai chatgpt anthropic which command bar option return task installed signed in sign in login set up terminal keys allowed may do permissions ai assistant";
 
 /// Whether the agent's card is on screen, by its page or by a search.
 pub(crate) fn shown(s: &State) -> bool {
@@ -64,8 +64,8 @@ pub(super) fn cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
     }
     let pad = if compact { 14.0 } else { 20.0 };
     let mut rows = vec![status(s, l, compact || narrow), ControlRow::new(l, "Ask your agent from the command bar").control(switch(s, l))];
-    // Off, with no agent to hand it to, or in private browsing, the keys do nothing.
-    if crate::agent_task::offered(s) && matches!(s.welcome.agent.found(), Some(Found::Ready | Found::Unsure)) {
+    // While it is looked at the row keeps its place. Off, with no agent to hand it to, or in private browsing, the keys do nothing.
+    if crate::agent_task::offered(s) && !matches!(s.welcome.agent.found(), Some(Found::NotInstalled | Found::SignedOut)) {
         rows.push(ControlRow::new(l, "Give it a task").note("Open the bar, type it, then hand it over.").control(keys(s, l)).key("settings-agent-keys"));
     } else if s.config.agents.ask && s.b.in_private() {
         rows.push(text("Your agent does not work in private browsing. Switch to another Space to give it a task.").key("settings-agent-private").font(l.small()).color(muted_fg(l)).wrap());

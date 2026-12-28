@@ -506,7 +506,11 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
                         .min_w(0.0)
                         .gap(4.0)
                         .child(label)
-                        .child(text(note.to_string()).key(format!("{key}-note")).font(note_font.clone()).color(grey).wrap().w_full()),
+                        .child(
+                            row().w_full().gap(6.0).center_y()
+                                .children((ready && key == "welcome-setup-program").then(|| icon(&icons::CHECK, 15.0).color(l.good_ink).shrink_by(0.0).label("Done")))
+                                .child(text(note.to_string()).key(format!("{key}-note")).font(note_font.clone()).color(grey).wrap().grow(1.0).w(0.0).min_w(0.0)),
+                        ),
                 )
                 .children(end),
         )
@@ -514,7 +518,8 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
     // One button in one place: it does whatever is left, and the words under it say what.
     let end = match found {
         None => None,
-        Some(Found::Ready) => Some(icon(&icons::CHECK, 18.0).color(l.good_ink).label("Done")),
+        // Its check stands by the words it belongs to.
+        Some(Found::Ready) => None,
         Some(_) => Some(
             Button::new(&buttons(l), agent_button(setup))
                 .primary_if(agent_first(s))

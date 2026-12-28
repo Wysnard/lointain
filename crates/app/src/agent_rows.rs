@@ -271,8 +271,8 @@ impl Act {
             Act::SignIn => "Sign in",
             Act::Install => "How to install it",
             Act::Again => "Run again",
-            Act::Use(Provider::Claude) => "Use Claude Code",
-            Act::Use(Provider::Codex) => "Use Codex",
+            Act::Use(Provider::Claude) => "Go on with Claude Code",
+            Act::Use(Provider::Codex) => "Go on with Codex",
         }
     }
 }
@@ -292,7 +292,7 @@ pub fn fixes(s: &State, f: &Folder) -> Vec<Act> {
         Fix::Install => Act::Install,
     });
     let other = outcome.filter(|_| s.config.agents.ask).and_then(|o| crate::agent_task::stand_in(s, f, o)).map(Act::Use);
-    fix.or(other).into_iter().chain(s.config.agents.ask.then_some(Act::Again).filter(|_| outcome.is_some())).collect()
+    fix.into_iter().chain(other).chain(s.config.agents.ask.then_some(Act::Again).filter(|_| outcome.is_some())).collect()
 }
 
 /// The agent that ran the task on `fid`.

@@ -436,7 +436,7 @@ note = "It says the limit was reached and quotes when it resets."
 name = "Go on with the other agent"
 scene = "ask-limit-other"
 mark = "agent-use"
-note = "With Claude Code and Codex both on this Mac, one press runs this task again with the other one. The agent chosen in Settings stays as it is."
+note = "With Claude Code and Codex both on this Mac, one press runs this task again with the other one, and so when the first is signed out, missing, busy or out of date. A notice offers it for every task."
 
 [[journey.row.step]]
 name = "Offline"
@@ -1312,7 +1312,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "full-screen" = ["full-screen-no-sidebar", "full-screen-right", "full-screen-private"]
 "settings-general" = ["sidebar-right", "settings-downloads"]
 "settings-search" = ["settings-field-error"]
-"settings-agent" = ["settings-agent-sign-in", "settings-agent-install", "settings-agent-looking", "settings-agent-waiting", "settings-agent-unsure", "settings-agent-trouble", "settings-agent-private", "settings-agent-off", "settings-agent-codex"]
+"settings-agent" = ["settings-agent-sign-in", "settings-agent-install", "settings-agent-looking", "settings-agent-waiting", "settings-agent-unsure", "settings-agent-trouble", "settings-agent-private", "settings-agent-off", "settings-agent-codex", "settings-agent-codex-install"]
 "settings-spaces" = ["settings-logins"]
 "bar-setting-edit" = ["bar-setting-search"]
 "bar-colour" = ["bar-colour-list", "bar-scope-colour"]
@@ -1332,4 +1332,6 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "agent-pill-answered" = ["agent-pill-answered-collapsed", "agent-pill-folder", "ask-answered", "ask-answered-long", "ask-notice", "ask-notice-hidden", "ask-kept"]
 "agent-card-answered" = ["agent-card-long", "ask-answer"]
 "agent-pill-signed-out" = ["ask-signed-out"]
-"ask-offline" = ["agent-card-failed"]
+"ask-offline" = ["agent-card-failed", "ask-busy"]
+"ask-failed" = ["ask-too-new", "ask-codex-outdated"]
+"ask-limit-other" = ["ask-signed-out-other"]

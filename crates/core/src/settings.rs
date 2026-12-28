@@ -513,7 +513,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         key: "agents.program",
         table: Some("agents"),
         field: "program",
-        title: "Your agent",
+        title: "Agent for your tasks",
         description: "The agent your tasks go to: Claude Code or Codex. Automatic takes the one on this Mac, Claude Code when both are",
         keywords: "agent agents claude code codex openai anthropic chatgpt program which switch choose",
         section: SettingSection::Agent,

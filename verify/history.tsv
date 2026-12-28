@@ -7131,3 +7131,18 @@ ts	id	event	commit	hash	note	result
 2026-12-28T15:10:59Z	task-words	sync	5925a120	ba270e51a0a54ed4	Read the change after review round 1: offline, busy and too-new endings, one task with the other agent; the promise holds and its check was run after it	holds
 2026-12-28T15:10:59Z	claude-lock	run	5925a120	394dd4f53c3fa5f8	exit 0, 0.2 s	holds
 2026-12-28T15:10:59Z	claude-lock	sync	5925a120	394dd4f53c3fa5f8	Read the change after review round 1: offline, busy and too-new endings, one task with the other agent; the promise holds and its check was run after it	holds
+2026-12-28T15:25:12Z	agent-choice	mutate	d1040d0a	91e11d006b59fa28	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/agent-choice.txt	killed 8 of 8
+2026-12-28T15:25:12Z	agent-choice	run	d1040d0a	91e11d006b59fa28	exit 0, 7.3 s	holds
+2026-12-28T15:25:20Z	agent-choice	sync	d1040d0a	91e11d006b59fa28	Read the change after review round 2: the other agent is offered whenever the trouble is the first one's own; the promise holds and its check was run after it	holds
+2026-12-28T15:25:20Z	task-words	run	d1040d0a	9272b9d6170afdb5	exit 0, 0.6 s	holds
+2026-12-28T15:25:20Z	task-words	sync	d1040d0a	9272b9d6170afdb5	Read the change after review round 2: the other agent is offered whenever the trouble is the first one's own; the promise holds and its check was run after it	holds
+2026-12-28T15:25:20Z	agent-words-kept	run	d1040d0a	ffbefe3916e3c4a2	exit 0, 19.9 s	holds
+2026-12-28T15:25:40Z	agent-words-kept	sync	d1040d0a	ffbefe3916e3c4a2	Read the change after review round 2: the other agent is offered whenever the trouble is the first one's own; the promise holds and its check was run after it	holds
+2026-12-28T15:25:40Z	agent-setup	run	d1040d0a	3b97f677857f121f	exit 0, 0.2 s	holds
+2026-12-28T15:25:41Z	agent-setup	sync	d1040d0a	3b97f677857f121f	Read the change after review round 2: the other agent is offered whenever the trouble is the first one's own; the promise holds and its check was run after it	holds
+2026-12-28T15:25:41Z	task-process	run	d1040d0a	d33653ed9c4554a4	exit 0, 8.7 s	holds
+2026-12-28T15:25:50Z	task-process	sync	d1040d0a	d33653ed9c4554a4	Read the change after review round 2: the other agent is offered whenever the trouble is the first one's own; the promise holds and its check was run after it	holds
+2026-12-28T15:25:50Z	codex-lock	run	d1040d0a	96c27146b80f92fb	exit 0, 0.2 s	holds
+2026-12-28T15:25:50Z	codex-lock	sync	d1040d0a	96c27146b80f92fb	Read the change after review round 2: the other agent is offered whenever the trouble is the first one's own; the promise holds and its check was run after it	holds
+2026-12-28T15:25:50Z	claude-lock	run	d1040d0a	394dd4f53c3fa5f8	exit 0, 0.2 s	holds
+2026-12-28T15:25:50Z	claude-lock	sync	d1040d0a	394dd4f53c3fa5f8	Read the change after review round 2: the other agent is offered whenever the trouble is the first one's own; the promise holds and its check was run after it	holds

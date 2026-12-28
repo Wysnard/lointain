@@ -987,7 +987,7 @@ stdout:
     "display": "Automatic",
     "key": "agents.program",
     "section": "AGENT",
-    "title": "Your agent",
+    "title": "Agent for your tasks",
     "type": "auto|claude|codex",
     "value": "auto"
   },
