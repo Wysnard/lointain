@@ -21,7 +21,7 @@ use lointain_core::import::{
 use lointain_ui::button::Button;
 use lointain_ui::card::{self, Card};
 use lointain_ui::dropdown::{Choice, Dropdown};
-use lointain_ui::inputs::Checkbox;
+use lointain_ui::inputs::{Checkbox, muted_fg};
 use lointain_ui::labels::Message;
 use rune::{Color, Cursor, El, Key, KeyEvent, Tx, col, icon, row, text};
 
@@ -619,10 +619,6 @@ pub fn seed_demo_done(s: &mut State) {
 
 // ---- view helpers (matching Settings Air / Private Night tokens) --------------------------------
 
-fn muted_fg(l: &Look) -> Color {
-    if l.dark { l.ink.alpha(0.62) } else { l.quiet_for(l.ink.alpha(0.56)) }
-}
-
 fn card_border(l: &Look) -> Color {
     if l.dark { l.ink.alpha(0.11) } else { l.ink.alpha(0.085) }
 }
@@ -663,7 +659,7 @@ fn kept_links_label(n: usize) -> String {
 // ---- Settings → General entry card --------------------------------------------------------------
 
 /// Compact entry card rendered inside Settings → General (matching `revisions.html` item 12).
-pub fn general_entry_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool) -> Option<El> {
+pub fn entry_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool) -> Option<El> {
     if let Some(q) = query {
         let hay = "import bookmarks folders safari chrome firefox arc brave html plist space kept browsing general";
         if !q.split_whitespace().all(|w| hay.contains(w)) {

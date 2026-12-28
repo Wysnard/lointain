@@ -1,0 +1,44 @@
+[
+ {
+  "file": "crates/app/src/settings/view.rs",
+  "find": "        if !within {\n            save_field(s, &field);",
+  "replace": "        if !within {\n            let _ = &field;",
+  "why": "leaving a field does not save it"
+ },
+ {
+  "file": "crates/app/src/settings/view.rs",
+  "find": "let back = ev.key == Key::Escape && revert_field(s, &escape);",
+  "replace": "let back = false; let _ = (&escape, ev, &s.b);",
+  "why": "Escape saves instead of putting the saved value back"
+ },
+ {
+  "file": "crates/app/src/settings/view.rs",
+  "find": "                tx.focus(key, false);",
+  "replace": "                let _ = key;",
+  "why": "a refused value loses the keys, so Escape no longer reaches it"
+ },
+ {
+  "file": "crates/app/src/settings/mod.rs",
+  "find": "    if s.settings.errors.iter().any(|(f, _)| matches!(f, FeedbackField::SearchName | FeedbackField::SearchUrl)) {\n        return;\n    }",
+  "replace": "",
+  "why": "a bad address replaces the saved one"
+ },
+ {
+  "file": "crates/app/src/settings/mod.rs",
+  "find": "FeedbackField::SearchSuggest if !same(&s.settings.search_suggest, &saved.search_suggest)",
+  "replace": "FeedbackField::SearchSuggest if saved.search_suggest.text != \"-\"",
+  "why": "leaving the empty suggest field turns Off into Auto"
+ },
+ {
+  "file": "crates/app/src/settings/mod.rs",
+  "find": "    if s.settings_active() {\n        for f in &SAVED_FIELDS {",
+  "replace": "    if s.settings_active() && !SAVED_FIELDS.is_empty() && s.b.tabs.is_empty() {\n        for f in &SAVED_FIELDS {",
+  "why": "quitting loses what is being typed"
+ },
+ {
+  "file": "crates/app/src/settings/mod.rs",
+  "find": "    if s.settings.errors.iter().any(|(f, _)| matches!(f, FeedbackField::SearchName | FeedbackField::SearchUrl)) {\n        return;\n    }",
+  "replace": "    if s.settings.errors.iter().any(|(f, _)| matches!(f, FeedbackField::SearchName)) {\n        return;\n    }\n    if field_has_err(s, &FeedbackField::SearchUrl).is_some() {\n        s.config.search.name = name;\n        return;\n    }",
+  "why": "a name is saved over another engine's address"
+ }
+]

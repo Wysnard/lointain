@@ -312,6 +312,11 @@ impl Look {
     pub fn danger_tone(&self) -> ModeTone {
         self.danger_tone
     }
+
+    /// Green ink for the one mark that says a thing is ready.
+    pub fn good_ink(&self) -> Color {
+        color(if self.dark { "#7FD1A0" } else { "#1F6E43" })
+    }
 }
 
 /// How much darker than white, and how colourful, a clear Space's colour makes the page and the

@@ -1556,96 +1556,166 @@ Command | Cancel | Keep your current settings | Back | Cancel | None | None | fa
 Command | Cancel | Keep your current settings | Back | Cancel | None | None | false
 Command | Reset all settings to defaults | Restores every config.toml parameter (keeps extensions) | Reset | ConfirmResetSettings | None | None | true
 ## settings default ""
-Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
-Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
-Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
-Command | Show icon labels | icon_labels · Off | Turn on | SetConfig { key: "icon_labels", raw: "true" } | Some("Off") | Some("APPEARANCE") | false
+Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
+Command | Show downloads in sidebar | downloads.sidebar · On | Turn off | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("On") | Some("GENERAL") | false
+Command | Open saved PDFs in Lointain | downloads.preview_pdfs · On | Turn off | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("On") | Some("GENERAL") | false
+Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
+Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
+Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
+Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
+Command | Show icon labels | icon_labels · Off | Turn on | SetConfig { key: "icon_labels", raw: "true" } | Some("Off") | Some("LOOK") | false
+Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("LOOK") | false
+Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("LOOK") | false
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Search engine URL | search.url · https://duckduckgo.com/?q={} | Edit | EnterScope(SettingEdit("search.url")) | None | Some("SEARCH") | false
 Command | Search suggestions | search.suggest · Auto | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
-Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("SIDEBAR") | false
-Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
-Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
-Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("SIDEBAR") | false
-Command | Open extensions in | sidebar.extension_open · Popup over page | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("SIDEBAR") | false
-Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
-Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
-Command | Downloads in sidebar | downloads.sidebar · On | Turn off | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("On") | Some("DOWNLOADS") | false
-Command | Preview PDFs in Lointain | downloads.preview_pdfs · On | Turn off | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("On") | Some("DOWNLOADS") | false
-Command | Restore previous session | restore_session · On | Turn off | SetConfig { key: "restore_session", raw: "false" } | Some("On") | Some("GENERAL") | false
-Command | Home page URL | home · None | Edit | EnterScope(SettingEdit("home")) | None | Some("GENERAL") | false
-Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("GENERAL") | false
-Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
-Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
-Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
-Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
-Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
-Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
-Command | Enable Luau mods | mods.enabled · On | Turn off | SetConfig { key: "mods.enabled", raw: "false" } | Some("On") | Some("EXTENSIONS & MODS") | false
-Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
+Command | Restore previous session | restore_session · On | Turn off | SetConfig { key: "restore_session", raw: "false" } | Some("On") | Some("TABS") | false
+Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
+Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
+Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SPACES AND LOGINS") | false
+Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
+Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("AGENT") | false
+Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
+Command | Open extensions in | sidebar.extension_open · Popup over page | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("EXTENSIONS") | false
+Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
+Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
+Command | Enable Luau mods | mods.enabled · On | Turn off | SetConfig { key: "mods.enabled", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
 Command | Keyboard shortcuts | keys.toml · Rebind, unbind, or reset any shortcut | Browse | EnterScope(Shortcuts) | None | Some("SHORTCUTS") | false
 Command | Reset settings to defaults | Restore all config.toml settings (keeps extensions) | Review | EnterScope(ResetSettings) | None | Some("RESET") | true
 ## settings default "sleep"
-Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
-Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
-Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
-Command | Preview PDFs in Lointain | downloads.preview_pdfs · On | Turn off | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("On") | Some("DOWNLOADS") | false
-Command | Show icon labels | icon_labels · Off | Turn on | SetConfig { key: "icon_labels", raw: "true" } | Some("Off") | Some("APPEARANCE") | false
-Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
+Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
+Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
+Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("LOOK") | false
+Command | Open saved PDFs in Lointain | downloads.preview_pdfs · On | Turn off | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("On") | Some("GENERAL") | false
+Command | Show icon labels | icon_labels · Off | Turn on | SetConfig { key: "icon_labels", raw: "true" } | Some("Off") | Some("LOOK") | false
+Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
+Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
 Command | Search suggestions | search.suggest · Auto | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
-Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
-Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("SIDEBAR") | false
-Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
-Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
-Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
-Command | Home page URL | home · None | Edit | EnterScope(SettingEdit("home")) | None | Some("GENERAL") | false
+Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
+Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("LOOK") | false
+Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
+Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
-Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
-Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
+Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
+Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
 Command | Search engine URL | search.url · https://duckduckgo.com/?q={} | Edit | EnterScope(SettingEdit("search.url")) | None | Some("SEARCH") | false
-Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("SIDEBAR") | false
-Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
-Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
-Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("GENERAL") | false
-Command | Open extensions in | sidebar.extension_open · Popup over page | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("SIDEBAR") | false
-Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
+Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
+Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
+Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("AGENT") | false
+Command | Open extensions in | sidebar.extension_open · Popup over page | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("EXTENSIONS") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SPACES AND LOGINS") | false
 ## settings default "dark"
-Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
-Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
-Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
-Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
-Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("GENERAL") | false
+Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
+Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
+Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
+Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
+Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("AGENT") | false
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
-Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
-Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
-Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("SIDEBAR") | false
-Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
-Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SPACES AND LOGINS") | false
+Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
+Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
+Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 ## settings default "search"
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Search engine URL | search.url · https://duckduckgo.com/?q={} | Edit | EnterScope(SettingEdit("search.url")) | None | Some("SEARCH") | false
 Command | Search suggestions | search.suggest · Auto | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
-Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("SIDEBAR") | false
-Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
-Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
-Command | Downloads in sidebar | downloads.sidebar · On | Turn off | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("On") | Some("DOWNLOADS") | false
-Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
-Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
-Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
-Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("GENERAL") | false
-Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
-Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
-Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
-Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
-Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
-Command | Enable Luau mods | mods.enabled · On | Turn off | SetConfig { key: "mods.enabled", raw: "false" } | Some("On") | Some("EXTENSIONS & MODS") | false
-Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("SIDEBAR") | false
-Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
+Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("LOOK") | false
+Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
+Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
+Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
+Command | Show downloads in sidebar | downloads.sidebar · On | Turn off | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("On") | Some("GENERAL") | false
+Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("LOOK") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SPACES AND LOGINS") | false
+Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
+Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("AGENT") | false
+Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
+Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
+Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
+Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
+Command | Enable Luau mods | mods.enabled · On | Turn off | SetConfig { key: "mods.enabled", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
+Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
+Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
-Command | Restore previous session | restore_session · On | Turn off | SetConfig { key: "restore_session", raw: "false" } | Some("On") | Some("GENERAL") | false
+Command | Restore previous session | restore_session · On | Turn off | SetConfig { key: "restore_session", raw: "false" } | Some("On") | Some("TABS") | false
 ## settings default "zzzz"
+## setting_edit default downloads.sidebar ""
+Command | On | downloads.sidebar = true | Current | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Current") | None | false
+Command | Off | downloads.sidebar = false | Apply | SetConfig { key: "downloads.sidebar", raw: "false" } | None | None | false
+## setting_edit default downloads.sidebar "on"
+Command | On | downloads.sidebar = true | Current | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Current") | None | false
+Command | Off | downloads.sidebar = false | Apply | SetConfig { key: "downloads.sidebar", raw: "false" } | None | None | false
+## setting_edit default downloads.sidebar "off"
+Command | Off | downloads.sidebar = false | Apply | SetConfig { key: "downloads.sidebar", raw: "false" } | None | None | false
+## setting_edit default downloads.sidebar "auto"
+## setting_edit default downloads.sidebar "90"
+## setting_edit default downloads.sidebar "3 h"
+## setting_edit default downloads.sidebar "30 m"
+## setting_edit default downloads.sidebar "never"
+## setting_edit default downloads.sidebar "soonish"
+## setting_edit default downloads.sidebar "Kagi"
+## setting_edit default downloads.sidebar "duck"
+## setting_edit default downloads.sidebar "https://x.example/?q={}"
+## setting_edit default downloads.sidebar "two"
+## setting_edit default downloads.sidebar "bad value"
+## setting_edit default downloads.preview_pdfs ""
+Command | On | downloads.preview_pdfs = true | Current | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Current") | None | false
+Command | Off | downloads.preview_pdfs = false | Apply | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | None | None | false
+## setting_edit default downloads.preview_pdfs "on"
+Command | On | downloads.preview_pdfs = true | Current | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Current") | None | false
+Command | Off | downloads.preview_pdfs = false | Apply | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | None | None | false
+## setting_edit default downloads.preview_pdfs "off"
+Command | Off | downloads.preview_pdfs = false | Apply | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | None | None | false
+## setting_edit default downloads.preview_pdfs "auto"
+## setting_edit default downloads.preview_pdfs "90"
+## setting_edit default downloads.preview_pdfs "3 h"
+## setting_edit default downloads.preview_pdfs "30 m"
+## setting_edit default downloads.preview_pdfs "never"
+Command | On | downloads.preview_pdfs = true | Current | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Current") | None | false
+## setting_edit default downloads.preview_pdfs "soonish"
+## setting_edit default downloads.preview_pdfs "Kagi"
+## setting_edit default downloads.preview_pdfs "duck"
+## setting_edit default downloads.preview_pdfs "https://x.example/?q={}"
+## setting_edit default downloads.preview_pdfs "two"
+## setting_edit default downloads.preview_pdfs "bad value"
+## setting_edit default history.keep_days ""
+Command | 30 days | history.keep_days = 30 | Apply | SetConfig { key: "history.keep_days", raw: "30" } | None | None | false
+Command | 90 days | history.keep_days = 90 | Apply | SetConfig { key: "history.keep_days", raw: "90" } | None | None | false
+Command | 6 months | history.keep_days = 180 | Apply | SetConfig { key: "history.keep_days", raw: "180" } | None | None | false
+Command | 1 year | history.keep_days = 365 | Current | SetConfig { key: "history.keep_days", raw: "365" } | Some("Current") | None | false
+Command | Forever | history.keep_days = 0 | Apply | SetConfig { key: "history.keep_days", raw: "0" } | None | None | false
+## setting_edit default history.keep_days "on"
+Command | 6 months | history.keep_days = 180 | Apply | SetConfig { key: "history.keep_days", raw: "180" } | None | None | false
+Command | 1 year | history.keep_days = 365 | Current | SetConfig { key: "history.keep_days", raw: "365" } | Some("Current") | None | false
+## setting_edit default history.keep_days "off"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "auto"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "90"
+Command | 90 days | history.keep_days = 90 | Apply | SetConfig { key: "history.keep_days", raw: "90" } | None | None | false
+## setting_edit default history.keep_days "3 h"
+Command | 30 days | history.keep_days = 30 | Apply | SetConfig { key: "history.keep_days", raw: "30" } | None | None | false
+## setting_edit default history.keep_days "30 m"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "never"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "soonish"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "Kagi"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "duck"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "https://x.example/?q={}"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "two"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "bad value"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default transparency ""
 Command | None | transparency = "none" | Apply | SetConfig { key: "transparency", raw: "none" } | None | None | false
 Command | Low | transparency = "low" | Apply | SetConfig { key: "transparency", raw: "low" } | None | None | false
@@ -1720,6 +1790,41 @@ Command | Off | icon_labels = false | Current | SetConfig { key: "icon_labels", 
 ## setting_edit default icon_labels "https://x.example/?q={}"
 ## setting_edit default icon_labels "two"
 ## setting_edit default icon_labels "bad value"
+## setting_edit default sidebar.side ""
+Command | Left | sidebar.side = "left" | Current | SetConfig { key: "sidebar.side", raw: "left" } | Some("Current") | None | false
+Command | Right | sidebar.side = "right" | Apply | SetConfig { key: "sidebar.side", raw: "right" } | None | None | false
+## setting_edit default sidebar.side "on"
+## setting_edit default sidebar.side "off"
+## setting_edit default sidebar.side "auto"
+## setting_edit default sidebar.side "90"
+## setting_edit default sidebar.side "3 h"
+## setting_edit default sidebar.side "30 m"
+## setting_edit default sidebar.side "never"
+## setting_edit default sidebar.side "soonish"
+## setting_edit default sidebar.side "Kagi"
+## setting_edit default sidebar.side "duck"
+## setting_edit default sidebar.side "https://x.example/?q={}"
+## setting_edit default sidebar.side "two"
+## setting_edit default sidebar.side "bad value"
+## setting_edit default sidebar.visible ""
+Command | On | sidebar.visible = true | Current | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Current") | None | false
+Command | Off | sidebar.visible = false | Apply | SetConfig { key: "sidebar.visible", raw: "false" } | None | None | false
+## setting_edit default sidebar.visible "on"
+Command | On | sidebar.visible = true | Current | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Current") | None | false
+## setting_edit default sidebar.visible "off"
+Command | Off | sidebar.visible = false | Apply | SetConfig { key: "sidebar.visible", raw: "false" } | None | None | false
+## setting_edit default sidebar.visible "auto"
+## setting_edit default sidebar.visible "90"
+## setting_edit default sidebar.visible "3 h"
+## setting_edit default sidebar.visible "30 m"
+## setting_edit default sidebar.visible "never"
+Command | On | sidebar.visible = true | Current | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Current") | None | false
+## setting_edit default sidebar.visible "soonish"
+## setting_edit default sidebar.visible "Kagi"
+## setting_edit default sidebar.visible "duck"
+## setting_edit default sidebar.visible "https://x.example/?q={}"
+## setting_edit default sidebar.visible "two"
+## setting_edit default sidebar.visible "bad value"
 ## setting_edit default search.name ""
 Command | DuckDuckGo | https://duckduckgo.com/?q={} | Current | SetSearchPreset { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={}" } | Some("Current") | Some("SEARCH PRESETS") | false
 Command | Kagi | https://kagi.com/search?q={} | Use preset | SetSearchPreset { name: "Kagi", url: "https://kagi.com/search?q={}" } | Some("Preset") | Some("SEARCH PRESETS") | false
@@ -1839,154 +1944,6 @@ Command | Off | search.suggest = false | Apply | SetConfig { key: "search.sugges
 Command | Invalid suggest value “bad value” | invalid search.suggest value: Search URL cannot contain spaces. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) | search.suggest = true | Current | SetConfig { key: "search.suggest", raw: "auto" } | Some("Current") | Some("MODES") | false
 Command | Off | search.suggest = false | Apply | SetConfig { key: "search.suggest", raw: "off" } | None | Some("MODES") | false
-## setting_edit default sidebar.visible ""
-Command | On | sidebar.visible = true | Current | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Current") | None | false
-Command | Off | sidebar.visible = false | Apply | SetConfig { key: "sidebar.visible", raw: "false" } | None | None | false
-## setting_edit default sidebar.visible "on"
-Command | On | sidebar.visible = true | Current | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Current") | None | false
-## setting_edit default sidebar.visible "off"
-Command | Off | sidebar.visible = false | Apply | SetConfig { key: "sidebar.visible", raw: "false" } | None | None | false
-## setting_edit default sidebar.visible "auto"
-## setting_edit default sidebar.visible "90"
-## setting_edit default sidebar.visible "3 h"
-## setting_edit default sidebar.visible "30 m"
-## setting_edit default sidebar.visible "never"
-Command | On | sidebar.visible = true | Current | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Current") | None | false
-## setting_edit default sidebar.visible "soonish"
-## setting_edit default sidebar.visible "Kagi"
-## setting_edit default sidebar.visible "duck"
-## setting_edit default sidebar.visible "https://x.example/?q={}"
-## setting_edit default sidebar.visible "two"
-## setting_edit default sidebar.visible "bad value"
-## setting_edit default sidebar.side ""
-Command | Left | sidebar.side = "left" | Current | SetConfig { key: "sidebar.side", raw: "left" } | Some("Current") | None | false
-Command | Right | sidebar.side = "right" | Apply | SetConfig { key: "sidebar.side", raw: "right" } | None | None | false
-## setting_edit default sidebar.side "on"
-## setting_edit default sidebar.side "off"
-## setting_edit default sidebar.side "auto"
-## setting_edit default sidebar.side "90"
-## setting_edit default sidebar.side "3 h"
-## setting_edit default sidebar.side "30 m"
-## setting_edit default sidebar.side "never"
-## setting_edit default sidebar.side "soonish"
-## setting_edit default sidebar.side "Kagi"
-## setting_edit default sidebar.side "duck"
-## setting_edit default sidebar.side "https://x.example/?q={}"
-## setting_edit default sidebar.side "two"
-## setting_edit default sidebar.side "bad value"
-## setting_edit default sidebar.swipe_spaces ""
-Command | On | sidebar.swipe_spaces = true | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Current") | None | false
-Command | Off | sidebar.swipe_spaces = false | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | None | None | false
-## setting_edit default sidebar.swipe_spaces "on"
-Command | On | sidebar.swipe_spaces = true | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Current") | None | false
-## setting_edit default sidebar.swipe_spaces "off"
-Command | Off | sidebar.swipe_spaces = false | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | None | None | false
-## setting_edit default sidebar.swipe_spaces "auto"
-## setting_edit default sidebar.swipe_spaces "90"
-## setting_edit default sidebar.swipe_spaces "3 h"
-## setting_edit default sidebar.swipe_spaces "30 m"
-## setting_edit default sidebar.swipe_spaces "never"
-## setting_edit default sidebar.swipe_spaces "soonish"
-## setting_edit default sidebar.swipe_spaces "Kagi"
-## setting_edit default sidebar.swipe_spaces "duck"
-## setting_edit default sidebar.swipe_spaces "https://x.example/?q={}"
-## setting_edit default sidebar.swipe_spaces "two"
-## setting_edit default sidebar.swipe_spaces "bad value"
-## setting_edit default sidebar.extensions ""
-Command | On | sidebar.extensions = true | Current | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Current") | None | false
-Command | Off | sidebar.extensions = false | Apply | SetConfig { key: "sidebar.extensions", raw: "false" } | None | None | false
-## setting_edit default sidebar.extensions "on"
-Command | On | sidebar.extensions = true | Current | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Current") | None | false
-Command | Off | sidebar.extensions = false | Apply | SetConfig { key: "sidebar.extensions", raw: "false" } | None | None | false
-## setting_edit default sidebar.extensions "off"
-Command | Off | sidebar.extensions = false | Apply | SetConfig { key: "sidebar.extensions", raw: "false" } | None | None | false
-## setting_edit default sidebar.extensions "auto"
-## setting_edit default sidebar.extensions "90"
-## setting_edit default sidebar.extensions "3 h"
-## setting_edit default sidebar.extensions "30 m"
-## setting_edit default sidebar.extensions "never"
-## setting_edit default sidebar.extensions "soonish"
-## setting_edit default sidebar.extensions "Kagi"
-## setting_edit default sidebar.extensions "duck"
-## setting_edit default sidebar.extensions "https://x.example/?q={}"
-## setting_edit default sidebar.extensions "two"
-## setting_edit default sidebar.extensions "bad value"
-## setting_edit default sidebar.extension_open ""
-Command | Popup over page | sidebar.extension_open = "popover" | Current | SetConfig { key: "sidebar.extension_open", raw: "popover" } | Some("Current") | None | false
-Command | Full tab | sidebar.extension_open = "tab" | Apply | SetConfig { key: "sidebar.extension_open", raw: "tab" } | None | None | false
-## setting_edit default sidebar.extension_open "on"
-Command | Full tab | sidebar.extension_open = "tab" | Apply | SetConfig { key: "sidebar.extension_open", raw: "tab" } | None | None | false
-Command | Popup over page | sidebar.extension_open = "popover" | Current | SetConfig { key: "sidebar.extension_open", raw: "popover" } | Some("Current") | None | false
-## setting_edit default sidebar.extension_open "off"
-## setting_edit default sidebar.extension_open "auto"
-## setting_edit default sidebar.extension_open "90"
-## setting_edit default sidebar.extension_open "3 h"
-## setting_edit default sidebar.extension_open "30 m"
-## setting_edit default sidebar.extension_open "never"
-Command | Popup over page | sidebar.extension_open = "popover" | Current | SetConfig { key: "sidebar.extension_open", raw: "popover" } | Some("Current") | None | false
-## setting_edit default sidebar.extension_open "soonish"
-## setting_edit default sidebar.extension_open "Kagi"
-## setting_edit default sidebar.extension_open "duck"
-## setting_edit default sidebar.extension_open "https://x.example/?q={}"
-## setting_edit default sidebar.extension_open "two"
-## setting_edit default sidebar.extension_open "bad value"
-## setting_edit default sidebar.popup ""
-Command | Top right | sidebar.popup = "right" | Current | SetConfig { key: "sidebar.popup", raw: "right" } | Some("Current") | None | false
-Command | Top left | sidebar.popup = "left" | Apply | SetConfig { key: "sidebar.popup", raw: "left" } | None | None | false
-## setting_edit default sidebar.popup "on"
-Command | Top right | sidebar.popup = "right" | Current | SetConfig { key: "sidebar.popup", raw: "right" } | Some("Current") | None | false
-## setting_edit default sidebar.popup "off"
-Command | Top left | sidebar.popup = "left" | Apply | SetConfig { key: "sidebar.popup", raw: "left" } | None | None | false
-## setting_edit default sidebar.popup "auto"
-## setting_edit default sidebar.popup "90"
-## setting_edit default sidebar.popup "3 h"
-## setting_edit default sidebar.popup "30 m"
-## setting_edit default sidebar.popup "never"
-## setting_edit default sidebar.popup "soonish"
-## setting_edit default sidebar.popup "Kagi"
-## setting_edit default sidebar.popup "duck"
-## setting_edit default sidebar.popup "https://x.example/?q={}"
-## setting_edit default sidebar.popup "two"
-## setting_edit default sidebar.popup "bad value"
-## setting_edit default downloads.sidebar ""
-Command | On | downloads.sidebar = true | Current | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Current") | None | false
-Command | Off | downloads.sidebar = false | Apply | SetConfig { key: "downloads.sidebar", raw: "false" } | None | None | false
-## setting_edit default downloads.sidebar "on"
-Command | On | downloads.sidebar = true | Current | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Current") | None | false
-Command | Off | downloads.sidebar = false | Apply | SetConfig { key: "downloads.sidebar", raw: "false" } | None | None | false
-## setting_edit default downloads.sidebar "off"
-Command | Off | downloads.sidebar = false | Apply | SetConfig { key: "downloads.sidebar", raw: "false" } | None | None | false
-## setting_edit default downloads.sidebar "auto"
-## setting_edit default downloads.sidebar "90"
-## setting_edit default downloads.sidebar "3 h"
-## setting_edit default downloads.sidebar "30 m"
-## setting_edit default downloads.sidebar "never"
-## setting_edit default downloads.sidebar "soonish"
-## setting_edit default downloads.sidebar "Kagi"
-## setting_edit default downloads.sidebar "duck"
-## setting_edit default downloads.sidebar "https://x.example/?q={}"
-## setting_edit default downloads.sidebar "two"
-## setting_edit default downloads.sidebar "bad value"
-## setting_edit default downloads.preview_pdfs ""
-Command | On | downloads.preview_pdfs = true | Current | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Current") | None | false
-Command | Off | downloads.preview_pdfs = false | Apply | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | None | None | false
-## setting_edit default downloads.preview_pdfs "on"
-Command | On | downloads.preview_pdfs = true | Current | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Current") | None | false
-Command | Off | downloads.preview_pdfs = false | Apply | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | None | None | false
-## setting_edit default downloads.preview_pdfs "off"
-Command | Off | downloads.preview_pdfs = false | Apply | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | None | None | false
-## setting_edit default downloads.preview_pdfs "auto"
-## setting_edit default downloads.preview_pdfs "90"
-## setting_edit default downloads.preview_pdfs "3 h"
-## setting_edit default downloads.preview_pdfs "30 m"
-## setting_edit default downloads.preview_pdfs "never"
-Command | On | downloads.preview_pdfs = true | Current | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Current") | None | false
-## setting_edit default downloads.preview_pdfs "soonish"
-## setting_edit default downloads.preview_pdfs "Kagi"
-## setting_edit default downloads.preview_pdfs "duck"
-## setting_edit default downloads.preview_pdfs "https://x.example/?q={}"
-## setting_edit default downloads.preview_pdfs "two"
-## setting_edit default downloads.preview_pdfs "bad value"
 ## setting_edit default restore_session ""
 Command | On | restore_session = true | Current | SetConfig { key: "restore_session", raw: "true" } | Some("Current") | None | false
 Command | Off | restore_session = false | Apply | SetConfig { key: "restore_session", raw: "false" } | None | None | false
@@ -2006,53 +1963,6 @@ Command | Off | restore_session = false | Apply | SetConfig { key: "restore_sess
 ## setting_edit default restore_session "https://x.example/?q={}"
 ## setting_edit default restore_session "two"
 ## setting_edit default restore_session "bad value"
-## setting_edit default home ""
-Command | Clear Home page URL | home = "" (currently None) | Clear | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit default home "on"
-Command | Set Home page URL to “on” | home · currently None | Save | SetConfig { key: "home", raw: "on" } | None | Some("NEW VALUE") | false
-## setting_edit default home "off"
-Command | Set Home page URL to “off” | home · currently None | Save | SetConfig { key: "home", raw: "off" } | None | Some("NEW VALUE") | false
-## setting_edit default home "auto"
-Command | Set Home page URL to “auto” | home · currently None | Save | SetConfig { key: "home", raw: "auto" } | None | Some("NEW VALUE") | false
-## setting_edit default home "90"
-Command | Set Home page URL to “90” | home · currently None | Save | SetConfig { key: "home", raw: "90" } | None | Some("NEW VALUE") | false
-## setting_edit default home "3 h"
-Command | Set Home page URL to “3 h” | home · currently None | Save | SetConfig { key: "home", raw: "3 h" } | None | Some("NEW VALUE") | false
-## setting_edit default home "30 m"
-Command | Set Home page URL to “30 m” | home · currently None | Save | SetConfig { key: "home", raw: "30 m" } | None | Some("NEW VALUE") | false
-## setting_edit default home "never"
-Command | Set Home page URL to “never” | home · currently None | Save | SetConfig { key: "home", raw: "never" } | None | Some("NEW VALUE") | false
-## setting_edit default home "soonish"
-Command | Set Home page URL to “soonish” | home · currently None | Save | SetConfig { key: "home", raw: "soonish" } | None | Some("NEW VALUE") | false
-## setting_edit default home "Kagi"
-Command | Set Home page URL to “Kagi” | home · currently None | Save | SetConfig { key: "home", raw: "Kagi" } | None | Some("NEW VALUE") | false
-## setting_edit default home "duck"
-Command | Set Home page URL to “duck” | home · currently None | Save | SetConfig { key: "home", raw: "duck" } | None | Some("NEW VALUE") | false
-## setting_edit default home "https://x.example/?q={}"
-Command | Set Home page URL to “https://x.example/?q={}” | home · currently None | Save | SetConfig { key: "home", raw: "https://x.example/?q={}" } | None | Some("NEW VALUE") | false
-## setting_edit default home "two"
-Command | Set Home page URL to “two” | home · currently None | Save | SetConfig { key: "home", raw: "two" } | None | Some("NEW VALUE") | false
-## setting_edit default home "bad value"
-Command | Set Home page URL to “bad value” | home · currently None | Save | SetConfig { key: "home", raw: "bad value" } | None | Some("NEW VALUE") | false
-## setting_edit default agents.ask ""
-Command | On | agents.ask = true | Current | SetConfig { key: "agents.ask", raw: "true" } | Some("Current") | None | false
-Command | Off | agents.ask = false | Apply | SetConfig { key: "agents.ask", raw: "false" } | None | None | false
-## setting_edit default agents.ask "on"
-Command | On | agents.ask = true | Current | SetConfig { key: "agents.ask", raw: "true" } | Some("Current") | None | false
-Command | Off | agents.ask = false | Apply | SetConfig { key: "agents.ask", raw: "false" } | None | None | false
-## setting_edit default agents.ask "off"
-Command | Off | agents.ask = false | Apply | SetConfig { key: "agents.ask", raw: "false" } | None | None | false
-## setting_edit default agents.ask "auto"
-## setting_edit default agents.ask "90"
-## setting_edit default agents.ask "3 h"
-## setting_edit default agents.ask "30 m"
-## setting_edit default agents.ask "never"
-## setting_edit default agents.ask "soonish"
-## setting_edit default agents.ask "Kagi"
-## setting_edit default agents.ask "duck"
-## setting_edit default agents.ask "https://x.example/?q={}"
-## setting_edit default agents.ask "two"
-## setting_edit default agents.ask "bad value"
 ## setting_edit default tabs.sleep_after ""
 Command | Never | tabs.sleep_after = 0 | Apply | SetConfig { key: "tabs.sleep_after", raw: "0" } | None | None | false
 Command | 30 min | tabs.sleep_after = 30 | Apply | SetConfig { key: "tabs.sleep_after", raw: "30" } | None | None | false
@@ -2150,39 +2060,24 @@ Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 wee
 Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default shelf.keep_days "bad value"
 Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit default history.keep_days ""
-Command | 30 days | history.keep_days = 30 | Apply | SetConfig { key: "history.keep_days", raw: "30" } | None | None | false
-Command | 90 days | history.keep_days = 90 | Apply | SetConfig { key: "history.keep_days", raw: "90" } | None | None | false
-Command | 6 months | history.keep_days = 180 | Apply | SetConfig { key: "history.keep_days", raw: "180" } | None | None | false
-Command | 1 year | history.keep_days = 365 | Current | SetConfig { key: "history.keep_days", raw: "365" } | Some("Current") | None | false
-Command | Forever | history.keep_days = 0 | Apply | SetConfig { key: "history.keep_days", raw: "0" } | None | None | false
-## setting_edit default history.keep_days "on"
-Command | 6 months | history.keep_days = 180 | Apply | SetConfig { key: "history.keep_days", raw: "180" } | None | None | false
-Command | 1 year | history.keep_days = 365 | Current | SetConfig { key: "history.keep_days", raw: "365" } | Some("Current") | None | false
-## setting_edit default history.keep_days "off"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit default history.keep_days "auto"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit default history.keep_days "90"
-Command | 90 days | history.keep_days = 90 | Apply | SetConfig { key: "history.keep_days", raw: "90" } | None | None | false
-## setting_edit default history.keep_days "3 h"
-Command | 30 days | history.keep_days = 30 | Apply | SetConfig { key: "history.keep_days", raw: "30" } | None | None | false
-## setting_edit default history.keep_days "30 m"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit default history.keep_days "never"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit default history.keep_days "soonish"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit default history.keep_days "Kagi"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit default history.keep_days "duck"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit default history.keep_days "https://x.example/?q={}"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit default history.keep_days "two"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit default history.keep_days "bad value"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default sidebar.swipe_spaces ""
+Command | On | sidebar.swipe_spaces = true | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Current") | None | false
+Command | Off | sidebar.swipe_spaces = false | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | None | None | false
+## setting_edit default sidebar.swipe_spaces "on"
+Command | On | sidebar.swipe_spaces = true | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Current") | None | false
+## setting_edit default sidebar.swipe_spaces "off"
+Command | Off | sidebar.swipe_spaces = false | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | None | None | false
+## setting_edit default sidebar.swipe_spaces "auto"
+## setting_edit default sidebar.swipe_spaces "90"
+## setting_edit default sidebar.swipe_spaces "3 h"
+## setting_edit default sidebar.swipe_spaces "30 m"
+## setting_edit default sidebar.swipe_spaces "never"
+## setting_edit default sidebar.swipe_spaces "soonish"
+## setting_edit default sidebar.swipe_spaces "Kagi"
+## setting_edit default sidebar.swipe_spaces "duck"
+## setting_edit default sidebar.swipe_spaces "https://x.example/?q={}"
+## setting_edit default sidebar.swipe_spaces "two"
+## setting_edit default sidebar.swipe_spaces "bad value"
 ## setting_edit default spaces ""
 Command | Remove “Personal” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"Work\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “Work” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"Personal\"]" } | None | Some("CURRENT ITEMS") | true
@@ -2238,6 +2133,156 @@ Command | Remove “Work” | From spaces | Remove | SetConfig { key: "spaces", 
 Command | Add space “bad value” | spaces (3 total) | Add | SetConfig { key: "spaces", raw: "[\"Personal\",\"Work\",\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “Personal” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"Work\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “Work” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"Personal\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit default agents.ask ""
+Command | On | agents.ask = true | Current | SetConfig { key: "agents.ask", raw: "true" } | Some("Current") | None | false
+Command | Off | agents.ask = false | Apply | SetConfig { key: "agents.ask", raw: "false" } | None | None | false
+## setting_edit default agents.ask "on"
+Command | On | agents.ask = true | Current | SetConfig { key: "agents.ask", raw: "true" } | Some("Current") | None | false
+Command | Off | agents.ask = false | Apply | SetConfig { key: "agents.ask", raw: "false" } | None | None | false
+## setting_edit default agents.ask "off"
+Command | Off | agents.ask = false | Apply | SetConfig { key: "agents.ask", raw: "false" } | None | None | false
+## setting_edit default agents.ask "auto"
+## setting_edit default agents.ask "90"
+## setting_edit default agents.ask "3 h"
+## setting_edit default agents.ask "30 m"
+## setting_edit default agents.ask "never"
+## setting_edit default agents.ask "soonish"
+## setting_edit default agents.ask "Kagi"
+## setting_edit default agents.ask "duck"
+## setting_edit default agents.ask "https://x.example/?q={}"
+## setting_edit default agents.ask "two"
+## setting_edit default agents.ask "bad value"
+## setting_edit default sidebar.extensions ""
+Command | On | sidebar.extensions = true | Current | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Current") | None | false
+Command | Off | sidebar.extensions = false | Apply | SetConfig { key: "sidebar.extensions", raw: "false" } | None | None | false
+## setting_edit default sidebar.extensions "on"
+Command | On | sidebar.extensions = true | Current | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Current") | None | false
+Command | Off | sidebar.extensions = false | Apply | SetConfig { key: "sidebar.extensions", raw: "false" } | None | None | false
+## setting_edit default sidebar.extensions "off"
+Command | Off | sidebar.extensions = false | Apply | SetConfig { key: "sidebar.extensions", raw: "false" } | None | None | false
+## setting_edit default sidebar.extensions "auto"
+## setting_edit default sidebar.extensions "90"
+## setting_edit default sidebar.extensions "3 h"
+## setting_edit default sidebar.extensions "30 m"
+## setting_edit default sidebar.extensions "never"
+## setting_edit default sidebar.extensions "soonish"
+## setting_edit default sidebar.extensions "Kagi"
+## setting_edit default sidebar.extensions "duck"
+## setting_edit default sidebar.extensions "https://x.example/?q={}"
+## setting_edit default sidebar.extensions "two"
+## setting_edit default sidebar.extensions "bad value"
+## setting_edit default sidebar.extension_open ""
+Command | Popup over page | sidebar.extension_open = "popover" | Current | SetConfig { key: "sidebar.extension_open", raw: "popover" } | Some("Current") | None | false
+Command | Full tab | sidebar.extension_open = "tab" | Apply | SetConfig { key: "sidebar.extension_open", raw: "tab" } | None | None | false
+## setting_edit default sidebar.extension_open "on"
+Command | Full tab | sidebar.extension_open = "tab" | Apply | SetConfig { key: "sidebar.extension_open", raw: "tab" } | None | None | false
+Command | Popup over page | sidebar.extension_open = "popover" | Current | SetConfig { key: "sidebar.extension_open", raw: "popover" } | Some("Current") | None | false
+## setting_edit default sidebar.extension_open "off"
+## setting_edit default sidebar.extension_open "auto"
+## setting_edit default sidebar.extension_open "90"
+## setting_edit default sidebar.extension_open "3 h"
+## setting_edit default sidebar.extension_open "30 m"
+## setting_edit default sidebar.extension_open "never"
+Command | Popup over page | sidebar.extension_open = "popover" | Current | SetConfig { key: "sidebar.extension_open", raw: "popover" } | Some("Current") | None | false
+## setting_edit default sidebar.extension_open "soonish"
+## setting_edit default sidebar.extension_open "Kagi"
+## setting_edit default sidebar.extension_open "duck"
+## setting_edit default sidebar.extension_open "https://x.example/?q={}"
+## setting_edit default sidebar.extension_open "two"
+## setting_edit default sidebar.extension_open "bad value"
+## setting_edit default sidebar.popup ""
+Command | Top right | sidebar.popup = "right" | Current | SetConfig { key: "sidebar.popup", raw: "right" } | Some("Current") | None | false
+Command | Top left | sidebar.popup = "left" | Apply | SetConfig { key: "sidebar.popup", raw: "left" } | None | None | false
+## setting_edit default sidebar.popup "on"
+Command | Top right | sidebar.popup = "right" | Current | SetConfig { key: "sidebar.popup", raw: "right" } | Some("Current") | None | false
+## setting_edit default sidebar.popup "off"
+Command | Top left | sidebar.popup = "left" | Apply | SetConfig { key: "sidebar.popup", raw: "left" } | None | None | false
+## setting_edit default sidebar.popup "auto"
+## setting_edit default sidebar.popup "90"
+## setting_edit default sidebar.popup "3 h"
+## setting_edit default sidebar.popup "30 m"
+## setting_edit default sidebar.popup "never"
+## setting_edit default sidebar.popup "soonish"
+## setting_edit default sidebar.popup "Kagi"
+## setting_edit default sidebar.popup "duck"
+## setting_edit default sidebar.popup "https://x.example/?q={}"
+## setting_edit default sidebar.popup "two"
+## setting_edit default sidebar.popup "bad value"
+## setting_edit default sidebar.pinned_extensions ""
+Command | No extensions configured | Type a extension above and press Enter to add it | Keep typing | Prompt | None | None | false
+## setting_edit default sidebar.pinned_extensions "on"
+Command | Add extension “on” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"on\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default sidebar.pinned_extensions "off"
+Command | Add extension “off” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"off\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default sidebar.pinned_extensions "auto"
+Command | Add extension “auto” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default sidebar.pinned_extensions "90"
+Command | Add extension “90” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"90\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default sidebar.pinned_extensions "3 h"
+Command | Add extension “3 h” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default sidebar.pinned_extensions "30 m"
+Command | Add extension “30 m” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default sidebar.pinned_extensions "never"
+Command | Add extension “never” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"never\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default sidebar.pinned_extensions "soonish"
+Command | Add extension “soonish” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default sidebar.pinned_extensions "Kagi"
+Command | Add extension “Kagi” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default sidebar.pinned_extensions "duck"
+Command | Add extension “duck” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default sidebar.pinned_extensions "https://x.example/?q={}"
+Command | Add extension “https://x.example/?q={}” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default sidebar.pinned_extensions "two"
+Command | Add extension “two” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default sidebar.pinned_extensions "bad value"
+Command | Add extension “bad value” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default extensions ""
+Command | No extensions configured | Type a extension above and press Enter to add it | Keep typing | Prompt | None | None | false
+## setting_edit default extensions "on"
+Command | Add extension “on” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"on\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default extensions "off"
+Command | Add extension “off” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"off\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default extensions "auto"
+Command | Add extension “auto” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default extensions "90"
+Command | Add extension “90” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"90\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default extensions "3 h"
+Command | Add extension “3 h” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default extensions "30 m"
+Command | Add extension “30 m” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default extensions "never"
+Command | Add extension “never” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"never\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default extensions "soonish"
+Command | Add extension “soonish” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default extensions "Kagi"
+Command | Add extension “Kagi” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default extensions "duck"
+Command | Add extension “duck” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default extensions "https://x.example/?q={}"
+Command | Add extension “https://x.example/?q={}” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default extensions "two"
+Command | Add extension “two” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"two\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default extensions "bad value"
+Command | Add extension “bad value” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
+## setting_edit default mods.enabled ""
+Command | On | mods.enabled = true | Current | SetConfig { key: "mods.enabled", raw: "true" } | Some("Current") | None | false
+Command | Off | mods.enabled = false | Apply | SetConfig { key: "mods.enabled", raw: "false" } | None | None | false
+## setting_edit default mods.enabled "on"
+Command | On | mods.enabled = true | Current | SetConfig { key: "mods.enabled", raw: "true" } | Some("Current") | None | false
+Command | Off | mods.enabled = false | Apply | SetConfig { key: "mods.enabled", raw: "false" } | None | None | false
+## setting_edit default mods.enabled "off"
+Command | Off | mods.enabled = false | Apply | SetConfig { key: "mods.enabled", raw: "false" } | None | None | false
+## setting_edit default mods.enabled "auto"
+## setting_edit default mods.enabled "90"
+## setting_edit default mods.enabled "3 h"
+## setting_edit default mods.enabled "30 m"
+## setting_edit default mods.enabled "never"
+## setting_edit default mods.enabled "soonish"
+## setting_edit default mods.enabled "Kagi"
+## setting_edit default mods.enabled "duck"
+## setting_edit default mods.enabled "https://x.example/?q={}"
+## setting_edit default mods.enabled "two"
+## setting_edit default mods.enabled "bad value"
 ## setting_edit default ai.provider ""
 Command | None | ai.provider = "" | Current | SetConfig { key: "ai.provider", raw: "none" } | Some("Current") | None | false
 Command | OpenRouter | ai.provider = "openrouter" | Apply | SetConfig { key: "ai.provider", raw: "openrouter" } | None | None | false
@@ -2316,170 +2361,178 @@ Command | Set AI endpoint URL to “https://x.example/?q={}” | ai.endpoint · 
 Command | Invalid value for ai.endpoint | endpoint URL must start with http:// or https:// | Fix input | Prompt | Some("Invalid") | Some("NEW VALUE") | false
 ## setting_edit default ai.endpoint "bad value"
 Command | Invalid value for ai.endpoint | endpoint URL cannot contain spaces | Fix input | Prompt | Some("Invalid") | Some("NEW VALUE") | false
-## setting_edit default sidebar.pinned_extensions ""
-Command | No extensions configured | Type a extension above and press Enter to add it | Keep typing | Prompt | None | None | false
-## setting_edit default sidebar.pinned_extensions "on"
-Command | Add extension “on” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"on\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default sidebar.pinned_extensions "off"
-Command | Add extension “off” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"off\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default sidebar.pinned_extensions "auto"
-Command | Add extension “auto” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default sidebar.pinned_extensions "90"
-Command | Add extension “90” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"90\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default sidebar.pinned_extensions "3 h"
-Command | Add extension “3 h” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default sidebar.pinned_extensions "30 m"
-Command | Add extension “30 m” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default sidebar.pinned_extensions "never"
-Command | Add extension “never” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"never\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default sidebar.pinned_extensions "soonish"
-Command | Add extension “soonish” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default sidebar.pinned_extensions "Kagi"
-Command | Add extension “Kagi” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default sidebar.pinned_extensions "duck"
-Command | Add extension “duck” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default sidebar.pinned_extensions "https://x.example/?q={}"
-Command | Add extension “https://x.example/?q={}” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default sidebar.pinned_extensions "two"
-Command | Add extension “two” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default sidebar.pinned_extensions "bad value"
-Command | Add extension “bad value” | sidebar.pinned_extensions (1 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default mods.enabled ""
-Command | On | mods.enabled = true | Current | SetConfig { key: "mods.enabled", raw: "true" } | Some("Current") | None | false
-Command | Off | mods.enabled = false | Apply | SetConfig { key: "mods.enabled", raw: "false" } | None | None | false
-## setting_edit default mods.enabled "on"
-Command | On | mods.enabled = true | Current | SetConfig { key: "mods.enabled", raw: "true" } | Some("Current") | None | false
-Command | Off | mods.enabled = false | Apply | SetConfig { key: "mods.enabled", raw: "false" } | None | None | false
-## setting_edit default mods.enabled "off"
-Command | Off | mods.enabled = false | Apply | SetConfig { key: "mods.enabled", raw: "false" } | None | None | false
-## setting_edit default mods.enabled "auto"
-## setting_edit default mods.enabled "90"
-## setting_edit default mods.enabled "3 h"
-## setting_edit default mods.enabled "30 m"
-## setting_edit default mods.enabled "never"
-## setting_edit default mods.enabled "soonish"
-## setting_edit default mods.enabled "Kagi"
-## setting_edit default mods.enabled "duck"
-## setting_edit default mods.enabled "https://x.example/?q={}"
-## setting_edit default mods.enabled "two"
-## setting_edit default mods.enabled "bad value"
-## setting_edit default extensions ""
-Command | No extensions configured | Type a extension above and press Enter to add it | Keep typing | Prompt | None | None | false
-## setting_edit default extensions "on"
-Command | Add extension “on” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"on\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default extensions "off"
-Command | Add extension “off” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"off\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default extensions "auto"
-Command | Add extension “auto” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default extensions "90"
-Command | Add extension “90” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"90\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default extensions "3 h"
-Command | Add extension “3 h” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default extensions "30 m"
-Command | Add extension “30 m” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default extensions "never"
-Command | Add extension “never” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"never\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default extensions "soonish"
-Command | Add extension “soonish” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default extensions "Kagi"
-Command | Add extension “Kagi” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default extensions "duck"
-Command | Add extension “duck” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default extensions "https://x.example/?q={}"
-Command | Add extension “https://x.example/?q={}” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default extensions "two"
-Command | Add extension “two” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"two\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default extensions "bad value"
-Command | Add extension “bad value” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
 ## settings changed ""
-Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
-Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
-Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
-Command | Show icon labels | icon_labels · On | Turn off | SetConfig { key: "icon_labels", raw: "false" } | Some("On") | Some("APPEARANCE") | false
+Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
+Command | Show downloads in sidebar | downloads.sidebar · Off | Turn on | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Off") | Some("GENERAL") | false
+Command | Open saved PDFs in Lointain | downloads.preview_pdfs · Off | Turn on | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Off") | Some("GENERAL") | false
+Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
+Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
+Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
+Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
+Command | Show icon labels | icon_labels · On | Turn off | SetConfig { key: "icon_labels", raw: "false" } | Some("On") | Some("LOOK") | false
+Command | Sidebar side | sidebar.side · Right | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("LOOK") | false
+Command | Show sidebar on launch | sidebar.visible · Off | Turn on | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Off") | Some("LOOK") | false
 Command | Search engine name | search.name · Custom | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Search engine URL | search.url · https://kagi.com/search?q={} | Edit | EnterScope(SettingEdit("search.url")) | None | Some("SEARCH") | false
 Command | Search suggestions | search.suggest · Off | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
-Command | Show sidebar on launch | sidebar.visible · Off | Turn on | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
-Command | Sidebar side | sidebar.side · Right | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
-Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
-Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
-Command | Open extensions in | sidebar.extension_open · Full tab | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("SIDEBAR") | false
-Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
-Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
-Command | Downloads in sidebar | downloads.sidebar · Off | Turn on | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Off") | Some("DOWNLOADS") | false
-Command | Preview PDFs in Lointain | downloads.preview_pdfs · Off | Turn on | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Off") | Some("DOWNLOADS") | false
-Command | Restore previous session | restore_session · Off | Turn on | SetConfig { key: "restore_session", raw: "true" } | Some("Off") | Some("GENERAL") | false
-Command | Home page URL | home · Custom | Edit | EnterScope(SettingEdit("home")) | None | Some("GENERAL") | false
-Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("GENERAL") | false
-Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
-Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
-Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
-Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
-Command | Startup Spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
-Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
-Command | Enable Luau mods | mods.enabled · Off | Turn on | SetConfig { key: "mods.enabled", raw: "true" } | Some("Off") | Some("EXTENSIONS & MODS") | false
-Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
+Command | Restore previous session | restore_session · Off | Turn on | SetConfig { key: "restore_session", raw: "true" } | Some("Off") | Some("TABS") | false
+Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
+Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
+Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SPACES AND LOGINS") | false
+Command | Startup Spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
+Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("AGENT") | false
+Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
+Command | Open extensions in | sidebar.extension_open · Full tab | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("EXTENSIONS") | false
+Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
+Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
+Command | Enable Luau mods | mods.enabled · Off | Turn on | SetConfig { key: "mods.enabled", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
 Command | Keyboard shortcuts | keys.toml · Rebind, unbind, or reset any shortcut | Browse | EnterScope(Shortcuts) | None | Some("SHORTCUTS") | false
 Command | Reset settings to defaults | Restore all config.toml settings (keeps extensions) | Review | EnterScope(ResetSettings) | None | Some("RESET") | true
 ## settings changed "sleep"
-Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
-Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
-Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
-Command | Preview PDFs in Lointain | downloads.preview_pdfs · Off | Turn on | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Off") | Some("DOWNLOADS") | false
-Command | Show icon labels | icon_labels · On | Turn off | SetConfig { key: "icon_labels", raw: "false" } | Some("On") | Some("APPEARANCE") | false
-Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
-Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
+Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
+Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
+Command | Open saved PDFs in Lointain | downloads.preview_pdfs · Off | Turn on | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Off") | Some("GENERAL") | false
+Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
+Command | Show icon labels | icon_labels · On | Turn off | SetConfig { key: "icon_labels", raw: "false" } | Some("On") | Some("LOOK") | false
+Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
+Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
+Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
 Command | Search suggestions | search.suggest · Off | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
-Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
-Command | Show sidebar on launch | sidebar.visible · Off | Turn on | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
-Command | Open extensions in | sidebar.extension_open · Full tab | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("SIDEBAR") | false
-Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
+Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
+Command | Show sidebar on launch | sidebar.visible · Off | Turn on | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Off") | Some("LOOK") | false
+Command | Open extensions in | sidebar.extension_open · Full tab | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("EXTENSIONS") | false
 Command | Search engine name | search.name · Custom | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
-Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
-Command | Startup Spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
+Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
+Command | Startup Spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
 Command | Search engine URL | search.url · https://kagi.com/search?q={} | Edit | EnterScope(SettingEdit("search.url")) | None | Some("SEARCH") | false
-Command | Home page URL | home · Custom | Edit | EnterScope(SettingEdit("home")) | None | Some("GENERAL") | false
-Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
-Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
-Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("GENERAL") | false
-Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
-Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
+Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
+Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("AGENT") | false
+Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SPACES AND LOGINS") | false
 ## settings changed "dark"
-Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
-Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
-Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
-Command | Startup Spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
-Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("GENERAL") | false
-Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
-Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
-Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
-Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
-Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
+Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
+Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
+Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
+Command | Startup Spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
+Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("AGENT") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SPACES AND LOGINS") | false
+Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
+Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
+Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 ## settings changed "search"
 Command | Search engine name | search.name · Custom | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Search engine URL | search.url · https://kagi.com/search?q={} | Edit | EnterScope(SettingEdit("search.url")) | None | Some("SEARCH") | false
 Command | Search suggestions | search.suggest · Off | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
-Command | Show sidebar on launch | sidebar.visible · Off | Turn on | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
-Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
-Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
-Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
-Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
-Command | Downloads in sidebar | downloads.sidebar · Off | Turn on | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Off") | Some("DOWNLOADS") | false
-Command | Sidebar side | sidebar.side · Right | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
-Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
-Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
-Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
-Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("GENERAL") | false
-Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
-Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
-Command | Enable Luau mods | mods.enabled · Off | Turn on | SetConfig { key: "mods.enabled", raw: "true" } | Some("Off") | Some("EXTENSIONS & MODS") | false
-Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
+Command | Show sidebar on launch | sidebar.visible · Off | Turn on | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Off") | Some("LOOK") | false
+Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
+Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
+Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
+Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
+Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
+Command | Show downloads in sidebar | downloads.sidebar · Off | Turn on | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Off") | Some("GENERAL") | false
+Command | Sidebar side | sidebar.side · Right | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("LOOK") | false
+Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SPACES AND LOGINS") | false
+Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
+Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("AGENT") | false
+Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
+Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
+Command | Enable Luau mods | mods.enabled · Off | Turn on | SetConfig { key: "mods.enabled", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
+Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
 Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
-Command | Restore previous session | restore_session · Off | Turn on | SetConfig { key: "restore_session", raw: "true" } | Some("Off") | Some("GENERAL") | false
-Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
+Command | Restore previous session | restore_session · Off | Turn on | SetConfig { key: "restore_session", raw: "true" } | Some("Off") | Some("TABS") | false
+Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
 ## settings changed "zzzz"
+## setting_edit changed downloads.sidebar ""
+Command | On | downloads.sidebar = true | Apply | SetConfig { key: "downloads.sidebar", raw: "true" } | None | None | false
+Command | Off | downloads.sidebar = false | Current | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("Current") | None | false
+Command | Reset Show downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed downloads.sidebar "on"
+Command | On | downloads.sidebar = true | Apply | SetConfig { key: "downloads.sidebar", raw: "true" } | None | None | false
+Command | Off | downloads.sidebar = false | Current | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("Current") | None | false
+Command | Reset Show downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed downloads.sidebar "off"
+Command | Off | downloads.sidebar = false | Current | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("Current") | None | false
+Command | Reset Show downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed downloads.sidebar "auto"
+Command | Reset Show downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed downloads.sidebar "90"
+## setting_edit changed downloads.sidebar "3 h"
+## setting_edit changed downloads.sidebar "30 m"
+## setting_edit changed downloads.sidebar "never"
+## setting_edit changed downloads.sidebar "soonish"
+## setting_edit changed downloads.sidebar "Kagi"
+## setting_edit changed downloads.sidebar "duck"
+## setting_edit changed downloads.sidebar "https://x.example/?q={}"
+## setting_edit changed downloads.sidebar "two"
+Command | Reset Show downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed downloads.sidebar "bad value"
+## setting_edit changed downloads.preview_pdfs ""
+Command | On | downloads.preview_pdfs = true | Apply | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | None | false
+Command | Off | downloads.preview_pdfs = false | Current | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("Current") | None | false
+Command | Reset Open saved PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed downloads.preview_pdfs "on"
+Command | On | downloads.preview_pdfs = true | Apply | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | None | false
+Command | Reset Open saved PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
+Command | Off | downloads.preview_pdfs = false | Current | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("Current") | None | false
+## setting_edit changed downloads.preview_pdfs "off"
+Command | Off | downloads.preview_pdfs = false | Current | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("Current") | None | false
+Command | Reset Open saved PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed downloads.preview_pdfs "auto"
+Command | Reset Open saved PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed downloads.preview_pdfs "90"
+## setting_edit changed downloads.preview_pdfs "3 h"
+## setting_edit changed downloads.preview_pdfs "30 m"
+## setting_edit changed downloads.preview_pdfs "never"
+Command | On | downloads.preview_pdfs = true | Apply | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | None | false
+Command | Off | downloads.preview_pdfs = false | Current | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("Current") | None | false
+## setting_edit changed downloads.preview_pdfs "soonish"
+## setting_edit changed downloads.preview_pdfs "Kagi"
+## setting_edit changed downloads.preview_pdfs "duck"
+## setting_edit changed downloads.preview_pdfs "https://x.example/?q={}"
+## setting_edit changed downloads.preview_pdfs "two"
+## setting_edit changed downloads.preview_pdfs "bad value"
+## setting_edit changed history.keep_days ""
+Command | 14 days | history.keep_days = 14 | Current | SetConfig { key: "history.keep_days", raw: "14" } | Some("Current") | None | false
+Command | 30 days | history.keep_days = 30 | Apply | SetConfig { key: "history.keep_days", raw: "30" } | None | None | false
+Command | 90 days | history.keep_days = 90 | Apply | SetConfig { key: "history.keep_days", raw: "90" } | None | None | false
+Command | 6 months | history.keep_days = 180 | Apply | SetConfig { key: "history.keep_days", raw: "180" } | None | None | false
+Command | 1 year | history.keep_days = 365 | Apply | SetConfig { key: "history.keep_days", raw: "365" } | None | None | false
+Command | Forever | history.keep_days = 0 | Apply | SetConfig { key: "history.keep_days", raw: "0" } | None | None | false
+Command | Reset Keep history for to default | Currently 14 days | Reset | SetConfig { key: "history.keep_days", raw: "365" } | None | Some("ACTIONS") | false
+## setting_edit changed history.keep_days "on"
+Command | 6 months | history.keep_days = 180 | Apply | SetConfig { key: "history.keep_days", raw: "180" } | None | None | false
+Command | 14 days | history.keep_days = 14 | Current | SetConfig { key: "history.keep_days", raw: "14" } | Some("Current") | None | false
+Command | Reset Keep history for to default | Currently 14 days | Reset | SetConfig { key: "history.keep_days", raw: "365" } | None | Some("ACTIONS") | false
+## setting_edit changed history.keep_days "off"
+Command | Reset Keep history for to default | Currently 14 days | Reset | SetConfig { key: "history.keep_days", raw: "365" } | None | Some("ACTIONS") | false
+## setting_edit changed history.keep_days "auto"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "90"
+Command | 90 days | history.keep_days = 90 | Apply | SetConfig { key: "history.keep_days", raw: "90" } | None | None | false
+## setting_edit changed history.keep_days "3 h"
+Command | 30 days | history.keep_days = 30 | Apply | SetConfig { key: "history.keep_days", raw: "30" } | None | None | false
+## setting_edit changed history.keep_days "30 m"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "never"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "soonish"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "Kagi"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "duck"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "https://x.example/?q={}"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "two"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "bad value"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed transparency ""
 Command | None | transparency = "none" | Apply | SetConfig { key: "transparency", raw: "none" } | None | None | false
 Command | Low | transparency = "low" | Apply | SetConfig { key: "transparency", raw: "low" } | None | None | false
@@ -2568,6 +2621,49 @@ Command | Reset Show icon labels to default | Currently On | Reset | SetConfig {
 ## setting_edit changed icon_labels "two"
 Command | Reset Show icon labels to default | Currently On | Reset | SetConfig { key: "icon_labels", raw: "false" } | None | Some("ACTIONS") | false
 ## setting_edit changed icon_labels "bad value"
+## setting_edit changed sidebar.side ""
+Command | Left | sidebar.side = "left" | Apply | SetConfig { key: "sidebar.side", raw: "left" } | None | None | false
+Command | Right | sidebar.side = "right" | Current | SetConfig { key: "sidebar.side", raw: "right" } | Some("Current") | None | false
+Command | Reset Sidebar side to default | Currently Right | Reset | SetConfig { key: "sidebar.side", raw: "left" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.side "on"
+Command | Reset Sidebar side to default | Currently Right | Reset | SetConfig { key: "sidebar.side", raw: "left" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.side "off"
+## setting_edit changed sidebar.side "auto"
+## setting_edit changed sidebar.side "90"
+## setting_edit changed sidebar.side "3 h"
+## setting_edit changed sidebar.side "30 m"
+## setting_edit changed sidebar.side "never"
+## setting_edit changed sidebar.side "soonish"
+## setting_edit changed sidebar.side "Kagi"
+## setting_edit changed sidebar.side "duck"
+## setting_edit changed sidebar.side "https://x.example/?q={}"
+## setting_edit changed sidebar.side "two"
+## setting_edit changed sidebar.side "bad value"
+## setting_edit changed sidebar.visible ""
+Command | On | sidebar.visible = true | Apply | SetConfig { key: "sidebar.visible", raw: "true" } | None | None | false
+Command | Off | sidebar.visible = false | Current | SetConfig { key: "sidebar.visible", raw: "false" } | Some("Current") | None | false
+Command | Reset Show sidebar on launch to default | Currently Off | Reset | SetConfig { key: "sidebar.visible", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.visible "on"
+Command | On | sidebar.visible = true | Apply | SetConfig { key: "sidebar.visible", raw: "true" } | None | None | false
+Command | Reset Show sidebar on launch to default | Currently Off | Reset | SetConfig { key: "sidebar.visible", raw: "true" } | None | Some("ACTIONS") | false
+Command | Off | sidebar.visible = false | Current | SetConfig { key: "sidebar.visible", raw: "false" } | Some("Current") | None | false
+## setting_edit changed sidebar.visible "off"
+Command | Off | sidebar.visible = false | Current | SetConfig { key: "sidebar.visible", raw: "false" } | Some("Current") | None | false
+Command | Reset Show sidebar on launch to default | Currently Off | Reset | SetConfig { key: "sidebar.visible", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.visible "auto"
+Command | Reset Show sidebar on launch to default | Currently Off | Reset | SetConfig { key: "sidebar.visible", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.visible "90"
+## setting_edit changed sidebar.visible "3 h"
+## setting_edit changed sidebar.visible "30 m"
+## setting_edit changed sidebar.visible "never"
+Command | On | sidebar.visible = true | Apply | SetConfig { key: "sidebar.visible", raw: "true" } | None | None | false
+## setting_edit changed sidebar.visible "soonish"
+## setting_edit changed sidebar.visible "Kagi"
+## setting_edit changed sidebar.visible "duck"
+## setting_edit changed sidebar.visible "https://x.example/?q={}"
+## setting_edit changed sidebar.visible "two"
+Command | Reset Show sidebar on launch to default | Currently Off | Reset | SetConfig { key: "sidebar.visible", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.visible "bad value"
 ## setting_edit changed search.name ""
 Command | DuckDuckGo | https://duckduckgo.com/?q={} | Use preset | SetSearchPreset { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={}" } | Some("Preset") | Some("SEARCH PRESETS") | false
 Command | Kagi | https://kagi.com/search?q={} | Current | SetSearchPreset { name: "Kagi", url: "https://kagi.com/search?q={}" } | Some("Current") | Some("SEARCH PRESETS") | false
@@ -2716,190 +2812,6 @@ Command | Off | search.suggest = false | Current | SetConfig { key: "search.sugg
 Command | Invalid suggest value “bad value” | invalid search.suggest value: Search URL cannot contain spaces. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) | search.suggest = true | Apply | SetConfig { key: "search.suggest", raw: "auto" } | None | Some("MODES") | false
 Command | Off | search.suggest = false | Current | SetConfig { key: "search.suggest", raw: "off" } | Some("Current") | Some("MODES") | false
-## setting_edit changed sidebar.visible ""
-Command | On | sidebar.visible = true | Apply | SetConfig { key: "sidebar.visible", raw: "true" } | None | None | false
-Command | Off | sidebar.visible = false | Current | SetConfig { key: "sidebar.visible", raw: "false" } | Some("Current") | None | false
-Command | Reset Show sidebar on launch to default | Currently Off | Reset | SetConfig { key: "sidebar.visible", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.visible "on"
-Command | On | sidebar.visible = true | Apply | SetConfig { key: "sidebar.visible", raw: "true" } | None | None | false
-Command | Reset Show sidebar on launch to default | Currently Off | Reset | SetConfig { key: "sidebar.visible", raw: "true" } | None | Some("ACTIONS") | false
-Command | Off | sidebar.visible = false | Current | SetConfig { key: "sidebar.visible", raw: "false" } | Some("Current") | None | false
-## setting_edit changed sidebar.visible "off"
-Command | Off | sidebar.visible = false | Current | SetConfig { key: "sidebar.visible", raw: "false" } | Some("Current") | None | false
-Command | Reset Show sidebar on launch to default | Currently Off | Reset | SetConfig { key: "sidebar.visible", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.visible "auto"
-Command | Reset Show sidebar on launch to default | Currently Off | Reset | SetConfig { key: "sidebar.visible", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.visible "90"
-## setting_edit changed sidebar.visible "3 h"
-## setting_edit changed sidebar.visible "30 m"
-## setting_edit changed sidebar.visible "never"
-Command | On | sidebar.visible = true | Apply | SetConfig { key: "sidebar.visible", raw: "true" } | None | None | false
-## setting_edit changed sidebar.visible "soonish"
-## setting_edit changed sidebar.visible "Kagi"
-## setting_edit changed sidebar.visible "duck"
-## setting_edit changed sidebar.visible "https://x.example/?q={}"
-## setting_edit changed sidebar.visible "two"
-Command | Reset Show sidebar on launch to default | Currently Off | Reset | SetConfig { key: "sidebar.visible", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.visible "bad value"
-## setting_edit changed sidebar.side ""
-Command | Left | sidebar.side = "left" | Apply | SetConfig { key: "sidebar.side", raw: "left" } | None | None | false
-Command | Right | sidebar.side = "right" | Current | SetConfig { key: "sidebar.side", raw: "right" } | Some("Current") | None | false
-Command | Reset Sidebar side to default | Currently Right | Reset | SetConfig { key: "sidebar.side", raw: "left" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.side "on"
-Command | Reset Sidebar side to default | Currently Right | Reset | SetConfig { key: "sidebar.side", raw: "left" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.side "off"
-## setting_edit changed sidebar.side "auto"
-## setting_edit changed sidebar.side "90"
-## setting_edit changed sidebar.side "3 h"
-## setting_edit changed sidebar.side "30 m"
-## setting_edit changed sidebar.side "never"
-## setting_edit changed sidebar.side "soonish"
-## setting_edit changed sidebar.side "Kagi"
-## setting_edit changed sidebar.side "duck"
-## setting_edit changed sidebar.side "https://x.example/?q={}"
-## setting_edit changed sidebar.side "two"
-## setting_edit changed sidebar.side "bad value"
-## setting_edit changed sidebar.swipe_spaces ""
-Command | On | sidebar.swipe_spaces = true | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | None | false
-Command | Off | sidebar.swipe_spaces = false | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("Current") | None | false
-Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.swipe_spaces "on"
-Command | On | sidebar.swipe_spaces = true | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | None | false
-Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
-Command | Off | sidebar.swipe_spaces = false | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("Current") | None | false
-## setting_edit changed sidebar.swipe_spaces "off"
-Command | Off | sidebar.swipe_spaces = false | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("Current") | None | false
-Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.swipe_spaces "auto"
-Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.swipe_spaces "90"
-## setting_edit changed sidebar.swipe_spaces "3 h"
-## setting_edit changed sidebar.swipe_spaces "30 m"
-## setting_edit changed sidebar.swipe_spaces "never"
-## setting_edit changed sidebar.swipe_spaces "soonish"
-## setting_edit changed sidebar.swipe_spaces "Kagi"
-## setting_edit changed sidebar.swipe_spaces "duck"
-## setting_edit changed sidebar.swipe_spaces "https://x.example/?q={}"
-## setting_edit changed sidebar.swipe_spaces "two"
-Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.swipe_spaces "bad value"
-## setting_edit changed sidebar.extensions ""
-Command | On | sidebar.extensions = true | Apply | SetConfig { key: "sidebar.extensions", raw: "true" } | None | None | false
-Command | Off | sidebar.extensions = false | Current | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("Current") | None | false
-Command | Reset Extension dock in sidebar to default | Currently Off | Reset | SetConfig { key: "sidebar.extensions", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.extensions "on"
-Command | On | sidebar.extensions = true | Apply | SetConfig { key: "sidebar.extensions", raw: "true" } | None | None | false
-Command | Reset Extension dock in sidebar to default | Currently Off | Reset | SetConfig { key: "sidebar.extensions", raw: "true" } | None | Some("ACTIONS") | false
-Command | Off | sidebar.extensions = false | Current | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("Current") | None | false
-## setting_edit changed sidebar.extensions "off"
-Command | Off | sidebar.extensions = false | Current | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("Current") | None | false
-Command | Reset Extension dock in sidebar to default | Currently Off | Reset | SetConfig { key: "sidebar.extensions", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.extensions "auto"
-Command | Reset Extension dock in sidebar to default | Currently Off | Reset | SetConfig { key: "sidebar.extensions", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.extensions "90"
-## setting_edit changed sidebar.extensions "3 h"
-## setting_edit changed sidebar.extensions "30 m"
-## setting_edit changed sidebar.extensions "never"
-## setting_edit changed sidebar.extensions "soonish"
-## setting_edit changed sidebar.extensions "Kagi"
-## setting_edit changed sidebar.extensions "duck"
-## setting_edit changed sidebar.extensions "https://x.example/?q={}"
-## setting_edit changed sidebar.extensions "two"
-## setting_edit changed sidebar.extensions "bad value"
-## setting_edit changed sidebar.extension_open ""
-Command | Popup over page | sidebar.extension_open = "popover" | Apply | SetConfig { key: "sidebar.extension_open", raw: "popover" } | None | None | false
-Command | Full tab | sidebar.extension_open = "tab" | Current | SetConfig { key: "sidebar.extension_open", raw: "tab" } | Some("Current") | None | false
-Command | Reset Open extensions in to default | Currently Full tab | Reset | SetConfig { key: "sidebar.extension_open", raw: "popover" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.extension_open "on"
-Command | Reset Open extensions in to default | Currently Full tab | Reset | SetConfig { key: "sidebar.extension_open", raw: "popover" } | None | Some("ACTIONS") | false
-Command | Full tab | sidebar.extension_open = "tab" | Current | SetConfig { key: "sidebar.extension_open", raw: "tab" } | Some("Current") | None | false
-Command | Popup over page | sidebar.extension_open = "popover" | Apply | SetConfig { key: "sidebar.extension_open", raw: "popover" } | None | None | false
-## setting_edit changed sidebar.extension_open "off"
-Command | Reset Open extensions in to default | Currently Full tab | Reset | SetConfig { key: "sidebar.extension_open", raw: "popover" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.extension_open "auto"
-## setting_edit changed sidebar.extension_open "90"
-## setting_edit changed sidebar.extension_open "3 h"
-## setting_edit changed sidebar.extension_open "30 m"
-## setting_edit changed sidebar.extension_open "never"
-Command | Popup over page | sidebar.extension_open = "popover" | Apply | SetConfig { key: "sidebar.extension_open", raw: "popover" } | None | None | false
-## setting_edit changed sidebar.extension_open "soonish"
-## setting_edit changed sidebar.extension_open "Kagi"
-## setting_edit changed sidebar.extension_open "duck"
-## setting_edit changed sidebar.extension_open "https://x.example/?q={}"
-## setting_edit changed sidebar.extension_open "two"
-## setting_edit changed sidebar.extension_open "bad value"
-## setting_edit changed sidebar.popup ""
-Command | Top right | sidebar.popup = "right" | Apply | SetConfig { key: "sidebar.popup", raw: "right" } | None | None | false
-Command | Top left | sidebar.popup = "left" | Current | SetConfig { key: "sidebar.popup", raw: "left" } | Some("Current") | None | false
-Command | Reset Extension popup corner to default | Currently Top left | Reset | SetConfig { key: "sidebar.popup", raw: "right" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.popup "on"
-Command | Reset Extension popup corner to default | Currently Top left | Reset | SetConfig { key: "sidebar.popup", raw: "right" } | None | Some("ACTIONS") | false
-Command | Top left | sidebar.popup = "left" | Current | SetConfig { key: "sidebar.popup", raw: "left" } | Some("Current") | None | false
-## setting_edit changed sidebar.popup "off"
-Command | Top left | sidebar.popup = "left" | Current | SetConfig { key: "sidebar.popup", raw: "left" } | Some("Current") | None | false
-Command | Reset Extension popup corner to default | Currently Top left | Reset | SetConfig { key: "sidebar.popup", raw: "right" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.popup "auto"
-Command | Reset Extension popup corner to default | Currently Top left | Reset | SetConfig { key: "sidebar.popup", raw: "right" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.popup "90"
-## setting_edit changed sidebar.popup "3 h"
-## setting_edit changed sidebar.popup "30 m"
-## setting_edit changed sidebar.popup "never"
-## setting_edit changed sidebar.popup "soonish"
-## setting_edit changed sidebar.popup "Kagi"
-## setting_edit changed sidebar.popup "duck"
-## setting_edit changed sidebar.popup "https://x.example/?q={}"
-## setting_edit changed sidebar.popup "two"
-## setting_edit changed sidebar.popup "bad value"
-## setting_edit changed downloads.sidebar ""
-Command | On | downloads.sidebar = true | Apply | SetConfig { key: "downloads.sidebar", raw: "true" } | None | None | false
-Command | Off | downloads.sidebar = false | Current | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("Current") | None | false
-Command | Reset Downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed downloads.sidebar "on"
-Command | On | downloads.sidebar = true | Apply | SetConfig { key: "downloads.sidebar", raw: "true" } | None | None | false
-Command | Off | downloads.sidebar = false | Current | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("Current") | None | false
-Command | Reset Downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed downloads.sidebar "off"
-Command | Off | downloads.sidebar = false | Current | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("Current") | None | false
-Command | Reset Downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed downloads.sidebar "auto"
-Command | Reset Downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed downloads.sidebar "90"
-## setting_edit changed downloads.sidebar "3 h"
-## setting_edit changed downloads.sidebar "30 m"
-## setting_edit changed downloads.sidebar "never"
-## setting_edit changed downloads.sidebar "soonish"
-## setting_edit changed downloads.sidebar "Kagi"
-## setting_edit changed downloads.sidebar "duck"
-## setting_edit changed downloads.sidebar "https://x.example/?q={}"
-## setting_edit changed downloads.sidebar "two"
-Command | Reset Downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed downloads.sidebar "bad value"
-## setting_edit changed downloads.preview_pdfs ""
-Command | On | downloads.preview_pdfs = true | Apply | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | None | false
-Command | Off | downloads.preview_pdfs = false | Current | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("Current") | None | false
-Command | Reset Preview PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed downloads.preview_pdfs "on"
-Command | On | downloads.preview_pdfs = true | Apply | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | None | false
-Command | Off | downloads.preview_pdfs = false | Current | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("Current") | None | false
-Command | Reset Preview PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed downloads.preview_pdfs "off"
-Command | Off | downloads.preview_pdfs = false | Current | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("Current") | None | false
-Command | Reset Preview PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed downloads.preview_pdfs "auto"
-Command | Reset Preview PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed downloads.preview_pdfs "90"
-## setting_edit changed downloads.preview_pdfs "3 h"
-## setting_edit changed downloads.preview_pdfs "30 m"
-## setting_edit changed downloads.preview_pdfs "never"
-Command | On | downloads.preview_pdfs = true | Apply | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | None | false
-Command | Off | downloads.preview_pdfs = false | Current | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("Current") | None | false
-## setting_edit changed downloads.preview_pdfs "soonish"
-## setting_edit changed downloads.preview_pdfs "Kagi"
-## setting_edit changed downloads.preview_pdfs "duck"
-## setting_edit changed downloads.preview_pdfs "https://x.example/?q={}"
-## setting_edit changed downloads.preview_pdfs "two"
-Command | Reset Preview PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed downloads.preview_pdfs "bad value"
 ## setting_edit changed restore_session ""
 Command | On | restore_session = true | Apply | SetConfig { key: "restore_session", raw: "true" } | None | None | false
 Command | Off | restore_session = false | Current | SetConfig { key: "restore_session", raw: "false" } | Some("Current") | None | false
@@ -2923,71 +2835,6 @@ Command | Reset Restore previous session to default | Currently Off | Reset | Se
 ## setting_edit changed restore_session "https://x.example/?q={}"
 ## setting_edit changed restore_session "two"
 ## setting_edit changed restore_session "bad value"
-## setting_edit changed home ""
-Command | Clear Home page URL | home = "" (currently Custom) | Clear | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed home "on"
-Command | Set Home page URL to “on” | home · currently Custom | Save | SetConfig { key: "home", raw: "on" } | None | Some("NEW VALUE") | false
-Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed home "off"
-Command | Set Home page URL to “off” | home · currently Custom | Save | SetConfig { key: "home", raw: "off" } | None | Some("NEW VALUE") | false
-Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed home "auto"
-Command | Set Home page URL to “auto” | home · currently Custom | Save | SetConfig { key: "home", raw: "auto" } | None | Some("NEW VALUE") | false
-Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed home "90"
-Command | Set Home page URL to “90” | home · currently Custom | Save | SetConfig { key: "home", raw: "90" } | None | Some("NEW VALUE") | false
-Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed home "3 h"
-Command | Set Home page URL to “3 h” | home · currently Custom | Save | SetConfig { key: "home", raw: "3 h" } | None | Some("NEW VALUE") | false
-Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed home "30 m"
-Command | Set Home page URL to “30 m” | home · currently Custom | Save | SetConfig { key: "home", raw: "30 m" } | None | Some("NEW VALUE") | false
-Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed home "never"
-Command | Set Home page URL to “never” | home · currently Custom | Save | SetConfig { key: "home", raw: "never" } | None | Some("NEW VALUE") | false
-Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed home "soonish"
-Command | Set Home page URL to “soonish” | home · currently Custom | Save | SetConfig { key: "home", raw: "soonish" } | None | Some("NEW VALUE") | false
-Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed home "Kagi"
-Command | Set Home page URL to “Kagi” | home · currently Custom | Save | SetConfig { key: "home", raw: "Kagi" } | None | Some("NEW VALUE") | false
-Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed home "duck"
-Command | Set Home page URL to “duck” | home · currently Custom | Save | SetConfig { key: "home", raw: "duck" } | None | Some("NEW VALUE") | false
-Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed home "https://x.example/?q={}"
-Command | Set Home page URL to “https://x.example/?q={}” | home · currently Custom | Save | SetConfig { key: "home", raw: "https://x.example/?q={}" } | None | Some("NEW VALUE") | false
-Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed home "two"
-Command | Set Home page URL to “two” | home · currently Custom | Save | SetConfig { key: "home", raw: "two" } | None | Some("NEW VALUE") | false
-Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed home "bad value"
-Command | Set Home page URL to “bad value” | home · currently Custom | Save | SetConfig { key: "home", raw: "bad value" } | None | Some("NEW VALUE") | false
-Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed agents.ask ""
-Command | On | agents.ask = true | Apply | SetConfig { key: "agents.ask", raw: "true" } | None | None | false
-Command | Off | agents.ask = false | Current | SetConfig { key: "agents.ask", raw: "false" } | Some("Current") | None | false
-Command | Reset Ask your agent from the command bar to default | Currently Off | Reset | SetConfig { key: "agents.ask", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed agents.ask "on"
-Command | On | agents.ask = true | Apply | SetConfig { key: "agents.ask", raw: "true" } | None | None | false
-Command | Off | agents.ask = false | Current | SetConfig { key: "agents.ask", raw: "false" } | Some("Current") | None | false
-Command | Reset Ask your agent from the command bar to default | Currently Off | Reset | SetConfig { key: "agents.ask", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed agents.ask "off"
-Command | Off | agents.ask = false | Current | SetConfig { key: "agents.ask", raw: "false" } | Some("Current") | None | false
-Command | Reset Ask your agent from the command bar to default | Currently Off | Reset | SetConfig { key: "agents.ask", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed agents.ask "auto"
-Command | Reset Ask your agent from the command bar to default | Currently Off | Reset | SetConfig { key: "agents.ask", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed agents.ask "90"
-## setting_edit changed agents.ask "3 h"
-## setting_edit changed agents.ask "30 m"
-## setting_edit changed agents.ask "never"
-## setting_edit changed agents.ask "soonish"
-## setting_edit changed agents.ask "Kagi"
-## setting_edit changed agents.ask "duck"
-## setting_edit changed agents.ask "https://x.example/?q={}"
-## setting_edit changed agents.ask "two"
-## setting_edit changed agents.ask "bad value"
 ## setting_edit changed tabs.sleep_after ""
 Command | Never | tabs.sleep_after = 0 | Apply | SetConfig { key: "tabs.sleep_after", raw: "0" } | None | None | false
 Command | 30 min | tabs.sleep_after = 30 | Apply | SetConfig { key: "tabs.sleep_after", raw: "30" } | None | None | false
@@ -3091,42 +2938,30 @@ Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 wee
 Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed shelf.keep_days "bad value"
 Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit changed history.keep_days ""
-Command | 14 days | history.keep_days = 14 | Current | SetConfig { key: "history.keep_days", raw: "14" } | Some("Current") | None | false
-Command | 30 days | history.keep_days = 30 | Apply | SetConfig { key: "history.keep_days", raw: "30" } | None | None | false
-Command | 90 days | history.keep_days = 90 | Apply | SetConfig { key: "history.keep_days", raw: "90" } | None | None | false
-Command | 6 months | history.keep_days = 180 | Apply | SetConfig { key: "history.keep_days", raw: "180" } | None | None | false
-Command | 1 year | history.keep_days = 365 | Apply | SetConfig { key: "history.keep_days", raw: "365" } | None | None | false
-Command | Forever | history.keep_days = 0 | Apply | SetConfig { key: "history.keep_days", raw: "0" } | None | None | false
-Command | Reset Keep history for to default | Currently 14 days | Reset | SetConfig { key: "history.keep_days", raw: "365" } | None | Some("ACTIONS") | false
-## setting_edit changed history.keep_days "on"
-Command | 6 months | history.keep_days = 180 | Apply | SetConfig { key: "history.keep_days", raw: "180" } | None | None | false
-Command | 14 days | history.keep_days = 14 | Current | SetConfig { key: "history.keep_days", raw: "14" } | Some("Current") | None | false
-Command | Reset Keep history for to default | Currently 14 days | Reset | SetConfig { key: "history.keep_days", raw: "365" } | None | Some("ACTIONS") | false
-## setting_edit changed history.keep_days "off"
-Command | Reset Keep history for to default | Currently 14 days | Reset | SetConfig { key: "history.keep_days", raw: "365" } | None | Some("ACTIONS") | false
-## setting_edit changed history.keep_days "auto"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit changed history.keep_days "90"
-Command | 90 days | history.keep_days = 90 | Apply | SetConfig { key: "history.keep_days", raw: "90" } | None | None | false
-## setting_edit changed history.keep_days "3 h"
-Command | 30 days | history.keep_days = 30 | Apply | SetConfig { key: "history.keep_days", raw: "30" } | None | None | false
-## setting_edit changed history.keep_days "30 m"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit changed history.keep_days "never"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit changed history.keep_days "soonish"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit changed history.keep_days "Kagi"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit changed history.keep_days "duck"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit changed history.keep_days "https://x.example/?q={}"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit changed history.keep_days "two"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
-## setting_edit changed history.keep_days "bad value"
-Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed sidebar.swipe_spaces ""
+Command | On | sidebar.swipe_spaces = true | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | None | false
+Command | Off | sidebar.swipe_spaces = false | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("Current") | None | false
+Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.swipe_spaces "on"
+Command | On | sidebar.swipe_spaces = true | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | None | false
+Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+Command | Off | sidebar.swipe_spaces = false | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("Current") | None | false
+## setting_edit changed sidebar.swipe_spaces "off"
+Command | Off | sidebar.swipe_spaces = false | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("Current") | None | false
+Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.swipe_spaces "auto"
+Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.swipe_spaces "90"
+## setting_edit changed sidebar.swipe_spaces "3 h"
+## setting_edit changed sidebar.swipe_spaces "30 m"
+## setting_edit changed sidebar.swipe_spaces "never"
+## setting_edit changed sidebar.swipe_spaces "soonish"
+## setting_edit changed sidebar.swipe_spaces "Kagi"
+## setting_edit changed sidebar.swipe_spaces "duck"
+## setting_edit changed sidebar.swipe_spaces "https://x.example/?q={}"
+## setting_edit changed sidebar.swipe_spaces "two"
+Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.swipe_spaces "bad value"
 ## setting_edit changed spaces ""
 Command | Remove “one” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
@@ -3197,6 +3032,259 @@ Command | Add space “bad value” | spaces (4 total) | Add | SetConfig { key: 
 Command | Remove “one” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed agents.ask ""
+Command | On | agents.ask = true | Apply | SetConfig { key: "agents.ask", raw: "true" } | None | None | false
+Command | Off | agents.ask = false | Current | SetConfig { key: "agents.ask", raw: "false" } | Some("Current") | None | false
+Command | Reset Ask your agent from the command bar to default | Currently Off | Reset | SetConfig { key: "agents.ask", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed agents.ask "on"
+Command | On | agents.ask = true | Apply | SetConfig { key: "agents.ask", raw: "true" } | None | None | false
+Command | Off | agents.ask = false | Current | SetConfig { key: "agents.ask", raw: "false" } | Some("Current") | None | false
+Command | Reset Ask your agent from the command bar to default | Currently Off | Reset | SetConfig { key: "agents.ask", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed agents.ask "off"
+Command | Off | agents.ask = false | Current | SetConfig { key: "agents.ask", raw: "false" } | Some("Current") | None | false
+Command | Reset Ask your agent from the command bar to default | Currently Off | Reset | SetConfig { key: "agents.ask", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed agents.ask "auto"
+Command | Reset Ask your agent from the command bar to default | Currently Off | Reset | SetConfig { key: "agents.ask", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed agents.ask "90"
+## setting_edit changed agents.ask "3 h"
+## setting_edit changed agents.ask "30 m"
+## setting_edit changed agents.ask "never"
+## setting_edit changed agents.ask "soonish"
+## setting_edit changed agents.ask "Kagi"
+## setting_edit changed agents.ask "duck"
+## setting_edit changed agents.ask "https://x.example/?q={}"
+## setting_edit changed agents.ask "two"
+## setting_edit changed agents.ask "bad value"
+## setting_edit changed sidebar.extensions ""
+Command | On | sidebar.extensions = true | Apply | SetConfig { key: "sidebar.extensions", raw: "true" } | None | None | false
+Command | Off | sidebar.extensions = false | Current | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("Current") | None | false
+Command | Reset Extension dock in sidebar to default | Currently Off | Reset | SetConfig { key: "sidebar.extensions", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.extensions "on"
+Command | On | sidebar.extensions = true | Apply | SetConfig { key: "sidebar.extensions", raw: "true" } | None | None | false
+Command | Reset Extension dock in sidebar to default | Currently Off | Reset | SetConfig { key: "sidebar.extensions", raw: "true" } | None | Some("ACTIONS") | false
+Command | Off | sidebar.extensions = false | Current | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("Current") | None | false
+## setting_edit changed sidebar.extensions "off"
+Command | Off | sidebar.extensions = false | Current | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("Current") | None | false
+Command | Reset Extension dock in sidebar to default | Currently Off | Reset | SetConfig { key: "sidebar.extensions", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.extensions "auto"
+Command | Reset Extension dock in sidebar to default | Currently Off | Reset | SetConfig { key: "sidebar.extensions", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.extensions "90"
+## setting_edit changed sidebar.extensions "3 h"
+## setting_edit changed sidebar.extensions "30 m"
+## setting_edit changed sidebar.extensions "never"
+## setting_edit changed sidebar.extensions "soonish"
+## setting_edit changed sidebar.extensions "Kagi"
+## setting_edit changed sidebar.extensions "duck"
+## setting_edit changed sidebar.extensions "https://x.example/?q={}"
+## setting_edit changed sidebar.extensions "two"
+## setting_edit changed sidebar.extensions "bad value"
+## setting_edit changed sidebar.extension_open ""
+Command | Popup over page | sidebar.extension_open = "popover" | Apply | SetConfig { key: "sidebar.extension_open", raw: "popover" } | None | None | false
+Command | Full tab | sidebar.extension_open = "tab" | Current | SetConfig { key: "sidebar.extension_open", raw: "tab" } | Some("Current") | None | false
+Command | Reset Open extensions in to default | Currently Full tab | Reset | SetConfig { key: "sidebar.extension_open", raw: "popover" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.extension_open "on"
+Command | Reset Open extensions in to default | Currently Full tab | Reset | SetConfig { key: "sidebar.extension_open", raw: "popover" } | None | Some("ACTIONS") | false
+Command | Full tab | sidebar.extension_open = "tab" | Current | SetConfig { key: "sidebar.extension_open", raw: "tab" } | Some("Current") | None | false
+Command | Popup over page | sidebar.extension_open = "popover" | Apply | SetConfig { key: "sidebar.extension_open", raw: "popover" } | None | None | false
+## setting_edit changed sidebar.extension_open "off"
+Command | Reset Open extensions in to default | Currently Full tab | Reset | SetConfig { key: "sidebar.extension_open", raw: "popover" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.extension_open "auto"
+## setting_edit changed sidebar.extension_open "90"
+## setting_edit changed sidebar.extension_open "3 h"
+## setting_edit changed sidebar.extension_open "30 m"
+## setting_edit changed sidebar.extension_open "never"
+Command | Popup over page | sidebar.extension_open = "popover" | Apply | SetConfig { key: "sidebar.extension_open", raw: "popover" } | None | None | false
+## setting_edit changed sidebar.extension_open "soonish"
+## setting_edit changed sidebar.extension_open "Kagi"
+## setting_edit changed sidebar.extension_open "duck"
+## setting_edit changed sidebar.extension_open "https://x.example/?q={}"
+## setting_edit changed sidebar.extension_open "two"
+## setting_edit changed sidebar.extension_open "bad value"
+## setting_edit changed sidebar.popup ""
+Command | Top right | sidebar.popup = "right" | Apply | SetConfig { key: "sidebar.popup", raw: "right" } | None | None | false
+Command | Top left | sidebar.popup = "left" | Current | SetConfig { key: "sidebar.popup", raw: "left" } | Some("Current") | None | false
+Command | Reset Extension popup corner to default | Currently Top left | Reset | SetConfig { key: "sidebar.popup", raw: "right" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.popup "on"
+Command | Reset Extension popup corner to default | Currently Top left | Reset | SetConfig { key: "sidebar.popup", raw: "right" } | None | Some("ACTIONS") | false
+Command | Top left | sidebar.popup = "left" | Current | SetConfig { key: "sidebar.popup", raw: "left" } | Some("Current") | None | false
+## setting_edit changed sidebar.popup "off"
+Command | Top left | sidebar.popup = "left" | Current | SetConfig { key: "sidebar.popup", raw: "left" } | Some("Current") | None | false
+Command | Reset Extension popup corner to default | Currently Top left | Reset | SetConfig { key: "sidebar.popup", raw: "right" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.popup "auto"
+Command | Reset Extension popup corner to default | Currently Top left | Reset | SetConfig { key: "sidebar.popup", raw: "right" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.popup "90"
+## setting_edit changed sidebar.popup "3 h"
+## setting_edit changed sidebar.popup "30 m"
+## setting_edit changed sidebar.popup "never"
+## setting_edit changed sidebar.popup "soonish"
+## setting_edit changed sidebar.popup "Kagi"
+## setting_edit changed sidebar.popup "duck"
+## setting_edit changed sidebar.popup "https://x.example/?q={}"
+## setting_edit changed sidebar.popup "two"
+## setting_edit changed sidebar.popup "bad value"
+## setting_edit changed sidebar.pinned_extensions ""
+Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Reset Pinned dock extensions to default | Currently one, two, three | Reset | SetConfig { key: "sidebar.pinned_extensions", raw: "[]" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.pinned_extensions "on"
+Command | Add extension “on” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"on\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed sidebar.pinned_extensions "off"
+Command | Add extension “off” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"off\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed sidebar.pinned_extensions "auto"
+Command | Add extension “auto” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed sidebar.pinned_extensions "90"
+Command | Add extension “90” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"90\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed sidebar.pinned_extensions "3 h"
+Command | Add extension “3 h” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed sidebar.pinned_extensions "30 m"
+Command | Add extension “30 m” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed sidebar.pinned_extensions "never"
+Command | Add extension “never” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"never\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed sidebar.pinned_extensions "soonish"
+Command | Add extension “soonish” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed sidebar.pinned_extensions "Kagi"
+Command | Add extension “Kagi” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed sidebar.pinned_extensions "duck"
+Command | Add extension “duck” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed sidebar.pinned_extensions "https://x.example/?q={}"
+Command | Add extension “https://x.example/?q={}” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed sidebar.pinned_extensions "two"
+Command | Cannot add “two” | duplicate extension "two" | Fix input | Prompt | Some("Invalid") | Some("ADD NEW") | false
+Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed sidebar.pinned_extensions "bad value"
+Command | Add extension “bad value” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed extensions ""
+Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Reset Unpacked extensions to default | Currently one, two, three | Reset | SetConfig { key: "extensions", raw: "[]" } | None | Some("ACTIONS") | false
+## setting_edit changed extensions "on"
+Command | Add extension “on” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"on\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed extensions "off"
+Command | Add extension “off” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"off\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed extensions "auto"
+Command | Add extension “auto” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed extensions "90"
+Command | Add extension “90” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"90\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed extensions "3 h"
+Command | Add extension “3 h” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed extensions "30 m"
+Command | Add extension “30 m” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed extensions "never"
+Command | Add extension “never” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"never\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed extensions "soonish"
+Command | Add extension “soonish” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed extensions "Kagi"
+Command | Add extension “Kagi” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed extensions "duck"
+Command | Add extension “duck” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed extensions "https://x.example/?q={}"
+Command | Add extension “https://x.example/?q={}” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed extensions "two"
+Command | Add extension “two” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"two\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed extensions "bad value"
+Command | Add extension “bad value” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
+Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
+## setting_edit changed mods.enabled ""
+Command | On | mods.enabled = true | Apply | SetConfig { key: "mods.enabled", raw: "true" } | None | None | false
+Command | Off | mods.enabled = false | Current | SetConfig { key: "mods.enabled", raw: "false" } | Some("Current") | None | false
+Command | Reset Enable Luau mods to default | Currently Off | Reset | SetConfig { key: "mods.enabled", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed mods.enabled "on"
+Command | On | mods.enabled = true | Apply | SetConfig { key: "mods.enabled", raw: "true" } | None | None | false
+Command | Off | mods.enabled = false | Current | SetConfig { key: "mods.enabled", raw: "false" } | Some("Current") | None | false
+Command | Reset Enable Luau mods to default | Currently Off | Reset | SetConfig { key: "mods.enabled", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed mods.enabled "off"
+Command | Off | mods.enabled = false | Current | SetConfig { key: "mods.enabled", raw: "false" } | Some("Current") | None | false
+Command | Reset Enable Luau mods to default | Currently Off | Reset | SetConfig { key: "mods.enabled", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed mods.enabled "auto"
+Command | Reset Enable Luau mods to default | Currently Off | Reset | SetConfig { key: "mods.enabled", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed mods.enabled "90"
+## setting_edit changed mods.enabled "3 h"
+## setting_edit changed mods.enabled "30 m"
+## setting_edit changed mods.enabled "never"
+## setting_edit changed mods.enabled "soonish"
+## setting_edit changed mods.enabled "Kagi"
+## setting_edit changed mods.enabled "duck"
+## setting_edit changed mods.enabled "https://x.example/?q={}"
+## setting_edit changed mods.enabled "two"
+## setting_edit changed mods.enabled "bad value"
 ## setting_edit changed ai.provider ""
 Command | None | ai.provider = "" | Apply | SetConfig { key: "ai.provider", raw: "none" } | None | None | false
 Command | OpenRouter | ai.provider = "openrouter" | Apply | SetConfig { key: "ai.provider", raw: "openrouter" } | None | None | false
@@ -3307,169 +3395,6 @@ Command | Reset AI endpoint URL to default | Currently https://api.example/v1 | 
 ## setting_edit changed ai.endpoint "bad value"
 Command | Invalid value for ai.endpoint | endpoint URL cannot contain spaces | Fix input | Prompt | Some("Invalid") | Some("NEW VALUE") | false
 Command | Reset AI endpoint URL to default | Currently https://api.example/v1 | Reset | SetConfig { key: "ai.endpoint", raw: "" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.pinned_extensions ""
-Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Reset Pinned dock extensions to default | Currently one, two, three | Reset | SetConfig { key: "sidebar.pinned_extensions", raw: "[]" } | None | Some("ACTIONS") | false
-## setting_edit changed sidebar.pinned_extensions "on"
-Command | Add extension “on” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"on\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed sidebar.pinned_extensions "off"
-Command | Add extension “off” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"off\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed sidebar.pinned_extensions "auto"
-Command | Add extension “auto” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed sidebar.pinned_extensions "90"
-Command | Add extension “90” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"90\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed sidebar.pinned_extensions "3 h"
-Command | Add extension “3 h” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed sidebar.pinned_extensions "30 m"
-Command | Add extension “30 m” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed sidebar.pinned_extensions "never"
-Command | Add extension “never” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"never\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed sidebar.pinned_extensions "soonish"
-Command | Add extension “soonish” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed sidebar.pinned_extensions "Kagi"
-Command | Add extension “Kagi” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed sidebar.pinned_extensions "duck"
-Command | Add extension “duck” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed sidebar.pinned_extensions "https://x.example/?q={}"
-Command | Add extension “https://x.example/?q={}” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed sidebar.pinned_extensions "two"
-Command | Cannot add “two” | duplicate extension "two" | Fix input | Prompt | Some("Invalid") | Some("ADD NEW") | false
-Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed sidebar.pinned_extensions "bad value"
-Command | Add extension “bad value” | sidebar.pinned_extensions (4 total) | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From sidebar.pinned_extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed mods.enabled ""
-Command | On | mods.enabled = true | Apply | SetConfig { key: "mods.enabled", raw: "true" } | None | None | false
-Command | Off | mods.enabled = false | Current | SetConfig { key: "mods.enabled", raw: "false" } | Some("Current") | None | false
-Command | Reset Enable Luau mods to default | Currently Off | Reset | SetConfig { key: "mods.enabled", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed mods.enabled "on"
-Command | On | mods.enabled = true | Apply | SetConfig { key: "mods.enabled", raw: "true" } | None | None | false
-Command | Off | mods.enabled = false | Current | SetConfig { key: "mods.enabled", raw: "false" } | Some("Current") | None | false
-Command | Reset Enable Luau mods to default | Currently Off | Reset | SetConfig { key: "mods.enabled", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed mods.enabled "off"
-Command | Off | mods.enabled = false | Current | SetConfig { key: "mods.enabled", raw: "false" } | Some("Current") | None | false
-Command | Reset Enable Luau mods to default | Currently Off | Reset | SetConfig { key: "mods.enabled", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed mods.enabled "auto"
-Command | Reset Enable Luau mods to default | Currently Off | Reset | SetConfig { key: "mods.enabled", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed mods.enabled "90"
-## setting_edit changed mods.enabled "3 h"
-## setting_edit changed mods.enabled "30 m"
-## setting_edit changed mods.enabled "never"
-## setting_edit changed mods.enabled "soonish"
-## setting_edit changed mods.enabled "Kagi"
-## setting_edit changed mods.enabled "duck"
-## setting_edit changed mods.enabled "https://x.example/?q={}"
-## setting_edit changed mods.enabled "two"
-## setting_edit changed mods.enabled "bad value"
-## setting_edit changed extensions ""
-Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Reset Unpacked extensions to default | Currently one, two, three | Reset | SetConfig { key: "extensions", raw: "[]" } | None | Some("ACTIONS") | false
-## setting_edit changed extensions "on"
-Command | Add extension “on” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"on\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed extensions "off"
-Command | Add extension “off” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"off\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed extensions "auto"
-Command | Add extension “auto” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed extensions "90"
-Command | Add extension “90” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"90\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed extensions "3 h"
-Command | Add extension “3 h” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed extensions "30 m"
-Command | Add extension “30 m” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed extensions "never"
-Command | Add extension “never” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"never\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed extensions "soonish"
-Command | Add extension “soonish” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed extensions "Kagi"
-Command | Add extension “Kagi” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed extensions "duck"
-Command | Add extension “duck” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed extensions "https://x.example/?q={}"
-Command | Add extension “https://x.example/?q={}” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed extensions "two"
-Command | Add extension “two” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"two\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed extensions "bad value"
-Command | Add extension “bad value” | extensions (4 total) | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
-Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
-Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit missing
 ## shortcuts ""
 Command | Command bar | bar.open · ⌘T | Rebind | EnterScope(ShortcutEdit("bar.open")) | None | Some("KEYBOARD SHORTCUTS") | false

@@ -775,7 +775,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
     let subtitle = text(if ready {
         "It works beside you in your Space while you browse, and is told to ask before it pays, books or sends."
     } else {
-        "Lointain works with Claude Code, by Anthropic. It runs on your Mac and needs a paid Claude account."
+        AGENT_NEEDS
     })
         .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
         .color(color("#646468"))
@@ -803,9 +803,9 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
     // One button in one place: it does whatever is left, and the words under it say what.
     let end = match found {
         None => None,
-        Some(Found::Ready) => Some(icon(&icons::CHECK, 18.0).color(color("#1F6E43")).label("Done")),
+        Some(Found::Ready) => Some(icon(&icons::CHECK, 18.0).color(l.good_ink()).label("Done")),
         Some(_) => Some(
-            Button::new(&air(), if waiting { "Open Terminal again" } else { "Set up…" })
+            Button::new(&air(), agent_button(setup))
                 .primary_if(agent_first(s))
                 .press(|s: &mut State, tx: &mut rune::Tx| {
                     set_up_agent(s, tx.clock());
@@ -814,30 +814,14 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
                 .key("welcome-setup-btn"),
         ),
     };
-    let note = match found {
-        None => "Looking for it on this Mac…",
-        Some(Found::NotInstalled) if waiting => "Setting up in Terminal…",
-        Some(Found::NotInstalled) => "Not on this Mac yet",
-        Some(Found::SignedOut) if waiting => "Installed. Signing in from Terminal…",
-        Some(Found::SignedOut) => "Installed, not signed in yet",
-        Some(Found::Unsure) => "Installed. Could not tell if it is signed in",
-        Some(Found::Ready) => "Installed and signed in",
-    };
+    let note = agent_note(setup);
     let program = line("welcome-setup-program", "Claude Code", note, end);
 
     // What happens now, in one place whatever the state.
-    let say = if let Some(why) = s.welcome.agent_trouble {
-        why.to_string()
-    } else if waiting {
-        "Finish in the Terminal window. This page updates by itself.".into()
-    } else {
-        match setup.need() {
-            Some(_) if found == Some(Found::Unsure) => "You can try a task already. If your agent does not start, set it up here.".into(),
-            Some(Need::Install) => "Terminal opens, asks before it installs anything, then signs you in. To do it later, type “Welcome” in ⌘T.".into(),
-            Some(Need::SignIn) => "Terminal opens and Claude Code signs you in. Lointain never sees your login. To do it later, type “Welcome” in ⌘T.".into(),
-            None => String::new(),
-        }
-    };
+    let mut say = agent_say(s).to_string();
+    if s.welcome.agent_trouble.is_none() && !waiting && matches!(found, Some(Found::NotInstalled | Found::SignedOut)) {
+        say.push_str(" To do it later, type “Welcome” in ⌘T.");
+    }
     let trouble = s.welcome.agent_trouble.is_some();
     // Terminal would not open: the page that says how, in a tab of the browser itself.
     let by_hand = (trouble && found == Some(Found::NotInstalled)).then(|| {
@@ -890,6 +874,46 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         )
         .child(program)
         .child(last)
+}
+
+/// What the agent is, said wherever it can be set up: before anything is installed.
+pub(crate) const AGENT_NEEDS: &str = "Lointain works with Claude Code, by Anthropic. It runs on your Mac and needs a paid Claude account.";
+
+/// What a look at the agent found, beside its name. Settings → Agent says the same.
+pub(crate) fn agent_note(setup: &Setup) -> &'static str {
+    let waiting = setup.waiting();
+    match setup.found() {
+        None => "Looking for it on this Mac…",
+        Some(Found::NotInstalled) if waiting => "Setting up in Terminal…",
+        Some(Found::NotInstalled) => "Not on this Mac yet",
+        Some(Found::SignedOut) if waiting => "Installed. Signing in from Terminal…",
+        Some(Found::SignedOut) => "Installed, not signed in yet",
+        Some(Found::Unsure) => "Installed. Could not tell if it is signed in",
+        Some(Found::Ready) => "Installed and signed in",
+    }
+}
+
+/// What happens when the button is pressed, what is awaited, or why Terminal did not open. Empty
+/// when nothing is left to do.
+pub(crate) fn agent_say(s: &State) -> &'static str {
+    let setup = &s.welcome.agent;
+    if let Some(why) = s.welcome.agent_trouble {
+        return why;
+    }
+    if setup.waiting() {
+        return "Finish in the Terminal window. This page updates by itself.";
+    }
+    match setup.need() {
+        Some(_) if setup.found() == Some(Found::Unsure) => "You can try a task already. If your agent does not start, set it up here.",
+        Some(Need::Install) => "Terminal opens, asks before it installs anything, then signs you in.",
+        Some(Need::SignIn) => "Terminal opens and Claude Code signs you in. Lointain never sees your login.",
+        None => "",
+    }
+}
+
+/// What the button that sets the agent up says.
+pub(crate) fn agent_button(setup: &Setup) -> &'static str {
+    if setup.waiting() { "Open Terminal again" } else { "Set up…" }
 }
 
 /// What the last step's summary says of the agent.

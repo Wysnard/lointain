@@ -762,7 +762,7 @@ fn the_command_bar_offers_sleep_tabs_after_with_the_same_choices() {
     assert_eq!(rt.state.sleep.next_deadline(), Some(left + 240.0 * MIN), "and the deadline moved with it");
 }
 
-/// Settings → General → "Sleep tabs after": the six choices, the current one checked; a click
+/// Settings → Tabs → "Sleep tabs after": the six choices, the current one checked; a click
 /// applies and saves it; a value from the file that is none of them is shown as it is.
 #[test]
 fn settings_offers_the_choices_and_shows_a_custom_value_truthfully() {
@@ -1254,6 +1254,7 @@ fn many_awake_discovery_toast_opens_settings_and_cap_toast_fires_once() {
         rt.state.b.active_tab().is_some_and(|t| t.url == lointain_core::url::SETTINGS_URL),
         "OpenSettings action opened Settings"
     );
+    assert_eq!(rt.state.settings.section, lointain::settings::Section::Tabs, "on the page that holds it");
 
     // Discovery toast must not repeat once shown.
     pass(&mut rt, 2.0);

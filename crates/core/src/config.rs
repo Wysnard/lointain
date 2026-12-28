@@ -11,8 +11,6 @@ pub struct Config {
     /// or "high". The page itself always stays solid.
     pub transparency: String,
     pub search: Search,
-    /// What a new tab opens before you type ("" = the command bar only).
-    pub home: String,
     /// Unpacked extension folders loaded at startup. `~` is your home folder; relative paths are
     /// under the config folder.
     pub extensions: Vec<String>,
@@ -245,7 +243,6 @@ impl Default for Config {
         Config {
             transparency: "medium".into(),
             search: Search::default(),
-            home: String::new(),
             extensions: vec![],
             sidebar: Sidebar::default(),
             spaces: vec!["Personal".into(), "Work".into()],
@@ -329,7 +326,7 @@ mod tests {
 
     #[test]
     fn errors_are_reported() {
-        assert!(Config::parse("home = 3").is_err());
+        assert!(Config::parse("icon_labels = 3").is_err());
         assert_eq!(Config::parse("transparency = \"lots\"").unwrap_err(), "transparency = \"lots\" is not one of none, low, medium, high");
     }
 

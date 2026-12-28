@@ -112,14 +112,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("settings-general-import", |s| {
         s.open_settings_section(settings::Section::General);
     }),
-    // Settings → General, filtered to the per-Space logins card (each Space is its own cookie jar).
+    // Settings searched for the per-Space logins card (each Space is its own cookie jar).
     ("settings-logins", |s| {
-        s.open_settings_section(settings::Section::General);
+        s.open_settings_section(settings::Section::Spaces);
         s.settings.search = rune::TextEdit::new("logins");
         // A jar no Space uses now (a renamed Space's): its row offers Forget….
         s.jar_map.kept = vec![("Side".into(), 4)];
     }),
-    // Forgetting kept logins asks first (Settings → General → Logins per Space, the bar).
+    // Forgetting kept logins asks first (Settings → Spaces and logins, the bar).
     ("forget-jars-confirm", |s| {
         s.bar_inline = true;
         s.confirm = Some(crate::confirm::SpaceConfirm::ForgetJars { jars: vec![("Side".into(), 4)], return_focus: None });
@@ -1010,12 +1010,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // ---- Settings & welcome ---------------------------------------------------------------------
     ("settings", |s| {
         demo_extensions(s);
-        s.open_settings();
+        s.open_settings_section(settings::Section::Look);
     }),
     // The colour picker open under the swatches, on a colour that is only tried.
     ("settings-colour", |s| {
         demo_extensions(s);
-        s.open_settings();
+        s.open_settings_section(settings::Section::Look);
         s.settings.picker.open_for(s.b.active_space, "#6E9AE8");
     }),
     // The same with the swatches' names shown, on a colour of the space's own.
@@ -1023,18 +1023,68 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.config.icon_labels = true;
         let id = s.b.active_space;
         s.b.set_color(id, lointain_core::SpaceColor::Own("#F2A65A".into())).unwrap();
-        s.open_settings();
+        s.open_settings_section(settings::Section::Look);
         s.settings.picker.open_for(id, "#F2A65A");
         s.settings.picker.picked.typed = rune::TextEdit::new("#12");
         s.settings.picker.picked.error = true;
     }),
-    ("settings-search", |s| {
-        s.open_settings();
-        s.settings.section = settings::Section::General;
-    }),
+    ("settings-general", |s| s.open_settings()),
+    ("settings-search", |s| s.open_settings_section(settings::Section::Search)),
     ("settings-history", |s| {
         s.open_settings();
         s.settings.search = rune::TextEdit::new("keep history");
+    }),
+    // Settings → Agent: Claude Code here and signed in, and the one thing left to do when not.
+    ("settings-agent", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::Ready), false);
+    }),
+    ("settings-agent-sign-in", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::SignedOut), false);
+    }),
+    ("settings-agent-install", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::NotInstalled), false);
+    }),
+    ("settings-agent-looking", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::default();
+    }),
+    ("settings-agent-waiting", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::NotInstalled), true);
+    }),
+    ("settings-agent-unsure", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::Unsure), false);
+    }),
+    ("settings-agent-trouble", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::NotInstalled), false);
+        s.welcome.agent_trouble = Some(crate::agent_task::NO_TERMINAL_INSTALL);
+    }),
+    // Private browsing, where an agent never works: no keys, and why.
+    ("settings-agent-private", |s| {
+        demo_private(s);
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::Ready), false);
+    }),
+    ("settings-agent-off", |s| {
+        s.config.agents.ask = false;
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::Ready), false);
+    }),
+    ("settings-tabs", |s| s.open_settings_section(settings::Section::Tabs)),
+    ("settings-spaces", |s| {
+        s.open_settings_section(settings::Section::Spaces);
+        s.jar_map.kept = vec![("Side".into(), 4)];
+    }),
+    // A value that can't be used: the reason stands under the field, and the saved one stays.
+    ("settings-field-error", |s| {
+        s.open_settings_section(settings::Section::Search);
+        s.settings.search_url = rune::TextEdit::new("https://kagi.com/search");
+        settings::save_field(s, &settings::FeedbackField::SearchUrl);
     }),
     ("settings-shortcuts", |s| {
         s.open_settings();
@@ -1054,12 +1104,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("settings-private", |s| {
         demo_private(s);
-        s.open_settings();
+        s.open_settings_section(settings::Section::Look);
     }),
     ("settings-split", |s| {
         demo_extensions(s);
         let page = s.b.current().active.unwrap();
-        s.open_settings();
+        s.open_settings_section(settings::Section::Look);
         let settings_tab = s.b.current().active.unwrap();
         let _ = s.b.split(page, settings_tab, lointain_core::Side::Right);
     }),

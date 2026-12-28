@@ -6975,3 +6975,44 @@ ts	id	event	commit	hash	note	result
 2026-12-27T21:00:52Z	history-rows	run	bbdfa320	e996deb12992ceab	exit 0, 41 s	holds
 2026-12-27T21:01:33Z	history-rows	sync	bbdfa320	e996deb12992ceab	Select and folds glide; what a row stands for is unchanged	holds
 2026-12-27T21:14:37Z	agent-setup	run	7e14bae9	3b97f677857f121f	exit 0, 20.1 s	holds
+2026-12-28T07:26:08Z	settings-places	add	93aeb29b	200520e1cfd64cc4	Every setting on offer is drawn on exactly one page of Settings, the one its SettingSection names and the bar and the CLI group it under; a search for its title or its page's name shows it; an address opens its section by its id now or before the split; and no pane cuts a section's name	unchecked
+2026-12-28T07:26:08Z	settings-fields	add	93aeb29b	7025fa8cfa7c52a8	A text field of Settings saves a valid value on Return, on leaving it by a press, by Tab or for another page, and on quitting; a value that can't be used never replaces the saved one and says why until the text changes, whatever else is saved; Escape puts the saved value back and saves nothing	unchecked
+2026-12-28T07:26:13Z	settings-places	run	93aeb29b	200520e1cfd64cc4	exit 0, 82.2 s	holds
+2026-12-28T07:30:44Z	settings-places	mutate	93aeb29b	200520e1cfd64cc4	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/settings-places.txt	killed 6 of 6
+2026-12-28T07:30:44Z	settings-fields	run	93aeb29b	7025fa8cfa7c52a8	exit 0, 42.9 s	holds
+2026-12-28T07:33:34Z	settings-fields	mutate	93aeb29b	7025fa8cfa7c52a8	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/settings-fields.txt	killed 6 of 6
+2026-12-28T07:43:21Z	settings-fields	amend	5a519959	10a4129168a4fe52	was {"property":"A text field of Settings saves a valid value on Return, on leaving it by a press, by Tab or for another page, and on quitting; a value that can't be used never replaces the saved one and says why until the text changes, whatever else is saved; Escape puts the saved value back and saves nothing","covers":"crates/app/src/settings/mod.rs,crates/app/src/settings/view.rs","command":"sh verify/cargo-test.sh -q -p lointain --lib settings::tests::fields_save","level":"sampled"} evidence: 5a519959, judge round 1 F2	unchecked
+2026-12-28T07:44:57Z	settings-fields	mutate	5a519959	10a4129168a4fe52	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/settings-fields.txt	killed 7 of 7
+2026-12-28T07:46:21Z	settings-places	mutate	5a519959	c43a240872bd8232	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/settings-places.txt	killed 6 of 6
+2026-12-28T07:46:21Z	settings-fields	run	5a519959	10a4129168a4fe52	exit 0, 59.9 s	holds
+2026-12-28T07:47:21Z	settings-fields	sync	5a519959	10a4129168a4fe52	Read the split of Settings: pages by SettingSection, the home setting gone, fields saved by save_field, the engine saved as a pair	holds
+2026-12-28T07:47:22Z	settings-places	run	5a519959	c43a240872bd8232	exit 0, 17.8 s	holds
+2026-12-28T07:47:40Z	settings-places	sync	5a519959	c43a240872bd8232	Read the split of Settings: pages by SettingSection, the home setting gone, fields saved by save_field, the engine saved as a pair	holds
+2026-12-28T07:47:40Z	settings-parity	run	5a519959	f3ccbc37889a8e81	exit 0, 2.5 s	holds
+2026-12-28T07:47:43Z	settings-parity	sync	5a519959	f3ccbc37889a8e81	Read the split of Settings: pages by SettingSection, the home setting gone, fields saved by save_field, the engine saved as a pair	holds
+2026-12-28T07:47:43Z	settings-config-edit	run	5a519959	efd1d2fe6b738f4e	exit 0, 6.9 s	holds
+2026-12-28T07:47:50Z	settings-config-edit	sync	5a519959	efd1d2fe6b738f4e	Read the split of Settings: pages by SettingSection, the home setting gone, fields saved by save_field, the engine saved as a pair	holds
+2026-12-28T08:15:00Z	settings-fields	mutate	f9e8383d	f1b09a6184d4dfc0	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/settings-fields.txt	killed 7 of 7
+2026-12-28T08:16:42Z	settings-places	mutate	f9e8383d	d4d201a70ef54b0c	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/settings-places.txt	killed 6 of 6
+2026-12-28T08:16:42Z	settings-fields	run	f9e8383d	f1b09a6184d4dfc0	exit 0, 38 s	holds
+2026-12-28T08:17:20Z	settings-fields	sync	f9e8383d	f1b09a6184d4dfc0	Read the split of Settings, the Agent page and the words it shares with the welcome; the promise holds as written	holds
+2026-12-28T08:17:20Z	settings-places	run	f9e8383d	d4d201a70ef54b0c	exit 0, 11.6 s	holds
+2026-12-28T08:17:32Z	settings-places	sync	f9e8383d	d4d201a70ef54b0c	Read the split of Settings, the Agent page and the words it shares with the welcome; the promise holds as written	holds
+2026-12-28T08:17:32Z	settings-parity	run	f9e8383d	2ddba13ee3877bcb	exit 0, 1.5 s	holds
+2026-12-28T08:17:33Z	settings-parity	sync	f9e8383d	2ddba13ee3877bcb	Read the split of Settings, the Agent page and the words it shares with the welcome; the promise holds as written	holds
+2026-12-28T08:17:33Z	settings-config-edit	run	f9e8383d	250d1fc6ca2727fd	exit 0, 4.1 s	holds
+2026-12-28T08:17:38Z	settings-config-edit	sync	f9e8383d	250d1fc6ca2727fd	Read the split of Settings, the Agent page and the words it shares with the welcome; the promise holds as written	holds
+2026-12-28T08:17:38Z	minimal-icons	run	f9e8383d	eadde16b0dc3911e	exit 0, 1.4 s	holds
+2026-12-28T08:17:39Z	minimal-icons	sync	f9e8383d	eadde16b0dc3911e	Read the split of Settings, the Agent page and the words it shares with the welcome; the promise holds as written	holds
+2026-12-28T08:17:39Z	agent-setup	run	f9e8383d	3b97f677857f121f	exit 0, 0.2 s	holds
+2026-12-28T08:17:40Z	agent-setup	sync	f9e8383d	3b97f677857f121f	Read the split of Settings, the Agent page and the words it shares with the welcome; the promise holds as written	holds
+2026-12-28T08:27:38Z	settings-fields	run	5cb01f14	3131a2f6bdded00a	exit 0, 67.5 s	holds
+2026-12-28T08:28:46Z	settings-fields	sync	5cb01f14	3131a2f6bdded00a	Judge round 3: closing Settings says a refused value was not saved, three titles as on the page; rebased	holds
+2026-12-28T08:28:46Z	settings-places	run	5cb01f14	8af1c8d0bb85dbb2	exit 0, 59 s	holds
+2026-12-28T08:29:45Z	settings-places	sync	5cb01f14	8af1c8d0bb85dbb2	Judge round 3: closing Settings says a refused value was not saved, three titles as on the page; rebased	holds
+2026-12-28T08:29:46Z	settings-parity	run	5cb01f14	19aeeaf59e8e26af	exit 0, 3 s	holds
+2026-12-28T08:29:49Z	settings-parity	sync	5cb01f14	19aeeaf59e8e26af	Judge round 3: closing Settings says a refused value was not saved, three titles as on the page; rebased	holds
+2026-12-28T08:29:49Z	settings-config-edit	run	5cb01f14	a92dc343a17d8235	exit 0, 14.2 s	holds
+2026-12-28T08:30:03Z	settings-config-edit	sync	5cb01f14	a92dc343a17d8235	Judge round 3: closing Settings says a refused value was not saved, three titles as on the page; rebased	holds
+2026-12-28T08:30:04Z	minimal-icons	run	5cb01f14	eadde16b0dc3911e	exit 0, 2.7 s	holds
+2026-12-28T08:30:06Z	minimal-icons	sync	5cb01f14	eadde16b0dc3911e	Judge round 3: closing Settings says a refused value was not saved, three titles as on the page; rebased	holds

@@ -208,7 +208,7 @@ impl State {
                 self.ext_manager.shortcuts = false;
                 return self.open_extensions_settings(id.as_deref());
             }
-            if let Some(sec) = crate::settings::Section::ALL.into_iter().find(|s| s.id() == section) {
+            if let Some(sec) = crate::settings::Section::from_id(&section) {
                 self.open_settings_section(sec);
                 return self.b.current().active.filter(|&id| self.is_settings_tab(id));
             }

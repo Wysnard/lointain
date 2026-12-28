@@ -2,6 +2,7 @@
 //! or "Settings" in the command bar. Lives as a real browser tab in Rune's page card (including
 //! side-by-side or stacked split view) without creating a Chromium process.
 
+pub mod agent;
 mod extensions;
 mod view;
 pub use extensions::add_typed_site;
@@ -16,6 +17,7 @@ use lointain_core::config_edit::{
     SEARCH_PRESETS, TomlValue, save_config_key, save_config_keys, save_key_binding, validate_search_url,
 };
 use lointain_core::keys::{BINDINGS, Chord, Keymap};
+use lointain_core::settings::SettingSection;
 use lointain_engine::Command;
 use rune::{Color, Cursor, El, GridTrack, Key, KeyEvent, ScrollSpec, SurfaceFit, TextEdit, Tx, col, el, icon, row, spacer, text};
 
@@ -31,42 +33,73 @@ use crate::state::State;
 /// Sections in the Settings navigation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
-    Appearance,
     General,
+    Look,
+    Search,
+    Tabs,
+    Spaces,
+    Agent,
     Shortcuts,
     Extensions,
 }
 
 impl Section {
-    pub const ALL: [Section; 4] = [
-        Section::Appearance,
+    /// Every section, in the order of the rail.
+    pub const ALL: [Section; 8] = [
         Section::General,
+        Section::Look,
+        Section::Search,
+        Section::Tabs,
+        Section::Spaces,
+        Section::Agent,
         Section::Shortcuts,
         Section::Extensions,
     ];
 
+    /// The part of the settings table this page draws; `None` for the shortcuts, which have a file
+    /// of their own.
+    pub fn settings(self) -> Option<SettingSection> {
+        Some(match self {
+            Section::General => SettingSection::General,
+            Section::Look => SettingSection::Look,
+            Section::Search => SettingSection::Search,
+            Section::Tabs => SettingSection::Tabs,
+            Section::Spaces => SettingSection::Spaces,
+            Section::Agent => SettingSection::Agent,
+            Section::Shortcuts => return None,
+            Section::Extensions => SettingSection::Extensions,
+        })
+    }
+
     pub fn id(self) -> &'static str {
-        match self {
-            Section::Appearance => "appearance",
-            Section::General => "general",
-            Section::Shortcuts => "shortcuts",
-            Section::Extensions => "extensions",
+        self.settings().map_or("shortcuts", SettingSection::id)
+    }
+
+    /// The section a Settings address names, by its id now or the one it had before.
+    pub fn from_id(id: &str) -> Option<Section> {
+        match id {
+            "appearance" => Some(Section::Look),
+            _ => Self::ALL.into_iter().find(|s| s.id() == id),
         }
     }
 
     pub fn title(self) -> &'static str {
-        match self {
-            Section::Appearance => "Appearance",
-            Section::General => "General",
-            Section::Shortcuts => "Shortcuts",
-            Section::Extensions => "Extensions",
-        }
+        self.settings().map_or("Shortcuts", SettingSection::title)
+    }
+
+    /// The name where there is little room.
+    fn short_title(self) -> &'static str {
+        if self == Section::Spaces { "Spaces" } else { self.title() }
     }
 
     pub fn subtitle(self) -> &'static str {
         match self {
-            Section::Appearance => "Space colour, transparency, page scheme, and private look",
-            Section::General => "Search engine, startup spaces, sidebar, downloads, and privacy",
+            Section::General => "Downloads, history, bookmarks, updates, and feedback",
+            Section::Look => "Space colour, transparency, page scheme, and the sidebar",
+            Section::Search => "The engine the command bar searches with, and its suggestions",
+            Section::Tabs => "What comes back at the start, sleeping tabs, and the shelf",
+            Section::Spaces => "Reset a Space’s logins, and choose what a new profile starts with",
+            Section::Agent => "Hand a task to your own agent from the command bar",
             Section::Shortcuts => "Choose Edit and press any key combination to rebind",
             Section::Extensions => "Install, turn on and off, site access, the dock, popups, and Luau mods",
         }
@@ -74,17 +107,33 @@ impl Section {
 
     pub fn icon(self) -> &'static rune::Icon {
         match self {
-            Section::Appearance => &icons::PALETTE,
             Section::General => &icons::SETTINGS,
+            Section::Look => &icons::PALETTE,
+            Section::Search => &icons::SEARCH,
+            Section::Tabs => &icons::STACK,
+            Section::Spaces => &icons::SPACE,
+            Section::Agent => &icons::SPARK,
             Section::Shortcuts => &icons::KEYBOARD,
             Section::Extensions => &icons::PUZZLE,
         }
     }
 
+    /// Whether bookmarks are imported on this page.
+    pub fn holds_import(self) -> bool {
+        self == Section::General
+    }
+
+    /// `query` without the words that name this section: what is left is looked for in its cards.
+    fn query_within(self, query: &str) -> String {
+        let title = self.title().to_ascii_lowercase();
+        let named = |w: &str| w == "settings" || w == self.id() || title.split_whitespace().any(|t| t == w);
+        query.split_whitespace().filter(|w| !named(w)).collect::<Vec<_>>().join(" ")
+    }
+
     fn step(self, delta: isize) -> Self {
-        let idx = Self::ALL.iter().position(|&s| s == self).unwrap_or(0) as isize;
-        let len = Self::ALL.len() as isize;
-        Self::ALL[(idx + delta).rem_euclid(len) as usize]
+        let all = Self::ALL;
+        let idx = all.iter().position(|&s| s == self).unwrap_or(0) as isize;
+        all[(idx + delta).rem_euclid(all.len() as isize) as usize]
     }
 }
 
@@ -95,11 +144,23 @@ pub enum FeedbackField {
     SearchName,
     SearchUrl,
     SearchSuggest,
-    HomeUrl,
     NewSpace,
     Downloads,
     AiEndpoint,
     Shortcut(String),
+}
+
+impl FeedbackField {
+    /// The key of the box it is typed in.
+    fn key(&self) -> Option<&'static str> {
+        Some(match self {
+            FeedbackField::SearchName => "settings-search-name",
+            FeedbackField::SearchUrl => "settings-search-url",
+            FeedbackField::SearchSuggest => "settings-search-suggest-url",
+            FeedbackField::Downloads => "settings-downloads-folder",
+            _ => return None,
+        })
+    }
 }
 
 /// Status or validation feedback shown inside Settings.
@@ -128,17 +189,20 @@ pub struct SettingsState {
     pub colour_space: Option<SpaceId>,
     /// The picker under the Space colour swatches.
     pub picker: crate::appearance::PickerState,
-    /// Draft buffers for free-text config fields (committed explicitly or on Enter).
+    /// Draft buffers for free-text config fields, saved on Return or when they are left.
     pub search_name: TextEdit,
     pub search_url: TextEdit,
     pub search_suggest: TextEdit,
-    pub home_url: TextEdit,
     pub downloads_folder: TextEdit,
     pub new_space_name: TextEdit,
     pub ai_model: TextEdit,
     pub ai_endpoint: TextEdit,
     /// Inline validation / status feedback shown inside Settings.
     pub feedback: Option<Feedback>,
+    /// What is wrong with the text in a field. It stays with that text, whatever else is saved.
+    pub errors: Vec<(FeedbackField, String)>,
+    /// Since when the agent's card is on screen, and whether it was looked at since.
+    agent_shown: Option<(f64, bool)>,
     /// Command id currently waiting for a keyboard chord press.
     pub recording_key: Option<String>,
     /// Conflict offered for one-click replacement while recording a shortcut.
@@ -152,19 +216,20 @@ pub struct SettingsState {
 impl Default for SettingsState {
     fn default() -> Self {
         Self {
-            section: Section::Appearance,
+            section: Section::General,
             search: TextEdit::new(""),
             colour_space: None,
             picker: Default::default(),
             search_name: TextEdit::new(""),
             search_url: TextEdit::new(""),
             search_suggest: TextEdit::new(""),
-            home_url: TextEdit::new(""),
             downloads_folder: TextEdit::new(""),
             new_space_name: TextEdit::new(""),
             ai_model: TextEdit::new(""),
             ai_endpoint: TextEdit::new(""),
             feedback: None,
+            errors: vec![],
+            agent_shown: None,
             recording_key: None,
             pending_conflict: None,
             reset_armed: false,
@@ -174,15 +239,19 @@ impl Default for SettingsState {
 }
 
 impl SettingsState {
+    fn clear_error(&mut self, field: &FeedbackField) {
+        self.errors.retain(|(f, _)| f != field);
+    }
+
     /// Syncs draft text fields from the live `Config`.
     pub fn sync_from(&mut self, cfg: &Config) {
+        self.errors.clear();
         self.search_name = TextEdit::new(&cfg.search.name);
         self.search_url = TextEdit::new(&cfg.search.url);
         self.search_suggest = TextEdit::new(match &cfg.search.suggest {
             lointain_core::config::Suggest::Url(u) => u.as_str(),
             _ => "",
         });
-        self.home_url = TextEdit::new(&cfg.home);
         self.downloads_folder = TextEdit::new(&cfg.downloads.folder);
         self.ai_model = TextEdit::new(&cfg.ai.model);
         self.ai_endpoint = TextEdit::new(&cfg.ai.endpoint);
@@ -207,9 +276,6 @@ impl SettingsState {
                 _ => "",
             };
             self.search_suggest = TextEdit::new(new_sug);
-        }
-        if self.home_url.text == old.home {
-            self.home_url = TextEdit::new(&new.home);
         }
         if self.downloads_folder.text == old.downloads.folder {
             self.downloads_folder = TextEdit::new(&new.downloads.folder);
@@ -250,7 +316,7 @@ impl State {
         self.close_appearance_picker();
         self.settings.colour_space = None;
         self.settings.section = section;
-        if section != Section::General {
+        if !section.holds_import() {
             crate::bookmark_import::close(self);
         }
         self.settings.search = TextEdit::new("");
@@ -290,7 +356,7 @@ const SPACE_COLOUR_WORDS: &str = "space colour color tint swatch palette hex gre
 /// Whether the Space colour part of Settings is on screen, by its page or by a search.
 pub(crate) fn space_colour_shows(s: &State) -> bool {
     let query = s.settings.search.text.trim().to_ascii_lowercase();
-    s.settings_active() && if query.is_empty() { s.settings.section == Section::Appearance } else { view::matches_query(Some(&query), SPACE_COLOUR_WORDS) }
+    s.settings_active() && if query.is_empty() { s.settings.section == Section::Look } else { view::matches_query(Some(&Section::Look.query_within(&query)), SPACE_COLOUR_WORDS) }
 }
 
 pub(crate) fn target_space_id(s: &State) -> SpaceId {
@@ -315,14 +381,13 @@ fn switch_section(s: &mut State, sec: Section, tx: &mut Tx) {
     ensure_settings_active(s);
     s.close_appearance_picker();
     s.settings.section = sec;
-    if sec != Section::General {
+    if !sec.holds_import() {
         crate::bookmark_import::close(s);
     }
     s.settings.search = TextEdit::new("");
     s.settings.recording_key = None;
     s.settings.pending_conflict = None;
     s.settings.reset_armed = false;
-    s.settings.sync_from(&s.config);
     if s.settings.feedback.as_ref().is_some_and(|f| f.field != FeedbackField::Global) {
         s.settings.feedback = None;
     }
@@ -336,6 +401,77 @@ fn set_feedback(s: &mut State, field: FeedbackField, msg: impl Into<String>, is_
         is_err,
         at: Instant::now(),
     });
+}
+
+/// Says under `field` why what is in it was not saved.
+fn refuse(s: &mut State, field: FeedbackField, why: impl Into<String>) {
+    s.settings.clear_error(&field);
+    s.settings.errors.push((field, why.into()));
+}
+
+/// The fields that save by themselves.
+const SAVED_FIELDS: [FeedbackField; 4] =
+    [FeedbackField::SearchName, FeedbackField::SearchUrl, FeedbackField::SearchSuggest, FeedbackField::Downloads];
+
+/// Saves what is in `field` when it is not what is saved already. A value that can't be used stays
+/// in the field with the reason under it, and the saved one stays in use.
+pub fn save_field(s: &mut State, field: &FeedbackField) {
+    let mut saved = SettingsState::default();
+    saved.sync_from(&s.config);
+    let same = |a: &TextEdit, b: &TextEdit| a.text.trim() == b.text;
+    match field {
+        FeedbackField::SearchName | FeedbackField::SearchUrl
+            if !same(&s.settings.search_name, &saved.search_name) || !same(&s.settings.search_url, &saved.search_url) =>
+        {
+            apply_search_engine(s)
+        }
+        FeedbackField::SearchSuggest if !same(&s.settings.search_suggest, &saved.search_suggest) => apply_custom_search_suggest(s),
+        FeedbackField::Downloads if !same(&s.settings.downloads_folder, &saved.downloads_folder) => apply_downloads_folder(s),
+        // Nothing new: the reason goes, and so do spaces typed around the saved value.
+        _ => {
+            revert_field(s, field);
+        }
+    }
+}
+
+/// A refused value goes with the Settings tab it was typed in: this says so, once it is closed.
+pub(crate) fn poll(s: &mut State) -> bool {
+    if s.settings.errors.is_empty() || s.b.tabs.keys().any(|&id| s.is_settings_tab(id)) {
+        return false;
+    }
+    let why = s.settings.errors.swap_remove(0).1;
+    s.settings.sync_from(&s.config);
+    s.warn(&format!("Not saved. {why}"));
+    true
+}
+
+/// Quitting is leaving a field too.
+pub fn save_fields(s: &mut State) {
+    if s.settings_active() {
+        for f in &SAVED_FIELDS {
+            save_field(s, f);
+        }
+    }
+}
+
+/// Puts what is saved back in `field`. Returns whether that changed anything.
+fn revert_field(s: &mut State, field: &FeedbackField) -> bool {
+    let mut saved = SettingsState::default();
+    saved.sync_from(&s.config);
+    let st = &mut s.settings;
+    let (draft, was) = match field {
+        FeedbackField::SearchName => (&mut st.search_name, saved.search_name),
+        FeedbackField::SearchUrl => (&mut st.search_url, saved.search_url),
+        FeedbackField::SearchSuggest => (&mut st.search_suggest, saved.search_suggest),
+        FeedbackField::Downloads => (&mut st.downloads_folder, saved.downloads_folder),
+        _ => return false,
+    };
+    let changed = draft.text != was.text;
+    if changed {
+        *draft = was;
+    }
+    st.clear_error(field);
+    changed
 }
 
 fn persist_config(s: &mut State, table: Option<&str>, key: &str, value: &TomlValue, ok_msg: &str) {
@@ -405,6 +541,8 @@ pub fn select_search_preset(s: &mut State, name: &str, url: &str) {
     s.config.search.url = url.to_string();
     s.settings.search_name = TextEdit::new(name);
     s.settings.search_url = TextEdit::new(url);
+    s.settings.clear_error(&FeedbackField::SearchName);
+    s.settings.clear_error(&FeedbackField::SearchUrl);
     persist_config_batch(
         s,
         &[(Some("search"), "name", TomlValue::Str(name.into())), (Some("search"), "url", TomlValue::Str(url.into()))],
@@ -412,15 +550,21 @@ pub fn select_search_preset(s: &mut State, name: &str, url: &str) {
     );
 }
 
-pub fn apply_custom_search(s: &mut State) {
+
+/// The engine's name and its address are saved together, or neither is: a name never stands over
+/// another engine's address because the new one was refused.
+fn apply_search_engine(s: &mut State) {
     let name = s.settings.search_name.text.trim().to_string();
     let url = s.settings.search_url.text.trim().to_string();
+    s.settings.clear_error(&FeedbackField::SearchName);
+    s.settings.clear_error(&FeedbackField::SearchUrl);
     if name.is_empty() {
-        set_feedback(s, FeedbackField::SearchName, "Search engine name cannot be empty", true);
-        return;
+        refuse(s, FeedbackField::SearchName, "Search engine name cannot be empty.");
     }
     if let Err(err) = validate_search_url(&url) {
-        set_feedback(s, FeedbackField::SearchUrl, err, true);
+        refuse(s, FeedbackField::SearchUrl, err);
+    }
+    if s.settings.errors.iter().any(|(f, _)| matches!(f, FeedbackField::SearchName | FeedbackField::SearchUrl)) {
         return;
     }
     s.config.search.name = name.clone();
@@ -430,11 +574,12 @@ pub fn apply_custom_search(s: &mut State) {
     persist_config_batch(
         s,
         &[(Some("search"), "name", TomlValue::Str(name.clone())), (Some("search"), "url", TomlValue::Str(url))],
-        &format!("Search engine saved: {name}"),
+        &format!("Search engine: {name}"),
     );
 }
 
 pub fn set_search_suggest_mode(s: &mut State, mode: &str) {
+    s.settings.clear_error(&FeedbackField::SearchSuggest);
     match mode {
         "auto" => {
             s.config.search.suggest = lointain_core::config::Suggest::Auto;
@@ -457,23 +602,16 @@ pub fn apply_custom_search_suggest(s: &mut State) {
         return;
     }
     if let Err(err) = validate_search_url(&raw) {
-        set_feedback(s, FeedbackField::SearchSuggest, err, true);
+        refuse(s, FeedbackField::SearchSuggest, err.replace("Search URL", "Suggestions URL"));
         return;
     }
+    s.settings.clear_error(&FeedbackField::SearchSuggest);
     s.config.search.suggest = lointain_core::config::Suggest::Url(raw.clone());
     s.settings.search_suggest = TextEdit::new(&raw);
     persist_config(s, Some("search"), "suggest", &TomlValue::Str(raw), "Custom search suggest URL saved");
 }
 
-// ---- Home, sidebar, AI, session & downloads setters ---------------------------------------------
-
-pub fn apply_home_url(s: &mut State) {
-    let url = s.settings.home_url.text.trim().to_string();
-    s.config.home = url.clone();
-    s.settings.home_url = TextEdit::new(&url);
-    let msg = if url.is_empty() { "Home page cleared (command bar only)" } else { "Home page saved" };
-    persist_config(s, None, "home", &TomlValue::Str(url), msg);
-}
+// ---- Sidebar, AI, session & downloads setters ---------------------------------------------
 
 pub fn set_sidebar_side(s: &mut State, side: &str) {
     let canon = if side.eq_ignore_ascii_case("right") { "right" } else { "left" };
@@ -642,17 +780,20 @@ pub fn set_sidebar_popup(s: &mut State, side: &str) {
 pub fn apply_downloads_folder(s: &mut State) {
     let folder = s.settings.downloads_folder.text.trim().to_string();
     if folder.is_empty() {
-        set_feedback(s, FeedbackField::Downloads, "Download folder cannot be empty", true);
+        refuse(s, FeedbackField::Downloads, "Download folder cannot be empty.");
         return;
     }
     if folder.starts_with('~') && folder != "~" && !folder.starts_with("~/") {
-        set_feedback(s, FeedbackField::Downloads, "Use ~/ for your home folder, such as ~/Downloads", true);
+        refuse(s, FeedbackField::Downloads, "Use ~/ for your home folder, such as ~/Downloads.");
         return;
     }
-    if s.dir.as_os_str() != "/nonexistent" && !files::resolve(&s.dir, &folder).exists() {
-        set_feedback(s, FeedbackField::Downloads, "That folder does not exist", true);
+    if s.dir.as_os_str() != "/nonexistent"
+        && let Err(why) = files::check_folder(&s.dir, &folder)
+    {
+        refuse(s, FeedbackField::Downloads, why);
         return;
     }
+    s.settings.clear_error(&FeedbackField::Downloads);
     s.config.downloads.folder = folder.clone();
     s.settings.downloads_folder = TextEdit::new(&folder);
     s.apply_config();
@@ -875,11 +1016,10 @@ pub fn apply_config_from_bar(s: &mut State, key: &str, raw: &str) -> Result<Stri
     if spec.key == "downloads.folder"
         && let TomlValue::Str(ref folder) = tv
         && s.dir.as_os_str() != "/nonexistent"
-        && !files::resolve(&s.dir, folder).exists()
+        && let Err(why) = files::check_folder(&s.dir, folder)
     {
-        let msg = "That folder does not exist".to_string();
-        s.warn(&msg);
-        return Err(msg);
+        s.warn(why);
+        return Err(why.into());
     }
     let prev = s.config.clone();
     lointain_core::settings::apply_to_config(&mut s.config, spec, &tv)?;
@@ -1031,6 +1171,7 @@ const SETTING_SET_PREFIX: &str = "setting:set:";
 const SETTING_TOGGLE_PREFIX: &str = "setting:toggle:";
 const SETTING_OPEN_PREFIX: &str = "setting:open:";
 const SETTING_ERR_PREFIX: &str = "setting:err:";
+const SETTING_PAGE_PREFIX: &str = "setting:page:";
 
 /// Dynamic setting rows injected into the unscoped command bar:
 /// - Inline `set <key> <value>` shorthand (e.g. `set pages.scheme dark`)
@@ -1096,6 +1237,22 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
         return out;
     }
 
+    // "settings agent" goes to that page of Settings, before the settings on it.
+    if explicit_prefix {
+        let old = Section::from_id(filter);
+        let named = |sec: &Section| {
+            let title = sec.title().to_ascii_lowercase();
+            filter.split_whitespace().all(|w| title.split_whitespace().any(|t| t.starts_with(w) && (t != "and" || w == "and")))
+        };
+        for sec in Section::ALL.into_iter().filter(|sec| old == Some(*sec) || named(sec)) {
+            out.push(ModCommand {
+                id: format!("{SETTING_PAGE_PREFIX}{}", sec.id()),
+                title: format!("Open Settings: {}", sec.title()),
+                keywords: format!("setting settings config {q}"),
+            });
+        }
+    }
+
     static HAYSTACKS: std::sync::OnceLock<(String, Vec<String>)> = std::sync::OnceLock::new();
     let (all_haystacks, haystacks) = HAYSTACKS.get_or_init(|| {
         let each: Vec<String> = offered()
@@ -1149,12 +1306,16 @@ pub fn bar_open_key(id: &str) -> Option<&'static str> {
     lointain_core::settings::find(k).map(|s| s.key)
 }
 
-/// Runs a `setting:set:` / `setting:toggle:` / `setting:err:` command from the bar.
+/// Runs a `setting:page:` / `setting:set:` / `setting:toggle:` / `setting:err:` command from the bar.
 pub fn run_bar_command(s: &mut State, id: &str) -> bool {
     if let Some(rest) = id.strip_prefix(SETTING_SET_PREFIX) {
         if let Some((key, raw)) = rest.split_once('=') {
             let _ = apply_config_from_bar(s, key, raw);
         }
+        return true;
+    }
+    if let Some(sec) = id.strip_prefix(SETTING_PAGE_PREFIX).and_then(Section::from_id) {
+        s.open_settings_section(sec);
         return true;
     }
     if let Some(key) = id.strip_prefix(SETTING_TOGGLE_PREFIX) {
@@ -1206,7 +1367,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     if ev.key == Key::Escape {
-        if s.settings.section == Section::General && crate::bookmark_import::on_key(s, ev, tx) {
+        if s.settings.section.holds_import() && crate::bookmark_import::on_key(s, ev, tx) {
             return true;
         }
         if s.settings.picker.open && space_colour_shows(s) {
@@ -1228,6 +1389,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn field_has_err<'a>(s: &'a State, field: &FeedbackField) -> Option<&'a str> {
+    if let Some((_, why)) = s.settings.errors.iter().find(|(f, _)| f == field) {
+        return Some(why);
+    }
     s.settings.feedback.as_ref().filter(|f| f.is_err && &f.field == field).map(|f| f.msg.as_str())
 }
 
@@ -1416,7 +1580,7 @@ mod tests {
         // 2. When Settings is already active on another section, picking "Keyboard shortcuts" switches
         // to Shortcuts instead of toggling Settings closed.
         rt.update(|s, tx| {
-            s.settings.section = Section::Appearance;
+            s.settings.section = Section::Look;
             s.open_bar(crate::state::BarMode::NewTab, tx);
             s.bar.query = TextEdit::new("shortcut");
             let top = s.results().into_iter().next();
@@ -1478,7 +1642,6 @@ mod tests {
         // 2. Every setting on offer can be modified via the command bar (`set <key> <value>`).
         let updates: Vec<(&str, String)> = vec![
             ("transparency", "high".into()),
-            ("home", "https://example.com".into()),
             ("extensions", "/tmp/ext-1".into()),
             ("spaces", "Personal, Work, Lab".into()),
             ("restore_session", "false".into()),
@@ -1539,7 +1702,6 @@ mod tests {
         let parsed = Config::parse(&raw_toml).expect("persisted config.toml parses");
         assert_eq!(parsed, rt.state.config);
         assert_eq!(parsed.transparency, "high");
-        assert_eq!(parsed.home, "https://example.com");
         assert_eq!(parsed.extensions, vec!["/tmp/ext-1"]);
         assert_eq!(parsed.spaces, vec!["Personal", "Work", "Lab"]);
         assert!(!parsed.restore_session);
@@ -1639,7 +1801,7 @@ mod tests {
         let mut rt = Runtime::new(st, crate::view::view, (1280.0, 6000.0), Env::new(true, 1.0));
         rt.frame(0.0);
         let shows = |rt: &Runtime<State>, key: &str| rt.elements().iter().any(|e| e.key.as_deref().is_some_and(|k| k.starts_with(key)));
-        assert!(shows(&rt, "settings-logins-line"), "General is drawn, down to the card before it");
+        assert!(shows(&rt, "settings-card-import-bookmarks"), "General is drawn, down to the card before it");
         assert!(!shows(&rt, "settings-ai-"));
         for q in ["ai", "assistant", "ollama", "chatgpt"] {
             rt.update(|s, _| s.settings.search = TextEdit::new(q));
@@ -1649,7 +1811,7 @@ mod tests {
     }
 
     #[test]
-    fn native_settings_edits_remaining_six_fields_and_sidebar_right_places_page_left() {
+    fn native_settings_edits_remaining_fields_and_sidebar_right_places_page_left() {
         let dir = std::env::temp_dir().join(format!("lointain-native-settings-6-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -1672,10 +1834,8 @@ mod tests {
         let left_rect = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("settings-root")).expect("settings-root laid out").rect;
         assert!(left_rect[0] >= 240.0, "default left sidebar pushes page right: {left_rect:?}");
 
-        // Edit all 6 newly surfaced native Settings controls.
+        // Edit the newly surfaced native Settings controls.
         rt.update(|s, _tx| {
-            s.settings.home_url = TextEdit::new("https://lointain.app");
-            apply_home_url(s);
             s.settings.search_suggest = TextEdit::new("https://kagi.com/api/autosuggest?q={}");
             apply_custom_search_suggest(s);
             set_sidebar_side(s, "right");
@@ -1696,7 +1856,6 @@ mod tests {
         let raw = std::fs::read_to_string(dir.join("config.toml")).unwrap();
         assert!(raw.starts_with("# Lointain settings."));
         let parsed = Config::parse(&raw).expect("config.toml parses");
-        assert_eq!(parsed.home, "https://lointain.app");
         assert_eq!(parsed.search.suggest, lointain_core::config::Suggest::Url("https://kagi.com/api/autosuggest?q={}".into()));
         assert_eq!(parsed.sidebar.side, "right");
         assert_eq!(parsed.ai.provider, "ollama");
@@ -1711,6 +1870,147 @@ mod tests {
         assert_eq!(rt.state.config.ai.endpoint, "http://127.0.0.1:11434");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_bar_opens_a_page_of_settings_by_its_name() {
+        let ids = |q: &str| {
+            let mut s = State::demo();
+            s.bar.query = TextEdit::new(q);
+            bar_commands(&s).into_iter().map(|c| c.id).filter(|id| id.starts_with(SETTING_PAGE_PREFIX)).collect::<Vec<_>>()
+        };
+        assert_eq!(ids("settings agent"), ["setting:page:agent"]);
+        assert_eq!(ids("settings logins"), ["setting:page:spaces"]);
+        assert_eq!(ids("settings spaces and logins"), ["setting:page:spaces"]);
+        assert_eq!(ids("settings appearance"), ["setting:page:look"], "its name before");
+        let mut s = State::demo();
+        s.bar.query = TextEdit::new("settings agent");
+        assert!(matches!(&s.results()[0].target, lointain_core::commands::Target::Mod(m) if m == "setting:page:agent"), "Return opens it");
+        assert!(ids("agent").is_empty() && ids("best agent").is_empty(), "a search stays a search");
+        let mut s = State::demo();
+        assert!(run_bar_command(&mut s, "setting:page:agent"));
+        assert!(s.settings_active() && s.settings.section == Section::Agent);
+    }
+
+    /// A field saves on Return and when the keys leave it; a value that can't be used says why and never replaces the saved one.
+    #[test]
+    fn fields_save_when_left_and_a_bad_value_never_replaces_the_saved_one() {
+        let mut s = State::demo();
+        s.open_settings_section(Section::Search);
+        crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+        let mut rt = rune::App::new(crate::spec()).headless_runtime((1320.0, 1200.0), Env::new(true, 1.0));
+        let mut clock = 0.0;
+        let mut settle = |rt: &mut Runtime<State>| {
+            for _ in 0..4 {
+                clock += 0.5;
+                rt.frame(clock);
+            }
+        };
+        let shows = |rt: &Runtime<State>, words: &str| rt.elements().iter().any(|e| !e.exiting && e.text.as_deref() == Some(words));
+        settle(&mut rt);
+        assert!(!shows(&rt, "Save"), "no Save button");
+        let was = rt.state.config.search.url.clone();
+
+        rt.click("settings-search-name");
+        settle(&mut rt);
+        rt.state.settings.search_name = TextEdit::new("Mine");
+        rt.click("settings-search-url");
+        settle(&mut rt);
+        assert_eq!((rt.state.config.search.name.as_str(), &rt.state.config.search.url), ("Mine", &was), "saved as it is left");
+        rt.state.settings.search_url = TextEdit::new("https://mine.example/search");
+        rt.click("settings-search-suggest-url");
+        settle(&mut rt);
+        assert_eq!(rt.state.config.search.url, was, "the saved engine stays");
+        assert!(shows(&rt, "Search URL must include {} where the search words go."));
+
+        // A name typed over a refused address waits for it; both say why when both are wrong.
+        rt.click("settings-search-name");
+        settle(&mut rt);
+        rt.state.settings.search_name = TextEdit::new("Half");
+        rt.click("settings-search-suggest-url");
+        settle(&mut rt);
+        assert_eq!((rt.state.config.search.name.as_str(), &rt.state.config.search.url), ("Mine", &was), "never half an engine");
+        rt.click("settings-search-name");
+        settle(&mut rt);
+        rt.state.settings.search_name = TextEdit::new(" ");
+        rt.click("settings-search-suggest-url");
+        settle(&mut rt);
+        assert!(shows(&rt, "Search engine name cannot be empty.") && shows(&rt, "Search URL must include {} where the search words go."));
+        rt.state.settings.search_name = TextEdit::new("Mine");
+
+        // Another setting saved meanwhile leaves the reason where it is.
+        rt.click("settings-search-suggest-mode-off");
+        settle(&mut rt);
+        assert_eq!(rt.state.config.search.suggest, lointain_core::config::Suggest::Off);
+        assert!(shows(&rt, "Search URL must include {} where the search words go."));
+        // Leaving the empty suggest field never turns Off back into Auto.
+        rt.click("settings-search-suggest-url");
+        settle(&mut rt);
+        rt.click("settings-search-url");
+        settle(&mut rt);
+        assert_eq!(rt.state.config.search.suggest, lointain_core::config::Suggest::Off);
+
+        rt.state.settings.search_url = TextEdit::new("https://mine.example/?q={}");
+        rt.click("settings-nav-tabs");
+        settle(&mut rt);
+        assert_eq!((rt.state.config.search.name.as_str(), rt.state.config.search.url.as_str()), ("Mine", "https://mine.example/?q={}"));
+
+        // Closing Settings on a value that can't be used says it was not saved.
+        rt.update(|s, _| {
+            s.settings.search_url = TextEdit::new("https://bad.example");
+            save_field(s, &FeedbackField::SearchUrl);
+            assert!(s.close_settings());
+        });
+        settle(&mut rt);
+        assert_eq!(rt.state.config.search.url, "https://mine.example/?q={}");
+        assert!(rt.state.settings.errors.is_empty());
+        assert!(rt.state.toast.active().is_some_and(|t| t.message.starts_with("Not saved. Search URL must include {}")), "{:?}", rt.state.toast.active());
+        rt.update(|s, _| {
+            s.dismiss_toast();
+            s.open_settings_section(Section::Tabs);
+        });
+        settle(&mut rt);
+
+        // Return saves, and keeps the keys on a value that can't be used; Escape puts back the
+        // saved one.
+        let key = |rt: &mut Runtime<State>, key: Key| rt.key(KeyEvent { key, mods: Default::default() });
+        rt.click("settings-nav-general");
+        settle(&mut rt);
+        let was = rt.state.config.downloads.folder.clone();
+        rt.click("settings-downloads-folder");
+        settle(&mut rt);
+        rt.state.settings.downloads_folder = TextEdit::new("~someone/else");
+        key(&mut rt, Key::Enter);
+        settle(&mut rt);
+        assert_eq!(rt.state.config.downloads.folder, was);
+        assert!(shows(&rt, "Use ~/ for your home folder, such as ~/Downloads."));
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+        assert_eq!(rt.state.settings.downloads_folder.text, was);
+        assert!(rt.state.settings.errors.is_empty());
+        rt.click("settings-downloads-folder");
+        settle(&mut rt);
+        rt.state.settings.downloads_folder = TextEdit::new(" ~/Desktop ");
+        key(&mut rt, Key::Enter);
+        settle(&mut rt);
+        assert_eq!(rt.state.config.downloads.folder, "~/Desktop");
+
+        // Escape alone never saves; Tab and quitting do.
+        rt.click("settings-downloads-folder");
+        settle(&mut rt);
+        rt.state.settings.downloads_folder = TextEdit::new("~/Nope");
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+        assert_eq!(rt.state.config.downloads.folder, "~/Desktop");
+        rt.click("settings-downloads-folder");
+        settle(&mut rt);
+        rt.state.settings.downloads_folder = TextEdit::new("~/Tabbed");
+        key(&mut rt, Key::Tab);
+        settle(&mut rt);
+        assert_eq!(rt.state.config.downloads.folder, "~/Tabbed");
+        rt.state.settings.downloads_folder = TextEdit::new("~/Quit");
+        rt.update(|s, tx| crate::on_quit(s, tx));
+        assert_eq!(rt.state.config.downloads.folder, "~/Quit");
     }
 
     #[test]
@@ -1738,7 +2038,7 @@ mod tests {
         // Appearance live miniature preview mounts the Alpine horizon on Air Light and System,
         // and omits it on Dark page scheme and Private Night.
         let mut s = State::demo();
-        s.open_settings_section(Section::Appearance);
+        s.open_settings_section(Section::Look);
         let mut rt = Runtime::new(s, crate::view::view, (1320.0, 860.0), Env::new(true, 1.0));
         rt.frame(0.0);
         rt.frame(1.0);
@@ -1755,7 +2055,7 @@ mod tests {
 
         let mut priv_s = State::demo();
         priv_s.b.open_private("Private");
-        priv_s.open_settings_section(Section::Appearance);
+        priv_s.open_settings_section(Section::Look);
         let mut priv_rt = Runtime::new(priv_s, crate::view::view, (1320.0, 860.0), Env::new(true, 1.0));
         priv_rt.frame(0.0);
         priv_rt.frame(1.0);
@@ -1766,7 +2066,7 @@ mod tests {
     #[test]
     fn appearance_space_selector_hex_validation_and_extensions_order_work_interactively() {
         let mut s = State::demo();
-        s.open_settings_section(Section::Appearance);
+        s.open_settings_section(Section::Look);
         let work_id = s.b.spaces[1].id;
         crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
         let mut rt = rune::App::new(crate::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
@@ -1840,7 +2140,7 @@ mod tests {
         rt.click("settings-nav-general");
         rt.frame(1.2);
         assert!(!rt.state.settings.picker.open, "another page of Settings closes it");
-        rt.click("settings-nav-appearance");
+        rt.click("settings-nav-look");
         rt.frame(1.25);
 
         // Toggle icon labels and verify swatches keep working without overflow.

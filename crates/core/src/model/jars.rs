@@ -42,7 +42,7 @@ pub struct JarMap {
     pub dropped: Vec<u64>,
     /// Jars on disk that no space names now, by the name of the space they were last seen with
     /// (empty for an archive's). Never deleted unless forgotten: `lointain spaces jars` lists
-    /// them, Settings → General → Logins per Space and the bar forget them.
+    /// them, Settings → Spaces and logins and the bar forget them.
     pub kept: Vec<(String, u64)>,
     /// The original profile's space was reset: its saved passwords and autofill go at the next
     /// start. Written before the reset acts, cleared right after the wipe and before Chromium

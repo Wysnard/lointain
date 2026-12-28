@@ -227,7 +227,7 @@ fn settings_general_only_and_headless_interactive_flow_works() {
     assert!(rt.find("settings-open-import").is_some());
 
     // Not present in Appearance, Shortcuts, or Extensions.
-    for other in [SettingsSection::Appearance, SettingsSection::Shortcuts, SettingsSection::Extensions] {
+    for other in [SettingsSection::Look, SettingsSection::Shortcuts, SettingsSection::Extensions] {
         let mut s2 = fresh_state();
         s2.open_settings_section(other);
         let mut rt2 = Runtime::new(s2, view, (1320.0, 860.0), Env::new(true, 1.0));

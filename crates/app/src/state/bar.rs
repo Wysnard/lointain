@@ -755,10 +755,11 @@ impl State {
             }
         }
         // Promote explicit inline `set <key> <value>` commands (and their validation hints) to
-        // row 0 so pressing Enter applies the setting instead of running a web search.
+        // row 0 so pressing Enter applies the setting instead of running a web search; and the page
+        // of Settings that "settings agent" names.
         if let Some(pos) = items
             .iter()
-            .position(|it| matches!(&it.target, Target::Mod(m) if m.starts_with("setting:set:") || m.starts_with("setting:err:")))
+            .position(|it| matches!(&it.target, Target::Mod(m) if ["setting:set:", "setting:err:", "setting:page:"].iter().any(|p| m.starts_with(p))))
             && pos > 0
         {
             let row = items.remove(pos);

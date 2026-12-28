@@ -1025,16 +1025,40 @@ name = "Settings"
 name = "Change how it looks and works"
 
 [[journey.row.step]]
-name = "Appearance"
-scene = "settings"
+name = "General"
+scene = "settings-general"
 mark = "settings-content"
-note = "The Space's colour, how much of the desktop shows through, and the look of private browsing, with a live picture."
+note = "Settings opens here: downloads, how long history is kept, bookmarks, updates and feedback."
 
 [[journey.row.step]]
-name = "General"
+name = "Look"
+scene = "settings"
+mark = "settings-content"
+note = "The Space's colour, how much of the desktop shows through, the look of private browsing and the side of the sidebar, with a live picture."
+
+[[journey.row.step]]
+name = "Search engine"
 scene = "settings-search"
 mark = "settings-content"
-note = "The search engine, bookmarks, what opens at the start, downloads and history."
+note = "Text saves on Return or when it is left. A value that can't be used says why, and the saved one stays."
+
+[[journey.row.step]]
+name = "Tabs"
+scene = "settings-tabs"
+mark = "settings-content"
+note = "What comes back at the start, when tabs sleep, and how long the shelf keeps things."
+
+[[journey.row.step]]
+name = "Spaces and logins"
+scene = "settings-spaces"
+mark = "settings-content"
+note = "Each Space keeps its own logins. Reset signs one of them out everywhere."
+
+[[journey.row.step]]
+name = "Agent"
+scene = "settings-agent"
+mark = "settings-content"
+note = "Whether Claude Code is here and signed in, the keys that hand it a task, and what it may do, asks about and cannot reach."
 
 [[journey.row.step]]
 name = "Shortcuts"
@@ -1047,12 +1071,6 @@ name = "Search the settings"
 scene = "settings-history"
 mark = "settings-search-box"
 note = "Typing shows only the settings that match, from every page."
-
-[[journey.row.step]]
-name = "Logins per Space"
-scene = "settings-logins"
-mark = "settings-content"
-note = "Each Space keeps its own logins. Reset signs one of them out everywhere."
 
 [[journey.row]]
 name = "Without leaving the page"
@@ -1257,7 +1275,10 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "private-ended" = ["downloads-private-ended"]
 "settings" = ["settings-colour", "settings-colour-named", "settings-private", "settings-split"]
 "full-screen" = ["full-screen-no-sidebar", "full-screen-right", "full-screen-private"]
-"settings-search" = ["sidebar-right", "settings-downloads"]
+"settings-general" = ["sidebar-right", "settings-downloads"]
+"settings-search" = ["settings-field-error"]
+"settings-agent" = ["settings-agent-sign-in", "settings-agent-install", "settings-agent-looking", "settings-agent-waiting", "settings-agent-unsure", "settings-agent-trouble", "settings-agent-private", "settings-agent-off"]
+"settings-spaces" = ["settings-logins"]
 "bar-setting-edit" = ["bar-setting-search"]
 "bar-colour" = ["bar-colour-list", "bar-scope-colour"]
 "keys-typo" = ["toast-dark-scheme-error"]

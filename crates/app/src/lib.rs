@@ -622,6 +622,8 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= history::poll(s, tx);
     changed |= welcome::poll(s, clock, tx);
     changed |= bookmark_import::poll(s, tx);
+    settings::agent::poll(s, clock, tx);
+    changed |= settings::poll(s);
     changed |= keychain_hint(s, tx);
     spaces_footer::sync(s);
     // Each Space's list opens at its top, as the swipe between Spaces draws it.
@@ -746,6 +748,7 @@ pub static LAST_FRAME: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::ne
 /// (⌘Q, the bar's Quit, the Dock, a script): Rune's quit hook runs before the process ends, so
 /// what changed in its last half second is kept too.
 pub fn on_quit(s: &mut State, _tx: &mut Tx) {
+    settings::save_fields(s);
     ipc::stop_server();
     agent_rows::quit(s);
     agent_task::quit(s);
