@@ -216,8 +216,8 @@ pub struct Listing {
     more_from: usize,
     /// The pages to select, of a group or all of them.
     picking: Option<Answer<Vec<HistoryRow>>>,
-    /// One past the last list item on screen.
-    seen: usize,
+    /// The lines on screen, at least in part. Empty before the list is drawn.
+    seen: std::ops::Range<usize>,
 }
 
 pub struct Shown {
@@ -338,7 +338,8 @@ impl Shown {
 pub type OpenFolds = HashMap<String, HashSet<i64>>;
 
 /// Rows that show since a fold opened, or Select opened them all: they come in from no height, as
-/// the list puts a new line in at its full one.
+/// the list puts a new line in at its full one. Only those of folds on screen: the list draws rows
+/// until they fill the window, so rows of no height out of sight are all drawn at once.
 pub struct Unfolding {
     /// Where their folds start.
     folds: HashSet<usize>,
@@ -526,13 +527,13 @@ impl HistoryUi {
     /// Works out the list's lines again, after what they follow changed.
     pub fn lay_out(&mut self) {
         if let Some(shown) = &mut self.listing.shown {
-            let closed = |shown: &Shown| -> HashSet<usize> {
+            let closed = |shown: &Shown, lines: &[TimelineItem]| -> HashSet<usize> {
                 let start = |l: &TimelineItem| if let TimelineItem::Fold { fold, open: false } = l { Some(shown.timeline.folds[*fold].start) } else { None };
-                shown.lines.iter().filter_map(start).collect()
+                lines.iter().filter_map(start).collect()
             };
-            let before = closed(shown);
+            let before = closed(shown, shown.lines.get(self.listing.seen.clone()).filter(|l| !l.is_empty()).unwrap_or(&shown.lines));
             shown.lay_out(self.multi, &self.open_folds);
-            let folds: HashSet<usize> = before.difference(&closed(shown)).copied().collect();
+            let folds: HashSet<usize> = before.difference(&closed(shown, &shown.lines)).copied().collect();
             self.unfolding = (!folds.is_empty()).then(|| Unfolding { folds, height: Live::new(0.0), seen: Live::new(0.0), drawn: false });
             shown.version += 1;
         }
@@ -913,7 +914,7 @@ fn ask_and_take(s: &mut State) -> bool {
         if another {
             // Picked in a list that is gone.
             l.picking = None;
-            l.seen = 0;
+            l.seen = 0..0;
             s.history_ui.selected.clear();
         }
         changed = true;
@@ -931,7 +932,7 @@ fn ask_and_take(s: &mut State) -> bool {
         }
     }
     let read = shown.rows.len();
-    if l.more.is_none() && l.answer.is_none() && l.more_from != read && read < shown.timeline.rows.len() && shown.rows_to(l.seen) + PART / 2 > read {
+    if l.more.is_none() && l.answer.is_none() && l.more_from != read && read < shown.timeline.rows.len() && shown.rows_to(l.seen.end) + PART / 2 > read {
         let next = shown.timeline.rows[read..].iter().take(PART).copied().collect();
         l.more = Some(s.history_store.rows(next, clock));
         l.more_from = read;
