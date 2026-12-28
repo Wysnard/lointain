@@ -2,6 +2,7 @@
 //! or a few lines.
 
 use rune::{Align, Cursor, El, Family, Icon, Key, KeyEvent, TextEdit, Tx, auto_grow, icon, row, text_input};
+use rune_headless::TextField;
 
 use crate::Look;
 use crate::button::{Size, danger_ink};
@@ -135,56 +136,56 @@ impl<'a, S: 'static> Field<'a, S> {
         }
         let tall = self.lines > 1;
         let line = (size.text() * 1.45).round();
-        let mut input = text_input(self.value, if tall { style.lh(line) } else { style }).key(self.key.clone());
-        if !tall {
-            input = input.single_line();
-        }
-        input = input
-            .label(self.label)
-            .placeholder(self.placeholder, muted_fg(l))
+        let mut raw = text_input(self.value, if tall { style.lh(line) } else { style })
             .color(l.ink)
             .caret(l.accent, l.accent.alpha(0.3))
             .grow(1.0)
             .min_w(0.0)
-            .align_y(if tall { Align::Start } else { Align::Center });
-        // A click anywhere in the box is one on its text, not only where there is some: the empty
-        // lines, the edges and the icon too. (A button after the text keeps its own.)
-        let side = size.pad() - 2.0;
+            .align_y(if tall { Align::Start } else { Align::Center })
+            .focus_ring(0.0, 0.0, rune::Color::TRANSPARENT);
         if !tall {
-            let before = side + self.lead.map_or(0.0, |_| size.icon() + 7.0);
-            input = input.h(size.height() - 4.0).hit_slop_edges(2.0, side, 2.0, before);
+            raw = raw.h(size.height() - 4.0);
         }
-        let mut b = if tall { edges(l, size).py(7.0) } else { frame(l, size) }.min_w(0.0);
-        if tall && !self.disabled {
-            // Its text is only as tall as its lines, and scrolls in a box that would cut a wider target.
-            let key = self.key.clone();
-            b = b.cursor(Cursor::Text).focusable(false).on_press(move |_: &mut S, tx: &mut Tx| tx.focus(key.clone(), false));
+        let mut field = TextField::wrap(raw)
+            .key(self.key)
+            .multiline(tall)
+            .label(self.label)
+            .placeholder(self.placeholder, muted_fg(l))
+            .disabled(self.disabled)
+            .on_edit(f);
+        if tall {
+            field = field.return_inserts_newline(true);
         }
-        if self.disabled {
-            input = input.read_only(true).focusable(false).aria_disabled(true);
-        } else {
-            input = input.on_edit(f);
-            if self.autofocus {
-                input = input.autofocus();
-            }
-            if let Some(change) = self.change {
-                input = input.on_input_change(move |s: &mut S, tx: &mut Tx| change(s, tx));
-            }
-            let (enter, keys) = (self.enter, self.keys);
-            if enter.is_some() || keys.is_some() {
-                input = input.on_input_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
-                    if keys.as_ref().is_some_and(|k| k(s, ev, tx)) {
-                        return true;
+        if self.error {
+            field = field.invalid(true);
+        }
+        if let Some(change) = self.change {
+            field = field.on_change(move |s: &mut S, tx: &mut Tx| change(s, tx));
+        }
+        let (enter, keys) = (self.enter, self.keys);
+        if enter.is_some() || keys.is_some() {
+            field = field.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                if keys.as_ref().is_some_and(|k| k(s, ev, tx)) {
+                    return true;
+                }
+                match &enter {
+                    Some(enter) if ev.key == Key::Enter => {
+                        enter(s, tx);
+                        true
                     }
-                    match &enter {
-                        Some(enter) if ev.key == Key::Enter => {
-                            enter(s, tx);
-                            true
-                        }
-                        _ => false,
-                    }
-                });
-            }
+                    _ => false,
+                }
+            });
+        }
+        let mut input = field.build();
+        if !self.disabled && self.autofocus {
+            input = input.autofocus();
+        }
+        // A click anywhere in the box routes to its text input via `role="textbox"`, including
+        // padding, empty lines and the leading icon (a button after the text keeps its own).
+        let mut b = TextField::textbox_container(if tall { edges(l, size).py(7.0) } else { frame(l, size) }.min_w(0.0));
+        if !self.disabled {
+            b = b.cursor(Cursor::Text);
         }
         let edge = if self.error { danger_ink(l) } else { active_accent(l) };
         if self.error {
@@ -195,8 +196,7 @@ impl<'a, S: 'static> Field<'a, S> {
         if let Some(g) = self.lead {
             b = b.child(icon(g, size.icon()).color(muted_fg(l)).shrink_by(0.0));
         }
-        input = input.focus_ring(0.0, 0.0, rune::Color::TRANSPARENT);
-        b = b.child(if tall { auto_grow(input.return_inserts_newline(true).grow(0.0).w_full(), self.lines, self.lines * 2).grow(1.0).min_w(0.0).self_stretch() } else { input });
+        b = b.child(if tall { auto_grow(input.grow(0.0).w_full(), self.lines, self.lines * 2).grow(1.0).min_w(0.0).self_stretch() } else { input });
         if self.disabled { b.opacity(0.5) } else { b }
     }
 }

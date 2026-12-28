@@ -427,23 +427,13 @@ pub fn arrow(l: &Look, dir: isize, label: &str, look: ArrowLook) -> El {
     if ready && !l.dark {
         g = g.group_color(l.ink);
     }
-    let b = row()
-        .role("button")
-        .label(label)
-        .size(ARROW, 28.0)
-        .center()
-        .radius(6.0)
-        .shrink_by(0.0)
-        .focusable(true)
-        .tab_index(if ready { 0 } else { -1 })
-        .press_on_return()
-        .aria_disabled(!ready)
-        .child(g);
-    match look {
-        ArrowLook::Spent => b,
-        ArrowLook::Held => b.fill(if l.dark { l.wash(0.12) } else { l.ink.alpha(0.08) }),
-        ArrowLook::Ready => b.hover_group().hover_fill(if l.dark { l.wash(0.08) } else { hover(l) }).cursor(Cursor::Pointer),
-    }
+    let face = row().size(ARROW, 28.0).center().radius(6.0).shrink_by(0.0).child(g);
+    let face = match look {
+        ArrowLook::Spent => face,
+        ArrowLook::Held => face.fill(if l.dark { l.wash(0.12) } else { l.ink.alpha(0.08) }),
+        ArrowLook::Ready => face.hover_group().hover_fill(if l.dark { l.wash(0.08) } else { hover(l) }).cursor(Cursor::Pointer),
+    };
+    rune_headless::Button::new(face).label(label).aria_disabled(!ready).build().tab_index(if ready { 0 } else { -1 })
 }
 
 /// The items in view, cut at both ends. The others are there to slide in and out, and nothing

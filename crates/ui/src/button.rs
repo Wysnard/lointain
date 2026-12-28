@@ -252,8 +252,8 @@ impl<'a> Button<'a> {
     /// with more to say to a screen reader sets `.label` after.
     pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
         let (hover, disabled, words) = (colors(self.l, self.variant, self.danger).hover, self.disabled, self.words.clone());
-        let b = self.face().role("button").label(words).focusable(!disabled).aria_disabled(disabled);
-        if disabled { b } else { b.press_on_return().hover_fill(hover).cursor(Cursor::Pointer).on_press(f) }
+        let face = if disabled { self.face() } else { self.face().hover_fill(hover).cursor(Cursor::Pointer) };
+        rune_headless::Button::new(face).label(words).disabled(disabled).on_press(f).build()
     }
 }
 
@@ -329,18 +329,15 @@ impl<'a> IconButton<'a> {
         };
         let (side, size) = if self.small { (Self::SMALL, 12.0) } else { (Self::SIDE, 16.0) };
         let control = l.t.radius.control;
-        let b = row()
+        let face = row()
             .size(side, side)
             .center()
             .shrink_by(0.0)
             .radius(if self.small { (control - 3.0).max(0.0) } else { Size::Small.radius(control) })
             .fill(if self.open { c.hover } else { c.fill })
-            .role("button")
-            .label(self.label)
-            .focusable(!self.disabled)
-            .aria_disabled(self.disabled)
             .child(icon(self.glyph, size).color(rest).group_color(if self.disabled { rest } else { lit }));
-        if self.disabled { b.opacity(0.40) } else { b.hover_group().press_on_return().hover_fill(c.hover).cursor(Cursor::Pointer).on_press(f) }
+        let face = if self.disabled { face.opacity(0.40) } else { face.hover_group().hover_fill(c.hover).cursor(Cursor::Pointer) };
+        rune_headless::Button::new(face).label(self.label).disabled(self.disabled).on_press(f).build()
     }
 }
 

@@ -495,21 +495,15 @@ impl<'a> Swatch<'a> {
             (true, false) => color("#404047"),
         };
         let mut b = row()
-            .role("radio")
-            .checked(on)
-            .focusable(true)
-            .press_on_return()
-            .label(label.clone())
             .h(ring_w)
             .shrink_by(0.0)
             .center()
             .radius(ring_w * 0.5)
             .cursor(Cursor::Pointer)
             .hover_fill(l.wash(0.06))
-            .on_press(f)
             .child(dot);
         b = if named {
-            let words = text(label).font(l.font(12.0, if on { 650.0 } else { 500.0 })).color(l.ink);
+            let words = text(label.clone()).font(l.font(12.0, if on { 650.0 } else { 500.0 })).color(l.ink);
             let b = b.pl(6.0).pr(10.0).gap(6.0).child(words);
             if on { b.fill(colour.alpha(0.24)).border(line, ring) } else { b.fill(l.wash(0.04)).border(1.0, l.ink.alpha(0.10)) }
         } else {
@@ -521,7 +515,7 @@ impl<'a> Swatch<'a> {
                 b = b.fill(l.wash(0.08));
             }
         }
-        b
+        rune_headless::RadioItem::new("", label).checked(on).visual(b).on_select_tx(f).build()
     }
 }
 

@@ -102,3 +102,129 @@ pub mod wcag {
         }
     }
 }
+
+#[cfg(test)]
+mod headless_guard {
+    use std::path::{Path, PathBuf};
+
+    /// Interactive roles that must come from `rune-headless` primitives rather than raw `.role(...)`
+    /// calls in `crates/ui/src/`.
+    const HEADLESS_ROLES: &[&str] = &["button", "checkbox", "switch", "dialog", "radiogroup", "textbox"];
+
+    /// Explicit allowlist of `(relative_path, role, expected_count, reason)` for controls where a
+    /// `rune-headless` primitive genuinely does not fit (documented in `crates/ui/AGENTS.md`).
+    const ALLOW_RAW_ROLE: &[(&str, &str, usize, &str)] = &[
+        ("agent_pill.rs", "button", 1, "Pointer-clickable choice inside keyboard-driven agent card; unfocusable so keys stay in the text input."),
+        ("bar.rs", "dialog", 1, "Standalone command bar card; not a modal overlay layer."),
+        ("bar.rs", "button", 2, "Pointer-clickable scope chip and agent line inside command bar; unfocusable so keys stay in the text input."),
+        ("dialog.rs", "dialog", 1, "Standalone card + single-El scrim; Escape is handled centrally by crates/app panel close order."),
+        ("popover.rs", "dialog", 1, "Standalone floating panel placed by behaviour::Popup or an overlay window; rune_headless::Popover wraps the trigger."),
+        ("result_row.rs", "button", 1, "Pointer-clickable Options cue inside keyboard-driven result row; unfocusable so keys stay in the command bar."),
+        ("window_buttons.rs", "button", 1, "macOS traffic-light buttons are deliberately focusable(false) to match AppKit."),
+    ];
+
+    fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                collect_rs(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    /// Strips `#[cfg(test)]` tail and `//` line comments so only production code is scanned.
+    fn production_code(src: &str) -> String {
+        let mut out = String::with_capacity(src.len());
+        for line in src.lines() {
+            if line.trim_start().starts_with("#[cfg(test)]") {
+                break;
+            }
+            let code = line.split("//").next().unwrap_or("");
+            out.push_str(code);
+            out.push('\n');
+        }
+        out
+    }
+
+    fn find_focusable_false_refocus(src: &str) -> Vec<String> {
+        let prod = production_code(src);
+        let mut hits = Vec::new();
+        for stmt in prod.split(';') {
+            if stmt.contains(".focusable(false)") && stmt.contains(".on_press") && stmt.contains("tx.focus(") {
+                hits.push(stmt.split_whitespace().collect::<Vec<_>>().join(" "));
+            }
+        }
+        hits
+    }
+
+    fn count_raw_roles(src: &str) -> Vec<(&'static str, usize)> {
+        let prod = production_code(src);
+        HEADLESS_ROLES
+            .iter()
+            .filter_map(|&role| {
+                let needle = format!(".role(\"{role}\")");
+                let count = prod.matches(&needle).count();
+                (count > 0).then_some((role, count))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn ui_controls_use_rune_headless_and_avoid_focus_refocus_footgun() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        collect_rs(&root, &mut files);
+        files.sort();
+        assert!(files.len() > 20, "expected crates/ui/src files, got {}", files.len());
+
+        let mut focus_violations = Vec::new();
+        let mut role_violations = Vec::new();
+        let mut seen_allow: Vec<(&str, &str, usize)> = Vec::new();
+
+        for path in files {
+            let rel = path.strip_prefix(&root).unwrap().to_str().unwrap().replace('\\', "/");
+            let src = std::fs::read_to_string(&path).unwrap();
+
+            for stmt in find_focusable_false_refocus(&src) {
+                focus_violations.push(format!("{rel}: `.focusable(false)` with `.on_press(...tx.focus(...))` blurs on pointer_down before refocusing on pointer_up: {stmt}"));
+            }
+
+            for (role, count) in count_raw_roles(&src) {
+                match ALLOW_RAW_ROLE.iter().find(|&&(f, r, _, _)| f == rel && r == role) {
+                    Some(&(f, r, expected, _)) => {
+                        seen_allow.push((f, r, count));
+                        if count != expected {
+                            role_violations.push(format!(
+                                "{rel}: raw `.role(\"{role}\")` count is {count}, allowlist expects {expected} (update ALLOW_RAW_ROLE or migrate to rune-headless)"
+                            ));
+                        }
+                    }
+                    None => role_violations.push(format!(
+                        "{rel}: raw `.role(\"{role}\")` ({count}x) — use `rune_headless` primitive or document an explicit entry in ALLOW_RAW_ROLE and crates/ui/AGENTS.md"
+                    )),
+                }
+            }
+        }
+
+        for &(f, r, _, _) in ALLOW_RAW_ROLE {
+            if !seen_allow.iter().any(|&(sf, sr, _)| sf == f && sr == r) {
+                role_violations.push(format!("{f}: stale ALLOW_RAW_ROLE entry for `.role(\"{r}\")` — remove it"));
+            }
+        }
+
+        assert!(focus_violations.is_empty(), "focusable(false) + on_press(tx.focus) footguns found:\n  {}", focus_violations.join("\n  "));
+        assert!(role_violations.is_empty(), "raw interactive roles found in crates/ui/src:\n  {}", role_violations.join("\n  "));
+    }
+
+    #[test]
+    fn guard_catches_footguns_and_raw_roles() {
+        let bad_focus = "let b = row().focusable(false).on_press(|_: &mut S, tx: &mut Tx| tx.focus(\"k\", false));";
+        assert_eq!(find_focusable_false_refocus(bad_focus).len(), 1);
+        let ok_focus = "let b = TextField::textbox_container(row());";
+        assert!(find_focusable_false_refocus(ok_focus).is_empty());
+        let bad_roles = "let a = el().role(\"button\"); let b = el().role(\"textbox\"); // .role(\"switch\")";
+        assert_eq!(count_raw_roles(bad_roles), vec![("button", 1), ("textbox", 1)]);
+    }
+}

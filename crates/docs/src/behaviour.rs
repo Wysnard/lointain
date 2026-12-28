@@ -53,6 +53,19 @@ fn click(rt: &mut Runtime<Docs>, key: &str) {
     rt.frame(1.0);
 }
 
+/// Clicks `(px, py)` with a frame stepped between `pointer_down` and `pointer_up`, asserting
+/// `key` is focused both while the pointer is held (catching `pointer_down` blur → `pointer_up`
+/// refocus flicker) and after release.
+fn click_holds_focus(rt: &mut Runtime<Docs>, key: &str, px: f32, py: f32, why: &str) {
+    rt.pointer_move(px, py);
+    rt.pointer_down(px, py);
+    rt.frame(1.0);
+    assert!(at(rt, key).focused, "{key} lost or did not take focus on pointer_down ({why})");
+    rt.pointer_up(px, py);
+    rt.frame(1.0);
+    assert!(at(rt, key).focused, "{key} lost focus on pointer_up ({why})");
+}
+
 /// A click in the preview on what a screen reader calls `name`, for what has no key of its own.
 fn click_named(rt: &mut Runtime<Docs>, name: &str) {
     let all = rt.elements();
@@ -284,11 +297,9 @@ fn text_field() {
         for (px, py) in [(x + 3.0, y + 3.0), (x + w - 3.0, y + h - 3.0), (x + w / 2.0, y + h - 5.0), (x + 3.0, y + h / 2.0)] {
             rt.click("name-off");
             rt.frame(1.0);
-            rt.pointer_move(px, py);
-            rt.pointer_down(px, py);
-            rt.pointer_up(px, py);
-            rt.frame(1.0);
-            assert!(at(&rt, key).focused, "{key} at {px},{py} of {:?}", [x, y, w, h]);
+            let at_pt = format!("at {px},{py} of {:?}", [x, y, w, h]);
+            click_holds_focus(&mut rt, key, px, py, &format!("first click {at_pt}"));
+            click_holds_focus(&mut rt, key, px, py, &format!("re-click {at_pt}"));
         }
     }
     // A few lines: Return starts one, and what is typed stays inside the field.
@@ -702,6 +713,10 @@ fn command_bar() {
     rt.frame(1.0);
     let has = |rt: &Runtime<Docs>, words: &str| rt.elements().iter().any(|e| !e.exiting && e.path.contains("live-frame") && (e.text.as_deref() == Some(words) || e.label.as_deref() == Some(words)));
     rt.click("live-bar");
+    rt.frame(1.0);
+    // Clicking beside a row in the live bar must not blur on pointer_down before refocusing on pointer_up.
+    let [bx, by, bw, bh] = at(&rt, "bar").rect;
+    click_holds_focus(&mut rt, "live-bar", bx + bw - 6.0, by + bh - 6.0, "empty space in command bar");
     "rust".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
     assert!(has(&rt, "Rust async book") && has(&rt, "4 results"), "the browser's ranking");
     press(&mut rt, Key::Enter);
