@@ -12,8 +12,9 @@ use rune::{App, Color, Env, Runtime};
 const COLOURS: [&str; 12] =
     ["#8FB3E6", "#E7A3B1", "#8CCB9B", "#E2C27F", "#B9A3E3", "#B8B3A8", "#C8C8C8", "#FF0000", "#FFFF00", "#000000", "#FFFFFF", "#1BA39C"];
 
-/// Violets that are not Lointain's: sites, folders and other browsers keep their own colours.
-const THEIRS: [&str; 5] = ["#8D59DF", "#5B4D8A", "#7973CA", "#B9A3E3", "#BEAAE5"];
+/// Violets that are not Lointain's: sites, folders and other browsers keep their own
+/// colours, and one scene is of a person who picks a violet.
+const THEIRS: [&str; 6] = ["#BCA0EF", "#8D59DF", "#5B4D8A", "#7973CA", "#B9A3E3", "#BEAAE5"];
 
 fn dark(name: &str, colour: &str, theme: Option<Theme>) -> Option<Runtime<State>> {
     let mut s = State::demo();

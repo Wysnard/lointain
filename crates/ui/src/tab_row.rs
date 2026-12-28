@@ -176,7 +176,7 @@ impl<'a> TabRow<'a> {
     pub fn title(&self, icon: El, words: impl Into<String>) -> Option<El> {
         if self.failed && !self.half {
             let l = self.l;
-            let sign = row().size(16.0, 16.0).center().radius(4.0).fill(l.accent.alpha(if l.deep { 0.045 } else { 0.2 })).child(text("!").font(l.font(11.0, 800.0)).color(l.accent));
+            let sign = row().size(16.0, 16.0).center().radius(4.0).fill(l.accent.alpha(if l.deep { 0.02 } else { 0.2 })).child(text("!").font(l.font(11.0, 800.0)).color(l.accent));
             return self.title_after(if self.rests() { sign.opacity(0.48) } else if self.loading { sign.opacity(0.45) } else { sign }, words);
         }
         let fade = match (self.rests(), self.loading || self.failed) {
@@ -208,11 +208,11 @@ impl<'a> TabRow<'a> {
     fn title_ink(&self) -> Color {
         let l = self.l;
         if self.failed {
-            if l.deep { l.ink.alpha(0.86) } else { l.muted }
+            if l.deep { l.ink.alpha(0.90) } else { l.muted }
         } else if self.rests() {
             if l.deep && self.lit() { l.quiet } else { l.muted.alpha(rests_at(l)) }
         } else if self.active || !l.dark && (self.pointed || self.chosen) {
-            if self.half && l.dark { l.ink.alpha(0.96) } else { l.ink }
+            if self.half && l.dark && !l.deep { l.ink.alpha(0.96) } else { l.ink }
         } else if l.dark {
             l.ink.alpha(if l.deep { 0.86 } else { 0.78 })
         } else if self.half {
@@ -294,7 +294,12 @@ impl<'a> TabRow<'a> {
             let m = private_mark(l);
             r.fill(m.alpha(if half && l.dark { 0.22 } else { 0.16 })).border(1.0, m.alpha(if half { 0.45 } else { 0.35 }))
         } else if self.active {
-            r.fill(if l.dark { l.lift(if half { 0.14 } else { 0.11 }) } else { active_fill() }).shade(l.shadow_tab).edge(l.border_tab)
+            r.fill(if l.dark { l.lift(match (l.deep, half) {
+                (true, true) => 0.14,
+                (true, false) => 0.17,
+                (false, true) => 0.14,
+                (false, false) => 0.11,
+            }) } else { active_fill() }).shade(l.shadow_tab).edge(l.border_tab)
         } else if self.picked {
             r.fill(match (self.private, l.dark) {
                 (true, true) => white(0.095),
@@ -501,7 +506,7 @@ mod tests {
                 let [active, pointed, focused, chosen, asleep, failed, kept, loading] = [0, 1, 2, 3, 4, 5, 6, 7].map(|i| bits >> i & 1 == 1);
                 let r = TabRow::new(&l).active(active).pointed(pointed).focused(focused).chosen(chosen).asleep(asleep).failed(failed).kept(kept).loading(loading);
                 let expect = match (failed, asleep) {
-                    (true, _) => if l.deep { l.ink.alpha(0.86) } else { l.muted },
+                    (true, _) => if l.deep { l.ink.alpha(0.90) } else { l.muted },
                     (_, true) if l.deep && r.lit() => l.quiet,
                     (_, true) => l.muted.alpha(rests_at(&l)),
                     _ if active || !l.dark && (pointed || chosen) => l.ink,

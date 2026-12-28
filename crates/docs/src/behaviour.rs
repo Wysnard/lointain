@@ -371,28 +371,20 @@ fn color_picker() {
         rt.frame(1.0);
         (x, y)
     };
-    // The square's top right corner is the hue at its strongest, and a drag past an edge stops there.
-    let (x, y) = hold(&mut rt, "play-live-field", 0.5, 0.5);
-    rt.pointer_move(x + 900.0, y - 900.0);
-    rt.pointer_up(x + 900.0, y - 900.0);
-    rt.frame(1.0);
-    assert_eq!((rt.state.play.colour.s, rt.state.play.colour.v), (1.0, 1.0));
-    assert_eq!(rt.state.play.colour.typed.text, hex(&rt), "the text field follows");
-    press(&mut rt, Key::Down);
-    press(&mut rt, Key::Left);
-    assert!((rt.state.play.colour.s - 0.99).abs() < 1e-4 && (rt.state.play.colour.v - 0.99).abs() < 1e-4, "the drag gave it the keys");
+    // A press takes the handle there, and a drag past the end stops at it.
     let (x, y) = hold(&mut rt, "play-live-hue", 0.5, 0.5);
-    rt.pointer_up(x, y);
+    assert!((rt.state.play.colour.hue() - 180.0).abs() < 1.0, "the middle of the slider");
+    assert_eq!(rt.state.play.colour.typed.text, hex(&rt), "the text field follows");
+    rt.pointer_move(x + 900.0, y);
+    rt.pointer_up(x + 900.0, y);
     rt.frame(1.0);
-    assert!((rt.state.play.colour.h - 180.0).abs() < 1.0, "the middle of the strip");
-    press(&mut rt, Key::Home);
-    assert_eq!(rt.state.play.colour.h, 0.0);
-    rt.key(KeyEvent { key: Key::Right, mods: Mods { shift: true, ..Mods::default() } });
-    rt.frame(1.0);
-    assert_eq!(rt.state.play.colour.h, 15.0, "Shift goes further");
-    // The thumbs are drawn where the colour is.
-    let ([fx, _, fw, _], [tx, _, tw, _]) = (at(&rt, "play-live-field").rect, at(&rt, "play-live-field-thumb").rect);
-    assert!((tx + tw / 2.0 - fx - fw * rt.state.play.colour.s).abs() < 1.0);
+    assert_eq!(rt.state.play.colour.hue(), 360.0);
+    // The drag gave it the keys.
+    for (key, hue) in [(Key::Home, 0.0), (Key::Right, 3.0), (Key::PageUp, 33.0), (Key::Left, 30.0), (Key::PageDown, 0.0), (Key::End, 360.0)] {
+        press(&mut rt, key.clone());
+        assert_eq!(rt.state.play.colour.hue(), hue, "{key:?}");
+    }
+    assert_eq!((at(&rt, "play-live-hue").label.as_deref(), at(&rt, "play-live-hue").role), (Some("Hue"), "slider"));
 
     // Typing: it counts once it is a colour, and is only kept by Return or Apply.
     let retype = |rt: &mut Runtime<Docs>, words: &str| {
@@ -416,7 +408,7 @@ fn color_picker() {
     assert_eq!(rt.state.play.kept, "#8CCB9B", "and so does the button");
 
     // Escape reaches the caller from each of its parts.
-    for part in ["field", "hue", "hex-input"] {
+    for part in ["hue", "hex-input"] {
         rt.state.play.colour.set("#FF22AA");
         rt.frame(1.0);
         click(&mut rt, &format!("play-live-{part}"));
@@ -426,7 +418,7 @@ fn color_picker() {
     }
 
     click(&mut rt, "play-disabled");
-    for part in ["field", "hue", "hex-input", "apply"] {
+    for part in ["hue", "hex-input", "apply"] {
         click(&mut rt, &format!("play-live-{part}"));
         press(&mut rt, Key::Right);
         press(&mut rt, Key::Text("a".into()));

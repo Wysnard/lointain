@@ -431,6 +431,7 @@ const DEEP_SURFACE: f32 = 0.030;
 /// The wash over the frame: one lightness for every colour, and as colourful as the picked one up
 /// to a limit.
 const DEEP_WASH: (f32, f32) = (0.34, 0.060);
+const DEEP_LOUD: f32 = 0.022;
 /// The card behind a website that loads: no hue, and between Chromium's own dark page (#121212)
 /// and white, nearer the dark one, which is what most sites are asked for then.
 const DEEP_SHEET: &str = "#2E2E31";
@@ -441,10 +442,10 @@ const DEEP_WASH_INK: f32 = 0.42;
 const DEEP_LIFT: f32 = 0.50;
 /// How the hues turn in the dark, in degrees of OKLCH, straight from one pair to the next. A deep
 /// yellow is olive, so yellows go to amber. A deep lilac is Private browsing's violet, so lilacs go
-/// to plum and violets hurry past. It only ever goes up, so no two colours meet or change places,
+/// towards pink and violets hurry past. It only ever goes up, so no two colours meet or change places,
 /// and one Space's colour blends into another's with no jump.
 const DEEP_HUES: [(f32, f32); 9] =
-    [(0.0, 0.0), (45.0, 45.0), (66.0, 57.0), (85.0, 71.0), (110.0, 79.0), (150.0, 150.0), (272.0, 268.0), (300.0, 324.0), (360.0, 360.0)];
+    [(0.0, 0.0), (45.0, 45.0), (66.0, 57.0), (85.0, 71.0), (110.0, 88.0), (150.0, 150.0), (272.0, 266.0), (300.0, 315.0), (360.0, 360.0)];
 
 /// A Space's colour, on its way to the dark.
 struct Deep {
@@ -463,7 +464,8 @@ impl Deep {
         let chroma = warmer(chroma) * some;
         let way = [hue.cos(), hue.sin()];
         let k = (chroma / 0.06).min(1.0);
-        let c = chroma.min(DEEP_WASH.1);
+        // A colour as loud as a pure red is a little stronger here too, or it would be a pink's twin.
+        let c = chroma.min(DEEP_WASH.1) + ((chroma - 0.12) / 0.10).clamp(0.0, 1.0) * DEEP_LOUD;
         Deep { hue: way.map(|v| v * k), wash: Color::from_oklab([DEEP_WASH.0, way[0] * c, way[1] * c, 1.0]) }
     }
 
@@ -702,14 +704,14 @@ mod tests {
     }
 
     /// What the plain rule got wrong, put right in the rule: a yellow is amber and not olive, Stone is
-    /// warm, a grey has no hue, and lilac goes to plum.
+    /// warm, a grey has no hue, and lilac leans to pink.
     #[test]
     fn hues_turn_in_the_dark_so_that_each_space_is_still_itself() {
         let dark = Theme::dark_theme();
         let of = |hex: &str| Look::new(&dark, hex);
         let [blue, pink, green, sand, lilac, stone, grey] = std::array::from_fn(|i| of(dark.space_color(i)));
         for (hex, l) in [("Sand", &sand), ("yellow", &of("#FFFF00"))] {
-            assert!((55.0..84.0).contains(&hue(l.frame)), "{hex}: {}", hue(l.frame));
+            assert!((55.0..92.0).contains(&hue(l.frame)), "{hex}: {}", hue(l.frame));
         }
         for l in [&grey, &of("#000000"), &of("#FFFFFF")] {
             assert!([l.frame, l.page, l.surface].iter().all(|c| chroma(*c) < 0.002));
@@ -741,7 +743,7 @@ mod tests {
             assert!(apart(l.frame, private.frame) > 0.12 && apart(l.page, private.page) > 0.05, "{hex}");
         }
         let lilac = Look::new(&dark, dark.space_color(4));
-        assert!(hue(lilac.frame) - hue(color("#B8A6FF")) > 20.0, "{} beside {}", hue(lilac.frame), hue(color("#B8A6FF")));
+        assert!(hue(lilac.frame) - hue(color("#B8A6FF")) > 15.0, "{} beside {}", hue(lilac.frame), hue(color("#B8A6FF")));
     }
 
     /// As in the light, a swipe or a drag in the colour picker draws a look per colour on the way.

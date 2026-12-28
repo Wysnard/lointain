@@ -3,8 +3,9 @@ name: Release
 # Nothing here runs on a merge: a release happens only when the owner asks for one.
 # - `scripts/release.sh` (T3's "Release Lointain" button) starts this with `cut`: `cut-release` works
 #   out the version and notes from what is on `main` (scripts/next-release.py), bumps, tags and
-#   creates the GitHub Release. `release-macos` then builds Lointain.app, signs Sparkle's
-#   appcast.xml, attaches the assets and updates Casks/lointain.rb.
+#   drafts the GitHub Release. `release-macos` then builds Lointain.app, signs Sparkle's
+#   appcast.xml, attaches the assets, publishes the draft and updates Casks/lointain.rb. Until then
+#   the release before stays the latest one, so its download and its appcast.xml keep working.
 # - A `v*` tag pushed by hand, or `workflow_dispatch` without `cut`, only builds and publishes.
 #
 # Required repository secret for in-app Sparkle updates:
@@ -45,7 +46,7 @@ jobs:
         with:
           fetch-depth: 0
           ref: main
-      - name: Bump, tag and create GitHub Release
+      - name: Bump, tag and draft GitHub Release
         id: cut
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -79,7 +80,7 @@ jobs:
           echo "tag_name=${tag}" >> "$GITHUB_OUTPUT"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           printf '%s\n' "${next#*$'\n'}" > "$RUNNER_TEMP/notes.md"
-          gh release create "$tag" --verify-tag --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --draft --verify-tag --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"
 
   release-macos:
     needs: cut-release
@@ -139,7 +140,7 @@ jobs:
           LOINTAIN_SIGN: "-"
         run: scripts/bundle.sh --release
 
-      - name: Package zip archive and checksum
+      - name: Package disk image, zip archive and checksum
         id: pkg
         env:
           VERSION: ${{ steps.meta.outputs.version }}
@@ -148,6 +149,8 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent dist/Lointain.app "$archive"
           sha=$(shasum -a 256 "$archive" | awk '{print $1}')
           printf '%s  %s\n' "$sha" "$(basename "$archive")" > "${archive}.sha256"
+          # What a person downloads. Sparkle and the Homebrew Cask take the zip.
+          scripts/dmg.sh dist/Lointain.app "dist/Lointain-${VERSION}-arm64.dmg"
           # For reading crash reports of this version (scripts/reports.sh decode).
           ditto -c -k --keepParent dist/Lointain.dSYM "dist/Lointain-${VERSION}-arm64.dSYM.zip"
           echo "archive=${archive}" >> "$GITHUB_OUTPUT"
@@ -188,12 +191,13 @@ jobs:
           ARCHIVE: ${{ steps.pkg.outputs.archive }}
           APPCAST_GENERATED: ${{ steps.appcast.outputs.generated }}
         run: |
-          assets=("$ARCHIVE" "${ARCHIVE}.sha256" "dist/Lointain-${VERSION}-arm64.dSYM.zip")
+          assets=("dist/Lointain-${VERSION}-arm64.dmg" "$ARCHIVE" "${ARCHIVE}.sha256" "dist/Lointain-${VERSION}-arm64.dSYM.zip")
           if [[ "$APPCAST_GENERATED" == "true" ]]; then
             assets+=("dist/appcast.xml")
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${assets[@]}" --clobber
+            gh release edit "$TAG" --draft=false
           else
             gh release create "$TAG" "${assets[@]}" \
               --title "Lointain ${VERSION}" \

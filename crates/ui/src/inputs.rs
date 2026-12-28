@@ -76,7 +76,7 @@ impl<'a> Switch<'a> {
 
     /// The switch, which runs `f` when it is flipped: a click, Return or Space.
     pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
-        let track = if self.on { active_accent(self.l) } else { self.l.wash(0.18) };
+        let track = if self.on { active_accent(self.l) } else if self.l.deep { self.l.lift(0.32) } else { self.l.wash(0.18) };
         let thumb = el().size(18.0, 18.0).radius(9.0).fill(Color::WHITE).shadow(0.0, 2.0, Color::BLACK.alpha(0.20));
         let face = el()
             .size(38.0, 22.0)

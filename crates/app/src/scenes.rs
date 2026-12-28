@@ -899,7 +899,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("space-menu-custom", |s| {
         demo_space_menu(s, false);
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
-        s.appearance.picked.set_hsv(217.0, 0.43, 0.91);
+        s.appearance.picked.set_hue(300.0);
     }),
     // The picker after a click on a swatch (Pink): it stays open, on that colour.
     ("space-menu-preset-open", |s| {
@@ -919,7 +919,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.config.sidebar.side = "right".into();
         demo_space_menu(s, false);
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
-        s.appearance.picked.set_hsv(152.0, 0.36, 0.86);
+        s.appearance.picked.set_hue(160.0);
     }),
     // The private Space's name: its menu has the one way out.
     ("space-menu-private", |s| {
@@ -2117,6 +2117,15 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let winter = s.b.archived_folders[0].id;
         s.bar_inline = true;
         s.confirm = Some(confirm::SpaceConfirm::DeleteShelved { item: ShelfId::Folder(winter), return_filter: Some(String::new()), return_focus: None });
+    }),
+    // ⇧⌘T after a folder was let go and its Undo went: the folder is back, not an older tab.
+    ("shelf-reopened", |s| {
+        demo_markers(s);
+        s.bar_inline = true;
+        let transit = s.b.current().folders.iter().find(|f| f.name == "Transit").map(|f| f.id).unwrap();
+        s.let_go_folder(transit); // sweep: allow, headless scene starting state, not app behaviour
+        s.toast = Default::default();
+        s.reopen(); // sweep: allow, headless scene starting state, not app behaviour
     }),
     ("shelf-private", |s| {
         demo_shelf(s);

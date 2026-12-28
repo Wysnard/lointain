@@ -1560,7 +1560,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if held && (matches!(ev.key, Key::Left | Key::Right) || ev.key == Key::Text(" ".into())) {
         return true;
     }
-    // The picker has a text field, sliders and a button: the keys are theirs until it closes.
+    // The picker has a slider, a text field and a button: the keys are theirs until it closes.
     if s.appearance.open {
         if ev.key == Key::Escape {
             Place::Menu.cancel(s, tx);

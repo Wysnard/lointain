@@ -320,3 +320,169 @@ fn an_older_builds_archives_start_their_time_now() {
     pass(&mut rt, DAY + 1);
     assert!(on_the_shelf(&rt).is_empty());
 }
+
+// ---- ⇧⌘T: the last thing that left --------------------------------------------------------------
+
+/// Personal, Work and Reading with nothing on the shelf, and a folder "Trip" of one tab here.
+fn with_a_folder() -> (Runtime<State>, lointain_core::FolderId) {
+    let mut s = State::demo();
+    let here = s.b.active_space;
+    let t = tab(&mut s, here, "https://sbb.example/basel", "Timetable");
+    let f = s.b.create_folder(here, "Trip", Section::Regular, &[t]).unwrap();
+    let loose = tab(&mut s, here, "https://loose.example/", "Loose");
+    s.b.select_tab(loose).unwrap();
+    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(lointain::spec()).headless_runtime((1280.0, 1024.0), Env::new(true, 1.0));
+    frames(&mut rt);
+    (rt, f)
+}
+
+fn run(rt: &mut Runtime<State>, id: &str) {
+    let id = id.to_string();
+    rt.update(move |s, tx| s.shortcut(&id, tx));
+    frames(rt);
+}
+
+fn open_and_close(rt: &mut Runtime<State>, url: &str) {
+    let here = rt.state.b.active_space;
+    let id = tab(&mut rt.state, here, url, url);
+    rt.state.close(id);
+    frames(rt);
+}
+
+fn is_open(rt: &Runtime<State>, url: &str) -> bool {
+    rt.state.b.tabs.values().any(|t| t.url == url)
+}
+
+fn has_folder(rt: &Runtime<State>, name: &str) -> bool {
+    rt.state.b.spaces.iter().any(|s| s.folders.iter().any(|f| f.name == name))
+}
+
+fn has_space(rt: &Runtime<State>, name: &str) -> bool {
+    rt.state.b.spaces.iter().any(|s| s.name == name)
+}
+
+const OLD: &str = "https://old.example/";
+const NEW: &str = "https://new.example/";
+
+/// ⌃W on a folder, its Undo gone, then ⇧⌘T: the folder, not an older tab. Pressed again it goes
+/// further back, through whatever left, in the order it left, all in the same second here.
+#[test]
+fn the_key_brings_back_the_last_thing_that_left_whatever_it_was() {
+    let (mut rt, _) = with_a_folder();
+    let work = rt.state.b.spaces[1].id;
+    open_and_close(&mut rt, "https://first.example/");
+    open_and_close(&mut rt, OLD);
+    let in_trip = rt.state.b.current().folders.iter().find(|f| f.name == "Trip").unwrap().tabs[0];
+    rt.state.b.select_tab(in_trip).unwrap();
+    run(&mut rt, "folder.let_go");
+    assert!(!has_folder(&rt, "Trip"));
+    rt.update(|s, _| s.toast = Default::default());
+    rt.update(move |s, _| s.archive_space(work));
+    open_and_close(&mut rt, NEW);
+
+    run(&mut rt, "tab.reopen");
+    assert!(is_open(&rt, NEW) && !has_space(&rt, "Work"));
+    run(&mut rt, "tab.reopen");
+    assert!(has_space(&rt, "Work") && rt.state.b.current().name == "Work" && !has_folder(&rt, "Trip"));
+    run(&mut rt, "tab.reopen");
+    assert!(has_folder(&rt, "Trip") && !is_open(&rt, OLD));
+    assert_eq!(rt.state.b.current().name, "Personal", "shown in its own Space");
+    run(&mut rt, "tab.reopen");
+    assert!(is_open(&rt, OLD));
+    run(&mut rt, "tab.reopen");
+    let tabs = rt.state.b.tabs.len();
+    run(&mut rt, "tab.reopen");
+    assert_eq!(rt.state.b.tabs.len(), tabs, "nothing is left to bring back");
+}
+
+/// What Undo or the shelf brought back already is skipped, and what the key brought back leaves
+/// no Undo that would bring it twice.
+#[test]
+fn the_key_passes_over_what_came_back_another_way() {
+    for by_undo in [true, false] {
+        let (mut rt, f) = with_a_folder();
+        open_and_close(&mut rt, OLD);
+        rt.state.let_go_folder(f);
+        if by_undo {
+            rt.state.undo_move();
+        } else {
+            let id = ShelfId::Folder(rt.state.b.archived_folders[0].id);
+            rt.state.restore_from_shelf(id);
+        }
+        frames(&mut rt);
+        assert!(has_folder(&rt, "Trip") && !is_open(&rt, OLD));
+        run(&mut rt, "tab.reopen");
+        assert!(is_open(&rt, OLD), "by_undo: {by_undo}");
+        assert_eq!(rt.state.b.spaces.iter().flat_map(|s| &s.folders).filter(|f| f.name.starts_with("Trip")).count(), 1);
+    }
+    let (mut rt, f) = with_a_folder();
+    rt.state.let_go_folder(f);
+    assert!(rt.state.can_undo_move());
+    run(&mut rt, "tab.reopen");
+    assert!(has_folder(&rt, "Trip") && !rt.state.can_undo_move() && !rt.state.toast.offers_undo());
+}
+
+/// A tab closed in a Space let go later waits with it: the key brings the Space, then the tab,
+/// back in that Space.
+#[test]
+fn a_tab_closed_in_a_space_let_go_later_comes_after_it() {
+    let (mut rt, _) = with_a_folder();
+    let (home, work) = (rt.state.b.active_space, rt.state.b.spaces[1].id);
+    rt.update(move |s, _| s.switch_space(work));
+    open_and_close(&mut rt, OLD);
+    rt.update(move |s, _| {
+        s.switch_space(home);
+        s.archive_space(work);
+    });
+    run(&mut rt, "tab.reopen");
+    assert!(has_space(&rt, "Work") && !is_open(&rt, OLD));
+    run(&mut rt, "tab.reopen");
+    assert!(is_open(&rt, OLD) && rt.state.b.current().name == "Work");
+}
+
+/// Private browsing and the rest never reach each other's: there the key brings back only what
+/// closed there, and outside it nothing private.
+#[test]
+fn the_key_keeps_private_browsing_apart() {
+    let (mut rt, f) = with_a_folder();
+    open_and_close(&mut rt, OLD);
+    rt.state.let_go_folder(f);
+    let home = rt.state.b.active_space;
+    rt.update(|s, _| s.open_private());
+    let private = rt.state.b.active_space;
+    tab(&mut rt.state, private, "https://stays.example/", "Stays");
+    run(&mut rt, "tab.reopen");
+    assert!(rt.state.b.in_private() && !has_folder(&rt, "Trip") && !is_open(&rt, OLD), "nothing from outside");
+    open_and_close(&mut rt, "https://secret.example/");
+    rt.update(move |s, _| s.switch_space(home));
+    run(&mut rt, "tab.reopen");
+    assert!(has_folder(&rt, "Trip") && !is_open(&rt, "https://secret.example/"), "nothing private");
+    rt.update(move |s, _| s.switch_space(private));
+    run(&mut rt, "tab.reopen");
+    assert!(is_open(&rt, "https://secret.example/") && rt.state.b.in_private());
+}
+
+/// After a restart the closed tabs are gone, and the folders and Spaces let go come back, the last
+/// one first; what is let go since comes before them.
+#[test]
+fn the_key_reaches_back_past_a_restart() {
+    let (mut rt, f) = with_a_folder();
+    let work = rt.state.b.spaces[1].id;
+    rt.state.archive_space(work);
+    rt.state.let_go_folder(f);
+    open_and_close(&mut rt, OLD);
+    let saved = lointain_core::session::save(&rt.state.b);
+    let mut s = State::demo();
+    s.b = lointain_core::session::restore(&saved).unwrap();
+    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(lointain::spec()).headless_runtime((1280.0, 1024.0), Env::new(true, 1.0));
+    frames(&mut rt);
+    open_and_close(&mut rt, NEW);
+    run(&mut rt, "tab.reopen");
+    assert!(is_open(&rt, NEW) && !has_folder(&rt, "Trip"));
+    run(&mut rt, "tab.reopen");
+    assert!(has_folder(&rt, "Trip") && !has_space(&rt, "Work"));
+    run(&mut rt, "tab.reopen");
+    assert!(has_space(&rt, "Work") && !is_open(&rt, OLD));
+}

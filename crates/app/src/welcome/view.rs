@@ -1169,16 +1169,16 @@ fn preview_figure(s: &State, l: &Look, lay: Layout, reveal_kind: Option<RevealKi
 
     let target_px = match s.welcome.step {
         Step::Welcome => match s.welcome.demo {
-            DemoView::Command => asset_command(),
-            DemoView::Sidebar => asset_active(),
-            DemoView::Split => asset_split(),
-            DemoView::Agent => asset_agent(),
+            DemoView::Command => asset_command(l.deep),
+            DemoView::Sidebar => asset_active(l.deep),
+            DemoView::Split => asset_split(l.deep),
+            DemoView::Agent => asset_agent(l.deep),
         },
-        Step::MakeItYours => asset_personal(),
+        Step::MakeItYours => asset_personal(l.deep),
         // Where a task is typed; and, once there is an agent, its answer.
-        Step::Agent if s.welcome.agent.ready() => asset_agent(),
-        Step::Agent => asset_command(),
-        Step::Ready => asset_active(),
+        Step::Agent if s.welcome.agent.ready() => asset_agent(l.deep),
+        Step::Agent => asset_command(l.deep),
+        Step::Ready => asset_active(l.deep),
     };
 
     // Active sidebar tint wash (`320ms` OKLab transition unless reduced motion).
@@ -1223,7 +1223,7 @@ fn preview_figure(s: &State, l: &Look, lay: Layout, reveal_kind: Option<RevealKi
                         el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                             .transition(Transition::none())
                             .instant_changes()
-                            .pixels_fit(asset_command(), SurfaceFit::Fill),
+                            .pixels_fit(asset_command(l.deep), SurfaceFit::Fill),
                     )
                     .child(
                         el().key("welcome-reveal-base")
@@ -1231,11 +1231,11 @@ fn preview_figure(s: &State, l: &Look, lay: Layout, reveal_kind: Option<RevealKi
                             .transition(Transition::none())
                             .instant_changes()
                             .opacity((1.0 - 0.13 * e).clamp(0.0, 1.0))
-                            .pixels_fit(asset_active(), SurfaceFit::Fill),
+                            .pixels_fit(asset_active(l.deep), SurfaceFit::Fill),
                     )
                     .child(clipped_layer(
                         "welcome-reveal-command",
-                        asset_command(),
+                        asset_command(l.deep),
                         fig_w,
                         fig_h,
                         [0.3325, 0.08, 0.5315, 0.375],
@@ -1247,7 +1247,7 @@ fn preview_figure(s: &State, l: &Look, lay: Layout, reveal_kind: Option<RevealKi
                     ));
             }
             RevealKind::Sidebar => {
-                let base = if s.welcome.demo == DemoView::Agent || s.welcome.step == Step::Agent { asset_agent() } else { asset_active() };
+                let base = if s.welcome.demo == DemoView::Agent || s.welcome.step == Step::Agent { asset_agent(l.deep) } else { asset_active(l.deep) };
                 // Sidebar slides out from left edge while page area glides into place.
                 stage = stage
                     .child(clipped_layer(
@@ -1282,7 +1282,7 @@ fn preview_figure(s: &State, l: &Look, lay: Layout, reveal_kind: Option<RevealKi
                 stage = stage
                     .child(clipped_layer(
                         "welcome-reveal-split-left",
-                        asset_split(),
+                        asset_split(l.deep),
                         fig_w,
                         fig_h,
                         [0.0, 0.0, 0.64, 1.0],
@@ -1294,7 +1294,7 @@ fn preview_figure(s: &State, l: &Look, lay: Layout, reveal_kind: Option<RevealKi
                     ))
                     .child(clipped_layer(
                         "welcome-reveal-split-old",
-                        asset_active(),
+                        asset_active(l.deep),
                         fig_w,
                         fig_h,
                         [0.0, 0.0, active_vis_w, 1.0],
@@ -1306,7 +1306,7 @@ fn preview_figure(s: &State, l: &Look, lay: Layout, reveal_kind: Option<RevealKi
                     ))
                     .child(clipped_layer(
                         "welcome-reveal-split-pane",
-                        asset_split(),
+                        asset_split(l.deep),
                         fig_w,
                         fig_h,
                         [0.64, 0.0, 0.36, 1.0],
@@ -1327,11 +1327,6 @@ fn preview_figure(s: &State, l: &Look, lay: Layout, reveal_kind: Option<RevealKi
                 );
             }
         }
-    }
-
-    // The pictures are of the browser in the light: at night they would glare.
-    if l.deep {
-        stage = stage.child(el().key("welcome-preview-dusk").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(Transition::none()).instant_changes().fill(Color::BLACK.alpha(0.30)).inert());
     }
 
     // Sidebar tint overlay (left 19.7% of figure, transparent for neutral Grey).
