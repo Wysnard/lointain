@@ -198,13 +198,13 @@ impl Failure {
                 }
             }
             Failure::Subsystem(code) => match *code {
-                "startup.config" => "startup: config".into(),
-                "startup.session" => "startup: session".into(),
-                "startup.history" => "startup: history".into(),
-                "startup.jars" => "startup: jars".into(),
-                "startup.mods" => "startup: mods".into(),
-                "startup.extensions" => "startup: extensions".into(),
-                "agent.failed" => "agent failed".into(),
+                "startup.config" => "config could not be read".into(),
+                "startup.session" => "saved session could not be read".into(),
+                "startup.history" => "history could not be opened".into(),
+                "startup.jars" => "Space logins could not be matched".into(),
+                "startup.mods" => "mods could not be loaded".into(),
+                "startup.extensions" => "an extension could not be loaded".into(),
+                "agent.failed" => "agent task failed".into(),
                 other => format!("subsystem: {other}"),
             },
         }
@@ -227,6 +227,10 @@ impl Failures {
             self.0.pop_front();
         }
         true
+    }
+
+    pub fn has_page_crash(&self) -> bool {
+        self.0.iter().any(|(_, f)| matches!(f, Failure::PageCrashed { .. }))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -695,7 +699,9 @@ pub fn page_text(
     setup: &Setup,
 ) -> String {
     let status = status.and_then(known_page_status);
-    let error = error.map(|e| token(&Value::from(e))).filter(|e| !e.is_empty());
+    let error = error
+        .map(|e| token(&Value::from(e)))
+        .filter(|e| !e.is_empty() && !e.bytes().all(|b| b.is_ascii_digit()));
     let mut t = String::from("THE CRASH\nA page stopped working\n");
     if let Some(s) = status {
         t += &format!("{s}\n");
@@ -887,14 +893,17 @@ mod tests {
         let page = page_text(
             Some("https://bank.example/My diary"),
             Some(11),
-            Some("https://bank.example/hunter2"),
+            Some("11"),
             Some(&renderer),
             &recent,
             1000,
             &setup(),
         );
         assert!(SECRETS.iter().all(|s| !page.contains(s)), "{page}");
+        assert!(!page.contains("\n11\n"), "bare numeric error should not repeat exit code: {page}");
         assert!(page.contains("process Renderer helper") && page.contains("lointain Helper (Renderer) + 0x4a1f20"), "{page}");
+        let page_secret_err = page_text(None, Some(11), Some("https://bank.example/hunter2"), None, &recent, 1000, &setup());
+        assert!(SECRETS.iter().all(|s| !page_secret_err.contains(s)), "{page_secret_err}");
 
         // Bug report with planted failures.
         let mut failures = Failures::default();
@@ -905,12 +914,12 @@ mod tests {
         failures.add(999, Failure::Subsystem("startup.session"));
         let bug = bug_text(&recent, &failures, 1000, &setup());
         assert!(SECRETS.iter().all(|s| !bug.contains(s)), "{bug}");
-        for s in ["RECENT FAILURES", "worker panic at an unknown place", "caught panic at app/src/state/mod.rs:42", "GPU helper crashed (SIGABRT)", "The page ran out of memory.", "startup: session", "THE LAST MINUTES", "YOUR SETUP"] {
+        for s in ["RECENT FAILURES", "worker panic at an unknown place", "caught panic at app/src/state/mod.rs:42", "GPU helper crashed (SIGABRT)", "The page ran out of memory.", "saved session could not be read", "THE LAST MINUTES", "YOUR SETUP"] {
             assert!(bug.contains(s), "{s:?} not in {bug}");
         }
         // Failures older than an hour (e.g. startup problems) stay visible for the whole session.
         let later_bug = bug_text(&recent, &failures, 10_000, &setup());
-        assert!(later_bug.contains("startup: session") && later_bug.contains("-2:30:01"), "{later_bug}");
+        assert!(later_bug.contains("saved session could not be read") && later_bug.contains("-2:30:01"), "{later_bug}");
         // bug_type and termination.code reject non-numeric secrets.
         for bad in ["margaux", "hunter2", "bank.example", "309a", "12345"] {
             let f = planted(7).replace("bank.example", bad);

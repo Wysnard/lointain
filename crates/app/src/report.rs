@@ -504,6 +504,10 @@ pub struct Card {
     /// is what is sent" truthful.
     bug_text: Option<String>,
     has_failures: bool,
+    has_stack: bool,
+    /// For `Kind::Page` without a helper stack yet: `(status, code, error, crashed_at)` so clicking
+    /// "Read it all" can pick up a renderer `.ips` file if macOS finished writing it meanwhile.
+    page_retry: Option<(Option<String>, Option<i32>, Option<String>, Option<u64>)>,
     setup: String,
     sending: bool,
     pub problem: Option<String>,
@@ -523,6 +527,7 @@ impl Card {
     pub fn new(kind: Kind, text: String) -> Self {
         let trimmed = text.trim_end().to_string();
         let has_failures = trimmed.contains("RECENT FAILURES\n");
+        let has_stack = trimmed.contains(" + 0x") || trimmed.contains("panic at ");
         let bug_text = (kind == Kind::Bug).then(|| trimmed.clone());
         Card {
             kind,
@@ -532,6 +537,8 @@ impl Card {
             text: trimmed,
             bug_text,
             has_failures,
+            has_stack,
+            page_retry: None,
             setup: setup().line(),
             sending: false,
             problem: None,
@@ -559,12 +566,16 @@ impl Card {
         Self::new(Kind::Bug, rules::bug_text(&recent, &Failures::default(), 100, &setup()))
     }
 
+    pub(crate) fn demo_feedback_private() -> Self {
+        Self::new(Kind::Bug, rules::bug_text(&Recent::default(), &Failures::default(), 100, &setup()))
+    }
+
     pub(crate) fn demo_feedback_failures() -> Self {
-        let recent = Recent::read("5 page loaded\n26 worker panic\n79 helper crashed\n");
+        let recent = Recent::read("5 started\n26 worker panic\n79 helper crashed\n");
         let mut failures = Failures::default();
+        failures.add(5, Failure::Subsystem("startup.session"));
         failures.add(26, Failure::WorkerPanic("app/src/files.rs:84".into()));
         failures.add(79, Failure::HelperCrashed { process: ProcessKind::HelperGpu, exception: "EXC_BAD_ACCESS".into(), signal: "SIGSEGV".into() });
-        failures.add(95, Failure::Subsystem("startup.session"));
         Self::new(Kind::Bug, rules::bug_text(&recent, &failures, 100, &setup()))
     }
 
@@ -668,9 +679,11 @@ pub struct Reports {
     log: Option<Log>,
     /// Whitelisted runtime failures observed in this session.
     failures: Failures,
-    /// Earliest Unix second from which helper `.ips` files may be read (never before start, and
-    /// bumped past the end of private browsing so no private crash ever leaks).
+    /// Earliest Unix second from which helper `.ips` files may be read.
     helper_since: u64,
+    /// True once private browsing has been used in this run: disables scanning `DiagnosticReports`
+    /// for helper `.ips` files so a late-written crash file from a private tab can never leak.
+    had_private: bool,
     crash: Option<Receiver<String>>,
     answer: Option<Receiver<Result<(), String>>>,
     /// Shared bridge with the process-wide panic hook.
@@ -705,6 +718,7 @@ impl Default for Reports {
             log: None,
             failures: Failures::default(),
             helper_since: unix_now(),
+            had_private: false,
             crash: None,
             answer: None,
             bridge: panic_bridge(),
@@ -734,7 +748,7 @@ impl Reports {
     /// not: what a page out of view did would tell of it.
     pub fn note(&mut self, private: bool, word: &str) {
         if private {
-            self.helper_since = self.helper_since.max(unix_now() + 2);
+            self.had_private = true;
             return;
         }
         if let Some(log) = &mut self.log {
@@ -745,7 +759,7 @@ impl Reports {
     /// Records a whitelisted non-fatal failure for this session. Silent during private browsing.
     pub fn record_failure(&mut self, private: bool, failure: Failure) {
         if private {
-            self.helper_since = self.helper_since.max(unix_now() + 2);
+            self.had_private = true;
             return;
         }
         self.failures.add(unix_now(), failure);
@@ -754,7 +768,7 @@ impl Reports {
     /// Records a whitelisted startup or subsystem failure code (e.g. `"startup.session"`).
     pub fn record_subsystem_failure(&mut self, private: bool, code: &'static str) {
         if private {
-            self.helper_since = self.helper_since.max(unix_now() + 2);
+            self.had_private = true;
             return;
         }
         let now = unix_now();
@@ -815,10 +829,11 @@ pub fn open_feedback(s: &mut State, tx: &mut Tx) {
     // while idle) so GPU/Plugin/Renderer helper crashes appear in "Something is broken" reports.
     let private = s.b.private_space().is_some();
     if private {
-        s.reports.helper_since = s.reports.helper_since.max(unix_now() + 2);
-    } else if !s.bar_inline {
+        s.reports.had_private = true;
+    } else if !s.reports.had_private && !s.bar_inline {
         let folders = diagnostic_folders();
         if let Some((h, at)) = find_helper_crash(&folders, s.reports.helper_since, None, std::process::id(), None)
+            && !(h.process == ProcessKind::HelperRenderer && s.reports.failures.has_page_crash())
             && s.reports.failures.add(at, Failure::HelperCrashed { process: h.process, exception: h.exception, signal: h.signal })
         {
             s.reports.note(false, "helper crashed");
@@ -845,9 +860,9 @@ pub fn open_page(s: &mut State, id: TabId, tx: &mut Tx) {
     let Some(rec) = s.recovery.get(&id) else { return };
     let private = s.b.private_space().is_some();
     let helper = if private {
-        s.reports.helper_since = s.reports.helper_since.max(unix_now() + 2);
+        s.reports.had_private = true;
         None
-    } else if !s.bar_inline {
+    } else if !s.reports.had_private && !s.bar_inline {
         let folders = diagnostic_folders();
         let since = rec.crashed_at.map_or(s.reports.helper_since, |t| t.saturating_sub(5).max(s.reports.helper_since));
         let until = rec.crashed_at.map(|t| t + 120);
@@ -865,6 +880,9 @@ pub fn open_page(s: &mut State, id: TabId, tx: &mut Tx) {
         &setup(),
     );
     let mut card = Card::new(Kind::Page, text);
+    if helper.is_none() && !private && !s.reports.had_private {
+        card.page_retry = Some((rec.termination_status.clone(), rec.code, rec.error_name.clone(), rec.crashed_at));
+    }
     if let Some(c) = s.reports.page_aside.take() {
         (card.note, card.email) = (c.note, c.email);
     }
@@ -1160,10 +1178,28 @@ fn part(l: &Look, glyph: &'static Icon, title: &str, about: String) -> El {
 }
 
 /// What goes with the person's words: named, or whole.
-fn sent(c: &Card, l: &Look, text_h: f32, hold_h: Option<f32>) -> El {
+fn sent(c: &Card, l: &Look, text_h: f32, hold_h: Option<f32>, private: bool) -> El {
     let button = Button::new(l, if c.reading { "Show less" } else { "Read it all" }).small().press(|s: &mut State, tx: &mut Tx| {
+        let recent = s.reports.recent();
+        let helper_since = s.reports.helper_since;
+        let can_scan = !s.reports.had_private && s.b.private_space().is_none() && !s.bar_inline;
         if let Some(c) = &mut s.reports.card {
             c.reading = !c.reading;
+            // If macOS finished writing the renderer `.ips` after the card opened, refresh before
+            // showing "Read it all" so what is shown is still what is sent.
+            if c.reading
+                && can_scan
+                && let Some((ref status, code, ref err, crashed_at)) = c.page_retry
+            {
+                let folders = diagnostic_folders();
+                let since = crashed_at.map_or(helper_since, |t| t.saturating_sub(5).max(helper_since));
+                let until = crashed_at.map(|t| t + 120);
+                if let Some((helper, _)) = find_helper_crash(&folders, since, until, std::process::id(), Some(ProcessKind::HelperRenderer)) {
+                    c.text = rules::page_text(status.as_deref(), code, err.as_deref(), Some(&helper), &recent, unix_now(), &setup()).trim_end().into();
+                    c.has_stack = true;
+                    c.page_retry = None;
+                }
+            }
         }
         tx.animated();
     });
@@ -1198,14 +1234,16 @@ fn sent(c: &Card, l: &Look, text_h: f32, hold_h: Option<f32>) -> El {
             rows = rows.min_h(h);
         }
         if c.kind == Kind::Crash {
-            rows = rows.child(part(l, &icons::RECOVERY_CRASHED, "The crash", "Where in Lointain it stopped".into()));
+            let about = if c.has_stack { "Where in Lointain it stopped" } else { "That Lointain stopped, and the signal" };
+            rows = rows.child(part(l, &icons::RECOVERY_CRASHED, "The crash", about.into()));
         } else if c.kind == Kind::Page {
             rows = rows.child(part(l, &icons::RECOVERY_CRASHED, "The crash", "How the page stopped, not which page".into()));
         } else if c.kind == Kind::Bug && c.has_failures {
             rows = rows.child(part(l, &icons::RECOVERY_CRASHED, "Recent failures", "What went wrong in Lointain, not which pages".into()));
         }
         if c.kind != Kind::Idea {
-            rows = rows.child(part(l, &icons::HISTORY, "The last minutes", "What Lointain was doing, not which pages".into()));
+            let about = if private { "Nothing is noted in private browsing" } else { "What Lointain was doing, not which pages" };
+            rows = rows.child(part(l, &icons::HISTORY, "The last minutes", about.into()));
         }
         rows = rows.child(part(l, &icons::SETTINGS, "Your setup", c.setup.clone()));
         b = b.child(rows);
@@ -1233,7 +1271,7 @@ const TEXT_AROUND: f32 = 122.0;
 /// `crash`: one was put aside, and can be reported in place of this. `fields`: how tall the fields
 /// are. `summary_h`: how tall the collapsed summary was, so expanding "Read it all" keeps the card
 /// the exact same size. `room`: what there is for all of it.
-fn form(c: &Card, l: &Look, crash: bool, fields: f32, summary_h: f32, room: f32) -> El {
+fn form(c: &Card, l: &Look, crash: bool, fields: f32, summary_h: f32, room: f32, private: bool) -> El {
     // The text is the one thing that scrolls. Where a low window has no room for a few lines of it
     // beside the fields, they fold away while it is read.
     let room = room - TEXT_AROUND;
@@ -1242,7 +1280,7 @@ fn form(c: &Card, l: &Look, crash: bool, fields: f32, summary_h: f32, room: f32)
     let text_h = if fold { room.max(48.0) } else { summary_h };
     let hold_h = (!fold && c.kind == Kind::Idea).then_some(summary_h);
     if fold {
-        return sent(c, l, text_h, None);
+        return sent(c, l, text_h, None, private);
     }
     let mut f = col().key("report-fields").w_full().gap(10.0).on_layout(|s: &mut State, r: [f32; 4]| s.reports.fields = Some(r[3].ceil()));
     if c.kind.feedback() {
@@ -1264,7 +1302,7 @@ fn form(c: &Card, l: &Look, crash: bool, fields: f32, summary_h: f32, room: f32)
     };
     let f = f.child(TextArea::new(l, NOTE, "Your words", &c.note).placeholder(hint).lines(3).error(c.problem.is_some() && c.fault == Fault::Note).disabled(c.sending).on_key(on_card_key).on_change(edited(Fault::Note)).edit(|s: &mut State| note_of(s)).w_full())
         .child(Field::new(l, EMAIL, "Your email", &c.email).placeholder("Email, if you want an answer (optional)").error(c.problem.is_some() && c.fault == Fault::Email).disabled(c.sending).on_key(on_card_key).on_change(edited(Fault::Email)).edit(|s: &mut State| email_of(s)).w_full());
-    col().w_full().gap(10.0).child(f).child(sent(c, l, text_h, hold_h))
+    col().w_full().gap(10.0).child(f).child(sent(c, l, text_h, hold_h, private))
 }
 
 /// The card's own text, or nowhere: an edit can arrive as the card closes.
@@ -1288,6 +1326,7 @@ struct Around {
     fields: f32,
     /// `Reports::summary_h`.
     summary_h: f32,
+    private: bool,
     inline: bool,
 }
 
@@ -1297,11 +1336,12 @@ fn around(s: &State, inline: bool) -> Around {
         crash: s.reports.crash_aside.is_some(),
         fields: s.reports.fields.unwrap_or(112.0),
         summary_h: s.reports.summary_h.unwrap_or(TEXT_H),
+        private: s.b.private_space().is_some(),
         inline,
     }
 }
 
-fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, summary_h, inline }: Around) -> El {
+fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, summary_h, private, inline }: Around) -> El {
     let title = if c.kind.feedback() { "Send feedback" } else if c.kind == Kind::Page { "Send a report" } else { "Lointain crashed" };
     let head = row()
         .w_full()
@@ -1343,7 +1383,7 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, su
     // On a low window the middle scrolls: the buttons are always in reach.
     // What the title, the line under it, a problem and the buttons take is left out of its height.
     let rest = 116.0 + if c.kind == Kind::Crash { 31.0 } else { 0.0 } + c.problem.as_ref().map_or(0.0, |why| if why.len() < 48 { 46.0 } else { 66.0 });
-    b = b.child(col().key("report-form").w_full().max_h((max_h - rest).max(80.0)).scroll(ScrollSpec::default()).scroll_edge_fade(18.0).child(form(c, l, crash, fields, summary_h, max_h - rest)));
+    b = b.child(col().key("report-form").w_full().max_h((max_h - rest).max(80.0)).scroll(ScrollSpec::default()).scroll_edge_fade(18.0).child(form(c, l, crash, fields, summary_h, max_h - rest, private)));
     if let Some(why) = &c.problem {
         b = b.child(Message::new(l, why.clone()).error(true).view().key("report-problem").shrink_by(0.0));
     }
@@ -1471,7 +1511,7 @@ mod tests {
         let log = std::fs::read_to_string(d.join(RECENT)).unwrap();
         assert!(log.contains("started") && log.contains("tab.pin") && log.contains("startup problem") && !log.contains("tab.close"), "{log}");
         assert_eq!(r.failures.len(), 1);
-        assert!(r.helper_since >= unix_now(), "private browsing bumped helper_since");
+        assert!(r.had_private, "private browsing permanently disables helper .ips scanning for this run");
         r.quit(&d);
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
     }

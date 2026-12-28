@@ -7072,3 +7072,11 @@ ts	id	event	commit	hash	note	result
 2026-12-28T13:52:23Z	report-only-a-real-crash	run	eacef5e3	50f38c9ed938734d	exit 0, 8 s	holds
 2026-12-28T13:52:31Z	report-says-nothing-private	sync	eacef5e3	850a4c9277ac4335	12/12 written privacy defects killed (100%)	holds
 2026-12-28T13:52:31Z	report-only-a-real-crash	sync	eacef5e3	50f38c9ed938734d	Synced with updated report.rs tests	holds
+2026-12-28T14:10:30Z	report-says-nothing-private	run	c9c2b6e2	94f101be76e4b2be	exit 0, 7.2 s	holds
+2026-12-28T14:10:37Z	report-only-a-real-crash	run	c9c2b6e2	1fe9723bb5cdf0e5	exit 0, 15.3 s	holds
+2026-12-28T14:10:53Z	report-sent-as-shown	run	c9c2b6e2	c2294bff1e64ff44	exit 0, 12.7 s	holds
+2026-12-28T14:11:05Z	report-send-ends	run	c9c2b6e2	c2294bff1e64ff44	exit 0, 0.3 s	holds
+2026-12-28T14:11:06Z	report-says-nothing-private	sync	c9c2b6e2	94f101be76e4b2be	Filtered bare numeric error strings from page_text, plain subsystem failure labels, all privacy checks pass	holds
+2026-12-28T14:11:06Z	report-only-a-real-crash	sync	c9c2b6e2	1fe9723bb5cdf0e5	Private browsing permanently sets had_private=true disabling helper .ips scanning for the run	holds
+2026-12-28T14:11:06Z	report-sent-as-shown	sync	c9c2b6e2	c2294bff1e64ff44	Added page_retry on Read it all, private browsing notice row, signal-only subtitle; 19/19 report ui_flows pass	holds
+2026-12-28T14:11:06Z	report-send-ends	sync	c9c2b6e2	c2294bff1e64ff44	Send lifecycle verified after Round 2 fixes	holds

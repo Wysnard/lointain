@@ -2787,7 +2787,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("report-private", |s| {
         demo_private(s);
         s.bar_inline = true;
-        s.reports.card = Some(report::Card::demo_feedback());
+        s.reports.card = Some(report::Card::demo_feedback_private());
     }),
     // ---- Copy hint & tab selection --------------------------------------------------------------
     // Quiet noninteractive "Copy link" shortcut discovery tooltip (inline on short domain, Air light).
