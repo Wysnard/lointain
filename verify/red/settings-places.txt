@@ -2,33 +2,32 @@
 # command: sh verify/cargo-test.sh -q -p lointain --test ui_flows -- settings::
 # defect: crates/app/src/settings/view.rs:543 edit: the history setting is on no page
 # exit: 101
-# digest: 080bfc8af6719bec
+# digest: 4729f1b85f7de5df
 FAIL  settings-places. a planted defect made the check fail at crates/app/src/settings/view.rs:543: edit: the history setting is on no page (exit 101)
 warning: constant `KEEP_HISTORY_KEYS` is never used
-   --> crates/app/src/settings/mod.rs:678:7
+   --> crates/app/src/settings/mod.rs:688:7
     |
-678 | const KEEP_HISTORY_KEYS: [&str; 5] = ["30", "90", "180", "365", "0"];
+688 | const KEEP_HISTORY_KEYS: [&str; 5] = ["30", "90", "180", "365", "0"];
     |       ^^^^^^^^^^^^^^^^^
     |
     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: function `history_card` is never used
-    --> crates/app/src/settings/view.rs:1475:4
+    --> crates/app/src/settings/view.rs:1485:4
      |
-1475 | fn history_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+1485 | fn history_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
      |    ^^^^^^^^^^^^
 
 
 running 5 tests
-....rune: unkeyed sibling shift under "#0/#2/page/settings-root/#2/settings-content/#0/settings-search-results/settings-card-downloads" (2 -> 6 unkeyed children; reused "#0/#2/page/settings-root/#2/settings-content/#0/settings-search-results/settings-card-downloads/#1"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
- 4/5
+.... 4/5
 settings::every_setting_is_on_its_own_page_only_and_the_search_finds_it --- FAILED
 
 failures:
 
 ---- settings::every_setting_is_on_its_own_page_only_and_the_search_finds_it stdout ----
 
-thread 'settings::every_setting_is_on_its_own_page_only_and_the_search_finds_it' (9434263) panicked at crates/app/tests/ui_flows/settings.rs:83:9:
+thread 'settings::every_setting_is_on_its_own_page_only_and_the_search_finds_it' (9676135) panicked at crates/app/tests/ui_flows/settings.rs:83:9:
 assertion `left == right` failed: history.keep_days is on []
   left: 0
  right: 1
@@ -38,6 +37,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     settings::every_setting_is_on_its_own_page_only_and_the_search_finds_it
 
-test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 535 filtered out; finished in 0.43s
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 535 filtered out; finished in 0.15s
 
 error: test failed, to rerun pass `-p lointain --test ui_flows`

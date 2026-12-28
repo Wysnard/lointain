@@ -6981,3 +6981,14 @@ ts	id	event	commit	hash	note	result
 2026-12-28T07:30:44Z	settings-places	mutate	93aeb29b	200520e1cfd64cc4	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/settings-places.txt	killed 6 of 6
 2026-12-28T07:30:44Z	settings-fields	run	93aeb29b	7025fa8cfa7c52a8	exit 0, 42.9 s	holds
 2026-12-28T07:33:34Z	settings-fields	mutate	93aeb29b	7025fa8cfa7c52a8	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/settings-fields.txt	killed 6 of 6
+2026-12-28T07:43:21Z	settings-fields	amend	5a519959	10a4129168a4fe52	was {"property":"A text field of Settings saves a valid value on Return, on leaving it by a press, by Tab or for another page, and on quitting; a value that can't be used never replaces the saved one and says why until the text changes, whatever else is saved; Escape puts the saved value back and saves nothing","covers":"crates/app/src/settings/mod.rs,crates/app/src/settings/view.rs","command":"sh verify/cargo-test.sh -q -p lointain --lib settings::tests::fields_save","level":"sampled"} evidence: 5a519959, judge round 1 F2	unchecked
+2026-12-28T07:44:57Z	settings-fields	mutate	5a519959	10a4129168a4fe52	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/settings-fields.txt	killed 7 of 7
+2026-12-28T07:46:21Z	settings-places	mutate	5a519959	c43a240872bd8232	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/settings-places.txt	killed 6 of 6
+2026-12-28T07:46:21Z	settings-fields	run	5a519959	10a4129168a4fe52	exit 0, 59.9 s	holds
+2026-12-28T07:47:21Z	settings-fields	sync	5a519959	10a4129168a4fe52	Read the split of Settings: pages by SettingSection, the home setting gone, fields saved by save_field, the engine saved as a pair	holds
+2026-12-28T07:47:22Z	settings-places	run	5a519959	c43a240872bd8232	exit 0, 17.8 s	holds
+2026-12-28T07:47:40Z	settings-places	sync	5a519959	c43a240872bd8232	Read the split of Settings: pages by SettingSection, the home setting gone, fields saved by save_field, the engine saved as a pair	holds
+2026-12-28T07:47:40Z	settings-parity	run	5a519959	f3ccbc37889a8e81	exit 0, 2.5 s	holds
+2026-12-28T07:47:43Z	settings-parity	sync	5a519959	f3ccbc37889a8e81	Read the split of Settings: pages by SettingSection, the home setting gone, fields saved by save_field, the engine saved as a pair	holds
+2026-12-28T07:47:43Z	settings-config-edit	run	5a519959	efd1d2fe6b738f4e	exit 0, 6.9 s	holds
+2026-12-28T07:47:50Z	settings-config-edit	sync	5a519959	efd1d2fe6b738f4e	Read the split of Settings: pages by SettingSection, the home setting gone, fields saved by save_field, the engine saved as a pair	holds

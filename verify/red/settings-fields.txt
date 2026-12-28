@@ -1,13 +1,13 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --lib settings::tests::fields_save
-# defect: crates/app/src/settings/view.rs:1368 edit: leaving a field does not save it
+# defect: crates/app/src/settings/view.rs:1378 edit: leaving a field does not save it
 # exit: 101
-# digest: 205e13cbb0652bf7
-FAIL  settings-fields. a planted defect made the check fail at crates/app/src/settings/view.rs:1368: edit: leaving a field does not save it (exit 101)
+# digest: 5e9810fd2427f309
+FAIL  settings-fields. a planted defect made the check fail at crates/app/src/settings/view.rs:1378: edit: leaving a field does not save it (exit 101)
 warning: unused variable: `s`
-    --> crates/app/src/settings/view.rs:1367:37
+    --> crates/app/src/settings/view.rs:1377:37
      |
-1367 |     el.on_focus_within_change(move |s: &mut State, within, tx| {
+1377 |     el.on_focus_within_change(move |s: &mut State, within, tx| {
      |                                     ^ help: if this is intentional, prefix it with an underscore: `_s`
      |
      = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
@@ -20,16 +20,16 @@ failures:
 
 ---- settings::tests::fields_save_when_left_and_a_bad_value_never_replaces_the_saved_one stdout ----
 
-thread 'settings::tests::fields_save_when_left_and_a_bad_value_never_replaces_the_saved_one' (9477548) panicked at crates/app/src/settings/mod.rs:1887:9:
+thread 'settings::tests::fields_save_when_left_and_a_bad_value_never_replaces_the_saved_one' (9645710) panicked at crates/app/src/settings/mod.rs:1908:9:
 assertion `left == right` failed: saved as it is left
-  left: "DuckDuckGo"
- right: "Mine"
+  left: ("DuckDuckGo", "https://duckduckgo.com/?q={}")
+ right: ("Mine", "https://duckduckgo.com/?q={}")
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
     settings::tests::fields_save_when_left_and_a_bad_value_never_replaces_the_saved_one
 
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.08s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.07s
 
 error: test failed, to rerun pass `-p lointain --lib`
