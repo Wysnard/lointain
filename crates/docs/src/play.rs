@@ -8,7 +8,7 @@ use lointain_ui::card::{Card, ControlRow, EmptyState};
 use lointain_ui::code::{CodeBlock, Lang};
 use lointain_ui::color_picker::{ColorPicker, Picked, Swatch};
 use lointain_ui::dropdown::{Choice, Dropdown};
-use lointain_ui::field::Field;
+use lointain_ui::field::{Field, TextArea};
 use lointain_ui::dialog::Dialog;
 use lointain_ui::folder_row::{self, FolderRow, PEEK_ICON};
 use lointain_ui::horizontal_list::{Fit, HorizontalList, ListScroll};
@@ -319,6 +319,32 @@ pub fn field(s: &Docs, l: &Look) -> Shown {
         choices: vec![sizes(l, p.size)],
         switches: vec![
             flip(l, "Icon", p.icon, |p| p.icon = !p.icon),
+            flip(l, "Error", p.error, |p| p.error = !p.error),
+            flip(l, "Disabled", p.disabled, |p| p.disabled = !p.disabled),
+        ],
+    }
+}
+
+pub fn text_area(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let lines = if p.many { 5 } else { 3 };
+    let a = TextArea::new(l, "play-live", "Your words", &p.typed)
+        .placeholder("What happened?")
+        .lines(lines)
+        .error(p.error)
+        .disabled(p.disabled);
+    Shown {
+        live: a.edit(|s: &mut Docs| &mut s.play.typed).w(300.0),
+        code: chain("TextArea::new(l, \"note\", \"Your words\", &s.note)".into(), &[
+            (true, ".placeholder(\"What happened?\")"),
+            (p.many, ".lines(5)"),
+            (p.error, ".error(true)"),
+            (p.disabled, ".disabled(true)"),
+            (true, ".edit(|s| &mut s.note)"),
+        ]),
+        choices: vec![],
+        switches: vec![
+            flip(l, "5 lines", p.many, |p| p.many = !p.many),
             flip(l, "Error", p.error, |p| p.error = !p.error),
             flip(l, "Disabled", p.disabled, |p| p.disabled = !p.disabled),
         ],

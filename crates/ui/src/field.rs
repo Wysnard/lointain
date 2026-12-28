@@ -1,5 +1,5 @@
-//! The text field: what a person types into, one line in the same two sizes as the buttons beside it,
-//! or a few lines.
+//! Text inputs: [`Field`] for a single line at the same sizes as the buttons beside it, and
+//! [`TextArea`] for a few lines that grow and scroll.
 
 use rune::{Align, Cursor, El, Family, Icon, Key, KeyEvent, TextEdit, Tx, auto_grow, icon, row, text_input};
 use rune_headless::TextField;
@@ -27,8 +27,81 @@ fn edges(l: &Look, size: Size) -> El {
         .border(1.0, if l.dark { l.line } else { l.ink.alpha(0.10) })
 }
 
-/// Text to type into: one line, or a few ([`Field::lines`]). The caller keeps what is typed (a `TextEdit`) and gives the
-/// field its width.
+/// Shared outer box styling for [`Field`] and [`TextArea`]: error border, focus-within ring,
+/// `role="textbox"` container routing, and disabled opacity.
+fn finish_box(mut b: El, l: &Look, error: bool, disabled: bool) -> El {
+    let edge = if error { danger_ink(l) } else { active_accent(l) };
+    if error {
+        b = b.border(1.0, edge.alpha(0.55));
+    }
+    if !disabled {
+        b = b.cursor(Cursor::Text);
+    }
+    // The box lights, not the line of text inside it, and never for a button after the text.
+    b = TextField::textbox_container(b.focus_within_ring(1.5, -1.0, edge.alpha(0.8)));
+    if disabled { b.opacity(0.5) } else { b }
+}
+
+/// Shared inner text editor configuration for [`Field`] and [`TextArea`], built on
+/// [`rune_headless::TextField`].
+#[allow(clippy::too_many_arguments)]
+fn build_input<S: 'static>(
+    l: &Look,
+    value: &TextEdit,
+    style: rune::TextStyle,
+    key: String,
+    label: String,
+    placeholder: String,
+    multiline: bool,
+    error: bool,
+    disabled: bool,
+    autofocus: bool,
+    change: Option<Run<S>>,
+    enter: Option<Run<S>>,
+    keys: Option<OnKey<S>>,
+    f: impl for<'b> Fn(&'b mut S) -> &'b mut TextEdit + 'static,
+) -> El {
+    let raw = text_input(value, style)
+        .color(l.ink)
+        .caret(l.accent, l.accent.alpha(0.3))
+        .min_w(0.0)
+        .focus_ring(0.0, 0.0, rune::Color::TRANSPARENT);
+    let mut field = TextField::wrap(raw)
+        .key(key)
+        .multiline(multiline)
+        .label(label)
+        .placeholder(placeholder, muted_fg(l))
+        .disabled(disabled)
+        .on_edit(f);
+    if multiline {
+        field = field.return_inserts_newline(true);
+    }
+    if error {
+        field = field.invalid(true);
+    }
+    if let Some(change) = change {
+        field = field.on_change(move |s: &mut S, tx: &mut Tx| change(s, tx));
+    }
+    if enter.is_some() || keys.is_some() {
+        field = field.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+            if keys.as_ref().is_some_and(|k| k(s, ev, tx)) {
+                return true;
+            }
+            match &enter {
+                Some(enter) if ev.key == Key::Enter => {
+                    enter(s, tx);
+                    true
+                }
+                _ => false,
+            }
+        });
+    }
+    let input = field.build();
+    if !disabled && autofocus { input.autofocus() } else { input }
+}
+
+/// One line of text to type into. The caller keeps what is typed (a `TextEdit`) and gives the
+/// field its width. For several lines, use [`TextArea`].
 pub struct Field<'a, S> {
     l: &'a Look,
     key: String,
@@ -36,7 +109,6 @@ pub struct Field<'a, S> {
     value: &'a TextEdit,
     placeholder: String,
     size: Size,
-    lines: usize,
     lead: Option<&'static Icon>,
     mono: bool,
     error: bool,
@@ -51,7 +123,7 @@ impl<'a, S: 'static> Field<'a, S> {
     /// A medium field showing `value`. `key` names it on the page and `label` is its name for a
     /// screen reader.
     pub fn new(l: &'a Look, key: impl Into<String>, label: impl Into<String>, value: &'a TextEdit) -> Self {
-        Field { l, key: key.into(), label: label.into(), value, placeholder: String::new(), size: Size::Medium, lines: 1, lead: None, mono: false, error: false, disabled: false, autofocus: false, enter: None, change: None, keys: None }
+        Field { l, key: key.into(), label: label.into(), value, placeholder: String::new(), size: Size::Medium, lead: None, mono: false, error: false, disabled: false, autofocus: false, enter: None, change: None, keys: None }
     }
 
     /// An example or a hint, shown while the field is empty.
@@ -69,13 +141,6 @@ impl<'a, S: 'static> Field<'a, S> {
     /// The small size.
     pub fn small(self) -> Self {
         self.size(Size::Small)
-    }
-
-    /// Room for `n` lines, wrapped. It grows with what is typed to twice that, then scrolls. Return
-    /// starts a new line.
-    pub fn lines(mut self, n: usize) -> Self {
-        self.lines = n.max(1);
-        self
     }
 
     /// An icon before the text.
@@ -134,69 +199,93 @@ impl<'a, S: 'static> Field<'a, S> {
         if self.mono {
             style = style.family(Family::SystemMono);
         }
-        let tall = self.lines > 1;
-        let line = (size.text() * 1.45).round();
-        let mut raw = text_input(self.value, if tall { style.lh(line) } else { style })
-            .color(l.ink)
-            .caret(l.accent, l.accent.alpha(0.3))
+        let input = build_input(l, self.value, style, self.key, self.label, self.placeholder, false, self.error, self.disabled, self.autofocus, self.change, self.enter, self.keys, f)
             .grow(1.0)
-            .min_w(0.0)
-            .align_y(if tall { Align::Start } else { Align::Center })
-            .focus_ring(0.0, 0.0, rune::Color::TRANSPARENT);
-        if !tall {
-            raw = raw.h(size.height() - 4.0);
-        }
-        let mut field = TextField::wrap(raw)
-            .key(self.key)
-            .multiline(tall)
-            .label(self.label)
-            .placeholder(self.placeholder, muted_fg(l))
-            .disabled(self.disabled)
-            .on_edit(f);
-        if tall {
-            field = field.return_inserts_newline(true);
-        }
-        if self.error {
-            field = field.invalid(true);
-        }
-        if let Some(change) = self.change {
-            field = field.on_change(move |s: &mut S, tx: &mut Tx| change(s, tx));
-        }
-        let (enter, keys) = (self.enter, self.keys);
-        if enter.is_some() || keys.is_some() {
-            field = field.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
-                if keys.as_ref().is_some_and(|k| k(s, ev, tx)) {
-                    return true;
-                }
-                match &enter {
-                    Some(enter) if ev.key == Key::Enter => {
-                        enter(s, tx);
-                        true
-                    }
-                    _ => false,
-                }
-            });
-        }
-        let mut input = field.build();
-        if !self.disabled && self.autofocus {
-            input = input.autofocus();
-        }
-        // A click anywhere in the box routes to its text input via `role="textbox"`, including
-        // padding, empty lines and the leading icon (a button after the text keeps its own).
-        let mut b = TextField::textbox_container(if tall { edges(l, size).py(7.0) } else { frame(l, size) }.min_w(0.0));
-        if !self.disabled {
-            b = b.cursor(Cursor::Text);
-        }
-        let edge = if self.error { danger_ink(l) } else { active_accent(l) };
-        if self.error {
-            b = b.border(1.0, edge.alpha(0.55));
-        }
-        // The box lights, not the line of text inside it, and never for a button after the text.
-        b = b.focus_within_ring(1.5, -1.0, edge.alpha(0.8));
+            .align_y(Align::Center)
+            .h(size.height() - 4.0);
+        let mut b = frame(l, size).min_w(0.0);
         if let Some(g) = self.lead {
             b = b.child(icon(g, size.icon()).color(muted_fg(l)).shrink_by(0.0));
         }
-        b = b.child(if tall { auto_grow(input.grow(0.0).w_full(), self.lines, self.lines * 2).grow(1.0).min_w(0.0).self_stretch() } else { input });
-        if self.disabled { b.opacity(0.5) } else { b }
+        finish_box(b.child(input), l, self.error, self.disabled)
+    }
+}
+
+/// Several lines of text to type into, wrapped. It grows with what is typed to twice its starting
+/// lines, then scrolls. Return starts a new line.
+pub struct TextArea<'a, S> {
+    l: &'a Look,
+    key: String,
+    label: String,
+    value: &'a TextEdit,
+    placeholder: String,
+    lines: usize,
+    error: bool,
+    disabled: bool,
+    autofocus: bool,
+    change: Option<Run<S>>,
+    keys: Option<OnKey<S>>,
+}
+
+impl<'a, S: 'static> TextArea<'a, S> {
+    /// A text area showing `value`, three lines tall to start. `key` names it on the page and
+    /// `label` is its name for a screen reader.
+    pub fn new(l: &'a Look, key: impl Into<String>, label: impl Into<String>, value: &'a TextEdit) -> Self {
+        TextArea { l, key: key.into(), label: label.into(), value, placeholder: String::new(), lines: 3, error: false, disabled: false, autofocus: false, change: None, keys: None }
+    }
+
+    /// An example or a hint, shown while the area is empty.
+    pub fn placeholder(mut self, words: impl Into<String>) -> Self {
+        self.placeholder = words.into();
+        self
+    }
+
+    /// How many lines tall it starts. It grows to twice that, then scrolls.
+    pub fn lines(mut self, n: usize) -> Self {
+        self.lines = n.max(1);
+        self
+    }
+
+    /// Red outline, when what was typed can't be used. Say why in words beside it.
+    pub fn error(mut self, error: bool) -> Self {
+        self.error = error;
+        self
+    }
+
+    /// Faded, and can't be typed in.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Takes the keys when it appears.
+    pub fn autofocus(mut self, autofocus: bool) -> Self {
+        self.autofocus = autofocus;
+        self
+    }
+
+    /// Runs after each change to the text.
+    pub fn on_change(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.change = Some(Box::new(f));
+        self
+    }
+
+    /// Sees each key before the area does. Return `true` to keep it from the area.
+    pub fn on_key(mut self, f: impl Fn(&mut S, &KeyEvent, &mut Tx) -> bool + 'static) -> Self {
+        self.keys = Some(Box::new(f));
+        self
+    }
+
+    /// The text area. `f` says where the caller keeps the text.
+    pub fn edit(self, f: impl for<'b> Fn(&'b mut S) -> &'b mut TextEdit + 'static) -> El {
+        let size = Size::Medium;
+        let line = (size.text() * 1.45).round();
+        let style = self.l.font(size.text(), 450.0).lh(line);
+        let input = build_input(self.l, self.value, style, self.key, self.label, self.placeholder, true, self.error, self.disabled, self.autofocus, self.change, None, self.keys, f)
+            .align_y(Align::Start)
+            .grow(0.0)
+            .w_full();
+        let b = edges(self.l, size).py(7.0).min_w(0.0).child(auto_grow(input, self.lines, self.lines * 2).grow(1.0).min_w(0.0).self_stretch());
+        finish_box(b, self.l, self.error, self.disabled)
     }
 }

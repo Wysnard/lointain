@@ -282,14 +282,14 @@ pub const ALL: &[Page] = &[
         slug: "text-field",
         title: "Text field",
         group: "Inputs",
-        lead: "A line of text to type into, or a few.",
+        lead: "A line of text to type into.",
         plain: "plain_field",
         import: "use lointain_ui::field::Field;",
         item: "Field",
         prefix: "field_",
         when: &[
             "Use a text field for something only the person knows: a name, an address, words to search for.",
-            "When the answer is one of a known list, use a dropdown or a segmented control.",
+            "For more than one line, use a text area. When the answer is one of a known list, use a dropdown or a segmented control.",
             "Put a label above or before the field. The placeholder goes away as soon as someone types.",
         ],
         pairs: &[[
@@ -297,6 +297,23 @@ pub const ALL: &[Page] = &[
             ("dont_only_a_placeholder", "Only a placeholder: once something is typed, nothing says what the field is for."),
         ]],
         play: Some(play::field),
+        ..NONE
+    },
+    Page {
+        slug: "text-area",
+        title: "Text area",
+        group: "Inputs",
+        lead: "A few lines of text to type into, which grow and scroll.",
+        plain: "plain_text_area",
+        import: "use lointain_ui::field::TextArea;",
+        item: "TextArea",
+        prefix: "text_area_",
+        when: &[
+            "Use a text area for words that run to more than one line, such as a note or feedback.",
+            "For a single line such as a name, an address or a search, use a text field.",
+            "It starts at the lines you ask for, grows with what is typed to twice that, and scrolls after. Return starts a new line.",
+        ],
+        play: Some(play::text_area),
         ..NONE
     },
     Page {

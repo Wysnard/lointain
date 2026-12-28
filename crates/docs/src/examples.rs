@@ -13,7 +13,7 @@ use lointain_ui::code::{CodeBlock, Lang};
 use lointain_ui::color_picker::{ColorPicker, Swatch};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::dialog::Dialog;
-use lointain_ui::field::Field;
+use lointain_ui::field::{Field, TextArea};
 use lointain_ui::folder_row::{self, FolderRow, PEEK_ICON};
 use lointain_ui::horizontal_list::{Fit, HorizontalList};
 use lointain_ui::inputs::{Checkbox, Segmented, Switch};
@@ -112,6 +112,14 @@ examples! {
             .placeholder("Italy trip")
             .edit(|s: &mut State| &mut s.first)
             .w(240.0)
+    }
+
+    /// Text area
+    fn plain_text_area(l, s) {
+        TextArea::new(l, "plain-note", "Your words", &s.note)
+            .placeholder("What happened?")
+            .edit(|s: &mut State| &mut s.note)
+            .w(300.0)
     }
 
     /// Primary
@@ -429,16 +437,6 @@ examples! {
             .child(Field::new(l, "name-medium", "Name", &s.street).placeholder("Medium").edit(|s: &mut State| &mut s.street).w(150.0))
     }
 
-    /// A few lines
-    /// For words of one's own, such as a message. It grows to twice its lines, then scrolls.
-    fn field_lines(l, s) {
-        Field::new(l, "note", "Your words", &s.note)
-            .placeholder("What happened?")
-            .lines(3)
-            .edit(|s: &mut State| &mut s.note)
-            .w(300.0)
-    }
-
     /// Disabled
     /// It can't be typed in or focused.
     fn field_disabled(l, s) {
@@ -447,6 +445,34 @@ examples! {
             .disabled(true)
             .edit(|s: &mut State| &mut s.fixed)
             .w(240.0)
+    }
+
+    /// Starting height
+    /// Three lines is the default. Give it more when people usually write a paragraph.
+    fn text_area_lines(l, s) {
+        TextArea::new(l, "note-tall", "Notes", &s.tall_note)
+            .placeholder("Add your notes")
+            .lines(5)
+            .edit(|s: &mut State| &mut s.tall_note)
+            .w(300.0)
+    }
+
+    /// Something is wrong
+    /// The outline turns red. Always say what is wrong in words too.
+    fn text_area_error(l, s) {
+        col().gap(6.0)
+            .child(TextArea::new(l, "note-err", "Your words", &s.bad_note).placeholder("What happened?").error(s.bad_note.text.trim().is_empty()).edit(|s: &mut State| &mut s.bad_note).w(300.0))
+            .child(text("Write a few words first.").font(l.font(12.0, 450.0)).color(l.muted))
+    }
+
+    /// Disabled
+    /// It can't be typed in or focused.
+    fn text_area_disabled(l, s) {
+        TextArea::new(l, "note-off", "Your words", &s.fixed_note)
+            .placeholder("What happened?")
+            .disabled(true)
+            .edit(|s: &mut State| &mut s.fixed_note)
+            .w(300.0)
     }
 
     /// A label that stays
