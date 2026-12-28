@@ -68,7 +68,7 @@ pub fn horizon(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     let parts = [
         part("ring", horizon::mark(l.ink, 64.0), "The ring", "The earth meeting the sky. It is the app’s icon."),
         part("serif", text("Lointain").font(horizon::title(38.0)).color(l.ink), "The serif", "Georgia, in the first title of a page and in the name."),
-        part("landscape", far, "The landscape", "A painting of land far away under a wide sky. This is only a sketch of one."),
+        part("landscape", far, "The landscape", "Land far away under a wide sky, mostly painted. This is only a sketch of one."),
     ];
     let mut shown = if w == Width::Phone { col().gap(24.0) } else { row().gap(16.0).items_start() }.w_full().mt(18.0);
     for p in parts {
@@ -90,7 +90,8 @@ pub fn horizon(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
         ("The lake at dawn", "The website’s first picture, and Welcome’s first step."),
         ("The mountains at noon", "The calmest one: beside a colour that is being picked, and in the page a demo opens."),
         ("The coast in the evening", "Where the agent is set up."),
-        ("The lake at night", "The last step, private browsing on the website, and the only one on a dark Mac."),
+        ("The lake at night", "The last step, private browsing on the website, and Welcome’s only one on a dark Mac."),
+        ("The meadow in the mist", "The empty tab, faded into the page. The one that is a photograph."),
     ] {
         lands = lands.child(line(l, format!("land-{land}"), col().gap(2.0).child(name(l, land)).child(small(l, about))));
     }
