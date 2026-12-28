@@ -118,6 +118,7 @@ pub struct Docs {
     wizard_guess: std::cell::Cell<f32>,
     step: usize,
     keys_step: usize,
+    side_step: usize,
     keys_done: bool,
 }
 
@@ -183,6 +184,7 @@ impl Default for Docs {
             wizard_guess: Default::default(),
             step: 1,
             keys_step: 0,
+            side_step: 0,
             keys_done: false,
         }
     }

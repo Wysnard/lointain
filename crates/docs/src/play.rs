@@ -1047,7 +1047,7 @@ pub fn wizard(s: &Docs, l: &Look, w: Width) -> El {
     });
     let shows = shows.px(18.0).py(12.0).key("live-shows").role("group").label("Show it");
     let live = parts::frame(l, "live", vec![live_wizard::view(v, l, w), shows]).role("group").label("A wizard to use");
-    let limits = "Go on with Continue or Return, and back with Back or ⌥←. The trip is made up, and nothing is connected. The picture needs a wide window, so on a small one there is none.";
+    let limits = "Press in it, then go on with Return or ⌥→, and back with ⌥←. A button reached with Tab keeps its own Return, and Space goes to a step’s name. The trip is made up, and nothing is connected. The picture needs room beside the page, so in a narrow window there is none.";
     col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted))
 }
 

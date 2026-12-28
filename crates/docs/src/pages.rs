@@ -147,7 +147,7 @@ pub const ALL: &[Page] = &[
         prefix: "wizard_",
         when: &[
             "Use it for what is done once, in order, such as setting up. For what is changed again and again, use a page of cards and control rows.",
-            "Two to five steps, each about one thing. Every step can be gone back to, from its name at the top or with Back.",
+            "Two to five steps with short names, each about one thing. Names that do not fit give way to the one on screen and its place, such as 2 of 4. Every step can be gone back to, from its name at the top or with Back.",
             "Let every step be left as it is: Continue always works, and `skip` leaves at once.",
             "Back and Continue never move. When one step holds a lot, make the `Fit` tall for all of them.",
             "Give a page one primary button. When the step has something to do first, say so with `step_first`, and let the button that goes on say that it can wait.",
@@ -157,7 +157,7 @@ pub const ALL: &[Page] = &[
             "The picture shows what the step does. Nothing in it is needed: a small window leaves it out.",
         ],
         live: Some(play::wizard),
-        pieces: &["wizard::title", "wizard::lead", "intro", "move_for_key"],
+        pieces: &["Wizard::new", "Wizard::on_move", "Fit::new", "wizard::title", "wizard::lead", "intro", "move_for_key"],
         ..NONE
     },
     Page {

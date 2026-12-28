@@ -210,6 +210,14 @@ pub fn code(name: &'static str) -> &'static str {
 /// Uncached computation of `pieces` (used to populate the cache and verify cache equivalence).
 pub fn parse_pieces(names: &[&str]) -> Vec<(String, String)> {
     let find = |name: &str| {
+        // What a type starts and ends with, which its table of options leaves out.
+        if let Some((of, method)) = name.split_once("::").filter(|(of, _)| of.starts_with(char::is_uppercase)) {
+            let at = [format!("\nimpl {of} {{"), format!("\nimpl<'a> {of}<'a> {{")].iter().find_map(|head| WIZARD.find(head.as_str())).unwrap_or_else(|| panic!("no type {of}"));
+            let end = at + ["(", "<"].iter().filter_map(|after| WIZARD[at..].find(&format!("\n    pub fn {method}{after}"))).min().unwrap_or_else(|| panic!("no {name}"));
+            let mut doc: Vec<&str> = WIZARD[..end].lines().rev().map_while(|l| l.strip_prefix("    /// ")).collect();
+            doc.reverse();
+            return (name.to_string(), plain(&doc.join(" ")));
+        }
         // At the start of a line: a method of the same name is inside an `impl`.
         // Two files may have a function of the same name: `sidebar::list` says which.
         let all = [("bar", BAR), ("sidebar", SIDEBAR), ("tab_row", TAB_ROW), ("folder_row", FOLDER_ROW), ("pin_tile", PIN_TILE), ("space_dot", SPACE_DOT), ("card", CARD), ("agent_pill", AGENT_PILL), ("horizontal_list", HORIZONTAL_LIST), ("wizard", WIZARD), ("wizard", WIZARD_KEYS)];

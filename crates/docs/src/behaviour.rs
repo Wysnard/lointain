@@ -944,6 +944,26 @@ fn wizard() {
     option(&mut rt, Key::Left);
     assert_eq!(title(&rt), first);
 
+    // A button reached with Tab keeps its own Return: Back goes back, and nothing ends by surprise.
+    click(&mut rt, "trip-step-2");
+    let tab_to = |rt: &mut Runtime<Docs>, key: &str| {
+        for _ in 0..12 {
+            press(rt, Key::Tab);
+            if at(rt, key).focused {
+                return;
+            }
+        }
+        panic!("Tab does not reach {key}");
+    };
+    tab_to(&mut rt, "trip-back");
+    press(&mut rt, Key::Enter);
+    assert_eq!(title(&rt), asks);
+    tab_to(&mut rt, "trip-step-0");
+    press(&mut rt, Key::Enter);
+    assert_eq!((title(&rt).as_str(), rt.state.play.wizard.connected()), (asks, false), "a name leaves Return alone");
+    press(&mut rt, space());
+    assert_eq!((title(&rt).as_str(), rt.state.play.wizard.connected()), (first, false));
+
     // Return is the primary button: the step's own first, then Continue.
     press(&mut rt, Key::Enter);
     assert_eq!(title(&rt), asks);
@@ -964,6 +984,12 @@ fn wizard() {
     assert!(at(&rt, "keys-window").focused, "the keys stay in it");
     press(&mut rt, Key::Enter);
     assert_eq!(step(&rt), (1, true), "Return sets up first");
+    click(&mut rt, "wizard-side-right");
+    assert_eq!(rt.state.side, "right", "the picture's step follows what is picked");
+    click(&mut rt, "picture-wizard-next");
+    assert_eq!(rt.state.side_step, 1);
+    rt.click("keys-window");
+    rt.frame(1.0);
     option(&mut rt, Key::Left);
     option(&mut rt, Key::Left);
     assert_eq!(step(&rt), (0, true));
@@ -973,7 +999,7 @@ fn wizard() {
     assert_eq!(step(&rt), (0, false), "done, it starts again");
 
     // At any width, on every step, its foot is whole and the picture gives way first.
-    for (w, picture) in [(320.0, false), (390.0, false), (700.0, false), (1240.0, true), (1600.0, true)] {
+    for (w, picture) in [(320.0, false), (390.0, false), (660.0, false), (700.0, true), (1240.0, true), (1600.0, true)] {
         for (show, words) in crate::live_wizard::SHOWS {
             let mut rt = app().headless_runtime((w, 6000.0), Env::new(false, 1.0));
             rt.state.live_wizard(show);
@@ -985,11 +1011,11 @@ fn wizard() {
                 assert!(r[0] >= x && r[0] + r[2] <= x + bw && r[1] >= y && r[1] + r[3] <= y + bh, "{words} at {w}: {key} {r:?}");
             }
             // The examples too: names, Skip and both buttons whole, and none over another.
-            for (of, line) in [("plain-wizard", ["back", "next"]), ("first-wizard", ["back", "next"]), ("first-wizard", ["step-2", "skip"]), ("plain-wizard", ["step-0", "step-2"])] {
+            for (of, line) in [("plain-wizard", ["back", "next"]), ("keys-wizard", ["step-2", "skip"]), ("plain-wizard", ["step-0", "step-2"])] {
                 let [sheet, a, b] = ["root", line[0], line[1]].map(|k| at(&rt, &format!("{of}-{k}")).rect);
                 assert!(a[0] >= sheet[0] && a[0] + a[2] <= b[0] && b[0] + b[2] <= sheet[0] + sheet[2], "{of} at {w}: {line:?} {a:?} {b:?} in {sheet:?}");
             }
-            assert_eq!(has(&rt, "trip-picture"), picture, "{words} at {w}");
+            assert_eq!(has(&rt, "trip-picture"), picture && show != crate::live_wizard::Show::Narrow, "{words} at {w}");
         }
     }
 }

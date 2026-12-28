@@ -61,10 +61,12 @@ pub struct Fit {
 impl Fit {
     /// For a wizard that is really `w` by `h`, in points: a window's own size, or for a part of one
     /// what `on_layout` says. `tall` when one of the steps holds a lot: the room every step shares
-    /// is then taller, so the foot stays in one place across them. It needs a width of about 250.
+    /// is then taller, so the foot stays in one place across them. It needs a width of about 250. Its `narrow`, `single`, `short`
+    /// and `tiny` say what gave way, for a step that lays itself out by them, and `pick` one of three
+    /// lengths.
     pub fn new(w: f32, h: f32, tall: bool) -> Fit {
-        let single = w < 700.0;
-        let narrow = (700.0..=860.0).contains(&w);
+        let single = w < 640.0;
+        let narrow = (640.0..=860.0).contains(&w);
         let short = h <= if tall { 720.0 } else { 650.0 };
         let (share, side, of_panel) = if single {
             (0.0, (w * 0.05).clamp(16.0, 32.0), 0.0)
@@ -187,7 +189,8 @@ impl<'a> Wizard<'a> {
         self
     }
 
-    /// What the button that goes on says: on the last step, what happens then.
+    /// What the button that goes on says, in two or three short words: on the last step, what happens
+    /// then.
     pub fn next(mut self, words: impl Into<String>) -> Self {
         self.next = words.into();
         self
@@ -258,14 +261,17 @@ impl<'a> Wizard<'a> {
     }
 
     fn header<S: 'static>(&self, f: impl Fn(&mut S, Move, &mut Tx) + Clone + 'static) -> El {
-        // On the narrowest, the names and Skip have the row to themselves.
         let (l, wide, tight) = (self.l, self.fit.w > 550.0, self.fit.w < 340.0);
         let mut steps = row().key(self.part("stepper")).gap(if tight { 2.0 } else { 10.0 }).center_y();
+        let all = self.names_fit(wide);
         for (i, name) in self.steps.iter().enumerate() {
-            if i > 0 && wide {
+            let (on, go) = (i == self.at, f.clone());
+            if !on && !all {
+                continue;
+            }
+            if i > 0 && wide && all {
                 steps = steps.child(el().w(26.0).h(1.0).fill(l.line));
             }
-            let (on, go) = (i == self.at, f.clone());
             // Not `rune_headless::Tabs`: its arrow keys pick as they move, and here Left and Right
             // belong to the step on screen. The names are pressed, or reached with Tab.
             steps = steps.child(
@@ -285,18 +291,31 @@ impl<'a> Wizard<'a> {
                     .child(text(name.clone()).font(l.font(12.0, if on { 620.0 } else { 450.0 })).color(if on { l.ink } else { l.muted })),
             );
         }
+        if !all {
+            steps = steps.child(text(format!("{} of {}", self.at + 1, self.steps.len())).key(self.part("place")).font(l.font(12.0, 450.0)).color(l.muted));
+        }
         let skip = match &self.skip {
             Some(words) => {
                 let skip = Button::new(self.buttons, words.clone()).small().quiet().press(move |s: &mut S, tx: &mut Tx| f(s, Move::Skip, tx)).key(self.part("skip"));
-                if tight { skip } else { skip.w(SKIP_W) }
+                if wide { skip.w(SKIP_W) } else { skip }
             }
-            None => el().w(if wide { SKIP_W } else { EDGE }),
+            None => el().w(if wide { SKIP_W } else { 0.0 }),
         };
         // It also clears macOS's window buttons.
-        let across = el().w(if wide { SKIP_W } else if tight { 0.0 } else { EDGE });
-        let header = row().key(self.part("header")).w_full().h(HEADER_H).px(if tight { EDGE } else { 18.0 }).center_y();
+        let across = el().w(if wide { SKIP_W } else { 0.0 });
+        let header = row().key(self.part("header")).w_full().h(HEADER_H).px(if wide { 18.0 } else { EDGE }).center_y();
         let header = if self.window { header.window_drag() } else { header };
         header.child(across).child(spacer()).child(steps).child(spacer()).child(skip)
+    }
+
+    /// Whether every name has its room at the top, by the length of the words: when not, only the one
+    /// on screen shows, with its place among them.
+    fn names_fit(&self, wide: bool) -> bool {
+        let words = |words: &str, per: f32| words.chars().count() as f32 * per;
+        let between = if wide { 46.0 } else if self.fit.w < 340.0 { 2.0 } else { 10.0 };
+        let names: f32 = self.steps.iter().map(|name| words(name, 6.6) + 12.0).sum::<f32>() + between * self.steps.len().saturating_sub(1) as f32;
+        let ends = if wide { (SKIP_W + 18.0) * 2.0 } else { self.skip.as_ref().map_or(0.0, |s| words(s, 7.0) + 20.0) + EDGE * 2.0 };
+        names + ends <= self.fit.w
     }
 
     fn foot<S: 'static>(&self, f: impl Fn(&mut S, Move, &mut Tx) + Clone + 'static) -> El {
@@ -336,10 +355,20 @@ mod tests {
     }
 
     #[test]
+    fn the_names_give_way_to_the_one_on_screen() {
+        let t = lointain_core::theme::Theme::default_theme();
+        let l = Look::new(&t, lointain_core::theme::DEFAULT_SPACE_COLOR);
+        let fit = |w: f32, names: &[&str]| Wizard::new(&l, "w", Fit::new(w, 600.0, false), names.iter().copied(), 0).skip("Skip setup").names_fit(w > 550.0);
+        let four = ["Welcome", "Make it yours", "Your agent", "Start browsing"];
+        assert!(fit(720.0, &four), "the welcome's smallest window shows them all");
+        assert!(!fit(400.0, &four) && fit(254.0, &["Start", "Agent", "Ready"]));
+    }
+
+    #[test]
     fn the_picture_gives_way_first() {
-        assert!(Fit::new(690.0, 800.0, false).single && !Fit::new(700.0, 800.0, false).single);
-        assert_eq!(Fit::new(690.0, 800.0, false).figure, (0.0, 0.0));
-        for (w, h) in [(720.0, 480.0), (1000.0, 700.0), (1320.0, 860.0), (2400.0, 700.0)] {
+        assert!(Fit::new(630.0, 800.0, false).single && !Fit::new(640.0, 800.0, false).single);
+        assert_eq!(Fit::new(630.0, 800.0, false).figure, (0.0, 0.0));
+        for (w, h) in [(640.0, 400.0), (720.0, 480.0), (1000.0, 700.0), (1320.0, 860.0), (2400.0, 700.0)] {
             let fit = Fit::new(w, h, true);
             assert!(fit.figure.1 <= fit.panel_h && fit.figure.0 <= (w - 16.0) * fit.share, "{w}x{h}: {fit:?}");
         }
