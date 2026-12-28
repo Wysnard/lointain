@@ -671,7 +671,7 @@ pub fn glyph(s: &State, l: &crate::look::Look, ext_id: &str, name: &str, size: f
     }
     let letter = name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "E".into());
     let bg = monogram_fill(l, ext_id);
-    let fg = rune::Color::WHITE;
+    let fg = l.on_dark;
     row()
         .size(size, size)
         .center()
@@ -1150,16 +1150,16 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
         // the same language as the active Space dot under it. An open popup takes a heavier ring.
         let ring = if l.dark { l.ink.alpha(0.86) } else { crate::look::mix_oklab(l.space, l.ink, 0.62) };
         b = if popup_open {
-            b.fill(if l.dark { l.wash(0.20) } else { rune::Color::WHITE }).border(2.0, ring)
+            b.fill(if l.dark { l.wash(0.20) } else { l.gloss }).border(2.0, ring)
         } else if active {
-            b.fill(if l.dark { l.wash(0.16) } else { rune::Color::WHITE }).border(1.5, ring)
+            b.fill(if l.dark { l.wash(0.16) } else { l.gloss }).border(1.5, ring)
         } else if l.dark {
             b.fill(l.wash(0.06)).hover_fill(l.wash(0.12))
         } else if neutral {
             // On a grey Space white on grey barely shows: a hairline keeps the round button.
-            b.fill(rune::Color::WHITE.alpha(0.62)).border(1.0, l.line).hover_fill(rune::Color::WHITE.alpha(0.92))
+            b.fill(l.gloss.alpha(0.62)).border(1.0, l.line).hover_fill(l.gloss.alpha(0.92))
         } else {
-            b.fill(rune::Color::WHITE.alpha(0.47)).hover_fill(rune::Color::WHITE.alpha(0.92))
+            b.fill(l.gloss.alpha(0.47)).hover_fill(l.gloss.alpha(0.92))
         };
         buttons.push(b);
     }
@@ -1201,7 +1201,7 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
     }
     let mut out = vec![];
     let (shown, more) = crate::ext_manager::toolbar_extensions(s);
-    let active_color = if s.b.in_private() { crate::private::mark(l) } else { l.space };
+    let active_color = if s.b.in_private() { l.private } else { l.space };
     for e in shown.iter().copied() {
         let active = is_active(s, &e.id);
         let id = e.id.clone();

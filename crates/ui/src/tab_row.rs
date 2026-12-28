@@ -7,7 +7,7 @@
 use rune::{Color, Cursor, El, Icon, Transition, el, icon, row, text};
 
 use crate::sidebar::{active_fill, button_hover, hover, ink, regular};
-use crate::{Edges, Look, color, icons, mix_oklab};
+use crate::{Edges, Look, icons, mix_oklab};
 
 /// One page in the sidebar's list.
 #[derive(Clone, Copy)]
@@ -164,7 +164,7 @@ impl<'a> TabRow<'a> {
         }
         let l = self.l;
         let glyph = icon(&icons::RETURN_ORIGIN, 13.5).color(match (self.private, l.dark) {
-            (true, _) => private_ink(l),
+            (true, _) => l.private_ink,
             (false, true) => l.ink,
             (false, false) => l.ink.alpha(0.85),
         });
@@ -259,9 +259,9 @@ impl<'a> TabRow<'a> {
     fn picked_mark(&self) -> El {
         let l = self.l;
         let ink = match (self.private, l.dark) {
-            (true, _) => private_mark(l).alpha(0.82),
+            (true, _) => l.private.alpha(0.82),
             (false, true) => l.ink.alpha(0.64),
-            (false, false) => color("#596570"),
+            (false, false) => l.muted,
         };
         let row_h = l.t.layout.row_height;
         let row_h = if self.half { (row_h - 4.0).max(20.0) } else { row_h };
@@ -287,11 +287,11 @@ impl<'a> TabRow<'a> {
     fn lights(&self, r: El) -> El {
         let (l, half) = (self.l, self.half);
         // Half a row stands on the pair's tray, not on the window.
-        let white = |alpha: f32| Color::WHITE.alpha(alpha);
+        let white = |alpha: f32| l.gloss.alpha(alpha);
         if self.over {
             held_over(l, r, if l.dark { l.wash(0.11) } else { l.ink.alpha(0.06) }, self.private)
         } else if self.active && self.private {
-            let m = private_mark(l);
+            let m = l.private;
             r.fill(m.alpha(if half && l.dark && !l.deep { 0.22 } else { 0.16 })).border(1.0, m.alpha(if half { 0.45 } else { 0.35 }))
         } else if self.active {
             r.fill(if l.dark { l.lift(match (l.deep, half) {
@@ -299,18 +299,14 @@ impl<'a> TabRow<'a> {
                 (true, false) => 0.17,
                 (false, true) => 0.14,
                 (false, false) => 0.11,
-            }) } else { active_fill() }).shade(l.shadow_tab).edge(l.border_tab)
+            }) } else { active_fill(l) }).shade(l.shadow_tab).edge(l.border_tab)
         } else if self.picked {
-            r.fill(match (self.private, l.dark) {
-                (true, true) => white(0.095),
-                (false, true) => l.lift(0.11),
-                (_, false) => mix_oklab(color("#DEE2E5"), l.frame, 0.22),
-            })
+            r.fill(if l.dark { l.picked } else { mix_oklab(l.picked, l.frame, 0.22) })
         } else if self.chosen {
             r.fill(match (half, l.dark) {
                 // Pressed in, where the open tab is raised: two pale rows would be told apart by
                 // the weight of their words alone.
-                (false, true) if l.deep => Color::BLACK.alpha(0.22),
+                (false, true) if l.deep => l.page.alpha(0.35),
                 (true, true) => l.wash(0.10),
                 (true, false) => white(0.55),
                 (false, true) => l.wash(0.08),
@@ -340,7 +336,7 @@ pub fn pair(l: &Look, private: bool, current: bool, halves: [El; 2]) -> El {
 /// dark, and the last two how strong its edge is around the one on screen: private, and in the dark.
 pub(crate) fn tray(l: &Look, private: bool, current: bool, [a, b]: [El; 2], [h, line_h]: [f32; 2], [wash, private_edge, dark_edge]: [f32; 3]) -> El {
     let (fill, edge) = if private {
-        let m = private_mark(l);
+        let m = l.private;
         (m.alpha(if l.dark { 0.08 } else { 0.07 }), (1.0, if current { m.alpha(private_edge) } else { l.line }))
     } else if l.dark {
         (l.wash(wash), (1.0, if current { l.space.alpha(dark_edge) } else { l.line }))
@@ -361,26 +357,10 @@ fn rests_at(l: &Look) -> f32 {
     }
 }
 
-/// The colour of the private Space.
-pub fn private_mark(l: &Look) -> Color {
-    match () {
-        _ if l.t.name == "Private" => l.accent,
-        // The same violet, light enough for Air's dark frame.
-        _ if l.deep => color("#B8A6FF"),
-        _ => color("#8E74F0"),
-    }
-}
-
-/// The same for text and icons: on a light theme's own colours the lavender is too pale to read, so
-/// it goes to a deep violet (the fills and edges keep the lavender).
-pub fn private_ink(l: &Look) -> Color {
-    if l.t.name != "Private" && !l.dark { color("#4B32B8") } else { private_mark(l) }
-}
-
 /// The line that says where a held tab would land.
 pub fn insert_line(l: &Look, private: bool) -> Color {
     if private {
-        private_mark(l).alpha(if l.dark { 0.85 } else { 0.78 })
+        l.private.alpha(if l.dark { 0.85 } else { 0.78 })
     } else if l.dark {
         l.muted.alpha(0.90)
     } else {
@@ -434,7 +414,7 @@ pub(crate) fn rest(l: &Look, r: El) -> El {
 /// The frame of what the keyboard is on, over a wash. `current` keeps the look of the tab on screen
 /// under it. For a shell of the caller's own: a `TabRow`, a `FolderRow` and a `PinTile` have it.
 pub fn keys_on(r: El, l: &Look, current: bool) -> El {
-    let r = if current { r } else { r.fill(if l.dark { l.night_or(l.ink.alpha(0.10), l.wash(0.10)) } else { l.ink.alpha(0.06) }) };
+    let r = if current { r } else { r.fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) }) };
     r.border(2.0, l.accent)
 }
 

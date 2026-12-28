@@ -487,7 +487,7 @@ pub(crate) fn focus_ring_color(l: &Look) -> Color {
 /// around the 1pt-inset real Chromium page window without changing pane rects or drag geometry.
 pub(crate) fn focused_pane_outline(s: &State, l: &Look) -> (f32, Color) {
     if s.b.in_private() {
-        let m = crate::private::mark(l);
+        let m = l.private;
         return (1.5, m.alpha(if l.dark { 0.85 } else { 0.72 }));
     }
     if l.dark {
@@ -510,15 +510,15 @@ fn focused_pane_shadow(s: &State, l: &Look) -> Option<(f32, f32, Color)> {
 
 fn unfocused_pane_edge(s: &State, l: &Look) -> (f32, Color) {
     if s.b.in_private() && !l.dark {
-        return (1.0, crate::private::mark(l).alpha(0.25));
+        return (1.0, l.private.alpha(0.25));
     }
     l.border_page
 }
 
 fn grip_colors(s: &State, l: &Look) -> (Color, Color) {
     if s.b.in_private() {
-        let m = crate::private::mark(l);
-        return if l.dark { (m.alpha(0.45), m.alpha(0.92)) } else { (m.alpha(0.55), crate::private::mark_ink(l)) };
+        let m = l.private;
+        return if l.dark { (m.alpha(0.45), m.alpha(0.92)) } else { (m.alpha(0.55), l.private_ink) };
     }
     if l.dark {
         return (l.space.alpha(0.42), l.space.alpha(0.90));
@@ -766,8 +766,8 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
     let live_w = drop_pane_width(card_w, g, side, zone_share);
     let content_alpha = ((live_w - FADE_IN_START_W) / FADE_IN_SPAN_W).clamp(0.0, 1.0);
 
-    let (zone_fill, border_color, cue_ink, caption_ink, pill_fill, pill_border, pill_shadow) = if s.b.in_private() {
-        let m = crate::private::mark(l);
+    let (zone_fill, border_color, cue_ink, caption_ink, pill_fill, pill_border) = if s.b.in_private() {
+        let m = l.private;
         if l.dark {
             (
                 m.alpha(if l.deep { 0.035 } else { 0.11 }),
@@ -776,18 +776,16 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
                 if l.deep { l.ink.alpha(0.84) } else { l.muted },
                 l.surface.alpha(0.96),
                 (1.0, m.alpha(0.35)),
-                (6.0, 24.0, Color::BLACK.alpha(0.45)),
             )
         } else {
-            let ink = crate::private::mark_ink(l);
+            let ink = l.private_ink;
             (
-                Color::WHITE.alpha(0.35),
+                l.gloss.alpha(0.35),
                 m.alpha(0.75),
                 ink,
                 ink.alpha(0.76),
-                Color::WHITE,
+                l.surface,
                 (0.0, Color::TRANSPARENT),
-                (6.0, 24.0, m.alpha(0.18)),
             )
         }
     } else if l.dark {
@@ -798,18 +796,16 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
             if l.deep { l.ink.alpha(0.84) } else { l.muted },
             l.surface.alpha(0.96),
             (1.0, l.space.alpha(0.35)),
-            (6.0, 24.0, Color::BLACK.alpha(0.45)),
         )
     } else {
         let ink = space_tone(l.space, 0.411, 0.070);
         (
-            Color::WHITE.alpha(0.35),
+            l.gloss.alpha(0.35),
             space_tone(l.space, 0.673, 0.079),
             ink,
             ink.alpha(0.74),
             l.surface,
             (0.0, Color::TRANSPARENT),
-            (6.0, 24.0, space_tone(l.space, 0.358, 0.075).alpha(0.125)),
         )
     };
 
@@ -840,7 +836,7 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
             .radius(s.theme.radius.control + 1.0)
             .fill(pill_fill)
             .edge(pill_border)
-            .shadow(pill_shadow.0, pill_shadow.1, pill_shadow.2)
+            .shade(l.shadow_float)
             .child(crate::view::favicon(s, l, dragged, 16.0))
             .child(text(name).font(l.font(13.5, 500.0)).color(l.ink).truncate().max_w(pill_text_max));
 
@@ -890,16 +886,16 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
     let in_private = s.b.in_private();
 
     let ink = if in_private {
-        if l.dark { l.ink.alpha(0.92) } else { crate::private::mark_ink(l) }
+        if l.dark { l.ink.alpha(0.92) } else { l.private_ink }
     } else {
         tray_ink(l)
     };
     let active_ink = if in_private {
-        if l.dark { l.ink } else { crate::private::mark_ink(l) }
+        if l.dark { l.ink } else { l.private_ink }
     } else {
         l.ink
     };
-    let btn_hover = if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.55) };
+    let btn_hover = if l.dark { l.wash(0.10) } else { l.gloss.alpha(0.55) };
     let ring = focus_ring_color(l);
     let btn_radius = (s.theme.radius.control - 1.0).max(4.0);
     let button = |key: &'static str, glyph: &'static rune::Icon, label: &'static str, pressed: Option<bool>, f: fn(&mut State)| {
@@ -931,12 +927,12 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
         }
         if is_on {
             b = if in_private {
-                let m = crate::private::mark(l);
+                let m = l.private;
                 b.fill(m.alpha(if l.dark { 0.24 } else { 0.16 })).border(1.0, m.alpha(0.45))
             } else if l.dark {
                 b.fill(l.ink.alpha(0.14)).shade(l.shadow_tab).edge(l.border_tab)
             } else {
-                b.fill(Color::WHITE).shade(l.shadow_tab).edge(l.border_tab)
+                b.fill(l.gloss).shade(l.shadow_tab).edge(l.border_tab)
             };
         } else {
             b = b.hover_fill(btn_hover);
@@ -953,7 +949,7 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
     };
     let tint = l.surface.alpha(if opaque { 1.0 } else { 0.90 });
     if inline {
-        rail = rail.absolute(x, y).shadow(4.0, 14.0, Color::BLACK.alpha(0.14)).fill(tint).border(1.0, l.line);
+        rail = rail.absolute(x, y).shade(l.shadow_lifted).fill(tint).border(1.0, l.line);
     } else if !opaque {
         // A native material drops its element's own fill, so the tint (and the rim over it) is
         // a layer of its own over the material, under the buttons.
@@ -1148,7 +1144,7 @@ mod tests {
             let l = Look::new(&theme, hex);
             let tray_bg = blend(lointain_ui::tab_row::tray_fill(&l), l.frame);
             assert!(contrast(tray_ink(&l), tray_bg) >= 7.0, "{hex}: split tray ink contrast < 7.0");
-            let drop_bg = blend(Color::WHITE.alpha(0.35), l.frame);
+            let drop_bg = blend(l.gloss.alpha(0.35), l.frame);
             let drop_ink = space_tone(l.space, 0.411, 0.070);
             assert!(contrast(drop_ink, drop_bg) >= 4.5, "{hex}: drop zone ink contrast < 4.5");
         }

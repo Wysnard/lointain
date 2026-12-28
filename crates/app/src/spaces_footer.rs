@@ -14,11 +14,11 @@ use std::time::Duration;
 use lointain_core::{Browser, SpaceId};
 use lointain_ui::button::IconButton;
 use lointain_ui::horizontal_list::{self, Fit, HorizontalList, ListScroll, Move};
-use rune::{Color, Cursor, El, HelpLook, Shadow, Side, Transition, Tx, el, row, spacer, text};
+use rune::{Cursor, El, HelpLook, Shadow, Side, Transition, Tx, el, row, spacer, text};
 
 use crate::drag::{self, DragItem, Spot};
 use crate::icons;
-use crate::look::{Edges, Look, color};
+use crate::look::{Edges, Look};
 use lointain_ui::sidebar as ui_sidebar;
 use lointain_ui::space_dot::{self, SpaceDot};
 use crate::state::State;
@@ -672,21 +672,8 @@ pub fn reorder_tooltip(s: &State, l: &Look, reduced_motion: bool) -> Option<El> 
     let left_x = (dot_center_x - est_w * 0.5).clamp(10.0, (sb_w - 10.0 - est_w).max(10.0));
     let bottom_y = 10.0 + FOOTER_HEIGHT + 7.0;
 
-    let (bg, border, ink, shadow_col) = if l.dark {
-        (
-            l.raised(color("#2B273A"), 0.10),
-            Some((1.0, l.night_or(color("#B8A6FF").alpha(0.28), Color::WHITE.alpha(0.16)))),
-            l.night_or(color("#ECE8F6"), l.ink),
-            Color::BLACK.alpha(0.45),
-        )
-    } else {
-        (
-            color("#292929"),
-            None,
-            Color::WHITE,
-            Color::BLACK.alpha(0.18),
-        )
-    };
+    // Dark on the light window, and a raised card on a dark one.
+    let (bg, border, ink) = if l.dark { (l.card_high, Some(l.border_float), l.ink) } else { (l.ink, None, l.on_dark) };
 
     let mut pill = row()
         .key("space-reorder-tooltip")
@@ -698,7 +685,7 @@ pub fn reorder_tooltip(s: &State, l: &Look, reduced_motion: bool) -> Option<El> 
         .center()
         .radius(6.0)
         .fill(bg)
-        .shadow(2.0, 8.0, shadow_col)
+        .shade(l.shadow_chip)
         .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
         .child(text(sp.name.clone()).font(l.font(11.5, 500.0)).color(ink));
     if let Some(edge) = border {
@@ -782,12 +769,8 @@ pub fn space_dot_near_item(s: &State, item: DragItem, wx: f32, wy: f32, win_w: f
 
 /// Lointain's tooltip look (`Cx::help_look`) matching Air and Private Night (`#tag` in `overflow.html`).
 pub fn help_look(l: &Look, reduced_motion: bool) -> HelpLook {
-    let shadow = if l.dark {
-        Shadow { x: 0.0, y: 4.0, blur: 14.0, color: Color::BLACK.alpha(0.45), ..Shadow::default() }
-    } else {
-        Shadow { x: 0.0, y: 3.0, blur: 12.0, color: crate::look::color("#172331").alpha(0.14), ..Shadow::default() }
-    };
-    let ring_c = if l.dark { l.line } else { Color::BLACK.alpha(0.08) };
+    let shadow = l.shadow_chip.map_or_else(Shadow::default, |(y, blur, color)| Shadow { x: 0.0, y, blur, color, ..Shadow::default() });
+    let ring_c = l.line;
     let (fade_in, fade_out) = if reduced_motion { (0.0, 0.0) } else { (0.10, 0.08) };
     HelpLook::system(l.dark)
         .fill(l.surface)
@@ -1038,15 +1021,10 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         if let Some(r) = active_reorder {
             if is_lifted {
                 let offset_x = r.rail_x + (w.offset as f32 - sp_idx as f32) * stride;
-                let (surf, border, shadow_col) = if l.dark {
-                    (l.raised(color("#262235"), 0.08), l.line, Color::BLACK.alpha(0.45))
-                } else {
-                    (color("#FFFFFF").alpha(0.98), Color::BLACK.alpha(0.08), color("#171717").alpha(0.14))
-                };
                 dot = dot
-                    .fill(surf)
-                    .border(1.0, border)
-                    .shadow(3.0, 10.0, shadow_col)
+                    .fill(l.card_high)
+                    .edge(l.border_float)
+                    .shade(l.shadow_chip)
                     .offset(offset_x, REORDER_LIFT_Y)
                     .offset_motion(rune::Curve::Instant)
                     .paint_order(10);
@@ -1223,7 +1201,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         active_reorder.filter(|r| !r.invalid).map(|r| r.edge_dir)
     };
     let here = s.b.spaces.iter().position(|sp| sp.id == s.b.active_space);
-    let here_ink = if s.b.in_private() { crate::private::mark(l) } else { space_dot::ring_ink(l, l.space) };
+    let here_ink = if s.b.in_private() { l.private } else { space_dot::ring_ink(l, l.space) };
     let strip = HorizontalList::new(l, "spaces", "Spaces", w.fit(), &w.scroll)
         .items(dots)
         .keep(active_reorder.map(|r| r.orig_index))

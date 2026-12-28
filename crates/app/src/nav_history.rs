@@ -22,9 +22,9 @@ use lointain_core::url;
 use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
 use lointain_engine::seam::Host;
 use lointain_engine::{Command, NavHistoryEntry};
-use rune::{Color, Cursor, El, Key, KeyEvent, Pixels, ScrollSpec, Transition, Tx, col, el, row, text};
+use rune::{Cursor, El, Key, KeyEvent, Pixels, ScrollSpec, Transition, Tx, col, el, row, text};
 
-use crate::look::{Edges, Look, color};
+use crate::look::{Edges, Look};
 use crate::state::State;
 
 /// Hover delay before opening the Back/Forward history list (`350ms`).
@@ -95,7 +95,6 @@ pub struct NavItem {
     pub title: String,
     pub host: String,
     pub monogram: String,
-    pub badge_hex: &'static str,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -234,27 +233,6 @@ impl NavHistoryState {
     }
 }
 
-/// Curated WCAG-AA high-contrast badge colours (>= 4.5:1 with pure white text) matching `jump.html`.
-const BADGE_PALETTE: &[&str] = &[
-    "#376489",
-    "#397264",
-    "#A04C36",
-    "#494949",
-    "#202625",
-    "#5B4D8A",
-    "#2F6F73",
-    "#8E5921",
-];
-
-fn badge_color_for(seed: &str) -> &'static str {
-    let mut h: u32 = 2166136261;
-    for b in seed.as_bytes() {
-        h ^= u32::from(*b);
-        h = h.wrapping_mul(16777619);
-    }
-    BADGE_PALETTE[(h as usize) % BADGE_PALETTE.len()]
-}
-
 /// Extracts a clean display host for a navigation entry URL.
 pub fn display_host(raw: &str) -> String {
     if let Some(h) = url::host(raw) {
@@ -312,14 +290,13 @@ pub fn extract_direction_entries(dir: NavDirection, current_index: usize, entrie
                 }
             };
             let monogram = monogram_for(&host, &title);
-            let badge_hex = badge_color_for(if !host.is_empty() { &host } else { &title });
+
             NavItem {
                 entry_id: e.id,
                 url: e.url.clone(),
                 title,
                 host,
                 monogram,
-                badge_hex,
             }
         })
         .collect()
@@ -700,14 +677,10 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
     let rect = compute_panel_rect(menu.anchor, menu.items.len(), win_size);
     let list_max_h = (rect[3] - PANEL_PAD * 2.0 - CAPTION_HEIGHT).max(ROW_HEIGHT);
 
-    let bg = if l.dark {
-        l.surface.alpha(0.97)
-    } else {
-        l.on_surface(color("#FDFDFD")).alpha(0.97)
-    };
-    let hover_bg = if l.dark { l.wash(0.11) } else { color("#171717").alpha(0.055) };
-    let caption_color = if l.dark { l.muted } else { color("#67676A") };
-    let host_color = if l.dark { l.muted } else { color("#69696E") };
+    let bg = l.surface.alpha(0.97);
+    let hover_bg = if l.dark { l.wash(0.11) } else { l.ink.alpha(0.055) };
+    let caption_color = l.muted;
+    let host_color = l.muted;
 
     let caption = row()
         .key("nav-history-caption")
@@ -732,8 +705,8 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
                 .radius(5.0)
                 .center()
                 .shrink_by(0.0)
-                .fill(color(item.badge_hex))
-                .child(text(item.monogram.clone()).font(l.font(11.5, 600.0)).color(Color::WHITE)),
+                .fill(l.badge_for(if item.host.is_empty() { &item.title } else { &item.host }))
+                .child(text(item.monogram.clone()).font(l.font(11.5, 600.0)).color(l.on_dark)),
         };
 
         let labels = col()
@@ -819,15 +792,7 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
         card.w_full().h_full()
     };
 
-    card = if l.dark {
-        card.edge(l.border_notice)
-            .shadow(14.0, 36.0, Color::BLACK.alpha(0.52))
-            .shadow(2.0, 7.0, Color::BLACK.alpha(0.28))
-    } else {
-        card.border(1.0, Color::BLACK.alpha(0.07))
-            .shadow(14.0, 36.0, color("#121B29").alpha(0.13))
-            .shadow(2.0, 7.0, Color::BLACK.alpha(0.06))
-    };
+    card = card.edge(l.border_float).shade(l.shadow_float).shade(l.shadow_near);
 
     Some(card)
 }
@@ -897,13 +862,12 @@ mod tests {
         let night = crate::private::night(&air);
         for (name, theme) in [("air", &air), ("private-night", &night)] {
             let l = Look::new(theme, theme.space_color(0));
-            let surface = if l.dark { l.surface } else { l.on_surface(color("#FDFDFD")) };
+            let surface = l.surface;
             assert!(wcag_contrast(l.ink, surface) >= 7.0, "{name}: title ink vs surface");
-            let muted = if l.dark { l.muted } else { color("#67676A") };
-            assert!(wcag_contrast(muted, surface) >= 4.5, "{name}: caption/host muted vs surface");
+            assert!(wcag_contrast(l.muted, surface) >= 4.5, "{name}: caption/host muted vs surface");
         }
-        for hex in BADGE_PALETTE {
-            assert!(wcag_contrast(Color::WHITE, color(hex)) >= 4.5, "badge {hex} vs white text");
+        for hex in &air.badges {
+            assert!(wcag_contrast(rune::Color::WHITE, crate::look::color(hex)) >= 4.5, "badge {hex} vs white text");
         }
     }
 }

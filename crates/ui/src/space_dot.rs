@@ -4,7 +4,6 @@ use rune::{Color, El, el, icon, row};
 
 use crate::labels::Dot;
 use crate::sidebar::hover;
-use crate::tab_row::{private_ink, private_mark};
 use crate::{Edges, Look, icons, mix_oklab};
 
 /// A Space's button, across.
@@ -69,7 +68,7 @@ impl<'a> SpaceDot<'a> {
     pub fn mark(&self) -> El {
         let (l, colour) = (self.l, self.colour);
         if self.private {
-            let (m, ink) = (private_mark(l), private_ink(l));
+            let (m, ink) = (l.private, l.private_ink);
             let disc = row().size(18.0, 18.0).center().radius(9.0);
             // Away from it, the session is still open: a filled disc and a ring say so.
             return if self.current {

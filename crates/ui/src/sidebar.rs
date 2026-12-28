@@ -8,7 +8,7 @@
 use rune::{Color, El, Icon, TextStyle, col, el, icon, row, spacer, text};
 
 use crate::labels::Dot;
-use crate::{Edges, Look, color, icons, mix_oklab};
+use crate::{Edges, Look, icons, mix_oklab};
 
 // ---- Tokens -------------------------------------------------------------------------------------
 
@@ -39,8 +39,8 @@ pub fn pin_fill(l: &Look) -> Color {
 }
 
 /// The active tab's or tile's lifted white on Air.
-pub fn active_fill() -> Color {
-    Color::WHITE.alpha(0.94)
+pub fn active_fill(l: &Look) -> Color {
+    l.gloss.alpha(0.94)
 }
 
 /// A quiet icon in the sidebar, dark themes included.
@@ -177,8 +177,8 @@ pub fn address(l: &Look, site: bool, badge: bool) -> El {
         .gap(if site { 3.0 } else { 8.0 })
         .center_y()
         .radius(l.t.radius.control)
-        .fill(if l.dark { l.wash(0.065) } else { Color::WHITE.alpha(0.68) })
-        .hover_fill(if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.86) })
+        .fill(if l.dark { l.wash(0.065) } else { l.gloss.alpha(0.68) })
+        .hover_fill(if l.dark { l.wash(0.10) } else { l.gloss.alpha(0.86) })
         .hover_group()
 }
 
@@ -256,10 +256,10 @@ pub fn name_box(l: &Look, wrong: bool) -> El {
     let border = match (wrong, l.dark) {
         (true, _) => l.danger_tone().ink,
         (_, true) => l.accent.alpha(0.65),
-        _ => color("#81858A"),
+        _ => l.quiet,
     };
     let b = row().w_full().h(28.0).pl(6.0).pr(3.0).gap(6.0).center_y().radius(l.t.radius.control).fill(l.surface).border(1.0, border);
-    if l.dark { b } else { b.shadow(1.0, 4.0, Color::BLACK.alpha(0.06)) }
+    if l.dark { b } else { b.shade(l.shadow_control) }
 }
 
 // ---- New tab and the key list --------------------------------------------------------------------
@@ -319,5 +319,5 @@ pub fn foot() -> El {
 
 /// Lights an icon button of the foot whose panel or page is open.
 pub fn foot_open(b: El, l: &Look) -> El {
-    b.fill(if l.dark { l.lift(0.14) } else { active_fill() }).shade(l.shadow_tab)
+    b.fill(if l.dark { l.lift(0.14) } else { active_fill(l) }).shade(l.shadow_tab)
 }

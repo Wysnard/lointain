@@ -9,7 +9,7 @@ use super::*;
 // ---- colour helpers -----------------------------------------------------------------------------
 
 pub(super) fn err_fg(l: &Look) -> Color {
-    if l.dark { color("#F28B82") } else { color("#C5221F") }
+    l.danger_ink
 }
 
 pub(super) fn err_bg(l: &Look) -> Color {
@@ -241,7 +241,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
         };
         item = if active {
             item.fill(if l.dark { l.lift(0.11) } else { l.page })
-                .shadow(1.0, 4.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.065) })
+                .shade(l.shadow_control)
                 .edge(l.border_tab)
         } else {
             item.hover_fill(l.wash(0.055))
@@ -630,7 +630,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                     }
                     seg = if selected {
                         seg.fill(if l.dark { l.lift(0.16) } else { l.page })
-                            .shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.08) })
+                            .shade(l.shadow_control)
                     } else {
                         seg.hover_fill(l.wash(0.05))
                     };
@@ -823,7 +823,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
     };
     let preview_space = preview_look.space;
     let (outer_fill, mini_sidebar_fill, outer_border, window_border) = if s.b.in_private() && crate::private::is_night(s) {
-        let m = crate::private::mark(l);
+        let m = l.private;
         (
             mix_oklab(l.frame, m, 0.12),
             l.frame,
@@ -832,7 +832,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
         )
     } else if l.deep {
         // The more it lets through, the nearer the sidebar is to the dark glass behind it.
-        let glass = |c: Color| mix_oklab(color(crate::view::DARK_FROST), c, tint_strength.clamp(0.55, 1.0));
+        let glass = |c: Color| mix_oklab(l.frost, c, tint_strength.clamp(0.55, 1.0));
         (glass(preview_look.surface), glass(preview_look.frame), l.line, l.ink.alpha(0.16))
     } else if l.dark {
         (
@@ -846,13 +846,13 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
         // hexes all match the real browser chrome while still responding to transparency level.
         let lab = preview_space.to_oklab();
         let neutral = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt() < 0.03;
-        let mat_target = if neutral { mix_oklab(preview_look.frame, color("#EAEAE7"), 0.45) } else { preview_look.frame };
-        let mat = mix_oklab(Color::WHITE, mat_target, tint_strength.clamp(0.45, 1.0));
-        let sidebar = mix_oklab(Color::WHITE, preview_look.frame, tint_strength.clamp(0.42, 1.0));
+        let mat_target = if neutral { mix_oklab(preview_look.frame, l.row_line, 0.45) } else { preview_look.frame };
+        let mat = mix_oklab(l.gloss, mat_target, tint_strength.clamp(0.45, 1.0));
+        let sidebar = mix_oklab(l.gloss, preview_look.frame, tint_strength.clamp(0.42, 1.0));
         (mat, sidebar, l.ink.alpha(0.11), l.ink.alpha(0.10))
     };
 
-    let dot_outline = if l.dark { Color::WHITE.alpha(0.24) } else { l.ink.alpha(0.22) };
+    let dot_outline = l.ink.alpha(0.23);
     let mini_sidebar = col()
         .w(112.0)
         .h_full()
@@ -873,7 +873,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
                 )
                 .child(el().w_full().h(14.0).mt(4.0).radius(4.0).fill(l.ink.alpha(0.09)))
                 .child(el().w(56.0).h(8.0).mt(4.0).radius(3.0).fill(l.ink.alpha(0.09)))
-                .child(el().w_full().h(12.0).mt(2.0).radius(4.0).fill(if l.dark { l.ink.alpha(0.15) } else { Color::WHITE.alpha(0.85) }))
+                .child(el().w_full().h(12.0).mt(2.0).radius(4.0).fill(if l.dark { l.ink.alpha(0.15) } else { l.gloss.alpha(0.85) }))
                 .child(el().w(76.0).h(10.0).radius(3.0).fill(l.ink.alpha(0.055))),
         )
         .child(
@@ -900,7 +900,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
         let page_bg = l.page;
         let page_ink = l.ink;
         let page_muted = muted_fg(l);
-        let mark_c = crate::private::mark_ink(l);
+        let mark_c = l.private_ink;
         col()
             .grow(1.0)
             .min_w(0.0)
@@ -923,7 +923,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
                     .center_y()
                     .radius(6.0)
                     .fill(page_ink.alpha(0.06))
-                    .border(1.0, crate::private::mark(l).alpha(0.28))
+                    .border(1.0, l.private.alpha(0.28))
                     .child(text(go_label).font(l.font(11.0, 500.0)).color(page_muted)),
             )
     } else {
@@ -966,7 +966,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .radius(8.0)
         .clip_rounded(8.0)
         .border(1.0, window_border)
-        .shadow(1.0, 4.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.06) })
+        .shade(l.shadow_control)
         .child(mini_sidebar)
         .child(mini_page);
 
@@ -1911,7 +1911,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                         .radius(13.0)
                         .fill(if l.dark { l.surface } else { l.page })
                         .border(1.0, accent)
-                        .shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.30) } else { Color::BLACK.alpha(0.06) })
+                        .shade(l.shadow_control)
                         .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(11.5, 550.0)).color(accent_words(l))),
                 );
             } else if current.is_empty() {

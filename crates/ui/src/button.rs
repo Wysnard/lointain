@@ -10,8 +10,7 @@
 
 use rune::{Color, Cursor, El, Icon, Tx, icon, row, text};
 
-use crate::wcag::wcag_contrast;
-use crate::{Look, color, mix_oklab};
+use crate::{Look, mix_oklab};
 
 /// How big a button is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -90,38 +89,18 @@ pub struct Colors {
 
 /// The colours of a button of this variant, `danger` for one that destroys something.
 pub fn colors(l: &Look, variant: Variant, danger: bool) -> Colors {
-    let red = if danger { danger_ink(l) } else { l.ink };
+    let red = if danger { l.danger_ink } else { l.ink };
     match variant {
         Variant::Primary if danger => {
-            let (fill, hover) = if l.dark { ("#C5342B", "#B02B23") } else { ("#A6372A", "#8F2E22") };
-            Colors { fill: color(fill), hover: color(hover), ink: Color::WHITE }
+            Colors { fill: l.danger_solid, hover: l.danger_solid_hover, ink: l.on_dark }
         }
-        Variant::Primary => Colors { fill: l.accent, hover: mix_oklab(l.accent, l.surface, 0.12), ink: on_fill(l.accent) },
+        Variant::Primary => Colors { fill: l.accent, hover: mix_oklab(l.accent, l.surface, 0.12), ink: l.on_fill(l.accent) },
         Variant::Secondary => {
             // Red words need a fainter wash behind them on dark.
             let (rest, hover) = if !l.dark { (0.06, 0.11) } else if l.deep { (0.045, 0.085) } else if danger { (0.07, 0.12) } else { (0.10, 0.16) };
             Colors { fill: red.alpha(rest), hover: red.alpha(hover), ink: red }
         }
         Variant::Quiet => Colors { fill: Color::TRANSPARENT, hover: red.alpha(if l.dark { 0.10 } else { 0.06 }), ink: red },
-    }
-}
-
-/// Red words on a page, card or dialog.
-pub fn danger_ink(l: &Look) -> Color {
-    color(if l.dark { "#FFAFA4" } else { "#A6372A" })
-}
-
-/// Near-black or white, whichever reads better on `fill` (a theme may pick any accent), and pure
-/// black on the few mid greys where neither does.
-fn on_fill(fill: Color) -> Color {
-    let dark = color("#121016");
-    let (on_dark, on_white) = (wcag_contrast(dark, fill), wcag_contrast(Color::WHITE, fill));
-    if on_dark.max(on_white) < 4.5 {
-        Color::BLACK
-    } else if on_dark > on_white {
-        dark
-    } else {
-        Color::WHITE
     }
 }
 
@@ -344,6 +323,7 @@ impl<'a> IconButton<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wcag::wcag_contrast;
     use lointain_core::theme::Theme;
 
     #[test]

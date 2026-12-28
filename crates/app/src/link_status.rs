@@ -14,7 +14,7 @@ use lointain_core::link_status::{FormattedLink, format_link_url};
 use lointain_engine::seam::Host;
 use rune::{Color, Cx, El, Transition, col, el, row, text};
 
-use crate::look::{Look, color};
+use crate::look::{Edges, Look};
 use crate::split::{self, Layout};
 use crate::state::State;
 use crate::view::look;
@@ -305,38 +305,18 @@ pub fn place_overlay(s: &mut State, tx: &mut rune::Tx) {
 struct Palette {
     bg: Color,
     border: Color,
-    shadow: (f32, f32, Color),
+    shadow: Option<(f32, f32, Color)>,
     host_ink: Color,
     rest_ink: Color,
 }
 
 fn palette(l: &Look, private: bool) -> Palette {
-    if private && l.dark && !l.deep {
-        // Private Night equivalent: deep obsidian-violet raised pill with subtle lavender rim.
-        Palette {
-            bg: color("#1E1B2B").alpha(0.96),
-            border: color("#B8A6FF").alpha(0.18),
-            shadow: (2.0, 10.0, color("#050408").alpha(0.45)),
-            host_ink: color("#ECE8F6"),
-            rest_ink: color("#B9B2CF"),
-        }
-    } else if l.dark {
-        Palette {
-            bg: l.surface.alpha(0.96),
-            border: l.line,
-            shadow: (2.0, 10.0, Color::BLACK.alpha(0.40)),
-            host_ink: l.ink,
-            rest_ink: l.muted,
-        }
-    } else {
-        // Approved 01 Page corner (`destination.html` `#status`): pale surface, fine rim, soft shadow.
-        Palette {
-            bg: l.on_surface(color("#FCFCFB")).alpha(0.98),
-            border: Color::BLACK.alpha(0.06),
-            shadow: (2.0, 9.0, color("#142135").alpha(0.095)),
-            host_ink: color("#242426"),
-            rest_ink: color("#66666C"),
-        }
+    Palette {
+        bg: l.surface.alpha(0.97),
+        border: if private && l.dark && !l.deep { l.private.alpha(0.18) } else { l.line },
+        shadow: l.shadow_chip,
+        host_ink: l.ink,
+        rest_ink: l.muted,
     }
 }
 
@@ -381,7 +361,7 @@ fn pill_in_pane(s: &State, win_size: (f32, f32)) -> Option<El> {
         .radius(RADIUS)
         .fill(p.bg)
         .border(1.0, p.border)
-        .shadow(p.shadow.0, p.shadow.1, p.shadow.2)
+        .shade(p.shadow)
         .role("status")
         .label(active.formatted.full_text())
         .inert()
@@ -450,7 +430,7 @@ mod tests {
         let night = crate::private::night(&air);
         for (name, theme, private, page_bg) in [
             ("air", &air, false, Color::WHITE),
-            ("private-night", &night, true, color("#12101A")),
+            ("private-night", &night, true, crate::look::color(&night.colors.page)),
         ] {
             let l = Look::new(theme, theme.space_color(0));
             let p = palette(&l, private);

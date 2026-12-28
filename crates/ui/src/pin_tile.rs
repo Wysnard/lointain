@@ -1,10 +1,10 @@
 //! A pinned page: a tile with its icon only, in the grid over the sidebar's list. Its parts read one
 //! state, as a `TabRow`'s do.
 
-use rune::{Color, El, el, icon, row};
+use rune::{El, el, icon, row};
 
 use crate::sidebar::{PAD, active_fill, hover, pin_fill};
-use crate::tab_row::{keys_on, number_text, private_mark, tray};
+use crate::tab_row::{keys_on, number_text, tray};
 use crate::{Edges, Look, icons};
 
 /// The least a tile's cell is wide, its room included: how many fit in a row follows from it.
@@ -103,7 +103,7 @@ impl<'a> PinTile<'a> {
     /// under it.
     pub fn number(&self, keys: &str) -> Option<El> {
         let l = self.l;
-        Some(row().pin(None, None, Some(2.0), Some(2.0)).h(15.0).px(3.0).center().radius(4.0).fill(if l.dark { l.surface } else { Color::WHITE }).child(number_text(l, keys)))
+        Some(row().pin(None, None, Some(2.0), Some(2.0)).h(15.0).px(3.0).center().radius(4.0).fill(l.surface).child(number_text(l, keys)))
     }
 
     /// The button in the top corner that closes the page, while it has one and the mouse or the
@@ -113,7 +113,7 @@ impl<'a> PinTile<'a> {
             return None;
         }
         let l = self.l;
-        let on = if l.dark { l.surface } else { Color::WHITE };
+        let on = l.surface;
         Some(row().pin(None, Some(2.0), Some(2.0), None).size(17.0, 17.0).center().radius(5.0).fill(on.alpha(0.92)).hover_fill(on).child(icon(&icons::MINUS, 12.0).color(l.muted)))
     }
 
@@ -133,14 +133,14 @@ impl<'a> PinTile<'a> {
         };
         let t = match (self.active, self.chosen) {
             (true, _) if l.dark || self.private => {
-                let m = if self.private { private_mark(l) } else { l.space };
+                let m = if self.private { l.private } else { l.space };
                 t.fill(m.alpha(0.22)).border(1.5, m.alpha(0.7))
             }
-            (true, _) => t.fill(active_fill()).shade(l.shadow_tab).edge(l.border_tab),
+            (true, _) => t.fill(active_fill(l)).shade(l.shadow_tab).edge(l.border_tab),
             (_, true) => t.fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) }).border(1.0, if l.dark { l.accent.alpha(0.55) } else { l.ink.alpha(0.14) }),
             _ => t.hover_fill(match (l.dark, self.half) {
                 (true, _) => l.wash(0.10),
-                (false, true) => Color::WHITE.alpha(0.52),
+                (false, true) => l.gloss.alpha(0.52),
                 (false, false) => hover(l),
             }),
         };

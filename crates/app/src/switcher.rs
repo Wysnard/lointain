@@ -446,7 +446,7 @@ pub fn visible_window(total: usize, sel: usize) -> (usize, usize) {
 struct Palette {
     panel_bg: Color,
     panel_border: Color,
-    panel_shadow: (f32, f32, Color),
+    panel_shadow: Option<(f32, f32, Color)>,
     card_sel_bg: Color,
     card_hover_bg: Color,
     card_sel_border: Color,
@@ -460,38 +460,20 @@ struct Palette {
 }
 
 fn palette(l: &Look) -> Palette {
-    if l.dark {
-        Palette {
-            panel_bg: l.night_or(color("#1A1724"), l.surface).alpha(0.96),
-            panel_border: l.night_or(color("#B8A6FF").alpha(0.24), Color::WHITE.alpha(0.14)),
-            panel_shadow: (22.0, 56.0, Color::BLACK.alpha(0.58)),
-            card_sel_bg: l.night_or(color("#B8A6FF").alpha(0.14), l.lift(0.11)),
-            card_hover_bg: Color::WHITE.alpha(if l.deep { 0.03 } else { 0.06 }),
-            card_sel_border: l.accent,
-            thumb_bg: l.night_or(color("#13111C"), l.page),
-            thumb_border: Color::WHITE.alpha(0.11),
-            thumb_heading: l.night_or(color("#F4F0FD"), l.ink),
-            thumb_bar: Color::WHITE.alpha(0.10),
-            foot_bg: Color::WHITE.alpha(if l.deep { 0.015 } else { 0.045 }),
-            ink: l.ink,
-            muted: l.muted,
-        }
-    } else {
-        Palette {
-            panel_bg: l.surface.alpha(0.96),
-            panel_border: color("#121A20").alpha(0.10),
-            panel_shadow: (18.0, 52.0, color("#142135").alpha(0.16)),
-            card_sel_bg: color("#171717").alpha(0.055),
-            card_hover_bg: color("#171717").alpha(0.035),
-            card_sel_border: l.accent,
-            thumb_bg: Color::WHITE,
-            thumb_border: color("#13151B").alpha(0.10),
-            thumb_heading: color("#282928"),
-            thumb_bar: color("#13151B").alpha(0.08),
-            foot_bg: color("#171717").alpha(0.04),
-            ink: l.ink,
-            muted: l.muted,
-        }
+    Palette {
+        panel_bg: l.surface.alpha(0.96),
+        panel_border: l.border_float.1,
+        panel_shadow: l.shadow_dialog,
+        card_sel_bg: if l.deep { l.lift(0.11) } else { l.accent.alpha(if l.dark { 0.14 } else { 0.055 }) },
+        card_hover_bg: l.ink.alpha(if l.deep { 0.03 } else if l.dark { 0.06 } else { 0.035 }),
+        card_sel_border: l.accent,
+        thumb_bg: if l.dark { l.page } else { l.sheet },
+        thumb_border: l.line,
+        thumb_heading: l.ink,
+        thumb_bar: l.ink.alpha(if l.dark { 0.10 } else { 0.08 }),
+        foot_bg: l.ink.alpha(if l.deep { 0.015 } else { 0.04 }),
+        ink: l.ink,
+        muted: l.muted,
     }
 }
 
@@ -499,10 +481,9 @@ fn palette(l: &Look) -> Palette {
 /// terracotta / sage / slate document bars without reading any private page pixels).
 fn placeholder_bar_color(l: &Look, idx: usize) -> Color {
     if l.dark {
-        return l.night_or(color("#B8A6FF"), l.space).alpha(0.52);
+        return (if l.deep { l.space } else { l.private }).alpha(0.52);
     }
-    const TONES: [&str; 4] = ["#3C635C", "#BE5444", "#58956D", "#506BA1"];
-    color(TONES[idx % TONES.len()]).alpha(0.68)
+    color(&l.t.badges[idx % l.t.badges.len()]).alpha(0.68)
 }
 
 /// Renders the lightweight Ctrl+Tab switcher overlay.
@@ -589,7 +570,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .truncate(),
         );
 
-    let (sh_y, sh_blur, sh_col) = pal.panel_shadow;
     let panel = col()
         .key("switcher-panel")
         .w(panel_w)
@@ -597,7 +577,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .clip_rounded(15.0)
         .fill(pal.panel_bg)
         .border(1.0, pal.panel_border)
-        .shadow(sh_y, sh_blur, sh_col)
+        .shade(pal.panel_shadow)
         .edge(l.border_bar)
         .on_press(|_: &mut State| {})
         .child(cards_container)

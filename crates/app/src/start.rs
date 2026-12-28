@@ -396,7 +396,7 @@ fn recents(s: &State, l: &Look) -> Option<El> {
         let line = ResultRow::new(l, r.title.clone()).height(38.0);
         let note = open_here(s, &r.url).map(|_| "Switch to tab");
         let to = r.url.clone();
-        line.face([line.lead(site_glyph(s, &host, 18.0)), line.words(&host_label(&r.url)), line.note(note), line.keys(&n.to_string())])
+        line.face([line.lead(site_glyph(s, l, &host, 18.0)), line.words(&host_label(&r.url)), line.note(note), line.keys(&n.to_string())])
             .key(recent_key(n))
             .role("button")
             .label(r.title.clone())

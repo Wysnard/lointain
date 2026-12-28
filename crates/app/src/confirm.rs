@@ -23,7 +23,7 @@ use rune::{Color, Cx, El, Key, KeyEvent, Tx, col, el, text};
 
 use crate::drag::{ClosedTabRestore, Undo, UndoKind};
 use crate::icons;
-use crate::look::{Look, color, mix_oklab};
+use crate::look::{Look, color};
 use crate::state::State;
 
 /// Compact confirmation popup target for destructive or Space-hiding actions.
@@ -582,40 +582,26 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 pub struct ConfirmPalette {
     pub scrim: Color,
     pub bg: Color,
-    pub border: Color,
+    pub border: (f32, Color),
     pub tile_bg: Color,
     pub tile_danger_bg: Color,
     pub ink: Color,
     pub muted: Color,
     pub danger_ink: Color,
-    pub shadow: (f32, f32, Color),
+    pub shadow: Option<(f32, f32, Color)>,
 }
 
 pub fn palette(l: &Look) -> ConfirmPalette {
-    if l.dark {
-        ConfirmPalette {
-            scrim: l.night_or(color("#05040A"), Color::BLACK).alpha(0.54),
-            bg: l.night_or(color("#1E1B2A"), l.surface).alpha(0.96),
-            border: color("#FFFFFF").alpha(0.14),
-            tile_bg: color("#FFFFFF").alpha(0.08),
-            tile_danger_bg: color("#D93829").alpha(0.22),
-            ink: l.night_or(color("#F4F0FD"), l.ink),
-            muted: l.night_or(color("#C2BBD0"), mix_oklab(l.muted, l.ink, 0.22)),
-            danger_ink: color("#FFAFA4"),
-            shadow: (20.0, 56.0, color("#000000").alpha(0.62)),
-        }
-    } else {
-        ConfirmPalette {
-            scrim: color("#172331").alpha(0.16),
-            bg: l.surface.alpha(0.97),
-            border: color("#121A20").alpha(0.10),
-            tile_bg: color("#171717").alpha(0.055),
-            tile_danger_bg: color("#B42318").alpha(0.10),
-            ink: color("#191A1D"),
-            muted: color("#5A5D64"),
-            danger_ink: color("#A6372A"),
-            shadow: (18.0, 52.0, color("#142135").alpha(0.18)),
-        }
+    ConfirmPalette {
+        scrim: l.scrim,
+        bg: l.surface.alpha(0.96),
+        border: l.border_float,
+        tile_bg: l.ink.alpha(if l.dark { 0.08 } else { 0.055 }),
+        tile_danger_bg: l.danger_fill,
+        ink: l.ink,
+        muted: if l.dark { l.quiet } else { l.muted },
+        danger_ink: l.danger_ink,
+        shadow: l.shadow_dialog,
     }
 }
 
@@ -680,7 +666,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 return el().w_full().h_full();
             };
             let (t, b) = end_private_copy(sp);
-            (t, paragraph(b), "End private browsing", true, sp.name.clone(), crate::private::mark(&l))
+            (t, paragraph(b), "End private browsing", true, sp.name.clone(), l.private)
         }
         SpaceConfirm::SignOut { space, .. } => {
             let Some(sp) = s.b.space(*space).filter(|sp| !sp.private) else {

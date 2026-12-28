@@ -17,11 +17,11 @@ use std::time::Duration;
 use lointain_core::{Split, TabId};
 use lointain_engine::Command;
 use rune::{
-    Align, Color, Cx, El, ImageCache, ImageLimits, Pixels, Shadow, Spring, SurfaceFit, Transition, Tx,
+    Align, Color, Cx, El, ImageCache, ImageLimits, Pixels, Spring, SurfaceFit, Transition, Tx,
     col, el, icon, row, text,
 };
 
-use crate::look::{Edges, Look, color, contact_shadow};
+use crate::look::{Edges, Look};
 use crate::state::State;
 use crate::view::{address_of, favicon, look, sidebar_on_right};
 
@@ -978,38 +978,23 @@ pub struct Palette {
     pub muted: Color,
     pub shot_bg: Color,
     pub shot_border: Color,
-    pub shadow_far: (f32, f32, Color),
-    pub shadow_near: Shadow,
+    pub shadow_far: Option<(f32, f32, Color)>,
+    pub shadow_near: Option<(f32, f32, Color)>,
 }
 
 /// Proposal 05 surface tokens harmonized with Air light and Private Night / dark themes.
 pub fn palette(l: &Look, blur: bool) -> Palette {
-    if l.dark {
-        Palette {
-            bg: l.night_or(color("#1E1B2A"), l.surface).alpha(if blur { 0.96 } else { 1.0 }),
-            border: l.bar_border_or(l.line),
-            rim: l.ink.alpha(0.06),
-            sep: l.line,
-            ink: l.ink,
-            muted: l.muted,
-            shot_bg: l.page,
-            shot_border: Color::WHITE.alpha(0.10),
-            shadow_far: (8.0, 24.0, Color::BLACK.alpha(0.52)),
-            shadow_near: contact_shadow(6.0, Color::BLACK.alpha(0.30)),
-        }
-    } else {
-        Palette {
-            bg: l.on_surface(color("#FCFDFF")).alpha(if blur { 0.97 } else { 1.0 }),
-            border: Color::BLACK.alpha(0.086),
-            rim: Color::WHITE.alpha(if blur { 0.65 } else { 0.45 }),
-            sep: Color::BLACK.alpha(0.08),
-            ink: color("#1A1B1D"),
-            muted: color("#61636A"),
-            shot_bg: Color::WHITE,
-            shot_border: Color::BLACK.alpha(0.08),
-            shadow_far: (6.0, 22.0, color("#142135").alpha(0.12)),
-            shadow_near: contact_shadow(5.0, color("#142135").alpha(0.05)),
-        }
+    Palette {
+        bg: l.surface.alpha(if blur { 0.96 } else { 1.0 }),
+        border: l.border_float.1,
+        rim: l.rim,
+        sep: l.line,
+        ink: l.ink,
+        muted: l.muted,
+        shot_bg: if l.dark { l.page } else { l.sheet },
+        shot_border: l.line,
+        shadow_far: l.shadow_float,
+        shadow_near: l.shadow_near,
     }
 }
 
@@ -1326,8 +1311,8 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
         .inert()
         .w(card_w)
         .radius(r)
-        .shade(Some(pal.shadow_far))
-        .box_shadow(pal.shadow_near)
+        .shade(pal.shadow_far)
+        .shade(pal.shadow_near)
         .outline(1.0, 0.0, pal.border)
         .child(surface);
 
@@ -1374,7 +1359,7 @@ mod tests {
         let night = crate::private::night(&air);
         for (name, theme, page_bg) in [
             ("air", &air, Color::WHITE),
-            ("private-night", &night, color("#12101A")),
+            ("private-night", &night, crate::look::color(&night.colors.page)),
         ] {
             let l = Look::new(theme, theme.space_color(0));
             let p = palette(&l, true);

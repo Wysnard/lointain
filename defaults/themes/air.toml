@@ -12,19 +12,66 @@ appearance = "light"
 # their exact colours (Blue, Pink, Green, Sand, Lilac, Stone).
 spaces = ["#8FB3E6", "#E7A3B1", "#8CCB9B", "#E2C27F", "#B9A3E3", "#B8B3A8", "#C8C8C8"]
 
+# Plain white letters are readable on each of these: the tile of a site with no icon.
+badges = ["#376489", "#397264", "#A04C36", "#494949", "#202625", "#5B4D8A", "#2F6F73", "#8E5921"]
+
+# Every colour Lointain draws with, by what it is for. What each one is for is said once, beside its
+# name in `tokens!` (crates/core/src/theme.rs), and shown on the docs' Colour page. A view reads them
+# from `Look` (crates/ui/src/look.rs) and never writes one: `views_name_no_colour_of_their_own`
+# (crates/ui/src/lib.rs) fails on one that does. A colour given here must be given in air-dark.toml
+# and private-night.toml too, but for the few under "The same in every look".
 [colors]
+# The window and its page.
 frame = "#F7F7F5"
 tint = 0.48
+frost = "#F5F5F3"
+page = "#FFFFFF"
+sheet = "#FFFFFF"
 surface = "#FFFFFF"
+card = "#FFFFFF"
+card_high = "#FFFFFF"
+card_lit = "#17171711"
+scrim = "#17233121"
+rim = "#FFFFFF8C"
+# Words and lines.
 ink = "#171717"
 muted = "#525257"
+quiet = "#67696F"
 line = "#1717171A"
 accent = "#171717"
-page = "#FFFFFF"
-scrim = "#17233121"
+# The rows of a list on a page, and a tab picked with others.
+row_line = "#ECECEE"
+row_hover = "#F5F5F5"
+row_lit = "#F2F2F3"
+picked = "#DEE2E5"
+# What a thing means.
 query = "#8FB3E6"
 command = "#B9A3E3"
 danger = "#E7A3B1"
+danger_ink = "#A6372A"
+danger_fill = "#FCECE8"
+danger_solid = "#A6372A"
+danger_solid_hover = "#8F2E22"
+failed = "#B64335"
+warn_ink = "#A23E1F"
+warn_fill = "#FFF0E9"
+good_ink = "#1F6E43"
+good_fill = "#EFF5F0"
+private = "#8E74F0"
+private_ink = "#4B32B8"
+# The kinds of file, and the sky behind the welcome's photograph.
+file_archive = "#96691C"
+file_pdf = "#B64B40"
+file_text = "#456386"
+file_data = "#417A58"
+file_image = "#6B558E"
+sky = "#E6EDF3"
+sky_low = "#FAF6EE"
+# The same in every look.
+on_dark = "#FFFFFF"
+on_light = "#121016"
+gloss = "#FFFFFF"
+private_space = "#8E74F0"
 
 [radius]
 page = 10.0
@@ -52,10 +99,18 @@ size = 13.0
 page = { width = 0.0, color = "" }
 bar = { width = 1.0, color = "#00000010" }
 notice = { width = 1.0, color = "" }
+float = { width = 1.0, color = "#00000016" }
 active_tab = { width = 0.0, color = "" }
 
+# How far each thing stands off what is under it: `y` down, `blur` wide.
 [shadows]
 page = { y = 1.0, blur = 6.0, color = "#00000012" }
 bar = { y = 18.0, blur = 55.0, color = "#14213525" }
 active_tab = { y = 1.0, blur = 3.0, color = "#00000014" }
 notice = { y = 0.0, blur = 0.0, color = "#00000000" }
+control = { y = 1.0, blur = 3.0, color = "#00000014" }
+chip = { y = 2.0, blur = 9.0, color = "#14213518" }
+near = { y = 2.0, blur = 6.0, color = "#14213510" }
+lifted = { y = 6.0, blur = 14.0, color = "#14213517" }
+float = { y = 8.0, blur = 25.0, color = "#1421351F" }
+dialog = { y = 18.0, blur = 52.0, color = "#1421352E" }

@@ -66,14 +66,14 @@ impl BrowserKind {
         }
     }
 
-    /// Accent swatch hex matching Air's soft pastel palette for each browser card.
-    pub fn swatch(self) -> &'static str {
+    /// Which colour of the palette (`Theme::spaces`) its dot has.
+    pub fn swatch(self) -> usize {
         match self {
-            BrowserKind::Chrome => "#8FB3E6",
-            BrowserKind::Arc => "#B9A3E3",
-            BrowserKind::Safari => "#8CCB9B",
-            BrowserKind::Brave => "#E2C27F",
-            BrowserKind::Firefox => "#E7A3B1",
+            BrowserKind::Chrome => 0,
+            BrowserKind::Arc => 4,
+            BrowserKind::Safari => 2,
+            BrowserKind::Brave => 3,
+            BrowserKind::Firefox => 1,
         }
     }
 }

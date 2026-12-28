@@ -30,7 +30,7 @@ pub mod space_dot;
 pub mod tab_row;
 pub mod window_buttons;
 
-pub use look::{DEEP_SHEET, Look, ModeTone};
+pub use look::{Look, ModeTone};
 
 use rune::Color;
 
@@ -53,12 +53,6 @@ pub fn color(hex: &str) -> Color {
 pub fn mix_oklab(a: Color, b: Color, t: f32) -> Color {
     let (x, y) = (a.to_oklab(), b.to_oklab());
     Color::from_oklab(std::array::from_fn(|i| x[i] + (y[i] - x[i]) * t))
-}
-
-/// The tight contact shadow right under a floating card (menus, hover preview, sidebar peek,
-/// find): 2 pt down, no spread, `blur` wide, paired with the card's wider ambient shadow.
-pub fn contact_shadow(blur: f32, color: Color) -> rune::Shadow {
-    rune::Shadow { x: 0.0, y: 2.0, blur, spread: 0.0, color, inset: false }
 }
 
 /// Draws a theme border or shadow on an element (nothing for a zero width or no shadow).
@@ -218,5 +212,75 @@ mod headless_guard {
         assert!(find_focusable_false_refocus(ok_focus).is_empty());
         let bad_roles = "let a = el().role(\"button\"); let b = el().role(\"textbox\"); // .role(\"switch\")";
         assert_eq!(count_raw_roles(bad_roles), vec![("button", 1), ("textbox", 1)]);
+    }
+}
+
+#[cfg(test)]
+mod colour_guard {
+    use std::path::{Path, PathBuf};
+
+    /// Colours that are not the look's to choose: `(file, how many lines, why)`. Anything else belongs
+    /// in `defaults/themes`, with its use said in `tokens!` (`crates/core/src/theme.rs`).
+    const ALLOW: &[(&str, usize, &str)] = &[
+        ("ui/src/lib.rs", 1, "the magenta of a colour that could not be read"),
+        ("ui/src/look.rs", 1, "pure black, for a mid grey on which neither ink reads"),
+        ("ui/src/window_buttons.rs", 3, "macOS's own window buttons"),
+        ("ui/src/color_picker.rs", 1, "an example of what to type"),
+        ("app/src/link_preview.rs", 4, "a made-up website, in the scenes"),
+        ("app/src/stories.rs", 3, "made-up Spaces, in the stories"),
+    ];
+
+    fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    /// Whether `line` writes a colour out: a hex string, plain white or black, or red, green and blue.
+    fn names_a_colour(line: &str) -> bool {
+        let hex = line.split("\"#").skip(1).any(|rest| {
+            let digits = rest.chars().take_while(char::is_ascii_hexdigit).count();
+            [3, 4, 6, 8].contains(&digits) && rest[digits..].starts_with('"')
+        });
+        hex || ["Color::WHITE", "Color::BLACK", "Color { r", "Color::rgb", "Color::hex(", "color::hex("].iter().any(|c| line.contains(c))
+    }
+
+    /// The lines of `src` that name a colour, its comments and its tests left out.
+    fn colours(src: &str) -> Vec<(usize, &str)> {
+        let lines: Vec<&str> = src.lines().collect();
+        let end = lines.windows(2).position(|w| w[0].starts_with("#[cfg(") && w[0].contains("test") && w[1].starts_with("mod ") && w[1].ends_with('{')).unwrap_or(lines.len());
+        lines[..end].iter().enumerate().filter(|(_, l)| !l.trim_start().starts_with("//") && names_a_colour(l)).map(|(i, l)| (i + 1, l.trim())).collect()
+    }
+
+    #[test]
+    fn views_name_no_colour_of_their_own() {
+        assert!(names_a_colour("color(\"#1A2B3C\")") && names_a_colour("Color::BLACK.alpha(0.1)") && !names_a_colour("\"#general\" l.ink"));
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let mut files = Vec::new();
+        for dir in ["ui/src", "app/src"] {
+            sources(&crates.join(dir), &mut files);
+        }
+        assert!(files.len() > 60, "expected the sources, got {}", files.len());
+        let mut wrong = Vec::new();
+        for path in files {
+            let name = path.strip_prefix(crates).unwrap().to_str().unwrap().to_string();
+            // Demo content: the colours of made-up Spaces and sites.
+            if name == "app/src/scenes.rs" {
+                continue;
+            }
+            let src = std::fs::read_to_string(&path).unwrap();
+            let found = colours(&src);
+            let allowed = ALLOW.iter().find(|(f, ..)| *f == name).map_or(0, |(_, n, _)| *n);
+            if found.len() != allowed {
+                let lines: Vec<_> = found.iter().map(|(n, l)| format!("  {n}: {l}")).collect();
+                wrong.push(format!("crates/{name}: {} lines name a colour, ALLOW says {allowed}\n{}", found.len(), lines.join("\n")));
+            }
+        }
+        assert!(wrong.is_empty(), "take the colour from `Look` by what it is for, or add it to every file in defaults/themes:\n{}", wrong.join("\n"));
     }
 }

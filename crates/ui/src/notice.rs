@@ -2,7 +2,7 @@
 
 use rune::{Color, Cursor, El, Icon, Tx, el, icon, row, text};
 
-use crate::{Edges, Look, color, icons, mix_oklab};
+use crate::{Edges, Look, icons, mix_oklab};
 
 pub const RADIUS: f32 = 13.0;
 pub const MIN_H: f32 = 40.0;
@@ -18,51 +18,34 @@ pub struct Colors {
     pub action_fill: Color,
     pub action_hover: Color,
     pub error: Color,
-    pub shadow: (f32, f32, Color),
+    pub shadow: Option<(f32, f32, Color)>,
 }
 
 /// The colours of a notice, tinted by the Space; `glass` from 0 (solid) to 1.
 pub fn colors(l: &Look, glass: f32) -> Colors {
     let glass = glass.clamp(0.0, 0.65);
     let wash = l.wash;
-    if l.deep {
-        Colors {
-            // Lighter than the page and the frame, so it stands off either.
-            fill: l.raised(l.surface, 0.06).alpha(1.0 - glass * 0.02),
-            edge: Color::WHITE.alpha(0.18),
-            ink: l.ink,
-            muted: mix_oklab(l.muted, l.ink, 0.40),
-            action: l.ink,
-            action_fill: l.ink.alpha(0.03),
-            action_hover: l.ink.alpha(0.08),
-            error: color("#FF927C"),
-            shadow: (2.0, 8.0, Color::BLACK.alpha(0.20)),
-        }
+    let fill = if l.deep {
+        // Lighter than the page and the frame, so it stands off either.
+        l.card.alpha(1.0 - glass * 0.02)
     } else if l.dark {
-        Colors {
-            // Even a white page behind the notice must leave the coral sign legible.
-            fill: mix_oklab(color("#1A1627"), wash, 0.14).alpha(1.0 - glass * 0.12),
-            edge: Color::WHITE.alpha(0.18),
-            ink: color("#FAF8FF"),
-            muted: color("#D3CDE4"),
-            action: color("#E4D9FF"),
-            action_fill: color("#59516F").alpha(0.42),
-            action_hover: color("#59516F").alpha(0.75),
-            error: color("#FF927C"),
-            shadow: (2.0, 8.0, Color::BLACK.alpha(0.20)),
-        }
+        // Even a white page behind the notice must leave the coral sign legible.
+        mix_oklab(l.surface, wash, 0.14).alpha(1.0 - glass * 0.12)
     } else {
-        Colors {
-            fill: mix_oklab(Color::WHITE, wash, 0.34).alpha(1.0 - glass * 0.38),
-            edge: color("#282135").alpha(0.13),
-            ink: color("#1D1C22"),
-            muted: color("#48464F"),
-            action: color("#24212C"),
-            action_fill: Color::WHITE.alpha(0.48),
-            action_hover: Color::WHITE.alpha(0.85),
-            error: color("#A13020"),
-            shadow: (2.0, 8.0, color("#181028").alpha(0.08)),
-        }
+        mix_oklab(l.gloss, wash, 0.34).alpha(1.0 - glass * 0.38)
+    };
+    let raised = |strength: f32| if l.dark { l.ink.alpha(strength) } else { l.gloss.alpha(0.42 + strength * 5.4) };
+    Colors {
+        fill,
+        edge: l.ink.alpha(if l.dark { 0.18 } else { 0.13 }),
+        ink: l.ink,
+        // A notice is over any page: its quieter words are nearer to the ink than a card's.
+        muted: mix_oklab(l.muted, l.ink, if l.dark { 0.40 } else { 0.15 }),
+        action: l.ink,
+        action_fill: raised(if l.dark && !l.deep { 0.06 } else { 0.03 }),
+        action_hover: raised(if l.dark && !l.deep { 0.10 } else { 0.08 }),
+        error: l.danger_ink,
+        shadow: l.shadow_chip,
     }
 }
 
@@ -172,7 +155,7 @@ impl<'a> Notice<'a> {
                 behind(p).child(tint)
             }
             Some(_) => p.fill(c.fill).edge((1.0, c.edge)),
-            None => p.fill(c.fill).edge((1.0, c.edge)).shade(Some(c.shadow)),
+            None => p.fill(c.fill).edge((1.0, c.edge)).shade(c.shadow),
         };
         p = p.child(lead.shrink_by(0.0)).child(text(self.words).font(l.font(13.0, 500.0)).color(c.ink).wrap().max_w(words_w).min_w(0.0));
         for b in [self.action, self.dismiss].into_iter().flatten() {

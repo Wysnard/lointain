@@ -5,7 +5,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rune::{Color, Cursor, El, Icon, ScrollSpec, Shadow, Span, SystemMaterial, TextEdit, col, el, icon, rich, row, text, text_input};
+use rune::{Color, Cursor, El, Icon, ScrollSpec, Span, SystemMaterial, TextEdit, col, el, icon, rich, row, text, text_input};
 
 use crate::result_row::{beside_field, lead_slot, one_line};
 use crate::{Edges, Look, ModeTone, icons};
@@ -66,9 +66,9 @@ pub fn row_radius(bar_radius: f32) -> f32 {
 /// The cap's fill, rim and ink at rest.
 fn cap_colors(l: &Look) -> (Color, Color, Color) {
     if l.dark {
-        (l.night_or(l.ink.alpha(0.08), l.wash(0.08)), l.line, l.night_or(l.muted, l.quiet))
+        (l.wash(0.08), l.line, l.night_or(l.muted, l.quiet))
     } else {
-        (Color::WHITE.alpha(0.76), Color::BLACK.alpha(0.13), l.ink.alpha(0.80))
+        (l.gloss.alpha(0.76), l.ink.alpha(0.13), l.ink.alpha(0.80))
     }
 }
 
@@ -100,7 +100,7 @@ pub fn key_cap(l: &Look, keys: &str) -> El {
 pub fn return_cap(l: &Look, danger: bool, chord: Option<&str>) -> El {
     let (bg, border, ink) = if danger {
         let dt = l.danger_tone();
-        (if l.dark { dt.fill } else { Color::WHITE.alpha(0.80) }, dt.border, dt.ink)
+        (if l.dark { dt.fill } else { l.gloss.alpha(0.80) }, dt.border, dt.ink)
     } else {
         cap_colors(l)
     };
@@ -144,11 +144,6 @@ pub enum Glass {
     /// The page around it is blurred: the bar drawn in the same window.
     Inline,
 }
-
-/// Air's frosted glass tint (`rgba(252, 253, 255, 0.86)`), before the Space's hint.
-const AIR_GLASS: Color = Color { r: 252.0 / 255.0, g: 253.0 / 255.0, b: 1.0, a: 0.86 };
-/// Air's soft contact shadow under the card (`#1421350C`).
-const AIR_CONTACT_SHADOW: Color = Color { r: 20.0 / 255.0, g: 33.0 / 255.0, b: 53.0 / 255.0, a: 12.0 / 255.0 };
 
 /// The whole command bar: the line you type in, what was found, and what the keys do.
 pub struct CommandBar<'a> {
@@ -211,8 +206,6 @@ impl<'a> CommandBar<'a> {
             l.surface
         } else if l.dark {
             l.surface.alpha(0.88)
-        } else if l.t.name == "Air" {
-            l.on_surface(AIR_GLASS)
         } else {
             l.surface.alpha(0.86)
         };
@@ -239,8 +232,7 @@ impl<'a> CommandBar<'a> {
         // instead of the material's neutral grey. It is clipped to the bar's corners; the shell
         // around it carries the shadow and the edge, which a clip would cut off and the filled
         // content would cover.
-        let rim = if l.dark { l.ink.alpha(0.06) } else { Color::WHITE.alpha(if blur { 0.60 } else { 0.45 }) };
-        let layer = col().w_full().radius(r).clip_rounded(r).border(1.0, rim).child(content);
+        let layer = col().w_full().radius(r).clip_rounded(r).border(1.0, l.rim).child(content);
         let layer = match self.glass {
             Glass::Opaque => layer,
             Glass::Window => layer.system_material(SystemMaterial::Popover),
@@ -253,8 +245,7 @@ impl<'a> CommandBar<'a> {
         };
         card = card.child(layer);
         if l.shadow_bar.is_some() {
-            let color = if l.dark { Color::BLACK.alpha(0.28) } else { AIR_CONTACT_SHADOW };
-            card = card.box_shadow(Shadow { x: 0.0, y: 3.0, blur: 10.0, spread: 0.0, color, inset: false });
+            card = card.shade(l.shadow_near);
         }
         if l.border_bar.0 > 0.0 {
             card = card.outline(l.border_bar.0, 0.0, l.border_bar.1);
@@ -518,7 +509,7 @@ pub fn agent_line(l: &Look, mark: El, name: &str, detail: Option<&str>, keys: &s
         .gap(12.0)
         .center_y()
         .radius(9.0)
-        .hover_fill(if l.dark { l.night_or(l.ink.alpha(0.12), l.wash(0.12)) } else { l.ink.alpha(0.085) })
+        .hover_fill(if l.dark { l.wash(0.12) } else { l.ink.alpha(0.085) })
         .cursor(Cursor::Pointer)
         .child(lead_slot(mark, 20.0))
         .child(one_line(if detail.is_some() { title.shrink_by(0.0) } else { title }, detail));

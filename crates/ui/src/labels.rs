@@ -2,7 +2,6 @@
 
 use rune::{Color, El, Icon, el, icon, row, text};
 
-use crate::button::danger_ink;
 use crate::inputs::{accent_words, active_accent, muted_fg};
 use crate::{Look, icons, mix_oklab};
 
@@ -89,7 +88,7 @@ impl<'a> Message<'a> {
     pub fn view(self) -> El {
         let l = self.l;
         let (ink, fill, edge) = if self.error {
-            let red = danger_ink(l);
+            let red = l.danger_ink;
             (red, red.alpha(if l.deep { 0.08 } else if l.dark { 0.14 } else { 0.08 }), red.alpha(if l.dark { 0.45 } else { 0.35 }))
         } else {
             (l.ink, l.wash(0.05), if l.dark { l.line } else { l.ink.alpha(0.10) })

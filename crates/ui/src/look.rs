@@ -6,6 +6,7 @@ use std::rc::Rc;
 use lointain_core::theme::Theme;
 use rune::{Color, TextStyle};
 
+use crate::wcag::wcag_contrast;
 use crate::{color, mix_oklab};
 
 /// The theme's tokens for one active space colour.
@@ -25,12 +26,43 @@ pub struct Look {
     pub page: Color,
     /// The card a website lies on: the theme's own page colour, never the Space's. A site is white
     /// until it says otherwise, so a tinted card would flash behind one that loads. In the dark, a
-    /// grey between the two a site can be (`DEEP_SHEET`).
+    /// grey between the two a site can be.
     pub sheet: Color,
     /// The quiet grey of a list's times, hosts and counts, on the page. Reads (>= 4.5:1) on a row
     /// that is lit or picked too, in every Space's colour.
     pub quiet: Color,
     pub scrim: Color,
+    // What each of these is for is said once, in `Colors` (crates/core/src/theme.rs).
+    pub card: Color,
+    pub card_high: Color,
+    pub card_lit: Color,
+    pub rim: Color,
+    pub row_line: Color,
+    pub row_hover: Color,
+    pub row_lit: Color,
+    pub picked: Color,
+    pub danger_ink: Color,
+    pub danger_fill: Color,
+    pub danger_solid: Color,
+    pub danger_solid_hover: Color,
+    pub failed: Color,
+    pub warn_ink: Color,
+    pub warn_fill: Color,
+    pub good_ink: Color,
+    pub good_fill: Color,
+    pub private: Color,
+    pub private_ink: Color,
+    pub file_archive: Color,
+    pub file_pdf: Color,
+    pub file_text: Color,
+    pub file_data: Color,
+    pub file_image: Color,
+    pub sky: Color,
+    pub sky_low: Color,
+    pub on_dark: Color,
+    pub on_light: Color,
+    pub gloss: Color,
+    pub frost: Color,
     /// The active space's colour. In the dark a colour too deep to be seen there is lifted.
     pub space: Color,
     /// Normalized light pastel wash colour for the active space (clamped lightness and chroma on
@@ -40,15 +72,19 @@ pub struct Look {
     pub border_page: (f32, Color),
     pub border_bar: (f32, Color),
     pub border_notice: (f32, Color),
+    pub border_float: (f32, Color),
     pub border_tab: (f32, Color),
     pub shadow_page: Option<(f32, f32, Color)>,
     pub shadow_bar: Option<(f32, f32, Color)>,
     pub shadow_tab: Option<(f32, f32, Color)>,
     pub shadow_notice: Option<(f32, f32, Color)>,
+    pub shadow_control: Option<(f32, f32, Color)>,
+    pub shadow_chip: Option<(f32, f32, Color)>,
+    pub shadow_near: Option<(f32, f32, Color)>,
+    pub shadow_lifted: Option<(f32, f32, Color)>,
+    pub shadow_float: Option<(f32, f32, Color)>,
+    pub shadow_dialog: Option<(f32, f32, Color)>,
     family: Option<rune::Family>,
-    /// The hue of the Space's hint in what Lointain draws, in OKLab, as long as it is strong: 1 for
-    /// a clear colour, 0 for a grey, a dark look and private browsing.
-    hint: [f32; 2],
     /// Air outside private browsing, which has a hint to give and words that must read on it.
     pub(crate) hinted: bool,
     fp: u64,
@@ -153,27 +189,32 @@ impl Look {
         let frame = mix_oklab(base, wash, t.colors.tint.clamp(0.0, 1.0));
         let hint = if dark || !hinted { [0.0; 2] } else { hint_of(space) };
         let page = color(&t.colors.page);
-        let sheet = if deep.is_some() { color(DEEP_SHEET) } else { page };
         let own = |plain: Color, light: (f32, f32), dark: f32| match &deep {
             Some(d) => d.on(plain, dark),
             None => hinted_white(plain, hint, light),
         };
         let surface = own(color(&t.colors.surface), SURFACE_HINT, DEEP_SURFACE);
         let muted = color(&t.colors.muted);
-        let quiet = match (dark, hinted) {
-            (true, _) => mix_oklab(muted, color(&t.colors.ink), if deep.is_some() { 0.36 } else { 0.22 }),
-            (false, true) => color("#67696F"),
-            (false, false) => color("#72747A"),
-        };
+        // White laid on by the Space's hint in the light, and a plain grey deepened by its hue in the dark.
+        let card = |plain: &str| own(color(plain), SURFACE_HINT, DEEP_SURFACE);
+        let row = |plain: &str| hinted_white(color(plain), hint, PAGE_HINT);
+        let night_only = |plain: &str, chroma: f32| deep.as_ref().map_or_else(|| color(plain), |d| d.on(color(plain), chroma));
         let mut look = Look {
             border_page: edge(&t.borders.page, line),
             border_bar: edge(&t.borders.bar, line),
             border_notice: edge(&t.borders.notice, line),
+            border_float: edge(&t.borders.float, line),
             border_tab: edge(&t.borders.active_tab, line),
             shadow_page: shade(&t.shadows.page),
             shadow_bar: shade(&t.shadows.bar),
             shadow_tab: shade(&t.shadows.active_tab),
             shadow_notice: shade(&t.shadows.notice),
+            shadow_control: shade(&t.shadows.control),
+            shadow_chip: shade(&t.shadows.chip),
+            shadow_near: shade(&t.shadows.near),
+            shadow_lifted: shade(&t.shadows.lifted),
+            shadow_float: shade(&t.shadows.float),
+            shadow_dialog: shade(&t.shadows.dialog),
             dark,
             deep: deep.is_some(),
             frame,
@@ -183,11 +224,40 @@ impl Look {
             line,
             accent: color(&t.colors.accent),
             page: own(page, PAGE_HINT, DEEP_PAGE),
-            sheet,
-            quiet,
-            hint,
+            sheet: color(&t.colors.sheet),
+            quiet: color(&t.colors.quiet),
             hinted: hinted && !dark,
             scrim: color(&t.colors.scrim),
+            card: card(&t.colors.card),
+            card_high: card(&t.colors.card_high),
+            card_lit: night_only(&t.colors.card_lit, DEEP_SURFACE),
+            rim: color(&t.colors.rim),
+            row_line: row(&t.colors.row_line),
+            row_hover: row(&t.colors.row_hover),
+            row_lit: row(&t.colors.row_lit),
+            picked: color(&t.colors.picked),
+            danger_ink: color(&t.colors.danger_ink),
+            danger_fill: card(&t.colors.danger_fill),
+            danger_solid: color(&t.colors.danger_solid),
+            danger_solid_hover: color(&t.colors.danger_solid_hover),
+            failed: color(&t.colors.failed),
+            warn_ink: color(&t.colors.warn_ink),
+            warn_fill: color(&t.colors.warn_fill),
+            good_ink: color(&t.colors.good_ink),
+            good_fill: color(&t.colors.good_fill),
+            private: color(&t.colors.private),
+            private_ink: color(&t.colors.private_ink),
+            file_archive: color(&t.colors.file_archive),
+            file_pdf: color(&t.colors.file_pdf),
+            file_text: color(&t.colors.file_text),
+            file_data: color(&t.colors.file_data),
+            file_image: color(&t.colors.file_image),
+            sky: night_only(&t.colors.sky, DEEP_PAGE),
+            sky_low: night_only(&t.colors.sky_low, DEEP_PAGE),
+            on_dark: color(&t.colors.on_dark),
+            on_light: color(&t.colors.on_light),
+            gloss: color(&t.colors.gloss),
+            frost: color(&t.colors.frost),
             space,
             wash,
             size: t.font.size,
@@ -226,11 +296,19 @@ impl Look {
         (self.dark, self.deep).hash(&mut h);
         self.size.to_bits().hash(&mut h);
         let colors = [self.frame, self.surface, self.ink, self.muted, self.line, self.accent, self.page, self.sheet, self.quiet, self.scrim, self.space, self.wash];
-        let edges = [self.border_page, self.border_bar, self.border_notice, self.border_tab];
-        let shades = [self.shadow_page, self.shadow_bar, self.shadow_tab, self.shadow_notice];
+        let meant = [
+            self.card, self.card_high, self.card_lit, self.rim, self.row_line, self.row_hover,
+            self.row_lit, self.picked, self.danger_ink, self.danger_fill, self.danger_solid, self.danger_solid_hover,
+            self.failed, self.warn_ink, self.warn_fill, self.good_ink, self.good_fill, self.private,
+            self.private_ink, self.file_archive, self.file_pdf, self.file_text, self.file_data, self.file_image,
+            self.sky, self.sky_low, self.on_dark, self.on_light, self.gloss, self.frost,
+        ];
+        let edges = [self.border_page, self.border_bar, self.border_notice, self.border_float, self.border_tab];
+        let shades = [self.shadow_page, self.shadow_bar, self.shadow_tab, self.shadow_notice, self.shadow_control, self.shadow_chip, self.shadow_near, self.shadow_lifted, self.shadow_float, self.shadow_dialog];
         let tones = [self.query_tone, self.command_tone, self.danger_tone];
         let colors = colors
             .into_iter()
+            .chain(meant)
             .chain(edges.iter().map(|e| e.1))
             .chain(shades.iter().flatten().map(|s| s.2))
             .chain(tones.iter().flat_map(|t| [t.ink, t.fill, t.border, t.row_fill]));
@@ -244,17 +322,6 @@ impl Look {
             s.map(|s| (s.0.to_bits(), s.1.to_bits())).hash(&mut h);
         }
         h.finish()
-    }
-
-    /// A near-white made for a white page, as it is on this look's page: a lit row, a line, a badge.
-    /// Itself in a grey Space, on a dark look and in private browsing.
-    pub fn on_page(&self, white: Color) -> Color {
-        hinted_white(white, self.hint, PAGE_HINT)
-    }
-
-    /// The same for what floats over a page, and for what is on it: a menu, a popover, a dialog.
-    pub fn on_surface(&self, white: Color) -> Color {
-        hinted_white(white, self.hint, SURFACE_HINT)
     }
 
     /// The quiet grey, in place of a `faint` ink too pale to read on a hinted page. A dark look and
@@ -272,13 +339,6 @@ impl Look {
     /// seen there is lifted.
     pub fn seen(&self, colour: Color) -> Color {
         if self.deep { seen_in_the_dark(colour) } else { colour }
-    }
-
-    /// A card on Air's dark page or frame, `up` from 0 (the surface) to 1 (the ink), so what
-    /// floats is lighter than what it is over, in the same hue. Private Night has a violet of its
-    /// own for each: `violet`.
-    pub fn raised(&self, violet: Color, up: f32) -> Color {
-        if self.deep { mix_oklab(self.surface, self.ink, up) } else { violet }
     }
 
     /// The tile and the glyph of an icon in `colour`, in a dark look.
@@ -357,15 +417,29 @@ impl Look {
         self.ink.alpha(if self.deep { strength * DEEP_LIFT } else { strength })
     }
 
-    /// The theme's bar border colour where the theme draws one, else `fallback`: the rim of the
-    /// floating cards (menus, hover preview, sidebar peek) in dark themes.
-    pub fn bar_border_or(&self, fallback: Color) -> Color {
-        if self.border_bar.0 > 0.0 { self.border_bar.1 } else { fallback }
-    }
-
     /// Text that sits on a filled space colour.
     pub fn on_space(&self) -> Color {
-        if self.space.luminance() > 0.45 { color("#121016") } else { Color::WHITE }
+        if self.space.luminance() > 0.45 { self.on_light } else { self.on_dark }
+    }
+
+    /// Near-black or white, whichever reads better on `fill` (a theme may pick any accent), and pure
+    /// black on the few mid greys where neither does.
+    pub fn on_fill(&self, fill: Color) -> Color {
+        let (dark, light) = (wcag_contrast(self.on_light, fill), wcag_contrast(self.on_dark, fill));
+        if dark.max(light) < 4.5 {
+            Color::BLACK
+        } else if dark > light {
+            self.on_light
+        } else {
+            self.on_dark
+        }
+    }
+
+    /// The tile of a site with no icon, always the same for the same `site`. Its letter is `on_dark`.
+    pub fn badge_for(&self, site: &str) -> Color {
+        let hash = site.bytes().fold(2166136261u32, |h, b| (h ^ u32::from(b)).wrapping_mul(16777619));
+        // The low bits alone put many sites on one tile.
+        color(&self.t.badges[(hash ^ (hash >> 15)) as usize % self.t.badges.len()])
     }
 
     /// Semantic blue tone for Query (Search) mode in the command bar.
@@ -387,11 +461,6 @@ impl Look {
     /// Semantic rose tone for destructive confirmations (Delete space) in the command bar.
     pub fn danger_tone(&self) -> ModeTone {
         self.danger_tone
-    }
-
-    /// Green ink for the one mark that says a thing is ready.
-    pub fn good_ink(&self) -> Color {
-        color(if self.dark { "#7FD1A0" } else { "#1F6E43" })
     }
 }
 
@@ -436,10 +505,6 @@ const DEEP_SURFACE: f32 = 0.030;
 /// to a limit.
 const DEEP_WASH: (f32, f32) = (0.34, 0.060);
 const DEEP_LOUD: f32 = 0.022;
-/// The card behind a website that loads: no hue, a little lighter than Chromium's own dark page
-/// (#121212), which is what most sites are asked for then, and darker than a Grey Space's frame, so
-/// that the card's edge still shows.
-pub const DEEP_SHEET: &str = "#252528";
 /// How much less ink a wash takes than on Private Night, whose ground is nearly black: pale ink over
 /// a dark colour lightens it fast, and the quiet words on it stop reading. `lift` is for what is on,
 /// whose words are in the ink itself, so it may stand out more.
@@ -560,7 +625,6 @@ fn family(name: &str) -> Option<rune::Family> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wcag::wcag_contrast;
 
     #[test]
     fn every_space_colour_keeps_wcag_aa_contrast_on_air() {
@@ -605,8 +669,7 @@ mod tests {
         for hex in spaces(&air) {
             let l = Look::new(&air, &hex);
             // The deepest a row of a list gets on each: the one that is picked.
-            let lit = color("#F2F2F2");
-            for (on, bg) in [("page", l.page), ("card", l.surface), ("lit row", l.on_page(lit)), ("lit row of a card", l.on_surface(lit))] {
+            for (on, bg) in [("page", l.page), ("card", l.surface), ("lit row", l.row_lit), ("lit row of a card", crate::wcag::blend(l.card_lit, l.card))] {
                 for (what, ink, least) in [("ink", l.ink, 7.0), ("muted", l.muted, 4.5), ("quiet", l.quiet, 4.5)] {
                     let got = wcag_contrast(ink, bg);
                     assert!(got >= least, "{hex}: {what} on the {on} is {got:.2}");

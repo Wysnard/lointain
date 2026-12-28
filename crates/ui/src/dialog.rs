@@ -1,10 +1,9 @@
 //! The dialog: a question that waits for an answer, over a faded page.
 
-use rune::{Color, El, Icon, Transition, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Transition, Tx, col, el, icon, row, text};
 
-use crate::button::danger_ink;
 use crate::inputs::muted_fg;
-use crate::{Edges, Look, color};
+use crate::{Edges, Look};
 
 /// A question over the page. The caller's buttons answer it.
 pub struct Dialog<'a> {
@@ -85,12 +84,12 @@ impl<'a> Dialog<'a> {
             .gap(if compact { 7.0 } else { 10.0 })
             .radius(15.0)
             .fill(l.surface)
-            .border(1.0, if l.dark { Color::WHITE.alpha(0.14) } else { l.ink.alpha(0.10) })
-            .shade(Some(if l.dark { (20.0, 56.0, Color::BLACK.alpha(0.62)) } else { (18.0, 52.0, color("#142135").alpha(0.18)) }));
+            .edge(l.border_float)
+            .shade(l.shadow_dialog);
         if self.icon.is_some() || self.tag.is_some() {
             let mut head = row().w_full().center_y().gap(10.0);
             if let Some(g) = self.icon {
-                let (ink, fill) = if self.danger { (danger_ink(l), danger_ink(l).alpha(if l.dark { 0.16 } else { 0.10 })) } else { (l.ink, l.wash(0.06)) };
+                let (ink, fill) = if self.danger { (l.danger_ink, l.danger_fill) } else { (l.ink, l.wash(0.06)) };
                 head = head.child(row().size(36.0, 36.0).center().radius(10.0).fill(fill).shrink_by(0.0).child(icon(g, 16.5).color(ink)));
             }
             c = c.child(if let Some(t) = self.tag { head.child(t) } else { head });
@@ -111,7 +110,6 @@ impl<'a> Dialog<'a> {
     pub fn over<S: 'static>(self, close: impl Fn(&mut S, &mut Tx) + 'static) -> El {
         let (l, key) = (self.l, format!("{}-scrim", self.key));
         let card = self.card().on_press(|_: &mut S| {});
-        let fade = if l.dark { l.night_or(color("#05040A"), Color::BLACK).alpha(0.54) } else { color("#172331").alpha(0.16) };
-        col().key(key).w_full().h_full().center().fill(fade).transition(Transition::none()).instant_entrances().on_press(close).child(card)
+        col().key(key).w_full().h_full().center().fill(l.scrim).transition(Transition::none()).instant_entrances().on_press(close).child(card)
     }
 }

@@ -15,9 +15,9 @@ use std::time::Duration;
 
 use lointain_engine::seam::Host;
 use lointain_engine::{PeekSignal, PeekZone};
-use rune::{Color, Cx, El, KeyEvent, PointerEvent, Shadow, Spring, SystemMaterial, Transition, Tx, col, el};
+use rune::{Color, Cx, El, KeyEvent, PointerEvent, Spring, SystemMaterial, Transition, Tx, col, el};
 
-use crate::look::{Look, color, contact_shadow, mix_oklab};
+use crate::look::{Look, Edges, mix_oklab};
 use crate::state::State;
 use crate::view::{look, sidebar_on_right};
 
@@ -584,47 +584,37 @@ pub fn on_main_focus(s: &mut State, focused: bool, tx: &mut Tx) {
 pub struct Palette {
     pub bg: Color,
     pub border: Color,
-    pub shadow_far: (f32, f32, Color),
-    pub shadow_near: Shadow,
+    pub shadow_far: Option<(f32, f32, Color)>,
+    pub shadow_near: Option<(f32, f32, Color)>,
     pub frost: bool,
     pub private_dawn: bool,
 }
 
 pub fn palette(s: &State, l: &Look, reduced_transparency: bool) -> Palette {
-    if s.b.in_private() && crate::private::is_night(s) {
-        return Palette {
-            bg: l.frame,
-            border: l.bar_border_or(l.line),
-            shadow_far: (14.0, 40.0, Color::BLACK.alpha(0.55)),
-            shadow_near: contact_shadow(8.0, Color::BLACK.alpha(0.32)),
-            frost: false,
-            private_dawn: true,
-        };
-    }
     if l.dark {
         return Palette {
             bg: l.frame,
-            border: l.bar_border_or(l.line),
-            shadow_far: (14.0, 40.0, Color::BLACK.alpha(0.50)),
-            shadow_near: contact_shadow(8.0, Color::BLACK.alpha(0.28)),
+            border: l.border_float.1,
+            shadow_far: l.shadow_float,
+            shadow_near: l.shadow_near,
             frost: false,
             private_dawn: s.b.in_private(),
         };
     }
     // Air light: near-white frost matching `#f6f6f5f7` in `auto-reveal.html`, softly tinted with
     // the active Space's frame colour while preserving >= 7:1 WCAG AAA contrast on every Space.
-    let base = mix_oklab(color("#F6F6F5"), l.frame, 0.30);
+    let base = mix_oklab(l.frost, l.frame, 0.30);
     let frost = !reduced_transparency && s.theme.effects.bar_blur && !s.b.in_private();
     let alpha = if frost { 0.96 } else { 1.0 };
     Palette {
         bg: base.alpha(alpha),
         border: if s.b.in_private() {
-            crate::private::mark(l).alpha(0.35)
+            l.private.alpha(0.35)
         } else {
-            Color::BLACK.alpha(0.08)
+            l.border_float.1
         },
-        shadow_far: (12.0, 36.0, color("#172331").alpha(0.14)),
-        shadow_near: contact_shadow(7.0, color("#172331").alpha(0.055)),
+        shadow_far: l.shadow_float,
+        shadow_near: l.shadow_near,
         frost,
         private_dawn: s.b.in_private(),
     }
@@ -731,8 +721,8 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> El {
 
     if inline {
         card = card
-            .shadow(pal.shadow_far.0, pal.shadow_far.1, pal.shadow_far.2)
-            .box_shadow(pal.shadow_near);
+            .shade(pal.shadow_far)
+            .shade(pal.shadow_near);
     }
 
     if reduced_motion {
