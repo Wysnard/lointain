@@ -135,8 +135,6 @@ fn button() {
     rt.frame(1.0);
     rt.click("play-live");
     assert_eq!(rt.state.play.presses, 1, "a disabled button does nothing");
-    rt.click("look-night");
-    assert!(rt.state.night);
 }
 
 /// A change that writes several lines of the code lights them all, and nothing else.

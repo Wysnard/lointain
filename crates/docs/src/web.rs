@@ -54,13 +54,13 @@ export function path() { return location.pathname; }
 function stored(name) { try { return localStorage.getItem(name) ?? ''; } catch { return ''; } }
 export function stored_look() { return stored('look'); }
 export function stored_scheme() { return stored('scheme'); }
-export function write_look(look, scheme) {
+export function stored_colour() { return stored('colour'); }
+export function store_look(look, scheme, colour, tint) {
   try {
-    localStorage.setItem('look', look);
-    localStorage.setItem('scheme', scheme);
+    for (const [name, value] of Object.entries({ look, scheme, colour, tint })) localStorage.setItem(name, value);
   } catch {}
   // What is drawn by the page itself, not by Rune (index.html).
-  window.wearLook?.(look, scheme);
+  window.wearLook?.(look, scheme, tint);
 }
 export function set_title(title) { document.title = title; }
 export function save_scroll() {
@@ -121,7 +121,8 @@ extern "C" {
     pub fn path() -> String;
     fn stored_look() -> String;
     fn stored_scheme() -> String;
-    pub fn write_look(look: &str, scheme: &str);
+    fn stored_colour() -> String;
+    fn store_look(look: &str, scheme: &str, colour: &str, tint: &str);
     pub fn set_title(title: &str);
     pub fn save_scroll();
     pub fn scroll_top();
@@ -148,6 +149,19 @@ pub fn read_scheme() -> Appearance {
         "dark" => Appearance::Dark,
         _ => Appearance::System,
     }
+}
+
+/// The colour picked last time. `Picked::new` takes a grey for what is none.
+#[cfg(target_arch = "wasm32")]
+pub fn read_colour() -> String {
+    stored_colour()
+}
+
+/// Keeps the look for the next visit. A grey page has no tint: it is what the HTML is drawn in.
+#[cfg(target_arch = "wasm32")]
+pub fn write_look(night: bool, scheme: Appearance, colour: &str) {
+    let tint = if colour == lointain_core::theme::DEFAULT_SPACE_COLOR { String::new() } else { crate::tint(colour) };
+    store_look(if night { "night" } else { "air" }, scheme.id(), colour, &tint);
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -180,7 +194,10 @@ mod native {
             _ => Appearance::System,
         }
     }
-    pub fn write_look(_: &str, _: &str) {}
+    pub fn read_colour() -> String {
+        lointain_core::theme::DEFAULT_SPACE_COLOR.into()
+    }
+    pub fn write_look(_: bool, _: Appearance, _: &str) {}
     pub fn set_title(_: &str) {}
     pub fn save_scroll() {}
     pub fn scroll_top() {}
@@ -188,4 +205,4 @@ mod native {
     pub fn restore_scroll(_: &str) {}
 }
 #[cfg(not(target_arch = "wasm32"))]
-pub use native::{is_static_export, path, read_night, read_scheme, restore_scroll, save_scroll, scroll_top, scroll_top_for, set_static_export, set_title, write_look};
+pub use native::{is_static_export, path, read_colour, read_night, read_scheme, restore_scroll, save_scroll, scroll_top, scroll_top_for, set_static_export, set_title, write_look};

@@ -61,15 +61,17 @@ fn swatch(l: &Look, key: &str, title: &str, fill: Color, about: String) -> El {
 
 pub fn colour(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     let t = theme_of(s);
+    let picked = lointain_core::derive::read(s.colour.hex());
+    let colors = if s.night { t.colors.clone() } else { t.palette(picked).colors };
     let on = |ink: Color| format!("{:.1} on the page", wcag_contrast(blend(ink, l.page), l.page));
     let what = |name: &str| match name {
-        "ink" | "muted" | "quiet" => format!("{} {}.", Colors::about(name), on(paint(**t.colors.named().iter().find_map(|(n, c)| (*n == name).then_some(c)).unwrap()))),
+        "ink" | "muted" | "quiet" => format!("{} {}.", Colors::about(name), on(paint(**colors.named().iter().find_map(|(n, c)| (*n == name).then_some(c)).unwrap()))),
         _ => Colors::about(name).into(),
     };
     // Private Night is always dark. Air in the light says what it is in the dark too.
-    let dark = crate::theme_for(Mode::Dark);
+    let dark = crate::theme_for(Mode::Dark).palette(picked).colors;
     let values = |here: &str, dark: &str| if s.mode() != Mode::Light || here == dark { here.to_string() } else { format!("{here}, dark {dark}") };
-    let roles = t.colors.named().into_iter().zip(dark.colors.named()).map(|((n, c), (_, dark))| swatch(l, n, n, paint(*c), format!("{}\n{}", values(&hex(*c), &hex(*dark)), what(n)))).collect();
+    let roles = colors.named().into_iter().zip(dark.named()).map(|((n, c), (_, dark))| swatch(l, n, n, paint(*c), format!("{}\n{}", values(&hex(*c), &hex(*dark)), what(n)))).collect();
     // Private browsing is not one of them: they are the same in every look.
     let spaces = crate::theme_for(Mode::Light).spaces.iter().zip(theme::SPACE_NAMES).map(|(hex, n)| swatch(l, &format!("space-{n}"), n, color(hex), hex.clone())).collect();
     vec![("roles", "What each colour is for", grid(w, roles)), ("spaces", "The Spaces’ colours", grid(w, spaces))]

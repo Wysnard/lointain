@@ -6,6 +6,7 @@
 //! Not here: dragging, the menus, splits, ⌘ itself (a page is not told of it, so a button stands in), and what needs the real browser (downloads, extensions).
 
 use lointain_core::model::SpaceColor;
+use lointain_core::theme::DEFAULT_SPACE_COLOR;
 use lointain_core::{Browser, Folder, FolderId, Section, Space, TabId, TabKind, url};
 use lointain_ui::button::IconButton;
 use lointain_ui::folder_row::{self, FolderRow};
@@ -110,6 +111,13 @@ impl Default for LiveSide {
 }
 
 impl LiveSide {
+    /// Gives the first Space the colour the page is in: a grey page leaves it its own.
+    pub fn wear(&mut self, colour: &str) {
+        let id = self.b.spaces[0].id;
+        let own = if colour == DEFAULT_SPACE_COLOR { SpaceColor::Palette(0) } else { SpaceColor::Own(colour.into()) };
+        let _ = self.b.set_color(id, own);
+    }
+
     pub fn show(&mut self, what: Show) {
         *self = LiveSide { shown: Some(what), ..LiveSide::default() };
         match what {

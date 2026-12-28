@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 use lointain_core::config::Appearance;
-use lointain_core::derive::Mode;
+use lointain_core::derive::{self, Mode};
 use lointain_core::theme::{self, Theme};
 use lointain_ui::Look;
 use lointain_ui::behaviour::ListKeys;
@@ -44,12 +44,19 @@ mod behaviour;
 pub struct Docs {
     /// Its place in `pages::ALL`.
     pub page: usize,
-    /// The theme: Private Night instead of Air.
+    /// Private Night, which keeps its own colour, instead of Air.
     pub night: bool,
+    /// The colour Air takes, as a Space's is in the browser.
+    pub colour: Picked,
+    /// The menu it is picked in is open, and in it the picker for any other colour.
+    pub theme_open: bool,
+    pub any_colour: bool,
     /// Air in the light, in the dark, or as the visitor's system is. Private Night has one look.
     pub scheme: Appearance,
     /// The system is dark, as `page::view` last read it.
     pub system_dark: std::cell::Cell<bool>,
+    /// The look as it was last kept for the next visit.
+    look_kept: Option<(bool, Appearance, String)>,
     /// The long examples showing all their code.
     pub code: BTreeSet<&'static str>,
     /// The example whose code was copied last.
@@ -110,8 +117,12 @@ impl Default for Docs {
         Docs {
             page: pages::at(&web::path()),
             night: web::read_night(),
+            colour: Picked::new(&web::read_colour()),
+            theme_open: false,
+            any_colour: false,
             scheme: web::read_scheme(),
             system_dark: Default::default(),
+            look_kept: None,
             code: BTreeSet::new(),
             copied: None,
             play: play::Play::default(),
@@ -177,17 +188,38 @@ pub(crate) fn theme_for(mode: Mode) -> &'static Theme {
     }
 }
 
-/// The same as looks, in a grey Space (`Look::new` keeps the last few it made).
-fn look_for(mode: Mode) -> Look {
+/// The look of `mode` with `colour` as the Space's (`Look::new` keeps the last few it made).
+fn look_for(mode: Mode, colour: &str) -> Look {
     let t = theme_for(mode);
-    Look::new(t, t.space_color(if mode == Mode::Night { 0 } else { theme::DEFAULT_SPACE_HUE }))
+    Look::new(t, if mode == Mode::Night { t.space_color(0) } else { colour })
+}
+
+/// The grounds that take `colour`, for what the page draws without Rune (index.html). Its words and
+/// lines are the same in every colour.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn tint(colour: &str) -> String {
+    let rule = |selector: &str, mode| {
+        let c = theme_for(mode).palette(derive::read(colour)).colors;
+        let [frame, surface, card] = [c.frame, c.surface, c.card].map(derive::hex);
+        format!("{selector}{{--frame:{frame};--surface:{surface};--card:{card}}}")
+    };
+    rule(":root", Mode::Light) + &rule("html.dark", Mode::Dark)
 }
 
 impl Docs {
     /// Turns to another page, as it opens.
     fn open(&mut self, page: usize) {
         let page = if page < pages::ALL.len() { page } else { 0 };
-        *self = Docs { page, night: self.night, scheme: self.scheme, system_dark: self.system_dark.clone(), ..Docs::default() };
+        *self = Docs {
+            page,
+            night: self.night,
+            colour: self.colour.clone(),
+            scheme: self.scheme,
+            system_dark: self.system_dark.clone(),
+            look_kept: self.look_kept.take(),
+            ..Docs::default()
+        };
+        self.wear();
     }
 
     /// Switches to `page` in-app, saving the current scroll position, updating the browser URL and
@@ -245,9 +277,20 @@ impl Docs {
         self.play.pill.show(show);
     }
 
-    /// Remembers the theme and the mode for the next visit.
-    fn keep_look(&self) {
-        web::write_look(if self.night { "night" } else { "air" }, self.scheme.id());
+    /// Remembers the look for the next visit, once it is another. The picker changes the colour by
+    /// itself, so this is asked after everything that happens.
+    fn keep_look(&mut self) {
+        let same = self.look_kept.as_ref().is_some_and(|(night, scheme, colour)| (*night, *scheme, colour.as_str()) == (self.night, self.scheme, self.colour.hex()));
+        if !same {
+            self.look_kept = Some((self.night, self.scheme, self.colour.hex().to_string()));
+            web::write_look(self.night, self.scheme, self.colour.hex());
+            self.wear();
+        }
+    }
+
+    /// The sidebar to use is in the colour picked, as the browser's is.
+    fn wear(&mut self) {
+        self.play.side_bar.wear(if self.night { theme::DEFAULT_SPACE_COLOR } else { self.colour.hex() });
     }
 
     /// Which look the page has, from what was picked and what the system is.
@@ -261,7 +304,7 @@ impl Docs {
     }
 
     fn look(&self) -> Look {
-        look_for(self.mode())
+        look_for(self.mode(), self.colour.hex())
     }
 }
 
@@ -331,11 +374,19 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("light", |s| s.scheme = Appearance::Light),
     ("dark", |s| s.scheme = Appearance::Dark),
     ("night", |s| s.night = true),
+    ("theme", |s| s.theme_open = true),
+    ("theme-any", |s| {
+        s.turn_to("sidebar");
+        _ = s.colour.set("#BCA0EF");
+        (s.theme_open, s.any_colour) = (true, true);
+        s.wear();
+    }),
     ("code", |s| s.code.extend(examples::ALL.iter().map(|e| e.name).chain([play::NAME]))),
 ];
 
 /// Settles the lists a swipe moved.
 fn poll(s: &mut Docs, clock: f64, tx: &mut Tx) -> bool {
+    s.keep_look();
     let mut moved = s.play.side_bar.dots.rest(clock, tx);
     for list in [&mut s.play.list, &mut s.dots, &mut s.marks, &mut s.known, &mut s.sides] {
         moved |= list.rest(clock, tx);
@@ -956,47 +1007,82 @@ mod tests {
             rt.frame(1.0);
             let [x, _, width, _] = rt.presented("button-page").unwrap().0;
             assert!(width >= at_least && x + width <= w, "{w}: {width} wide at {x}");
-            for key in ["look-night", "scheme-dark"] {
+            for key in ["theme", "scheme-dark"] {
                 let [x, _, width, _] = rt.presented(key).unwrap().0;
                 assert!(x >= 16.0 && x + width <= w - 16.0, "{w}: {key} is from {x} to {}", x + width);
             }
         }
     }
 
-    /// The theme and the mode: every pick on a light and on a dark system, kept from page to page.
+    /// The colour and the mode: every pick on a light and on a dark system, kept from page to page.
     #[test]
-    fn the_look_follows_the_theme_the_mode_and_the_system() {
+    fn the_look_follows_the_colour_the_mode_and_the_system() {
         for system in [false, true] {
             let mut rt = app().headless_runtime((1200.0, 3000.0), Env::new(system, 1.0));
             rt.frame(1.0);
+            let click = |rt: &mut Runtime<Docs>, key: &str| {
+                rt.click(key);
+                rt.frame(1.0);
+                rt.frame(1.0);
+            };
             let ground = |rt: &Runtime<Docs>| rt.elements().into_iter().find(|e| e.key.as_deref() == Some("page")).unwrap().fill;
-            let of = |mode| look_for(mode).surface;
+            let of = |mode, colour: &str| look_for(mode, colour).frame;
             let air = |dark| if dark { Mode::Dark } else { Mode::Light };
+            let (grey, blue) = (theme::DEFAULT_SPACE_COLOR, theme_for(Mode::Light).space_color(0).to_string());
             assert_eq!(rt.state.scheme, Appearance::System, "a first visit follows the system");
             for (scheme, dark) in [("system", system), ("dark", true), ("light", false), ("system", system), ("dark", true)] {
-                rt.click(&format!("scheme-{scheme}"));
-                rt.frame(1.0);
+                click(&mut rt, &format!("scheme-{scheme}"));
                 assert_eq!(rt.state.scheme.id(), scheme);
-                assert_eq!(ground(&rt), of(air(dark)), "Air, {scheme}, on a system that is dark: {system}");
+                assert_eq!(ground(&rt), of(air(dark), grey), "Air, {scheme}, on a system that is dark: {system}");
             }
-            rt.click("look-night");
+            click(&mut rt, "theme");
+            click(&mut rt, "theme-Blue");
+            assert_eq!(ground(&rt), of(Mode::Dark, &blue), "a colour of the palette");
+            assert_ne!(ground(&rt), of(Mode::Dark, grey));
+            click(&mut rt, "theme-any");
+            assert_eq!(ground(&rt), of(Mode::Dark, &blue), "the picker starts from the colour there is");
+            rt.click("theme-colour-hue");
             rt.frame(1.0);
-            assert_eq!(ground(&rt), of(Mode::Night));
-            rt.click("scheme-light");
-            rt.frame(1.0);
-            assert_eq!((rt.state.scheme, ground(&rt)), (Appearance::Dark, of(Mode::Night)), "Private Night has one look, so its mode can't be changed");
-            rt.click("look-air");
-            rt.frame(1.0);
-            assert_eq!(ground(&rt), of(Mode::Dark), "Air comes back in the mode it had");
-            rt.click("nav-switch");
-            rt.frame(1.0);
-            assert_eq!(ground(&rt), of(Mode::Dark), "another page keeps it");
-            rt.click("scheme-system");
+            let own = rt.state.colour.hex().to_string();
+            assert_ne!(own, blue, "the slider went to the middle");
+            assert_eq!(ground(&rt), of(Mode::Dark, &own), "any other shows as it is picked");
+            click(&mut rt, "theme-private");
+            assert_eq!(ground(&rt), of(Mode::Night, grey), "Private Night has its own");
+            assert!(rt.presented("theme-colour-hue").is_none(), "with nothing to pick");
+            press(&mut rt, Key::Escape);
+            assert!(!rt.state.theme_open, "Escape closes the menu");
+            click(&mut rt, "scheme-light");
+            assert_eq!((rt.state.scheme, ground(&rt)), (Appearance::Dark, of(Mode::Night, grey)), "Private Night has one look, so its mode can't be changed");
+            click(&mut rt, "theme");
+            click(&mut rt, "theme-private");
+            assert_eq!(ground(&rt), of(Mode::Dark, &own), "Air comes back as it was");
+            click(&mut rt, "theme-private");
+            click(&mut rt, "theme-Pink");
+            assert!(!rt.state.night, "a colour picked in Private Night leads out of it");
+            press(&mut rt, Key::Escape);
+            let pink = rt.state.colour.hex().to_string();
+            click(&mut rt, "nav-sidebar");
+            assert_eq!(ground(&rt), of(Mode::Dark, &pink), "another page keeps it");
+            assert_eq!(at(&rt, "side-window").fill, of(Mode::Dark, &pink), "and so has the sidebar on it");
+            click(&mut rt, "scheme-system");
             rt.set_system_dark(!system);
             rt.frame(1.0);
             rt.frame(1.0);
-            assert_eq!(ground(&rt), of(air(!system)), "the system changed while the page is open");
+            assert_eq!(ground(&rt), of(air(!system), &pink), "the system changed while the page is open");
         }
+    }
+
+    fn at(rt: &Runtime<Docs>, key: &str) -> rune::ElementInfo {
+        rt.elements().into_iter().find(|e| !e.exiting && e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("{key} does not show"))
+    }
+
+    /// The page's own HTML is in a grey until a colour is picked, so theirs must be the same.
+    #[test]
+    fn the_tint_of_the_first_colour_is_the_look_the_html_has() {
+        for rule in tint(theme::DEFAULT_SPACE_COLOR).to_ascii_lowercase().split(['{', ';', '}']).filter(|r| r.starts_with("--")) {
+            assert!(theme::CSS.contains(&rule.replace(':', ": ")), "{rule}");
+        }
+        assert_ne!(tint("#8FB3E6"), tint(theme::DEFAULT_SPACE_COLOR));
     }
 
     #[test]

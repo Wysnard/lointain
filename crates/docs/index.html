@@ -6,22 +6,6 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="robots" content="noindex" />
     <title>__TITLE__ · Lointain components</title>
-    <script>
-      // The look picked last time, before anything is drawn: the class on <html> says which.
-      // The live page calls `wearLook` when another is picked (src/web.rs).
-      (() => {
-        const mac = matchMedia("(prefers-color-scheme: dark)"), stored = name => { try { return localStorage.getItem(name); } catch { return null; } };
-        let look, scheme;
-        const wear = () => {
-          const night = look === "night", c = document.documentElement.classList;
-          c.toggle("night", night);
-          c.toggle("dark", !night && (scheme === "dark" || (scheme !== "light" && mac.matches)));
-        };
-        window.wearLook = (l, s) => { look = l; scheme = s; wear(); };
-        mac.addEventListener("change", wear);
-        window.wearLook(stored("look"), stored("scheme"));
-      })();
-    </script>
     <link rel="preload" href="first/Inter-Regular.ttf" as="font" type="font/ttf" crossorigin />
     <link rel="preload" href="first/Inter-SemiBold.ttf" as="font" type="font/ttf" crossorigin />
     <style>
@@ -36,7 +20,7 @@ __THEME__
       :root { --rune-sans: "Inter", ui-sans-serif, system-ui, sans-serif; --rune-mono: ui-monospace, "SF Mono", Menlo, monospace; --rune-selection: color-mix(in srgb, var(--accent) 13%, transparent); --rune-focus: var(--accent); }
       html { scroll-padding-top: 80px; }
       /* Its icons take this colour. */
-      html, body { margin: 0; background: var(--surface); color: var(--ink); }
+      html, body { margin: 0; background: var(--frame); color: var(--ink); }
       #dj-trigger { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--card); color: var(--ink); font: 500 13.5px/1 var(--rune-sans); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); cursor: pointer; }
       #dj-trigger kbd { font: 11px/1 var(--rune-mono); color: var(--muted); padding: 2px 5px; border-radius: 4px; border: 1px solid var(--line); }
       #dj-trigger:focus-visible { outline: 2px solid var(--private); outline-offset: 2px; }
@@ -58,7 +42,34 @@ __THEME__
       .dj-row span { font-size: 12px; color: var(--muted); }
       .dj-empty { padding: 18px 12px; text-align: center; color: var(--muted); font-size: 13px; }
       #dj-foot { padding: 7px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+      /* Rune lays real links and words over its drawing: those under the open colour menu would take its presses. */
+      [data-rune-a11y]:has([role=dialog][aria-label="Theme"]) * { pointer-events: none !important; }
+      /* The HTML is drawn in a grey: its grounds take the colour picked last time. */
+      html.tinted:not(.night) div[data-rune-static] { background: var(--frame) !important; }
+      html.tinted:not(.night) div[data-rune-static] main { background: var(--surface) !important; }
     </style>
+    <style id="tint"></style>
+    <script>
+      // The look picked last time, before anything is drawn: a class on <html> says which, and #tint
+      // has the grounds in its colour. The live page calls `wearLook` when it changes (src/web.rs).
+      (() => {
+        const mac = matchMedia("(prefers-color-scheme: dark)"), stored = name => { try { return localStorage.getItem(name); } catch { return null; } };
+        let look, scheme;
+        const wear = () => {
+          const night = look === "night", c = document.documentElement.classList;
+          c.toggle("night", night);
+          c.toggle("dark", !night && (scheme === "dark" || (scheme !== "light" && mac.matches)));
+        };
+        window.wearLook = (l, s, tint) => {
+          look = l; scheme = s;
+          document.getElementById("tint").textContent = tint ?? "";
+          document.documentElement.classList.toggle("tinted", Boolean(tint));
+          wear();
+        };
+        mac.addEventListener("change", wear);
+        window.wearLook(stored("look"), stored("scheme"), stored("tint"));
+      })();
+    </script>
     <!-- rune:css -->
   </head>
   <body>
@@ -273,8 +284,10 @@ __THEME__
         const at = document.activeElement, options = menuOptions(), i = options.indexOf(at);
         if (!event.isTrusted || event.metaKey || event.ctrlKey || event.altKey) return;
         const to = { ArrowDown: i + 1, ArrowUp: Math.max(i - 1, 0), Home: 0, End: options.length - 1 }[event.key];
+        const escape = () => document.querySelector("canvas").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape" }));
         if (options.length && to !== undefined) options[Math.min(to, options.length - 1)].focus({ preventScroll: true });
-        else if (options.length && ["Tab", "Escape"].includes(event.key)) document.querySelector("canvas").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape" }));
+        else if (options.length && ["Tab", "Escape"].includes(event.key)) escape();
+        else if (event.key === "Escape" && document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]')) escape();
         else if (at?.getAttribute("role") === "combobox" && ["ArrowDown", "ArrowUp"].includes(event.key)) at.click();
         else return;
         event.preventDefault();

@@ -982,6 +982,7 @@ pub fn sidebar(s: &Docs, l: &Look, w: Width) -> El {
         let b = Button::new(l, words).size(if matches!(w, Width::Phone | Width::Narrow) { Size::Large } else { Size::Small }).variant(if on { Variant::Secondary } else { Variant::Quiet });
         let b = b.press(move |s: &mut Docs, tx: &mut Tx| {
             s.play.side_bar.show(show);
+            s.wear();
             tx.instant();
             live_side::focus(&s.play.side_bar, tx);
         });
