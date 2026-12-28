@@ -216,7 +216,9 @@ fn the_bar_opens_and_closes_every_way() {
 fn a_recent_page_on_the_empty_page_opens() {
     let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }), Step::Sent(Command::FocusPage(3))];
     let (mut rt, replay) = app_with(steps, World::default(), |s| {
-        s.history = vec![lointain_core::commands::HistoryEntry { url: format!("http://{HOME}"), title: "Lointain test home".into(), visits: 3, last: 1 }];
+        let mut store = lointain::history_store::HistoryStore::in_memory(&[]);
+        store.add_visit(&format!("http://{HOME}"), "Lointain test home", 1, lointain_core::JarId::ORIGINAL);
+        s.use_history(store);
     });
     settle(&mut rt);
     click_text(&mut rt, "Lointain test home");

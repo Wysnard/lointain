@@ -4,7 +4,7 @@
 //! ([`HistoryStore::ask`]) whose answers a later frame takes, and never waits for it, except to
 //! read the list at start ([`State::use_history`]) and for the last write at quit
 //! ([`HistoryStore::close`]). [`State::history`] is the newest [`session::HISTORY_CAP`] pages, for
-//! the bar and the start screen; the History tab reads the database. The methods here change both,
+//! the bar; the History tab reads the database. The methods here change both,
 //! and are the only ones that may.
 //!
 //! The list knows each page's last visit only, so after a removal, an Undo or a failed load it is
@@ -23,6 +23,11 @@
 //!   its page, with a cleared range it was made in, with an expiry, and once it has faded.
 //!   [`State::picks`] is the newest [`PICKS_CAP`] of them, read whenever the list is.
 //! - Private browsing never gets here: its tabs have no jar ([`lointain_core::Browser::tab_jar`]).
+//!
+//! [`State::recents`] is what the start screen offers: the pages last visited in the Space on
+//! screen, by its jar. It is read only while that screen shows ([`poll`]), and again when the
+//! history changed. A visit with no jar was made in no Space, so an imported page shows there once
+//! it is opened in one.
 //!
 //! Visits past `[history] keep_days` go here too (`Change::Expire`); `history_expiry.rs` says when.
 //!
@@ -85,6 +90,9 @@ const TABLES_2: &str = "
 /// How many picks the browser holds in memory: the newest.
 const PICKS_CAP: usize = 5000;
 
+/// How many pages the start screen offers.
+pub const RECENTS: usize = 6;
+
 /// How long a write waits for another program that has the file locked (a backup, a database tool).
 const LOCKED: Duration = Duration::from_secs(5);
 
@@ -94,6 +102,7 @@ pub struct HistoryStore {
     link: Link,
     /// The list as the database has it, on its way ([`State::refill_history`]).
     refill: Option<Answer<Lists>>,
+    recents: Recents,
     /// Goes up with every change, and is no other store's: what was read before is out of date.
     revision: u64,
     /// The visit each loading tab made, to drop if the load fails.
@@ -104,6 +113,23 @@ pub struct HistoryStore {
 
 /// The newest pages, and the newest picks, oldest first.
 type Lists = (Vec<HistoryEntry>, Vec<Pick>);
+
+/// The start screen's pages.
+#[derive(Default)]
+struct Recents {
+    /// Whose they are, and the pages, newest first.
+    shown: Option<(JarId, Vec<Recent>)>,
+    /// What was asked last, and at which revision: not asked again, even when it failed.
+    asked: Option<(JarId, u64)>,
+    answer: Option<Answer<Vec<Recent>>>,
+}
+
+/// A page visited in a Space, for its start screen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recent {
+    pub url: String,
+    pub title: String,
+}
 
 struct Loading {
     url: String,
@@ -241,7 +267,7 @@ impl HistoryStore {
     }
 
     fn over(link: Link) -> HistoryStore {
-        HistoryStore { link, refill: None, revision: next_revision(), loading: HashMap::new(), owed: HashSet::new() }
+        HistoryStore { link, refill: None, recents: Recents::default(), revision: next_revision(), loading: HashMap::new(), owed: HashSet::new() }
     }
 
     /// Adds pages with their last visit, behind the browser's back: for tests.
@@ -310,6 +336,11 @@ impl HistoryStore {
 
     fn ask_lists(&self) -> Answer<Lists> {
         self.ask(|db, _| Ok(Some((db.pages(HISTORY_CAP)?, db.picks(PICKS_CAP)?))))
+    }
+
+    /// The pages last visited in the Space of `jar`.
+    fn ask_recents(&self, jar: JarId) -> Answer<Vec<Recent>> {
+        self.ask(move |db, wanted| db.recents(jar, wanted))
     }
 
     /// The History tab's list for `query`, with its first `first` rows read.
@@ -495,6 +526,8 @@ impl State {
         let takes = gone.takes();
         self.picks.retain(|p| !takes(&p.page, p.at));
         drop(takes);
+        // Gone from the start screen at once too.
+        self.history_store.recents = Recents::default();
         let removed = Removed::default();
         self.change_history(Change::Remove { gone, into: removed.clone() });
         self.refill_history();
@@ -509,7 +542,36 @@ impl State {
     /// Visits went from the database by age: the list and the History tab are read again.
     pub(crate) fn history_expired(&mut self) {
         self.history_store.revision = next_revision();
+        self.history_store.recents = Recents::default();
         self.refill_history();
+    }
+
+    /// The pages last visited in the Space on screen, newest first, as last read ([`poll`]). None
+    /// in private browsing.
+    pub fn recents(&self) -> &[Recent] {
+        let jar = self.b.space_jar(self.b.active_space);
+        self.history_store.recents.shown.as_ref().filter(|(of, _)| Some(*of) == jar).map_or(&[], |(_, pages)| pages)
+    }
+
+    /// Reads [`State::recents`] when the start screen shows and they are not known, or the history
+    /// changed. True when they changed.
+    fn poll_recents(&mut self) -> bool {
+        if self.b.current().active.is_some() {
+            return false;
+        }
+        let Some(jar) = self.b.space_jar(self.b.active_space) else { return false };
+        let now = Some((jar, self.history_store.revision));
+        if self.history_store.recents.asked != now {
+            let answer = self.history_store.ask_recents(jar);
+            let recents = &mut self.history_store.recents;
+            (recents.asked, recents.answer) = (now, Some(answer));
+        }
+        let recents = &mut self.history_store.recents;
+        let Some(pages) = take(&mut recents.answer) else { return false };
+        let pages = Some((jar, pages));
+        let changed = recents.shown != pages;
+        recents.shown = pages;
+        changed
     }
 
     fn change_history(&mut self, change: Change) {
@@ -541,7 +603,8 @@ pub fn poll(s: &mut State) -> bool {
     if let Some(p) = problem {
         s.warn(p);
     }
-    s.take_refill() || told
+    let recents = s.poll_recents();
+    s.take_refill() || recents || told
 }
 
 // ---- The thread ---------------------------------------------------------------------------------
@@ -718,6 +781,33 @@ impl Db {
         let mut picks = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         picks.reverse();
         Ok(picks)
+    }
+
+    /// The pages last visited in `jar`, newest first. Only those that loaded (they have a title): a
+    /// failed address is no place to go back to. `None` when nobody waits for them any more.
+    fn recents(&self, jar: JarId, wanted: &Wanted) -> rusqlite::Result<Option<Vec<Recent>>> {
+        const LOOK_UP_EVERY: usize = 1024;
+        // From the newest visit back, so it stops at once in a Space that is used.
+        let mut st = self.conn.prepare_cached("SELECT page, jar IS ?1 FROM visit INDEXED BY visit_at ORDER BY at DESC, id DESC")?;
+        let mut page = self.conn.prepare_cached("SELECT url, title FROM page WHERE id = ?1 AND title <> ''")?;
+        let (mut seen, mut out) = (HashSet::new(), vec![]);
+        let mut rows = st.query([int(jar.0)])?;
+        let mut n = 0;
+        while let Some(r) = rows.next()? {
+            n += 1;
+            if n % LOOK_UP_EVERY == 0 && !wanted.yes() {
+                return Ok(None);
+            }
+            let id: i64 = r.get(0)?;
+            if !r.get(1)? || !seen.insert(id) {
+                continue;
+            }
+            out.extend(page.query_row([id], |r| Ok(Recent { url: r.get(0)?, title: r.get(1)? })).optional()?);
+            if out.len() == RECENTS {
+                break;
+            }
+        }
+        Ok(Some(out))
     }
 
     /// Inserts the lowercased host of every page currently in the database into `out`.
@@ -1805,6 +1895,27 @@ mod tests {
         s.refill_history();
         assert!(!poll(&mut s) && s.history.len() == 3, "no answer empties no list");
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// The start screen's pages: this jar's, newest visit first, each once, and only those with a
+    /// title. Neither another jar's visit nor an imported one brings a page there or moves it up.
+    #[test]
+    fn a_jars_recent_pages_are_its_own_newest_first() {
+        let mut db = Db::in_memory();
+        let page = |i: u64| format!("https://{i}.example");
+        for i in 0..RECENTS as u64 + 2 {
+            db.apply(&visit(&page(i), "P", T + i, 1)).unwrap();
+        }
+        db.apply(&visit(&page(2), "P", T + 20, 1)).unwrap();
+        db.apply(&visit("https://untitled.example", "", T + 30, 1)).unwrap();
+        db.apply(&visit("https://other.example", "Other", T + 40, 2)).unwrap();
+        db.apply(&visit(&page(3), "P", T + 50, 2)).unwrap();
+        db.apply(&Change::Import(vec![entry("https://imported.example", "Imported", 5, T + 60)])).unwrap();
+        let alive = Arc::new(());
+        let of = |jar: u64| db.recents(JarId(jar), &Wanted(Arc::downgrade(&alive))).unwrap().unwrap().into_iter().map(|r| r.url).collect::<Vec<_>>();
+        assert_eq!(of(1), [2, 7, 6, 5, 4, 3].map(page));
+        assert_eq!(of(2), [page(3), "https://other.example".into()]);
+        assert!(of(3).is_empty());
     }
 
     /// Damage found while running: the visit that met it still lands, in the new file.
