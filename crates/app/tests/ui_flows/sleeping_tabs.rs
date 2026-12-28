@@ -1254,6 +1254,7 @@ fn many_awake_discovery_toast_opens_settings_and_cap_toast_fires_once() {
         rt.state.b.active_tab().is_some_and(|t| t.url == lointain_core::url::SETTINGS_URL),
         "OpenSettings action opened Settings"
     );
+    assert_eq!(rt.state.settings.section, lointain::settings::Section::Tabs, "on the page that holds it");
 
     // Discovery toast must not repeat once shown.
     pass(&mut rt, 2.0);

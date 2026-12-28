@@ -1167,7 +1167,7 @@ $ lointain config set downloads.folder /nonexistent/lointain
 exit: Some(1)
 stdout:
 stderr:
-error: download folder '/nonexistent/lointain' does not exist
+error: downloads.folder = '/nonexistent/lointain': That folder does not exist.
 
 $ lointain config set pages.scheme bogus
 exit: Some(1)

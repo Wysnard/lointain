@@ -201,8 +201,8 @@ pub struct SettingsState {
     pub feedback: Option<Feedback>,
     /// What is wrong with the text in a field. It stays with that text, whatever else is saved.
     pub errors: Vec<(FeedbackField, String)>,
-    /// The agent's card was on screen at the last frame.
-    agent_shown: bool,
+    /// Since when the agent's card is on screen, and whether it was looked at since.
+    agent_shown: Option<(f64, bool)>,
     /// Command id currently waiting for a keyboard chord press.
     pub recording_key: Option<String>,
     /// Conflict offered for one-click replacement while recording a shortcut.
@@ -229,7 +229,7 @@ impl Default for SettingsState {
             ai_endpoint: TextEdit::new(""),
             feedback: None,
             errors: vec![],
-            agent_shown: false,
+            agent_shown: None,
             recording_key: None,
             pending_conflict: None,
             reset_armed: false,
@@ -420,11 +420,17 @@ pub fn save_field(s: &mut State, field: &FeedbackField) {
     saved.sync_from(&s.config);
     let same = |a: &TextEdit, b: &TextEdit| a.text.trim() == b.text;
     match field {
-        FeedbackField::SearchName if !same(&s.settings.search_name, &saved.search_name) => apply_search_name(s),
-        FeedbackField::SearchUrl if !same(&s.settings.search_url, &saved.search_url) => apply_search_url(s),
+        FeedbackField::SearchName | FeedbackField::SearchUrl
+            if !same(&s.settings.search_name, &saved.search_name) || !same(&s.settings.search_url, &saved.search_url) =>
+        {
+            apply_search_engine(s)
+        }
         FeedbackField::SearchSuggest if !same(&s.settings.search_suggest, &saved.search_suggest) => apply_custom_search_suggest(s),
         FeedbackField::Downloads if !same(&s.settings.downloads_folder, &saved.downloads_folder) => apply_downloads_folder(s),
-        _ => s.settings.clear_error(field),
+        // Nothing new: the reason goes, and so do spaces typed around the saved value.
+        _ => {
+            revert_field(s, field);
+        }
     }
 }
 
@@ -533,28 +539,32 @@ pub fn select_search_preset(s: &mut State, name: &str, url: &str) {
     );
 }
 
-fn apply_search_name(s: &mut State) {
+
+/// The engine's name and its address are saved together, or neither is: a name never stands over
+/// another engine's address because the new one was refused.
+fn apply_search_engine(s: &mut State) {
     let name = s.settings.search_name.text.trim().to_string();
+    let url = s.settings.search_url.text.trim().to_string();
+    s.settings.clear_error(&FeedbackField::SearchName);
+    s.settings.clear_error(&FeedbackField::SearchUrl);
     if name.is_empty() {
         refuse(s, FeedbackField::SearchName, "Search engine name cannot be empty.");
-        return;
     }
-    s.settings.clear_error(&FeedbackField::SearchName);
-    s.config.search.name = name.clone();
-    s.settings.search_name = TextEdit::new(&name);
-    persist_config(s, Some("search"), "name", &TomlValue::Str(name.clone()), &format!("Search engine name: {name}"));
-}
-
-fn apply_search_url(s: &mut State) {
-    let url = s.settings.search_url.text.trim().to_string();
     if let Err(err) = validate_search_url(&url) {
         refuse(s, FeedbackField::SearchUrl, err);
+    }
+    if s.settings.errors.iter().any(|(f, _)| matches!(f, FeedbackField::SearchName | FeedbackField::SearchUrl)) {
         return;
     }
-    s.settings.clear_error(&FeedbackField::SearchUrl);
+    s.config.search.name = name.clone();
     s.config.search.url = url.clone();
+    s.settings.search_name = TextEdit::new(&name);
     s.settings.search_url = TextEdit::new(&url);
-    persist_config(s, Some("search"), "url", &TomlValue::Str(url), "Search URL saved");
+    persist_config_batch(
+        s,
+        &[(Some("search"), "name", TomlValue::Str(name.clone())), (Some("search"), "url", TomlValue::Str(url))],
+        &format!("Search engine: {name}"),
+    );
 }
 
 pub fn set_search_suggest_mode(s: &mut State, mode: &str) {
@@ -766,8 +776,10 @@ pub fn apply_downloads_folder(s: &mut State) {
         refuse(s, FeedbackField::Downloads, "Use ~/ for your home folder, such as ~/Downloads.");
         return;
     }
-    if s.dir.as_os_str() != "/nonexistent" && !files::resolve(&s.dir, &folder).is_dir() {
-        refuse(s, FeedbackField::Downloads, "That folder does not exist.");
+    if s.dir.as_os_str() != "/nonexistent"
+        && let Err(why) = files::check_folder(&s.dir, &folder)
+    {
+        refuse(s, FeedbackField::Downloads, why);
         return;
     }
     s.settings.clear_error(&FeedbackField::Downloads);
@@ -993,11 +1005,10 @@ pub fn apply_config_from_bar(s: &mut State, key: &str, raw: &str) -> Result<Stri
     if spec.key == "downloads.folder"
         && let TomlValue::Str(ref folder) = tv
         && s.dir.as_os_str() != "/nonexistent"
-        && !files::resolve(&s.dir, folder).exists()
+        && let Err(why) = files::check_folder(&s.dir, folder)
     {
-        let msg = "That folder does not exist".to_string();
-        s.warn(&msg);
-        return Err(msg);
+        s.warn(why);
+        return Err(why.into());
     }
     let prev = s.config.clone();
     lointain_core::settings::apply_to_config(&mut s.config, spec, &tv)?;
@@ -1217,7 +1228,12 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
 
     // "settings agent" goes to that page of Settings, before the settings on it.
     if explicit_prefix {
-        for sec in Section::ALL.into_iter().filter(|sec| sec.title().to_ascii_lowercase().split_whitespace().any(|w| w != "and" && w.starts_with(filter))) {
+        let old = Section::from_id(filter);
+        let named = |sec: &Section| {
+            let title = sec.title().to_ascii_lowercase();
+            filter.split_whitespace().all(|w| title.split_whitespace().any(|t| t.starts_with(w)))
+        };
+        for sec in Section::ALL.into_iter().filter(|sec| old == Some(*sec) || named(sec)) {
             out.push(ModCommand {
                 id: format!("{SETTING_PAGE_PREFIX}{}", sec.id()),
                 title: format!("Open Settings: {}", sec.title()),
@@ -1854,6 +1870,11 @@ mod tests {
         };
         assert_eq!(ids("settings agent"), ["setting:page:agent"]);
         assert_eq!(ids("settings logins"), ["setting:page:spaces"]);
+        assert_eq!(ids("settings spaces and logins"), ["setting:page:spaces"]);
+        assert_eq!(ids("settings appearance"), ["setting:page:look"], "its name before");
+        let mut s = State::demo();
+        s.bar.query = TextEdit::new("settings agent");
+        assert!(matches!(&s.results()[0].target, lointain_core::commands::Target::Mod(m) if m == "setting:page:agent"), "Return opens it");
         assert!(ids("agent").is_empty() && ids("best agent").is_empty(), "a search stays a search");
         let mut s = State::demo();
         assert!(run_bar_command(&mut s, "setting:page:agent"));
@@ -1884,12 +1905,27 @@ mod tests {
         rt.state.settings.search_name = TextEdit::new("Mine");
         rt.click("settings-search-url");
         settle(&mut rt);
-        assert_eq!(rt.state.config.search.name, "Mine", "saved as it is left");
+        assert_eq!((rt.state.config.search.name.as_str(), &rt.state.config.search.url), ("Mine", &was), "saved as it is left");
         rt.state.settings.search_url = TextEdit::new("https://mine.example/search");
         rt.click("settings-search-suggest-url");
         settle(&mut rt);
         assert_eq!(rt.state.config.search.url, was, "the saved engine stays");
         assert!(shows(&rt, "Search URL must include {} where the search words go."));
+
+        // A name typed over a refused address waits for it; both say why when both are wrong.
+        rt.click("settings-search-name");
+        settle(&mut rt);
+        rt.state.settings.search_name = TextEdit::new("Half");
+        rt.click("settings-search-suggest-url");
+        settle(&mut rt);
+        assert_eq!((rt.state.config.search.name.as_str(), &rt.state.config.search.url), ("Mine", &was), "never half an engine");
+        rt.click("settings-search-name");
+        settle(&mut rt);
+        rt.state.settings.search_name = TextEdit::new(" ");
+        rt.click("settings-search-suggest-url");
+        settle(&mut rt);
+        assert!(shows(&rt, "Search engine name cannot be empty.") && shows(&rt, "Search URL must include {} where the search words go."));
+        rt.state.settings.search_name = TextEdit::new("Mine");
 
         // Another setting saved meanwhile leaves the reason where it is.
         rt.click("settings-search-suggest-mode-off");

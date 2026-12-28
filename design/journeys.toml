@@ -1026,7 +1026,7 @@ name = "Change how it looks and works"
 
 [[journey.row.step]]
 name = "General"
-scene = "settings-search"
+scene = "settings-general"
 mark = "settings-content"
 note = "Settings opens here: downloads, how long history is kept, bookmarks, updates and feedback."
 
@@ -1038,7 +1038,7 @@ note = "The Space's colour, how much of the desktop shows through, the look of p
 
 [[journey.row.step]]
 name = "Search engine"
-scene = "settings-field-error"
+scene = "settings-search"
 mark = "settings-content"
 note = "Text saves on Return or when it is left. A value that can't be used says why, and the saved one stays."
 
@@ -1275,7 +1275,8 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "private-ended" = ["downloads-private-ended"]
 "settings" = ["settings-colour", "settings-colour-named", "settings-private", "settings-split"]
 "full-screen" = ["full-screen-no-sidebar", "full-screen-right", "full-screen-private"]
-"settings-search" = ["sidebar-right", "settings-downloads"]
+"settings-general" = ["sidebar-right", "settings-downloads"]
+"settings-search" = ["settings-field-error"]
 "settings-agent" = ["settings-agent-sign-in", "settings-agent-install"]
 "settings-spaces" = ["settings-logins"]
 "bar-setting-edit" = ["bar-setting-search"]

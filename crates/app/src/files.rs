@@ -176,6 +176,18 @@ pub fn resolve(dir: &Path, p: &str) -> PathBuf {
     if p.is_absolute() { p } else { dir.join(p) }
 }
 
+/// Whether downloads can go to `folder`, or why not: one answer for Settings, the bar and the CLI.
+pub fn check_folder(dir: &Path, folder: &str) -> Result<(), &'static str> {
+    let path = resolve(dir, folder);
+    if path.is_dir() {
+        Ok(())
+    } else if path.exists() {
+        Err("That is a file, not a folder.")
+    } else {
+        Err("That folder does not exist.")
+    }
+}
+
 /// Startup baseline handed to the watcher thread so it can scan extension prefs, manifests,
 /// and PNG icons off the main thread and suppress wakeups when non-extension Chromium prefs change.
 #[derive(Default)]

@@ -6975,3 +6975,9 @@ ts	id	event	commit	hash	note	result
 2026-12-27T21:00:52Z	history-rows	run	bbdfa320	e996deb12992ceab	exit 0, 41 s	holds
 2026-12-27T21:01:33Z	history-rows	sync	bbdfa320	e996deb12992ceab	Select and folds glide; what a row stands for is unchanged	holds
 2026-12-27T21:14:37Z	agent-setup	run	7e14bae9	3b97f677857f121f	exit 0, 20.1 s	holds
+2026-12-28T07:26:08Z	settings-places	add	93aeb29b	200520e1cfd64cc4	Every setting on offer is drawn on exactly one page of Settings, the one its SettingSection names and the bar and the CLI group it under; a search for its title or its page's name shows it; an address opens its section by its id now or before the split; and no pane cuts a section's name	unchecked
+2026-12-28T07:26:08Z	settings-fields	add	93aeb29b	7025fa8cfa7c52a8	A text field of Settings saves a valid value on Return, on leaving it by a press, by Tab or for another page, and on quitting; a value that can't be used never replaces the saved one and says why until the text changes, whatever else is saved; Escape puts the saved value back and saves nothing	unchecked
+2026-12-28T07:26:13Z	settings-places	run	93aeb29b	200520e1cfd64cc4	exit 0, 82.2 s	holds
+2026-12-28T07:30:44Z	settings-places	mutate	93aeb29b	200520e1cfd64cc4	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/settings-places.txt	killed 6 of 6
+2026-12-28T07:30:44Z	settings-fields	run	93aeb29b	7025fa8cfa7c52a8	exit 0, 42.9 s	holds
+2026-12-28T07:33:34Z	settings-fields	mutate	93aeb29b	7025fa8cfa7c52a8	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/settings-fields.txt	killed 6 of 6

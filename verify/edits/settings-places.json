@@ -1,0 +1,8 @@
+[
+ {"file":"crates/app/src/settings/view.rs","find":"            history_card(s, l, query, compact, narrow, v);\n            v.extend(crate","replace":"            v.extend(crate","why":"the history setting is on no page"},
+ {"file":"crates/app/src/settings/view.rs","find":"            startup_card(s, l, query, compact, v);","replace":"            startup_card(s, l, query, compact, v);\n            sidebar_card(s, l, query, compact, narrow, v);","why":"the sidebar settings are on two pages"},
+ {"file":"crates/app/src/settings/view.rs","find":"    matches_query(Some(q), &(words.to_string() + &named.collect::<String>()))","replace":"    let _ = named; matches_query(Some(q), words)","why":"the search does not know what the table calls a setting"},
+ {"file":"crates/app/src/settings/mod.rs","find":"            \"appearance\" => Some(Section::Look),","replace":"","why":"the old Appearance address opens nothing"},
+ {"file":"crates/app/src/settings/mod.rs","find":"query.split_whitespace().filter(|w| !named(w))","replace":"query.split_whitespace().filter(|w| { let _ = &named; !w.is_empty() })","why":"a page's own name does not find what is on it"},
+ {"file":"crates/app/src/settings/view.rs","find":"let named = !icons || active && !narrow;","replace":"let named = true;","why":"a small pane shows every name and cuts them"}
+]

@@ -965,8 +965,10 @@ impl State {
                 self.run(Action::OpenConfig, tx);
             }
             lointain_core::toast::ToastAction::OpenSettings => {
+                // Its one toast is about the tabs kept awake.
                 self.dismiss_toast();
-                self.run(Action::Settings, tx);
+                self.open_settings_section(crate::settings::Section::Tabs);
+                tx.animated();
             }
             lointain_core::toast::ToastAction::OpenInSpace { space, url } => {
                 self.dismiss_toast();

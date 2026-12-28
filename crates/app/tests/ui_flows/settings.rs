@@ -2,7 +2,7 @@
 
 use lointain::settings::Section;
 use lointain::state::State;
-use rune::{Env, Runtime, TextEdit};
+use rune::{Color, Env, Runtime, TextEdit};
 
 use crate::common::*;
 
@@ -116,19 +116,34 @@ fn an_address_opens_its_section_old_names_too() {
     }
 }
 
-/// What is quiet in the bookmark import still reads: 4.5:1 on its card, light and night.
+/// Every word the bookmark import draws reads on the page or its card: 4.5:1, light and night.
 #[test]
-fn the_import_s_captions_read_on_their_card() {
+fn the_import_s_words_read_on_their_card() {
     use lointain_ui::wcag::wcag_contrast;
     for night in [false, true] {
         let mut s = State::demo();
         if night {
             s.b.open_private("Private");
         }
+        s.open_settings_section(Section::General);
+        lointain::bookmark_import::seed_demo_preview(&mut s);
         let l = lointain::view::look(&s);
         assert_eq!(l.dark, night);
-        let ratio = wcag_contrast(lointain_ui::inputs::muted_fg(&l), if night { l.surface } else { l.page });
-        assert!(ratio >= 4.5, "night={night}: {ratio:.2}");
+        let mut rt = Runtime::new(s, lointain::view::view, (1320.0, 1200.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0);
+        let els = rt.elements();
+        let words: Vec<_> = els.iter().filter(|e| e.path.contains("/settings-general-import/") && e.text.is_some() && e.text_color.is_some()).collect();
+        assert!(words.iter().any(|e| e.text.as_deref() == Some("Bookmarks only")), "the captions are drawn");
+        // The one word on a dark button is the button's own.
+        for e in words.iter().filter(|e| !e.text.as_deref().unwrap().starts_with("Import ") || e.text.as_deref() == Some("Import from")) {
+            let ink = e.text_color.unwrap();
+            for ground in [l.page, if night { l.surface } else { l.page }] {
+                let seen = Color { r: ground.r + (ink.r - ground.r) * ink.a, g: ground.g + (ink.g - ground.g) * ink.a, b: ground.b + (ink.b - ground.b) * ink.a, a: 1.0 };
+                let ratio = wcag_contrast(seen, ground);
+                assert!(ratio >= 4.5, "night={night}: {:?} at {ratio:.2}", e.text);
+            }
+        }
     }
 }
 

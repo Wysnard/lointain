@@ -1028,10 +1028,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.settings.picker.picked.typed = rune::TextEdit::new("#12");
         s.settings.picker.picked.error = true;
     }),
-    ("settings-search", |s| {
-        s.open_settings();
-        s.settings.section = settings::Section::General;
-    }),
+    ("settings-general", |s| s.open_settings()),
+    ("settings-search", |s| s.open_settings_section(settings::Section::Search)),
     ("settings-history", |s| {
         s.open_settings();
         s.settings.search = rune::TextEdit::new("keep history");
