@@ -1118,6 +1118,7 @@ pub fn shutdown() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     cef::shutdown();
+    jars::wait_for_trash_cleanup();
 }
 
 /// Reads `LOINTAIN_MEM_AUDIT_PLANT` once for the process (comma-separated planted regression
