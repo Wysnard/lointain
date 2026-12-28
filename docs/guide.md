@@ -95,7 +95,9 @@ Lointain draws its own chrome pages in Rune instead of burying you in Chromium's
 
 Requires **macOS on Apple Silicon**. Frame translucency uses macOS 26 Liquid Glass and falls back on earlier macOS versions.
 
-[Download the latest release](https://github.com/Wysnard/lointain/releases/latest) or build from source. Building requires Rust via `rustup` (uses `rust-toolchain.toml`), **CMake**, and **Ninja** (`brew install cmake ninja`), and takes a few minutes on the first build:
+Download the `.dmg` from the [latest release](https://github.com/Wysnard/lointain/releases/latest), open it and drag Lointain onto Applications. Lointain is not notarized by Apple, so macOS stops it the first time you open it: go to **System Settings → Privacy & Security** and press **Open Anyway**. Homebrew, below, avoids that step.
+
+Or build from source. Building requires Rust via `rustup` (uses `rust-toolchain.toml`), **CMake**, and **Ninja** (`brew install cmake ninja`), and takes a few minutes on the first build:
 
 ```sh
 git clone https://github.com/Wysnard/lointain.git
