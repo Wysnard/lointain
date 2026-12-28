@@ -106,6 +106,12 @@ impl Layout {
         }
     }
 
+    /// The room beside the picture of the browser, and under it.
+    fn fig_gap(&self) -> f32 {
+        let panel_w = ((self.win_w - 16.0) * self.right_frac - 12.0).max(0.0);
+        ((panel_w - self.fig_w) * 0.5).clamp(8.0, 24.0)
+    }
+
     fn subtitle_size(&self) -> f32 {
         if self.short_h { 14.0 } else { 16.0 }
     }
@@ -270,8 +276,15 @@ fn top_header(s: &State, l: &Look, lay: Layout) -> El {
     // The left balance slot clears macOS traffic lights and keeps the stepper dead center.
     let left_slot = if lay.win_w > 550.0 { el().w(SKIP_W) } else { el().w(8.0) };
 
+    // The ring stays for every step, past the window's own buttons.
+    let name = (lay.win_w > 550.0).then(|| {
+        let name = if lay.win_w >= 900.0 { horizon::wordmark(l, 15.0) } else { horizon::mark(l.ink, 14.0) };
+        row().key("welcome-name").absolute(SKIP_W, 0.0).h(42.0).center_y().inert().child(name)
+    });
+
     row()
         .key("welcome-header")
+        .children(name)
         .w_full()
         .h(42.0)
         .px(18.0)
@@ -1160,7 +1173,8 @@ fn preview_panel(s: &State, l: &Look, lay: Layout, reduced_motion: bool) -> El {
     let figure = preview_figure(s, l, lay, reveal_kind, e_scene, reduced_motion);
 
     // By day it has a haze over its sky, as on the website.
-    let haze = if l.deep { el() } else { el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert().gradient(l.page.alpha(0.42), l.page.alpha(0.0)) };
+    let night = l.deep || s.welcome.step == Step::Ready;
+    let haze = if night { el() } else { el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert().gradient(l.page.alpha(0.42), l.page.alpha(0.0)) };
 
     let panel = col()
         .key("welcome-preview-panel")
@@ -1169,7 +1183,10 @@ fn preview_panel(s: &State, l: &Look, lay: Layout, reduced_motion: bool) -> El {
         .radius(9.0)
         .clip_rounded(9.0)
         .gradient(l.sky, l.sky_low)
-        .center()
+        // The browser stands low, so the land is seen over it.
+        .items_center()
+        .justify_end()
+        .pb(lay.fig_gap())
         .child(far_layer)
         .child(haze)
         .child(figure);

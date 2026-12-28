@@ -729,7 +729,7 @@ pub const ALL: &[Page] = &[
         when: &[
             "Find the place in the list first. It may use what its row has, and nothing more.",
             "A new place starts quiet: the ring by its name, the serif in its first title.",
-            "One title in the serif on a page. Labels, buttons and words to read stay in Inter.",
+            "One title in the serif on a page. The board has no page title, so each path’s name takes it. Labels, buttons and words to read stay in Inter.",
             "Draw the ring with `horizon::mark`, in the colour of the words beside it. It never takes a Space’s colour.",
         ],
         sections: Some(foundations::horizon),

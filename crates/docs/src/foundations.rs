@@ -68,7 +68,7 @@ pub fn horizon(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     let parts = [
         part("ring", horizon::mark(l.ink, 64.0), "The ring", "The earth meeting the sky. It is the app’s icon."),
         part("serif", text("Lointain").font(horizon::title(38.0)).color(l.ink), "The serif", "Georgia, in the first title of a page and in the name."),
-        part("landscape", far, "The landscape", "Land under a wide sky, always far away, with room for words above it."),
+        part("landscape", far, "The landscape", "A painting of land far away under a wide sky. This is only a sketch of one."),
     ];
     let mut shown = if w == Width::Phone { col().gap(24.0) } else { row().gap(16.0).items_start() }.w_full().mt(18.0);
     for p in parts {
@@ -85,11 +85,21 @@ pub fn horizon(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
         places = places.child(line(l, format!("place-{}", p.name), body));
     }
 
+    let mut lands = col().w_full().mt(10.0);
+    for (land, about) in [
+        ("The lake at dawn", "The website’s first picture, and Welcome’s first step."),
+        ("The mountains at noon", "The calmest one: beside a colour that is being picked, and in the page a demo opens."),
+        ("The coast in the evening", "Where the agent is set up."),
+        ("The lake at night", "The last step, private browsing on the website, and the only one on a dark Mac."),
+    ] {
+        lands = lands.child(line(l, format!("land-{land}"), col().gap(2.0).child(name(l, land)).child(small(l, about))));
+    }
+
     let mut names = col().w_full().mt(10.0);
     for size in [28.0, 18.0, 14.0] {
         names = names.child(line(l, format!("name-{size}"), row().w_full().gap(24.0).center_y().child(horizon::wordmark(l, size)).child(el().grow(1.0)).child(small(l, format!("horizon::wordmark · {size} pt")))));
     }
-    vec![("parts-of-it", "Its three parts", shown), ("places", "How loud each place is", places), ("name", "The name", names)]
+    vec![("parts-of-it", "Its three parts", shown), ("places", "How loud each place is", places), ("lands", "Which landscape goes where", lands), ("name", "The name", names)]
 }
 
 // ---- Colour -------------------------------------------------------------------------------------
@@ -122,7 +132,8 @@ pub fn colour(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
 // ---- Type ---------------------------------------------------------------------------------------
 
 pub fn kind(_: &Docs, l: &Look, w: Width) -> Vec<Section> {
-    let styles: [(&str, TextStyle, f32, f32, &str); 5] = [
+    let styles: [(&str, TextStyle, f32, f32, &str); 6] = [
+        ("title", lointain_ui::horizon::title(28.0), 28.0, 400.0, "A page’s first title."),
         ("big", l.big(), l.size + 5.0, 500.0, "What is typed in the command bar."),
         ("strong", l.strong(), l.size, 600.0, "The one that is on, or the name of a group."),
         ("body", l.body(), l.size, 450.0, "Everything else."),
@@ -131,7 +142,7 @@ pub fn kind(_: &Docs, l: &Look, w: Width) -> Vec<Section> {
     ];
     let mut list = col().w_full().mt(10.0);
     for (n, style, size, weight, about) in styles {
-        let facts = small(l, format!("Look::{n} · {size} pt · {weight}"));
+        let facts = small(l, if n == "title" { "horizon::title · Georgia, any size".to_string() } else { format!("Look::{n} · {size} pt · {weight}") });
         let sample = text(about).font(style).color(l.ink).wrap().min_w(0.0);
         let body = if w == Width::Phone { col().gap(6.0).child(sample).child(facts) } else { row().w_full().gap(24.0).center_y().child(sample.w(0.0).grow(1.0)).child(facts.w(190.0).shrink_by(0.0)) };
         list = list.child(line(l, format!("type-{n}"), body));
