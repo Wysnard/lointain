@@ -1,0 +1,32 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib codex::
+# defect: crates/core/src/codex.rs:379 edit: an answer without the word counts as locked
+# exit: 101
+# digest: 70deae34d9478d65
+FAIL  codex-lock. a planted defect made the check fail at crates/core/src/codex.rs:379: edit: an answer without the word counts as locked (exit 101)
+running 13 tests
+......... 9/13
+codex::tests::a_codex_that_does_not_say_the_thread_is_isolated_never_hears_the_task --- FAILED
+codex::tests::no_order_of_lines_gets_the_words_out_before_the_thread_is_isolated --- FAILED
+..
+failures:
+
+---- codex::tests::a_codex_that_does_not_say_the_thread_is_isolated_never_hears_the_task stdout ----
+
+thread 'codex::tests::a_codex_that_does_not_say_the_thread_is_isolated_never_hears_the_task' (14406820) panicked at crates/core/src/codex/tests.rs:151:9:
+[Locked, TellCodex("{\"id\":5,\"jsonrpc\":\"2.0\",\"method\":\"turn/start\",\"params\":{\"input\":[{\"text\":\"find the last ferry\",\"type\":\"text\"}],\"threadId\":\"t1\"}}")]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- codex::tests::no_order_of_lines_gets_the_words_out_before_the_thread_is_isolated stdout ----
+
+thread 'codex::tests::no_order_of_lines_gets_the_words_out_before_the_thread_is_isolated' (14406830) panicked at crates/core/src/codex/tests.rs:121:17:
+{"id":4,"result":{"thread":{"id":"t1"}}}
+
+
+failures:
+    codex::tests::a_codex_that_does_not_say_the_thread_is_isolated_never_hears_the_task
+    codex::tests::no_order_of_lines_gets_the_words_out_before_the_thread_is_isolated
+
+test result: FAILED. 11 passed; 2 failed; 0 ignored; 0 measured; 355 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

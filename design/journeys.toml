@@ -54,22 +54,28 @@ mark = "welcome-swatches"
 note = "The picture takes the colour at once, so people see what a Space's colour does."
 
 [[journey.row.step]]
+name = "Choose the agent"
+scene = "welcome-setup-choose"
+mark = "welcome-agent-program"
+note = "Claude Code or Codex: neither is chosen for the person, and Continue waits until one is. Under each name stands whether it is on this Mac. Skip setup goes on without one."
+
+[[journey.row.step]]
 name = "Set up the agent"
 scene = "welcome-setup"
 mark = "welcome-setup-btn"
-note = "It looks for Claude Code on this Mac and says what is missing. One button opens Terminal, which asks before it installs anything and then signs the person in. Set up later goes on without it."
+note = "It says what the chosen one still misses. A press on the other name chooses that one. One button opens Terminal, which asks before it installs anything and then signs the person in. Set up later goes on without it."
 
 [[journey.row.step]]
 name = "Finish in Terminal"
 scene = "welcome-setup-waiting"
 mark = "welcome-setup-say"
-note = "Claude Code installs and signs in by itself, in Terminal. Lointain never sees the login and looks every three seconds, for ten minutes at most, and whenever the person comes back to its window."
+note = "The agent installs and signs in by itself, in Terminal. Lointain never sees the login and looks every three seconds, for ten minutes at most, and whenever the person comes back to its window."
 
 [[journey.row.step]]
 name = "The agent is ready"
 scene = "welcome-setup-ready"
 mark = "welcome-setup-try"
-note = "The page turns by itself, only once Claude Code says it is signed in, and shows the two keys that hand over a task."
+note = "The page turns by itself, only once the agent says it is signed in, and shows the two keys that hand over a task."
 
 [[journey.row.step]]
 name = "Ready"
@@ -431,6 +437,12 @@ name = "Plan's limit"
 scene = "ask-limit"
 mark = "agent-card"
 note = "It says the limit was reached and quotes when it resets."
+
+[[journey.row.step]]
+name = "Go on with the other agent"
+scene = "ask-limit-other"
+mark = "agent-use"
+note = "With Claude Code and Codex both on this Mac, one press runs this task again with the other one, and so when the first is signed out, missing, busy or out of date. A notice offers it for every task."
 
 [[journey.row.step]]
 name = "Offline"
@@ -1048,7 +1060,7 @@ note = "Each Space keeps its own logins. Reset signs one of them out everywhere.
 name = "Agent"
 scene = "settings-agent"
 mark = "settings-content"
-note = "Whether Claude Code is here and signed in, the keys that hand it a task, and what it may do, asks about and cannot reach."
+note = "Claude Code or Codex, whether it is here and signed in, the ChatGPT account Codex can run on, the keys that hand it a task, and what it may do, asks about and cannot reach."
 
 [[journey.row.step]]
 name = "Shortcuts"
@@ -1225,13 +1237,13 @@ note = "One quiet notice says where the question is, and that Space's dot is mar
 
 [scenes_without_a_step]
 # Not part of any path: the plain demo, pictures made for the site and the welcome, design checks.
-no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "welcome-motion", "welcome-setup-turn", "small-downloads", "toast-light-done", "toast-dark-done", "toast-space-tint"]
+no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "welcome-agent-preview-codex", "welcome-motion", "welcome-setup-turn", "small-downloads", "toast-light-done", "toast-dark-done", "toast-space-tint"]
 
 # Another look of a step: the step's scene, then the scenes that show the same moment in another
 # theme, size, place or detail.
 [scenes_without_a_step.looks_of]
 "welcome-look" = ["welcome-sidebar", "welcome-split"]
-"welcome-setup" = ["welcome-setup-looking", "welcome-setup-sign-in", "welcome-setup-unsure", "welcome-setup-trouble"]
+"welcome-setup" = ["welcome-setup-looking", "welcome-setup-sign-in", "welcome-setup-unsure", "welcome-setup-trouble", "welcome-setup-codex"]
 "bar-empty" = ["bar-empty-action", "bar-empty-kept", "bar-empty-folder", "bar-empty-split", "bar-empty-settings", "bar-empty-private"]
 "start" = ["start-new"]
 "bar-complete" = ["bar", "bar-pdf"]
@@ -1305,7 +1317,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "full-screen" = ["full-screen-no-sidebar", "full-screen-right", "full-screen-private"]
 "settings-general" = ["sidebar-right", "settings-downloads"]
 "settings-search" = ["settings-field-error"]
-"settings-agent" = ["settings-agent-sign-in", "settings-agent-install", "settings-agent-looking", "settings-agent-waiting", "settings-agent-unsure", "settings-agent-trouble", "settings-agent-private", "settings-agent-off"]
+"settings-agent" = ["settings-agent-sign-in", "settings-agent-install", "settings-agent-looking", "settings-agent-waiting", "settings-agent-unsure", "settings-agent-trouble", "settings-agent-private", "settings-agent-off", "settings-agent-codex", "settings-agent-codex-install", "settings-agent-chatgpt", "settings-agent-chatgpt-signing-in", "settings-agent-chatgpt-ended", "settings-agent-chatgpt-again"]
 "settings-spaces" = ["settings-logins"]
 "bar-setting-edit" = ["bar-setting-search"]
 "bar-colour" = ["bar-colour-list", "bar-scope-colour"]
@@ -1320,9 +1332,11 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "selection-drag-space" = ["selection-drag-right"]
 "sidebar-command-held" = ["sidebar-command-held-split"]
 "copy-hint" = ["copy-hint-long", "copy-hint-private", "copy-hint-private-short", "copy-hint-custom", "copy-hint-right", "copy-hint-peek"]
-"agent-pill" = ["agent-pill-notice", "agent-pill-split", "ask-starting", "ask-running"]
+"agent-pill" = ["agent-pill-notice", "agent-pill-split", "ask-starting", "ask-running", "ask-codex"]
 "agent-pill-asks" = ["agent-pill-put-off", "agent-pill-held", "agent-card-asks", "ask-asking"]
 "agent-pill-answered" = ["agent-pill-answered-collapsed", "agent-pill-folder", "ask-answered", "ask-answered-long", "ask-notice", "ask-notice-hidden", "ask-kept"]
 "agent-card-answered" = ["agent-card-long", "ask-answer"]
 "agent-pill-signed-out" = ["ask-signed-out"]
-"ask-offline" = ["agent-card-failed"]
+"ask-offline" = ["agent-card-failed", "ask-busy"]
+"ask-failed" = ["ask-too-new", "ask-codex-outdated"]
+"ask-limit-other" = ["ask-signed-out-other"]

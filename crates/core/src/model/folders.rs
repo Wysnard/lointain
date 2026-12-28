@@ -428,6 +428,13 @@ impl Browser {
         Ok(())
     }
 
+    /// The agent called `agent` works in `fid` from now on. Nothing for a folder no agent owns.
+    pub fn set_folder_agent(&mut self, fid: FolderId, agent: &str) {
+        if let Some(owner) = self.folder_space(fid).and_then(|sp| self.space_mut(sp)).and_then(|s| s.folder_mut(fid)).and_then(|f| f.owner.as_mut()) {
+            owner.agent = agent_name(agent);
+        }
+    }
+
     /// Sets a handed-back task's folder going again, without its old answer. Returns the words
     /// to hand over; `None` for a folder whose run is still going or that has no task.
     pub fn restart_task(&mut self, fid: FolderId) -> Option<String> {

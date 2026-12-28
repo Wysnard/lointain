@@ -10,7 +10,8 @@
 # new one as "<folder>.backup-<date>" (never deleted here). It refuses while anything has a file
 # open in either profile: quit both apps first.
 #
-# Not copied: headless CLI sessions (each side keeps its own), sockets, and Chromium's
+# Not copied: headless CLI sessions and the connected ChatGPT account (each side keeps its own: its
+# token changes each time it is renewed, so two profiles with one would end it), sockets, and Chromium's
 # "already running" marks. Logins open on the other side only when both builds use the real
 # keychain: an ad-hoc signed build (LOINTAIN_MOCK_KEYCHAIN=1) encrypts cookies with another key.
 #
@@ -75,10 +76,11 @@ chmod "$(stat -f %Lp "$src")" "$stage"
 shopt -s dotglob nullglob
 for item in "$src"/*; do
   [ ! -S "$item" ] || continue
-  [ "$(basename "$item")" != sessions ] || continue
+  case "$(basename "$item")" in sessions | chatgpt.json) continue ;; esac
   cp -cRp "$item" "$stage/"  # clones on APFS: quick, and no disk until a side changes
 done
 rm -f "$stage"/Profile/Singleton*
+[ ! -f "$dst/chatgpt.json" ] || cp -cp "$dst/chatgpt.json" "$stage/"
 if [ -d "$dst/sessions" ]; then
   mkdir "$stage/sessions"
   for item in "$dst"/sessions/*; do

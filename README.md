@@ -51,13 +51,13 @@ Stay signed in to your work GitHub in one Space and your personal one in another
 
 > Not in v0.2.2, the version Homebrew installs. Build from source to try it now.
 
-Type a task in ⌘T and press **⌥↵**. Lointain hands it to the [Claude Code](https://code.claude.com/docs/en/setup) already on your Mac, which works in the current Space, signed in where you are. It shows as a small pill over the page that you can drag anywhere, and opens with a question or the answer, which stays beside you while you browse. You can stop it, add to the task while it works, or ask a follow-up.
+Type a task in ⌘T and press **⌥↵**. Lointain hands it to the [Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://github.com/openai/codex#quickstart) already on your Mac, which works in the current Space, signed in where you are. It shows as a small pill over the page that you can drag anywhere, and opens with a question or the answer, which stays beside you while you browse. You can stop it, add to the task while it works, or ask a follow-up.
 
 It gets Lointain's browser tools only: no shell and no files. It can act on your pages and send what it reads to other sites. It's told to ask before it buys, sends, posts or deletes anything, and Lointain holds a click on a button that says so until you say yes. That is a safety net, not a guarantee. [How it works](docs/guide.md#ask-your-agent)
 
 ![The agent's answer about a hall to rent in a card over the page, with the tabs it read and a field for a follow-up](docs/images/ask-your-agent.png)
 
-Lointain is not made or endorsed by Anthropic.
+Lointain is not made or endorsed by Anthropic or OpenAI.
 
 ## Read more
 

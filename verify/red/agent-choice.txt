@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib agent_program::
+# defect: crates/core/src/agent_program.rs:88 edit: with none chosen, Codex is used
+# exit: 101
+# digest: 03647ea259081c30
+FAIL  agent-choice. a planted defect made the check fail at crates/core/src/agent_program.rs:88: edit: with none chosen, Codex is used (exit 101)
+running 6 tests
+... 3/6
+agent_program::tests::the_chosen_agent_is_used_and_claude_code_until_one_is --- FAILED
+..
+failures:
+
+---- agent_program::tests::the_chosen_agent_is_used_and_claude_code_until_one_is stdout ----
+
+thread 'agent_program::tests::the_chosen_agent_is_used_and_claude_code_until_one_is' (15894773) panicked at crates/core/src/agent_program/tests.rs:124:9:
+assertion `left == right` failed: ""
+  left: Codex
+ right: Claude
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    agent_program::tests::the_chosen_agent_is_used_and_claude_code_until_one_is
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 375 filtered out; finished in 6.88s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

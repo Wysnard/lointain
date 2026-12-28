@@ -11,9 +11,11 @@ use std::sync::mpsc;
 use lointain::agent_pill::{CardRow, card_open, has_keys, rows, typed};
 use lointain::agent_proc::Msg;
 use lointain::state::State;
-use lointain_core::agent_row::Verb;
+use lointain_core::agent_row::{Provider, Verb};
 use lointain_core::agent_task::Outcome;
 use lointain_core::cli::{FolderCmd, IpcRequest, IpcResponse, RunToken};
+use lointain_core::commands::Target;
+use lointain_core::toast::ToastAction;
 use lointain_core::{FolderId, Section, TabId};
 use rune::{Key, Mods, Runtime};
 
@@ -41,6 +43,26 @@ fn option() -> Mods {
 fn option_return(rt: &mut Runtime<State>) {
     send_key(rt, Key::Enter, option());
     frames(rt, 5);
+}
+
+/// A plan's limit can be Lointain's alone, set at OpenAI: the card leads there, and only when the
+/// connected account paid for the task.
+#[test]
+fn a_connected_plan_s_limit_leads_to_where_it_is_set() {
+    for (agent, on, first) in [(Provider::Codex, true, "agent-usage"), (Provider::Codex, false, "agent-again"), (Provider::Claude, true, "agent-again")] {
+        let mut rt = run_scene("ask-bar", STANDARD, move |s| {
+            s.config.agents.program = agent.key().into();
+            s.chatgpt.on = on;
+        });
+        option_return(&mut rt);
+        frames(&mut rt, 95);
+        let fid = tasks(&rt.state)[0].0;
+        say(&mut rt, fid, Msg::Over(Err((Outcome::PlanLimit, None))));
+        assert_eq!(has_key(&rt, "agent-usage"), first == "agent-usage", "{agent:?} {on}");
+        click(&mut rt, first);
+        let there = rt.state.b.active_tab().is_some_and(|t| t.url == "https://chatgpt.com/settings/usage");
+        assert_eq!(there, first == "agent-usage", "{agent:?} {on}");
+    }
 }
 
 /// The folders that have a task, with whether each runs.
@@ -1320,7 +1342,7 @@ fn signing_in_hands_over_to_claude_code_s_own_login_and_keeps_the_task() {
     let (mut rt, fid) = running();
     say(&mut rt, fid, Msg::Over(Err((Outcome::NotSignedIn, None))));
     click(&mut rt, "agent-signin");
-    let script = rt.state.tasks.sign_in.clone().expect("a script, and no Terminal in a test");
+    let (_, script) = rt.state.tasks.sign_in.clone().expect("a script, and no Terminal in a test");
     let text = std::fs::read_to_string(&script).unwrap();
     assert!(text.contains(" auth login;"), "{text}");
     let _ = std::fs::remove_dir_all(script.parent().unwrap());
@@ -1409,4 +1431,85 @@ fn an_answer_panel_goes_with_its_folder() {
     rt.state.let_go_folder(fid);
     frames(&mut rt, 5);
     assert!(rt.state.confirm.is_none(), "no dialog is left over nothing");
+}
+
+// ---- Claude Code or Codex -----------------------------------------------------------------------
+
+/// The agent whose mark an element wears, by what a screen reader says of it.
+fn marks(rt: &Runtime<State>) -> Vec<String> {
+    let mut all: Vec<String> = rt.elements().iter().filter(|e| !e.exiting).filter_map(|e| e.label.clone()?.strip_prefix("Agent: ").map(str::to_string)).collect();
+    all.dedup();
+    all
+}
+
+#[test]
+fn a_task_goes_to_the_chosen_agent_and_wears_its_mark_everywhere() {
+    for agent in Provider::ALL {
+        let mut rt = run_scene("ask-bar", STANDARD, |s| s.config.agents.program = agent.key().into());
+        assert_eq!(marks(&rt), [agent.name()], "the bar's line");
+        option_return(&mut rt);
+        let fid = tasks(&rt.state)[0].0;
+        assert_eq!(rt.state.b.current().folder(fid).and_then(lointain::agent_task::ran), Some(agent));
+        assert_eq!(marks(&rt), [agent.name()], "its pill and its folder");
+        // Another is chosen while it works: this task stays with the one that is on it.
+        rt.state.config.agents.program = agent.other().key().into();
+        frames(&mut rt, 3);
+        assert_eq!(marks(&rt), [agent.name()]);
+        assert_eq!(lointain::agent_task::spoken_to(&rt.state), agent, "what is added goes to it");
+        say(&mut rt, fid, Msg::Over(Err((Outcome::Outdated, None))));
+        assert!(texts_in(&rt, "agent-card").iter().any(|t| t.contains(&format!("{} update", agent.key()))), "{:?}", texts_in(&rt, "agent-card"));
+        // Run again is a new start: it goes to the one chosen now.
+        click(&mut rt, "agent-again");
+        assert_eq!(rt.state.b.current().folder(fid).and_then(lointain::agent_task::ran), Some(agent.other()));
+    }
+}
+
+/// The choice is found by the names a person would type, and Return still searches for the word.
+#[test]
+fn the_bar_finds_the_choice_by_the_agents_names() {
+    for word in ["agent", "codex", "Claude"] {
+        let mut rt = run_scene("bar-empty", STANDARD, |_| {});
+        type_text(&mut rt, word);
+        frames(&mut rt, 3);
+        let rows = rt.state.results();
+        assert!(rows.iter().any(|i| i.target == Target::Mod("setting:open:agents.program".into())), "{word}: {:?}", rows.iter().map(|i| &i.title).collect::<Vec<_>>());
+        press(&mut rt, Key::Enter);
+        frames(&mut rt, 3);
+        assert!(!rt.state.bar.open && rt.state.config.agents.program == "claude", "{word}: Return is a search");
+    }
+}
+
+#[test]
+fn a_task_one_agent_cannot_do_goes_on_with_the_other() {
+    for outcome in Outcome::ALL {
+        for both in [false, true] {
+            let (mut rt, fid) = running();
+            rt.state.tasks.here = if both { Provider::ALL.to_vec() } else { vec![Provider::Claude] };
+            say(&mut rt, fid, Msg::Over(Err((outcome, None))));
+            // Not what would be the same for both: no network, a crash, the person's own Stop.
+            let offered = both && matches!(outcome, Outcome::NotInstalled | Outcome::NotSignedIn | Outcome::PlanLimit | Outcome::NoCredit | Outcome::Busy | Outcome::Outdated | Outcome::TooNew);
+            assert_eq!(has_key(&rt, "agent-use"), offered, "{outcome:?} {both}");
+            if !offered {
+                continue;
+            }
+            assert!(has_key(&rt, "agent-again"), "or later, with the same one");
+            assert_eq!(texts_in(&rt, "agent-use"), ["Go on with Codex"]);
+            click(&mut rt, "agent-use");
+            assert_eq!(rt.state.config.agents.program, "claude", "this task only");
+            assert!(rt.state.toast.active().is_some_and(|t| t.action == Some(ToastAction::AlwaysUse(Provider::Codex))), "and a way to keep it");
+            assert_eq!(lointain::agent_task::agent(&rt.state), Provider::Claude);
+            assert_eq!(tasks(&rt.state), [(fid, true)], "the same task, in its folder");
+            assert_eq!(rt.state.tasks.handed.last(), Some(&(fid, TASK.to_string())));
+            let ran = |rt: &Runtime<State>| rt.state.b.current().folder(fid).and_then(lointain::agent_task::ran);
+            assert_eq!(ran(&rt), Some(Provider::Codex));
+            // Run again stays with it, until the person chooses in Settings.
+            say(&mut rt, fid, Msg::Over(Err((Outcome::Crashed, None))));
+            click(&mut rt, "agent-again");
+            assert_eq!(ran(&rt), Some(Provider::Codex));
+            say(&mut rt, fid, Msg::Over(Err((Outcome::Crashed, None))));
+            lointain::settings::set_agent_program(&mut rt.state, "claude");
+            click(&mut rt, "agent-again");
+            assert_eq!(ran(&rt), Some(Provider::Claude));
+        }
+    }
 }

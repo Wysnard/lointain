@@ -964,6 +964,7 @@ dependencies = [
  "lointain-ui",
  "mlua",
  "png",
+ "ring",
  "rune",
  "rune-fs-watch",
  "rune-knobs",

@@ -41,6 +41,8 @@ libc = "0.2"
 # History (`history_store.rs`): SQLite built in, the same version on every Mac.
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache"] }
 sha2 = "0.11"
+# The signature of who signed in with ChatGPT (`chatgpt.rs`): the library `ureq` already brings.
+ring = "0.17"
 png = "0.18"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 

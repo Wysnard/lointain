@@ -68,6 +68,8 @@ pub enum ToastAction {
     ReadAnswer(u64),
     /// Copy the answer of the task on an agent's folder, when the notice already shows it all.
     CopyAnswer(u64),
+    /// Make this agent the one every task goes to: it was just given one task.
+    AlwaysUse(crate::agent_row::Provider),
 }
 
 impl ToastAction {
@@ -84,6 +86,7 @@ impl ToastAction {
             ToastAction::ShowQuestion(_) => "Show",
             ToastAction::ReadAnswer(_) => "Read",
             ToastAction::CopyAnswer(_) => "Copy",
+            ToastAction::AlwaysUse(_) => "Use it for every task",
         }
     }
 }

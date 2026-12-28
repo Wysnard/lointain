@@ -176,6 +176,12 @@ pub const SIDEBAR_POPUP_CHOICES: &[(&str, &str)] = &[
     ("left", "Top left"),
 ];
 
+/// `agent_program::pick` says what each means.
+pub const AGENT_PROGRAM_CHOICES: &[(&str, &str)] = &[
+    ("claude", "Claude Code"),
+    ("codex", "Codex"),
+];
+
 pub const AI_PROVIDER_CHOICES: &[(&str, &str)] = &[
     ("", "None"),
     ("openrouter", "OpenRouter"),
@@ -503,6 +509,16 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Bool,
     },
     SettingSpec {
+        key: "agents.program",
+        table: Some("agents"),
+        field: "program",
+        title: "Agent for your tasks",
+        description: "The agent your tasks go to: Claude Code or Codex.",
+        keywords: "agent agents claude code codex openai anthropic chatgpt program which switch choose",
+        section: SettingSection::Agent,
+        kind: SettingKind::Enum(AGENT_PROGRAM_CHOICES),
+    },
+    SettingSpec {
         key: "sidebar.extensions",
         table: Some("sidebar"),
         field: "extensions",
@@ -765,6 +781,7 @@ pub fn value_of(cfg: &Config, spec: &SettingSpec) -> TomlValue {
         "restore_session" => TomlValue::Bool(cfg.restore_session),
         "icon_labels" => TomlValue::Bool(cfg.icon_labels),
         "agents.ask" => TomlValue::Bool(cfg.agents.ask),
+        "agents.program" => TomlValue::Str(cfg.agents.program.clone()),
         "search.name" => TomlValue::Str(cfg.search.name.clone()),
         "search.url" => TomlValue::Str(cfg.search.url.clone()),
         "search.suggest" => match &cfg.search.suggest {
@@ -804,6 +821,7 @@ pub fn apply_to_config(cfg: &mut Config, spec: &SettingSpec, val: &TomlValue) ->
         ("restore_session", TomlValue::Bool(b)) => cfg.restore_session = *b,
         ("icon_labels", TomlValue::Bool(b)) => cfg.icon_labels = *b,
         ("agents.ask", TomlValue::Bool(b)) => cfg.agents.ask = *b,
+        ("agents.program", TomlValue::Str(s)) => cfg.agents.program = s.clone(),
         ("search.name", TomlValue::Str(s)) => cfg.search.name = s.clone(),
         ("search.url", TomlValue::Str(s)) => cfg.search.url = s.clone(),
         ("search.suggest", TomlValue::Bool(true)) => cfg.search.suggest = Suggest::Auto,
@@ -1061,6 +1079,7 @@ mod tests {
             ("restore_session", "false"),
             ("icon_labels", "true"),
             ("agents.ask", "false"),
+            ("agents.program", "codex"),
             ("search.name", "Kagi"),
             ("search.url", "https://kagi.com/search?q={}"),
             ("search.suggest", "https://kagi.com/api/autosuggest?q={}"),
@@ -1124,6 +1143,8 @@ mod tests {
             ("restore_session", "maybe"),
             ("icon_labels", "2"),
             ("agents.ask", "sometimes"),
+            ("agents.program", "gemini"),
+            ("agents.program", "auto"),
             ("sidebar.visible", "nah"),
             ("sidebar.extensions", "yep"),
             ("downloads.sidebar", "nope"),

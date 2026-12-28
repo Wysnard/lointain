@@ -72,6 +72,40 @@ brand_png!(px_openai, "../assets/icons/openai.png");
 brand_png!(px_ollama, "../assets/icons/ollama.png");
 brand_png!(px_claude, "../assets/icons/claude.png");
 
+/// OpenAI's mark as Codex wears it: the knot alone, cut out of the white tile `openai.png` has it
+/// on, black in the light and white in the dark. On its tile it is half as big and a white square
+/// in the dark, at the 12 to 28 pt an agent's mark is drawn at.
+fn px_codex(dark: bool) -> &'static Pixels {
+    static CELLS: [OnceLock<Pixels>; 2] = [OnceLock::new(), OnceLock::new()];
+    CELLS[usize::from(dark)].get_or_init(|| {
+        let mut r = png::Decoder::new(std::io::Cursor::new(include_bytes!("../assets/icons/openai.png"))).read_info().expect("embedded icon PNG header");
+        let mut buf = vec![0; r.output_buffer_size().expect("embedded icon PNG size")];
+        let info = r.next_frame(&mut buf).expect("embedded icon PNG frame");
+        assert_eq!(info.color_type, png::ColorType::Rgba, "openai.png");
+        let (w, h) = (info.width as usize, info.height as usize);
+        // How much of the knot covers a pixel: black and there.
+        let cover = |x: usize, y: usize| {
+            let p = &buf[(y * w + x) * 4..][..4];
+            (255 - u32::from(p[0])) * u32::from(p[3]) / 255
+        };
+        // The square around it, with a pixel to spare.
+        let inked = (0..w * h).filter(|i| cover(i % w, i / w) > 40).map(|i| (i % w, i / w));
+        let (x0, y0, x1, y1) = inked.fold((w, h, 0, 0), |(a, b, c, d), (x, y)| (a.min(x), b.min(y), c.max(x), d.max(y)));
+        let side = ((x1 - x0).max(y1 - y0) + 3).min(w.min(h));
+        let from = |lo: usize, hi: usize, max: usize| ((lo + hi + 1).saturating_sub(side) / 2).min(max - side);
+        let (left, top) = (from(x0, x1, w), from(y0, y1, h));
+        let ink = if dark { 255 } else { 0 };
+        let rgba = (0..side * side).flat_map(|i| {
+            let a = cover(left + i % side, top + i / side) as u8;
+            let c = (u32::from(a) * ink / 255) as u8;
+            [c, c, c, a]
+        });
+        let out = Pixels::new();
+        out.set(side as u32, side as u32, rgba.collect());
+        out
+    })
+}
+
 /// Renders an official full-colour brand icon at `size` pt with rounded corners.
 pub fn brand_el(px: &'static Pixels, size: f32, radius: f32) -> El {
     el().size(size, size).radius(radius).pixels(px)
@@ -82,10 +116,15 @@ pub fn brand_el(px: &'static Pixels, size: f32, radius: f32) -> El {
 pub fn agent_el(l: &Look, name: &str, size: f32) -> El {
     let px = match lointain_core::agent_row::provider(name) {
         Some(Provider::Claude) => px_claude(),
-        Some(Provider::Codex) => px_openai(),
+        Some(Provider::Codex) => px_codex(l.dark),
         None => return lointain_ui::agent_pill::spark(l, size).label(format!("Agent: {name}")),
     };
     brand_el(px, size, size * 0.2).shrink_by(0.0).label(format!("Agent: {name}"))
+}
+
+/// OpenAI's mark at `size` pt, on a button that leads to ChatGPT.
+pub fn chatgpt_el(l: &Look, size: f32) -> El {
+    brand_el(px_codex(l.dark), size, 0.0).shrink_by(0.0)
 }
 
 /// Official full-colour browser icon for migration and default-browser steps.

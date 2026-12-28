@@ -34,13 +34,15 @@ pub struct Config {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Agents {
-    /// ⌥↵ in the command bar hands what you typed to your own agent (it runs Claude Code).
+    /// ⌥↵ in the command bar hands what you typed to your own agent.
     pub ask: bool,
+    /// Which agent that is: "claude" (Claude Code, the default) or "codex".
+    pub program: String,
 }
 
 impl Default for Agents {
     fn default() -> Self {
-        Agents { ask: true }
+        Agents { ask: true, program: "claude".into() }
     }
 }
 

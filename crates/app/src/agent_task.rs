@@ -2,8 +2,9 @@
 //! run and its folder, starting and stopping its process (`agent_proc.rs`), what its ending
 //! leaves on the folder, and which pages may not save files because a run works in them.
 //!
-//! The words and the outcomes are `lointain_core::agent_task`; the lock and what Claude Code
-//! prints are `lointain_core::claude_code`; the row is drawn by `view/agent_row.rs`.
+//! The words and the outcomes are `lointain_core::agent_task`; which agent a task goes to is
+//! [`agent`]; the lock and what each prints are `lointain_core::claude_code` and `codex`; the row is
+//! drawn by `view/agent_row.rs`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -13,8 +14,8 @@ use std::time::Duration;
 
 use lointain_core::agent_task::{self as task, MAX_FULL_ANSWER, MAX_NEXT, MAX_TASK, Outcome, Task, WORK_LIMIT_MS};
 use lointain_core::agent_risk::{Risk, Target};
-use lointain_core::agent_row::YOUR_AGENT;
-use lointain_core::claude_code::{self, NAME};
+use lointain_core::agent_program;
+use lointain_core::agent_row::{Provider, YOUR_AGENT};
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
 use lointain_core::{Folder, FolderId, SpaceId, TabId};
 use lointain_engine::seam::Host;
@@ -36,12 +37,23 @@ const GRANT_MS: u64 = 5 * 60 * 1000;
 /// What starts a real process. None in tests and headless scenes: tasks are made, nothing runs.
 #[derive(Clone, Debug)]
 pub struct Starter {
-    /// `claude`, when it is not to be looked for.
-    pub program: Option<PathBuf>,
+    /// The agents' programs when they are not to be looked for (`LOINTAIN_CLAUDE`,
+    /// `LOINTAIN_CODEX`, tests). With one named, one that is not named is not on this Mac.
+    pub programs: Vec<(Provider, PathBuf)>,
     /// This program, which serves the tools as `lointain mcp`.
     pub lointain: PathBuf,
     /// Whether Terminal may be opened: not by a run that stays in the background.
     pub terminal: bool,
+}
+
+impl Starter {
+    /// Where `agent`'s program is, if it is on this Mac.
+    pub fn find(&self, agent: Provider) -> Option<PathBuf> {
+        if self.programs.is_empty() {
+            return agent_proc::find(agent);
+        }
+        self.programs.iter().find(|(p, path)| *p == agent && agent_proc::runs_as_program(path)).map(|(_, path)| path.clone())
+    }
 }
 
 struct Live {
@@ -55,6 +67,8 @@ struct Live {
     finished_ms: Option<u64>,
     /// How many of the task's added words the agent has been told.
     told: usize,
+    /// It runs on the connected ChatGPT account (`chatgpt.rs`).
+    on_plan: bool,
     /// The step the person last said yes to, on which site, and until when that covers the press.
     granted: Option<Granted>,
 }
@@ -71,6 +85,11 @@ struct Granted {
 #[derive(Default)]
 pub struct Tasks {
     pub starter: Option<Starter>,
+    /// The agents on this Mac, as last looked ([`look_for_agents`]).
+    pub here: Vec<Provider>,
+    /// Tasks the person had the other agent go on with, and what the setting said then: they stay
+    /// with it until the person chooses. The setting is left alone.
+    instead: BTreeMap<FolderId, (Provider, String)>,
     live: BTreeMap<FolderId, Live>,
     inbox: Option<(mpsc::Sender<(u64, FolderId, Msg)>, mpsc::Receiver<(u64, FolderId, Msg)>)>,
     generation: u64,
@@ -88,14 +107,50 @@ pub struct Tasks {
     refused: BTreeSet<TabId>,
     /// Endings whose notice waits for the person to read them, or for their pill to come into view.
     unseen: BTreeSet<FolderId>,
-    /// The script Terminal was last given. It removes itself, so while it is there its window is.
-    pub sign_in: Option<PathBuf>,
+    /// The script Terminal was last given, and the agent it is for. It removes itself, so while it is there its window is.
+    pub sign_in: Option<(Provider, PathBuf)>,
 }
 
 /// Whether the bar offers to hand words over: the setting is on, and this is not private
 /// browsing, which a run never enters.
 pub fn offered(s: &State) -> bool {
     s.config.agents.ask && !s.b.in_private()
+}
+
+/// The agent a task goes to: the one chosen in the welcome or in Settings.
+pub fn agent(s: &State) -> Provider {
+    agent_program::pick(&s.config.agents.program)
+}
+
+/// Looks which agents are on this Mac: at the start, before each task, when one fails, and before
+/// each look at whether it is signed in. Previews and tests have no starter: nothing is looked for.
+pub fn look_for_agents(s: &mut State) {
+    if let Some(starter) = &s.tasks.starter {
+        s.tasks.here = Provider::ALL.into_iter().filter(|&p| starter.find(p).is_some()).collect();
+    }
+}
+
+/// The other agent, when `outcome` is about the one that ran ([`Outcome::of_the_agent`]) and the
+/// other is on this Mac too: the task can go on with it.
+pub fn stand_in(s: &State, f: &Folder, outcome: Outcome) -> Option<Provider> {
+    let other = ran(f)?.other();
+    (outcome.of_the_agent() && s.tasks.here.contains(&other)).then_some(other)
+}
+
+/// The agent the task over `fid` goes to now: the other one, where the person had it go on, else
+/// the chosen one.
+fn agent_for(s: &State, fid: FolderId) -> Provider {
+    s.tasks.instead.get(&fid).filter(|(_, then)| *then == s.config.agents.program).map_or_else(|| agent(s), |(other, _)| *other)
+}
+
+/// The person chose an agent, or the same one again: every task goes to that one.
+pub(crate) fn back_to_chosen(s: &mut State) {
+    s.tasks.instead.clear();
+}
+
+/// The agent that ran, or runs, the task on `f`, when Lointain knows it.
+pub fn ran(f: &Folder) -> Option<Provider> {
+    f.owner.as_ref().and_then(|o| lointain_core::agent_row::provider(&o.agent))
 }
 
 fn folder(s: &State, fid: FolderId) -> Option<&Folder> {
@@ -295,10 +350,30 @@ fn ask_in(s: &mut State, sp: SpaceId, words: &str, clock: f64) -> Option<FolderI
         s.warn("Lointain could not draw a run token from the system");
         return None;
     };
-    let fid = s.b.create_agent_folder(sp, &task::folder_name(&words), NAME).ok()?;
+    let fid = s.b.create_agent_folder(sp, &task::folder_name(&words), agent(s).name()).ok()?;
     s.b.set_task(fid, Task::new(&words)).ok()?;
     start(s, fid, &secret, words, clock);
     Some(fid)
+}
+
+/// Runs the task of a handed-back folder again with `other`, this task only.
+pub fn run_instead(s: &mut State, fid: FolderId, other: Provider, clock: f64) -> bool {
+    // Of folders that are gone nothing is kept.
+    let b = &s.b;
+    s.tasks.instead.retain(|f, _| b.folder_space(*f).is_some());
+    let before = s.tasks.instead.insert(fid, (other, s.config.agents.program.clone()));
+    let runs = run_again(s, fid, clock);
+    if runs {
+        // For this task: the next one goes to the chosen agent again, unless they say so here.
+        s.push_toast(Toast::info(format!("This task goes on with {}", other.name())).with_action(ToastAction::AlwaysUse(other)));
+    } else {
+        // Not started: nothing changed hands.
+        match before {
+            Some(b) => s.tasks.instead.insert(fid, b),
+            None => s.tasks.instead.remove(&fid),
+        };
+    }
+    runs
 }
 
 /// Runs the task of a handed-back folder again, in that folder.
@@ -322,6 +397,10 @@ pub fn run_again(s: &mut State, fid: FolderId, clock: f64) -> bool {
 fn start(s: &mut State, fid: FolderId, secret: &[u8], words: String, clock: f64) {
     // A process of an earlier run of this folder ends first.
     end_process(s, fid);
+    // One that ran before may have been another agent's: the folder wears the mark of this one.
+    look_for_agents(s);
+    let who = agent_for(s, fid);
+    s.b.set_folder_agent(fid, who.name());
     let token = s.runs.start(fid, secret);
     // It works in the person's Space, with the pages open there.
     let Some(space) = s.b.folder_space(fid) else { return };
@@ -347,16 +426,17 @@ fn start(s: &mut State, fid: FolderId, secret: &[u8], words: String, clock: f64)
         format!("Previous conversation (context only):\n{context}\nCurrent request: {words}")
     };
     s.tasks.handed.push((fid, words.clone()));
+    let on_plan = crate::chatgpt::pays_for(s, who);
     let handle = s.tasks.starter.clone().map(|starter| {
         let tell = s.tasks.inbox.get_or_insert_with(mpsc::channel).0.clone();
-        let job = Job { program: starter.program, lointain: starter.lointain, home: s.dir.clone(), token, task: words };
+        let job = Job { agent: who, program: starter.find(who), lointain: starter.lointain, home: s.dir.clone(), token, task: words, plan: on_plan.then(|| s.chatgpt.server.clone()) };
         agent_proc::start(job, move |msg| {
             if tell.send((generation, fid, msg)).is_ok() {
                 crate::hover_preview::wake_ui();
             }
         })
     });
-    s.tasks.live.insert(fid, Live { generation, handle, started: false, worked_ms: 0, last_ms: now, finished_ms: None, told, granted: None });
+    s.tasks.live.insert(fid, Live { generation, handle, started: false, worked_ms: 0, last_ms: now, finished_ms: None, told, on_plan, granted: None });
     s.dirty = true;
 }
 
@@ -383,6 +463,14 @@ pub fn stop(s: &mut State, fid: FolderId) {
     end(s, fid, Outcome::Stopped, None);
 }
 
+/// The ChatGPT account is being disconnected: what runs on it stops.
+pub fn stop_on_plan(s: &mut State) {
+    let on_it: Vec<FolderId> = s.tasks.live.iter().filter(|(_, l)| l.on_plan).map(|(&fid, _)| fid).collect();
+    for fid in on_it {
+        end(s, fid, Outcome::Stopped, None);
+    }
+}
+
 /// Ends a task that has no answer: the folder waits for the person with why on it.
 fn end(s: &mut State, fid: FolderId, outcome: Outcome, detail: Option<String>) {
     let was_running = running(s, fid);
@@ -390,6 +478,7 @@ fn end(s: &mut State, fid: FolderId, outcome: Outcome, detail: Option<String>) {
     if !was_running {
         return;
     }
+    look_for_agents(s);
     let detail = detail.map(|d| s.runs.scrub(&d));
     if let Some(t) = s.b.task_mut(fid) {
         t.outcome = Some(outcome);
@@ -526,6 +615,11 @@ fn deliver(s: &mut State, generation: u64, fid: FolderId, msg: Msg) {
                 s.reports.record_subsystem_failure(private, "agent.failed");
             } else if matches!(outcome, Outcome::Stopped) {
                 s.reports.note(private, "agent stopped");
+            }
+            // The connection may have ended with it.
+            if outcome == Outcome::NotSignedIn && s.tasks.live.get(&fid).is_some_and(|l| l.on_plan) {
+                let dir = s.dir.clone();
+                s.chatgpt.reload(&dir);
             }
             end(s, fid, outcome, detail);
         }
@@ -702,47 +796,58 @@ pub fn take_refused(s: &mut State, id: TabId) -> bool {
 
 // ---- What the row's buttons do ------------------------------------------------------------------
 
-/// The page that says how to install Claude Code, in a tab of the person's.
-pub fn get_claude(s: &mut State) {
-    s.open_tab(claude_code::INSTALL_URL);
+/// The page that says how to install `agent`, in a tab of the person's.
+pub fn read_how(s: &mut State, agent: Provider) {
+    s.open_tab(agent.install_url());
 }
 
-/// Hands over to Claude Code's own sign-in, in Terminal, so the person sees who is asking.
-/// Lointain takes no part in it and reads nothing of it.
-pub fn sign_in(s: &mut State) {
-    if let Err(why) = open_sign_in(s) {
+/// Hands over to `agent`'s own sign-in, in Terminal, so the person sees who is asking.
+/// Lointain takes no part in it and reads nothing of it. With a ChatGPT account connected for
+/// Codex, that is what has to be connected again.
+pub fn sign_in(s: &mut State, agent: Provider) {
+    if crate::chatgpt::pays_for(s, agent) {
+        return crate::chatgpt::connect(s, false);
+    }
+    if let Err(why) = open_sign_in(s, agent) {
         s.warn(why);
     }
 }
 
 /// [`sign_in`], or why it could not be shown.
-pub fn open_sign_in(s: &mut State) -> Result<(), &'static str> {
+pub fn open_sign_in(s: &mut State, agent: Provider) -> Result<(), &'static str> {
     let program = match &s.tasks.starter {
-        Some(x) => agent_proc::find(x.program.as_deref()).ok_or(Outcome::NotInstalled.line())?,
-        None => PathBuf::from("claude"),
+        Some(x) => x.find(agent).ok_or(Outcome::NotInstalled.line())?,
+        None => PathBuf::from(agent.key()),
     };
-    let config = std::env::var("CLAUDE_CONFIG_DIR").ok();
-    open_in_terminal(s, "Agent sign-in.command", &claude_code::sign_in_script(&program, config.as_deref()))
-        .map_err(|_| "Terminal did not open. Run “claude auth login” there yourself.")
+    let config = std::env::var(agent.home_var()).ok();
+    open_in_terminal(s, agent, "Agent sign-in.command", &agent_program::sign_in_script(agent, &program, config.as_deref())).map_err(|_| match agent {
+        Provider::Claude => "Terminal did not open. Run “claude auth login” there yourself.",
+        Provider::Codex => "Terminal did not open. Run “codex login” there yourself.",
+    })
 }
 
 /// Said when Terminal could not be opened for the installer.
-pub const NO_TERMINAL_INSTALL: &str = "Terminal did not open. You can install Claude Code yourself.";
-
-/// Opens Terminal on Claude Code's own installer, which waits there for the person's Return, then
-/// on its sign-in. Or why it could not be shown.
-pub fn open_install(s: &mut State) -> Result<(), &'static str> {
-    let config = std::env::var("CLAUDE_CONFIG_DIR").ok();
-    open_in_terminal(s, "Agent setup.command", &claude_code::install_script(config.as_deref()))
-        .map_err(|_| NO_TERMINAL_INSTALL)
+pub fn no_terminal_install(agent: Provider) -> &'static str {
+    match agent {
+        Provider::Claude => "Terminal did not open. You can install Claude Code yourself.",
+        Provider::Codex => "Terminal did not open. You can install Codex yourself.",
+    }
 }
 
-/// Writes `script` where only this user can read it and has Terminal run it. While the last one is
-/// still open, brings that window back instead: it ends in a sign-in too.
-fn open_in_terminal(s: &mut State, file: &str, script: &str) -> std::io::Result<()> {
+/// Opens Terminal on `agent`'s own installer, which waits there for the person's Return, then
+/// on its sign-in. Or why it could not be shown.
+pub fn open_install(s: &mut State, agent: Provider) -> Result<(), &'static str> {
+    let config = std::env::var(agent.home_var()).ok();
+    open_in_terminal(s, agent, "Agent setup.command", &agent_program::install_script(agent, config.as_deref()))
+        .map_err(|_| no_terminal_install(agent))
+}
+
+/// Writes `script` where only this user can read it and has Terminal run it. While the last one for
+/// `agent` is still open, brings that window back instead: it ends in a sign-in too.
+fn open_in_terminal(s: &mut State, agent: Provider, file: &str, script: &str) -> std::io::Result<()> {
     let written = || -> std::io::Result<PathBuf> {
         let name = crate::ipc::run_secret().map(|b| b[..6].iter().map(|x| format!("{x:02x}")).collect::<String>()).unwrap_or_default();
-        let dir = std::env::temp_dir().join(format!("{}{name}", claude_code::SCRIPT_DIR));
+        let dir = std::env::temp_dir().join(format!("{}{name}", agent_program::SCRIPT_DIR));
         std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
         let path = dir.join(file);
         let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&path)?;
@@ -754,10 +859,10 @@ fn open_in_terminal(s: &mut State, file: &str, script: &str) -> std::io::Result<
     };
     let mut open = std::process::Command::new("/usr/bin/open");
     open.args(["-a", "Terminal"]);
-    if s.tasks.sign_in.as_ref().is_none_or(|p| !p.exists()) {
+    if s.tasks.sign_in.as_ref().is_none_or(|(of, p)| *of != agent || !p.exists()) {
         let path = written()?;
         open.arg(&path);
-        s.tasks.sign_in = Some(path);
+        s.tasks.sign_in = Some((agent, path));
     }
     if s.tasks.starter.as_ref().is_none_or(|x| !x.terminal) {
         // Tests, scenes and background runs: the script is made, Terminal is not opened.
@@ -799,10 +904,17 @@ pub fn open_answer(s: &mut State, fid: FolderId, tx: &mut Tx) {
     s.open_answer_popup(fid, tx);
 }
 
-/// The page an agent is on, while it works: its tab's row wears the agent's mark.
-pub fn working(s: &State, id: TabId) -> bool {
-    let Some(space) = s.b.tab(id).map(|t| t.space) else { return false };
-    busy_in(s, space).is_some_and(|fid| s.runs.log(fid).and_then(|l| l.last).is_some_and(|(_, tab, _)| tab == id))
+/// The agent at work on page `id`: its tab's row wears the agent's mark.
+pub fn working(s: &State, id: TabId) -> Option<Provider> {
+    let fid = busy_in(s, s.b.tab(id)?.space)?;
+    let (_, tab, _) = s.runs.log(fid)?.last?;
+    (tab == id).then(|| folder(s, fid).and_then(ran).unwrap_or_else(|| agent(s)))
+}
+
+/// The agent ⌥↵ in the bar speaks to: the one at work in this Space, whom the words would join,
+/// else the one a new task goes to.
+pub fn spoken_to(s: &State) -> Provider {
+    busy_in(s, s.b.active_space).and_then(|fid| folder(s, fid)).and_then(ran).unwrap_or_else(|| agent(s))
 }
 
 /// Asks the finished task over `fid` something more: a new turn, in its folder. False when it is

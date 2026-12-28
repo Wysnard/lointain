@@ -1,5 +1,6 @@
 //! Named starting states for headless snapshots (`--scene NAME`) and the demo fixtures they build.
 
+use lointain_core::agent_row::Provider;
 use lointain_core::agent_setup::{Found, Setup};
 use lointain_core::agent_task::Outcome;
 use lointain_core::shelf::ShelfId;
@@ -1102,13 +1103,30 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("settings-agent-trouble", |s| {
         s.open_settings_section(settings::Section::Agent);
         s.welcome.agent = Setup::seeded(Some(Found::NotInstalled), false);
-        s.welcome.agent_trouble = Some(crate::agent_task::NO_TERMINAL_INSTALL);
+        s.welcome.agent_trouble = Some(crate::agent_task::no_terminal_install(Provider::Claude));
     }),
     // Private browsing, where an agent never works: no keys, and why.
     ("settings-agent-private", |s| {
         demo_private(s);
         s.open_settings_section(settings::Section::Agent);
         s.welcome.agent = Setup::seeded(Some(Found::Ready), false);
+    }),
+    // Codex chosen instead.
+    ("settings-agent-codex", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        demo_codex(s, Found::Ready, false);
+    }),
+    ("settings-agent-codex-install", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        demo_codex(s, Found::NotInstalled, false);
+    }),
+    // A ChatGPT account in the place of Codex's own sign-in: while it is connected, connected, ended.
+    ("settings-agent-chatgpt-signing-in", |s| demo_chatgpt(s, Found::Ready, crate::chatgpt::ChatGpt::seeded(false, false, None, true))),
+    ("settings-agent-chatgpt", |s| demo_chatgpt(s, Found::Ready, crate::chatgpt::ChatGpt::seeded(true, true, Some("mira@example.com"), false))),
+    ("settings-agent-chatgpt-ended", |s| demo_chatgpt(s, Found::SignedOut, crate::chatgpt::ChatGpt::seeded(true, false, Some("mira@example.com"), false))),
+    ("settings-agent-chatgpt-again", |s| {
+        demo_chatgpt(s, Found::Ready, crate::chatgpt::ChatGpt::seeded(false, false, Some("mira@example.com"), false));
+        s.chatgpt.trouble = Some(crate::chatgpt::Trouble::OtherAccount);
     }),
     ("settings-agent-off", |s| {
         s.config.agents.ask = false;
@@ -1201,9 +1219,18 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("welcome-setup-unsure", |s| demo_agent_setup(s, Found::Unsure, false)),
     ("welcome-setup-trouble", |s| {
         demo_agent_setup(s, Found::NotInstalled, false);
-        s.welcome.agent_trouble = Some(crate::agent_task::NO_TERMINAL_INSTALL);
+        s.welcome.agent_trouble = Some(crate::agent_task::no_terminal_install(Provider::Claude));
     }),
     ("welcome-setup-ready", |s| demo_agent_setup(s, Found::Ready, false)),
+    // Nothing chosen yet: the first time, the step asks and Continue waits.
+    ("welcome-setup-choose", |s| {
+        demo_agent_setup(s, Found::Ready, false);
+        s.welcome.agent_chosen = false;
+    }),
+    ("welcome-setup-codex", |s| {
+        demo_agent_setup(s, Found::SignedOut, false);
+        demo_codex(s, Found::SignedOut, false);
+    }),
     ("welcome-ready", |s| {
         s.welcome.seed_demo(welcome::Step::Ready);
     }),
@@ -1691,7 +1718,32 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("ask-not-installed", |s| demo_failed(s, Outcome::NotInstalled, None)),
     ("ask-signed-out", |s| demo_failed(s, Outcome::NotSignedIn, None)),
     ("ask-limit", |s| demo_failed(s, Outcome::PlanLimit, Some("You’ve hit your limit · resets 3pm"))),
+    // The same with the other agent on this Mac too: the task can go on with it.
+    ("ask-limit-other", |s| {
+        s.tasks.here = Provider::ALL.to_vec();
+        demo_failed(s, Outcome::PlanLimit, Some("You’ve hit your limit · resets 3pm"));
+    }),
+    // A task Codex is on.
+    ("ask-codex", |s| {
+        demo_codex(s, Found::Ready, false);
+        let fid = demo_task_at_work(s);
+        crate::agent_rows::say(s, fid, "reading the ferry times");
+    }),
     ("ask-offline", |s| demo_failed(s, Outcome::Offline, None)),
+    ("ask-busy", |s| demo_failed(s, Outcome::Busy, None)),
+    ("ask-too-new", |s| {
+        demo_codex(s, Found::Ready, false);
+        demo_failed(s, Outcome::TooNew, None);
+    }),
+    ("ask-codex-outdated", |s| {
+        demo_codex(s, Found::Ready, false);
+        demo_failed(s, Outcome::Outdated, None);
+    }),
+    // Signed out, with the other agent on this Mac too.
+    ("ask-signed-out-other", |s| {
+        s.tasks.here = Provider::ALL.to_vec();
+        demo_failed(s, Outcome::NotSignedIn, None);
+    }),
     ("ask-failed", |s| demo_failed(s, Outcome::Failed, Some("API Error: 529 Overloaded. This is a server-side issue, usually temporary."))),
     ("ask-stopped", |s| {
         let fid = demo_task_at_work(s);
@@ -1701,6 +1753,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // The source of the welcome's preview of a task (`assets/welcome/Agent.jpg`): its answer, in
     // the Space of the other previews (`scripts/welcome-agent-preview.sh`).
     ("welcome-agent-preview", |s| {
+        demo_welcome_task(s);
+    }),
+    ("welcome-agent-preview-codex", |s| {
+        s.config.agents.program = Provider::Codex.key().into();
         demo_welcome_task(s);
     }),
     // The website's picture of a task (`site/horizon/ask.webp`): a run at work, in the window
@@ -4055,6 +4111,19 @@ fn demo_card(s: &mut State) {
 fn demo_agent_setup(s: &mut State, found: Found, waiting: bool) {
     s.welcome.seed_demo(welcome::Step::Agent);
     s.welcome.agent = Setup::seeded(Some(found), waiting);
+}
+
+/// Codex is the agent tasks go to.
+fn demo_codex(s: &mut State, found: Found, waiting: bool) {
+    s.config.agents.program = Provider::Codex.key().into();
+    s.welcome.agent_is = Provider::Codex;
+    s.welcome.agent = Setup::seeded(Some(found), waiting);
+}
+
+fn demo_chatgpt(s: &mut State, found: Found, chatgpt: crate::chatgpt::ChatGpt) {
+    s.open_settings_section(settings::Section::Agent);
+    demo_codex(s, found, false);
+    s.chatgpt = chatgpt;
 }
 
 fn demo_welcome_task(s: &mut State) {

@@ -173,6 +173,7 @@ fn pill(s: &State, l: &Look, pal: Colors, inline: bool, max_w: f32, reduced_moti
             ToastAction::ShowQuestion(_) => "Show the agent's question",
             ToastAction::ReadAnswer(_) => "Read the whole answer",
             ToastAction::CopyAnswer(_) => "Copy the answer",
+            ToastAction::AlwaysUse(_) => "Use this agent for every task",
         };
         n = n
             .action(action.label(), move |s: &mut State, tx: &mut Tx| {

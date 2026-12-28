@@ -6,10 +6,14 @@
 //!   the golden transcript (`-- cli_ipc::`);
 //! - `agent_proc`: a task's process from the bar against a stand-in Claude Code, and that nothing
 //!   it started is left (`-- agent_proc::`);
+//! - `chatgpt`: connecting a ChatGPT account, and Codex on its plan, against a stand-in OpenAI
+//!   (`-- chatgpt::`);
 //! - `large_history`: the History tab over 50,000 pages on disk, never waiting (`-- large_history::`).
 
 #[path = "whole_app/agent_proc.rs"]
 mod agent_proc;
+#[path = "whole_app/chatgpt.rs"]
+mod chatgpt;
 #[path = "whole_app/cli_ipc.rs"]
 mod cli_ipc;
 #[path = "whole_app/large_history.rs"]
