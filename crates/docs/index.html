@@ -23,6 +23,59 @@ __THEME__
       html { scroll-padding-top: 80px; }
       /* Its icons take this colour. */
       html, body { margin: 0; background: var(--frame); color: var(--ink); }
+      /* Only the side columns stick. Long menus scroll within the window, clear of Jump. */
+      @media (min-width: 900px) {
+        [data-rune-static] :is(#components, #contents) {
+          position: sticky;
+          top: 0;
+          max-height: calc(100dvh - 16px);
+          overflow-y: auto;
+          scrollbar-width: thin;
+        }
+        [data-rune-static] #contents { max-height: calc(100dvh - 72px); }
+        [data-rune-static] :is(#components, #contents) > * { flex-shrink: 0; }
+
+        /* In the live page Rune puts the same links over its canvas, at their drawn offsets.
+           Let the browser move and paint those links together, covering the scrolling drawing. */
+        [data-rune-a11y] :is(#components, #contents) {
+          position: sticky !important;
+          top: 0 !important;
+          left: auto !important;
+          margin-top: 77px !important; /* 57px header and 20px above the sheet */
+          overflow: hidden auto !important;
+          pointer-events: auto !important;
+          background: var(--frame) !important;
+          scrollbar-width: none;
+          /* Mask the canvas below a menu that stops short of the bottom edge. */
+          box-shadow: 0 72px var(--frame);
+        }
+        [data-rune-a11y] #components {
+          float: left;
+          margin-left: 14px !important;
+          /* Leave the live filter on the canvas until it scrolls past the top. */
+          clip-path: inset(56px 0 -72px);
+          scroll-padding-top: 56px;
+          top: -56px !important;
+          max-height: calc(100dvh + 40px);
+        }
+        [data-rune-a11y] #contents {
+          float: right;
+          margin-right: 24px !important;
+          max-height: calc(100dvh - 72px);
+        }
+        [data-rune-a11y] :is(#components, #contents) p {
+          color: var(--ink) !important;
+          font: 650 13.5px/17px var(--rune-sans) !important;
+        }
+        [data-rune-a11y] :is(#components, #contents) a span { color: var(--muted) !important; }
+        [data-rune-a11y] #components a { border-radius: 8px; }
+        [data-rune-a11y] #components a:hover { background: var(--row-hover) !important; }
+        [data-rune-a11y] #components a[aria-current] { background: color-mix(in srgb, var(--query) 15%, transparent) !important; }
+        [data-rune-a11y] #components a:is(:hover, [aria-current]) span { color: var(--ink) !important; }
+        [data-rune-a11y] #contents a:hover span { color: var(--query) !important; }
+        /* The theme popover is drawn on the canvas over the right column. */
+        [data-rune-a11y]:has([role=dialog][aria-label="Theme"]) #contents { visibility: hidden; }
+      }
       #dj-trigger { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--card); color: var(--ink); font: 500 13.5px/1 var(--rune-sans); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); cursor: pointer; }
       #dj-trigger kbd { font: 11px/1 var(--rune-mono); color: var(--muted); padding: 2px 5px; border-radius: 4px; border: 1px solid var(--line); }
       #dj-trigger:focus-visible { outline: 2px solid var(--private); outline-offset: 2px; }

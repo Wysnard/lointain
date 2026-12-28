@@ -1053,6 +1053,6 @@ pub fn view(s: &Docs, l: &Look, w: Width, shown: View) -> El {
         inside.push(controls);
     }
     // Never folded: the line that changed is always in sight.
-    inside.push(parts::listing(s, l, NAME, code).lit(&s.play.lit).view());
+    inside.push(parts::listing(s, l, NAME, code, Some(&s.play.lit)));
     parts::frame(l, NAME, inside).role("group").label("Try it")
 }

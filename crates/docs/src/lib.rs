@@ -1018,13 +1018,18 @@ mod tests {
 
     #[test]
     fn the_words_have_their_column_at_every_width() {
-        for (w, at_least) in [(320.0, 280.0), (390.0, 350.0), (640.0, 590.0), (760.0, 700.0), (900.0, 600.0), (1000.0, 700.0), (1200.0, 700.0), (1600.0, 720.0)] {
+        for (w, at_least) in [(320.0, 280.0), (390.0, 350.0), (640.0, 590.0), (760.0, 700.0), (900.0, 600.0), (1000.0, 700.0), (1200.0, 780.0), (1600.0, 1180.0), (2560.0, 2140.0)] {
             let mut rt = app().headless_runtime((w, 3000.0), Env::new(false, 1.0));
             rt.state.turn_to("button");
             rt.frame(1.0);
             rt.frame(1.0);
             let [x, _, width, _] = rt.presented("button-page").unwrap().0;
             assert!(width >= at_least && x + width <= w, "{w}: {width} wide at {x}");
+            if w >= 1180.0 {
+                let [left, _, _, _] = rt.presented("components").unwrap().0;
+                let [right, _, menu, _] = rt.presented("contents").unwrap().0;
+                assert!(left <= 24.0 && (0.0..=24.0).contains(&(w - right - menu)), "{w}: menus at {left} and {}", right + menu);
+            }
             for key in ["theme", "scheme-dark"] {
                 let [x, _, width, _] = rt.presented(key).unwrap().0;
                 assert!(x >= 16.0 && x + width <= w - 16.0, "{w}: {key} is from {x} to {}", x + width);
