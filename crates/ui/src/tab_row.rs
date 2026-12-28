@@ -214,7 +214,7 @@ impl<'a> TabRow<'a> {
         } else if self.active || !l.dark && (self.pointed || self.chosen) {
             if self.half && l.dark && !l.deep { l.ink.alpha(0.96) } else { l.ink }
         } else if l.dark {
-            l.ink.alpha(if l.deep { 0.86 } else { 0.78 })
+            l.ink.alpha(if l.deep { 0.94 } else { 0.78 })
         } else if self.half {
             tray_ink(l)
         } else {
@@ -292,7 +292,7 @@ impl<'a> TabRow<'a> {
             held_over(l, r, if l.dark { l.wash(0.11) } else { l.ink.alpha(0.06) }, self.private)
         } else if self.active && self.private {
             let m = private_mark(l);
-            r.fill(m.alpha(if half && l.dark { 0.22 } else { 0.16 })).border(1.0, m.alpha(if half { 0.45 } else { 0.35 }))
+            r.fill(m.alpha(if half && l.dark && !l.deep { 0.22 } else { 0.16 })).border(1.0, m.alpha(if half { 0.45 } else { 0.35 }))
         } else if self.active {
             r.fill(if l.dark { l.lift(match (l.deep, half) {
                 (true, true) => 0.14,
@@ -513,7 +513,7 @@ mod tests {
                     (_, true) if l.deep && r.lit() => l.quiet,
                     (_, true) => l.muted.alpha(rests_at(&l)),
                     _ if active || !l.dark && (pointed || chosen) => l.ink,
-                    _ => if l.dark { l.ink.alpha(if l.deep { 0.86 } else { 0.78 }) } else { ink(&l) },
+                    _ => if l.dark { l.ink.alpha(if l.deep { 0.94 } else { 0.78 }) } else { ink(&l) },
                 };
                 assert_eq!(r.title_ink(), expect, "{bits:08b}");
                 assert_eq!(r.lit(), pointed || focused || chosen);

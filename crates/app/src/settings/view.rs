@@ -696,7 +696,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                 set_page_scheme(s, val);
                 tx.animated();
             });
-        rows.push(appearance_row(l, "Light or dark", Some("For Lointain and websites. System follows your Mac."), seg, compact || narrow));
+        rows.push(appearance_row(l, "Light or dark", Some("For Lointain, and for websites that have a dark version. System follows your Mac."), seg, compact || narrow));
     }
 
     if finds(query, &["private.look"], "private browsing look night theme dark incognito appearance") {

@@ -1188,6 +1188,8 @@ fn preview_panel(s: &State, l: &Look, lay: Layout, reduced_motion: bool) -> El {
         .gradient(tone(l, Role::Sky, "#E6EDF3"), tone(l, Role::Sky, "#FAF6EE"))
         .center()
         .child(alps_layer)
+        // The photograph takes the Space's colour in the dark, as the rest of the screen does.
+        .child(if l.deep { el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert().fill(l.wash.alpha(0.45)) } else { el() })
         .child(figure);
 
     col()

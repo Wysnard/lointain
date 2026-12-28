@@ -16,14 +16,21 @@ const COLOURS: [&str; 12] =
 /// colours, and one scene is of a person who picks a violet.
 const THEIRS: [&str; 6] = ["#BCA0EF", "#8D59DF", "#5B4D8A", "#7973CA", "#B9A3E3", "#BEAAE5"];
 
+/// In place of a colour: private browsing in Air's look, which has its own.
+const PRIVATE: &str = "private";
+
 fn dark(name: &str, colour: &str, theme: Option<Theme>) -> Option<Runtime<State>> {
     let mut s = State::demo();
     SCENES.iter().find(|(n, _)| *n == name).unwrap_or_else(|| panic!("no scene {name}")).1(&mut s);
-    if s.b.in_private() {
+    if s.b.in_private() != (colour == PRIVATE) {
         return None;
     }
     s.config.pages.scheme = "dark".into();
-    s.b.set_color(s.b.active_space, SpaceColor::Own(colour.into())).unwrap();
+    if colour == PRIVATE {
+        s.config.private.look = "theme".into();
+    } else {
+        s.b.set_color(s.b.active_space, SpaceColor::Own(colour.into())).unwrap();
+    }
     if let Some(t) = theme {
         s.theme = t;
     }
@@ -40,6 +47,7 @@ fn dark(name: &str, colour: &str, theme: Option<Theme>) -> Option<Runtime<State>
 fn faults(rt: &Runtime<State>) -> (Vec<String>, Vec<String>) {
     let all = rt.elements();
     let faded = |c: Color, by: f32| c.alpha(c.a * by);
+    let dawn = rt.state.b.in_private().then(|| lointain::private::frame_ends(&lointain::private::look(&rt.state)).0);
     let (mut unread, mut violet) = (vec![], vec![]);
     for (n, e) in all.iter().enumerate() {
         if e.exiting || e.rect[2] <= 0.0 {
@@ -61,7 +69,9 @@ fn faults(rt: &Runtime<State>) -> (Vec<String>, Vec<String>) {
         }
         let at = [e.rect[0] + e.rect[2].min(30.0) / 2.0, e.rect[1] + e.rect[3] / 2.0];
         let on = all[..n].iter().filter(|b| b.rect[0] <= at[0] && at[0] <= b.rect[0] + b.rect[2] && b.rect[1] <= at[1] && at[1] <= b.rect[1] + b.rect[3]);
-        let ground = on.filter_map(|b| b.effective_fill.map(|c| faded(c, b.opacity * b.layer_opacity))).fold(Color::BLACK, |under, c| blend(c, under));
+        // Private browsing's frame is a gradient, which has no fill here: its lighter end, the glass covered.
+        let fill = |b: &rune::ElementInfo| if dawn.is_some() && b.path == "inline-root/main-layer" { dawn } else { b.effective_fill };
+        let ground = on.filter_map(|b| fill(b).map(|c| faded(c, b.opacity * b.layer_opacity))).fold(Color::BLACK, |under, c| blend(c, under));
         let ratio = wcag_contrast(blend(faded(ink, shown), ground), ground);
         // What is set aside on purpose, or on its way in, is faded, and still has to be read.
         if ratio < if shown < 0.98 { 4.2 } else { 4.5 } {
@@ -77,8 +87,9 @@ fn every_screen_reads_in_every_colour() {
     let mut wrong = vec![];
     let main = ["dark-sidebar", "dark-start", "dark-history", "dark-bar", "dark-menu", "dark-settings", "dark-downloads", "dark-agent-card", "dark-welcome", "history-select"];
     let each = SCENES.iter().enumerate().map(|(i, (name, _))| (*name, COLOURS[i % COLOURS.len()]));
+    let private = SCENES.iter().map(|(name, _)| (*name, PRIVATE));
     let all = main.iter().flat_map(|name| COLOURS.iter().map(move |c| (*name, *c)));
-    for (name, colour) in each.chain(all) {
+    for (name, colour) in each.chain(private).chain(all) {
         if let Some(rt) = dark(name, colour, None) {
             wrong.extend(faults(&rt).0.into_iter().map(|w| format!("{name} in {colour}: {w}")));
         }

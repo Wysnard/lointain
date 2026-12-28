@@ -1737,10 +1737,13 @@ Command | Low | transparency = "low" | Apply | SetConfig { key: "transparency", 
 ## setting_edit default transparency "two"
 ## setting_edit default transparency "bad value"
 ## setting_edit default pages.scheme ""
-Command | System | pages.scheme = "system" | Current | SetConfig { key: "pages.scheme", raw: "system" } | Some("Current") | None | false
-Command | Light | pages.scheme = "light" | Apply | SetConfig { key: "pages.scheme", raw: "light" } | None | None | false
-Command | Dark | pages.scheme = "dark" | Apply | SetConfig { key: "pages.scheme", raw: "dark" } | None | None | false
+Command | System | Follows your Mac | Current | SetConfig { key: "pages.scheme", raw: "system" } | Some("Current") | None | false
+Command | Light | Lointain and websites, light | Apply | SetConfig { key: "pages.scheme", raw: "light" } | None | None | false
+Command | Dark | Lointain and websites, dark | Apply | SetConfig { key: "pages.scheme", raw: "dark" } | None | None | false
 ## setting_edit default pages.scheme "on"
+Command | Light | Lointain and websites, light | Apply | SetConfig { key: "pages.scheme", raw: "light" } | None | None | false
+Command | Dark | Lointain and websites, dark | Apply | SetConfig { key: "pages.scheme", raw: "dark" } | None | None | false
+Command | System | Follows your Mac | Current | SetConfig { key: "pages.scheme", raw: "system" } | Some("Current") | None | false
 ## setting_edit default pages.scheme "off"
 ## setting_edit default pages.scheme "auto"
 ## setting_edit default pages.scheme "90"
@@ -1752,6 +1755,7 @@ Command | Dark | pages.scheme = "dark" | Apply | SetConfig { key: "pages.scheme"
 ## setting_edit default pages.scheme "duck"
 ## setting_edit default pages.scheme "https://x.example/?q={}"
 ## setting_edit default pages.scheme "two"
+Command | System | Follows your Mac | Current | SetConfig { key: "pages.scheme", raw: "system" } | Some("Current") | None | false
 ## setting_edit default pages.scheme "bad value"
 ## setting_edit default private.look ""
 Command | Night | private.look = "night" | Current | SetConfig { key: "private.look", raw: "night" } | Some("Current") | None | false
@@ -2556,11 +2560,13 @@ Command | Reset Window transparency to default | Currently High | Reset | SetCon
 Command | Reset Window transparency to default | Currently High | Reset | SetConfig { key: "transparency", raw: "medium" } | None | Some("ACTIONS") | false
 ## setting_edit changed transparency "bad value"
 ## setting_edit changed pages.scheme ""
-Command | System | pages.scheme = "system" | Apply | SetConfig { key: "pages.scheme", raw: "system" } | None | None | false
-Command | Light | pages.scheme = "light" | Apply | SetConfig { key: "pages.scheme", raw: "light" } | None | None | false
-Command | Dark | pages.scheme = "dark" | Current | SetConfig { key: "pages.scheme", raw: "dark" } | Some("Current") | None | false
+Command | System | Follows your Mac | Apply | SetConfig { key: "pages.scheme", raw: "system" } | None | None | false
+Command | Light | Lointain and websites, light | Apply | SetConfig { key: "pages.scheme", raw: "light" } | None | None | false
+Command | Dark | Lointain and websites, dark | Current | SetConfig { key: "pages.scheme", raw: "dark" } | Some("Current") | None | false
 Command | Reset Light or dark to default | Currently Dark | Reset | SetConfig { key: "pages.scheme", raw: "system" } | None | Some("ACTIONS") | false
 ## setting_edit changed pages.scheme "on"
+Command | Light | Lointain and websites, light | Apply | SetConfig { key: "pages.scheme", raw: "light" } | None | None | false
+Command | Dark | Lointain and websites, dark | Current | SetConfig { key: "pages.scheme", raw: "dark" } | Some("Current") | None | false
 Command | Reset Light or dark to default | Currently Dark | Reset | SetConfig { key: "pages.scheme", raw: "system" } | None | Some("ACTIONS") | false
 ## setting_edit changed pages.scheme "off"
 ## setting_edit changed pages.scheme "auto"
@@ -2574,6 +2580,7 @@ Command | Reset Light or dark to default | Currently Dark | Reset | SetConfig { 
 Command | Reset Light or dark to default | Currently Dark | Reset | SetConfig { key: "pages.scheme", raw: "system" } | None | Some("ACTIONS") | false
 ## setting_edit changed pages.scheme "https://x.example/?q={}"
 ## setting_edit changed pages.scheme "two"
+Command | System | Follows your Mac | Apply | SetConfig { key: "pages.scheme", raw: "system" } | None | None | false
 ## setting_edit changed pages.scheme "bad value"
 ## setting_edit changed private.look ""
 Command | Night | private.look = "night" | Apply | SetConfig { key: "private.look", raw: "night" } | None | None | false

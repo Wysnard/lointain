@@ -770,10 +770,10 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
         let m = crate::private::mark(l);
         if l.dark {
             (
-                m.alpha(0.11),
+                m.alpha(if l.deep { 0.035 } else { 0.11 }),
                 m.alpha(0.68),
                 l.ink,
-                l.muted,
+                if l.deep { l.ink.alpha(0.84) } else { l.muted },
                 l.surface.alpha(0.96),
                 (1.0, m.alpha(0.35)),
                 (6.0, 24.0, Color::BLACK.alpha(0.45)),

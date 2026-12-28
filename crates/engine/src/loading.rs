@@ -70,8 +70,8 @@ mod tests {
         assert_eq!(ground(7), WHITE);
         WAITING.with(|w| w.borrow_mut().insert(7));
         assert_eq!(ground(7), WHITE, "in the light");
-        set_loading_colour(Some([0x2E, 0x2E, 0x31]));
-        assert_eq!((ground(7), ground(8)), (0xFF_2E_2E_31, WHITE), "only the page that waits");
+        set_loading_colour(Some([0x25, 0x25, 0x28]));
+        assert_eq!((ground(7), ground(8)), (0xFF_25_25_28, WHITE), "only the page that waits");
         closed(7);
         assert_eq!(ground(7), WHITE);
         set_loading_colour(None);

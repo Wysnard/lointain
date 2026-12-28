@@ -87,8 +87,8 @@ impl Look {
         Self::cached(t, space, true)
     }
 
-    /// The same with a plain page and plain cards: private browsing on Air, whose frame alone has a
-    /// colour.
+    /// Private browsing on Air: a plain page and plain cards in the light, where the frame alone has a
+    /// colour, and in the dark its own violet, which no Space's rule turns away from violet.
     pub fn plain(t: &Theme, space: &str) -> Look {
         Self::cached(t, space, false)
     }
@@ -122,7 +122,7 @@ impl Look {
 
     pub(crate) fn build(t: &Theme, space: &str, hinted: bool) -> Look {
         let picked = color(space);
-        let deep = (t.dark() && !t.is_private_night()).then(|| Deep::of(picked));
+        let deep = (t.dark() && !t.is_private_night()).then(|| Deep::of(picked, hinted));
         let space = if deep.is_some() { seen_in_the_dark(picked) } else { picked };
         let base = color(&t.colors.frame);
         let line = color(&t.colors.line);
@@ -154,8 +154,7 @@ impl Look {
         let hint = if dark || !hinted { [0.0; 2] } else { hint_of(space) };
         let page = color(&t.colors.page);
         let sheet = if deep.is_some() { color(DEEP_SHEET) } else { page };
-        // Private browsing in Air's own look has a plain page and plain cards, dark or light.
-        let own = |plain: Color, light: (f32, f32), dark: f32| match deep.as_ref().filter(|_| hinted) {
+        let own = |plain: Color, light: (f32, f32), dark: f32| match &deep {
             Some(d) => d.on(plain, dark),
             None => hinted_white(plain, hint, light),
         };
@@ -437,9 +436,10 @@ const DEEP_SURFACE: f32 = 0.030;
 /// to a limit.
 const DEEP_WASH: (f32, f32) = (0.34, 0.060);
 const DEEP_LOUD: f32 = 0.022;
-/// The card behind a website that loads: no hue, and between Chromium's own dark page (#121212)
-/// and white, nearer the dark one, which is what most sites are asked for then.
-pub const DEEP_SHEET: &str = "#2E2E31";
+/// The card behind a website that loads: no hue, a little lighter than Chromium's own dark page
+/// (#121212), which is what most sites are asked for then, and darker than a Grey Space's frame, so
+/// that the card's edge still shows.
+pub const DEEP_SHEET: &str = "#252528";
 /// How much less ink a wash takes than on Private Night, whose ground is nearly black: pale ink over
 /// a dark colour lightens it fast, and the quiet words on it stop reading. `lift` is for what is on,
 /// whose words are in the ink itself, so it may stand out more.
@@ -460,12 +460,14 @@ struct Deep {
 }
 
 impl Deep {
-    fn of(space: Color) -> Deep {
+    /// `turned` for a Space, by `DEEP_HUES`. Private browsing keeps the violet a Space turns from.
+    fn of(space: Color, turned: bool) -> Deep {
         let [light, a, b, ..] = space.to_oklab();
         let chroma = a.hypot(b);
         // A colour with next to none, or nearly black, has no hue to go by: it comes in from nothing.
         let some = ((chroma - 0.002) / 0.006).clamp(0.0, 1.0) * ((light - 0.06) / 0.12).clamp(0.0, 1.0);
-        let hue = deep_hue(b.atan2(a).to_degrees().rem_euclid(360.0)).to_radians();
+        let hue = b.atan2(a).to_degrees().rem_euclid(360.0);
+        let hue = if turned { deep_hue(hue) } else { hue }.to_radians();
         let chroma = warmer(chroma) * some;
         let way = [hue.cos(), hue.sin()];
         let k = (chroma / 0.06).min(1.0);
@@ -703,8 +705,6 @@ mod tests {
                     assert!(got >= least, "{hex}: {what} on the {on} is {got:.2}");
                 }
             }
-            let plain = Look::plain(&dark, &hex);
-            assert!(chroma(plain.page) < 0.004 && chroma(plain.surface) < 0.004 && plain.frame == l.frame, "{hex}: private browsing in Air's look");
         }
     }
 
@@ -747,7 +747,14 @@ mod tests {
             let l = Look::new(&dark, hex);
             assert!(apart(l.frame, private.frame) > 0.12 && apart(l.page, private.page) > 0.05, "{hex}");
         }
+        // Private browsing in Air's look is deep too, in the violet the Spaces turn away from.
+        let violet = color("#8E74F0");
+        let air = Look::plain(&dark, &violet.hex());
+        for (on, c) in [("frame", air.frame), ("page", air.page), ("card", air.surface)] {
+            assert!((hue(c) - hue(violet)).abs() < 4.0 && chroma(c) > 0.018, "{on}: {}", hue(c));
+        }
         let lilac = Look::new(&dark, dark.space_color(4));
+        assert!(hue(lilac.frame) - hue(air.frame) > 15.0, "{} beside {}", hue(lilac.frame), hue(air.frame));
         assert!(hue(lilac.frame) - hue(color("#B8A6FF")) > 15.0, "{} beside {}", hue(lilac.frame), hue(color("#B8A6FF")));
     }
 
@@ -769,15 +776,16 @@ mod tests {
         }
     }
 
-    /// The card behind a website that loads has no hue and is between a dark site and a white one: a
-    /// dark one hardly moves it, and it is no darker than it has to be for a white one.
+    /// The card behind a website that loads has no hue, is hardly moved by a dark site, and is told
+    /// from the frame around it in every Space, Grey too.
     #[test]
     fn the_card_behind_a_website_suits_a_dark_site_and_a_white_one() {
         let dark = Theme::dark_theme();
         for hex in spaces(&dark) {
-            let sheet = Look::new(&dark, &hex).sheet;
+            let l = Look::new(&dark, &hex);
+            let sheet = l.sheet;
             assert!(chroma(sheet) < 0.008, "{hex}");
-            assert!(apart(sheet, color("#121212")) < 0.15 && apart(sheet, Color::WHITE) < 0.71, "{hex}");
+            assert!(apart(sheet, color("#121212")) < 0.10 && apart(sheet, l.frame) > 0.04, "{hex}: {}", apart(sheet, l.frame));
         }
     }
 
