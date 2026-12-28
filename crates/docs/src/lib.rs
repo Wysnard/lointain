@@ -443,7 +443,7 @@ fn bar_icon(label: &str) -> Option<&'static str> {
         "Ask your agent" => "SPARK",
         "Let go of Italy trip" => "ARCHIVE",
         "Medium transparency" | "High transparency" => "PALETTE",
-        "Reset all settings to defaults" | "Scope: Reset settings" | "Delete this space" => "TRASH",
+        "Reset all settings to defaults" | "Scope: Reset settings" | "Delete this Space" => "TRASH",
         _ => return None,
     })
 }
@@ -511,7 +511,7 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
     match slug {
         "sidebar" => [
             // The live one: its toolbar, address, tiles, kept tab, folder, tabs and foot.
-            &["SIDEBAR", "FORWARD", "LOCK", GLOBE, GLOBE, GLOBE, GLOBE, "PLUS", "FOLDER_OPEN", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, "CLOSE", "PLUS", "PALETTE"][..],
+            &["SIDEBAR", "FORWARD", "LOCK", GLOBE, GLOBE, GLOBE, GLOBE, "PLUS", "FOLDER_OPEN", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, "CLOSE", "PLUS"][..],
             // Usage, then the addresses.
             &["LOCK", "PLUS", GLOBE, GLOBE],
             &["LOCK", "SEARCH"],

@@ -35,7 +35,7 @@ extension_open = "popover"
 popup = "right"
 # Extension ids kept in the dock, in order (empty: every extension with a page).
 pinned_extensions = []
-# Swipe sideways with two fingers on the sidebar to move to the next or previous space.
+# Swipe sideways with two fingers on the sidebar to move to the next or previous Space.
 swipe_spaces = true
 
 [tabs]

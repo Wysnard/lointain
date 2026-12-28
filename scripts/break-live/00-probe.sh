@@ -1,6 +1,6 @@
 # Probe: does each kind of input reach the live app (bar, shortcut keys, UI clicks, shots)?
 # Sidebar geometry at the default 1320x860 window (points): tab rows from y=214, 36 apart;
-# "New tab" row y=164; Spaces footer y=834 (dots x=24, 55; + x=175, palette x=202, gear x=229).
+# "New tab" row y=164; Spaces footer y=834 (dots x=24, 55; + x=202, gear x=229).
 NAME=00-probe
 SECS=16
 URL="$PAGES/home.html"

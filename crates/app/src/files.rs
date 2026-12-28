@@ -148,7 +148,7 @@ pub fn load(dir: &Path) -> Loaded {
             Ok(cfg) => {
                 let marker = dir.join(".theme-notice-shown");
                 if has_retired_theme_key(&src) && !marker.exists() {
-                    notice = Some("Themes are gone. Give each space its own colour with the palette button at the foot of the sidebar.".into());
+                    notice = Some("Themes are gone. Give each Space its own colour in its menu: click its name in the sidebar.".into());
                     let _ = std::fs::write(&marker, "");
                 }
                 cfg
@@ -883,7 +883,7 @@ mod session_file_tests {
         std::fs::write(dir.join("config.toml"), "theme = \"paper\"\n").unwrap();
         let loaded = super::load(&dir);
         assert!(loaded.config_ok);
-        assert!(loaded.notice.as_deref().is_some_and(|n| n.contains("palette button")), "{:?}", loaded.notice);
+        assert!(loaded.notice.as_deref().is_some_and(|n| n.contains("click its name")), "{:?}", loaded.notice);
         let second = super::load(&dir);
         assert!(second.notice.is_none(), "shown only once per config folder: {:?}", second.notice);
 

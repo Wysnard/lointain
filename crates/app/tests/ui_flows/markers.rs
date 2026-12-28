@@ -554,11 +554,13 @@ fn stage2_regular_folder_close_all_blank_menu_and_tab_menu_actions() {
     click_label(&mut rt, "Close tabs");
     assert!(rt.state.b.tab(r1).is_none() && rt.state.b.tab(r2).is_none(), "Close all regular removes tabs");
 
-    // Right-click blank Space header opens sidebar menu with New kept folder & New regular folder.
-    let sr = rect_of(&rt, "space-title").unwrap();
-    rt.pointer_move(sr[0] + sr[2] * 0.5, sr[1] + sr[3] * 0.5);
-    rt.secondary_down(sr[0] + sr[2] * 0.5, sr[1] + sr[3] * 0.5);
-    rt.secondary_up(sr[0] + sr[2] * 0.5, sr[1] + sr[3] * 0.5);
+    // A right click on the empty room under the tabs offers both kinds of folder: with nothing kept
+    // yet, it is where the first kept one is made.
+    let sr = rect_of(&rt, "sidebar").unwrap();
+    let (x, y) = (sr[0] + sr[2] * 0.5, sr[1] + sr[3] * 0.72);
+    rt.pointer_move(x, y);
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
     rt.frame(1.0 / 60.0);
     rt.frame(1.0 / 60.0);
     click_label(&mut rt, "New kept folder");

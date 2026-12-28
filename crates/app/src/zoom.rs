@@ -104,7 +104,7 @@ impl State {
             return;
         }
         self.dismiss_tab_menu_quiet();
-        self.close_appearance();
+        self.close_appearance_picker();
         self.close_site_info();
         self.close_nav_history();
         self.private_info_open = false;

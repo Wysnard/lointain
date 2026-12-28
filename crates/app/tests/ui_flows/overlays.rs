@@ -357,7 +357,7 @@ fn at_rest() -> rune::Runtime<State> {
 #[test]
 fn what_is_asked_for_is_whole_on_its_first_frame_and_gone_on_the_one_that_closes_it() {
     type Do = fn(&mut State, &mut Tx);
-    let all: [(&str, Do, Do); 9] = [
+    let all: [(&str, Do, Do); 8] = [
         ("bar", |s, tx| s.open_bar(BarMode::NewTab, tx), |s, tx| s.close_bar(tx)),
         ("find", |s, tx| lointain::find::open(s, tx), |s, tx| lointain::find::close(s, tx)),
         ("switcher-panel", |s, tx| lointain::switcher::step(s, false, tx), |s, tx| lointain::switcher::cancel(s, tx)),
@@ -372,7 +372,6 @@ fn what_is_asked_for_is_whole_on_its_first_frame_and_gone_on_the_one_that_closes
         ),
         ("tab-menu", |_, _| (), |s, tx| s.close_tab_menu(tx, false)),
         ("site-info", |s, tx| s.toggle_site_info(tx), |s, tx| s.toggle_site_info(tx)),
-        ("appearance", |s, _| s.appearance_open = true, |s, _| _ = s.close_appearance()),
         ("zoom-popover", |s, tx| s.open_zoom_popover(s.b.current().active.unwrap(), false, tx), |s, _| _ = s.close_zoom_popover()),
     ];
     for (key, open, close) in all {

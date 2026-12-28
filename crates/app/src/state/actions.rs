@@ -70,37 +70,27 @@ impl State {
                 if !self.sidebar {
                     self.hover_preview.dismiss_hard();
                     self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
-                    self.appearance_open = false;
-                    self.appearance_space = None;
                     self.close_appearance_picker();
                     self.close_site_info();
                     self.renaming = None;
                     self.clear_new_space();
                 }
                 self.sidebar_anim = None;
-                self.appearance_revealed_sidebar = false;
             }
             Action::FocusSidebar => crate::sidebar_keys::toggle(self, tx),
+            // The bar's own list of colours and transparency; again, and it closes.
             Action::Appearance => {
-                self.hover_preview.dismiss_hard();
-                self.close_site_info();
-                self.close_nav_history();
-                if !self.sidebar && !self.peek.is_visible() {
-                    self.landed = None;
-                    self.sidebar = true;
-                    self.sidebar_anim = None;
-                    self.appearance_space = None;
-                    self.appearance_open = true;
-                    self.appearance_revealed_sidebar = true;
-                } else if self.appearance_open {
-                    self.close_appearance();
+                let scope = CommandScope::Appearance;
+                if self.bar.open && self.bar.scope == Some(BarScope::Command(scope)) {
+                    self.close_bar(tx);
                 } else {
-                    self.appearance_space = None;
-                    self.appearance_open = true;
+                    self.open_bar(BarMode::NewTab, tx);
+                    self.enter_command_scope(scope);
+                    tx.instant();
                 }
             }
             Action::Settings => {
-                self.close_appearance();
+                self.close_appearance_picker();
                 self.close_site_info();
                 if self.bar.open && self.bar.mode == BarMode::Find {
                     crate::find::close(self, tx);
@@ -111,7 +101,7 @@ impl State {
                 }
             }
             Action::Welcome => {
-                self.close_appearance();
+                self.close_appearance_picker();
                 self.close_site_info();
                 if self.bar.open && self.bar.mode == BarMode::Find {
                     crate::find::close(self, tx);
@@ -247,7 +237,7 @@ impl State {
                 }
             }
             Action::History => {
-                self.close_appearance();
+                self.close_appearance_picker();
                 self.close_site_info();
                 if self.bar.open && self.bar.mode == BarMode::Find {
                     crate::find::close(self, tx);
@@ -353,7 +343,7 @@ impl State {
                 });
                 self.dirty = true;
             }
-            Err(_) => self.notify("The last space stays: make another one first"),
+            Err(_) => self.notify("The last Space stays: make another one first"),
         }
     }
 
@@ -1006,7 +996,7 @@ impl State {
 
     /// Opens the in-place Downloads sidebar view without leaving the current web page.
     pub fn open_downloads_drawer(&mut self, tx: &mut rune::Tx) {
-        self.close_appearance();
+        self.close_appearance_picker();
         self.close_site_info();
         self.close_zoom_popover();
         self.close_nav_history();

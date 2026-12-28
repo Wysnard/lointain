@@ -557,7 +557,6 @@ pub fn can_show_previews(s: &State) -> bool {
         && !s.bar.open
         && s.drag.is_none()
         && !s.divider_held
-        && !s.appearance_open
         && s.site_info.is_none()
         && s.zoom_popover.is_none()
         && !s.nav_history.is_visible()

@@ -1365,7 +1365,7 @@ examples! {
     /// Destructive
     /// The whole row turns red once it is selected.
     fn result_row_danger(l, _) {
-        let row = ResultRow::new(l, "Delete this space").selected(true).danger(true);
+        let row = ResultRow::new(l, "Delete this Space").selected(true).danger(true);
         let bin = icon(&icons::TRASH, 16.0).color(l.danger_tone().ink);
         row.view([row.lead(bin), row.words(""), row.action("Run command", None)]).max_w(560.0)
     }

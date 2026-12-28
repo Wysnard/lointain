@@ -383,18 +383,10 @@ pub struct State {
     /// Transient UI state only; never persisted and resets on navigation, bar open, space switch,
     /// Escape, or ending private browsing.
     pub private_info_open: bool,
-    /// The colour and transparency panel at the foot of the sidebar is open.
-    pub appearance_open: bool,
-    /// Optional normal Space targeted by the Appearance panel (e.g. a background Space opened
-    /// from its Space dot context menu without switching active Space). `None` edits the active Space.
-    pub appearance_space: Option<SpaceId>,
-    /// Transient inline custom-colour picker state inside the Appearance popover.
+    /// Transient custom-colour picker state inside a Space's menu (`tab_menu.rs`).
     pub appearance: crate::appearance::PickerState,
-    /// True when opening the appearance panel temporarily revealed a hidden sidebar, so closing
-    /// the panel restores it.
-    pub appearance_revealed_sidebar: bool,
-    /// True after clicking `#` in the appearance panel, so committing a custom hex reopens it.
-    pub return_to_appearance: bool,
+    /// Where the Space's name is in the sidebar, for its menu when a key opens it.
+    pub space_name_rect: Option<[f32; 4]>,
     /// Native Settings screen state (drawn inside the page card while `settings.open` is true).
     pub settings: crate::settings::SettingsState,
     /// Inline bookmark-folder importer inside Settings → General (`bookmark_import.rs`).
@@ -675,11 +667,8 @@ impl State {
             end_armed: None,
             config_opened_at: None,
             private_info_open: false,
-            appearance_open: false,
-            appearance_space: None,
             appearance: Default::default(),
-            appearance_revealed_sidebar: false,
-            return_to_appearance: false,
+            space_name_rect: None,
             settings,
             history_ui: Default::default(),
             history_drag: vec![],
@@ -807,56 +796,12 @@ impl State {
         }
     }
 
-    /// Closes the custom-colour picker, the panel's or the one in Settings, and discards its draft,
+    /// Closes the custom-colour picker, the Space menu's or the one in Settings, and discards its draft,
     /// releasing mouse capture if a picker drag was in flight.
     pub fn close_appearance_picker(&mut self) {
         if self.appearance.close() | self.settings.picker.close() {
             self.engine.host(Host::PagesIgnoreMouse(false));
         }
-    }
-
-    /// Closes the appearance panel, discards any transient custom-colour draft, and re-hides the
-    /// sidebar if the panel had temporarily shown it.
-    pub fn close_appearance(&mut self) -> bool {
-        self.close_appearance_picker();
-        self.appearance_space = None;
-        if !self.appearance_open {
-            return false;
-        }
-        self.appearance_open = false;
-        if std::mem::take(&mut self.appearance_revealed_sidebar) {
-            self.landed = None;
-            self.sidebar = false;
-            self.sidebar_anim = None;
-        }
-        true
-    }
-
-    /// Opens the persistent Appearance picker targeting `sid` (active or background normal Space)
-    /// without switching the active Space or active page.
-    pub fn open_appearance_for(&mut self, sid: SpaceId, tx: &mut Tx) {
-        if self.b.in_private() || !self.b.space(sid).is_some_and(|sp| !sp.private) {
-            return;
-        }
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
-        self.close_appearance_picker();
-        self.renaming = None;
-        self.folder_editor = None;
-        if !self.sidebar && !self.peek.is_visible() {
-            self.landed = None;
-            self.sidebar = true;
-            self.sidebar_anim = None;
-            self.appearance_revealed_sidebar = true;
-        }
-        self.appearance_space = (sid != self.b.active_space).then_some(sid);
-        self.appearance_open = true;
-        tx.animated();
     }
 
     /// The tab's icon: its page's, else the last one its site had.

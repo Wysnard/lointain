@@ -19,7 +19,7 @@ impl State {
         let now = session::unix_now_secs();
         let pages: Vec<lointain_core::Tab> = self.b.space(id).into_iter().flat_map(|s| s.ordered()).filter_map(|t| self.b.tab(t).cloned()).collect();
         let Ok((archive_id, _, restore_index)) = self.b.archive_space(id, now) else {
-            self.notify("The last space stays: make another one first");
+            self.notify("The last Space stays: make another one first");
             return;
         };
         for (slot, page) in pages.iter().enumerate() {
@@ -43,7 +43,7 @@ impl State {
         if was_active_space {
             self.hover_preview.dismiss_hard();
             self.dismiss_tab_menu_quiet();
-            self.close_appearance();
+            self.close_appearance_picker();
             self.close_site_info();
             self.folder_editor = None;
             self.focused_tab = None;
@@ -331,7 +331,7 @@ impl State {
         crate::switcher::dismiss_quiet(self);
         self.renaming = None;
         self.clear_new_space();
-        self.close_appearance();
+        self.close_appearance_picker();
         self.close_site_info();
         self.close_zoom_popover();
         self.close_nav_history();

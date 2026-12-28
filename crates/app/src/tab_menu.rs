@@ -13,8 +13,9 @@ use lointain_engine::Command;
 use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
 use lointain_ui::labels::Dot;
 use lointain_ui::menu::{self as kit, Menu};
-use rune::{Color, Cx, El, Key, KeyEvent, PointerEvent, Transition, Tx, el, row};
+use rune::{Color, Cx, El, Key, KeyEvent, PointerEvent, Transition, Tx, col, el, row, text};
 
+use crate::appearance::{self, Place};
 use crate::icons;
 use crate::look::Look;
 use crate::state::State;
@@ -37,14 +38,25 @@ const EDGE_PAD: f32 = 8.0;
 /// Blur grace before closing when the overlay window loses focus (matches `bar::BLUR_GRACE`).
 const BLUR_GRACE: Duration = Duration::from_millis(60);
 
+/// The width of a Space's menu, which has a row of swatches: the sidebar's inside.
+const SPACE_MENU_W: f32 = 232.0;
+/// The key of the Space's name in the strip that shows while the sidebar is hidden.
+pub const STRIP_SPACE: &str = "strip-space";
+
+/// The Space whose colour the open menu can change.
+pub fn colour_space(s: &State) -> Option<SpaceId> {
+    let MenuTarget::Space(sid) = s.tab_menu.as_ref()?.target else { return None };
+    (!s.b.in_private() && s.b.space(sid).is_some_and(|sp| !sp.private)).then_some(sid)
+}
+
 /// What sidebar item or blank area the context menu targets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuTarget {
     Tab(TabId),
     Folder(FolderId),
-    /// Blank sidebar area (`Some(Kept)` / `Some(Regular)` inside a section, `None` for neutral chrome).
-    Sidebar(Option<FolderSection>),
-    /// A normal Space dot in the horizontal Spaces footer (current or background).
+    /// Blank sidebar area inside a section.
+    Sidebar(FolderSection),
+    /// A Space, from its name in the sidebar, its dot at the foot, or the strip over the page.
     Space(SpaceId),
     /// Multi-tab sidebar selection (`State::tab_selection`).
     Selection,
@@ -84,9 +96,17 @@ pub struct TabMenu {
     /// used on Escape/close to distinguish a stationary cursor on the anchor tab from a pointer
     /// that moved elsewhere before closing.
     pub pointer_pos: Option<[f32; 2]>,
+    /// The swatch the keys are on, from the left, in a Space's menu.
+    pub swatch: usize,
+    /// When a click opened it, on the app clock: a second one soon after is a double click.
+    pub clicked: Option<f64>,
 }
 
 impl TabMenu {
+    pub fn new(target: MenuTarget, tab: TabId, section: Section, anchor: [f32; 4], return_key: impl Into<String>, keyboard: bool) -> Self {
+        TabMenu { target, tab, section, keys: ListKeys::default(), anchor, return_key: return_key.into(), keyboard, blurred: None, pointer_pos: None, swatch: 0, clicked: None }
+    }
+
     /// Opened with the keyboard, its first item is lit from the start.
     fn hold_first(&mut self, list: &[Entry]) {
         self.keys = if self.keyboard { ListKeys::on(first_enabled(list)) } else { ListKeys::default() };
@@ -183,7 +203,10 @@ pub enum Action {
     // Space actions
     SwitchToSpace(SpaceId),
     RenameSpace(SpaceId),
-    ChangeSpaceColour(SpaceId),
+    /// The row of swatches: Return picks the one the keys are on.
+    SpaceColour,
+    /// Asks before it resets the Space's logins and site data.
+    ResetLogins(SpaceId),
     /// The shelf, in the command bar.
     OpenShelf,
     ArchiveSpace(SpaceId),
@@ -301,7 +324,7 @@ pub fn entries(s: &State, l: &Look, m: &TabMenu) -> Vec<Entry> {
     match m.target {
         MenuTarget::Tab(tab_id) => tab_entries(s, l, m, tab_id),
         MenuTarget::Folder(fid) => folder_entries(s, l, m, fid),
-        MenuTarget::Sidebar(sec) => sidebar_entries(s, sec),
+        MenuTarget::Sidebar(sec) => sidebar_entries(sec),
         MenuTarget::Space(sid) => space_entries(s, sid),
         MenuTarget::Selection => selection_entries(s, l, m),
     }
@@ -361,23 +384,13 @@ fn selection_entries(s: &State, l: &Look, m: &TabMenu) -> Vec<Entry> {
     }
 }
 
-fn sidebar_entries(s: &State, sec: Option<FolderSection>) -> Vec<Entry> {
+fn sidebar_entries(sec: FolderSection) -> Vec<Entry> {
+    let kept = entry("New kept folder", Lead::Icon(&icons::BOOKMARK), Action::NewFolder(FolderSection::Kept));
+    let regular = entry("New regular folder", Lead::Icon(&icons::FOLDER_PLUS), Action::NewFolder(FolderSection::Regular));
     match sec {
-        Some(FolderSection::Kept) => vec![entry("New kept folder", Lead::Icon(&icons::FOLDER_PLUS), Action::NewFolder(FolderSection::Kept))],
-        Some(FolderSection::Regular) => vec![entry("New regular folder", Lead::Icon(&icons::FOLDER_PLUS), Action::NewFolder(FolderSection::Regular))],
-        None => {
-            let mut out = Vec::new();
-            if !s.b.in_private() {
-                out.push(entry("Rename Space", Lead::Icon(&icons::PENCIL), Action::RenameSpace(s.b.active_space)));
-                out.push(entry("Change colour", Lead::Icon(&icons::PALETTE), Action::ChangeSpaceColour(s.b.active_space)));
-            }
-            let mut kept = entry("New kept folder", Lead::Icon(&icons::BOOKMARK), Action::NewFolder(FolderSection::Kept));
-            kept.sep_before = !out.is_empty();
-            out.push(kept);
-            out.push(entry("New regular folder", Lead::Icon(&icons::FOLDER_PLUS), Action::NewFolder(FolderSection::Regular)));
-            append_space_removal_entries(s, s.b.active_space, &mut out);
-            out
-        }
+        FolderSection::Kept => vec![kept],
+        // The kept part is not there until something is kept, so its first folder is made from here.
+        FolderSection::Regular => vec![regular, kept],
     }
 }
 
@@ -398,13 +411,18 @@ fn space_entries(s: &State, sid: SpaceId) -> Vec<Entry> {
         let mut rename = entry("Rename Space", Lead::Icon(&icons::PENCIL), Action::RenameSpace(sid));
         rename.sep_before = !out.is_empty();
         out.push(rename);
-        out.push(entry("Change colour", Lead::Icon(&icons::PALETTE), Action::ChangeSpaceColour(sid)));
+        // These two are drawn as sections of their own (`colour_section`, `jars::logins_group`).
+        for (label, lead, action) in [("Colour", &icons::PALETTE, Action::SpaceColour), ("Logins", &icons::COOKIE, Action::ResetLogins(sid))] {
+            let mut section = entry(label, Lead::Icon(lead), action);
+            section.sep_before = true;
+            out.push(section);
+        }
     }
     append_space_removal_entries(s, sid, &mut out);
     out
 }
 
-/// Letting the Space go, the shelf it goes to, and deleting it. The shelf is there for the last
+/// The shelf, letting the Space go to it, and deleting it. The shelf is there for the last
 /// Space too: folders are let go from it. The private Space has one way out, for good, on the
 /// same key.
 fn append_space_removal_entries(s: &State, sid: SpaceId, out: &mut Vec<Entry>) {
@@ -418,10 +436,10 @@ fn append_space_removal_entries(s: &State, sid: SpaceId, out: &mut Vec<Entry>) {
         out.push(end);
         return;
     }
-    let mut shelf = entry("Shelf", Lead::Icon(&icons::ARCHIVE), Action::OpenShelf);
+    let mut shelf = entry("Shelf", Lead::Icon(&icons::SHELF), Action::OpenShelf);
+    shelf.sep_before = true;
+    out.push(shelf);
     if !s.b.can_archive_normal() {
-        shelf.sep_before = true;
-        out.push(shelf);
         return;
     }
     let mut archive = entry("Let go of Space…", Lead::Icon(&icons::ARCHIVE), Action::ArchiveSpace(sid));
@@ -429,9 +447,7 @@ fn append_space_removal_entries(s: &State, sid: SpaceId, out: &mut Vec<Entry>) {
     if sid == s.b.active_space {
         archive.shortcut = s.keymap.hint("space.let_go");
     }
-    archive.sep_before = true;
     out.push(archive);
-    out.push(shelf);
     let mut delete = entry("Delete Space…", Lead::Icon(&icons::TRASH), Action::DeleteSpace(sid));
     delete.danger = true;
     out.push(delete);
@@ -788,10 +804,21 @@ fn first_enabled(list: &[Entry]) -> usize {
 
 // ---- Opening & closing menus --------------------------------------------------------------------
 
+/// Where the element a pointer event came to is, in its window.
+fn rect_of(p: PointerEvent) -> [f32; 4] {
+    [(p.window_x - p.x).max(0.0), (p.window_y - p.y).max(0.0), p.w.max(1.0), p.h.max(1.0)]
+}
+
 impl State {
     fn open_menu_common(&mut self, target: MenuTarget, tab: TabId, p: PointerEvent, return_key: String, tx: &mut Tx) {
+        let keyboard = tx.press_activation().is_none() && !p.touch();
+        self.open_menu_beside(target, tab, rect_of(p), keyboard, return_key, tx);
+    }
+
+    /// Opens a menu for the element at `at`, in the points of the window it is in.
+    fn open_menu_beside(&mut self, target: MenuTarget, tab: TabId, at: [f32; 4], keyboard: bool, return_key: String, tx: &mut Tx) {
         self.hover_preview.cancel_for_menu();
-        self.close_appearance();
+        self.close_appearance_picker();
         self.close_site_info();
         self.renaming = None;
         self.clear_new_space();
@@ -812,27 +839,8 @@ impl State {
             crate::suggest::clear(self);
         }
         self.engine.send(Command::ClosePopover);
-        let keyboard = tx.press_activation().is_none() && !p.touch();
-        let anchor = crate::sidebar_peek::to_main_rect(
-            self,
-            [
-                (p.window_x - p.x).max(0.0),
-                (p.window_y - p.y).max(0.0),
-                p.w.max(1.0),
-                p.h.max(1.0),
-            ],
-        );
-        let mut menu = TabMenu {
-            target,
-            tab,
-            section: Section::Root,
-            keys: ListKeys::default(),
-            anchor,
-            return_key,
-            keyboard,
-            blurred: None,
-            pointer_pos: None,
-        };
+        let anchor = crate::sidebar_peek::to_main_rect(self, at);
+        let mut menu = TabMenu::new(target, tab, Section::Root, anchor, return_key, keyboard);
         let l = look(self);
         let list = entries(self, &l, &menu);
         menu.hold_first(&list);
@@ -868,7 +876,7 @@ impl State {
             return;
         }
         self.hover_preview.cancel_for_menu();
-        self.close_appearance();
+        self.close_appearance_picker();
         self.close_site_info();
         self.renaming = None;
         self.clear_new_space();
@@ -888,17 +896,7 @@ impl State {
             self.bar.pop_swallow_repeat = false;
             crate::suggest::clear(self);
         }
-        let mut menu = TabMenu {
-            target: MenuTarget::Selection,
-            tab: TabId(0),
-            section,
-            keys: ListKeys::default(),
-            anchor,
-            return_key: return_key.into(),
-            keyboard,
-            blurred: None,
-            pointer_pos: None,
-        };
+        let mut menu = TabMenu::new(MenuTarget::Selection, TabId(0), section, anchor, return_key.into(), keyboard);
         let l = look(self);
         let list = entries(self, &l, &menu);
         if list.is_empty() {
@@ -918,24 +916,65 @@ impl State {
         self.open_menu_common(MenuTarget::Folder(fid), TabId(0), p, return_key, tx);
     }
 
-    /// Opens the Space context menu targeting `sid` (current or background Space dot).
+    /// Opens the menu of Space `sid` from a right click on its name or its dot.
     pub fn open_space_menu(&mut self, sid: SpaceId, p: PointerEvent, return_key: String, tx: &mut Tx) {
         if self.b.space(sid).is_none() {
             return;
         }
         self.open_menu_common(MenuTarget::Space(sid), TabId(0), p, return_key, tx);
+        self.hold_the_spaces_colour();
     }
 
-    /// Opens the Space header context menu (rename, colour, folders, let go and delete) with
-    /// keyboard focus return to `return_key` on Escape.
-    pub fn open_space_header_menu(&mut self, p: PointerEvent, return_key: String, tx: &mut Tx) {
-        self.open_menu_common(MenuTarget::Sidebar(None), TabId(0), p, return_key, tx);
+    /// Opens the menu of the Space on screen from its name: a click, or Return or Space on it.
+    /// `at` is where the name is, for a key.
+    pub fn press_space_name(&mut self, return_key: &str, at: Option<[f32; 4]>, tx: &mut Tx) {
+        let clicked = tx.press_point();
+        let Some(at) = clicked.map(rect_of).or(at) else { return };
+        self.open_menu_beside(MenuTarget::Space(self.b.active_space), TabId(0), at, clicked.is_none(), return_key.into(), tx);
+        self.hold_the_spaces_colour();
+        let clock = tx.clock();
+        if let Some(m) = &mut self.tab_menu {
+            m.clicked = clicked.map(|_| clock);
+        }
+    }
+
+    /// The keys start on the colour the Space has.
+    fn hold_the_spaces_colour(&mut self) {
+        let Some(at) = colour_space(self).and_then(|id| self.b.space(id)).map(|sp| Place::at(self, sp.color(&self.theme))) else { return };
+        if let Some(m) = &mut self.tab_menu {
+            m.swatch = at;
+        }
+    }
+
+    /// A press outside the menu closes it. A second click on the Space's name renames it instead:
+    /// the first one opened the menu, and the menu's window is over the name by now.
+    fn press_outside(&mut self, restore: bool, tx: &mut Tx) {
+        let Some(m) = &self.tab_menu else { return };
+        let again = m.clicked.is_some_and(|at| tx.clock() - at <= tx.double_click_interval()) && m.return_key == "space-name" && m.pointer_over_anchor();
+        if again {
+            self.dismiss_tab_menu_quiet();
+            self.start_space_rename(self.b.active_space, tx);
+        } else {
+            self.close_tab_menu(tx, restore);
+        }
+    }
+
+    /// Whether what opened `menu` is still there to take the keys back.
+    fn can_return(&self, menu: &TabMenu) -> bool {
+        match menu.target {
+            MenuTarget::Tab(id) => self.b.current().contains(id),
+            MenuTarget::Folder(fid) => self.b.current().folder(fid).is_some(),
+            MenuTarget::Sidebar(_) => false,
+            // The strip's buttons leave the keys with the page.
+            MenuTarget::Space(sid) => self.b.space(sid).is_some() && menu.return_key != STRIP_SPACE,
+            MenuTarget::Selection => !self.ordered_selected_tabs().is_empty(),
+        }
     }
 
     /// Opens the sidebar folder context menu from its overflow `…` button.
     pub fn open_folder_menu_button(&mut self, fid: FolderId, return_key: String, tx: &mut Tx) {
         self.hover_preview.cancel_for_menu();
-        self.close_appearance();
+        self.close_appearance_picker();
         self.close_site_info();
         self.renaming = None;
         self.clear_new_space();
@@ -964,10 +1003,10 @@ impl State {
     }
 
     /// Opens a blank-sidebar / section creation context menu (`New kept folder` / `New regular folder`).
-    pub fn open_sidebar_menu(&mut self, section: Option<FolderSection>, p: PointerEvent, tx: &mut Tx) {
+    pub fn open_sidebar_menu(&mut self, section: FolderSection, p: PointerEvent, tx: &mut Tx) {
         self.hover_preview.cancel_for_menu();
         let anchor = crate::sidebar_peek::to_main_rect(self, [p.window_x.max(0.0), p.window_y.max(0.0), 1.0, 1.0]);
-        self.close_appearance();
+        self.close_appearance_picker();
         self.close_site_info();
         self.renaming = None;
         self.clear_new_space();
@@ -988,17 +1027,7 @@ impl State {
             crate::suggest::clear(self);
         }
         self.engine.send(Command::ClosePopover);
-        let mut menu = TabMenu {
-            target: MenuTarget::Sidebar(section),
-            tab: TabId(0),
-            section: Section::Root,
-            keys: ListKeys::default(),
-            anchor,
-            return_key: String::new(),
-            keyboard: false,
-            blurred: None,
-            pointer_pos: None,
-        };
+        let mut menu = TabMenu::new(MenuTarget::Sidebar(section), TabId(0), Section::Root, anchor, String::new(), false);
         let l = look(self);
         let list = entries(self, &l, &menu);
         menu.hold_first(&list);
@@ -1013,17 +1042,7 @@ impl State {
             return;
         }
         self.hover_preview.cancel_for_menu();
-        let mut menu = TabMenu {
-            target: MenuTarget::Tab(id),
-            tab: id,
-            section,
-            keys: ListKeys::default(),
-            anchor,
-            return_key: return_key.into(),
-            keyboard,
-            blurred: None,
-            pointer_pos: None,
-        };
+        let mut menu = TabMenu::new(MenuTarget::Tab(id), id, section, anchor, return_key.into(), keyboard);
         let l = look(self);
         let list = entries(self, &l, &menu);
         if section != Section::Root && list.len() > 1 && keyboard {
@@ -1040,17 +1059,7 @@ impl State {
             return;
         }
         self.hover_preview.cancel_for_menu();
-        let mut menu = TabMenu {
-            target: MenuTarget::Folder(fid),
-            tab: TabId(0),
-            section,
-            keys: ListKeys::default(),
-            anchor,
-            return_key: return_key.into(),
-            keyboard,
-            blurred: None,
-            pointer_pos: None,
-        };
+        let mut menu = TabMenu::new(MenuTarget::Folder(fid), TabId(0), section, anchor, return_key.into(), keyboard);
         let l = look(self);
         let list = entries(self, &l, &menu);
         menu.hold_first(&list);
@@ -1063,17 +1072,7 @@ impl State {
             return;
         }
         self.hover_preview.cancel_for_menu();
-        let mut menu = TabMenu {
-            target: MenuTarget::Space(sid),
-            tab: TabId(0),
-            section: Section::Root,
-            keys: ListKeys::default(),
-            anchor,
-            return_key: return_key.into(),
-            keyboard,
-            blurred: None,
-            pointer_pos: None,
-        };
+        let mut menu = TabMenu::new(MenuTarget::Space(sid), TabId(0), Section::Root, anchor, return_key.into(), keyboard);
         let l = look(self);
         let list = entries(self, &l, &menu);
         if list.is_empty() {
@@ -1081,6 +1080,7 @@ impl State {
         }
         menu.hold_first(&list);
         self.tab_menu = Some(menu);
+        self.hold_the_spaces_colour();
     }
 
     /// Closes the tab context menu. When `restore_tab_focus` is true (Escape / ArrowLeft dismissal),
@@ -1088,17 +1088,11 @@ impl State {
     /// the active page when closing the live overlay window.
     pub fn close_tab_menu(&mut self, tx: &mut Tx, restore_tab_focus: bool) {
         let Some(menu) = self.tab_menu.take() else { return };
+        self.close_appearance_picker();
         let menu_tab = (matches!(menu.target, MenuTarget::Tab(_)) && menu.pointer_over_anchor()).then_some(menu.tab);
         self.hover_preview.on_menu_closed(menu_tab, self.hovered);
         crate::sync_bar_overlay(self, None, false, tx);
-        let can_restore = match menu.target {
-            MenuTarget::Tab(id) => self.b.tab(id).is_some() && self.b.current().contains(id),
-            MenuTarget::Folder(fid) => self.b.current().folder(fid).is_some(),
-            MenuTarget::Sidebar(_) => menu.return_key == "space-name" && !self.b.in_private(),
-            MenuTarget::Space(sid) => self.b.space(sid).is_some(),
-            MenuTarget::Selection => !self.ordered_selected_tabs().is_empty(),
-        };
-        if restore_tab_focus && !menu.return_key.is_empty() && can_restore {
+        if restore_tab_focus && !menu.return_key.is_empty() && self.can_return(&menu) {
             // The ring comes back only when the keyboard was driving (as a web menu's trigger):
             // a click outside the menu dismisses it too, and must not leave a ring on the tab row.
             let ring = menu.keyboard || tx.focus_visible();
@@ -1119,6 +1113,7 @@ impl State {
     /// state change is already taking focus).
     pub fn dismiss_tab_menu_quiet(&mut self) {
         if let Some(menu) = self.tab_menu.take() {
+            self.close_appearance_picker();
             let menu_tab = (matches!(menu.target, MenuTarget::Tab(_)) && menu.pointer_over_anchor()).then_some(menu.tab);
             self.hover_preview.on_menu_closed(menu_tab, self.hovered);
             crate::sync_bar_overlay_no_tx(self);
@@ -1197,6 +1192,10 @@ impl State {
                 if has_targets {
                     self.set_tab_menu_section(Section::MoveToSpace, tx);
                 }
+                return;
+            }
+            Action::SpaceColour => {
+                Place::Menu.pick(self, menu.swatch, tx);
                 return;
             }
             Action::OpenFolderColour => {
@@ -1465,8 +1464,8 @@ impl State {
                     }
                 }
             }
-            Action::ChangeSpaceColour(sid) => {
-                self.open_appearance_for(sid, tx);
+            Action::ResetLogins(sid) => {
+                self.open_sign_out_space_popup(sid, Some(menu.return_key), tx);
             }
             Action::ArchiveSpace(sid) => {
                 self.open_archive_space_popup(sid, None, tx);
@@ -1487,21 +1486,14 @@ impl State {
             Action::CloseSelection => {
                 self.close_selected_tabs();
             }
-            Action::Back | Action::OpenMoveToFolder | Action::OpenMoveToSpace | Action::OpenSplitWith | Action::OpenMoreAudio | Action::OpenFolderColour => {}
+            Action::Back | Action::OpenMoveToFolder | Action::OpenMoveToSpace | Action::OpenSplitWith | Action::OpenMoreAudio | Action::OpenFolderColour | Action::SpaceColour => {}
         }
         tx.animated();
     }
 
     fn restore_menu_focus(&mut self, menu: &TabMenu, tx: &mut Tx) {
         if menu.keyboard && !menu.return_key.is_empty() {
-            let valid = match menu.target {
-                MenuTarget::Tab(id) => self.b.current().contains(id),
-                MenuTarget::Folder(fid) => self.b.current().folder(fid).is_some(),
-                MenuTarget::Sidebar(_) => menu.return_key == "space-name" && !self.b.in_private(),
-                MenuTarget::Space(sid) => self.b.space(sid).is_some(),
-                MenuTarget::Selection => !self.ordered_selected_tabs().is_empty(),
-            };
-            if valid {
+            if self.can_return(menu) {
                 self.restore_focus = Some((menu.return_key.clone(), true));
                 if self.bar_inline {
                     tx.focus(menu.return_key.clone(), true);
@@ -1568,6 +1560,22 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if held && (matches!(ev.key, Key::Left | Key::Right) || ev.key == Key::Text(" ".into())) {
         return true;
     }
+    // The picker has a text field, sliders and a button: the keys are theirs until it closes.
+    if s.appearance.open {
+        if ev.key == Key::Escape {
+            Place::Menu.cancel(s, tx);
+            return true;
+        }
+        return is_chord(ev);
+    }
+    // Left and Right go along the swatches; Up and Down leave them, as any line.
+    if matches!(ev.key, Key::Left | Key::Right) && menu.keys.held().is_some_and(|i| list[i].action == Action::SpaceColour) {
+        let n = appearance::SWATCH_ORDER.len() + 1;
+        menu.swatch = (menu.swatch + if ev.key == Key::Right { 1 } else { n - 1 }) % n;
+        s.tab_menu = Some(menu);
+        tx.instant();
+        return true;
+    }
     let hit = menu.keys.press(ev, tx.clock(), &lines(&list).nested(nested));
     s.tab_menu = Some(menu);
     match hit {
@@ -1606,7 +1614,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         MenuTarget::Space(sid) => s.b.space(sid).is_some(),
         MenuTarget::Selection => !s.ordered_selected_tabs().is_empty(),
     };
-    if !target_valid || (!s.sidebar && !s.peek.is_visible()) {
+    if !target_valid || (!s.sidebar && !s.peek.is_visible() && menu.return_key != STRIP_SPACE) {
         s.close_tab_menu(tx, false);
         return true;
     }
@@ -1684,7 +1692,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let reduced_transparency = cx.system_reduced_transparency();
     let blur = s.theme.effects.bar_blur && !reduced_transparency;
 
-    let w = if menu.target == MenuTarget::Selection {
+    let of_space = matches!(menu.target, MenuTarget::Space(_));
+    let w = if of_space {
+        SPACE_MENU_W.min((win_w - EDGE_PAD * 2.0).max(160.0))
+    } else if menu.target == MenuTarget::Selection {
         226.0_f32.min((win_w - EDGE_PAD * 2.0).max(160.0))
     } else {
         menu_width(win_w)
@@ -1703,6 +1714,19 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             card = card.line();
         }
         let act = item.action;
+        if let Some(sp) = colour_space(s).and_then(|id| s.b.space(id)) {
+            match act {
+                Action::SpaceColour => {
+                    card = card.own(|c, lit| (colour_section(s, &l, c, sp, lit.then_some(menu.swatch)), lit.then(|| Place::Menu.key_at(menu.swatch))));
+                    continue;
+                }
+                Action::ResetLogins(_) => {
+                    card = card.own(|c, lit| (crate::jars::logins_group(&l, c, sp, lit).px(9.0).py(4.0), lit.then(|| "space-logins-reset".into())));
+                    continue;
+                }
+                _ => {}
+            }
+        }
         card = card.item(|r| {
             let r = r.keys(if item.submenu { "" } else { &item.shortcut }).checked(item.checked && !item.submenu).danger(item.danger);
             match &item.lead {
@@ -1712,16 +1736,60 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             }
         }, move |s: &mut State, tx: &mut rune::Tx| s.run_tab_menu_action(act, tx));
     }
-    let card = card.view(on_key, |s: &mut State, tx| s.close_tab_menu(tx, true)).w(w).max_h(h); // sweep: allow, paired with backdrop outside-click dismissal below
+    let card = card.view(on_key, |s: &mut State, tx| s.press_outside(true, tx)).w(w); // sweep: allow, paired with backdrop outside-click dismissal below
+    let card = if of_space {
+        let (left, up, down, room) = space_card_place(menu, sidebar_on_right(s), s.theme.layout.sidebar_width, w, win_w, win_h);
+        card.max_h(room).pin(Some(left), down, None, up)
+    } else {
+        card.max_h(h).absolute(left, top)
+    };
 
     root.on_pointer_move_local(|s: &mut State, ev: PointerEvent, _| {
             if let Some(m) = &mut s.tab_menu {
                 m.pointer_pos = Some([ev.window_x, ev.window_y]);
             }
         })
-        .on_press(|s: &mut State, tx: &mut rune::Tx| s.close_tab_menu(tx, false)) // sweep: allow, paired with modal dismissal above
+        .on_press(|s: &mut State, tx: &mut rune::Tx| s.press_outside(false, tx)) // sweep: allow, paired with modal dismissal above
         .on_secondary_press(|s: &mut State, _, tx| s.close_tab_menu(tx, false))
-        .child(card.absolute(left, top))
+        .child(card)
+}
+
+/// Where a Space's menu goes: under its name, or over its dot at the foot, as wide as the sidebar's
+/// inside. Its left edge, its bottom or its top, and the height it has room for.
+fn space_card_place(menu: &TabMenu, on_right: bool, sidebar_w: f32, w: f32, win_w: f32, win_h: f32) -> (f32, Option<f32>, Option<f32>, f32) {
+    const GAP: f32 = 5.0;
+    let [x, y, _, h] = menu.anchor;
+    let left = match (menu.return_key == STRIP_SPACE, on_right) {
+        (true, _) => x,
+        (_, true) => win_w - sidebar_w + 10.0,
+        _ => 10.0,
+    };
+    let left = left.clamp(EDGE_PAD, (win_w - w - EDGE_PAD).max(EDGE_PAD));
+    if y > win_h * 0.5 {
+        let up = (win_h - y + GAP).clamp(EDGE_PAD, win_h * 0.5);
+        (left, Some(up), None, win_h - up - EDGE_PAD)
+    } else {
+        let down = y + h + GAP;
+        (left, None, Some(down), win_h - down - EDGE_PAD)
+    }
+}
+
+/// The colour of a Space, in its menu: its name for now, the swatches, and the picker for any
+/// other while it is open. `lit`: the swatch the keys are on.
+fn colour_section(s: &State, l: &Look, c: &kit::Colors, sp: &lointain_core::Space, lit: Option<usize>) -> El {
+    let hex = Place::Menu.shown_hex(s, sp.id);
+    let head = row()
+        .w_full()
+        .gap(6.0)
+        .center_y()
+        .child(text("Colour").font(l.font(12.5, 450.0)).color(c.ink).grow(1.0))
+        .child(text(appearance::colour_name(&s.theme, &hex)).key("space-colour-name").font(l.font(11.5, 450.0)).color(c.muted).shrink_by(0.0));
+    let swatches = appearance::colour_swatches(s, l, Place::Menu, &hex, |b| b)
+        .into_iter()
+        .enumerate()
+        .map(|(i, b)| if lit == Some(i) { b.outline(2.0, 1.0, l.accent) } else { b });
+    let swatches = row().key("swatches").role("radiogroup").label(format!("Colour for {}", sp.name)).w_full().justify_between().center_y().children(swatches);
+    col().w_full().px(9.0).py(5.0).gap(8.0).child(head).child(swatches).children(appearance::colour_picker(s, l, Place::Menu, SPACE_MENU_W - 32.0))
 }
 
 // ---- Tests --------------------------------------------------------------------------------------
@@ -1770,6 +1838,8 @@ mod tests {
             keyboard: false,
             blurred: None,
             pointer_pos: None,
+            swatch: 0,
+            clicked: None,
         };
 
         // Normal space with multiple spaces and tabs: all root items enabled; direct Mute tab and
@@ -1858,6 +1928,8 @@ mod tests {
             keyboard: false,
             blurred: None,
             pointer_pos: None,
+            swatch: 0,
+            clicked: None,
         };
         let list = entries(&s, &l, &m);
         assert_eq!(list.iter().find(|e| e.action == Action::Reload).unwrap().shortcut, "⇧⌘R");

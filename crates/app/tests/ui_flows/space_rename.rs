@@ -32,6 +32,7 @@ fn double_click_key(rt: &mut Runtime<State>, key: &str) {
     let x = r[0] + r[2] * 0.5;
     let y = r[1] + r[3] * 0.5;
     rt.pointer_move(x, y);
+    crate::common::a_while_later(rt);
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);
@@ -129,8 +130,7 @@ fn inline_double_click_preselect_enter_check_outside_click_escape_and_validation
 
     // Compact check button saves valid name.
     double_click_key(&mut rt, "space-name");
-    rt.state.renaming.as_mut().unwrap().1 = rune::TextEdit::new("South Tyrol");
-    rt.frame(1.0 / 60.0);
+    type_text(&mut rt, "South Tyrol");
     rt.click("space-rename-save");
     rt.frame(1.0 / 60.0);
     assert!(rt.state.renaming.is_none());
@@ -159,13 +159,11 @@ fn right_click_space_header_and_background_space_dot_menus_and_keyboard_access()
     let work = rt.state.b.spaces[1].id;
     let orig_active = rt.state.b.current().active;
 
-    // Right-click Space header -> menu includes Rename Space AND existing folder/archive actions.
+    // Right-click Space header -> menu has Rename Space.
     right_click_key(&mut rt, "space-title");
     assert!(rt.state.tab_menu.is_some());
     let labels: Vec<String> = rt.elements().into_iter().filter(|e| !e.exiting).filter_map(|e| e.text).collect();
     assert!(labels.iter().any(|l| l == "Rename Space"), "header menu missing Rename Space: {labels:?}");
-    assert!(labels.iter().any(|l| l == "New kept folder"), "header menu must keep New kept folder");
-    assert!(labels.iter().any(|l| l == "New regular folder"), "header menu must keep New regular folder");
 
     // Click "Rename Space" from header menu -> enters inline edit on active Space.
     let rename_rect = rt
@@ -182,9 +180,10 @@ fn right_click_space_header_and_background_space_dot_menus_and_keyboard_access()
     press_key(&mut rt, Key::Escape);
     assert!(rt.state.renaming.is_none());
 
-    // Keyboard access: focus space-name and press Enter -> enters inline edit.
+    // From the keyboard: Return on the name opens its menu on Rename Space, and Return again edits it.
     rt.update(|_s, tx| tx.focus("space-name", true));
     rt.frame(1.0 / 60.0);
+    press_key(&mut rt, Key::Enter);
     press_key(&mut rt, Key::Enter);
     assert_eq!(rt.state.renaming.as_ref().map(|(id, _)| *id), Some(personal));
     press_key(&mut rt, Key::Escape);

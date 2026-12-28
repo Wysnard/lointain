@@ -17,7 +17,7 @@ fn started_in_work() -> Vec<Step> {
     vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 1 })]
 }
 
-/// "Reset this space's logins and site data" from the bar asks first. Reset gives Work a new,
+/// "Reset this Space's logins and site data" from the bar asks first. Reset gives Work a new,
 /// empty jar (2: jar numbers are never reused), makes its page on screen again in it, and drops
 /// the old jar. Personal keeps the original profile.
 #[test]

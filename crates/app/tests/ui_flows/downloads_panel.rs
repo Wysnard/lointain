@@ -68,7 +68,6 @@ fn assert_footer_inset(label: &str, els: &[ElementInfo], peeking: bool) {
         "spaces-strip",
         "spaces-trailing",
         "new-space-button",
-        "appearance-button",
         "settings-button",
     ] {
         if let Some(el) = maybe_el(els, key) {

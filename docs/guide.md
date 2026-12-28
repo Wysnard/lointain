@@ -13,7 +13,7 @@ Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, ke
 - **Smart ranking and inline completion.** Queries without a strong tab or command match put web search first, with live suggestions underneath (off in private browsing). Pages from your history are ordered by how well they match and by how often and how recently you visited them, so this week's page comes before last year's. A page you pick a few times for the same letters comes first for them; the bar remembers that with your history, clears it with your history, and never learns in private browsing. Several words match in any order, in the title or the address (`booking ortisei`). Typing a visited host (`gi` → `github.com`) completes inline: press **→** to accept or **Enter** to open.
 - **Fast keyboard navigation.** Cycle results with **↓ / ↑** or **Tab / ⇧Tab**. Press **→** on a Space, command, or empty bar to open follow-up options: switch search engines, search in a split or private tab, move tabs, or preview Space colours live.
 - **Starts where you are.** Before you type, the bar offers what fits this tab (keep, pin, split, copy its link), then your recent tabs. Press **⌘1**…**⌘9** to run a numbered row.
-- **Quiet by default.** The bar keeps a calm ink wash for ordinary results and reserves rose for destructive confirmations (*Delete space*, *End private*). **⌘K** stays free for web apps.
+- **Quiet by default.** The bar keeps a calm ink wash for ordinary results and reserves rose for destructive confirmations (*Delete this Space*, *End private*). **⌘K** stays free for web apps.
 
 ## Spaces with their own logins
 
@@ -22,7 +22,7 @@ Every Space is its own Chromium profile with separate cookies, logins, site stor
 - **Switch Spaces your way.** Swipe sideways with two fingers on the sidebar, press **⌃⌘← / ⌃⌘→**, go straight to one with **⌃⌘1**…**⌃⌘9**, or click the Space dots at the bottom. With more Spaces than fit there, the arrows beside the dots and a swipe over them show the others, and a small mark under an arrow says the Space you are in is that way.
 - **A start screen of its own.** With no tab open, a Space shows the last pages you visited in it, never another Space's. Press **1** to **6** to open one; if it is already open there, you go to its tab. Pages imported from another browser show up once you open them in that Space.
 - **Reloads on move, asks if busy.** Moving a tab reloads it under the destination Space's logins, asking first if the page is in a call, playing media, downloading, or holding typed text. On a sign-in page, a quiet note offers **Open there** if another open Space holds cookies for that site.
-- **Tint, rename, let go, or reset.** Give each Space a pastel wash or any `#hex`, rename it inline, let go of finished projects, or reset a Space to sign out of every site in one step.
+- **One menu for a Space.** Click its name at the top of the sidebar, or right-click the name or its dot, to rename it, give it a pastel wash or any `#hex`, reset its logins to sign out of every site in one step, open the shelf, let it go, or delete it. A double-click on the name renames it at once. With the sidebar hidden, the Space's name stays in the strip at the top and opens the same menu.
 
 ![Lointain tinted with a custom peach Space colour and the command bar offering Options and Apply](images/space-colour.png)
 
@@ -33,7 +33,7 @@ A Space is a context. Inside it, folders are the single way to group tabs.
 - **Kept vs. regular folders.** **Kept folders** hold links that stay, like bookmarks. **Regular folders** hold live tabs for a task you are doing now. Drag a regular folder into Kept to save every tab, or let it go when finished.
 - **Whole-folder actions.** Right-click a folder or open it in **⌘T** to colour it, split two of its tabs, duplicate it, close its tabs, or search inside it. **Keep** moves it above the line, and again moves it back. **Ungroup** leaves its tabs loose.
 - **Ask your agent.** Type a task in **⌘T** and press **⌥↵**: Lointain runs the [Claude Code](https://code.claude.com/docs/en/setup) you already have, and it works beside you, in a small pill over the page that you can drag anywhere. See [Ask your agent](#ask-your-agent).
-- **The shelf.** Folders and Spaces you let go of leave the sidebar whole and wait in **⌘T → Shelf**, in one list with the tabs you closed. Find them by name, tab title, or address; **Enter** restores, **⌘⌫** deletes for good. The Space's right-click menu opens it too. Folders and Spaces stay 30 days, or as long as you choose in Settings → General (`[shelf] keep_days`); closed tabs stay until you quit. A closed page with text typed in it comes back with the text for 10 minutes (the last five).
+- **The shelf.** Folders and Spaces you let go of leave the sidebar whole and wait in **⌘T → Shelf**, in one list with the tabs you closed. Find them by name, tab title, or address; **Enter** restores, **⌘⌫** deletes for good. The Space's menu opens it too. Folders and Spaces stay 30 days, or as long as you choose in Settings → General (`[shelf] keep_days`); closed tabs stay until you quit. A closed page with text typed in it comes back with the text for 10 minutes (the last five).
 
 ![Lointain command bar scoped to a folder alongside kept folders and a finished Claude agent folder](images/folders.png)
 

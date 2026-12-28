@@ -1,25 +1,22 @@
-//! Headless integration tests for native 03 Space context menu:
-//! - Right-click Space header or Space dot exposes Rename Space, Change colour, and Archive Space…
-//!   while preserving existing actions (New kept/regular folder on header, Switch to <Space> on
-//!   background Space dot) and never introducing a setup dialog.
-//! - Rename Space uses existing inline header editing for active Space and existing command bar
-//!   rename scope for background Space without switching active Space/page.
-//! - Change colour opens the existing persistent Appearance picker targeting the right-clicked Space
-//!   (active or background) without switching active Space/page; palette & custom hex edits persist
-//!   to the targeted Space only and never bleed drafts into the active Space's window tint.
-//! - Archive and Delete confirm the targeted Space without switching and hide on the last Space.
-//! - The private Space's dot has a menu too, and ⇧⌘W lets it go: both ask, then end the session.
-//! - Private mode isolation and Escape focus restoration are preserved.
+//! The one menu of a Space (`tab_menu.rs`):
+//! - It opens from the Space's name, from its dot at the foot, and from the strip over the page
+//!   while the sidebar is hidden: rename, colour, logins, the shelf, let go and delete.
+//! - A click on the name opens it at once, and a double click still renames.
+//! - The keys reach all of it, the swatches and the colour picker too.
+//! - A Space in the background is changed without switching to it, and its colour being tried does
+//!   not tint the window.
+//! - The last Space can't be let go or deleted. The private Space's menu has one way out, and ⇧⌘W
+//!   lets it go: both ask, then end the session.
 
 use lointain::appearance;
 use lointain::confirm::SpaceConfirm;
 use lointain::state::State;
-use lointain_core::commands::Action as CoreAction;
-use lointain_core::SpaceColor;
+use lointain::tab_menu::MenuTarget;
+use lointain_core::{SpaceColor, SpaceId};
 use lointain_core::scope::{BarScope, CommandScope};
 use rune::{Key, Runtime};
 
-use crate::common::{cmd_shift, main_runtime, press_key, right_click_key};
+use crate::common::{a_while_later, cmd_shift, main_runtime, press_key, right_click_key};
 
 fn rect_of_text(rt: &Runtime<State>, label: &str) -> Option<[f32; 4]> {
     rt.elements()
@@ -69,168 +66,253 @@ fn the_space_menu_opens_the_shelf() {
     assert!(rect_of_text(&rt, "Shelf").is_none());
 }
 
-#[test]
-fn space_header_menu_exposes_rename_change_colour_folders_and_archive() {
-    let mut rt = main_runtime(|_| {}, (1280.0, 1024.0));
-    let personal = rt.state.b.active_space;
-    let orig_active = rt.state.b.current().active;
+fn menu_space(rt: &Runtime<State>) -> Option<SpaceId> {
+    match rt.state.tab_menu.as_ref()?.target {
+        MenuTarget::Space(id) => Some(id),
+        _ => None,
+    }
+}
 
-    right_click_key(&mut rt, "space-title");
-    assert!(rt.state.tab_menu.is_some());
-    let labels = visible_texts(&rt);
-    assert!(labels.iter().any(|l| l == "Rename Space"), "missing Rename Space: {labels:?}");
-    assert!(labels.iter().any(|l| l == "Change colour"), "missing Change colour: {labels:?}");
-    assert!(labels.iter().any(|l| l == "New kept folder"), "missing New kept folder: {labels:?}");
-    assert!(labels.iter().any(|l| l == "New regular folder"), "missing New regular folder: {labels:?}");
-    assert!(labels.iter().any(|l| l == "Let go of Space…"), "missing Archive Space…: {labels:?}");
+fn rect_of(rt: &Runtime<State>, key: &str) -> Option<[f32; 4]> {
+    rt.elements().into_iter().find(|e| !e.exiting && e.key.as_deref() == Some(key)).map(|e| e.rect)
+}
 
-    // Escape closes the header menu cleanly without switching Space.
-    press_key(&mut rt, Key::Escape);
-    assert!(rt.state.tab_menu.is_none());
-    assert_eq!(rt.state.b.active_space, personal);
-
-    // Click Change colour -> opens existing persistent Appearance picker targeting Personal.
-    right_click_key(&mut rt, "space-title");
-    let colour_rect = rect_of_text(&rt, "Change colour").expect("Change colour row");
-    click_rect(&mut rt, colour_rect);
-    assert!(rt.state.tab_menu.is_none());
-    assert!(rt.state.appearance_open, "Change colour must open persistent Appearance picker");
-    assert_eq!(appearance::target_space(&rt.state), personal);
-    assert_eq!(rt.state.b.active_space, personal);
-    assert_eq!(rt.state.b.current().active, orig_active);
-    let head = rt
-        .elements()
-        .into_iter()
-        .find(|e| !e.exiting && e.key.as_deref() == Some("appearance-space-name"))
-        .and_then(|e| e.text);
-    assert_eq!(head.as_deref(), Some("Personal colour"));
-
-    // Picking a palette swatch updates Personal persistently and keeps Appearance open.
-    let next_hue = if rt.state.b.space(personal).unwrap().hue == 3 { 2 } else { 3 };
-    rt.click(&format!("swatch-{next_hue}"));
-    rt.frame(1.0 / 60.0);
-    assert!(rt.state.appearance_open, "Appearance picker stays open after swatch pick");
-    assert_eq!(rt.state.b.space(personal).unwrap().hue, next_hue);
-    assert_eq!(rt.state.b.space(personal).unwrap().color, None);
-
-    // Archive Space… opens the dialog directly.
-    right_click_key(&mut rt, "space-title");
-    let arch_rect = rect_of_text(&rt, "Let go of Space…").expect("Archive Space… row");
-    click_rect(&mut rt, arch_rect);
-    assert!(rt.state.tab_menu.is_none());
-    assert!(!rt.state.bar.open);
-    assert!(matches!(rt.state.confirm, Some(SpaceConfirm::Archive { space, .. }) if space == personal));
+fn click(rt: &mut Runtime<State>, key: &str) {
+    a_while_later(rt);
+    let r = rect_of(rt, key).unwrap_or_else(|| panic!("no {key}"));
+    click_rect(rt, r);
 }
 
 #[test]
-fn active_and_background_space_dot_menus_preserve_targeting_without_accidental_switches() {
-    let mut rt = main_runtime(|_| {}, (1280.0, 1024.0));
+fn a_click_on_the_name_opens_everything_to_do_with_the_space() {
+    let mut rt = main_runtime(|_| {}, (1280.0, 860.0));
+    let personal = rt.state.b.active_space;
+    let page = rt.state.b.current().active;
+    let rows = ["Rename Space", "Colour", "Logins", "Shelf", "Let go of Space…", "Delete Space…"];
+    click(&mut rt, "space-name");
+    assert_eq!(menu_space(&rt), Some(personal));
+    let tops: Vec<f32> = rows.iter().map(|r| rect_of_text(&rt, r).unwrap_or_else(|| panic!("no {r}"))[1]).collect();
+    assert!(tops.is_sorted(), "in this order: {tops:?}");
+    assert!(rect_of(&rt, "tab-menu").unwrap()[1] >= rect_of(&rt, "space-name").unwrap()[1] + 22.0, "under the name, which stays in sight");
+    press_key(&mut rt, Key::Escape);
+
+    // A right click on the name or on the dot opens the same.
+    let dot = format!("space-{}", personal.0);
+    for key in ["space-name", &dot] {
+        right_click_key(&mut rt, key);
+        assert_eq!(menu_space(&rt), Some(personal), "{key}");
+        let labels = visible_texts(&rt);
+        assert!(rows.iter().all(|r| labels.iter().any(|l| l == r)), "{key}: {labels:?}");
+        press_key(&mut rt, Key::Escape);
+        assert!(rt.state.tab_menu.is_none());
+    }
+
+    // A swatch colours the Space and leaves the menu open; Reset asks first.
+    click(&mut rt, "space-name");
+    click(&mut rt, "swatch-3");
+    assert_eq!((rt.state.b.current().hue, menu_space(&rt)), (3, Some(personal)));
+    click(&mut rt, "space-logins-reset");
+    assert!(rt.state.tab_menu.is_none());
+    assert!(matches!(rt.state.confirm, Some(SpaceConfirm::SignOut { space, .. }) if space == personal));
+    press_key(&mut rt, Key::Escape);
+    assert_eq!((rt.state.b.active_space, rt.state.b.current().active), (personal, page));
+}
+
+/// The first click opens the menu without waiting to see whether a second one comes. The second
+/// lands on the menu's layer, which is over the name by then.
+#[test]
+fn a_double_click_on_the_name_still_renames() {
+    let mut rt = main_runtime(|_| {}, (1280.0, 860.0));
+    let personal = rt.state.b.active_space;
+    click(&mut rt, "space-name");
+    assert_eq!(menu_space(&rt), Some(personal), "at once");
+    let r = rect_of(&rt, "space-name").unwrap();
+    click_rect(&mut rt, r);
+    assert!(rt.state.tab_menu.is_none());
+    assert_eq!(rt.state.renaming.as_ref().map(|(id, _)| *id), Some(personal));
+    // The field keeps the keys: what is typed takes the old name's place.
+    for c in ["H", "o", "m", "e"] {
+        press_key(&mut rt, Key::Text(c.into()));
+        a_while_later(&mut rt);
+    }
+    assert_eq!(rt.state.renaming.as_ref().map(|(_, ed)| ed.text.as_str()), Some("Home"));
+    press_key(&mut rt, Key::Escape);
+
+    // A second click after a while only closes it.
+    click(&mut rt, "space-name");
+    a_while_later(&mut rt);
+    click_rect(&mut rt, r);
+    assert!(rt.state.tab_menu.is_none() && rt.state.renaming.is_none());
+}
+
+#[test]
+fn the_keys_reach_all_of_the_menu() {
+    let mut rt = main_runtime(|_| {}, (1280.0, 860.0));
+    let personal = rt.state.b.active_space;
+    let hue = |rt: &Runtime<State>| rt.state.b.current().hue;
+    let open = |rt: &mut Runtime<State>, key: Key| {
+        rt.update(|_, tx| tx.focus("space-name", true));
+        rt.frame(1.0 / 60.0);
+        press_key(rt, key);
+        assert_eq!(menu_space(rt), Some(personal));
+    };
+    // Return twice renames, as Return alone used to; F2 still does at once.
+    open(&mut rt, Key::Enter);
+    press_key(&mut rt, Key::Enter);
+    assert!(rt.state.renaming.is_some());
+    press_key(&mut rt, Key::Escape);
+    rt.update(|_, tx| tx.focus("space-name", true));
+    rt.frame(1.0 / 60.0);
+    press_key(&mut rt, Key::Function(2));
+    assert!(rt.state.renaming.is_some());
+    press_key(&mut rt, Key::Escape);
+
+    // Down to the colours, along them from the one it has, and Return picks. Grey is first, then Blue.
+    open(&mut rt, Key::Text(" ".into()));
+    assert_eq!(hue(&rt), 6);
+    press_key(&mut rt, Key::Down);
+    press_key(&mut rt, Key::Right);
+    assert_eq!(hue(&rt), 6, "going along them changes nothing");
+    press_key(&mut rt, Key::Enter);
+    assert_eq!((hue(&rt), menu_space(&rt)), (0, Some(personal)));
+    // Left past the first is the last, which opens the picker. The keys are the picker's until Escape.
+    press_key(&mut rt, Key::Left);
+    press_key(&mut rt, Key::Left);
+    press_key(&mut rt, Key::Enter);
+    assert!(rt.state.appearance.open);
+    let was = rt.state.appearance.picked.hex().to_string();
+    for _ in 0..5 {
+        press_key(&mut rt, Key::Left);
+    }
+    assert_ne!(rt.state.appearance.picked.hex(), was, "its square has them");
+    press_key(&mut rt, Key::Escape);
+    assert!(!rt.state.appearance.open && menu_space(&rt).is_some());
+    assert_eq!((hue(&rt), rt.state.b.current().color.clone()), (0, None), "what was tried is forgotten");
+    // On to the logins, whose Return asks.
+    press_key(&mut rt, Key::Down);
+    press_key(&mut rt, Key::Enter);
+    assert!(matches!(rt.state.confirm, Some(SpaceConfirm::SignOut { space, .. }) if space == personal));
+    press_key(&mut rt, Key::Escape);
+
+    // Escape gives the keys back to the name.
+    open(&mut rt, Key::Enter);
+    press_key(&mut rt, Key::Escape);
+    assert!(rt.state.tab_menu.is_none());
+    press_key(&mut rt, Key::Enter);
+    assert_eq!(menu_space(&rt), Some(personal), "Return opens it again");
+}
+
+/// Hidden, the sidebar leaves the Space's name in the strip, however narrow the window and long the
+/// name. It opens the same menu, and the sidebar stays hidden.
+#[test]
+fn the_strip_says_the_space_and_opens_its_menu() {
+    for (size, name) in [((1320.0, 860.0), "Work"), ((520.0, 480.0), "Work"), ((520.0, 480.0), "Everything about the house"), ((720.0, 480.0), "Everything about the house")] {
+        let mut rt = main_runtime(
+            |s| {
+                let work = s.b.spaces[1].id;
+                s.b.rename_space(work, name).unwrap();
+                s.switch_space(work);
+                s.sidebar = false;
+                s.sidebar_shown = 0.0;
+            },
+            size,
+        );
+        let work = rt.state.b.active_space;
+        let at = rect_of(&rt, "strip-space").unwrap_or_else(|| panic!("{size:?}: no Space in the strip"));
+        assert!(rt.elements().iter().any(|e| e.path.contains("/strip-space/") && e.text.as_deref() == Some(name)), "{size:?}");
+        let middle = rect_of(&rt, "strip-middle").unwrap();
+        assert!(at[2] > 40.0 && at[0] + at[2] <= middle[0] + 0.5, "{size:?} {name}: {at:?} over the address {middle:?}");
+        for right in [false, true] {
+            if right { right_click_key(&mut rt, "strip-space") } else { click(&mut rt, "strip-space") }
+            for _ in 0..30 {
+                rt.frame(1.0 / 60.0);
+            }
+            assert_eq!(menu_space(&rt), Some(work), "{size:?}: it stays open");
+            assert!(!rt.state.sidebar && !rt.state.peek.is_visible());
+            press_key(&mut rt, Key::Escape);
+            assert!(rt.state.tab_menu.is_none());
+        }
+    }
+    let rt = main_runtime(
+        |s| {
+            s.open_private();
+            s.sidebar = false;
+            s.sidebar_shown = 0.0;
+        },
+        (1320.0, 860.0),
+    );
+    assert!(rect_of(&rt, "strip-space").is_none(), "the private badge says it there");
+}
+
+/// All of the menu is inside the window, or can be scrolled to, wherever it opens from.
+#[test]
+fn the_menu_stays_in_the_window() {
+    for side in ["left", "right"] {
+        for size in [(1320.0, 860.0), (720.0, 480.0)] {
+            for from_dot in [false, true] {
+                for picker in [false, true] {
+                    let mut rt = main_runtime(|s| s.config.sidebar.side = side.into(), size);
+                    let id = rt.state.b.active_space;
+                    right_click_key(&mut rt, &if from_dot { format!("space-{}", id.0) } else { "space-name".to_owned() });
+                    if picker {
+                        click(&mut rt, "swatch-own");
+                        assert!(rt.state.appearance.open);
+                    }
+                    let what = format!("{side} {size:?} dot {from_dot} picker {picker}");
+                    let [x, y, w, h] = rect_of(&rt, "tab-menu").unwrap();
+                    assert!(x >= 7.5 && y >= 7.5 && x + w <= size.0 - 7.5 && y + h <= size.1 - 7.5, "{what}: {:?}", [x, y, w, h]);
+                    for e in rt.elements().iter().filter(|e| e.path.contains("/tab-menu/") && !e.exiting) {
+                        assert!(e.rect[0] >= x - 0.5 && e.rect[0] + e.rect[2] <= x + w + 0.5, "{what}: {} {:?}", e.path, e.rect);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_dots_menu_changes_its_space_without_switching_to_it() {
+    let mut rt = main_runtime(|_| {}, (1280.0, 860.0));
     let personal = rt.state.b.active_space;
     let work = rt.state.b.spaces[1].id;
-    let orig_active = rt.state.b.current().active;
-    let personal_orig_hue = rt.state.b.space(personal).unwrap().hue;
-    let personal_orig_color = rt.state.b.space(personal).unwrap().color.clone();
+    let page = rt.state.b.current().active;
+    let own = |rt: &Runtime<State>, id| rt.state.b.space(id).map(|sp| (sp.hue, sp.color.clone())).unwrap();
+    let before = own(&rt, personal);
+    let dot = format!("space-{}", work.0);
 
-    // 1. Active Space dot menu: Rename Space, Change colour, Archive Space… (no Switch to).
     right_click_key(&mut rt, &format!("space-{}", personal.0));
-    let active_labels = visible_texts(&rt);
-    assert!(!active_labels.iter().any(|l| l.starts_with("Switch to ")));
-    assert!(active_labels.iter().any(|l| l == "Rename Space"));
-    assert!(active_labels.iter().any(|l| l == "Change colour"));
-    assert!(active_labels.iter().any(|l| l == "Let go of Space…"));
-    assert!(active_labels.iter().any(|l| l == "Delete Space…"));
-
-    // Clicking Rename Space on active dot enters existing inline edit (name only, no setup dialog).
-    let rename_rect = rect_of_text(&rt, "Rename Space").expect("Rename Space row");
-    click_rect(&mut rt, rename_rect);
-    assert_eq!(rt.state.renaming.as_ref().map(|(id, _)| *id), Some(personal));
-    assert!(!rt.state.appearance_open);
+    assert!(!visible_texts(&rt).iter().any(|l| l.starts_with("Switch to ")), "it is here already");
     press_key(&mut rt, Key::Escape);
-    assert!(rt.state.renaming.is_none());
 
-    // 2. Background Space dot menu (Work while Personal stays active).
-    right_click_key(&mut rt, &format!("space-{}", work.0));
-    assert_eq!(rt.state.b.active_space, personal, "right-clicking Work dot must not switch Space");
-    assert_eq!(rt.state.b.current().active, orig_active);
-    let bg_labels = visible_texts(&rt);
-    assert!(bg_labels.iter().any(|l| l == "Switch to Work"), "missing Switch to Work: {bg_labels:?}");
-    assert!(bg_labels.iter().any(|l| l == "Rename Space"));
-    assert!(bg_labels.iter().any(|l| l == "Change colour"));
-    assert!(bg_labels.iter().any(|l| l == "Let go of Space…"));
+    right_click_key(&mut rt, &dot);
+    assert_eq!(menu_space(&rt), Some(work));
+    assert!(rect_of_text(&rt, "Switch to Work").is_some());
+    assert!(rect_of_text(&rt, "⇧⌘W").is_none(), "the key acts on the Space on screen");
+    click(&mut rt, "swatch-4");
+    assert_eq!(own(&rt, work), (4, None));
 
-    // 3. Change colour on background Space opens persistent Appearance picker for Work WITHOUT switching.
-    let colour_rect = rect_of_text(&rt, "Change colour").expect("Change colour row");
-    click_rect(&mut rt, colour_rect);
-    assert!(rt.state.tab_menu.is_none());
-    assert!(rt.state.appearance_open);
-    assert_eq!(rt.state.b.active_space, personal, "Change colour on Work must not switch active Space");
-    assert_eq!(rt.state.b.current().active, orig_active, "active page must stay untouched");
-    assert_eq!(appearance::target_space(&rt.state), work);
-    let head = rt
-        .elements()
-        .into_iter()
-        .find(|e| !e.exiting && e.key.as_deref() == Some("appearance-space-name"))
-        .and_then(|e| e.text);
-    assert_eq!(head.as_deref(), Some("Work colour"));
-
-    // Clicking a palette swatch updates Work's colour only, keeps Appearance open and Personal untouched.
-    rt.click("swatch-4");
-    rt.frame(1.0 / 60.0);
-    assert!(rt.state.appearance_open);
-    assert_eq!(rt.state.b.active_space, personal);
-    assert_eq!(rt.state.b.space(work).unwrap().hue, 4);
-    assert_eq!(rt.state.b.space(work).unwrap().color, None);
-    assert_eq!(rt.state.b.space(personal).unwrap().hue, personal_orig_hue);
-    assert_eq!(rt.state.b.space(personal).unwrap().color, personal_orig_color);
-
-    // Custom hex picker (#) for background Space previews inside Appearance without tinting Personal,
-    // and Apply persists custom hex to Work only while keeping Personal active.
-    rt.click("swatch-own");
-    rt.frame(1.0 / 60.0);
-    assert!(rt.state.appearance.open);
+    // The picker previews inside the menu, and does not tint Personal's window.
+    click(&mut rt, "swatch-own");
     assert_eq!(rt.state.appearance.space, Some(work));
     rt.state.appearance.picked.typed = rune::TextEdit::new("#3B82F6");
     rt.state.appearance.picked.follow_typed();
     rt.frame(1.0 / 60.0);
-    assert_eq!(
-        appearance::preview_colour(&rt.state),
-        None,
-        "background Space custom draft must not tint active Personal Space"
-    );
+    assert_eq!(appearance::preview_colour(&rt.state), None);
     rt.click("appearance-apply");
     rt.frame(1.0 / 60.0);
-    assert!(rt.state.appearance_open, "Apply keeps Appearance panel open");
-    assert!(!rt.state.appearance.open);
-    assert_eq!(rt.state.b.active_space, personal);
-    assert_eq!(rt.state.b.space(work).unwrap().color.as_deref(), Some("#3B82F6"));
-    assert_eq!(rt.state.b.space(personal).unwrap().color, personal_orig_color);
+    assert!(!rt.state.appearance.open && menu_space(&rt) == Some(work), "Apply closes the picker only");
+    assert_eq!(own(&rt, work).1.as_deref(), Some("#3B82F6"));
+    assert_eq!(own(&rt, personal), before);
 
-    // Escape closes Appearance and resets background target so Palette button edits Personal again.
-    press_key(&mut rt, Key::Escape);
-    assert!(!rt.state.appearance_open);
-    assert_eq!(rt.state.appearance_space, None);
-    rt.update(|s, tx| s.run(CoreAction::Appearance, tx));
-    rt.frame(1.0 / 60.0);
-    assert!(rt.state.appearance_open);
-    assert_eq!(appearance::target_space(&rt.state), personal);
-    press_key(&mut rt, Key::Escape);
-
-    // 4. Archive Space… on background Space dispatches confirmation for Work without switching.
-    right_click_key(&mut rt, &format!("space-{}", work.0));
-    let arch_rect = rect_of_text(&rt, "Let go of Space…").expect("Archive Space… row");
-    click_rect(&mut rt, arch_rect);
-    assert_eq!(rt.state.b.active_space, personal);
-    assert_eq!(rt.state.b.current().active, orig_active);
-    assert!(!rt.state.bar.open);
+    let row = rect_of_text(&rt, "Let go of Space…").unwrap();
+    click_rect(&mut rt, row);
     assert!(matches!(rt.state.confirm, Some(SpaceConfirm::Archive { space, .. }) if space == work));
     press_key(&mut rt, Key::Escape);
-    assert!(rt.state.confirm.is_none());
-    rt.frame(1.0 / 60.0);
+    assert_eq!((rt.state.b.active_space, rt.state.b.current().active), (personal, page));
 
-    // 5. Switch to Work switches cleanly.
-    right_click_key(&mut rt, &format!("space-{}", work.0));
-    let switch_rect = rect_of_text(&rt, "Switch to Work").expect("Switch to Work row");
-    click_rect(&mut rt, switch_rect);
+    right_click_key(&mut rt, &dot);
+    let row = rect_of_text(&rt, "Switch to Work").unwrap();
+    click_rect(&mut rt, row);
     assert_eq!(rt.state.b.active_space, work);
 }
 
@@ -276,25 +358,16 @@ fn last_normal_space_hides_archive_and_delete_and_private_stays_isolated() {
     let personal = rt.state.b.active_space;
     assert!(!rt.state.b.can_archive_normal());
 
-    // Header menu still has Rename Space + Change colour + folder actions, but hides Archive Space….
-    right_click_key(&mut rt, "space-title");
-    let header_labels = visible_texts(&rt);
-    assert!(header_labels.iter().any(|l| l == "Rename Space"));
-    assert!(header_labels.iter().any(|l| l == "Change colour"));
-    assert!(!header_labels.iter().any(|l| l == "Let go of Space…"));
-    assert!(!header_labels.iter().any(|l| l == "Delete Space…"));
-    press_key(&mut rt, Key::Escape);
+    for key in ["space-name".to_owned(), format!("space-{}", personal.0)] {
+        right_click_key(&mut rt, &key);
+        let labels = visible_texts(&rt);
+        for (row, there) in [("Rename Space", true), ("Colour", true), ("Logins", true), ("Shelf", true), ("Let go of Space…", false), ("Delete Space…", false)] {
+            assert_eq!(labels.iter().any(|l| l == row), there, "{key}: {row}");
+        }
+        press_key(&mut rt, Key::Escape);
+    }
 
-    // Active dot menu still has Rename Space + Change colour, but hides Archive Space….
-    right_click_key(&mut rt, &format!("space-{}", personal.0));
-    let dot_labels = visible_texts(&rt);
-    assert!(dot_labels.iter().any(|l| l == "Rename Space"));
-    assert!(dot_labels.iter().any(|l| l == "Change colour"));
-    assert!(!dot_labels.iter().any(|l| l == "Let go of Space…"));
-    assert!(!dot_labels.iter().any(|l| l == "Delete Space…"));
-    press_key(&mut rt, Key::Escape);
-
-    // Private mode: another Space's dot only offers the way to it, and Change colour for Private is refused.
+    // Private mode: another Space's dot only offers the way to it.
     rt.update(|s, _| {
         let (priv_id, _) = s.b.open_private("Private");
         let _ = s.b.set_color(personal, SpaceColor::Palette(2));
@@ -302,11 +375,9 @@ fn last_normal_space_hides_archive_and_delete_and_private_stays_isolated() {
     });
     rt.frame(1.0 / 60.0);
     assert!(rt.state.b.in_private());
-    rt.update(|s, tx| s.open_appearance_for(personal, tx));
-    assert!(!rt.state.appearance_open, "Private mode must block normal Space appearance open");
     right_click_key(&mut rt, &format!("space-{}", personal.0));
     let rows = visible_texts(&rt);
-    for no in ["Rename Space", "Change colour", "Shelf", "Let go of Space…", "Delete Space…", "End Private…"] {
+    for no in ["Rename Space", "Colour", "Logins", "Shelf", "Let go of Space…", "Delete Space…", "End Private…"] {
         assert!(!rows.iter().any(|l| l == no), "{no} from private browsing: {rows:?}");
     }
     let go = rect_of_text(&rt, "Switch to Personal").expect("the way to it");
@@ -319,7 +390,7 @@ fn last_normal_space_hides_archive_and_delete_and_private_stays_isolated() {
 /// its title, from inside it or from another Space. Letting it go ends the session.
 #[test]
 fn the_private_space_is_let_go_like_any_other() {
-    for from in ["key", "dot", "title", "dot in another Space"] {
+    for from in ["key", "dot", "title", "a click on its name", "dot in another Space"] {
         let mut rt = main_runtime(|_| {}, (1280.0, 1024.0));
         let personal = rt.state.b.active_space;
         let normal = rt.state.b.normal_space_count();
@@ -339,10 +410,14 @@ fn the_private_space_is_let_go_like_any_other() {
                 rt.key(cmd_shift('w'));
                 rt.frame(1.0 / 60.0);
             } else {
-                right_click_key(rt, &if from == "title" { "space-title".to_owned() } else { format!("space-{}", private.0) });
+                if from == "a click on its name" {
+                    click(rt, "private-name");
+                } else {
+                    right_click_key(rt, &if from == "title" { "space-title".to_owned() } else { format!("space-{}", private.0) });
+                }
                 assert_eq!(rect_of_text(rt, "Switch to Private").is_some(), away, "{from}");
                 assert_eq!(rect_of_text(rt, "⇧⌘W").is_some(), !away, "{from}: the key acts on the Space on screen");
-                for normal_only in ["Rename Space", "Change colour", "Let go of Space…", "Shelf", "Delete Space…"] {
+                for normal_only in ["Rename Space", "Colour", "Logins", "Let go of Space…", "Shelf", "Delete Space…"] {
                     assert!(rect_of_text(rt, normal_only).is_none(), "{from}: {normal_only}");
                 }
                 let end = rect_of_text(rt, "End Private…").expect("the way out");

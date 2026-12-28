@@ -188,7 +188,7 @@ pub fn toggle(s: &mut State, tx: &mut Tx) {
     s.dismiss_tab_menu_quiet();
     s.dismiss_page_menu_quiet();
     crate::switcher::dismiss_quiet(s);
-    s.close_appearance();
+    s.close_appearance_picker();
     s.close_site_info();
     s.close_zoom_popover();
     s.close_nav_history();
@@ -237,11 +237,6 @@ pub fn end(s: &mut State) {
     if !on.revealed || !s.sidebar || editing(s) || s.downloads_drawer.open {
         return;
     }
-    if s.appearance_open {
-        // The panel hides it when it closes.
-        s.appearance_revealed_sidebar = true;
-        return;
-    }
     s.landed = None;
     s.sidebar = false;
     s.sidebar_anim = None;
@@ -259,7 +254,7 @@ fn paused(s: &State) -> bool {
 
 /// Something that takes the keys for itself is open.
 fn overtaken(s: &State) -> bool {
-    s.bar.open || s.confirm.is_some() || s.welcome.open || s.link_preview.is_some() || s.popover.is_some() || s.appearance_open || s.downloads_drawer.open || editing(s)
+    s.bar.open || s.confirm.is_some() || s.welcome.open || s.link_preview.is_some() || s.popover.is_some() || s.downloads_drawer.open || editing(s)
 }
 
 /// Whether a letter means something to the sidebar now.

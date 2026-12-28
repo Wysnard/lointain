@@ -2,7 +2,7 @@
 //! - Shows fixed-size 28×28 Space dots unchanged when all Spaces fit.
 //! - When Spaces exceed the available sidebar width, the dots are a shared `HorizontalList`
 //!   (`crates/ui/src/horizontal_list.rs`): an arrow shows the next set, a swipe slides the dots with
-//!   the fingers. The New Space, Palette, and Settings buttons stay at the trailing edge.
+//!   the fingers. The New Space and Settings buttons stay at the trailing edge.
 //! - Reveals the active Space on switching, keyboard navigation, creating, or closing/removing a
 //!   Space, while preserving manual chevron/wheel scrolling until the next navigation.
 //! - Supports drag-over-arrow auto-scroll (~450 ms initial hold, 440 ms repeat) for dragged tabs,
@@ -136,9 +136,9 @@ pub struct FooterLayout {
     pub arrow_w: f32,
     /// Compact overflow uses the leading sidebar padding to keep full-size targets.
     pub leading_outset: f32,
-    /// Width of each fixed trailing button (`New space`, `Palette`, `Settings`).
+    /// Width of each fixed trailing button (`New Space`, `Settings`).
     pub trailing_btn_w: f32,
-    /// Gap between the three fixed trailing buttons.
+    /// Gap between the two fixed trailing buttons.
     pub trailing_gap: f32,
     /// Breathing room reserved when all dots fit without paging controls.
     pub min_spacer: f32,
@@ -150,9 +150,9 @@ pub struct FooterLayout {
 
 impl FooterLayout {
     /// Computes footer layout parameters purely from the sidebar width (`160..=480pt`, `252pt` default).
-    /// - Desktop reference (`252pt`): 4 Spaces fit unchanged without arrows; 5+ show 4 visible with arrows.
+    /// - Desktop reference (`252pt`): 5 Spaces fit unchanged without arrows; 6+ show 4 visible with arrows.
     /// - Narrow compact sidebars (`< 240pt`, e.g. `208pt`, `180pt`, `160pt`): adapts visible dot count
-    ///   (3, 2, 1) while keeping fixed `28×28` dots and fixed trailing buttons unclipped.
+    ///   (3, 2, 2) while keeping fixed `28×28` dots and fixed trailing buttons unclipped.
     pub fn for_sidebar(sidebar_width: f32) -> Self {
         let inner_w = (sidebar_width - 20.0).max(0.0);
         let compact = sidebar_width < 240.0;
@@ -161,7 +161,7 @@ impl FooterLayout {
         let trailing_btn_w = if compact { 22.0 } else { 24.0 };
         let trailing_gap = 0.0;
         let min_spacer = if compact { 4.0 } else { 12.0 };
-        let trailing_w = 3.0 * trailing_btn_w + 2.0 * trailing_gap;
+        let trailing_w = 2.0 * trailing_btn_w + trailing_gap;
         let strip_avail = (inner_w - trailing_w).max(0.0);
 
         let fit_no_arrows = ((strip_avail - min_spacer + DOT_GAP_FIT) / (DOT_SIZE + DOT_GAP_FIT)).floor().max(1.0) as usize;
@@ -904,7 +904,7 @@ fn on_arrow(s: &State, dir: i8, enabled: bool, current: bool, dock_above: bool, 
 }
 
 /// Renders the horizontal Spaces footer bar (unchanged dots when they fit, or chevron-scrolled
-/// strip when overflowing, with New Space, Palette, and Settings fixed at the trailing edge).
+/// strip when overflowing, with New Space and Settings fixed at the trailing edge).
 /// The Spaces footer. `dock_above`: the extension dock sits right above it, so the footer's
 /// names show in the dock's heading rather than in tooltips over the dock.
 pub fn view(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El {
@@ -928,7 +928,6 @@ pub fn view(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El {
         | (u16::from(w.can_next) << 4)
         | (u16::from(reduced_motion) << 5)
         | (u16::from(s.creating_space.is_some()) << 6)
-        | (u16::from(s.appearance_open) << 7)
         | (u16::from(s.settings_active()) << 8)
         | (u16::from(s.spaces_footer.is_reordering()) << 9)
         | (u16::from(dock_above) << 10);
@@ -1138,7 +1137,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                                     s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
                                     s.hover_preview.dismiss_hard();
                                     s.dismiss_tab_menu_quiet();
-                                    s.close_appearance();
+                                    s.close_appearance_picker();
                                     s.close_site_info();
                                     s.close_zoom_popover();
                                     s.close_nav_history();
@@ -1246,7 +1245,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         "new-space-button",
         w.layout.trailing_btn_w,
         &icons::PLUS,
-        "New space",
+        "New Space",
         any_drag,
         dock_above,
         |s, tx| s.start_new_space(tx),
@@ -1254,21 +1253,6 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
     .expanded(s.creating_space.is_some());
     if s.creating_space.is_some() {
         plus = ui_sidebar::foot_open(plus, l);
-    }
-    let mut palette = footer_icon_button(
-        l,
-        "appearance-button",
-        w.layout.trailing_btn_w,
-        &icons::PALETTE,
-        "Colour and transparency",
-        any_drag,
-        dock_above,
-        |s, tx| s.run(lointain_core::commands::Action::Appearance, tx),
-    )
-    .expanded(s.appearance_open)
-    .controls("appearance");
-    if s.appearance_open {
-        palette = ui_sidebar::foot_open(palette, l);
     }
     let mut gear = footer_icon_button(
         l,
@@ -1290,7 +1274,6 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         .center_y()
         .shrink_by(0.0)
         .child(if dragging { drag::nowhere(s, plus) } else { plus })
-        .child(if dragging { drag::nowhere(s, palette) } else { palette })
         .child(if dragging { drag::nowhere(s, gear) } else { gear });
 
     ui_sidebar::foot()
@@ -1309,28 +1292,28 @@ mod tests {
 
     #[test]
     fn desktop_and_compact_layout_math_fits_without_clipping() {
-        // Desktop reference (252pt): 4 Spaces fit without arrows, 4 visible with arrows.
+        // Desktop reference (252pt): 5 Spaces fit without arrows, 4 visible with arrows.
         let desk = FooterLayout::for_sidebar(252.0);
-        assert_eq!(desk.fit_no_arrows, 4);
+        assert_eq!(desk.fit_no_arrows, 5);
         assert_eq!(desk.fit_with_arrows, 4);
-        assert!(2.0 * desk.arrow_w + 4.0 * DOT_SIZE + 3.0 * desk.trailing_btn_w + 2.0 * desk.trailing_gap <= desk.inner_w);
+        assert!(2.0 * desk.arrow_w + 4.0 * DOT_SIZE + 2.0 * desk.trailing_btn_w + desk.trailing_gap <= desk.inner_w);
 
         // Compact 208pt sidebar (matches overflow.html mobile/compact width): 3 visible with arrows.
         let c208 = FooterLayout::for_sidebar(208.0);
-        assert_eq!(c208.fit_no_arrows, 3);
+        assert_eq!(c208.fit_no_arrows, 4);
         assert_eq!(c208.fit_with_arrows, 3);
-        assert!(2.0 * c208.arrow_w + 3.0 * DOT_SIZE + 3.0 * c208.trailing_btn_w + 2.0 * c208.trailing_gap <= c208.inner_w + c208.leading_outset);
+        assert!(2.0 * c208.arrow_w + 3.0 * DOT_SIZE + 2.0 * c208.trailing_btn_w + c208.trailing_gap <= c208.inner_w + c208.leading_outset);
 
         // Narrow 180pt and minimum 160pt sidebars: never clip or shrink dots below 28pt.
         for w in [160.0_f32, 180.0, 208.0, 252.0, 320.0, 480.0] {
             let l = FooterLayout::for_sidebar(w);
             assert_eq!(l.dot_size, 28.0);
-            let used_overflow = 2.0 * l.arrow_w + l.fit_with_arrows as f32 * DOT_SIZE + 3.0 * l.trailing_btn_w + 2.0 * l.trailing_gap;
+            let used_overflow = 2.0 * l.arrow_w + l.fit_with_arrows as f32 * DOT_SIZE + 2.0 * l.trailing_btn_w + l.trailing_gap;
             assert!(used_overflow <= l.inner_w + l.leading_outset + 0.01, "sidebar {w}: overflow width {used_overflow} > {}", l.inner_w);
             let used_fit = l.fit_no_arrows as f32 * DOT_SIZE
                 + (l.fit_no_arrows.saturating_sub(1)) as f32 * DOT_GAP_FIT
-                + 3.0 * l.trailing_btn_w
-                + 2.0 * l.trailing_gap;
+                + 2.0 * l.trailing_btn_w
+                + l.trailing_gap;
             assert!(used_fit <= l.inner_w + 0.01, "sidebar {w}: fit width {used_fit} > {}", l.inner_w);
         }
     }

@@ -96,7 +96,7 @@ fn a_strong_tab_match_still_offers_search() {
 
 #[test]
 fn scattered_letters_do_not_match_commands() {
-    // Seen live: "arc" listed Toggle sidebar, Copy page URL, Next space….
+    // Seen live: "arc" listed Toggle sidebar, Copy page URL, Next Space….
     let b = browser();
     let r = rank("arc", &src(&b, &[]));
     for a in [Action::ToggleSidebar, Action::CopyUrl, Action::NextSpace, Action::PrevSpace] {
