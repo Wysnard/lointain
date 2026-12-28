@@ -8,17 +8,18 @@
 <link rel="preload" href="{{THUMBS}}" as="image" fetchpriority="high">
 <!-- The board's page. scripts/board.py fills in the {{…}} and writes target/board/site. -->
 <style>
-:root { --bg: #ecebe7; --panel: #fff; --slot: #e0ded8; --ink: #171717; --muted: #575550; --line: #a9a69e; --edge: #17171722; --ring: #6d4fe0; --k: .15; --s-h1: 6.67; --s-h2: 6.67; --s-step: 6.56; color-scheme: light dark; }
-@media (prefers-color-scheme: dark) { :root { --bg: #161618; --panel: #232326; --slot: #2b2b2f; --ink: #f2f2f0; --muted: #b0afa9; --line: #6a6a6e; --edge: #ffffff26; --ring: #7d5ff0; } }
+{{THEME}}
+/* The board is one of the quiet places of the horizon (crates/ui/src/horizon.rs): the ring, and the serif in its names. */
+:root { --sans: Inter, -apple-system, system-ui, sans-serif; --serif: Georgia, Gelasio, serif; --bg: var(--frost); --panel: var(--card); --slot: var(--frame); --edge: var(--line); --rule: color-mix(in srgb, var(--ink) 35%, transparent); --ring: var(--private); --k: .15; --s-h1: 6.67; --s-h2: 6.67; --s-step: 6.56; color-scheme: light dark; }
 * { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); }
 #view { position: fixed; inset: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; contain: strict; }
 #view.held, #view.held .step { cursor: grabbing; }
 #world { position: absolute; width: {{W}}px; height: {{H}}px; transform-origin: 0 0; will-change: transform; visibility: hidden; }
 #world.ready { visibility: visible; }
 /* Names keep their size on screen via GPU transform scaling (zero text layout reflow while zooming). */
 h1, h2, .step span { position: absolute; white-space: nowrap; line-height: 1.2; transform-origin: 0 0; }
-h1 { font-size: 21px; font-weight: 680; letter-spacing: -.02em; transform: scale(var(--s-h1)); }
+h1 { font: 400 26px/1.2 var(--serif); letter-spacing: -.04em; transform: scale(var(--s-h1)); }
 h2 { font-size: 17px; font-weight: 650; letter-spacing: -.01em; transform: scale(var(--s-h2)); }
 svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 /* One colour per path, never purple: that is the ring's. A new path needs one here. */
@@ -46,16 +47,18 @@ h1 b { font-weight: inherit; color: var(--c); }
 .step { position: absolute; width: 1320px; height: 860px; color: var(--muted); text-decoration: none; cursor: pointer; contain: layout style; }
 .step span { left: 0; bottom: calc(100% + 24px); font-size: 12.5px; font-weight: 500; transform-origin: 0 100%; transform: scale(var(--s-step)); }
 .shot { position: relative; width: 1320px; height: 860px; border-radius: 20px; overflow: hidden; box-shadow: 0 0 0 calc(1px / var(--k)) var(--edge); background-color: var(--slot); background-image: url("{{THUMBS}}"); background-size: {{SPRITE_W}}% {{SPRITE_H}}%; background-repeat: no-repeat; }
-.step:hover .shot { box-shadow: 0 0 0 calc(2px / var(--k)) var(--line); }
+.step:hover .shot { box-shadow: 0 0 0 calc(2px / var(--k)) var(--rule); }
 .shot img { display: block; width: 1320px; height: 860px; opacity: 0; pointer-events: none; transition: opacity .14s ease-out; }
 .shot img.loaded { opacity: 1; }
 .step:hover, .step.on { color: var(--ink); }
 .step:focus-visible { outline: calc(3px / var(--k)) solid var(--ring); outline-offset: calc(3px / var(--k)); border-radius: 20px; }
 .step i { position: absolute; border-radius: 12px; outline: calc(2px / var(--k)) solid var(--ring); outline-offset: calc(1px / var(--k)); transition: opacity .2s; pointer-events: none; }
 .far .step i, .near .step i, .step.on i { opacity: 0; }
-header, footer { position: fixed; display: flex; align-items: center; gap: 12px; background: var(--panel); border-radius: 12px; box-shadow: 0 0 0 1px var(--edge), 0 6px 24px #0000001a; }
+header, footer { position: fixed; display: flex; align-items: center; gap: 12px; background: var(--panel); border-radius: 12px; box-shadow: 0 0 0 1px var(--edge), var(--shadow-float); }
 header { top: max(12px, env(safe-area-inset-top)); left: 12px; padding: 8px 14px; }
-header b { font-weight: 650; }
+header b { font: 700 18px/1.2 var(--serif); letter-spacing: -.045em; }
+header b::before { content: ""; display: inline-block; width: .8em; height: .8em; border: max(1px, .06em) solid; border-radius: 50%; background: linear-gradient(transparent 50%, currentColor 50%); margin-right: .32em; vertical-align: -.06em; }
+header b span { font: 400 14px var(--sans); letter-spacing: 0; color: var(--muted); }
 header small { color: var(--muted); font-size: 12px; }
 header a { color: inherit; font-size: 12px; text-underline-offset: 3px; }
 footer { bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(680px, calc(100vw - 24px)); padding: 10px 10px 10px 16px; }
@@ -66,7 +69,7 @@ footer p { color: var(--muted); font-size: 13px; }
 #tile-err[hidden] { display: none; }
 #retry-tile, #reload-board { height: 28px; min-width: 0; padding: 0 8px; font-size: 12.5px; font-weight: 550; color: var(--ink); box-shadow: inset 0 0 0 1px var(--edge); }
 #reload-board[hidden] { display: none; }
-nav { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--panel); border-radius: 12px; box-shadow: 0 0 0 1px var(--edge), 0 6px 24px #0000001a; }
+nav { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--panel); border-radius: 12px; box-shadow: 0 0 0 1px var(--edge), var(--shadow-float); }
 button { font: inherit; color: inherit; background: none; border: 0; border-radius: 8px; min-width: 34px; height: 34px; padding: 0 10px; cursor: pointer; white-space: nowrap; }
 button:active { background: var(--edge); }
 button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
@@ -108,7 +111,7 @@ button:disabled { opacity: .3; cursor: default; background: none; }
 @media (max-width: 560px) {
   header { padding: 4px 8px 4px 10px; gap: 6px; }
   header b span, header small, #in, #out, #find-btn kbd { display: none; }
-  header b { font-size: 13.5px; }
+  header b { font-size: 16px; }
   nav { padding: 2px; gap: 0; }
   nav button { padding: 0 8px; font-size: 13px; }
   footer { flex-wrap: wrap; gap: 8px; }
@@ -118,10 +121,10 @@ button:disabled { opacity: .3; cursor: default; background: none; }
 #find-btn { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 #find-btn kbd { font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 5px; border-radius: 4px; border: 1px solid var(--edge); }
 .nav-sep { width: 1px; align-self: stretch; margin: 6px 2px; background: var(--edge); }
-#finder { position: fixed; inset: 0; z-index: 20; display: grid; place-items: start center; padding-top: min(14vh, 110px); background: #00000038; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+#finder { position: fixed; inset: 0; z-index: 20; display: grid; place-items: start center; padding-top: min(14vh, 110px); background: var(--scrim); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 #finder[hidden] { display: none; }
 @keyframes finderIn { from { opacity: 0; transform: translateY(-6px) scale(.985); } to { opacity: 1; transform: none; } }
-.finder-card { width: min(540px, calc(100vw - 24px)); background: var(--panel); border-radius: 14px; box-shadow: 0 0 0 1px var(--edge), 0 18px 48px #00000038; overflow: hidden; display: flex; flex-direction: column; animation: finderIn .15s cubic-bezier(.2,.8,.2,1); }
+.finder-card { width: min(540px, calc(100vw - 24px)); background: var(--panel); border-radius: 14px; box-shadow: 0 0 0 1px var(--edge), var(--shadow-dialog); overflow: hidden; display: flex; flex-direction: column; animation: finderIn .15s cubic-bezier(.2,.8,.2,1); }
 @media (prefers-reduced-motion: reduce) { .finder-card, .shot img { animation: none; transition: none; } }
 .finder-bar { display: flex; align-items: center; border-bottom: 1px solid var(--edge); }
 #finder-input { flex: 1; min-width: 0; padding: 14px 12px 14px 16px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 16px; line-height: 1.4; outline: none; }

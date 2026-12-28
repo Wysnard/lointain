@@ -1,7 +1,7 @@
 //! What the page is built from besides the shared components: headings, words with code in them,
 //! an example with its code, and a table.
 
-use lointain_ui::Look;
+use lointain_ui::{Look, horizon};
 use lointain_ui::code::CodeBlock;
 use rune::{Color, El, Span, TextStyle, col, el, rich, row, text};
 
@@ -35,11 +35,13 @@ impl Width {
 
 pub fn heading(l: &Look, id: &str, words: &str, level: u32) -> El {
     let (size, lh, top) = match level {
-        1 => (36.0, 42.0, 0.0),
+        1 => (42.0, 48.0, 0.0),
         2 => (24.0, 31.0, 64.0),
         _ => (17.0, 24.0, 40.0),
     };
-    let e = text(words.to_string()).font(l.font(size, 600.0).lh(lh).tracking(-0.018 * size)).color(l.ink).wrap().selectable(true).mt(top);
+    // The horizon's serif, in the one title of the page.
+    let font = if level == 1 { horizon::title(size) } else { l.font(size, 600.0).tracking(-0.018 * size) };
+    let e = text(words.to_string()).font(font.lh(lh)).color(l.ink).wrap().selectable(true).mt(top);
     e.key(id.to_string()).role("heading").level(level)
 }
 

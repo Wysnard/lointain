@@ -5,7 +5,7 @@ use lointain_core::derive::{Colors, Shadows, hex};
 use lointain_core::theme::{self, Theme};
 use lointain_ui::button::Size;
 use lointain_ui::wcag::{blend, wcag_contrast};
-use lointain_ui::{Look, color, paint, icons as set, menu, notice};
+use lointain_ui::{Look, color, mix_oklab, paint, icons as set, menu, notice};
 use rune::{Color, Cursor, El, TextStyle, Tx, col, el, icon, row, text};
 
 use crate::Docs;
@@ -48,6 +48,48 @@ fn grid(w: Width, cards: Vec<El>) -> El {
 /// A line of a list: what it is, a sample, and what is known about it.
 fn line(l: &Look, key: String, body: El) -> El {
     col().key(key).w_full().child(body.py(14.0)).child(el().w_full().h(1.0).fill(l.wash(0.10)).a11y_hidden())
+}
+
+// ---- Horizon ------------------------------------------------------------------------------------
+
+pub fn horizon(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
+    use lointain_ui::horizon::{self, PLACES};
+    let part = |key: &str, shown: El, n: &str, about: &str| {
+        let shown = row().w_full().h(150.0).center().radius(10.0).fill(l.wash(0.04)).mb(8.0).child(shown);
+        col().key(format!("part-{key}")).gap(3.0).child(shown).child(name(l, n)).child(small(l, about))
+    };
+    // The far landscape stays on the website and in the welcome, so here it is only its two ends.
+    let blue = color(&theme_of(s).spaces[0]);
+    let hill = |x: f32, y: f32, d: f32, near: f32| el().absolute(x, y).size(d, d).radius(d * 0.5).fill(mix_oklab(mix_oklab(l.sky, blue, 0.55), l.ink, near));
+    let far = el().size(150.0, 96.0).clip_rounded(8.0).gradient(l.sky, l.sky_low).a11y_hidden()
+        .child(hill(62.0, 40.0, 150.0, 0.0))
+        .child(hill(-70.0, 52.0, 190.0, 0.22))
+        .child(hill(30.0, 74.0, 260.0, 0.50));
+    let parts = [
+        part("ring", horizon::mark(l.ink, 64.0), "The ring", "The earth meeting the sky. It is the app’s icon."),
+        part("serif", text("Lointain").font(horizon::title(38.0)).color(l.ink), "The serif", "Georgia, in the first title of a page and in the name."),
+        part("landscape", far, "The landscape", "Land under a wide sky, always far away, with room for words above it."),
+    ];
+    let mut shown = if w == Width::Phone { col().gap(24.0) } else { row().gap(16.0).items_start() }.w_full().mt(18.0);
+    for p in parts {
+        shown = shown.child(if w == Width::Phone { p.w_full() } else { p.w(0.0).grow(1.0).min_w(0.0) });
+    }
+
+    let mut places = col().w_full().mt(10.0);
+    for p in &PLACES {
+        let wears = [(p.ring, "ring"), (p.serif, "serif"), (p.landscape, "landscape")].into_iter().filter(|x| x.0).map(|x| x.1).collect::<Vec<_>>().join(", ");
+        let wears = if wears.is_empty() { "none of it".to_string() } else { wears };
+        let who = col().gap(2.0).min_w(0.0).child(name(l, p.name)).child(small(l, p.about));
+        let what = col().gap(2.0).child(name(l, p.volume)).child(small(l, wears));
+        let body = if w == Width::Phone { col().gap(8.0).child(who).child(what) } else { row().w_full().gap(24.0).items_start().child(who.w(0.0).grow(1.0)).child(what.w(170.0).shrink_by(0.0)) };
+        places = places.child(line(l, format!("place-{}", p.name), body));
+    }
+
+    let mut names = col().w_full().mt(10.0);
+    for size in [28.0, 18.0, 14.0] {
+        names = names.child(line(l, format!("name-{size}"), row().w_full().gap(24.0).center_y().child(horizon::wordmark(l, size)).child(el().grow(1.0)).child(small(l, format!("horizon::wordmark · {size} pt")))));
+    }
+    vec![("parts-of-it", "Its three parts", shown), ("places", "How loud each place is", places), ("name", "The name", names)]
 }
 
 // ---- Colour -------------------------------------------------------------------------------------

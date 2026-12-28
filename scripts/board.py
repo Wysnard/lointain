@@ -231,6 +231,15 @@ def inline_module(path: pathlib.Path) -> str:
     return "\n".join(line.removeprefix("export ") for line in path.read_text().splitlines())
 
 
+def theme() -> str:
+    """The browser's own colours (defaults/themes/theme.css), light or dark as the Mac is."""
+    css = (ROOT / "defaults" / "themes" / "theme.css").read_text()
+    light, dark = (css.split(f"{of} {{\n")[1].split("}")[0] for of in (":root", ".theme-dark"))
+    # The ring lies on pictures that are light in both looks, so its violet is the light one's.
+    dark = "".join(line for line in dark.splitlines(True) if not line.strip().startswith("--private:"))
+    return f":root {{\n{light}}}\n@media (prefers-color-scheme: dark) {{ :root {{\n{dark}}} }}"
+
+
 def page(board: dict, trees: dict[str, dict], wanted: list[str], rows: int, asset_prefix: str, ext: str, rev: str) -> str:
     esc = html.escape
     index_of = {scene: i for i, scene in enumerate(wanted)}
@@ -282,6 +291,7 @@ def page(board: dict, trees: dict[str, dict], wanted: list[str], rows: int, asse
         '<div id="finder-foot" aria-live="polite"></div></div></div>'
     ) if has_finder else ""
     replacements = {
+        "THEME": theme(),
         "PATHS": paths,
         "WORLD": "\n".join(parts),
         "W": str(board["size"][0]),

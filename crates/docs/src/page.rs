@@ -1,7 +1,7 @@
 //! How a page is laid out: the list of components, the page itself, and its sections.
 
 use lointain_ui::behaviour::MENUS;
-use lointain_ui::Look;
+use lointain_ui::{Look, horizon};
 use lointain_ui::inputs::Segmented;
 use rune::{Current, Cx, El, Tx, col, el, row, spacer, text};
 
@@ -48,7 +48,7 @@ fn top(s: &Docs, l: &Look, w: Width, framed: impl Fn(El) -> El) -> El {
             web::write_night(s.night);
         })
     };
-    let name = row().gap(6.0).center_y().child(text("Lointain").font(l.font(14.0, 600.0)).color(l.ink));
+    let name = row().gap(8.0).center_y().child(horizon::wordmark(l, 18.0));
     // A phone has room for one word less.
     let name = if w == Width::Phone { name } else { name.child(text("components").font(l.font(14.0, 400.0)).color(l.muted)) };
     let paths = row().href(BOARD).h(32.0).px(12.0).center_y().hover_group().child(text("User paths").font(l.font(13.0, 400.0)).color(l.muted).group_color(l.ink));

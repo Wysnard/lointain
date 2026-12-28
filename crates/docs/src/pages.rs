@@ -722,6 +722,21 @@ pub const ALL: &[Page] = &[
         ..NONE
     },
     Page {
+        slug: "horizon",
+        title: "Horizon",
+        group: "Foundations",
+        lead: "What says “this is Lointain”: a ring, a serif and a far landscape. Each place has its volume.",
+        when: &[
+            "Find the place in the list first. It may use what its row has, and nothing more.",
+            "A new place starts quiet: the ring by its name, the serif in its first title.",
+            "One title in the serif on a page. Labels, buttons and words to read stay in Inter.",
+            "Draw the ring with `horizon::mark`, in the colour of the words beside it. It never takes a Space’s colour.",
+        ],
+        sections: Some(foundations::horizon),
+        pieces: &["horizon::mark", "horizon::wordmark"],
+        ..NONE
+    },
+    Page {
         slug: "colour",
         title: "Colour",
         group: "Foundations",
@@ -738,7 +753,7 @@ pub const ALL: &[Page] = &[
         slug: "type",
         title: "Type",
         group: "Foundations",
-        lead: "One family in a few sizes. Weight does more than size.",
+        lead: "One family in a few sizes, and a serif for a page’s first title. Weight does more than size.",
         when: &["Use one of the named styles. When none fits, `Look::font` takes a size and a weight.", "Write labels as sentences: a capital for the first word only."],
         sections: Some(foundations::kind),
         ..NONE

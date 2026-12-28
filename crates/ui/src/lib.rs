@@ -15,6 +15,7 @@ pub mod dialog;
 pub mod dropdown;
 pub mod field;
 pub mod folder_row;
+pub mod horizon;
 pub mod horizontal_list;
 pub mod icons;
 pub mod inputs;
@@ -257,13 +258,17 @@ mod colour_guard {
         lines[..end].iter().enumerate().filter(|(_, l)| !l.trim_start().starts_with("//") && names_a_colour(l)).map(|(i, l)| (i + 1, l.trim())).collect()
     }
 
-    /// The website and the docs' HTML take the theme's custom properties (`theme::CSS`).
+    /// The website, the docs' HTML and the board take the theme's custom properties (`theme::CSS`).
     #[test]
     fn pages_of_the_web_name_no_colour_of_their_own() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        for file in ["site/horizon/style.css", "site/index.html", "site/tour.html", "crates/docs/index.html"] {
+        for file in ["site/horizon/style.css", "site/index.html", "site/tour.html", "crates/docs/index.html", "design/board.html"] {
             let src = std::fs::read_to_string(root.join(file)).unwrap();
             for (i, line) in src.lines().enumerate() {
+                // The board tells its nine paths apart by a colour each, and a mask's black is no colour.
+                if file == "design/board.html" && (line.starts_with(".p") && line.contains("{ --c: light-dark(") || line.contains("mask-image:")) {
+                    continue;
+                }
                 let hex = line.split('#').skip(1).any(|rest| {
                     let digits = rest.chars().take_while(char::is_ascii_hexdigit).count();
                     [3, 4, 6, 8].contains(&digits) && rest[digits..].starts_with([';', ' ', ',', ')', '}'])
