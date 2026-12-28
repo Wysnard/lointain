@@ -33,7 +33,7 @@ Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** 
 | `⌥⌘T` / `⌥⌘\` | New tab in a split / toggle side-by-side vs. stacked split |
 | `⌘S` | Show or hide sidebar (pause at window edge to peek) |
 | `⌥⌘S` | Move the keys to the sidebar: `↑` `↓` move, `↵` opens, `K` keeps or stops keeping, `L` closes a tab or lets go of a folder or kept link (with Undo), `←` `→` close and open a folder, `Esc` or `⌥⌘S` goes back |
-| `⌘,` / `⌘Y` | Open Settings (`lointain://settings`) / History (`lointain://history`) |
+| `⌘,` / `⌘Y` | Open Settings (`lointain://settings`) / History, with the shelf beside the pages (`lointain://history`) |
 | `⌘R`, `⌘[`, `⌘]` | Reload, back, forward |
 | `⌘=` / `⌘-` / `⌘0` | Zoom in / out / reset |
 | `⇧⌘C` | Copy current page URL |

@@ -58,7 +58,7 @@ impl State {
             return CHECK_EVERY;
         }
         // Never from under the person's eyes, nor while an Undo could want it back.
-        if self.on_shelf() || self.confirm.is_some() || self.toast.offers_undo() {
+        if self.on_shelf() || self.on_history_shelf() || self.confirm.is_some() || self.toast.offers_undo() {
             return BUSY;
         }
         for id in &past {
@@ -76,6 +76,11 @@ impl State {
     pub fn shelf_rows(&self, filter: &str) -> Vec<FollowupItem> {
         let (now, _) = crate::history::now_and_today(self.history_ui.fixed_clock);
         shelf::rows(&self.b, &self.closed, &|id| self.waits_with(id), now, filter)
+    }
+
+    /// What is on the shelf, newest first.
+    pub fn shelved(&self, filter: &str) -> Vec<shelf::Shelved> {
+        shelf::list(&self.b, &self.closed, &|id| self.waits_with(id), filter)
     }
 
     /// The bar is open on the shelf.

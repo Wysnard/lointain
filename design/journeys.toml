@@ -911,6 +911,12 @@ mark = "history-root"
 note = "Every page visited, day by day, with the time, the site and the Space."
 
 [[journey.row.step]]
+name = "The shelf, beside the pages"
+scene = "history-shelf"
+mark = "history-root"
+note = "The folders and Spaces let go, by the day they left. A click brings one back whole. The bin deletes it for good, after asking."
+
+[[journey.row.step]]
 name = "Open a run of pages"
 scene = "history-folds"
 mark = "fold-day-2026-12-13-komoot.com-1"
@@ -1240,6 +1246,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "folders-current-menu" = ["markers-folder-menu", "folders-peek"]
 "folders-bar-scope" = ["markers-bar-folder", "folders-bar-commands"]
 "folders-colour-menu" = ["folders-bar-colour"]
+"history-shelf" = ["history-shelf-search", "history-shelf-empty", "history-shelf-private", "history-shelf-split"]
 "history" = ["history-private", "history-context", "history-split", "history-no-match", "history-empty"]
 "history-drag-kept" = ["history-drag-space"]
 "history-clear" = ["history-clear-older"]

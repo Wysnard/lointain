@@ -1694,6 +1694,32 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.history_ui.from = rune::TextEdit::new("2026-12-10");
         s.history_ui.to = rune::TextEdit::new("2026-12-13");
     }),
+    // The Shelf view: folders and Spaces let go, the pointer on one; found by a tab inside; empty;
+    // out of reach in private browsing; in a narrow pane.
+    ("history-shelf", |s| {
+        demo_history_shelf(s);
+        let kyoto = s.b.archived.iter().find(|a| a.name == "Kyoto").map(|a| a.id).expect("Kyoto let go");
+        s.history_ui.hovered_row = Some(history::shelf::row_key(ShelfId::Space(kyoto)));
+    }),
+    ("history-shelf-search", |s| {
+        demo_history_shelf(s);
+        s.history_ui.search = rune::TextEdit::new("ski pass");
+    }),
+    ("history-shelf-empty", |s| {
+        s.open_history();
+        s.show_history_shelf(true);
+    }),
+    ("history-shelf-private", |s| {
+        demo_shelf(s);
+        demo_private(s);
+        s.open_history();
+        s.show_history_shelf(true);
+    }),
+    ("history-shelf-split", |s| {
+        demo_history_shelf(s);
+        let (hist, page) = (s.b.current().active.unwrap(), s.b.current().tabs[0]);
+        s.b.split(page, hist, lointain_core::Side::Right).unwrap();
+    }),
     ("history-by-site", |s| {
         demo_history(s);
         s.history_ui.group = lointain_core::history::HistoryGroup::ByWebsite;
@@ -3493,6 +3519,13 @@ fn demo_scope(s: &mut State, from: &str, scope: lointain_core::scope::CommandSco
     s.bar.scope = Some(lointain_core::scope::BarScope::Command(scope));
 }
 
+/// The Shelf view of the History tab, on [`demo_shelf`].
+fn demo_history_shelf(s: &mut State) {
+    demo_shelf(s);
+    s.open_history();
+    s.show_history_shelf(true);
+}
+
 /// A shelf with some of everything: three Spaces, a kept folder, a regular one let go weeks ago, an
 /// agent's, and two closed tabs, the last still holding its text.
 fn demo_shelf(s: &mut State) {
@@ -3521,6 +3554,7 @@ fn demo_shelf(s: &mut State) {
         s.b.tab_mut(t).unwrap().title = title.into();
         s.created.insert(t);
         s.close(t); // sweep: allow, headless scene starting state, not app behaviour
+        s.closed.last_mut().expect("just closed").closed_at = NOW - 60;
         let (tab, req) = (s.closed.last().and_then(|c| c.page).expect("a page kept for its text"), 1);
         s.on_engine(lointain_engine::Event::BusyReason { tab, req, why: why.into() }, &mut Tx::default());
         s.on_engine(lointain_engine::Event::Busy { tab, req, busy: !why.is_empty() }, &mut Tx::default());
