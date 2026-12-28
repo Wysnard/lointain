@@ -1371,7 +1371,7 @@ bar.open               ⌘T             Command bar
 bar.edit               ⌘L             Edit the address
 find.open              ⌘F             Find in page
 tab.close              ⌘W             Close tab
-tab.reopen             ⇧⌘T            Reopen closed tab
+tab.reopen             ⇧⌘T            Reopen last tab, folder or Space
 tab.keep               ⌘D             Keep tab
 folder.keep            ⌃D             Keep this folder
 folder.let_go          ⌃W             Let go of this folder
@@ -1499,7 +1499,7 @@ stdout:
     ],
     "glyphs": "⇧⌘T",
     "id": "tab.reopen",
-    "title": "Reopen closed tab"
+    "title": "Reopen last tab, folder or Space"
   },
   {
     "chords": [

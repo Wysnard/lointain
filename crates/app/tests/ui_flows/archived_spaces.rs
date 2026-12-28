@@ -331,15 +331,12 @@ fn archive_via_current_background_and_sidebar_space_actions_with_confirmation_an
 
     // 3. Stale Undo after permanent delete NEVER resurrects the deleted archive!
     let work_id2 = rt.state.b.spaces[1].id;
-    // Also close a regular tab in Work first so it enters self.closed, then archive Work -> ⇧⌘T must NOT resurrect it!
+    // A regular tab closed in Work first waits with it once Work is let go.
     let work_tab = rt.state.b.space(work_id2).unwrap().tabs[0];
     rt.state.close(work_tab);
     assert!(!rt.state.closed.is_empty());
     rt.state.archive_space(work_id2);
     assert!(rt.state.closed.iter().all(|c| c.with_space.is_some()), "a tab closed in that Space waits with it");
-    let tabs = rt.state.b.tabs.len();
-    rt.update(|s, _| s.reopen());
-    assert_eq!(rt.state.b.tabs.len(), tabs, "⇧⌘T does not open it in another Space");
     let work_arch_id = rt.state.b.archived[0].id;
     assert!(rt.state.can_undo_move());
     assert!(rt.state.delete_archived_space(work_arch_id));

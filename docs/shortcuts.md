@@ -20,7 +20,7 @@ Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** 
 | `⌥⇧↵` | In the bar, while your agent works: make it the next task |
 | `⌘1`…`⌘9` | In the bar: run the numbered row (rows that just moved, and rows that delete something, don't answer to a number) |
 | `⌘F` | Find in page (`Enter` next, `⇧Enter` previous, `Esc` clear) |
-| `⌘W` / `⇧⌘T` | Close tab / reopen last closed tab |
+| `⌘W` / `⇧⌘T` | Close tab / bring back the last thing that left, a tab, a folder or a Space (press again to go further back) |
 | `⌘D` / `⌃D` | Keep the tab / keep its folder (press again to stop keeping) |
 | `⌃W` / `⇧⌘W` | Let go of the tab's folder, with Undo / let go of the Space, asking first |
 | `⌘1`…`⌘8`, `⌘9` | With the bar closed: jump to tab *n* (`⌘9` jumps to the last tab. A split counts as one, press again for its other side. Tabs in a closed folder, or in one an agent works in, are skipped. Hold `⌘` to see the numbers) |

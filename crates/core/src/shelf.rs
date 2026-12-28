@@ -68,13 +68,38 @@ pub fn ago(at: u64, now: u64) -> Option<Cow<'static, str>> {
     })
 }
 
+/// What orders the shelf: when a thing left, then what tells apart those that left in the same
+/// second. A folder or Space let go took its id then; a closed tab took none, only the id that
+/// was next, so with the same number the tab left first.
+type Left = (u64, u64, usize);
+
+fn left_shelved(at: u64, id: ArchiveId) -> Left {
+    (at, id.0, usize::MAX)
+}
+
+fn left_closed(c: &ClosedTab, i: usize) -> Left {
+    (c.closed_at, c.order, i)
+}
+
+/// The last thing that left and can come back, for ⇧⌘T: a tab, a folder or a Space. A tab closed in
+/// a Space let go since comes back after that Space. Private browsing reaches only the tabs closed
+/// in it, and nothing outside it reaches those.
+pub fn last(b: &Browser, closed: &[ClosedTab]) -> Option<ShelfId> {
+    let private = b.private_space();
+    let within = b.in_private();
+    let tabs = closed.iter().enumerate().filter(|(_, c)| c.with_space.is_none() && (Some(c.tab.space) == private) == within);
+    let tabs = tabs.map(|(i, c)| (left_closed(c, i), ShelfId::Tab(c.id)));
+    let folders = b.archived_folders.iter().map(|a| (left_shelved(a.archived_at, a.id), ShelfId::Folder(a.id)));
+    let spaces = b.archived.iter().map(|a| (left_shelved(a.archived_at, a.id), ShelfId::Space(a.id)));
+    tabs.chain(folders.chain(spaces).filter(|_| !within)).max_by_key(|(at, _)| *at).map(|(_, id)| id)
+}
+
 /// One thing on the shelf, before it is drawn.
 struct Entry<'a> {
     id: ShelfId,
     kind: Kind,
     name: Cow<'a, str>,
-    /// When it left, and what orders it among those that left in the same second.
-    at: (u64, u64, usize),
+    at: Left,
     /// What it is ("Shelved folder"), where it came from, and what is in it.
     what: &'static str,
     from: Option<&'a str>,
@@ -100,7 +125,7 @@ pub fn rows(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Opti
         id: ShelfId::Space(a.id),
         kind: Kind::Space,
         name: Cow::Borrowed(&a.name),
-        at: (a.archived_at, a.id.0, 0),
+        at: left_shelved(a.archived_at, a.id),
         what: "Shelved Space",
         from: None,
         holds: a.counts_label(),
@@ -113,7 +138,7 @@ pub fn rows(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Opti
             id: ShelfId::Folder(a.id),
             kind: Kind::Command,
             name: Cow::Borrowed(&a.folder.name),
-            at: (a.archived_at, a.id.0, 0),
+            at: left_shelved(a.archived_at, a.id),
             what: "Shelved folder",
             // Under the name its Space has now, when it is still here.
             from: Some(b.space(a.space).map_or(a.space_name.as_str(), |s| s.name.as_str())),
@@ -126,7 +151,7 @@ pub fn rows(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Opti
         id: ShelfId::Tab(c.id),
         kind: Kind::Tab,
         name: c.tab.label_cow(),
-        at: (c.closed_at, c.order, i),
+        at: left_closed(c, i),
         what: if c.row_stays { "Page of a kept tab" } else { "Shelved tab" },
         from: Some(b.space(c.tab.space).map_or(c.space_name.as_str(), |s| s.name.as_str())),
         holds: url::display(&c.tab.url),

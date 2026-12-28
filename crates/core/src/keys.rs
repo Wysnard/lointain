@@ -411,7 +411,7 @@ pub const BINDINGS: &[(&str, &str, &[&str])] = &[
     ("bar.edit", "Edit the address", &["cmd+l"]),
     ("find.open", "Find in page", &["cmd+f"]),
     ("tab.close", "Close tab", &["cmd+w"]),
-    ("tab.reopen", "Reopen closed tab", &["cmd+shift+t"]),
+    ("tab.reopen", "Reopen last tab, folder or Space", &["cmd+shift+t"]),
     // To keep or let go: ⌘ the tab, ⌃ its folder, ⇧⌘ the Space.
     ("tab.keep", "Keep tab", &["cmd+d"]),
     ("folder.keep", "Keep this folder", &["ctrl+d"]),
