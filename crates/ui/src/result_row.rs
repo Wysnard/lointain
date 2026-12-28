@@ -7,6 +7,12 @@ use rune::{Color, Cursor, El, Span, col, el, icon, rich, row, text};
 use crate::bar::{RESULT_ROW, SCOPED_ROW, key_cap, line, marker, meta, return_cap, row_number, row_radius, selected_wash};
 use crate::{Look, icons};
 
+/// A button beside a field that has the keys: no Tab stops there, and a press leaves the caret in the
+/// field.
+pub(crate) fn beside_field(face: El) -> rune_headless::Button {
+    rune_headless::Button::new(face).focusable(false).preserve_focus_on_press(true)
+}
+
 /// One thing the bar found, and what Return does with it.
 pub struct ResultRow<'a> {
     l: &'a Look,
@@ -150,15 +156,14 @@ impl<'a> ResultRow<'a> {
     pub fn options(&self, label: &str) -> Option<El> {
         let l = self.l;
         (self.selected && self.leads_on).then(|| {
-            row()
-                .role("button")
-                .label(label.to_string())
+            let cue = row()
                 .shrink_by(0.0)
                 .gap(5.0)
                 .center_y()
                 .cursor(Cursor::Pointer)
                 .child(key_cap(l, "→"))
-                .child(text("Options").font(l.font(11.5, 450.0)).color(l.muted))
+                .child(text("Options").font(l.font(11.5, 450.0)).color(l.muted));
+            beside_field(cue).label(label).build()
         })
     }
 
@@ -251,7 +256,9 @@ fn current_pill(l: &Look) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bar::{ScopeLead, agent_line};
     use lointain_core::theme::Theme;
+    use rune::{Cx, Env, Runtime, TextEdit};
 
     /// Each part knows when it shows, whatever else is true of the row: a caller gives all of them.
     #[test]
@@ -274,6 +281,48 @@ mod tests {
             assert_eq!(shows(r.options("Options")), selected && leads_on);
             assert_eq!(shows(r.rule()), shows(r.options("Options")) && !current);
             assert!(!shows(r.keys("")) && shows(r.keys("⌘K")) && !shows(r.note(None)));
+        }
+    }
+
+    #[derive(Default)]
+    struct Shown {
+        typed: TextEdit,
+        pressed: usize,
+    }
+
+    fn view(s: &Shown, _: &mut Cx<Shown>) -> El {
+        let t = Theme::default_theme();
+        let l = Look::new(&t, t.space_color(0));
+        let press = |s: &mut Shown| s.pressed += 1;
+        let field = rune::text_input(&s.typed, l.font(13.0, 400.0)).key("typed").w(200.0).h(30.0).on_edit(|s: &mut Shown| &mut s.typed);
+        let options = ResultRow::new(&l, "Work").selected(true).leads_on(true).options("Space options").unwrap();
+        let chip = crate::bar::BarParts::new(&l).chip(ScopeLead::Dot(l.space), "Work");
+        let line = agent_line(&l, el(), "Ask your agent", None, "", false);
+        col().size(400.0, 300.0).child(field).child(options.key("options").on_press(press)).child(chip.key("chip").on_press(press)).child(line.key("agent").on_press(press))
+    }
+
+    #[test]
+    fn a_press_beside_the_field_leaves_the_caret_there() {
+        let mut rt = Runtime::new(Shown::default(), view, (400.0, 300.0), Env::new(false, 1.0));
+        rt.frame(0.1);
+        rt.click("typed");
+        rt.frame(0.1);
+        for (i, key) in ["options", "chip", "agent"].into_iter().enumerate() {
+            let [x, y, w, h] = rt.presented(key).unwrap().0;
+            let (x, y) = (x + w / 2.0, y + h / 2.0);
+            let caret = |rt: &Runtime<Shown>, when: &str| {
+                let on = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
+                assert_eq!(on.as_deref(), Some("typed"), "{key}, {when}");
+            };
+            rt.pointer_move(x, y);
+            rt.pointer_down(x, y);
+            rt.frame(0.1);
+            caret(&rt, "held");
+            rt.pointer_up(x, y);
+            rt.frame(0.1);
+            caret(&rt, "let go");
+            assert_eq!(rt.state.pressed, i + 1, "{key}");
+            assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some(key) && e.focusable), "{key}: no Tab stops there");
         }
     }
 }

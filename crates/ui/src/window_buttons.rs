@@ -47,16 +47,13 @@ impl<'a, S: 'static> WindowButtons<'a, S> {
     pub fn view(self) -> El {
         let l = self.l;
         let (side, gap) = if self.small { (12.0, 8.0) } else { (14.0, 9.0) };
-        let button = |key: &'static str, name: &'static str| {
-            col().key(key).size(side, side).center().radius(side / 2.0).shrink_by(0.0).role("button").label(name).focusable(false)
-        };
+        let face = |key: &'static str| col().key(key).size(side, side).center().radius(side / 2.0).shrink_by(0.0);
+        // As macOS's: no Tab stops there, and a press takes the focus from nothing.
+        let button = |name: &'static str, face: El| rune_headless::Button::new(face).label(name).focusable(false).preserve_focus_on_press(true);
         // Pointing at one shows the sign of both, as macOS does.
         let lit = |key, name, fill: &str, glyph: &'static Icon, press: fn(&mut S, &mut Tx)| {
-            button(key, name)
-                .fill(color(fill))
-                .press_brightness(0.8)
-                .on_press(press)
-                .child(icon(glyph, side).color(Color::BLACK.alpha(0.55)).group_opacity(0.0, 1.0))
+            let sign = icon(glyph, side).color(Color::BLACK.alpha(0.55)).group_opacity(0.0, 1.0);
+            button(name, face(key).fill(color(fill)).press_brightness(0.8).child(sign)).on_press(press).build()
         };
         row()
             .gap(gap)
@@ -64,7 +61,7 @@ impl<'a, S: 'static> WindowButtons<'a, S> {
             .hit()
             .hover_group_pointer()
             .child(lit("window-close", "Close window", RED, &CLOSE, self.close))
-            .child(button("window-minimize", "Minimize window").disabled(true).fill(l.wash(if l.dark { 0.22 } else { 0.16 })))
+            .child(button("Minimize window", face("window-minimize").fill(l.wash(if l.dark { 0.22 } else { 0.16 }))).disabled(true).build())
             .child(lit("window-leave-full-screen", "Exit full screen", GREEN, &LEAVE, self.leave))
     }
 }

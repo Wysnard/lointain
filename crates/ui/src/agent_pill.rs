@@ -7,7 +7,7 @@ use lointain_core::agent_pill::Phase;
 use rune::{Align, Cursor, El, ScrollSpec, Spring, TextEdit, Tx, col, icon, row, text, text_input};
 
 use crate::button::{Button, IconButton, Variant};
-use crate::result_row::ResultRow;
+use crate::result_row::{ResultRow, beside_field};
 use crate::{Look, bar, icons, notice};
 
 /// The corners of the pill, and of the card it opens into.
@@ -240,7 +240,7 @@ impl<'a> AgentCard<'a> {
     pub fn choice(&self, title: &str, detail: &str, mark: El, selected: bool) -> El {
         let l = self.l;
         let r = ResultRow::new(l, title).selected(selected).ink(colors(l).ink).height(38.0);
-        r.face([r.lead(mark), r.words(detail)]).radius(bar::row_radius(RADIUS)).role("button").hover_fill(l.ink.alpha(0.05))
+        beside_field(r.face([r.lead(mark), r.words(detail)]).radius(bar::row_radius(RADIUS)).hover_fill(l.ink.alpha(0.05))).build()
     }
 
     /// What typing here does, for its empty field.

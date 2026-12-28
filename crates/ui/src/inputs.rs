@@ -119,9 +119,7 @@ impl<'a> Checkbox<'a> {
     pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
         let (label, on, disabled) = (self.label.clone(), self.on, self.disabled);
         let face = if disabled { self.face() } else { self.face().cursor(Cursor::Pointer) };
-        let b = rune_headless::Checkbox::new(on, face).label(label).disabled(disabled).on_toggle_tx(f).build();
-        // Until `rune_headless::Checkbox` exposes `.press_on_return(bool)` (anomalyco/rune#13052).
-        if disabled { b } else { b.press_on_return() }
+        rune_headless::Checkbox::new(on, face).label(label).disabled(disabled).press_on_return(true).on_toggle_tx(f).build()
     }
 }
 
