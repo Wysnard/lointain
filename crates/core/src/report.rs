@@ -203,7 +203,18 @@ impl Failure {
                     (true, true) => format!("{kind} crashed"),
                 }
             }
-            Failure::Subsystem(code) => format!("subsystem failure: {code}"),
+            Failure::Subsystem(code) => match *code {
+                "startup.config" => "startup: config".into(),
+                "startup.session" => "startup: session".into(),
+                "startup.history" => "startup: history".into(),
+                "startup.jars" => "startup: jars".into(),
+                "startup.mods" => "startup: mods".into(),
+                "startup.extensions" => "startup: extensions".into(),
+                "session.save" => "session save failed".into(),
+                "history.write" => "history write failed".into(),
+                "agent.failed" => "agent failed".into(),
+                other => format!("subsystem: {other}"),
+            },
         }
     }
 }
@@ -891,7 +902,7 @@ mod tests {
         failures.add(999, Failure::Subsystem("startup.session"));
         let bug = bug_text(&recent, &failures, 1000, &setup());
         assert!(SECRETS.iter().all(|s| !bug.contains(s)), "{bug}");
-        for s in ["RECENT FAILURES", "worker panic at an unknown place", "caught panic at app/src/state/mod.rs:42", "GPU helper crashed (SIGABRT)", "The page ran out of memory.", "startup.session", "THE LAST MINUTES", "YOUR SETUP"] {
+        for s in ["RECENT FAILURES", "worker panic at an unknown place", "caught panic at app/src/state/mod.rs:42", "GPU helper crashed (SIGABRT)", "The page ran out of memory.", "startup: session", "THE LAST MINUTES", "YOUR SETUP"] {
             assert!(bug.contains(s), "{s:?} not in {bug}");
         }
     }

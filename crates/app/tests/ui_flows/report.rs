@@ -360,7 +360,7 @@ fn bug_feedback_carries_failures_and_toggling_idea_updates_text() {
     assert!(says(&rt, "Recent failures") && says(&rt, "The last minutes"));
     click(&mut rt, "report-read");
     let bug_shown = info_of(&rt, "report-text").unwrap().text.unwrap();
-    assert!(bug_shown.contains("RECENT FAILURES") && bug_shown.contains("startup.session") && bug_shown.contains("THE LAST MINUTES"), "{bug_shown}");
+    assert!(bug_shown.contains("RECENT FAILURES") && bug_shown.contains("startup: session") && bug_shown.contains("THE LAST MINUTES"), "{bug_shown}");
     click(&mut rt, "report-kind-idea");
     let idea_shown = info_of(&rt, "report-text").unwrap().text.unwrap();
     assert!(!idea_shown.contains("THE LAST MINUTES") && !idea_shown.contains("RECENT FAILURES"), "{idea_shown}");

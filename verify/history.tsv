@@ -7048,3 +7048,13 @@ ts	id	event	commit	hash	note	result
 2026-12-28T10:30:30Z	dark-screens	sync	eb4124e2	e751d1b81e5df155	Private browsing has one look, nearly black; private.look is gone; the dark screens test reads Private in its real look, blended in sRGB as the screen does	holds
 2026-12-28T10:30:30Z	dark-look	sync	eb4124e2	19a5ebf2563e173e	Private browsing has one look, nearly black; private.look is gone; the dark screens test reads Private in its real look, blended in sRGB as the screen does	holds
 2026-12-28T10:30:30Z	settings-parity	sync	eb4124e2	96073baa037dd2ff	Private browsing has one look, nearly black; private.look is gone; the dark screens test reads Private in its real look, blended in sRGB as the screen does	holds
+2026-12-28T13:30:15Z	report-only-a-real-crash	amend	01fcae8f	3059530cfac10fb0	was {"property":"A crash is offered only when macOS wrote a crash file for that very process since it started, or it panicked on its main thread; a quit, a force quit and another process's crash offer nothing","covers":"crates/core/src/report.rs,crates/app/src/report.rs","command":"sh verify/cargo-test.sh -q -p lointain -p lointain-core --lib report::tests","level":"sampled"} evidence: crates/core/src/report.rs and crates/app/src/report.rs fatal-signal capture	unchecked
+2026-12-28T13:30:15Z	report-says-nothing-private	run	01fcae8f	03ec8751adc12c3a	exit 0, 8.2 s	holds
+2026-12-28T13:30:24Z	report-only-a-real-crash	run	01fcae8f	3059530cfac10fb0	exit 0, 19.3 s	holds
+2026-12-28T13:30:43Z	report-sent-as-shown	run	01fcae8f	304c555403c766f2	exit 0, 6.7 s	holds
+2026-12-28T13:30:50Z	report-send-ends	run	01fcae8f	304c555403c766f2	exit 0, 0.3 s	holds
+2026-12-28T13:30:50Z	report-says-nothing-private	sync	01fcae8f	03ec8751adc12c3a	Broadened CrashFacts (subtype, termination, bug_type, helper processes), SignalCrash, Failures, bug_text, and page_text all verified against planted privacy traps and proptest	holds
+2026-12-28T13:30:50Z	report-only-a-real-crash	sync	01fcae8f	3059530cfac10fb0	Added fatal-signal proof, multi-folder .ips lookup, early startup crash recovery, and worker-panic non-crash separation	holds
+2026-12-28T13:30:50Z	report-sent-as-shown	sync	01fcae8f	304c555403c766f2	Added Bug/Idea toggle text sync, summary height hold, and Recent failures display; all 18 report ui_flows pass	holds
+2026-12-28T13:30:51Z	report-send-ends	sync	01fcae8f	304c555403c766f2	Send lifecycle unchanged; verified with ui_flows report::a_failed and report::after_a_crash	holds
+2026-12-28T13:32:12Z	report-says-nothing-private	mutate	01fcae8f	03ec8751adc12c3a	killed 7, survived 3, invalid 0. 10 planted of 1372 possible, seed 1. Report in verify/mutation/report-says-nothing-private.txt	killed 7 of 10

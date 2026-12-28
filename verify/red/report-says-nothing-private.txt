@@ -1,25 +1,25 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core report::tests
-# defect: crates/core/src/report.rs:40 edit: the log takes any word
+# defect: crates/core/src/report.rs:321 arithmetic: - becomes +
 # exit: 101
-# digest: ed2042596b208db4
-FAIL  report-says-nothing-private. a planted defect made the check fail at crates/core/src/report.rs:40: edit: the log takes any word (exit 101)
-running 7 tests
-.... 4/7
-report::tests::the_same_word_is_written_once_in_a_while --- FAILED
-..
+# digest: b3c8d52a46f96457
+FAIL  report-says-nothing-private. a planted defect made the check fail at crates/core/src/report.rs:321: arithmetic: - becomes + (exit 101)
+running 9 tests
+.... 4/9
+report::tests::a_panic_says_where_and_not_on_whose_mac --- FAILED
+....
 failures:
 
----- report::tests::the_same_word_is_written_once_in_a_while stdout ----
+---- report::tests::a_panic_says_where_and_not_on_whose_mac stdout ----
 
-thread 'report::tests::the_same_word_is_written_once_in_a_while' (4660884) panicked at crates/core/src/report.rs:398:9:
-assertion failed: !r.add(99, "https://bank.example")
+thread 'report::tests::a_panic_says_where_and_not_on_whose_mac' (13615745) panicked at crates/core/src/report.rs:323:24:
+index out of bounds: the len is 4 but the index is 5
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    report::tests::the_same_word_is_written_once_in_a_while
+    report::tests::a_panic_says_where_and_not_on_whose_mac
 
-test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 331 filtered out; finished in 0.23s
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 344 filtered out; finished in 0.22s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

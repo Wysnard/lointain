@@ -569,7 +569,7 @@ impl Card {
             exception: String::new(),
             subtype: String::new(),
             signal: String::new(),
-            termination_namespace: "JETSAM".into(),
+            termination_namespace: "FRONTBOARD".into(),
             termination_code: "0x8badf00d".into(),
             build: "65ea738a-81f5-3266-b185-dce44bf92ead".into(),
             main_thread: true,
