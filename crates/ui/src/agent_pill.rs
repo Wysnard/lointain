@@ -20,10 +20,8 @@ pub const HEAD_H: f32 = 40.0;
 /// is a column of text wide and no more.
 pub const PILL_W: f32 = 460.0;
 pub const CARD_W: f32 = 460.0;
-/// How long it takes to grow and shrink, as a spring's response.
-pub const GROW_SPRING: f32 = 0.24;
 /// How it grows into the card, and back.
-pub const GROW: Spring = Spring::new(GROW_SPRING, 0.0);
+pub const GROW: Spring = Spring::new(0.24, 0.0);
 /// The light over the words of an agent at work: the seconds from one to the next, how much of
 /// their ink it leaves, and how often a second it moves. It is soft enough for less than a screen's
 /// rate, at less of the cost.

@@ -542,18 +542,11 @@ fn tone_of(dark: bool, ink: Color) -> ModeTone {
     ModeTone { ink, fill, border, row_fill }
 }
 
-/// A named family for Rune, which keeps family names for the life of the app: each distinct name
-/// is kept once, so editing the theme back and forth does not grow memory.
+/// The theme's font family; none when it names none. Rune keeps each distinct name once, so editing
+/// the theme back and forth does not grow memory.
 fn family(name: &str) -> Option<rune::Family> {
-    use std::cell::RefCell;
-    use std::collections::HashMap;
     let name = name.trim();
-    if name.is_empty() {
-        return None;
-    }
-    thread_local! { static NAMES: RefCell<HashMap<String, &'static str>> = RefCell::new(HashMap::new()); }
-    let kept = NAMES.with(|n| *n.borrow_mut().entry(name.to_string()).or_insert_with(|| Box::leak(name.to_string().into_boxed_str())));
-    Some(rune::Family::Named(kept))
+    if name.is_empty() { None } else { rune::Family::try_intern(name) }
 }
 
 
