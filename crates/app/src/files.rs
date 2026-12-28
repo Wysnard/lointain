@@ -180,6 +180,7 @@ pub fn resolve(dir: &Path, p: &str) -> PathBuf {
 
 /// Startup baseline handed to the watcher thread so it can scan extension prefs, manifests,
 /// and PNG icons off the main thread and suppress wakeups when non-extension Chromium prefs change.
+#[derive(Default)]
 pub struct ExtensionWatch {
     pub unpacked: Vec<PathBuf>,
     pub initial_extensions: Vec<crate::extensions::Extension>,
@@ -187,62 +188,376 @@ pub struct ExtensionWatch {
     pub initial_icons: std::collections::HashMap<String, rune::Pixels>,
 }
 
-/// Watches the config folder and Chromium's extension preferences; calls `changed` when a config
-/// file's modified time moves, and `extensions_changed` with a pre-scanned [`crate::extensions::DiskSnapshot`]
+/// Keeps the file watcher alive until dropped, then stops the OS watcher and joins its worker
+/// thread cleanly.
+pub struct WatchGuard {
+    tx: Option<mpsc::Sender<WatchMsg>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for WatchGuard {
+    fn drop(&mut self) {
+        if let Some(tx) = self.tx.take() {
+            let _ = tx.send(WatchMsg::Stop);
+        }
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct WatchSignal {
+    sync_watches: bool,
+    check_config: bool,
+    check_ext: bool,
+}
+
+impl WatchSignal {
+    const ALL: Self = Self { sync_watches: true, check_config: true, check_ext: true };
+
+    fn any(self) -> bool {
+        self.sync_watches || self.check_config || self.check_ext
+    }
+
+    fn merge(&mut self, other: Self) {
+        self.sync_watches |= other.sync_watches;
+        self.check_config |= other.check_config;
+        self.check_ext |= other.check_ext;
+    }
+}
+
+enum WatchMsg {
+    Signal(WatchSignal),
+    Stop,
+}
+
+#[derive(Clone)]
+struct WatchRoots {
+    dir: PathBuf,
+    mods: PathBuf,
+    profile: PathBuf,
+    default: PathBuf,
+    extensions: PathBuf,
+}
+
+impl WatchRoots {
+    fn new(dir: PathBuf) -> Self {
+        let mods = dir.join("mods");
+        let profile = dir.join("Profile");
+        let default = profile.join("Default");
+        let extensions = default.join("Extensions");
+        Self { dir, mods, profile, default, extensions }
+    }
+
+    fn targets(&self) -> [(&Path, rune_fs_watch::RecursiveMode); 5] {
+        use rune_fs_watch::RecursiveMode::{NonRecursive, Recursive};
+        [
+            (&self.dir, NonRecursive),
+            (&self.mods, NonRecursive),
+            (&self.profile, NonRecursive),
+            (&self.default, NonRecursive),
+            (&self.extensions, Recursive),
+        ]
+    }
+}
+
+/// Lexically normalizes a path to match `rune-fs-watch`'s event path roots.
+fn normalize_watch_path(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    let mut has_cur_dir = false;
+    for component in path.components() {
+        if component == std::path::Component::CurDir {
+            has_cur_dir = true;
+        } else {
+            normalized.push(component);
+        }
+    }
+    if normalized.as_os_str().is_empty() {
+        if has_cur_dir { PathBuf::from(".") } else { path.to_path_buf() }
+    } else {
+        normalized
+    }
+}
+
+#[cfg(unix)]
+fn dir_identity(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(path).ok()?;
+    meta.is_dir().then_some((meta.dev(), meta.ino()))
+}
+
+#[cfg(not(unix))]
+fn dir_identity(path: &Path) -> Option<(u64, u64)> {
+    std::fs::metadata(path).ok()?.is_dir().then_some((0, 0))
+}
+
+#[cfg(unix)]
+fn file_inode(meta: &std::fs::Metadata) -> u64 {
+    use std::os::unix::fs::MetadataExt;
+    meta.ino()
+}
+
+#[cfg(not(unix))]
+fn file_inode(_meta: &std::fs::Metadata) -> u64 {
+    0
+}
+
+struct WatchSet {
+    roots: WatchRoots,
+    registered: [Option<(u64, u64)>; 5],
+}
+
+impl WatchSet {
+    fn new(roots: WatchRoots) -> Self {
+        Self { roots, registered: [None; 5] }
+    }
+
+    /// Registers watches on every target directory that exists (or whose inode changed after
+    /// replacement) and unwatches directories that disappeared.
+    fn sync(&mut self, watcher: &mut rune_fs_watch::Watcher) {
+        let targets = self.roots.targets();
+        for (slot, (target, mode)) in self.registered.iter_mut().zip(targets) {
+            match dir_identity(target) {
+                Some(id) if *slot != Some(id) => {
+                    if watcher.watch(target, mode).is_ok() {
+                        *slot = Some(id);
+                    }
+                }
+                None if slot.is_some() => {
+                    let _ = watcher.unwatch(target);
+                    *slot = None;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+fn is_own_file(name: &std::ffi::OsStr) -> bool {
+    let n = name.to_string_lossy();
+    n.starts_with("session.")
+        || n.starts_with("history.")
+        || n.starts_with("history-sweep.")
+        || n.starts_with("window.")
+        || n.starts_with("last-run.")
+        || n.starts_with("agent-pill.")
+        || n.starts_with("auth.")
+        || n == ".theme-notice-shown"
+        || n == ".welcome-done"
+        || n == COPY_HINT_LEARNED_FILE
+        || n == ".copy-shortcut-learned.tmp"
+}
+
+fn classify_event(roots: &WatchRoots, event: &rune_fs_watch::WatchEvent) -> WatchSignal {
+    if event.need_rescan() {
+        return WatchSignal::ALL;
+    }
+    let mut sig = WatchSignal::default();
+    for path in &event.paths {
+        if path == &roots.dir {
+            sig.merge(WatchSignal::ALL);
+            continue;
+        }
+        if path == &roots.mods {
+            sig.sync_watches = true;
+            sig.check_config = true;
+            continue;
+        }
+        if path == &roots.profile || path == &roots.default || path == &roots.extensions {
+            sig.sync_watches = true;
+            sig.check_ext = true;
+            continue;
+        }
+        let parent = path.parent();
+        let name = path.file_name();
+        if parent == Some(roots.dir.as_path()) {
+            let Some(name) = name else { continue };
+            if name != "favicons" && name != "extensions" && !is_own_file(name) {
+                sig.check_config = true;
+            }
+        } else if parent == Some(roots.mods.as_path()) {
+            if name.is_some_and(|n| !is_own_file(n)) {
+                sig.check_config = true;
+            }
+        } else if parent == Some(roots.default.as_path()) {
+            if name == Some(std::ffi::OsStr::new("Preferences"))
+                || name == Some(std::ffi::OsStr::new("Secure Preferences"))
+            {
+                sig.check_ext = true;
+            }
+        } else if let Ok(rel) = path.strip_prefix(&roots.extensions) {
+            let is_temp = matches!(
+                rel.components().next(),
+                Some(std::path::Component::Normal(first)) if first.to_string_lossy().eq_ignore_ascii_case("temp")
+            );
+            if !is_temp {
+                sig.check_ext = true;
+            }
+        }
+    }
+    sig
+}
+
+#[allow(clippy::too_many_arguments)]
+fn maybe_notify_extensions(
+    dir: &Path,
+    profile_dir: &Path,
+    unpacked: &[PathBuf],
+    last_ext: &mut Vec<FileStamp>,
+    last_extensions: &mut Vec<crate::extensions::Extension>,
+    last_access: &mut std::collections::HashMap<String, crate::ext_manager::ExtensionAccess>,
+    icon_cache: &mut crate::extensions::IconCache,
+    extensions_changed: &impl Fn(crate::extensions::DiskSnapshot),
+) {
+    let now_ext = extension_prefs_stamp(dir);
+    if now_ext != *last_ext {
+        *last_ext = now_ext;
+        let scan = crate::extensions::scan_disk_without_icons(unpacked, profile_dir);
+        if scan.extensions == *last_extensions && scan.access == *last_access {
+            return;
+        }
+        let icons = icon_cache.load(&scan.extensions);
+        *last_extensions = scan.extensions.clone();
+        *last_access = scan.access.clone();
+        extensions_changed(crate::extensions::DiskSnapshot {
+            extensions: scan.extensions,
+            access: scan.access,
+            icons,
+            config_ids: scan.config_ids,
+        });
+    }
+}
+
+/// Watches the config folder and Chromium's extension preferences using the OS's event-driven
+/// watcher (`FSEvents` on macOS, `inotify` on Linux via `rune-fs-watch`), calling `changed` when a
+/// config file changes and `extensions_changed` with a pre-scanned [`crate::extensions::DiskSnapshot`]
 /// only when extension metadata or site access actually changed (skipping non-extension Chromium
-/// `Preferences` writes and decoding PNG icons off the main thread). Polls every 400 ms on its own thread.
+/// `Preferences` writes and decoding PNG icons off the main thread). Falls back to 400 ms polling
+/// only if OS watcher setup fails.
 pub fn watch(
     dir: PathBuf,
     ext_watch: ExtensionWatch,
     changed: impl Fn() + Send + 'static,
     extensions_changed: impl Fn(crate::extensions::DiskSnapshot) + Send + 'static,
-) {
-    std::thread::Builder::new()
-        .name("lointain-watch".into())
-        .spawn(move || {
+) -> WatchGuard {
+    let dir = normalize_watch_path(&dir);
+    let profile_dir = dir.join("Profile");
+    let roots = WatchRoots::new(dir.clone());
+    let (tx, rx) = mpsc::channel::<WatchMsg>();
+    let cb_tx = tx.clone();
+    let cb_roots = roots.clone();
+
+    let watcher = rune_fs_watch::Watcher::new(move |res| {
+        let sig = match res {
+            Ok(event) => classify_event(&cb_roots, &event),
+            Err(_) => WatchSignal::ALL,
+        };
+        if sig.any() {
+            let _ = cb_tx.send(WatchMsg::Signal(sig));
+        }
+    });
+
+    let unpacked = ext_watch.unpacked;
+    let mut last_extensions = ext_watch.initial_extensions;
+    let mut last_access = ext_watch.initial_access;
+    let mut icon_cache = crate::extensions::IconCache::seeded(&last_extensions, &ext_watch.initial_icons);
+
+    match watcher {
+        Ok(mut watcher) => {
+            let mut watch_set = WatchSet::new(roots);
+            watch_set.sync(&mut watcher);
             let mut last = stamp(&dir);
             let mut last_ext = extension_prefs_stamp(&dir);
-            let profile_dir = dir.join("Profile");
-            let mut last_extensions = ext_watch.initial_extensions;
-            let mut last_access = ext_watch.initial_access;
-            let mut icon_cache = crate::extensions::IconCache::seeded(&last_extensions, &ext_watch.initial_icons);
-            loop {
-                std::thread::sleep(Duration::from_millis(400));
-                let now = stamp(&dir);
-                if now != last {
-                    last = now;
-                    changed();
-                }
-                let now_ext = extension_prefs_stamp(&dir);
-                if now_ext != last_ext {
-                    last_ext = now_ext;
-                    let scan = crate::extensions::scan_disk_without_icons(&ext_watch.unpacked, &profile_dir);
-                    if scan.extensions == last_extensions && scan.access == last_access {
-                        continue;
+            let thread = std::thread::Builder::new()
+                .name("lointain-watch".into())
+                .spawn(move || {
+                    while let Ok(msg) = rx.recv() {
+                        let mut sig = WatchSignal::default();
+                        let mut stop = false;
+                        let mut absorb = |m: WatchMsg| match m {
+                            WatchMsg::Signal(s) => sig.merge(s),
+                            WatchMsg::Stop => stop = true,
+                        };
+                        absorb(msg);
+                        while let Ok(more) = rx.try_recv() {
+                            absorb(more);
+                        }
+                        if stop {
+                            break;
+                        }
+                        if sig.sync_watches {
+                            watch_set.sync(&mut watcher);
+                        }
+                        if sig.check_config {
+                            let now = stamp(&dir);
+                            if now != last {
+                                last = now;
+                                changed();
+                            }
+                        }
+                        if sig.check_ext {
+                            maybe_notify_extensions(
+                                &dir,
+                                &profile_dir,
+                                &unpacked,
+                                &mut last_ext,
+                                &mut last_extensions,
+                                &mut last_access,
+                                &mut icon_cache,
+                                &extensions_changed,
+                            );
+                        }
                     }
-                    let icons = icon_cache.load(&scan.extensions);
-                    last_extensions = scan.extensions.clone();
-                    last_access = scan.access.clone();
-                    extensions_changed(crate::extensions::DiskSnapshot {
-                        extensions: scan.extensions,
-                        access: scan.access,
-                        icons,
-                        config_ids: scan.config_ids,
-                    });
-                }
-            }
-        })
-        .expect("watch thread");
+                    drop(watcher);
+                })
+                .expect("watch thread");
+            WatchGuard { tx: Some(tx), thread: Some(thread) }
+        }
+        Err(_) => {
+            let mut last = stamp(&dir);
+            let mut last_ext = extension_prefs_stamp(&dir);
+            let thread = std::thread::Builder::new()
+                .name("lointain-watch".into())
+                .spawn(move || {
+                    loop {
+                        match rx.recv_timeout(Duration::from_millis(400)) {
+                            Ok(WatchMsg::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                            Ok(WatchMsg::Signal(_)) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+                        }
+                        let now = stamp(&dir);
+                        if now != last {
+                            last = now;
+                            changed();
+                        }
+                        maybe_notify_extensions(
+                            &dir,
+                            &profile_dir,
+                            &unpacked,
+                            &mut last_ext,
+                            &mut last_extensions,
+                            &mut last_access,
+                            &mut icon_cache,
+                            &extensions_changed,
+                        );
+                    }
+                })
+                .expect("watch thread");
+            WatchGuard { tx: Some(tx), thread: Some(thread) }
+        }
+    }
 }
 
-fn extension_prefs_stamp(dir: &Path) -> Vec<(PathBuf, SystemTime, u64)> {
+type FileStamp = (PathBuf, SystemTime, u64, u64);
+
+fn extension_prefs_stamp(dir: &Path) -> Vec<FileStamp> {
     let default_dir = dir.join("Profile").join("Default");
     let mut out = vec![];
-    let push_meta = |out: &mut Vec<(PathBuf, SystemTime, u64)>, p: PathBuf| {
+    let push_meta = |out: &mut Vec<FileStamp>, p: PathBuf| {
         if let Ok(meta) = std::fs::metadata(&p)
             && let Ok(m) = meta.modified()
         {
-            out.push((p, m, meta.len()));
+            out.push((p, m, meta.len(), file_inode(&meta)));
         }
     };
     for name in ["Secure Preferences", "Preferences"] {
@@ -273,7 +588,7 @@ fn extension_prefs_stamp(dir: &Path) -> Vec<(PathBuf, SystemTime, u64)> {
     out
 }
 
-fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
+fn stamp(dir: &Path) -> Vec<FileStamp> {
     let mut out = vec![];
     for sub in ["", "mods"] {
         if let Ok(rd) = std::fs::read_dir(dir.join(sub)) {
@@ -281,25 +596,13 @@ fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
                 let p = e.path();
                 // The session and the history database (with its log) are ours, written as pages
                 // open: they are no config change.
-                let ours = p.file_name().is_some_and(|n| {
-                    let n = n.to_string_lossy();
-                    n.starts_with("session.")
-                        || n.starts_with("history.")
-                        || n.starts_with("history-sweep.")
-                        || n.starts_with("window.")
-                        || n.starts_with("last-run.")
-                        || n.starts_with("agent-pill.")
-                        || n.starts_with("auth.")
-                        || n == ".theme-notice-shown"
-                        || n == ".welcome-done"
-                        || n == COPY_HINT_LEARNED_FILE
-                        || n == ".copy-shortcut-learned.tmp"
-                });
+                let ours = p.file_name().is_some_and(is_own_file);
                 if p.is_file()
                     && !ours
-                    && let Ok(m) = e.metadata().and_then(|m| m.modified())
+                    && let Ok(meta) = std::fs::metadata(&p)
+                    && let Ok(m) = meta.modified()
                 {
-                    out.push((p, m));
+                    out.push((p, m, meta.len(), file_inode(&meta)));
                 }
             }
         }
@@ -564,7 +867,279 @@ mod session_file_tests {
         std::fs::create_dir_all(&temp_dir).unwrap();
         std::fs::write(temp_dir.join("manifest.json"), r#"{"name":"Partial"}"#).unwrap();
         let with_temp = super::extension_prefs_stamp(&dir);
-        assert!(with_temp.iter().all(|(p, _, _)| !p.to_string_lossy().contains("/Temp")));
+        assert!(with_temp.iter().all(|(p, _, _, _)| !p.to_string_lossy().contains("/Temp")));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn classify_event_filters_own_files_and_profile_noise() {
+        use rune_fs_watch::{EventKind, WatchEvent};
+
+        let dir = std::path::PathBuf::from("/tmp/lointain-classify-test");
+        let roots = super::WatchRoots::new(dir.clone());
+        let ev = |p: std::path::PathBuf| WatchEvent::new(EventKind::Modify, vec![p]);
+
+        for own in [
+            "session.json",
+            "session.json.tmp",
+            "history.db",
+            "history.db-wal",
+            "history.db-shm",
+            "history-sweep.json",
+            "window.json",
+            "last-run.json",
+            "agent-pill.json",
+            "agent-pill.json.tmp",
+            "auth.json",
+            ".theme-notice-shown",
+            ".welcome-done",
+            ".copy-shortcut-learned",
+            ".copy-shortcut-learned.tmp",
+        ] {
+            assert!(!super::classify_event(&roots, &ev(dir.join(own))).any(), "own file should be ignored: {own}");
+        }
+
+        let cfg = super::classify_event(&roots, &ev(dir.join("config.toml")));
+        assert!(cfg.check_config && !cfg.check_ext && !cfg.sync_watches);
+
+        let mod_ev = super::classify_event(&roots, &ev(dir.join("mods/hello.luau")));
+        assert!(mod_ev.check_config && !mod_ev.check_ext && !mod_ev.sync_watches);
+
+        for noise in ["Profile/Default/Cookies", "Profile/Default/History", "Profile/Default/Preferences.tmp"] {
+            assert!(!super::classify_event(&roots, &ev(dir.join(noise))).any(), "profile noise should be ignored: {noise}");
+        }
+
+        for prefs in ["Profile/Default/Preferences", "Profile/Default/Secure Preferences"] {
+            let sig = super::classify_event(&roots, &ev(dir.join(prefs)));
+            assert!(sig.check_ext && !sig.check_config && !sig.sync_watches, "{prefs}");
+        }
+
+        assert!(
+            !super::classify_event(&roots, &ev(dir.join("Profile/Default/Extensions/Temp/scoped_dir/manifest.json"))).any(),
+            "Temp unpack dir must be ignored"
+        );
+        let unpacked = super::classify_event(&roots, &ev(dir.join("Profile/Default/Extensions/abcd/1.0_0/manifest.json")));
+        assert!(unpacked.check_ext && !unpacked.check_config);
+
+        assert_eq!(super::classify_event(&roots, &WatchEvent::rescan()), super::WatchSignal::ALL);
+    }
+
+    #[test]
+    fn event_driven_watcher_handles_atomic_saves_late_extensions_and_ignores_own_files() {
+        use std::time::Duration;
+
+        let dir = std::env::temp_dir().join(format!("lointain-watch-live-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        super::ensure_defaults(&dir);
+
+        let (cfg_tx, cfg_rx) = std::sync::mpsc::channel::<()>();
+        let (ext_tx, ext_rx) = std::sync::mpsc::channel::<crate::extensions::DiskSnapshot>();
+        let _guard = super::watch(
+            dir.clone(),
+            super::ExtensionWatch::default(),
+            move || {
+                let _ = cfg_tx.send(());
+            },
+            move |snap| {
+                let _ = ext_tx.send(snap);
+            },
+        );
+
+        // Lointain's own writes must not trigger either callback.
+        for own in ["session.json", "history.db-wal", "window.json", "agent-pill.json"] {
+            std::fs::write(dir.join(own), "own").unwrap();
+        }
+        assert!(cfg_rx.recv_timeout(Duration::from_millis(120)).is_err(), "own files must not trigger config reload");
+        assert!(ext_rx.recv_timeout(Duration::from_millis(50)).is_err(), "own files must not trigger ext reload");
+
+        // Atomic rename-over save of config.toml triggers config callback promptly.
+        let tmp = dir.join("config.toml.tmp");
+        std::fs::write(&tmp, "# updated\n").unwrap();
+        std::fs::rename(&tmp, dir.join("config.toml")).unwrap();
+        cfg_rx.recv_timeout(Duration::from_secs(2)).expect("atomic rename of config.toml must notify");
+        while cfg_rx.try_recv().is_ok() {}
+
+        // Creating a mod file under mods/ triggers config callback.
+        std::fs::write(dir.join("mods/extra.luau"), "-- mod\n").unwrap();
+        cfg_rx.recv_timeout(Duration::from_secs(2)).expect("new mod file must notify");
+        while cfg_rx.try_recv().is_ok() {}
+
+        // Profile/Default did not exist at watcher startup: creating it and writing non-extension
+        // Preferences must attach watches without waking the UI.
+        let default_dir = dir.join("Profile/Default");
+        std::fs::create_dir_all(&default_dir).unwrap();
+        let ptmp = default_dir.join("Preferences.tmp");
+        std::fs::write(&ptmp, r#"{"browser":{"check_default_browser":false}}"#).unwrap();
+        std::fs::rename(&ptmp, default_dir.join("Preferences")).unwrap();
+        assert!(ext_rx.recv_timeout(Duration::from_millis(120)).is_err(), "non-extension prefs write must be suppressed");
+        while cfg_rx.try_recv().is_ok() {}
+
+        // Unpacking a new Chrome Web Store extension when Extensions/ did not exist at startup.
+        let ext_root = default_dir.join("Extensions");
+        let v1 = ext_root.join("fjoaledfpmneenckfbpdfhkmimnjocfa/6.5.0_0");
+        std::fs::create_dir_all(&v1).unwrap();
+        std::fs::write(v1.join("manifest.json"), r#"{"name":"Ext 1","manifest_version":3}"#).unwrap();
+        let snap = ext_rx.recv_timeout(Duration::from_secs(2)).expect("first unpacked extension must notify");
+        assert!(snap.extensions.iter().any(|e| e.id == "fjoaledfpmneenckfbpdfhkmimnjocfa"));
+        while ext_rx.try_recv().is_ok() {}
+
+        // Atomic rename-over save of Preferences disabling that extension must notify.
+        std::fs::write(&ptmp, r#"{"extensions":{"settings":{"fjoaledfpmneenckfbpdfhkmimnjocfa":{"state":0}}}}"#).unwrap();
+        std::fs::rename(&ptmp, default_dir.join("Preferences")).unwrap();
+        let snap = ext_rx.recv_timeout(Duration::from_secs(2)).expect("atomic rename of Preferences must notify");
+        assert!(snap.extensions.iter().all(|e| e.id != "fjoaledfpmneenckfbpdfhkmimnjocfa"));
+        while ext_rx.try_recv().is_ok() {}
+
+        // Unpacking a second extension under the now-watched Extensions/ directory.
+        let v2 = ext_root.join("gighmmpiobklfepjocnamgkkbiglidom/5.0.0_0");
+        std::fs::create_dir_all(&v2).unwrap();
+        std::fs::write(v2.join("manifest.json"), r#"{"name":"Ext 2","manifest_version":3}"#).unwrap();
+        let snap = ext_rx.recv_timeout(Duration::from_secs(2)).expect("second unpacked extension must notify");
+        assert!(snap.extensions.iter().any(|e| e.id == "gighmmpiobklfepjocnamgkkbiglidom"));
+        assert!(cfg_rx.try_recv().is_err(), "extension activity must not trigger config reload");
+
+        drop(_guard);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_watcher_metrics() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::{Duration, Instant};
+
+        #[cfg(target_os = "macos")]
+        fn rusage_sample() -> (u64, u64, u64, u64) {
+            unsafe {
+                let mut info: libc::rusage_info_v4 = std::mem::zeroed();
+                let rc = libc::proc_pid_rusage(
+                    libc::getpid(),
+                    libc::RUSAGE_INFO_V4,
+                    (&raw mut info).cast::<libc::rusage_info_t>(),
+                );
+                assert_eq!(rc, 0, "proc_pid_rusage failed");
+                (info.ri_interrupt_wkups, info.ri_pkg_idle_wkups, info.ri_user_time, info.ri_system_time)
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        fn rusage_sample() -> (u64, u64, u64, u64) {
+            (0, 0, 0, 0)
+        }
+
+        let dir = std::env::temp_dir().join(format!("lointain-watch-bench-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        super::ensure_defaults(&dir);
+        let default_dir = dir.join("Profile/Default");
+        let ext_root = default_dir.join("Extensions");
+        std::fs::create_dir_all(&ext_root).unwrap();
+        std::fs::write(default_dir.join("Preferences"), r#"{"v":0}"#).unwrap();
+        std::fs::write(default_dir.join("Secure Preferences"), r#"{"v":0}"#).unwrap();
+        for i in 0..8 {
+            let vdir = ext_root.join(format!("ext{i:030}/1.0.{i}_0"));
+            std::fs::create_dir_all(&vdir).unwrap();
+            std::fs::write(vdir.join("manifest.json"), format!(r#"{{"name":"Ext {i}"}}"#)).unwrap();
+        }
+
+        let (cfg_tx, cfg_rx) = std::sync::mpsc::channel::<Instant>();
+        let (ext_tx, ext_rx) = std::sync::mpsc::channel::<Instant>();
+        let cfg_count = Arc::new(AtomicUsize::new(0));
+        let ext_count = Arc::new(AtomicUsize::new(0));
+        let c1 = Arc::clone(&cfg_count);
+        let c2 = Arc::clone(&ext_count);
+
+        let init_snap = crate::extensions::scan_disk(&[], &dir.join("Profile"));
+        let ext_watch = super::ExtensionWatch {
+            unpacked: vec![],
+            initial_extensions: init_snap.extensions,
+            initial_access: init_snap.access,
+            initial_icons: init_snap.icons,
+        };
+        let _guard = super::watch(
+            dir.clone(),
+            ext_watch,
+            move || {
+                c1.fetch_add(1, Ordering::SeqCst);
+                let _ = cfg_tx.send(Instant::now());
+            },
+            move |_snap| {
+                c2.fetch_add(1, Ordering::SeqCst);
+                let _ = ext_tx.send(Instant::now());
+            },
+        );
+
+        // Let initial setup settle.
+        std::thread::sleep(Duration::from_millis(600));
+        while cfg_rx.try_recv().is_ok() {}
+        while ext_rx.try_recv().is_ok() {}
+
+        // 1. Measure idle wakeups & CPU over 4 seconds.
+        let idle_secs = 4u64;
+        let (w0, p0, u0, s0) = rusage_sample();
+        std::thread::sleep(Duration::from_secs(idle_secs));
+        let (w1, p1, u1, s1) = rusage_sample();
+        let intr_wkups = w1.saturating_sub(w0);
+        let pkg_wkups = p1.saturating_sub(p0);
+        let user_us = u1.saturating_sub(u0) / 1_000;
+        let sys_us = s1.saturating_sub(s0) / 1_000;
+        println!(
+            "IDLE ({idle_secs}s): interrupt_wkups={intr_wkups} ({:.2}/s) pkg_idle_wkups={pkg_wkups} user_us={user_us} sys_us={sys_us} total_cpu_us={}",
+            intr_wkups as f64 / idle_secs as f64,
+            user_us + sys_us
+        );
+
+        // 2. Measure reload latency: atomic rename of config.toml (8 trials).
+        let mut cfg_latencies_ms = Vec::new();
+        for i in 0..8 {
+            std::thread::sleep(Duration::from_millis(50));
+            let tmp = dir.join("config.toml.tmp");
+            std::fs::write(&tmp, format!("# trial {i}\n")).unwrap();
+            let t0 = Instant::now();
+            std::fs::rename(&tmp, dir.join("config.toml")).unwrap();
+            let t1 = cfg_rx.recv_timeout(Duration::from_secs(2)).expect("config reload");
+            cfg_latencies_ms.push(t1.saturating_duration_since(t0).as_secs_f64() * 1000.0);
+        }
+
+        // 3. Measure reload latency: atomic rename of Profile/Default/Preferences (8 trials).
+        let mut prefs_latencies_ms = Vec::new();
+        for i in 0..8 {
+            std::thread::sleep(Duration::from_millis(50));
+            let tmp = default_dir.join("Preferences.tmp");
+            let state = i % 2;
+            std::fs::write(
+                &tmp,
+                format!(r#"{{"extensions":{{"settings":{{"ext{:030}":{{"state":{state}}}}}}}}}"#, 0),
+            )
+            .unwrap();
+            let t0 = Instant::now();
+            std::fs::rename(&tmp, default_dir.join("Preferences")).unwrap();
+            let t1 = ext_rx.recv_timeout(Duration::from_secs(2)).expect("prefs reload");
+            prefs_latencies_ms.push(t1.saturating_duration_since(t0).as_secs_f64() * 1000.0);
+        }
+
+        // 4. Measure reload latency: new unpacked extension manifest.json (4 trials).
+        let mut unpack_latencies_ms = Vec::new();
+        for i in 0..4 {
+            std::thread::sleep(Duration::from_millis(50));
+            let vdir = ext_root.join(format!("newext{i:026}/2.0.{i}_0"));
+            std::fs::create_dir_all(&vdir).unwrap();
+            let t0 = Instant::now();
+            std::fs::write(vdir.join("manifest.json"), format!(r#"{{"name":"New {i}"}}"#)).unwrap();
+            let t1 = ext_rx.recv_timeout(Duration::from_secs(2)).expect("unpack reload");
+            unpack_latencies_ms.push(t1.saturating_duration_since(t0).as_secs_f64() * 1000.0);
+            while ext_rx.try_recv().is_ok() {}
+        }
+
+        fn summarize(label: &str, v: &mut [f64]) {
+            v.sort_by(|a, b| a.total_cmp(b));
+            let med = v[v.len() / 2];
+            let avg = v.iter().sum::<f64>() / v.len() as f64;
+            println!("{label}: median={med:.2}ms mean={avg:.2}ms min={:.2}ms max={:.2}ms", v[0], v[v.len() - 1]);
+        }
+        summarize("LATENCY config_atomic_rename", &mut cfg_latencies_ms);
+        summarize("LATENCY prefs_atomic_rename", &mut prefs_latencies_ms);
+        summarize("LATENCY extension_unpack", &mut unpack_latencies_ms);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
