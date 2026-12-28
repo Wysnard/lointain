@@ -658,6 +658,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(p);
     }
 
+    /// A dropped jar renamed aside for background deletion disappears from `jars_on_disk` and
+    /// `jars.json` immediately under the lock, and a kept jar can still be forgotten offline.
+    #[test]
+    fn a_dropped_jar_clears_from_jars_json_immediately_and_keeps_offline_forget_working() {
+        let p = profile("bg-drop");
+        std::fs::create_dir_all(p.join("Jar-2/Cache")).unwrap();
+        std::fs::write(p.join("Jar-2/Cache/blob"), "data").unwrap();
+        std::fs::create_dir_all(p.join("Jar-3")).unwrap();
+        let mut map = lointain_core::JarMap { kept: vec![("Side".into(), 3)], dropped: vec![2], ..Default::default() };
+        let lock = lock_jars(&p);
+        tidy_jars_before_chromium(&lock, &p, &mut map, vec![]);
+        drop(lock);
+        assert!(!p.join("Jar-2").exists());
+        assert_eq!(lointain_engine::jars_on_disk(&p), vec![3]);
+        assert!(read_jar_map(&p).dropped.is_empty());
+        assert!(forget_jar_offline(&p, 3).is_ok());
+        assert_eq!(read_jar_map(&p).dropped, vec![3]);
+        let _ = std::fs::remove_dir_all(p);
+    }
+
     /// Targeted review of 78a4d93, finding 1: the save thread keeps only the last message of a
     /// burst, so a jars.json write followed within its 500 ms nap by a plain save was lost, and
     /// never written again (the app counted it as written). A rename, a new Space, then any

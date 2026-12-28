@@ -19,6 +19,91 @@ pub fn take_seed_failures() -> Vec<u64> {
 /// What a jar folder's name starts with.
 const PREFIX: &str = "Jar-";
 
+/// Prefix for folders and files renamed aside under the profile root before Chromium starts so
+/// their recursive deletion runs on a background thread without stalling startup. Every start
+/// also sweeps any leftovers a previous crash or quick exit left behind.
+const TRASH_PREFIX: &str = ".lointain-trash-";
+
+/// Monotonic counter so two trashed items in the same process never pick the same name.
+static TRASH_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Background threads deleting trashed jar folders, joined at shutdown and in tests.
+static TRASH_THREADS: std::sync::Mutex<Vec<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(Vec::new());
+
+/// A fresh path under `root` for an item moved aside for background deletion.
+fn trash_path(root: &Path) -> PathBuf {
+    let pid = std::process::id();
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    loop {
+        let seq = TRASH_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let p = root.join(format!("{TRASH_PREFIX}{pid}-{nanos}-{seq}"));
+        if std::fs::symlink_metadata(&p).is_err() {
+            return p;
+        }
+    }
+}
+
+/// Removes a file, symlink or directory without following symlinks.
+fn remove_path(path: &Path) -> std::io::Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(path),
+        Ok(_) => std::fs::remove_file(path),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// Atomically renames `path` aside under `root` and queues it for background deletion. Falls back
+/// to synchronous removal if `rename` fails. Returns `false` if `path` did not exist or could not
+/// be removed.
+fn move_to_trash(root: &Path, path: &Path, trash: &mut Vec<PathBuf>) -> bool {
+    if std::fs::symlink_metadata(path).is_err() {
+        return false;
+    }
+    let dst = trash_path(root);
+    match std::fs::rename(path, &dst) {
+        Ok(()) => {
+            trash.push(dst);
+            true
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(_) => remove_path(path).is_ok(),
+    }
+}
+
+/// Spawns a background thread to delete `paths` (or deletes them synchronously if spawning fails,
+/// so dropped logins are never left behind on disk).
+fn delete_in_background(paths: Vec<PathBuf>) {
+    if paths.is_empty() {
+        return;
+    }
+    let fallback = paths.clone();
+    match std::thread::Builder::new().name("lointain-jar-trash".into()).spawn(move || {
+        for p in paths {
+            let _ = remove_path(&p);
+        }
+    }) {
+        Ok(handle) => {
+            let mut threads = TRASH_THREADS.lock().unwrap_or_else(|e| e.into_inner());
+            threads.retain(|h| !h.is_finished());
+            threads.push(handle);
+        }
+        Err(_) => {
+            for p in fallback {
+                let _ = remove_path(&p);
+            }
+        }
+    }
+}
+
+/// Waits for any background jar-trash deletion threads started by [`tidy`] to finish.
+pub(crate) fn wait_for_trash_cleanup() {
+    let handles: Vec<_> = std::mem::take(&mut *TRASH_THREADS.lock().unwrap_or_else(|e| e.into_inner()));
+    for h in handles {
+        let _ = h.join();
+    }
+}
+
 /// What of the original profile an upgraded space starts with: what keeps a person signed in
 /// (cookies, site storage, saved logins, site settings, extension storage). Caches, service
 /// workers and Chromium's signed preferences stay behind.
@@ -112,17 +197,25 @@ fn jar_of(name: &str) -> Option<u64> {
 /// Removes the folder of every jar in `dropped` (let go on purpose, as `Profile/jars.json`
 /// records it) and a copy cut short, then starts each jar in `seed` that has no folder yet as a
 /// copy of the original profile. A folder no space names is never removed for that alone.
+///
+/// Dropped jars, interrupted `.seeding` copies and wiped `Default/*` entries are renamed aside
+/// atomically before Chromium starts and deleted on a background thread; any leftover trash from
+/// a prior crash or quick exit is swept on the same background thread.
 /// Returns the jars removed and the jars seeded, for the log and the tests.
 pub(crate) fn tidy(root: &Path, dropped: &[u64], seed: &[u64], wipe_original: bool) -> (Vec<u64>, Vec<u64>) {
+    let started = std::time::Instant::now();
     let mut removed = vec![];
+    let mut trash = vec![];
     if let Ok(dir) = std::fs::read_dir(root) {
         for e in dir.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
-            if name.starts_with(PREFIX) && name.ends_with(".seeding") {
-                let _ = std::fs::remove_dir_all(e.path());
+            if name.starts_with(TRASH_PREFIX) {
+                trash.push(e.path());
+            } else if name.starts_with(PREFIX) && name.ends_with(".seeding") {
+                let _ = move_to_trash(root, &e.path(), &mut trash);
             } else if let Some(j) = jar_of(&name)
                 && dropped.contains(&j)
-                && std::fs::remove_dir_all(e.path()).is_ok()
+                && move_to_trash(root, &e.path(), &mut trash)
             {
                 removed.push(j);
             }
@@ -134,11 +227,9 @@ pub(crate) fn tidy(root: &Path, dropped: &[u64], seed: &[u64], wipe_original: bo
     let original = folder(root, 0);
     let items: &[&str] = if dropped.contains(&0) { ORIGINAL_SITE_DATA } else if wipe_original { ORIGINAL_RESET_DATA } else { &[] };
     for item in items {
-        let p = original.join(item);
-        let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+        let _ = move_to_trash(root, &original.join(item), &mut trash);
     }
     let mut seeded = vec![];
-    let started = std::time::Instant::now();
     for &j in seed.iter().filter(|j| **j != 0 && !dropped.contains(j)) {
         let to = folder(root, j);
         if to.exists() || !original.exists() {
@@ -156,11 +247,12 @@ pub(crate) fn tidy(root: &Path, dropped: &[u64], seed: &[u64], wipe_original: bo
         if ok {
             seeded.push(j);
         } else {
-            let _ = std::fs::remove_dir_all(&tmp);
+            let _ = move_to_trash(root, &tmp, &mut trash);
             eprintln!("lointain: could not copy your logins into space jar {j}; that space starts signed out");
             FAILED.lock().unwrap().push(j);
         }
     }
+    delete_in_background(trash);
     removed.sort();
     if !removed.is_empty() || !seeded.is_empty() {
         eprintln!("lointain: space jars: removed {removed:?}, started {seeded:?} from your logins in {} ms", started.elapsed().as_millis());
@@ -378,6 +470,74 @@ mod tests {
         assert!(!folder(&r, 2).join("Sessions").exists(), "a jar's: Chromium reopened its tabs in windows of its own");
         assert_eq!(std::fs::read_to_string(folder(&r, 2).join("Cookies")).unwrap(), "signed in");
         assert_eq!(std::fs::read_to_string(r.join("Default/Network/Cookies")).unwrap(), "signed in");
+        let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn leftover_trash_from_a_prior_crash_is_deleted_even_with_nothing_else_to_tidy() {
+        let r = root();
+        let leftover_dir = r.join(format!("{TRASH_PREFIX}99999-1-0"));
+        let leftover_file = r.join(format!("{TRASH_PREFIX}99999-1-1"));
+        std::fs::create_dir_all(leftover_dir.join("Network")).unwrap();
+        std::fs::write(leftover_dir.join("Network/Cookies"), "old logins").unwrap();
+        std::fs::write(&leftover_file, "old passwords").unwrap();
+        assert!(on_disk(&r).is_empty(), "trash folders are never mistaken for jars");
+
+        let (removed, seeded) = tidy(&r, &[], &[], false);
+        assert!(removed.is_empty() && seeded.is_empty());
+        wait_for_trash_cleanup();
+
+        assert!(!leftover_dir.exists(), "leftover trash folder is deleted on the next start");
+        assert!(!leftover_file.exists(), "leftover trash file is deleted on the next start");
+        assert!(r.join("Default/Network/Cookies").exists(), "the active profile stays intact");
+        let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn dropped_jar_and_wiped_original_are_gone_immediately_and_trash_finishes_in_background() {
+        let r = root();
+        std::fs::create_dir_all(folder(&r, 2).join("Cache")).unwrap();
+        std::fs::write(folder(&r, 2).join("Cache/blob"), "cached").unwrap();
+        std::fs::write(r.join("Default/Login Data"), "passwords").unwrap();
+
+        let (removed, _) = tidy(&r, &[2], &[], true);
+        // Visible immediately before Chromium starts, without waiting for the background thread.
+        assert_eq!(removed, vec![2]);
+        assert!(!folder(&r, 2).exists());
+        assert!(!r.join("Default/Cache").exists());
+        assert!(!r.join("Default/Login Data").exists());
+        assert!(!on_disk(&r).contains(&2));
+
+        wait_for_trash_cleanup();
+        let remaining_trash: Vec<_> = std::fs::read_dir(&r)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(TRASH_PREFIX))
+            .collect();
+        assert!(remaining_trash.is_empty(), "background thread deleted all trash: {remaining_trash:?}");
+        let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn repeated_wipes_do_not_collide_with_leftover_trash() {
+        let r = root();
+        let leftover = r.join(format!("{TRASH_PREFIX}1-0-0"));
+        std::fs::create_dir_all(&leftover).unwrap();
+        std::fs::write(leftover.join("stale"), "from crash").unwrap();
+        std::fs::create_dir_all(r.join("Default/Local Storage")).unwrap();
+
+        tidy(&r, &[], &[], true);
+        assert!(!r.join("Default/Cache").exists());
+        assert!(r.join("Default/Local Storage").exists());
+        wait_for_trash_cleanup();
+        assert!(!leftover.exists());
+
+        // A second wipe on a later start also succeeds without colliding.
+        std::fs::create_dir_all(r.join("Default/Cache")).unwrap();
+        std::fs::write(r.join("Default/Cache/new"), "fresh").unwrap();
+        tidy(&r, &[], &[], true);
+        assert!(!r.join("Default/Cache").exists());
+        wait_for_trash_cleanup();
         let _ = std::fs::remove_dir_all(r);
     }
 }
