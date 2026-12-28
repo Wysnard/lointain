@@ -623,6 +623,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= welcome::poll(s, clock, tx);
     changed |= bookmark_import::poll(s, tx);
     settings::agent::poll(s, clock, tx);
+    changed |= settings::poll(s);
     changed |= keychain_hint(s, tx);
     spaces_footer::sync(s);
     // Each Space's list opens at its top, as the swipe between Spaces draws it.

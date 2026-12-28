@@ -13,9 +13,9 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/settings/view.rs:543  edit: the history setting is on no page. exit 101
-  killed    crates/app/src/settings/view.rs:529  edit: the sidebar settings are on two pages. exit 101
-  killed    crates/app/src/settings/view.rs:503  edit: the search does not know what the table calls a setting. exit 101
+  killed    crates/app/src/settings/view.rs:542  edit: the history setting is on no page. exit 101
+  killed    crates/app/src/settings/view.rs:528  edit: the sidebar settings are on two pages. exit 101
+  killed    crates/app/src/settings/view.rs:502  edit: the search does not know what the table calls a setting. exit 101
   killed    crates/app/src/settings/mod.rs:81  edit: the old Appearance address opens nothing. exit 101
   killed    crates/app/src/settings/mod.rs:130  edit: a page's own name does not find what is on it. exit 101
   killed    crates/app/src/settings/view.rs:359  edit: a small pane shows every name and cuts them. exit 101

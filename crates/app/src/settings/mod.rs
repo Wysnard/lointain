@@ -434,6 +434,17 @@ pub fn save_field(s: &mut State, field: &FeedbackField) {
     }
 }
 
+/// A refused value goes with the Settings tab it was typed in: this says so, once it is closed.
+pub(crate) fn poll(s: &mut State) -> bool {
+    if s.settings.errors.is_empty() || s.b.tabs.keys().any(|&id| s.is_settings_tab(id)) {
+        return false;
+    }
+    let why = s.settings.errors.swap_remove(0).1;
+    s.settings.sync_from(&s.config);
+    s.warn(&format!("Not saved. {why}"));
+    true
+}
+
 /// Quitting is leaving a field too.
 pub fn save_fields(s: &mut State) {
     if s.settings_active() {
@@ -1231,7 +1242,7 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
         let old = Section::from_id(filter);
         let named = |sec: &Section| {
             let title = sec.title().to_ascii_lowercase();
-            filter.split_whitespace().all(|w| title.split_whitespace().any(|t| t.starts_with(w)))
+            filter.split_whitespace().all(|w| title.split_whitespace().any(|t| t.starts_with(w) && (t != "and" || w == "and")))
         };
         for sec in Section::ALL.into_iter().filter(|sec| old == Some(*sec) || named(sec)) {
             out.push(ModCommand {
@@ -1943,6 +1954,22 @@ mod tests {
         rt.click("settings-nav-tabs");
         settle(&mut rt);
         assert_eq!((rt.state.config.search.name.as_str(), rt.state.config.search.url.as_str()), ("Mine", "https://mine.example/?q={}"));
+
+        // Closing Settings on a value that can't be used says it was not saved.
+        rt.update(|s, _| {
+            s.settings.search_url = TextEdit::new("https://bad.example");
+            save_field(s, &FeedbackField::SearchUrl);
+            assert!(s.close_settings());
+        });
+        settle(&mut rt);
+        assert_eq!(rt.state.config.search.url, "https://mine.example/?q={}");
+        assert!(rt.state.settings.errors.is_empty());
+        assert!(rt.state.toast.active().is_some_and(|t| t.message.starts_with("Not saved. Search URL must include {}")), "{:?}", rt.state.toast.active());
+        rt.update(|s, _| {
+            s.dismiss_toast();
+            s.open_settings_section(Section::Tabs);
+        });
+        settle(&mut rt);
 
         // Return saves, and keeps the keys on a value that can't be used; Escape puts back the
         // saved one.

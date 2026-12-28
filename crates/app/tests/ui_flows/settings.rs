@@ -170,7 +170,7 @@ fn a_narrow_pane_never_cuts_a_section_s_name() {
 fn the_agent_page_is_true_in_every_state() {
     for (scene, keys, needs) in [
         ("settings-agent", true, false),
-        ("settings-agent-unsure", true, false),
+        ("settings-agent-unsure", true, true),
         ("settings-agent-looking", false, false),
         ("settings-agent-install", false, true),
         ("settings-agent-waiting", false, true),
@@ -184,6 +184,21 @@ fn the_agent_page_is_true_in_every_state() {
         assert_eq!(draws(&rt, "settings-agent-needs"), needs, "{scene}: the paid account");
         assert_eq!(draws(&rt, "settings-agent-private"), scene.ends_with("private"), "{scene}");
     }
+}
+
+/// What was found of Claude Code wraps inside its card in the narrowest pane.
+#[test]
+fn a_narrow_pane_wraps_the_agent_s_words() {
+    let mut rt = settled_scene("settings-split", (720.0, 480.0));
+    rt.update(|s, _| {
+        s.open_settings_section(Section::Agent);
+        s.welcome.agent = lointain_core::agent_setup::Setup::seeded(Some(lointain_core::agent_setup::Found::Unsure), false);
+    });
+    rt.frame(20.0);
+    rt.frame(21.0);
+    let els = rt.elements();
+    let (card, note) = (find_el(&els, "settings-card-agent").rect, find_el(&els, "settings-agent-note").rect);
+    assert!(note[0] + note[2] <= card[0] + card[2] - 8.0, "{note:?} in {card:?}");
 }
 
 /// A choice is never cut to an ellipsis, down to the narrowest pane of a split.

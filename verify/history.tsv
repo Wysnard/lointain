@@ -6992,3 +6992,17 @@ ts	id	event	commit	hash	note	result
 2026-12-28T07:47:43Z	settings-parity	sync	5a519959	f3ccbc37889a8e81	Read the split of Settings: pages by SettingSection, the home setting gone, fields saved by save_field, the engine saved as a pair	holds
 2026-12-28T07:47:43Z	settings-config-edit	run	5a519959	efd1d2fe6b738f4e	exit 0, 6.9 s	holds
 2026-12-28T07:47:50Z	settings-config-edit	sync	5a519959	efd1d2fe6b738f4e	Read the split of Settings: pages by SettingSection, the home setting gone, fields saved by save_field, the engine saved as a pair	holds
+2026-12-28T08:15:00Z	settings-fields	mutate	f9e8383d	f1b09a6184d4dfc0	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/settings-fields.txt	killed 7 of 7
+2026-12-28T08:16:42Z	settings-places	mutate	f9e8383d	d4d201a70ef54b0c	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/settings-places.txt	killed 6 of 6
+2026-12-28T08:16:42Z	settings-fields	run	f9e8383d	f1b09a6184d4dfc0	exit 0, 38 s	holds
+2026-12-28T08:17:20Z	settings-fields	sync	f9e8383d	f1b09a6184d4dfc0	Read the split of Settings, the Agent page and the words it shares with the welcome; the promise holds as written	holds
+2026-12-28T08:17:20Z	settings-places	run	f9e8383d	d4d201a70ef54b0c	exit 0, 11.6 s	holds
+2026-12-28T08:17:32Z	settings-places	sync	f9e8383d	d4d201a70ef54b0c	Read the split of Settings, the Agent page and the words it shares with the welcome; the promise holds as written	holds
+2026-12-28T08:17:32Z	settings-parity	run	f9e8383d	2ddba13ee3877bcb	exit 0, 1.5 s	holds
+2026-12-28T08:17:33Z	settings-parity	sync	f9e8383d	2ddba13ee3877bcb	Read the split of Settings, the Agent page and the words it shares with the welcome; the promise holds as written	holds
+2026-12-28T08:17:33Z	settings-config-edit	run	f9e8383d	250d1fc6ca2727fd	exit 0, 4.1 s	holds
+2026-12-28T08:17:38Z	settings-config-edit	sync	f9e8383d	250d1fc6ca2727fd	Read the split of Settings, the Agent page and the words it shares with the welcome; the promise holds as written	holds
+2026-12-28T08:17:38Z	minimal-icons	run	f9e8383d	eadde16b0dc3911e	exit 0, 1.4 s	holds
+2026-12-28T08:17:39Z	minimal-icons	sync	f9e8383d	eadde16b0dc3911e	Read the split of Settings, the Agent page and the words it shares with the welcome; the promise holds as written	holds
+2026-12-28T08:17:39Z	agent-setup	run	f9e8383d	3b97f677857f121f	exit 0, 0.2 s	holds
+2026-12-28T08:17:40Z	agent-setup	sync	f9e8383d	3b97f677857f121f	Read the split of Settings, the Agent page and the words it shares with the welcome; the promise holds as written	holds

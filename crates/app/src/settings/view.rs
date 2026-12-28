@@ -432,7 +432,7 @@ fn content_pane(
             let cards = section_cards(s, l, sec, reduced_transparency, Some(query), compact, narrow, card_inner_w);
             if !cards.is_empty() {
                 any = true;
-                inner = inner.child(text(sec.title().to_uppercase()).font(l.label()).color(muted_fg(l)));
+                inner = inner.child(text(sec.title().to_uppercase()).key(format!("settings-results-{}", sec.id())).font(l.label()).color(muted_fg(l)));
                 for card in cards {
                     inner = inner.child(card);
                 }

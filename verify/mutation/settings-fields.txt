@@ -13,9 +13,9 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/settings/view.rs:1378  edit: leaving a field does not save it. exit 101
-  killed    crates/app/src/settings/view.rs:1367  edit: Escape saves instead of putting the saved value back. exit 101
-  killed    crates/app/src/settings/view.rs:1357  edit: a refused value loses the keys, so Escape no longer reaches it. exit 101
+  killed    crates/app/src/settings/view.rs:1398  edit: leaving a field does not save it. exit 101
+  killed    crates/app/src/settings/view.rs:1387  edit: Escape saves instead of putting the saved value back. exit 101
+  killed    crates/app/src/settings/view.rs:1377  edit: a refused value loses the keys, so Escape no longer reaches it. exit 101
   killed    crates/app/src/settings/mod.rs:556  edit: a bad address replaces the saved one. exit 101
   killed    crates/app/src/settings/mod.rs:428  edit: leaving the empty suggest field turns Off into Auto. exit 101
   killed    crates/app/src/settings/mod.rs:439  edit: quitting loses what is being typed. exit 101
