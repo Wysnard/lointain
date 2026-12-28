@@ -5,7 +5,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
-use rune::{Color, Cursor, Drag, El, Key, KeyEvent, Phase, Pixels, TextEdit, Transition, Tx, col, el, row, text};
+use rune::{Color, Cursor, El, Key, KeyEvent, Pixels, TextEdit, Transition, Tx, col, el, row, text};
+use rune_headless::{ColorPickerLabel, Hsv};
 
 use crate::button::{Button, danger_ink};
 use crate::field::Field;
@@ -19,6 +20,16 @@ const HUE_THUMB: f32 = 15.0;
 const FIRST_HUE: f32 = 217.0;
 
 // ---- What is picked -----------------------------------------------------------------------------
+
+/// What the pointer has to do with a picker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pointer {
+    Away,
+    /// It has hold of the square or the strip.
+    Holds,
+    /// It still does, but its drag was forgotten: Rune has yet to end it.
+    Forgotten,
+}
 
 /// The colour in a picker, as it is being chosen: the caller keeps one for each picker.
 #[derive(Clone, Debug)]
@@ -34,8 +45,7 @@ pub struct Picked {
     /// Says under the picker that what was typed is no colour.
     pub error: bool,
     hex: String,
-    /// The colour before the drag under way, to go back to if it is cancelled.
-    before: Option<(f32, f32, f32)>,
+    pointer: Pointer,
 }
 
 impl Default for Picked {
@@ -47,7 +57,7 @@ impl Default for Picked {
 impl Picked {
     /// Starts at `hex` (`#rgb` or `#rrggbb`), or at grey when it is no colour.
     pub fn new(hex: &str) -> Self {
-        let mut p = Picked { h: FIRST_HUE, s: 0.0, v: 0.0, typed: TextEdit::new(""), error: false, hex: String::new(), before: None };
+        let mut p = Picked { h: FIRST_HUE, s: 0.0, v: 0.0, typed: TextEdit::new(""), error: false, hex: String::new(), pointer: Pointer::Away };
         if !p.set(hex) {
             p.set("#C8C8C8");
         }
@@ -86,7 +96,11 @@ impl Picked {
     /// Forgets the drag under way, for a picker that is closed in the middle of one. True when
     /// there was one: `on_hold` will not hear its end.
     pub fn let_go(&mut self) -> bool {
-        self.before.take().is_some()
+        let held = self.pointer == Pointer::Holds;
+        if held {
+            self.pointer = Pointer::Forgotten;
+        }
+        held
     }
 
     fn take(&mut self, raw: &str) -> bool {
@@ -108,27 +122,18 @@ impl Picked {
         good
     }
 
-    /// One moment of a drag, `to` the colour under the pointer. True when the pointer went down,
-    /// false when it let go, nothing in between.
-    fn drag(&mut self, phase: Phase, cancelled: bool, to: (f32, f32, f32)) -> Option<bool> {
-        match phase {
-            Phase::Down => {
-                self.before = Some((self.h, self.s, self.v));
-                self.set_hsv(to.0, to.1, to.2);
-                Some(true)
-            }
-            Phase::Move => {
-                self.set_hsv(to.0, to.1, to.2);
-                None
-            }
-            Phase::Up => {
-                let (h, s, v) = self.before.take()?;
-                if cancelled {
-                    self.set_hsv(h, s, v);
-                }
-                Some(false)
-            }
+    /// Goes where the square or the strip says. A forgotten drag says no more, though Rune still
+    /// ends it, with the colour under the pointer or the one it began at.
+    fn follow(&mut self, to: Hsv) {
+        if self.pointer != Pointer::Forgotten {
+            self.set_hsv(to.h, to.s, to.v);
         }
+    }
+
+    /// The pointer took hold, or let go. False for the end of a forgotten drag.
+    fn hold(&mut self, held: bool) -> bool {
+        let was = std::mem::replace(&mut self.pointer, if held { Pointer::Holds } else { Pointer::Away });
+        held || was == Pointer::Holds
     }
 }
 
@@ -267,66 +272,53 @@ impl<'a, S: 'static> ColorPicker<'a, S> {
         let shown = color(&p.hex);
         let faded = |e: El| if disabled { e.opacity(0.45) } else { e };
 
-        // What the square and the strip share: `at` reads the pointer, `step` a key.
-        // Uses custom slider wiring until `rune_headless::ColorPicker` supports track inset,
-        // configurable Shift steps, and a drag-hold hook (anomalyco/rune#13051).
-        type At = fn(&Drag, &Picked) -> (f32, f32, f32);
-        type Step = fn(&KeyEvent, &Picked) -> Option<(f32, f32, f32)>;
-        let slider = |part: &str, name: &str, cursor: Cursor, at: At, step: Step| {
+        // What the square and the strip share. Each has its own, as a drag gives it the focus.
+        let wiring = |part: &str| {
             let own = format!("{key}-{part}");
-            let e = el().key(own.clone()).role("slider").label(name.to_string()).w_full().focusable(!disabled).aria_disabled(disabled);
-            if disabled {
-                return e;
-            }
-            let (hold, escape) = (hold.clone(), escape.clone());
-            e.cursor(cursor)
-                .on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
-                    let picked = f(s);
-                    let to = at(d, picked);
-                    let held = picked.drag(d.phase, d.cancelled(), to);
-                    if held == Some(true) {
+            let hold = hold.clone();
+            rune_headless::ColorPicker::new(Hsv { h: p.h, s: p.s, v: p.v })
+                .disabled(disabled)
+                // The thumb stays inside the strip, so its middle goes from half of it to half of it.
+                .track_inset(HUE_THUMB * 0.5)
+                .plane_steps(0.01, 0.05)
+                .hue_steps(1.0, 15.0)
+                .labels(|part| (part == ColorPickerLabel::Square).then(|| "Saturation and brightness. Use arrow keys.".into()))
+                .on_change(move |s: &mut S, to, tx| {
+                    f(s).follow(to);
+                    tx.instant();
+                })
+                .on_hold(move |s: &mut S, held, tx| {
+                    if held {
                         tx.focus(own.clone(), false);
                     }
-                    if let (Some(held), Some(hold)) = (held, &hold) {
+                    if f(s).hold(held)
+                        && let Some(hold) = &hold
+                    {
                         hold(s, held);
                     }
-                    tx.instant();
                 })
-                .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
-                    if ev.key == Key::Escape {
-                        return escape.as_ref().map(|run| run(s, tx)).is_some();
-                    }
-                    let picked = f(s);
-                    let Some((h, s, v)) = step(ev, picked) else { return false };
-                    picked.set_hsv(h, s, v);
-                    tx.instant();
-                    true
-                })
+        };
+        let face = |part: &str, cursor: Cursor| {
+            let e = el().key(format!("{key}-{part}")).w_full();
+            if disabled { e } else { e.cursor(cursor) }
+        };
+        let escapes = |e: El| match escape.clone() {
+            Some(run) if !disabled => e.chain_on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                let out = ev.key == Key::Escape;
+                if out {
+                    run(s, tx);
+                }
+                out
+            }),
+            _ => e,
         };
         let thumb = |part: &str, size: f32, fill: Color| {
             el().key(format!("{key}-{part}-thumb")).inert().instant_changes().size(size, size).radius(size * 0.5).fill(fill).border(2.0, Color::WHITE)
         };
 
-        let square = slider(
-            "field",
-            "Saturation and brightness. Use arrow keys.",
-            Cursor::Crosshair,
-            |d, p| (p.h, d.x / d.w.max(1.0), 1.0 - d.y / d.h.max(1.0)),
-            |ev, p| {
-                let by = if ev.mods.shift { 0.05 } else { 0.01 };
-                Some(match ev.key {
-                    Key::Left => (p.h, p.s - by, p.v),
-                    Key::Right => (p.h, p.s + by, p.v),
-                    Key::Up => (p.h, p.s, p.v + by),
-                    Key::Down => (p.h, p.s, p.v - by),
-                    _ => return None,
-                })
-            },
-        );
-        let square = square
+        let square = face("field", Cursor::Crosshair)
             .h(SQUARE_H)
             .radius(7.0)
-            .a11y_value(format!("Saturation {:.0}%, brightness {:.0}%", p.s * 100.0, p.v * 100.0))
             .child(el().w_full().h_full().radius(7.0).pixels(&square_pixels(p.h)).border(1.0, edge))
             .child(
                 thumb("field", SQUARE_THUMB, shown)
@@ -334,34 +326,16 @@ impl<'a, S: 'static> ColorPicker<'a, S> {
                     .absolute(p.s * width - SQUARE_THUMB * 0.5, (1.0 - p.v) * SQUARE_H - SQUARE_THUMB * 0.5),
             );
 
-        let hue = slider(
-            "hue",
-            "Hue",
-            Cursor::Pointer,
-            // The thumb stays inside the strip, so its middle goes from half of it to half of it.
-            |d, p| ((d.x - HUE_THUMB * 0.5) / (d.w - HUE_THUMB).max(1.0) * 360.0, p.s, p.v),
-            |ev, p| {
-                let by = if ev.mods.shift { 15.0 } else { 1.0 };
-                let h = match ev.key {
-                    Key::Left | Key::Down => p.h - by,
-                    Key::Right | Key::Up => p.h + by,
-                    Key::Home => 0.0,
-                    Key::End => 360.0,
-                    _ => return None,
-                };
-                Some((h, p.s, p.v))
-            },
-        );
         let [r, g, b] = hsv_to_rgb(p.h, 1.0, 1.0);
-        let hue = hue
+        let hue = face("hue", Cursor::Pointer)
             .h(HUE_H)
-            .range_value(f64::from(p.h.round()), 0.0, 360.0)
             .child(el().w_full().h(10.0).radius(5.0).pixels(hue_pixels()).border(1.0, edge).absolute(0.0, 4.0))
             .child(
                 thumb("hue", HUE_THUMB, color(&format!("#{r:02X}{g:02X}{b:02X}")))
                     .shadow(1.0, 4.0, Color::BLACK.alpha(0.38))
                     .absolute(p.h / 360.0 * (width - HUE_THUMB).max(0.0), (HUE_H - HUE_THUMB) * 0.5),
             );
+        let (square, hue) = (escapes(wiring("field").wire_plane(square)), escapes(wiring("hue").wire_hue(hue)));
 
         let sample = el().key(format!("{key}-sample")).size(28.0, 28.0).radius(7.0).fill(shown).border(1.0, edge).shrink_by(0.0);
         let (words, run) = apply.map_or((None, None), |(words, run)| (Some(words), Some(run)));
@@ -526,6 +500,7 @@ impl<'a> Swatch<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune::{Cx, Env, Runtime};
 
     #[test]
     fn a_colour_reads_the_same_after_the_square_and_the_strip() {
@@ -557,16 +532,61 @@ mod tests {
         assert_eq!(Picked::new("blue").hex(), "#C8C8C8");
     }
 
+    struct Shown {
+        open: bool,
+        picked: Picked,
+        holds: Vec<bool>,
+    }
+
+    fn view(s: &Shown, _: &mut Cx<Shown>) -> El {
+        let t = lointain_core::theme::Theme::default_theme();
+        let l = Look::new(&t, t.space_color(0));
+        let picker = ColorPicker::new(&l, "p", "Colour", &s.picked).on_hold(|s: &mut Shown, held| s.holds.push(held));
+        let all = col().size(400.0, 300.0);
+        if s.open { all.child(picker.edit(|s: &mut Shown| &mut s.picked)) } else { all }
+    }
+
+    /// The picker at `#3FA9F5`, with the pointer down in the middle of `part`.
+    fn dragging(part: &str) -> (Runtime<Shown>, f32, f32) {
+        let mut rt = Runtime::new(Shown { open: true, picked: Picked::new("#3FA9F5"), holds: vec![] }, view, (400.0, 300.0), Env::new(false, 1.0));
+        rt.frame(0.1);
+        let [x, y, w, h] = rt.presented(part).unwrap().0;
+        let (x, y) = (x + w / 2.0, y + h / 2.0);
+        rt.pointer_move(x, y);
+        rt.pointer_down(x, y);
+        rt.frame(0.1);
+        assert_ne!(rt.state.picked.hex(), "#3FA9F5", "{part}: it goes to the pointer");
+        assert_eq!(rt.state.holds, [true], "{part}");
+        (rt, x, y)
+    }
+
     #[test]
     fn a_cancelled_drag_goes_back_and_a_forgotten_one_stays_forgotten() {
-        let mut p = Picked::new("#3FA9F5");
-        assert_eq!(p.drag(Phase::Down, false, (p.h, 0.2, 0.2)), Some(true));
-        assert_eq!(p.drag(Phase::Move, false, (p.h, 2.0, -1.0)), None);
-        assert_eq!((p.s, p.v), (1.0, 0.0), "past the edge is the edge");
-        assert_eq!(p.drag(Phase::Up, true, (p.h, 0.9, 0.9)), Some(false));
-        assert_eq!(p.hex(), "#3FA9F5");
-        p.drag(Phase::Down, false, (p.h, 0.5, 0.5));
-        assert!(p.let_go() && !p.let_go());
-        assert_eq!(p.drag(Phase::Up, false, (p.h, 0.5, 0.5)), None, "its end is not heard twice");
+        for part in ["p-field", "p-hue"] {
+            let (mut rt, ..) = dragging(part);
+            rt.cancel_pointer();
+            rt.frame(0.1);
+            assert_eq!((rt.state.picked.hex(), &rt.state.holds[..]), ("#3FA9F5", &[true, false][..]), "{part}: cancelled");
+
+            // Closed in the middle of it, and on another colour by the time Rune ends the drag.
+            let (mut rt, x, y) = dragging(part);
+            rt.update(|s, _| {
+                assert!(s.picked.let_go() && !s.picked.let_go());
+                s.picked.set("#112233");
+                s.open = false;
+            });
+            rt.frame(0.1);
+            rt.pointer_up(x, y);
+            rt.frame(0.1);
+            assert_eq!((rt.state.picked.hex(), &rt.state.holds[..]), ("#112233", &[true][..]), "{part}: its end is not heard");
+            rt.update(|s, _| s.open = true);
+            rt.frame(0.1);
+            rt.pointer_move(x, y);
+            rt.pointer_down(x, y);
+            rt.frame(0.1);
+            rt.pointer_up(x, y);
+            rt.frame(0.1);
+            assert_ne!(rt.state.picked.hex(), "#112233", "{part}: the next one is");
+        }
     }
 }

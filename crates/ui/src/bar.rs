@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{Color, Cursor, El, Icon, ScrollSpec, Shadow, Span, SystemMaterial, TextEdit, col, el, icon, rich, row, text, text_input};
 
-use crate::result_row::{lead_slot, one_line};
+use crate::result_row::{beside_field, lead_slot, one_line};
 use crate::{Edges, Look, ModeTone, icons};
 
 // ---- Tokens -------------------------------------------------------------------------------------
@@ -246,7 +246,7 @@ impl<'a> CommandBar<'a> {
             Glass::Window => layer.system_material(SystemMaterial::Popover),
             Glass::Inline => layer.backdrop_blur(16.0),
         };
-        let card = col().key("bar").role("dialog").label("Command bar").radius(r).shade(l.shadow_bar);
+        let card = col().radius(r).shade(l.shadow_bar);
         let mut card = match self.width {
             Some(w) => card.w(w),
             None => card.w_full().max_w(l.t.layout.bar_width),
@@ -259,7 +259,7 @@ impl<'a> CommandBar<'a> {
         if l.border_bar.0 > 0.0 {
             card = card.outline(l.border_bar.0, 0.0, l.border_bar.1);
         }
-        card
+        rune_headless::Dialog::new("bar").content_key("bar").label("Command bar").content(card).build_panel()
     }
 }
 
@@ -456,7 +456,7 @@ fn scope_chip(l: &Look, tone: ModeTone, lead: ScopeLead, name: &str) -> El {
     };
     let leaves = |mark: El| {
         let cross = icon(&icons::CLOSE, 12.0).color(l.muted).shrink_by(0.0);
-        chip(12.0, 7.0).role("button").hover_fill(l.ink.alpha(0.11)).cursor(Cursor::Pointer).child(mark).child(words()).child(cross)
+        beside_field(chip(12.0, 7.0).hover_fill(l.ink.alpha(0.11)).cursor(Cursor::Pointer).child(mark).child(words()).child(cross)).build()
     };
     match lead {
         ScopeLead::Dot(c) => leaves(el().size(10.0, 10.0).radius(5.0).shrink_by(0.0).fill(c).border(1.0, l.line)),
@@ -510,8 +510,6 @@ pub fn agent_line(l: &Look, mark: El, name: &str, detail: Option<&str>, keys: &s
     let detail = detail.filter(|d| !d.is_empty()).map(|d| text(d.to_string()).font(l.font(12.0, 400.0)).color(meta(l, lit)).truncate());
     let h = AGENT_H - 9.0;
     let button = row()
-        .role("button")
-        .label(name.to_string())
         .w_full()
         .h(h)
         // The columns of a result row. No fill until the pointer is on it: a filled row reads as
@@ -525,7 +523,8 @@ pub fn agent_line(l: &Look, mark: El, name: &str, detail: Option<&str>, keys: &s
         .child(lead_slot(mark, 20.0))
         .child(one_line(if detail.is_some() { title.shrink_by(0.0) } else { title }, detail));
     let button = if keys.is_empty() { button } else { button.shortcut_hint(keys.to_string()).child(key_cap(l, keys)) };
-    if lit { button.fill(selected_wash(l)).child(marker(l, l.accent, h)) } else { button }
+    let button = if lit { button.fill(selected_wash(l)).child(marker(l, l.accent, h)) } else { button };
+    beside_field(button).label(name).build()
 }
 
 /// The line at the bottom that says what the keys do now: `hint`s, with the way out at its end.

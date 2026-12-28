@@ -109,19 +109,11 @@ mod headless_guard {
 
     /// Interactive roles that must come from `rune-headless` primitives rather than raw `.role(...)`
     /// calls in `crates/ui/src/`.
-    const HEADLESS_ROLES: &[&str] = &["button", "checkbox", "switch", "dialog", "radiogroup", "textbox"];
+    const HEADLESS_ROLES: &[&str] = &["button", "checkbox", "switch", "dialog", "radiogroup", "slider", "textbox"];
 
     /// Explicit allowlist of `(relative_path, role, expected_count, reason)` for controls where a
     /// `rune-headless` primitive does not yet fit (with the upstream `anomalyco/rune` issue).
-    const ALLOW_RAW_ROLE: &[(&str, &str, usize, &str)] = &[
-        ("agent_pill.rs", "button", 1, "Pointer-clickable choice inside keyboard-driven agent card; unfocusable so keys stay in the text input (anomalyco/rune#13049)."),
-        ("bar.rs", "dialog", 1, "Standalone command bar card; not a modal overlay layer (anomalyco/rune#13048)."),
-        ("bar.rs", "button", 2, "Pointer-clickable scope chip and agent line inside command bar; unfocusable so keys stay in the text input (anomalyco/rune#13049)."),
-        ("dialog.rs", "dialog", 1, "Standalone card + single-El scrim; Escape is handled centrally by crates/app panel close order (anomalyco/rune#13048)."),
-        ("popover.rs", "dialog", 1, "Standalone floating panel placed by behaviour::Popup or an overlay window; rune_headless::Popover wraps the trigger (anomalyco/rune#13050)."),
-        ("result_row.rs", "button", 1, "Pointer-clickable Options cue inside keyboard-driven result row; unfocusable so keys stay in the command bar (anomalyco/rune#13049)."),
-        ("window_buttons.rs", "button", 1, "macOS traffic-light buttons are deliberately focusable(false) to match AppKit (anomalyco/rune#13049)."),
-    ];
+    const ALLOW_RAW_ROLE: &[(&str, &str, usize, &str)] = &[];
 
     fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) {
         for entry in std::fs::read_dir(dir).unwrap() {

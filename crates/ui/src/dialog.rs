@@ -78,10 +78,8 @@ impl<'a> Dialog<'a> {
     /// The card alone, with nothing behind it.
     pub fn card(self) -> El {
         let Dialog { l, compact, .. } = self;
+        let panel = rune_headless::Dialog::new(self.key.as_str()).label(self.title.clone());
         let mut c = col()
-            .key(format!("{}-dialog", self.key))
-            .role("dialog")
-            .label(self.title.clone())
             .w(self.width)
             .padding(if compact { 12.0 } else { 18.0 })
             .gap(if compact { 7.0 } else { 10.0 })
@@ -105,7 +103,7 @@ impl<'a> Dialog<'a> {
             let bar = row().key(format!("{}-actions", self.key)).w_full().mt(if compact { 2.0 } else { 8.0 }).gap(8.0).center_y().shrink_by(0.0).child(el().grow(1.0));
             c = c.child(self.actions.into_iter().fold(bar, |b, a| b.child(a)));
         }
-        c
+        panel.content(c).build_panel()
     }
 
     /// The dialog over the faded page. A press on the page runs `close`. It is asked for, so it is

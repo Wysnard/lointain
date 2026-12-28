@@ -26,16 +26,17 @@ impl<'a> Popover<'a> {
         self
     }
 
-    /// The panel, as wide as the caller makes it.
+    /// The panel, as wide as the caller makes it, and keyed as the caller likes.
     pub fn view(self) -> El {
         let l = self.l;
-        let p = col().role("dialog").label(self.label).radius(RADIUS).fill(l.surface);
+        let p = col().radius(RADIUS).fill(l.surface);
         let p = if l.dark {
             p.edge(l.border_notice).shadow(8.0, 24.0, Color::BLACK.alpha(0.45))
         } else {
             p.border(1.0, Color::BLACK.alpha(0.075)).shadow(8.0, 24.0, color("#141E30").alpha(0.13)).shadow(2.0, 5.0, Color::BLACK.alpha(0.06))
         };
         // What it holds is there with it: left alone, Rune fades each part in.
-        if let Some(body) = self.body { p.child(body.instant_entrances()) } else { p }
+        let p = if let Some(body) = self.body { p.child(body.instant_entrances()) } else { p };
+        rune_headless::Dialog::new("popover").label(self.label).content(p).build_panel()
     }
 }
