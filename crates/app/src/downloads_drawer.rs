@@ -113,7 +113,8 @@ pub fn extension_label(name: &str) -> String {
 }
 
 /// Semantic accent colour for the file-type badge label (aligned with `downloads.html` + Private Night).
-fn extension_color(ext: &str, dark: bool) -> Color {
+fn extension_color(l: &Look, ext: &str) -> Color {
+    let dark = l.dark;
     match ext {
         "ZIP" | "GZ" | "TAR" | "7Z" | "DMG" | "PKG" => {
             if dark { color("#E5BC6E") } else { color("#96691C") }
@@ -128,10 +129,10 @@ fn extension_color(ext: &str, dark: bool) -> Color {
             if dark { color("#84CCA3") } else { color("#417A58") }
         }
         "JPG" | "JPEG" | "PNG" | "WEBP" | "GIF" | "SVG" | "HEIC" => {
-            if dark { color("#C6B7FF") } else { color("#6B558E") }
+            if dark { l.night_or(color("#C6B7FF"), color("#EBAFCB")) } else { color("#6B558E") }
         }
         _ => {
-            if dark { color("#C4BED9") } else { color("#606269") }
+            if dark { l.night_or(color("#C4BED9"), l.ink.alpha(0.82)) } else { color("#606269") }
         }
     }
 }
@@ -150,13 +151,13 @@ struct DrawerPalette {
 fn palette(l: &Look) -> DrawerPalette {
     if l.dark {
         DrawerPalette {
-            paper: color("#211E2E"),
-            doc_bg: color("#2A2539"),
-            wash: Color::WHITE.alpha(0.07),
+            paper: l.raised(color("#211E2E"), 0.05),
+            doc_bg: l.raised(color("#2A2539"), 0.10),
+            wash: Color::WHITE.alpha(if l.deep { 0.025 } else { 0.07 }),
             line: Color::WHITE.alpha(0.11),
-            bar: crate::private::mark(l),
-            coral: color("#F06449"),
-            soft: l.muted,
+            bar: l.night_or(crate::private::mark(l), l.space),
+            coral: l.night_or(color("#F06449"), color("#FFA691")),
+            soft: l.night_or(l.muted, l.quiet),
         }
     } else {
         DrawerPalette {
@@ -403,7 +404,7 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
     let hovered = s.downloads_drawer.hovered_id == Some(id);
     let focused = s.downloads_drawer.focused_id == Some(id);
     let ext = extension_label(&item.name);
-    let ext_col = extension_color(&ext, l.dark);
+    let ext_col = extension_color(l, &ext);
 
     let badge = col()
         .size(29.0, 33.0)

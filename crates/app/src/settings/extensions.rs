@@ -430,7 +430,7 @@ fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
             })
             .child(text(a.label()).font(l.font(11.5, if on { 600.0 } else { 500.0 })).color(if on { l.ink } else { muted_fg(l) }));
         if on {
-            b = b.fill(if l.dark { l.ink.alpha(0.16) } else { l.page }).shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.08) });
+            b = b.fill(if l.dark { l.lift(0.16) } else { l.page }).shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.08) });
         } else {
             b = b.hover_fill(l.wash(0.05));
         }
@@ -777,7 +777,7 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
                 })
                 .child(text(label).font(l.font(11.0, if on { 600.0 } else { 500.0 })).color(if on { l.ink } else { muted_fg(l) }));
             if on {
-                b = b.fill(if l.dark { l.ink.alpha(0.16) } else { l.page }).shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.08) });
+                b = b.fill(if l.dark { l.lift(0.16) } else { l.page }).shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.08) });
             } else {
                 b = b.hover_fill(l.wash(0.05));
             }

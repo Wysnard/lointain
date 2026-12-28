@@ -123,11 +123,11 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
     root = if glass > 0.0 && rune::tooling::headless_run().is_none() {
         root.system_material(rune::SystemMaterial::Glass)
     } else {
-        root.fill(color("#F3F3F2"))
+        root.fill(tone(l, Role::Around, "#F3F3F2"))
     };
     if glass > 0.0 && rune::tooling::headless_run().is_none() {
         let tint_alpha = (1.0 - glass * 0.95).clamp(0.55, 1.0);
-        let tint = mix_oklab(color("#F3F3F2"), l.wash, (glass * 0.35).min(0.25));
+        let tint = mix_oklab(tone(l, Role::Around, "#F3F3F2"), l.wash, (glass * 0.35).min(0.25));
         root = root.child(el().w_full().h_full().fill(tint.alpha(tint_alpha)).absolute(0.0, 0.0).inert());
     }
 
@@ -161,7 +161,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         None => article.grow(1.0).min_h(0.0),
     };
 
-    let footer = step_footer(s, lay);
+    let footer = step_footer(s, l, lay);
 
     let mut left_col = col()
         .key("welcome-left")
@@ -187,12 +187,12 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .min_h(0.0)
         .radius(12.0)
         .fill(l.page)
-        .shadow(1.0, 6.0, color("#00000018"))
+        .shadow(1.0, 6.0, tone(l, Role::CardShadow, "#00000018"))
         .clip_rounded(12.0)
         .child(left_col);
 
     if !lay.single_col {
-        main_card = main_card.child(preview_panel(s, lay, reduced_motion));
+        main_card = main_card.child(preview_panel(s, l, lay, reduced_motion));
     }
 
     let body = col().w_full().grow(1.0).min_h(0.0).px(8.0).pb(8.0).child(main_card);
@@ -207,10 +207,54 @@ const SKIP_W: f32 = 92.0;
 /// "Back", and its room on the first step, where there is no back.
 const BACK_W: f32 = 100.0;
 
-/// The welcome is a light page whatever the theme, so its buttons take Air's colours.
-fn air() -> Look {
+/// The look of its buttons. In the light they are a grey Space's, whichever colour is picked here.
+fn buttons(l: &Look) -> Look {
     thread_local!(static AIR: Look = Look::new(&lointain_core::theme::Theme::default_theme(), "#C8C8C8"));
-    AIR.with(Look::clone)
+    if l.deep { l.clone() } else { AIR.with(Look::clone) }
+}
+
+/// The line that is picked, on the page.
+fn picked(l: &Look) -> Color {
+    if l.deep { l.surface } else { l.on_page(color("#F3F3F2")) }
+}
+
+/// What a colour of the welcome is for. The light one is written where it is used.
+#[derive(Clone, Copy)]
+enum Role {
+    Ink,
+    Muted,
+    /// It worked.
+    Good,
+    Line,
+    /// The window around the card.
+    Around,
+    /// A chip on the page.
+    Card,
+    /// A line that is pointed at.
+    Lit,
+    CardShadow,
+    /// Behind the photograph, which is dimmed in the dark: the evening's light.
+    Sky,
+    PictureShadow,
+}
+
+/// `light`, and in the dark what stands for it.
+fn tone(l: &Look, role: Role, light: &str) -> Color {
+    if !l.deep {
+        return color(light);
+    }
+    match role {
+        Role::Ink => l.ink,
+        Role::Muted => l.muted,
+        Role::Good => l.good_ink(),
+        Role::Line => l.line,
+        Role::Around => l.frame,
+        Role::Card => l.surface,
+        Role::Lit => l.wash(0.05),
+        Role::CardShadow => Color::BLACK.alpha(0.40),
+        Role::Sky => l.page,
+        Role::PictureShadow => Color::BLACK.alpha(0.55),
+    }
 }
 
 fn top_header(s: &State, l: &Look, lay: Layout) -> El {
@@ -219,7 +263,7 @@ fn top_header(s: &State, l: &Look, lay: Layout) -> El {
     let mut stepper = row().key("welcome-stepper").gap(10.0).center_y();
     for (idx, step) in Step::offered(s.config.agents.ask).enumerate() {
         if idx > 0 && show_lines {
-            stepper = stepper.child(el().w(26.0).h(1.0).fill(color("#CCCCCC")));
+            stepper = stepper.child(el().w(26.0).h(1.0).fill(tone(l, Role::Line, "#CCCCCC")));
         }
         let active = step == s.welcome.step;
         let item = row()
@@ -228,7 +272,7 @@ fn top_header(s: &State, l: &Look, lay: Layout) -> El {
             .px(6.0)
             .center_y()
             .radius(7.0)
-            .hover_fill(color("#00000009"))
+            .hover_fill(tone(l, Role::Lit, "#00000009"))
             .cursor(Cursor::Pointer)
             .role("tab")
             .focusable(true)
@@ -238,12 +282,12 @@ fn top_header(s: &State, l: &Look, lay: Layout) -> El {
             .child(
                 text(step.label())
                     .font(l.font(12.0, if active { 620.0 } else { 450.0 }))
-                    .color(if active { color("#171717") } else { l.quiet }),
+                    .color(if active { tone(l, Role::Ink, "#171717") } else { l.quiet }),
             );
         stepper = stepper.child(item);
     }
 
-    let skip_btn = Button::new(&air(), "Skip setup").small().quiet().press(|s: &mut State, tx: &mut rune::Tx| {
+    let skip_btn = Button::new(&buttons(l), "Skip setup").small().quiet().press(|s: &mut State, tx: &mut rune::Tx| {
         s.finish_welcome();
         tx.animated();
     }).key("welcome-skip").w(SKIP_W);
@@ -274,10 +318,10 @@ pub(super) fn agent_first(s: &State) -> bool {
     s.welcome.step == Step::Agent && !setup.waiting() && matches!(setup.found(), Some(Found::NotInstalled | Found::SignedOut))
 }
 
-fn step_footer(s: &State, lay: Layout) -> El {
+fn step_footer(s: &State, l: &Look, lay: Layout) -> El {
     let step = s.welcome.step;
     let back_slot = match step.prev(s.config.agents.ask) {
-        Some(prev) => Button::new(&air(), "Back").large().icon(&ARROW_LEFT).press(move |s: &mut State, tx: &mut rune::Tx| go_step(s, prev, tx)).key("welcome-back").w(BACK_W),
+        Some(prev) => Button::new(&buttons(l), "Back").large().icon(&ARROW_LEFT).press(move |s: &mut State, tx: &mut rune::Tx| go_step(s, prev, tx)).key("welcome-back").w(BACK_W),
         None => el().key("welcome-back-placeholder").w(BACK_W).h(42.0),
     };
 
@@ -289,7 +333,7 @@ fn step_footer(s: &State, lay: Layout) -> El {
         () if to_do && !s.welcome.agent.waiting() => "Set up later",
         () => "Continue",
     };
-    let next_btn = Button::new(&air(), next_label).large().primary_if(!to_do).trailing_icon(&ARROW_RIGHT).press(move |s: &mut State, tx: &mut rune::Tx| {
+    let next_btn = Button::new(&buttons(l), next_label).large().primary_if(!to_do).trailing_icon(&ARROW_RIGHT).press(move |s: &mut State, tx: &mut rune::Tx| {
         if is_finish {
             s.finish_welcome();
             tx.animated();
@@ -303,7 +347,7 @@ fn step_footer(s: &State, lay: Layout) -> El {
         .w_full()
         .max_w(450.0)
         .h(lay.footer_h)
-        .child(el().w_full().h(1.0).fill(color("#E8E8E7")))
+        .child(el().w_full().h(1.0).fill(tone(l, Role::Line, "#E8E8E7")))
         .child(
             row()
                 .w_full()
@@ -337,12 +381,12 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
     let agent = s.config.agents.ask;
     let heading = text("Welcome to Lointain")
         .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
-        .color(color("#171717"))
+        .color(tone(l, Role::Ink, "#171717"))
         .wrap();
 
     let subtitle = text("Explore the browser before you set it up. Choose a feature to see it in action.")
         .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
-        .color(color("#646468"))
+        .color(tone(l, Role::Muted, "#646468"))
         .wrap()
         .w_full();
 
@@ -372,8 +416,8 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
             .gap(13.0)
             .center_y()
             .radius(9.0)
-            .fill(if active { l.on_page(color("#F3F3F2")) } else { Color::TRANSPARENT })
-            .hover_fill(if active { l.on_page(color("#F3F3F2")) } else { color("#00000009") })
+            .fill(if active { picked(l) } else { Color::TRANSPARENT })
+            .hover_fill(if active { picked(l) } else { tone(l, Role::Lit, "#00000009") })
             .cursor(Cursor::Pointer)
             .role("radio")
             .checked(active)
@@ -384,9 +428,9 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
             .child(match demo {
                 // Its mark says which agent this is about: the words do not name it.
                 DemoView::Agent => crate::icons::agent_el(l, lointain_core::claude_code::NAME, 20.0),
-                _ => icon(glyph, 20.0).color(color("#171717")),
+                _ => icon(glyph, 20.0).color(tone(l, Role::Ink, "#171717")),
             })
-            .child(text(demo.title()).font(choice_font).color(color("#171717")).grow(1.0).min_w(0.0).truncate());
+            .child(text(demo.title()).font(choice_font).color(tone(l, Role::Ink, "#171717")).grow(1.0).min_w(0.0).truncate());
 
         if demo == DemoView::Agent {
             btn = btn.child(key_chip(l, "⌥↵"));
@@ -396,15 +440,15 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
                 .key("welcome-agent-card")
                 .w_full()
                 .radius(9.0)
-                .fill(if active { l.on_page(color("#F3F3F2")) } else { Color::TRANSPARENT })
-                .border(1.0, color("#E4E4E3"))
+                .fill(if active { picked(l) } else { Color::TRANSPARENT })
+                .border(1.0, tone(l, Role::Line, "#E4E4E3"))
                 .child(btn.fill(Color::TRANSPARENT).hover_fill(Color::TRANSPARENT))
                 .child(
                     el().w_full().pl(47.0).pr(14.0).pb(if lay.short_h { 8.0 } else { 12.0 }).child(
                         text(AGENT_STATEMENT)
                             .key("welcome-agent-statement")
                             .font(l.font(13.0, 440.0).lh(13.0 * 1.45))
-                            .color(color("#2B2B2E"))
+                            .color(tone(l, Role::Ink, "#2B2B2E"))
                             .wrap()
                             .w_full(),
                     ),
@@ -428,7 +472,7 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
         .child(
             text(s.welcome.demo.tip(&bar_hint))
                 .font(l.font(13.0, 420.0).lh(13.0 * 1.45))
-                .color(color("#68686C"))
+                .color(tone(l, Role::Muted, "#68686C"))
                 .wrap()
                 .w_full(),
         );
@@ -464,9 +508,9 @@ fn key_chip(l: &Look, keys: &str) -> El {
         .py(3.0)
         .center_y()
         .radius(5.0)
-        .fill(Color::WHITE)
-        .border(1.0, color("#DDDDDD"))
-        .child(text(keys.to_string()).font(l.font(12.5, 450.0)).color(color("#171717")))
+        .fill(tone(l, Role::Card, "#FFFFFF"))
+        .border(1.0, tone(l, Role::Line, "#DDDDDD"))
+        .child(text(keys.to_string()).font(l.font(12.5, 450.0)).color(tone(l, Role::Ink, "#171717")))
 }
 
 fn format_kbd_spaced(hint: &str) -> String {
@@ -493,21 +537,22 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
 
     let heading = text("Make it yours")
         .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
-        .color(color("#171717"))
+        .color(tone(l, Role::Ink, "#171717"))
         .wrap();
 
     let subtitle = text("Choose how you search and give your Personal Space a colour. You can change both in Settings.")
         .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
-        .color(color("#646468"))
+        .color(tone(l, Role::Muted, "#646468"))
         .wrap()
         .w_full();
 
     // 1. Real Search Engine selector
     let cur_engine = s.config.search.name.clone();
+    let ink = tone(l, Role::Ink, "#171717");
     let engines = SEARCH_PRESETS.iter().map(|p| {
-        Choice::new(p.name.to_ascii_lowercase(), p.name).mark(|| match icons::site_pixels(p.name) {
+        Choice::new(p.name.to_ascii_lowercase(), p.name).mark(move || match icons::site_pixels(p.name) {
             Some(px) => icons::brand_el(px, 16.0, 4.0),
-            None => icon(&icons::SEARCH, 15.0).color(color("#171717")),
+            None => icon(&icons::SEARCH, 15.0).color(ink),
         })
     });
     let current = SEARCH_PRESETS.iter().find(|p| p.name.eq_ignore_ascii_case(&cur_engine)).map_or(String::new(), |p| p.name.to_ascii_lowercase());
@@ -524,14 +569,14 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
 
     let search_row = col()
         .w_full()
-        .child(el().w_full().h(1.0).fill(color("#EEEEEE")))
+        .child(el().w_full().h(1.0).fill(tone(l, Role::Line, "#EEEEEE")))
         .child(
             row()
                 .w_full()
                 .py(row_py)
                 .gap(8.0)
                 .center_y()
-                .child(text("Search engine").font(label_font).color(color("#171717")))
+                .child(text("Search engine").font(label_font).color(tone(l, Role::Ink, "#171717")))
                 .child(spacer())
                 .child(search_trigger),
         );
@@ -558,7 +603,7 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
         let hex = s.theme.space_color(i);
         let c = color(hex);
         let selected = !sp_has_own && sp_hue % s.theme.spaces.len() == i;
-        let ring_color = if selected { color("#333333") } else { Color::TRANSPARENT };
+        let ring_color = if selected { tone(l, Role::Ink, "#333333") } else { Color::TRANSPARENT };
         swatches = swatches.child(
             row()
                 .key(format!("welcome-swatch-{i}"))
@@ -585,7 +630,7 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
 
     let space_row = col()
         .w_full()
-        .child(el().w_full().h(1.0).fill(color("#EEEEEE")))
+        .child(el().w_full().h(1.0).fill(tone(l, Role::Line, "#EEEEEE")))
         .child(
             row()
                 .w_full()
@@ -595,8 +640,8 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
                 .child(
                     col()
                         .gap(4.0)
-                        .child(text("Personal Space").font(label_font).color(color("#171717")))
-                        .child(text(cur_colour_name).key("welcome-colour-name").font(l.font(13.0, 420.0)).color(color("#68686C"))),
+                        .child(text("Personal Space").font(label_font).color(tone(l, Role::Ink, "#171717")))
+                        .child(text(cur_colour_name).key("welcome-colour-name").font(l.font(13.0, 420.0)).color(tone(l, Role::Muted, "#68686C"))),
                 )
                 .child(spacer())
                 .child(swatches),
@@ -605,7 +650,7 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
             text("Each Space has its own logins, so you can use different accounts on the same site.")
                 .key("welcome-space-logins")
                 .font(l.font(13.0, 420.0))
-                .color(color("#68686C"))
+                .color(tone(l, Role::Muted, "#68686C"))
                 .wrap()
                 .w_full()
                 .mb(row_py),
@@ -656,7 +701,7 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
 
     let import_row = col()
         .w_full()
-        .child(el().w_full().h(1.0).fill(color("#EEEEEE")))
+        .child(el().w_full().h(1.0).fill(tone(l, Role::Line, "#EEEEEE")))
         .child(
             row()
                 .w_full()
@@ -668,7 +713,7 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(4.0)
-                        .child(text("Bookmarks and history").font(label_font).color(color("#171717")))
+                        .child(text("Bookmarks and history").font(label_font).color(tone(l, Role::Ink, "#171717")))
                         .child(
                             text(note_text)
                                 .key("welcome-import-note")
@@ -709,7 +754,7 @@ fn import_note_for(
     l: &Look,
 ) -> (String, Color) {
     match state {
-        ImportState::Running => (format!("Importing from {}…", source.short()), color("#171717")),
+        ImportState::Running => (format!("Importing from {}…", source.short()), tone(l, Role::Ink, "#171717")),
         ImportState::Done { summary, unread, .. } if !unread.is_empty() => {
             let got = if unread.contains(&"history") {
                 format!("{} bookmarks", summary.bookmarks_added)
@@ -727,22 +772,22 @@ fn import_note_for(
                     summary.bookmarks_added, summary.history_added
                 )
             };
-            (text, color("#1F6E43"))
+            (text, tone(l, Role::Good, "#1F6E43"))
         }
         ImportState::Failed(err) => (err.clone(), l.danger_tone().ink),
         ImportState::Idle => {
             if let Some(d) = det {
                 if !d.installed {
-                    ("Not found on this Mac".into(), color("#68686C"))
+                    ("Not found on this Mac".into(), tone(l, Role::Muted, "#68686C"))
                 } else if d.needs_permission {
-                    ("Choose a bookmarks file".into(), color("#68686C"))
+                    ("Choose a bookmarks file".into(), tone(l, Role::Muted, "#68686C"))
                 } else {
-                    ("Optional import".into(), color("#68686C"))
+                    ("Optional import".into(), tone(l, Role::Muted, "#68686C"))
                 }
             } else if !scanned {
-                ("Optional import".into(), color("#68686C"))
+                ("Optional import".into(), tone(l, Role::Muted, "#68686C"))
             } else {
-                ("Not found on this Mac".into(), color("#68686C"))
+                ("Not found on this Mac".into(), tone(l, Role::Muted, "#68686C"))
             }
         }
     }
@@ -762,7 +807,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
     };
     let label_font = l.font(if lay.compact_w { 14.0 } else { 15.0 }, 560.0);
     let note_font = l.font(13.0, 420.0).lh(13.0 * 1.45);
-    let grey = color("#68686C");
+    let grey = tone(l, Role::Muted, "#68686C");
     let setup = &s.welcome.agent;
     let (found, ready, waiting) = (setup.found(), setup.ready(), setup.waiting());
 
@@ -770,7 +815,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         .key("welcome-setup-title")
         .role("status")
         .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
-        .color(color("#171717"))
+        .color(tone(l, Role::Ink, "#171717"))
         .wrap();
     let subtitle = text(if ready {
         "It works beside you in your Space while you browse, and is told to ask before it pays, books or sends."
@@ -778,12 +823,12 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         AGENT_NEEDS
     })
         .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
-        .color(color("#646468"))
+        .color(tone(l, Role::Muted, "#646468"))
         .wrap()
         .w_full();
 
     let line = |key: &'static str, label: &str, note: &str, end: Option<El>| {
-        col().key(key).w_full().child(el().w_full().h(1.0).fill(color("#EEEEEE"))).child(
+        col().key(key).w_full().child(el().w_full().h(1.0).fill(tone(l, Role::Line, "#EEEEEE"))).child(
             row()
                 .w_full()
                 .py(row_py)
@@ -794,7 +839,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(4.0)
-                        .child(text(label.to_string()).font(label_font.clone()).color(color("#171717")))
+                        .child(text(label.to_string()).font(label_font.clone()).color(tone(l, Role::Ink, "#171717")))
                         .child(text(note.to_string()).key(format!("{key}-note")).font(note_font.clone()).color(grey).wrap().w_full()),
                 )
                 .children(end),
@@ -805,7 +850,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         None => None,
         Some(Found::Ready) => Some(icon(&icons::CHECK, 18.0).color(l.good_ink()).label("Done")),
         Some(_) => Some(
-            Button::new(&air(), agent_button(setup))
+            Button::new(&buttons(l), agent_button(setup))
                 .primary_if(agent_first(s))
                 .press(|s: &mut State, tx: &mut rune::Tx| {
                     set_up_agent(s, tx.clock());
@@ -825,7 +870,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
     let trouble = s.welcome.agent_trouble.is_some();
     // Terminal would not open: the page that says how, in a tab of the browser itself.
     let by_hand = (trouble && found == Some(Found::NotInstalled)).then(|| {
-        Button::new(&air(), "Read how")
+        Button::new(&buttons(l), "Read how")
             .press(|s: &mut State, tx: &mut rune::Tx| {
                 s.finish_welcome();
                 crate::agent_task::get_claude(s);
@@ -839,7 +884,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
             .key("welcome-setup-say")
             .role("status")
             .font(note_font.clone())
-            .color(if trouble { l.danger_tone().ink } else if waiting { color("#171717") } else { grey })
+            .color(if trouble { l.danger_tone().ink } else if waiting { tone(l, Role::Ink, "#171717") } else { grey })
             .wrap()
             .grow(1.0)
             .min_w(0.0),
@@ -853,7 +898,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         let keys = row().gap(6.0).center_y().shrink_by(0.0).child(key_chip(l, &bar)).child(key_chip(l, "⌥↵"));
         line("welcome-setup-try", "Give it a task", "Open the bar, type it, then hand it over", Some(keys))
     } else {
-        col().w_full().child(el().w_full().h(1.0).fill(color("#EEEEEE"))).child(foot)
+        col().w_full().child(el().w_full().h(1.0).fill(tone(l, Role::Line, "#EEEEEE"))).child(foot)
     };
 
     col()
@@ -942,19 +987,19 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
 
     let heading = text("Ready to browse")
         .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
-        .color(color("#171717"))
+        .color(tone(l, Role::Ink, "#171717"))
         .wrap();
 
     let subtitle = text("Here’s your setup. Make Lointain your default if you’d like links from other apps to open here.")
         .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
-        .color(color("#646468"))
+        .color(tone(l, Role::Muted, "#646468"))
         .wrap()
         .w_full();
 
     let engine_name = s.config.search.name.clone();
     let engine_icon = match icons::site_pixels(&engine_name) {
         Some(px) => icons::brand_el(px, 18.0, 4.0),
-        None => icon(&icons::SEARCH, 16.0).color(color("#171717")),
+        None => icon(&icons::SEARCH, 16.0).color(tone(l, Role::Ink, "#171717")),
     };
 
     let (colour_name, colour_hex, _) = personal_space_colour_info(s);
@@ -991,12 +1036,12 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
         DefaultBrowserStatus::Other { current_name: Some(name) } => {
             let ic = match icons::browser_name_pixels(name) {
                 Some(px) => icons::brand_el(px, 18.0, 4.0),
-                None => icon(&icons::GLOBE, 16.0).color(color("#68686C")),
+                None => icon(&icons::GLOBE, 16.0).color(tone(l, Role::Muted, "#68686C")),
             };
             (name.clone(), ic)
         }
-        DefaultBrowserStatus::Other { current_name: None } => ("Not set".into(), icon(&icons::GLOBE, 16.0).color(color("#68686C"))),
-        DefaultBrowserStatus::NotBundled => ("Lointain.app required".into(), icon(&icons::GLOBE, 16.0).color(color("#68686C"))),
+        DefaultBrowserStatus::Other { current_name: None } => ("Not set".into(), icon(&icons::GLOBE, 16.0).color(tone(l, Role::Muted, "#68686C"))),
+        DefaultBrowserStatus::NotBundled => ("Lointain.app required".into(), icon(&icons::GLOBE, 16.0).color(tone(l, Role::Muted, "#68686C"))),
     };
 
     let mut list = col()
@@ -1040,7 +1085,7 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
     if !is_default {
         let busy = s.welcome.default_busy;
         let btn_label = if busy { "Asking macOS…" } else { "Make Lointain default…" };
-        let make_btn = Button::new(&air(), btn_label)
+        let make_btn = Button::new(&buttons(l), btn_label)
             .disabled(busy)
             .press(|s: &mut State, tx: &mut rune::Tx| {
                 request_default_browser(s);
@@ -1058,7 +1103,7 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
 
         if s.welcome.default_browser == DefaultBrowserStatus::NotBundled {
             action_row = action_row.child(
-                Button::new(&air(), "System Settings…").quiet().press(|s: &mut State, tx: &mut rune::Tx| {
+                Button::new(&buttons(l), "System Settings…").quiet().press(|s: &mut State, tx: &mut rune::Tx| {
                     if s.dir.as_os_str() == "/nonexistent" {
                         s.welcome.default_feedback = Some((
                             "Preview only — System Settings is not opened in preview mode.".into(),
@@ -1083,7 +1128,7 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
                 .child(
                     text(msg.clone())
                         .font(l.font(13.0, 420.0))
-                        .color(if *is_err { l.danger_tone().ink } else { color("#68686C") })
+                        .color(if *is_err { l.danger_tone().ink } else { tone(l, Role::Muted, "#68686C") })
                         .wrap()
                         .w_full(),
                 ),
@@ -1100,20 +1145,20 @@ fn summary_line(l: &Look, key: &'static str, left: &str, right: String, badge: E
             .py(py)
             .gap(10.0)
             .center_y()
-            .child(text(left.to_string()).font(l.font(14.0, 450.0)).color(color("#171717")))
+            .child(text(left.to_string()).font(l.font(14.0, 450.0)).color(tone(l, Role::Ink, "#171717")))
             .child(spacer())
-            .child(text(right).font(l.font(14.0, 450.0)).color(color("#171717")))
+            .child(text(right).font(l.font(14.0, 450.0)).color(tone(l, Role::Ink, "#171717")))
             .child(badge),
     );
     if divider {
-        c = c.child(el().w_full().h(1.0).fill(color("#EEEEEE")));
+        c = c.child(el().w_full().h(1.0).fill(tone(l, Role::Line, "#EEEEEE")));
     }
     c
 }
 
 // ---- Right photographic Alps panel & animated preview card --------------------------------------
 
-fn preview_panel(s: &State, lay: Layout, reduced_motion: bool) -> El {
+fn preview_panel(s: &State, l: &Look, lay: Layout, reduced_motion: bool) -> El {
     let (e_scene, e_alps) = if reduced_motion { (1.0, 1.0) } else { s.welcome.current_reveal_progress() };
     let reveal_kind = if reduced_motion { None } else { s.welcome.reveal.map(|r| r.kind) };
 
@@ -1129,9 +1174,10 @@ fn preview_panel(s: &State, lay: Layout, reduced_motion: bool) -> El {
         .scale(alps_scale)
         .offset(0.0, alps_dy)
         .inert()
-        .pixels_fit(asset_alps(), SurfaceFit::Fill);
+        .pixels_fit(asset_alps(), SurfaceFit::Fill)
+        .opacity(if l.deep { 0.42 } else { 1.0 });
 
-    let figure = preview_figure(s, lay, reveal_kind, e_scene, reduced_motion);
+    let figure = preview_figure(s, l, lay, reveal_kind, e_scene, reduced_motion);
 
     let panel = col()
         .key("welcome-preview-panel")
@@ -1139,9 +1185,11 @@ fn preview_panel(s: &State, lay: Layout, reduced_motion: bool) -> El {
         .h_full()
         .radius(9.0)
         .clip_rounded(9.0)
-        .gradient(color("#E6EDF3"), color("#FAF6EE"))
+        .gradient(tone(l, Role::Sky, "#E6EDF3"), tone(l, Role::Sky, "#FAF6EE"))
         .center()
         .child(alps_layer)
+        // The photograph takes the Space's colour in the dark, as the rest of the screen does.
+        .child(if l.deep { el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert().fill(l.wash.alpha(0.45)) } else { el() })
         .child(figure);
 
     col()
@@ -1155,7 +1203,7 @@ fn preview_panel(s: &State, lay: Layout, reduced_motion: bool) -> El {
         .child(panel)
 }
 
-fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f32, reduced_motion: bool) -> El {
+fn preview_figure(s: &State, l: &Look, lay: Layout, reveal_kind: Option<RevealKind>, e: f32, reduced_motion: bool) -> El {
     let fig_w = lay.fig_w;
     let fig_h = lay.fig_h;
     if fig_w <= 1.0 || fig_h <= 1.0 {
@@ -1164,16 +1212,16 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
 
     let target_px = match s.welcome.step {
         Step::Welcome => match s.welcome.demo {
-            DemoView::Command => asset_command(),
-            DemoView::Sidebar => asset_active(),
-            DemoView::Split => asset_split(),
-            DemoView::Agent => asset_agent(),
+            DemoView::Command => asset_command(l.deep),
+            DemoView::Sidebar => asset_active(l.deep),
+            DemoView::Split => asset_split(l.deep),
+            DemoView::Agent => asset_agent(l.deep),
         },
-        Step::MakeItYours => asset_personal(),
+        Step::MakeItYours => asset_personal(l.deep),
         // Where a task is typed; and, once there is an agent, its answer.
-        Step::Agent if s.welcome.agent.ready() => asset_agent(),
-        Step::Agent => asset_command(),
-        Step::Ready => asset_active(),
+        Step::Agent if s.welcome.agent.ready() => asset_agent(l.deep),
+        Step::Agent => asset_command(l.deep),
+        Step::Ready => asset_active(l.deep),
     };
 
     // Active sidebar tint wash (`320ms` OKLab transition unless reduced motion).
@@ -1196,7 +1244,7 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
         .size(fig_w, fig_h)
         .radius(11.0)
         .clip_rounded(11.0)
-        .fill(color("#F3F3F2"))
+        .fill(tone(l, Role::Around, "#F3F3F2"))
         .transition(Transition::none())
         .instant_changes();
 
@@ -1218,7 +1266,7 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
                         el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                             .transition(Transition::none())
                             .instant_changes()
-                            .pixels_fit(asset_command(), SurfaceFit::Fill),
+                            .pixels_fit(asset_command(l.deep), SurfaceFit::Fill),
                     )
                     .child(
                         el().key("welcome-reveal-base")
@@ -1226,11 +1274,11 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
                             .transition(Transition::none())
                             .instant_changes()
                             .opacity((1.0 - 0.13 * e).clamp(0.0, 1.0))
-                            .pixels_fit(asset_active(), SurfaceFit::Fill),
+                            .pixels_fit(asset_active(l.deep), SurfaceFit::Fill),
                     )
                     .child(clipped_layer(
                         "welcome-reveal-command",
-                        asset_command(),
+                        asset_command(l.deep),
                         fig_w,
                         fig_h,
                         [0.3325, 0.08, 0.5315, 0.375],
@@ -1242,7 +1290,7 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
                     ));
             }
             RevealKind::Sidebar => {
-                let base = if s.welcome.demo == DemoView::Agent || s.welcome.step == Step::Agent { asset_agent() } else { asset_active() };
+                let base = if s.welcome.demo == DemoView::Agent || s.welcome.step == Step::Agent { asset_agent(l.deep) } else { asset_active(l.deep) };
                 // Sidebar slides out from left edge while page area glides into place.
                 stage = stage
                     .child(clipped_layer(
@@ -1277,7 +1325,7 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
                 stage = stage
                     .child(clipped_layer(
                         "welcome-reveal-split-left",
-                        asset_split(),
+                        asset_split(l.deep),
                         fig_w,
                         fig_h,
                         [0.0, 0.0, 0.64, 1.0],
@@ -1289,7 +1337,7 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
                     ))
                     .child(clipped_layer(
                         "welcome-reveal-split-old",
-                        asset_active(),
+                        asset_active(l.deep),
                         fig_w,
                         fig_h,
                         [0.0, 0.0, active_vis_w, 1.0],
@@ -1301,7 +1349,7 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
                     ))
                     .child(clipped_layer(
                         "welcome-reveal-split-pane",
-                        asset_split(),
+                        asset_split(l.deep),
                         fig_w,
                         fig_h,
                         [0.64, 0.0, 0.36, 1.0],
@@ -1324,6 +1372,19 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
         }
     }
 
+    // In the dark a Space's colour fills the page too, and what is over it.
+    if l.deep && wash_color.a > 0.001 {
+        stage = stage.child(
+            el().key("welcome-preview-page-wash")
+                .absolute(fig_w * 0.197, 0.0)
+                .size(fig_w * 0.803, fig_h)
+                .transition(Transition::none())
+                .instant_changes()
+                .fill(wash_color.alpha(wash_color.a * 0.45))
+                .inert(),
+        );
+    }
+
     // Sidebar tint overlay (left 19.7% of figure, transparent for neutral Grey).
     if wash_color.a > 0.001 {
         stage = stage.child(
@@ -1343,7 +1404,7 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
         .radius(11.0)
         .transition(Transition::none())
         .instant_changes()
-        .shadow(26.0, 65.0, color("#17212D42"))
+        .shadow(26.0, 65.0, tone(l, Role::PictureShadow, "#17212D42"))
         .child(stage);
 
     if reveal_kind == Some(RevealKind::StepCard) && animating {

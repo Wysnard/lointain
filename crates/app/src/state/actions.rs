@@ -393,20 +393,17 @@ impl State {
 
     pub fn apply_theme(&mut self) {
         self.engine.host(Host::CornerRadius(self.theme.radius.page as f64));
+        let sheet = lointain_core::theme::parse_hex(lointain_ui::DEEP_SHEET).expect("a colour");
+        self.engine.host(Host::LoadingColour(self.theme.dark().then(|| [sheet[0], sheet[1], sheet[2]].map(|c| (c * 255.0).round() as u8))));
         // The extension popup panel takes the command bar's corners and edge, so it belongs
         // to the theme like the bar does; it fades in at half the bar's spring.
         let edge = &self.theme.borders.bar;
         let line = if edge.color.is_empty() { &self.theme.colors.line } else { &edge.color };
         let mut rgba = lointain_core::theme::parse_hex(line).unwrap_or([0.0; 4]).map(|c| c as f64);
-        // The popup page is light when pages are (see [pages] scheme): a faint border would
+        // The popup page is light when Light is picked (see [pages] scheme): a faint border would
         // vanish against a white popup and a white page under it, so a light popup gets a dark
         // hairline unless the bar's border is already strong on its own.
-        let popup_light = match self.config.pages.scheme.to_ascii_lowercase().as_str() {
-            "dark" => false,
-            "theme" => !self.theme.dark(),
-            "system" => false,
-            _ => true,
-        };
+        let popup_light = self.config.pages.appearance() == Appearance::Light;
         if popup_light && rgba[3] < 0.5 {
             rgba = [0.0, 0.0, 0.0, 0.18];
         }
@@ -416,10 +413,24 @@ impl State {
             edge_rgba: rgba,
             fade: (self.theme.motion.bar as f64 * 0.55).min(0.3),
         }));
-        if self.config.pages.scheme.eq_ignore_ascii_case("theme") {
-            self.apply_scheme();
-        }
         self.shown = None;
+    }
+
+    /// Air in the light or in the dark, as the person picked: with System, as the Mac is now. Asked
+    /// before every frame, so the window turns in the same frame as its glass; it answers true, and
+    /// works, only when that changes.
+    pub fn follow_appearance(&mut self) -> bool {
+        let dark = match self.config.pages.appearance() {
+            Appearance::Light => false,
+            Appearance::Dark => true,
+            Appearance::System => self.engine.system_dark() || crate::scenes::dark_mac(),
+        };
+        if dark == self.theme.dark() {
+            return false;
+        }
+        self.theme = if dark { Theme::dark_theme() } else { Theme::default_theme() };
+        self.apply_theme();
+        true
     }
 
     /// Re-reads config, keys and mods after a file changed.
@@ -453,6 +464,7 @@ impl State {
             Err(e) => problems.push(e),
         }
         self.apply_config();
+        self.follow_appearance();
         self.apply_theme();
         if self.settings_active() {
             self.settings.sync_preserving_drafts(&prev_config, &self.config);
@@ -1026,16 +1038,16 @@ impl State {
         self.apply_scheme();
     }
 
-    /// Light or dark mode for pages and popups, from `[pages] scheme`.
+    /// Light or dark mode for websites and extension popups, from `[pages] scheme`. With System
+    /// Chromium follows the Mac by itself, as the window does (`follow_appearance`).
     pub fn apply_scheme(&mut self) {
         if !self.engine_live && !self.engine.ready() {
             return;
         }
-        let dark = match self.config.pages.scheme.to_ascii_lowercase().as_str() {
-            "light" => Some(false),
-            "dark" => Some(true),
-            "theme" => Some(self.theme.dark()),
-            _ => None,
+        let dark = match self.config.pages.appearance() {
+            Appearance::Light => Some(false),
+            Appearance::Dark => Some(true),
+            Appearance::System => None,
         };
         self.engine.send(Command::SetColorScheme(dark));
     }

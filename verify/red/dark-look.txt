@@ -1,0 +1,21 @@
+# seeded defect in crates/ui/src/look.rs: "(300.0, 315.0)" -> "(300.0, 293.0)"
+# command: cargo test -q -p lointain-ui look::tests
+FAIL dark-look: the check caught the defect above
+
+running 10 tests
+test look::tests::private_browsing_is_told_from_every_space_in_the_dark ... FAILED
+
+failures:
+
+---- look::tests::private_browsing_is_told_from_every_space_in_the_dark stdout ----
+
+thread 'look::tests::private_browsing_is_told_from_every_space_in_the_dark' (10080649) panicked at crates/ui/src/look.rs:746:9:
+292.95544 beside 292.48825
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    look::tests::private_browsing_is_told_from_every_space_in_the_dark
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 51 filtered out; finished in 0.00s
+

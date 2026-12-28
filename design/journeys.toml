@@ -1034,7 +1034,7 @@ note = "Settings opens here: downloads, how long history is kept, bookmarks, upd
 name = "Look"
 scene = "settings"
 mark = "settings-content"
-note = "The Space's colour, how much of the desktop shows through, the look of private browsing and the side of the sidebar, with a live picture."
+note = "The Space's colour, light or dark, how much of the desktop shows through, the look of private browsing and the side of the sidebar, with a live picture."
 
 [[journey.row.step]]
 name = "Search engine"
@@ -1145,6 +1145,40 @@ name = "Its popup"
 scene = "ext-manager-popup"
 mark = "ext-popup-panel"
 note = "It opens over the page, in the corner chosen in Settings."
+
+[[journey.row]]
+name = "It turns dark"
+from = "Look"
+
+[[journey.row.step]]
+name = "Dark is on"
+scene = "dark-settings"
+mark = "settings-scheme"
+note = "One choice for Lointain and websites: System, Light or Dark. With System it turns when the Mac does. Nobody is asked for a second colour."
+
+[[journey.row.step]]
+name = "A new tab"
+scene = "dark-start"
+mark = "start-content"
+note = "The same Space, its colour deep, with the mountains by moonlight."
+
+[[journey.row.step]]
+name = "Its pages"
+scene = "dark-history"
+mark = "sidebar"
+note = "Everything Lointain draws takes the colour, from the sidebar to History."
+
+[[journey.row.step]]
+name = "The command bar"
+scene = "dark-bar"
+mark = "bar"
+note = "The bar, menus and cards are a little lighter than the page they float on, in the same colour."
+
+[[journey.row.step]]
+name = "Folders"
+scene = "dark-folders"
+mark = "sidebar"
+note = "Each folder keeps its own colour. A page with no icon of its own stays neutral, so the folders are seen first."
 
 [[journey]]
 number = 9
@@ -1263,7 +1297,11 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "empty-folder-drag" = ["empty-folder"]
 "folders-current-menu" = ["markers-folder-menu", "folders-peek"]
 "folders-bar-scope" = ["markers-bar-folder", "folders-bar-commands"]
-"folders-colour-menu" = ["folders-bar-colour"]
+"folders-colour-menu" = ["folders-bar-colour", "folders-colours"]
+"dark-folders" = ["dark-folders-green", "dark-folders-grey"]
+"dark-history" = ["dark-history-pink", "dark-history-green", "dark-history-sand", "dark-history-lilac", "dark-history-stone", "dark-history-grey", "dark-history-own"]
+"dark-bar" = ["dark-menu", "dark-downloads", "dark-notice", "dark-confirm", "dark-agent", "dark-agent-card", "dark-link-preview", "dark-recovery"]
+"dark-start" = ["dark-sidebar", "dark-welcome"]
 "history-shelf" = ["history-shelf-search", "history-shelf-empty", "history-shelf-private", "history-shelf-split"]
 "history" = ["history-private", "history-context", "history-split", "history-no-match", "history-empty"]
 "history-drag-kept" = ["history-drag-space"]

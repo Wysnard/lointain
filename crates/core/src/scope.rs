@@ -1300,7 +1300,12 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 .map(|(canon, label)| {
                     let active = current.eq_ignore_ascii_case(canon);
                     let raw = if canon.is_empty() { "none".to_string() } else { (*canon).to_string() };
-                    let subtitle = if canon.is_empty() { format!("{} = \"\"", spec.key) } else { format!("{} = \"{canon}\"", spec.key) };
+                    let subtitle = match (spec.key, *canon) {
+                        ("pages.scheme", "system") => "Follows your Mac".to_string(),
+                        ("pages.scheme", "light") => "Lointain and websites, light".to_string(),
+                        ("pages.scheme", "dark") => "Lointain and websites, dark".to_string(),
+                        (key, canon) => format!("{key} = \"{canon}\""),
+                    };
                     choice_row(*label, subtitle, set(raw), active)
                 })
                 .collect();

@@ -52,7 +52,7 @@ fn playground() -> Playground<()> {
 
 // ---- What every story shares --------------------------------------------------------------------
 
-const LOOK: Knob = Knob::choice("Look", &["Air", "Private Night"], 0).about("The browser's look, or private browsing's.");
+const LOOK: Knob = Knob::choice("Look", &["Air", "Private Night", "Air in the dark"], 0).about("The browser's look, light or dark, or private browsing's.");
 const SPACE: Knob = Knob::choice("Space", &theme::SPACE_NAMES, theme::DEFAULT_SPACE_HUE).about("The Space's colour, which tints the frame on Air.");
 const AROUND: Group = Group::new("Around it", "around", &[LOOK, SPACE]);
 
@@ -83,12 +83,16 @@ impl Shown {
 
     fn theme(&self) -> Theme {
         let air = Theme::default_theme();
-        if self.pick(&LOOK) == 1 { crate::private::night(&air) } else { air }
+        match self.pick(&LOOK) {
+            1 => crate::private::night(&air),
+            2 => Theme::dark_theme(),
+            _ => air,
+        }
     }
 
     fn look(&self) -> Look {
         let t = self.theme();
-        let hue = if t.dark() { 0 } else { self.pick(&SPACE) };
+        let hue = if t.is_private_night() { 0 } else { self.pick(&SPACE) };
         let space = t.space_color(hue).to_string();
         Look::new(&t, &space)
     }
@@ -136,6 +140,7 @@ fn horizontal_list() -> Story<Shown> {
     })
     .variant("Everything fits", set(&ITEMS, 4))
     .variant("Private Night", set(&LOOK, 1))
+    .variant("In the dark", set(&LOOK, 2))
 }
 
 fn tab_row() -> Story<Shown> {
@@ -218,7 +223,7 @@ fn tile() -> Story<Shown> {
     const GROUPS: &[Group] = &[Group::new("Tile", "pinned-tile", &[TILE, KEYS_ON]), AROUND];
     story("Lists/Tile", "", GROUPS, |s, l| {
         let state = s.pick(&TILE);
-        let look = PinTile::new(l).active(state == 1).chosen(state == 2).asleep(state == 3).has_keys(s.on(&KEYS_ON)).private(l.dark);
+        let look = PinTile::new(l).active(state == 1).chosen(state == 2).asleep(state == 3).has_keys(s.on(&KEYS_ON)).private(l.dark && !l.deep);
         let tile = look.view([look.icon(icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)))]);
         on(l.frame, 72.0, tile)
     })

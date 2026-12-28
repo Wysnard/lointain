@@ -102,7 +102,7 @@ fn settings_controls_apply_live_and_persist() {
         // ⌘, opens Settings tab
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
-        // Page colour scheme -> Dark
+        // Light or dark -> Dark
         Step::Sent(C::SetColorScheme(Some(true))),
         // Sidebar popup -> Left calls apply_config(), which re-applies the active scheme
         Step::Sent(C::SetColorScheme(Some(true))),
@@ -123,8 +123,11 @@ fn settings_controls_apply_live_and_persist() {
     rt.click("settings-nav-look");
     settle(&mut rt);
 
-    // Change page colour scheme to Dark -> sends SetColorScheme(Some(true))
+    // One press on Dark turns the window (its next frame) and websites (SetColorScheme(Some(true))).
+    assert!(!rt.state.theme.dark());
     rt.click("settings-scheme-dark");
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.theme.dark());
     settle(&mut rt);
     assert_eq!(rt.state.config.pages.scheme, "dark");
 
@@ -171,7 +174,7 @@ fn settings_controls_apply_live_and_persist() {
 /// Completed and failed action toasts: CopyUrl shows a transient success pill, a failed download
 /// shows a persistent error pill with Retry (retrying in the active tab without leaking private
 /// URLs), virtual-clock expiry restores a held error, Escape dismisses errors, reload clears only
-/// config errors, and page scheme preferences leave browser feedback in Air.
+/// config errors, and the notice is light or dark as the window is.
 #[test]
 fn toast_completed_failed_and_system_scheme_flows() {
     let dl_url = "https://example.com/report.pdf";
@@ -180,16 +183,13 @@ fn toast_completed_failed_and_system_scheme_flows() {
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
 
-    // 1. Air stays light even when pages request dark mode or follow a dark system.
-    rt.state.config.pages.scheme = "light".into();
-    assert!(!lointain::toast::is_dark(&rt.state));
-    rt.state.config.pages.scheme = "dark".into();
-    assert!(!lointain::toast::is_dark(&rt.state));
-    rt.state.config.pages.scheme = "system".into();
-    replay.borrow_mut().world.system_dark = false;
-    assert!(!lointain::toast::is_dark(&rt.state));
-    replay.borrow_mut().world.system_dark = true;
-    assert!(!lointain::toast::is_dark(&rt.state));
+    // 1. The notice is as light or dark as the window, on the next frame.
+    for (scheme, mac, dark) in [("light", true, false), ("dark", false, true), ("system", false, false), ("system", true, true), ("system", false, false)] {
+        rt.state.config.pages.scheme = scheme.into();
+        replay.borrow_mut().world.system_dark = mac;
+        rt.frame(1.0 / 60.0);
+        assert_eq!(lointain::toast::is_dark(&rt.state), dark, "{scheme}, a dark Mac: {mac}");
+    }
 
     // 2. CopyUrl shows a non-persistent Success toast.
     rt.update(|s, tx| s.run(lointain_core::commands::Action::CopyUrl, tx));
@@ -1033,4 +1033,48 @@ fn collapsed_strip_nav_controls_and_find_toggle() {
     settle(&mut rt);
     assert!(!rt.state.bar.open);
     played_to_the_end(&replay, "collapsed-strip-nav-and-toggle");
+}
+
+/// The Mac turns dark while Lointain runs, and back: with System the very next frame is drawn dark,
+/// the windows' own look is asked for in that frame (`State::scheme`; there are no overlay windows
+/// here to hear it), nothing is sent to Chromium, which follows the
+/// Mac by itself, and the frames after it do nothing. With Light or Dark picked, nothing changes.
+#[test]
+fn the_window_turns_with_the_mac() {
+    let (mut rt, replay) = after_open_page(&[], |_| {});
+    let frame = |rt: &Runtime<State>| lointain::view::look(&rt.state).frame.to_oklab()[0];
+    let light = frame(&rt);
+    // What is on screen, not what was asked for: the colour the words are drawn in right now.
+    let words = |rt: &Runtime<State>| {
+        let all = rt.elements();
+        all.iter().find(|e| e.text.as_deref() == Some("New tab")).and_then(|e| e.text_color).unwrap().to_oklab()[0]
+    };
+    let redraws = || lointain::UI_PERF.with(|g| g.borrow().as_ref().map_or(0, |p| p.redraws));
+    for dark in [true, false, true] {
+        replay.borrow_mut().world.system_dark = dark;
+        let before = redraws();
+        rt.frame(1.0 / 60.0);
+        assert_eq!((rt.state.theme.dark(), rt.state.scheme), (dark, Some((dark, dark))));
+        assert_eq!(redraws(), before + 1);
+        assert!(if dark { frame(&rt) < 0.35 } else { frame(&rt) == light });
+        assert!(if dark { words(&rt) > 0.7 } else { words(&rt) < 0.6 }, "it cuts, with no fade through grey: {}", words(&rt));
+        for _ in 0..30 {
+            rt.frame(1.0 / 60.0);
+        }
+        assert_eq!(redraws(), before + 1, "one change, one redraw");
+    }
+    for (scheme, dark) in [("light", false), ("dark", true)] {
+        rt.state.config.pages.scheme = scheme.into();
+        for mac in [false, true] {
+            replay.borrow_mut().world.system_dark = mac;
+            rt.frame(1.0 / 60.0);
+            assert_eq!(rt.state.theme.dark(), dark, "{scheme} on a dark Mac: {mac}");
+        }
+    }
+    // A saved config.toml changes it in the middle of a frame: the glass is told in that same one.
+    let _ = std::fs::create_dir_all(&rt.state.dir);
+    std::fs::write(rt.state.dir.join("config.toml"), "[pages]\nscheme = \"light\"\n").unwrap();
+    rt.state.reload_files = true;
+    rt.frame(1.0 / 60.0);
+    assert_eq!((rt.state.theme.dark(), rt.state.scheme), (false, Some((false, false))), "the words and the glass turn together");
 }

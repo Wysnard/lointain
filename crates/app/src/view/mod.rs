@@ -28,6 +28,8 @@ pub(crate) use sidebar::{sidebar_content, space_menu_open};
 use sidebar::sidebar;
 
 pub const PAGE: &str = "page";
+/// About what macOS's dark glass looks like over a dim desktop, for pictures with no glass.
+pub(crate) const DARK_FROST: &str = "#1C1C1E";
 
 /// True when the sidebar is configured on the right edge of the window (`[sidebar] side = "right"`).
 pub(crate) fn sidebar_on_right(s: &State) -> bool {
@@ -87,8 +89,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     root = if glass > 0.0 {
         if rune::tooling::headless_run().is_some() {
             // Headless snaps have no AppKit glass view behind a transparent window; stand
-            // in for macOS light glass frost so Air's translucent wash reads honestly.
-            root.fill(crate::look::color("#F5F5F3"))
+            // in for macOS's glass frost, light or dark, so Air's translucent wash reads honestly.
+            root.fill(crate::look::color(if l.dark { DARK_FROST } else { "#F5F5F3" }))
         } else {
             // Liquid Glass (NSGlassEffectView) on macOS 26+, falling back to Popover on earlier macOS.
             root.system_material(rune::SystemMaterial::Glass)
@@ -620,8 +622,7 @@ fn page_colour(s: &State, l: &Look, id: TabId) -> rune::Color {
 /// The icon a page has of its own.
 fn own_icon(s: &State, l: &Look, id: TabId, size: f32) -> Option<El> {
     if s.is_settings_tab(id) {
-        let bg = if l.dark { l.space.alpha(0.24) } else { crate::look::mix_oklab(l.surface, l.space, 0.24) };
-        let fg = if l.dark { l.space } else { crate::look::mix_oklab(l.space, l.ink, 0.48) };
+        let (bg, fg) = if l.dark { l.tile(l.space) } else { (crate::look::mix_oklab(l.surface, l.space, 0.24), crate::look::mix_oklab(l.space, l.ink, 0.48)) };
         return Some(row()
             .size(size, size)
             .center()
@@ -636,8 +637,7 @@ fn own_icon(s: &State, l: &Look, id: TabId, size: f32) -> Option<El> {
         return Some(crate::extensions::glyph(s, l, ext_id, name, size));
     }
     if s.is_history_tab(id) {
-        let bg = if l.dark { l.space.alpha(0.24) } else { crate::look::mix_oklab(l.surface, l.space, 0.24) };
-        let fg = if l.dark { l.space } else { crate::look::mix_oklab(l.space, l.ink, 0.48) };
+        let (bg, fg) = if l.dark { l.tile(l.space) } else { (crate::look::mix_oklab(l.surface, l.space, 0.24), crate::look::mix_oklab(l.space, l.ink, 0.48)) };
         return Some(row()
             .size(size, size)
             .center()
@@ -649,8 +649,10 @@ fn own_icon(s: &State, l: &Look, id: TabId, size: f32) -> Option<El> {
         return Some(el().size(size, size).radius(3.0).pixels(px));
     }
     let c = page_colour(s, l, id);
-    let (bg, glyph) = if l.dark {
-        (c.alpha(0.24), c)
+    let (bg, glyph) = if l.deep {
+        l.no_icon()
+    } else if l.dark {
+        l.tile(c)
     } else {
         (crate::look::mix_oklab(l.surface, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.ink, 0.58))
     };

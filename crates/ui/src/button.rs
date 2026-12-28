@@ -99,7 +99,7 @@ pub fn colors(l: &Look, variant: Variant, danger: bool) -> Colors {
         Variant::Primary => Colors { fill: l.accent, hover: mix_oklab(l.accent, l.surface, 0.12), ink: on_fill(l.accent) },
         Variant::Secondary => {
             // Red words need a fainter wash behind them on dark.
-            let (rest, hover) = if !l.dark { (0.06, 0.11) } else if danger { (0.07, 0.12) } else { (0.10, 0.16) };
+            let (rest, hover) = if !l.dark { (0.06, 0.11) } else if l.deep { (0.045, 0.085) } else if danger { (0.07, 0.12) } else { (0.10, 0.16) };
             Colors { fill: red.alpha(rest), hover: red.alpha(hover), ink: red }
         }
         Variant::Quiet => Colors { fill: Color::TRANSPARENT, hover: red.alpha(if l.dark { 0.10 } else { 0.06 }), ink: red },

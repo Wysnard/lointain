@@ -311,7 +311,7 @@ struct Palette {
 }
 
 fn palette(l: &Look, private: bool) -> Palette {
-    if private && l.dark {
+    if private && l.dark && !l.deep {
         // Private Night equivalent: deep obsidian-violet raised pill with subtle lavender rim.
         Palette {
             bg: color("#1E1B2B").alpha(0.96),

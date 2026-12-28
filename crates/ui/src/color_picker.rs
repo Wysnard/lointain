@@ -468,7 +468,7 @@ impl<'a> Swatch<'a> {
         let empty = any && !on;
         let fill = match (empty, l.dark) {
             (false, _) => colour,
-            (true, true) => l.wash(0.10),
+            (true, true) => l.wash(if l.deep { 0.07 } else { 0.10 }),
             (true, false) => l.on_surface(color("#F4F4F3")),
         };
         let edge = match (empty, l.dark) {
@@ -485,7 +485,7 @@ impl<'a> Swatch<'a> {
         let mut dot = row().size(dot_w, dot_w).radius(dot_w * 0.5).center().fill(fill).border(1.0, edge);
         if any {
             let ink = match (empty, colour.luminance() > 0.45) {
-                (true, _) => l.muted,
+                (true, _) => if l.deep { l.quiet } else { l.muted },
                 (false, true) => color("#121016"),
                 (false, false) => Color::WHITE,
             };

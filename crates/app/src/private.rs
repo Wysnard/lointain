@@ -249,7 +249,8 @@ pub fn look(s: &State) -> Look {
         let space = t.space_color(0).to_string();
         Look::new(&t, &space)
     } else {
-        Look::plain(&s.theme, s.b.current().color(&s.theme))
+        // In the dark a Space's colour fills all, so this one has private browsing's own.
+        Look::plain(&s.theme, if s.theme.dark() { "#8E74F0" } else { s.b.current().color(&s.theme) })
     }
 }
 
@@ -257,8 +258,26 @@ pub use lointain_ui::tab_row::{private_ink as mark_ink, private_mark as mark};
 
 /// The frame behind the private space: a faint violet dawn at the top, falling to the night.
 pub fn frame(l: &Look) -> El {
-    let m = mark(l);
-    el().w_full().h_full().gradient(crate::look::mix_oklab(l.frame, m, if l.dark { 0.30 } else { 0.34 }), crate::look::mix_oklab(l.frame, m, 0.04))
+    let (dawn, night) = frame_ends(l);
+    el().w_full().h_full().gradient(dawn, night)
+}
+
+/// Its two colours, the top one and the bottom one.
+pub fn frame_ends(l: &Look) -> (Color, Color) {
+    let (dawn, night) = match (l.deep, l.dark) {
+        // Air's dark frame is violet already.
+        (true, _) => (0.05, 0.0),
+        (_, true) => (0.30, 0.04),
+        _ => (0.34, 0.04),
+    };
+    let at = |k| crate::look::mix_oklab(l.frame, mark(l), k);
+    (at(dawn), at(night))
+}
+
+/// A fill of the mark's colour at `strength`: less of it on Air's dark frame, which is lighter than
+/// Private Night's, so that the words on it stay readable.
+fn tint(l: &Look, strength: f32) -> Color {
+    mark(l).alpha(if l.deep { strength * 0.35 } else { strength })
 }
 
 /// The page card's edge in private browsing: a violet hairline you see from across the room.
@@ -286,7 +305,7 @@ pub fn title(s: &State, l: &Look) -> El {
         .gap(7.0)
         .center_y()
         .radius(s.theme.radius.control + 2.0)
-        .fill(m.alpha(0.13))
+        .fill(tint(l, 0.13))
         .border(1.0, m.alpha(0.22))
         .child(
             row()
@@ -339,8 +358,8 @@ fn end_button(s: &State, l: &Look) -> El {
         .center_y()
         .radius(12.0)
         .border(1.0, mark(l).alpha(if armed { 0.9 } else { 0.45 }))
-        .fill(mark(l).alpha(if armed { 0.22 } else { 0.0 }))
-        .hover_fill(mark(l).alpha(0.16))
+        .fill(tint(l, if armed { 0.22 } else { 0.0 }))
+        .hover_fill(tint(l, 0.16))
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             let n = s.b.current().ordered().count();
@@ -460,7 +479,7 @@ fn start_with_horizon<'a>(
         .mb(if compact { 8.0 } else { 17.0 })
         .center_y()
         .radius(s.theme.radius.control + 5.0)
-        .fill(if l.dark { Color::WHITE.alpha(0.055) } else { l.wash(0.06) })
+        .fill(if l.dark && !l.deep { Color::WHITE.alpha(0.055) } else { l.wash(0.06) })
         .border(1.0, m.alpha(if l.dark { 0.25 } else { 0.28 }))
         .shadow(3.0, 12.0, Color::BLACK.alpha(if l.dark { 0.08 } else { 0.05 }))
         .hover_fill(m.alpha(if l.dark { 0.11 } else { 0.10 }))
@@ -602,7 +621,7 @@ pub fn strip_badge(s: &State, l: &Look) -> El {
         .gap(7.0)
         .center_y()
         .radius(14.0)
-        .fill(m.alpha(0.14))
+        .fill(tint(l, 0.14))
         .border(1.0, m.alpha(0.25))
         .child(icon(&icons::MASK, 14.0).color(mark_ink(l)))
         .child(text("PRIVATE").font(l.label()).color(mark_ink(l)))
@@ -615,7 +634,7 @@ pub fn strip_badge(s: &State, l: &Look) -> El {
 pub fn away_badge(s: &State, l: &Look) -> El {
     let Some(p) = s.b.private_space().and_then(|p| s.b.space(p)) else { return el() };
     let n = p.ordered().count();
-    let m = color("#8E74F0");
+    let m = if l.deep { mark(l) } else { color("#8E74F0") };
     row()
         .key("private-away")
         .role("button")

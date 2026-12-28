@@ -38,7 +38,7 @@ fn surface(s: &State, l: &Look, reduced: bool) -> Colors {
     let glass = if reduced { 0.0 } else {
         crate::appearance::preview_glass(s).unwrap_or_else(|| s.config.glass())
     };
-    colors(is_dark(s), l.wash, glass)
+    colors(l, glass)
 }
 
 /// Maximum pill width allowed inside `card_width` while keeping [`SIDE_MARGIN`] on each side, and
@@ -356,11 +356,15 @@ mod tests {
 
     #[test]
     fn beacon_toast_palettes_meet_wcag_aa_contrast_in_light_and_dark() {
-        for (label, dark, page_bg) in [
-            ("light-on-white", false, Color::WHITE),
-            ("dark-on-night", true, color("#12101A")),
+        use lointain_core::theme::{Theme, night};
+        let (air, dark) = (Theme::default_theme(), Theme::dark_theme());
+        for (label, l, page_bg) in [
+            ("light-on-white", Look::new(&air, "#B9A3E3"), Color::WHITE),
+            ("dark-on-night", Look::new(&night(&air), "#B9A3E3"), color("#12101A")),
+            ("dark-on-white", Look::new(&dark, "#B9A3E3"), Color::WHITE),
+            ("dark-sand", Look::new(&dark, "#E2C27F"), color("#121212")),
         ] {
-            let p = colors(dark, color("#B9A3E3"), 0.65);
+            let p = colors(&l, 0.65);
             let surf = blend(p.fill, page_bg);
             let btn = blend(p.action_fill, surf);
             let btn_hover = blend(p.action_hover, surf);

@@ -176,7 +176,7 @@ impl<'a> TabRow<'a> {
     pub fn title(&self, icon: El, words: impl Into<String>) -> Option<El> {
         if self.failed && !self.half {
             let l = self.l;
-            let sign = row().size(16.0, 16.0).center().radius(4.0).fill(l.accent.alpha(0.2)).child(text("!").font(l.font(11.0, 800.0)).color(l.accent));
+            let sign = row().size(16.0, 16.0).center().radius(4.0).fill(l.accent.alpha(if l.deep { 0.02 } else { 0.2 })).child(text("!").font(l.font(11.0, 800.0)).color(l.accent));
             return self.title_after(if self.rests() { sign.opacity(0.48) } else if self.loading { sign.opacity(0.45) } else { sign }, words);
         }
         let fade = match (self.rests(), self.loading || self.failed) {
@@ -208,13 +208,13 @@ impl<'a> TabRow<'a> {
     fn title_ink(&self) -> Color {
         let l = self.l;
         if self.failed {
-            l.muted
+            if l.deep { l.ink.alpha(0.90) } else { l.muted }
         } else if self.rests() {
-            l.muted.alpha(if l.dark { 0.76 } else { 0.84 })
+            if l.deep && self.lit() { l.quiet } else { l.muted.alpha(rests_at(l)) }
         } else if self.active || !l.dark && (self.pointed || self.chosen) {
-            if self.half && l.dark { l.ink.alpha(0.96) } else { l.ink }
+            if self.half && l.dark && !l.deep { l.ink.alpha(0.96) } else { l.ink }
         } else if l.dark {
-            l.ink.alpha(0.78)
+            l.ink.alpha(if l.deep { 0.94 } else { 0.78 })
         } else if self.half {
             tray_ink(l)
         } else {
@@ -292,17 +292,25 @@ impl<'a> TabRow<'a> {
             held_over(l, r, if l.dark { l.wash(0.11) } else { l.ink.alpha(0.06) }, self.private)
         } else if self.active && self.private {
             let m = private_mark(l);
-            r.fill(m.alpha(if half && l.dark { 0.22 } else { 0.16 })).border(1.0, m.alpha(if half { 0.45 } else { 0.35 }))
+            r.fill(m.alpha(if half && l.dark && !l.deep { 0.22 } else { 0.16 })).border(1.0, m.alpha(if half { 0.45 } else { 0.35 }))
         } else if self.active {
-            r.fill(if l.dark { l.ink.alpha(if half { 0.14 } else { 0.11 }) } else { active_fill() }).shade(l.shadow_tab).edge(l.border_tab)
+            r.fill(if l.dark { l.lift(match (l.deep, half) {
+                (true, true) => 0.14,
+                (true, false) => 0.17,
+                (false, true) => 0.14,
+                (false, false) => 0.11,
+            }) } else { active_fill() }).shade(l.shadow_tab).edge(l.border_tab)
         } else if self.picked {
             r.fill(match (self.private, l.dark) {
                 (true, true) => white(0.095),
-                (false, true) => l.ink.alpha(0.11),
+                (false, true) => l.lift(0.11),
                 (_, false) => mix_oklab(color("#DEE2E5"), l.frame, 0.22),
             })
         } else if self.chosen {
             r.fill(match (half, l.dark) {
+                // Pressed in, where the open tab is raised: two pale rows would be told apart by
+                // the weight of their words alone.
+                (false, true) if l.deep => Color::BLACK.alpha(0.22),
                 (true, true) => l.wash(0.10),
                 (true, false) => white(0.55),
                 (false, true) => l.wash(0.08),
@@ -343,9 +351,24 @@ pub(crate) fn tray(l: &Look, private: bool, current: bool, [a, b]: [El; 2], [h, 
     row().w_full().h(h).padding(2.0).gap(2.0).center_y().radius(l.t.radius.control + 1.0).fill(fill).edge(edge).child(a).children(line).child(b)
 }
 
+/// How strong the title of a page that is not open is. Air's dark frame is lighter than Private
+/// Night's, so there the grey alone is faint enough: any fainter reads at less than 4.5:1.
+fn rests_at(l: &Look) -> f32 {
+    match (l.deep, l.dark) {
+        (true, _) => 1.0,
+        (_, true) => 0.76,
+        _ => 0.84,
+    }
+}
+
 /// The colour of the private Space.
 pub fn private_mark(l: &Look) -> Color {
-    if l.t.name == "Private" { l.accent } else { color("#8E74F0") }
+    match () {
+        _ if l.t.name == "Private" => l.accent,
+        // The same violet, light enough for Air's dark frame.
+        _ if l.deep => color("#B8A6FF"),
+        _ => color("#8E74F0"),
+    }
 }
 
 /// The same for text and icons: on a light theme's own colours the lavender is too pale to read, so
@@ -411,7 +434,7 @@ pub(crate) fn rest(l: &Look, r: El) -> El {
 /// The frame of what the keyboard is on, over a wash. `current` keeps the look of the tab on screen
 /// under it. For a shell of the caller's own: a `TabRow`, a `FolderRow` and a `PinTile` have it.
 pub fn keys_on(r: El, l: &Look, current: bool) -> El {
-    let r = if current { r } else { r.fill(l.ink.alpha(if l.dark { 0.10 } else { 0.06 })) };
+    let r = if current { r } else { r.fill(if l.dark { l.night_or(l.ink.alpha(0.10), l.wash(0.10)) } else { l.ink.alpha(0.06) }) };
     r.border(2.0, l.accent)
 }
 
@@ -438,9 +461,10 @@ pub fn page_icon(l: &Look, glyph: &'static Icon, colour: Color, size: f32) -> El
     row().size(size, size).center().radius(size * 0.28).fill(fill).child(icon(glyph, (size * 0.72).max(11.0)).color(ink))
 }
 
-/// The fill and the ink of a page's stand-in icon.
+/// The fill and the ink of a page's stand-in icon: neutral on Air in the dark, where a square of the
+/// Space's colour is seen before the folders' own colours are.
 pub(crate) fn page_colours(l: &Look, colour: Color) -> (Color, Color) {
-    if l.dark { (colour.alpha(0.24), colour) } else { (mix_oklab(l.surface, colour, 0.30).alpha(0.88), mix_oklab(colour, l.ink, 0.58)) }
+    if l.deep { l.no_icon() } else if l.dark { l.tile(colour) } else { (mix_oklab(l.surface, colour, 0.30).alpha(0.88), mix_oklab(colour, l.ink, 0.58)) }
 }
 
 #[cfg(test)]
@@ -479,16 +503,17 @@ mod tests {
     #[test]
     fn the_title_follows_the_state() {
         let air = Theme::default_theme();
-        for theme in [air.clone(), night(&air)] {
+        for theme in [air.clone(), night(&air), Theme::dark_theme()] {
             let l = Look::new(&theme, theme.space_color(0));
             for bits in 0..256u32 {
                 let [active, pointed, focused, chosen, asleep, failed, kept, loading] = [0, 1, 2, 3, 4, 5, 6, 7].map(|i| bits >> i & 1 == 1);
                 let r = TabRow::new(&l).active(active).pointed(pointed).focused(focused).chosen(chosen).asleep(asleep).failed(failed).kept(kept).loading(loading);
                 let expect = match (failed, asleep) {
-                    (true, _) => l.muted,
-                    (_, true) => l.muted.alpha(if l.dark { 0.76 } else { 0.84 }),
+                    (true, _) => if l.deep { l.ink.alpha(0.90) } else { l.muted },
+                    (_, true) if l.deep && r.lit() => l.quiet,
+                    (_, true) => l.muted.alpha(rests_at(&l)),
                     _ if active || !l.dark && (pointed || chosen) => l.ink,
-                    _ => if l.dark { l.ink.alpha(0.78) } else { ink(&l) },
+                    _ => if l.dark { l.ink.alpha(if l.deep { 0.94 } else { 0.78 }) } else { ink(&l) },
                 };
                 assert_eq!(r.title_ink(), expect, "{bits:08b}");
                 assert_eq!(r.lit(), pointed || focused || chosen);

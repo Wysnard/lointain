@@ -414,7 +414,7 @@ pub fn inline_el(
     if keycaps.is_empty() {
         return None;
     }
-    let cap_bg = if l.dark { Color::WHITE.alpha(0.12) } else { l.ink.alpha(0.075) };
+    let cap_bg = if l.dark { Color::WHITE.alpha(if l.deep { 0.05 } else { 0.12 }) } else { l.ink.alpha(0.075) };
     let aria_shortcut = keycaps.concat();
     let mut cluster = row()
         .key(TOOLTIP_KEY)
@@ -429,7 +429,7 @@ pub fn inline_el(
             text("Copy")
                 .key("copy-hint-label")
                 .font(l.font(11.0, 450.0))
-                .color(l.muted)
+                .color(if l.deep { l.quiet } else { l.muted })
                 .mr(2.0),
         );
     for (idx, cap) in keycaps.into_iter().enumerate() {
@@ -466,10 +466,10 @@ pub fn panel(
     let panel_top = if peeking { PANEL_TOP_PEEK } else { PANEL_TOP_ABOVE };
     let (bg, border, shadow_col, cap_bg) = if l.dark {
         (
-            color("#201C30"),
+            l.raised(color("#201C30"), 0.05),
             Color::WHITE.alpha(0.14),
             Color::BLACK.alpha(0.38),
-            Color::WHITE.alpha(0.11),
+            Color::WHITE.alpha(if l.deep { 0.05 } else { 0.11 }),
         )
     } else {
         (
@@ -500,7 +500,7 @@ pub fn panel(
             text("Copy link")
                 .key("copy-hint-label")
                 .font(l.font(11.5, 450.0))
-                .color(l.muted)
+                .color(if l.deep { l.quiet } else { l.muted })
                 .mr(5.0),
         );
 

@@ -13,6 +13,9 @@ use crate::{color, mix_oklab};
 pub struct Look {
     pub t: Rc<Theme>,
     pub dark: bool,
+    /// Air in the dark, which takes the Space's colour everywhere. `dark` is true for it and for
+    /// Private Night, which keeps a violet of its own.
+    pub deep: bool,
     pub frame: Color,
     pub surface: Color,
     pub ink: Color,
@@ -21,13 +24,14 @@ pub struct Look {
     pub accent: Color,
     pub page: Color,
     /// The card a website lies on: the theme's own page colour, never the Space's. A site is white
-    /// until it says otherwise, so a tinted card would flash behind one that loads.
+    /// until it says otherwise, so a tinted card would flash behind one that loads. In the dark, a
+    /// grey between the two a site can be (`DEEP_SHEET`).
     pub sheet: Color,
     /// The quiet grey of a list's times, hosts and counts, on the page. Reads (>= 4.5:1) on a row
     /// that is lit or picked too, in every Space's colour.
     pub quiet: Color,
     pub scrim: Color,
-    /// The active space's colour.
+    /// The active space's colour. In the dark a colour too deep to be seen there is lifted.
     pub space: Color,
     /// Normalized light pastel wash colour for the active space (clamped lightness and chroma on
     /// Air so dark or neon custom picks keep >= 4.5:1 WCAG AA contrast across all glass levels).
@@ -83,8 +87,8 @@ impl Look {
         Self::cached(t, space, true)
     }
 
-    /// The same with a plain page and plain cards: private browsing on Air, whose frame alone has a
-    /// colour.
+    /// Private browsing on Air: a plain page and plain cards in the light, where the frame alone has a
+    /// colour, and in the dark its own violet, which no Space's rule turns away from violet.
     pub fn plain(t: &Theme, space: &str) -> Look {
         Self::cached(t, space, false)
     }
@@ -117,11 +121,15 @@ impl Look {
     }
 
     pub(crate) fn build(t: &Theme, space: &str, hinted: bool) -> Look {
-        let space = color(space);
+        let picked = color(space);
+        let deep = (t.dark() && !t.is_private_night()).then(|| Deep::of(picked, hinted));
+        let space = if deep.is_some() { seen_in_the_dark(picked) } else { picked };
         let base = color(&t.colors.frame);
         let line = color(&t.colors.line);
         let dark = t.dark();
-        let wash = if !dark {
+        let wash = if let Some(d) = &deep {
+            d.wash
+        } else if !dark {
             // Normalize any typed space colour into a light pastel wash target (preserving its hue,
             // capping saturation, and keeping OKLab lightness >= 0.85) so dark or neon picks like
             // #000, #1B2A4A or #F00 stay airy and keep WCAG AA (>= 4.5:1) contrast with ink/muted
@@ -141,12 +149,19 @@ impl Look {
         } else {
             space
         };
+        let base = deep.as_ref().map_or(base, |d| d.on(base, DEEP_FRAME));
         let frame = mix_oklab(base, wash, t.colors.tint.clamp(0.0, 1.0));
         let hint = if dark || !hinted { [0.0; 2] } else { hint_of(space) };
-        let sheet = color(&t.colors.page);
+        let page = color(&t.colors.page);
+        let sheet = if deep.is_some() { color(DEEP_SHEET) } else { page };
+        let own = |plain: Color, light: (f32, f32), dark: f32| match &deep {
+            Some(d) => d.on(plain, dark),
+            None => hinted_white(plain, hint, light),
+        };
+        let surface = own(color(&t.colors.surface), SURFACE_HINT, DEEP_SURFACE);
         let muted = color(&t.colors.muted);
         let quiet = match (dark, hinted) {
-            (true, _) => mix_oklab(muted, color(&t.colors.ink), 0.22),
+            (true, _) => mix_oklab(muted, color(&t.colors.ink), if deep.is_some() { 0.36 } else { 0.22 }),
             (false, true) => color("#67696F"),
             (false, false) => color("#72747A"),
         };
@@ -160,13 +175,14 @@ impl Look {
             shadow_tab: shade(&t.shadows.active_tab),
             shadow_notice: shade(&t.shadows.notice),
             dark,
+            deep: deep.is_some(),
             frame,
-            surface: hinted_white(color(&t.colors.surface), hint, SURFACE_HINT),
+            surface,
             ink: color(&t.colors.ink),
             muted,
             line,
             accent: color(&t.colors.accent),
-            page: hinted_white(sheet, hint, PAGE_HINT),
+            page: own(page, PAGE_HINT, DEEP_PAGE),
             sheet,
             quiet,
             hint,
@@ -178,10 +194,19 @@ impl Look {
             family: family(&t.font.family),
             fp: 0,
             query_tone: compute_semantic_tone(dark, &t.colors.query),
-            command_tone: compute_semantic_tone(dark, &t.colors.command),
+            // The agent's mark and its questions: the Space's own colour in the dark, where Air's
+            // lilac would say private browsing.
+            command_tone: deep.as_ref().map_or_else(|| compute_semantic_tone(dark, &t.colors.command), |_| space_mode_tone(space)),
             danger_tone: compute_semantic_tone(dark, &t.colors.danger),
             t: Rc::new(t.clone()),
         };
+        if look.deep {
+            // As for a wash: what is a tint on a nearly black ground is a pale block on this one.
+            for tone in [&mut look.query_tone, &mut look.command_tone, &mut look.danger_tone] {
+                tone.fill.a *= DEEP_LIFT;
+                tone.row_fill.a *= DEEP_WASH_INK;
+            }
+        }
         look.fp = look.compute_fingerprint();
         look
     }
@@ -198,7 +223,7 @@ impl Look {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (&self.t.name, &self.t.font.family).hash(&mut h);
-        self.dark.hash(&mut h);
+        (self.dark, self.deep).hash(&mut h);
         self.size.to_bits().hash(&mut h);
         let colors = [self.frame, self.surface, self.ink, self.muted, self.line, self.accent, self.page, self.sheet, self.quiet, self.scrim, self.space, self.wash];
         let edges = [self.border_page, self.border_bar, self.border_notice, self.border_tab];
@@ -240,7 +265,43 @@ impl Look {
 
     /// A space's colour: the one it picked, else its palette colour.
     pub fn space_of(&self, sp: &lointain_core::Space) -> Color {
-        color(sp.color(&self.t))
+        self.seen(color(sp.color(&self.t)))
+    }
+
+    /// A Space's or a folder's colour as a dot, an icon or a line: in the dark one too deep to be
+    /// seen there is lifted.
+    pub fn seen(&self, colour: Color) -> Color {
+        if self.deep { seen_in_the_dark(colour) } else { colour }
+    }
+
+    /// A card on Air's dark page or frame, `up` from 0 (the surface) to 1 (the ink), so what
+    /// floats is lighter than what it is over, in the same hue. Private Night has a violet of its
+    /// own for each: `violet`.
+    pub fn raised(&self, violet: Color, up: f32) -> Color {
+        if self.deep { mix_oklab(self.surface, self.ink, up) } else { violet }
+    }
+
+    /// The tile and the glyph of an icon in `colour`, in a dark look.
+    pub fn tile(&self, colour: Color) -> (Color, Color) {
+        if !self.deep {
+            return (colour.alpha(0.24), colour);
+        }
+        let mut lab = colour.to_oklab();
+        lab[0] = lab[0].max(0.82);
+        let k = (0.11 / lab[1].hypot(lab[2]).max(1e-4)).min(1.0);
+        (mix_oklab(self.surface, colour, 0.18), Color::from_oklab([lab[0], lab[1] * k, lab[2] * k, 1.0]).alpha(colour.a))
+    }
+
+    /// The tile and the glyph of a page with no icon of its own, on Air in the dark.
+    pub fn no_icon(&self) -> (Color, Color) {
+        // A clear wash would show the Space through it: a grey of its own does not.
+        let [light, a, b, ..] = mix_oklab(self.frame, self.ink, 0.12).to_oklab();
+        (Color::from_oklab([light, a * 0.25, b * 0.25, 1.0]), self.ink.alpha(0.86))
+    }
+
+    /// Private Night's `violet`, and `deep` on Air in the dark.
+    pub fn night_or(&self, violet: Color, deep: Color) -> Color {
+        if self.deep { deep } else { violet }
     }
 
     /// Text at `size` and `weight` in the theme's `[font] family` (the system font when empty).
@@ -273,12 +334,27 @@ impl Look {
     /// 57% at Medium and 38% at High, so the desktop shows through while each Space keeps its
     /// own colour and dark ink reads even over a vivid or dark wallpaper.
     pub fn frame_at(&self, transparency: f32) -> Color {
-        mix_oklab(self.frame, self.wash, (transparency * 0.90).min(0.60)).alpha((1.0 - transparency * 0.95).clamp(0.38, 1.0))
+        let tint = mix_oklab(self.frame, self.wash, (transparency * 0.90).min(0.60));
+        if self.deep {
+            // Pale words over the desktop: a white wallpaper takes more covering than a dark one.
+            return tint.alpha((1.0 - transparency * 0.50).clamp(0.67, 1.0));
+        }
+        tint.alpha((1.0 - transparency * 0.95).clamp(0.38, 1.0))
     }
 
     /// A soft wash of ink for hover and selection.
     pub fn wash(&self, strength: f32) -> Color {
-        self.ink.alpha(if self.dark { strength } else { strength * 0.8 })
+        self.ink.alpha(match (self.deep, self.dark) {
+            (true, _) => strength * DEEP_WASH_INK,
+            (_, true) => strength,
+            _ => strength * 0.8,
+        })
+    }
+
+    /// The fill of the one that is on, in a dark look: ink at `strength`. Air's dark frame and
+    /// pages are lighter than Private Night's, so less of it does the same there.
+    pub fn lift(&self, strength: f32) -> Color {
+        self.ink.alpha(if self.deep { strength * DEEP_LIFT } else { strength })
     }
 
     /// The theme's bar border colour where the theme draws one, else `fallback`: the rim of the
@@ -349,6 +425,100 @@ fn hinted_white(white: Color, hint: [f32; 2], (darker, chroma): (f32, f32)) -> C
     Color::from_oklab(lab).alpha(white.a)
 }
 
+// ---- Air in the dark ----------------------------------------------------------------------------
+
+/// How colourful the frame's base, the page and the cards get in a clear Space (OKLab chroma).
+/// Their lightness is `air-dark.toml`'s.
+const DEEP_FRAME: f32 = 0.030;
+const DEEP_PAGE: f32 = 0.022;
+const DEEP_SURFACE: f32 = 0.030;
+/// The wash over the frame: one lightness for every colour, and as colourful as the picked one up
+/// to a limit.
+const DEEP_WASH: (f32, f32) = (0.34, 0.060);
+const DEEP_LOUD: f32 = 0.022;
+/// The card behind a website that loads: no hue, a little lighter than Chromium's own dark page
+/// (#121212), which is what most sites are asked for then, and darker than a Grey Space's frame, so
+/// that the card's edge still shows.
+pub const DEEP_SHEET: &str = "#252528";
+/// How much less ink a wash takes than on Private Night, whose ground is nearly black: pale ink over
+/// a dark colour lightens it fast, and the quiet words on it stop reading. `lift` is for what is on,
+/// whose words are in the ink itself, so it may stand out more.
+const DEEP_WASH_INK: f32 = 0.40;
+const DEEP_LIFT: f32 = 0.50;
+/// How the hues turn in the dark, in degrees of OKLCH, straight from one pair to the next. A deep
+/// yellow is olive, so yellows go to amber. A deep lilac is Private browsing's violet, so lilacs go
+/// towards pink and violets hurry past. It only ever goes up, so no two colours meet or change places,
+/// and one Space's colour blends into another's with no jump.
+const DEEP_HUES: [(f32, f32); 9] =
+    [(0.0, 0.0), (45.0, 45.0), (66.0, 57.0), (85.0, 71.0), (110.0, 88.0), (150.0, 150.0), (272.0, 266.0), (300.0, 315.0), (360.0, 360.0)];
+
+/// A Space's colour, on its way to the dark.
+struct Deep {
+    /// Its hue in OKLab, 1 long for a clear colour and shorter for a dull one, 0 for a grey.
+    hue: [f32; 2],
+    wash: Color,
+}
+
+impl Deep {
+    /// `turned` for a Space, by `DEEP_HUES`. Private browsing keeps the violet a Space turns from.
+    fn of(space: Color, turned: bool) -> Deep {
+        let [light, a, b, ..] = space.to_oklab();
+        let chroma = a.hypot(b);
+        // A colour with next to none, or nearly black, has no hue to go by: it comes in from nothing.
+        let some = ((chroma - 0.002) / 0.006).clamp(0.0, 1.0) * ((light - 0.06) / 0.12).clamp(0.0, 1.0);
+        let hue = b.atan2(a).to_degrees().rem_euclid(360.0);
+        let hue = if turned { deep_hue(hue) } else { hue }.to_radians();
+        let chroma = warmer(chroma) * some;
+        let way = [hue.cos(), hue.sin()];
+        let k = (chroma / 0.06).min(1.0);
+        // A colour as loud as a pure red is a little stronger here too, or it would be a pink's twin.
+        let c = chroma.min(DEEP_WASH.1) + ((chroma - 0.12) / 0.10).clamp(0.0, 1.0) * DEEP_LOUD;
+        Deep { hue: way.map(|v| v * k), wash: Color::from_oklab([DEEP_WASH.0, way[0] * c, way[1] * c, 1.0]) }
+    }
+
+    /// `grey` with this hue, as light as it was.
+    fn on(&self, grey: Color, chroma: f32) -> Color {
+        let mut lab = grey.to_oklab();
+        lab[1] += self.hue[0] * chroma;
+        lab[2] += self.hue[1] * chroma;
+        Color::from_oklab(lab).alpha(grey.a)
+    }
+}
+
+/// A dull colour such as Stone needs more of its little colour to be told from a grey in the dark. A
+/// clear one has enough.
+fn warmer(chroma: f32) -> f32 {
+    chroma * (1.0 + 0.9 * (1.0 - chroma / 0.06).clamp(0.0, 1.0))
+}
+
+fn deep_hue(h: f32) -> f32 {
+    let i = DEEP_HUES.iter().skip(1).position(|(to, _)| h <= *to).unwrap_or(DEEP_HUES.len() - 2);
+    let ((x0, y0), (x1, y1)) = (DEEP_HUES[i], DEEP_HUES[i + 1]);
+    y0 + (h - x0) / (x1 - x0) * (y1 - y0)
+}
+
+/// A colour light enough to be seen on Air's dark frame, its hue kept: the palette is already. A dull
+/// one, Stone, is a little warmer too, so that its dot and its folder are not a grey's.
+fn seen_in_the_dark(colour: Color) -> Color {
+    const LEAST: f32 = 0.68;
+    let [light, a, b, ..] = colour.to_oklab();
+    let chroma = a.hypot(b);
+    if light >= LEAST && (chroma < 0.002 || chroma >= 0.06) {
+        return colour;
+    }
+    // A colour this light holds less of a deep blue or red: past it the hue would turn.
+    let lifted = ((LEAST - light) / 0.08).clamp(0.0, 1.0);
+    let k = 1.0 + ((0.14 / chroma.max(1e-4)).min(1.0) - 1.0) * lifted;
+    let k = k * warmer(chroma) / chroma.max(1e-4);
+    Color::from_oklab([light.max(LEAST), a * k, b * k, 1.0]).alpha(colour.a)
+}
+
+fn space_mode_tone(space: Color) -> ModeTone {
+    let [_, a, b, ..] = space.to_oklab();
+    let k = (0.10 / a.hypot(b).max(1e-4)).min(1.0);
+    tone_of(true, Color::from_oklab([0.87, a * k, b * k, 1.0]))
+}
+
 fn compute_semantic_tone(dark: bool, hex: &str) -> ModeTone {
     let base = color(hex);
     let mut lab = base.to_oklab();
@@ -362,7 +532,10 @@ fn compute_semantic_tone(dark: bool, hex: &str) -> ModeTone {
         lab[2] *= s;
     }
     lab[0] = if dark { 0.87 } else { 0.42 };
-    let ink = Color::from_oklab(lab);
+    tone_of(dark, Color::from_oklab(lab))
+}
+
+fn tone_of(dark: bool, ink: Color) -> ModeTone {
     let fill = ink.alpha(if dark { 0.13 } else { 0.10 });
     let border = ink.alpha(if dark { 0.36 } else { 0.26 });
     let row_fill = ink.alpha(if dark { 0.10 } else { 0.095 });
@@ -494,6 +667,128 @@ mod tests {
         }
     }
 
+    fn hue(c: Color) -> f32 {
+        let [_, a, b, ..] = c.to_oklab();
+        b.atan2(a).to_degrees().rem_euclid(360.0)
+    }
+
+    fn chroma(c: Color) -> f32 {
+        let [_, a, b, ..] = c.to_oklab();
+        a.hypot(b)
+    }
+
+    fn apart(a: Color, b: Color) -> f32 {
+        let (a, b) = (a.to_oklab(), b.to_oklab());
+        (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f32>().sqrt()
+    }
+
+    /// The dark is worked out from the one colour a Space has, whichever it is: as deep for all of
+    /// them, the words readable on the frame, the page and the cards, and what floats lighter than
+    /// what it is over.
+    #[test]
+    fn every_space_colour_is_deep_and_readable_in_the_dark() {
+        let dark = Theme::dark_theme();
+        // macOS's dark glass, over a dim desktop and over a bright one.
+        let glass = [color("#1C1C1E"), color("#3A3A3C")];
+        for hex in spaces(&dark) {
+            let l = Look::new(&dark, &hex);
+            assert!(l.dark && l.deep);
+            let light = |c: Color| c.to_oklab()[0];
+            assert!((light(l.frame) - 0.316).abs() < 0.01 && (light(l.page) - 0.235).abs() < 0.01 && (light(l.surface) - 0.29).abs() < 0.01, "{hex}");
+            let mut grounds = vec![("frame", l.frame), ("page", l.page), ("card", l.surface)];
+            for (_, t) in lointain_core::config::TRANSPARENCY {
+                grounds.extend(glass.map(|g| ("glass", crate::wcag::blend(l.frame_at(t), g))));
+            }
+            for (on, bg) in grounds {
+                for (what, ink, least) in [("ink", l.ink, 7.0), ("muted", l.muted, 4.5), ("quiet", l.quiet, 4.5), ("a dot", l.space, 3.0), ("the agent", l.command_tone().ink, 4.5)] {
+                    let got = wcag_contrast(ink, bg);
+                    assert!(got >= least, "{hex}: {what} on the {on} is {got:.2}");
+                }
+            }
+        }
+    }
+
+    /// What the plain rule got wrong, put right in the rule: a yellow is amber and not olive, Stone is
+    /// warm, a grey has no hue, and lilac leans to pink.
+    #[test]
+    fn hues_turn_in_the_dark_so_that_each_space_is_still_itself() {
+        let dark = Theme::dark_theme();
+        let of = |hex: &str| Look::new(&dark, hex);
+        let [blue, pink, green, sand, lilac, stone, grey] = std::array::from_fn(|i| of(dark.space_color(i)));
+        for (hex, l) in [("Sand", &sand), ("yellow", &of("#FFFF00"))] {
+            assert!((55.0..92.0).contains(&hue(l.frame)), "{hex}: {}", hue(l.frame));
+        }
+        for l in [&grey, &of("#000000"), &of("#FFFFFF")] {
+            assert!([l.frame, l.page, l.surface].iter().all(|c| chroma(*c) < 0.002));
+        }
+        assert!(chroma(stone.frame) > 0.016 && apart(stone.frame, grey.frame) > 0.016, "{}", chroma(stone.frame));
+        assert!(apart(stone.seen(color("#B8B3A8")), grey.space) > 0.03, "a Stone folder beside a Grey one");
+        // The others keep the hue that was picked.
+        for (l, i) in [(&blue, 0), (&pink, 1), (&green, 2)] {
+            assert!((hue(l.frame) - hue(color(dark.space_color(i)))).abs() < 6.0, "{i}");
+        }
+        let all = [&blue, &pink, &green, &sand, &lilac, &stone, &grey];
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                assert!(apart(a.frame, b.frame) > 0.016, "{} and {} look alike", a.space.hex(), b.space.hex());
+            }
+        }
+    }
+
+    /// Private browsing's frame falls from a violet dawn to near black. No Space is close to it, not
+    /// even one in its own violet, and dark Lilac is well over on the pink side.
+    #[test]
+    fn private_browsing_is_told_from_every_space_in_the_dark() {
+        let dark = Theme::dark_theme();
+        let night = lointain_core::theme::night(&dark);
+        let private = Look::new(&night, night.space_color(0));
+        assert!(!private.deep);
+        for hex in spaces(&dark).iter().map(String::as_str).chain([night.space_color(0)]) {
+            let l = Look::new(&dark, hex);
+            assert!(apart(l.frame, private.frame) > 0.12 && apart(l.page, private.page) > 0.05, "{hex}");
+        }
+        // Private browsing in Air's look is deep too, in the violet the Spaces turn away from.
+        let violet = color("#8E74F0");
+        let air = Look::plain(&dark, &violet.hex());
+        for (on, c) in [("frame", air.frame), ("page", air.page), ("card", air.surface)] {
+            assert!((hue(c) - hue(violet)).abs() < 4.0 && chroma(c) > 0.018, "{on}: {}", hue(c));
+        }
+        let lilac = Look::new(&dark, dark.space_color(4));
+        assert!(hue(lilac.frame) - hue(air.frame) > 15.0, "{} beside {}", hue(lilac.frame), hue(air.frame));
+        assert!(hue(lilac.frame) - hue(color("#B8A6FF")) > 15.0, "{} beside {}", hue(lilac.frame), hue(color("#B8A6FF")));
+    }
+
+    /// As in the light, a swipe or a drag in the colour picker draws a look per colour on the way.
+    #[test]
+    fn the_dark_blends_smoothly_from_one_space_to_another() {
+        let dark = Theme::dark_theme();
+        for (from, to) in [("#8FB3E6", "#E2C27F"), ("#C8C8C8", "#8CCB9B"), ("#FF0000", "#00FFFF"), ("#B8B3A8", "#B9A3E3"), ("#000000", "#FFFF00")] {
+            let (a, b) = (color(from), color(to));
+            let mut last: Option<Look> = None;
+            for i in 0..=100 {
+                let l = Look::new(&dark, &mix_oklab(a, b, i as f32 / 100.0).hex());
+                if let Some(last) = last.replace(l.clone()) {
+                    for (what, step) in [("frame", apart(l.frame, last.frame)), ("page", apart(l.page, last.page)), ("card", apart(l.surface, last.surface))] {
+                        assert!(step < 0.012, "{from} to {to}: the {what} jumps {step:.4} at {i}%");
+                    }
+                }
+            }
+        }
+    }
+
+    /// The card behind a website that loads has no hue, is hardly moved by a dark site, and is told
+    /// from the frame around it in every Space, Grey too.
+    #[test]
+    fn the_card_behind_a_website_suits_a_dark_site_and_a_white_one() {
+        let dark = Theme::dark_theme();
+        for hex in spaces(&dark) {
+            let l = Look::new(&dark, &hex);
+            let sheet = l.sheet;
+            assert!(chroma(sheet) < 0.008, "{hex}");
+            assert!(apart(sheet, color("#121212")) < 0.10 && apart(sheet, l.frame) > 0.04, "{hex}: {}", apart(sheet, l.frame));
+        }
+    }
+
     #[test]
     fn look_cache_matches_fresh_build_across_themes_colours_and_eviction() {
         let air = Theme::default_theme();
@@ -521,7 +816,7 @@ mod tests {
         for (theme, hex) in cases {
             let cached = Look::new(theme, hex);
             let fresh = Look::build(theme, hex, true);
-            assert_eq!(cached.dark, fresh.dark);
+            assert_eq!((cached.dark, cached.deep), (fresh.dark, fresh.deep));
             assert_eq!(cached.frame, fresh.frame);
             assert_eq!(cached.surface, fresh.surface);
             assert_eq!(cached.ink, fresh.ink);

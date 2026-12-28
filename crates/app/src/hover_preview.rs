@@ -986,7 +986,7 @@ pub struct Palette {
 pub fn palette(l: &Look, blur: bool) -> Palette {
     if l.dark {
         Palette {
-            bg: if blur { color("#1E1B2A").alpha(0.96) } else { color("#1E1B2A") },
+            bg: l.night_or(color("#1E1B2A"), l.surface).alpha(if blur { 0.96 } else { 1.0 }),
             border: l.bar_border_or(l.line),
             rim: l.ink.alpha(0.06),
             sep: l.line,

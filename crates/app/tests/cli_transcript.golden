@@ -696,13 +696,13 @@ keep_days = 30
 keep_days = 365
 
 [pages]
-# Light or dark mode for pages and extension popups: "system" (the Mac's, so sites use their
-# own dark mode on a dark Mac), "light", "dark", or "theme" (the Lointain theme's).
+# Light or dark for the whole of Lointain, websites and extension popups too: "system" (as your
+# Mac is, and it follows when the Mac changes), "light" or "dark".
 scheme = "system"
 
 [private]
 # Private browsing (⇧⌘N): "night" gives the private space its own dark frame, so you always
-# know where you are; "theme" keeps Lointain's light look, with the private marks only.
+# know where you are; "theme" keeps Lointain's own look, with the private marks only.
 look = "night"
 
 [downloads]
@@ -788,7 +788,7 @@ downloads.sidebar        On                       [bool (true|false)]
 downloads.preview_pdfs   On                       [bool (true|false)]
 history.keep_days        1 year                   [days (whole number, 0 = forever)]
 transparency             Medium                   [none|low|medium|high]
-pages.scheme             System                   [light|dark|system|theme]
+pages.scheme             System                   [system|light|dark]
 private.look             Night                    [night|theme]
 icon_labels              Off                      [bool (true|false)]
 sidebar.side             Left                     [left|right]
@@ -861,16 +861,16 @@ stdout:
     "value": "medium"
   },
   {
-    "description": "Light, dark, system, or theme appearance for web pages",
+    "description": "Light or dark for Lointain and websites, or as your Mac is",
     "display": "System",
     "key": "pages.scheme",
     "section": "LOOK",
-    "title": "Page colour scheme",
-    "type": "light|dark|system|theme",
+    "title": "Light or dark",
+    "type": "system|light|dark",
     "value": "system"
   },
   {
-    "description": "Dark Night frame or Air theme in private browsing",
+    "description": "A dark Night frame, or Lointain's own look, in private browsing",
     "display": "Night",
     "key": "private.look",
     "section": "LOOK",
@@ -1173,7 +1173,7 @@ $ lointain config set pages.scheme bogus
 exit: Some(1)
 stdout:
 stderr:
-error: invalid value 'bogus' for 'pages.scheme' (expected one of: light, dark, system, theme)
+error: invalid value 'bogus' for 'pages.scheme' (expected one of: system, light, dark)
 
 $ lointain config reset pages.scheme
 exit: Some(0)

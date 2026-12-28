@@ -69,7 +69,7 @@ pub(super) fn pin_slot_style(s: &State, l: &Look, over: bool) -> (Color, Color) 
         let m = crate::private::mark(l);
         (m.alpha(if over { 0.12 } else { 0.06 }), m.alpha(if over { 0.72 } else { 0.45 }))
     } else if l.dark {
-        (l.ink.alpha(if over { 0.08 } else { 0.04 }), l.muted.alpha(if over { 0.75 } else { 0.50 }))
+        (l.lift(if l.deep { if over { 0.05 } else { 0.015 } } else if over { 0.08 } else { 0.04 }), l.muted.alpha(if over { 0.75 } else { 0.50 }))
     } else {
         (l.ink.alpha(if over { 0.045 } else { 0.025 }), l.ink.alpha(if over { 0.50 } else { 0.34 }))
     }

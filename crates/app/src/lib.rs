@@ -345,8 +345,8 @@ fn apply_overlay_scheme(o: Overlay, w: &rune::WindowHandle, dark: bool, chrome_d
     let of = |d: bool| if d { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
     match o {
         Overlay::Bar | Overlay::Peek => w.set_color_scheme(of(dark)),
-        Overlay::Toast | Overlay::NavHistory | Overlay::Agent | Overlay::Report => w.set_color_scheme(of(chrome_dark)),
-        _ => {}
+        // The rest draw every colour themselves, but what macOS draws in a window follows it.
+        _ => w.set_color_scheme(of(chrome_dark)),
     }
 }
 
@@ -589,6 +589,9 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     if s.engine.flush_pending() {
         s.shown = None;
     }
+    #[cfg(feature = "tooling")]
+    scenes::dress(s);
+    changed |= s.follow_appearance();
     follow_theme_appearance(s, tx);
     bar_numbers::poll(s, clock);
     changed |= bar::settle_focus(s, clock, tx);
@@ -730,6 +733,9 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= place_report(s, tx);
     place_toast(s, clock, tx);
     reclaim_idle_overlays(s, clock, tx);
+    // The file or a command changed it after the windows were told: told now, the glass turns in the
+    // same frame as the words on it. One comparison when nothing did.
+    follow_theme_appearance(s, tx);
     s.save_session();
     if changed && s.bar.open {
         // Rows that moved are stamped on the next frame (`bar_numbers::poll`).
@@ -854,17 +860,15 @@ fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
     if s.scheme == Some((dark, chrome_dark)) {
         return;
     }
+    // The glass turns at once. Colours that faded behind it would pass the words on the way, both
+    // the same grey.
+    if s.scheme.is_some_and(|(was, _)| was != dark) {
+        tx.color_motion(rune::Spring::NONE);
+    }
     let of = |dark: bool| if dark { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
     tx.set_color_scheme(of(dark));
-    for (o, w) in [
-        (Overlay::Bar, &s.bar_window),
-        (Overlay::Peek, &s.peek_window),
-        (Overlay::Toast, &s.toast_window),
-        (Overlay::NavHistory, &s.nav_history.overlay_window),
-        (Overlay::Agent, &s.pills.window),
-        (Overlay::Report, &s.reports.window),
-    ] {
-        if let Some(w) = w {
+    for o in Overlay::ALL {
+        if let (Some(w), _) = o.slot(s) {
             apply_overlay_scheme(o, w, dark, chrome_dark);
         }
     }

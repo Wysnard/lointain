@@ -201,6 +201,8 @@ pub enum Host {
     /// Moves the browser window (a restored place).
     SetWindowFrame([f64; 4]),
     CornerRadius(f64),
+    /// What a new page shows until its site arrives (`None`: Chromium's white).
+    LoadingColour(Option<[u8; 3]>),
     PopoverLook(crate::PopoverLook),
     PopoverLeft(bool),
     /// Sidebar button in window points, consumed by the next popup attempt.
@@ -296,7 +298,7 @@ pub trait Engine {
     fn window_frame(&self) -> Option<[f64; 4]>;
     /// The screens' usable areas, the main one first.
     fn screen_areas(&self) -> Vec<[f64; 4]>;
-    /// Whether the host OS is currently in dark appearance (for `[pages] scheme = "system"`).
+    /// Whether the host OS is currently in dark appearance (`[pages] scheme = "system"`).
     fn system_dark(&self) -> bool {
         false
     }
@@ -401,6 +403,7 @@ impl Engine for Cef {
             Host::ParentFromKeyWindowOnce => crate::set_parent_from_key_window_once(),
             Host::SetWindowFrame(r) => crate::set_window_frame(r),
             Host::CornerRadius(r) => crate::set_corner_radius(r),
+            Host::LoadingColour(c) => crate::loading::set_loading_colour(c),
             Host::PopoverLook(l) => crate::set_popover_look(l),
             Host::PopoverLeft(left) => crate::set_popover_left(left),
             Host::PopoverTile(rect) => crate::NEXT_TILE.with(|tile| tile.set(Some(rect))),

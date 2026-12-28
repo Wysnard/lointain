@@ -1017,7 +1017,7 @@ fn parse_theme(args: &[String]) -> Result<ThemeCmd, String> {
     match args.first().map(String::as_str) {
         None | Some("show") => Ok(ThemeCmd::Show),
         Some("transparency") | Some("glass") => Ok(ThemeCmd::Transparency(arg_at(args, 1, "usage: lointain theme transparency <none|low|medium|high>")?)),
-        Some("scheme") | Some("pages") => Ok(ThemeCmd::Scheme(arg_at(args, 1, "usage: lointain theme scheme <light|dark|system|theme>")?)),
+        Some("scheme") | Some("pages") => Ok(ThemeCmd::Scheme(arg_at(args, 1, "usage: lointain theme scheme <system|light|dark>")?)),
         Some("private-look") | Some("private") => Ok(ThemeCmd::PrivateLook(arg_at(args, 1, "usage: lointain theme private-look <night|theme>")?)),
         Some("space-color") | Some("color") | Some("colour") => Ok(ThemeCmd::SpaceColor(arg_at(
             args,

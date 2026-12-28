@@ -1921,14 +1921,14 @@
  },
  {
   "file": "crates/app/src/settings/mod.rs",
-  "find": "    s.config.pages.scheme = scheme.to_string();\n    s.apply_theme();\n    s.apply_scheme();",
-  "replace": "    s.config.pages.scheme = scheme.to_string();\n    {};\n    s.apply_scheme();",
+  "find": "    s.config.pages.scheme = scheme.to_string();\n    s.follow_appearance();\n    s.apply_theme();\n    s.apply_scheme();",
+  "replace": "    s.config.pages.scheme = scheme.to_string();\n    s.follow_appearance();\n    {};\n    s.apply_scheme();",
   "why": "crates/app/src/settings/mod.rs:381 s.apply_theme() does nothing"
  },
  {
   "file": "crates/app/src/settings/mod.rs",
-  "find": "    s.apply_theme();\n    s.apply_scheme();\n    persist_config(s, Some(\"pages\"), \"scheme\", &TomlValue::Str(scheme.into()), &format!(\"Page colour scheme: {}\", cap_title(scheme)));",
-  "replace": "    s.apply_theme();\n    {};\n    persist_config(s, Some(\"pages\"), \"scheme\", &TomlValue::Str(scheme.into()), &format!(\"Page colour scheme: {}\", cap_title(scheme)));",
+  "find": "    s.apply_theme();\n    s.apply_scheme();\n    persist_config(s, Some(\"pages\"), \"scheme\", &TomlValue::Str(scheme.into()), &format!(\"Light or dark: {}\", cap_title(scheme)));",
+  "replace": "    s.apply_theme();\n    {};\n    persist_config(s, Some(\"pages\"), \"scheme\", &TomlValue::Str(scheme.into()), &format!(\"Light or dark: {}\", cap_title(scheme)));",
   "why": "crates/app/src/settings/mod.rs:382 s.apply_scheme() does nothing"
  },
  {

@@ -37,6 +37,7 @@ use crate::look::{Look, color, mix_oklab};
 use crate::migrate::{self, DetectedBrowser};
 use crate::state::State;
 
+mod night;
 mod view;
 
 pub(crate) use view::{AGENT_NEEDS, agent_button, agent_note, agent_say};
@@ -428,6 +429,8 @@ pub fn ease_onboarding(t: f32) -> f32 {
 enum AssetTransform {
     None,
     WelcomeAlps,
+    /// The browser at night, from its picture by day.
+    Night(&'static night::Picture),
 }
 
 struct ImageLoader {
@@ -542,6 +545,9 @@ fn prepare_asset_into(
     if matches!(transform, AssetTransform::WelcomeAlps) {
         apply_alps_backdrop_filter(&mut rgba, w, h);
     }
+    if let AssetTransform::Night(picture) = transform {
+        night::turn(picture, &mut rgba, w as usize, h as usize);
+    }
     let mip_guard = guard.take().expect("ready guard held");
     let mip_cache = ImageCache::new(Arc::new(move || mark_ready(&mip_guard.0)));
     if mip_cache.try_rgba_into(&target, w, h, rgba).is_err() {
@@ -554,29 +560,34 @@ fn asset_alps() -> &'static Pixels {
     CELL.get_or_init(|| ImageLoader::new("alps", ALPS_JPG, AssetTransform::WelcomeAlps)).pixels()
 }
 
-fn asset_command() -> &'static Pixels {
-    static CELL: OnceLock<ImageLoader> = OnceLock::new();
-    CELL.get_or_init(|| ImageLoader::new("command", PREVIEW_COMMAND_JPG, AssetTransform::None)).pixels()
+fn asset_command(night: bool) -> &'static Pixels {
+    static CELLS: [OnceLock<ImageLoader>; 2] = [const { OnceLock::new() }; 2];
+    let transform = if night { AssetTransform::Night(&night::COMMAND) } else { AssetTransform::None };
+    CELLS[usize::from(night)].get_or_init(|| ImageLoader::new("command", PREVIEW_COMMAND_JPG, transform)).pixels()
 }
 
-fn asset_active() -> &'static Pixels {
-    static CELL: OnceLock<ImageLoader> = OnceLock::new();
-    CELL.get_or_init(|| ImageLoader::new("active", PREVIEW_ACTIVE_JPG, AssetTransform::None)).pixels()
+fn asset_active(night: bool) -> &'static Pixels {
+    static CELLS: [OnceLock<ImageLoader>; 2] = [const { OnceLock::new() }; 2];
+    let transform = if night { AssetTransform::Night(&night::ACTIVE) } else { AssetTransform::None };
+    CELLS[usize::from(night)].get_or_init(|| ImageLoader::new("active", PREVIEW_ACTIVE_JPG, transform)).pixels()
 }
 
-fn asset_split() -> &'static Pixels {
-    static CELL: OnceLock<ImageLoader> = OnceLock::new();
-    CELL.get_or_init(|| ImageLoader::new("split", PREVIEW_SPLIT_JPG, AssetTransform::None)).pixels()
+fn asset_split(night: bool) -> &'static Pixels {
+    static CELLS: [OnceLock<ImageLoader>; 2] = [const { OnceLock::new() }; 2];
+    let transform = if night { AssetTransform::Night(&night::SPLIT) } else { AssetTransform::None };
+    CELLS[usize::from(night)].get_or_init(|| ImageLoader::new("split", PREVIEW_SPLIT_JPG, transform)).pixels()
 }
 
-fn asset_agent() -> &'static Pixels {
-    static CELL: OnceLock<ImageLoader> = OnceLock::new();
-    CELL.get_or_init(|| ImageLoader::new("agent", PREVIEW_AGENT_JPG, AssetTransform::None)).pixels()
+fn asset_agent(night: bool) -> &'static Pixels {
+    static CELLS: [OnceLock<ImageLoader>; 2] = [const { OnceLock::new() }; 2];
+    let transform = if night { AssetTransform::Night(&night::AGENT) } else { AssetTransform::None };
+    CELLS[usize::from(night)].get_or_init(|| ImageLoader::new("agent", PREVIEW_AGENT_JPG, transform)).pixels()
 }
 
-fn asset_personal() -> &'static Pixels {
-    static CELL: OnceLock<ImageLoader> = OnceLock::new();
-    CELL.get_or_init(|| ImageLoader::new("personal", PREVIEW_PERSONAL_JPG, AssetTransform::None)).pixels()
+fn asset_personal(night: bool) -> &'static Pixels {
+    static CELLS: [OnceLock<ImageLoader>; 2] = [const { OnceLock::new() }; 2];
+    let transform = if night { AssetTransform::Night(&night::PERSONAL) } else { AssetTransform::None };
+    CELLS[usize::from(night)].get_or_init(|| ImageLoader::new("personal", PREVIEW_PERSONAL_JPG, transform)).pixels()
 }
 
 fn asset_beacon() -> &'static Pixels {
@@ -587,7 +598,7 @@ fn asset_beacon() -> &'static Pixels {
 /// Ensures all onboarding assets finish decoding (used in deterministic tests).
 #[cfg(test)]
 pub(crate) fn wait_assets_ready() {
-    let _ = (asset_alps(), asset_command(), asset_active(), asset_split(), asset_agent(), asset_personal(), asset_beacon());
+    let _ = (asset_alps(), asset_command(false), asset_active(false), asset_split(false), asset_agent(false), asset_personal(false), asset_beacon());
 }
 
 // ---- State transitions & background polling -----------------------------------------------------
@@ -623,6 +634,9 @@ fn sidebar_wash_target(s: &State) -> Color {
     if is_grey {
         Color::TRANSPARENT
     } else {
+        if s.theme.dark() {
+            return crate::look::Look::new(&s.theme, &hex).wash.alpha(0.55);
+        }
         // Visually matches `mix-blend-mode: multiply` with `#{hex}66` over `#F3F3F2`.
         color(&hex).alpha(0.36)
     }

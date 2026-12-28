@@ -58,13 +58,13 @@ keep_days = 30
 keep_days = 365
 
 [pages]
-# Light or dark mode for pages and extension popups: "system" (the Mac's, so sites use their
-# own dark mode on a dark Mac), "light", "dark", or "theme" (the Lointain theme's).
+# Light or dark for the whole of Lointain, websites and extension popups too: "system" (as your
+# Mac is, and it follows when the Mac changes), "light" or "dark".
 scheme = "system"
 
 [private]
 # Private browsing (⇧⌘N): "night" gives the private space its own dark frame, so you always
-# know where you are; "theme" keeps Lointain's light look, with the private marks only.
+# know where you are; "theme" keeps Lointain's own look, with the private marks only.
 look = "night"
 
 [downloads]

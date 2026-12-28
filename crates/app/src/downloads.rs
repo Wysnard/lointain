@@ -556,14 +556,14 @@ struct Palette {
 fn palette(l: &Look) -> Palette {
     if l.dark {
         Palette {
-            paper: color("#211E2E"),
+            paper: l.raised(color("#211E2E"), 0.05),
             // Calibrated for Rune's linear-light blending (~sRGB #FFFFFF0F over #211E2E) so
             // lavender tile labels keep >= 4.5:1 WCAG AA contrast and coral alerts keep >= 3:1.
-            wash: Color::WHITE.alpha(0.035),
+            wash: Color::WHITE.alpha(if l.deep { 0.012 } else { 0.035 }),
             line: Color::WHITE.alpha(0.08),
-            bar: crate::private::mark(l),
-            coral: color("#F06449"),
-            soft: l.muted,
+            bar: l.night_or(crate::private::mark(l), l.space),
+            coral: l.night_or(color("#F06449"), color("#FFA691")),
+            soft: l.night_or(l.muted, l.quiet),
             panel_edge: (1.0, Color::WHITE.alpha(0.06)),
         }
     } else {
@@ -854,7 +854,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
         .fill(pal.wash)
         .shrink_by(0.0)
         .child(tile_icon)
-        .child(text(kind(&i.name)).font(l.font(8.0, 650.0).tracking(0.2)).color(pal.bar));
+        .child(text(kind(&i.name)).font(l.font(8.0, 650.0).tracking(0.2)).color(l.night_or(pal.bar, l.command_tone().ink)));
 
     let path = i.path.clone();
     let close = IconButton::new(l, if going { &icons::CANCEL_CIRCLE } else { &icons::CLOSE }, if going { "Cancel download" } else { "Dismiss" }).small().press(move |s: &mut State, tx: &mut rune::Tx| {

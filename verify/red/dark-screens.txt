@@ -1,0 +1,43 @@
+# seeded defect in crates/ui/src/look.rs: "const DEEP_WASH_INK: f32 = 0.42;" -> "const DEEP_WASH_INK: f32 = 1.0;"
+# command: cargo test -q -p lointain --test ui_flows -- dark::
+FAIL dark-screens: the check caught the defect above
+
+running 3 tests
+rune: unkeyed sibling shift under "inline-root/main-layer" (3 -> 2 unkeyed children; reused "inline-root/main-layer/#2"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .k
+rune: `.align_y(..)` at crates/app/src/hover_preview.rs:1047:10 was ignored because this element has no text: `.align_y(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to childr
+rune: `.align(..)` at crates/app/src/switcher.rs:643:18 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to ali
+rune: `.align(..)` at crates/app/src/switcher.rs:576:10 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to ali
+test dark::every_screen_reads_in_every_colour ... FAILED
+
+failures:
+
+---- dark::every_screen_reads_in_every_colour stdout ----
+
+thread 'dark::every_screen_reads_in_every_colour' (10084114) panicked at crates/app/tests/ui_flows/dark.rs:84:5:
+words too faint in the dark:
+  bar in #E2C27F: 4.48 “Search DuckDuckGo” inline-root/bar-layer/bar/#0/#0/bar-list/#0/result-0/#1/#1
+  bar in #E2C27F: 3.65 “Search” inline-root/bar-layer/bar/#0/#0/bar-list/#0/result-0/row-action/#0
+  bar in #E2C27F: 4.33 “↑↓” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-↑↓/#0/#0
+  bar in #E2C27F: 4.33 “↵” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-↵/#0/#0
+  bar in #E2C27F: 4.33 “⌘↵” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-⌘↵/#0/#0
+  bar in #E2C27F: 4.33 “⇧⌘↵” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-⇧⌘↵/#0/#0
+  bar in #E2C27F: 4.33 “esc” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-esc/#0/#0
+  bar-search in #B9A3E3: 4.49 “Search DuckDuckGo” inline-root/bar-layer/bar/#0/#0/bar-list/#0/result-0/#1/#1
+  bar-search in #B9A3E3: 3.66 “Search” inline-root/bar-layer/bar/#0/#0/bar-list/#0/result-0/row-action/#0
+  bar-search in #B9A3E3: 4.34 “↑↓” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-↑↓/#0/#0
+  bar-search in #B9A3E3: 4.34 “↵” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-↵/#0/#0
+  bar-search in #B9A3E3: 4.34 “⌘↵” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-⌘↵/#0/#0
+  bar-search in #B9A3E3: 4.34 “⇧⌘↵” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-⇧⌘↵/#0/#0
+  bar-search in #B9A3E3: 4.34 “esc” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-esc/#0/#0
+  bar-tab-search in #B8B3A8: 4.47 “Search Google” inline-root/bar-layer/bar/#0/#0/bar-list/#0/result-0/#1/#1
+  bar-tab-search in #B8B3A8: 3.64 “Search” inline-root/bar-layer/bar/#0/#0/bar-list/#0/result-0/row-action/#0
+  bar-tab-search in #B8B3A8: 4.32 “↑↓” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-↑↓/#0/#0
+  bar-tab-search in #B8B3A8: 4.32 “↵” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-↵/#0/#0
+  bar-tab-search in #B8B3A8: 4.32 “⌘↵” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-⌘↵/#0/#0
+  bar-tab-search in #B8B3A8: 4.32 “⇧⌘↵” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-⇧⌘↵/#0/#0
+  bar-tab-search in #B8B3A8: 4.32 “esc” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-esc/#0/#0
+  bar-tab-search-kept in #C8C8C8: 4.47 “Personal · Kept” inline-root/bar-layer/bar/#0/#0/bar-list/#0/result-1/#1/#1
+  bar-tab-search-kept in #C8C8C8: 3.64 “Open” inline-root/bar-layer/bar/#0/#0/bar-list/#0/result-1/row-action/#0
+  bar-tab-search-kept in #C8C8C8: 4.32 “↑↓” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-↑↓/#0/#0
+  bar-tab-search-kept in #C8C8C8: 4.32 “↵” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-↵/#0/#0
+  bar-tab-search-kept in #C8C8C8: 4.32 “⇧⌘↵” inline-root/bar-layer/bar/#0/#0/bar-foot/foot-⇧⌘↵/#0/#0

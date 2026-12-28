@@ -1,4 +1,5 @@
-//! Air Refined atmospheric start screen: bottom-anchored alpine horizon over white, keeping
+//! Air Refined atmospheric start screen: bottom-anchored alpine horizon, misty over the light page
+//! and moonlit over the dark one, keeping
 //! the native Space title, "Go anywhere" command bar pill, the pages last visited in this Space
 //! ([`State::recents`]) with the digits that open them, and all interactions.
 //!
@@ -32,6 +33,13 @@ pub const HORIZON_SATURATION: f32 = 0.50;
 /// Bottom-edge opacity (`opacity: 0.27`), ramping linearly from 0% at the top edge of the box.
 pub const HORIZON_BOTTOM_OPACITY: f32 = 0.27;
 
+/// How strong the moonlit landscape is at its bottom edge, on Air in the dark.
+pub const NIGHT_OPACITY: f32 = 0.20;
+/// How much of the Space's colour lies over it, like the light of the sky it is under.
+const NIGHT_TINT: f32 = 0.035;
+/// How far down its band the moonlit landscape is fully in, so the peaks stand clear of the fade.
+const NIGHT_FADE: f32 = 0.62;
+
 /// Computes the horizon band height in points: 29% of window width, capped at 48% of the card
 /// height on short windows so the horizon stays anchored to the lower band.
 pub fn horizon_height(window_w: f32, card_h: f32) -> f32 {
@@ -57,7 +65,60 @@ pub fn apply_saturation(rgba: &mut [u8], saturation: f32) {
     }
 }
 
+/// The same landscape at night, in place: white, as opaque as the moon would light it, so it takes
+/// the hue of the page it lies on and every Space has its own. The sky, brighter than the rock by
+/// day, goes dark, with a few stars in it.
+pub fn moonlight(rgba: &mut [u8], width: usize) {
+    let smooth = |v: f32, from: f32, to: f32| {
+        let t = ((v - from) / (to - from)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let height = rgba.len() / 4 / width.max(1);
+    for (i, px) in rgba.chunks_exact_mut(4).enumerate() {
+        let y = (i / width) as f32 / height as f32;
+        let [r, g, b] = [px[0], px[1], px[2]].map(|v| f32::from(v) / 255.0);
+        let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        // The sky is what is blue or pale in the upper part; the mist below it is pale too, and stays.
+        let up = 1.0 - smooth(y, 0.36, 0.45);
+        let sky = up * smooth(b - r + (lum - 0.62).max(0.0) * 0.6, -0.02, 0.10);
+        // Grass and flowers near the eye are flat by moonlight.
+        let near = smooth(y, 0.60, 0.95);
+        let lit = smooth(lum, 0.10, 0.82) * (1.0 - 0.55 * near);
+        let alpha = lit * (1.0 - sky) + 0.04 * sky;
+        px[0] = 255;
+        px[1] = 255;
+        px[2] = 255;
+        px[3] = (alpha * 255.0).round() as u8;
+    }
+    stars(rgba, width, height);
+}
+
+/// A few stars, always the same ones, where the sky is.
+fn stars(rgba: &mut [u8], width: usize, height: usize) {
+    let mut seed = 0x2545_F491_4F6C_DD1Du64;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 40) as usize
+    };
+    for _ in 0..240 {
+        let (x, y, bright) = (next() % width.max(1), next() % (height * 2 / 5).max(1), 110 + next() % 145);
+        let clear = |x: usize, y: usize| x + 1 < width && y + 1 < height && rgba[(y * width + x) * 4 + 3] < 16;
+        if !(clear(x, y) && clear(x + 1, y) && clear(x, y + 1) && clear(x + 1, y + 1)) {
+            continue;
+        }
+        for (dx, dy, share) in [(0, 0, 1.0), (1, 0, 0.45), (0, 1, 0.45)] {
+            rgba[((y + dy) * width + x + dx) * 4 + 3] = (bright as f32 * share) as u8;
+        }
+    }
+}
+
+/// How a horizon's picture is changed once it is decoded, given its width.
+type Tone = fn(&mut [u8], usize);
+
 struct HorizonLoader {
+    tone: Tone,
     pixels: Pixels,
     ready: Arc<(Mutex<bool>, Condvar)>,
     started: Once,
@@ -66,7 +127,12 @@ struct HorizonLoader {
 
 impl HorizonLoader {
     fn new() -> Self {
+        Self::toned(|rgba, _| apply_saturation(rgba, HORIZON_SATURATION))
+    }
+
+    fn toned(tone: Tone) -> Self {
         Self {
+            tone,
             pixels: Pixels::new(),
             ready: Arc::new((Mutex::new(false), Condvar::new())),
             started: Once::new(),
@@ -81,11 +147,12 @@ impl HorizonLoader {
     fn ensure_started(&self) {
         self.started.call_once(|| {
             self.triggered.store(true, Ordering::Release);
+            let tone = self.tone;
             let target = self.pixels.clone();
             let ready = Arc::clone(&self.ready);
             let spawned = std::thread::Builder::new()
                 .name("lointain-start-horizon".into())
-                .spawn(move || prepare_horizon_into(target, ready));
+                .spawn(move || prepare_horizon_into(tone, target, ready));
             if spawned.is_err() {
                 mark_ready(&self.ready);
             }
@@ -96,13 +163,14 @@ impl HorizonLoader {
     fn ensure_started_gated(&self, gate: std::sync::mpsc::Receiver<()>) {
         self.started.call_once(|| {
             self.triggered.store(true, Ordering::Release);
+            let tone = self.tone;
             let target = self.pixels.clone();
             let ready = Arc::clone(&self.ready);
             let spawned = std::thread::Builder::new()
                 .name("lointain-start-horizon-test".into())
                 .spawn(move || {
                     if gate.recv().is_ok() {
-                        prepare_horizon_into(target, ready);
+                        prepare_horizon_into(tone, target, ready);
                     } else {
                         mark_ready(&ready);
                     }
@@ -144,10 +212,10 @@ impl Drop for ReadyGuard {
     }
 }
 
-/// Decodes, desaturates (`saturate(0.50)`), and submits mipmap generation into `target` off the UI
+/// Decodes, tones (`saturate(0.50)`, or `moonlight`), and submits mipmap generation into `target` off the UI
 /// thread. When Rune's decoder worker finishes `try_rgba_into`, `target` publishes the mip chain
 /// and calls `target.source.notify()` for a single one-shot live redraw on any window showing it.
-fn prepare_horizon_into(target: Pixels, ready: Arc<(Mutex<bool>, Condvar)>) {
+fn prepare_horizon_into(tone: Tone, target: Pixels, ready: Arc<(Mutex<bool>, Condvar)>) {
     let mut guard = Some(ReadyGuard(Arc::clone(&ready)));
     let decode_cache = ImageCache::new(Arc::new(|| {}));
     let raw = decode_cache.load(ALPS_JPG);
@@ -157,7 +225,7 @@ fn prepare_horizon_into(target: Pixels, ready: Arc<(Mutex<bool>, Condvar)>) {
     let Some((w, h, mut rgba)) = raw.to_rgba() else {
         return;
     };
-    apply_saturation(&mut rgba, HORIZON_SATURATION);
+    tone(&mut rgba, w as usize);
 
     let mip_guard = guard.take().expect("ready guard held");
     let mip_cache = ImageCache::new(Arc::new(move || mark_ready(&mip_guard.0)));
@@ -173,14 +241,23 @@ fn global_horizon() -> &'static HorizonLoader {
 
 /// Returns the alpine horizon pixel handle without blocking the UI thread.
 ///
-/// Preparation starts lazily on the first Air start-screen display so normal browsing, Private
-/// Night, and dark themes pay zero startup or background cost. Completion wakes only subscribed
+/// Preparation starts lazily on the first Air start-screen display in the light (`night_pixels` in
+/// the dark) so normal browsing and Private Night pay zero startup or background cost. Completion wakes only subscribed
 /// windows once via Rune's `Pixels::source` live lane, with zero idle polling.
 ///
 /// Headless CLI tooling runs (`--snap`, `--tree`, `--scene`) wait synchronously so snapshots
 /// remain deterministic regardless of decode timing.
 pub fn horizon_pixels() -> &'static Pixels {
-    let loader = global_horizon();
+    ready_pixels(global_horizon())
+}
+
+/// The same landscape by moonlight, for Air in the dark.
+pub fn night_pixels() -> &'static Pixels {
+    static NIGHT: OnceLock<HorizonLoader> = OnceLock::new();
+    ready_pixels(NIGHT.get_or_init(|| HorizonLoader::toned(moonlight)))
+}
+
+fn ready_pixels(loader: &'static HorizonLoader) -> &'static Pixels {
     loader.ensure_started();
     if rune::tooling::headless_run().is_some() {
         loader.wait_ready();
@@ -190,7 +267,23 @@ pub fn horizon_pixels() -> &'static Pixels {
 
 /// Renders the normal-space start screen inside `card` (solid, in the page's colour, no glass).
 pub fn view(s: &State, l: &Look, card: El, window_w: f32, card_h: f32) -> El {
-    view_with_horizon(s, l, card, window_w, card_h, horizon_pixels)
+    view_with_horizon(s, l, card, window_w, card_h, if l.deep { night_pixels } else { horizon_pixels })
+}
+
+/// The landscape along the bottom of a page `l` colours: `h` tall, `r` its lower corners.
+pub(crate) fn landscape(l: &Look, key: &'static str, h: f32, r: f32) -> El {
+    landscape_of(l, key, h, r, if l.deep { night_pixels() } else { horizon_pixels() })
+}
+
+fn landscape_of(l: &Look, key: &'static str, h: f32, r: f32, pixels: &Pixels) -> El {
+    let (fade, opacity) = if l.deep { (h * NIGHT_FADE, NIGHT_OPACITY) } else { (h, HORIZON_BOTTOM_OPACITY) };
+    el().key(key)
+        .pin(Some(0.0), None, Some(0.0), Some(0.0))
+        .h(h)
+        .inert()
+        .clip_fade_linear(0.0, fade, 0.0, 0.0)
+        .child(el().key(format!("{key}-image")).w_full().h_full().corners([0.0, 0.0, r, r]).pixels_fit(pixels, SurfaceFit::Fill).opacity(opacity))
+        .children(l.deep.then(|| el().absolute(0.0, 0.0).w_full().h_full().corners([0.0, 0.0, r, r]).fill(l.space.alpha(NIGHT_TINT))))
 }
 
 fn view_with_horizon<'a>(
@@ -202,28 +295,12 @@ fn view_with_horizon<'a>(
     pixels: impl FnOnce() -> &'a Pixels,
 ) -> El {
     // Bottom-anchored cover horizon sits behind all foreground controls and never intercepts input.
-    if !l.dark {
-        let h = horizon_height(window_w, card_h);
-        if h > 0.0 {
-            let r = s.theme.radius.page;
-            card = card.child(
-                el().key("start-horizon")
-                    .pin(Some(0.0), None, Some(0.0), Some(0.0))
-                    .h(h)
-                    .inert()
-                    .clip_fade_linear(0.0, h, 0.0, 0.0)
-                    .child(
-                        el().key("start-horizon-image")
-                            .w_full()
-                            .h_full()
-                            .corners([0.0, 0.0, r, r])
-                            .pixels_fit(pixels(), SurfaceFit::Fill)
-                            .opacity(HORIZON_BOTTOM_OPACITY),
-                    ),
-            );
-        }
+    let h = horizon_height(window_w, card_h);
+    if h > 0.0 {
+        card = card.child(landscape_of(l, "start-horizon", h, s.theme.radius.page, pixels()));
     }
 
+    let quiet = if l.deep { l.quiet } else { l.muted };
     // Native foreground controls: Space dot, Space title, "Go anywhere" command bar pill, recents.
     let hint = row()
         .key("start-go")
@@ -240,7 +317,7 @@ fn view_with_horizon<'a>(
         .focusable(true).press_on_return()
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
         .child(icon(&icons::SEARCH, 17.0).color(l.muted))
-        .child(text("Go anywhere").font(l.body()).color(l.muted))
+        .child(text("Go anywhere").font(l.body()).color(quiet))
         .child(el().w(40.0))
         .child(lointain_ui::sidebar::chord(l, &s.keymap.hint("bar.open")));
     // Gentle upward optical lift (up to 48pt padding-bottom -> 24pt center shift, matching the
@@ -267,7 +344,7 @@ fn view_with_horizon<'a>(
                         .items_center()
                         .gap(8.0)
                         .child(name)
-                        .child(text(format!("{} keeps its own logins", s.b.current().name)).key("start-logins").font(l.font(12.5, 450.0)).color(l.muted).max_w(480.0).truncate())
+                        .child(text(format!("{} keeps its own logins", s.b.current().name)).key("start-logins").font(l.font(12.5, 450.0)).color(quiet).max_w(480.0).truncate())
                 }
             })
             .child(hint)
@@ -604,12 +681,7 @@ mod tests {
         // 2. Private Night empty start screen.
         check_no_work(empty_space_state(true), "Private Night start");
 
-        // 3. Custom dark theme empty start screen.
-        let mut dark = empty_space_state(false);
-        dark.theme = lointain_core::theme::parse("extends = \"air\"\nappearance = \"dark\"\n").unwrap();
-        check_no_work(dark, "dark theme start");
-
-        // 4. Degenerate zero-size viewport.
+        // 3. Degenerate zero-size viewport.
         let loader = Arc::new(HorizonLoader::new());
         let s = empty_space_state(false);
         let l = crate::view::look(&s);
@@ -642,16 +714,7 @@ mod tests {
     }
 
     #[test]
-    fn start_screen_hides_horizon_on_dark_theme_and_stays_idle_with_zero_redraws() {
-        // A custom dark theme skips the light-over-white alpine horizon.
-        let mut dark_state = empty_space_state(false);
-        dark_state.theme = lointain_core::theme::parse("extends = \"air\"\nappearance = \"dark\"\n").unwrap();
-        crate::INITIAL.with(|i| *i.borrow_mut() = Some(dark_state));
-        let mut dark_rt = App::new(crate::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
-        dark_rt.frame(0.0);
-        assert!(rect_of(&dark_rt, "start-horizon").is_none(), "dark themes must not paint light-over-white horizon");
-        assert!(rect_of(&dark_rt, "start-go").is_some(), "dark theme start screen still shows Go anywhere");
-
+    fn start_screen_stays_idle_with_zero_redraws() {
         // Hidden sidebar still anchors the horizon flush to the full-width card bottom.
         let mut no_sb = empty_space_state(false);
         no_sb.sidebar = false;
@@ -695,6 +758,46 @@ mod tests {
         let (polls_mut, redraws_mut) = ui_perf_counts();
         assert_eq!(polls_mut - polls_after, 1, "mutation frame must run poll once");
         assert_eq!(redraws_mut - redraws_after, 1, "a real change must increment UI_PERF.redraws");
+    }
+
+    /// By night the landscape is its own picture: white, so it takes the Space's hue, with a dark
+    /// sky that has stars in it, and none of Private browsing's violet.
+    #[test]
+    fn the_start_screen_has_a_moonlit_landscape_in_the_dark() {
+        let mut s = empty_space_state(false);
+        s.config.pages.scheme = "dark".into();
+        crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+        let mut rt = App::new(crate::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        assert!(rt.state.theme.dark());
+        assert!(rect_of(&rt, "start-horizon").is_some(), "the landscape is there in the dark too");
+        assert!(rect_of(&rt, "private-horizon").is_none());
+        // Once its picture is there, it asks for nothing more.
+        let _ = night_pixels();
+        while night_pixels().size() == (0, 0) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        for _ in 0..10 {
+            rt.frame(1.0 / 60.0);
+        }
+        let (_, redraws) = ui_perf_counts();
+        for _ in 0..120 {
+            assert!(!rt.frame(1.0 / 120.0), "an idle dark start screen must not animate");
+        }
+        assert_eq!(ui_perf_counts().1, redraws);
+
+        let loader = HorizonLoader::toned(moonlight);
+        loader.ensure_started();
+        loader.wait_ready();
+        let (w, h, rgba) = loader.pixels().to_rgba().expect("the night picture is ready");
+        assert_eq!((w, h), (1376, 768));
+        assert!(rgba.chunks_exact(4).all(|p| p[0] == p[1] && p[1] == p[2]), "it has no hue of its own");
+        let mean = |x: std::ops::Range<usize>, y: std::ops::Range<usize>| {
+            let n = x.len() * y.len();
+            y.flat_map(|y| x.clone().map(move |x| (y * w as usize + x) * 4 + 3)).map(|i| rgba[i] as f32).sum::<f32>() / n as f32
+        };
+        let (sky, peak, mist) = (mean(1100..1300, 150..210), mean(420..580, 140..240), mean(480..900, 370..390));
+        assert!(sky < 30.0 && peak > sky * 2.5 && mist > sky * 2.5, "sky {sky:.0}, peak {peak:.0}, mist {mist:.0}");
     }
 
     #[test]

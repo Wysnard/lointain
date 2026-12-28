@@ -1,8 +1,10 @@
-# Air: Lointain's one look. Light and quiet: each space washes the frame in its colour, and gives
-# a hint of it to what Lointain draws (its pages, bar, menus and cards; `page` and `surface` below
-# are the plain colours the hint is added to). A grey space and private browsing keep them plain,
-# and so do websites. The text and accent are near-black, so colour comes only from the space. The person picks each space's colour and how much of the desktop shows through the
-# frame (config.toml `transparency`); everything else here is fixed.
+# Air: Lointain's one look, here in the light. Quiet: each space washes the frame in its colour,
+# and gives a hint of it to what Lointain draws (its pages, bar, menus and cards; `page` and
+# `surface` below are the plain colours the hint is added to). A grey space and private browsing
+# keep them plain, and so do websites. The text and accent are near-black, so colour comes only
+# from the space. air-dark.toml is the same look in the dark. The person picks one colour per
+# space, light or dark for the whole of Lointain (config.toml `[pages] scheme`), and how much of
+# the desktop shows through the frame (`transparency`); everything else here is fixed.
 name = "Air"
 appearance = "light"
 # The palette a space's colour starts from, in order: blue, pink, green, sand, lilac, stone, grey.

@@ -119,9 +119,50 @@ impl Default for Private {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Pages {
-    /// Light or dark mode for pages and extension popups: "system" (the Mac's), "light", "dark",
-    /// or "theme" (the Lointain theme's appearance).
+    /// Light or dark for the whole of Lointain: its window, websites and extension popups.
+    /// "system" (as the Mac is), "light" or "dark".
+    ///
+    /// The key is older than the window's dark mode, when it was for websites only. It kept its
+    /// name so that a config.toml written then still loads, there is one place that says it, and an
+    /// older Lointain can read the file too. Its fourth value, "theme", had websites match
+    /// Lointain. They always do now, so it reads as "system" (`read_scheme`).
+    #[serde(deserialize_with = "read_scheme")]
     pub scheme: String,
+}
+
+/// What `[pages] scheme` asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Appearance {
+    System,
+    Light,
+    Dark,
+}
+
+impl Appearance {
+    /// As config.toml writes it.
+    pub fn id(self) -> &'static str {
+        match self {
+            Appearance::System => "system",
+            Appearance::Light => "light",
+            Appearance::Dark => "dark",
+        }
+    }
+}
+
+impl Pages {
+    /// Asked before every frame, so it makes no copy.
+    pub fn appearance(&self) -> Appearance {
+        match self.scheme.trim() {
+            s if s.eq_ignore_ascii_case("light") => Appearance::Light,
+            s if s.eq_ignore_ascii_case("dark") => Appearance::Dark,
+            _ => Appearance::System,
+        }
+    }
+}
+
+fn read_scheme<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let written = String::deserialize(d)?;
+    Ok(if written.trim().eq_ignore_ascii_case("theme") { Pages::default().scheme } else { written })
 }
 
 impl Default for Pages {
@@ -309,6 +350,24 @@ fn glass(level: &str) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A config.toml written when `[pages] scheme` was for websites only still loads, and says the
+    /// same about the whole of Lointain. "theme", which had websites match it, follows the Mac now.
+    #[test]
+    fn the_scheme_of_an_older_config_carries_over() {
+        for (written, scheme, appearance) in [
+            ("system", "system", Appearance::System),
+            ("light", "light", Appearance::Light),
+            ("dark", "dark", Appearance::Dark),
+            ("Dark", "Dark", Appearance::Dark),
+            ("theme", "system", Appearance::System),
+            ("Theme", "system", Appearance::System),
+        ] {
+            let c = Config::parse(&format!("[pages]\nscheme = \"{written}\"\n")).unwrap();
+            assert_eq!((c.pages.scheme.as_str(), c.pages.appearance()), (scheme, appearance), "{written}");
+        }
+        assert_eq!(Config::parse("").unwrap().pages.appearance(), Appearance::System);
+    }
 
     #[test]
     fn the_shipped_file_is_the_defaults() {

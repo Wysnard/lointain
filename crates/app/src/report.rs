@@ -23,7 +23,7 @@ use lointain_ui::card::{self, hairline};
 use lointain_ui::field::{Field, TextArea};
 use lointain_ui::inputs::{Segmented, muted_fg};
 use lointain_ui::labels::Message;
-use rune::{Cx, El, Family, Icon, Key, KeyEvent, LiveRegion, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, text};
+use rune::{Color, Cx, El, Family, Icon, Key, KeyEvent, LiveRegion, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, text};
 
 use crate::icons;
 use crate::look::{Look, color};
@@ -843,7 +843,7 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, in
             }
         });
     if inline {
-        b = b.shadow(12.0, 36.0, color("#142135").alpha(if l.dark { 0.5 } else { 0.16 }));
+        b = b.shadow(12.0, 36.0, l.night_or(color("#142135"), Color::BLACK).alpha(if l.dark { 0.5 } else { 0.16 }));
     }
     b = b.child(head);
     if c.kind == Kind::Crash {

@@ -501,7 +501,7 @@ APP & CONFIG:
 ["theme", "scheme", "dark"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Theme(Scheme("dark")) })
 ["theme", "pages"]
-  => Err("usage: lointain theme scheme <light|dark|system|theme>")
+  => Err("usage: lointain theme scheme <system|light|dark>")
 ["theme", "private-look", "night"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Theme(PrivateLook("night")) })
 ["theme", "private"]

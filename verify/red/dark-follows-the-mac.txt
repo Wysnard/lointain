@@ -1,0 +1,23 @@
+# seeded defect in crates/app/src/state/actions.rs: "if dark == self.theme.dark() {" -> "if dark == self.theme.dark() || matches!(self.config.pages.appearance(), Appearance::System) {"
+# command: cargo test -q -p lointain --test engine_replay the_window_turns_with_the_mac
+FAIL dark-follows-the-mac: the check caught the defect above
+
+running 1 test
+test prefs_notices_pdfs::the_window_turns_with_the_mac ... FAILED
+
+failures:
+
+---- prefs_notices_pdfs::the_window_turns_with_the_mac stdout ----
+
+thread 'prefs_notices_pdfs::the_window_turns_with_the_mac' (10088261) panicked at crates/app/tests/engine_replay/prefs_notices_pdfs.rs:1047:9:
+assertion `left == right` failed
+  left: (false, Some((false, false)))
+ right: (true, Some((true, true)))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    prefs_notices_pdfs::the_window_turns_with_the_mac
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 238 filtered out; finished in 0.50s
+

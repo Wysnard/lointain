@@ -18,6 +18,7 @@ pub mod seam;
 mod audio;
 mod bench;
 mod handlers;
+mod loading;
 mod jars;
 
 /// The space jars that have a folder under a profile root (see `jars::on_disk`).
@@ -1356,7 +1357,10 @@ thread_local! {
 static RADIUS: Mutex<f64> = Mutex::new(10.0);
 
 pub fn set_corner_radius(r: f64) {
-    *RADIUS.lock().unwrap() = r;
+    // The hidden window below is made again only for another radius, not each time the theme is.
+    if std::mem::replace(&mut *RADIUS.lock().unwrap(), r) == r {
+        return;
+    }
     #[cfg(target_os = "macos")]
     ANCHOR_WIN.with(|a| {
         if let Some(a) = a.borrow_mut().take()
@@ -1707,6 +1711,7 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
     let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), None, ctx.as_mut(), Some(&mut delegate)) else {
         return;
     };
+    loading::begin(key, &view);
     let mut wdel = LointainWindowDelegate::new(key, RefCell::new(Some(view.clone())));
     let Some(window) = window_create_top_level(Some(&mut wdel)) else { return };
     #[cfg(target_os = "macos")]
@@ -1805,6 +1810,7 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
     PENDING_MUTE.with(|m| rekey(&mut m.borrow_mut(), from, to));
     AUDIO_CDP_REG.with(|r| rekey(&mut r.borrow_mut(), from, to));
     rekey_tab_audio(from, to);
+    loading::rekey(from, to);
     // The hidden tab an extension sees for this page, and the page's running downloads.
     SHADOW_BY_TAB.with(|m| rekey(&mut m.borrow_mut(), from, to));
     TAB_BY_SHADOW.with(|m| m.borrow_mut().values_mut().filter(|k| **k == from).for_each(|k| *k = to));
@@ -2109,6 +2115,7 @@ pub fn hold_tab(key: TabKey, hold: TabKey, req: u64) {
 }
 
 pub fn close_tab(key: TabKey) {
+    loading::closed(key);
     // A page still waiting for its jar's profile is never made.
     JAR_WAIT.with(|w| w.borrow_mut().values_mut().for_each(|v| v.retain(|(k, _)| *k != key)));
     if let Some((shadow, _)) = SHADOW_BY_TAB.with(|m| m.borrow_mut().remove(&key)) {

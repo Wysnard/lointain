@@ -13,6 +13,8 @@ pub(crate) enum SiteCdpOp {
     Busy { tab: TabKey, req: u64 },
     /// Fire-and-forget `Media.enable` / `WebAudio.enable` subscription acknowledgement.
     AudioSubscribe,
+    /// Fire-and-forget, to hear of a page's first paint ([`crate::loading`]).
+    FirstPaint,
     /// Fire-and-forget [`set_frozen`] acknowledgement.
     Freeze,
     /// Per-tab `Page.getNavigationHistory` query for Back/Forward history popover.
@@ -248,7 +250,7 @@ pub(crate) fn handle_site_cdp_result(message_id: i32, ok: bool, text: &str) -> b
             }
             emit(Event::Busy { tab, req, busy });
         }
-        SiteCdpOp::AudioSubscribe | SiteCdpOp::Freeze => {}
+        SiteCdpOp::AudioSubscribe | SiteCdpOp::FirstPaint | SiteCdpOp::Freeze => {}
         SiteCdpOp::NavHistory { tab, req } => {
             let (current_index, entries) = if ok {
                 parse_nav_history_result(text).unwrap_or_default()

@@ -1,0 +1,31 @@
+# Air in the dark: the same look, its colours turned deep. `frame`, `page` and `surface` are the
+# plain greys a grey Space keeps; every other Space's colour is added to them at the same
+# lightness (`Deep` in crates/ui/src/look.rs), so a blue Space becomes navy all over. The person
+# still picks one colour per Space (`spaces`, from air.toml): this file never gives another.
+extends = "air"
+name = "Air dark"
+appearance = "dark"
+
+[colors]
+frame = "#1A1A1A"
+tint = 0.80
+surface = "#2B2B2B"
+ink = "#EDEDEF"
+muted = "#B6B6BE"
+line = "#FFFFFF17"
+accent = "#EDEDEF"
+page = "#1E1E1E"
+scrim = "#00000073"
+query = "#7BB8FF"
+# Not drawn: the agent's mark takes the Space's own colour here (`command_tone` in look.rs).
+command = "#C8C8C8"
+danger = "#F28BA8"
+
+[borders]
+bar = { width = 1.0, color = "#FFFFFF1F" }
+
+[shadows]
+page = { y = 1.0, blur = 6.0, color = "#00000066" }
+bar = { y = 18.0, blur = 55.0, color = "#000000A0" }
+active_tab = { y = 1.0, blur = 3.0, color = "#00000050" }
+notice = { y = 0.0, blur = 0.0, color = "#00000000" }

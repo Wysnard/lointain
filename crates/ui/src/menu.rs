@@ -32,18 +32,18 @@ pub struct Colors {
 
 /// The colours of a menu; `glass` when the system blurs what is behind it.
 pub fn colors(l: &Look, glass: bool) -> Colors {
-    let fill = (if l.dark { color("#201D2C") } else { l.on_surface(color("#FEFEFE")) }).alpha(if glass { 0.96 } else { 1.0 });
+    let fill = (if l.dark { l.raised(color("#201D2C"), 0.075) } else { l.on_surface(color("#FEFEFE")) }).alpha(if glass { 0.96 } else { 1.0 });
     if l.dark {
         Colors {
             fill,
             edge: l.bar_border_or(Color::WHITE.alpha(0.09)),
             rim: l.ink.alpha(0.06),
             line: Color::WHITE.alpha(0.09),
-            ink: color("#EFECFA"),
-            muted: color("#BDB7D3"),
-            lit: color("#383248"),
+            ink: l.night_or(color("#EFECFA"), l.ink),
+            muted: l.night_or(color("#BDB7D3"), mix_oklab(l.muted, l.ink, 0.22)),
+            lit: l.raised(color("#383248"), 0.19),
             danger_ink: color("#FFAFA6"),
-            danger_lit: color("#482C38"),
+            danger_lit: l.night_or(color("#482C38"), mix_oklab(l.surface, color("#FFAFA6"), 0.16)),
             far: (10.0, 28.0, Color::BLACK.alpha(0.52)),
             near: contact_shadow(6.0, Color::BLACK.alpha(0.30)),
         }
@@ -81,7 +81,7 @@ fn as_the_frame(l: &Look, transparency: f32, solid: f32) -> Color {
 
 /// The colours of a right-click menu: a menu's, on a card in the sidebar's own colour. With
 /// `glass`, the blur is behind it and the card lets through as much as that transparency says.
-/// Private Night's frame is nearly black, so a dark card is a menu's, tinted by the Space.
+/// A dark card is a menu's, tinted by the Space: Private Night's frame is nearly black.
 pub fn colors_in_space(l: &Look, glass: Option<f32>) -> Colors {
     let mut c = colors(l, glass.is_some());
     if !l.dark {

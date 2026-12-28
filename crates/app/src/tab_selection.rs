@@ -171,7 +171,7 @@ pub fn tray(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
 
     let (bg, border, shadow) = if l.dark {
         (
-            color("#211E2E").alpha(0.96),
+            l.raised(color("#211E2E"), 0.05).alpha(0.96),
             (1.0, Color::WHITE.alpha(0.14)),
             Some((2.0, 12.0, Color::BLACK.alpha(0.42))),
         )

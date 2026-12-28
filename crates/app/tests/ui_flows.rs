@@ -29,6 +29,8 @@ mod command_bar;
 mod config_reload;
 #[path = "ui_flows/copy_hint.rs"]
 mod copy_hint;
+#[path = "ui_flows/dark.rs"]
+mod dark;
 #[path = "ui_flows/downloads_drawer.rs"]
 mod downloads_drawer;
 #[path = "ui_flows/downloads_panel.rs"]

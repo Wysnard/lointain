@@ -45,7 +45,7 @@ pub fn icon_ink(l: &Look) -> Color {
 /// contrast on both unselected and selected rows in Air and Private Night.
 pub fn meta(l: &Look, selected: bool) -> Color {
     if l.dark {
-        if selected { l.muted } else { l.muted.alpha(0.86) }
+        if selected { l.night_or(l.muted, l.quiet) } else { if l.deep { l.quiet } else { l.muted.alpha(0.86) } }
     } else {
         l.muted.alpha(0.92)
     }
@@ -66,7 +66,7 @@ pub fn row_radius(bar_radius: f32) -> f32 {
 /// The cap's fill, rim and ink at rest.
 fn cap_colors(l: &Look) -> (Color, Color, Color) {
     if l.dark {
-        (l.ink.alpha(0.08), l.line, l.muted)
+        (l.night_or(l.ink.alpha(0.08), l.wash(0.08)), l.line, l.night_or(l.muted, l.quiet))
     } else {
         (Color::WHITE.alpha(0.76), Color::BLACK.alpha(0.13), l.ink.alpha(0.80))
     }
@@ -129,7 +129,7 @@ pub fn hint(l: &Look, keys: &str, what: &str) -> El {
         .gap(6.0)
         .center_y()
         .child(key_cap(l, keys))
-        .child(text(what.to_string()).font(l.font(12.0, 450.0)).color(l.muted))
+        .child(text(what.to_string()).font(l.font(12.0, 450.0)).color(if l.deep { l.quiet } else { l.muted }))
 }
 
 // ---- The card -----------------------------------------------------------------------------------
@@ -429,7 +429,7 @@ pub fn place_badge(l: &Look, glyph: &'static Icon, words: &str) -> El {
         .gap(6.0)
         .center_y()
         .radius(6.0)
-        .fill(l.accent.alpha(0.18))
+        .fill(l.accent.alpha(if l.deep { 0.06 } else { 0.18 }))
         .child(icon(glyph, 12.0).color(l.accent))
         .child(text(words.to_string()).font(l.font(11.0, 650.0)).color(l.accent))
 }
@@ -518,7 +518,7 @@ pub fn agent_line(l: &Look, mark: El, name: &str, detail: Option<&str>, keys: &s
         .gap(12.0)
         .center_y()
         .radius(9.0)
-        .hover_fill(l.ink.alpha(if l.dark { 0.12 } else { 0.085 }))
+        .hover_fill(if l.dark { l.night_or(l.ink.alpha(0.12), l.wash(0.12)) } else { l.ink.alpha(0.085) })
         .cursor(Cursor::Pointer)
         .child(lead_slot(mark, 20.0))
         .child(one_line(if detail.is_some() { title.shrink_by(0.0) } else { title }, detail));
@@ -529,6 +529,6 @@ pub fn agent_line(l: &Look, mark: El, name: &str, detail: Option<&str>, keys: &s
 
 /// The line at the bottom that says what the keys do now: `hint`s, with the way out at its end.
 pub fn foot(l: &Look) -> El {
-    let (fill, edge) = if l.dark { (0.035, l.line) } else { (0.025, l.ink.alpha(0.055)) };
+    let (fill, edge) = if l.deep { (0.012, l.line) } else if l.dark { (0.035, l.line) } else { (0.025, l.ink.alpha(0.055)) };
     row().w_full().h(FOOT_H).px(16.0).gap(16.0).center_y().fill(l.ink.alpha(fill)).border_sides([1.0, 0.0, 0.0, 0.0], edge)
 }

@@ -36,8 +36,8 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 | `[agents] ask` | `true` | ⌥↵ in the bar hands what you typed to your agent (it runs Claude Code). |
 | `[shelf] keep_days` | `30` | Whole days a folder or Space you let go stays on the shelf before it is deleted for good, a Space with its logins (`0` = never). |
 | `[history] keep_days` | `365` | Whole days a visited page stays in History before it is deleted for good (`0` = forever); below 90, from Chromium's own copy too. A change takes effect at the next start, or about a day later if Lointain stays open. |
-| `[pages] scheme` | `"system"` | Page and popup scheme: `"system"`, `"light"`, `"dark"`, or `"theme"`. |
-| `[private] look` | `"night"` | Private browsing frame: `"night"` (dark `#0B0A10`) or `"theme"` (Air light). |
+| `[pages] scheme` | `"system"` | Light or dark for the whole of Lointain, websites and extension popups too: `"system"` (follows the Mac while Lointain runs), `"light"` or `"dark"`. [Why the key has this name](#light-or-dark). |
+| `[private] look` | `"night"` | Private browsing frame: `"night"` (dark `#0B0A10`) or `"theme"` (Lointain's own look, light or dark, with the private marks). |
 | `[downloads] folder` | `"~/Downloads"` | Folder where downloads save directly with no dialog. |
 | `[downloads] sidebar` | `true` | Show active and recent download cards in the sidebar. |
 | `[downloads] preview_pdfs` | `true` | Preview finished PDF downloads and local PDF paths in a Lointain tab. |
@@ -48,6 +48,19 @@ The `[ai]` table is unused: nothing reads it, so Settings, the bar and the CLI d
 Window size and position live in `window.json` beside these files and fit your connected displays on launch.
 
 </details>
+
+## Light or dark
+
+One choice covers the window, websites and extension popups: System, Light or Dark, in Settings → Look, in the command bar, or as `[pages] scheme` in `config.toml`. System is the default, and Lointain turns when your Mac does, with no restart. You pick one colour per Space. In the dark Lointain works out a deep version of it, so a blue Space becomes navy. Private browsing keeps its own Night look either way.
+
+The key is called `[pages] scheme` because it once set websites only. It kept its name so that your file still loads as it is, there is one place that says it, and an older Lointain can read it too. What you had written carries over:
+
+| In your file | Then | Now |
+|---|---|---|
+| `"system"` | websites followed the Mac | so does the window |
+| `"light"` | light websites | and a light window: nothing changes |
+| `"dark"` | dark websites in a light window | a dark window too |
+| `"theme"` | websites matched Lointain | the same as `"system"`: they always match now. It still loads, but is no longer offered |
 
 <details>
 <summary><strong><code>keys.toml</code> syntax and bindable commands</strong></summary>

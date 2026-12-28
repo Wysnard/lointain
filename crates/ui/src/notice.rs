@@ -21,10 +21,24 @@ pub struct Colors {
     pub shadow: (f32, f32, Color),
 }
 
-/// The colours of a notice over a frame tinted `wash`; `glass` from 0 (solid) to 1.
-pub fn colors(dark: bool, wash: Color, glass: f32) -> Colors {
+/// The colours of a notice, tinted by the Space; `glass` from 0 (solid) to 1.
+pub fn colors(l: &Look, glass: f32) -> Colors {
     let glass = glass.clamp(0.0, 0.65);
-    if dark {
+    let wash = l.wash;
+    if l.deep {
+        Colors {
+            // Lighter than the page and the frame, so it stands off either.
+            fill: l.raised(l.surface, 0.06).alpha(1.0 - glass * 0.02),
+            edge: Color::WHITE.alpha(0.18),
+            ink: l.ink,
+            muted: mix_oklab(l.muted, l.ink, 0.40),
+            action: l.ink,
+            action_fill: l.ink.alpha(0.03),
+            action_hover: l.ink.alpha(0.08),
+            error: color("#FF927C"),
+            shadow: (2.0, 8.0, Color::BLACK.alpha(0.20)),
+        }
+    } else if l.dark {
         Colors {
             // Even a white page behind the notice must leave the coral sign legible.
             fill: mix_oklab(color("#1A1627"), wash, 0.14).alpha(1.0 - glass * 0.12),
@@ -68,7 +82,7 @@ pub struct Notice<'a> {
 impl<'a> Notice<'a> {
     /// A notice that says `words`.
     pub fn new(l: &'a Look, words: impl Into<String>) -> Self {
-        Notice { l, c: colors(l.dark, l.wash, 0.0), words: words.into(), icon: None, error: false, width: 540.0, action: None, action_w: 0.0, dismiss: None }
+        Notice { l, c: colors(l, 0.0), words: words.into(), icon: None, error: false, width: 540.0, action: None, action_w: 0.0, dismiss: None }
     }
 
     /// Other colours, for a window that lets the desktop show through.
