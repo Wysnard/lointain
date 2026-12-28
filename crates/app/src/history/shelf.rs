@@ -10,7 +10,7 @@ use lointain_ui::inputs::Segmented;
 use lointain_ui::labels::Dot;
 use rune::{Cursor, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
 
-use super::view::{Fit, LIST_MAX_W, ROW_H, SPACE_W, row_hover_bg, muted_ink};
+use super::view::{Fit, LIST_MAX_W, ROW_H, SPACE_W, row_colours};
 use super::{SEARCH_KEY, ensure_history_active};
 use crate::icons;
 use crate::look::{Look, color};
@@ -129,14 +129,14 @@ fn mark(s: &State, l: &Look, id: ShelfId) -> El {
                 Own(hex) => color(hex),
                 Palette(i) => color(s.theme.space_color(*i)),
             });
-            icon(&icons::FOLDER_CLOSED, 18.0).color(own.unwrap_or(muted_ink(l)))
+            icon(&icons::FOLDER_CLOSED, 18.0).color(own.unwrap_or(row_colours(l).0))
         }
     };
     row().key("icon").size(20.0, 20.0).center().shrink_by(0.0).child(of)
 }
 
 fn quiet(l: &Look, words: impl Into<String>) -> El {
-    text(words.into()).font(l.font(11.5, 400.0)).color(muted_ink(l)).truncate().shrink()
+    text(words.into()).font(l.font(11.5, 400.0)).color(row_colours(l).0).truncate().shrink()
 }
 
 /// One folder or Space: when it left, its name and what is in it, and the Space it came from.
@@ -184,9 +184,10 @@ fn line(s: &State, l: &Look, it: &Shelved, when: Option<String>, fit: Fit) -> El
             }
         })
         .on_press(move |s: &mut State, tx: &mut Tx| bring_back(s, id, tx));
-    r = if lit { r.fill(row_hover_bg(l)) } else { r.hover_fill(row_hover_bg(l)) };
+    let (_, pointed) = row_colours(l);
+    r = if lit { r.fill(pointed) } else { r.hover_fill(pointed) };
     if !fit.narrow {
-        let when = text(when.unwrap_or_default()).font(l.font(11.0, 450.0)).color(muted_ink(l));
+        let when = text(when.unwrap_or_default()).font(l.font(11.0, 450.0)).color(row_colours(l).0);
         r = r.child(row().key("time").w(41.0).pr(5.0).center_y().justify_end().shrink_by(0.0).child(when));
     }
     let name = text(it.name.clone()).font(l.font(if fit.compact { 12.0 } else { 12.5 }, 520.0)).color(l.ink).truncate().shrink_by(0.01);

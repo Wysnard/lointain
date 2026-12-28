@@ -35,11 +35,11 @@ fn control_border(l: &Look) -> Color {
     if l.dark { l.line } else { color("#E5E5E6") }
 }
 
-pub(super) fn muted_ink(l: &Look) -> Color {
+fn muted_ink(l: &Look) -> Color {
     if l.dark { mix_oklab(l.muted, l.ink, 0.22) } else { color("#72747A") }
 }
 
-pub(super) fn row_hover_bg(l: &Look) -> Color {
+fn row_hover_bg(l: &Look) -> Color {
     if l.dark { l.wash(0.08) } else { color("#F5F5F5") }
 }
 
@@ -604,6 +604,11 @@ fn group_heading(s: &State, l: &Look, sec: &TimelineGroup, group: usize, compact
         }
         h
     }
+}
+
+/// The quiet ink of a row and its fill under the pointer, for the Shelf view's rows (`shelf.rs`).
+pub(super) fn row_colours(l: &Look) -> (Color, Color) {
+    (muted_ink(l), row_hover_bg(l))
 }
 
 /// How much of a line a pane has room for.
