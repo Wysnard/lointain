@@ -76,7 +76,7 @@ impl<'a> Switch<'a> {
 
     /// The switch, which runs `f` when it is flipped: a click, Return or Space.
     pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
-        let track = if self.on { active_accent(self.l) } else if self.l.deep { self.l.lift(0.32) } else { self.l.wash(0.18) };
+        let track = if self.on { on_track(self.l) } else if self.l.deep { self.l.lift(0.32) } else { self.l.wash(0.18) };
         let thumb = el().size(18.0, 18.0).radius(9.0).fill(Color::WHITE).shadow(0.0, 2.0, Color::BLACK.alpha(0.20));
         let face = el()
             .size(38.0, 22.0)
@@ -87,6 +87,18 @@ impl<'a> Switch<'a> {
         let face = if self.disabled { face.opacity(0.45) } else { face.cursor(Cursor::Pointer) };
         rune_headless::Switch::new(self.on, face).label(self.label).disabled(self.disabled).on_toggle_tx(f).build()
     }
+}
+
+/// The track of a switch that is on: the Space's colour, deep enough in the dark for its white knob
+/// to be seen on it (3:1), whichever colour that is.
+fn on_track(l: &Look) -> Color {
+    let accent = active_accent(l);
+    if !l.deep {
+        return accent;
+    }
+    let [light, a, b, ..] = accent.to_oklab();
+    let k = (0.12 / a.hypot(b).max(1e-4)).min(1.0);
+    Color::from_oklab([light.min(0.62), a * k, b * k, 1.0])
 }
 
 // ---- Checkbox -----------------------------------------------------------------------------------
@@ -235,5 +247,23 @@ impl<'a> Segmented<'a> {
             .items(items)
             .on_select_tx(move |s: &mut S, i, _, tx| f(s, vals[i], tx))
             .build()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wcag::wcag_contrast;
+    use lointain_core::theme::Theme;
+
+    /// In the dark a switch that is on shows its white knob, and is itself seen on the page.
+    #[test]
+    fn a_switch_that_is_on_is_seen_in_the_dark_in_every_colour() {
+        let dark = Theme::dark_theme();
+        for hex in dark.spaces.iter().map(String::as_str).chain(["#FF0000", "#FFFF00", "#000000", "#FFFFFF", "#1BA39C"]) {
+            let l = Look::new(&dark, hex);
+            let (knob, page) = (wcag_contrast(Color::WHITE, on_track(&l)), wcag_contrast(on_track(&l), l.page));
+            assert!(knob >= 3.0 && page >= 3.0, "{hex}: the knob {knob:.2}, the track {page:.2}");
+        }
     }
 }

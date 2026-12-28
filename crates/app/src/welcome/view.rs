@@ -1329,6 +1329,19 @@ fn preview_figure(s: &State, l: &Look, lay: Layout, reveal_kind: Option<RevealKi
         }
     }
 
+    // In the dark a Space's colour fills the page too, and what is over it.
+    if l.deep && wash_color.a > 0.001 {
+        stage = stage.child(
+            el().key("welcome-preview-page-wash")
+                .absolute(fig_w * 0.197, 0.0)
+                .size(fig_w * 0.803, fig_h)
+                .transition(Transition::none())
+                .instant_changes()
+                .fill(wash_color.alpha(wash_color.a * 0.45))
+                .inert(),
+        );
+    }
+
     // Sidebar tint overlay (left 19.7% of figure, transparent for neutral Grey).
     if wash_color.a > 0.001 {
         stage = stage.child(
