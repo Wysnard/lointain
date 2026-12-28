@@ -178,16 +178,34 @@ pub fn resolve(dir: &Path, p: &str) -> PathBuf {
     if p.is_absolute() { p } else { dir.join(p) }
 }
 
+/// Startup baseline handed to the watcher thread so it can scan extension prefs, manifests,
+/// and PNG icons off the main thread and suppress wakeups when non-extension Chromium prefs change.
+pub struct ExtensionWatch {
+    pub unpacked: Vec<PathBuf>,
+    pub initial_extensions: Vec<crate::extensions::Extension>,
+    pub initial_access: std::collections::HashMap<String, crate::ext_manager::ExtensionAccess>,
+    pub initial_icons: std::collections::HashMap<String, rune::Pixels>,
+}
+
 /// Watches the config folder and Chromium's extension preferences; calls `changed` when a config
-/// file's modified time moves, and `extensions_changed` when Chromium writes its extension prefs
-/// (install/uninstall/enable/disable in Chrome Web Store or `chrome://extensions`). Polls twice a
-/// second on its own thread.
-pub fn watch(dir: PathBuf, changed: impl Fn() + Send + 'static, extensions_changed: impl Fn() + Send + 'static) {
+/// file's modified time moves, and `extensions_changed` with a pre-scanned [`crate::extensions::DiskSnapshot`]
+/// only when extension metadata or site access actually changed (skipping non-extension Chromium
+/// `Preferences` writes and decoding PNG icons off the main thread). Polls every 400 ms on its own thread.
+pub fn watch(
+    dir: PathBuf,
+    ext_watch: ExtensionWatch,
+    changed: impl Fn() + Send + 'static,
+    extensions_changed: impl Fn(crate::extensions::DiskSnapshot) + Send + 'static,
+) {
     std::thread::Builder::new()
         .name("lointain-watch".into())
         .spawn(move || {
             let mut last = stamp(&dir);
             let mut last_ext = extension_prefs_stamp(&dir);
+            let profile_dir = dir.join("Profile");
+            let mut last_extensions = ext_watch.initial_extensions;
+            let mut last_access = ext_watch.initial_access;
+            let mut icon_cache = crate::extensions::IconCache::seeded(&last_extensions, &ext_watch.initial_icons);
             loop {
                 std::thread::sleep(Duration::from_millis(400));
                 let now = stamp(&dir);
@@ -198,7 +216,19 @@ pub fn watch(dir: PathBuf, changed: impl Fn() + Send + 'static, extensions_chang
                 let now_ext = extension_prefs_stamp(&dir);
                 if now_ext != last_ext {
                     last_ext = now_ext;
-                    extensions_changed();
+                    let scan = crate::extensions::scan_disk_without_icons(&ext_watch.unpacked, &profile_dir);
+                    if scan.extensions == last_extensions && scan.access == last_access {
+                        continue;
+                    }
+                    let icons = icon_cache.load(&scan.extensions);
+                    last_extensions = scan.extensions.clone();
+                    last_access = scan.access.clone();
+                    extensions_changed(crate::extensions::DiskSnapshot {
+                        extensions: scan.extensions,
+                        access: scan.access,
+                        icons,
+                        config_ids: scan.config_ids,
+                    });
                 }
             }
         })

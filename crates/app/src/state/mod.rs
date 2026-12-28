@@ -317,6 +317,9 @@ pub struct State {
     /// Chromium prefs reset / garbage-collect never drops a live extension's dock entry while
     /// Chromium still has it loaded and enabled.
     pub(crate) known_extensions: HashMap<String, crate::extensions::Extension>,
+    /// Site-access metadata seen for extensions in this session, preserved alongside
+    /// `known_extensions` if the on-disk folder is transiently absent while Chromium runs it.
+    pub(crate) known_extension_access: HashMap<String, crate::ext_manager::ExtensionAccess>,
     /// Validated unpacked extension folders passed to Chromium at startup (from config.toml / env).
     pub unpacked_extensions: Vec<PathBuf>,
     /// Extensions loaded from config folders (`--load-extension`): they run in every Space's
@@ -642,6 +645,7 @@ impl State {
             scheme: None,
             extensions: vec![],
             known_extensions: HashMap::new(),
+            known_extension_access: HashMap::new(),
             unpacked_extensions: vec![],
             everywhere_extensions: Default::default(),
             ext_manager: Default::default(),

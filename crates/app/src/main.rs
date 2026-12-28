@@ -145,7 +145,7 @@ fn main() {
     // The live checks (scripts/check-live.sh): the whole app, but under the desktop picture and never
     // the active app, so it takes no focus. See `engine::Options::background`.
     let background = std::env::var("LOINTAIN_BACKGROUND").is_ok_and(|v| v == "1");
-    let extension_list = lointain::extensions::read_all(&extensions, &dir.join("Profile"));
+    let initial_ext_snap = lointain::extensions::scan_disk(&extensions, &dir.join("Profile"));
     let unpacked_extensions = extensions.clone();
     // Lointain's own, which clears Chromium's copy of the history: in no list of extensions.
     extensions.extend(lointain::history_sweep::install_extension(&dir.join("Profile")));
@@ -257,11 +257,17 @@ fn main() {
     // Chromium is starting: restored tabs out of view show asleep from the first frame, not
     // only once Chromium says it is ready (they would dim a moment after the window appears).
     state.sleep.starting = true;
-    state.extension_icons = lointain::extensions::load_icons(&extension_list);
-    state.extensions = extension_list;
-    state.everywhere_extensions = Some(lointain::extensions::config_ids(&unpacked_extensions, &dir.join("Profile")));
+    let ext_watch = files::ExtensionWatch {
+        unpacked: unpacked_extensions.clone(),
+        initial_extensions: initial_ext_snap.extensions.clone(),
+        initial_access: initial_ext_snap.access.clone(),
+        initial_icons: initial_ext_snap.icons.clone(),
+    };
+    state.extension_icons = initial_ext_snap.icons;
+    state.extensions = initial_ext_snap.extensions;
+    state.everywhere_extensions = Some(initial_ext_snap.config_ids);
     state.unpacked_extensions = unpacked_extensions;
-    state.refresh_extension_access();
+    state.ext_manager.access = initial_ext_snap.access;
     match files::load_keys(&dir) {
         Ok(k) => state.set_keymap(k),
         Err(e) => {
@@ -342,12 +348,13 @@ fn main() {
     let ipc_sock = lointain::ipc::live_socket_path(&dir);
     files::watch(
         dir,
+        ext_watch,
         move || {
             lointain::FILES_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
             h_files.wake();
         },
-        move || {
-            lointain::EXTENSIONS_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
+        move |snap| {
+            lointain::push_extension_snapshot(snap);
             h_ext.wake();
         },
     );

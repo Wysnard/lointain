@@ -41,8 +41,9 @@ pub fn unpacked_id(path: &Path) -> String {
     hash.iter().take(16).flat_map(|b| [b >> 4, b & 15]).map(|n| (b'a' + n) as char).collect()
 }
 
-/// Reads a single unpacked extension folder's manifest.json with the given Chromium extension id.
-pub fn read_one(p: &Path, id: String) -> Option<Extension> {
+/// Reads a single unpacked extension folder's manifest.json with the given Chromium extension id,
+/// returning both its UI metadata and its declared host-permission metadata from a single JSON parse.
+pub fn read_one_with_access(p: &Path, id: String) -> Option<(Extension, crate::ext_manager::ManifestAccess)> {
     let m: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(p.join("manifest.json")).ok()?).ok()?;
     let s = |v: &serde_json::Value| v.as_str().map(str::to_string);
     let name = s(&m["name"])
@@ -56,7 +57,13 @@ pub fn read_one(p: &Path, id: String) -> Option<Extension> {
     let options = s(&m["options_ui"]["page"]).or_else(|| s(&m["options_page"])).filter(|p| !p.is_empty());
     let is_popup = popup.is_some();
     let page = popup.or(side_panel).or(options);
-    Some(Extension { id, name, page, popup: is_popup, icon: icon_file(p, &m) })
+    let access = crate::ext_manager::inspect_manifest_json(&m);
+    Some((Extension { id, name, page, popup: is_popup, icon: icon_file(p, &m) }, access))
+}
+
+/// Reads a single unpacked extension folder's manifest.json with the given Chromium extension id.
+pub fn read_one(p: &Path, id: String) -> Option<Extension> {
+    read_one_with_access(p, id).map(|(e, _)| e)
 }
 
 /// Reads each folder's manifest.json. Folders without one are skipped (main reports them).
@@ -84,20 +91,47 @@ fn version_sort_key(name: &str) -> (Vec<u64>, String) {
     (nums, name.to_string())
 }
 
-fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::PathBuf)> {
+/// Selective deserialization of Chromium's `Preferences` / `Secure Preferences`: skips all
+/// non-extension keys (`profile`, `site_engagement`, `media`, etc.) without allocating a
+/// `serde_json::Value` tree for them.
+#[derive(serde::Deserialize)]
+struct PrefsFile {
+    #[serde(default)]
+    extensions: Option<PrefsExtensions>,
+}
+
+#[derive(serde::Deserialize)]
+struct PrefsExtensions {
+    #[serde(default)]
+    settings: serde_json::Value,
+}
+
+/// Reads the `extensions.settings` object from `Profile/Default/Secure Preferences` and
+/// `Profile/Default/Preferences` in a single pass, skipping all non-extension JSON keys.
+pub fn read_profile_prefs_tables(profile_dir: &Path) -> Vec<serde_json::Map<String, serde_json::Value>> {
     let default_dir = profile_dir.join("Default");
-    let ext_root = default_dir.join("Extensions");
+    let mut tables = Vec::with_capacity(2);
+    for prefs_name in ["Secure Preferences", "Preferences"] {
+        let Ok(bytes) = std::fs::read(default_dir.join(prefs_name)) else { continue };
+        let Ok(parsed) = serde_json::from_slice::<PrefsFile>(&bytes) else { continue };
+        if let Some(serde_json::Value::Object(map)) = parsed.extensions.map(|e| e.settings) {
+            tables.push(map);
+        }
+    }
+    tables
+}
+
+fn read_profile_from_tables(
+    tables: &[serde_json::Map<String, serde_json::Value>],
+    profile_dir: &Path,
+) -> Vec<(Extension, crate::ext_manager::ManifestAccess, std::path::PathBuf)> {
+    let ext_root = profile_dir.join("Default").join("Extensions");
     let mut found_ids = std::collections::HashSet::new();
     // Lointain's own is no extension of the person's.
     let mut excluded = std::collections::HashSet::from([lointain_core::history_sweep::EXTENSION_ID.to_string()]);
-    let mut found: Vec<(String, Extension, std::path::PathBuf)> = vec![];
+    let mut found: Vec<(String, Extension, crate::ext_manager::ManifestAccess, std::path::PathBuf)> = vec![];
 
-    for prefs_name in ["Secure Preferences", "Preferences"] {
-        let Ok(text) = std::fs::read_to_string(default_dir.join(prefs_name)) else { continue };
-        let Ok(root) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
-        let Some(settings) = root.get("extensions").and_then(|e| e.get("settings")).and_then(|s| s.as_object()) else {
-            continue;
-        };
+    for settings in tables {
         for (id, entry) in settings {
             if found_ids.contains(id) || excluded.contains(id) {
                 continue;
@@ -121,11 +155,11 @@ fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::Pat
             };
             let raw_path = Path::new(path_str);
             let dir = if raw_path.is_absolute() { raw_path.to_path_buf() } else { ext_root.join(raw_path) };
-            if let Some(ext) = read_one(&dir, id.clone()) {
+            if let Some((ext, manifest_access)) = read_one_with_access(&dir, id.clone()) {
                 found_ids.insert(id.clone());
                 let order = entry.get("first_install_time").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 let canon = std::fs::canonicalize(&dir).unwrap_or(dir);
-                found.push((order, ext, canon));
+                found.push((order, ext, manifest_access, canon));
             }
         }
     }
@@ -154,18 +188,114 @@ fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::Pat
                 .collect();
             versions.sort_by(|a, b| b.0.cmp(&a.0));
             if let Some((_, ver_dir)) = versions.into_iter().next()
-                && let Some(ext) = read_one(&ver_dir, id.clone())
+                && let Some((ext, manifest_access)) = read_one_with_access(&ver_dir, id.clone())
             {
                 found_ids.insert(id);
                 let canon = std::fs::canonicalize(&ver_dir).unwrap_or(ver_dir);
-                found.push(("~".to_string(), ext, canon));
+                found.push(("~".to_string(), ext, manifest_access, canon));
             }
         }
     }
 
     // Stable order across reloads: oldest install first, then id.
     found.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
-    found.into_iter().map(|(_, ext, path)| (ext, path)).collect()
+    found.into_iter().map(|(_, ext, access, path)| (ext, access, path)).collect()
+}
+
+fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::PathBuf)> {
+    let tables = read_profile_prefs_tables(profile_dir);
+    read_profile_from_tables(&tables, profile_dir).into_iter().map(|(e, _, p)| (e, p)).collect()
+}
+
+/// Extension metadata and site-access records scanned from disk in a single pass (without PNG
+/// icon decoding yet).
+#[derive(Clone, Debug, Default)]
+pub struct DiskScan {
+    pub extensions: Vec<Extension>,
+    pub access: std::collections::HashMap<String, crate::ext_manager::ExtensionAccess>,
+    pub config_ids: std::collections::HashSet<String>,
+}
+
+/// Complete disk scan including decoded PNG icons, built off the main thread by the watcher (or
+/// once at startup) and applied on the main thread with zero disk I/O.
+pub struct DiskSnapshot {
+    pub extensions: Vec<Extension>,
+    pub access: std::collections::HashMap<String, crate::ext_manager::ExtensionAccess>,
+    pub icons: std::collections::HashMap<String, rune::Pixels>,
+    pub config_ids: std::collections::HashSet<String>,
+}
+
+/// Scans `Secure Preferences`, `Preferences`, `Extensions/`, and every extension's `manifest.json`
+/// in a single pass — parsing each JSON file at most once — without decoding PNG icons.
+pub fn scan_disk_without_icons(unpacked: &[std::path::PathBuf], profile_dir: &Path) -> DiskScan {
+    let tables = read_profile_prefs_tables(profile_dir);
+    let profile_access_map = crate::ext_manager::read_profile_access_map_from_tables(&tables, profile_dir);
+    let profile_exts = read_profile_from_tables(&tables, profile_dir);
+
+    let mut by_canon: std::collections::HashMap<std::path::PathBuf, usize> = std::collections::HashMap::with_capacity(profile_exts.len());
+    for (idx, (_, _, canon)) in profile_exts.iter().enumerate() {
+        by_canon.insert(canon.clone(), idx);
+    }
+
+    let mut access_id_by_canon: Option<std::collections::HashMap<std::path::PathBuf, String>> = None;
+
+    let mut extensions = Vec::with_capacity(unpacked.len() + profile_exts.len());
+    let mut access = std::collections::HashMap::with_capacity(unpacked.len() + profile_exts.len());
+    let mut config_ids = std::collections::HashSet::with_capacity(unpacked.len());
+    let mut seen_ids = std::collections::HashSet::with_capacity(unpacked.len() + profile_exts.len());
+
+    for p in unpacked {
+        let canon = std::fs::canonicalize(p).unwrap_or_else(|_| p.clone());
+        let matched_profile = by_canon.get(&canon).copied();
+        let id = if let Some(idx) = matched_profile {
+            profile_exts[idx].0.id.clone()
+        } else {
+            let map = access_id_by_canon.get_or_insert_with(|| {
+                profile_access_map
+                    .iter()
+                    .filter_map(|(id, (_, pp))| {
+                        pp.as_ref().map(|p| (std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()), id.clone()))
+                    })
+                    .collect()
+            });
+            map.get(&canon).cloned().unwrap_or_else(|| unpacked_id(p))
+        };
+        config_ids.insert(id.clone());
+        if seen_ids.insert(id.clone()) {
+            let loaded = if let Some(idx) = matched_profile {
+                Some((profile_exts[idx].0.clone(), profile_exts[idx].1.clone()))
+            } else {
+                read_one_with_access(p, id.clone())
+            };
+            if let Some((ext, manifest)) = loaded {
+                let profile = profile_access_map.get(&ext.id).map(|(pa, _)| pa.clone());
+                access.insert(ext.id.clone(), crate::ext_manager::ExtensionAccess { manifest, profile });
+                extensions.push(ext);
+            }
+        }
+    }
+
+    for (ext, manifest, _) in profile_exts {
+        if seen_ids.insert(ext.id.clone()) {
+            let profile = profile_access_map.get(&ext.id).map(|(pa, _)| pa.clone());
+            access.insert(ext.id.clone(), crate::ext_manager::ExtensionAccess { manifest, profile });
+            extensions.push(ext);
+        }
+    }
+
+    DiskScan { extensions, access, config_ids }
+}
+
+/// Performs a full single-pass disk scan including PNG icon decoding.
+pub fn scan_disk(unpacked: &[std::path::PathBuf], profile_dir: &Path) -> DiskSnapshot {
+    let scan = scan_disk_without_icons(unpacked, profile_dir);
+    let icons = load_icons(&scan.extensions);
+    DiskSnapshot {
+        extensions: scan.extensions,
+        access: scan.access,
+        icons,
+        config_ids: scan.config_ids,
+    }
 }
 
 /// Reads both startup unpacked extensions (from `config.toml` / `LOINTAIN_EXTENSIONS`) and
@@ -241,6 +371,57 @@ fn icon_file(dir: &Path, m: &serde_json::Value) -> Option<std::path::PathBuf> {
     path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")).then_some(path).filter(|p| p.is_file())
 }
 
+/// Caches decoded PNG icons by `(path, modified_time, file_len)` so off-thread reloads only
+/// decode newly installed or updated icons.
+#[derive(Default)]
+pub struct IconCache {
+    by_path: std::collections::HashMap<std::path::PathBuf, (Option<(std::time::SystemTime, u64)>, rune::Pixels)>,
+}
+
+impl IconCache {
+    /// Seeds the cache from startup's already-decoded icons so the first watcher reload reuses them.
+    pub fn seeded(list: &[Extension], icons: &std::collections::HashMap<String, rune::Pixels>) -> Self {
+        let mut by_path = std::collections::HashMap::with_capacity(icons.len());
+        for e in list {
+            if let (Some(path), Some(px)) = (&e.icon, icons.get(&e.id)) {
+                by_path.insert(path.clone(), (icon_stamp(path), px.clone()));
+            }
+        }
+        Self { by_path }
+    }
+
+    /// Returns decoded icons for `list`, decoding only paths not already cached at the same stamp.
+    pub fn load(&mut self, list: &[Extension]) -> std::collections::HashMap<String, rune::Pixels> {
+        let mut out = std::collections::HashMap::with_capacity(list.len());
+        let mut live_paths = std::collections::HashSet::with_capacity(list.len());
+        for e in list {
+            let Some(path) = &e.icon else { continue };
+            live_paths.insert(path.clone());
+            let stamp = icon_stamp(path);
+            if let Some((cached_stamp, px)) = self.by_path.get(path)
+                && *cached_stamp == stamp
+            {
+                out.insert(e.id.clone(), px.clone());
+                continue;
+            }
+            match decode_png(path) {
+                Some(px) => {
+                    self.by_path.insert(path.clone(), (stamp, px.clone()));
+                    out.insert(e.id.clone(), px);
+                }
+                None => eprintln!("lointain: could not read the icon {}", path.display()),
+            }
+        }
+        self.by_path.retain(|p, _| live_paths.contains(p));
+        out
+    }
+}
+
+fn icon_stamp(path: &Path) -> Option<(std::time::SystemTime, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.modified().ok()?, meta.len()))
+}
+
 /// Decodes the extensions' PNG icons (once, at start).
 pub fn load_icons(list: &[Extension]) -> std::collections::HashMap<String, rune::Pixels> {
     let mut out = std::collections::HashMap::new();
@@ -256,7 +437,7 @@ pub fn load_icons(list: &[Extension]) -> std::collections::HashMap<String, rune:
     out
 }
 
-fn decode_png(path: &Path) -> Option<rune::Pixels> {
+pub(crate) fn decode_png(path: &Path) -> Option<rune::Pixels> {
     let file = std::fs::File::open(path).ok()?;
     let mut d = png::Decoder::new(std::io::BufReader::new(file));
     d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16 | png::Transformations::ALPHA);
@@ -2090,6 +2271,263 @@ mod tests {
         st.ext_bridge.snapshot = Some(Snapshot::default());
         assert!(st.reload_extensions(), "uninstalled extension is removed once Chromium confirms");
         assert!(st.extensions.is_empty(), "dock clears once Chromium confirms removal");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn off_thread_snapshot_reconciles_without_disk_io_and_reuses_icon_cache() {
+        use lointain_core::ext_manage::{ExtInfo, Snapshot};
+
+        let root = std::env::temp_dir().join(format!("lointain-ext-offthread-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let default_dir = root.join("Profile/Default");
+        let id_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let id_b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        let dir_a = default_dir.join(format!("Extensions/{id_a}/1.0_0"));
+        let dir_b = default_dir.join(format!("Extensions/{id_b}/1.0_0"));
+        std::fs::create_dir_all(&dir_a).unwrap();
+        std::fs::create_dir_all(&dir_b).unwrap();
+
+        let mut png_bytes = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut png_bytes, 4, 4);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            let mut w = enc.write_header().unwrap();
+            w.write_image_data(&vec![0xffu8; 4 * 4 * 4]).unwrap();
+        }
+        std::fs::write(dir_a.join("icon.png"), &png_bytes).unwrap();
+        std::fs::write(
+            dir_a.join("manifest.json"),
+            r#"{"manifest_version":3,"name":"Alpha","host_permissions":["<all_urls>"],"action":{"default_popup":"p.html","default_icon":"icon.png"}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir_b.join("manifest.json"),
+            r#"{"manifest_version":3,"name":"Beta","permissions":["activeTab"],"action":{"default_popup":"b.html"}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            default_dir.join("Secure Preferences"),
+            serde_json::json!({
+                "extensions": {
+                    "settings": {
+                        id_a: { "location": 1, "path": format!("{id_a}/1.0_0"), "state": 1, "disable_reasons": [], "first_install_time": "100" },
+                        id_b: { "location": 1, "path": format!("{id_b}/1.0_0"), "state": 1, "disable_reasons": [], "first_install_time": "200" }
+                    }
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let initial = scan_disk(&[], &root.join("Profile"));
+        assert_eq!(initial.extensions.len(), 2);
+        assert_eq!(initial.icons.len(), 1);
+        let mut cache = IconCache::seeded(&initial.extensions, &initial.icons);
+
+        // Apply pre-scanned snapshot to State whose dir points nowhere, proving zero disk reads.
+        let mut st = State::demo();
+        st.dir = std::path::PathBuf::from("/nonexistent");
+        st.engine_live = true;
+        let (reloaded, needs_refresh) = st.apply_extension_snapshot(initial);
+        assert!(reloaded);
+        assert!(!needs_refresh);
+        assert_eq!(st.extensions.len(), 2);
+        assert!(st.extension_icons.contains_key(id_a));
+        assert!(st.ext_manager.access.contains_key(id_a));
+
+        // Second identical snapshot is a no-op, and IconCache reuses the cached icon.
+        let scan2 = scan_disk_without_icons(&[], &root.join("Profile"));
+        let icons2 = cache.load(&scan2.extensions);
+        assert_eq!(icons2.len(), 1);
+        let (reloaded2, _) = st.apply_extension_snapshot(DiskSnapshot {
+            extensions: scan2.extensions,
+            access: scan2.access,
+            icons: icons2,
+            config_ids: scan2.config_ids,
+        });
+        assert!(!reloaded2, "identical off-thread snapshot is a no-op");
+
+        // ext_bridge.snapshot disabling id_b filters it out while keeping id_a intact.
+        st.ext_bridge.snapshot = Some(Snapshot {
+            items: vec![
+                ExtInfo { id: id_a.into(), name: "Alpha".into(), state: "ENABLED".into(), ..Default::default() },
+                ExtInfo { id: id_b.into(), name: "Beta".into(), state: "DISABLED".into(), ..Default::default() },
+            ],
+            ..Default::default()
+        });
+        let snap3 = scan_disk(&[], &root.join("Profile"));
+        let (reloaded3, _) = st.apply_extension_snapshot(snap3);
+        assert!(reloaded3);
+        assert_eq!(st.extensions.len(), 1);
+        assert_eq!(st.extensions[0].id, id_a);
+        assert!(!st.ext_manager.access.contains_key(id_b));
+
+        // Empty disk snapshot while Chromium still reports id_a ENABLED preserves cached metadata + icon.
+        let (reloaded4, needs_refresh4) = st.apply_extension_snapshot(DiskSnapshot {
+            extensions: vec![],
+            access: Default::default(),
+            icons: Default::default(),
+            config_ids: Default::default(),
+        });
+        assert!(!reloaded4, "known_extensions keeps id_a unchanged");
+        assert!(needs_refresh4, "disk disappearance while live flags refresh");
+        assert_eq!(st.extensions.len(), 1);
+        assert!(st.extension_icons.contains_key(id_a));
+        assert!(st.ext_manager.access.contains_key(id_a));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_extension_reload() {
+        let root = std::env::temp_dir().join(format!("lointain-ext-bench-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let default_dir = root.join("Profile/Default");
+        std::fs::create_dir_all(&default_dir).unwrap();
+
+        // Build a valid 64x64 RGBA PNG once.
+        let mut png_bytes = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut png_bytes, 64, 64);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            let mut w = enc.write_header().unwrap();
+            let mut pixels = vec![0u8; 64 * 64 * 4];
+            for (i, p) in pixels.chunks_exact_mut(4).enumerate() {
+                p[0] = (i % 251) as u8;
+                p[1] = ((i * 7) % 251) as u8;
+                p[2] = ((i * 13) % 251) as u8;
+                p[3] = 255;
+            }
+            w.write_image_data(&pixels).unwrap();
+        }
+
+        // 8 realistic Chrome Web Store extensions with manifests, host_permissions, and 64x64 PNGs.
+        let mut ext_settings = serde_json::Map::new();
+        for i in 0..8u8 {
+            let id: String = (0..32).map(|j| (b'a' + ((i as usize + j * 3) % 16) as u8) as char).collect();
+            let ver_dir = default_dir.join(format!("Extensions/{id}/1.{i}.0_0"));
+            std::fs::create_dir_all(&ver_dir).unwrap();
+            std::fs::write(ver_dir.join("icon64.png"), &png_bytes).unwrap();
+            std::fs::write(
+                ver_dir.join("manifest.json"),
+                serde_json::json!({
+                    "manifest_version": 3,
+                    "name": format!("Extension {i}"),
+                    "version": format!("1.{i}.0"),
+                    "permissions": ["storage", "activeTab", "tabs"],
+                    "host_permissions": ["<all_urls>"],
+                    "action": {
+                        "default_popup": "popup.html",
+                        "default_icon": { "16": "icon64.png", "32": "icon64.png", "64": "icon64.png" }
+                    }
+                })
+                .to_string(),
+            )
+            .unwrap();
+            ext_settings.insert(
+                id.clone(),
+                serde_json::json!({
+                    "location": 1,
+                    "path": format!("{id}/1.{i}.0_0"),
+                    "state": 1,
+                    "disable_reasons": [],
+                    "first_install_time": format!("1330000000000000{i}"),
+                    "withholding_permissions": i % 2 == 0,
+                    "active_permissions": {
+                        "api": ["storage", "activeTab", "tabs"],
+                        "explicit_hosts": ["<all_urls>"],
+                        "scriptable_hosts": ["*://*/*"]
+                    },
+                    "runtime_granted_permissions": {
+                        "explicit_hosts": ["https://github.com/*", "https://docs.rs/*"],
+                        "scriptable_hosts": []
+                    }
+                }),
+            );
+        }
+
+        // Realistic ~285 KB Preferences (mostly non-extension Chromium prefs) + Secure Preferences.
+        let mut filler = serde_json::Map::new();
+        for i in 0..1500 {
+            filler.insert(
+                format!("https://site-{i:04}.example.com:443,*"),
+                serde_json::json!({
+                    "last_modified": "13380000000000000",
+                    "setting": {
+                        "lastEngagementTime": 13380000000000000i64 + i,
+                        "lastShortcutLaunchTime": 0,
+                        "pointsAddedToday": 4.5,
+                        "rawScore": 42.125
+                    }
+                }),
+            );
+        }
+        let prefs_json = serde_json::json!({
+            "profile": {
+                "content_settings": { "exceptions": { "site_engagement": filler } },
+                "name": "Default"
+            },
+            "extensions": { "settings": {} }
+        })
+        .to_string();
+        let secure_json = serde_json::json!({
+            "extensions": { "settings": ext_settings },
+            "protection": { "macs": { "extensions": { "settings": {} } } }
+        })
+        .to_string();
+        std::fs::write(default_dir.join("Preferences"), &prefs_json).unwrap();
+        std::fs::write(default_dir.join("Secure Preferences"), &secure_json).unwrap();
+
+        let mut st = State::demo();
+        st.dir = root.clone();
+        assert!(st.reload_extensions(), "initial load");
+
+        let iters = 50;
+        // 1. Synchronous unchanged reload (ext_bridge / fallback path).
+        let t0 = std::time::Instant::now();
+        for _ in 0..iters {
+            assert!(!st.reload_extensions());
+        }
+        let sync_unchanged_ms = t0.elapsed().as_secs_f64() * 1000.0 / iters as f64;
+
+        // 2. Synchronous changed reload (cold icons).
+        let t1 = std::time::Instant::now();
+        for _ in 0..iters {
+            st.extensions.clear();
+            assert!(st.reload_extensions());
+        }
+        let sync_changed_ms = t1.elapsed().as_secs_f64() * 1000.0 / iters as f64;
+
+        // 3. Off-thread watcher path: main-thread cost of apply_extension_snapshot on a real change.
+        let prebuilt = scan_disk(&[], &root.join("Profile"));
+        let mut apply_total = std::time::Duration::ZERO;
+        for _ in 0..iters {
+            let snap = DiskSnapshot {
+                extensions: prebuilt.extensions.clone(),
+                access: prebuilt.access.clone(),
+                icons: prebuilt.icons.clone(),
+                config_ids: prebuilt.config_ids.clone(),
+            };
+            st.extensions.clear();
+            let t = std::time::Instant::now();
+            assert!(st.apply_extension_snapshot(snap).0);
+            apply_total += t.elapsed();
+        }
+        let offthread_apply_ms = apply_total.as_secs_f64() * 1000.0 / iters as f64;
+
+        eprintln!(
+            "BENCH prefs={}KB secure={}KB | sync_unchanged={:.3}ms | sync_changed={:.3}ms | offthread_apply_changed={:.4}ms | offthread_unchanged_main_thread=0.000ms",
+            prefs_json.len() / 1024,
+            secure_json.len() / 1024,
+            sync_unchanged_ms,
+            sync_changed_ms,
+            offthread_apply_ms
+        );
 
         let _ = std::fs::remove_dir_all(&root);
     }
