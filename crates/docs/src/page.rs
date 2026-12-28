@@ -51,7 +51,7 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
     let framed = |e: El| e.w_full().px(gutter);
     let words = article(s, l, w, page);
     // As in the browser's window: the frame takes the colour, and the page is a sheet on it.
-    let words = words.fill(l.page);
+    let words = words.fill(l.background);
     let body = if w == Width::Phone || w == Width::Narrow {
         // From one side of the window to the other.
         col().w_full().gap(20.0).pt(20.0).child(components(s, l, true).px(gutter - 10.0)).child(words.w_full().px(gutter).pt(SHEET).pb(96.0))
@@ -64,16 +64,16 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
         }
         framed(b)
     };
-    col().key("page").overlay_target(MENUS).w_full().fill(l.frame).items_center().child(top(s, l, w, framed)).child(body)
+    col().key("page").overlay_target(MENUS).w_full().fill(l.sidebar).items_center().child(top(s, l, w, framed)).child(body)
 }
 
 fn top(s: &Docs, l: &Look, w: Width, framed: impl Fn(El) -> El) -> El {
     let name = row().gap(8.0).center_y().child(horizon::wordmark(l, if w == Width::Phone { 14.0 } else { 18.0 }));
     // A phone has room for one word less.
-    let name = if w == Width::Phone { name } else { name.child(text("components").font(l.font(14.0, 400.0)).color(l.muted)) };
-    let paths = row().href(BOARD).h(32.0).px(if w == Width::Phone { 6.0 } else { 12.0 }).center_y().hover_group().child(text("User paths").font(l.font(13.0, 400.0)).color(l.muted).group_color(l.ink));
+    let name = if w == Width::Phone { name } else { name.child(text("components").font(l.font(14.0, 400.0)).color(l.muted_foreground)) };
+    let paths = row().href(BOARD).h(32.0).px(if w == Width::Phone { 6.0 } else { 12.0 }).center_y().hover_group().child(text("User paths").font(l.font(13.0, 400.0)).color(l.muted_foreground).group_color(l.foreground));
     let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(looks(s, l)));
-    col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.ink.alpha(0.12)).a11y_hidden())
+    col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.foreground.alpha(0.12)).a11y_hidden())
 }
 
 /// The colour of the page, and whether it is light or dark. A browser that gets only the HTML can't
@@ -113,9 +113,9 @@ fn theme(s: &Docs, l: &Look) -> El {
     let picks = s.any_colour && !s.night;
     let any = Swatch::new(l, "Any other colour", color(s.colour.hex())).any(true).on(!s.night && at.is_none()).open(picks);
     let any = press(any, "any", |s, _| (s.any_colour, s.night) = (!s.any_colour || s.night, false), String::new());
-    let line = |words: &str, end: El| row().w_full().center_y().child(text(words.to_string()).font(l.font(12.5, 450.0)).color(l.ink).grow(1.0)).child(end);
+    let line = |words: &str, end: El| row().w_full().center_y().child(text(words.to_string()).font(l.font(12.5, 450.0)).color(l.foreground).grow(1.0)).child(end);
     let shown = if s.night { "Its own" } else if at.is_some() { name } else { s.colour.hex() };
-    let shown = text(shown.to_string()).font(l.font(11.5, 450.0)).color(l.muted);
+    let shown = text(shown.to_string()).font(l.font(11.5, 450.0)).color(l.muted_foreground);
     let mut body = col().w(260.0).padding(14.0).gap(10.0)
         .child(line("Colour", shown))
         .child(row().role("radiogroup").label("Colour").w_full().justify_between().children(swatches.chain([any]).collect::<Vec<_>>()));
@@ -123,7 +123,7 @@ fn theme(s: &Docs, l: &Look) -> El {
         body = body.child(ColorPicker::new(l, "theme-colour", "Colour", &s.colour).width(232.0).edit(|s: &mut Docs| &mut s.colour));
     }
     let private = Switch::new(l, "Private Night").on(s.night).press(|s: &mut Docs, _| s.night = !s.night).key("theme-private");
-    let body = body.child(el().w_full().h(1.0).fill(l.line).a11y_hidden()).child(line("Private Night", private));
+    let body = body.child(el().w_full().h(1.0).fill(l.border).a11y_hidden()).child(line("Private Night", private));
     Popup::under("theme").mount(button, Popover::new(l, "Theme").body(body).view(), |s: &mut Docs, _| s.theme_open = false)
 }
 
@@ -133,15 +133,15 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
     let link = |i: usize, p: &Page| {
         let here = i == s.page;
         let will_open = enter_target == Some(i);
-        let words = text(p.title).font(l.font(13.5, if here || will_open { 600.0 } else { 400.0 })).color(if here || will_open { l.ink } else { l.muted }).group_color(l.ink);
+        let words = text(p.title).font(l.font(13.5, if here || will_open { 600.0 } else { 400.0 })).color(if here || will_open { l.foreground } else { l.muted_foreground }).group_color(l.foreground);
         let mut e = row().key(format!("nav-{}", p.slug)).h(32.0).px(10.0).center_y().radius(8.0).hover_group().child(words);
         if will_open {
-            e = e.child(spacer()).child(text("↵").font(l.font(11.5, 500.0)).color(l.muted));
-            e = e.fill(l.ink.alpha(0.10)).border(1.0, l.ink.alpha(0.24));
+            e = e.child(spacer()).child(text("↵").font(l.font(11.5, 500.0)).color(l.muted_foreground));
+            e = e.fill(l.foreground.alpha(0.10)).border(1.0, l.foreground.alpha(0.24));
         } else if here {
             e = e.fill(l.query_tone().ink.alpha(0.15));
         } else {
-            e = e.hover_fill(l.ink.alpha(0.06));
+            e = e.hover_fill(l.foreground.alpha(0.06));
         }
         let e = if here { e.current(Current::Page) } else { e };
         // Keep a real `<a href>` for static HTML, Cmd-click, right-click and screen readers, while
@@ -168,13 +168,13 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
         }
         shown += 1;
         if p.group != group {
-            list = list.child(text(p.group).font(l.font(13.5, 650.0)).color(l.ink).px(10.0).pt(if group.is_empty() { 8.0 } else { 28.0 }).pb(6.0));
+            list = list.child(text(p.group).font(l.font(13.5, 650.0)).color(l.foreground).px(10.0).pt(if group.is_empty() { 8.0 } else { 28.0 }).pb(6.0));
             group = p.group;
         }
         list = list.child(link(i, p));
     }
     if shown == 0 {
-        list = list.child(text("No matching components").font(l.font(13.0, 400.0)).color(l.muted).px(10.0).pt(8.0));
+        list = list.child(text("No matching components").font(l.font(13.0, 400.0)).color(l.muted_foreground).px(10.0).pt(8.0));
     }
     nav(list)
 }
@@ -196,10 +196,10 @@ fn contents(s: &Docs, l: &Look, w: Width, page: &Page) -> El {
         all.extend((!page.pieces.is_empty()).then_some(("pieces", pieces_heading(page).0, false)));
     }
     let mut nav = col().key("contents").role("navigation").label("On this page").w(150.0).shrink_by(0.0)
-        .child(text("On this page").font(l.font(13.5, 650.0)).color(l.ink).pb(8.0));
+        .child(text("On this page").font(l.font(13.5, 650.0)).color(l.foreground).pb(8.0));
     for (id, words, inside) in all {
         let link = row().href(format!("#{id}")).h(28.0).pl(if inside { 14.0 } else { 0.0 }).center_y().hover_group();
-        let (weight, ink) = if inside { (400.0, l.muted) } else { (500.0, l.ink) };
+        let (weight, ink) = if inside { (400.0, l.muted_foreground) } else { (500.0, l.foreground) };
         nav = nav.child(link.child(text(words).font(l.font(13.0, weight)).color(ink).group_color(l.query_tone().ink)));
     }
     nav
@@ -214,7 +214,7 @@ fn pair(s: &Docs, l: &Look, w: Width, pair: &[(&str, &str); 2]) -> El {
             .child(parts::frame(l, name, vec![parts::stage(Width::Phone, (examples::named(name).draw)(l, s), 104.0)]))
             .child(col().w_full().gap(8.0).child(el().w_full().h(2.0).fill(tone).a11y_hidden())
                 .child(text(word).font(l.font(14.0, 600.0)).color(tone))
-                .child(prose(l, why, 14.5, l.ink).w_full()));
+                .child(prose(l, why, 14.5, l.foreground).w_full()));
         both = both.child(if w == Width::Phone { side.w_full() } else { side.w(0.0).grow(1.0).min_w(0.0) });
     }
     both.w_full().mt(32.0)
@@ -228,7 +228,7 @@ fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
     };
     let mut a = col().key(format!("{}-page", page.slug)).role("main")
         .child(heading(l, page.slug, page.title, 1))
-        .child(prose(l, lead, 18.0, l.muted).mt(6.0).mb(24.0));
+        .child(prose(l, lead, 18.0, l.muted_foreground).mt(6.0).mb(24.0));
     if let Some(sections) = page.sections {
         for (id, title, body) in sections(s, l, w) {
             a = a.child(heading(l, id, title, 2)).child(body);
@@ -251,23 +251,23 @@ fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
     for (i, e) in own(page).enumerate() {
         a = a.child(col().key(format!("{}-section", e.name)).w_full()
             .child(heading(l, e.name, e.title(), 3).mt(if i == 0 { 20.0 } else { 44.0 }))
-            .child(prose(l, &e.about(), 15.0, l.muted).mt(4.0).mb(16.0))
+            .child(prose(l, &e.about(), 15.0, l.muted_foreground).mt(4.0).mb(16.0))
             .child(parts::example(s, l, w, e.name, e.title(), (e.draw)(l, s), source::code(e.name).to_string())));
     }
     if let Some(shown) = page.play {
         a = a.child(heading(l, "try", "Try it", 2))
-            .child(prose(l, "Change it, and the code follows.", 15.5, l.muted).mt(6.0).mb(16.0))
+            .child(prose(l, "Change it, and the code follows.", 15.5, l.muted_foreground).mt(6.0).mb(16.0))
             .child(play::view(s, l, w, shown));
     }
     a = when(s, l, w, page, a);
     if !page.item.is_empty() {
         a = a.child(heading(l, "options", "Options", 2))
-            .child(prose(l, &format!("Start with `new`, add any of these, and finish with `{}`.", source::last(page.item)), 15.5, l.muted).mt(6.0))
+            .child(prose(l, &format!("Start with `new`, add any of these, and finish with `{}`.", source::last(page.item)), 15.5, l.muted_foreground).mt(6.0))
             .child(parts::options(l, w, "options", source::options(page.item)));
     }
     let own = source::parts(parts_of(page));
     if !own.is_empty() {
-        let one = |words: &str| prose(l, words, 15.5, l.muted).mt(6.0);
+        let one = |words: &str| prose(l, words, 15.5, l.muted_foreground).mt(6.0);
         a = a.child(heading(l, "parts", "Its parts", 2));
         a = if page.filled_by.is_empty() {
             let names: Vec<String> = source::fills(page.item).iter().map(|name| format!("`{name}`")).collect();
@@ -291,7 +291,7 @@ fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
     }
     let (title, words) = pieces_heading(page);
     a.child(heading(l, "pieces", title, 2))
-        .child(prose(l, words, 15.5, l.muted).mt(6.0))
+        .child(prose(l, words, 15.5, l.muted_foreground).mt(6.0))
         .child(parts::pieces(l, w, "pieces", source::pieces(page.pieces)))
 }
 
@@ -318,8 +318,8 @@ fn when(s: &Docs, l: &Look, w: Width, page: &'static Page, a: El) -> El {
     let mut list = col().key("when-list").role("list").w_full().gap(8.0).mt(12.0);
     for words in page.when {
         list = list.child(row().role("listitem").w_full().gap(12.0).items_start()
-            .child(el().size(5.0, 5.0).radius(2.5).fill(l.muted).mt(10.0).shrink_by(0.0))
-            .child(prose(l, words, 15.5, l.ink).w(0.0).grow(1.0).min_w(0.0)));
+            .child(el().size(5.0, 5.0).radius(2.5).fill(l.muted_foreground).mt(10.0).shrink_by(0.0))
+            .child(prose(l, words, 15.5, l.foreground).w(0.0).grow(1.0).min_w(0.0)));
     }
     page.pairs.iter().fold(a.child(heading(l, "when", "When to use it", 2)).child(list), |a, p| a.child(pair(s, l, w, p)))
 }

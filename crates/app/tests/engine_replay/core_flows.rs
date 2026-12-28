@@ -16,7 +16,7 @@ fn open_a_page_and_get_its_title() {
         let (w, h, mut rgba) = rt.capture_subtree_pixels("sidebar").unwrap().to_rgba().unwrap();
         // The sidebar draws on the window's frame colour: put it back under the capture, so the
         // picture reads as it does in the app (not light text on a transparent background).
-        let frame = lointain_core::derive::srgb(rt.state.theme.colors.frame).map(|c| (c * 255.0).round());
+        let frame = lointain_core::derive::srgb(rt.state.theme.colors.sidebar).map(|c| (c * 255.0).round());
         for px in rgba.as_chunks_mut::<4>().0 {
             let a = px[3] as f32 / 255.0;
             for i in 0..3 {

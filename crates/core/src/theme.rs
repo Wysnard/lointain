@@ -335,8 +335,8 @@ mod tests {
                 let t = parse(&src, mode).unwrap();
                 for space in &t.spaces {
                     let c = t.palette(read(space)).colors;
-                    for (name, sign) in [("ink", c.ink), ("muted", c.muted), ("quiet", c.quiet), ("danger_ink", c.danger_ink), ("good_ink", c.good_ink), ("warn_ink", c.warn_ink)] {
-                        for (on, ground) in [("page", c.page), ("card", c.card), ("popover", c.popover)] {
+                    for (name, sign) in [("ink", c.foreground), ("muted", c.muted_foreground), ("quiet", c.quiet), ("danger_ink", c.danger_ink), ("good_ink", c.good_ink), ("warn_ink", c.warn_ink)] {
+                        for (on, ground) in [("page", c.background), ("card", c.card), ("popover", c.popover)] {
                             assert!(contrast(sign, ground) >= 4.5, "{what}, {mode:?}, {space}: {name} on the {on} is {:.2}", contrast(sign, ground));
                         }
                     }
@@ -358,18 +358,18 @@ mod tests {
         };
         let (light, dark) = (Theme::default_theme(), Theme::dark_theme());
         assert_eq!([light.colors.sheet, light.colors.card, light.colors.popover].map(hex), ["#FFFFFF"; 3]);
-        near(light.colors.page, "#F9F9F9");
-        near(light.colors.ink, "#171717");
-        near(light.colors.muted, "#525257");
+        near(light.colors.background, "#F9F9F9");
+        near(light.colors.foreground, "#171717");
+        near(light.colors.muted_foreground, "#525257");
         near(light.colors.danger_ink, "#A6372A");
-        near(dark.colors.page, "#1E1E1E");
+        near(dark.colors.background, "#1E1E1E");
         near(dark.colors.card, "#2B2B2B");
-        near(dark.colors.ink, "#EDEDEF");
+        near(dark.colors.foreground, "#EDEDEF");
         let night = night(&light);
-        near(night.colors.page, "#08060F");
+        near(night.colors.background, "#08060F");
         near(night.colors.card, "#1A1628");
-        near(night.colors.ink, "#ECE8F6");
-        near(night.colors.accent, "#B8A6FF");
+        near(night.colors.foreground, "#ECE8F6");
+        near(night.colors.primary, "#B8A6FF");
     }
 
     /// A rule for a colour nothing draws would be changed one day with no effect, and nobody would know.

@@ -1149,7 +1149,7 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     let reduced = cx.system_reduced_motion();
     cx.reduced_motion(reduced);
     let l = crate::view::look(s);
-    cx.focus_ring(2.0, 1.0, l.accent);
+    cx.focus_ring(2.0, 1.0, l.primary);
     let page = s.slot.unwrap_or_else(|| crate::initial_card_rect(s, crate::WINDOW));
     // From the lower corner: while its window grows to its size, the buttons stay in place.
     let Some(c) = shown(s) else { return el().w_full().h_full() };
@@ -1174,7 +1174,7 @@ fn part(l: &Look, glyph: &'static Icon, title: &str, about: String) -> El {
         .grow(1.0)
         .min_w(0.0)
         .gap(1.0)
-        .child(text(title.to_string()).font(l.font(12.5, 550.0)).color(l.ink))
+        .child(text(title.to_string()).font(l.font(12.5, 550.0)).color(l.foreground))
         .child(text(about).font(l.font(11.5, 440.0)).color(muted_fg(l)).wrap());
     row().w_full().gap(10.0).child(icon(glyph, 15.0).color(muted_fg(l)).mt(1.0).shrink_by(0.0)).child(words)
 }
@@ -1208,12 +1208,12 @@ fn sent(c: &Card, l: &Look, text_h: f32, hold_h: Option<f32>, private: bool) -> 
     let head = row()
         .w_full()
         .center_y()
-        .child(text("What will be sent").font(l.font(12.5, 600.0)).color(l.ink).grow(1.0))
+        .child(text("What will be sent").font(l.font(12.5, 600.0)).color(l.foreground).grow(1.0))
         .child(button.key("report-read").expanded(c.reading).controls("report-text"));
     let mut b = card::Card::new(l).inset(true).padding(12.0).gap(10.0).child(head);
     if c.reading {
         let mono = TextStyle::new(11.0, 450.0).family(Family::SystemMono).lh(16.0);
-        let whole = text(c.text.clone()).key("report-text").font(mono).color(l.ink).wrap_anywhere().selectable(true);
+        let whole = text(c.text.clone()).key("report-text").font(mono).color(l.foreground).wrap_anywhere().selectable(true);
         let mut block = col()
             .key("report-scroll")
             .w_full()
@@ -1350,7 +1350,7 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, su
         .gap(8.0)
         .center_y()
         .shrink_by(0.0)
-        .child(text(title).key("report-title").role("heading").font(l.font(14.0, 620.0)).color(l.ink).grow(1.0))
+        .child(text(title).key("report-title").role("heading").font(l.font(14.0, 620.0)).color(l.foreground).grow(1.0))
         .child(IconButton::new(l, &icons::CLOSE, "Close").small().disabled(c.sending).press(close).key("report-close"));
     let mut b = col()
         .key("report-card")
@@ -1363,7 +1363,7 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, su
         .gap(12.0)
         .radius(RADIUS)
         .fill(l.card)
-        .border(1.0, if l.dark { l.line } else { l.ink.alpha(0.10) })
+        .border(1.0, if l.dark { l.border } else { l.foreground.alpha(0.10) })
         .on_key(on_card_key)
         .on_layout_tx(|s: &mut State, r: [f32; 4], tx: &mut Tx| {
             let h = Some(r[3].ceil());

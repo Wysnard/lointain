@@ -291,7 +291,7 @@ pub fn title(s: &State, l: &Look) -> El {
                 .radius(5.0)
                 .child(icon(&icons::MASK, 15.0).color(l.private_ink))
                 .child(text("PRIVATE").font(l.label()).color(l.private_ink))
-                .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.ink.alpha(0.7))),
+                .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.foreground.alpha(0.7))),
         )
         .child(end_button(s, l))
 }
@@ -334,7 +334,7 @@ fn end_button(s: &State, l: &Look) -> El {
         })
         .child(icon(&icons::CLOSE, 11.0).color(ink))
         .child(text(label).font(l.font(11.5, 650.0)).color(ink))
-        .child(if hint.is_empty() { el() } else { text(hint).font(l.font(11.0, 600.0)).color(l.muted) })
+        .child(if hint.is_empty() { el() } else { text(hint).font(l.font(11.0, 600.0)).color(l.muted_foreground) })
 }
 
 /// The private space with no page: Private Night Alpine Dusk — subtle violet Alps fading up from
@@ -397,14 +397,14 @@ fn start_with_horizon<'a>(
         .key("private-heading")
         .role("heading")
         .font(l.font(if compact { 28.0 } else { 34.0 }, 350.0).tracking(-0.6).lh(if compact { 33.6 } else { 40.8 }))
-        .color(l.ink)
+        .color(l.foreground)
         .mt(if compact { 10.0 } else { 18.0 })
         .mb(if compact { 7.0 } else { 10.0 });
 
     let subtitle = text("Private tabs stay out of your history.\nSign-ins are separate and clear when you end the session.")
         .key("private-subtitle")
         .font(l.body().lh(l.size * 1.55))
-        .color(l.muted)
+        .color(l.muted_foreground)
         .wrap()
         .align(rune::Align::Center)
         .max_w(440.0);
@@ -419,8 +419,8 @@ fn start_with_horizon<'a>(
             .center_y()
             .radius(5.0)
             .fill(l.wash(0.06))
-            .border(1.0, l.line)
-            .child(text(go_keys).font(l.font(11.0, 600.0)).color(l.muted))
+            .border(1.0, l.border)
+            .child(text(go_keys).font(l.font(11.0, 600.0)).color(l.muted_foreground))
     };
 
     let go = row()
@@ -446,7 +446,7 @@ fn start_with_horizon<'a>(
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
         .child(icon(&icons::SEARCH, 16.0).color(ink))
-        .child(text("Go anywhere, privately").font(l.body()).color(l.ink))
+        .child(text("Go anywhere, privately").font(l.body()).color(l.foreground))
         .child(spacer())
         .child(go_cap);
 
@@ -454,7 +454,7 @@ fn start_with_horizon<'a>(
     let downloads_note = text("Downloads stay on your Mac.")
         .key("private-downloads-note")
         .font(l.font(if compact { 11.5 } else { 12.0 }, 450.0))
-        .color(l.muted)
+        .color(l.muted_foreground)
         .align(rune::Align::Center);
 
     let details_btn = row()
@@ -500,14 +500,14 @@ fn start_with_horizon<'a>(
             .px(if short { 10.0 } else { 12.0 })
             .py(if short { 7.0 } else { 12.0 })
             .radius(10.0)
-            .fill(l.page)
+            .fill(l.background)
             .border(1.0, m.alpha(0.20))
             .shade(l.shadow_lifted)
             .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
             .child(
                 text("Sites you visit can still identify you. Your network provider or employer may also see which sites you visit.")
                     .font(l.font(12.0, 450.0).lh(if short { 17.0 } else { 19.2 }))
-                    .color(l.muted)
+                    .color(l.muted_foreground)
                     .wrap()
                     .align(rune::Align::Start)
                     .w_full(),
@@ -585,7 +585,7 @@ pub fn strip_badge(s: &State, l: &Look) -> El {
         .border(1.0, m.alpha(0.25))
         .child(icon(&icons::MASK, 14.0).color(l.private_ink))
         .child(text("PRIVATE").font(l.label()).color(l.private_ink))
-        .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.ink.alpha(0.7)))
+        .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.foreground.alpha(0.7)))
         .child(end_button(s, l))
 }
 
@@ -612,7 +612,7 @@ pub fn away_badge(s: &State, l: &Look) -> El {
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State| s.open_private())
         .child(icon(&icons::MASK, 13.0).color(l.private_ink))
-        .child(text(match n { 0 => "Private".to_string(), 1 => "Private · 1 tab".into(), _ => format!("Private · {n} tabs") }).font(l.font(11.5, 650.0)).color(l.ink.alpha(0.8)))
+        .child(text(match n { 0 => "Private".to_string(), 1 => "Private · 1 tab".into(), _ => format!("Private · {n} tabs") }).font(l.font(11.5, 650.0)).color(l.foreground.alpha(0.8)))
 }
 
 /// The ending's own notice, in place of the plain one: the mask, "Private browsing ended",
@@ -642,8 +642,8 @@ pub fn ended_notice(s: &State, l: &Look, msg: &str) -> Option<El> {
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(1.0)
-                    .child(text("Private browsing ended").font(l.font(l.size - 0.5, 650.0)).color(l.ink))
-                    .child(text(detail).font(l.small()).color(l.muted).wrap_anywhere().w_full()),
+                    .child(text("Private browsing ended").font(l.font(l.size - 0.5, 650.0)).color(l.foreground))
+                    .child(text(detail).font(l.small()).color(l.muted_foreground).wrap_anywhere().w_full()),
             ),
     )
 }
@@ -672,8 +672,8 @@ pub fn ended_strip(l: &Look, msg: &str) -> Option<El> {
             .border(1.0, m.alpha(0.45))
             .transition(Transition::offset(0.0, -6.0).combined(Transition::opacity()))
             .child(row().size(20.0, 20.0).center().radius(10.0).fill(m.alpha(0.18)).child(icon(&icons::MASK, 12.0).color(m)))
-            .child(text("Private browsing ended").font(l.font(l.size - 1.0, 650.0)).color(l.ink))
-            .child(if detail.is_empty() { el() } else { text(format!("· {detail}")).font(l.small()).color(l.muted) }),
+            .child(text("Private browsing ended").font(l.font(l.size - 1.0, 650.0)).color(l.foreground))
+            .child(if detail.is_empty() { el() } else { text(format!("· {detail}")).font(l.small()).color(l.muted_foreground) }),
     )
 }
 
@@ -807,7 +807,7 @@ mod tests {
             .w_full()
             .h_full()
             .radius(s.app.theme.radius.page)
-            .fill(l.page);
+            .fill(l.background);
         if s.app.b.current().active.is_some() {
             return card;
         }

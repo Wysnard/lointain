@@ -83,7 +83,7 @@ impl<'a> Card<'a> {
         let (fill, edge) = if self.error {
             (red.alpha(if l.deep { 0.08 } else if l.dark { 0.14 } else { 0.08 }), red.alpha(if l.dark { 0.45 } else { 0.35 }))
         } else {
-            (if self.inset { l.page } else { l.card }, l.line)
+            (if self.inset { l.background } else { l.card }, l.border)
         };
         let mut c = col().w_full().min_w(0.0).radius(r).fill(fill).border(1.0, edge);
         c = if self.rows { c.clip_rounded(r) } else { c.padding(self.padding).gap(self.gap) };
@@ -96,7 +96,7 @@ impl<'a> Card<'a> {
 
 /// A card's title, for one that shares its line with a button.
 pub fn heading(l: &Look, words: impl Into<String>) -> El {
-    text(words.into()).font(l.font(13.5, 650.0)).color(l.ink)
+    text(words.into()).font(l.font(13.5, 650.0)).color(l.foreground)
 }
 
 // ---- Divider ------------------------------------------------------------------------------------
@@ -150,7 +150,7 @@ impl<'a> ControlRow<'a> {
     pub fn control(self, control: El) -> El {
         let l = self.l;
         let font = if self.note.is_some() { l.font(13.0, 550.0) } else { l.body() };
-        let mut words = col().min_w(0.0).gap(2.0).child(text(self.title).font(font).color(l.ink).wrap());
+        let mut words = col().min_w(0.0).gap(2.0).child(text(self.title).font(font).color(l.foreground).wrap());
         if let Some(note) = self.note {
             words = words.child(text(note).font(l.small()).color(muted_fg(l)).wrap());
         }
@@ -212,7 +212,7 @@ impl<'a> EmptyState<'a> {
         if let Some(g) = self.icon {
             c = c.child(icon(g, glyph).color(muted_fg(l).alpha(0.68)));
         }
-        c = c.child(text(self.title).font(l.font(title, 560.0)).color(l.ink).wrap());
+        c = c.child(text(self.title).font(l.font(title, 560.0)).color(l.foreground).wrap());
         if let Some(w) = self.words {
             c = c.child(text(w).font(l.font(words, 430.0)).color(muted_fg(l)).wrap());
         }

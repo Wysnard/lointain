@@ -24,7 +24,7 @@ fn edges(l: &Look, size: Size) -> El {
         .center_y()
         .radius(size.radius(l.t.radius.control))
         .fill(l.wash(0.04))
-        .border(1.0, if l.dark { l.line } else { l.ink.alpha(0.10) })
+        .border(1.0, if l.dark { l.border } else { l.foreground.alpha(0.10) })
 }
 
 /// Shared outer box styling for [`Field`] and [`TextArea`]: error border, focus-within ring,
@@ -62,8 +62,8 @@ fn build_input<S: 'static>(
     f: impl for<'b> Fn(&'b mut S) -> &'b mut TextEdit + 'static,
 ) -> El {
     let raw = text_input(value, style)
-        .color(l.ink)
-        .caret(l.accent, l.accent.alpha(0.3))
+        .color(l.foreground)
+        .caret(l.primary, l.primary.alpha(0.3))
         .min_w(0.0)
         .focus_ring(0.0, 0.0, rune::Color::TRANSPARENT);
     let mut field = TextField::wrap(raw)

@@ -8,7 +8,7 @@ use crate::{Edges, Look, icons, mix_oklab};
 
 /// Quiet structural hairline used for chrome dividers and inner row separators.
 pub fn quiet_line(l: &Look) -> Color {
-    if l.dark { l.line } else { l.ink.alpha(0.07) }
+    if l.dark { l.border } else { l.foreground.alpha(0.07) }
 }
 
 /// Accent ink for selected controls and active status labels: harmonizes with coloured spaces and
@@ -22,7 +22,7 @@ pub fn active_accent(l: &Look) -> Color {
     if chroma < 0.04 {
         l.calm
     } else {
-        mix_oklab(l.space, l.ink, 0.35)
+        mix_oklab(l.space, l.foreground, 0.35)
     }
 }
 
@@ -42,7 +42,7 @@ pub fn accent_words(l: &Look) -> Color {
 
 /// The ink of unselected labels.
 pub fn muted_fg(l: &Look) -> Color {
-    l.muted
+    l.muted_foreground
 }
 
 // ---- Switch -------------------------------------------------------------------------------------
@@ -134,9 +134,9 @@ impl<'a> Checkbox<'a> {
         let l = self.l;
         let b = row().size(17.0, 17.0).center().shrink_by(0.0).radius(5.0);
         let b = if self.on {
-            b.fill(l.ink).child(icon(&icons::CHECK, 11.5).color(l.card))
+            b.fill(l.foreground).child(icon(&icons::CHECK, 11.5).color(l.card))
         } else {
-            b.fill(l.card).border(1.25, l.ink.alpha(if l.dark { 0.45 } else { 0.32 }))
+            b.fill(l.card).border(1.25, l.foreground.alpha(if l.dark { 0.45 } else { 0.32 }))
         };
         if self.disabled { b.opacity(0.45) } else { b }
     }
@@ -224,7 +224,7 @@ impl<'a> Segmented<'a> {
         let items = options.into_iter().enumerate().map(|(i, (val, label))| {
             let on = current.eq_ignore_ascii_case(val) && !disabled;
             let weight = if crowded { (label.chars().count() as f32 / 3.0).clamp(0.75, 1.5) } else { segment_weight(&label) };
-            let ink = if on { l.ink } else { muted_fg(l) };
+            let ink = if on { l.foreground } else { muted_fg(l) };
             let glyph = icons.get(i);
             let words = match glyph {
                 Some(glyph) => icon(glyph, 15.0).color(ink).shrink_by(0.0),
@@ -278,7 +278,7 @@ mod tests {
         let dark = Theme::dark_theme();
         for hex in dark.spaces.iter().map(String::as_str).chain(["#FF0000", "#FFFF00", "#000000", "#FFFFFF", "#1BA39C"]) {
             let l = Look::new(&dark, hex);
-            let (knob, page) = (wcag_contrast(Color::WHITE, on_track(&l)), wcag_contrast(on_track(&l), l.page));
+            let (knob, page) = (wcag_contrast(Color::WHITE, on_track(&l)), wcag_contrast(on_track(&l), l.background));
             assert!(knob >= 3.0 && page >= 3.0, "{hex}: the knob {knob:.2}, the track {page:.2}");
         }
     }

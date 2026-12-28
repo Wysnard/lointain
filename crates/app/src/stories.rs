@@ -136,7 +136,7 @@ fn horizontal_list() -> Story<Shown> {
             let fit = fit(s);
             s.list.go(fit, what, false, tx)
         });
-        on(l.frame, 360.0, row().center().child(live))
+        on(l.sidebar, 360.0, row().center().child(live))
     })
     .variant("Everything fits", set(&ITEMS, 4))
     .variant("Private Night", set(&LOOK, 1))
@@ -151,7 +151,7 @@ fn tab_row() -> Story<Shown> {
         let line = TabRow::new(l).active(active).chosen(state == 2).previewed(state == 3).asleep(s.on(&NO_PAGE) && !active).has_keys(s.on(&KEYS_ON));
         let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
         let r = line.view([line.title(icon, s.title), line.close()]);
-        on(l.frame, s.knobs.get(&WIDTH), r)
+        on(l.sidebar, s.knobs.get(&WIDTH), r)
     })
     .variant("At rest", |_| {})
     .variant("Active", set(&FILL, 1))
@@ -195,7 +195,7 @@ fn folder() -> Story<Shown> {
             (true, true) => block.child(line.empty()),
             (true, false) => block.child(line.tabs(pages.iter().map(page).collect())),
         };
-        on(l.frame, s.knobs.get(&WIDTH), block)
+        on(l.sidebar, s.knobs.get(&WIDTH), block)
     })
     .variant("Closed", |_| {})
     .variant("Open", set(&OPEN, 1))
@@ -225,7 +225,7 @@ fn tile() -> Story<Shown> {
         let state = s.pick(&TILE);
         let look = PinTile::new(l).active(state == 1).chosen(state == 2).asleep(state == 3).has_keys(s.on(&KEYS_ON)).private(l.dark && !l.deep);
         let tile = look.view([look.icon(icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)))]);
-        on(l.frame, 72.0, tile)
+        on(l.sidebar, 72.0, tile)
     })
     .variant("At rest", |_| {})
     .variant("Active", set(&TILE, 1))
@@ -274,7 +274,7 @@ fn switch() -> Story<Shown> {
     story("Inputs/Switch", "", GROUPS, |s, l| {
         let is_on = s.on(&ON);
         let flip = move |s: &mut Shown, _: &mut Tx| s.knobs.set(&ON, if is_on { 0.0 } else { 1.0 });
-        on(l.page, 80.0, row().center().child(Switch::new(l, "A setting").on(is_on).press(flip).key("switch")))
+        on(l.background, 80.0, row().center().child(Switch::new(l, "A setting").on(is_on).press(flip).key("switch")))
     })
     .variant("Off", |_| {})
     .variant("On", set(&ON, 1))
@@ -379,7 +379,7 @@ fn segmented() -> Story<Shown> {
         let options = [("none", "None"), ("low", "Low"), ("medium", "Medium"), ("high", "High")].map(|(v, n)| (v, n.to_string()));
         let current = if s.picked.is_empty() { "medium" } else { s.picked };
         let pick = |s: &mut Shown, v: &'static str, _: &mut Tx| s.picked = v;
-        on(l.page, 300.0, row().center().child(Segmented::new(l, "level").options(options.clone()).current(current).disabled(s.on(&OFF)).pick(pick)))
+        on(l.background, 300.0, row().center().child(Segmented::new(l, "level").options(options.clone()).current(current).disabled(s.on(&OFF)).pick(pick)))
     })
     .variant("In use", |_| {})
     .variant("Disabled", set(&OFF, 1))
@@ -399,7 +399,7 @@ fn dropdown() -> Story<Shown> {
             .disabled(s.on(&OFF))
             .open(&s.menu)
             .pick(|s: &mut Shown| &mut s.menu, |s: &mut Shown, v, _| s.picked = SPACES.iter().find(|x| x.0 == v).map_or("", |x| x.0));
-        on(l.page, 300.0, row().center().child(live)).overlay_target(MENUS)
+        on(l.background, 300.0, row().center().child(live)).overlay_target(MENUS)
     })
     .variant("Small", set(&SIZE, 0))
     .variant("Disabled", set(&OFF, 1))
@@ -417,7 +417,7 @@ fn field() -> Story<Shown> {
         if s.on(&ICON) {
             f = f.icon(&icons::SEARCH);
         }
-        on(l.page, 300.0, row().center().child(f.edit(|s: &mut Shown| &mut s.typed).w(220.0)))
+        on(l.background, 300.0, row().center().child(f.edit(|s: &mut Shown| &mut s.typed).w(220.0)))
     })
     .variant("With an icon", set(&ICON, 1))
     .variant("Error", set(&ERROR, 1))
@@ -436,7 +436,7 @@ fn text_area() -> Story<Shown> {
             .lines(lines)
             .error(s.on(&ERROR))
             .disabled(s.on(&OFF));
-        on(l.page, 320.0, row().center().child(a.edit(|s: &mut Shown| &mut s.typed).w(280.0)))
+        on(l.background, 320.0, row().center().child(a.edit(|s: &mut Shown| &mut s.typed).w(280.0)))
     })
     .variant("Five lines", set(&LINES, 1))
     .variant("Error", set(&ERROR, 1))
@@ -532,9 +532,9 @@ fn glyphs() -> Story<Shown> {
     story("Foundations/Icons", "", GROUPS, |s, l| {
         let size = s.knobs.get(&SIZE);
         let cell = |&(name, glyph): &(&str, &'static Icon)| {
-            col().w(72.0).gap(8.0).center().child(icon(glyph, size).color(l.ink)).child(text(name.to_string()).font(l.font(11.0, 450.0)).color(l.muted))
+            col().w(72.0).gap(8.0).center().child(icon(glyph, size).color(l.foreground)).child(text(name.to_string()).font(l.font(11.0, 450.0)).color(l.muted_foreground))
         };
-        on(l.frame, 360.0, SHOWN.chunks(5).fold(col().gap(20.0), |c, five| c.child(five.iter().fold(row(), |r, g| r.child(cell(g))))))
+        on(l.sidebar, 360.0, SHOWN.chunks(5).fold(col().gap(20.0), |c, five| c.child(five.iter().fold(row(), |r, g| r.child(cell(g))))))
     })
 }
 

@@ -165,7 +165,7 @@ impl<'a> Dropdown<'a> {
             b = b.child(mark().shrink_by(0.0));
         }
         b = b
-            .child(text(words.clone()).font(l.font(size.text(), 500.0)).color(if now.is_some() { l.ink } else { muted_fg(l) }).truncate().min_w(0.0).grow(1.0))
+            .child(text(words.clone()).font(l.font(size.text(), 500.0)).color(if now.is_some() { l.foreground } else { muted_fg(l) }).truncate().min_w(0.0).grow(1.0))
             .child(icon(&icons::CHEVRON_DOWN, 12.0).color(muted_fg(l)).shrink_by(0.0));
         if self.disabled {
             return b.opacity(0.45);

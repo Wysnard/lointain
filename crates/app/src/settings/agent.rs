@@ -79,7 +79,7 @@ pub(super) fn cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
         row().w_full().min_w(0.0).gap(12.0).items_start()
             .child(el().pt(1.0).child(icon(ic, 15.0).color(muted_fg(l))))
             .child(col().grow(1.0).min_w(0.0).gap(2.0)
-                .child(text(title).font(l.font(13.0, 550.0)).color(l.ink))
+                .child(text(title).font(l.font(13.0, 550.0)).color(l.foreground))
                 .child(text(words).font(l.small()).color(muted_fg(l)).wrap()))
     });
     out.push(Card::new(l).title(if s.config.agents.ask { "What it may do" } else { "What it may do once it is on" }).padding(pad).children(card::divided(l, may)).view().key("settings-card-agent-may"));
@@ -97,7 +97,7 @@ fn status(s: &State, l: &Look, stack: bool) -> El {
         .center_y()
         .children(ready.then(|| icon(&icons::CHECK, 13.0).color(l.good_ink).shrink_by(0.0)))
         .child(text(welcome::agent_note(setup)).key("settings-agent-note").role("status").font(l.small()).color(if ready { l.good_ink } else { muted_fg(l) }).wrap().grow(1.0).w(0.0).min_w(0.0));
-    let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text("Your agent").font(l.font(13.0, 550.0)).color(l.ink)).child(note);
+    let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text("Your agent").font(l.font(13.0, 550.0)).color(l.foreground)).child(note);
     let who = row().grow(1.0).min_w(0.0).gap(12.0).center_y().child(icons::agent_el(l, s.welcome.agent_is.name(), 28.0)).child(words);
     let line = if stack {
         col().w_full().min_w(0.0).gap(10.0).child(who.grow(0.0).w_full()).child(which(s, l, true))
@@ -173,7 +173,7 @@ fn chatgpt(s: &State, l: &Look, stack: bool) -> El {
     };
     let trouble = c.trouble.as_ref().map(|why| why.words()).or((c.on && !c.live && !c.signing_in()).then(|| crate::chatgpt::Trouble::Ended.words()));
     let words = col().min_w(0.0).gap(2.0)
-        .child(text(title).key("settings-chatgpt-title").font(l.font(13.0, 550.0)).color(l.ink).wrap())
+        .child(text(title).key("settings-chatgpt-title").font(l.font(13.0, 550.0)).color(l.foreground).wrap())
         .child(text(note).key("settings-chatgpt-note").font(l.small()).color(muted_fg(l)).wrap())
         .children(trouble.map(|why| text(why).key("settings-chatgpt-trouble").role("status").font(l.small()).color(l.danger_tone().ink).wrap()));
     let buttons = row().gap(8.0).shrink_by(0.0).children(buttons);

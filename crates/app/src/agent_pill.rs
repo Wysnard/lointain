@@ -1734,7 +1734,7 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     let reduced_motion = cx.system_reduced_motion();
     cx.reduced_motion(reduced_motion);
     let l = crate::view::look(s);
-    cx.focus_ring(2.0, 1.0, l.accent);
+    cx.focus_ring(2.0, 1.0, l.primary);
     let root = el().w_full().h_full();
     let on = page(s);
     // The page, from the window's own corner: laid out in all of it, not in the window, which

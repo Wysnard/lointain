@@ -36,8 +36,8 @@ pub fn colors(l: &Look, glass: bool) -> Colors {
         fill: l.popover.alpha(if glass { 0.96 } else { 1.0 }),
         edge: l.border_float.1,
         rim: l.rim,
-        line: l.line,
-        ink: l.ink,
+        line: l.border,
+        ink: l.foreground,
         muted: l.quiet,
         lit: l.popover_lit,
         danger_ink: l.danger_ink,
@@ -69,15 +69,15 @@ pub fn colors_in_space(l: &Look, glass: Option<f32>) -> Colors {
     let mut c = colors(l, glass.is_some());
     if !l.dark {
         // The Space's colour is deeper than a menu's near white: its grey and red are too.
-        c.muted = l.muted;
-        c.danger_ink = mix_oklab(l.danger_ink, l.ink, 0.15);
+        c.muted = l.muted_foreground;
+        c.danger_ink = mix_oklab(l.danger_ink, l.foreground, 0.15);
     }
     // A dark card stays as it is: a white page behind it would take its pale words.
     if let Some(t) = glass.filter(|t| *t > 0.0 && !l.dark) {
         c.fill = c.fill.alpha(solidity(t));
         // Grey and red need a nearly white card.
         c.muted = c.ink;
-        c.danger_ink = mix_oklab(l.danger_ink, l.ink, 0.55);
+        c.danger_ink = mix_oklab(l.danger_ink, l.foreground, 0.55);
     }
     if l.dark {
         let tint = |on: Color| mix_oklab(on.alpha(1.0), l.wash, 0.14).alpha(on.a);

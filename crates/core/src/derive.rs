@@ -185,11 +185,11 @@ tokens! {
     /// Every colour Lointain draws with, by what it is for.
     Colors: Rgba;
     /// The window around the page.
-    frame,
+    sidebar,
     /// What the frame lies over where the desktop shows through, in a picture of the window.
     frost,
     /// The sheet one of Lointain's own pages is on.
-    page,
+    background,
     /// The card a website lies on. It never takes the Space's colour.
     sheet,
     /// Cards, dialogs and the command bar: what lies on a page or over it.
@@ -207,15 +207,15 @@ tokens! {
     /// What shadows are made of.
     shade,
     /// Words.
-    ink,
+    foreground,
     /// Quieter words.
-    muted,
+    muted_foreground,
     /// Times, hosts and counts. Reads on a lit row too.
     quiet,
     /// Hairlines between things.
-    line,
+    border,
     /// The one main action.
-    accent,
+    primary,
     /// The line between the rows of a list on a page.
     row_line,
     /// A row that is pointed at.
@@ -237,9 +237,9 @@ tokens! {
     /// Behind red words.
     danger_fill,
     /// The button that destroys something.
-    danger_solid,
+    destructive,
     /// The same, pointed at.
-    danger_solid_hover,
+    destructive_hover,
     /// The sign of a thing that failed.
     failed,
     /// The words of a warning.
@@ -422,9 +422,9 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
     let dawn = read(if light { &inputs.dawn } else { &inputs.dusk });
 
     let colors = Colors {
-        frame: from_oklab(frame),
+        sidebar: from_oklab(frame),
         frost: from_oklab([s.page * 0.97, 0.0, 0.0]),
-        page: from_oklab(page),
+        background: from_oklab(page),
         // Lighter than the dark page a site is asked for, and darker than the frame, so that the card's
         // edge still shows. Private browsing's is its own page.
         sheet: from_oklab(if night { page } else { [(s.page * 1.13).min(1.0), 0.0, 0.0] }),
@@ -436,11 +436,11 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
         scrim: with_alpha(shade, 0.12 * s.shadow),
         rim: if light { with_alpha(on_dark, 0.55) } else { with_alpha(ink, 0.06) },
         shade,
-        ink,
-        muted: words(5.8 * s.read, 1.0),
+        foreground: ink,
+        muted_foreground: words(5.8 * s.read, 1.0),
         quiet: words(5.2 * s.read, 1.0),
-        line,
-        accent,
+        border: line,
+        primary: accent,
         row_line: wash(0.18),
         row_hover: wash(0.09),
         row_lit: wash(0.12),
@@ -459,8 +459,8 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
         calm: sign(h.blue, 5.4, 0.04),
         danger_ink,
         danger_fill: behind(danger_ink),
-        danger_solid: solid(h.red, 5.6, 0.16),
-        danger_solid_hover: solid(h.red, 7.0, 0.16),
+        destructive: solid(h.red, 5.6, 0.16),
+        destructive_hover: solid(h.red, 7.0, 0.16),
         failed: sign(h.red, 5.0, 0.17),
         warn_ink,
         warn_fill: behind(warn_ink),

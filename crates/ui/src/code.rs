@@ -134,7 +134,7 @@ impl<'a> CodeBlock<'a> {
             let all = (1..=lines).map(|n| format!("{n:>wide$}")).collect::<Vec<_>>().join("\n");
             body = body.child(text(all).key(format!("{key}-numbers")).font(font).color(muted_fg(l).alpha(0.75)).shrink_by(0.0).mr(4.0).a11y_hidden());
         }
-        let words = rich(shown.to_string(), spans).key(format!("{key}-code")).font(font).color(l.ink).selectable(true);
+        let words = rich(shown.to_string(), spans).key(format!("{key}-code")).font(font).color(l.foreground).selectable(true);
         body = body.child(row().key(format!("{key}-scroll")).grow(1.0).w(0.0).min_w(0.0).scroll_x().scroll_edge_fade(FADE).child(words).child(el().w(if beside { 0.0 } else { PAD_X }).h(1.0).shrink_by(0.0)));
 
         let mut block = col().key(format!("{key}-block")).w_full().min_w(0.0);
@@ -170,7 +170,7 @@ fn lit(l: &Look) -> Color {
 fn ink(l: &Look, mark: Mark) -> Color {
     // Pulled towards the ink, so that code stays quieter than the page's own colours, and the names,
     // which are gold at night, quieter than the lit line.
-    let pull = |c: Color, night: f32| mix_oklab(c, l.ink, if l.dark { night } else { 0.12 });
+    let pull = |c: Color, night: f32| mix_oklab(c, l.foreground, if l.dark { night } else { 0.12 });
     match mark {
         Mark::Comment => muted_fg(l),
         // A number is a value as a text is. Red would say that it destroys something.
@@ -513,7 +513,7 @@ mod tests {
         let air = Theme::default_theme();
         for t in [air.clone(), theme::night(&air)] {
             let l = Look::new(&t, t.space_color(0));
-            for behind in [l.card, l.page, crate::wcag::blend(lit(&l), l.card)] {
+            for behind in [l.card, l.background, crate::wcag::blend(lit(&l), l.card)] {
                 for mark in [Comment, Text, Name, Number] {
                     let ratio = wcag_contrast(ink(&l, mark), behind);
                     assert!(ratio >= 4.5, "{mark:?}, dark {}: {ratio:.2}", l.dark);

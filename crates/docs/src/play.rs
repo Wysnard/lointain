@@ -87,7 +87,7 @@ fn chain(first: String, calls: &[(bool, &str)]) -> String {
 // ---- Controls -----------------------------------------------------------------------------------
 
 fn named(l: &Look, name: &str, control: El) -> El {
-    let words = text(name.to_string()).font(l.font(13.0, 450.0)).color(l.muted).w(76.0).shrink_by(0.0);
+    let words = text(name.to_string()).font(l.font(13.0, 450.0)).color(l.muted_foreground).w(76.0).shrink_by(0.0);
     row().gap(12.0).h(34.0).center_y().child(words).child(control)
 }
 
@@ -133,7 +133,7 @@ fn counted(l: &Look, live: El, presses: u32) -> El {
         1 => "Pressed once".to_string(),
         n => format!("Pressed {n} times"),
     };
-    row().gap(16.0).center_y().child(live).child(text(said).key("play-said").role("status").font(l.font(13.0, 400.0)).color(l.muted))
+    row().gap(16.0).center_y().child(live).child(text(said).key("play-said").role("status").font(l.font(13.0, 400.0)).color(l.muted_foreground))
 }
 
 fn press(s: &mut Docs, _: &mut Tx) {
@@ -224,7 +224,7 @@ pub fn window_buttons(s: &Docs, l: &Look) -> Shown {
 pub fn switch(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let live = Switch::new(l, "Swipe between Spaces").on(p.on).disabled(p.disabled).press(|s: &mut Docs, _| s.play.on = !s.play.on);
-    let said = text(if p.on { "On" } else { "Off" }).key("play-said").role("status").font(l.font(13.0, 400.0)).color(l.muted);
+    let said = text(if p.on { "On" } else { "Off" }).key("play-said").role("status").font(l.font(13.0, 400.0)).color(l.muted_foreground);
     Shown {
         live: row().gap(16.0).center_y().child(live.key("play-live")).child(said),
         code: chain("Switch::new(l, \"Swipe between Spaces\")".into(), &[(p.on, ".on(true)"), (p.disabled, ".disabled(true)"), (true, ".press(flip)")]),
@@ -374,7 +374,7 @@ pub fn color_picker(s: &Docs, l: &Look) -> Shown {
         (_, "") => "Nothing applied".into(),
         (_, hex) => format!("Applied {hex}"),
     };
-    let said = text(said).key("play-said").role("status").font(l.font(13.0, 400.0)).color(l.muted);
+    let said = text(said).key("play-said").role("status").font(l.font(13.0, 400.0)).color(l.muted_foreground);
     Shown {
         live: col().gap(12.0).child(live).child(said),
         code: chain("ColorPicker::new(l, \"colour\", \"Colour\", &s.colour)".into(), &[
@@ -423,7 +423,7 @@ pub fn swatch(s: &Docs, l: &Look) -> Shown {
 pub fn checkbox(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let live = Checkbox::new(l, "Hiking routes").on(p.on).disabled(p.disabled).press(|s: &mut Docs, _| s.play.on = !s.play.on);
-    let words = text("Hiking routes").font(l.font(13.5, 500.0)).color(l.ink);
+    let words = text("Hiking routes").font(l.font(13.5, 500.0)).color(l.foreground);
     Shown {
         live: row().gap(12.0).center_y().child(live.key("play-live")).child(words),
         code: chain("Checkbox::new(l, \"Hiking routes\")".into(), &[(p.on, ".on(true)"), (p.disabled, ".disabled(true)"), (true, ".press(tick)")]),
@@ -607,7 +607,7 @@ pub fn popover(s: &Docs, l: &Look) -> Shown {
     let percent = 100 + p.presses.min(20) * 10;
     let body = row().padding(8.0).gap(2.0).center_y()
         .child(IconButton::new(l, &icons::MINUS, "Zoom out").disabled(percent == 100).press(|s: &mut Docs, _| s.play.presses = s.play.presses.min(20).saturating_sub(1)).key("play-less"))
-        .child(row().w(52.0).center().child(text(format!("{percent}%")).key("play-said").role("status").font(l.font(13.0, 550.0)).color(l.ink)))
+        .child(row().w(52.0).center().child(text(format!("{percent}%")).key("play-said").role("status").font(l.font(13.0, 550.0)).color(l.foreground)))
         .child(IconButton::new(l, &icons::PLUS, "Zoom in").disabled(percent == 300).press(press).key("play-live"));
     Shown {
         live: Popover::new(l, "Page zoom").body(body).view(),
@@ -620,7 +620,7 @@ pub fn popover(s: &Docs, l: &Look) -> Shown {
 pub fn dot(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let size = if p.many { 12.0 } else { 8.0 };
-    let name = text("Italy trip").font(l.font(13.0, 500.0)).color(l.ink);
+    let name = text("Italy trip").font(l.font(13.0, 500.0)).color(l.foreground);
     Shown {
         live: row().gap(8.0).center_y().child(Dot::new(l, color("#8CCB9B")).size(size).view().key("play-live")).child(name),
         code: chain("Dot::new(l, green)".into(), &[(p.many, ".size(12.0)"), (true, ".view()")]),
@@ -742,7 +742,7 @@ pub fn badge(s: &Docs, l: &Look) -> Shown {
 
 pub fn divider(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
-    let words = |w: &str| text(w.to_string()).font(l.font(13.5, 450.0)).color(l.ink).py(10.0);
+    let words = |w: &str| text(w.to_string()).font(l.font(13.5, 450.0)).color(l.foreground).py(10.0);
     let names: &[&str] = if p.many { &["Personal", "Italy trip", "Reading"] } else { &["Personal", "Italy trip"] };
     let list: Vec<String> = names.iter().map(|n| format!("words({n:?})")).collect();
     Shown {
@@ -951,7 +951,7 @@ pub fn horizontal_list(s: &Docs, l: &Look) -> Shown {
     });
     let r = p.list.range(fit);
     let said = if fit.overflows() { format!("{} to {} of {}", r.start + 1, r.end, fit.total) } else { "All in view".into() };
-    let said = text(said).key("play-said").role("status").font(l.font(13.0, 400.0)).color(l.muted);
+    let said = text(said).key("play-said").role("status").font(l.font(13.0, 400.0)).color(l.muted_foreground);
     let line = if p.stretch { "let fit = Fit::with_arrows(dots.len(), 208.0, 28.0, 8.0);" } else { "let fit = Fit::with_arrows(dots.len(), 208.0, 28.0, 0.0);" };
     Shown {
         live: col().items_center().gap(14.0).child(live).child(said),
@@ -980,7 +980,7 @@ pub fn command_bar(s: &Docs, l: &Look, w: Width) -> El {
     let shows = shows.px(18.0).py(12.0).key("live-shows").role("group").label("Show it");
     let live = parts::frame(l, "live", vec![parts::stage(w, live_bar::view(&s.play.bar, l, w), 0.0), shows]).role("group").label("A command bar to type in");
     let limits = "In the browser the page shows through the card, blurred; here the card is solid. ⌘1 to ⌘9 belong to the browser you read this in. Tab walks the rows; Escape on an empty bar leaves it. Emoji and Chinese, Japanese or Korean text draw as boxes.";
-    col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted))
+    col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted_foreground))
 }
 
 /// The sidebar to use, and a button for each thing it can be in the middle of.
@@ -1000,7 +1000,7 @@ pub fn sidebar(s: &Docs, l: &Look, w: Width) -> El {
     let shows = shows.px(18.0).py(12.0).key("live-shows").role("group").label("Show it");
     let live = parts::frame(l, "live", vec![parts::stage(w, live_side::view(v, l, w), 0.0), shows]).role("group").label("A sidebar to use");
     let limits = "Press a tab, close it, fold the folder, change Space with the dots. After a press in it, the arrows walk the rows, K keeps one and Escape leaves them. The wheel or a finger moves this page and not the list, so the end of a long list needs the arrows. The pages are made up. Dragging, menus and split tabs are only in the browser.";
-    col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted))
+    col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted_foreground))
 }
 
 /// The agent's pill to use, a button for its agent's next step, and one for each thing it can be at.
@@ -1012,7 +1012,7 @@ pub fn agent_pill(s: &Docs, l: &Look, w: Width) -> El {
         tx.animated();
     });
     let said = if v.waits() { "It waits for you" } else if v.is_over() { "Your agent is done" } else { "Your agent is at work" };
-    let turn = row().w_full().gap(12.0).center().child(next.key("pill-next").shrink_by(0.0)).child(text(said).key("pill-turn").font(l.font(13.0, 400.0)).color(l.muted));
+    let turn = row().w_full().gap(12.0).center().child(next.key("pill-next").shrink_by(0.0)).child(text(said).key("pill-turn").font(l.font(13.0, 400.0)).color(l.muted_foreground));
     let shows = live_pill::SHOWS.into_iter().fold(row().w_full().flex_wrap().gap(8.0).justify_center(), |r, (show, words)| {
         let on = v.shown() == Some(show);
         let b = Button::new(l, words).size(size).variant(if on { Variant::Secondary } else { Variant::Quiet }).press(move |s: &mut Docs, tx: &mut Tx| {
@@ -1027,7 +1027,7 @@ pub fn agent_pill(s: &Docs, l: &Look, w: Width) -> El {
     let shows = shows.key("live-shows").role("group").label("Show it");
     let live = parts::frame(l, "live", vec![parts::stage(w, live_pill::view(v, l, w, !s.still.get()), 0.0), col().w_full().px(18.0).py(14.0).gap(12.0).child(turn).child(shows)]).role("group").label("An agent’s pill to use");
     let limits = "Answer its question, or press the line to open its card and type. A press on the page beside it leaves the card open. After a press in the window, ⌥↵ opens the card and goes between it and the page; on the card the arrows choose, Return runs and Escape makes it small. ⌘1 to ⌘9 may belong to the browser you read this in. In the browser it can be dragged anywhere over the page, the agent moves on by itself, wears its own mark instead of the spark, and a new question takes no press for a second and a half, so nobody answers what they have not read.";
-    col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted))
+    col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted_foreground))
 }
 
 /// The wizard to use, and a button for each thing it can be at.
@@ -1046,7 +1046,7 @@ pub fn wizard(s: &Docs, l: &Look, w: Width) -> El {
     let shows = shows.px(18.0).py(12.0).key("live-shows").role("group").label("Show it");
     let live = parts::frame(l, "live", vec![live_wizard::view(v, l, w), shows]).role("group").label("A wizard to use");
     let limits = "Press in it, then go on with Return or ⌥→, and back with ⌥←. A button reached with Tab keeps its own Return, and Space goes to a step’s name. The trip is made up, and nothing is connected. The picture needs room beside the page, so in a narrow window there is none.";
-    col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted))
+    col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted_foreground))
 }
 
 /// The component, its controls and its code, in one frame.

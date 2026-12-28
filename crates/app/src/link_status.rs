@@ -313,10 +313,10 @@ struct Palette {
 fn palette(l: &Look, private: bool) -> Palette {
     Palette {
         bg: l.card.alpha(0.97),
-        border: if private && l.dark && !l.deep { l.private.alpha(0.18) } else { l.line },
+        border: if private && l.dark && !l.deep { l.private.alpha(0.18) } else { l.border },
         shadow: l.shadow_chip,
-        host_ink: l.ink,
-        rest_ink: l.muted,
+        host_ink: l.foreground,
+        rest_ink: l.muted_foreground,
     }
 }
 
@@ -430,7 +430,7 @@ mod tests {
         let night = crate::private::night(&air);
         for (name, theme, private, page_bg) in [
             ("air", &air, false, Color::WHITE),
-            ("private-night", &night, true, lointain_ui::paint(night.colors.page)),
+            ("private-night", &night, true, lointain_ui::paint(night.colors.background)),
         ] {
             let l = Look::new(theme, theme.space_color(0));
             let p = palette(&l, private);

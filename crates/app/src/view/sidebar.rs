@@ -399,11 +399,11 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
         .w_full()
         .px(4.0)
         .child(el().w_full().h(if divider_over_kept { 2.0 } else { 1.0 }).fill(if zone_up {
-            l.line.alpha(0.0)
+            l.border.alpha(0.0)
         } else if divider_over_kept {
             insert_line_color(s, l)
         } else {
-            l.line
+            l.border
         }));
     let divider = drag::item_target(
         s,
@@ -687,9 +687,9 @@ fn space_title(s: &State, l: &Look) -> El {
             .single_line()
             .max_len(lointain_core::model::MAX_SPACE_NAME)
             .label("New Space name")
-            .placeholder("New Space", l.muted)
-            .color(l.ink)
-            .caret(l.accent, l.accent.alpha(0.28))
+            .placeholder("New Space", l.muted_foreground)
+            .color(l.foreground)
+            .caret(l.primary, l.primary.alpha(0.28))
             .grow(1.0)
             .min_w(0.0)
             .h(24.0)
@@ -741,9 +741,9 @@ fn space_title(s: &State, l: &Look) -> El {
             .single_line()
             .max_len(lointain_core::model::MAX_SPACE_NAME)
             .label("Space name")
-            .placeholder("Space name", l.muted)
-            .color(l.ink)
-            .caret(l.accent, l.accent.alpha(0.28))
+            .placeholder("Space name", l.muted_foreground)
+            .color(l.foreground)
+            .caret(l.primary, l.primary.alpha(0.28))
             .grow(1.0)
             .min_w(0.0)
             .h(24.0)
@@ -857,9 +857,9 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
         .key("folder-editor-input")
         .single_line()
         .label("Folder name")
-        .placeholder("Folder name", l.muted)
-        .color(l.ink)
-        .caret(l.accent, l.accent.alpha(0.28))
+        .placeholder("Folder name", l.muted_foreground)
+        .color(l.foreground)
+        .caret(l.primary, l.primary.alpha(0.28))
         .grow(1.0)
         .min_w(0.0)
         .h(28.0)
@@ -933,7 +933,7 @@ fn keep_slot(s: &State, l: &Look, h: f32) -> El {
         .border(1.0, border)
         .border_dash(4.0, 3.0)
         .transition(Transition::none())
-        .child(text("Drop to keep in this Space").font(l.font(11.5, 500.0)).color(if over { l.ink } else { l.muted }))
+        .child(text("Drop to keep in this Space").font(l.font(11.5, 500.0)).color(if over { l.foreground } else { l.muted_foreground }))
 }
 
 /// Whether the New tab row is that place: a tab is dragged, and there is no kept row to drop it by.
@@ -1281,13 +1281,13 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             let mut empty = line.over(empty_over).empty().key(format!("folder-empty-{}", fid.0));
             if empty_body_over {
                 empty = empty
-                    .fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) })
+                    .fill(if l.dark { l.wash(0.10) } else { l.foreground.alpha(0.06) })
                     .border(1.0, insert_line_color(s, l));
                 if s.is_multi_tab_drag() {
                     empty = empty.border_dash(4.0, 3.0);
                 }
             } else if empty_over {
-                empty = empty.fill(if l.dark { l.wash(0.06) } else { l.ink.alpha(0.035) });
+                empty = empty.fill(if l.dark { l.wash(0.06) } else { l.foreground.alpha(0.035) });
             }
             // A task's folder with no page has its own words above; the place to drop a tab
             // shows once one is dragged.

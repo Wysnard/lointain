@@ -530,7 +530,7 @@ fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: boo
     let edge = l.border_page;
     let shade = if show_focus { focused_pane_shadow(s, l) } else { l.shadow_page };
     let web = tab.is_some_and(|t| !s.is_native_tab(t) && !s.is_recovery_tab(t));
-    let mut c = col().key(key).radius(s.theme.radius.page).fill(if web { l.sheet } else { l.page }).shade(shade).edge(edge);
+    let mut c = col().key(key).radius(s.theme.radius.page).fill(if web { l.sheet } else { l.background }).shade(shade).edge(edge);
     if show_focus {
         let (ow, oc) = focused_pane_outline(s, l);
         c = c.outline(ow, 0.0, oc).focus_visible_within_ring(2.0, 0.0, focus_ring_color(l));
@@ -761,13 +761,13 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
 
     let (zone_fill, border_color, cue_ink, caption_ink, pill_fill, pill_border) = if s.b.in_private() {
         let m = l.private;
-        (m.alpha(0.11), m.alpha(0.68), l.ink, l.muted, l.card.alpha(0.96), (1.0, m.alpha(0.35)))
+        (m.alpha(0.11), m.alpha(0.68), l.foreground, l.muted_foreground, l.card.alpha(0.96), (1.0, m.alpha(0.35)))
     } else if l.dark {
         (
             l.space.alpha(if l.deep { 0.035 } else { 0.11 }),
             l.space.alpha(0.68),
-            l.ink,
-            if l.deep { l.ink.alpha(0.84) } else { l.muted },
+            l.foreground,
+            if l.deep { l.foreground.alpha(0.84) } else { l.muted_foreground },
             l.card.alpha(0.96),
             (1.0, l.space.alpha(0.35)),
         )
@@ -812,7 +812,7 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
             .edge(pill_border)
             .shade(l.shadow_float)
             .child(crate::view::favicon(s, l, dragged, 16.0))
-            .child(text(name).font(l.font(13.5, 500.0)).color(l.ink).truncate().max_w(pill_text_max));
+            .child(text(name).font(l.font(13.5, 500.0)).color(l.foreground).truncate().max_w(pill_text_max));
 
         let body = col()
             .key("drop-ghost")
@@ -859,8 +859,8 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
     let sp = s.b.active_split()?;
     let in_private = s.b.in_private();
 
-    let ink = if in_private { l.ink.alpha(0.92) } else { tray_ink(l) };
-    let active_ink = l.ink;
+    let ink = if in_private { l.foreground.alpha(0.92) } else { tray_ink(l) };
+    let active_ink = l.foreground;
     let btn_hover = if l.dark { l.wash(0.10) } else { l.gloss.alpha(0.55) };
     let ring = focus_ring_color(l);
     let btn_radius = (s.theme.radius.control - 1.0).max(4.0);
@@ -868,7 +868,7 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
         let is_on = pressed == Some(true);
         let mut g = icon(glyph, 15.5).color(if is_on { active_ink } else { ink });
         if !l.dark && !is_on {
-            g = g.group_color(l.ink);
+            g = g.group_color(l.foreground);
         }
         let mut b = row()
             .key(key)
@@ -896,7 +896,7 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
                 let m = l.private;
                 b.fill(m.alpha(0.24)).border(1.0, m.alpha(0.45))
             } else if l.dark {
-                b.fill(l.ink.alpha(0.14)).shade(l.shadow_tab).edge(l.border_tab)
+                b.fill(l.foreground.alpha(0.14)).shade(l.shadow_tab).edge(l.border_tab)
             } else {
                 b.fill(l.gloss).shade(l.shadow_tab).edge(l.border_tab)
             };
@@ -915,7 +915,7 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
     };
     let tint = l.card.alpha(if opaque { 1.0 } else { 0.90 });
     if inline {
-        rail = rail.absolute(x, y).shade(l.shadow_lifted).fill(tint).border(1.0, l.line);
+        rail = rail.absolute(x, y).shade(l.shadow_lifted).fill(tint).border(1.0, l.border);
     } else if !opaque {
         // A native material drops its element's own fill, so the tint (and the rim over it) is
         // a layer of its own over the material, under the buttons.
@@ -926,10 +926,10 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
                 .absolute(0.0, 0.0)
                 .radius(12.0)
                 .fill(tint)
-                .border(1.0, l.line),
+                .border(1.0, l.border),
         );
     } else {
-        rail = rail.fill(tint).border(1.0, l.line);
+        rail = rail.fill(tint).border(1.0, l.border);
     }
     Some(
         rail.key(CONTROLS)
@@ -948,7 +948,7 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
             })
             .child(button(BTN_SIDE_BY_SIDE, &icons::SPLIT, "Side by side", Some(sp.axis == Axis::Row), |s| s.set_split_axis(Axis::Row)))
             .child(button(BTN_STACK, &icons::SPLIT_STACK, "Stack vertically", Some(sp.axis == Axis::Column), |s| s.set_split_axis(Axis::Column)))
-            .child(separator.key("split-controls-divider").shrink_by(0.0).fill(l.line))
+            .child(separator.key("split-controls-divider").shrink_by(0.0).fill(l.border))
             .child(button(BTN_SWAP, swap_icon, "Swap panes", None, State::swap_split))
             .child(button(BTN_SEPARATE, &icons::SPLIT_SEPARATE, "Separate tabs", None, State::end_split)),
     )
@@ -1108,9 +1108,9 @@ mod tests {
         // Every Air space and extreme custom hex preserves WCAG AA/AAA legibility for split controls & drop preview.
         for hex in theme.spaces.iter().map(String::as_str).chain(["#000000", "#FFFFFF", "#1B2A4A", "#F2A65A", "#FF0000"]) {
             let l = Look::new(&theme, hex);
-            let tray_bg = blend(lointain_ui::tab_row::tray_fill(&l), l.frame);
+            let tray_bg = blend(lointain_ui::tab_row::tray_fill(&l), l.sidebar);
             assert!(contrast(tray_ink(&l), tray_bg) >= 7.0, "{hex}: split tray ink contrast < 7.0");
-            let drop_bg = blend(l.gloss.alpha(0.35), l.frame);
+            let drop_bg = blend(l.gloss.alpha(0.35), l.sidebar);
             let drop_ink = space_tone(l.space, 0.411, 0.070);
             assert!(contrast(drop_ink, drop_bg) >= 4.5, "{hex}: drop zone ink contrast < 4.5");
         }
@@ -1121,7 +1121,7 @@ mod tests {
         let pl = crate::private::look(&ps);
         let (pw, pc) = focused_pane_outline(&ps, &pl);
         assert!(pw >= 1.5 && pc.a >= 0.80, "private night focused outline must stay crisp");
-        assert!(contrast(tray_ink(&pl), pl.frame) >= 7.0, "private night split tray ink contrast < 7.0");
+        assert!(contrast(tray_ink(&pl), pl.sidebar) >= 7.0, "private night split tray ink contrast < 7.0");
     }
 
     #[test]

@@ -39,18 +39,18 @@ impl Look {
     }
 
     pub fn new(t: Theme) -> Look {
-        let card = paint(t.colors.frame);
-        let bg = paint(t.colors.page);
-        let line = paint(t.colors.line);
+        let card = paint(t.colors.sidebar);
+        let bg = paint(t.colors.background);
+        let line = paint(t.colors.border);
         Look {
-            frame: lointain_ui::Look::new(&t, t.space_color(0)).frame,
+            frame: lointain_ui::Look::new(&t, t.space_color(0)).sidebar,
             bg,
             card,
             surface: paint(t.colors.card),
-            ink: paint(t.colors.ink),
-            muted: paint(t.colors.muted),
+            ink: paint(t.colors.foreground),
+            muted: paint(t.colors.muted_foreground),
             line,
-            accent: paint(t.colors.accent),
+            accent: paint(t.colors.primary),
             page: bg,
             scrim: paint(t.colors.scrim),
             page_shadow: paint(t.shadows.page.color),
@@ -73,7 +73,7 @@ impl Look {
     /// Air's window frame tinted by space `i`'s colour, exactly as the browser tints it (the
     /// colour first eased to a pastel wash).
     pub fn frame_for(&self, i: usize) -> Color {
-        self.browser(i).frame
+        self.browser(i).sidebar
     }
 
     /// Soft ink wash for subtle surfaces, borders and shadows.

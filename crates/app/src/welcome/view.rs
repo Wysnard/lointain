@@ -44,7 +44,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .step_first(agent_first(s) || waiting)
         .waits(s.welcome.step == Step::Agent && !s.welcome.agent_chosen)
         .skip("Skip setup")
-        .name(if win_w >= 900.0 { horizon::wordmark(l, 15.0) } else { horizon::mark(l.ink, 14.0) })
+        .name(if win_w >= 900.0 { horizon::wordmark(l, 15.0) } else { horizon::mark(l.foreground, 14.0) })
         .buttons_in(&buttons(l))
         .behind(glassy.then(|| {
             let tint_alpha = (1.0 - glass * 0.95).clamp(0.55, 1.0);
@@ -68,7 +68,7 @@ fn buttons(l: &Look) -> Look {
 
 /// The window around the card: a grey Space's in the light, whichever colour is picked.
 fn around(l: &Look) -> Color {
-    buttons(l).frame
+    buttons(l).sidebar
 }
 
 /// The line that is picked, on the page.
@@ -95,7 +95,7 @@ fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
 
     let logo = el()
         .key("welcome-logo")
-        .child(horizon::mark(l.ink, (logo_sz * 0.68).round()));
+        .child(horizon::mark(l.foreground, (logo_sz * 0.68).round()));
 
     // With the agent's card, a short window has no room for the pictures' extras.
     let agent = s.config.agents.ask;
@@ -135,9 +135,9 @@ fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
             .child(match demo {
                 // Its mark says which agent this is about: the words do not name it.
                 DemoView::Agent if s.welcome.agent_chosen => crate::icons::agent_el(l, crate::agent_task::agent(s).name(), 20.0),
-                _ => icon(glyph, 20.0).color(l.ink),
+                _ => icon(glyph, 20.0).color(l.foreground),
             })
-            .child(text(demo.title()).font(choice_font).color(l.ink).grow(1.0).min_w(0.0).truncate());
+            .child(text(demo.title()).font(choice_font).color(l.foreground).grow(1.0).min_w(0.0).truncate());
 
         if demo == DemoView::Agent {
             btn = btn.child(key_chip(l, "⌥↵"));
@@ -148,14 +148,14 @@ fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
                 .w_full()
                 .radius(9.0)
                 .fill(if active { picked(l) } else { Color::TRANSPARENT })
-                .border(1.0, l.line)
+                .border(1.0, l.border)
                 .child(btn.fill(Color::TRANSPARENT).hover_fill(Color::TRANSPARENT))
                 .child(
                     el().w_full().pl(47.0).pr(14.0).pb(if fit.short { 8.0 } else { 12.0 }).child(
                         text(AGENT_STATEMENT)
                             .key("welcome-agent-statement")
                             .font(l.font(13.0, 440.0).lh(13.0 * 1.45))
-                            .color(l.ink)
+                            .color(l.foreground)
                             .wrap()
                             .w_full(),
                     ),
@@ -179,7 +179,7 @@ fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
         .child(
             text(s.welcome.demo.tip(&bar_hint))
                 .font(l.font(13.0, 420.0).lh(13.0 * 1.45))
-                .color(l.muted)
+                .color(l.muted_foreground)
                 .wrap()
                 .w_full(),
         );
@@ -218,8 +218,8 @@ fn key_chip(l: &Look, keys: &str) -> El {
         .center_y()
         .radius(5.0)
         .fill(l.card)
-        .border(1.0, l.line)
-        .child(text(keys.to_string()).font(l.font(12.5, 450.0)).color(l.ink))
+        .border(1.0, l.border)
+        .child(text(keys.to_string()).font(l.font(12.5, 450.0)).color(l.foreground))
 }
 
 fn format_kbd_spaced(hint: &str) -> String {
@@ -242,7 +242,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
 
     // 1. Real Search Engine selector
     let cur_engine = s.config.search.name.clone();
-    let ink = l.ink;
+    let ink = l.foreground;
     let engines = SEARCH_PRESETS.iter().map(|p| {
         Choice::new(p.name.to_ascii_lowercase(), p.name).mark(move || match icons::site_pixels(p.name) {
             Some(px) => icons::brand_el(px, 16.0, 4.0),
@@ -263,14 +263,14 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
 
     let search_row = col()
         .w_full()
-        .child(el().w_full().h(1.0).fill(l.line))
+        .child(el().w_full().h(1.0).fill(l.border))
         .child(
             row()
                 .w_full()
                 .py(row_py)
                 .gap(8.0)
                 .center_y()
-                .child(text("Search engine").font(label_font).color(l.ink))
+                .child(text("Search engine").font(label_font).color(l.foreground))
                 .child(spacer())
                 .child(search_trigger),
         );
@@ -297,7 +297,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
         let hex = s.theme.space_color(i);
         let c = color(hex);
         let selected = !sp_has_own && sp_hue % s.theme.spaces.len() == i;
-        let ring_color = if selected { l.ink } else { Color::TRANSPARENT };
+        let ring_color = if selected { l.foreground } else { Color::TRANSPARENT };
         swatches = swatches.child(
             row()
                 .key(format!("welcome-swatch-{i}"))
@@ -324,7 +324,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
 
     let space_row = col()
         .w_full()
-        .child(el().w_full().h(1.0).fill(l.line))
+        .child(el().w_full().h(1.0).fill(l.border))
         .child(
             row()
                 .w_full()
@@ -334,8 +334,8 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
                 .child(
                     col()
                         .gap(4.0)
-                        .child(text("Personal Space").font(label_font).color(l.ink))
-                        .child(text(cur_colour_name).key("welcome-colour-name").font(l.font(13.0, 420.0)).color(l.muted)),
+                        .child(text("Personal Space").font(label_font).color(l.foreground))
+                        .child(text(cur_colour_name).key("welcome-colour-name").font(l.font(13.0, 420.0)).color(l.muted_foreground)),
                 )
                 .child(spacer())
                 .child(swatches),
@@ -344,7 +344,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
             text("Each Space has its own logins, so you can use different accounts on the same site.")
                 .key("welcome-space-logins")
                 .font(l.font(13.0, 420.0))
-                .color(l.muted)
+                .color(l.muted_foreground)
                 .wrap()
                 .w_full()
                 .mb(row_py),
@@ -395,7 +395,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
 
     let import_row = col()
         .w_full()
-        .child(el().w_full().h(1.0).fill(l.line))
+        .child(el().w_full().h(1.0).fill(l.border))
         .child(
             row()
                 .w_full()
@@ -407,7 +407,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(4.0)
-                        .child(text("Bookmarks and history").font(label_font).color(l.ink))
+                        .child(text("Bookmarks and history").font(label_font).color(l.foreground))
                         .child(
                             text(note_text)
                                 .key("welcome-import-note")
@@ -436,7 +436,7 @@ fn import_note_for(
     l: &Look,
 ) -> (String, Color) {
     match state {
-        ImportState::Running => (format!("Importing from {}…", source.short()), l.ink),
+        ImportState::Running => (format!("Importing from {}…", source.short()), l.foreground),
         ImportState::Done { summary, unread, .. } if !unread.is_empty() => {
             let got = if unread.contains(&"history") {
                 format!("{} bookmarks", summary.bookmarks_added)
@@ -460,16 +460,16 @@ fn import_note_for(
         ImportState::Idle => {
             if let Some(d) = det {
                 if !d.installed {
-                    ("Not found on this Mac".into(), l.muted)
+                    ("Not found on this Mac".into(), l.muted_foreground)
                 } else if d.needs_permission {
-                    ("Choose a bookmarks file".into(), l.muted)
+                    ("Choose a bookmarks file".into(), l.muted_foreground)
                 } else {
-                    ("Optional import".into(), l.muted)
+                    ("Optional import".into(), l.muted_foreground)
                 }
             } else if !scanned {
-                ("Optional import".into(), l.muted)
+                ("Optional import".into(), l.muted_foreground)
             } else {
-                ("Not found on this Mac".into(), l.muted)
+                ("Not found on this Mac".into(), l.muted_foreground)
             }
         }
     }
@@ -481,7 +481,7 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
     let row_py = fit.pick(18.0, 10.0, 8.0);
     let label_font = l.font(if fit.narrow { 14.0 } else { 15.0 }, 560.0);
     let note_font = l.font(13.0, 420.0).lh(13.0 * 1.45);
-    let grey = l.muted;
+    let grey = l.muted_foreground;
     let setup = &s.welcome.agent;
     let chosen = s.welcome.agent_chosen;
     // Of an agent nobody chose nothing is left to do.
@@ -496,9 +496,9 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
         agent_needs(s.welcome.agent_is)
     });
 
-    let name = |label: &'static str| text(label).font(label_font.clone()).color(l.ink);
+    let name = |label: &'static str| text(label).font(label_font.clone()).color(l.foreground);
     let line = |key: &'static str, label: El, note: &str, end: Option<El>| {
-        col().key(key).w_full().child(el().w_full().h(1.0).fill(l.line)).child(
+        col().key(key).w_full().child(el().w_full().h(1.0).fill(l.border)).child(
             row()
                 .w_full()
                 .py(row_py)
@@ -563,7 +563,7 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
                     .child(text(note).key(format!("welcome-agent-note-{}", p.key())).font(note_font.clone()).color(grey).wrap().grow(1.0).w(0.0).min_w(0.0)),
             ));
         let pick = if on { pick } else { pick.hover_fill(l.wash(0.05)) };
-        let card = row().w_full().center_y().radius(9.0).border(1.0, if on { l.ink } else { l.line }).fill(if on { picked(l) } else { Color::TRANSPARENT });
+        let card = row().w_full().center_y().radius(9.0).border(1.0, if on { l.foreground } else { l.border }).fill(if on { picked(l) } else { Color::TRANSPARENT });
         options = options.child(card.child(pick).children(if on { end.take().map(|b| el().pr(12.0).shrink_by(0.0).child(b)) } else { None }));
     }
     let program = el().w_full().pb(row_py).child(options);
@@ -590,7 +590,7 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
             .key("welcome-setup-say")
             .role("status")
             .font(note_font.clone())
-            .color(if trouble { l.danger_tone().ink } else if waiting { l.ink } else { grey })
+            .color(if trouble { l.danger_tone().ink } else if waiting { l.foreground } else { grey })
             .wrap()
             .grow(1.0)
             .min_w(0.0),
@@ -604,7 +604,7 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
         let keys = row().gap(6.0).center_y().shrink_by(0.0).child(key_chip(l, &bar)).child(key_chip(l, "⌥↵"));
         line("welcome-setup-try", name("Give it a task"), "Open the bar, type it, then hand it over", Some(keys))
     } else {
-        col().w_full().child(el().w_full().h(1.0).fill(l.line)).child(foot)
+        col().w_full().child(el().w_full().h(1.0).fill(l.border)).child(foot)
     };
 
     col()
@@ -689,7 +689,7 @@ fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
     let engine_name = s.config.search.name.clone();
     let engine_icon = match icons::site_pixels(&engine_name) {
         Some(px) => icons::brand_el(px, 18.0, 4.0),
-        None => icon(&icons::SEARCH, 16.0).color(l.ink),
+        None => icon(&icons::SEARCH, 16.0).color(l.foreground),
     };
 
     let (colour_name, colour_hex, _) = personal_space_colour_info(s);
@@ -721,17 +721,17 @@ fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
         DefaultBrowserStatus::Checking => ("Checking…".into(), el()),
         DefaultBrowserStatus::IsDefault => (
             "Lointain".into(),
-            horizon::mark(l.ink, 16.0),
+            horizon::mark(l.foreground, 16.0),
         ),
         DefaultBrowserStatus::Other { current_name: Some(name) } => {
             let ic = match icons::browser_name_pixels(name) {
                 Some(px) => icons::brand_el(px, 18.0, 4.0),
-                None => icon(&icons::GLOBE, 16.0).color(l.muted),
+                None => icon(&icons::GLOBE, 16.0).color(l.muted_foreground),
             };
             (name.clone(), ic)
         }
-        DefaultBrowserStatus::Other { current_name: None } => ("Not set".into(), icon(&icons::GLOBE, 16.0).color(l.muted)),
-        DefaultBrowserStatus::NotBundled => ("Lointain.app required".into(), icon(&icons::GLOBE, 16.0).color(l.muted)),
+        DefaultBrowserStatus::Other { current_name: None } => ("Not set".into(), icon(&icons::GLOBE, 16.0).color(l.muted_foreground)),
+        DefaultBrowserStatus::NotBundled => ("Lointain.app required".into(), icon(&icons::GLOBE, 16.0).color(l.muted_foreground)),
     };
 
     let mut list = col()
@@ -806,7 +806,7 @@ fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
                 .child(
                     text(msg.clone())
                         .font(l.font(13.0, 420.0))
-                        .color(if *is_err { l.danger_tone().ink } else { l.muted })
+                        .color(if *is_err { l.danger_tone().ink } else { l.muted_foreground })
                         .wrap()
                         .w_full(),
                 ),
@@ -823,13 +823,13 @@ fn summary_line(l: &Look, key: &'static str, left: &str, right: String, badge: E
             .py(py)
             .gap(10.0)
             .center_y()
-            .child(text(left.to_string()).font(l.font(14.0, 450.0)).color(l.ink))
+            .child(text(left.to_string()).font(l.font(14.0, 450.0)).color(l.foreground))
             .child(spacer())
-            .child(text(right).font(l.font(14.0, 450.0)).color(l.ink))
+            .child(text(right).font(l.font(14.0, 450.0)).color(l.foreground))
             .child(badge),
     );
     if divider {
-        c = c.child(el().w_full().h(1.0).fill(l.line));
+        c = c.child(el().w_full().h(1.0).fill(l.border));
     }
     c
 }
@@ -863,7 +863,7 @@ fn preview_layers(s: &State, l: &Look, fit: Fit, reduced_motion: bool) -> Vec<El
 
     // By day it has a haze over its sky, as on the website.
     let night = l.deep || s.welcome.step == Step::Ready;
-    let haze = if night { el() } else { el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert().gradient(l.page.alpha(0.42), l.page.alpha(0.0)) };
+    let haze = if night { el() } else { el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert().gradient(l.background.alpha(0.42), l.background.alpha(0.0)) };
     vec![far_layer, haze, figure]
 }
 

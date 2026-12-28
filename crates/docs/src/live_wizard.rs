@@ -137,7 +137,7 @@ fn page(v: &LiveWizard, l: &Look, fit: Fit) -> El {
         _ => ("Ready to go", "Here’s your trip."),
     };
     let place = PLACES.iter().find(|p| p.0 == v.place).map_or("", |p| p.1);
-    let fact = |name: &str, what: &str| ControlRow::new(l, name).control(text(what.to_string()).font(l.font(14.0, 450.0)).color(l.ink));
+    let fact = |name: &str, what: &str| ControlRow::new(l, name).control(text(what.to_string()).font(l.font(14.0, 450.0)).color(l.foreground));
     let rows = match v.at {
         0 => vec![
             ControlRow::new(l, "Place").control(Segmented::new(l, "trip-place").options(PLACES).current(v.place).pick(|s: &mut Docs, id, _| s.play.wizard.place = id)),
@@ -159,7 +159,7 @@ fn postcard(v: &LiveWizard, l: &Look, w: f32, h: f32) -> El {
     let round = |x: f32, y: f32, r: f32, c: Color| el().absolute(w * x - r * w, h * y - r * w).size(r * w * 2.0, r * w * 2.0).radius(r * w).fill(c);
     let from = |y: f32, c: Color| el().absolute(0.0, h * y).size(w, h * (1.0 - y)).fill(c);
     let block = |x: f32, y: f32, wide: f32, c: Color| el().absolute(w * x, h * y).size(w * wide, h * (1.0 - y)).radius(3.0).fill(c);
-    let far = |c: Color| mix_oklab(c, l.page, 0.45);
+    let far = |c: Color| mix_oklab(c, l.background, 0.45);
     let scene = match v.place {
         "lakes" => vec![round(0.74, 0.26, 0.07, sand), round(0.72, 1.12, 0.42, far(green)), round(0.2, 1.06, 0.36, green), from(0.74, blue)],
         "coast" => vec![round(0.3, 0.52, 0.11, sand), from(0.52, blue), round(0.86, 1.3, 0.48, sand), round(0.9, 1.44, 0.48, far(sand))],
@@ -169,7 +169,7 @@ fn postcard(v: &LiveWizard, l: &Look, w: f32, h: f32) -> El {
             block(0.18, 0.4, 0.18, stone), block(0.5, 0.54, 0.2, stone), block(0.8, 0.6, 0.16, stone), from(0.92, green),
         ],
     };
-    el().size(w, h).radius(7.0).clip_rounded(7.0).gradient(mix_oklab(blue, l.page, 0.65), mix_oklab(sand, l.page, 0.7)).children(scene)
+    el().size(w, h).radius(7.0).clip_rounded(7.0).gradient(mix_oklab(blue, l.background, 0.65), mix_oklab(sand, l.background, 0.7)).children(scene)
 }
 
 /// What the step on screen does, drawn: the place, its days in a calendar, the trip put together.
@@ -178,8 +178,8 @@ fn picture(v: &LiveWizard, l: &Look, fit: Fit) -> El {
     let (pad, nights) = (10.0, v.nights.parse::<u32>().unwrap_or(0));
     let (w_in, h_in) = (w - pad * 2.0, h - pad * 2.0);
     let name = PLACES.iter().find(|p| p.0 == v.place).map_or("", |p| p.1);
-    let bold = |words: &str| text(words.to_string()).font(l.font(14.0, 620.0)).color(l.ink);
-    let quiet = |words: String| text(words).font(l.font(12.0, 450.0)).color(l.muted);
+    let bold = |words: &str| text(words.to_string()).font(l.font(14.0, 620.0)).color(l.foreground);
+    let quiet = |words: String| text(words).font(l.font(12.0, 450.0)).color(l.muted_foreground);
     let inside = match v.at {
         0 => col().gap(8.0).child(postcard(v, l, w_in, h_in - 26.0)).child(row().w_full().h(18.0).center_y().child(bold(name)).child(spacer()).child(quiet(format!("{nights} nights")))),
         1 => {
@@ -187,7 +187,7 @@ fn picture(v: &LiveWizard, l: &Look, fit: Fit) -> El {
             let (across, down) = (w_in / 7.0, (h_in - 26.0) / 5.0);
             let day = |d: u32| {
                 let trip = (10..10 + nights).contains(&d);
-                let (fill, ink) = if trip && v.connected { (l.ink, l.page) } else if trip { (l.wash(0.12), l.ink) } else { (l.page, l.muted) };
+                let (fill, ink) = if trip && v.connected { (l.foreground, l.background) } else if trip { (l.wash(0.12), l.foreground) } else { (l.background, l.muted_foreground) };
                 let side = across.min(down) - 3.0;
                 row().w(across).h(down).center().child(row().size(side, side).center().radius(side / 2.0).fill(fill).child(text(d.to_string()).font(l.font(11.0, if trip { 620.0 } else { 450.0 })).color(ink)))
             };
@@ -201,7 +201,7 @@ fn picture(v: &LiveWizard, l: &Look, fit: Fit) -> El {
             col().gap(10.0).child(postcard(v, l, w_in, h_in - 64.0)).child(facts)
         }
     };
-    col().key("trip-drawn").size(w, h).padding(pad).radius(11.0).fill(l.page).edge(l.border_float).shade(l.shadow_dialog).a11y_hidden().child(inside)
+    col().key("trip-drawn").size(w, h).padding(pad).radius(11.0).fill(l.background).edge(l.border_float).shade(l.shadow_dialog).a11y_hidden().child(inside)
 }
 
 pub fn view(v: &LiveWizard, l: &Look, w: Width) -> El {
@@ -237,7 +237,7 @@ pub fn view(v: &LiveWizard, l: &Look, w: Width) -> El {
             .skip("Skip")
             .on_move(go),
     };
-    let window = col().key("trip-window").w_full().h(height).fill(l.frame).focusable(true).role("group").label("A trip to plan").on_key_preview(on_key).on_layout(|s: &mut Docs, r: [f32; 4]| s.play.wizard.room = Some(r[2])).child(inside);
+    let window = col().key("trip-window").w_full().h(height).fill(l.sidebar).focusable(true).role("group").label("A trip to plan").on_key_preview(on_key).on_layout(|s: &mut Docs, r: [f32; 4]| s.play.wizard.room = Some(r[2])).child(inside);
     let window = if narrow { window.max_w(NARROW) } else { window };
     row().w_full().justify_center().child(window)
 }

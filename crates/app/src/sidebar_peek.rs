@@ -592,7 +592,7 @@ pub struct Palette {
 pub fn palette(s: &State, l: &Look, reduced_transparency: bool) -> Palette {
     if l.dark {
         return Palette {
-            bg: l.frame,
+            bg: l.sidebar,
             border: l.border_float.1,
             shadow_far: l.shadow_float,
             shadow_near: l.shadow_near,
@@ -601,7 +601,7 @@ pub fn palette(s: &State, l: &Look, reduced_transparency: bool) -> Palette {
     }
     // Air light: near-white frost matching `#f6f6f5f7` in `auto-reveal.html`, softly tinted with
     // the active Space's frame colour while preserving >= 7:1 WCAG AAA contrast on every Space.
-    let base = mix_oklab(l.frost, l.frame, 0.30);
+    let base = mix_oklab(l.frost, l.sidebar, 0.30);
     let frost = !reduced_transparency && s.theme.effects.bar_blur;
     let alpha = if frost { 0.96 } else { 1.0 };
     Palette {
@@ -739,7 +739,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> El {
 /// View for the live non-activating `peek_window` panel (`overlay::PEEK_KEY`).
 pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     let l = look(s);
-    cx.focus_ring(2.0, 2.0, l.accent);
+    cx.focus_ring(2.0, 2.0, l.primary);
     let reduced_motion = cx.system_reduced_motion();
     cx.reduced_motion(reduced_motion);
     cx.help_look(crate::spaces_footer::help_look(&l, reduced_motion));
@@ -786,8 +786,8 @@ mod tests {
         assert!(air_p.frost, "Air peek card uses frosted near-white surface");
         assert!(air_p.bg.a < 1.0 && air_p.bg.a >= 0.90);
         let surf = blend(air_p.bg, Color::WHITE);
-        assert!(wcag_contrast(air_l.ink, surf) >= 7.0, "Air peek ink contrast < 7.0");
-        assert!(wcag_contrast(air_l.muted, surf) >= 4.5, "Air peek muted contrast < 4.5");
+        assert!(wcag_contrast(air_l.foreground, surf) >= 7.0, "Air peek ink contrast < 7.0");
+        assert!(wcag_contrast(air_l.muted_foreground, surf) >= 4.5, "Air peek muted contrast < 4.5");
 
         // Reduced transparency makes Air peek fully opaque.
         let air_rt = palette(&air_s, &air_l, true);
@@ -800,7 +800,7 @@ mod tests {
         let priv_p = palette(&air_s, &priv_l, false);
         assert!(!priv_p.frost, "Private Night peek card must stay solid");
         assert_eq!(priv_p.bg.a, 1.0);
-        assert!(wcag_contrast(priv_l.ink, priv_p.bg) >= 7.0, "Private Night peek ink contrast < 7.0");
-        assert!(wcag_contrast(priv_l.muted, priv_p.bg) >= 4.5, "Private Night peek muted contrast < 4.5");
+        assert!(wcag_contrast(priv_l.foreground, priv_p.bg) >= 7.0, "Private Night peek ink contrast < 7.0");
+        assert!(wcag_contrast(priv_l.muted_foreground, priv_p.bg) >= 4.5, "Private Night peek muted contrast < 4.5");
     }
 }

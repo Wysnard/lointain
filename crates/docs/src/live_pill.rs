@@ -615,15 +615,15 @@ pub fn view(v: &LivePill, l: &Look, w: Width, moves: bool) -> El {
         (YOURS, "Your page. Your agent works beside it.")
     };
     let page = col().w_full().px(24.0).pt(26.0).gap(4.0)
-        .child(text(title).key("pill-page").font(l.font(19.0, 600.0)).color(l.ink).truncate())
-        .child(text(about).key("pill-about").font(l.font(13.0, 400.0)).color(l.muted).wrap());
-    let sheet = el().w(0.0).grow(1.0).min_w(0.0).h_full().radius(10.0).clip_rounded(10.0).fill(l.page)
+        .child(text(title).key("pill-page").font(l.font(19.0, 600.0)).color(l.foreground).truncate())
+        .child(text(about).key("pill-about").font(l.font(13.0, 400.0)).color(l.muted_foreground).wrap());
+    let sheet = el().w(0.0).grow(1.0).min_w(0.0).h_full().radius(10.0).clip_rounded(10.0).fill(l.background)
         .on_layout(|s: &mut Docs, r: [f32; 4]| pill(s).room = Some(r[2]))
         .child(page)
         .child(col().absolute(0.0, 0.0).w_full().h_full().pb(MARGIN).justify_end().items_center().children(over_the_page(v, l, room, moves)));
     // Beside the card, a press gives the keys to the page, and the card stays.
     let sheet = if v.keys { sheet.on_press(act(LivePill::leave)) } else { sheet };
-    col().key("pill-window").w_full().h(HEIGHT).padding(8.0).radius(12.0).clip_rounded(12.0).fill(l.frame).border(1.0, l.line).focusable(true).role("group").label("A window with your agent’s pill").on_key(on_key)
+    col().key("pill-window").w_full().h(HEIGHT).padding(8.0).radius(12.0).clip_rounded(12.0).fill(l.sidebar).border(1.0, l.border).focusable(true).role("group").label("A window with your agent’s pill").on_key(on_key)
         .child(row().w_full().h(0.0).grow(1.0).min_h(0.0).child(sheet))
 }
 

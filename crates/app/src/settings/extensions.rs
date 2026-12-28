@@ -62,7 +62,7 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
         .gap(8.0)
         .center_y()
         .shrink_by(0.0)
-        .child(text("Developer mode").font(l.font(12.0, 520.0)).color(if snap.is_some() { l.ink } else { muted_fg(l) }))
+        .child(text("Developer mode").font(l.font(12.0, 520.0)).color(if snap.is_some() { l.foreground } else { muted_fg(l) }))
         .child(
             Switch::new(l, "Developer mode").on(dev).press(move |s: &mut State, tx| {
                 if s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.developer_mode_locked) {
@@ -194,7 +194,7 @@ fn developer_tools(s: &State, l: &Look) -> El {
                     .center_y()
                     .radius(6.0)
                     .fill(l.wash(0.05))
-                    .child(text(display_path(&abs)).font(l.font(11.5, 500.0)).color(l.ink).truncate().max_w(260.0))
+                    .child(text(display_path(&abs)).font(l.font(11.5, 500.0)).color(l.foreground).truncate().max_w(260.0))
                     .child(
                         IconButton::new(l, &icons::CLOSE, format!("Don't load {raw}")).small().press(move |s: &mut State, tx: &mut Tx| {
                             crate::ext_manager::forget_unpacked(s, &folder);
@@ -229,7 +229,7 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, narrow: bool, stack: bool, dev: bo
         .min_w(0.0)
         .gap(6.0)
         .center_y()
-        .child(text(m.name.clone()).font(l.font(13.0, 550.0)).color(if enabled { l.ink } else { muted_fg(l) }).truncate().min_w(0.0).shrink());
+        .child(text(m.name.clone()).font(l.font(13.0, 550.0)).color(if enabled { l.foreground } else { muted_fg(l) }).truncate().min_w(0.0).shrink());
     if let Some(i) = m.info
         && !i.version.is_empty()
     {
@@ -354,7 +354,7 @@ fn details(s: &State, l: &Look, m: &RowModel, narrow: bool, dev: bool) -> El {
         d = d.child(site_access(s, l, i, access));
     }
     if !i.permissions.is_empty() {
-        let mut list = col().w_full().min_w(0.0).gap(3.0).child(text("Permissions").font(l.font(12.0, 600.0)).color(l.ink));
+        let mut list = col().w_full().min_w(0.0).gap(3.0).child(text("Permissions").font(l.font(12.0, 600.0)).color(l.foreground));
         for p in &i.permissions {
             list = list.child(text(format!("• {p}")).font(l.small()).color(muted_fg(l)).wrap());
         }
@@ -393,7 +393,7 @@ fn switch_row(l: &Look, title: &str, note: &str, key: String, on: bool, f: impl 
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(1.0)
-                .child(text(title.to_string()).font(l.font(12.5, 540.0)).color(l.ink).wrap())
+                .child(text(title.to_string()).font(l.font(12.5, 540.0)).color(l.foreground).wrap())
                 .child(text(note.to_string()).font(l.font(11.5, 430.0)).color(muted_fg(l)).wrap()),
         )
         .child(Switch::new(l, label).on(on).press(move |s: &mut State, tx| {
@@ -428,7 +428,7 @@ fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
                 }
                 tx.animated();
             })
-            .child(text(a.label()).font(l.font(11.5, if on { 600.0 } else { 500.0 })).color(if on { l.ink } else { muted_fg(l) }));
+            .child(text(a.label()).font(l.font(11.5, if on { 600.0 } else { 500.0 })).color(if on { l.foreground } else { muted_fg(l) }));
         if on {
             b = b.fill(if l.dark { l.lift(0.16) } else { l.card }).shade(l.shadow_control);
         } else {
@@ -441,7 +441,7 @@ fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
         .w_full()
         .min_w(0.0)
         .gap(8.0)
-        .child(text("Site access").font(l.font(12.0, 600.0)).color(l.ink))
+        .child(text("Site access").font(l.font(12.0, 600.0)).color(l.foreground))
         .child(row().w_full().min_w(0.0).flex_wrap().child(seg));
 
     if current == HostAccess::OnSpecificSites {
@@ -461,7 +461,7 @@ fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
                     .gap(10.0)
                     .center_y()
                     .child(icon(&icons::GLOBE, 13.0).color(muted_fg(l)))
-                    .child(text(site_label(&site)).font(l.font(12.0, 500.0)).color(l.ink).truncate().grow(1.0).min_w(0.0))
+                    .child(text(site_label(&site)).font(l.font(12.0, 500.0)).color(l.foreground).truncate().grow(1.0).min_w(0.0))
                     .child(Switch::new(l, format!("Allow on {}", site_label(&site))).on(granted).press(move |s: &mut State, tx| {
                         let now = s.ext_bridge.snapshot.as_ref().and_then(|x| x.item(&id)).is_some_and(|i| i.hosts.iter().any(|h| h.site == pattern && h.granted));
                         let op = if now { ExtOp::RevokeSite { id: id.clone(), site: pattern.clone() } } else { ExtOp::AllowSite { id: id.clone(), site: pattern.clone() } };
@@ -522,9 +522,9 @@ pub fn add_typed_site(s: &mut State, id: &str) {
 /// Developer mode's details: the id, the folder, errors, reload and inspect.
 fn developer_details(l: &Look, i: &ExtInfo) -> El {
     let mut c = col().key(format!("settings-ext-dev-{}", i.id)).w_full().min_w(0.0).gap(6.0).padding(10.0).radius(8.0).fill(l.wash(0.035));
-    c = c.child(row().gap(6.0).center_y().child(text("ID").font(l.font(11.5, 600.0)).color(muted_fg(l))).child(text(i.id.clone()).font(l.font(11.5, 500.0)).color(l.ink)));
+    c = c.child(row().gap(6.0).center_y().child(text("ID").font(l.font(11.5, 600.0)).color(muted_fg(l))).child(text(i.id.clone()).font(l.font(11.5, 500.0)).color(l.foreground)));
     if let Some(p) = &i.path {
-        c = c.child(row().gap(6.0).center_y().min_w(0.0).child(text("Folder").font(l.font(11.5, 600.0)).color(muted_fg(l))).child(text(p.clone()).font(l.font(11.5, 500.0)).color(l.ink).truncate().min_w(0.0)));
+        c = c.child(row().gap(6.0).center_y().min_w(0.0).child(text("Folder").font(l.font(11.5, 600.0)).color(muted_fg(l))).child(text(p.clone()).font(l.font(11.5, 500.0)).color(l.foreground).truncate().min_w(0.0)));
     }
     let id = i.id.clone();
     let mut tools = row().w_full().min_w(0.0).gap(6.0).flex_wrap().center_y();
@@ -588,7 +588,7 @@ fn footer(s: &State, l: &Look, i: &ExtInfo) -> El {
                     .gap(6.0)
                     .center_y()
                     .child(icon(&icons::ALERT, 13.0).color(err_fg(l)))
-                    .child(text(ask).font(l.font(12.0, 550.0)).color(l.ink).wrap()),
+                    .child(text(ask).font(l.font(12.0, 550.0)).color(l.foreground).wrap()),
             )
             .child(
                 Button::new(l, "Keep it").press(|s: &mut State, tx| {
@@ -670,7 +670,7 @@ pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, s
                     .pb(4.0)
                     .gap(8.0)
                     .center_y()
-                    .child(text(i.name.clone()).font(l.font(13.0, 600.0)).color(l.ink).truncate().min_w(0.0)),
+                    .child(text(i.name.clone()).font(l.font(13.0, 600.0)).color(l.foreground).truncate().min_w(0.0)),
             );
         for c in &i.commands {
             body = body.child(command_row(s, l, i, c, narrow));
@@ -735,7 +735,7 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
         .grow(1.0)
         .min_w(0.0)
         .gap(1.0)
-        .child(text(c.title()).font(l.font(12.5, 520.0)).color(l.ink).truncate())
+        .child(text(c.title()).font(l.font(12.5, 520.0)).color(l.foreground).truncate())
         .child(text(if c.action { "Opens its popup".to_string() } else { c.name.clone() }).font(l.font(11.0, 450.0)).color(muted_fg(l)).truncate());
     let mut out = col()
         .key(format!("settings-ext-command-{key}"))
@@ -775,7 +775,7 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
                     }
                     tx.animated();
                 })
-                .child(text(label).font(l.font(11.0, if on { 600.0 } else { 500.0 })).color(if on { l.ink } else { muted_fg(l) }));
+                .child(text(label).font(l.font(11.0, if on { 600.0 } else { 500.0 })).color(if on { l.foreground } else { muted_fg(l) }));
             if on {
                 b = b.fill(if l.dark { l.lift(0.16) } else { l.card }).shade(l.shadow_control);
             } else {

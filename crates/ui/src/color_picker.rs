@@ -307,7 +307,7 @@ impl<'a, S: 'static> ColorPicker<'a, S> {
         };
         let gap = HANDLE_W * 0.5 + GAP;
         let grey = hue_of(&p.hex).is_none();
-        let ring = if grey { l.muted } else { mix_oklab(shown, l.ink, if l.dark { 0.25 } else { 0.40 }) };
+        let ring = if grey { l.muted_foreground } else { mix_oklab(shown, l.foreground, if l.dark { 0.25 } else { 0.40 }) };
         let handle = el()
             .key(format!("{key}-hue-thumb"))
             .inert()
@@ -473,8 +473,8 @@ impl<'a> Swatch<'a> {
             (true, false) => l.row_lit,
         };
         let edge = match (empty, l.dark) {
-            (true, _) => l.ink.alpha(0.12),
-            (false, dark) => l.ink.alpha(if dark { 0.16 } else { 0.08 }),
+            (true, _) => l.foreground.alpha(0.12),
+            (false, dark) => l.foreground.alpha(if dark { 0.16 } else { 0.08 }),
         };
         // How wide the colour, the ring around it and the ring's line are, and the size of the #.
         let (dot_w, ring_w, line, sign) = match (named, large) {
@@ -485,7 +485,7 @@ impl<'a> Swatch<'a> {
         let mut dot = row().size(dot_w, dot_w).radius(dot_w * 0.5).center().fill(fill).border(1.0, edge);
         if any {
             let ink = match (empty, colour.luminance() > 0.45) {
-                (true, _) => l.muted,
+                (true, _) => l.muted_foreground,
                 (false, true) => l.on_light,
                 (false, false) => l.on_dark,
             };
@@ -493,7 +493,7 @@ impl<'a> Swatch<'a> {
         }
         // A shade deeper than the colour. A grey's own would be too faint to see.
         let lab = colour.to_oklab();
-        let ring = if lab[1].hypot(lab[2]) < 0.01 { l.ink.alpha(0.85) } else { mix_oklab(colour, l.ink, 0.48) };
+        let ring = if lab[1].hypot(lab[2]) < 0.01 { l.foreground.alpha(0.85) } else { mix_oklab(colour, l.foreground, 0.48) };
         let mut b = row()
             .h(ring_w)
             .shrink_by(0.0)
@@ -503,9 +503,9 @@ impl<'a> Swatch<'a> {
             .hover_fill(l.wash(0.06))
             .child(dot);
         b = if named {
-            let words = text(label.clone()).font(l.font(12.0, if on { 650.0 } else { 500.0 })).color(l.ink);
+            let words = text(label.clone()).font(l.font(12.0, if on { 650.0 } else { 500.0 })).color(l.foreground);
             let b = b.pl(6.0).pr(10.0).gap(6.0).child(words);
-            if on { b.fill(colour.alpha(0.24)).border(line, ring) } else { b.fill(l.wash(0.04)).border(1.0, l.ink.alpha(0.10)) }
+            if on { b.fill(colour.alpha(0.24)).border(line, ring) } else { b.fill(l.wash(0.04)).border(1.0, l.foreground.alpha(0.10)) }
         } else {
             b.w(ring_w).border(line, if on { ring } else { ring.alpha(0.0) })
         };

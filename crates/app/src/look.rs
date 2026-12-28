@@ -28,16 +28,16 @@ mod tests {
                 let pill_bg = blend(tone.fill, l.card);
                 let cr_pill = wcag_contrast(tone.ink, pill_bg);
                 let row_bg = blend(tone.row_fill, l.card);
-                let cr_sub = wcag_contrast(l.muted, row_bg);
+                let cr_sub = wcag_contrast(l.muted_foreground, row_bg);
                 assert!(cr_surface >= 4.5, "{label}/{name}: ink vs surface contrast {cr_surface:.2} < 4.5");
                 assert!(cr_pill >= 4.5, "{label}/{name}: ink vs pill fill contrast {cr_pill:.2} < 4.5");
                 assert!(cr_sub >= 4.5, "{label}/{name}: muted subtitle on selected row contrast {cr_sub:.2} < 4.5");
             }
             // Also verify muted text on Back button fill and footer fill meets >= 4.5:1.
-            let back_bg = blend(l.ink.alpha(0.06), l.card);
-            let foot_bg = blend(l.ink.alpha(0.035), l.card);
-            assert!(wcag_contrast(l.muted, back_bg) >= 4.5, "{label}: Back button contrast < 4.5");
-            assert!(wcag_contrast(l.muted, foot_bg) >= 4.5, "{label}: Footer hint contrast < 4.5");
+            let back_bg = blend(l.foreground.alpha(0.06), l.card);
+            let foot_bg = blend(l.foreground.alpha(0.035), l.card);
+            assert!(wcag_contrast(l.muted_foreground, back_bg) >= 4.5, "{label}: Back button contrast < 4.5");
+            assert!(wcag_contrast(l.muted_foreground, foot_bg) >= 4.5, "{label}: Footer hint contrast < 4.5");
             // All three modes must be visually distinct hues (pairwise OKLab chroma distance).
             let lab = |t: ModeTone| t.ink.to_oklab();
             let dist = |a: [f32; 4], b: [f32; 4]| ((a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
@@ -55,11 +55,11 @@ mod tests {
         // Neutral Grey washes to crisp light neutral (~#F3F3F2 solid, ~#F3F3F3 over light frost).
         let to_u8 = |v: f32| (rune::color::srgb_encode(v.clamp(0.0, 1.0)) * 255.0).round() as i32;
         assert!(
-            (to_u8(grey.frame.r) - 243).abs() <= 2 && (to_u8(grey.frame.g) - 243).abs() <= 2 && (to_u8(grey.frame.b) - 243).abs() <= 2,
+            (to_u8(grey.sidebar.r) - 243).abs() <= 2 && (to_u8(grey.sidebar.g) - 243).abs() <= 2 && (to_u8(grey.sidebar.b) - 243).abs() <= 2,
             "grey.frame sRGB = ({}, {}, {})",
-            to_u8(grey.frame.r),
-            to_u8(grey.frame.g),
-            to_u8(grey.frame.b)
+            to_u8(grey.sidebar.r),
+            to_u8(grey.sidebar.g),
+            to_u8(grey.sidebar.b)
         );
         // Stone (#B8B3A8, warm taupe) keeps its original warm wash and is NOT lifted like neutral Grey.
         let stone = Look::new(&air, air.space_color(5));
@@ -67,7 +67,7 @@ mod tests {
         // Blue (#8FB3E6), Pink (#E7A3B1), and Green (#8CCB9B) remain distinctly chromatic.
         for idx in [0usize, 1, 2] {
             let l = Look::new(&air, air.space_color(idx));
-            let lab = l.frame.to_oklab();
+            let lab = l.sidebar.to_oklab();
             let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
             assert!(chroma > 0.02, "palette index {idx} must stay chromatic (got chroma {chroma:.4})");
         }

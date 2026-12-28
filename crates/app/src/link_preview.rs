@@ -185,15 +185,15 @@ fn palette(s: &State, l: &Look, private: bool) -> Palette {
         let l = Look::new(&night, night.space_color(0));
         Palette {
             scrim: l.scrim,
-            card_bg: l.page,
+            card_bg: l.background,
             header_bg: l.card,
-            border: l.accent.alpha(0.45),
+            border: l.primary.alpha(0.45),
             border_w: 1.5,
-            header_line: l.accent.alpha(0.18),
-            ink: l.ink,
-            muted: l.muted,
-            accent: l.accent,
-            divider: l.accent.alpha(0.20),
+            header_line: l.primary.alpha(0.18),
+            ink: l.foreground,
+            muted: l.muted_foreground,
+            accent: l.primary,
+            divider: l.primary.alpha(0.20),
             shadow: l.shadow_dialog,
         }
     } else {
@@ -203,11 +203,11 @@ fn palette(s: &State, l: &Look, private: bool) -> Palette {
             header_bg: l.card,
             border: l.border_float.1,
             border_w: 1.0,
-            header_line: l.line,
-            ink: l.ink,
-            muted: l.muted,
-            accent: l.ink,
-            divider: l.line,
+            header_line: l.border,
+            ink: l.foreground,
+            muted: l.muted_foreground,
+            accent: l.foreground,
+            divider: l.border,
             shadow: l.shadow_dialog,
         }
     }

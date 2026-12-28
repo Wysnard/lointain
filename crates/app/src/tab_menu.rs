@@ -1656,7 +1656,7 @@ pub(crate) fn glass_behind(s: &State, blur: bool) -> Option<fn(El) -> El> {
 /// Renders the tab context menu inside the full-window overlay (live) or inline layer (headless).
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let l = look(s);
-    cx.focus_ring(2.0, 2.0, l.accent);
+    cx.focus_ring(2.0, 2.0, l.primary);
     let root = el().w_full().h_full().key("tab-menu-root").transition(Transition::none());
     let Some(menu) = &s.tab_menu else {
         return root;
@@ -1787,7 +1787,7 @@ fn colour_section(s: &State, l: &Look, c: &kit::Colors, sp: &lointain_core::Spac
     let swatches = appearance::colour_swatches(s, l, Place::Menu, &hex, |b| b)
         .into_iter()
         .enumerate()
-        .map(|(i, b)| if lit == Some(i) { b.outline(2.0, 1.0, l.accent) } else { b });
+        .map(|(i, b)| if lit == Some(i) { b.outline(2.0, 1.0, l.primary) } else { b });
     let swatches = row().key("swatches").role("radiogroup").label(format!("Colour for {}", sp.name)).w_full().justify_between().center_y().children(swatches);
     col().w_full().px(9.0).py(5.0).gap(8.0).child(head).child(swatches).children(appearance::colour_picker(s, l, Place::Menu, SPACE_MENU_W - 32.0))
 }

@@ -231,7 +231,7 @@ pub fn tray(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
     let count_text = text(format!("{count} selected"))
         .key("selection-count")
         .font(l.font(12.0, 520.0))
-        .color(l.ink)
+        .color(l.foreground)
         .truncate()
         .min_w(0.0);
 

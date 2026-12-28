@@ -114,7 +114,7 @@ impl<'a> PinTile<'a> {
         }
         let l = self.l;
         let on = l.card;
-        Some(row().pin(None, Some(2.0), Some(2.0), None).size(17.0, 17.0).center().radius(5.0).fill(on.alpha(0.92)).hover_fill(on).child(icon(&icons::MINUS, 12.0).color(l.muted)))
+        Some(row().pin(None, Some(2.0), Some(2.0), None).size(17.0, 17.0).center().radius(5.0).fill(on.alpha(0.92)).hover_fill(on).child(icon(&icons::MINUS, 12.0).color(l.muted_foreground)))
     }
 
     /// The tile, with `parts` in it. One that is `None` is left out.
@@ -137,7 +137,7 @@ impl<'a> PinTile<'a> {
                 t.fill(m.alpha(0.22)).border(1.5, m.alpha(0.7))
             }
             (true, _) => t.fill(active_fill(l)).shade(l.shadow_tab).edge(l.border_tab),
-            (_, true) => t.fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) }).border(1.0, if l.dark { l.accent.alpha(0.55) } else { l.ink.alpha(0.14) }),
+            (_, true) => t.fill(if l.dark { l.wash(0.10) } else { l.foreground.alpha(0.06) }).border(1.0, if l.dark { l.primary.alpha(0.55) } else { l.foreground.alpha(0.14) }),
             _ => t.hover_fill(match (l.dark, self.half) {
                 (true, _) => l.wash(0.10),
                 (false, true) => l.gloss.alpha(0.52),

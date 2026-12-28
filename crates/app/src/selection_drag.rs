@@ -227,9 +227,9 @@ pub fn stacked_lifted_badge(
     let (pill_bg, pill_fg) = if s.b.in_private() {
         (l.private, l.on_fill(l.private))
     } else if l.dark {
-        (l.ink, l.card)
+        (l.foreground, l.card)
     } else {
-        (l.ink, l.on_dark)
+        (l.foreground, l.on_dark)
     };
 
     // Tilted back card (`transform: rotate(-11deg) translate(-4px, -2px)` in `drag.html`).

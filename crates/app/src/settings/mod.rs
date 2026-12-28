@@ -2064,7 +2064,7 @@ mod tests {
         rt.frame(1.4);
         assert!(rt.state.theme.dark());
         assert!(rect_of(&rt, "settings-preview-horizon").is_some(), "Dark shows it by moonlight");
-        let page = crate::view::look(&rt.state).page;
+        let page = crate::view::look(&rt.state).background;
         assert!(rt.elements().iter().any(|e| e.path.contains("settings-appearance-preview") && e.fill == page), "the preview's page is the dark page");
 
         let mut priv_s = State::demo();

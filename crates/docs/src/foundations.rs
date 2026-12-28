@@ -17,11 +17,11 @@ fn theme_of(s: &Docs) -> &'static Theme {
 }
 
 fn small(l: &Look, words: impl Into<String>) -> El {
-    text(words.into()).font(l.font(12.5, 400.0).lh(18.0)).color(l.muted).wrap().selectable(true)
+    text(words.into()).font(l.font(12.5, 400.0).lh(18.0)).color(l.muted_foreground).wrap().selectable(true)
 }
 
 fn name(l: &Look, words: impl Into<String>) -> El {
-    text(words.into()).font(l.font(14.0, 550.0)).color(l.ink).selectable(true)
+    text(words.into()).font(l.font(14.0, 550.0)).color(l.foreground).selectable(true)
 }
 
 /// Cards side by side, as many as fit.
@@ -66,8 +66,8 @@ pub fn horizon(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
         .child(hill(-70.0, 52.0, 190.0, 0.22))
         .child(hill(30.0, 74.0, 260.0, 0.50));
     let parts = [
-        part("ring", horizon::mark(l.ink, 64.0), "The ring", "The earth meeting the sky. It is the app’s icon."),
-        part("serif", text("Lointain").font(horizon::title(38.0)).color(l.ink), "The serif", "Georgia, in the first title of a page and in the name."),
+        part("ring", horizon::mark(l.foreground, 64.0), "The ring", "The earth meeting the sky. It is the app’s icon."),
+        part("serif", text("Lointain").font(horizon::title(38.0)).color(l.foreground), "The serif", "Georgia, in the first title of a page and in the name."),
         part("landscape", far, "The landscape", "Land far away under a wide sky, mostly painted. This is only a sketch of one."),
     ];
     let mut shown = if w == Width::Phone { col().gap(24.0) } else { row().gap(16.0).items_start() }.w_full().mt(18.0);
@@ -116,7 +116,7 @@ pub fn colour(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     let t = theme_of(s);
     let picked = lointain_core::derive::read(s.colour.hex());
     let colors = if s.night { t.colors.clone() } else { t.palette(picked).colors };
-    let on = |ink: Color| format!("{:.1} on the page", wcag_contrast(blend(ink, l.page), l.page));
+    let on = |ink: Color| format!("{:.1} on the page", wcag_contrast(blend(ink, l.background), l.background));
     let what = |name: &str| match name {
         "ink" | "muted" | "quiet" => format!("{} {}.", Colors::about(name), on(paint(**colors.named().iter().find_map(|(n, c)| (*n == name).then_some(c)).unwrap()))),
         _ => Colors::about(name).into(),
@@ -144,14 +144,14 @@ pub fn kind(_: &Docs, l: &Look, w: Width) -> Vec<Section> {
     let mut list = col().w_full().mt(10.0);
     for (n, style, size, weight, about) in styles {
         let facts = small(l, if n == "title" { "horizon::title · Georgia, any size".to_string() } else { format!("Look::{n} · {size} pt · {weight}") });
-        let sample = text(about).font(style).color(l.ink).wrap().min_w(0.0);
+        let sample = text(about).font(style).color(l.foreground).wrap().min_w(0.0);
         let body = if w == Width::Phone { col().gap(6.0).child(sample).child(facts) } else { row().w_full().gap(24.0).center_y().child(sample.w(0.0).grow(1.0)).child(facts.w(190.0).shrink_by(0.0)) };
         list = list.child(line(l, format!("type-{n}"), body));
     }
     let mut weights = col().w_full().mt(10.0);
     for (weight, about) in [(400.0, "A detail"), (450.0, "Reading"), (550.0, "A button"), (600.0, "The one that is on")] {
         weights = weights.child(line(l, format!("weight-{weight}"), row().w_full().gap(24.0).center_y()
-            .child(text(about).font(l.font(18.0, weight)).color(l.ink).grow(1.0))
+            .child(text(about).font(l.font(18.0, weight)).color(l.foreground).grow(1.0))
             .child(small(l, format!("{weight}")).w(60.0).shrink_by(0.0))));
     }
     vec![("styles", "Styles", list), ("weights", "Weights", weights)]
@@ -182,7 +182,7 @@ pub fn shape(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
         ("A row in a menu", menu::ROW_H, "And in a dropdown"),
         ("A tab", t.layout.row_height, "[layout] row_height"),
     ] {
-        let mark = el().size(6.0, h).radius(3.0).fill(l.ink.alpha(0.55)).shrink_by(0.0);
+        let mark = el().size(6.0, h).radius(3.0).fill(l.foreground.alpha(0.55)).shrink_by(0.0);
         heights = heights.child(line(l, format!("height-{h}"), row().w_full().gap(18.0).center_y()
             .child(row().w(12.0).child(mark))
             .child(col().w(0.0).grow(1.0).min_w(0.0).gap(2.0).child(name(l, n)).child(small(l, about)))
@@ -223,8 +223,8 @@ pub fn icons(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
             .border(1.0, l.wash(0.12))
             .hover_fill(l.wash(0.05))
             .on_press(move |_: &mut Docs, tx: &mut Tx| tx.copy_then(format!("icons::{n}"), move |s: &mut Docs, done, _| s.copied = done.is_ok().then_some(n)))
-            .child(icon(glyph, 20.0).color(l.ink))
-            .child(text(words).font(l.font(11.5, 450.0)).color(l.muted).truncate().max_w(130.0))
+            .child(icon(glyph, 20.0).color(l.foreground))
+            .child(text(words).font(l.font(11.5, 450.0)).color(l.muted_foreground).truncate().max_w(130.0))
     });
     vec![("all", "Every icon", grid(w, cards.collect()))]
 }

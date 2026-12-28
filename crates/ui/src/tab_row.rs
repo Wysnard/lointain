@@ -165,8 +165,8 @@ impl<'a> TabRow<'a> {
         let l = self.l;
         let glyph = icon(&icons::RETURN_ORIGIN, 13.5).color(match (self.private, l.dark) {
             (true, _) => l.private_ink,
-            (false, true) => l.ink,
-            (false, false) => l.ink.alpha(0.85),
+            (false, true) => l.foreground,
+            (false, false) => l.foreground.alpha(0.85),
         });
         Some(rune_headless::Button::new(row().size(21.0, 23.0).center().radius(6.0).hover_group().hover_fill(button_hover(l)).cursor(Cursor::Pointer).shrink_by(0.0).child(glyph)).build())
     }
@@ -176,7 +176,7 @@ impl<'a> TabRow<'a> {
     pub fn title(&self, icon: El, words: impl Into<String>) -> Option<El> {
         if self.failed && !self.half {
             let l = self.l;
-            let sign = row().size(16.0, 16.0).center().radius(4.0).fill(l.accent.alpha(if l.deep { 0.02 } else { 0.2 })).child(text("!").font(l.font(11.0, 800.0)).color(l.accent));
+            let sign = row().size(16.0, 16.0).center().radius(4.0).fill(l.primary.alpha(if l.deep { 0.02 } else { 0.2 })).child(text("!").font(l.font(11.0, 800.0)).color(l.primary));
             return self.title_after(if self.rests() { sign.opacity(0.48) } else if self.loading { sign.opacity(0.45) } else { sign }, words);
         }
         let fade = match (self.rests(), self.loading || self.failed) {
@@ -201,20 +201,20 @@ impl<'a> TabRow<'a> {
         let r = row().grow(1.0).min_w(0.0).pl(start).gap(gap).center_y();
         // As tall as the half, which starts on a whole point: its middle does not. Rune puts what is
         // in the middle of a box on whole pixels only when the box paints: this paints nothing you see.
-        let r = if self.half { r.h_full().fill(l.ink.alpha(0.001)) } else { r };
+        let r = if self.half { r.h_full().fill(l.foreground.alpha(0.001)) } else { r };
         Some(r.child(lead.shrink_by(0.0)).child(text(words.into()).font(font).color(self.title_ink()).truncate().grow(1.0)))
     }
 
     fn title_ink(&self) -> Color {
         let l = self.l;
         if self.failed {
-            if l.deep { l.ink.alpha(0.90) } else { l.muted }
+            if l.deep { l.foreground.alpha(0.90) } else { l.muted_foreground }
         } else if self.rests() {
-            l.muted.alpha(rests_at(l))
+            l.muted_foreground.alpha(rests_at(l))
         } else if self.active || !l.dark && (self.pointed || self.chosen) {
-            if self.half && l.dark && !l.deep { l.ink.alpha(0.96) } else { l.ink }
+            if self.half && l.dark && !l.deep { l.foreground.alpha(0.96) } else { l.foreground }
         } else if l.dark {
-            l.ink.alpha(if l.deep { 0.94 } else { 0.78 })
+            l.foreground.alpha(if l.deep { 0.94 } else { 0.78 })
         } else if self.half {
             tray_ink(l)
         } else {
@@ -230,7 +230,7 @@ impl<'a> TabRow<'a> {
         if self.busy || !self.open || !(self.lit() || self.active && !self.half) {
             return None;
         }
-        let ink = if !l.dark && !self.lit() { l.muted.alpha(0.68) } else { l.muted };
+        let ink = if !l.dark && !self.lit() { l.muted_foreground.alpha(0.68) } else { l.muted_foreground };
         let (w, h, glyph, radius) = if self.half { (18.0, 18.0, 11.0, 5.0) } else { (22.0, 23.0, 14.0, 6.0) };
         let glyph = icon(if self.kept { &icons::MINUS } else { &icons::CLOSE }, glyph).color(ink);
         Some(rune_headless::Button::new(
@@ -240,7 +240,7 @@ impl<'a> TabRow<'a> {
                 .radius(radius)
                 .hover_group()
                 .hover_fill(button_hover(l))
-                .child(if l.dark { glyph } else { glyph.group_color(l.ink) }),
+                .child(if l.dark { glyph } else { glyph.group_color(l.foreground) }),
         ).build())
     }
 
@@ -260,8 +260,8 @@ impl<'a> TabRow<'a> {
         let l = self.l;
         let ink = match (self.private, l.dark) {
             (true, _) => l.private.alpha(0.82),
-            (false, true) => l.ink.alpha(0.64),
-            (false, false) => l.muted,
+            (false, true) => l.foreground.alpha(0.64),
+            (false, false) => l.muted_foreground,
         };
         let row_h = l.t.layout.row_height;
         let row_h = if self.half { (row_h - 4.0).max(20.0) } else { row_h };
@@ -289,7 +289,7 @@ impl<'a> TabRow<'a> {
         // Half a row stands on the pair's tray, not on the window.
         let white = |alpha: f32| l.gloss.alpha(alpha);
         if self.over {
-            held_over(l, r, if l.dark { l.wash(0.11) } else { l.ink.alpha(0.06) }, self.private)
+            held_over(l, r, if l.dark { l.wash(0.11) } else { l.foreground.alpha(0.06) }, self.private)
         } else if self.active && self.private {
             let m = l.private;
             r.fill(m.alpha(if half && l.dark && !l.deep { 0.22 } else { 0.16 })).border(1.0, m.alpha(if half { 0.45 } else { 0.35 }))
@@ -306,11 +306,11 @@ impl<'a> TabRow<'a> {
             r.fill(match (half, l.dark) {
                 // Pressed in, where the open tab is raised: two pale rows would be told apart by
                 // the weight of their words alone.
-                (false, true) if l.deep => l.page.alpha(0.35),
+                (false, true) if l.deep => l.background.alpha(0.35),
                 (true, true) => l.wash(0.10),
                 (true, false) => white(0.55),
                 (false, true) => l.wash(0.08),
-                (false, false) => l.ink.alpha(0.05),
+                (false, false) => l.foreground.alpha(0.05),
             })
         } else if self.previewed {
             r.fill(match (half, l.dark) {
@@ -337,13 +337,13 @@ pub fn pair(l: &Look, private: bool, current: bool, halves: [El; 2]) -> El {
 pub(crate) fn tray(l: &Look, private: bool, current: bool, [a, b]: [El; 2], [h, line_h]: [f32; 2], [wash, private_edge, dark_edge]: [f32; 3]) -> El {
     let (fill, edge) = if private {
         let m = l.private;
-        (m.alpha(if l.dark { 0.08 } else { 0.07 }), (1.0, if current { m.alpha(private_edge) } else { l.line }))
+        (m.alpha(if l.dark { 0.08 } else { 0.07 }), (1.0, if current { m.alpha(private_edge) } else { l.border }))
     } else if l.dark {
-        (l.wash(wash), (1.0, if current { l.space.alpha(dark_edge) } else { l.line }))
+        (l.wash(wash), (1.0, if current { l.space.alpha(dark_edge) } else { l.border }))
     } else {
         (tray_fill(l), (0.0, Color::TRANSPARENT))
     };
-    let line = (!current).then(|| el().w(1.0).h(line_h).fill(l.line.alpha(0.7)));
+    let line = (!current).then(|| el().w(1.0).h(line_h).fill(l.border.alpha(0.7)));
     row().w_full().h(h).padding(2.0).gap(2.0).center_y().radius(l.t.radius.control + 1.0).fill(fill).edge(edge).child(a).children(line).child(b)
 }
 
@@ -362,9 +362,9 @@ pub fn insert_line(l: &Look, private: bool) -> Color {
     if private {
         l.private.alpha(if l.dark { 0.85 } else { 0.78 })
     } else if l.dark {
-        l.muted.alpha(0.90)
+        l.muted_foreground.alpha(0.90)
     } else {
-        mix_oklab(l.muted, l.frame, 0.22)
+        mix_oklab(l.muted_foreground, l.sidebar, 0.22)
     }
 }
 
@@ -393,7 +393,7 @@ pub fn tray_fill(l: &Look) -> Color {
 
 /// The ink of what stands on the tray of a pair: its other half, and a split's own buttons.
 pub fn tray_ink(l: &Look) -> Color {
-    if l.dark { l.ink.alpha(0.88) } else { space_tone(l.space, 0.328, 0.034) }
+    if l.dark { l.foreground.alpha(0.88) } else { space_tone(l.space, 0.328, 0.034) }
 }
 
 /// The shell of a row in the list, a folder's too.
@@ -403,7 +403,7 @@ pub(crate) fn shell(l: &Look) -> El {
 
 /// A row that stands out a little.
 pub(crate) fn highlight(l: &Look) -> Color {
-    if l.dark { l.wash(0.08) } else { l.ink.alpha(0.055) }
+    if l.dark { l.wash(0.08) } else { l.foreground.alpha(0.055) }
 }
 
 /// A row at rest: a wash when it is pointed at.
@@ -414,12 +414,12 @@ pub(crate) fn rest(l: &Look, r: El) -> El {
 /// The frame of what the keyboard is on, over a wash. `current` keeps the look of the tab on screen
 /// under it. For a shell of the caller's own: a `TabRow`, a `FolderRow` and a `PinTile` have it.
 pub fn keys_on(r: El, l: &Look, current: bool) -> El {
-    let r = if current { r } else { r.fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) }) };
-    r.border(2.0, l.accent)
+    let r = if current { r } else { r.fill(if l.dark { l.wash(0.10) } else { l.foreground.alpha(0.06) }) };
+    r.border(2.0, l.primary)
 }
 
 pub(crate) fn number_text(l: &Look, keys: &str) -> El {
-    text(keys.to_string()).font(l.font(11.0, 650.0).features("'tnum' 1")).color(l.ink)
+    text(keys.to_string()).font(l.font(11.0, 650.0).features("'tnum' 1")).color(l.foreground)
 }
 
 /// The room over the first row of a list.
@@ -444,7 +444,7 @@ pub fn page_icon(l: &Look, glyph: &'static Icon, colour: Color, size: f32) -> El
 /// The fill and the ink of a page's stand-in icon: neutral on Air in the dark, where a square of the
 /// Space's colour is seen before the folders' own colours are.
 pub(crate) fn page_colours(l: &Look, colour: Color) -> (Color, Color) {
-    if l.deep { l.no_icon() } else if l.dark { l.tile(colour) } else { (mix_oklab(l.card, colour, 0.30).alpha(0.88), mix_oklab(colour, l.ink, 0.58)) }
+    if l.deep { l.no_icon() } else if l.dark { l.tile(colour) } else { (mix_oklab(l.card, colour, 0.30).alpha(0.88), mix_oklab(colour, l.foreground, 0.58)) }
 }
 
 #[cfg(test)]
@@ -489,10 +489,10 @@ mod tests {
                 let [active, pointed, focused, chosen, asleep, failed, kept, loading] = [0, 1, 2, 3, 4, 5, 6, 7].map(|i| bits >> i & 1 == 1);
                 let r = TabRow::new(&l).active(active).pointed(pointed).focused(focused).chosen(chosen).asleep(asleep).failed(failed).kept(kept).loading(loading);
                 let expect = match (failed, asleep) {
-                    (true, _) => if l.deep { l.ink.alpha(0.90) } else { l.muted },
-                    (_, true) => l.muted.alpha(rests_at(&l)),
-                    _ if active || !l.dark && (pointed || chosen) => l.ink,
-                    _ => if l.dark { l.ink.alpha(if l.deep { 0.94 } else { 0.78 }) } else { ink(&l) },
+                    (true, _) => if l.deep { l.foreground.alpha(0.90) } else { l.muted_foreground },
+                    (_, true) => l.muted_foreground.alpha(rests_at(&l)),
+                    _ if active || !l.dark && (pointed || chosen) => l.foreground,
+                    _ => if l.dark { l.foreground.alpha(if l.deep { 0.94 } else { 0.78 }) } else { ink(&l) },
                 };
                 assert_eq!(r.title_ink(), expect, "{bits:08b}");
                 assert_eq!(r.lit(), pointed || focused || chosen);

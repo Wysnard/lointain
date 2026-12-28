@@ -45,7 +45,7 @@ impl<'a> Badge<'a> {
         let (ink, fill) = if self.strong { (accent_words(l), active_accent(l).alpha(if l.deep { 0.06 } else { 0.14 })) } else { (muted_fg(l), l.wash(0.06)) };
         let mut b = row().h(h).px(px).gap(6.0).center_y().radius(if large { 12.0 } else { 5.0 }).fill(fill).min_w(0.0);
         if let Some(c) = self.dot {
-            b = b.child(el().size(8.0, 8.0).radius(4.0).fill(c).border(1.0, l.ink.alpha(0.12)).shrink_by(0.0));
+            b = b.child(el().size(8.0, 8.0).radius(4.0).fill(c).border(1.0, l.foreground.alpha(0.12)).shrink_by(0.0));
         }
         b.child(text(self.words).font(l.font(size, 540.0)).color(ink).truncate().min_w(0.0))
     }
@@ -91,7 +91,7 @@ impl<'a> Message<'a> {
             let red = l.danger_ink;
             (red, red.alpha(if l.deep { 0.08 } else if l.dark { 0.14 } else { 0.08 }), red.alpha(if l.dark { 0.45 } else { 0.35 }))
         } else {
-            (l.ink, l.wash(0.05), if l.dark { l.line } else { l.ink.alpha(0.10) })
+            (l.foreground, l.wash(0.05), if l.dark { l.border } else { l.foreground.alpha(0.10) })
         };
         let glyph = self.icon.or(self.error.then_some(&icons::ALERT));
         let mut m = row()
@@ -135,7 +135,7 @@ impl<'a> Dot<'a> {
 
     /// The dot. On a light look a darker ring keeps a pale colour in sight.
     pub fn view(self) -> El {
-        let ring = if self.l.dark { self.colour.alpha(0.0) } else { mix_oklab(self.colour, self.l.ink, 0.34) };
+        let ring = if self.l.dark { self.colour.alpha(0.0) } else { mix_oklab(self.colour, self.l.foreground, 0.34) };
         el().size(self.size, self.size).radius(self.size * 0.5).fill(self.colour).border(1.0, ring).shrink_by(0.0)
     }
 }

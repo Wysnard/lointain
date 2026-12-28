@@ -22,7 +22,7 @@ pub(super) fn err_border(l: &Look) -> Color {
 
 /// Crisp card outline matching `border-on-surface/10` on Air and theme line in dark mode.
 pub(super) fn card_border(l: &Look) -> Color {
-    if l.dark { l.line } else { l.ink.alpha(0.10) }
+    if l.dark { l.border } else { l.foreground.alpha(0.10) }
 }
 
 /// Subtle fill wash paired with `active_accent(l)`.
@@ -81,7 +81,7 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool, width_override: Opt
         .h_full()
         .radius(s.theme.radius.page)
         .clip_rounded(s.theme.radius.page)
-        .fill(l.page)
+        .fill(l.background)
         .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
         .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
         .child(header)
@@ -92,7 +92,7 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool, width_override: Opt
 // ---- Header, nav rail & compact nav -------------------------------------------------------------
 
 fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
-    let (badge_bg, badge_fg) = if l.dark { l.tile(l.space) } else { (l.wash(0.105), l.ink.alpha(0.68)) };
+    let (badge_bg, badge_fg) = if l.dark { l.tile(l.space) } else { (l.wash(0.105), l.foreground.alpha(0.68)) };
     let badge = row()
         .key("settings-header-badge")
         .size(24.0, 24.0)
@@ -156,7 +156,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .gap(8.0)
         .center_y()
         .child(badge)
-        .child(text("Settings").font(l.font(if compact { 14.5 } else { 15.5 }, 650.0).tracking(-0.2)).color(l.ink));
+        .child(text("Settings").font(l.font(if compact { 14.5 } else { 15.5 }, 650.0).tracking(-0.2)).color(l.foreground));
     bar = bar.child(title_group);
 
     // Non-error confirmation pill in wide header (auto-fades after 3s in poll).
@@ -165,7 +165,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         && !fb.is_err
     {
         let pill_bg = if l.dark { l.space.alpha(if l.deep { 0.10 } else { 0.22 }) } else { l.wash(0.105) };
-        let pill_fg = l.ink;
+        let pill_fg = l.foreground;
         bar = bar.child(
             row()
                 .key("settings-feedback")
@@ -231,9 +231,9 @@ fn nav_rail(s: &State, l: &Look) -> El {
                 }
                 _ => false,
             });
-        let fg = if active { l.ink } else { l.ink.alpha(0.82) };
+        let fg = if active { l.foreground } else { l.foreground.alpha(0.82) };
         let ic = if active {
-            if l.dark { l.space } else { l.ink.alpha(0.72) }
+            if l.dark { l.space } else { l.foreground.alpha(0.72) }
         } else {
             muted_fg(l)
         };
@@ -269,7 +269,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
             _ => false,
         })
         .child(icon(&icons::FOLDER, 14.5).color(muted_fg(l)))
-        .child(text("Config folder").font(l.font(12.0, 450.0)).color(if l.dark { muted_fg(l) } else { l.ink.alpha(0.78) }));
+        .child(text("Config folder").font(l.font(12.0, 450.0)).color(if l.dark { muted_fg(l) } else { l.foreground.alpha(0.78) }));
 
     let chrome_btn = row()
         .key("settings-chrome-privacy")
@@ -297,7 +297,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
             _ => false,
         })
         .child(icon(&icons::LOCK, 14.5).color(muted_fg(l)))
-        .child(text("Passwords and privacy").font(l.font(12.0, 450.0)).color(if l.dark { muted_fg(l) } else { l.ink.alpha(0.78) }).truncate());
+        .child(text("Passwords and privacy").font(l.font(12.0, 450.0)).color(if l.dark { muted_fg(l) } else { l.foreground.alpha(0.78) }).truncate());
 
     rail.child(spacer())
         .child(card::hairline(l).mx(8.0).mb(5.0))
@@ -356,10 +356,10 @@ fn compact_nav(s: &State, l: &Look, narrow: bool, icons: bool) -> El {
         pill = if named { pill.px(8.0).shrink_by(0.0) } else { pill.grow(1.0).min_w(0.0) };
         let name = text(sec.short_title().to_string())
             .font(l.font(11.5, if active { 650.0 } else { 500.0 }))
-            .color(if active { l.ink } else { muted_fg(l) });
+            .color(if active { l.foreground } else { muted_fg(l) });
         pill = if icons {
             let ic = if active {
-                if l.dark { l.space } else { mix_oklab(l.space, l.ink, 0.45) }
+                if l.dark { l.space } else { mix_oklab(l.space, l.foreground, 0.45) }
             } else {
                 muted_fg(l)
             };
@@ -368,7 +368,7 @@ fn compact_nav(s: &State, l: &Look, narrow: bool, icons: bool) -> El {
             pill.child(name)
         };
         pill = if active {
-            pill.fill(if l.dark { l.lift(0.14) } else { l.card }).border(1.0, l.line)
+            pill.fill(if l.dark { l.lift(0.14) } else { l.card }).border(1.0, l.border)
         } else {
             pill.hover_fill(l.wash(0.06))
         };
@@ -460,11 +460,11 @@ fn content_pane(
                     .w_full()
                     .min_w(0.0)
                     .gap(3.0)
-                    .child(text(sec.title().to_string()).font(l.font(22.0, 650.0).tracking(-0.5)).color(l.ink))
+                    .child(text(sec.title().to_string()).font(l.font(22.0, 650.0).tracking(-0.5)).color(l.foreground))
                     .child(text(sec.subtitle().to_string()).font(l.font(13.0, 450.0)).color(muted_fg(l)).wrap()),
             );
         } else if narrow {
-            inner = inner.child(text(sec.title().to_string()).font(l.strong()).color(l.ink));
+            inner = inner.child(text(sec.title().to_string()).font(l.strong()).color(l.foreground));
         }
         for card in section_cards(s, l, sec, reduced_transparency, None, compact, narrow, card_inner_w) {
             inner = inner.child(card);
@@ -568,7 +568,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
         }
         if s.b.in_private() {
             sec = sec
-                .child(text("Space colour").font(l.font(15.5, 650.0).tracking(-0.2)).color(l.ink))
+                .child(text("Space colour").font(l.font(15.5, 650.0).tracking(-0.2)).color(l.foreground))
                 .child(
                     text("Private browsing keeps its own look. Switch to a normal space to pick a space colour.")
                         .font(l.small())
@@ -619,7 +619,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                         .child(
                             text(space.name.clone())
                                 .font(l.font(if narrow { 11.0 } else { 12.0 }, if selected { 600.0 } else { 500.0 }))
-                                .color(if selected { l.ink } else { muted_fg(l) })
+                                .color(if selected { l.foreground } else { muted_fg(l) })
                                 .truncate(),
                         );
                     if narrow {
@@ -638,7 +638,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                 None
             };
 
-            let heading = text("Space colour").font(l.font(15.5, 650.0).tracking(-0.2)).color(l.ink);
+            let heading = text("Space colour").font(l.font(15.5, 650.0).tracking(-0.2)).color(l.foreground);
             let head_el = match space_picker {
                 Some(picker) if narrow => col().key("settings-space-colour-head").w_full().min_w(0.0).gap(8.0).child(heading).child(picker),
                 Some(picker) => row().key("settings-space-colour-head").w_full().min_w(0.0).gap(12.0).flex_wrap().center_y().child(heading).child(spacer()).child(picker),
@@ -747,7 +747,7 @@ fn page_list(l: &Look, key: &str, title: &str, rows: Vec<El>) -> El {
         .min_w(0.0)
         .gap(0.0)
         .child(card::hairline(l))
-        .child(text(title.to_string()).font(l.font(15.5, 650.0).tracking(-0.2)).color(l.ink).pt(14.0).pb(6.0))
+        .child(text(title.to_string()).font(l.font(15.5, 650.0).tracking(-0.2)).color(l.foreground).pt(14.0).pb(6.0))
         .children(card::divided(l, rows))
 }
 
@@ -812,34 +812,34 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
     let (outer_fill, mini_sidebar_fill, outer_border, window_border) = if s.b.in_private() {
         let m = l.private;
         (
-            mix_oklab(l.frame, m, 0.12),
-            l.frame,
+            mix_oklab(l.sidebar, m, 0.12),
+            l.sidebar,
             m.alpha(0.32),
             m.alpha(0.45),
         )
     } else if l.deep {
         // The more it lets through, the nearer the sidebar is to the dark glass behind it.
         let glass = |c: Color| mix_oklab(l.frost, c, tint_strength.clamp(0.55, 1.0));
-        (glass(preview_look.card), glass(preview_look.frame), l.line, l.ink.alpha(0.16))
+        (glass(preview_look.card), glass(preview_look.sidebar), l.border, l.foreground.alpha(0.16))
     } else if l.dark {
         (
             mix_oklab(l.card, preview_space, 0.14),
-            preview_look.frame,
-            l.line,
-            l.ink.alpha(0.20),
+            preview_look.sidebar,
+            l.border,
+            l.foreground.alpha(0.20),
         )
     } else {
         // Use Look::new's normalized frame so Grey (#F3F3F3), Stone, pastel swatches, and custom
         // hexes all match the real browser chrome while still responding to transparency level.
         let lab = preview_space.to_oklab();
         let neutral = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt() < 0.03;
-        let mat_target = if neutral { mix_oklab(preview_look.frame, l.ink, 0.02) } else { preview_look.frame };
+        let mat_target = if neutral { mix_oklab(preview_look.sidebar, l.foreground, 0.02) } else { preview_look.sidebar };
         let mat = mix_oklab(l.gloss, mat_target, tint_strength.clamp(0.45, 1.0));
-        let sidebar = mix_oklab(l.gloss, preview_look.frame, tint_strength.clamp(0.42, 1.0));
-        (mat, sidebar, l.ink.alpha(0.11), l.ink.alpha(0.10))
+        let sidebar = mix_oklab(l.gloss, preview_look.sidebar, tint_strength.clamp(0.42, 1.0));
+        (mat, sidebar, l.foreground.alpha(0.11), l.foreground.alpha(0.10))
     };
 
-    let dot_outline = l.ink.alpha(0.23);
+    let dot_outline = l.foreground.alpha(0.23);
     let mini_sidebar = col()
         .w(112.0)
         .h_full()
@@ -854,21 +854,21 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
                 .child(
                     row()
                         .gap(4.0)
-                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.ink.alpha(0.24)))
-                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.ink.alpha(0.24)))
-                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.ink.alpha(0.24))),
+                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.foreground.alpha(0.24)))
+                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.foreground.alpha(0.24)))
+                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.foreground.alpha(0.24))),
                 )
-                .child(el().w_full().h(14.0).mt(4.0).radius(4.0).fill(l.ink.alpha(0.09)))
-                .child(el().w(56.0).h(8.0).mt(4.0).radius(3.0).fill(l.ink.alpha(0.09)))
-                .child(el().w_full().h(12.0).mt(2.0).radius(4.0).fill(if l.dark { l.ink.alpha(0.15) } else { l.gloss.alpha(0.85) }))
-                .child(el().w(76.0).h(10.0).radius(3.0).fill(l.ink.alpha(0.055))),
+                .child(el().w_full().h(14.0).mt(4.0).radius(4.0).fill(l.foreground.alpha(0.09)))
+                .child(el().w(56.0).h(8.0).mt(4.0).radius(3.0).fill(l.foreground.alpha(0.09)))
+                .child(el().w_full().h(12.0).mt(2.0).radius(4.0).fill(if l.dark { l.foreground.alpha(0.15) } else { l.gloss.alpha(0.85) }))
+                .child(el().w(76.0).h(10.0).radius(3.0).fill(l.foreground.alpha(0.055))),
         )
         .child(
             row()
                 .gap(4.0)
                 .center_y()
                 .child(el().size(8.0, 8.0).radius(4.0).fill(preview_space).border(1.0, dot_outline))
-                .child(el().size(6.0, 6.0).radius(3.0).fill(l.ink.alpha(0.20))),
+                .child(el().size(6.0, 6.0).radius(3.0).fill(l.foreground.alpha(0.20))),
         );
 
     let bar_hint = s.keymap.hint("bar.open");
@@ -884,8 +884,8 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
     const MINI_HORIZON_H: f32 = 119.0; // ~62% of 192px, matching Settings.html
 
     let mini_page = if s.b.in_private() {
-        let page_bg = l.page;
-        let page_ink = l.ink;
+        let page_bg = l.background;
+        let page_ink = l.foreground;
         let page_muted = muted_fg(l);
         let mark_c = l.private_ink;
         col()
@@ -916,12 +916,12 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
     } else {
         // The start screen of the Space, small: what a new tab shows with these settings, so one
         // side of the window never says light while the other says dark.
-        let page_ink = preview_look.ink;
+        let page_ink = preview_look.foreground;
         col()
             .grow(1.0)
             .min_w(0.0)
             .h_full()
-            .fill(preview_look.page)
+            .fill(preview_look.background)
             .items_center()
             .justify_center()
             .gap(8.0)
@@ -942,7 +942,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
                     .radius(6.0)
                     .fill(if l.deep { preview_look.wash(0.05) } else { page_ink.alpha(0.05) })
                     .border(1.0, page_ink.alpha(0.10))
-                    .child(text(go_label).font(l.font(11.0, 500.0)).color(if l.deep { preview_look.quiet } else { preview_look.muted })),
+                    .child(text(go_label).font(l.font(11.0, 500.0)).color(if l.deep { preview_look.quiet } else { preview_look.muted_foreground })),
             )
     };
 
@@ -1051,7 +1051,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(1.0)
-                        .child(text(name.to_string()).font(l.font(12.5, if active { 650.0 } else { 500.0 })).color(l.ink).truncate())
+                        .child(text(name.to_string()).font(l.font(12.5, if active { 650.0 } else { 500.0 })).color(l.foreground).truncate())
                         .child(text(host.to_string()).font(l.font(11.0, 450.0)).color(muted_fg(l)).truncate()),
                 );
             if active {
@@ -1214,7 +1214,7 @@ fn spaces_card(s: &State, l: &Look, query: Option<&str>, compact: bool, out: &mu
                 .radius(14.0)
                 .fill(l.wash(0.045))
                 .border(1.0, card_border(l))
-                .child(text(name.clone()).font(l.font(12.5, 500.0)).color(l.ink));
+                .child(text(name.clone()).font(l.font(12.5, 500.0)).color(l.foreground));
             if s.config.spaces.len() > 1 {
                 chip = chip.child(
                     IconButton::new(l, &icons::CLOSE, format!("Remove {name}")).small().press(move |s: &mut State, tx: &mut rune::Tx| {
@@ -1250,7 +1250,7 @@ fn spaces_card(s: &State, l: &Look, query: Option<&str>, compact: bool, out: &mu
             .w_full()
             .min_w(0.0)
             .gap(10.0)
-            .child(text("Spaces for a new profile").font(l.body()).color(l.ink))
+            .child(text("Spaces for a new profile").font(l.body()).color(l.foreground))
             .child(chips)
             .child(add_row);
         if let Some(msg) = sp_err {
@@ -1455,7 +1455,7 @@ fn downloads_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narro
             .w_full()
             .min_w(0.0)
             .gap(4.0)
-            .child(text("Download folder").font(l.body()).color(l.ink))
+            .child(text("Download folder").font(l.body()).color(l.foreground))
             .child(folder_row);
         if let Some(msg) = dl_err {
             block = block.child(inline_err_text(l, msg));
@@ -1553,7 +1553,7 @@ fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: 
                 .center_y()
                 .min_w(0.0)
                 .child(el().size(8.0, 8.0).radius(4.0).fill(color(sp.color(&s.theme))).shrink_by(0.0))
-                .child(text(sp.name.clone()).font(l.font(13.0, 550.0)).color(l.ink).truncate().min_w(0.0));
+                .child(text(sp.name.clone()).font(l.font(13.0, 550.0)).color(l.foreground).truncate().min_w(0.0));
             let info = col().min_w(0.0).child(title);
             row().w_full().min_w(0.0).gap(if narrow { 8.0 } else { 16.0 }).center_y().child(info.grow(1.0).min_w(0.0)).child(button.shrink_by(0.0))
         })
@@ -1577,7 +1577,7 @@ fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: 
             let info = col()
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text(label).font(l.font(13.0, 550.0)).color(l.ink).truncate().min_w(0.0))
+                .child(text(label).font(l.font(13.0, 550.0)).color(l.foreground).truncate().min_w(0.0))
                 .child(text("No Space uses these logins now").font(l.small()).color(muted_fg(l)).truncate().min_w(0.0));
             row().w_full().min_w(0.0).gap(if narrow { 8.0 } else { 16.0 }).center_y().child(info.grow(1.0).min_w(0.0)).child(button.shrink_by(0.0))
         })
@@ -1650,7 +1650,7 @@ fn ai_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool
             .w_full()
             .min_w(0.0)
             .gap(6.0)
-            .child(text("Model & local endpoint").font(l.body()).color(l.ink))
+            .child(text("Model & local endpoint").font(l.body()).color(l.foreground))
             .child(text("API keys and OAuth tokens stay in your keychain, never in config.toml.").font(l.small()).color(muted_fg(l)).wrap())
             .child(ai_inputs);
         if let Some(msg) = ep_err {
@@ -1833,7 +1833,7 @@ pub(super) fn shortcut_cap(l: &Look, keys: &str, conflict: bool) -> El {
         .radius(5.0)
         .fill(if conflict { err_bg(l) } else { l.wash(0.045) })
         .border(1.0, if conflict { err_border(l) } else { card_border(l) })
-        .child(text(keys.to_string()).font(l.font(11.5, 600.0)).color(if conflict { err_fg(l) } else { l.ink }))
+        .child(text(keys.to_string()).font(l.font(11.5, 600.0)).color(if conflict { err_fg(l) } else { l.foreground }))
 }
 
 fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool) -> Vec<El> {
@@ -1954,10 +1954,10 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(1.0)
-                    .child(text(title.to_string()).font(l.font(13.0, 500.0)).color(l.ink).truncate())
+                    .child(text(title.to_string()).font(l.font(13.0, 500.0)).color(l.foreground).truncate())
                     .child(text(id.to_string()).font(l.font(10.5, 450.0)).color(muted_fg(l)).truncate())
             } else {
-                col().grow(1.0).min_w(0.0).child(text(title.to_string()).font(if compact { l.small() } else { l.font(13.0, 500.0) }).color(l.ink).truncate())
+                col().grow(1.0).min_w(0.0).child(text(title.to_string()).font(if compact { l.small() } else { l.font(13.0, 500.0) }).color(l.foreground).truncate())
             };
 
             let row_main = if narrow {
@@ -2158,7 +2158,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                         .gap(10.0)
                         .center_y()
                         .child(icon(&icons::TERMINAL, 15.0).color(muted_fg(l)))
-                        .child(text(label).font(l.font(13.0, 500.0)).color(l.ink).truncate().grow(1.0).min_w(0.0))
+                        .child(text(label).font(l.font(13.0, 500.0)).color(l.foreground).truncate().grow(1.0).min_w(0.0))
                         .child(text("Active").font(l.font(11.5, 550.0)).color(accent_words(l))),
                 );
             }

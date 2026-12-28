@@ -973,11 +973,11 @@ fn extension_tile(s: &State, e: &Extension, l: &Look, size: f32) -> El {
 // ---- Dock pin button ----------------------------------------------------------------------------
 
 fn card_border(l: &Look) -> Color {
-    if l.dark { l.line.alpha(0.24) } else { l.line }
+    if l.dark { l.border.alpha(0.24) } else { l.border }
 }
 
 fn muted_fg(l: &Look) -> Color {
-    l.muted
+    l.muted_foreground
 }
 
 /// The pin that keeps an extension in the sidebar's dock (Settings → Extensions).
@@ -1025,7 +1025,7 @@ pub fn popup_panel(s: &State, l: &Look, card_w: f32) -> Option<El> {
         .gap(9.0)
         .center_y()
         .child(extension_tile(s, ext, l, 24.0))
-        .child(text(ext.name.clone()).font(l.font(13.5, 620.0)).color(l.ink).truncate().grow(1.0))
+        .child(text(ext.name.clone()).font(l.font(13.5, 620.0)).color(l.foreground).truncate().grow(1.0))
         .child(
             IconButton::new(l, &icons::CLOSE, format!("Close {} popup", ext.name)).press(|s: &mut State, tx: &mut rune::Tx| {
                 s.popover = None;
@@ -1065,7 +1065,7 @@ pub fn popup_panel(s: &State, l: &Look, card_w: f32) -> Option<El> {
                 .gap(6.0)
                 .center_y()
                 .child(icon(&icons::LOCK, 12.0).color(muted_fg(l)))
-                .child(text(host).font(l.font(12.5, 540.0)).color(l.ink).truncate()),
+                .child(text(host).font(l.font(12.5, 540.0)).color(l.foreground).truncate()),
         )
         .child(
             text(format!("{} · {}", site_access.label(), site_access.detail()))

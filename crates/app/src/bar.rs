@@ -253,7 +253,7 @@ impl RowFav<'_> {
         match *self {
             RowFav::Pixels(px, sz) => el().size(sz, sz).radius(4.0).pixels(px),
             RowFav::Brand(px, sz) => icons::brand_el(px, sz, 4.0),
-            RowFav::Swatch(c, sz) => el().size(sz, sz).radius(sz * 0.5).fill(l.seen(c)).border(1.0, l.line),
+            RowFav::Swatch(c, sz) => el().size(sz, sz).radius(sz * 0.5).fill(l.seen(c)).border(1.0, l.border),
             RowFav::Icon(ic, sz, c) => icon(ic, sz).color(c),
         }
     }
@@ -274,7 +274,7 @@ pub fn group_heading_keys(g: &str, occ: usize) -> (String, String) {
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let l = look(s);
-    cx.focus_ring(2.0, 2.0, l.accent);
+    cx.focus_ring(2.0, 2.0, l.primary);
     // Opened with a key, whatever is here is there at once, whole, and gone at once.
     let root = col().w_full().h_full().key("bar-root").transition(Transition::none()).instant_entrances().child_exit(Transition::none());
     if !s.bar.open {
@@ -877,13 +877,13 @@ fn scope_chip(s: &State, l: &Look, look_key: u64, scope: &BarScope, parts: BarPa
     let (label, space_dot) = match scope {
         BarScope::Space(id) => match s.b.space(*id) {
             Some(sp) => (sp.name.clone(), Some(crate::look::color(sp.color(&s.theme)))),
-            None => ("Space".into(), Some(l.muted)),
+            None => ("Space".into(), Some(l.muted_foreground)),
         },
         BarScope::Folder(id) => {
             let sp = s.b.current();
             match sp.folder(*id) {
                 Some(f) => (f.name.clone(), Some(crate::look::color(f.color(sp, &s.theme)))),
-                None => ("Folder".into(), Some(l.muted)),
+                None => ("Folder".into(), Some(l.muted_foreground)),
             }
         }
         BarScope::Command(CommandScope::RenameSpace { space, .. }) => {
@@ -914,7 +914,7 @@ fn scope_chip(s: &State, l: &Look, look_key: u64, scope: &BarScope, parts: BarPa
     );
     memo("scope-chip", chip_key, || {
         let lead = match scope {
-            BarScope::Space(_) | BarScope::Folder(_) => ScopeLead::Dot(space_dot.unwrap_or(l.muted)),
+            BarScope::Space(_) | BarScope::Folder(_) => ScopeLead::Dot(space_dot.unwrap_or(l.muted_foreground)),
             BarScope::Command(CommandScope::Shelf) => ScopeLead::Place(&icons::SHELF),
             BarScope::SearchPicker => ScopeLead::Picker { words: !saved_empty },
             BarScope::SearchQuery { target } => ScopeLead::Search(match target {
@@ -978,7 +978,7 @@ fn here_row(s: &State, l: &Look, look_key: u64, items: &[Item], sel: usize, h: f
                 .label(item.title.clone())
                 .checked(i == sel)
                 .cursor(Cursor::Pointer)
-                .hover_fill(l.night_or(l.ink.alpha(0.09), l.wash(0.09)))
+                .hover_fill(l.night_or(l.foreground.alpha(0.09), l.wash(0.09)))
                 .on_press(move |s: &mut State, tx: &mut Tx| s.choose(Some(it.clone()), false, tx));
             if !keys.is_empty() {
                 p = p.shortcut_hint(keys.clone());
@@ -995,7 +995,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
     let tint = if let Some(dt) = danger_tone {
         dt.ink
     } else if selected {
-        if l.dark { l.ink } else { l.ink.alpha(0.88) }
+        if l.dark { l.foreground } else { l.foreground.alpha(0.88) }
     } else {
         bar_icon_color(l)
     };
@@ -1128,7 +1128,7 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
     } else {
         scope_tone
     };
-    let active_tint = tone.map_or(l.accent, |t| t.ink);
+    let active_tint = tone.map_or(l.primary, |t| t.ink);
     let muted_or_active = if selected { active_tint } else { bar_icon_color(l) };
     let fav = match &item.target {
         FollowupTarget::SplitWithTab(id) => match s.icon(*id) {
@@ -1213,7 +1213,7 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
             Some(px) => RowFav::Brand(px, 18.0),
             None => RowFav::Icon(&icons::SEARCH, 17.0, muted_or_active),
         },
-        FollowupTarget::Cancel => RowFav::Icon(&icons::BACK, 16.0, if selected { l.ink } else { l.muted }),
+        FollowupTarget::Cancel => RowFav::Icon(&icons::BACK, 16.0, if selected { l.foreground } else { l.muted_foreground }),
         FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::Appearance))) => RowFav::Icon(&icons::PALETTE, 17.0, muted_or_active),
         FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::NewTabInSplit))) => RowFav::Icon(&icons::SPLIT, 17.0, muted_or_active),
         FollowupTarget::CreateSpace(_) => RowFav::Icon(&icons::PLUS, 17.0, muted_or_active),
@@ -1233,7 +1233,7 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
         FollowupTarget::SelectTab(id) => match s.icon(*id) {
             Some(px) => RowFav::Pixels(px, 16.0),
             None => match s.b.tab(*id) {
-                Some(t) if !t.open => RowFav::Icon(&icons::BOOKMARK, 16.0, l.muted),
+                Some(t) if !t.open => RowFav::Icon(&icons::BOOKMARK, 16.0, l.muted_foreground),
                 Some(t) if lointain_core::url::is_history(&t.url) => RowFav::Icon(&icons::HISTORY, 16.0, muted_or_active),
                 Some(t) if lointain_core::url::is_extensions(&t.url) => RowFav::Icon(&icons::PUZZLE, 16.0, muted_or_active),
                 Some(t) if lointain_core::url::is_settings(&t.url) => RowFav::Icon(&icons::SETTINGS, 16.0, muted_or_active),

@@ -69,9 +69,9 @@ pub(super) fn pin_slot_style(s: &State, l: &Look, over: bool) -> (Color, Color) 
         let m = l.private;
         (m.alpha(if over { 0.12 } else { 0.06 }), m.alpha(if over { 0.72 } else { 0.45 }))
     } else if l.dark {
-        (l.lift(if l.deep { if over { 0.05 } else { 0.015 } } else if over { 0.08 } else { 0.04 }), l.muted.alpha(if over { 0.75 } else { 0.50 }))
+        (l.lift(if l.deep { if over { 0.05 } else { 0.015 } } else if over { 0.08 } else { 0.04 }), l.muted_foreground.alpha(if over { 0.75 } else { 0.50 }))
     } else {
-        (l.ink.alpha(if over { 0.045 } else { 0.025 }), l.ink.alpha(if over { 0.50 } else { 0.34 }))
+        (l.foreground.alpha(if over { 0.045 } else { 0.025 }), l.foreground.alpha(if over { 0.50 } else { 0.34 }))
     }
 }
 
@@ -573,26 +573,26 @@ pub(super) fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>, win_size: (
         drag::DragItem::Tabs { .. } => unreachable!(),
         drag::DragItem::Folder(fid) => {
             let f = s.b.current().folder(fid)?;
-            (f.name.clone(), icon(&icons::FOLDER, 16.0).color(l.ink), false)
+            (f.name.clone(), icon(&icons::FOLDER, 16.0).color(l.foreground), false)
         }
         drag::DragItem::History(count) => {
             let n = count.max(s.history_drag.len()).max(1);
             if n > 1 {
                 (
                     format!("{n} history pages"),
-                    text(n.to_string()).font(l.font(12.0, 700.0)).color(l.ink),
+                    text(n.to_string()).font(l.font(12.0, 700.0)).color(l.foreground),
                     false,
                 )
             } else if let Some((u, title)) = s.history_drag.first() {
                 let host = lointain_core::history::host_label(u);
                 (title.clone(), crate::history::site_glyph(s, l, &host, 18.0), false)
             } else {
-                ("History page".into(), icon(&icons::HISTORY, 16.0).color(l.ink), false)
+                ("History page".into(), icon(&icons::HISTORY, 16.0).color(l.foreground), false)
             }
         }
     };
     let border = if already_open {
-        l.line
+        l.border
     } else if s.b.in_private() {
         l.private.alpha(0.32)
     } else {

@@ -596,10 +596,10 @@ pub fn palette(l: &Look) -> ConfirmPalette {
         scrim: l.scrim,
         bg: l.card.alpha(0.96),
         border: l.border_float,
-        tile_bg: l.ink.alpha(if l.dark { 0.08 } else { 0.055 }),
+        tile_bg: l.foreground.alpha(if l.dark { 0.08 } else { 0.055 }),
         tile_danger_bg: l.danger_fill,
-        ink: l.ink,
-        muted: l.muted,
+        ink: l.foreground,
+        muted: l.muted_foreground,
         danger_ink: l.danger_ink,
         shadow: l.shadow_dialog,
     }
@@ -738,7 +738,7 @@ mod tests {
         let air = lointain_core::theme::Theme::default_theme();
         for (label, theme) in [("air", &air), ("private night", &crate::private::night(&air))] {
             let l = Look::new(theme, theme.space_color(0));
-            let card = blend(palette(&l).bg, l.page);
+            let card = blend(palette(&l).bg, l.background);
             for variant in [Variant::Primary, Variant::Secondary, Variant::Quiet] {
                 for danger in [false, true] {
                     let c = colors(&l, variant, danger);

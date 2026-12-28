@@ -126,13 +126,13 @@ impl Fit {
 /// The step's title.
 pub fn title(l: &Look, fit: Fit, words: impl Into<String>) -> El {
     let size = fit.title_size();
-    text(words.into()).font(l.font(size, 520.0).tracking(-0.045 * size).lh(size * 1.09)).color(l.ink).wrap()
+    text(words.into()).font(l.font(size, 520.0).tracking(-0.045 * size).lh(size * 1.09)).color(l.foreground).wrap()
 }
 
 /// A sentence or two under the title: what the step is for.
 pub fn lead(l: &Look, fit: Fit, words: impl Into<String>) -> El {
     let size = if fit.short { 14.0 } else { 16.0 };
-    text(words.into()).font(l.font(size, 420.0).tracking(-0.01 * size).lh(size * 1.55)).color(l.muted).wrap().w_full()
+    text(words.into()).font(l.font(size, 420.0).tracking(-0.01 * size).lh(size * 1.55)).color(l.muted_foreground).wrap().w_full()
 }
 
 /// The two, one after the other, with their room before what the step holds. Give them to the step's
@@ -268,7 +268,7 @@ impl<'a> Wizard<'a> {
         }
 
         let l = self.l;
-        let mut sheet = row().key(self.part("card")).w_full().grow(1.0).min_h(0.0).radius(12.0).fill(l.page).shade(l.shadow_page).clip_rounded(12.0).child(left);
+        let mut sheet = row().key(self.part("card")).w_full().grow(1.0).min_h(0.0).radius(12.0).fill(l.background).shade(l.shadow_page).clip_rounded(12.0).child(left);
         if let Some(layers) = picture {
             let panel = col().key(self.part("picture")).w_full().h_full().radius(9.0).clip_rounded(9.0).gradient(l.sky, l.sky_low).center().children(layers);
             sheet = sheet.child(col().w(0.0).min_w(0.0).grow(share * 100.0).h_full().pt(PICTURE_EDGE).pr(PICTURE_EDGE).pb(PICTURE_EDGE).child(panel));
@@ -293,7 +293,7 @@ impl<'a> Wizard<'a> {
                 continue;
             }
             if i > 0 && wide && all {
-                steps = steps.child(el().w(26.0).h(1.0).fill(l.line));
+                steps = steps.child(el().w(26.0).h(1.0).fill(l.border));
             }
             // Not `rune_headless::Tabs`: its arrow keys pick as they move, and here Left and Right
             // belong to the step on screen. The names are pressed, or reached with Tab.
@@ -311,11 +311,11 @@ impl<'a> Wizard<'a> {
                     .focus_selected(on)
                     .label(name.clone())
                     .on_press(move |s: &mut S, tx: &mut Tx| go(s, Move::To(i), tx))
-                    .child(text(name.clone()).font(l.font(12.0, if on { 620.0 } else { 450.0 })).color(if on { l.ink } else { l.muted })),
+                    .child(text(name.clone()).font(l.font(12.0, if on { 620.0 } else { 450.0 })).color(if on { l.foreground } else { l.muted_foreground })),
             );
         }
         if !all {
-            steps = steps.child(text(format!("{} of {}", self.at + 1, self.steps.len())).key(self.part("place")).font(l.font(12.0, 450.0)).color(l.muted));
+            steps = steps.child(text(format!("{} of {}", self.at + 1, self.steps.len())).key(self.part("place")).font(l.font(12.0, 450.0)).color(l.muted_foreground));
         }
         let skip = match &self.skip {
             Some(words) => {
@@ -360,7 +360,7 @@ impl<'a> Wizard<'a> {
             .w_full()
             .max_w(PAGE_W)
             .h(self.fit.foot_h)
-            .child(el().w_full().h(1.0).fill(self.l.line))
+            .child(el().w_full().h(1.0).fill(self.l.border))
             .child(row().w_full().grow(1.0).px(5.0).center_y().child(back).child(spacer()).child(next))
     }
 }

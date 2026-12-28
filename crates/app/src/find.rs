@@ -231,9 +231,9 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
     let field = text_input(&s.bar.query, l.font(14.0, 450.0))
         .key(crate::bar::INPUT)
         .label("Find in page")
-        .placeholder("Find in page", l.quiet_for(l.muted.alpha(0.75)))
-        .color(l.ink)
-        .caret(l.accent, l.accent.alpha(0.3))
+        .placeholder("Find in page", l.quiet_for(l.muted_foreground.alpha(0.75)))
+        .color(l.foreground)
+        .caret(l.primary, l.primary.alpha(0.3))
         .grow(1.0)
         .min_w(0.0)
         .h(28.0)
@@ -260,7 +260,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
             None => Some(
                 count_row
                     .label("Searching")
-                    .child(text("…").font(l.font(12.0, 450.0)).color(l.muted).shrink_by(0.0)),
+                    .child(text("…").font(l.font(12.0, 450.0)).color(l.muted_foreground).shrink_by(0.0)),
             ),
             Some(Found { count: 0, .. }) => {
                 let (warn_ink, warn_fill) = (l.warn_ink, l.warn_fill);
@@ -273,7 +273,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
             }
             Some(f) => {
                 let active = f.active.max(1);
-                let active_color = if l.dark { l.accent } else { l.ink };
+                let active_color = if l.dark { l.primary } else { l.foreground };
                 Some(
                     count_row
                         .label(format!("{active} of {}", f.count))
@@ -288,7 +288,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
                             text(format!(" / {}", f.count))
                                 .key("find-count-total")
                                 .font(l.font(12.0, 450.0).features("'tnum' 1"))
-                                .color(l.muted)
+                                .color(l.muted_foreground)
                                 .shrink_by(0.0),
                         ),
                 )
@@ -313,13 +313,13 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .pr(6.0)
         .gap(2.0)
         .center_y()
-        .child(icon(&icons::SEARCH, 15.0).color(if l.dark { l.muted } else { l.ink.alpha(0.62) }))
+        .child(icon(&icons::SEARCH, 15.0).color(if l.dark { l.muted_foreground } else { l.foreground.alpha(0.62) }))
         .child(field);
     if let Some(badge) = count_el {
         content = content.child(badge);
     }
     content = content
-        .child(el().w(1.0).h(15.0).mx(3.0).fill(l.line).shrink_by(0.0))
+        .child(el().w(1.0).h(15.0).mx(3.0).fill(l.border).shrink_by(0.0))
         .child(prev_btn)
         .child(next_btn)
         .child(close_btn);
@@ -521,10 +521,10 @@ mod tests {
         for (name, theme) in [("air", &air), ("private-night", &night)] {
             let l = Look::new(theme, theme.space_color(0));
             let bg = l.card;
-            let active_color = if l.dark { l.accent } else { l.ink };
+            let active_color = if l.dark { l.primary } else { l.foreground };
             let (warn_ink, warn_fill) = (l.warn_ink, l.warn_fill);
             assert!(contrast(active_color, bg) >= 4.5, "{name}: active match contrast < 4.5");
-            assert!(contrast(l.muted, bg) >= 4.5, "{name}: count muted contrast < 4.5");
+            assert!(contrast(l.muted_foreground, bg) >= 4.5, "{name}: count muted contrast < 4.5");
             assert!(contrast(warn_ink, warn_fill) >= 4.5, "{name}: no-matches badge contrast < 4.5");
             assert!(contrast(warn_ink, bg) >= 4.5, "{name}: no-matches vs surface contrast < 4.5");
         }

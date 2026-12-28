@@ -620,7 +620,7 @@ pub fn seed_demo_done(s: &mut State) {
 // ---- view helpers (matching Settings Air / Private Night tokens) --------------------------------
 
 fn card_border(l: &Look) -> Color {
-    if l.dark { l.ink.alpha(0.11) } else { l.ink.alpha(0.085) }
+    if l.dark { l.foreground.alpha(0.11) } else { l.foreground.alpha(0.085) }
 }
 
 fn card_fill(l: &Look) -> Color {
@@ -637,7 +637,7 @@ fn tile_icon(l: &Look, ic: &'static rune::Icon) -> El {
         .center()
         .radius(9.0)
         .fill(l.wash(0.065))
-        .child(icon(ic, 17.0).color(l.ink.alpha(0.78)))
+        .child(icon(ic, 17.0).color(l.foreground.alpha(0.78)))
 }
 
 fn links_label(n: usize) -> String {
@@ -679,7 +679,7 @@ pub fn entry_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool) ->
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text("Import bookmarks").font(l.font(13.0, 600.0)).color(l.ink))
+                .child(text("Import bookmarks").font(l.font(13.0, 600.0)).color(l.foreground))
                 .child(
                     text("Bring folders into a Space")
                         .font(l.font(12.0, 450.0))
@@ -747,7 +747,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .w_full()
                 .min_w(0.0)
                 .gap(4.0)
-                .child(text("Import bookmarks").font(l.font(21.0, 650.0).tracking(-0.5)).color(l.ink))
+                .child(text("Import bookmarks").font(l.font(21.0, 650.0).tracking(-0.5)).color(l.foreground))
                 .child(
                     text("Each folder becomes a kept folder in the Space you choose.")
                         .font(l.font(13.0, 450.0))
@@ -814,7 +814,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text("Import from").font(l.font(13.0, 600.0)).color(l.ink))
+                .child(text("Import from").font(l.font(13.0, 600.0)).color(l.foreground))
                 .child(text(source_sub).font(l.font(11.5, 450.0)).color(muted_fg(l)).truncate()),
         );
     let source_row = if narrow {
@@ -848,7 +848,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text("Destination").font(l.font(13.0, 600.0)).color(l.ink))
+                .child(text("Destination").font(l.font(13.0, 600.0)).color(l.foreground))
                 .child(text("Kept links").font(l.font(11.5, 450.0)).color(muted_fg(l))),
         );
     let dest_row = if narrow {
@@ -1006,7 +1006,7 @@ fn folder_choice_row(l: &Look, r: f32, idx: usize, folder: &FolderPreview) -> El
         .child(
             text(folder.name.clone())
                 .font(l.font(13.0, if checked { 550.0 } else { 450.0 }))
-                .color(if checked { l.ink } else { muted_fg(l) })
+                .color(if checked { l.foreground } else { muted_fg(l) })
                 .grow(1.0)
                 .min_w(0.0)
                 .truncate(),
@@ -1060,7 +1060,7 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(2.0)
-                        .child(text(f.name.clone()).font(l.font(13.0, 600.0)).color(l.ink).truncate())
+                        .child(text(f.name.clone()).font(l.font(13.0, 600.0)).color(l.foreground).truncate())
                         .child(text(detail).font(l.font(12.0, 450.0)).color(muted_fg(l))),
                 ),
         );
@@ -1079,7 +1079,7 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
                 .child(
                     text(format!("Kept in {}", outcome.space_name))
                         .font(l.font(21.0, 650.0).tracking(-0.5))
-                        .color(l.ink),
+                        .color(l.foreground),
                 )
                 .child(text(subtitle).font(l.font(13.0, 450.0)).color(muted_fg(l)).wrap()),
         )

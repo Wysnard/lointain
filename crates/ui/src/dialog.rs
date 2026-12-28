@@ -89,12 +89,12 @@ impl<'a> Dialog<'a> {
         if self.icon.is_some() || self.tag.is_some() {
             let mut head = row().w_full().center_y().gap(10.0);
             if let Some(g) = self.icon {
-                let (ink, fill) = if self.danger { (l.danger_ink, l.danger_fill) } else { (l.ink, l.wash(0.06)) };
+                let (ink, fill) = if self.danger { (l.danger_ink, l.danger_fill) } else { (l.foreground, l.wash(0.06)) };
                 head = head.child(row().size(36.0, 36.0).center().radius(10.0).fill(fill).shrink_by(0.0).child(icon(g, 16.5).color(ink)));
             }
             c = c.child(if let Some(t) = self.tag { head.child(t) } else { head });
         }
-        c = c.child(text(self.title).key(format!("{}-title", self.key)).font(l.font(if compact { 13.5 } else { 16.0 }, 620.0)).color(l.ink).wrap().w_full().shrink_by(0.0));
+        c = c.child(text(self.title).key(format!("{}-title", self.key)).font(l.font(if compact { 13.5 } else { 16.0 }, 620.0)).color(l.foreground).wrap().w_full().shrink_by(0.0));
         if let Some(body) = self.about {
             c = c.child(body);
         }

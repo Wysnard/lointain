@@ -557,11 +557,11 @@ fn palette(l: &Look) -> Palette {
     Palette {
         paper: if l.dark { l.popover } else { l.card },
         // Thin in the dark, so that the letters on a tile keep >= 4.5:1.
-        wash: l.ink.alpha(if l.deep { 0.012 } else if l.dark { 0.035 } else { 0.055 }),
-        line: l.line,
+        wash: l.foreground.alpha(if l.deep { 0.012 } else if l.dark { 0.035 } else { 0.055 }),
+        line: l.border,
         bar: file_mark(l),
         coral: l.failed,
-        soft: l.muted,
+        soft: l.muted_foreground,
         panel_edge: if l.dark { (1.0, l.rim) } else { (0.0, Color::TRANSPARENT) },
     }
 }
@@ -574,7 +574,7 @@ pub(crate) fn file_mark(l: &Look) -> Color {
     } else if l.dark {
         l.private
     } else {
-        l.muted
+        l.muted_foreground
     }
 }
 
@@ -643,7 +643,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
                 .child(
                     text(short_name(&lead.name, 16))
                         .font(l.font(11.5, 560.0))
-                        .color(l.ink)
+                        .color(l.foreground)
                         .truncate()
                         .grow(1.0)
                         .min_w(0.0),
@@ -822,7 +822,7 @@ fn meta_button(
         .hover_fill(pal.wash)
         .cursor(Cursor::Pointer)
         .on_press(on_press)
-        .child(text(text_label).font(l.font(11.0, 540.0)).color(l.ink))
+        .child(text(text_label).font(l.font(11.0, 540.0)).color(l.foreground))
 }
 
 fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bool) -> El {
@@ -873,7 +873,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
         .child(
             text(short_name(&i.name, 22))
                 .font(l.font(12.5, 560.0))
-                .color(l.ink)
+                .color(l.foreground)
                 .truncate()
                 .grow(1.0)
                 .min_w(0.0),
@@ -1165,7 +1165,7 @@ mod tests {
             let l = Look::new(theme, theme.space_color(0));
             let pal = palette(&l);
             let tile_bg = blend(pal.wash, pal.paper);
-            assert!(contrast(l.ink, pal.paper) >= 7.0, "{name}: filename ink contrast < 7.0");
+            assert!(contrast(l.foreground, pal.paper) >= 7.0, "{name}: filename ink contrast < 7.0");
             assert!(contrast(pal.soft, pal.paper) >= 4.5, "{name}: status soft contrast < 4.5");
             assert!(contrast(pal.bar, tile_bg) >= 4.5, "{name}: tile ext contrast < 4.5");
             assert!(contrast(pal.coral, tile_bg) >= 3.0, "{name}: coral failure icon contrast < 3.0");

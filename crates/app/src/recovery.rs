@@ -307,9 +307,9 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
     let icon_color = if private_night {
         l.private.alpha(0.86)
     } else if l.dark {
-        l.muted
+        l.muted_foreground
     } else {
-        crate::look::mix_oklab(l.ink, l.page, 0.28)
+        crate::look::mix_oklab(l.foreground, l.background, 0.28)
     };
 
     let pad_x = if compact_w { 16.0 } else { 24.0 };
@@ -323,7 +323,7 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
         .key(format!("recovery-heading-{}", id.0))
         .role("heading")
         .font(l.font(21.0, 600.0).tracking(-0.6))
-        .color(l.ink)
+        .color(l.foreground)
         .align(rune::Align::Center)
         .wrap()
         .max_w(avail_w.min(380.0))
@@ -332,7 +332,7 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
     let explanation = text(rec.explanation(tab_url))
         .key(format!("recovery-copy-{}", id.0))
         .font(l.font(13.0, 450.0).lh(20.8))
-        .color(l.muted)
+        .color(l.muted_foreground)
         .align(rune::Align::Center)
         .wrap()
         .max_w(copy_max_w);
@@ -382,7 +382,7 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
         .items_center();
     if rec.details_open {
         let details_text = rec.technical_details(tab_url);
-        let detail_color = if l.dark { l.muted } else { crate::look::mix_oklab(l.ink, l.page, 0.36) };
+        let detail_color = if l.dark { l.muted_foreground } else { crate::look::mix_oklab(l.foreground, l.background, 0.36) };
         details_anchor = details_anchor.child(
             col()
                 .key(format!("recovery-details-wrap-{}", id.0))

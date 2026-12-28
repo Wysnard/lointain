@@ -43,8 +43,8 @@ pub fn mark(ink: Color, size: f32) -> El {
 
 /// The mark and Lointain's name, for the top of a page. `size` is the name's.
 pub fn wordmark(l: &Look, size: f32) -> El {
-    let name = text("Lointain").font(serif(size, 700.0).tracking(-0.045 * size)).color(l.ink);
-    row().gap(size * 0.32).center_y().child(mark(l.ink, (size * 0.8).round())).child(name)
+    let name = text("Lointain").font(serif(size, 700.0).tracking(-0.045 * size)).color(l.foreground);
+    row().gap(size * 0.32).center_y().child(mark(l.foreground, (size * 0.8).round())).child(name)
 }
 
 /// A page's first title, `size` tall. What is under it stays in the look's own family.

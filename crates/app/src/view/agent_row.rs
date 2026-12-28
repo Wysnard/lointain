@@ -23,8 +23,8 @@ pub fn mark(l: &Look, fid: FolderId, f: &Folder, run: Option<&Running>) -> Optio
     if o.done {
         let (glyph, ink, said) = match agent_rows::unanswered(f) {
             None => (&icons::CHECK, l.command_tone().ink, "Handed back"),
-            Some(Outcome::Stopped) => (&icons::MINUS, l.muted, "Stopped"),
-            Some(_) => (&icons::ALERT, l.ink.alpha(0.72), "Did not finish"),
+            Some(Outcome::Stopped) => (&icons::MINUS, l.muted_foreground, "Stopped"),
+            Some(_) => (&icons::ALERT, l.foreground.alpha(0.72), "Did not finish"),
         };
         return Some(base.label(format!("{said}: {}", o.agent)).child(icons::agent_el(l, &o.agent, 12.0)).child(icon(glyph, 11.0).color(ink).shrink_by(0.0)));
     }
@@ -39,7 +39,7 @@ pub fn mark(l: &Look, fid: FolderId, f: &Folder, run: Option<&Running>) -> Optio
             text(t)
                 .key(format!("folder-clock-{}", fid.0))
                 .font(l.font(11.0, 450.0).features("'tnum' 1"))
-                .color(l.muted)
+                .color(l.muted_foreground)
                 .shrink_by(0.0)
                 // The clock ticks only while someone can see it.
                 .on_visible(move |s: &mut State, on: bool, tx: &mut Tx| {

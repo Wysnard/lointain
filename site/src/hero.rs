@@ -452,7 +452,7 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
             .fill(if !b.interactive && b.beat.chosen { ul.wash(0.11) } else { ui_bar::selected_wash(ul) })
             .absolute(6.0, sel_y)
             .opacity(if items.is_empty() { 0.0 } else { 1.0 })
-            .child(ui_bar::marker(ul, ul.accent, row_h)),
+            .child(ui_bar::marker(ul, ul.primary, row_h)),
     );
     let selected = b.sel_now().round() as usize;
     for i in 0..ROWS {

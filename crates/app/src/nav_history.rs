@@ -678,9 +678,9 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
     let list_max_h = (rect[3] - PANEL_PAD * 2.0 - CAPTION_HEIGHT).max(ROW_HEIGHT);
 
     let bg = l.card.alpha(0.97);
-    let hover_bg = if l.dark { l.wash(0.11) } else { l.ink.alpha(0.055) };
-    let caption_color = l.muted;
-    let host_color = l.muted;
+    let hover_bg = if l.dark { l.wash(0.11) } else { l.foreground.alpha(0.055) };
+    let caption_color = l.muted_foreground;
+    let host_color = l.muted_foreground;
 
     let caption = row()
         .key("nav-history-caption")
@@ -716,7 +716,7 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
             .child(
                 text(item.title.clone())
                     .font(l.font(13.0, 500.0))
-                    .color(l.ink)
+                    .color(l.foreground)
                     .nowrap()
                     .truncate(),
             )
@@ -740,7 +740,7 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
             .focusable(true)
             .press_on_return()
             // Inside the row: the list would cut it.
-            .focus_ring(2.0, -2.0, l.accent)
+            .focus_ring(2.0, -2.0, l.primary)
             .w_full()
             .h(ROW_HEIGHT)
             .px(10.0)
@@ -863,8 +863,8 @@ mod tests {
         for (name, theme) in [("air", &air), ("private-night", &night)] {
             let l = Look::new(theme, theme.space_color(0));
             let surface = l.card;
-            assert!(wcag_contrast(l.ink, surface) >= 7.0, "{name}: title ink vs surface");
-            assert!(wcag_contrast(l.muted, surface) >= 4.5, "{name}: caption/host muted vs surface");
+            assert!(wcag_contrast(l.foreground, surface) >= 7.0, "{name}: title ink vs surface");
+            assert!(wcag_contrast(l.muted_foreground, surface) >= 4.5, "{name}: caption/host muted vs surface");
         }
         for n in 0..360 {
             let tile = Look::new(&air, air.space_color(0)).badge(n);

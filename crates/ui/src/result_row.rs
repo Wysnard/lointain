@@ -117,10 +117,10 @@ impl<'a> ResultRow<'a> {
     /// The title, and more about it, fainter: a site's address. It gives way first.
     pub fn words(&self, detail: &str) -> Option<El> {
         let l = self.l;
-        let ink = if self.danger && self.selected { l.danger_tone().ink } else { self.ink.unwrap_or(l.ink) };
+        let ink = if self.danger && self.selected { l.danger_tone().ink } else { self.ink.unwrap_or(l.foreground) };
         let font = l.font(14.0, if self.selected { 600.0 } else { 450.0 });
         let title = match self.hits {
-            Some(at) => rich(self.title.clone(), spans(&self.title, at, l.ink)).font(font).color(l.muted),
+            Some(at) => rich(self.title.clone(), spans(&self.title, at, l.foreground)).font(font).color(l.muted_foreground),
             None => text(self.title.clone()).font(font).color(ink),
         };
         let title = title.truncate();
@@ -132,7 +132,7 @@ impl<'a> ResultRow<'a> {
     pub fn note(&self, words: Option<&str>) -> Option<El> {
         let l = self.l;
         let font = if self.two_lines { l.font(11.0, 500.0) } else { l.font(11.5, 480.0) };
-        words.filter(|_| !self.selected).map(|w| text(w.to_string()).font(font).color(l.muted).shrink_by(0.0))
+        words.filter(|_| !self.selected).map(|w| text(w.to_string()).font(font).color(l.muted_foreground).shrink_by(0.0))
     }
 
     /// Says that it is what is set now, when it is. The selected row of one line has a check where
@@ -162,7 +162,7 @@ impl<'a> ResultRow<'a> {
                 .center_y()
                 .cursor(Cursor::Pointer)
                 .child(key_cap(l, "→"))
-                .child(text("Options").font(l.font(11.5, 450.0)).color(l.muted));
+                .child(text("Options").font(l.font(11.5, 450.0)).color(l.muted_foreground));
             beside_field(cue).label(label).build()
         })
     }
@@ -180,11 +180,11 @@ impl<'a> ResultRow<'a> {
             return None;
         }
         if self.current {
-            return (!self.two_lines).then(|| icon(&icons::CHECK, 14.0).color(if l.dark { l.accent } else { l.ink.alpha(0.72) }));
+            return (!self.two_lines).then(|| icon(&icons::CHECK, 14.0).color(if l.dark { l.primary } else { l.foreground.alpha(0.72) }));
         }
         let mut cue = row().key("row-action").shrink_by(0.0).gap(8.0).center_y();
         if !verb.is_empty() {
-            let (weight, ink) = if self.danger { (600.0, l.danger_tone().ink) } else { (450.0, l.muted) };
+            let (weight, ink) = if self.danger { (600.0, l.danger_tone().ink) } else { (450.0, l.muted_foreground) };
             cue = cue.child(text(verb.to_string()).font(l.font(12.0, weight)).color(ink));
         }
         Some(cue.child(return_cap(l, self.danger, chord)))
@@ -203,7 +203,7 @@ impl<'a> ResultRow<'a> {
         r = r.children(parts.into_iter().flatten().collect::<Vec<_>>());
         if self.selected && !self.slides {
             let red = (self.danger || self.warned).then(|| l.danger_tone());
-            r = r.fill(red.map_or_else(|| selected_wash(l), |t| t.row_fill)).child(marker(l, red.map_or(l.accent, |t| t.ink), h));
+            r = r.fill(red.map_or_else(|| selected_wash(l), |t| t.row_fill)).child(marker(l, red.map_or(l.primary, |t| t.ink), h));
         }
         r
     }
@@ -249,8 +249,8 @@ fn current_pill(l: &Look) -> El {
         .center_y()
         .radius(10.0)
         .fill(l.wash(0.06))
-        .child(icon(&icons::CHECK, 11.0).color(l.muted))
-        .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted))
+        .child(icon(&icons::CHECK, 11.0).color(l.muted_foreground))
+        .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted_foreground))
 }
 
 #[cfg(test)]

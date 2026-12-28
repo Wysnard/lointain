@@ -541,7 +541,7 @@ pub fn logins_group(l: &Look, c: &lointain_ui::menu::Colors, sp: &Space, lit: bo
         .label(format!("Reset {}’s logins and site data", sp.name))
         .key("space-logins-reset");
     if lit {
-        reset = reset.outline(2.0, 2.0, l.accent);
+        reset = reset.outline(2.0, 2.0, l.primary);
     }
     let head = row()
         .w_full()

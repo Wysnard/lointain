@@ -526,11 +526,11 @@ fn point_at(i: usize) -> impl Fn(&mut Docs, PointerEvent, &mut Tx) + 'static {
 }
 
 fn dot(c: rune::Color, size: f32, l: &Look) -> El {
-    el().size(size, size).radius(size / 2.0).fill(c).border(1.0, l.line)
+    el().size(size, size).radius(size / 2.0).fill(c).border(1.0, l.border)
 }
 
 fn space_dot(l: &Look, id: lointain_core::SpaceId, size: f32) -> El {
-    dot(world(|w| w.browser.space(id).map_or(l.muted, |sp| l.space_of(sp))), size, l)
+    dot(world(|w| w.browser.space(id).map_or(l.muted_foreground, |sp| l.space_of(sp))), size, l)
 }
 
 fn glyph_of(it: &Item) -> &'static Icon {
@@ -621,7 +621,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                 _ => scope::chip_label(sc, &b.carried, false),
             };
             let lead = match sc {
-                BarScope::Space(id) => ScopeLead::Dot(world(|w| w.browser.space(*id).map_or(l.muted, |sp| l.space_of(sp)))),
+                BarScope::Space(id) => ScopeLead::Dot(world(|w| w.browser.space(*id).map_or(l.muted_foreground, |sp| l.space_of(sp)))),
                 BarScope::SearchPicker => ScopeLead::Picker { words: !b.carried.trim().is_empty() },
                 BarScope::SearchQuery { .. } => ScopeLead::Search(None),
                 _ if red => ScopeLead::Command(&icons::TRASH),
@@ -734,7 +734,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                 let mark = match &it.target {
                     FollowupTarget::Space(id) if !matches!(b.scope, Some(BarScope::Space(_))) => space_dot(l, *id, 12.0),
                     FollowupTarget::Space(_) => icon(&icons::CHEVRON_RIGHT, 16.0).color(ink),
-                    FollowupTarget::Cancel => icon(&icons::BACK, 16.0).color(l.muted),
+                    FollowupTarget::Cancel => icon(&icons::BACK, 16.0).color(l.muted_foreground),
                     FollowupTarget::ArchiveSpace(_) => icon(&icons::ARCHIVE, 16.0).color(ink),
                     FollowupTarget::RenameSpace { .. } | FollowupTarget::EnterScope(CommandScope::RenameSpace { .. }) => icon(&icons::PENCIL, 16.0).color(ink),
                     FollowupTarget::KeepCurrentInSpace(_) => icon(&icons::BOOKMARK, 16.0).color(ink),
@@ -804,7 +804,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
     let idle = if b.typed.focused { "Return says what it would do. The pages are made up." } else { "Click the bar and type. The pages are made up: Return only says what it would do." };
     let said = match &b.said {
         Some(words) => Notice::new(l, words).width(420.0).view(None),
-        None => text(idle).font(l.font(13.0, 400.0)).color(l.muted).wrap().max_w_full(),
+        None => text(idle).font(l.font(13.0, 400.0)).color(l.muted_foreground).wrap().max_w_full(),
     };
     // A press beside a row leaves the keys in the field without blurring on pointer_down.
     let keep = |e: El| e.preserve_focus_on_press(true).cursor(rune::Cursor::Default).on_press(|_: &mut Docs, tx: &mut Tx| tx.focus("live-bar", false));

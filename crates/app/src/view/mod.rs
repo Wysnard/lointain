@@ -62,7 +62,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         return crate::link_preview::quick_window_view(s, cx);
     }
     let l = look(s);
-    cx.focus_ring(2.0, 2.0, l.accent);
+    cx.focus_ring(2.0, 2.0, l.primary);
     let reduced_transparency = cx.system_reduced_transparency();
     let reduced_motion = cx.system_reduced_motion();
     cx.reduced_motion(reduced_motion);
@@ -94,7 +94,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             root.system_material(rune::SystemMaterial::Glass)
         }
     } else {
-        root.fill(l.frame)
+        root.fill(l.sidebar)
     };
     // Always a child here, empty outside private browsing, so the window's children keep their
     // places when it starts or ends (a child coming and going would slide the sidebar out).
@@ -102,7 +102,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // the top-left corner when private browsing began.
     root = root.child(
         if s.b.in_private() {
-            el().w_full().h_full().fill(l.frame)
+            el().w_full().h_full().fill(l.sidebar)
         } else if glass > 0.0 {
             el().w_full().h_full().fill(l.frame_at(glass))
         } else {
@@ -393,7 +393,7 @@ fn strip_space(s: &State, l: &Look, win_w: f32) -> El {
         .on_press(|s: &mut State, tx: &mut Tx| s.press_space_name(crate::tab_menu::STRIP_SPACE, None, tx))
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_space_menu(s.b.active_space, p, crate::tab_menu::STRIP_SPACE.into(), tx))
         .child(Dot::new(l, l.space).view().shrink_by(0.0))
-        .child(text(sp.name.clone()).font(l.font(12.0, 550.0)).color(l.ink.alpha(0.85)).truncate().min_w(0.0).shrink());
+        .child(text(sp.name.clone()).font(l.font(12.0, 550.0)).color(l.foreground.alpha(0.85)).truncate().min_w(0.0).shrink());
     if open {
         b = b.fill(l.wash(0.08));
     }
@@ -417,11 +417,11 @@ fn strip_middle(s: &State, l: &Look, win_w: f32) -> El {
 
     let mut r = row().key("strip-middle").px(10.0).gap(7.0).center_y().min_w(0.0).max_w(620.0).shrink();
     if secure {
-        r = r.child(icon(&icons::LOCK, 12.0).color(l.muted).label("Secure connection").shrink_by(0.0));
+        r = r.child(icon(&icons::LOCK, 12.0).color(l.muted_foreground).label("Secure connection").shrink_by(0.0));
     } else if not_secure {
         r = r.child(text("Not secure").font(l.font(11.0, 600.0)).color(l.danger_tone().ink).shrink_by(0.0));
     }
-    let host_color = if l.dark { l.ink.alpha(0.92) } else { l.ink };
+    let host_color = if l.dark { l.foreground.alpha(0.92) } else { l.foreground };
     let mut host_el = text(host).font(l.font(12.0, 600.0)).color(host_color).truncate();
     if show_title {
         host_el = host_el.shrink_by(0.0);
@@ -430,7 +430,7 @@ fn strip_middle(s: &State, l: &Look, win_w: f32) -> El {
     }
     r = r.child(host_el);
     if show_title {
-        r = r.child(text(title).font(l.font(12.0, 450.0)).color(l.muted).truncate().min_w(0.0).shrink());
+        r = r.child(text(title).font(l.font(12.0, 450.0)).color(l.muted_foreground).truncate().min_w(0.0).shrink());
     }
     r
 }
@@ -469,7 +469,7 @@ fn single_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: 
             .grow(1.0)
             .w_full()
             .radius(s.theme.radius.page)
-            .fill(if web { l.sheet } else { l.page })
+            .fill(if web { l.sheet } else { l.background })
             .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
             .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
     };
@@ -570,7 +570,7 @@ fn nav_sidebar_button(s: &State, l: &Look, active: Option<TabId>, dir: crate::na
         crate::nav_history::on_arrow_hover(s, dir, inside, enabled, false, tx);
     });
     if expanded {
-        b = b.fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.065) });
+        b = b.fill(if l.dark { l.wash(0.10) } else { l.foreground.alpha(0.065) });
     }
     if enabled {
         b = b.press_on_return().on_key(move |s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
@@ -620,7 +620,7 @@ fn page_colour(s: &State, l: &Look, id: TabId) -> rune::Color {
 /// The icon a page has of its own.
 fn own_icon(s: &State, l: &Look, id: TabId, size: f32) -> Option<El> {
     if s.is_settings_tab(id) {
-        let (bg, fg) = if l.dark { l.tile(l.space) } else { (crate::look::mix_oklab(l.card, l.space, 0.24), crate::look::mix_oklab(l.space, l.ink, 0.48)) };
+        let (bg, fg) = if l.dark { l.tile(l.space) } else { (crate::look::mix_oklab(l.card, l.space, 0.24), crate::look::mix_oklab(l.space, l.foreground, 0.48)) };
         return Some(row()
             .size(size, size)
             .center()
@@ -635,7 +635,7 @@ fn own_icon(s: &State, l: &Look, id: TabId, size: f32) -> Option<El> {
         return Some(crate::extensions::glyph(s, l, ext_id, name, size));
     }
     if s.is_history_tab(id) {
-        let (bg, fg) = if l.dark { l.tile(l.space) } else { (crate::look::mix_oklab(l.card, l.space, 0.24), crate::look::mix_oklab(l.space, l.ink, 0.48)) };
+        let (bg, fg) = if l.dark { l.tile(l.space) } else { (crate::look::mix_oklab(l.card, l.space, 0.24), crate::look::mix_oklab(l.space, l.foreground, 0.48)) };
         return Some(row()
             .size(size, size)
             .center()
@@ -652,7 +652,7 @@ fn own_icon(s: &State, l: &Look, id: TabId, size: f32) -> Option<El> {
     } else if l.dark {
         l.tile(c)
     } else {
-        (crate::look::mix_oklab(l.card, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.ink, 0.58))
+        (crate::look::mix_oklab(l.card, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.foreground, 0.58))
     };
     if s.b.tab(id).is_some_and(|t| url::is_pdf_url(&t.url)) {
         return Some(row()
@@ -699,9 +699,9 @@ fn audio_ink(s: &State, l: &Look) -> Color {
     if s.b.in_private() {
         l.private_ink
     } else if l.dark {
-        l.ink.alpha(0.88)
+        l.foreground.alpha(0.88)
     } else {
-        crate::look::mix_oklab(l.ink, l.frame, 0.14)
+        crate::look::mix_oklab(l.foreground, l.sidebar, 0.14)
     }
 }
 
@@ -725,7 +725,7 @@ fn audio_button(
     let fg = audio_ink(s, l);
     let mut glyph_el = icon(glyph, icon_size).color(fg);
     if !l.dark && !s.b.in_private() {
-        glyph_el = glyph_el.group_color(l.ink);
+        glyph_el = glyph_el.group_color(l.foreground);
     }
     row()
         .key(key)
@@ -851,13 +851,13 @@ mod tests {
         let theme = lointain_core::theme::Theme::default_theme();
         for hex in theme.spaces.iter().map(String::as_str).chain(["#000000", "#1B2A4A", "#F2A65A"]) {
             let l = Look::new(&theme, hex);
-            let row_fg = blend(lointain_ui::sidebar::ink(&l), l.frame);
-            assert!(contrast(row_fg, l.frame) >= 4.5, "{hex}: inactive tab label contrast < 4.5");
-            let addr_bg = blend(Color::WHITE.alpha(0.68), l.frame);
+            let row_fg = blend(lointain_ui::sidebar::ink(&l), l.sidebar);
+            assert!(contrast(row_fg, l.sidebar) >= 4.5, "{hex}: inactive tab label contrast < 4.5");
+            let addr_bg = blend(Color::WHITE.alpha(0.68), l.sidebar);
             let addr_fg = blend(lointain_ui::sidebar::ink(&l), addr_bg);
             assert!(contrast(addr_fg, addr_bg) >= 4.5, "{hex}: address label contrast < 4.5");
-            let active_bg = blend(lointain_ui::sidebar::active_fill(&l), l.frame);
-            assert!(contrast(l.ink, active_bg) >= 7.0, "{hex}: active tab label contrast < 7.0");
+            let active_bg = blend(lointain_ui::sidebar::active_fill(&l), l.sidebar);
+            assert!(contrast(l.foreground, active_bg) >= 7.0, "{hex}: active tab label contrast < 7.0");
         }
     }
 

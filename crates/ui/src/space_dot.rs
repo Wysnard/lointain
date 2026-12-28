@@ -80,7 +80,7 @@ impl<'a> SpaceDot<'a> {
         if self.current {
             return self.ring(ring_ink(l, colour), 20.0).child(self.named("dot", Dot::new(l, colour).size(12.0).view()));
         }
-        let edge = if l.dark { colour.alpha(0.8) } else { mix_oklab(colour, l.ink, 0.34) };
+        let edge = if l.dark { colour.alpha(0.8) } else { mix_oklab(colour, l.foreground, 0.34) };
         let dot = el()
             .size(10.0, 10.0)
             .radius(5.0)
@@ -101,7 +101,7 @@ impl<'a> SpaceDot<'a> {
             let sign = el()
                 .size(16.0, 16.0)
                 .child(row().size(16.0, 16.0).center().child(mark).absolute(0.0, 0.0))
-                .child(el().size(7.0, 7.0).radius(3.5).fill(l.command_tone().ink).border(1.5, l.page).absolute(10.0, 0.0));
+                .child(el().size(7.0, 7.0).radius(3.5).fill(l.command_tone().ink).border(1.5, l.background).absolute(10.0, 0.0));
             self.named("asks", sign)
         } else {
             mark
@@ -110,7 +110,7 @@ impl<'a> SpaceDot<'a> {
         if !self.over {
             return b;
         }
-        let edge = if l.dark { self.colour.alpha(0.78) } else { mix_oklab(self.colour, l.ink, 0.20).alpha(0.74) };
+        let edge = if l.dark { self.colour.alpha(0.78) } else { mix_oklab(self.colour, l.foreground, 0.20).alpha(0.74) };
         b.fill(self.colour.alpha(if l.dark { 0.26 } else { 0.25 })).border(1.0, edge)
     }
 
@@ -122,7 +122,7 @@ impl<'a> SpaceDot<'a> {
 
 /// The ring's colour: a shade deeper than the Space's.
 pub fn ring_ink(l: &Look, colour: Color) -> Color {
-    mix_oklab(colour, l.ink, 0.48)
+    mix_oklab(colour, l.foreground, 0.48)
 }
 
 /// The hover wash of a Space's button.
