@@ -4,7 +4,6 @@
 //! inside an isolated temporary directory.
 
 use std::path::PathBuf;
-use std::process::Command as ProcessCommand;
 
 use lointain::bookmark_import;
 use lointain::settings::Section as SettingsSection;
@@ -173,7 +172,7 @@ fn netscape_html_and_safari_plist_and_firefox_sqlite_fixtures_import_folders() {
         assert_eq!(s.bookmark_import.preview.folders[0].len(), 1);
     }
 
-    // 3. Firefox places.sqlite fixture (built via sqlite3)
+    // 3. Firefox places.sqlite fixture (its log: the tests of `migrate.rs`)
     let ff_dir = dir.join("firefox");
     std::fs::create_dir_all(&ff_dir).unwrap();
     let places = ff_dir.join("places.sqlite");
@@ -182,8 +181,7 @@ CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, type INTEGER, fk INTEGER, pa
 INSERT INTO moz_places VALUES (1, 'https://alpenverein.it/huts', 'Alpenverein Huts');
 INSERT INTO moz_bookmarks VALUES (10, 2, NULL, 1, 0, 'Mountain Huts');
 INSERT INTO moz_bookmarks VALUES (11, 1, 1, 10, 0, 'Alpenverein Huts');";
-    let status = ProcessCommand::new("sqlite3").arg(&places).arg(sql).status().unwrap();
-    assert!(status.success());
+    rusqlite::Connection::open(&places).unwrap().execute_batch(sql).unwrap();
     bookmark_import::load_browser_profile_sync(&mut s, BrowserKind::Firefox, &ff_dir).unwrap();
     assert_eq!(s.bookmark_import.preview.folders.len(), 1);
     assert_eq!(s.bookmark_import.preview.folders[0].name, "Mountain Huts");
@@ -286,7 +284,7 @@ fn onboarding_apply_import_remains_intact() {
             url: "https://www.rust-lang.org/".into(),
             folder: Some("Dev".into()),
         }],
-        history: vec![],
+        ..Default::default()
     };
     let (summary, pages) = apply_import(&mut b, sp, &bundle, 4);
     assert_eq!(summary.bookmarks_added, 1);

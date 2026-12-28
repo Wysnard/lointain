@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use lointain_core::import::{
-    BrowserKind, ImportBundle, parse_chromium_bookmarks, parse_safari_bookmarks_json, parse_tsv_bookmarks,
-    parse_tsv_history,
+    BrowserKind, ImportBundle, parse_chromium_bookmarks, parse_safari_bookmarks_json,
 };
+
+use crate::browser_db::BrowserDb;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DetectedBrowser {
@@ -128,7 +129,8 @@ fn detect_safari(safari_dir: &Path) -> DetectedBrowser {
     }
 }
 
-/// Imports bookmarks and recent history from a detected browser profile.
+/// Imports bookmarks and recent history from a detected browser profile. When only one of the two
+/// can be read, it comes alone and `ImportBundle::unread` names the other.
 pub fn import_browser(kind: BrowserKind, profile: &Path) -> Result<ImportBundle, String> {
     match kind {
         BrowserKind::Chrome | BrowserKind::Arc | BrowserKind::Brave => import_chromium(profile),
@@ -146,15 +148,11 @@ fn import_chromium(profile: &Path) -> Result<ImportBundle, String> {
     }
     let hist_path = profile.join("History");
     if hist_path.is_file() {
-        let query = "SELECT url, replace(coalesce(title,''), char(9), ' '), visit_count, CAST((last_visit_time/1000000 - 11644473600) AS INTEGER) FROM urls WHERE url LIKE 'http%' ORDER BY last_visit_time DESC LIMIT 300;";
-        if let Ok(tsv) = query_sqlite_copy(&hist_path, query) {
-            bundle.history = parse_tsv_history(&tsv);
-        }
+        let query = "SELECT url, title, visit_count, CAST((last_visit_time/1000000 - 11644473600) AS INTEGER) FROM urls WHERE url LIKE 'http%' ORDER BY last_visit_time DESC LIMIT 300;";
+        let history = BrowserDb::open(&hist_path).and_then(|db| db.history(query));
+        bundle.history = or_unread(history, "history", &mut bundle.unread);
     }
-    if bundle.bookmarks.is_empty() && bundle.history.is_empty() {
-        return Err("No bookmarks or history found in this profile.".into());
-    }
-    Ok(bundle)
+    unless_empty(bundle, "No bookmarks or history found in this profile.")
 }
 
 fn import_firefox(profile: &Path) -> Result<ImportBundle, String> {
@@ -162,19 +160,13 @@ fn import_firefox(profile: &Path) -> Result<ImportBundle, String> {
     if !places.is_file() {
         return Err("Firefox places.sqlite not found.".into());
     }
+    let db = BrowserDb::open(&places).map_err(|e| format!("Could not read Firefox bookmarks and history: {e}"))?;
     let mut bundle = ImportBundle::default();
-    let bm_q = "SELECT p.url, replace(coalesce(b.title, p.title, ''), char(9), ' '), '' FROM moz_bookmarks b JOIN moz_places p ON b.fk = p.id WHERE b.type = 1 AND p.url LIKE 'http%' ORDER BY b.dateAdded DESC LIMIT 300;";
-    if let Ok(tsv) = query_sqlite_copy(&places, bm_q) {
-        bundle.bookmarks = parse_tsv_bookmarks(&tsv);
-    }
-    let hist_q = "SELECT url, replace(coalesce(title,''), char(9), ' '), coalesce(visit_count, 1), CAST(coalesce(last_visit_date, 0)/1000000 AS INTEGER) FROM moz_places WHERE url LIKE 'http%' AND visit_count > 0 ORDER BY last_visit_date DESC LIMIT 300;";
-    if let Ok(tsv) = query_sqlite_copy(&places, hist_q) {
-        bundle.history = parse_tsv_history(&tsv);
-    }
-    if bundle.bookmarks.is_empty() && bundle.history.is_empty() {
-        return Err("No bookmarks or history found in Firefox.".into());
-    }
-    Ok(bundle)
+    let bm_q = "SELECT p.url, coalesce(b.title, p.title), NULL FROM moz_bookmarks b JOIN moz_places p ON b.fk = p.id WHERE b.type = 1 AND p.url LIKE 'http%' ORDER BY b.dateAdded DESC LIMIT 300;";
+    bundle.bookmarks = or_unread(db.bookmarks(bm_q), "bookmarks", &mut bundle.unread);
+    let hist_q = "SELECT url, title, coalesce(visit_count, 1), CAST(coalesce(last_visit_date, 0)/1000000 AS INTEGER) FROM moz_places WHERE url LIKE 'http%' AND visit_count > 0 ORDER BY last_visit_date DESC LIMIT 300;";
+    bundle.history = or_unread(db.history(hist_q), "history", &mut bundle.unread);
+    unless_empty(bundle, "No bookmarks or history found in Firefox.")
 }
 
 fn import_safari(safari_dir: &Path) -> Result<ImportBundle, String> {
@@ -191,40 +183,36 @@ fn import_safari(safari_dir: &Path) -> Result<ImportBundle, String> {
     if out.status.success() {
         let json = String::from_utf8_lossy(&out.stdout);
         bundle.bookmarks = parse_safari_bookmarks_json(&json)?;
+    } else {
+        let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        bundle.bookmarks = or_unread(Err(why), "bookmarks", &mut bundle.unread);
     }
     let hist = safari_dir.join("History.db");
-    if std::fs::File::open(&hist).is_ok() {
-        let q = "SELECT i.url, replace(coalesce(v.title,''), char(9), ' '), coalesce(i.visit_count, 1), CAST(coalesce(v.visit_time, 0) + 978307200 AS INTEGER) FROM history_items i LEFT JOIN history_visits v ON v.history_item = i.id WHERE i.url LIKE 'http%' GROUP BY i.id ORDER BY v.visit_time DESC LIMIT 300;";
-        if let Ok(tsv) = query_sqlite_copy(&hist, q) {
-            bundle.history = parse_tsv_history(&tsv);
-        }
+    if hist.is_file() {
+        let q = "SELECT i.url, v.title, coalesce(i.visit_count, 1), CAST(coalesce(v.visit_time, 0) + 978307200 AS INTEGER) FROM history_items i LEFT JOIN history_visits v ON v.history_item = i.id WHERE i.url LIKE 'http%' GROUP BY i.id ORDER BY v.visit_time DESC LIMIT 300;";
+        let history = BrowserDb::open(&hist).and_then(|db| db.history(q));
+        bundle.history = or_unread(history, "history", &mut bundle.unread);
     }
-    if bundle.bookmarks.is_empty() && bundle.history.is_empty() {
-        return Err("No Safari bookmarks or history found.".into());
-    }
-    Ok(bundle)
+    unless_empty(bundle, "No Safari bookmarks or history found.")
 }
 
-/// Copies a SQLite database to a temporary file before querying so an open browser never causes
-/// SQLITE_BUSY lock errors.
-fn query_sqlite_copy(db: &Path, sql: &str) -> Result<String, String> {
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let tmp = std::env::temp_dir().join(format!("lointain-import-{}-{stamp}.sqlite", std::process::id()));
-    std::fs::copy(db, &tmp).map_err(|e| format!("copy db: {e}"))?;
-    let out = Command::new("sqlite3")
-        .args(["-readonly", "-separator", "\t"])
-        .arg(&tmp)
-        .arg(sql)
-        .output();
-    let _ = std::fs::remove_file(&tmp);
-    let out = out.map_err(|e| format!("sqlite3: {e}"))?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+/// What was read, or nothing with `what` noted as unread: the other half is still worth having.
+fn or_unread<T>(read: Result<Vec<T>, String>, what: &'static str, unread: &mut Vec<&'static str>) -> Vec<T> {
+    read.unwrap_or_else(|e| {
+        eprintln!("lointain: import: could not read the {what}: {e}");
+        unread.push(what);
+        vec![]
+    })
+}
+
+fn unless_empty(bundle: ImportBundle, nothing: &str) -> Result<ImportBundle, String> {
+    if !bundle.bookmarks.is_empty() || !bundle.history.is_empty() {
+        Ok(bundle)
+    } else if bundle.unread.is_empty() {
+        Err(nothing.into())
+    } else {
+        Err(format!("Could not read the {}.", bundle.unread.join(" and ")))
     }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// Opens a native macOS file picker (via osascript) to choose an exported Chromium JSON or Safari
@@ -254,9 +242,100 @@ pub fn pick_bookmarks_file() -> Result<Option<ImportBundle>, String> {
             return Err("Could not decode plist file.".into());
         }
         let bookmarks = parse_safari_bookmarks_json(&String::from_utf8_lossy(&converted.stdout))?;
-        return Ok(Some(ImportBundle { bookmarks, history: vec![] }));
+        return Ok(Some(ImportBundle { bookmarks, ..Default::default() }));
     }
     let raw = std::fs::read_to_string(&path).map_err(|e| format!("Could not read file: {e}"))?;
     let bookmarks = parse_chromium_bookmarks(&raw)?;
-    Ok(Some(ImportBundle { bookmarks, history: vec![] }))
+    Ok(Some(ImportBundle { bookmarks, ..Default::default() }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::Connection;
+
+    fn profile(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("lointain-migrate-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    const PLACES: &str = "CREATE TABLE moz_places(id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, last_visit_date INTEGER);
+        CREATE TABLE moz_bookmarks(id INTEGER PRIMARY KEY, type INTEGER, fk INTEGER, parent INTEGER, position INTEGER, title TEXT, dateAdded INTEGER);";
+
+    /// An open browser keeps its newest pages in the `-wal` beside the database, for as long as it
+    /// likes, and holds a lock.
+    #[test]
+    fn pages_still_in_an_open_browsers_log_are_imported_and_its_files_left_alone() {
+        let chromium = "CREATE TABLE urls(url TEXT, title TEXT, visit_count INTEGER, last_visit_time INTEGER);";
+        let safari = "CREATE TABLE history_items(id INTEGER PRIMARY KEY, url TEXT, visit_count INTEGER);
+            CREATE TABLE history_visits(history_item INTEGER, title TEXT, visit_time REAL);";
+        let cases = [
+            (BrowserKind::Chrome, "History", chromium, "INSERT INTO urls VALUES ('https://new.example/', 'New', 3, 13344473600000000);"),
+            (
+                BrowserKind::Firefox,
+                "places.sqlite",
+                PLACES,
+                "INSERT INTO moz_places VALUES (1, 'https://new.example/', 'New', 3, 1700000000000000);
+                 INSERT INTO moz_bookmarks VALUES (11, 1, 1, 10, 0, 'Kept', 1);",
+            ),
+            (
+                BrowserKind::Safari,
+                "History.db",
+                safari,
+                "INSERT INTO history_items VALUES (1, 'https://new.example/', 3); INSERT INTO history_visits VALUES (1, 'New', 721692800.5);",
+            ),
+        ];
+        for (kind, file, tables, newest) in cases {
+            // Safari's bookmarks go through plutil, which only a Mac has.
+            if kind == BrowserKind::Safari && !cfg!(target_os = "macos") {
+                continue;
+            }
+            let dir = profile(&format!("wal-{}", kind.id()));
+            if kind == BrowserKind::Safari {
+                std::fs::write(dir.join("Bookmarks.plist"), r#"<plist version="1.0"><dict/></plist>"#).unwrap();
+            }
+            let browser = Connection::open(dir.join(file)).unwrap();
+            browser.execute_batch("PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;").unwrap();
+            browser.execute_batch(tables).unwrap();
+            browser.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
+            browser.execute_batch(newest).unwrap();
+            let files = || {
+                let mut all: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).map(|p| (std::fs::read(&p).unwrap(), p)).collect();
+                all.sort_by(|a, b| a.1.cmp(&b.1));
+                all
+            };
+            let before = files();
+
+            let got = import_browser(kind, &dir).unwrap();
+            let page = &got.history[0];
+            assert_eq!((page.url.as_str(), page.title.as_str(), page.visits, page.last), ("https://new.example/", "New", 3, 1_700_000_000), "{kind:?}");
+            assert_eq!(got.unread, Vec::<&str>::new());
+            if kind == BrowserKind::Firefox {
+                assert_eq!(got.bookmarks[0].title, "Kept");
+                assert_eq!(crate::bookmark_import::read_browser_bookmarks(kind, &dir).unwrap().folders[0].bookmarks[0].title, "Kept", "Settings too");
+            }
+            assert!(files() == before, "{kind:?}: nothing written to its files or beside them");
+            drop(browser);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn a_half_that_cannot_be_read_is_named_and_the_other_half_still_comes() {
+        let dir = profile("unread");
+        std::fs::write(dir.join("History"), "not a database, but long enough to be looked at as one by SQLite".repeat(20)).unwrap();
+        assert_eq!(import_browser(BrowserKind::Chrome, &dir).unwrap_err(), "Could not read the history.");
+        std::fs::write(dir.join("Bookmarks"), r#"{"roots":{"other":{"type":"url","name":"A","url":"https://a.example/"}}}"#).unwrap();
+        let got = import_browser(BrowserKind::Chrome, &dir).unwrap();
+        assert_eq!((got.bookmarks.len(), got.unread), (1, vec!["history"]));
+
+        let places = Connection::open(dir.join("places.sqlite")).unwrap();
+        places.execute_batch(PLACES).unwrap();
+        places.execute_batch("INSERT INTO moz_places VALUES (1, 'https://a.example/', 'A', 1, 1); DROP TABLE moz_bookmarks;").unwrap();
+        let got = import_browser(BrowserKind::Firefox, &dir).unwrap();
+        assert_eq!((got.history.len(), got.unread), (1, vec!["bookmarks"]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

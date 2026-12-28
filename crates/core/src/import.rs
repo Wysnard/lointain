@@ -1,5 +1,5 @@
 //! Pure browser migration parsers and merge logic (Chrome, Brave, Arc, Firefox, Safari).
-//! Disk discovery and sqlite3/plutil execution live in `crates/app/src/migrate.rs`; everything
+//! Finding the browsers and reading their files is `crates/app/src/migrate.rs`; everything
 //! here is deterministic and unit-tested.
 
 use serde_json::Value;
@@ -97,6 +97,8 @@ pub struct ImportedHistory {
 pub struct ImportBundle {
     pub bookmarks: Vec<ImportedBookmark>,
     pub history: Vec<ImportedHistory>,
+    /// What the browser has but could not be read: "bookmarks", "history".
+    pub unread: Vec<&'static str>,
 }
 
 /// Summary of what was merged into Lointain from an `ImportBundle`.
@@ -194,39 +196,6 @@ fn walk_safari_node(node: &Value, folder: Option<&str>, out: &mut Vec<ImportedBo
             walk_safari_node(child, next_folder, out);
         }
     }
-}
-
-/// Parses tab-separated history rows (`url\ttitle\tvisits\tlast_epoch`) produced by `sqlite3`.
-pub fn parse_tsv_history(tsv: &str) -> Vec<ImportedHistory> {
-    let mut out = Vec::new();
-    for line in tsv.lines() {
-        let mut parts = line.split('\t');
-        let Some(url) = parts.next().map(str::trim) else { continue };
-        if !is_importable_url(url) {
-            continue;
-        }
-        let title = parts.next().unwrap_or("").trim().to_string();
-        let visits = parts.next().and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(1).max(1);
-        let last = parts.next().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(1);
-        out.push(ImportedHistory { url: url.to_string(), title, visits, last });
-    }
-    out
-}
-
-/// Parses tab-separated bookmark rows (`url\ttitle\tfolder`) produced by `sqlite3` (Firefox).
-pub fn parse_tsv_bookmarks(tsv: &str) -> Vec<ImportedBookmark> {
-    let mut out = Vec::new();
-    for line in tsv.lines() {
-        let mut parts = line.split('\t');
-        let Some(url) = parts.next().map(str::trim) else { continue };
-        if !is_importable_url(url) {
-            continue;
-        }
-        let title = parts.next().unwrap_or("").trim().to_string();
-        let folder = parts.next().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
-        out.push(ImportedBookmark { title, url: url.to_string(), folder });
-    }
-    out
 }
 
 /// When a page was last visited, for one with no visit to date (as old saves' small counters).
@@ -349,12 +318,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_tsv_history_and_merges_with_bookmarks() {
-        let tsv = "https://github.com/\tGitHub\t12\t1700000000\nabout:blank\tBlank\t1\t10\n";
-        let hist = parse_tsv_history(tsv);
-        assert_eq!(hist.len(), 1);
-        assert_eq!(hist[0].visits, 12);
-
+    fn merges_history_with_bookmarks() {
         let mut b = Browser::new("Personal");
         let sp = b.active_space;
         let mut h = Vec::new();
@@ -363,7 +327,8 @@ mod tests {
                 ImportedBookmark { title: "Rust".into(), url: "https://www.rust-lang.org/".into(), folder: None },
                 ImportedBookmark { title: "Docs".into(), url: "https://docs.rs/".into(), folder: None },
             ],
-            history: hist,
+            history: vec![ImportedHistory { url: "https://github.com/".into(), title: "GitHub".into(), visits: 12, last: 1_700_000_000 }],
+            unread: vec![],
         };
         let (summary, pages) = apply_import(&mut b, sp, &bundle, 4);
         session::merge(&mut h, pages);
@@ -392,6 +357,7 @@ mod tests {
                 ImportedHistory { url: "https://older.example/".into(), title: "Older".into(), visits: 9, last: 1_600_000_000 },
                 ImportedHistory { url: "https://visited.example/9".into(), title: "Seen elsewhere".into(), visits: 1, last: 1_600_000_000 },
             ],
+            unread: vec![],
         };
         let mut b = Browser::new("Personal");
         let sp = b.active_space;
