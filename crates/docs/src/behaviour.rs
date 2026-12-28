@@ -272,33 +272,31 @@ fn text_field() {
     rt.frame(1.0);
     "!".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
     assert_eq!((rt.state.name.text.as_str(), rt.state.fixed.text.as_str()), ("Travel", ""));
-    // A click anywhere in the box gives it the keys, also where there is no text: near its edges, and
-    // on the empty lines of a tall one.
+    // A click anywhere in the box gives it the keys on pointer_down (edges, padding, and leading
+    // icon) and repeated clicks never blur it.
     let frame_of = |rt: &Runtime<Docs>, key: &str| {
         let [x, y, w, h] = at(rt, key).rect;
         let holds = |r: &[f32; 4]| r[0] < x - 4.0 && r[1] <= y + 0.5 && r[0] + r[2] > x + w + 4.0 && r[1] + r[3] >= y + h - 0.5;
         rt.elements().into_iter().filter(|e| e.border_color.is_some()).map(|e| e.rect).filter(holds).min_by(|a, b| (a[2] * a[3]).total_cmp(&(b[2] * b[3]))).expect("its box")
     };
-    for key in ["name", "note"] {
-        let [x, y, w, h] = frame_of(&rt, key);
-        for (px, py) in [(x + 3.0, y + 3.0), (x + w - 3.0, y + h - 3.0), (x + w / 2.0, y + h - 5.0), (x + 3.0, y + h / 2.0), (x + w / 2.0, y + h / 2.0)] {
-            rt.click("name-off");
-            rt.frame(1.0);
-            rt.pointer_move(px, py);
-            rt.pointer_down(px, py);
-            rt.frame(1.0 / 60.0);
-            assert!(at(&rt, key).focused, "{key} on down at {px},{py} of {:?}", [x, y, w, h]);
-            rt.pointer_up(px, py);
-            rt.frame(1.0 / 60.0);
-            assert!(at(&rt, key).focused, "{key} on up at {px},{py} of {:?}", [x, y, w, h]);
-            // Clicking again into an already-focused field never blurs it on press-down.
-            rt.pointer_down(px, py);
-            rt.frame(1.0 / 60.0);
-            assert!(at(&rt, key).focused, "{key} stayed focused on second down at {px},{py} of {:?}", [x, y, w, h]);
-            rt.pointer_up(px, py);
-            rt.frame(1.0 / 60.0);
-            assert!(at(&rt, key).focused, "{key} stayed focused on second up at {px},{py} of {:?}", [x, y, w, h]);
-        }
+    let [x, y, w, h] = frame_of(&rt, "name");
+    for (px, py) in [(x + 3.0, y + 3.0), (x + w - 3.0, y + h - 3.0), (x + w / 2.0, y + h - 5.0), (x + 3.0, y + h / 2.0), (x + w / 2.0, y + h / 2.0)] {
+        rt.click("name-off");
+        rt.frame(1.0);
+        rt.pointer_move(px, py);
+        rt.pointer_down(px, py);
+        rt.frame(1.0 / 60.0);
+        assert!(at(&rt, "name").focused, "name on down at {px},{py} of {:?}", [x, y, w, h]);
+        rt.pointer_up(px, py);
+        rt.frame(1.0 / 60.0);
+        assert!(at(&rt, "name").focused, "name on up at {px},{py} of {:?}", [x, y, w, h]);
+        // Clicking again into an already-focused field never blurs it on press-down.
+        rt.pointer_down(px, py);
+        rt.frame(1.0 / 60.0);
+        assert!(at(&rt, "name").focused, "name stayed focused on second down at {px},{py} of {:?}", [x, y, w, h]);
+        rt.pointer_up(px, py);
+        rt.frame(1.0 / 60.0);
+        assert!(at(&rt, "name").focused, "name stayed focused on second up at {px},{py} of {:?}", [x, y, w, h]);
     }
     // A leading icon routes into the field, and a trailing button keeps its own press.
     let [fx, fy, fw, fh] = frame_of(&rt, "find");
@@ -317,8 +315,45 @@ fn text_field() {
     rt.pointer_up(cx, cy);
     rt.frame(1.0 / 60.0);
     assert!(rt.state.find.text.is_empty(), "trailing clear button still clears the field (box {fx},{fy},{fw},{fh})");
-    // A few lines: Return starts one, and what is typed stays inside the field.
-    rt.click("note");
+}
+
+#[test]
+fn text_area() {
+    let mut rt = app().headless_runtime((1200.0, 4000.0), Env::new(false, 1.0));
+    rt.state.turn_to("text-area");
+    rt.frame(1.0);
+    // Disabled cannot be focused or typed into.
+    rt.click("note-off");
+    rt.frame(1.0);
+    "!".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+    assert_eq!(rt.state.fixed_note.text, "");
+    // A click anywhere in the box (edges, padding, empty lines) focuses on pointer-down and
+    // repeated clicks never blur it.
+    let frame_of = |rt: &Runtime<Docs>, key: &str| {
+        let [x, y, w, h] = at(rt, key).rect;
+        let holds = |r: &[f32; 4]| r[0] < x - 4.0 && r[1] <= y + 0.5 && r[0] + r[2] > x + w + 4.0 && r[1] + r[3] >= y + h - 0.5;
+        rt.elements().into_iter().filter(|e| e.border_color.is_some()).map(|e| e.rect).filter(holds).min_by(|a, b| (a[2] * a[3]).total_cmp(&(b[2] * b[3]))).expect("its box")
+    };
+    let [x, y, w, h] = frame_of(&rt, "plain-note");
+    for (px, py) in [(x + 3.0, y + 3.0), (x + w - 3.0, y + h - 3.0), (x + w / 2.0, y + h - 5.0), (x + 3.0, y + h / 2.0), (x + w / 2.0, y + h / 2.0)] {
+        rt.click("note-off");
+        rt.frame(1.0);
+        rt.pointer_move(px, py);
+        rt.pointer_down(px, py);
+        rt.frame(1.0 / 60.0);
+        assert!(at(&rt, "plain-note").focused, "plain-note on down at {px},{py} of {:?}", [x, y, w, h]);
+        rt.pointer_up(px, py);
+        rt.frame(1.0 / 60.0);
+        assert!(at(&rt, "plain-note").focused, "plain-note on up at {px},{py} of {:?}", [x, y, w, h]);
+        rt.pointer_down(px, py);
+        rt.frame(1.0 / 60.0);
+        assert!(at(&rt, "plain-note").focused, "plain-note stayed focused on second down at {px},{py} of {:?}", [x, y, w, h]);
+        rt.pointer_up(px, py);
+        rt.frame(1.0 / 60.0);
+        assert!(at(&rt, "plain-note").focused, "plain-note stayed focused on second up at {px},{py} of {:?}", [x, y, w, h]);
+    }
+    // Return starts a new line, and what is typed grows then scrolls inside the box.
+    rt.click("plain-note");
     rt.frame(1.0);
     for n in 0..9 {
         press(&mut rt, Key::Text(n.to_string()));
@@ -328,7 +363,7 @@ fn text_field() {
         rt.frame(1.0 / 60.0);
     }
     assert_eq!(rt.state.note.text.lines().count(), 9);
-    let (all, scroll) = (at(&rt, "note").rect, rt.elements().into_iter().filter(|e| e.key.as_deref() == Some("scroll")).map(|e| e.rect).next_back().expect("it scrolls"));
+    let (all, scroll) = (at(&rt, "plain-note").rect, rt.elements().into_iter().filter(|e| e.key.as_deref() == Some("scroll")).map(|e| e.rect).next().expect("it scrolls"));
     assert!(all[3] > scroll[3] && all[1] < scroll[1] && all[1] + all[3] <= scroll[1] + scroll[3] + 1.0, "its last line is in view: {all:?} in {scroll:?}");
 }
 

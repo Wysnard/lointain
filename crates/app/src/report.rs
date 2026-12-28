@@ -20,7 +20,7 @@ use lointain_core::report::{self as rules, Crash, CrashFacts, Kind, Panic, Recen
 use lointain_engine::{Command, Event};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::card::{self, hairline};
-use lointain_ui::field::Field;
+use lointain_ui::field::{Field, TextArea};
 use lointain_ui::inputs::{Segmented, muted_fg};
 use lointain_ui::labels::Message;
 use rune::{Cx, El, Family, Icon, Key, KeyEvent, LiveRegion, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, text};
@@ -779,7 +779,7 @@ fn form(c: &Card, l: &Look, crash: bool, fields: f32, room: f32) -> El {
         Kind::Bug => "What happened?",
         _ => "What were you doing? (optional)",
     };
-    let f = f.child(Field::new(l, NOTE, "Your words", &c.note).placeholder(hint).lines(3).error(c.problem.is_some() && c.fault == Fault::Note).disabled(c.sending).on_key(on_card_key).on_change(edited(Fault::Note)).edit(|s: &mut State| note_of(s)).w_full())
+    let f = f.child(TextArea::new(l, NOTE, "Your words", &c.note).placeholder(hint).lines(3).error(c.problem.is_some() && c.fault == Fault::Note).disabled(c.sending).on_key(on_card_key).on_change(edited(Fault::Note)).edit(|s: &mut State| note_of(s)).w_full())
         .child(Field::new(l, EMAIL, "Your email", &c.email).placeholder("Email, if you want an answer (optional)").error(c.problem.is_some() && c.fault == Fault::Email).disabled(c.sending).on_key(on_card_key).on_change(edited(Fault::Email)).edit(|s: &mut State| email_of(s)).w_full());
     col().w_full().gap(10.0).child(f).child(sent(c, l, text_h))
 }
