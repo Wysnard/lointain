@@ -34,7 +34,7 @@ pub const HORIZON_SATURATION: f32 = 0.50;
 pub const HORIZON_BOTTOM_OPACITY: f32 = 0.27;
 
 /// How strong the moonlit landscape is at its bottom edge, on Air in the dark.
-pub const NIGHT_OPACITY: f32 = 0.24;
+pub const NIGHT_OPACITY: f32 = 0.20;
 /// How much of the Space's colour lies over it, like the light of the sky it is under.
 const NIGHT_TINT: f32 = 0.035;
 /// How far down its band the moonlit landscape is fully in, so the peaks stand clear of the fade.

@@ -45,7 +45,7 @@ pub fn icon_ink(l: &Look) -> Color {
 /// contrast on both unselected and selected rows in Air and Private Night.
 pub fn meta(l: &Look, selected: bool) -> Color {
     if l.dark {
-        if selected { l.night_or(l.muted, l.quiet) } else { if l.deep { l.quiet.alpha(0.92) } else { l.muted.alpha(0.86) } }
+        if selected { l.night_or(l.muted, l.quiet) } else { if l.deep { l.quiet } else { l.muted.alpha(0.86) } }
     } else {
         l.muted.alpha(0.92)
     }

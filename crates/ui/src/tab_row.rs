@@ -308,6 +308,9 @@ impl<'a> TabRow<'a> {
             })
         } else if self.chosen {
             r.fill(match (half, l.dark) {
+                // Pressed in, where the open tab is raised: two pale rows would be told apart by
+                // the weight of their words alone.
+                (false, true) if l.deep => Color::BLACK.alpha(0.22),
                 (true, true) => l.wash(0.10),
                 (true, false) => white(0.55),
                 (false, true) => l.wash(0.08),
