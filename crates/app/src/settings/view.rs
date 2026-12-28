@@ -32,7 +32,7 @@ fn active_tint_bg(l: &Look) -> Color {
     }
     let lab = l.space.to_oklab();
     let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
-    if chroma < 0.04 { color(&l.t.colors.query).alpha(0.18) } else { l.space.alpha(0.18) }
+    if chroma < 0.04 { l.calm.alpha(0.10) } else { l.space.alpha(0.18) }
 }
 
 /// Formats a filesystem path cleanly for display, resolving `..` when possible and shortening
@@ -846,7 +846,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
         // hexes all match the real browser chrome while still responding to transparency level.
         let lab = preview_space.to_oklab();
         let neutral = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt() < 0.03;
-        let mat_target = if neutral { mix_oklab(preview_look.frame, l.row_line, 0.45) } else { preview_look.frame };
+        let mat_target = if neutral { mix_oklab(preview_look.frame, l.ink, 0.02) } else { preview_look.frame };
         let mat = mix_oklab(l.gloss, mat_target, tint_strength.clamp(0.45, 1.0));
         let sidebar = mix_oklab(l.gloss, preview_look.frame, tint_strength.clamp(0.42, 1.0));
         (mat, sidebar, l.ink.alpha(0.11), l.ink.alpha(0.10))

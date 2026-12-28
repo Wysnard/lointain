@@ -250,7 +250,7 @@ pub fn look(s: &State) -> Look {
         Look::new(&t, &space)
     } else {
         // In the dark a Space's colour fills all, so this one has private browsing's own.
-        Look::plain(&s.theme, if s.theme.dark() { &s.theme.colors.private_space } else { s.b.current().color(&s.theme) })
+        Look::plain(&s.theme, if s.theme.dark() { &s.theme.inputs.private } else { s.b.current().color(&s.theme) })
     }
 }
 

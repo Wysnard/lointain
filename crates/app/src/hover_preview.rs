@@ -1359,7 +1359,7 @@ mod tests {
         let night = crate::private::night(&air);
         for (name, theme, page_bg) in [
             ("air", &air, Color::WHITE),
-            ("private-night", &night, crate::look::color(&night.colors.page)),
+            ("private-night", &night, lointain_ui::paint(night.colors.page)),
         ] {
             let l = Look::new(theme, theme.space_color(0));
             let p = palette(&l, true);

@@ -326,13 +326,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
 
     let blur = s.theme.effects.bar_blur && !reduced_transparency;
     let fill = if blur {
-        if l.dark {
-            l.surface.alpha(0.92)
-        } else if l.t.name == "Air" {
-            l.surface.alpha(0.94)
-        } else {
-            l.surface.alpha(0.92)
-        }
+        l.surface.alpha(if l.dark { 0.92 } else { 0.94 })
     } else {
         l.surface
     };

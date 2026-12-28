@@ -933,7 +933,7 @@ fn keep_slot(s: &State, l: &Look, h: f32) -> El {
         .border(1.0, border)
         .border_dash(4.0, 3.0)
         .transition(Transition::none())
-        .child(text("Drop to keep in this Space").font(l.font(11.5, 500.0)).color(if over { l.ink } else if l.deep { l.quiet } else { l.muted }))
+        .child(text("Drop to keep in this Space").font(l.font(11.5, 500.0)).color(if over { l.ink } else { l.muted }))
 }
 
 /// Whether the New tab row is that place: a tab is dragged, and there is no kept row to drop it by.

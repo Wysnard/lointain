@@ -300,7 +300,7 @@ fn view_with_horizon<'a>(
         card = card.child(landscape_of(l, "start-horizon", h, s.theme.radius.page, pixels()));
     }
 
-    let quiet = if l.deep { l.quiet } else { l.muted };
+    let quiet = l.muted;
     // Native foreground controls: Space dot, Space title, "Go anywhere" command bar pill, recents.
     let hint = row()
         .key("start-go")

@@ -1,10 +1,11 @@
 //! The pages about no component: colour, type, shape and icons. Every value is read from the theme
 //! or measured on what is drawn, so they say what the browser does.
 
-use lointain_core::theme::{self, Colors, Shadows, Theme};
+use lointain_core::derive::{Colors, Shadows, hex};
+use lointain_core::theme::{self, Theme};
 use lointain_ui::button::Size;
 use lointain_ui::wcag::{blend, wcag_contrast};
-use lointain_ui::{Look, color, icons as set, menu, notice};
+use lointain_ui::{Look, color, paint, icons as set, menu, notice};
 use rune::{Color, Cursor, El, TextStyle, Tx, col, el, icon, row, text};
 
 use crate::Docs;
@@ -62,10 +63,13 @@ pub fn colour(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     let t = theme_of(s);
     let on = |ink: Color| format!("{:.1} on the page", wcag_contrast(blend(ink, l.page), l.page));
     let what = |name: &str| match name {
-        "ink" | "muted" | "quiet" => format!("{} {}.", Colors::about(name), on(color(t.colors.named().iter().find(|(n, _)| *n == name).unwrap().1))),
+        "ink" | "muted" | "quiet" => format!("{} {}.", Colors::about(name), on(paint(**t.colors.named().iter().find_map(|(n, c)| (*n == name).then_some(c)).unwrap()))),
         _ => Colors::about(name).into(),
     };
-    let roles = t.colors.named().into_iter().map(|(n, hex)| swatch(l, n, n, color(hex), format!("{hex}\n{}", what(n)))).collect();
+    // Private Night is always dark. Air has a dark look too, from the same rules.
+    let dark = Theme::dark_theme();
+    let values = |here: &str, dark: &str| if s.night || here == dark { here.to_string() } else { format!("{here}, dark {dark}") };
+    let roles = t.colors.named().into_iter().zip(dark.colors.named()).map(|((n, c), (_, dark))| swatch(l, n, n, paint(*c), format!("{}\n{}", values(&hex(*c), &hex(*dark)), what(n)))).collect();
     let spaces = t.spaces.iter().zip(theme::SPACE_NAMES).map(|(hex, n)| swatch(l, &format!("space-{n}"), n, color(hex), hex.clone())).collect();
     vec![("roles", "What each colour is for", grid(w, roles)), ("spaces", "The Spaces’ colours", grid(w, spaces))]
 }

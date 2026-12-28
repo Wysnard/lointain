@@ -45,7 +45,7 @@ pub fn icon_ink(l: &Look) -> Color {
 /// contrast on both unselected and selected rows in Air and Private Night.
 pub fn meta(l: &Look, selected: bool) -> Color {
     if l.dark {
-        if selected { l.night_or(l.muted, l.quiet) } else { if l.deep { l.quiet } else { l.muted.alpha(0.86) } }
+        if selected || l.deep { l.muted } else { l.muted.alpha(0.86) }
     } else {
         l.muted.alpha(0.92)
     }
@@ -66,7 +66,7 @@ pub fn row_radius(bar_radius: f32) -> f32 {
 /// The cap's fill, rim and ink at rest.
 fn cap_colors(l: &Look) -> (Color, Color, Color) {
     if l.dark {
-        (l.wash(0.08), l.line, l.night_or(l.muted, l.quiet))
+        (l.wash(0.08), l.line, l.muted)
     } else {
         (l.gloss.alpha(0.76), l.ink.alpha(0.13), l.ink.alpha(0.80))
     }
@@ -129,7 +129,7 @@ pub fn hint(l: &Look, keys: &str, what: &str) -> El {
         .gap(6.0)
         .center_y()
         .child(key_cap(l, keys))
-        .child(text(what.to_string()).font(l.font(12.0, 450.0)).color(if l.deep { l.quiet } else { l.muted }))
+        .child(text(what.to_string()).font(l.font(12.0, 450.0)).color(l.muted))
 }
 
 // ---- The card -----------------------------------------------------------------------------------

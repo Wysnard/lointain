@@ -205,7 +205,7 @@ pub fn address_words(l: &Look, words: &str, page: bool) -> El {
     let t = text(words)
         .font(if l.dark { l.body() } else { regular(l) })
         .color(match page {
-            false => if l.deep { l.quiet } else { l.muted },
+            false => l.muted,
             true if l.dark => l.ink,
             true => ink(l),
         })
@@ -280,7 +280,7 @@ pub const KEYS_FOOT_H: f32 = 58.0;
 
 /// The line that opens a new tab, with the key that does it.
 pub fn new_tab(l: &Look, keys: &str) -> El {
-    let quiet = if l.deep { l.quiet } else if l.dark { l.muted } else { ink(l) };
+    let quiet = if l.dark { l.muted } else { ink(l) };
     let words = text("New tab").font(if l.dark { l.body() } else { regular(l) }).color(quiet).grow(1.0);
     let r = row()
         .w_full()
@@ -305,7 +305,7 @@ pub fn chord(l: &Look, keys: &str) -> El {
     if keys.is_empty() {
         return el();
     }
-    row().h(20.0).px(6.0).center_y().radius(5.0).border(1.0, l.line).child(text(keys.to_string()).font(l.font(11.0, 600.0)).color(if l.deep { l.quiet } else { l.muted }))
+    row().h(20.0).px(6.0).center_y().radius(5.0).border(1.0, l.line).child(text(keys.to_string()).font(l.font(11.0, 600.0)).color(l.muted))
 }
 
 // ---- The foot: Spaces ---------------------------------------------------------------------------

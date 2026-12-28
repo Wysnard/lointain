@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use lointain_core::derive::{self, Mode, Palette, Rgba};
 use lointain_core::theme::Theme;
 use rune::{Color, TextStyle};
 
@@ -63,6 +64,8 @@ pub struct Look {
     pub on_light: Color,
     pub gloss: Color,
     pub frost: Color,
+    /// A control that is on, in a Space with no colour of its own.
+    pub calm: Color,
     /// The active space's colour. In the dark a colour too deep to be seen there is lifted.
     pub space: Color,
     /// Normalized light pastel wash colour for the active space (clamped lightness and chroma on
@@ -93,19 +96,22 @@ pub struct Look {
     danger_tone: ModeTone,
 }
 
-/// A theme `[borders]` line: (width, colour); the line colour when the theme gives none.
-fn edge(l: &lointain_core::theme::Line, line: Color) -> (f32, Color) {
-    (l.width, if l.color.is_empty() { line } else { color(&l.color) })
+/// A colour of the theme as Rune draws it.
+pub fn paint([r, g, b, a]: Rgba) -> Color {
+    Color { r, g, b, a }
 }
 
-/// A theme `[shadows]` entry, `None` when it draws nothing (no blur and no offset, or clear).
-fn shade(s: &lointain_core::theme::Shade) -> Option<(f32, f32, Color)> {
-    let c = color(&s.color);
-    (c.a > 0.0 && (s.blur > 0.0 || s.y != 0.0)).then_some((s.y, s.blur, c))
+fn edge(l: derive::Line) -> (f32, Color) {
+    (l.width, paint(l.color))
 }
 
-/// Semantic tint tokens for the command bar's Query, Command and Danger modes, derived from
-/// Air's palette in OKLab so text/icons stay >= 4.5:1 WCAG AA on both Air light and Private Night.
+/// A shadow, `None` when it draws nothing (no blur and no offset, or clear).
+fn shade(s: derive::Shade) -> Option<(f32, f32, Color)> {
+    (s.color[3] > 0.0 && (s.blur > 0.0 || s.y != 0.0)).then_some((s.y, s.blur, paint(s.color)))
+}
+
+/// What the command bar's Query, Command and Danger modes are drawn with: the theme's colour as the ink,
+/// and fainter as the fills and the edge.
 #[derive(Clone, Copy)]
 pub struct ModeTone {
     pub ink: Color,
@@ -157,124 +163,83 @@ impl Look {
     }
 
     pub(crate) fn build(t: &Theme, space: &str, hinted: bool) -> Look {
-        let picked = color(space);
-        let deep = (t.dark() && !t.is_private_night()).then(|| Deep::of(picked, hinted));
-        let space = if deep.is_some() { seen_in_the_dark(picked) } else { picked };
-        let base = color(&t.colors.frame);
-        let line = color(&t.colors.line);
-        let dark = t.dark();
-        let wash = if let Some(d) = &deep {
-            d.wash
-        } else if !dark {
-            // Normalize any typed space colour into a light pastel wash target (preserving its hue,
-            // capping saturation, and keeping OKLab lightness >= 0.85) so dark or neon picks like
-            // #000, #1B2A4A or #F00 stay airy and keep WCAG AA (>= 4.5:1) contrast with ink/muted
-            // at every transparency level. Light achromatic greys (such as Air's default neutral
-            // Grey swatch #C8C8C8) lift to L >= 0.953 so the frame renders crisp neutral ~#F3F3F3
-            // at default medium transparency while keeping swatches and space dots clear on white.
-            let mut lab = space.to_oklab();
-            let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
-            let min_l = if chroma < 0.004 && lab[0] >= 0.80 { 0.953 } else { 0.85 };
-            lab[0] = lab[0].max(min_l);
-            if chroma > 0.11 {
-                let s = 0.11 / chroma;
-                lab[1] *= s;
-                lab[2] *= s;
-            }
-            Color::from_oklab(lab)
-        } else {
-            space
-        };
-        let base = deep.as_ref().map_or(base, |d| d.on(base, DEEP_FRAME));
-        let frame = mix_oklab(base, wash, t.colors.tint.clamp(0.0, 1.0));
-        let hint = if dark || !hinted { [0.0; 2] } else { hint_of(space) };
-        let page = color(&t.colors.page);
-        let own = |plain: Color, light: (f32, f32), dark: f32| match &deep {
-            Some(d) => d.on(plain, dark),
-            None => hinted_white(plain, hint, light),
-        };
-        let surface = own(color(&t.colors.surface), SURFACE_HINT, DEEP_SURFACE);
-        let muted = color(&t.colors.muted);
-        // White laid on by the Space's hint in the light, and a plain grey deepened by its hue in the dark.
-        let card = |plain: &str| own(color(plain), SURFACE_HINT, DEEP_SURFACE);
-        let row = |plain: &str| hinted_white(color(plain), hint, PAGE_HINT);
-        let night_only = |plain: &str, chroma: f32| deep.as_ref().map_or_else(|| color(plain), |d| d.on(color(plain), chroma));
+        let Palette { colors: c, borders: b, shadows: s, space, wash } = t.palette(derive::read(space), hinted);
+        let (dark, deep) = (t.dark(), t.mode == Mode::Dark);
         let mut look = Look {
-            border_page: edge(&t.borders.page, line),
-            border_bar: edge(&t.borders.bar, line),
-            border_notice: edge(&t.borders.notice, line),
-            border_float: edge(&t.borders.float, line),
-            border_tab: edge(&t.borders.active_tab, line),
-            shadow_page: shade(&t.shadows.page),
-            shadow_bar: shade(&t.shadows.bar),
-            shadow_tab: shade(&t.shadows.active_tab),
-            shadow_notice: shade(&t.shadows.notice),
-            shadow_control: shade(&t.shadows.control),
-            shadow_chip: shade(&t.shadows.chip),
-            shadow_near: shade(&t.shadows.near),
-            shadow_lifted: shade(&t.shadows.lifted),
-            shadow_float: shade(&t.shadows.float),
-            shadow_dialog: shade(&t.shadows.dialog),
+            border_page: edge(b.page),
+            border_bar: edge(b.bar),
+            border_notice: edge(b.notice),
+            border_float: edge(b.float),
+            border_tab: edge(b.active_tab),
+            shadow_page: shade(s.page),
+            shadow_bar: shade(s.bar),
+            shadow_tab: shade(s.active_tab),
+            shadow_notice: shade(s.notice),
+            shadow_control: shade(s.control),
+            shadow_chip: shade(s.chip),
+            shadow_near: shade(s.near),
+            shadow_lifted: shade(s.lifted),
+            shadow_float: shade(s.float),
+            shadow_dialog: shade(s.dialog),
             dark,
-            deep: deep.is_some(),
-            frame,
-            surface,
-            ink: color(&t.colors.ink),
-            muted,
-            line,
-            accent: color(&t.colors.accent),
-            page: own(page, PAGE_HINT, DEEP_PAGE),
-            sheet: color(&t.colors.sheet),
-            quiet: color(&t.colors.quiet),
+            deep,
             hinted: hinted && !dark,
-            scrim: color(&t.colors.scrim),
-            card: card(&t.colors.card),
-            card_high: card(&t.colors.card_high),
-            card_lit: night_only(&t.colors.card_lit, DEEP_SURFACE),
-            rim: color(&t.colors.rim),
-            row_line: row(&t.colors.row_line),
-            row_hover: row(&t.colors.row_hover),
-            row_lit: row(&t.colors.row_lit),
-            picked: color(&t.colors.picked),
-            danger_ink: color(&t.colors.danger_ink),
-            danger_fill: card(&t.colors.danger_fill),
-            danger_solid: color(&t.colors.danger_solid),
-            danger_solid_hover: color(&t.colors.danger_solid_hover),
-            failed: color(&t.colors.failed),
-            warn_ink: color(&t.colors.warn_ink),
-            warn_fill: color(&t.colors.warn_fill),
-            good_ink: color(&t.colors.good_ink),
-            good_fill: color(&t.colors.good_fill),
-            private: color(&t.colors.private),
-            private_ink: color(&t.colors.private_ink),
-            file_archive: color(&t.colors.file_archive),
-            file_pdf: color(&t.colors.file_pdf),
-            file_text: color(&t.colors.file_text),
-            file_data: color(&t.colors.file_data),
-            file_image: color(&t.colors.file_image),
-            sky: night_only(&t.colors.sky, DEEP_PAGE),
-            sky_low: night_only(&t.colors.sky_low, DEEP_PAGE),
-            on_dark: color(&t.colors.on_dark),
-            on_light: color(&t.colors.on_light),
-            gloss: color(&t.colors.gloss),
-            frost: color(&t.colors.frost),
-            space,
-            wash,
+            frame: paint(c.frame),
+            line: paint(c.line),
+            surface: paint(c.surface),
+            ink: paint(c.ink),
+            muted: paint(c.muted),
+            accent: paint(c.accent),
+            page: paint(c.page),
+            sheet: paint(c.sheet),
+            quiet: paint(c.quiet),
+            scrim: paint(c.scrim),
+            card: paint(c.card),
+            card_high: paint(c.card_high),
+            card_lit: paint(c.card_lit),
+            rim: paint(c.rim),
+            row_line: paint(c.row_line),
+            row_hover: paint(c.row_hover),
+            row_lit: paint(c.row_lit),
+            picked: paint(c.picked),
+            danger_ink: paint(c.danger_ink),
+            danger_fill: paint(c.danger_fill),
+            danger_solid: paint(c.danger_solid),
+            danger_solid_hover: paint(c.danger_solid_hover),
+            failed: paint(c.failed),
+            warn_ink: paint(c.warn_ink),
+            warn_fill: paint(c.warn_fill),
+            good_ink: paint(c.good_ink),
+            good_fill: paint(c.good_fill),
+            private: paint(c.private),
+            private_ink: paint(c.private_ink),
+            file_archive: paint(c.file_archive),
+            file_pdf: paint(c.file_pdf),
+            file_text: paint(c.file_text),
+            file_data: paint(c.file_data),
+            file_image: paint(c.file_image),
+            sky: paint(c.sky),
+            sky_low: paint(c.sky_low),
+            on_dark: paint(c.on_dark),
+            on_light: paint(c.on_light),
+            gloss: paint(c.gloss),
+            frost: paint(c.frost),
+            calm: paint(c.calm),
+            space: paint(space),
+            wash: paint(wash),
             size: t.font.size,
             family: family(&t.font.family),
             fp: 0,
-            query_tone: compute_semantic_tone(dark, &t.colors.query),
-            // The agent's mark and its questions: the Space's own colour in the dark, where Air's
-            // lilac would say private browsing.
-            command_tone: deep.as_ref().map_or_else(|| compute_semantic_tone(dark, &t.colors.command), |_| space_mode_tone(space)),
-            danger_tone: compute_semantic_tone(dark, &t.colors.danger),
+            query_tone: tone_of(dark, paint(c.query)),
+            command_tone: tone_of(dark, paint(c.command)),
+            danger_tone: tone_of(dark, paint(c.danger)),
             t: Rc::new(t.clone()),
         };
-        if look.deep {
-            // As for a wash: what is a tint on a nearly black ground is a pale block on this one.
+        if dark {
+            // As for a wash: what is a tint on a nearly black ground is a pale block on a lighter one.
             for tone in [&mut look.query_tone, &mut look.command_tone, &mut look.danger_tone] {
-                tone.fill.a *= DEEP_LIFT;
-                tone.row_fill.a *= DEEP_WASH_INK;
+                tone.fill.a = look.t.lift(tone.fill.a);
+                tone.row_fill.a *= look.t.scheme().overlay;
             }
         }
         look.fp = look.compute_fingerprint();
@@ -301,7 +266,7 @@ impl Look {
             self.row_lit, self.picked, self.danger_ink, self.danger_fill, self.danger_solid, self.danger_solid_hover,
             self.failed, self.warn_ink, self.warn_fill, self.good_ink, self.good_fill, self.private,
             self.private_ink, self.file_archive, self.file_pdf, self.file_text, self.file_data, self.file_image,
-            self.sky, self.sky_low, self.on_dark, self.on_light, self.gloss, self.frost,
+            self.sky, self.sky_low, self.on_dark, self.on_light, self.gloss, self.frost, self.calm,
         ];
         let edges = [self.border_page, self.border_bar, self.border_notice, self.border_float, self.border_tab];
         let shades = [self.shadow_page, self.shadow_bar, self.shadow_tab, self.shadow_notice, self.shadow_control, self.shadow_chip, self.shadow_near, self.shadow_lifted, self.shadow_float, self.shadow_dialog];
@@ -338,7 +303,7 @@ impl Look {
     /// A Space's or a folder's colour as a dot, an icon or a line: in the dark one too deep to be
     /// seen there is lifted.
     pub fn seen(&self, colour: Color) -> Color {
-        if self.deep { seen_in_the_dark(colour) } else { colour }
+        if self.deep { paint(derive::seen_in_the_dark([colour.r, colour.g, colour.b, colour.a])) } else { colour }
     }
 
     /// The tile and the glyph of an icon in `colour`, in a dark look.
@@ -404,17 +369,13 @@ impl Look {
 
     /// A soft wash of ink for hover and selection.
     pub fn wash(&self, strength: f32) -> Color {
-        self.ink.alpha(match (self.deep, self.dark) {
-            (true, _) => strength * DEEP_WASH_INK,
-            (_, true) => strength,
-            _ => strength * 0.8,
-        })
+        self.ink.alpha(strength * self.t.scheme().overlay)
     }
 
     /// The fill of the one that is on, in a dark look: ink at `strength`. Air's dark frame and
     /// pages are lighter than Private Night's, so less of it does the same there.
     pub fn lift(&self, strength: f32) -> Color {
-        self.ink.alpha(if self.deep { strength * DEEP_LIFT } else { strength })
+        self.ink.alpha(self.t.lift(strength))
     }
 
     /// Text that sits on a filled space colour.
@@ -438,8 +399,12 @@ impl Look {
     /// The tile of a site with no icon, always the same for the same `site`. Its letter is `on_dark`.
     pub fn badge_for(&self, site: &str) -> Color {
         let hash = site.bytes().fold(2166136261u32, |h, b| (h ^ u32::from(b)).wrapping_mul(16777619));
-        // The low bits alone put many sites on one tile.
-        color(&self.t.badges[(hash ^ (hash >> 15)) as usize % self.t.badges.len()])
+        self.badge((hash ^ (hash >> 15)) as usize)
+    }
+
+    /// The `n`th of the tiles' colours, each far in hue from the one before.
+    pub fn badge(&self, n: usize) -> Color {
+        paint(derive::badge((n % 1000) as f32 * 0.618))
     }
 
     /// Semantic blue tone for Query (Search) mode in the command bar.
@@ -462,142 +427,6 @@ impl Look {
     pub fn danger_tone(&self) -> ModeTone {
         self.danger_tone
     }
-}
-
-/// How much darker than white, and how colourful, a clear Space's colour makes the page and the
-/// cards (OKLab lightness and chroma).
-const PAGE_HINT: (f32, f32) = (0.018, 0.009);
-const SURFACE_HINT: (f32, f32) = (0.012, 0.007);
-
-/// The direction of a Space's hue in OKLab, 1 long for a clear colour and shorter for a pale or dull
-/// one, so Stone gives less than Blue. A grey has no hue to give: its page stays white.
-fn hint_of(space: Color) -> [f32; 2] {
-    let [_, a, b, ..] = space.to_oklab();
-    let chroma = a.hypot(b);
-    if chroma < 0.004 {
-        return [0.0; 2];
-    }
-    let k = (chroma / 0.06).min(1.0);
-    [a / chroma * k, b / chroma * k]
-}
-
-/// `white` with a hint of the Space's colour, its own alpha kept.
-fn hinted_white(white: Color, hint: [f32; 2], (darker, chroma): (f32, f32)) -> Color {
-    let strength = hint[0].hypot(hint[1]);
-    if strength == 0.0 {
-        return white;
-    }
-    let mut lab = white.to_oklab();
-    lab[0] -= darker * strength;
-    lab[1] += chroma * hint[0];
-    lab[2] += chroma * hint[1];
-    Color::from_oklab(lab).alpha(white.a)
-}
-
-// ---- Air in the dark ----------------------------------------------------------------------------
-
-/// How colourful the frame's base, the page and the cards get in a clear Space (OKLab chroma).
-/// Their lightness is `air-dark.toml`'s.
-const DEEP_FRAME: f32 = 0.030;
-const DEEP_PAGE: f32 = 0.022;
-const DEEP_SURFACE: f32 = 0.030;
-/// The wash over the frame: one lightness for every colour, and as colourful as the picked one up
-/// to a limit.
-const DEEP_WASH: (f32, f32) = (0.34, 0.060);
-const DEEP_LOUD: f32 = 0.022;
-/// How much less ink a wash takes than on Private Night, whose ground is nearly black: pale ink over
-/// a dark colour lightens it fast, and the quiet words on it stop reading. `lift` is for what is on,
-/// whose words are in the ink itself, so it may stand out more.
-const DEEP_WASH_INK: f32 = 0.40;
-const DEEP_LIFT: f32 = 0.50;
-/// How the hues turn in the dark, in degrees of OKLCH, straight from one pair to the next. A deep
-/// yellow is olive, so yellows go to amber. A deep lilac is Private browsing's violet, so lilacs go
-/// towards pink and violets hurry past. It only ever goes up, so no two colours meet or change places,
-/// and one Space's colour blends into another's with no jump.
-const DEEP_HUES: [(f32, f32); 9] =
-    [(0.0, 0.0), (45.0, 45.0), (66.0, 57.0), (85.0, 71.0), (110.0, 88.0), (150.0, 150.0), (272.0, 266.0), (300.0, 315.0), (360.0, 360.0)];
-
-/// A Space's colour, on its way to the dark.
-struct Deep {
-    /// Its hue in OKLab, 1 long for a clear colour and shorter for a dull one, 0 for a grey.
-    hue: [f32; 2],
-    wash: Color,
-}
-
-impl Deep {
-    /// `turned` for a Space, by `DEEP_HUES`. Private browsing keeps the violet a Space turns from.
-    fn of(space: Color, turned: bool) -> Deep {
-        let [light, a, b, ..] = space.to_oklab();
-        let chroma = a.hypot(b);
-        // A colour with next to none, or nearly black, has no hue to go by: it comes in from nothing.
-        let some = ((chroma - 0.002) / 0.006).clamp(0.0, 1.0) * ((light - 0.06) / 0.12).clamp(0.0, 1.0);
-        let hue = b.atan2(a).to_degrees().rem_euclid(360.0);
-        let hue = if turned { deep_hue(hue) } else { hue }.to_radians();
-        let chroma = warmer(chroma) * some;
-        let way = [hue.cos(), hue.sin()];
-        let k = (chroma / 0.06).min(1.0);
-        // A colour as loud as a pure red is a little stronger here too, or it would be a pink's twin.
-        let c = chroma.min(DEEP_WASH.1) + ((chroma - 0.12) / 0.10).clamp(0.0, 1.0) * DEEP_LOUD;
-        Deep { hue: way.map(|v| v * k), wash: Color::from_oklab([DEEP_WASH.0, way[0] * c, way[1] * c, 1.0]) }
-    }
-
-    /// `grey` with this hue, as light as it was.
-    fn on(&self, grey: Color, chroma: f32) -> Color {
-        let mut lab = grey.to_oklab();
-        lab[1] += self.hue[0] * chroma;
-        lab[2] += self.hue[1] * chroma;
-        Color::from_oklab(lab).alpha(grey.a)
-    }
-}
-
-/// A dull colour such as Stone needs more of its little colour to be told from a grey in the dark. A
-/// clear one has enough.
-fn warmer(chroma: f32) -> f32 {
-    chroma * (1.0 + 0.9 * (1.0 - chroma / 0.06).clamp(0.0, 1.0))
-}
-
-fn deep_hue(h: f32) -> f32 {
-    let i = DEEP_HUES.iter().skip(1).position(|(to, _)| h <= *to).unwrap_or(DEEP_HUES.len() - 2);
-    let ((x0, y0), (x1, y1)) = (DEEP_HUES[i], DEEP_HUES[i + 1]);
-    y0 + (h - x0) / (x1 - x0) * (y1 - y0)
-}
-
-/// A colour light enough to be seen on Air's dark frame, its hue kept: the palette is already. A dull
-/// one, Stone, is a little warmer too, so that its dot and its folder are not a grey's.
-fn seen_in_the_dark(colour: Color) -> Color {
-    const LEAST: f32 = 0.68;
-    let [light, a, b, ..] = colour.to_oklab();
-    let chroma = a.hypot(b);
-    if light >= LEAST && (chroma < 0.002 || chroma >= 0.06) {
-        return colour;
-    }
-    // A colour this light holds less of a deep blue or red: past it the hue would turn.
-    let lifted = ((LEAST - light) / 0.08).clamp(0.0, 1.0);
-    let k = 1.0 + ((0.14 / chroma.max(1e-4)).min(1.0) - 1.0) * lifted;
-    let k = k * warmer(chroma) / chroma.max(1e-4);
-    Color::from_oklab([light.max(LEAST), a * k, b * k, 1.0]).alpha(colour.a)
-}
-
-fn space_mode_tone(space: Color) -> ModeTone {
-    let [_, a, b, ..] = space.to_oklab();
-    let k = (0.10 / a.hypot(b).max(1e-4)).min(1.0);
-    tone_of(true, Color::from_oklab([0.87, a * k, b * k, 1.0]))
-}
-
-fn compute_semantic_tone(dark: bool, hex: &str) -> ModeTone {
-    let base = color(hex);
-    let mut lab = base.to_oklab();
-    // Boost chroma slightly from the pastel swatch so the semantic cue reads unmistakably
-    // while staying harmonious with Air's palette, then pin lightness for >= 4.5:1 contrast.
-    let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
-    let target_chroma = if dark { 0.115 } else { 0.155 };
-    if chroma > 1e-4 {
-        let s = target_chroma / chroma;
-        lab[1] *= s;
-        lab[2] *= s;
-    }
-    lab[0] = if dark { 0.87 } else { 0.42 };
-    tone_of(dark, Color::from_oklab(lab))
 }
 
 fn tone_of(dark: bool, ink: Color) -> ModeTone {
@@ -669,7 +498,7 @@ mod tests {
         for hex in spaces(&air) {
             let l = Look::new(&air, &hex);
             // The deepest a row of a list gets on each: the one that is picked.
-            for (on, bg) in [("page", l.page), ("card", l.surface), ("lit row", l.row_lit), ("lit row of a card", crate::wcag::blend(l.card_lit, l.card))] {
+            for (on, bg) in [("page", l.page), ("card", l.surface), ("lit row", crate::wcag::blend(l.row_lit, l.page)), ("lit row of a card", crate::wcag::blend(l.card_lit, l.card))] {
                 for (what, ink, least) in [("ink", l.ink, 7.0), ("muted", l.muted, 4.5), ("quiet", l.quiet, 4.5)] {
                     let got = wcag_contrast(ink, bg);
                     assert!(got >= least, "{hex}: {what} on the {on} is {got:.2}");
@@ -708,7 +537,7 @@ mod tests {
         assert!(chroma(stone.page) > 0.0005 && chroma(stone.page) < chroma(Look::new(&air, air.space_color(0)).page) * 0.5, "Stone gives less than Blue");
         let night = lointain_core::theme::night(&air);
         let l = Look::new(&night, night.space_color(0));
-        assert_eq!((l.page, l.surface), (color(&night.colors.page), color(&night.colors.surface)), "a dark look keeps its own");
+        assert_eq!((l.page, l.surface), (paint(night.colors.page), paint(night.colors.surface)), "a dark look keeps its own");
     }
 
     #[test]
@@ -855,12 +684,8 @@ mod tests {
     #[test]
     fn look_cache_matches_fresh_build_across_themes_colours_and_eviction() {
         let air = Theme::default_theme();
-        // A dark theme (Private Night lives in the app; any dark appearance takes the dark path).
-        let mut dark = air.clone();
-        dark.appearance = "dark".into();
-        dark.colors.frame = "#0B0A10".into();
-        let mut custom = air.clone();
-        custom.colors.accent = "#FF5500".into();
+        let dark = Theme::dark_theme();
+        let custom = air.clone().with_own("accent", "#FF5500");
         // Nine distinct (theme, colour) pairs overflow the 8 slots, then earlier ones come back.
         let cases: Vec<(&Theme, &str)> = vec![
             (&air, "#8FB3E6"),

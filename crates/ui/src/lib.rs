@@ -30,7 +30,7 @@ pub mod space_dot;
 pub mod tab_row;
 pub mod window_buttons;
 
-pub use look::{Look, ModeTone};
+pub use look::{Look, ModeTone, paint};
 
 use rune::Color;
 
@@ -220,10 +220,10 @@ mod colour_guard {
     use std::path::{Path, PathBuf};
 
     /// Colours that are not the look's to choose: `(file, how many lines, why)`. Anything else belongs
-    /// in `defaults/themes`, with its use said in `tokens!` (`crates/core/src/theme.rs`).
+    /// in `crates/core/src/derive.rs`, as a rule with a name.
     const ALLOW: &[(&str, usize, &str)] = &[
         ("ui/src/lib.rs", 1, "the magenta of a colour that could not be read"),
-        ("ui/src/look.rs", 1, "pure black, for a mid grey on which neither ink reads"),
+        ("ui/src/look.rs", 2, "a derived colour as Rune's, and pure black for a mid grey on which neither ink reads"),
         ("ui/src/window_buttons.rs", 3, "macOS's own window buttons"),
         ("ui/src/color_picker.rs", 1, "an example of what to type"),
         ("app/src/link_preview.rs", 4, "a made-up website, in the scenes"),
@@ -257,6 +257,23 @@ mod colour_guard {
         lines[..end].iter().enumerate().filter(|(_, l)| !l.trim_start().starts_with("//") && names_a_colour(l)).map(|(i, l)| (i + 1, l.trim())).collect()
     }
 
+    /// The website and the docs' HTML take the theme's custom properties (`theme::CSS`).
+    #[test]
+    fn pages_of_the_web_name_no_colour_of_their_own() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for file in ["site/horizon/style.css", "site/index.html", "site/tour.html", "crates/docs/index.html"] {
+            let src = std::fs::read_to_string(root.join(file)).unwrap();
+            for (i, line) in src.lines().enumerate() {
+                let hex = line.split('#').skip(1).any(|rest| {
+                    let digits = rest.chars().take_while(char::is_ascii_hexdigit).count();
+                    [3, 4, 6, 8].contains(&digits) && rest[digits..].starts_with([';', ' ', ',', ')', '}'])
+                });
+                let named = ["rgb(", "rgba(", "hsl(", ": white", ": black"].iter().any(|c| line.contains(c));
+                assert!(!hex && !named, "{file}:{}: take it from the theme, var(--…): {}", i + 1, line.trim());
+            }
+        }
+    }
+
     #[test]
     fn views_name_no_colour_of_their_own() {
         assert!(names_a_colour("color(\"#1A2B3C\")") && names_a_colour("Color::BLACK.alpha(0.1)") && !names_a_colour("\"#general\" l.ink"));
@@ -281,6 +298,6 @@ mod colour_guard {
                 wrong.push(format!("crates/{name}: {} lines name a colour, ALLOW says {allowed}\n{}", found.len(), lines.join("\n")));
             }
         }
-        assert!(wrong.is_empty(), "take the colour from `Look` by what it is for, or add it to every file in defaults/themes:\n{}", wrong.join("\n"));
+        assert!(wrong.is_empty(), "take the colour from `Look` by what it is for, or give it a rule in crates/core/src/derive.rs:\n{}", wrong.join("\n"));
     }
 }

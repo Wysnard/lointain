@@ -329,8 +329,7 @@ mod tests {
     #[test]
     fn a_primary_button_reads_on_any_accent() {
         for accent in ["#171717", "#B8A6FF", "#FF5500", "#FFFF00", "#0000FF", "#777777"] {
-            let mut t = Theme::default_theme();
-            t.colors.accent = accent.into();
+            let t = Theme::default_theme().with_own("accent", accent);
             let c = colors(&Look::new(&t, "#C8C8C8"), Variant::Primary, false);
             assert!(wcag_contrast(c.ink, c.fill) >= 4.5, "{accent}: {:.2}", wcag_contrast(c.ink, c.fill));
         }

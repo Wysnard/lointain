@@ -250,7 +250,7 @@ fn current_pill(l: &Look) -> El {
         .radius(10.0)
         .fill(l.wash(0.06))
         .child(icon(&icons::CHECK, 11.0).color(l.muted))
-        .child(text("Current").font(l.font(11.0, 600.0)).color(if l.deep { l.quiet } else { l.muted }))
+        .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted))
 }
 
 #[cfg(test)]

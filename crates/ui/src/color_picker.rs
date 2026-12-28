@@ -485,7 +485,7 @@ impl<'a> Swatch<'a> {
         let mut dot = row().size(dot_w, dot_w).radius(dot_w * 0.5).center().fill(fill).border(1.0, edge);
         if any {
             let ink = match (empty, colour.luminance() > 0.45) {
-                (true, _) => if l.deep { l.quiet } else { l.muted },
+                (true, _) => l.muted,
                 (false, true) => l.on_light,
                 (false, false) => l.on_dark,
             };

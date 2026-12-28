@@ -429,7 +429,7 @@ pub fn inline_el(
             text("Copy")
                 .key("copy-hint-label")
                 .font(l.font(11.0, 450.0))
-                .color(if l.deep { l.quiet } else { l.muted })
+                .color(l.muted)
                 .mr(2.0),
         );
     for (idx, cap) in keycaps.into_iter().enumerate() {
@@ -486,7 +486,7 @@ pub fn panel(
             text("Copy link")
                 .key("copy-hint-label")
                 .font(l.font(11.5, 450.0))
-                .color(if l.deep { l.quiet } else { l.muted })
+                .color(l.muted)
                 .mr(5.0),
         );
 

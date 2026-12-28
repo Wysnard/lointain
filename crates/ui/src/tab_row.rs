@@ -210,7 +210,7 @@ impl<'a> TabRow<'a> {
         if self.failed {
             if l.deep { l.ink.alpha(0.90) } else { l.muted }
         } else if self.rests() {
-            if l.deep && self.lit() { l.quiet } else { l.muted.alpha(rests_at(l)) }
+            l.muted.alpha(rests_at(l))
         } else if self.active || !l.dark && (self.pointed || self.chosen) {
             if self.half && l.dark && !l.deep { l.ink.alpha(0.96) } else { l.ink }
         } else if l.dark {
@@ -301,7 +301,7 @@ impl<'a> TabRow<'a> {
                 (false, false) => 0.11,
             }) } else { active_fill(l) }).shade(l.shadow_tab).edge(l.border_tab)
         } else if self.picked {
-            r.fill(if l.dark { l.picked } else { mix_oklab(l.picked, l.frame, 0.22) })
+            r.fill(l.picked)
         } else if self.chosen {
             r.fill(match (half, l.dark) {
                 // Pressed in, where the open tab is raised: two pale rows would be told apart by
@@ -352,7 +352,7 @@ pub(crate) fn tray(l: &Look, private: bool, current: bool, [a, b]: [El; 2], [h, 
 fn rests_at(l: &Look) -> f32 {
     match (l.deep, l.dark) {
         (true, _) => 1.0,
-        (_, true) => 0.76,
+        (_, true) => 0.86,
         _ => 0.84,
     }
 }
@@ -490,7 +490,6 @@ mod tests {
                 let r = TabRow::new(&l).active(active).pointed(pointed).focused(focused).chosen(chosen).asleep(asleep).failed(failed).kept(kept).loading(loading);
                 let expect = match (failed, asleep) {
                     (true, _) => if l.deep { l.ink.alpha(0.90) } else { l.muted },
-                    (_, true) if l.deep && r.lit() => l.quiet,
                     (_, true) => l.muted.alpha(rests_at(&l)),
                     _ if active || !l.dark && (pointed || chosen) => l.ink,
                     _ => if l.dark { l.ink.alpha(if l.deep { 0.94 } else { 0.78 }) } else { ink(&l) },

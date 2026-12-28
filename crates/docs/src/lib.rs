@@ -616,6 +616,8 @@ fn export_all_html(out_dir: &str, template_path: &str) {
     let out = std::path::Path::new(out_dir);
     std::fs::create_dir_all(out).expect("create docs output dir");
     let template_src = std::fs::read_to_string(template_path).expect("read docs html template");
+    // The page turns to Private Night by a class on <html>.
+    let template_src = template_src.replace("__THEME__", &theme::CSS.replace(".theme-night", "html.night"));
     let tmp_dir = std::env::temp_dir().join(format!("lointain-docs-{}", std::process::id()));
     std::fs::create_dir_all(&tmp_dir).expect("create temp dir");
 

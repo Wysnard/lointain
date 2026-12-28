@@ -173,7 +173,7 @@ impl<'a> FolderRow<'a> {
         let ink = match (self.over, l.dark) {
             (true, true) => l.ink.alpha(0.86),
             (true, false) => ink(l),
-            (false, true) => if l.deep { l.quiet } else { l.muted.alpha(0.75) },
+            (false, true) => if l.deep { l.muted } else { l.muted.alpha(0.75) },
             (false, false) => icon_ink(l).alpha(0.78),
         };
         row().w_full().h(28.0).pl(36.0).center_y().radius(6.0).child(text("Drag tabs here").font(l.font(11.5, 440.0)).color(ink))

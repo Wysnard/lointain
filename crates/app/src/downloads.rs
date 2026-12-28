@@ -561,7 +561,7 @@ fn palette(l: &Look) -> Palette {
         line: l.line,
         bar: file_mark(l),
         coral: l.failed,
-        soft: if l.deep { l.quiet } else { l.muted },
+        soft: l.muted,
         panel_edge: if l.dark { (1.0, l.rim) } else { (0.0, Color::TRANSPARENT) },
     }
 }

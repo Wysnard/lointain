@@ -143,7 +143,7 @@ fn palette(l: &Look) -> DrawerPalette {
         line: l.line,
         bar: crate::downloads::file_mark(l),
         coral: l.failed,
-        soft: if l.deep { l.quiet } else { l.muted },
+        soft: l.muted,
     }
 }
 

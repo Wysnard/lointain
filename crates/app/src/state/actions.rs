@@ -393,13 +393,12 @@ impl State {
 
     pub fn apply_theme(&mut self) {
         self.engine.host(Host::CornerRadius(self.theme.radius.page as f64));
-        let sheet = lointain_core::theme::parse_hex(&self.theme.colors.sheet).expect("a colour");
+        let sheet = lointain_core::derive::srgb(self.theme.colors.sheet);
         self.engine.host(Host::LoadingColour(self.theme.dark().then(|| [sheet[0], sheet[1], sheet[2]].map(|c| (c * 255.0).round() as u8))));
         // The extension popup panel takes the command bar's corners and edge, so it belongs
         // to the theme like the bar does; it fades in at half the bar's spring.
         let edge = &self.theme.borders.bar;
-        let line = if edge.color.is_empty() { &self.theme.colors.line } else { &edge.color };
-        let mut rgba = lointain_core::theme::parse_hex(line).unwrap_or([0.0; 4]).map(|c| c as f64);
+        let mut rgba = lointain_core::derive::srgb(edge.color).map(|c| c as f64);
         // The popup page is light when Light is picked (see [pages] scheme): a faint border would
         // vanish against a white popup and a white page under it, so a light popup gets a dark
         // hairline unless the bar's border is already strong on its own.

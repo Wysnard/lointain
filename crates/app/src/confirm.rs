@@ -599,7 +599,7 @@ pub fn palette(l: &Look) -> ConfirmPalette {
         tile_bg: l.ink.alpha(if l.dark { 0.08 } else { 0.055 }),
         tile_danger_bg: l.danger_fill,
         ink: l.ink,
-        muted: if l.dark { l.quiet } else { l.muted },
+        muted: l.muted,
         danger_ink: l.danger_ink,
         shadow: l.shadow_dialog,
     }

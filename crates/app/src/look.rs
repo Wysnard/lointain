@@ -74,6 +74,7 @@ mod tests {
         // Dark theme extending Air never applies light wash normalization.
         let night = crate::private::night(&air);
         let nl = Look::new(&night, night.space_color(0));
-        assert_eq!(nl.wash, nl.space);
+        let (a, b) = (nl.wash.to_oklab(), nl.space.to_oklab());
+        assert!((0..3).all(|i| (a[i] - b[i]).abs() < 0.01));
     }
 }

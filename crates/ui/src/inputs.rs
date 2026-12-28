@@ -2,7 +2,7 @@
 
 use rune::{Color, Cursor, El, Transition, Tx, el, icon, row, text};
 
-use crate::{Edges, Look, color, icons, mix_oklab};
+use crate::{Edges, Look, icons, mix_oklab};
 
 // ---- Inks ---------------------------------------------------------------------------------------
 
@@ -20,7 +20,7 @@ pub fn active_accent(l: &Look) -> Color {
     let lab = l.space.to_oklab();
     let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
     if chroma < 0.04 {
-        mix_oklab(color(&l.t.colors.query), l.ink, 0.52)
+        l.calm
     } else {
         mix_oklab(l.space, l.ink, 0.35)
     }
@@ -40,9 +40,9 @@ pub fn accent_words(l: &Look) -> Color {
     Color::from_oklab(lab)
 }
 
-/// Lifted muted ink in Private night so unselected labels comfortably exceed 4.5:1 AA contrast.
+/// The ink of unselected labels.
 pub fn muted_fg(l: &Look) -> Color {
-    if l.dark { l.quiet } else { l.muted }
+    l.muted
 }
 
 // ---- Switch -------------------------------------------------------------------------------------

@@ -20,7 +20,7 @@ use rune::{
     Align, Color, Cx, El, Key, KeyEvent, SurfaceFit, TextStyle, Tx, col, el, row, spacer, text,
 };
 
-use crate::look::{Edges, Look, color};
+use crate::look::{Edges, Look};
 use crate::state::State;
 use crate::view::{address_of, favicon, look};
 
@@ -483,7 +483,7 @@ fn placeholder_bar_color(l: &Look, idx: usize) -> Color {
     if l.dark {
         return (if l.deep { l.space } else { l.private }).alpha(0.52);
     }
-    color(&l.t.badges[idx % l.t.badges.len()]).alpha(0.68)
+    l.badge(idx).alpha(0.68)
 }
 
 /// Renders the lightweight Ctrl+Tab switcher overlay.

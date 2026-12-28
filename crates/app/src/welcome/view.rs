@@ -249,7 +249,7 @@ fn top_header(s: &State, l: &Look, lay: Layout) -> El {
             .child(
                 text(step.label())
                     .font(l.font(12.0, if active { 620.0 } else { 450.0 }))
-                    .color(if active { l.ink } else { l.quiet }),
+                    .color(if active { l.ink } else { l.muted }),
             );
         stepper = stepper.child(item);
     }

@@ -866,8 +866,9 @@ mod tests {
             assert!(wcag_contrast(l.ink, surface) >= 7.0, "{name}: title ink vs surface");
             assert!(wcag_contrast(l.muted, surface) >= 4.5, "{name}: caption/host muted vs surface");
         }
-        for hex in &air.badges {
-            assert!(wcag_contrast(rune::Color::WHITE, crate::look::color(hex)) >= 4.5, "badge {hex} vs white text");
+        for n in 0..360 {
+            let tile = Look::new(&air, air.space_color(0)).badge(n);
+            assert!(wcag_contrast(rune::Color::WHITE, tile) >= 4.5, "tile {n} vs white text");
         }
     }
 }

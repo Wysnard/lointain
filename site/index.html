@@ -22,16 +22,17 @@
     <!-- Rune fetches the same faces once its first frame is up, so the page and the canvas share one download. -->
     <link rel="preload" href="Inter-Regular.ttf" as="font" type="font/ttf" crossorigin />
     <style>
+__THEME__
       @font-face { font-family: "Inter"; src: url("Inter-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
       @font-face { font-family: "Inter"; src: url("Inter-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
       @font-face { font-family: "Inter"; src: url("Inter-SemiBold.ttf") format("truetype"); font-weight: 600 700; font-display: swap; }
       :root {
         --rune-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
         --rune-mono: ui-monospace, "SF Mono", Menlo, monospace;
-        --rune-selection: __ACCENT__22;
-        --rune-focus: __ACCENT__;
+        --rune-selection: color-mix(in srgb, var(--accent) 13%, transparent);
+        --rune-focus: var(--accent);
       }
-      html { background: __BG__; color: __INK__; font: 400 15.5px/25px var(--rune-sans); -webkit-font-smoothing: antialiased; text-size-adjust: 100%; }
+      html { background: var(--page); color: var(--ink); font: 400 15.5px/25px var(--rune-sans); -webkit-font-smoothing: antialiased; text-size-adjust: 100%; }
       body { margin: 0; }
     </style>
     <!-- rune:css -->
