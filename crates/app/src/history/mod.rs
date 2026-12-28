@@ -13,9 +13,11 @@
 //! - Entries carry no bookmark icon; keep via right-click (`Keep in Space…`), bulk selection,
 //!   or dragging directly onto the sidebar's horizontal Space dots, Kept section, or Kept folders.
 //! - Visits have Unix timestamps; a page with none (an imported bookmark) is under "Earlier"; private browsing stays isolated and never writes to history.
+//! - The Shelf view (`shelf.rs`) lists the folders and Spaces let go, beside the pages.
 //! - The rows come from the history database ([`Listing`]): asked for in [`poll`], [`PART`] at a
 //!   time, and drawn once they are there. Nothing here waits for them.
 
+pub mod shelf;
 mod view;
 
 use std::cell::Cell;
@@ -386,6 +388,8 @@ fn links(rows: &[Picked]) -> Vec<(String, String)> {
 /// Persistent in-session UI state for the `lointain://history` Timeline tab.
 /// Retained across tab switches so returning to History keeps filters, search, and scroll.
 pub struct HistoryUi {
+    /// The Shelf view is picked, not Pages (`shelf.rs`).
+    pub on_shelf: bool,
     pub search: TextEdit,
     pub date: DateFilter,
     pub from: TextEdit,
@@ -421,6 +425,7 @@ pub struct HistoryUi {
 impl Default for HistoryUi {
     fn default() -> Self {
         Self {
+            on_shelf: false,
             search: TextEdit::new(""),
             date: DateFilter::All,
             from: TextEdit::new(""),
@@ -1012,6 +1017,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             tx.animated();
             return true;
         }
+    }
+    if s.history_ui.on_shelf {
+        return shelf::on_key(s, ev, tx);
     }
     if on_line_key(s, ev, tx) {
         return true;
