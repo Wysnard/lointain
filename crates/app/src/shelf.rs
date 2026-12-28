@@ -1,7 +1,7 @@
 //! The shelf on the app's side: its rows in the bar, restoring and deleting from it, and closed
 //! tabs, which wait there too: what the app keeps of each
-//! ([`ClosedTab`](lointain_core::shelf::ClosedTab)), how ⇧⌘T brings the last one back, and which
-//! live page, if one still waits (`held.rs`), goes back to which tab.
+//! ([`ClosedTab`](lointain_core::shelf::ClosedTab)), and which live page, if one still
+//! waits (`held.rs`), goes back to which tab. ⇧⌘T brings the last thing on it back.
 
 use lointain_core::scope::{BarScope, CommandScope, FollowupItem};
 use lointain_core::shelf::{self, ClosedTab, MAX_CLOSED, ShelfId};
@@ -182,11 +182,10 @@ impl State {
         }
     }
 
-    /// ⇧⌘T: the last tab closed comes back. Not one whose Space was let go since: it comes back
-    /// with its Space.
+    /// ⇧⌘T: the last thing that left comes back, a tab, a folder or a Space ([`shelf::last`]).
     pub fn reopen(&mut self) {
-        if let Some(i) = self.closed.iter().rposition(|c| c.with_space.is_none()) {
-            self.reopen_closed(i);
+        if let Some(id) = shelf::last(&self.b, &self.closed) {
+            self.restore_from_shelf(id);
         }
     }
 

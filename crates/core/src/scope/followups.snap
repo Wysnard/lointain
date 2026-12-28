@@ -3476,7 +3476,7 @@ Command | Command bar | bar.open · ⌘T | Rebind | EnterScope(ShortcutEdit("bar
 Command | Edit the address | bar.edit · ⌘L | Rebind | EnterScope(ShortcutEdit("bar.edit")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Find in page | find.open · ⌘F | Rebind | EnterScope(ShortcutEdit("find.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Close tab | tab.close · ⌘W | Rebind | EnterScope(ShortcutEdit("tab.close")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Reopen closed tab | tab.reopen · ⇧⌘T | Rebind | EnterScope(ShortcutEdit("tab.reopen")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Reopen last tab, folder or Space | tab.reopen · ⇧⌘T | Rebind | EnterScope(ShortcutEdit("tab.reopen")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Keep tab | tab.keep · ⌘D | Rebind | EnterScope(ShortcutEdit("tab.keep")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Keep this folder | folder.keep · ⌃D | Rebind | EnterScope(ShortcutEdit("folder.keep")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Let go of this folder | folder.let_go · ⌃W | Rebind | EnterScope(ShortcutEdit("folder.let_go")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3555,11 +3555,11 @@ Command | Split with… | split.with · Unbound | Rebind | EnterScope(ShortcutEd
 ## shortcuts "reload"
 Command | Reload page | page.reload · ⌘R | Rebind | EnterScope(ShortcutEdit("page.reload")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Reset this Space's logins and site data | space.reset · Unbound | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Reopen closed tab | tab.reopen · ⇧⌘T | Rebind | EnterScope(ShortcutEdit("tab.reopen")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Return to original URL | tab.return_original · Unbound | Rebind | EnterScope(ShortcutEdit("tab.return_original")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Forget unused logins… | space.forget-unused · Unbound | Rebind | EnterScope(ShortcutEdit("space.forget-unused")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Close tabs in this folder | folder.close_tabs · Unbound | Rebind | EnterScope(ShortcutEdit("folder.close_tabs")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | New regular folder | folder.new_regular · Unbound | Rebind | EnterScope(ShortcutEdit("folder.new_regular")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Reopen last tab, folder or Space | tab.reopen · ⇧⌘T | Rebind | EnterScope(ShortcutEdit("tab.reopen")) | None | Some("KEYBOARD SHORTCUTS") | false
 ## shortcuts "sidebar"
 Command | Show or hide the sidebar | sidebar.toggle · ⌘S | Rebind | EnterScope(ShortcutEdit("sidebar.toggle")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Move the keys to the sidebar | sidebar.focus · ⌥⌘S | Rebind | EnterScope(ShortcutEdit("sidebar.focus")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3669,31 +3669,31 @@ Command | Reset Close tab to default | Removes custom override for tab.close | R
 ## shortcut_edit tab.close "clear"
 Command | Unbind Close tab | Clears ⌘W | Unbind | SetShortcut { id: "tab.close", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.reopen ""
-Command | Unbind Reopen closed tab | Clears ⇧⌘T | Unbind | SetShortcut { id: "tab.reopen", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
-Command | Reset Reopen closed tab to default | Removes custom override for tab.reopen | Reset | SetShortcut { id: "tab.reopen", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Unbind Reopen last tab, folder or Space | Clears ⇧⌘T | Unbind | SetShortcut { id: "tab.reopen", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
+Command | Reset Reopen last tab, folder or Space to default | Removes custom override for tab.reopen | Reset | SetShortcut { id: "tab.reopen", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.reopen "cmd+b"
-Command | Bind Reopen closed tab to ⌘B | tab.reopen = cmd+b | Save | SetShortcut { id: "tab.reopen", chords: Some(["cmd+b"]), replace: false } | None | Some("NEW SHORTCUT") | false
+Command | Bind Reopen last tab, folder or Space to ⌘B | tab.reopen = cmd+b | Save | SetShortcut { id: "tab.reopen", chords: Some(["cmd+b"]), replace: false } | None | Some("NEW SHORTCUT") | false
 ## shortcut_edit tab.reopen "cmd+q"
 Command | Invalid chord “cmd+q” | ⌘Q is reserved by macOS (example: cmd+b, ctrl+shift+k, f5) | Keep typing | Prompt | Some("Invalid") | Some("NEW SHORTCUT") | false
 ## shortcut_edit tab.reopen "cmd+t"
-Command | Replace Command bar and bind Reopen closed tab to ⌘T | ⌘T is currently used by Command bar | Replace | SetShortcut { id: "tab.reopen", chords: Some(["cmd+t"]), replace: true } | Some("Conflict") | Some("NEW SHORTCUT") | true
+Command | Replace Command bar and bind Reopen last tab, folder or Space to ⌘T | ⌘T is currently used by Command bar | Replace | SetShortcut { id: "tab.reopen", chords: Some(["cmd+t"]), replace: true } | Some("Conflict") | Some("NEW SHORTCUT") | true
 ## shortcut_edit tab.reopen "cmd+shift+y, f5"
-Command | Bind Reopen closed tab to ⇧⌘Y / F5 | tab.reopen = shift+cmd+y, f5 | Save | SetShortcut { id: "tab.reopen", chords: Some(["shift+cmd+y", "f5"]), replace: false } | None | Some("NEW SHORTCUT") | false
+Command | Bind Reopen last tab, folder or Space to ⇧⌘Y / F5 | tab.reopen = shift+cmd+y, f5 | Save | SetShortcut { id: "tab.reopen", chords: Some(["shift+cmd+y", "f5"]), replace: false } | None | Some("NEW SHORTCUT") | false
 ## shortcut_edit tab.reopen "bogus+"
 Command | Invalid chord “bogus+” | "bogus+" ends in + with no key (example: cmd+b, ctrl+shift+k, f5) | Keep typing | Prompt | Some("Invalid") | Some("NEW SHORTCUT") | false
 ## shortcut_edit tab.reopen ","
 ## shortcut_edit tab.reopen "un"
 Command | Invalid chord “un” | "un" is not a key name in "un" (example: cmd+b, ctrl+shift+k, f5) | Keep typing | Prompt | Some("Invalid") | Some("NEW SHORTCUT") | false
-Command | Unbind Reopen closed tab | Clears ⇧⌘T | Unbind | SetShortcut { id: "tab.reopen", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
+Command | Unbind Reopen last tab, folder or Space | Clears ⇧⌘T | Unbind | SetShortcut { id: "tab.reopen", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.reopen "unbind"
-Command | Unbind Reopen closed tab | Clears ⇧⌘T | Unbind | SetShortcut { id: "tab.reopen", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
+Command | Unbind Reopen last tab, folder or Space | Clears ⇧⌘T | Unbind | SetShortcut { id: "tab.reopen", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.reopen "re"
 Command | Invalid chord “re” | "re" is not a key name in "re" (example: cmd+b, ctrl+shift+k, f5) | Keep typing | Prompt | Some("Invalid") | Some("NEW SHORTCUT") | false
-Command | Reset Reopen closed tab to default | Removes custom override for tab.reopen | Reset | SetShortcut { id: "tab.reopen", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Reopen last tab, folder or Space to default | Removes custom override for tab.reopen | Reset | SetShortcut { id: "tab.reopen", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.reopen "reset"
-Command | Reset Reopen closed tab to default | Removes custom override for tab.reopen | Reset | SetShortcut { id: "tab.reopen", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Reopen last tab, folder or Space to default | Removes custom override for tab.reopen | Reset | SetShortcut { id: "tab.reopen", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.reopen "clear"
-Command | Unbind Reopen closed tab | Clears ⇧⌘T | Unbind | SetShortcut { id: "tab.reopen", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
+Command | Unbind Reopen last tab, folder or Space | Clears ⇧⌘T | Unbind | SetShortcut { id: "tab.reopen", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.keep ""
 Command | Unbind Keep tab | Clears ⌘D | Unbind | SetShortcut { id: "tab.keep", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 Command | Reset Keep tab to default | Removes custom override for tab.keep | Reset | SetShortcut { id: "tab.keep", chords: None, replace: false } | None | Some("ACTIONS") | false

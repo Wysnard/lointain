@@ -493,6 +493,12 @@ scene = "confirm-tab-closed"
 mark = "notice"
 note = "Closing asks nothing. Undo brings the tab back, and what was typed in it."
 
+[[journey.row.step]]
+name = "Back with one key"
+scene = "shelf-reopened"
+mark = "sidebar"
+note = "Once Undo is gone, ⇧⌘T still brings back the last thing that left, a tab, a folder or a whole Space. Pressed again, it goes further back."
+
 [[journey.row]]
 name = "Several at once"
 from = "The tab's menu"

@@ -2064,6 +2064,15 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar_inline = true;
         s.confirm = Some(confirm::SpaceConfirm::DeleteShelved { item: ShelfId::Folder(winter), return_filter: Some(String::new()), return_focus: None });
     }),
+    // ⇧⌘T after a folder was let go and its Undo went: the folder is back, not an older tab.
+    ("shelf-reopened", |s| {
+        demo_markers(s);
+        s.bar_inline = true;
+        let transit = s.b.current().folders.iter().find(|f| f.name == "Transit").map(|f| f.id).unwrap();
+        s.let_go_folder(transit); // sweep: allow, headless scene starting state, not app behaviour
+        s.toast = Default::default();
+        s.reopen(); // sweep: allow, headless scene starting state, not app behaviour
+    }),
     ("shelf-private", |s| {
         demo_shelf(s);
         demo_private(s);
