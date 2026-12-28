@@ -10,7 +10,7 @@ use lointain_ui::button::{Button, IconButton, Size, Variant};
 use lointain_ui::color_picker::{ColorPicker, Picked, Swatch};
 use lointain_ui::behaviour::MENUS;
 use lointain_ui::dropdown::{Choice, Dropdown, OpenMenu};
-use lointain_ui::field::Field;
+use lointain_ui::field::{Field, TextArea};
 use lointain_ui::horizontal_list::{Fit, HorizontalList, ListScroll};
 use lointain_ui::folder_row::{self, FolderRow};
 use lointain_ui::pin_tile::PinTile;
@@ -39,6 +39,7 @@ fn playground() -> Playground<()> {
         .story(segmented())
         .story(dropdown())
         .story(field())
+        .story(text_area())
         .story(color_picker())
         .story(swatch())
         .story(tab_row())
@@ -414,6 +415,25 @@ fn field() -> Story<Shown> {
         on(l.page, 300.0, row().center().child(f.edit(|s: &mut Shown| &mut s.typed).w(220.0)))
     })
     .variant("With an icon", set(&ICON, 1))
+    .variant("Error", set(&ERROR, 1))
+    .variant("Disabled", set(&OFF, 1))
+}
+
+fn text_area() -> Story<Shown> {
+    const LINES: Knob = Knob::choice("Lines", &["3", "5"], 0);
+    const ERROR: Knob = Knob::choice("Error", YES_NO, 0);
+    const OFF: Knob = Knob::choice("Disabled", YES_NO, 0);
+    const GROUPS: &[Group] = &[Group::new("Text area", "text-area", &[LINES, ERROR, OFF]), AROUND];
+    story("Inputs/Text area", "", GROUPS, |s, l| {
+        let lines = if s.pick(&LINES) == 0 { 3 } else { 5 };
+        let a = TextArea::new(l, "text-area", "Your words", &s.typed)
+            .placeholder("What happened?")
+            .lines(lines)
+            .error(s.on(&ERROR))
+            .disabled(s.on(&OFF));
+        on(l.page, 320.0, row().center().child(a.edit(|s: &mut Shown| &mut s.typed).w(280.0)))
+    })
+    .variant("Five lines", set(&LINES, 1))
     .variant("Error", set(&ERROR, 1))
     .variant("Disabled", set(&OFF, 1))
 }
