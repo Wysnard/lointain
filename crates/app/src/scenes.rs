@@ -874,7 +874,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("space-menu-custom", |s| {
         demo_space_menu(s, false);
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
-        s.appearance.picked.set_hsv(217.0, 0.43, 0.91);
+        s.appearance.picked.set_hue(300.0);
     }),
     // The picker after a click on a swatch (Pink): it stays open, on that colour.
     ("space-menu-preset-open", |s| {
@@ -894,7 +894,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.config.sidebar.side = "right".into();
         demo_space_menu(s, false);
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
-        s.appearance.picked.set_hsv(152.0, 0.36, 0.86);
+        s.appearance.picked.set_hue(160.0);
     }),
     // The private Space's name: its menu has the one way out.
     ("space-menu-private", |s| {

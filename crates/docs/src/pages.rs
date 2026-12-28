@@ -328,8 +328,10 @@ pub const ALL: &[Page] = &[
         when: &[
             "Use it for a colour that is the person’s own to choose, such as a Space’s. Offer a few good ones first, as swatches: most people want one of those.",
             "Show what the colour does while it is being picked, on the thing it is for. Keep it when Apply is pressed, and go back on Escape.",
-            "Keep one `Picked` for each picker, and read the colour with `hex`. It keeps the hue while the colour is a grey, which a code alone would lose.",
-            "The arrow keys move the square and the strip by one, and with Shift by more.",
+            "The slider answers one question: which colour? All its colours are as light and as strong as each other. A softer or a deeper one is typed, and kept just as typed until the slider moves.",
+            "A grey has no hue: the handle turns grey and stays on the last hue there was, or on blue. Moving it gives the colour that hue.",
+            "Keep one `Picked` for each picker, and read the colour with `hex`.",
+            "The arrow keys move the slider by 3 degrees, Page Up and Page Down by 30, Home and End to its ends.",
         ],
         play: Some(play::color_picker),
         ..NONE
