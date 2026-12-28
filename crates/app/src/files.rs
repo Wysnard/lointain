@@ -54,18 +54,17 @@ pub fn read_copy_hint_learned(dir: &Path) -> bool {
     dir.as_os_str() != "/nonexistent" && dir.join(COPY_HINT_LEARNED_FILE).exists()
 }
 
-/// Persists the copy-shortcut learned marker off the UI thread (atomic write, no URL stored).
+/// Persists the copy-shortcut learned marker atomically (no URL stored).
+/// Call via [`Saver::save_copy_hint_learned`] off the UI thread when a saver is active.
 pub fn save_copy_hint_learned(dir: &Path) {
     if dir.as_os_str() == "/nonexistent" || !dir.is_dir() {
         return;
     }
     let file = dir.join(COPY_HINT_LEARNED_FILE);
-    std::thread::spawn(move || {
-        let tmp = file.with_extension("tmp");
-        if std::fs::write(&tmp, "1\n").is_ok() {
-            let _ = std::fs::rename(&tmp, &file);
-        }
-    });
+    let tmp = file.with_extension("tmp");
+    if std::fs::write(&tmp, "1\n").is_ok() {
+        let _ = std::fs::rename(&tmp, &file);
+    }
 }
 
 /// The window's place from the last run (`window.json`), if there is one.
@@ -73,17 +72,16 @@ pub fn read_window(dir: &Path) -> Option<lointain_core::window::Saved> {
     serde_json::from_slice(&std::fs::read(dir.join("window.json")).ok()?).ok()
 }
 
-/// Keeps the window's place, off the UI thread (a tiny file, written when the window settles).
+/// Keeps the window's place (`window.json`) atomically.
+/// Call via [`Saver::save_window`] off the UI thread so writes stay ordered and never race.
 pub fn save_window(dir: &Path, w: lointain_core::window::Saved) {
     let file = dir.join("window.json");
-    std::thread::spawn(move || {
-        if let Ok(json) = serde_json::to_vec(&w) {
-            let tmp = file.with_extension("json.tmp");
-            if std::fs::write(&tmp, json).is_ok() {
-                let _ = std::fs::rename(&tmp, &file);
-            }
+    if let Ok(json) = serde_json::to_vec(&w) {
+        let tmp = file.with_extension("json.tmp");
+        if std::fs::write(&tmp, json).is_ok() {
+            let _ = std::fs::rename(&tmp, &file);
         }
-    });
+    }
 }
 
 /// Where the person put the agent's pill (`agent-pill.json`), if they moved it.
@@ -635,8 +633,31 @@ type Save = (Saved, Option<JarWrite>);
 
 enum SaverMsg {
     Save(Box<Save>),
+    Window(lointain_core::window::Saved),
+    AgentPlace(lointain_core::agent_place::Place),
+    CopyHintLearned,
+    Icon { host: String, w: u32, h: u32, rgba: std::sync::Arc<[u8]> },
     /// Write what is waiting now, then answer.
     Flush(mpsc::Sender<()>),
+}
+
+#[derive(Default)]
+struct Pending {
+    sessions: Vec<Save>,
+    window: Option<lointain_core::window::Saved>,
+    agent_place: Option<lointain_core::agent_place::Place>,
+    copy_hint_learned: bool,
+    icons: std::collections::HashMap<String, (u32, u32, std::sync::Arc<[u8]>)>,
+}
+
+impl Pending {
+    fn is_empty(&self) -> bool {
+        self.sessions.is_empty()
+            && self.window.is_none()
+            && self.agent_place.is_none()
+            && !self.copy_hint_learned
+            && self.icons.is_empty()
+    }
 }
 
 /// The shortest time between two writes of the session.
@@ -649,29 +670,49 @@ pub struct Saver {
 impl Saver {
     pub fn new(dir: &Path) -> Saver {
         let (tx, rx) = mpsc::channel::<SaverMsg>();
+        let dir = dir.to_path_buf();
         let file = dir.join("session.json");
+        let favicons_dir = dir.join("favicons");
         std::thread::Builder::new()
             .name("lointain-save".into())
             .spawn(move || {
-                // Coalesce a burst: the last session, and the newest jars.json of the burst
-                // (a plain save after a jar write must never drop that write).
-                let mut burst: Vec<Save> = vec![];
+                // Coalesce a burst on one ordered writer thread: the last session, the newest
+                // jars.json of the burst, the latest window/agent-pill place, the copy-hint
+                // marker, and the latest icon per host.
+                let mut pending = Pending::default();
+                let mut favicons_ready = false;
                 let mut last_write: Option<std::time::Instant> = None;
                 loop {
-                    // The first save after a quiet time is written at once, the next ones together.
+                    // The first write after a quiet time goes at once, the next ones together.
                     let wait = last_write.map_or(Duration::ZERO, |t| SAVE_EVERY.saturating_sub(t.elapsed()));
-                    let msg = if burst.is_empty() { rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected) } else { rx.recv_timeout(wait) };
+                    let msg = if pending.is_empty() { rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected) } else { rx.recv_timeout(wait) };
                     let (flushed, done) = match msg {
                         Ok(SaverMsg::Save(s)) => {
-                            burst.push(*s);
+                            pending.sessions.push(*s);
+                            continue;
+                        }
+                        Ok(SaverMsg::Window(w)) => {
+                            pending.window = Some(w);
+                            continue;
+                        }
+                        Ok(SaverMsg::AgentPlace(place)) => {
+                            pending.agent_place = Some(place);
+                            continue;
+                        }
+                        Ok(SaverMsg::CopyHintLearned) => {
+                            pending.copy_hint_learned = true;
+                            continue;
+                        }
+                        Ok(SaverMsg::Icon { host, w, h, rgba }) => {
+                            pending.icons.insert(host, (w, h, rgba));
                             continue;
                         }
                         Ok(SaverMsg::Flush(answer)) => (Some(answer), false),
                         Err(mpsc::RecvTimeoutError::Timeout) => (None, false),
                         Err(mpsc::RecvTimeoutError::Disconnected) => (None, true),
                     };
-                    if !burst.is_empty() {
-                        write_burst(&file, std::mem::take(&mut burst));
+                    if !pending.is_empty() {
+                        write_pending(&dir, &file, &favicons_dir, &mut favicons_ready, std::mem::take(&mut pending));
                         last_write = Some(std::time::Instant::now());
                     }
                     if let Some(answer) = flushed {
@@ -692,12 +733,52 @@ impl Saver {
     pub fn save_with_jars(&self, s: Saved, jars: JarWrite) {
         let _ = self.tx.send(SaverMsg::Save(Box::new((s, Some(jars)))));
     }
+    /// Keeps the window's place (`window.json`) on the ordered background writer thread.
+    pub fn save_window(&self, w: lointain_core::window::Saved) {
+        let _ = self.tx.send(SaverMsg::Window(w));
+    }
+    /// Keeps the agent pill's place (`agent-pill.json`) on the ordered background writer thread.
+    pub fn save_agent_place(&self, place: lointain_core::agent_place::Place) {
+        let _ = self.tx.send(SaverMsg::AgentPlace(place));
+    }
+    /// Persists the copy-shortcut learned marker on the ordered background writer thread.
+    pub fn save_copy_hint_learned(&self) {
+        let _ = self.tx.send(SaverMsg::CopyHintLearned);
+    }
+    /// Keeps a site's icon (`favicons/<host>.rgba`) on the ordered background writer thread.
+    pub fn save_icon(&self, host: String, w: u32, h: u32, rgba: std::sync::Arc<[u8]>) {
+        let _ = self.tx.send(SaverMsg::Icon { host, w, h, rgba });
+    }
     /// Waits (two seconds at most) until every save asked for is on disk. For quitting: the
     /// process ends right after, and with it the save thread.
     pub fn flush(&self) {
         let (answer, written) = mpsc::channel();
         if self.tx.send(SaverMsg::Flush(answer)).is_ok() {
             let _ = written.recv_timeout(Duration::from_secs(2));
+        }
+    }
+}
+
+fn write_pending(dir: &Path, session_file: &Path, favicons_dir: &Path, favicons_ready: &mut bool, pending: Pending) {
+    if !pending.sessions.is_empty() {
+        write_burst(session_file, pending.sessions);
+    }
+    if let Some(w) = pending.window {
+        save_window(dir, w);
+    }
+    if let Some(place) = pending.agent_place {
+        save_agent_place(dir, place);
+    }
+    if pending.copy_hint_learned {
+        save_copy_hint_learned(dir);
+    }
+    if !pending.icons.is_empty() {
+        if !*favicons_ready {
+            let _ = std::fs::create_dir_all(favicons_dir);
+            *favicons_ready = true;
+        }
+        for (host, (w, h, rgba)) in pending.icons {
+            write_icon_in(favicons_dir, &host, w, h, &rgba);
         }
     }
 }
@@ -1153,11 +1234,22 @@ pub fn save_icon(dir: &Path, host: &str, w: u32, h: u32, rgba: &[u8]) {
     }
     let d = dir.join("favicons");
     let _ = std::fs::create_dir_all(&d);
+    write_icon_in(&d, host, w, h, rgba);
+}
+
+fn write_icon_in(favicons_dir: &Path, host: &str, w: u32, h: u32, rgba: &[u8]) {
+    if host.contains(['/', '\\']) || host.starts_with('.') {
+        return;
+    }
     let mut bytes = Vec::with_capacity(8 + rgba.len());
     bytes.extend_from_slice(&w.to_le_bytes());
     bytes.extend_from_slice(&h.to_le_bytes());
     bytes.extend_from_slice(rgba);
-    let _ = std::fs::write(d.join(format!("{host}.rgba")), bytes);
+    let file = favicons_dir.join(format!("{host}.rgba"));
+    let tmp = favicons_dir.join(format!("{host}.rgba.tmp"));
+    if std::fs::write(&tmp, bytes).is_ok() {
+        let _ = std::fs::rename(&tmp, &file);
+    }
 }
 
 /// Maximum number of additional (non-open) host favicons preloaded into memory at startup.
@@ -1173,6 +1265,9 @@ pub fn load_icons_for(dir: &Path, priority_hosts: &std::collections::HashSet<Str
     let mut others = Vec::new();
     for e in entries.flatten() {
         let p = e.path();
+        if p.extension().is_none_or(|ext| ext != "rgba") {
+            continue;
+        }
         let Some(host) = p.file_stem().and_then(|s| s.to_str()).map(str::to_string) else { continue };
         if priority_hosts.contains(&host) {
             priority.push((host, p));
@@ -1260,6 +1355,122 @@ mod agent_place_tests {
         assert!(dir.join("favicons/MixedCase.Example.rgba").exists());
         assert!(!dir.join("favicons/gone.example.rgba").exists());
         assert!(dir.join("favicons/notes.txt").exists(), "non-.rgba files are left alone");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn saver_orders_and_coalesces_all_small_writes_and_flushes_cleanly() {
+        let dir = std::env::temp_dir().join(format!("lointain-saver-small-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let saver = Saver::new(&dir);
+        // Burst of 50 window saves: ordered on one thread, last one must always win.
+        for i in 0..50 {
+            saver.save_window(lointain_core::window::Saved::from_rect([100.0 + i as f64, 50.0, 1280.0, 800.0]));
+        }
+        // Burst of agent-pill places: last one must win.
+        let p1 = Place { across: Across::Left, x: 10.0, down: Down::Top, y: 20.0 };
+        let p2 = Place { across: Across::Right, x: 42.5, down: Down::Bottom, y: 99.0 };
+        saver.save_agent_place(p1);
+        saver.save_agent_place(p2);
+        // Copy-hint learned marker.
+        saver.save_copy_hint_learned();
+        // Burst of icons for the same host (latest wins) plus a second host.
+        let old_rgba: std::sync::Arc<[u8]> = std::sync::Arc::from(vec![0x11u8; 2 * 2 * 4]);
+        let new_rgba: std::sync::Arc<[u8]> = std::sync::Arc::from(vec![0x22u8; 2 * 2 * 4]);
+        let other_rgba: std::sync::Arc<[u8]> = std::sync::Arc::from(vec![0x33u8; 2 * 2 * 4]);
+        saver.save_icon("example.com".into(), 2, 2, old_rgba);
+        saver.save_icon("example.com".into(), 2, 2, new_rgba);
+        saver.save_icon("other.example".into(), 2, 2, other_rgba);
+
+        saver.flush();
+
+        assert_eq!(read_window(&dir).map(|w| w.x), Some(149.0), "latest window place must win");
+        assert!(!dir.join("window.json.tmp").exists(), "no temp file left behind");
+        assert_eq!(read_agent_place(&dir), Some(p2), "latest agent place must win");
+        assert!(read_copy_hint_learned(&dir), "copy-hint marker must be flushed");
+
+        // Stray .tmp file in favicons/ must be ignored by load_icons.
+        std::fs::write(dir.join("favicons/stray.example.rgba.tmp"), [0u8; 24]).unwrap();
+        let icons = load_icons(&dir);
+        assert_eq!(icons.len(), 2, "only real .rgba icons are loaded");
+        assert_eq!(icons["example.com"].to_rgba().unwrap().2, vec![0x22u8; 16]);
+        assert_eq!(icons["other.example"].to_rgba().unwrap().2, vec![0x33u8; 16]);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn on_quit_flushes_pending_small_writes_and_final_window_frame() {
+        let dir = std::env::temp_dir().join(format!("lointain-quit-flush-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let mut s = crate::state::State::demo();
+        s.dir = dir.clone();
+        s.saver = Some(Saver::new(&dir));
+        let place = Place { across: Across::Right, x: 16.0, down: Down::Bottom, y: 24.0 };
+        {
+            let saver = s.saver.as_ref().unwrap();
+            saver.save_window(lointain_core::window::Saved::from_rect([10.0, 20.0, 900.0, 600.0]));
+            saver.save_agent_place(place);
+            saver.save_copy_hint_learned();
+            saver.save_icon("quit.example".into(), 1, 1, std::sync::Arc::from(vec![9, 8, 7, 255]));
+        }
+        *crate::LAST_FRAME.lock().unwrap() = Some([222.0, 111.0, 1400.0, 900.0]);
+        let mut tx = rune::Tx::default();
+        crate::on_quit(&mut s, &mut tx);
+        *crate::LAST_FRAME.lock().unwrap() = None;
+
+        let saved_win = read_window(&dir).expect("window.json written on quit");
+        assert_eq!(saved_win.x, 222.0, "final quit frame must win over earlier save_window");
+        assert_eq!(read_agent_place(&dir), Some(place));
+        assert!(read_copy_hint_learned(&dir));
+        assert!(load_icons(&dir).contains_key("quit.example"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unchanged_favicon_skips_disk_rewrite_and_changed_favicon_updates_disk() {
+        let dir = std::env::temp_dir().join(format!("lointain-favicon-skip-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let mut s = crate::state::State::demo();
+        s.dir = dir.clone();
+        s.saver = Some(Saver::new(&dir));
+        let sp = s.b.active_space;
+        let t1 = s.b.new_tab(sp, "https://icons.example/a").unwrap();
+        let t2 = s.b.new_tab(sp, "https://icons.example/b").unwrap();
+        let rgba1 = vec![0xAAu8; 4 * 4 * 4];
+        let rgba2 = vec![0xBBu8; 4 * 4 * 4];
+        let mut tx = rune::Tx::default();
+
+        // 1. First delivery writes to disk and redraws.
+        assert!(s.on_engine(lointain_engine::Event::FaviconRgba(t1.0, 4, 4, rgba1.clone()), &mut tx));
+        s.saver.as_ref().unwrap().flush();
+        let icon_path = dir.join("favicons/icons.example.rgba");
+        assert!(icon_path.exists(), "first favicon must be written");
+
+        // Remove the file on disk to prove the next unchanged delivery performs zero disk I/O.
+        std::fs::remove_file(&icon_path).unwrap();
+
+        // 2. Identical delivery on same tab: skips disk write AND skips redraw (returns false).
+        assert!(!s.on_engine(lointain_engine::Event::FaviconRgba(t1.0, 4, 4, rgba1.clone()), &mut tx));
+        // 3. Identical delivery on a second tab of the same host: still skips disk write, but returns true so tab 2 draws it.
+        assert!(s.on_engine(lointain_engine::Event::FaviconRgba(t2.0, 4, 4, rgba1.clone()), &mut tx));
+        s.saver.as_ref().unwrap().flush();
+        assert!(!icon_path.exists(), "unchanged favicon must not rewrite disk");
+        assert!(s.favicons.contains_key(&t2));
+
+        // 4. Changed pixels for the same host: writes updated icon to disk.
+        assert!(s.on_engine(lointain_engine::Event::FaviconRgba(t1.0, 4, 4, rgba2.clone()), &mut tx));
+        s.saver.as_ref().unwrap().flush();
+        assert!(icon_path.exists(), "changed favicon must be written");
+        assert_eq!(load_icons(&dir)["icons.example"].to_rgba().unwrap().2, rgba2);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -749,9 +749,15 @@ pub fn on_quit(s: &mut State, _tx: &mut Tx) {
     agent_rows::quit(s);
     agent_task::quit(s);
     s.reports.quit(&s.dir);
-    // The save thread ends with the process: what changed in the last half second goes now.
+    // The save thread ends with the process: what changed in the last half second goes now,
+    // together with the window's final place, ordered and flushed atomically before exit.
     s.save_session();
+    let frame = s.engine.window_frame().or(*LAST_FRAME.lock().unwrap());
     if let Some(saver) = &s.saver {
+        if let Some(f) = frame {
+            saver.save_window(lointain_core::window::Saved::from_rect(f));
+            eprintln!("lointain: window place saved at quit {:?}", f.map(f64::round));
+        }
         saver.flush();
     }
     // The process ends after this hook: cookies Chromium has not written yet go now.
@@ -764,13 +770,6 @@ pub fn on_quit(s: &mut State, _tx: &mut Tx) {
     }
     if let Some(line) = lointain_engine::background_line() {
         eprintln!("{line}");
-    }
-    let frame = s.engine.window_frame().or(*LAST_FRAME.lock().unwrap());
-    if let (Some(f), true) = (frame, s.saver.is_some())
-        && let Ok(json) = serde_json::to_vec(&lointain_core::window::Saved::from_rect(f))
-    {
-        let _ = std::fs::write(s.dir.join("window.json"), json);
-        eprintln!("lointain: window place saved at quit {:?}", f.map(f64::round));
     }
 }
 
@@ -797,8 +796,8 @@ fn keep_window_place(s: &mut State, tx: &mut Tx) {
             if !*saved && at.elapsed() >= STILL {
                 *saved = true;
                 *LAST_FRAME.lock().unwrap() = Some(now);
-                if s.saver.is_some() {
-                    files::save_window(&s.dir, lointain_core::window::Saved::from_rect(now));
+                if let Some(saver) = &s.saver {
+                    saver.save_window(lointain_core::window::Saved::from_rect(now));
                     eprintln!("lointain: window place saved {:?}", now.map(f64::round));
                 }
             } else if !*saved {
