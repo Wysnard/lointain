@@ -6,6 +6,10 @@
 //!
 //! - Regular click opens a new regular tab in the current Space (no return button); filters,
 //!   search, sort, grouping, and scroll position stay intact when switching back.
+//! - A row is a page on one day (By website, a page), and what is done to it is done to those
+//!   visits only: "Remove all visits to this page" is the way to the others.
+//! - Back-to-back visits to one site are one line (a fold) that opens in place. Search, Select and
+//!   the other sorts and groups show every row.
 //! - Entries carry no bookmark icon; keep via right-click (`Keep in Space…`), bulk selection,
 //!   or dragging directly onto the sidebar's horizontal Space dots, Kept section, or Kept folders.
 //! - Visits have Unix timestamps; a page with none (an imported bookmark) is under "Earlier"; private browsing stays isolated and never writes to history.
@@ -15,26 +19,26 @@
 mod view;
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use lointain_core::history::{
-    ClearRange, DateFilter, EPOCH_TIMESTAMP_MIN, HistoryGroup, HistoryQuery, HistoryRow, HistorySort,
-    LocalDate, LocalStamp, Timeline, TimelineItem,
+    ClearRange, DateFilter, EPOCH_TIMESTAMP_MIN, Fold, HistoryGroup, HistoryQuery, HistoryRow, HistorySort,
+    LocalDate, LocalStamp, Timeline, TimelineItem, day_start,
 };
 use lointain_core::history_sweep::Sweep;
 use lointain_core::session::Gone;
 use lointain_core::{FolderId, SpaceId, TabId, session, url};
 use lointain_engine::Command;
 use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
-use rune::{Key, KeyEvent, TextEdit, Tx};
+use rune::{Key, KeyEvent, Live, TextEdit, Tx};
 
 use crate::drag::{Undo, UndoKind};
 use crate::history_store::{Answer, Reach, take};
 use crate::state::State;
 
 pub(crate) use view::site_glyph;
-pub use view::{seed_demo_scene, view};
+pub use view::{BUSY_FOLD, seed_busy_scene, seed_demo_scene, view};
 
 /// Element key for the History search field (`⌘F` focuses it while History is active).
 pub const SEARCH_KEY: &str = "history-search";
@@ -77,11 +81,13 @@ fn filter_entries() -> Vec<MenuEntry> {
 /// Right-click / keyboard context menu anchored over a History row.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RowContextMenu {
-    /// Target entries as `(url, title)`. When opened on a row inside an active multi-selection,
-    /// contains all selected entries; otherwise just the clicked row.
-    pub entries: Vec<(String, String)>,
-    /// URL of the row that was right-clicked (for row highlight and single-item Open).
-    pub primary_url: String,
+    /// What it acts on: the line it was asked for on, a fold's rows too, or everything picked when
+    /// that line is.
+    pub rows: Vec<Picked>,
+    /// The key of the line it was asked for on, which stays lit.
+    pub on: String,
+    /// The page has visits that row does not stand for, or may have some the date filter hides.
+    pub other_visits: bool,
     /// Where it was asked for, `[x, y]` in card-local points.
     pub pos: [f32; 2],
     /// The key of the row it was asked for with the keys, which it then opens under.
@@ -96,13 +102,18 @@ enum ContextAct {
     Open,
     Keep,
     Remove,
+    RemovePage,
 }
 
 impl RowContextMenu {
     /// Opening is for one page only.
     fn acts(&self) -> &'static [ContextAct] {
         use ContextAct::*;
-        if self.entries.len() == 1 { &[Open, Keep, Remove] } else { &[Keep, Remove] }
+        match self.rows.len() {
+            1 if self.other_visits => &[Open, Keep, Remove, RemovePage],
+            1 => &[Open, Keep, Remove],
+            _ => &[Keep, Remove],
+        }
     }
 
     /// What each of `acts` says.
@@ -113,9 +124,17 @@ impl RowContextMenu {
     fn words(&self, act: ContextAct) -> String {
         match act {
             ContextAct::Open => "Open page".into(),
-            ContextAct::Keep if self.entries.len() > 1 => format!("Keep {} in Space…", self.entries.len()),
+            ContextAct::Keep if self.rows.len() > 1 => match links(&self.rows).len() {
+                1 => "Keep in Space…".into(),
+                n => format!("Keep {n} pages in Space…"),
+            },
             ContextAct::Keep => "Keep in Space…".into(),
+            ContextAct::Remove if self.rows.len() > 1 => format!("Remove {} pages from history", self.rows.len()),
+            ContextAct::Remove if self.rows[0].day.is_none() && !self.other_visits => "Remove all visits to this page".into(),
+            ContextAct::Remove if self.other_visits && self.rows[0].day.is_some() => "Remove this day’s visits".into(),
+            ContextAct::Remove if self.other_visits => "Remove the visits listed".into(),
             ContextAct::Remove => "Remove from history".into(),
+            ContextAct::RemovePage => "Remove all visits to this page".into(),
         }
     }
 }
@@ -125,18 +144,18 @@ fn run_context(s: &mut State, act: ContextAct, tx: &mut Tx) {
     let Some(ctx) = s.history_ui.context.take() else { return };
     match act {
         ContextAct::Open => {
-            s.open_new_tab(&ctx.primary_url);
+            s.open_new_tab(&ctx.rows[0].url);
         }
-        ContextAct::Keep => s.history_ui.modal = Some(HistoryModal::KeepInSpace { entries: ctx.entries }),
-        ContextAct::Remove => {
-            let urls: Vec<String> = ctx.entries.into_iter().map(|(url, _)| url).collect();
-            if urls.len() > 1 {
-                s.history_ui.modal = Some(HistoryModal::ConfirmRemove { urls });
-            } else {
-                if tx.by_keys() {
-                    tx.focus_when_shown(s.history_ui.row_beside(&ctx.primary_url).unwrap_or(SEARCH_KEY.into()), true);
-                }
-                s.remove_history_urls(urls);
+        ContextAct::Keep => s.history_ui.modal = Some(HistoryModal::KeepInSpace { entries: links(&ctx.rows) }),
+        ContextAct::Remove if ctx.rows.len() > 1 => s.history_ui.modal = Some(HistoryModal::ConfirmRemove { rows: ctx.rows }),
+        ContextAct::Remove | ContextAct::RemovePage => {
+            let page = (act == ContextAct::RemovePage).then(|| ctx.rows[0].url.clone());
+            if tx.by_keys() {
+                tx.focus_when_shown(s.history_ui.row_beside(&ctx.on, page.as_deref()).unwrap_or(SEARCH_KEY.into()), true);
+            }
+            match page {
+                Some(url) => s.remove_history_urls(vec![url]),
+                None => s.remove_history_rows(&ctx.rows),
             }
         }
     }
@@ -174,8 +193,8 @@ pub enum HistoryModal {
     KeepInSpace { entries: Vec<(String, String)> },
     /// Create a new normal Space and immediately keep `entries` in it.
     NewSpace { entries: Vec<(String, String)>, name: TextEdit, error: Option<String> },
-    /// Confirm bulk removal of selected history pages.
-    ConfirmRemove { urls: Vec<String> },
+    /// Confirm the removal of several rows.
+    ConfirmRemove { rows: Vec<Picked> },
     /// Clear history over a selected time range across all websites.
     ClearHistory { range: ClearRange },
 }
@@ -204,26 +223,129 @@ pub struct Shown {
     pub timeline: Timeline,
     /// The first rows of `timeline`, as far as they are read.
     pub rows: Vec<HistoryRow>,
-    /// One more for every answer: the list's rows are not the ones before.
+    /// What the list shows, in order, of the rows read ([`Self::lay_out`]).
+    lines: Vec<TimelineItem>,
+    /// One more for every answer, and for a fold opened or closed: the list's lines are not the
+    /// ones before.
     pub version: u64,
 }
 
 impl Shown {
-    /// What the list shows at `i`: a heading's group, or a row and its group.
+    /// Works out the lines again, after rows were read or a fold or Select changed: with no folds in Select mode, where every row can be ticked.
+    fn lay_out(&mut self, multi: bool, open: &OpenFolds) {
+        let t = &self.timeline;
+        self.lines = t.lines(self.rows.len(), !multi, |f| {
+            let day = open.get(&t.groups[f.group].key);
+            day.is_some_and(|pages| t.rows[f.start..f.start + f.count].iter().any(|(page, _)| pages.contains(page)))
+        });
+    }
+
+    /// How many lines the list has.
+    pub fn len(&self) -> usize {
+        self.lines.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.lines.is_empty()
+    }
+
+    /// What the list shows at `i`.
+    pub fn line(&self, i: usize) -> Option<TimelineItem> {
+        self.lines.get(i).copied()
+    }
+
+    /// The row at `i`, and its group.
     pub fn at(&self, i: usize) -> Option<(usize, Option<&HistoryRow>)> {
-        if i >= self.timeline.items(self.rows.len()) {
-            return None;
-        }
-        Some(match self.timeline.item(i) {
+        Some(match self.line(i)? {
             TimelineItem::Heading(group) => (group, None),
-            TimelineItem::Row { group, row } => (group, Some(&self.rows[row])),
+            TimelineItem::Row { group, row, .. } => (group, Some(&self.rows[row])),
+            TimelineItem::Fold { .. } => return None,
         })
     }
 
-    /// The element key of a row: a page is in the list once a group.
-    pub fn row_key(&self, group: usize, row: &HistoryRow) -> String {
-        format!("history-row-{}-{}", row.page, self.timeline.groups[group].key)
+    /// Whether the page of the row called `key` is in the list on another day too.
+    fn on_other_days(&self, key: &str) -> bool {
+        let page = self.rows.iter().find(|r| self.row_key(r) == key).map(|r| r.page);
+        self.timeline.rows.iter().filter(|(p, _)| Some(*p) == page).nth(1).is_some()
     }
+
+    /// Whether any row read was visited in a Space: imported ones were not.
+    pub fn has_spaces(&self) -> bool {
+        self.rows.iter().any(|r| r.jar.is_some())
+    }
+
+    /// Whether `row` is in one of the folds that just opened.
+    fn is_unfolding(&self, row: usize, now: &Unfolding) -> bool {
+        let folds = &self.timeline.folds;
+        let next = folds.partition_point(|f| f.start <= row);
+        next.checked_sub(1).map(|i| &folds[i]).is_some_and(|f| row < f.start + f.count && now.folds.contains(&f.start))
+    }
+
+    /// Where the group headings are.
+    pub fn headings(&self) -> Vec<usize> {
+        let at = |i: usize| matches!(self.lines[i], TimelineItem::Heading(_)).then_some(i);
+        (0..self.len()).filter_map(at).collect()
+    }
+
+    /// The rows of `fold` read so far: the newest, and the most a line can name.
+    pub fn of_fold(&self, fold: &Fold) -> &[HistoryRow] {
+        &self.rows[fold.start..(fold.start + fold.count).min(self.rows.len())]
+    }
+
+    /// The element key of a line.
+    pub fn line_key(&self, i: usize) -> Option<String> {
+        Some(match self.line(i)? {
+            TimelineItem::Heading(g) => self.timeline.groups[g].key.clone(),
+            TimelineItem::Row { row, .. } => self.row_key(&self.rows[row]),
+            TimelineItem::Fold { fold, .. } => self.timeline.folds[fold].key.clone(),
+        })
+    }
+
+    /// How many rows the lines before `line` need.
+    fn rows_to(&self, line: usize) -> usize {
+        match self.lines.get(line) {
+            Some(&l) => self.timeline.first_row(l),
+            None => self.rows.len(),
+        }
+    }
+
+    /// The element key of a row: a page is in the list once a group.
+    pub fn row_key(&self, row: &HistoryRow) -> String {
+        format!("history-row-{}-{}", row.page, row.group_key(self.query.group))
+    }
+
+    /// The rows the line called `key` stands for: its own, or all of a fold's. None before a fold
+    /// is read to its end: what is done to a fold is done to all of it.
+    fn rows_of(&self, key: &str) -> Vec<Picked> {
+        let by_date = self.query.group == HistoryGroup::ByDate;
+        let i = (0..self.len()).find(|&i| self.line_key(i).as_deref() == Some(key));
+        match i.and_then(|i| self.line(i)) {
+            Some(TimelineItem::Row { row, .. }) => vec![Picked::new(&self.rows[row], by_date)],
+            Some(TimelineItem::Fold { fold, .. }) => {
+                let f = &self.timeline.folds[fold];
+                let read = self.of_fold(f);
+                read.iter().filter(|_| read.len() == f.count).map(|r| Picked::new(r, by_date)).collect()
+            }
+            _ => vec![],
+        }
+    }
+}
+
+/// The pages of the folds that are open, by the key of their day. A fold with any of them is open:
+/// it stays so when some of its rows go, or new ones come.
+pub type OpenFolds = HashMap<String, HashSet<i64>>;
+
+/// Rows that show since a fold opened, or Select opened them all: they come in from no height, as
+/// the list puts a new line in at its full one.
+pub struct Unfolding {
+    /// Where their folds start.
+    folds: HashSet<usize>,
+    /// The height of each: nothing in the frame they come in, then a row's.
+    pub height: Live<f32>,
+    /// How much of each is seen, with it.
+    pub seen: Live<f32>,
+    /// They were drawn once, at no height.
+    drawn: bool,
 }
 
 /// How far the open Clear history dialog reaches.
@@ -237,12 +359,28 @@ pub struct ClearCount {
     pub reach: Option<Reach>,
 }
 
-/// A page picked in Select mode.
+/// A row to act on: one picked in Select mode, or the one a menu is about.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Picked {
+    pub url: String,
     pub title: String,
-    /// The visit it was picked by.
+    /// Its last visit.
     pub at: u64,
+    /// The one day whose visits it stands for. By website, or with no date: all that are listed.
+    pub day: Option<LocalDate>,
+}
+
+impl Picked {
+    fn new(row: &HistoryRow, by_date: bool) -> Picked {
+        let day = row.stamp.filter(|_| by_date).map(|st| st.date);
+        Picked { url: row.url.clone(), title: row.title.clone(), at: row.at, day }
+    }
+}
+
+/// The pages of `rows` as links to keep, each once.
+fn links(rows: &[Picked]) -> Vec<(String, String)> {
+    let mut seen = HashSet::new();
+    rows.iter().filter(|r| seen.insert(r.url.as_str())).map(|r| (r.url.clone(), r.title.clone())).collect()
 }
 
 /// Persistent in-session UI state for the `lointain://history` Timeline tab.
@@ -255,12 +393,16 @@ pub struct HistoryUi {
     pub sort: HistorySort,
     pub group: HistoryGroup,
     pub multi: bool,
-    /// By address: a page is picked on every day it is on.
+    /// By the key of its row: a page on two days is picked on the one clicked.
     pub selected: HashMap<String, Picked>,
+    pub open_folds: OpenFolds,
+    pub unfolding: Option<Unfolding>,
     pub listing: Listing,
     pub clear_count: Option<ClearCount>,
     /// The Filters menu of a narrow pane, while it is open.
     pub filters: Option<ListKeys>,
+    /// The key of the row being dragged.
+    pub dragged: Option<String>,
     pub context: Option<RowContextMenu>,
     pub modal: Option<HistoryModal>,
     /// The rows under the pointer and with the keyboard, by element key.
@@ -287,9 +429,12 @@ impl Default for HistoryUi {
             group: HistoryGroup::ByDate,
             multi: false,
             selected: HashMap::new(),
+            open_folds: OpenFolds::new(),
+            unfolding: None,
             listing: Listing::default(),
             clear_count: None,
             filters: None,
+            dragged: None,
             context: None,
             modal: None,
             hovered_row: None,
@@ -339,38 +484,106 @@ impl HistoryUi {
         }
     }
 
-    /// The page of the row the keyboard is on.
-    fn focused(&self) -> Option<(String, String)> {
-        let key = self.focused_row.as_ref()?;
+    /// The key of the line that takes the place of the one called `on` once that is gone, or every
+    /// row of `page` is: the next one, or the one before the last.
+    fn row_beside(&self, on: &str, page: Option<&str>) -> Option<String> {
         let shown = self.listing.shown.as_ref()?;
-        let rows = (0..shown.timeline.items(shown.rows.len())).filter_map(|i| shown.at(i).and_then(|(g, r)| Some((g, r?))));
-        rows.into_iter().find(|(g, r)| shown.row_key(*g, r) == *key).map(|(_, r)| (r.url.clone(), r.title.clone()))
+        let lines: Vec<String> = (0..shown.len())
+            .filter(|&i| match shown.line(i) {
+                Some(TimelineItem::Row { row, .. }) => page.is_none_or(|p| shown.rows[row].url != p) || shown.line_key(i).as_deref() == Some(on),
+                Some(TimelineItem::Fold { .. }) => true,
+                _ => false,
+            })
+            .filter_map(|i| shown.line_key(i))
+            .collect();
+        let at = lines.iter().position(|k| k == on)?;
+        lines.get(at + 1).or_else(|| lines.get(at.checked_sub(1)?)).cloned()
     }
 
-    /// The key of the row that takes the place of the page at `url` once it is gone: the next one, or
-    /// the one before the last.
-    fn row_beside(&self, url: &str) -> Option<String> {
-        let shown = self.listing.shown.as_ref()?;
-        let rows: Vec<_> = (0..shown.timeline.items(shown.rows.len())).filter_map(|i| shown.at(i).and_then(|(g, r)| Some((g, r?)))).collect();
-        let at = rows.iter().position(|(_, r)| r.url == url)?;
-        let (before, after) = rows.split_at(at);
-        after.iter().chain(before.iter().rev()).find(|(_, r)| r.url != url).map(|(g, r)| shown.row_key(*g, r))
+    /// Opens the fold called `key`, or closes it.
+    pub fn toggle_fold(&mut self, key: &str) {
+        let Some(shown) = &self.listing.shown else { return };
+        let t = &shown.timeline;
+        let Some((fold, f)) = t.folds.iter().enumerate().take_while(|(_, f)| f.start < shown.rows.len()).find(|(_, f)| f.key == key) else { return };
+        let pages = t.rows[f.start..f.start + f.count].iter().map(|r| r.0);
+        let open = shown.lines.contains(&TimelineItem::Fold { fold, open: true });
+        let day = self.open_folds.entry(t.groups[f.group].key.clone()).or_default();
+        if open {
+            for p in pages {
+                day.remove(&p);
+            }
+        } else {
+            day.extend(pages);
+        }
+        self.lay_out();
+    }
+
+    /// Works out the list's lines again, after what they follow changed.
+    pub fn lay_out(&mut self) {
+        if let Some(shown) = &mut self.listing.shown {
+            let closed = |shown: &Shown| -> HashSet<usize> {
+                let start = |l: &TimelineItem| if let TimelineItem::Fold { fold, open: false } = l { Some(shown.timeline.folds[*fold].start) } else { None };
+                shown.lines.iter().filter_map(start).collect()
+            };
+            let before = closed(shown);
+            shown.lay_out(self.multi, &self.open_folds);
+            let folds: HashSet<usize> = before.difference(&closed(shown)).copied().collect();
+            self.unfolding = (!folds.is_empty()).then(|| Unfolding { folds, height: Live::new(0.0), seen: Live::new(0.0), drawn: false });
+            shown.version += 1;
+        }
+    }
+
+    /// Turns Select mode on or off, with nothing picked.
+    pub fn select_mode(&mut self, on: bool) {
+        self.selected.clear();
+        if self.multi != on {
+            self.multi = on;
+            self.lay_out();
+        }
     }
 
     pub fn pick(&mut self, row: &HistoryRow) {
-        self.selected.insert(row.url.clone(), Picked { title: row.title.clone(), at: row.at });
+        if let Some(shown) = &self.listing.shown {
+            let by_date = shown.query.group == HistoryGroup::ByDate;
+            self.selected.insert(shown.row_key(row), Picked::new(row, by_date));
+        }
     }
 
-    /// The picked pages as `(url, title)`, the latest first.
-    pub fn picked(&self) -> Vec<(String, String)> {
-        let mut all: Vec<_> = self.selected.iter().collect();
-        all.sort_unstable_by(|a, b| b.1.at.cmp(&a.1.at).then_with(|| a.0.cmp(b.0)));
-        all.into_iter().map(|(url, p)| (url.clone(), p.title.clone())).collect()
+    /// The picked rows, the latest first.
+    pub fn picked(&self) -> Vec<Picked> {
+        let mut all: Vec<Picked> = self.selected.values().cloned().collect();
+        all.sort_unstable_by(|a, b| b.at.cmp(&a.at).then_with(|| a.url.cmp(&b.url)));
+        all
     }
 
-    /// Every page of the list is picked.
+    /// What acting on the line called `key` acts on: everything picked when it is picked too.
+    pub fn batch(&self, key: &str) -> Vec<Picked> {
+        if self.multi && self.selected.contains_key(key) {
+            return self.picked();
+        }
+        self.listing.shown.as_ref().map(|sh| sh.rows_of(key)).unwrap_or_default()
+    }
+
+    /// Opens the menu of the line called `key`, at `pos`, or under the line when `by_keys` asked.
+    pub fn open_menu(&mut self, key: &str, pos: [f32; 2], by_keys: bool) {
+        let rows = self.batch(key);
+        if rows.is_empty() {
+            return;
+        }
+        self.filters = None;
+        self.context = Some(RowContextMenu {
+            other_visits: self.date != DateFilter::All || self.listing.shown.as_ref().is_some_and(|sh| sh.on_other_days(key)),
+            rows,
+            on: key.to_string(),
+            pos,
+            row: by_keys.then(|| key.to_string()),
+            keys: if by_keys { ListKeys::on(0) } else { ListKeys::default() },
+        });
+    }
+
+    /// Every row of the list is picked.
     pub fn all_picked(&self) -> bool {
-        self.listing.shown.as_ref().is_some_and(|l| l.timeline.pages > 0 && self.selected.len() >= l.timeline.pages)
+        self.listing.shown.as_ref().is_some_and(|l| !l.timeline.rows.is_empty() && self.selected.len() >= l.timeline.rows.len())
     }
 
     fn on_filter_changed(&mut self) {
@@ -480,17 +693,7 @@ impl State {
         }
     }
 
-    /// Resolves the `(url, title)` batch for a row interaction (drag or right-click):
-    /// if multi-select is active and `url` is selected, returns all selected entries; otherwise
-    /// returns just `(url, title)`.
-    pub fn history_batch_for(&self, primary_url: &str, primary_title: &str) -> Vec<(String, String)> {
-        if self.history_ui.multi && self.history_ui.selected.contains_key(primary_url) {
-            return self.history_ui.picked();
-        }
-        vec![(primary_url.to_string(), primary_title.to_string())]
-    }
-
-    /// Picks every page of the list, or of one of its groups: also those not read yet.
+    /// Picks every row of the list, or of one of its groups: also those not read yet.
     pub(crate) fn pick_history(&mut self, group: Option<usize>) {
         let Some(shown) = &self.history_ui.listing.shown else { return };
         let t = &shown.timeline;
@@ -510,6 +713,29 @@ impl State {
         }
     }
 
+    /// Removes the visits `rows` stand for and no others, and posts an Undo toast. Chromium can
+    /// only forget one page whole, so its own hidden copy of these pages goes with every visit.
+    pub fn remove_history_rows(&mut self, rows: &[Picked]) {
+        if rows.is_empty() {
+            return;
+        }
+        let fixed = self.history_ui.fixed_clock;
+        let (_, today) = now_and_today(fixed);
+        let resolve = |ts| resolve_timestamp(ts, fixed);
+        let listed = self.history_ui.query().span(today, resolve);
+        let mut days: HashMap<LocalDate, (u64, u64)> = HashMap::new();
+        let mut gone = Gone::default();
+        for r in rows {
+            let of_day = r.day.map(|d| *days.entry(d).or_insert_with(|| (day_start(d, resolve), day_start(d.sub_days(-1), resolve))));
+            match of_day.or(listed) {
+                Some(span) => gone.visits.push((r.url.clone(), span)),
+                None => gone.urls.push(r.url.clone()),
+            }
+        }
+        let urls: Vec<String> = links(rows).into_iter().map(|(url, _)| url).collect();
+        self.remove_history(gone, Sweep::pages(&urls));
+    }
+
     /// Clears the visits in `range`, those the open dialog counted: as [`Self::remove_history_urls`],
     /// but a page visited at another time too stays, here and in Chromium's copy.
     pub fn clear_history(&mut self, range: ClearRange) {
@@ -517,7 +743,7 @@ impl State {
         let (now, today) = now_and_today(fixed);
         let counted = self.history_ui.clear_count.take().filter(|c| c.range == range);
         let span = counted.map_or_else(|| range.span(now, today, |ts| resolve_timestamp(ts, fixed)), |c| c.span);
-        self.remove_history(Gone { urls: vec![], range: Some(span) }, Sweep::cleared(span, now));
+        self.remove_history(Gone::span(span), Sweep::cleared(span, now));
     }
 
     fn remove_history(&mut self, gone: Gone, sweep: Sweep) {
@@ -525,8 +751,7 @@ impl State {
         self.history_ui.modal = None;
         self.history_ui.context = None;
         self.history_ui.filters = None;
-        self.history_ui.selected.clear();
-        self.history_ui.multi = false;
+        self.history_ui.select_mode(false);
         let note = "Removed from history".to_string();
         self.undo = Some(Undo {
             kind: UndoKind::HistoryRemoved { removed },
@@ -575,8 +800,7 @@ impl State {
         self.history_ui.modal = None;
         self.history_ui.context = None;
         self.history_ui.filters = None;
-        self.history_ui.selected.clear();
-        self.history_ui.multi = false;
+        self.history_ui.select_mode(false);
         if added_any {
             self.undo = Some(snap);
             self.notify_undo(note);
@@ -606,8 +830,7 @@ impl State {
         self.history_ui.modal = None;
         self.history_ui.context = None;
         self.history_ui.filters = None;
-        self.history_ui.selected.clear();
-        self.history_ui.multi = false;
+        self.history_ui.select_mode(false);
         self.undo = Some(snap);
         self.notify_undo(note);
         self.dirty = true;
@@ -637,6 +860,13 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
             s.history_ui.listing = Listing::default();
         }
         return false;
+    }
+    // This runs before each frame is drawn: the first has them at no height.
+    if let Some(u) = &mut s.history_ui.unfolding
+        && std::mem::replace(&mut u.drawn, true)
+    {
+        u.height.set(view::ROW_H);
+        u.seen.set(1.0);
     }
     let mut changed = ask_and_take(s);
     changed |= count_clear(s);
@@ -669,7 +899,11 @@ fn ask_and_take(s: &mut State) -> bool {
     {
         let another = l.shown.as_ref().is_some_and(|sh| sh.query != query);
         let version = l.shown.as_ref().map_or(0, |sh| sh.version + 1);
-        l.shown = Some(Shown { query, timeline, rows, version });
+        let mut shown = Shown { query, timeline, rows, lines: vec![], version };
+        shown.lay_out(s.history_ui.multi, &s.history_ui.open_folds);
+        l.shown = Some(shown);
+        s.history_ui.unfolding = None;
+        let l = &mut s.history_ui.listing;
         (l.more, l.more_from) = (None, 0);
         if another {
             // Picked in a list that is gone.
@@ -686,11 +920,13 @@ fn ask_and_take(s: &mut State) -> bool {
         // Fewer when a page went meanwhile: the whole list is on its way again then.
         if rows.iter().map(|r| (r.page, r.at)).eq(wanted.copied()) {
             shown.rows.extend(rows);
+            // The lines before are as they were: the list only grows.
+            shown.lay_out(s.history_ui.multi, &s.history_ui.open_folds);
             changed = true;
         }
     }
     let read = shown.rows.len();
-    if l.more.is_none() && l.answer.is_none() && l.more_from != read && read < shown.timeline.rows.len() && l.seen + PART / 2 > read {
+    if l.more.is_none() && l.answer.is_none() && l.more_from != read && read < shown.timeline.rows.len() && shown.rows_to(l.seen) + PART / 2 > read {
         let next = shown.timeline.rows[read..].iter().take(PART).copied().collect();
         l.more = Some(s.history_store.rows(next, clock));
         l.more_from = read;
@@ -766,8 +1002,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
         if s.history_ui.multi {
-            s.history_ui.multi = false;
-            s.history_ui.selected.clear();
+            s.history_ui.select_mode(false);
             tx.animated();
             return true;
         }
@@ -778,22 +1013,63 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
     }
+    if on_line_key(s, ev, tx) {
+        return true;
+    }
     if ev.mods.shift && ev.key == Key::Function(10)
-        && let Some((url, title)) = s.history_ui.focused()
+        && let Some(key) = s.history_ui.focused_row.clone()
     {
-        let entries = s.history_batch_for(&url, &title);
-        s.history_ui.filters = None;
-        s.history_ui.context = Some(RowContextMenu {
-            entries,
-            primary_url: url,
-            pos: [0.0, 0.0],
-            row: s.history_ui.focused_row.clone(),
-            keys: ListKeys::on(0),
-        });
+        s.history_ui.open_menu(&key, [0.0, 0.0], true);
         tx.animated();
         return true;
     }
     false
+}
+
+/// The keys of the line that has the focus: Up and Down go to the next line, Right opens a fold and
+/// Left closes it, Delete removes a row as its × does.
+fn on_line_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let ui = &mut s.history_ui;
+    if is_chord(ev) || ev.mods.shift || ui.context.is_some() || ui.modal.is_some() || ui.filters.is_some() {
+        return false;
+    }
+    let (Some(on), Some(shown)) = (ui.focused_row.clone(), &ui.listing.shown) else { return false };
+    let Some(at) = (0..shown.len()).find(|&i| shown.line_key(i).as_ref() == Some(&on)) else { return false };
+    let open = match shown.line(at) {
+        Some(TimelineItem::Fold { open, .. }) => Some(open),
+        _ => None,
+    };
+    let is_heading = |i: &usize| matches!(shown.line(*i), Some(TimelineItem::Heading(_)));
+    let to = match ev.key {
+        Key::Down => (at + 1..shown.len()).find(|i| !is_heading(i)),
+        Key::Up => (0..at).rev().find(|i| !is_heading(i)),
+        Key::Right | Key::Left if open == Some(ev.key == Key::Left) => {
+            ui.toggle_fold(&on);
+            tx.animated();
+            return true;
+        }
+        // Only where the person sees the focus is: a dialog that closes can leave it on any row.
+        Key::Delete | Key::Backspace if open.is_none() && !ui.multi && tx.focus_visible() => {
+            let rows = shown.rows_of(&on);
+            let next = ui.row_beside(&on, None);
+            tx.focus_when_shown(next.unwrap_or(SEARCH_KEY.into()), true);
+            s.remove_history_rows(&rows);
+            tx.animated();
+            return true;
+        }
+        _ => return false,
+    };
+    if let Some(key) = to.and_then(|i| shown.line_key(i)) {
+        tx.scroll_into_view(key.clone());
+        tx.focus_when_shown(key, true);
+        tx.instant();
+    }
+    true
+}
+
+/// Reads the list at once, for a scene over a database in memory to pose it as a person would.
+pub fn read_now(s: &mut State) {
+    ask_and_take(s);
 }
 
 fn ensure_history_active(s: &mut State) {

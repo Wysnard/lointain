@@ -30,7 +30,7 @@
 //! no file ([`HistoryStore::in_memory`]).
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::ErrorKind;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -247,6 +247,11 @@ impl HistoryStore {
     /// Adds pages with their last visit, behind the browser's back: for tests.
     pub fn add(&mut self, pages: Vec<HistoryEntry>) {
         self.send(Change::Import(pages));
+    }
+
+    /// Adds one visit made in the Space of `jar`, behind the browser's back: for tests and scenes.
+    pub fn add_visit(&mut self, url: &str, title: &str, at: u64, jar: JarId) {
+        self.send(Change::Visit { url: url.into(), title: title.into(), at, jar });
     }
 
     /// Changes with every change to the history.
@@ -472,8 +477,9 @@ impl State {
     /// Takes `gone` out, and returns what [`State::put_back_history`] needs to undo it.
     pub(crate) fn take_history(&mut self, gone: Gone) -> Removed {
         session::remove(&mut self.history, &gone);
-        let named: HashSet<&str> = gone.urls.iter().map(|u| page_key(u)).collect();
-        self.picks.retain(|p| !named.contains(p.page.as_str()) && !gone.range.is_some_and(|(from, to)| from <= p.at && p.at < to));
+        let takes = gone.takes();
+        self.picks.retain(|p| !takes(&p.page, p.at));
+        drop(takes);
         let removed = Removed::default();
         self.change_history(Change::Remove { gone, into: removed.clone() });
         self.refill_history();
@@ -731,13 +737,13 @@ impl Db {
 
     /// What the rows for these pages and visits say. A page gone since has none.
     fn rows(&self, which: &[(i64, u64)], clock: Option<(u64, i64)>) -> rusqlite::Result<Vec<HistoryRow>> {
-        let mut st = self.conn.prepare_cached("SELECT url, title FROM page WHERE id = ?1")?;
+        let mut st = self.conn.prepare_cached("SELECT url, title, (SELECT jar FROM visit WHERE page = ?1 AND at = ?2 ORDER BY id DESC LIMIT 1) FROM page WHERE id = ?1")?;
         let mut out = Vec::with_capacity(which.len());
         for &(page, at) in which {
-            let row = st.query_row([page], |r| {
-                let (url, title): (String, String) = (r.get(0)?, r.get(1)?);
+            let row = st.query_row([page, int(at)], |r| {
+                let (url, title, jar): (String, String, Option<i64>) = (r.get(0)?, r.get(1)?, r.get(2)?);
                 let (title, host) = (display_title(&title, &url), host_label(&url));
-                Ok(HistoryRow { page, url, title, host, at, stamp: crate::history::resolve_timestamp(at, clock) })
+                Ok(HistoryRow { page, url, title, host, at, stamp: crate::history::resolve_timestamp(at, clock), jar: jar.map(|j| JarId(time(j))) })
             });
             out.extend(row.optional()?);
         }
@@ -936,30 +942,42 @@ fn lose_visits(tx: &Transaction, page: i64, lost: i64) -> rusqlite::Result<i64> 
 const NO_DATE: i64 = 1;
 
 /// Takes out the pages named with all their visits and picks, and the visits and picks in the
-/// range. A page the range leaves with no visit goes, whatever another browser's count said; one
+/// range, or of one page in a span of its own. A page the range leaves with no visit goes, whatever another browser's count said; one
 /// that only had picks in it (its open tab was picked) stays.
 fn remove(tx: &Transaction, gone: &Gone) -> rusqlite::Result<Vec<RemovedPage>> {
     let mut whole: Vec<i64> = vec![];
-    let mut in_part: Vec<i64> = vec![];
-    let mut picked: Vec<i64> = vec![];
+    // The spans each other page loses.
+    let mut in_part: BTreeMap<i64, Vec<[i64; 2]>> = BTreeMap::new();
     let mut by_key = tx.prepare_cached("SELECT id FROM page WHERE key = ?1")?;
     for url in &gone.urls {
         whole.extend(by_key.query_row([page_key(url)], |r| r.get::<_, i64>(0)).optional()?);
     }
     let ids = |sql: &str, of: &[i64]| -> rusqlite::Result<Vec<i64>> { tx.prepare_cached(sql)?.query_map(rusqlite::params_from_iter(of), |r| r.get(0))?.collect() };
-    let mut span = [0, 0];
     match gone.range {
         Some(EVERYTHING) => whole = ids("SELECT id FROM page", &[])?,
         Some((from, to)) => {
-            span = [int(from), int(to)];
-            for id in ids("SELECT DISTINCT page FROM visit WHERE at >= ?1 AND at < ?2", &span)? {
-                let stays = tx.prepare_cached("SELECT EXISTS (SELECT 1 FROM visit WHERE page = ?1 AND (at < ?2 OR at >= ?3))")?.query_row([id, span[0], span[1]], |r| r.get(0))?;
-                if stays { in_part.push(id) } else { whole.push(id) }
+            let span = [int(from), int(to)];
+            for id in ids("SELECT page FROM visit WHERE at >= ?1 AND at < ?2 UNION SELECT page FROM pick WHERE at >= ?1 AND at < ?2", &span)? {
+                in_part.entry(id).or_default().push(span);
             }
-            picked = ids("SELECT DISTINCT page FROM pick WHERE at >= ?1 AND at < ?2", &span)?;
-            picked.retain(|id| !in_part.contains(id));
         }
         None => {}
+    }
+    for (url, (from, to)) in &gone.visits {
+        if let Some(id) = by_key.query_row([page_key(url)], |r| r.get::<_, i64>(0)).optional()? {
+            in_part.entry(id).or_default().push([int(*from), int(*to)]);
+        }
+    }
+    let mut times = tx.prepare_cached("SELECT at FROM visit WHERE page = ?1")?;
+    for (id, spans) in &in_part {
+        let (mut goes, mut stays) = (false, false);
+        for at in times.query_map([id], |r| r.get::<_, i64>(0))? {
+            let at = at?;
+            if spans.iter().any(|s| s[0] <= at && at < s[1]) { goes = true } else { stays = true }
+        }
+        if goes && !stays {
+            whole.push(*id);
+        }
     }
     whole.sort_unstable();
     whole.dedup();
@@ -973,16 +991,25 @@ fn remove(tx: &Transaction, gone: &Gone) -> rusqlite::Result<Vec<RemovedPage>> {
         page.query_row([id], |r| Ok(RemovedPage { id, url: r.get(0)?, title: r.get(1)?, visits: r.get(2)?, last: r.get(3)?, each, picks }))
     };
     let mut drop_picks = tx.prepare_cached("DELETE FROM pick WHERE page = ?1 AND at >= ?2 AND at < ?3")?;
-    for id in in_part.into_iter().filter(|id| whole.binary_search(id).is_err()) {
-        let mut p = read(id, span[0], span[1])?;
-        tx.prepare_cached("DELETE FROM visit WHERE page = ?1 AND at >= ?2 AND at < ?3")?.execute([id, span[0], span[1]])?;
-        drop_picks.execute([id, span[0], span[1]])?;
-        p.visits -= lose_visits(tx, id, p.each.len() as i64)?;
+    for (id, spans) in in_part.into_iter().filter(|(id, _)| whole.binary_search(id).is_err()) {
+        let mut lost: Option<RemovedPage> = None;
+        // Each is gone before the next is read: what two spans share is taken once.
+        for [from, to] in spans {
+            let p = read(id, from, to)?;
+            tx.prepare_cached("DELETE FROM visit WHERE page = ?1 AND at >= ?2 AND at < ?3")?.execute([id, from, to])?;
+            drop_picks.execute([id, from, to])?;
+            match &mut lost {
+                Some(l) => {
+                    l.each.extend(p.each);
+                    l.picks.extend(p.picks);
+                }
+                None => lost = Some(p),
+            }
+        }
+        let Some(mut p) = lost.filter(|p| !p.each.is_empty() || !p.picks.is_empty()) else { continue };
+        // One that only had picks there (its open tab was picked) keeps its count.
+        p.visits = if p.each.is_empty() { 0 } else { p.visits - lose_visits(tx, id, p.each.len() as i64)? };
         out.push(p);
-    }
-    for id in picked.into_iter().filter(|id| whole.binary_search(id).is_err()) {
-        out.push(RemovedPage { visits: 0, ..read(id, span[0], span[1])? });
-        drop_picks.execute([id, span[0], span[1]])?;
     }
     for id in whole {
         out.push(read(id, i64::MIN, i64::MAX)?);
@@ -1116,7 +1143,7 @@ mod tests {
         assert_eq!(db.reach(EVERYTHING).unwrap(), Reach { pages: 4, stay: 0 });
         let before = (db.pages(10).unwrap(), visits(&db));
         let into = Removed::default();
-        db.apply(&Change::Remove { gone: Gone { urls: vec![], range: Some((T + 5, T + 10)) }, into: into.clone() }).unwrap();
+        db.apply(&Change::Remove { gone: Gone::span((T + 5, T + 10)), into: into.clone() }).unwrap();
         assert_eq!(db.pages(10).unwrap(), [entry("https://bookmark.example", "B", 1, 1), entry("https://a.example", "A", 1, T)], "another browser's count keeps no page whose visits all went");
         assert_eq!(db.reach((T + 5, T + 10)).unwrap(), Reach { pages: 0, stay: 0 });
         db.apply(&Change::PutBack(into)).unwrap();
@@ -1280,8 +1307,13 @@ mod tests {
 
         fn remove(&mut self, gone: &Gone) -> PlainUndo {
             let named: Vec<&str> = gone.urls.iter().map(|u| page_key(u)).collect();
-            let (from, to) = gone.range.unwrap_or((0, 0));
-            let (out, kept) = self.each.drain(..).partition(|v| named.contains(&v.0.as_str()) || (from <= v.1 && v.1 < to));
+            // Written apart from `Gone::takes`, which is under test here too.
+            let takes = |key: &str, at: u64| {
+                let mut spans: Vec<(u64, u64)> = gone.range.into_iter().collect();
+                spans.extend(gone.visits.iter().filter(|(u, _)| page_key(u) == key).map(|v| v.1));
+                named.contains(&key) || spans.iter().any(|s| (s.0..s.1).contains(&at))
+            };
+            let (out, kept) = self.each.drain(..).partition(|v| takes(&v.0, v.1));
             self.each = kept;
             let out: Vec<PlainVisit> = out;
             let mut undo = vec![];
@@ -1298,7 +1330,7 @@ mod tests {
                 }
                 undo.push(p);
             }
-            let (picks, kept) = self.picks.drain(..).partition(|p| !self.pages.contains_key(&p.page) || (from <= p.at && p.at < to));
+            let (picks, kept) = self.picks.drain(..).partition(|p| !self.pages.contains_key(&p.page) || takes(&p.page, p.at));
             self.picks = kept;
             (undo, out, picks)
         }
@@ -1407,20 +1439,23 @@ mod tests {
                     }
                     9..11 => {
                         let from = now - rnd(6) * 1800;
-                        let gone = match rnd(5) {
+                        let gone = match rnd(7) {
                             0 => Gone::ALL,
                             1 => Gone::pages(vec![u, v]),
-                            2 => Gone { urls: vec![u], range: Some((from, now + 1)) },
+                            2 => Gone { urls: vec![u], ..Gone::span((from, now + 1)) },
                             // Ends before some visits: the dialog was open a while.
-                            3 => Gone { urls: vec![], range: Some((from, from + 1800)) },
-                            _ => Gone { urls: vec![], range: Some((from, now + 1)) },
+                            3 => Gone::span((from, from + 1800)),
+                            // Rows of the History tab: a page's visits in one span, or in two.
+                            4 => Gone { visits: vec![(u, (from, from + 1800))], ..Gone::default() },
+                            5 => Gone { visits: vec![(u.clone(), (from, from + 1800)), (v, (from, now + 1)), (u, (now - 600, now + 1))], ..Gone::default() },
+                            _ => Gone::span((from, now + 1)),
                         };
                         let counted = gone.range.map(|span| db.reach(span).unwrap());
                         let out = plain.remove(&gone);
                         session::remove(&mut list, &gone);
                         let into = Removed::default();
                         db.apply(&Change::Remove { gone: gone.clone(), into: into.clone() }).unwrap();
-                        if let (Some(c), true) = (counted, gone.urls.is_empty()) {
+                        if let (Some(c), true) = (counted, gone.urls.is_empty() && gone.visits.is_empty()) {
                             assert_eq!(c.pages, out.0.len(), "{at}: the count");
                             assert!(c.stay <= out.0.iter().filter(|p| plain.pages.contains_key(page_key(&p.url))).count(), "{at}: those that stay");
                         }
@@ -1529,7 +1564,7 @@ mod tests {
         db.apply(&Change::Remove { gone: Gone::pages(vec![page(1)]), into: into.clone() }).unwrap();
         assert_eq!(left(), ["zz-older", "zz-within", "zz-stays"]);
         // Its page was visited before the range: only the pick goes.
-        db.apply(&Change::Remove { gone: Gone { urls: vec![], range: Some((T + 8, T + 20)) }, into: Removed::default() }).unwrap();
+        db.apply(&Change::Remove { gone: Gone::span((T + 8, T + 20)), into: Removed::default() }).unwrap();
         assert_eq!(left(), ["zz-older", "zz-stays"]);
         assert_eq!(db.pages(10).unwrap().len(), 3);
         db.apply(&Change::PutBack(into)).unwrap();
@@ -1705,7 +1740,7 @@ mod tests {
         s.use_history(HistoryStore::in_memory(&all));
         assert_eq!((s.history.len(), s.history[0].last), (HISTORY_CAP, T + 100), "the newest, oldest first");
         let newest = |n: u64| (T + HISTORY_CAP as u64 + 100 - n, u64::MAX);
-        s.take_history(Gone { urls: vec![], range: Some(newest(10)) });
+        s.take_history(Gone::span(newest(10)));
         assert_eq!((s.history.len(), s.history[0].last), (HISTORY_CAP, T + 90));
         s.take_history(Gone::pages(vec!["https://95.example".into()]));
         assert_eq!((s.history.len(), s.history[0].last), (HISTORY_CAP, T + 89));

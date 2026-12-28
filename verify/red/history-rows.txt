@@ -1,0 +1,26 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --test ui_flows -- history::a_page_is_on_each_day history::removing_a_row_of history::a_fold_opens history::bulk_selection history::a_key_after_a_dialog history::the_lines_are_walked
+# defect: crates/app/src/history/mod.rs:519 edit: the old bug: ticking a page ticks it on every day
+# exit: 101
+# digest: 33d3ea61205ccb1c
+FAIL  history-rows. a planted defect made the check fail at crates/app/src/history/mod.rs:519: edit: the old bug: ticking a page ticks it on every day (exit 101)
+running 6 tests
+history::a_page_is_on_each_day_and_clearing_one_day_leaves_the_others --- FAILED
+.....
+failures:
+
+---- history::a_page_is_on_each_day_and_clearing_one_day_leaves_the_others stdout ----
+
+thread 'history::a_page_is_on_each_day_and_clearing_one_day_leaves_the_others' (5878232) panicked at crates/app/tests/ui_flows/history.rs:531:5:
+assertion `left == right` failed
+  left: (2, 2)
+ right: (1, 1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    history::a_page_is_on_each_day_and_clearing_one_day_leaves_the_others
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 504 filtered out; finished in 0.41s
+
+error: test failed, to rerun pass `-p lointain --test ui_flows`

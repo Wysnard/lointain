@@ -896,7 +896,13 @@ from = "Kept links"
 name = "History"
 scene = "history"
 mark = "history-root"
-note = "Every page visited, day by day, with the time."
+note = "Every page visited, day by day, with the time, the site and the Space."
+
+[[journey.row.step]]
+name = "Open a run of pages"
+scene = "history-folds"
+mark = "fold-day-2026-12-13-komoot.com-1"
+note = "Pages of one site seen one after the other are one line. A click shows them."
 
 [[journey.row.step]]
 name = "By website"
@@ -914,7 +920,7 @@ note = "For the page seen some time last week."
 name = "Pick several"
 scene = "history-select"
 mark = "history-root"
-note = "Ticked pages can be kept or removed together."
+note = "Ticked rows can be kept or removed together. The same page on another day stays."
 
 [[journey.row.step]]
 name = "Keep from the history"

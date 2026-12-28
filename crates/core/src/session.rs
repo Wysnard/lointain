@@ -56,22 +56,39 @@ pub struct Gone {
     pub urls: Vec<String>,
     /// Visits from the first second up to (not including) the second. A page left with none goes.
     pub range: Option<(u64, u64)>,
+    /// Of one page, its visits in a span like `range`: its others stay. Left with none, it goes.
+    pub visits: Vec<(String, (u64, u64))>,
 }
 
 impl Gone {
-    pub const ALL: Gone = Gone { urls: Vec::new(), range: Some((0, u64::MAX)) };
+    pub const ALL: Gone = Gone { urls: Vec::new(), range: Some((0, u64::MAX)), visits: Vec::new() };
 
     pub fn pages(urls: Vec<String>) -> Gone {
-        Gone { urls, range: None }
+        Gone { urls, ..Gone::default() }
+    }
+
+    /// Every visit in `span`, of any page.
+    pub fn span(span: (u64, u64)) -> Gone {
+        Gone { range: Some(span), ..Gone::default() }
+    }
+
+    /// Whether a visit to the page with `key`, or a pick of it, at `at` goes.
+    pub fn takes(&self) -> impl Fn(&str, u64) -> bool + '_ {
+        let named: HashSet<&str> = self.urls.iter().map(|u| page_key(u)).collect();
+        let mut of: HashMap<&str, Vec<(u64, u64)>> = HashMap::new();
+        self.visits.iter().for_each(|(u, span)| of.entry(page_key(u)).or_default().push(*span));
+        move |key, at| {
+            let within = |(from, to): &(u64, u64)| *from <= at && at < *to;
+            named.contains(key) || self.range.iter().any(within) || of.get(key).is_some_and(|spans| spans.iter().any(within))
+        }
     }
 }
 
 /// Takes out every page `gone` may leave with no visit. The list has only each page's last visit:
 /// one that was also visited before the range comes back from the database.
 pub fn remove(history: &mut Vec<HistoryEntry>, gone: &Gone) {
-    let keys: HashSet<&str> = gone.urls.iter().map(|u| page_key(u)).collect();
-    let in_range = |t: u64| gone.range.is_some_and(|(from, to)| from <= t && t < to);
-    history.retain(|h| !keys.contains(page_key(&h.url)) && !in_range(h.last));
+    let takes = gone.takes();
+    history.retain(|h| !takes(page_key(&h.url), h.last));
 }
 
 /// Where each page is in `history`.
@@ -1111,9 +1128,9 @@ mod tests {
         assert_eq!(h[1].visits, 2);
         assert_eq!(h[1].title, "A updated");
 
-        remove(&mut h, &Gone { urls: vec!["https://a.example/".into()], range: Some((0, 1_797_118_200)) });
+        remove(&mut h, &Gone { urls: vec!["https://a.example/".into()], ..Gone::span((0, 1_797_118_200)) });
         assert_eq!(h.len(), 1, "the page named; b's last visit is just outside the range");
-        remove(&mut h, &Gone { urls: vec![], range: Some((1_797_118_200, 1_797_118_201)) });
+        remove(&mut h, &Gone::span((1_797_118_200, 1_797_118_201)));
         assert!(h.is_empty());
     }
 
