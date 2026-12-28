@@ -1711,6 +1711,7 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
     let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), None, ctx.as_mut(), Some(&mut delegate)) else {
         return;
     };
+    loading::begin(key, &view);
     let mut wdel = LointainWindowDelegate::new(key, RefCell::new(Some(view.clone())));
     let Some(window) = window_create_top_level(Some(&mut wdel)) else { return };
     #[cfg(target_os = "macos")]

@@ -928,9 +928,6 @@ wrap_life_span_handler! {
                     h.set_audio_muted(1);
                 }
                 subscribe_audio_events(&self.key, &h);
-                if key != MANAGER && key != SWEEPER {
-                    crate::loading::begin(key, &h);
-                }
             }
         }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
@@ -1158,8 +1155,8 @@ wrap_load_handler! {
                 && let Some(f) = frame.filter(|f| f.is_main() != 0)
             {
                 clear_tab_audio(key, true);
-                if let Some(h) = browser.and_then(|b| b.host()) {
-                    crate::loading::arrived(key, &CefString::from(&f.url()).to_string(), &h);
+                if let Some(b) = browser {
+                    crate::loading::arrived(key, &CefString::from(&f.url()).to_string(), b);
                 }
             }
         }
@@ -1413,9 +1410,9 @@ wrap_browser_view_delegate! {
             // On every theme change (a dark Mac, a dark page scheme) CEF swaps the view's
             // background for the theme's grey, and a page with no background of its own shows
             // through as black text on dark grey. Keep it white, as the web expects; pages that
-            // support dark mode paint their own.
+            // support dark mode paint their own. While no site is there, `loading` says.
             if let Some(v) = view {
-                v.set_background_color(0xFF_FF_FF_FF);
+                v.set_background_color(crate::loading::ground(self.key));
             }
         }
     }
