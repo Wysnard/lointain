@@ -26,7 +26,7 @@ The rules for the whole repo are in the root `AGENTS.md`. These are the ones for
 | It is | Its form | Such as |
 |---|---|---|
 | one small control | options on a builder, ended by `press`, `pick` or `view` | `Button`, `Switch`, `Badge`, `MenuItem` |
-| a place for other things | named slots that take an `El` | `Card`, `Dialog`, `Popover`, `Sidebar`, `CommandBar` |
+| a place for other things | named slots that take an `El` | `Card`, `Dialog`, `Popover`, `Sidebar`, `CommandBar`, `Wizard` |
 | several pieces that follow one state | parts from one value | `TabRow`, `FolderRow`, `PinTile`, `SpaceDot`, `ResultRow`, `BarParts`, `AgentCard` |
 | a piece that depends on nothing but the look | a function | `bar::hint`, `sidebar::rule`, `menu::line` |
 
@@ -34,5 +34,5 @@ The rules for the whole repo are in the root `AGENTS.md`. These are the ones for
 
 **A new row for the sidebar** starts from what every row there is made of: `shell`, `rest`, `highlight`, `held_over` and `keys_on` in `src/tab_row.rs`. `src/folder_row.rs` is the shortest one to read first.
 
-**Rely on `rune-headless` for interactive behaviour:** `crates/ui` owns the look and Lointain-specific behaviour; roles, focus, keyboard activation, and disabled-safe wiring come from `rune-headless`. When a `rune-headless` primitive doesn't fit a standard control, file an upstream issue on `anomalyco/rune` and document the reason beside the component (and in `ALLOW_RAW_ROLE` in `crates/ui/src/lib.rs`, where the structural guard test enforces this). Escape ordering for the app's panels stays in `on_key` of `crates/app/src/lib.rs`, and non-floating lists (switcher, settings rail, welcome steps, agent card rows) keep keys of their own.
+**Rely on `rune-headless` for interactive behaviour:** `crates/ui` owns the look and Lointain-specific behaviour; roles, focus, keyboard activation, and disabled-safe wiring come from `rune-headless`. When a `rune-headless` primitive doesn't fit a standard control, file an upstream issue on `anomalyco/rune` and document the reason beside the component (and in `ALLOW_RAW_ROLE` in `crates/ui/src/lib.rs`, where the structural guard test enforces this). Escape ordering for the app's panels stays in `on_key` of `crates/app/src/lib.rs`, and non-floating lists (switcher, settings rail, the wizard's steps (`wizard::move_for_key`), agent card rows) keep keys of their own.
 

@@ -914,3 +914,170 @@ fn agent_pill() {
         }
     }
 }
+
+#[test]
+fn wizard() {
+    let mut rt = open("wizard");
+    let title = |rt: &Runtime<Docs>| at(rt, "trip-title").text.unwrap_or_default();
+    let has = |rt: &Runtime<Docs>, key: &str| rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some(key));
+    let option = |rt: &mut Runtime<Docs>, key: Key| {
+        rt.key(KeyEvent { key, mods: Mods { alt: true, ..Mods::default() } });
+        rt.frame(1.0);
+        rt.frame(1.0);
+    };
+    let (first, asks, last) = ("Where are you going?", "Add your calendar", "Ready to go");
+    let next = at(&rt, "trip-next").rect;
+    let primary = at(&rt, "trip-next").fill;
+    assert!(title(&rt) == first && !has(&rt, "trip-back"), "nowhere to go back to");
+    click(&mut rt, "trip-next");
+    assert_eq!((title(&rt).as_str(), at(&rt, "trip-next").rect), (asks, next), "Continue stays where it is");
+    click(&mut rt, "trip-back");
+    assert_eq!(title(&rt), first);
+    click(&mut rt, "trip-step-2");
+    assert_eq!((title(&rt).as_str(), at(&rt, "trip-next").rect), (last, next), "a press on a step's name goes there");
+
+    // The keys go back and on, and stay at the ends.
+    option(&mut rt, Key::Right);
+    assert_eq!(title(&rt), last, "only Continue ends it");
+    option(&mut rt, Key::Left);
+    option(&mut rt, Key::Left);
+    option(&mut rt, Key::Left);
+    assert_eq!(title(&rt), first);
+
+    // A button reached with Tab keeps its own Return: Back goes back, and nothing ends by surprise.
+    click(&mut rt, "trip-step-2");
+    let tab_to = |rt: &mut Runtime<Docs>, key: &str| {
+        for _ in 0..12 {
+            press(rt, Key::Tab);
+            if at(rt, key).focused {
+                return;
+            }
+        }
+        panic!("Tab does not reach {key}");
+    };
+    tab_to(&mut rt, "trip-back");
+    press(&mut rt, Key::Enter);
+    assert!(title(&rt) == asks && at(&rt, "trip-back").focused, "and keeps the ring, to be pressed again");
+    press(&mut rt, Key::Enter);
+    assert!(title(&rt) == first && at(&rt, "trip-window").focused, "there is no Back here, so the wizard has the keys");
+
+    // A control only clicked does not: Return goes on, and leaves what was picked.
+    click(&mut rt, "trip-train");
+    let off = at(&rt, "trip-train").fill;
+    press(&mut rt, Key::Enter);
+    assert_eq!(title(&rt), asks);
+    click(&mut rt, "trip-back");
+    assert_eq!(at(&rt, "trip-train").fill, off, "the switch is as it was left");
+    click(&mut rt, "trip-place-city");
+    press(&mut rt, Key::Enter);
+    assert_eq!(title(&rt), asks);
+    tab_to(&mut rt, "trip-step-0");
+    press(&mut rt, Key::Enter);
+    assert!(rt.state.play.wizard.connected(), "on a name Return is the primary button, as in the welcome: here the step's own");
+    click(&mut rt, "show-asks");
+    tab_to(&mut rt, "trip-step-0");
+    press(&mut rt, space());
+    assert!(at(&rt, "trip-step-0").focused, "the name gone to keeps the ring");
+    assert_eq!((title(&rt).as_str(), rt.state.play.wizard.connected()), (first, false));
+
+    // Nor does one reached with Tab and changed with the keys: only a button has a Return of its own.
+    for (on, change) in [("trip-place-lakes", Key::Right), ("trip-train", space())] {
+        click(&mut rt, "trip-step-0");
+        tab_to(&mut rt, on);
+        press(&mut rt, change);
+        let (place, train) = (rt.state.play.wizard.place(), at(&rt, "trip-train").fill);
+        press(&mut rt, Key::Enter);
+        assert_eq!(title(&rt), asks, "from {on}");
+        click(&mut rt, "trip-step-0");
+        assert_eq!((rt.state.play.wizard.place(), at(&rt, "trip-train").fill), (place, train), "{on} is as it was left");
+    }
+    click(&mut rt, "trip-next");
+    tab_to(&mut rt, "trip-connect");
+    press(&mut rt, Key::Enter);
+    assert!(rt.state.play.wizard.connected());
+    click(&mut rt, "show-first");
+
+    // Return is the primary button: the step's own first, then Continue.
+    press(&mut rt, Key::Enter);
+    assert_eq!(title(&rt), asks);
+    assert!(at(&rt, "trip-connect").fill == primary && at(&rt, "trip-next").fill != primary, "only the step's own is the primary one");
+    press(&mut rt, Key::Enter);
+    assert_eq!(title(&rt), "Your calendar is ready");
+    press(&mut rt, Key::Enter);
+    assert_eq!(title(&rt), last);
+    press(&mut rt, Key::Enter);
+    assert!(!has(&rt, "trip-root") && has(&rt, "trip-again"), "and the last one ends it");
+    click(&mut rt, "trip-again");
+    click(&mut rt, "trip-skip");
+    assert!(!has(&rt, "trip-root"), "Skip leaves at once");
+
+    // A text field in a step keeps its keys: ⌥← goes back a word there, not a step.
+    #[derive(Default)]
+    struct Typed {
+        words: rune::TextEdit,
+        moves: usize,
+    }
+    let spec = AppSpec::new("field", (400.0, 300.0), Typed::default, |s: &Typed, _| {
+        let t = Theme::default_theme();
+        let l = Look::new(&t, t.space_color(theme::DEFAULT_SPACE_HUE));
+        let field = lointain_ui::field::Field::new(&l, "name", "Name", &s.words).edit(|s: &mut Typed| &mut s.words);
+        rune::col().key("home").w_full().h_full().focusable(true).child(field).on_key_preview(|s: &mut Typed, ev, tx| {
+            let ours = !lointain_ui::wizard::is_taken(ev, "w", &[], tx) && lointain_ui::wizard::move_for_key(ev, 1, 3).is_some();
+            s.moves += usize::from(ours);
+            ours
+        })
+    });
+    let mut field = App::new(spec).headless_runtime((400.0, 300.0), Env::new(false, 1.0));
+    field.frame(1.0);
+    for (on, moves) in [("name", 0), ("home", 1)] {
+        field.click(on);
+        field.frame(1.0);
+        field.key(KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::default() } });
+        field.frame(1.0);
+        assert_eq!(field.state.moves, moves, "with the focus on {on}");
+    }
+
+    // The example with its keys, as its code says.
+    let step = |rt: &Runtime<Docs>| (rt.state.keys_step, rt.state.keys_done);
+    click(&mut rt, "keys-wizard-next");
+    assert!(at(&rt, "keys-window").focused, "the keys stay in it");
+    press(&mut rt, Key::Enter);
+    assert_eq!(step(&rt), (1, true), "Return sets up first");
+    click(&mut rt, "wizard-side-right");
+    assert_eq!(rt.state.side, "right", "the picture's step follows what is picked");
+    click(&mut rt, "picture-wizard-next");
+    assert_eq!(rt.state.side_step, 1);
+    rt.click("keys-window");
+    rt.frame(1.0);
+    option(&mut rt, Key::Left);
+    option(&mut rt, Key::Left);
+    assert_eq!(step(&rt), (0, true));
+    option(&mut rt, Key::Right);
+    press(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
+    assert_eq!(step(&rt), (0, false), "done, it starts again");
+
+    // At any width, on every step, its foot is whole and the picture gives way first.
+    for (w, picture) in [(320.0, false), (390.0, false), (640.0, false), (700.0, true), (900.0, true), (960.0, true), (1240.0, true), (1600.0, true)] {
+        for (show, words) in crate::live_wizard::SHOWS {
+            let mut rt = app().headless_runtime((w, 6000.0), Env::new(false, 1.0));
+            rt.state.live_wizard(show);
+            (0..3).for_each(|_| _ = rt.frame(1.0));
+            let ([fx, _, fw, _], [x, y, bw, bh]) = (at(&rt, "live-frame").rect, at(&rt, "trip-window").rect);
+            assert!(x >= fx && x + bw <= fx + fw, "{words} at {w}: it stays in its frame");
+            for key in ["trip-next", "trip-skip"] {
+                let r = at(&rt, key).rect;
+                assert!(r[0] >= x && r[0] + r[2] <= x + bw && r[1] >= y && r[1] + r[3] <= y + bh, "{words} at {w}: {key} {r:?}");
+            }
+            let (name, control) = (rt.elements().into_iter().find(|e| !e.exiting && e.path.contains("plain-wizard") && e.text.as_deref() == Some("Search") && !e.path.contains("stepper")).expect("the row's name").rect, at(&rt, "wizard-search").rect);
+            assert!(name[0] + name[2] <= control[0] && name[3] < 25.0, "at {w}: {name:?} beside {control:?}");
+            assert!(w < 960.0 || has(&rt, "picture-wizard-picture"), "the example with a picture has one at {w}");
+            // The examples too: names, Skip and both buttons whole, and none over another.
+            for (of, line) in [("plain-wizard", ["back", "next"]), ("keys-wizard", ["step-2", "skip"]), ("plain-wizard", ["step-0", "step-2"])] {
+                let [sheet, a, b] = ["root", line[0], line[1]].map(|k| at(&rt, &format!("{of}-{k}")).rect);
+                assert!(a[0] >= sheet[0] && a[0] + a[2] <= b[0] && b[0] + b[2] <= sheet[0] + sheet[2], "{of} at {w}: {line:?} {a:?} {b:?} in {sheet:?}");
+            }
+            assert_eq!(has(&rt, "trip-picture"), picture && show != crate::live_wizard::Show::Narrow, "{words} at {w}");
+        }
+    }
+}

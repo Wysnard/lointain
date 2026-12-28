@@ -28,6 +28,7 @@ pub mod jump;
 mod live_bar;
 mod live_pill;
 mod live_side;
+mod live_wizard;
 #[cfg(not(target_arch = "wasm32"))]
 mod looks;
 mod page;
@@ -113,6 +114,15 @@ pub struct Docs {
     pick: usize,
     opened: Option<usize>,
     long: bool,
+    // How wide the examples of a wizard are drawn, and where two of them are.
+    wizard_w: std::cell::Cell<f32>,
+    /// What `page::view` took it to be, before they were laid out.
+    wizard_guess: std::cell::Cell<f32>,
+    step: usize,
+    keys_step: usize,
+    side_step: usize,
+    engine: &'static str,
+    keys_done: bool,
 }
 
 impl Default for Docs {
@@ -174,6 +184,13 @@ impl Default for Docs {
             pick: 0,
             opened: None,
             long: false,
+            wizard_w: Default::default(),
+            wizard_guess: Default::default(),
+            step: 1,
+            keys_step: 0,
+            side_step: 0,
+            engine: "duck",
+            keys_done: false,
         }
     }
 }
@@ -282,6 +299,11 @@ impl Docs {
         self.play.pill.show(show);
     }
 
+    fn live_wizard(&mut self, show: live_wizard::Show) {
+        self.turn_to("wizard");
+        self.play.wizard.show(show);
+    }
+
     /// Remembers the look for the next visit, once it is another. The picker changes the colour by
     /// itself, so this is asked after everything that happens.
     fn keep_look(&mut self) {
@@ -333,6 +355,9 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("agent-pill-card", |s| s.live_pill(live_pill::Show::Card)),
     ("agent-pill-small", |s| s.live_pill(live_pill::Show::Small)),
     ("agent-pill-two", |s| s.live_pill(live_pill::Show::Two)),
+    ("wizard", |s| s.turn_to("wizard")),
+    ("wizard-asks", |s| s.live_wizard(live_wizard::Show::Asks)),
+    ("wizard-last", |s| s.live_wizard(live_wizard::Show::Last)),
     ("button", |s| s.turn_to("button")),
     ("icon-button", |s| s.turn_to("icon-button")),
     ("window-buttons", |s| s.turn_to("window-buttons")),
@@ -440,6 +465,12 @@ fn icon_svgs() -> std::collections::HashMap<String, String> {
         );
         map.insert(name.trim().to_string(), svg);
     }
+    // The wizard's two arrows are its own.
+    for name in ["ARROW_LEFT", "ARROW_RIGHT"] {
+        let (_, own) = include_str!("../../ui/src/wizard.rs").split_once(&format!("static {name}: ")).expect("the wizard has its arrows");
+        let svg = own.split("r##\"").nth(1).and_then(|s| s.split("\"##").next()).expect("each is a drawing");
+        map.insert(name.into(), svg.replacen("<svg ", r#"<svg width="20" height="20" aria-hidden="true" "#, 1));
+    }
     map
 }
 
@@ -482,6 +513,7 @@ fn inject_static_icons(slug: &str, html: &str) -> String {
                 "Copy answer" => Some(("COPY", 16)),
                 "Close and let its folder go" => Some(("CLOSE", 16)),
                 "Reload" => Some(("RELOAD", 16)),
+                "Back" if slug == "wizard" => Some(("ARROW_LEFT", 15)),
                 "Back" => Some(("BACK", 16)),
                 "Settings" => Some(("SETTINGS", 16)),
                 "Save name" => Some(("CHECK", 16)),
@@ -639,6 +671,8 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
         // What is set now, then a row of the shelf and its bin.
         "result-row" => vec!["CHECK", "ARCHIVE", "TRASH"],
         "key-cap" => vec!["RETURN"; 2],
+        // Continue: the live one, usage, and the two examples.
+        "wizard" => vec!["ARROW_RIGHT"; 4],
         _ => vec![],
     }
 }
@@ -665,14 +699,25 @@ fn still_icons(slug: &str, html: &str) -> String {
         let own = class.rsplit(' ').next().unwrap_or_default();
         if !class.contains(['"', '<']) && square(own).is_some() {
             let name = left.next().unwrap_or_else(|| panic!("the {slug} page has more icons than `quiet_icons` names"));
-            // Quiet, as the live ones are.
-            out.push_str(&svgs[*name].replace(r#"width="20" height="20""#, r#"width="100%" height="100%" style="opacity:.72""#));
+            // One after a button's words has their ink. The others are quiet, as the live ones are.
+            let look = if *name == "ARROW_RIGHT" { words_ink(html, &rest[..at]) } else { r#"style="opacity:.72""#.into() };
+            out.push_str(&svgs[*name].replace(r#"width="20" height="20""#, &format!(r#"width="100%" height="100%" {look}"#)));
         }
         rest = &rest[at + 2..];
     }
     out.push_str(rest);
     assert_eq!(left.count(), 0, "the {slug} page has fewer icons than `quiet_icons` names");
     out
+}
+
+/// The colour of the words just before an icon, as attributes for it: their own class holds it for the
+/// light, and the one the looks share (`looks.rs`) for the others.
+#[cfg(not(target_arch = "wasm32"))]
+fn words_ink(html: &str, before: &str) -> String {
+    let class = before.rsplit("<p class=\"").next().and_then(|p| p.split('"').next()).expect("words before the icon");
+    let own = class.rsplit(' ').next().unwrap_or_default();
+    let ink = html.split(&format!(".{own}{{")).nth(1).and_then(|r| r.split('}').next()).and_then(|r| r.split(';').find(|s| s.starts_with("color:"))).expect("the words have a colour");
+    format!(r#"class="{}" style="{ink}""#, class.split(' ').next().unwrap_or_default())
 }
 
 /// `↵` at the end of a key cap as a drawing, for the same reason as `draw_return_as_icon`.

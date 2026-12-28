@@ -137,6 +137,30 @@ pub const ALL: &[Page] = &[
         ..NONE
     },
     Page {
+        slug: "wizard",
+        title: "Wizard",
+        group: "Full examples",
+        lead: "A few steps to go through in order, one page at a time.",
+        plain: "plain_wizard",
+        import: "use lointain_ui::wizard::{self, Fit, Move, Wizard};",
+        item: "Wizard",
+        prefix: "wizard_",
+        when: &[
+            "Use it for what is done once, in order, such as setting up. For what is changed again and again, use a page of cards and control rows.",
+            "Two to five steps with short names, each about one thing. Names that do not fit give way to the one on screen and its place, such as 2 of 4. Every step can be gone back to with Back, and from its name while the names fit.",
+            "Let every step be left as it is: Continue always works, and `skip` leaves at once.",
+            "Back and Continue never move. When one step holds a lot, make the `Fit` tall for all of them.",
+            "Give a page one primary button. When the step has something to do first, say so with `step_first`, and let the button that goes on say that it can wait.",
+            "On the last step, sum up what was chosen, and name what happens next on the button.",
+            "Make the `Fit` from the width and the height it is really drawn at: a window’s own, or what `on_layout` says. Inside a step, `Fit::pick` gives closer rows when there is less room.",
+            "Give it its keys, in `on_key_preview`: what `is_taken` leaves goes to `move_for_key`. ⌘ or ⌥ with Left and Right goes back and on, and Return is the primary button. When that is the step’s own, take Return before you ask.",
+            "The picture shows what the step does. Nothing in it is needed: a small window leaves it out.",
+        ],
+        live: Some(play::wizard),
+        pieces: &["Wizard::new", "Wizard::on_move", "Fit::new", "wizard::title", "wizard::lead", "intro", "move_for_key", "is_taken", "wizard::keep_focus"],
+        ..NONE
+    },
+    Page {
         slug: "button",
         title: "Button",
         group: "Actions",

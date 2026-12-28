@@ -34,6 +34,15 @@ fn own(page: &Page) -> impl Iterator<Item = &'static Example> {
 pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
     let w = cx.layout_with("page", |r| Width::of(r[2])).unwrap_or(Width::Full);
     s.still.set(cx.system_reduced_motion());
+    if s.wizard_w == s.wizard_guess {
+        // Until they are laid out: the least there is at this width.
+        s.wizard_guess.set(match w {
+            Width::Phone => 256.0,
+            Width::Narrow | Width::Wide => 520.0,
+            Width::Full => 640.0,
+        });
+        s.wizard_w.set(s.wizard_guess.get());
+    }
     s.system_dark.set(cx.system_dark());
     let l = &s.look();
     cx.help_look(rune::HelpLook::system(l.dark).font(l.font(12.0, 500.0)));

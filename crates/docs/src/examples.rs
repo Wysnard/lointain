@@ -27,8 +27,9 @@ use lointain_ui::sidebar::{self, Sidebar};
 use lointain_ui::space_dot::SpaceDot;
 use lointain_ui::tab_row::{self, TabRow};
 use lointain_ui::window_buttons::WindowButtons;
-use lointain_ui::{Look, bar, color, icons};
-use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon, row, spacer, text};
+use lointain_ui::wizard::{self, Move, Wizard};
+use lointain_ui::{Edges, Look, bar, color, icons};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, spacer, text};
 
 use crate::Docs as State;
 
@@ -1655,5 +1656,144 @@ examples! {
             .buttons([next])
             .width(440.0)
             .view()
+    }
+
+    // ---- Wizard ---------------------------------------------------------------------------------
+
+    /// Wizard
+    fn plain_wizard(l, s) {
+        // How big it really is, which `on_layout` says. No step holds a lot: `false`.
+        let fit = wizard::Fit::new(s.wizard_w.get(), 360.0, false);
+        let (title, about) = match s.step {
+            0 => ("Welcome", "Two things to choose, and you are in."),
+            1 => ("Make it yours", "Choose how you search. You can change it later."),
+            _ => ("Ready", "That was all."),
+        };
+        let start = wizard::intro(fit, wizard::title(l, fit, title), wizard::lead(l, fit, about));
+        let row = (s.step == 1).then(|| {
+            let engines = Segmented::new(l, "wizard-search")
+                .options([("duck", "Duck"), ("google", "Google")])
+                .current(s.engine)
+                .pick(|s: &mut State, engine, _| s.engine = engine);
+            ControlRow::new(l, "Search").control(engines)
+        });
+        let steps = Wizard::new(l, "plain-wizard", fit, ["Welcome", "Search", "Ready"], s.step)
+            .body(col().w_full().children(start).children(row))
+            .on_move(|s: &mut State, what, _| match what {
+                Move::To(step) => s.step = step,
+                // Done, or left early: close it here. This one starts again.
+                Move::Finish | Move::Skip => s.step = 0,
+                Move::Stay => {}
+            });
+        // It lies on the frame of its window.
+        col()
+            .w_full()
+            .h(360.0)
+            .radius(12.0)
+            .fill(l.frame)
+            .on_layout(|s: &mut State, r: [f32; 4]| s.wizard_w.set(r[2]))
+            .child(steps)
+    }
+
+    /// With a picture
+    /// It shows what the step does, and follows what is picked. `Fit::figure` is the size that lies
+    /// well beside the page. Below 600 points of width there is none, so nothing in it is needed.
+    fn wizard_picture(l, s) {
+        let fit = wizard::Fit::new(s.wizard_w.get(), 420.0, false);
+        let (w, h) = fit.figure;
+        let line = |of: f32| el().w(w * of).h(6.0).radius(3.0).fill(l.wash(0.14));
+        let lines = [0.2, 0.16, 0.18].map(line);
+        let side = col().w(w * 0.3).h_full().padding(10.0).gap(8.0).children(lines);
+        let page = el().w(0.0).grow(1.0).h_full().radius(7.0).fill(l.page);
+        let parts = if s.side == "left" { [side, page] } else { [page, side] };
+        let window = row().size(w, h).padding(6.0).radius(11.0).fill(l.frame);
+        let window = window.edge(l.border_float).shade(l.shadow_dialog).children(parts);
+
+        let (title, about) = match s.side_step {
+            0 => ("Pick a side", "Your tabs can be on the left or on the right."),
+            _ => ("Ready", "You can change it in Settings."),
+        };
+        let start = wizard::intro(fit, wizard::title(l, fit, title), wizard::lead(l, fit, about));
+        let choice = Segmented::new(l, "wizard-side")
+            .options([("left", "Left"), ("right", "Right")])
+            .current(s.side)
+            .pick(|s: &mut State, side, _| s.side = side);
+        let row = ControlRow::new(l, "Sidebar").control(choice);
+        let steps = Wizard::new(l, "picture-wizard", fit, ["Sidebar", "Ready"], s.side_step)
+            .body(col().w_full().children(start).child(row))
+            .picture([window.a11y_hidden()])
+            .on_move(|s: &mut State, what, _| match what {
+                Move::To(step) => s.side_step = step,
+                _ => s.side_step = 0,
+            });
+        col().w_full().h(420.0).radius(12.0).fill(l.frame).child(steps)
+    }
+
+    /// With its keys
+    /// They are the caller’s to hear, with `on_key_preview`, on something that has the focus: give it
+    /// that as the wizard opens, with `tx.focus`, and `keep_focus` sees to it after a move. A button
+    /// reached with Tab keeps its own Return (`is_taken`), and Space goes to a name. Otherwise Return
+    /// belongs to the step while it has something to do, here with `step_first`, and a held one goes
+    /// nowhere. Press in it, then ⌥→, ⌥← and Return.
+    fn wizard_keys(l, s) {
+        const STEPS: [&str; 3] = ["Start", "Agent", "Ready"];
+        fn go(s: &mut State, what: Move, tx: &mut Tx) {
+            match what {
+                Move::To(step) => s.keys_step = step,
+                Move::Finish | Move::Skip => (s.keys_step, s.keys_done) = (0, false),
+                Move::Stay => {}
+            }
+            wizard::keep_focus(what, "keys-wizard", "keys-window", tx);
+        }
+        fn set_up(s: &mut State, tx: &mut Tx) {
+            s.keys_done = true;
+            tx.focus("keys-window", false);
+        }
+        fn asks(s: &State) -> bool {
+            s.keys_step == 1 && !s.keys_done
+        }
+        fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+            if wizard::is_taken(ev, "keys-wizard", &["keys-set-up"], tx) {
+                return false;
+            }
+            let Some(what) = wizard::move_for_key(ev, s.keys_step, STEPS.len()) else {
+                return false;
+            };
+            match ev.key {
+                Key::Enter if tx.key_repeat() => {}
+                Key::Enter if asks(s) => set_up(s, tx),
+                _ => go(s, what, tx),
+            }
+            true
+        }
+        let fit = wizard::Fit::new(s.wizard_w.get(), 360.0, false);
+        let (title, about) = match s.keys_step {
+            0 => ("Welcome", "Three steps, and none of them has to be done now."),
+            1 if asks(s) => ("Set up your agent", "It runs on your Mac."),
+            1 => ("Your agent is ready", "Ask it from the command bar."),
+            _ => ("Ready", "That was all."),
+        };
+        let start = wizard::intro(fit, wizard::title(l, fit, title), wizard::lead(l, fit, about));
+        let row = asks(s).then(|| {
+            let button = Button::new(l, "Set up…").primary().press(set_up).key("keys-set-up");
+            ControlRow::new(l, "Claude Code").note("Not on this Mac yet").control(button)
+        });
+        let steps = Wizard::new(l, "keys-wizard", fit, STEPS, s.keys_step)
+            .body(col().w_full().children(start).children(row))
+            .next(if asks(s) { "Set up later" } else { "Continue" })
+            .step_first(asks(s))
+            .skip("Skip setup")
+            .on_move(go);
+        col()
+            .key("keys-window")
+            .w_full()
+            .h(360.0)
+            .radius(12.0)
+            .fill(l.frame)
+            .focusable(true)
+            .role("group")
+            .label("Setting up")
+            .on_key_preview(on_key)
+            .child(steps)
     }
 }

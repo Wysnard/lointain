@@ -30,6 +30,7 @@ pub mod sidebar;
 pub mod space_dot;
 pub mod tab_row;
 pub mod window_buttons;
+pub mod wizard;
 
 pub use look::{Look, ModeTone, paint};
 
