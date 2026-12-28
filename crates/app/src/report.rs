@@ -38,8 +38,10 @@ const RECENT: &str = "last-run.log";
 /// How long macOS is given to write its crash file after a start. It mostly takes seconds, but a
 /// busy Mac took two and a half minutes (2026-12-27).
 const CRASH_FILE_WAIT: Duration = Duration::from_secs(600);
-/// The same after a panic or fatal signal, which is proof already: the file only says more.
-const PANIC_WAIT: Duration = Duration::from_secs(60);
+/// The same after a panic or fatal signal, which is proof already: give macOS a few seconds to
+/// write its `.ips` file, then offer the report promptly so a throttled `ReportCrash` or quick quit
+/// never hides the crash.
+const PANIC_WAIT: Duration = Duration::from_secs(8);
 /// The log's file is written afresh past this size, from the lines still kept.
 const LOG_BYTES: u64 = 16 * 1024;
 

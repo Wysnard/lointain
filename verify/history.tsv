@@ -7080,3 +7080,9 @@ ts	id	event	commit	hash	note	result
 2026-12-28T14:11:06Z	report-only-a-real-crash	sync	c9c2b6e2	1fe9723bb5cdf0e5	Private browsing permanently sets had_private=true disabling helper .ips scanning for the run	holds
 2026-12-28T14:11:06Z	report-sent-as-shown	sync	c9c2b6e2	c2294bff1e64ff44	Added page_retry on Read it all, private browsing notice row, signal-only subtitle; 19/19 report ui_flows pass	holds
 2026-12-28T14:11:06Z	report-send-ends	sync	c9c2b6e2	c2294bff1e64ff44	Send lifecycle verified after Round 2 fixes	holds
+2026-12-28T14:27:04Z	report-only-a-real-crash	run	0d573a56	f78313f34a64aa3c	exit 0, 6.7 s	holds
+2026-12-28T14:27:11Z	report-sent-as-shown	run	0d573a56	fa87eb0c17ceda5e	exit 0, 6.9 s	holds
+2026-12-28T14:27:18Z	report-send-ends	run	0d573a56	fa87eb0c17ceda5e	exit 0, 0.3 s	holds
+2026-12-28T14:27:18Z	report-only-a-real-crash	sync	0d573a56	f78313f34a64aa3c	Reduced PANIC_WAIT from 60s to 8s so signal/panic crashes are offered promptly even when macOS throttles .ips	holds
+2026-12-28T14:27:18Z	report-sent-as-shown	sync	0d573a56	fa87eb0c17ceda5e	Synced with PANIC_WAIT change	holds
+2026-12-28T14:27:18Z	report-send-ends	sync	0d573a56	fa87eb0c17ceda5e	Synced with PANIC_WAIT change	holds
