@@ -444,6 +444,10 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
             Ok(0)
         }
         Cmd::Poke { step } => {
+            if matches!(step.as_str(), "--list" | "-l" | "--help" | "-h" | "list" | "help") {
+                print!("{}", crate::poke::step_list_text());
+                return Ok(0);
+            }
             if step.starts_with("wait-") {
                 let head = step.split_once('=').map_or(step.as_str(), |(h, _)| h);
                 let max_wait = match head.split_once('@') {

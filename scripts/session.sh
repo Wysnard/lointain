@@ -123,19 +123,41 @@ mine() { # every session of this checkout, by name
 }
 run_poke_steps() { # FOLDER STEP [STEP...]
   local d=$1; shift
-  local log="$d/app.log" step before after
-  for step in "$@"; do
+  local log="$d/app.log" step before after rc
+  local steps=("$@")
+  local total=${#steps[@]}
+  local idx=0
+  for step in "${steps[@]}"; do
+    idx=$((idx + 1))
     before=$(stat -f %z "$log" 2>/dev/null || echo 0)
     if [[ "$step" == wait-* ]]; then
-      LOINTAIN_HOME="$d/home" "$bin" poke "$step"
+      rc=0
+      LOINTAIN_HOME="$d/home" "$bin" poke "$step" || rc=$?
+      if [ "$rc" -ne 0 ]; then
+        if [ "$idx" -lt "$total" ]; then
+          local rest=("${steps[@]:$idx}") rest_s
+          printf -v rest_s '%s, ' "${rest[@]}"
+          echo "session: stopped at step $idx of $total; not run: ${rest_s%, }" >&2
+        fi
+        return "$rc"
+      fi
       continue
     fi
-    LOINTAIN_HOME="$d/home" "$bin" poke "$step" >/dev/null
+    rc=0
+    LOINTAIN_HOME="$d/home" "$bin" poke "$step" >/dev/null || rc=$?
     # Brief settle so stderr lines emitted on the main thread flush into app.log.
     sleep 0.05
     after=$(stat -f %z "$log" 2>/dev/null || echo 0)
     if [ "$after" -gt "$before" ]; then
       tail -c "+$((before + 1))" "$log" | grep -E '^\[poke\]|^\[win|^\[popover\]|^lointain:|^panicked at' || true
+    fi
+    if [ "$rc" -ne 0 ]; then
+      if [ "$idx" -lt "$total" ]; then
+        local rest=("${steps[@]:$idx}") rest_s
+        printf -v rest_s '%s, ' "${rest[@]}"
+        echo "session: stopped at step $idx of $total; not run: ${rest_s%, }" >&2
+      fi
+      return "$rc"
     fi
   done
 }
@@ -241,19 +263,27 @@ case "$cmd" in
     shift
     LOINTAIN_HOME="$d/home" exec "$bin" "$@" ;;
   poke)
-    [ $# -ge 2 ] || usage
+    if [ "${1:-}" = "--list" ] || [ "${1:-}" = "-l" ] || [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+      [ -x "$bin" ] || die "build first: scripts/bundle.sh" 2
+      exec "$bin" poke --list
+    fi
+    [ $# -ge 2 ] || die "usage: scripts/session.sh poke NAME STEP [STEP...] (or: scripts/session.sh poke --list)" 2
     d=$(existing "$1") || exit 1
     shift
     run_poke_steps "$d" "$@" ;;
   inspect)
-    [ $# -eq 1 ] || usage
+    [ $# -eq 1 ] || die "usage: scripts/session.sh inspect NAME" 2
     d=$(existing "$1") || exit 1
-    run_poke_steps "$d" "state?" "focus?" "split?" "overlays?=now" "windows" "check?" ;;
+    inspect_rc=0
+    run_poke_steps "$d" "status?" || inspect_rc=$?
+    run_poke_steps "$d" "state?" "focus?" "split?" "overlays?=now" "windows" "check?" || inspect_rc=$?
+    exit "$inspect_rc" ;;
   shot)
-    [ $# -ge 1 ] && [ $# -le 2 ] || usage
+    [ $# -ge 1 ] && [ $# -le 2 ] || die "usage: scripts/session.sh shot NAME [PREFIX]" 2
     d=$(existing "$1") || exit 1
     prefix=${2:-shot-$(date +%H%M%S)}
     mkdir -p "$d/shots"
+    run_poke_steps "$d" "status?" >&2 || true
     before=$(stat -f %z "$d/app.log" 2>/dev/null || echo 0)
     LOINTAIN_HOME="$d/home" "$bin" poke "shot=$prefix" >/dev/null
     # Wait up to 2s for spawned screencapture processes to finish writing non-empty PNGs.
@@ -278,17 +308,31 @@ case "$cmd" in
     if [ "${#files[@]}" -eq 0 ]; then
       die "no screenshot files captured (check $d/app.log)"
     fi
+    # Deduplicate byte-identical captures (in background mode macOS WindowServer often returns the
+    # same occluded window-group image for ui, page, and child windows).
+    unique_files=()
+    seen_hashes=""
+    for f in "${files[@]}"; do
+      h=$(shasum -a 256 "$f" 2>/dev/null | awk '{print $1}')
+      if [ -n "$h" ] && printf '%s\n' "$seen_hashes" | grep -qxF "$h"; then
+        rm -f "$f"
+        continue
+      fi
+      seen_hashes="${seen_hashes}${h}"$'\n'
+      unique_files+=("$f")
+    done
     if [ ! -f "$d/prev-app" ]; then
-      echo "session: note: background session *-page-*.png is live, but macOS skips redrawing occluded UI windows so *-ui.png sidebar/address may be stale (use inspect for live UI state, --scene for UI pixels, or --foreground for live UI shots)" >&2
+      echo "session: note: in a background session macOS skips redrawing occluded Rune UI windows, so the sidebar, address bar, and native recovery screens ('This page didn't load') can be stale or blank in these PNGs. Use 'session.sh inspect' for live UI/recovery state, 'lointain --scene <name> --snap' for Rune UI pixels, or '--foreground' (LOINTAIN_E2E=1) for live UI shots." >&2
     fi
-    printf '%s\n' "${files[@]}" ;;
+    printf '%s\n' "${unique_files[@]}" ;;
   log)
-    [ $# -ge 1 ] && [ $# -le 2 ] || usage
+    [ $# -ge 1 ] && [ $# -le 2 ] || die "usage: scripts/session.sh log NAME [LINES]" 2
     d=$(existing "$1") || exit 1
     n=${2:-40}
+    [[ "$n" =~ ^[1-9][0-9]*$ ]] || die "log: invalid line count '$n' (want positive integer)" 2
     tail -n "$n" "$d/app.log" ;;
   home)
-    [ $# -le 1 ] || usage
+    [ $# -le 1 ] || die "usage: scripts/session.sh home [NAME]" 2
     name=$(make "${1:-}") || exit $?
     echo "$(folder "$name")/home" ;;
   list)
@@ -297,10 +341,10 @@ case "$cmd" in
       if pid=$(running "$d"); then echo "$name  running (pid $pid)  $d"; else echo "$name  stopped  $d"; fi
     done ;;
   stop)
-    [ $# -eq 1 ] || usage
+    [ $# -eq 1 ] || die "usage: scripts/session.sh stop NAME | --all" 2
     if [ "$1" = --all ]; then for name in $(mine); do stop "$name"; done; else stop "$1"; fi ;;
   rm)
-    [ $# -eq 1 ] || usage
+    [ $# -eq 1 ] || die "usage: scripts/session.sh rm NAME" 2
     d=$(existing "$1") || exit 1
     stop "$1"
     rm -rf "$d" ;;

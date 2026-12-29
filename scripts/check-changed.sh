@@ -62,7 +62,11 @@ while i < len(args):
     elif a == "--json":
         as_json = True
     elif a in ("-h", "--help"):
-        print(pathlib.Path("scripts/check-changed.sh").read_text().split("set -euo")[0])
+        lines = pathlib.Path("scripts/check-changed.sh").read_text().splitlines()
+        for l in lines[1:]:
+            if not l.startswith("#"):
+                break
+            print(l[2:] if l.startswith("# ") else l[1:])
         sys.exit(0)
     elif a.startswith("-"):
         sys.exit(f"check-changed.sh: unknown option {a!r} (pass '--' before file paths)")
@@ -479,7 +483,19 @@ if need_site:
 
 fast_cmds = [spec[5] for spec in test_specs]
 
-scene_base = base or "origin/main"
+scene_note = None
+if base:
+    scene_base = base
+else:
+    mb = subprocess.run(["git", "merge-base", "origin/main", "HEAD"], capture_output=True, text=True)
+    if mb.returncode == 0 and mb.stdout.strip():
+        mb_sha = mb.stdout.strip()[:12]
+        scene_base = mb_sha
+        ahead = subprocess.run(["git", "rev-list", "--count", f"{mb_sha}..origin/main"], capture_output=True, text=True)
+        if ahead.returncode == 0 and ahead.stdout.strip().isdigit() and int(ahead.stdout.strip()) > 0:
+            scene_note = f"Note: origin/main is {ahead.stdout.strip()} commit(s) ahead of branch base {mb_sha}; comparing scenes against branch base {mb_sha}."
+    else:
+        scene_base = "origin/main"
 scene_cmd = None
 if broad_scenes:
     scene_cmd = ["scripts/compare-scenes.sh", scene_base, "--fail-on-diff"]
@@ -523,6 +539,8 @@ if not plan["fast_tests"] and not any(not c.startswith("scripts/check-") for c i
     print("  (none)")
 if plan["scenes"]:
     print(f"\nVisual scene diff:\n  {plan['scenes']}")
+    if scene_note:
+        print(f"  {scene_note}")
 if plan["traces"]:
     print(f"\nChromium traces:\n  {plan['traces']}")
 if plan["live"] or any(c.startswith("scripts/check-") for c in plan["extra_checks"]):
@@ -553,9 +571,9 @@ def load_cargo_env():
 
 def build_and_run_parallel(specs):
     """Compiles selected targets per package with --no-run (one call for all lointain targets),
-    then runs all compiled test binaries side by side."""
+    then runs all compiled test binaries side by side. Returns (rc, failed_names, summary_text)."""
     import time
-    from concurrent.futures import ThreadPoolExecutor
+    from concurrent.futures import ThreadPoolExecutor, as_completed
 
     t_all = time.monotonic()
     # Group cargo --no-run builds by package so `--lib` on one crate never links another crate's lib.
@@ -585,11 +603,10 @@ def build_and_run_parallel(specs):
                     dedup.append(f)
                 idx += 1
         cmd = ["cargo", "test", "--no-run", "--message-format=json-render-diagnostics", "-p", pkg] + dedup
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        # Let Cargo build progress stream live to stderr while capturing JSON artifacts on stdout.
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=None, text=True)
         if r.returncode != 0:
-            if r.stderr:
-                print(r.stderr, file=sys.stderr, end="")
-            return r.returncode
+            return r.returncode, [f"build({pkg})"], f"build({pkg}) failed"
         for line in r.stdout.splitlines():
             if not line.startswith("{"):
                 continue
@@ -608,16 +625,17 @@ def build_and_run_parallel(specs):
     runs = []
     for label, pkg, pkg_dir, bflags, flts, dcmd in specs:
         matched_exes = []
-        if "--lib" in bflags:
+        has_lib = "--lib" in bflags
+        test_names = [bflags[idx + 1] for idx, f in enumerate(bflags) if f == "--test" and idx + 1 < len(bflags)]
+        multi_target = (int(has_lib) + len(test_names)) > 1
+        if has_lib:
             for (epkg, ekind, ename), path in executables.items():
                 if epkg == pkg and ekind == "lib":
                     matched_exes.append((label, path))
-        for idx, f in enumerate(bflags):
-            if f == "--test" and idx + 1 < len(bflags):
-                tname = bflags[idx + 1]
-                for (epkg, ekind, ename), path in executables.items():
-                    if epkg == pkg and ekind == "test" and ename == tname:
-                        matched_exes.append((label if len(bflags) <= 4 else f"{label}:{tname}", path))
+        for tname in test_names:
+            for (epkg, ekind, ename), path in executables.items():
+                if epkg == pkg and ekind == "test" and ename == tname:
+                    matched_exes.append((f"{label}:{tname}" if multi_target else label, path))
         for rlabel, exe in matched_exes:
             runs.append((rlabel, ROOT / pkg_dir, exe, flts, dcmd))
 
@@ -628,7 +646,7 @@ def build_and_run_parallel(specs):
     isolated_runs = []
     parallel_runs = []
     for rlabel, cwd, exe, flts, dcmd in runs:
-        is_core_lib = (rlabel == "core" and exe.find("cli_parse") == -1)
+        is_core_lib = (rlabel == "core")
         touches_rank_perf = (not flts) or any("commands::" in f or "rank_perf" in f for f in flts)
         if is_core_lib and touches_rank_perf and len(runs) > 1:
             parallel_runs.append((rlabel, cwd, exe, flts + ["--skip", "rank_perf_200_tabs_2000_history"], dcmd, bool(flts)))
@@ -649,14 +667,18 @@ def build_and_run_parallel(specs):
     failed = []
     timings = []
     with ThreadPoolExecutor(max_workers=min(len(parallel_runs) or 1, 6)) as pool:
-        for rlabel, code, dt, out, err, dcmd in pool.map(run_one, parallel_runs):
+        futs = [pool.submit(run_one, item) for item in parallel_runs]
+        for fut in as_completed(futs):
+            rlabel, code, dt, out, err, dcmd = fut.result()
             timings.append(f"{rlabel} {dt:.1f}s")
+            print(f"  {'done' if code == 0 else 'FAIL'} {rlabel} ({dt:.1f}s)", flush=True)
             if code != 0:
                 failed.append((rlabel, out, err, dcmd))
 
     for item in isolated_runs:
         rlabel, code, dt, out, err, dcmd = run_one(item)
         timings.append(f"{rlabel} {dt:.1f}s")
+        print(f"  {'done' if code == 0 else 'FAIL'} {rlabel} ({dt:.1f}s)", flush=True)
         if code != 0:
             failed.append((rlabel, out, err, dcmd))
 
@@ -674,27 +696,54 @@ def build_and_run_parallel(specs):
                 for l in text.splitlines()[-20:]:
                     print(f"  {l}", file=sys.stderr)
             print(f"  rerun: {' '.join(dcmd)}", file=sys.stderr)
-        names = ", ".join(r[0] for r in failed)
-        print(f"\ncheck-changed --fast: FAILED ({names})", file=sys.stderr)
-        return 1
+        return 1, [r[0] for r in failed], f"build {build_s:.1f}s | {', '.join(timings)}"
 
     total_s = time.monotonic() - t_all
-    print(f"\ncheck-changed --fast: ok (build {build_s:.1f}s | {', '.join(timings)} — total {total_s:.1f}s)")
-    return 0
+    return 0, [], f"build {build_s:.1f}s | {', '.join(timings)} — total {total_s:.1f}s"
 
 sys.stdout.flush()
 rc = 0
 if run_fast:
+    fast_failed = []
+    fast_summary = ""
     if test_specs:
-        rc = build_and_run_parallel(test_specs)
-    elif not any(not c.startswith("scripts/check-") for c in extra_cmds):
-        print("\ncheck-changed --fast: no Rust test targets selected for these files.")
-    for cmd in sorted(extra_cmds):
-        if not cmd.startswith("scripts/check-"):
-            print(f"\n>>> {cmd}", flush=True)
-            r = subprocess.run(cmd, shell=True)
-            if r.returncode != 0:
+        frc, fnames, fast_summary = build_and_run_parallel(test_specs)
+        if frc != 0:
+            rc = frc
+            fast_failed.extend(fnames)
+    fast_extras = [c for c in sorted(extra_cmds) if not c.startswith("scripts/check-")]
+    for cmd in fast_extras:
+        print(f"\n>>> {cmd}", flush=True)
+        r = subprocess.run(cmd, shell=True)
+        if r.returncode != 0:
+            if rc == 0:
                 rc = r.returncode
+            fast_failed.append(cmd)
+
+    skipped = []
+    if scene_cmd and not run_scenes:
+        skipped.append("scenes")
+    if trace_cmd and not run_traces:
+        skipped.append("traces")
+    if live_cmd and not run_live:
+        skipped.append(" ".join(live_cmd))
+    if not run_live:
+        for c in sorted(extra_cmds):
+            if c.startswith("scripts/check-"):
+                skipped.append(c)
+
+    if fast_failed:
+        sys.stdout.flush()
+        print(f"\ncheck-changed --fast: FAILED ({', '.join(fast_failed)})", file=sys.stderr)
+    elif not test_specs and not fast_extras:
+        if skipped:
+            print(f"\ncheck-changed --fast: ok (no fast checks). Not run: {', '.join(skipped)}")
+        else:
+            print(f"\ncheck-changed --fast: no automatic check covers: {', '.join(files)}")
+    else:
+        detail = fast_summary or f"{len(fast_extras)} extra check(s)"
+        not_run = f" Not run: {', '.join(skipped)}" if skipped else ""
+        print(f"\ncheck-changed --fast: ok ({detail}).{not_run}")
 
 if run_scenes and scene_cmd:
     print(f"\n>>> {' '.join(scene_cmd)}", flush=True)

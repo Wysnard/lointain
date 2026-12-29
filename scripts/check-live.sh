@@ -93,6 +93,11 @@ RUN_META=(
   "23|ext-late-popup|extension popup shown once at final size"
 )
 
+if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
+  awk 'NR>1 && /^#/{sub(/^# ?/,""); print; next} NR>1{exit}' "$0"
+  exit 0
+fi
+
 if [ "${1:-}" = "--list" ] || [ "${1:-}" = "-l" ]; then
   printf "%-4s %-20s %s\n" "RUN" "TAG" "CHECK"
   for entry in "${RUN_META[@]}"; do

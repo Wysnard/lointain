@@ -90,6 +90,183 @@ thread_local! {
     );
 }
 
+// ---- Step catalog & typo suggestions ----
+
+/// Catalog of supported poke steps and `wait-*` gates: `(name, arg_hint, summary)`.
+pub const POKE_STEPS: &[(&str, &str, &str)] = &[
+    // Wait gates (prefix with @SECS before '=' to override the 15s default timeout)
+    ("wait-loaded", "[@SECS][=URL_SUBSTR]", "Wait until active tab finishes loading (fails on recovery or cert/security error)"),
+    ("wait-url", "[@SECS]=SUBSTR", "Wait until active tab URL contains SUBSTR"),
+    ("wait-title", "[@SECS]=SUBSTR", "Wait until active tab title contains SUBSTR"),
+    ("wait-rect", "[@SECS]", "Wait until active tab has a placed page rect"),
+    ("wait-popover", "[@SECS]", "Wait until an extension popup popover is placed"),
+    ("wait-no-popover", "[@SECS]", "Wait until no extension popup popover is open"),
+    ("wait-download-done", "[@SECS][=NAME]", "Wait until a download finishes"),
+    ("wait-recovery", "[@SECS]", "Wait until active tab shows native recovery screen"),
+    ("wait-tabs", "[@SECS]=N", "Wait until at least N tabs exist"),
+    ("wait-space", "[@SECS]=NAME", "Wait until active Space is NAME"),
+    // Inspection & diagnostics
+    ("status?", "", "One-line active tab health summary (exits non-zero on recovery or load error)"),
+    ("state?", "", "Dump active Space, tabs, cookie jars, confirm dialog, and toast"),
+    ("check?", "", "Verify Browser::check invariants, single modal, and no stray page windows"),
+    ("dump", "", "Dump bar, tabs, theme, sidebar, find, active page, and recovery details"),
+    ("focus?", "", "Print active tab and whether its page window is key"),
+    ("split?", "", "Print split view axis, partner rects, and active tab"),
+    ("space?", "", "Print active Space, swipe offset, and visible pages"),
+    ("pages?", "", "Print AppKit page window flags and coordinates"),
+    ("windows", "[TAG]", "Dump AppKit windows"),
+    ("overlays?", "[TAG]", "Print native overlay windows (Bar, Peek, Hover, Status, etc.)"),
+    ("extra-windows?", "", "List visible windows outside browser, pages, and overlays"),
+    ("page-rect", "", "Print active page rect in window coordinates"),
+    ("frame", "[X;Y;W;H]", "Get or set main browser window frame (bounds: w,h <= 20000)"),
+    ("downloads", "", "List current downloads and states"),
+    ("history?", "", "List history URLs"),
+    ("kept?", "", "Print kept/pinned tab and shelf state"),
+    ("hover?", "", "Print hovered sidebar row and page key state"),
+    ("fs?", "", "Print fullscreen and traffic-light state"),
+    ("numbers?", "[TAG]", "Print tab number overlay visibility"),
+    ("sidebar-keys?", "", "Print sidebar keyboard focus and tab/kept counts"),
+    ("drag-status", "", "Print drag overlay window state"),
+    ("popup-place", "", "Print extension popover placement and state"),
+    ("pill?", "", "Print agent pill state and placement"),
+    ("tasks?", "", "Print running and completed agent tasks"),
+    ("report?", "", "Print crash report card state"),
+    ("shot", "=PREFIX", "Capture window-server PNGs to LOINTAIN_SHOTS/PREFIX-*.png"),
+    // Navigation, tabs, splits & Spaces
+    ("open", "=URL", "Open URL in a new tab"),
+    ("go", "=URL", "Navigate active tab to URL"),
+    ("split-open", "=URL", "Open URL in split view beside active tab"),
+    ("split-flip", "", "Toggle side-by-side / stacked split axis"),
+    ("select", "=TAB_ID", "Select tab by numeric ID"),
+    ("close", "", "Close active tab"),
+    ("reopen", "", "Reopen last closed tab"),
+    ("next-tab", "", "Switch to next tab"),
+    ("back", "", "Navigate active tab back"),
+    ("retry-recovery", "", "Retry active tab's recovery screen"),
+    ("space", "=NAME", "Switch to Space NAME"),
+    ("next-space", "", "Switch to next Space"),
+    ("move", "=SPACE", "Move active tab to Space NAME"),
+    ("folder", "=NAME", "Put active tab into a new folder NAME"),
+    ("sleep-wake", "", "Sleep and immediately wake active tab"),
+    ("stray", "=SPACE", "Test helper: put SPACE's active page on screen behind engine"),
+    // Bar, find, UI & dialogs
+    ("bar", "", "Open command bar in NewTab mode"),
+    ("toggle-bar", "", "Toggle command bar"),
+    ("edit", "", "Open command bar in EditUrl mode"),
+    ("type", "=TEXT", "Set command bar query text (use 'type=' to clear)"),
+    ("down", "", "Move command bar selection down"),
+    ("enter", "", "Submit command bar"),
+    ("esc", "", "Close command bar"),
+    ("keep-bar", "", "Keep bar/popover open in background checks"),
+    ("sidebar", "", "Toggle sidebar"),
+    ("find", "", "Open find in page"),
+    ("find-next", "", "Find next match"),
+    ("accept", "", "Accept open confirm dialog"),
+    ("cancel", "", "Cancel open confirm dialog"),
+    ("toast-action", "", "Trigger visible toast action (e.g. Undo)"),
+    ("click-dialog", "=cancel|leave|X;Y", "Click Chromium dialog button or point"),
+    ("overlay", "=peek|hover|status|nav|preview|gone", "Open or close a native overlay"),
+    ("scheme", "=dark|light|system", "Set color scheme"),
+    ("glass", "", "Toggle window glass transparency"),
+    ("toggle-fs", "", "Toggle native macOS fullscreen"),
+    ("strip-back", "", "Test helper: restore macOS fullscreen strip"),
+    ("front", "", "Activate Lointain window"),
+    // Input, pointer & scrolling
+    ("key", "=CHORD", "Dispatch page-table shortcut chord (e.g. cmd+w)"),
+    ("press", "=CHORD|esc", "Send real AppKit key event to active page"),
+    ("hold", "=CHORD", "Send repeated AppKit key events to active page"),
+    ("press-window", "=KEY", "Send real AppKit key to key window (esc, enter, up, down, char, chord)"),
+    ("hold-window", "=KEY", "Send repeated AppKit key to key window"),
+    ("modifiers", "=[cmd|cmd+KEY]", "Hold or release modifier flags over page"),
+    ("type-page", "=TEXT", "Type lowercase text into active page"),
+    ("click-page", "", "Click center of active page"),
+    ("click-partner", "", "Click center of split partner page"),
+    ("click-ui", "=X;Y", "Click browser UI at window point X;Y"),
+    ("rclick-ui", "=X;Y", "Right-click browser UI at X;Y"),
+    ("cmd-click-ui", "=X;Y", "Cmd-click browser UI at X;Y"),
+    ("shift-click-ui", "=X;Y", "Shift-click browser UI at X;Y"),
+    ("dclick-ui", "=X;Y", "Double-click browser UI at X;Y"),
+    ("drag-ui", "=X;Y;X2;Y2", "Drag browser UI from X;Y to X2;Y2"),
+    ("drag-at", "=X;Y", "Start/move simulated sidebar tab drag at X;Y"),
+    ("drag-end", "", "End simulated tab drag"),
+    ("place", "=X;Y;W;H", "Place active page rect directly (bounds: w,h <= 20000)"),
+    ("scroll", "[=SECS]", "Drive trackpad scroll on active page"),
+    ("point", "", "Move synthetic pointer over sidebar"),
+    ("point-real", "", "Move real macOS cursor over sidebar (requires LOINTAIN_E2E=1 in background)"),
+    ("point-at", "=X;Y", "Move real macOS cursor to X;Y (requires LOINTAIN_E2E=1 in background)"),
+    ("point-top", "=X", "Move real macOS cursor to screen top at X (requires LOINTAIN_E2E=1 in background)"),
+    ("swipe", "[=DX]", "Drive two-finger Space swipe over sidebar"),
+    ("swipe-late", "[=DX]", "Drive late-momentum Space swipe over sidebar"),
+    // Extensions, history, agents & reports
+    ("popup", "", "Toggle first loaded extension popup"),
+    ("popup-dock", "", "Open first docked extension popup"),
+    ("popup-tile", "", "Open first docked extension popup"),
+    ("open-ext", "", "Open first loaded extension"),
+    ("probe", "", "Write test extension marker status to document.title"),
+    ("title-from", "=JS", "Set document.title from JS expression"),
+    ("clear-history", "=hour|today|week|all", "Clear browsing history for range"),
+    ("remove-page", "=URL", "Remove URL from browsing history"),
+    ("ask", "=TEXT", "Start agent task from command bar"),
+    ("add", "=TEXT", "Add words to running agent task"),
+    ("answers-seen", "", "Mark open agent answers visible on screen"),
+    ("reply", "=yes|no", "Answer open agent questions"),
+    ("task", "=stop|again|read|signin|install", "Press button on newest agent task"),
+    ("pill-open", "", "Expand agent pill card"),
+    ("pill-small", "", "Shrink agent pill card"),
+    ("pill-put", "=X:Y", "Position agent pill at X:Y"),
+    ("report-read", "", "Expand crash report card"),
+    ("report-write", "=TEXT", "Set crash report note"),
+    ("report-send", "", "Submit open crash report"),
+    ("quit", "", "Quit Lointain cleanly"),
+    ("plan-end", "", "Marker step logged at end of a plan"),
+    ("crash-plant", "", "Abort process (for crash harness checks)"),
+];
+
+/// Formatted table of all poke steps and `wait-*` gates (`lointain poke --list`).
+pub fn step_list_text() -> String {
+    let mut out = String::from("Lointain dev poke steps (use with `scripts/session.sh poke NAME STEP...` or `LOINTAIN_POKE`):\n\n");
+    for (name, arg, desc) in POKE_STEPS {
+        let sig = if arg.is_empty() { (*name).to_string() } else { format!("{name}{arg}") };
+        out.push_str(&format!("  {sig:<34} {desc}\n"));
+    }
+    out
+}
+
+fn edit_distance(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let mut dp: Vec<usize> = (0..=b.len()).collect();
+    for (i, &ca) in a.iter().enumerate() {
+        let mut prev = dp[0];
+        dp[0] = i + 1;
+        for (j, &cb) in b.iter().enumerate() {
+            let tmp = dp[j + 1];
+            dp[j + 1] = (dp[j + 1] + 1).min(dp[j] + 1).min(prev + usize::from(ca != cb));
+            prev = tmp;
+        }
+    }
+    dp[b.len()]
+}
+
+fn suggest_step(unknown: &str) -> Option<&'static str> {
+    let head = unknown.split_once('=').map_or(unknown, |(h, _)| h);
+    let head = head.split_once('@').map_or(head, |(h, _)| h);
+    let max_d = (head.len() / 2).clamp(1, 3);
+    POKE_STEPS
+        .iter()
+        .map(|(name, _, _)| (*name, edit_distance(head, name)))
+        .filter(|(_, d)| *d <= max_d)
+        .min_by_key(|(_, d)| *d)
+        .map(|(name, _)| name)
+}
+
+fn unknown_step_msg(kind: &str, step: &str) -> String {
+    match suggest_step(step) {
+        Some(s) => format!("unknown {kind}: {step} (did you mean '{s}'? run 'lointain poke --list' for all steps)"),
+        None => format!("unknown {kind}: {step} (run 'lointain poke --list' for all steps)"),
+    }
+}
+
 fn misplaced_timeout_hint(wname: &str, warg: &str) -> String {
     if let Some((prefix, raw)) = warg.rsplit_once('@')
         && !raw.is_empty()
@@ -454,11 +631,14 @@ pub(crate) fn run_live(s: &mut State, step: &str, tx: &mut Tx) -> Result<(serde_
             WaitCheck::Ready => Ok((serde_json::json!({ "status": "ready" }), false)),
             WaitCheck::Pending => Ok((serde_json::json!({ "status": "pending", "state": describe_wait_state(s) }), false)),
             WaitCheck::Failed(reason) => Err(format!("{step} FAILED ({reason}; {})", describe_wait_state(s))),
-            WaitCheck::Unknown => Err(format!("unknown wait step: {step}")),
+            WaitCheck::Unknown => Err(unknown_step_msg("wait step", step)),
         };
     }
     eprintln!("[poke] {step}");
     let mut outcome = StepOutcome::Ok;
+    if matches!(step, "accept" | "cancel") && s.confirm.is_none() {
+        return Err(format!("{step}: no open confirmation dialog"));
+    }
     run_checked(s, step, tx, &mut outcome);
     match outcome {
         StepOutcome::Ok => Ok((serde_json::json!({ "step": step }), true)),
@@ -492,7 +672,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "kept?", "focus?", "fs?", "hover?", "strip-back", "toggle-fs", "popup-dock", "popup-tile",
         "popup", "open-ext", "popup-place", "downloads", "glass", "front", "probe", "find",
         "find-next", "drag-status", "drag-end", "split-flip", "click-partner", "click-page",
-        "split?", "cancel", "accept", "toast-action", "state?", "pill?", "report?", "report-read",
+        "split?", "cancel", "accept", "toast-action", "status?", "state?", "pill?", "report?", "report-read",
         "report-send", "pill-open", "pill-small", "tasks?", "back", "retry-recovery", "sleep-wake",
         "page-rect", "check?", "check?again", "crash-plant", "extra-windows?", "keep-bar", "down",
         "enter", "esc", "dump", "quit", "plan-end",
@@ -667,6 +847,10 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 }
             };
             let open: Vec<_> = s.agent_rows.desk.folders().filter_map(|f| Some((f, s.agent_rows.desk.on(f)?.id))).collect();
+            if open.is_empty() {
+                *outcome = StepOutcome::Err("reply: no open agent question".into());
+                return;
+            }
             for (fid, id) in open {
                 let clock = tx.clock();
                 eprintln!("[poke] answered: {}", crate::agent_rows::answer(s, fid, id, yes, clock));
@@ -744,6 +928,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "stray" => {
             if let Some(t) = s.b.spaces.iter().find(|sp| sp.name == arg).and_then(|sp| sp.active) {
                 engine::stray_page(t.0);
+            } else {
+                *outcome = StepOutcome::Err(format!("stray {arg:?}: no such Space with an active tab"));
             }
         }
         // Puts the active tab in a new folder NAME.
@@ -845,6 +1031,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             if let Some(id) = crate::extensions::dock_extensions(s).get(crate::extensions::dock_window(s).offset).map(|e| e.id.clone()) {
                 crate::extensions::open_from_dock(s, &id);
                 tx.animated();
+            } else {
+                *outcome = StepOutcome::Err(format!("{name}: no docked extension"));
             }
         }
         "popup" => {
@@ -859,6 +1047,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             let id = s.extensions.iter().find(|e| e.page.is_some()).map(|e| e.id.clone());
             if let Some(id) = id {
                 crate::extensions::open(s, &id);
+            } else {
+                *outcome = StepOutcome::Err("open-ext: no extension with a popup page is loaded".into());
             }
         }
         "popup-place" => eprintln!("[poke] popup-place {:?} page {:?} state={:?} tabs={}", engine::popover_place().map(|(k, r)| (k, r.map(f64::round))), s.b.current().active.and_then(|t| engine::page_rect(t.0)).map(|r| r.map(f64::round)), s.popover, s.b.tabs.len()),
@@ -943,7 +1133,13 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             }
             s.open_in_split(arg);
         }
-        "split-flip" => s.shortcut("split.flip", tx),
+        "split-flip" => {
+            if s.b.active_split().is_none() {
+                *outcome = StepOutcome::Err("split-flip: no active split".into());
+                return;
+            }
+            s.shortcut("split.flip", tx);
+        }
         // A real click in the middle of the split's other page, through AppKit.
         "click-partner" => {
             if let Some(p) = s.b.active_split().zip(s.b.current().active).and_then(|(sp, a)| sp.partner(a)) {
@@ -1014,6 +1210,34 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 *outcome = StepOutcome::Err("toast-action: no visible toast action".into());
             }
         }
+        "status?" => {
+            let Some(id) = s.b.current().active else {
+                eprintln!("[poke] active None OK");
+                return;
+            };
+            let (url, title, loading) = s.b.tab(id).map_or(("", "", false), |t| (t.url.as_str(), t.title.as_str(), t.loading));
+            let pending = s.pending.contains_key(&id);
+            if let Some(rec) = s.recovery.get(&id)
+                && !rec.retrying
+                && !loading
+                && !pending
+            {
+                let msg = format!("active tab {} {url} FAILED: {:?} {:?}", id.0, rec.kind, rec.heading());
+                eprintln!("[poke] {msg}");
+                *outcome = StepOutcome::Err(msg);
+            } else if let Some(err) = engine::last_load_error(id.0)
+                && !loading
+                && !pending
+            {
+                let msg = format!("active tab {} {url} FAILED: load error {err}", id.0);
+                eprintln!("[poke] {msg}");
+                *outcome = StepOutcome::Err(msg);
+            } else if loading || pending {
+                eprintln!("[poke] active tab {} {url} title={title:?} LOADING", id.0);
+            } else {
+                eprintln!("[poke] active tab {} {url} title={title:?} OK", id.0);
+            }
+        }
         "state?" => {
             let confirm = s.confirm.as_ref().map(|c| match c {
                 crate::confirm::SpaceConfirm::MoveBusy { title, why, dst, others, .. } => format!("MoveBusy {:?}", crate::confirm::move_busy_copy(title, why, dst, *others)),
@@ -1038,7 +1262,11 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // Words added to the running task of the Space on screen, as the bar and the card add them.
         "add" => {
             let fid = crate::agent_task::busy_in(s, s.b.active_space);
-            eprintln!("[poke] added: {}", fid.is_some_and(|f| crate::agent_task::add(s, f, &arg.replace("%2C", ","))));
+            let ok = fid.is_some_and(|f| crate::agent_task::add(s, f, &arg.replace("%2C", ",")));
+            eprintln!("[poke] added: {ok}");
+            if !ok {
+                *outcome = StepOutcome::Err("add: no running agent task in active Space".into());
+            }
         }
         // What the pill is, where its window is, and who has the keys.
         "pill?" => eprintln!("[poke] pill {} key={:?} page_is_key={}", crate::agent_pill::describe(s), s.pills.key, s.b.current().active.is_some_and(|t| engine::page_is_key(t.0))),
@@ -1055,9 +1283,21 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 c.note = rune::TextEdit::new(arg);
             }
         }
-        "report-send" => crate::report::submit(s, tx),
+        "report-send" => {
+            if s.reports.card.is_none() {
+                *outcome = StepOutcome::Err("report-send: no open crash report".into());
+                return;
+            }
+            crate::report::submit(s, tx);
+        }
         // Opens the card, and makes it one line.
-        "pill-open" => crate::agent_pill::open(s, tx),
+        "pill-open" => {
+            if crate::agent_pill::describe(s) == "none" {
+                *outcome = StepOutcome::Err("pill-open: no active agent pill".into());
+                return;
+            }
+            crate::agent_pill::open(s, tx);
+        }
         // Puts it there over the page, as a drag does: "pill-put=300:200", from the page's corner.
         "pill-put" => {
             if let Some([x, y]) = parse_finite_list::<2>(arg, ':') {
@@ -1392,7 +1632,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // Its own line in the log is all it is for: a script waits for it (check-live-focus.sh).
         "plan-end" => {}
         _ => {
-            *outcome = StepOutcome::Err(format!("unknown poke step: {step}"));
+            let msg = unknown_step_msg("poke step", step);
+            *outcome = StepOutcome::Err(msg);
             eprintln!("[poke] unknown step {step:?}");
         }
     }
@@ -1486,6 +1727,8 @@ mod tests {
             s.bar.open = true;
             s.confirm = Some(crate::confirm::SpaceConfirm::EndPrivate { return_focus: None });
             bad_res = Some(run_live(s, "check?", tx));
+            s.bar.open = false;
+            s.confirm = None;
             for step in [
                 "clear-history=junk",
                 "select=99999",
@@ -1523,6 +1766,16 @@ mod tests {
                 "toast-action",
                 "find-next",
                 "type",
+                "reply=yes",
+                "stray=Nowhere",
+                "popup-dock",
+                "open-ext",
+                "add=hi",
+                "report-send",
+                "split-flip",
+                "accept",
+                "cancel",
+                "pill-open",
             ] {
                 arg_errs.push((step, run_live(s, step, tx).is_err()));
             }
@@ -1531,6 +1784,10 @@ mod tests {
         for (step, is_err) in arg_errs {
             assert!(is_err, "expected {step:?} to fail with Err");
         }
+        assert_eq!(suggest_step("opne=https://example.com"), Some("open"));
+        assert_eq!(suggest_step("wait-laoded"), Some("wait-loaded"));
+        assert!(step_list_text().contains("wait-loaded"));
+        assert!(step_list_text().contains("status?"));
     }
 
     #[test]

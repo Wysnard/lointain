@@ -20,25 +20,39 @@ jobs="${LOINTAIN_JOBS:-}"
 scale=1
 while [ $# -gt 0 ]; do
   case "$1" in
-    --filter) filter="$2"; shift 2 ;;
+    --filter)
+      [ $# -ge 2 ] || { echo "compare-scenes.sh: --filter requires a glob pattern" >&2; exit 2; }
+      filter="$2"; shift 2 ;;
     --tree) want_tree=1; shift ;;
     --no-tree) want_tree=0; shift ;;
     --fail-on-diff) fail_on_diff=1; shift ;;
-    --jobs) jobs="$2"; shift 2 ;;
-    --scale) scale="$2"; shift 2 ;;
+    --jobs)
+      [ $# -ge 2 ] || { echo "compare-scenes.sh: --jobs requires a number" >&2; exit 2; }
+      jobs="$2"; shift 2 ;;
+    --scale)
+      [ $# -ge 2 ] || { echo "compare-scenes.sh: --scale requires a number" >&2; exit 2; }
+      scale="$2"; shift 2 ;;
     -h|--help)
-      sed -n '2,11p' "$0"
+      awk 'NR>1 && /^#/{sub(/^# ?/,""); print; next} NR>1{exit}' "$0"
       exit 0 ;;
+    -*)
+      echo "compare-scenes.sh: unknown option '$1' (use --help)" >&2; exit 2 ;;
     *)
       if [ -z "$rev" ]; then rev="$1"; shift
       elif [ -z "$size" ]; then size="$1"; shift
-      else echo "compare-scenes.sh: unexpected arg $1" >&2; exit 2; fi ;;
+      else echo "compare-scenes.sh: unexpected arg '$1' (use --help)" >&2; exit 2; fi ;;
   esac
 done
-: "${rev:?usage: scripts/compare-scenes.sh REV [WxH] [--filter GLOB,...] [--no-tree] [--fail-on-diff] [--jobs N]}"
+if [ -z "$rev" ]; then
+  echo "usage: scripts/compare-scenes.sh REV [WxH] [--filter GLOB,...] [--no-tree] [--fail-on-diff] [--jobs N]" >&2
+  exit 2
+fi
 
 root=$PWD
-sha=$(git rev-parse --verify "$rev^{commit}")
+if ! sha=$(git rev-parse --verify "$rev^{commit}" 2>/dev/null); then
+  echo "compare-scenes.sh: unknown revision '$rev'" >&2
+  exit 2
+fi
 wt=$root/target/compare-base-${sha:0:10}
 base_target=$root/target/compare-base-target
 cleanup() { git worktree remove --force "$wt" >/dev/null 2>&1 || true; }
