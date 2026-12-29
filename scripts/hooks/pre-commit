@@ -214,5 +214,6 @@ PY
 fi
 
 total_ms=$(( $(now_ms) - started_ms ))
-IFS=', '; joined="${timings[*]}"
+printf -v joined '%s, ' "${timings[@]}"
+joined=${joined%, }
 echo "pre-commit: ok (build $(fmt_s "$build_ms") | $joined — total $(fmt_s "$total_ms"))"

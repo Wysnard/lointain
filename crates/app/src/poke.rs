@@ -639,6 +639,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "point-at" => {
             if let Some((x, y)) = arg.split_once(';').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))) {
                 engine::move_real_pointer_to((x, y));
+            } else {
+                *outcome = StepOutcome::Err(format!("point-at {arg:?}: want x;y"));
             }
         }
         // The real cursor to the screen's top edge, X points from the window's left: what brings the
@@ -646,15 +648,22 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "point-top" => {
             if let Ok(x) = arg.parse() {
                 engine::move_real_pointer_to_top(x);
+            } else {
+                *outcome = StepOutcome::Err(format!("point-top {arg:?}: want numeric x"));
             }
         }
         "scheme" => s.engine.send(lointain_engine::Command::SetColorScheme(match arg { "dark" => Some(true), "light" => Some(false), _ => None })),
         "quit" => s.run(lointain_core::commands::Action::Quit, tx),
         // Moves the browser window to "x;y;w;h" (top-left screen points), or prints where it is.
         "frame" => {
-            let v: Vec<f64> = arg.split(';').filter_map(|n| n.parse().ok()).collect();
-            if let [x, y, w, h] = v.as_slice() {
-                engine::set_window_frame([*x, *y, *w, *h]);
+            if !arg.is_empty() {
+                let v: Vec<f64> = arg.split(';').filter_map(|n| n.parse().ok()).collect();
+                if let [x, y, w, h] = v.as_slice() {
+                    engine::set_window_frame([*x, *y, *w, *h]);
+                } else {
+                    *outcome = StepOutcome::Err(format!("frame {arg:?}: want x;y;w;h"));
+                    return;
+                }
             }
             eprintln!("[poke] frame {:?} screens {:?}", engine::window_frame().map(|r| r.map(f64::round)), engine::screen_areas().iter().map(|r| r.map(f64::round)).collect::<Vec<_>>());
         }
@@ -768,6 +777,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             if let Ok(n) = arg.parse() {
                 s.select(lointain_core::TabId(n));
                 tx.animated();
+            } else {
+                *outcome = StepOutcome::Err(format!("select {arg:?}: want numeric tab id"));
             }
         }
         "cancel" => {
@@ -830,6 +841,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             if let Some((x, y)) = arg.split_once(':').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))) {
                 use lointain_core::agent_place::{Across, Down, Place};
                 s.pills.place = Some(Place { across: Across::Left, x, down: Down::Top, y });
+            } else {
+                *outcome = StepOutcome::Err(format!("pill-put {arg:?}: want x:y"));
             }
         }
         "pill-small" => crate::agent_pill::shrink(s, tx),
@@ -883,8 +896,12 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // Places the active page at "x;y;w;h" directly (window not drawing is fine).
         "place" => {
             let v: Vec<f64> = arg.split(';').filter_map(|n| n.parse().ok()).collect();
-            if let (Some(t), [x, y, w, h]) = (s.b.current().active, v.as_slice()) {
-                engine::show(Some(t.0), [*x, *y, *w, *h], None);
+            if let [x, y, w, h] = v.as_slice() {
+                if let Some(t) = s.b.current().active {
+                    engine::show(Some(t.0), [*x, *y, *w, *h], None);
+                }
+            } else {
+                *outcome = StepOutcome::Err(format!("place {arg:?}: want x;y;w;h"));
             }
         }
         "page-rect" => {

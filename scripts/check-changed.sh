@@ -585,10 +585,15 @@ def build_and_run_parallel(specs):
     print(f"\ncheck-changed --fast: ok (build {build_s:.1f}s | {', '.join(timings)} — total {total_s:.1f}s)")
     return 0
 
+if need_core_all:
+    extra_cmds.discard("cargo test -p lointain-core --test cli_parse")
+
 rc = 0
 if run_fast:
     if test_specs:
         rc = build_and_run_parallel(test_specs)
+    elif not any(not c.startswith("scripts/check-") for c in extra_cmds):
+        print("\ncheck-changed --fast: no Rust test targets selected for these files.")
     for cmd in sorted(extra_cmds):
         if not cmd.startswith("scripts/check-"):
             print(f"\n>>> {cmd}", flush=True)

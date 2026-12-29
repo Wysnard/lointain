@@ -142,6 +142,9 @@ run_poke_steps() { # FOLDER STEP [STEP...]
 
 cmd=${1:-}; shift || true
 case "$cmd" in
+  -h|--help|help)
+    sed -n '2,29p' "$0"
+    exit 0 ;;
   start)
     rebuild=0
     use_test_sites=0
