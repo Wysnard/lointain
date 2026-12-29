@@ -599,6 +599,12 @@ pub fn frame_top_left(w: &NSWindow) -> Option<[f64; 4]> {
     Some([f.origin.x, ph - f.origin.y - f.size.height, f.size.width, f.size.height])
 }
 
+/// The size of `w`'s content, which overlay windows are placed in.
+pub fn content_size(w: &NSWindow) -> Option<[f64; 2]> {
+    let s = w.contentView()?.bounds().size;
+    Some([s.width, s.height])
+}
+
 /// The full usable display frame of the screen holding `w`, as a top-left rect in screen points.
 /// Subtracts the camera-housing safe-area inset on notched MacBooks so the bottom of a windowed
 /// HTML5 fullscreen video is never pushed off-screen when AppKit constrains `y` below the notch.
