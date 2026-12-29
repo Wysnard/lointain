@@ -3524,6 +3524,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             blurred: None,
         });
     }),
+    ("settings-shortcuts-conflict", |s| {
+        s.open_settings();
+        s.settings.section = settings::Section::Shortcuts;
+        let _ = settings::apply_shortcut_from_bar(s, "find.open", Some(vec!["cmd+s".into()]), true);
+        settings::reset_key(s, "sidebar.toggle");
+    }),
 ];
 
 // ---- Fixtures: tab selection --------------------------------------------------------------------

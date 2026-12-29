@@ -247,7 +247,7 @@ impl Default for SettingsState {
 }
 
 impl SettingsState {
-    fn clear_error(&mut self, field: &FeedbackField) {
+    pub(crate) fn clear_error(&mut self, field: &FeedbackField) {
         self.errors.retain(|(f, _)| f != field);
     }
 
@@ -996,6 +996,7 @@ pub fn reset_key(s: &mut State, id: &str) {
         }
         Err(KeySaveError::Change(KeyChangeError::Conflict { target_id, conflicts, .. })) => {
             let summary = KeyChangeError::format_conflict_summary(&conflicts);
+            s.settings.recording_key = None;
             s.settings.pending_conflict = Some(ShortcutConflict {
                 target_id: target_id.to_string(),
                 action: ConflictAction::Reset,
@@ -1077,12 +1078,7 @@ pub fn apply_shortcut_from_bar(
         Ok(res) => res,
         Err(err) => {
             let msg = err.to_string();
-            if matches!(
-                err,
-                KeySaveError::Change(KeyChangeError::ReservedChord(_) | KeyChangeError::Conflict { .. })
-            ) {
-                s.warn(&msg);
-            }
+            s.warn(&msg);
             return Err(msg);
         }
     };

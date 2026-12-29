@@ -118,9 +118,10 @@ fn inline_comment(line: &str) -> &str {
     ""
 }
 
-/// Counts unmatched `[` minus `]` outside double-quoted strings and comments on a line.
+/// Counts unmatched `[` minus `]` outside double- or single-quoted strings and comments on a line.
 fn bracket_delta(line: &str) -> i32 {
-    let mut in_quotes = false;
+    let mut in_double = false;
+    let mut in_single = false;
     let mut escaped = false;
     let mut delta = 0i32;
     for ch in line.chars() {
@@ -129,11 +130,12 @@ fn bracket_delta(line: &str) -> i32 {
             continue;
         }
         match ch {
-            '\\' if in_quotes => escaped = true,
-            '"' => in_quotes = !in_quotes,
-            '#' if !in_quotes => break,
-            '[' if !in_quotes => delta += 1,
-            ']' if !in_quotes => delta -= 1,
+            '\\' if in_double => escaped = true,
+            '"' if !in_single => in_double = !in_double,
+            '\'' if !in_double => in_single = !in_single,
+            '#' if !in_double && !in_single => break,
+            '[' if !in_double && !in_single => delta += 1,
+            ']' if !in_double && !in_single => delta -= 1,
             _ => {}
         }
     }
@@ -476,7 +478,10 @@ impl KeyChangeError {
     /// Formats an error for CLI output (includes chord text, owner command ids, and `--replace`).
     pub fn to_cli_message(&self) -> String {
         match self {
-            KeyChangeError::BrokenFile(e) => format!("keys.toml has an error ({e}); fix it before saving"),
+            KeyChangeError::BrokenFile(e) => {
+                let inner = e.strip_prefix("keys.toml: ").unwrap_or(e);
+                format!("keys.toml has an error ({inner}); fix it before saving")
+            }
             KeyChangeError::UnknownCommand(id) => {
                 format!("unknown shortcut command '{id}'. Run `lointain keys list` to see all commands.")
             }
@@ -508,7 +513,10 @@ impl KeyChangeError {
 impl fmt::Display for KeyChangeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            KeyChangeError::BrokenFile(e) => write!(f, "keys.toml has an error ({e}); fix it before saving"),
+            KeyChangeError::BrokenFile(e) => {
+                let inner = e.strip_prefix("keys.toml: ").unwrap_or(e);
+                write!(f, "keys.toml has an error ({inner}); fix it before saving")
+            }
             KeyChangeError::UnknownCommand(id) => {
                 write!(f, "unknown shortcut command '{id}'. Run `lointain keys list` to see all commands.")
             }
@@ -592,6 +600,55 @@ fn format_io_error(e: io::Error) -> String {
     }
 }
 
+fn all_known_shortcut_ids() -> Vec<&'static str> {
+    let mut ids: Vec<&'static str> = crate::settings::all_shortcut_commands().into_iter().map(|(id, _)| id).collect();
+    for a in Action::UNLISTED {
+        let id = a.id();
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+fn unpatchable_syntax_error() -> KeyChangeError {
+    KeyChangeError::InvalidResult(
+        "keys.toml uses a syntax Lointain cannot patch safely; edit keys.toml directly".to_string(),
+    )
+}
+
+/// Verifies that the patched `keymap` has the exact expected chords for `target_id`, every
+/// `replaced` owner (losing only `removed_from_owners`), and leaves every other command unchanged.
+fn verify_keys_postcondition(
+    before: &Keymap,
+    after: &Keymap,
+    target_id: &'static str,
+    expected_target: &[Chord],
+    replaced: &[String],
+    removed_from_owners: &[Chord],
+) -> Result<(), KeyChangeError> {
+    for id in all_known_shortcut_ids() {
+        let actual = after.chords(id);
+        if id == target_id {
+            if actual != expected_target {
+                return Err(unpatchable_syntax_error());
+            }
+        } else if replaced.iter().any(|o| o == id) {
+            let expected: Vec<Chord> = before
+                .chords(id)
+                .into_iter()
+                .filter(|c| !removed_from_owners.contains(c))
+                .collect();
+            if actual != expected {
+                return Err(unpatchable_syntax_error());
+            }
+        } else if actual != before.chords(id) {
+            return Err(unpatchable_syntax_error());
+        }
+    }
+    Ok(())
+}
+
 /// Pure single-source-of-truth transition for all `keys.toml` edits (Settings, command bar, CLI).
 ///
 /// Validates existing `keys.toml`, normalizes legacy command ids via `current_id`, validates
@@ -610,12 +667,17 @@ pub fn change_keys(text: &str, change: KeyChange) -> Result<KeyChangeResult, Key
         KeyChange::ResetAll => {
             let updated = reset_key_bindings(text);
             let keymap = Keymap::parse(&updated, &actions).map_err(KeyChangeError::InvalidResult)?;
+            let defaults = Keymap::default();
+            if all_known_shortcut_ids().into_iter().any(|id| keymap.chords(id) != defaults.chords(id)) {
+                return Err(unpatchable_syntax_error());
+            }
             Ok(KeyChangeResult { text: updated, keymap, outcome: KeyOutcome::ResetAll })
         }
         KeyChange::Unbind { id } => {
             let id = canonical_shortcut_id(&id).ok_or_else(|| KeyChangeError::UnknownCommand(id))?;
             let updated = set_key_binding(text, id, Some(&[]));
             let keymap = Keymap::parse(&updated, &actions).map_err(KeyChangeError::InvalidResult)?;
+            verify_keys_postcondition(&current_km, &keymap, id, &[], &[], &[])?;
             Ok(KeyChangeResult { text: updated, keymap, outcome: KeyOutcome::Unbound { id } })
         }
         KeyChange::Bind { id, chords, replace } => {
@@ -623,6 +685,7 @@ pub fn change_keys(text: &str, change: KeyChange) -> Result<KeyChangeResult, Key
             if chords.is_empty() {
                 let updated = set_key_binding(text, id, Some(&[]));
                 let keymap = Keymap::parse(&updated, &actions).map_err(KeyChangeError::InvalidResult)?;
+                verify_keys_postcondition(&current_km, &keymap, id, &[], &[], &[])?;
                 return Ok(KeyChangeResult { text: updated, keymap, outcome: KeyOutcome::Unbound { id } });
             }
 
@@ -678,6 +741,7 @@ pub fn change_keys(text: &str, change: KeyChange) -> Result<KeyChangeResult, Key
             let chord_texts: Vec<String> = parsed_chords.iter().map(|c| c.text()).collect();
             updated = set_key_binding(&updated, id, Some(&chord_texts));
             let keymap = Keymap::parse(&updated, &actions).map_err(KeyChangeError::InvalidResult)?;
+            verify_keys_postcondition(&current_km, &keymap, id, &parsed_chords, &replaced, &parsed_chords)?;
             Ok(KeyChangeResult {
                 text: updated,
                 keymap,
@@ -728,6 +792,7 @@ pub fn change_keys(text: &str, change: KeyChange) -> Result<KeyChangeResult, Key
             }
             updated = set_key_binding(&updated, id, None);
             let keymap = Keymap::parse(&updated, &actions).map_err(KeyChangeError::InvalidResult)?;
+            verify_keys_postcondition(&current_km, &keymap, id, &defaults, &replaced, &defaults)?;
             let chords = keymap.chords(id);
             Ok(KeyChangeResult {
                 text: updated,
@@ -1172,5 +1237,48 @@ mod tests {
         assert_eq!(parsed.hint("sidebar.toggle"), "⌘B");
         assert_eq!(parsed.hint("find.open"), "⌘J");
         assert_eq!(keymap_overrides_toml(&Keymap::default()), "");
+    }
+
+    #[test]
+    fn change_keys_handles_single_quoted_brackets_and_refuses_unpatchable_tables() {
+        // Single-quoted value with '[' must not eat subsequent bindings.
+        let src = "\"page.back\" = 'cmd+['\n\"find.open\" = \"cmd+j\"\n\"sidebar.toggle\" = \"cmd+b\"\n";
+        let r = change_keys(
+            src,
+            KeyChange::Bind { id: "page.back".into(), chords: vec!["cmd+alt+left".into()], replace: false },
+        )
+        .expect("single-quoted bracket value patched safely");
+        assert_eq!(r.keymap.hint("page.back"), "⌥⌘←");
+        assert_eq!(r.keymap.hint("find.open"), "⌘J", "following binding preserved");
+        assert_eq!(r.keymap.hint("sidebar.toggle"), "⌘B", "second following binding preserved");
+
+        // Table-section bindings that set_key_binding cannot remove fail with InvalidResult instead
+        // of silently reporting success (or stripping another command on reset --replace).
+        let tabled = "[tab]\nclose = \"cmd+shift+x\"\n";
+        assert!(matches!(
+            change_keys(tabled, KeyChange::Reset { id: "tab.close".into(), replace: false }),
+            Err(KeyChangeError::InvalidResult(_))
+        ));
+        assert!(matches!(
+            change_keys(tabled, KeyChange::ResetAll),
+            Err(KeyChangeError::InvalidResult(_))
+        ));
+
+        let tabled_stolen = "\"find.open\" = \"cmd+w\"\n[tab]\nclose = \"cmd+shift+x\"\n";
+        assert!(matches!(
+            change_keys(tabled_stolen, KeyChange::Reset { id: "tab.close".into(), replace: true }),
+            Err(KeyChangeError::InvalidResult(_))
+        ));
+
+        // Legacy id inside a table is also caught by postcondition verification.
+        let legacy_table = "[folder]\narchive = \"ctrl+a\"\n";
+        assert!(matches!(
+            change_keys(legacy_table, KeyChange::Unbind { id: "folder.let_go".into() }),
+            Err(KeyChangeError::InvalidResult(_))
+        ));
+        assert!(matches!(
+            change_keys(legacy_table, KeyChange::Bind { id: "folder.let_go".into(), chords: vec!["ctrl+b".into()], replace: false }),
+            Err(KeyChangeError::InvalidResult(_))
+        ));
     }
 }

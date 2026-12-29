@@ -279,9 +279,14 @@ fn shortcuts_recording_and_reset_conflict_prompts_replace_atomically() {
     assert_eq!(rt.state.keymap().hint("find.open"), "⌘S");
     assert_eq!(rt.state.keymap().hint("sidebar.toggle"), "");
 
-    // Clicking Reset on sidebar.toggle must prompt instead of silently leaving it unbound.
+    // Clicking Reset on sidebar.toggle must prompt instead of silently leaving it unbound,
+    // and must clear any active recording on another row.
+    rt.update(|s, _| {
+        s.settings.recording_key = Some("bar.edit".into());
+    });
     assert!(draws(&rt, "settings-key-reset-sidebar.toggle"));
     click_key_at(&mut rt, "settings-key-reset-sidebar.toggle", &mut t);
+    assert!(rt.state.settings.recording_key.is_none(), "reset conflict must end recording on other rows");
     assert!(draws(&rt, "settings-key-conflict-sidebar.toggle"));
     assert!(draws(&rt, "settings-key-replace-sidebar.toggle"));
     assert_eq!(rt.state.keymap().hint("sidebar.toggle"), "");
@@ -363,7 +368,7 @@ fn keymap_reload_and_bar_edit_clear_stale_pending_conflict() {
     assert!(rt.state.settings.pending_conflict.is_some());
     assert!(draws(&rt, "settings-key-conflict-find.open"));
 
-    // External keys.toml edit + reload clears the stale conflict banner.
+    // External keys.toml edit + reload clears both the conflict banner and its stale inline error.
     std::fs::write(dir.join("keys.toml"), "\"sidebar.toggle\" = \"cmd+b\"\n").unwrap();
     rt.update(|s, _| {
         assert!(s.reload_keys());
@@ -371,6 +376,10 @@ fn keymap_reload_and_bar_edit_clear_stale_pending_conflict() {
     rt.frame(3.0);
     assert!(rt.state.settings.pending_conflict.is_none());
     assert!(!draws(&rt, "settings-key-conflict-find.open"));
+    assert!(
+        !all_texts(&rt).iter().any(|t| t.contains("is already used by")),
+        "stale conflict error text must be cleared on reload"
+    );
 
     // Trigger another conflict, then edit from the command bar: also clears pending_conflict.
     rt.update(|s, _| {

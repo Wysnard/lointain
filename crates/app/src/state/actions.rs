@@ -1018,7 +1018,13 @@ impl State {
             self.notify("keys.toml leaves the command bar with no key. The New tab row still opens it.");
         }
         self.keymap = k;
-        self.settings.pending_conflict = None;
+        if let Some(conflict) = self.settings.pending_conflict.take() {
+            let field = crate::settings::FeedbackField::Shortcut(conflict.target_id);
+            self.settings.clear_error(&field);
+            if self.settings.feedback.as_ref().is_some_and(|f| f.field == field) {
+                self.settings.feedback = None;
+            }
+        }
     }
 
     /// Opens keys.toml in the default editor.
