@@ -13,16 +13,16 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/state/settings.rs:239  edit: DownloadFolderChanged must emit Host::DownloadDir across all routes. exit 101
-  killed    crates/app/src/state/settings.rs:242  edit: PopoverCornerChanged must emit Host::PopoverLeft across all routes. exit 101
-  killed    crates/app/src/state/settings.rs:257  edit: AgentProgramChosen must clear agent stand-ins across Settings and command bar. exit 101
-  killed    crates/app/src/state/settings.rs:264  edit: Setting non-empty pinned_extensions from any route must clear pins_cleared. exit 101
-  killed    crates/app/src/state/settings.rs:260  edit: DraftFieldChanged must sync untouched Settings text fields. exit 101
-  killed    crates/app/src/files.rs:185  edit: Missing config.toml during reload must not reset live settings to defaults. exit 101
-  killed    crates/app/src/state/settings.rs:550  edit: No-op reload while same file problem pill is visible must return false (0 redraws). exit 101
-  killed    crates/app/src/state/settings.rs:442  edit: Unsaved live edits must survive reloads when disk did not deliberately change that key. exit 101
-  killed    crates/app/src/state/settings.rs:232  edit: Non-flipping scheme change must still call apply_theme for popup border look. exit 101
-  killed    crates/app/src/state/settings.rs:457  edit: Repairing config.toml must flush waiting unsaved edits and clear the stale error banner. exit 101
-  killed    crates/app/src/state/settings.rs:112  edit: Saving after config.toml was deleted must recreate full commented config, not one key. exit 101
-  killed    crates/app/src/state/settings.rs:557  edit: Re-saving a broken file after dismissal or displacing the pill must restore the file problem pill. exit 101
+  killed    crates/app/src/state/settings.rs:240  edit: DownloadFolderChanged must emit Host::DownloadDir across all routes. exit 101
+  killed    crates/app/src/state/settings.rs:243  edit: PopoverCornerChanged must emit Host::PopoverLeft across all routes. exit 101
+  killed    crates/app/src/state/settings.rs:258  edit: AgentProgramChosen must clear agent stand-ins across Settings and command bar. exit 101
+  killed    crates/app/src/state/settings.rs:265  edit: Setting non-empty pinned_extensions from any route must clear pins_cleared. exit 101
+  killed    crates/app/src/state/settings.rs:261  edit: DraftFieldChanged must sync untouched Settings text fields. exit 101
+  killed    crates/app/src/files.rs:188  edit: Missing config.toml during reload must not reset live settings to defaults. exit 101
+  killed    crates/app/src/state/settings.rs:599  edit: No-op reload while same file problem pill is visible must return false (0 redraws). exit 101
+  killed    crates/app/src/state/settings.rs:489  edit: Unsaved live edits must survive reloads when disk did not deliberately change that key. exit 101
+  killed    crates/app/src/state/settings.rs:233  edit: Non-flipping scheme change must still call apply_theme for popup border look. exit 101
+  killed    crates/app/src/state/settings.rs:506  edit: Repairing config.toml must flush waiting unsaved edits and clear the stale error banner. exit 101
+  killed    crates/app/src/state/settings.rs:113  edit: Saving after config.toml was deleted must recreate full commented config, not one key. exit 101
+  killed    crates/app/src/state/settings.rs:606  edit: Re-saving a broken file after dismissal or displacing the pill must restore the file problem pill. exit 101
   killed    crates/app/src/settings/mod.rs:1054  edit: Reset to defaults must update live State.config, Theme, and disk. exit 101

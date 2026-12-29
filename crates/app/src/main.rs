@@ -249,7 +249,10 @@ fn main() {
     problems.extend(missing);
     // Commands to Chromium, written to the file LOINTAIN_TRACE names when it is set.
     let keep_history = loaded.config_ok.then_some(loaded.config.history.keep_days);
+    let startup_config_ok = loaded.config_ok;
+    let startup_rejected_keys = loaded.rejected_keys.clone();
     let mut state = State::with(dir.clone(), loaded.config, lointain_core::theme::Theme::default_theme(), browser, vec![], mods, engine::seam::live());
+    state.seed_config_load(startup_config_ok, startup_rejected_keys);
     state.use_history(history);
     problems.extend(state.history_store.problem());
     state.saver = Some(files::Saver::new(&dir));

@@ -44,10 +44,11 @@ pub(crate) struct UnsavedEdit {
     pub(crate) table: Option<&'static str>,
     pub(crate) field: &'static str,
     pub(crate) value: TomlValue,
-    /// Value `key` held before this unsaved chain began; if a later reload reads `base` from disk,
-    /// disk did not deliberately edit this key (e.g. a syntax typo was fixed or another key saved),
-    /// so `value` stays live.
-    pub(crate) base: TomlValue,
+    /// Known value `key` held on disk before this unsaved chain began, or `None` when disk's value
+    /// for `key` was unknown (e.g. a syntax error or refused key at launch). When `None`, the
+    /// person's choice wins on the first clean read and is written to disk; when `Some(base)`, a
+    /// disk value differing from both `base` and `value` is a deliberate external edit.
+    pub(crate) base: Option<TomlValue>,
 }
 
 /// Outcome of applying a setting change and persisting it to `config.toml`.
@@ -286,10 +287,17 @@ impl State {
         if self.setting_queue.is_active() {
             return Err("another setting change is already running".into());
         }
-        let bases: Vec<(&'static core_settings::SettingSpec, TomlValue)> = disk_keys
+        let bases: Vec<(&'static core_settings::SettingSpec, Option<TomlValue>)> = disk_keys
             .iter()
             .filter_map(|(k, _)| core_settings::find(k))
-            .map(|spec| (spec, core_settings::value_of(self.config(), spec)))
+            .map(|spec| {
+                let base = if self.config_ever_read && !self.disk_unknown_keys.contains(spec.key) {
+                    Some(core_settings::value_of(self.config(), spec))
+                } else {
+                    None
+                };
+                (spec, base)
+            })
             .collect();
 
         self.apply_setting(change)?;
@@ -299,6 +307,7 @@ impl State {
         }
 
         let path = self.dir.join("config.toml");
+        let recreated = !path.exists();
         let mut combined: Vec<(Option<&'static str>, &'static str, TomlValue)> = self
             .unsaved_config_edits
             .iter()
@@ -312,6 +321,17 @@ impl State {
 
         match write_config_or_recreate(&path, self.config(), None, &combined) {
             Ok(()) => {
+                self.config_ever_read = true;
+                if recreated {
+                    self.disk_unknown_keys.clear();
+                } else {
+                    for e in &self.unsaved_config_edits {
+                        self.disk_unknown_keys.remove(e.key);
+                    }
+                    for (spec, _) in &bases {
+                        self.disk_unknown_keys.remove(spec.key);
+                    }
+                }
                 self.unsaved_config_edits.clear();
                 Ok(SaveOutcome::Saved)
             }
@@ -319,12 +339,8 @@ impl State {
                 for (spec, base) in bases {
                     let canonical = core_settings::value_of(self.config(), spec);
                     if let Some(pos) = self.unsaved_config_edits.iter().position(|e| e.key == spec.key) {
-                        if self.unsaved_config_edits[pos].base == canonical {
-                            self.unsaved_config_edits.remove(pos);
-                        } else {
-                            self.unsaved_config_edits[pos].value = canonical;
-                        }
-                    } else if canonical != base {
+                        self.unsaved_config_edits[pos].value = canonical;
+                    } else {
                         self.unsaved_config_edits.push(UnsavedEdit {
                             key: spec.key,
                             table: spec.table,
@@ -334,11 +350,7 @@ impl State {
                         });
                     }
                 }
-                if self.unsaved_config_edits.is_empty() {
-                    Ok(SaveOutcome::Saved)
-                } else {
-                    Ok(SaveOutcome::AppliedLiveSaveFailed(format_save_error(&reason)))
-                }
+                Ok(SaveOutcome::AppliedLiveSaveFailed(format_save_error(&reason)))
             }
         }
     }
@@ -357,6 +369,7 @@ impl State {
         }
         let spec = core_settings::find(key).ok_or_else(|| core_settings::unknown_key(key))?;
         let path = self.dir.join("config.toml");
+        let recreated = !path.exists();
         let mut combined: Vec<(Option<&'static str>, &'static str, TomlValue)> = self
             .unsaved_config_edits
             .iter()
@@ -365,6 +378,15 @@ impl State {
             .collect();
         combined.push((spec.table, spec.field, value.clone()));
         write_config_or_recreate(&path, self.config(), Some((spec.key, value)), &combined)?;
+        self.config_ever_read = true;
+        if recreated {
+            self.disk_unknown_keys.clear();
+        } else {
+            for e in &self.unsaved_config_edits {
+                self.disk_unknown_keys.remove(e.key);
+            }
+            self.disk_unknown_keys.remove(spec.key);
+        }
         self.unsaved_config_edits.clear();
         Ok(())
     }
@@ -384,12 +406,21 @@ impl State {
             return false;
         }
         let path = self.dir.join("config.toml");
+        let recreated = !path.exists();
         let edits: Vec<(Option<&'static str>, &'static str, TomlValue)> = self
             .unsaved_config_edits
             .iter()
             .map(|e| (e.table, e.field, e.value.clone()))
             .collect();
         if write_config_or_recreate(&path, self.config(), None, &edits).is_ok() {
+            self.config_ever_read = true;
+            if recreated {
+                self.disk_unknown_keys.clear();
+            } else {
+                for e in &self.unsaved_config_edits {
+                    self.disk_unknown_keys.remove(e.key);
+                }
+            }
             self.unsaved_config_edits.clear();
             crate::settings::clear_save_failed_banner(self, true);
             if self.toast.active().is_some_and(|t| t.message.starts_with("Not saved yet.")) {
@@ -398,6 +429,14 @@ impl State {
             return true;
         }
         false
+    }
+
+    /// Records whether startup `config.toml` parsed cleanly and which keys (if any) were refused
+    /// by per-key validation, so any unsaved choice made before a clean read has an unknown base
+    /// and wins when the file is repaired.
+    pub fn seed_config_load(&mut self, config_ok: bool, rejected_keys: Vec<&'static str>) {
+        self.config_ever_read = config_ok;
+        self.disk_unknown_keys = rejected_keys.into_iter().collect();
     }
 
     /// Seeds startup file-parse problems for `config.toml`, `keys.toml`, and `mods/` so later
@@ -427,19 +466,27 @@ impl State {
         if loaded.config_ok && !loaded.config_missing {
             self.history_expiry.config_read();
             // Reconcile pending unsaved live edits against disk before diffing:
+            // - key still refused on disk: keep live edit and retain the entry.
             // - disk == edit.value: reached disk, drop the pending entry.
-            // - disk == edit.base: file did not deliberately edit this key (e.g. typo fixed or
-            //   another key saved), so keep our live value in `loaded.config` and retain the entry.
-            // - otherwise: disk deliberately changed this key to another value; drop, let disk win,
-            //   and note every overridden key so the person isn't left wondering why their choice moved.
+            // - edit.base is None (unknown at launch due to typo/refusal) OR disk == base:
+            //   the person's choice wins; keep it in `loaded.config` and retain so we write it.
+            // - otherwise (known base differed from both disk and choice): deliberate external
+            //   edit; drop, let disk win, and note every overridden key.
             self.unsaved_config_edits.retain(|edit| {
                 let Some(spec) = core_settings::find(edit.key) else {
                     return false;
                 };
+                if loaded.rejected_keys.contains(&edit.key) {
+                    let _ = settings_events::reduce(
+                        &mut loaded.config,
+                        SettingChange::Set { key: edit.key, value: edit.value.clone() },
+                    );
+                    return true;
+                }
                 let disk_val = core_settings::value_of(&loaded.config, spec);
                 if disk_val == edit.value {
                     false
-                } else if disk_val == edit.base {
+                } else if edit.base.is_none() || edit.base.as_ref() == Some(&disk_val) {
                     let _ = settings_events::reduce(
                         &mut loaded.config,
                         SettingChange::Set { key: edit.key, value: edit.value.clone() },
@@ -450,6 +497,8 @@ impl State {
                     false
                 }
             });
+            self.config_ever_read = true;
+            self.disk_unknown_keys = loaded.rejected_keys.iter().copied().collect();
             changed |= self.apply_setting(SettingChange::Reload(Box::new(loaded.config))).unwrap_or(false);
             // If `config.toml` is now valid/writable and edits are still waiting, persist them now
             // and clear the stale save-failed banner so the next launch keeps what is on screen.
@@ -1089,20 +1138,130 @@ mod tests {
             let on_disk = Config::parse(&std::fs::read_to_string(&cfg_path).unwrap()).unwrap();
             assert!(on_disk.icon_labels, "on_quit flush must persist waiting edits");
 
-            // Round 2 F5 (Q5): reverting an unsaved edit back to disk's value on a read-only file
-            // clears pending edits and clears the red banner (nothing is unsaved).
-            let (mut s, dir) = make_state("q5");
+            // Fix 2: a failed write ALWAYS reports AppliedLiveSaveFailed and keeps the choice
+            // waiting even when it equals the live value (e.g. broken file has transparency="low",
+            // launch falls back to default "medium", user picks "medium" in Settings).
+            let (_unused_f2, dir) = make_state("fix2-same-as-live");
             let cfg_path = dir.join("config.toml");
-            std::fs::set_permissions(&cfg_path, std::fs::Permissions::from_mode(0o444)).unwrap();
-            crate::settings::set_transparency(&mut s, "high");
-            assert!(s.settings.feedback.as_ref().is_some_and(|f| f.is_err));
+            let low_src_f2 = lointain_core::config_edit::set_config_key(
+                &std::fs::read_to_string(&cfg_path).unwrap(),
+                None,
+                "transparency",
+                &TomlValue::Str("low".into()),
+            );
+            std::fs::write(&cfg_path, format!("broken = = =\n{low_src_f2}")).unwrap();
+            let loaded_f2 = files::load(&dir);
+            assert!(!loaded_f2.config_ok);
+            let mut s = State::with(
+                dir.clone(),
+                loaded_f2.config,
+                lointain_core::theme::Theme::default_theme(),
+                lointain_core::Browser::first_run(&Config::default().spaces),
+                vec![],
+                Mods::default(),
+                Box::new(lointain_engine::seam::Replay::new(vec![])),
+            );
+            s.seed_config_load(loaded_f2.config_ok, loaded_f2.rejected_keys.clone());
+            s.seed_file_problems(loaded_f2.problems.clone(), vec![], vec![]);
+            assert_eq!(s.config().transparency, "medium");
             crate::settings::set_transparency(&mut s, "medium");
-            assert!(s.unsaved_config_edits.is_empty());
-            assert!(s.settings.feedback.as_ref().is_some_and(|f| !f.is_err));
-            std::fs::set_permissions(&cfg_path, std::fs::Permissions::from_mode(0o644)).unwrap();
+            assert!(
+                s.settings.feedback.as_ref().is_some_and(|f| f.is_err && f.msg.starts_with("Not saved yet.")),
+                "Fix 2: failed save must never report success when chosen value equals live value: {:?}",
+                s.settings.feedback
+            );
+            assert!(
+                s.unsaved_config_edits.iter().any(|e| e.key == "transparency" && e.value == TomlValue::Str("medium".into())),
+                "Fix 2: failed save must keep choice waiting even when equal to live value"
+            );
+            // Fixing the typo must keep the person's choice ("medium") and write it to disk, not revert to "low".
+            std::fs::write(&cfg_path, &low_src_f2).unwrap();
+            assert!(s.reload_config());
+            assert_eq!(s.config().transparency, "medium", "Fix 2: fixing typo must not bring back low");
+            let disk_f2 = Config::parse(&std::fs::read_to_string(&cfg_path).unwrap()).unwrap();
+            assert_eq!(disk_f2.transparency, "medium", "Fix 2: disk must be updated to medium after typo fix");
 
-            // Round 2 F8 (Q4): typo'd file also had transparency="low"; user picks "high" in
-            // Settings, then fixes the typo -> disk's deliberate "low" wins and notifies the user.
+            // Also verify command bar route fails & queues waiting edit when write fails on same-as-live value.
+            let (mut s_bar_ro, dir_bar_ro) = make_state("fix2-bar-same");
+            let cfg_bar_ro = dir_bar_ro.join("config.toml");
+            std::fs::set_permissions(&cfg_bar_ro, std::fs::Permissions::from_mode(0o444)).unwrap();
+            assert!(
+                crate::settings::apply_config_from_bar(&mut s_bar_ro, "transparency", "medium").is_err(),
+                "Fix 2: bar route must report save failure even when value equals live value"
+            );
+            assert!(!s_bar_ro.unsaved_config_edits.is_empty());
+            std::fs::set_permissions(&cfg_bar_ro, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+            // Fix 3a (typo at launch -> unknown base -> person's choice wins over hidden file value):
+            // config.toml has a typo + transparency="low" at launch; user picks "high" -> fails ->
+            // user fixes typo -> "high" wins and is written to disk!
+            let (_unused, dir_f3a) = make_state("fix3-typo-launch");
+            let cfg_f3a = dir_f3a.join("config.toml");
+            let low_src_f3a = lointain_core::config_edit::set_config_key(
+                &std::fs::read_to_string(&cfg_f3a).unwrap(),
+                None,
+                "transparency",
+                &TomlValue::Str("low".into()),
+            );
+            std::fs::write(&cfg_f3a, format!("broken = = =\n{low_src_f3a}")).unwrap();
+            let loaded_f3a = files::load(&dir_f3a);
+            assert!(!loaded_f3a.config_ok);
+            let mut s_f3a = State::with(
+                dir_f3a.clone(),
+                loaded_f3a.config,
+                lointain_core::theme::Theme::default_theme(),
+                lointain_core::Browser::first_run(&Config::default().spaces),
+                vec![],
+                Mods::default(),
+                Box::new(lointain_engine::seam::Replay::new(vec![])),
+            );
+            s_f3a.seed_config_load(loaded_f3a.config_ok, loaded_f3a.rejected_keys.clone());
+            s_f3a.seed_file_problems(loaded_f3a.problems.clone(), vec![], vec![]);
+            crate::settings::set_transparency(&mut s_f3a, "high");
+            assert!(s_f3a.settings.feedback.as_ref().is_some_and(|f| f.is_err && f.msg.starts_with("Not saved yet.")));
+            std::fs::write(&cfg_f3a, &low_src_f3a).unwrap();
+            assert!(s_f3a.reload_config());
+            assert_eq!(s_f3a.config().transparency, "high", "Fix 3a: person's choice must win after typo at launch");
+            let disk_f3a = Config::parse(&std::fs::read_to_string(&cfg_f3a).unwrap()).unwrap();
+            assert_eq!(disk_f3a.transparency, "high", "Fix 3a: winning choice must be written to disk");
+
+            // Fix 3b (key refused at launch -> unknown base for that key -> person's choice wins):
+            // `pages.scheme = "bogus"` parses cleanly in Config::parse (`config_ok = true`) and is
+            // refused by per-key validation (`rejected_keys = ["pages.scheme"]`, fallback "system").
+            // User picks "dark" while read-only, then disk is repaired to "light" -> "dark" wins!
+            let (_unused2, dir_f3b) = make_state("fix3-refused-key-launch");
+            let cfg_f3b = dir_f3b.join("config.toml");
+            let base_f3b = std::fs::read_to_string(&cfg_f3b).unwrap();
+            let bogus_f3b = lointain_core::config_edit::set_config_key(&base_f3b, Some("pages"), "scheme", &TomlValue::Str("bogus".into()));
+            std::fs::write(&cfg_f3b, &bogus_f3b).unwrap();
+            let loaded_f3b = files::load(&dir_f3b);
+            assert!(loaded_f3b.config_ok);
+            assert_eq!(loaded_f3b.rejected_keys, vec!["pages.scheme"]);
+            assert_eq!(loaded_f3b.config.pages.scheme, "system");
+            let mut s_f3b = State::with(
+                dir_f3b.clone(),
+                loaded_f3b.config,
+                lointain_core::theme::Theme::default_theme(),
+                lointain_core::Browser::first_run(&Config::default().spaces),
+                vec![],
+                Mods::default(),
+                Box::new(lointain_engine::seam::Replay::new(vec![])),
+            );
+            s_f3b.seed_config_load(loaded_f3b.config_ok, loaded_f3b.rejected_keys.clone());
+            s_f3b.seed_file_problems(loaded_f3b.problems.clone(), vec![], vec![]);
+            std::fs::set_permissions(&cfg_f3b, std::fs::Permissions::from_mode(0o444)).unwrap();
+            crate::settings::set_page_scheme(&mut s_f3b, "dark");
+            std::fs::set_permissions(&cfg_f3b, std::fs::Permissions::from_mode(0o644)).unwrap();
+            let light_f3b = lointain_core::config_edit::set_config_key(&base_f3b, Some("pages"), "scheme", &TomlValue::Str("light".into()));
+            std::fs::write(&cfg_f3b, &light_f3b).unwrap();
+            assert!(s_f3b.reload_config());
+            assert_eq!(s_f3b.config().pages.scheme, "dark", "Fix 3b: person's choice must win for key refused at launch");
+            let disk_f3b = Config::parse(&std::fs::read_to_string(&cfg_f3b).unwrap()).unwrap();
+            assert_eq!(disk_f3b.pages.scheme, "dark", "Fix 3b: winning choice must be written to disk");
+
+            // Known-base case (Round 2 F8 / Q4): file WAS read fine at launch ("medium"), then
+            // became broken with transparency="low"; user picks "high" in Settings, then fixes
+            // typo -> disk's deliberate "low" still wins and notifies the user!
             let (mut s, dir) = make_state("q4");
             let cfg_path = dir.join("config.toml");
             let low_src = lointain_core::config_edit::set_config_key(
@@ -1643,11 +1802,22 @@ mod tests {
         assert_eq!(s.config().agents.program, "claude", "invalid agents.program kept live value");
         assert!(s.toast.active().is_some_and(|t| t.message.contains("config.toml:")));
 
-        // Nonexistent custom download folder is refused on reload, matching Settings & bar.
+        // Fix 1: a custom download folder that does not exist yet is accepted on launch and reload
+        // with no pill (engine's `downloads_dir()` creates it on the first download), while empty
+        // folders and malformed `~` paths are still refused from the file.
         std::fs::write(&cfg_path, "[downloads]\nfolder = \"/no/such/lointain/folder\"\n").unwrap();
+        let loaded_missing_dl = files::load(&dir);
+        assert!(loaded_missing_dl.problems.is_empty(), "Fix 1: launch must accept missing download folder with no pill: {:?}", loaded_missing_dl.problems);
+        assert_eq!(loaded_missing_dl.config.downloads.folder, "/no/such/lointain/folder");
         assert!(s.reload_config());
-        assert_eq!(s.config().downloads.folder, "~/Downloads");
-        assert!(s.toast.active().is_some_and(|t| t.message.contains("does not exist")));
+        assert_eq!(s.config().downloads.folder, "/no/such/lointain/folder", "Fix 1: reload must accept missing download folder");
+        assert!(s.toast.active().is_none(), "Fix 1: missing download folder must not raise a pill: {:?}", s.toast.active());
+
+        // Bad `~` form is still refused from the file, keeping the live download folder.
+        std::fs::write(&cfg_path, "[downloads]\nfolder = \"~other/Downloads\"\n").unwrap();
+        assert!(s.reload_config());
+        assert_eq!(s.config().downloads.folder, "/no/such/lointain/folder");
+        assert!(s.toast.active().is_some_and(|t| t.message.contains("~/")));
 
         let _ = std::fs::remove_dir_all(&root);
     }

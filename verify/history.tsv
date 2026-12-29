@@ -7432,3 +7432,15 @@ ts	id	event	commit	hash	note	result
 2026-12-29T10:28:38Z	agent-run-tokens	sync	83b25118	5e77951f1d8f1ca9	Blessed CLI golden transcript for updated defaults/config.toml sidebar.visible comment; all checks pass	holds
 2026-12-29T10:29:09Z	private-jars	run	83b25118	7cf71a456c359546	exit 0, 5.9 s	holds
 2026-12-29T10:29:15Z	private-jars	sync	83b25118	7cf71a456c359546	Re-verified hidden Chromium trace check for private-jars and private.jsonl	holds
+2026-12-29T10:38:12Z	seam-sweep	run	bb11b4ed	404c6c1a963d2e6b	exit 0, 27.3 s	holds
+2026-12-29T10:38:39Z	seam-sweep	sync	bb11b4ed	404c6c1a963d2e6b	Verified after PR #239 fixes (missing download folder from file, honest save failure on same-as-live, unknown base wins after launch typo/refusal)	holds
+2026-12-29T10:38:39Z	jar-move-hint	run	bb11b4ed	d3ee2e0e82c3526d	exit 0, 14.3 s	holds
+2026-12-29T10:38:54Z	jar-move-hint	sync	bb11b4ed	d3ee2e0e82c3526d	Verified after PR #239 fixes (missing download folder from file, honest save failure on same-as-live, unknown base wins after launch typo/refusal)	holds
+2026-12-29T10:38:54Z	settings-events-core	run	bb11b4ed	8fb92f9b4979d5be	exit 0, 1 s	holds
+2026-12-29T10:38:55Z	settings-events-core	sync	bb11b4ed	8fb92f9b4979d5be	Verified after PR #239 fixes (missing download folder from file, honest save failure on same-as-live, unknown base wins after launch typo/refusal)	holds
+2026-12-29T10:38:56Z	settings-event-routes	run	bb11b4ed	eae95dad13809a5b	exit 0, 1.2 s	holds
+2026-12-29T10:38:57Z	settings-event-routes	sync	bb11b4ed	eae95dad13809a5b	Verified after PR #239 fixes (missing download folder from file, honest save failure on same-as-live, unknown base wins after launch typo/refusal)	holds
+2026-12-29T10:39:39Z	settings-events-core	mutate	bb11b4ed	8fb92f9b4979d5be	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/settings-events-core.txt	killed 3 of 3
+2026-12-29T10:41:32Z	settings-event-routes	mutate	bb11b4ed	eae95dad13809a5b	killed 13, survived 0, invalid 0. 13 planted. Report in verify/mutation/settings-event-routes.txt	killed 13 of 13
+2026-12-29T10:41:32Z	settings-events-core	run	bb11b4ed	8fb92f9b4979d5be	exit 0, 0.2 s	holds
+2026-12-29T10:41:32Z	settings-event-routes	run	bb11b4ed	eae95dad13809a5b	exit 0, 0.4 s	holds

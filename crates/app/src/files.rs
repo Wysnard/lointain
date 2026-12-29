@@ -119,6 +119,9 @@ pub struct Loaded {
     pub config_ok: bool,
     /// True when config.toml does not exist on disk (`NotFound`).
     pub config_missing: bool,
+    /// Keys whose values in `config.toml` were refused by per-key validation (so their live values
+    /// are only fallbacks, not what is on disk).
+    pub rejected_keys: Vec<&'static str>,
 }
 
 /// True when `src` sets a retired top-level `theme` or `theme_cycle` key.
@@ -152,23 +155,23 @@ pub fn load(dir: &Path) -> Loaded {
 /// problem without discarding the rest of the file.
 pub fn load_with_fallback(dir: &Path, fallback: &Config) -> Loaded {
     let mut problems = vec![];
+    let mut rejected_keys = vec![];
     let mut notice = None;
     let mut config_ok = true;
     let mut config_missing = false;
     let config = match std::fs::read_to_string(dir.join("config.toml")) {
         Ok(src) => match Config::parse(&src) {
             Ok(cfg) => {
-                let mut validated = lointain_core::settings_events::validate_loaded_config(cfg, fallback, &mut problems);
-                // If a custom download folder was set in config.toml on a real directory, check
-                // that it exists (matching Settings and the command bar). Leave the default folder
-                // alone so fresh/headless environments where ~/Downloads does not exist stay clean.
-                if dir.as_os_str() != "/nonexistent"
-                    && validated.downloads.folder != Config::default().downloads.folder
-                    && let Err(why) = check_folder(dir, &validated.downloads.folder)
-                {
-                    problems.push(format!("config.toml: {why}"));
-                    validated.downloads.folder = fallback.downloads.folder.clone();
-                }
+                // Validate and canonicalize every key with the same rules as Settings and the
+                // command bar. A custom download folder that does not exist yet is accepted from
+                // the file (Chromium's `downloads_dir()` creates it on the first download); empty
+                // folders and malformed `~` forms are still refused by `validate_loaded_config`.
+                let validated = lointain_core::settings_events::validate_loaded_config(
+                    cfg,
+                    fallback,
+                    &mut problems,
+                    &mut rejected_keys,
+                );
                 let marker = dir.join(".theme-notice-shown");
                 if has_retired_theme_key(&src) && !marker.exists() {
                     notice = Some("Themes are gone. Give each Space its own colour in its menu: click its name in the sidebar.".into());
@@ -192,7 +195,7 @@ pub fn load_with_fallback(dir: &Path, fallback: &Config) -> Loaded {
             fallback.clone()
         }
     };
-    Loaded { config, problems, notice, config_ok, config_missing }
+    Loaded { config, problems, notice, config_ok, config_missing, rejected_keys }
 }
 
 /// Expands `~` and makes relative paths relative to the config folder.

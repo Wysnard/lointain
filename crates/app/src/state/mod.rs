@@ -136,6 +136,13 @@ pub struct State {
     /// syntax error). Flushed with the next save that succeeds, and preserved across reloads
     /// whenever `config.toml` did not deliberately set those keys to another value.
     unsaved_config_edits: Vec<settings::UnsavedEdit>,
+    /// False while `config.toml` has never been read cleanly since launch (e.g. syntax error at
+    /// startup), so any unsaved choice made before the first clean read has an unknown disk base
+    /// and wins when the file is repaired.
+    config_ever_read: bool,
+    /// Keys whose values on disk were refused by per-key validation, so their live values are only
+    /// fallbacks and any unsaved choice made for them has an unknown disk base.
+    disk_unknown_keys: HashSet<&'static str>,
     pub theme: Theme,
     pub b: Browser,
     /// The newest pages visited, as the database has them. Changed only in `history_store.rs`.
@@ -533,6 +540,8 @@ impl State {
             last_file_problems: Vec::new(),
             file_problem_dismissed: false,
             unsaved_config_edits: Vec::new(),
+            config_ever_read: true,
+            disk_unknown_keys: HashSet::new(),
             theme,
             b,
             history_store: crate::history_store::HistoryStore::in_memory(&history),

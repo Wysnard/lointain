@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core settings_events::tests
-# defect: crates/core/src/settings_events.rs:208 edit: ChooseAgentProgram must still emit AgentProgramChosen when re-selecting the same agent program
+# defect: crates/core/src/settings_events.rs:214 edit: ChooseAgentProgram must still emit AgentProgramChosen when re-selecting the same agent program
 # exit: 101
-# digest: 8a8f8cf0d2691a48
-FAIL  settings-events-core. a planted defect made the check fail at crates/core/src/settings_events.rs:208: edit: ChooseAgentProgram must still emit AgentProgramChosen when re-selecting the same agent program (exit 101)
+# digest: 5d8da1b83fb7eed6
+FAIL  settings-events-core. a planted defect made the check fail at crates/core/src/settings_events.rs:214: edit: ChooseAgentProgram must still emit AgentProgramChosen when re-selecting the same agent program (exit 101)
 running 7 tests
 ...... 6/7
 settings_events::tests::choose_agent_program_emits_fact_even_when_unchanged --- FAILED
@@ -12,11 +12,10 @@ failures:
 
 ---- settings_events::tests::choose_agent_program_emits_fact_even_when_unchanged stdout ----
 
-thread 'settings_events::tests::choose_agent_program_emits_fact_even_when_unchanged' (19293274) panicked at crates/core/src/settings_events.rs:654:9:
+thread 'settings_events::tests::choose_agent_program_emits_fact_even_when_unchanged' (19535456) panicked at crates/core/src/settings_events.rs:660:9:
 assertion `left == right` failed
   left: []
  right: [AgentProgramChosen("claude")]
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
