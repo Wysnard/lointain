@@ -216,6 +216,10 @@ fn main() {
         eprintln!("lointain: {e}");
         std::process::exit(1);
     }
+    // After Chromium's start, which installs handlers of its own.
+    if let Err(e) = lointain::signals::quit_on_signals(engine::ask_quit) {
+        eprintln!("lointain: signals will not quit cleanly: {e}");
+    }
     // Only now: a second start on the same profile has ended by itself.
     let last_run = lointain::report::start(&dir);
     engine::heartbeat();
