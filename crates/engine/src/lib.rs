@@ -1147,6 +1147,20 @@ pub fn planted_memory_regression(kind: &str) -> bool {
     })
 }
 
+/// What sends Chromium's web traffic to the checks' own pages on this Mac, from
+/// `LOINTAIN_TEST_SITES` ("HTTPS_PORT,HTTP_PORT,KEY", `scripts/test-sites.py`): every address on
+/// the usual ports goes to those, and the certificate with that one key is taken as valid. `None`
+/// for anything else.
+fn test_sites_switches(sites: &str) -> Option<[(&'static str, String); 2]> {
+    let mut parts = sites.trim().splitn(3, ',');
+    let (https, http) = (parts.next()?.parse::<u16>().ok()?, parts.next()?.parse::<u16>().ok()?);
+    let key = parts.next().filter(|k| k.len() == 44 && !k.contains(','))?;
+    Some([
+        ("host-resolver-rules", format!("MAP *:443 127.0.0.1:{https}, MAP *:80 127.0.0.1:{http}")),
+        ("ignore-certificate-errors-spki-list", key.to_string()),
+    ])
+}
+
 wrap_app! {
     struct LointainApp;
 
@@ -1190,6 +1204,20 @@ wrap_app! {
             // Live checks only: scripts can't click, and Chromium blocks a popup without a click.
             if std::env::var("LOINTAIN_TEST_POPUPS").is_ok_and(|v| v == "1") {
                 cl.append_switch(Some(&CefString::from("disable-popup-blocking")));
+            }
+            // Checks only, and never in a released app: it would let whoever sets the environment
+            // stand in for any site.
+            if cfg!(debug_assertions)
+                && let Ok(sites) = std::env::var("LOINTAIN_TEST_SITES")
+            {
+                match test_sites_switches(&sites) {
+                    Some(switches) => {
+                        for (name, value) in switches {
+                            cl.append_switch_with_value(Some(&CefString::from(name)), Some(&CefString::from(value.as_str())));
+                        }
+                    }
+                    None => eprintln!("lointain: LOINTAIN_TEST_SITES is not HTTPS_PORT,HTTP_PORT,KEY: the real sites are used"),
+                }
             }
             if !opts.extensions.is_empty() {
                 let list = opts.extensions.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>().join(",");
@@ -3854,6 +3882,17 @@ mod tests {
         set_page_keys(vec![(q, CMD, "bar.open".into())]);
         assert!(!quits(q, CMD), "keys.toml gave ⌘Q another job: the keymap has it");
         set_page_keys(vec![]);
+    }
+
+    #[test]
+    fn test_sites_take_every_web_address_and_trust_one_key() {
+        let key = "A".repeat(43) + "=";
+        let [(rules, to), (trust, only)] = super::test_sites_switches(&format!("4431,8081,{key}\n")).expect("a full line");
+        assert_eq!((rules, to.as_str()), ("host-resolver-rules", "MAP *:443 127.0.0.1:4431, MAP *:80 127.0.0.1:8081"));
+        assert_eq!((trust, only), ("ignore-certificate-errors-spki-list", key.clone()));
+        for bad in ["", "4431", "4431,8081", "4431,8081,", "x,8081,k", &format!("4431,8081,{key},{key}")] {
+            assert!(super::test_sites_switches(bad).is_none(), "{bad}");
+        }
     }
 
     #[test]

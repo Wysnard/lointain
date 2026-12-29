@@ -52,6 +52,7 @@ launch() { # seconds poke [url]
 }
 
 [ -x dist/Lointain.app/Contents/MacOS/lointain ] || { echo "build first: scripts/bundle.sh"; exit 2; }
+source scripts/test-sites.sh  # the sites below are our own pages on this Mac
 fs_url="file://$PWD/crates/app/tests/pages/fullscreen.html"
 keys_url="file://$PWD/crates/app/tests/pages/keys.html"
 wiki="https://en.wikipedia.org/wiki/Arc_(web_browser)"

@@ -603,11 +603,8 @@ stop_runs() {
 trap 'stop_runs; rm -rf "$lock"' EXIT
 trap 'exit 143' TERM INT
 running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/dev/null && n=$((n + 1)); done; echo $n; }
-# The outside sites the runs visit: a site that does not answer fails its checks for that reason
-# alone, so say so before the report.
-for site in https://www.gnu.org/ https://en.wikipedia.org/ https://expired.badssl.com/ http://http.badssl.com/ https://news.ycombinator.com/; do
-  curl -sk -o /dev/null --max-time 8 "$site" || echo "note: $site does not answer now; the checks that visit it may fail for that reason (not the app)"
-done
+# The sites the runs visit are our own pages on this Mac.
+source scripts/test-sites.sh
 echo "20 checks, $jobs at a time (about 60 s); each prints its report when all are done"
 exec 3>&2
 for n in $order; do
