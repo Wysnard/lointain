@@ -40,7 +40,7 @@ fn app_in(dir: PathBuf, size: (f32, f32), reduced_motion: bool, tweak: impl FnOn
     b.new_space("Work");
     b.switch_space(sp).unwrap();
 
-    let mut s = State::with(dir, Config::default(), Theme::default_theme(), b, vec![], Default::default(), engine);
+    let mut s = State::with(dir, Config::default(), Theme::default_theme(), b, vec![], engine);
     s.set_keymap(Keymap::default());
     s.secure.insert(t1, true);
     s.secure.insert(t2, true);

@@ -490,14 +490,11 @@ impl State {
             FollowupTarget::SplitWithTab(id) => self.split_with(id, lointain_core::Side::Right),
             FollowupTarget::Action(a) => self.run(a, tx),
             FollowupTarget::Mod(id) => {
-                if !crate::appearance::run(self, &id)
-                    && !crate::moves::run(self, &id)
-                    && !crate::extensions::run(self, &id)
-                    && !crate::ext_manager::run_bar(self, &id)
-                    && !crate::settings::run_bar_command(self, &id)
-                {
-                    self.run_mod(&id, tx);
-                }
+                let _ = crate::appearance::run(self, &id)
+                    || crate::moves::run(self, &id)
+                    || crate::extensions::run(self, &id)
+                    || crate::ext_manager::run_bar(self, &id)
+                    || crate::settings::run_bar_command(self, &id);
             }
             FollowupTarget::Space(id) => {
                 if self.b.space(id).is_some_and(|s| !s.private) {
@@ -543,9 +540,6 @@ impl State {
         let q = self.bar.query.text.trim();
         let mut mods = Vec::new();
         if !q.is_empty() && self.bar.mode != BarMode::SplitWith {
-            if !self.mod_commands.is_empty() {
-                mods.extend(self.mod_commands.iter().cloned());
-            }
             mods.extend(crate::appearance::commands(self));
             mods.extend(crate::moves::commands(self));
             if !self.extensions.is_empty() {
@@ -1019,13 +1013,10 @@ impl State {
                 tx.focus_when_shown("settings-search", false);
             }
             Target::Mod(id) => {
-                if !crate::appearance::run(self, &id)
-                    && !crate::moves::run(self, &id)
-                    && !crate::extensions::run(self, &id)
-                    && !crate::settings::run_bar_command(self, &id)
-                {
-                    self.run_mod(&id, tx)
-                }
+                let _ = crate::appearance::run(self, &id)
+                    || crate::moves::run(self, &id)
+                    || crate::extensions::run(self, &id)
+                    || crate::settings::run_bar_command(self, &id);
             }
             Target::Space(id) => {
                 if self.b.space(id).is_some_and(|s| !s.private) {

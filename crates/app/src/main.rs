@@ -4,7 +4,7 @@
 #![cfg_attr(not(target_os = "macos"), allow(unused))]
 
 use lointain::state::State;
-use lointain::{files, mods};
+use lointain::files;
 use lointain_core::agent_row::Provider;
 use lointain_core::{Browser, session};
 use lointain_engine as engine;
@@ -23,7 +23,7 @@ fn main() {
         App::new(lointain::spec()).prewarm_effects(rune::PrewarmEffects::AFFINE).run();
         return;
     }
-    // CLI commands: fast commands (live IPC, config, theme, extensions, mods, session client)
+    // CLI commands: fast commands (live IPC, config, theme, extensions, session client)
     // finish in <10ms without booting Chromium; `--headless` / `--headless-daemon` boot hidden Chromium.
     // The released app has only `lointain mcp`, which it starts itself (`cli::runs`).
     let cli_args: Vec<String> = std::env::args().skip(1).collect();
@@ -227,15 +227,11 @@ fn main() {
     // Only once Chromium started: it ends a second start on the same profile.
     let history = lointain::history_store::HistoryStore::open(&dir);
 
-    let mods = if loaded.config.mods.enabled { mods::Mods::load(&dir.join("mods")) } else { mods::Mods::default() };
-    let had_mod_problems = !mods.problems.is_empty();
     let startup_config_problems = loaded.problems.clone();
-    let startup_mod_problems = mods.problems.clone();
     let mut startup_keys_problems = Vec::new();
     let had_session_problem = session_problem.is_some();
     let had_missing_ext = !missing.is_empty();
     let mut problems = loaded.problems.clone();
-    problems.extend(mods.problems.clone());
     problems.extend(session_problem);
     if from_session && !start_empty.is_empty() {
         problems.push(format!("{} could not be matched to their logins and start signed out.", start_empty.join(", ")));
@@ -251,7 +247,7 @@ fn main() {
     let keep_history = loaded.config_ok.then_some(loaded.config.history.keep_days);
     let startup_config_ok = loaded.config_ok;
     let startup_rejected_keys = loaded.rejected_keys.clone();
-    let mut state = State::with(dir.clone(), loaded.config, lointain_core::theme::Theme::default_theme(), browser, vec![], mods, engine::seam::live());
+    let mut state = State::with(dir.clone(), loaded.config, lointain_core::theme::Theme::default_theme(), browser, vec![], engine::seam::live());
     state.seed_config_load(startup_config_ok, startup_rejected_keys);
     state.use_history(history);
     problems.extend(state.history_store.problem());
@@ -259,9 +255,6 @@ fn main() {
     state.reports.begin(last_run);
     if !loaded.problems.is_empty() {
         state.reports.record_subsystem_failure(false, "startup.config");
-    }
-    if had_mod_problems {
-        state.reports.record_subsystem_failure(false, "startup.mods");
     }
     if had_session_problem {
         state.reports.record_subsystem_failure(false, "startup.session");
@@ -315,7 +308,7 @@ fn main() {
             state.set_keymap(Default::default());
         }
     }
-    state.seed_file_problems(startup_config_problems, startup_keys_problems, startup_mod_problems);
+    state.seed_file_problems(startup_config_problems, startup_keys_problems);
     state.saved_window = files::read_window(&dir);
     state.pills.place = files::read_agent_place(&dir);
     state.apply_config();

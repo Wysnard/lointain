@@ -26,7 +26,7 @@ pub enum ToastKind {
 pub enum ToastSource {
     #[default]
     General,
-    /// Config/keys/mods file load or reload error.
+    /// Config/keys file load or reload error.
     Config,
     /// Download failure/completion for a specific download id.
     Download(u32),

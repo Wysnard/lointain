@@ -705,24 +705,6 @@ fn extension_strip_settings_and_edge_paths_reach_the_engine() {
     played_to_the_end(&replay, "ext-strip-settings-edges");
 }
 
-/// A mod's command opens a page and runs a search, each in a new tab.
-#[test]
-fn a_mod_opens_and_searches() {
-    let dir = std::env::temp_dir().join(format!("lointain-replay-mods-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("t.luau"), "lointain.command({ id = \"go\", title = \"Zebra go\", keywords = \"zebra\" }, function()\n  lointain.open(\"127.0.0.1:47183/next.html\")\n  lointain.search(\"lointain\")\nend)\n").unwrap();
-    let mods = lointain::mods::Mods::load(&dir);
-    let search = lointain_core::url::search_url(&Config::default().search.url, "lointain");
-    let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }, Command::FocusPage(4), Command::CreateTab { tab: 5, url: search, jar: 0 }, Command::FocusPage(5)];
-    let (mut rt, replay) = after_open_page(&more, move |s| {
-        s.mod_commands = mods.commands();
-        s.mods = mods;
-    });
-    run_from_bar(&mut rt, "zebra go");
-    let _ = std::fs::remove_dir_all(&dir);
-    played_to_the_end(&replay, "mod");
-}
-
 /// An address nothing answers, as real Chromium answers it (failed-load.jsonl): the tab is
 /// marked as not loaded.
 #[test]

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 
 use lointain_core::cli::{
-    Cmd, ConfigCmd, ExtAction, ExtCmd, FolderCmd, FolderInfo, HELP_OVERVIEW, IpcRequest, IpcResponse, KeysCmd, ModCmd, ParsedCli, SessionCmd,
+    Cmd, ConfigCmd, ExtAction, ExtCmd, FolderCmd, FolderInfo, HELP_OVERVIEW, IpcRequest, IpcResponse, KeysCmd, ParsedCli, SessionCmd,
     SnapshotResult, SpaceCmd, SpaceInfo, StatusInfo, TabInfo, ThemeCmd, WaitSpec, decode_base64, focus_target_js,
     format_snapshot_human, parse_key_combo, resolve_target_js, scroll_js, snapshot_js, text_js, wait_condition_js,
 };
@@ -21,7 +21,7 @@ use lointain_core::keys::{Chord, Keymap};
 use lointain_core::settings as settings_schema;
 use lointain_engine::{Command, Engine, Event};
 
-use crate::{extensions, files, ipc, mods};
+use crate::{extensions, files, ipc};
 
 // ---- Dispatch & output helpers ------------------------------------------------------------------
 
@@ -474,7 +474,6 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
         Cmd::Theme(tc) => run_theme(dir, parsed, tc, timeout, json),
         Cmd::Extensions(ExtCmd::Live { ext, action }) => run_extensions_live(dir, parsed, ext.clone(), action.clone(), timeout, json),
         Cmd::Extensions(ec) => run_extensions(dir, ec, json),
-        Cmd::Mods(mc) => run_mods(dir, mc, json),
         Cmd::Session(sc) => run_session_cmd(dir, sc, json),
         Cmd::InstallCli { dir: target } => run_install_cli(target.as_deref(), json),
         Cmd::Mcp { token_file } => {
@@ -705,7 +704,7 @@ fn get_config_field(c: &Config, key: &str) -> Result<serde_json::Value, String> 
     Ok(cur.clone())
 }
 
-// ---- Keys, themes, extensions & mods ------------------------------------------------------------
+// ---- Keys, themes & extensions ------------------------------------------------------------------
 
 fn load_keymap(dir: &Path, actions: &[&str]) -> Result<Keymap, String> {
     let path = dir.join("keys.toml");
@@ -1081,49 +1080,6 @@ fn run_extensions_live(dir: &Path, parsed: &ParsedCli, ext: Option<String>, acti
         }
     });
     Ok(0)
-}
-
-fn run_mods(dir: &Path, mc: &ModCmd, json: bool) -> Result<i32, String> {
-    files::ensure_defaults(dir);
-    let mods_dir = dir.join("mods");
-    let cfg_path = dir.join("config.toml");
-    match mc {
-        ModCmd::Path => {
-            emit(json, &serde_json::json!({ "path": mods_dir.display().to_string() }), || println!("{}", mods_dir.display()));
-            Ok(0)
-        }
-        ModCmd::List => {
-            let loaded_cfg = files::load(dir);
-            let loaded_mods = mods::Mods::load(&mods_dir);
-            let cmds: Vec<_> = loaded_mods.commands().into_iter().map(|c| serde_json::json!({ "id": c.id, "title": c.title, "keywords": c.keywords })).collect();
-            let out = serde_json::json!({
-                "enabled": loaded_cfg.config.mods.enabled,
-                "dir": mods_dir.display().to_string(),
-                "commands": cmds,
-                "problems": loaded_mods.problems,
-            });
-            emit(json, &out, || {
-                println!("mods enabled: {} ({})", loaded_cfg.config.mods.enabled, mods_dir.display());
-                if cmds.is_empty() {
-                    println!("(no mod commands)");
-                } else {
-                    for c in &cmds {
-                        println!("  {:<24} {}", c["id"].as_str().unwrap_or(""), c["title"].as_str().unwrap_or(""));
-                    }
-                }
-                for p in &loaded_mods.problems {
-                    eprintln!("  warning: {p}");
-                }
-            });
-            Ok(0)
-        }
-        ModCmd::Enable | ModCmd::Disable => {
-            let on = matches!(mc, ModCmd::Enable);
-            config_edit::save_config_key(&cfg_path, Some("mods"), "enabled", &TomlValue::Bool(on))?;
-            emit(json, &serde_json::json!({ "mods_enabled": on }), || println!("mods {}", if on { "enabled" } else { "disabled" }));
-            Ok(0)
-        }
-    }
 }
 
 // ---- Sessions & installing the CLI --------------------------------------------------------------
@@ -1690,7 +1646,6 @@ mod tests {
             ("downloads.folder", "~/."), // a folder every machine has
             ("downloads.sidebar", "false"),
             ("downloads.preview_pdfs", "false"),
-            ("mods.enabled", "false"),
             ("ai.provider", "ollama"),
             ("ai.model", "llama3.2"),
             ("ai.endpoint", "http://127.0.0.1:11434"),
@@ -1740,7 +1695,6 @@ mod tests {
         assert_eq!(loaded.config.downloads.folder, "~/.");
         assert!(!loaded.config.downloads.sidebar);
         assert!(!loaded.config.downloads.preview_pdfs);
-        assert!(!loaded.config.mods.enabled);
         assert_eq!(loaded.config.ai.provider, "ollama");
         assert_eq!(loaded.config.ai.model, "llama3.2");
         assert_eq!(loaded.config.ai.endpoint, "http://127.0.0.1:11434");

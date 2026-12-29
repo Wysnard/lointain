@@ -1581,7 +1581,6 @@ Command | Open extensions in | sidebar.extension_open · Popup over page | Choos
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
 Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
-Command | Enable Luau mods | mods.enabled · On | Turn off | SetConfig { key: "mods.enabled", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
 Command | Keyboard shortcuts | keys.toml · Rebind, unbind, or reset any shortcut | Browse | EnterScope(Shortcuts) | None | Some("SHORTCUTS") | false
 Command | Reset settings to defaults | Restore all config.toml settings (keeps extensions) | Review | EnterScope(ResetSettings) | None | Some("RESET") | true
 ## settings default "sleep"
@@ -1637,7 +1636,6 @@ Command | Ask your agent from the command bar | agents.ask · On | Turn off | Se
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
-Command | Enable Luau mods | mods.enabled · On | Turn off | SetConfig { key: "mods.enabled", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
 Command | Agent for your tasks | agents.program · Claude Code | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
@@ -2269,25 +2267,6 @@ Command | Add extension “https://x.example/?q={}” | extensions (1 total) | A
 Command | Add extension “two” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"two\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions "bad value"
 Command | Add extension “bad value” | extensions (1 total) | Add | SetConfig { key: "extensions", raw: "[\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
-## setting_edit default mods.enabled ""
-Command | On | mods.enabled = true | Current | SetConfig { key: "mods.enabled", raw: "true" } | Some("Current") | None | false
-Command | Off | mods.enabled = false | Apply | SetConfig { key: "mods.enabled", raw: "false" } | None | None | false
-## setting_edit default mods.enabled "on"
-Command | On | mods.enabled = true | Current | SetConfig { key: "mods.enabled", raw: "true" } | Some("Current") | None | false
-Command | Off | mods.enabled = false | Apply | SetConfig { key: "mods.enabled", raw: "false" } | None | None | false
-## setting_edit default mods.enabled "off"
-Command | Off | mods.enabled = false | Apply | SetConfig { key: "mods.enabled", raw: "false" } | None | None | false
-## setting_edit default mods.enabled "auto"
-## setting_edit default mods.enabled "90"
-## setting_edit default mods.enabled "3 h"
-## setting_edit default mods.enabled "30 m"
-## setting_edit default mods.enabled "never"
-## setting_edit default mods.enabled "soonish"
-## setting_edit default mods.enabled "Kagi"
-## setting_edit default mods.enabled "duck"
-## setting_edit default mods.enabled "https://x.example/?q={}"
-## setting_edit default mods.enabled "two"
-## setting_edit default mods.enabled "bad value"
 ## setting_edit default ai.provider ""
 Command | None | ai.provider = "" | Current | SetConfig { key: "ai.provider", raw: "none" } | Some("Current") | None | false
 Command | OpenRouter | ai.provider = "openrouter" | Apply | SetConfig { key: "ai.provider", raw: "openrouter" } | None | None | false
@@ -2392,7 +2371,6 @@ Command | Open extensions in | sidebar.extension_open · Full tab | Choose | Ent
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
 Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
-Command | Enable Luau mods | mods.enabled · Off | Turn on | SetConfig { key: "mods.enabled", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
 Command | Keyboard shortcuts | keys.toml · Rebind, unbind, or reset any shortcut | Browse | EnterScope(Shortcuts) | None | Some("SHORTCUTS") | false
 Command | Reset settings to defaults | Restore all config.toml settings (keeps extensions) | Review | EnterScope(ResetSettings) | None | Some("RESET") | true
 ## settings changed "sleep"
@@ -2447,7 +2425,6 @@ Command | Ask your agent from the command bar | agents.ask · Off | Turn on | Se
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
 Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
 Command | Agent for your tasks | agents.program · Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
-Command | Enable Luau mods | mods.enabled · Off | Turn on | SetConfig { key: "mods.enabled", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
 Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Restore previous session | restore_session · Off | Turn on | SetConfig { key: "restore_session", raw: "true" } | Some("Off") | Some("TABS") | false
@@ -3270,29 +3247,6 @@ Command | Add extension “bad value” | extensions (4 total) | Add | SetConfig
 Command | Remove “one” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
-## setting_edit changed mods.enabled ""
-Command | On | mods.enabled = true | Apply | SetConfig { key: "mods.enabled", raw: "true" } | None | None | false
-Command | Off | mods.enabled = false | Current | SetConfig { key: "mods.enabled", raw: "false" } | Some("Current") | None | false
-Command | Reset Enable Luau mods to default | Currently Off | Reset | SetConfig { key: "mods.enabled", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed mods.enabled "on"
-Command | On | mods.enabled = true | Apply | SetConfig { key: "mods.enabled", raw: "true" } | None | None | false
-Command | Off | mods.enabled = false | Current | SetConfig { key: "mods.enabled", raw: "false" } | Some("Current") | None | false
-Command | Reset Enable Luau mods to default | Currently Off | Reset | SetConfig { key: "mods.enabled", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed mods.enabled "off"
-Command | Off | mods.enabled = false | Current | SetConfig { key: "mods.enabled", raw: "false" } | Some("Current") | None | false
-Command | Reset Enable Luau mods to default | Currently Off | Reset | SetConfig { key: "mods.enabled", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed mods.enabled "auto"
-Command | Reset Enable Luau mods to default | Currently Off | Reset | SetConfig { key: "mods.enabled", raw: "true" } | None | Some("ACTIONS") | false
-## setting_edit changed mods.enabled "90"
-## setting_edit changed mods.enabled "3 h"
-## setting_edit changed mods.enabled "30 m"
-## setting_edit changed mods.enabled "never"
-## setting_edit changed mods.enabled "soonish"
-## setting_edit changed mods.enabled "Kagi"
-## setting_edit changed mods.enabled "duck"
-## setting_edit changed mods.enabled "https://x.example/?q={}"
-## setting_edit changed mods.enabled "two"
-## setting_edit changed mods.enabled "bad value"
 ## setting_edit changed ai.provider ""
 Command | None | ai.provider = "" | Apply | SetConfig { key: "ai.provider", raw: "none" } | None | None | false
 Command | OpenRouter | ai.provider = "openrouter" | Apply | SetConfig { key: "ai.provider", raw: "openrouter" } | None | None | false

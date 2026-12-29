@@ -40,7 +40,6 @@ fn make_app(
         Theme::default_theme(),
         Browser::first_run(&Config::default().spaces),
         vec![],
-        Default::default(),
         engine,
     );
     s.set_keymap(Default::default());

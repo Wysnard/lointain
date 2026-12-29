@@ -313,23 +313,6 @@ fn the_bar_key_from_the_page_closes_the_bar() {
     played_to_the_end(&replay, "bar-key-page");
 }
 
-/// A mod's `lointain.run` runs a built-in command.
-#[test]
-fn a_mod_runs_a_command() {
-    let dir = std::env::temp_dir().join(format!("lointain-replay-modrun-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("t.luau"), "lointain.command({ id = \"x\", title = \"Quagga close\", keywords = \"quagga\" }, function()\n  lointain.run(\"tab.close\")\nend)\n").unwrap();
-    let mods = lointain::mods::Mods::load(&dir);
-    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), hold(TAB, 1)], move |s| {
-        s.mod_commands = mods.commands();
-        s.mods = mods;
-    });
-    run_from_bar(&mut rt, "quagga close");
-    let _ = std::fs::remove_dir_all(&dir);
-    assert!(rt.state.b.tab(TabId(TAB)).is_none());
-    played_to_the_end(&replay, "mod-run");
-}
-
 /// A saved config file reaches Chromium: reloading it applies the page scheme, the keys and the
 /// theme again.
 #[test]
@@ -342,7 +325,7 @@ fn a_saved_config_file_reaches_chromium() {
     std::fs::write(dir.join("keys.toml"), "\"sidebar.toggle\" = \"cmd+b\"\n").unwrap();
     let steps = then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(true))]);
     let (engine, replay) = Replay::shared(steps);
-    let mut s = State::with(dir.clone(), Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    let mut s = State::with(dir.clone(), Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], engine);
     s.set_keymap(Default::default());
     s.bar_inline = true;
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
@@ -453,7 +436,7 @@ fn transparency_changed_on_disk_is_applied() {
 fn an_opened_page_is_saved_for_next_time() {
     let dir = config_dir("session");
     let (engine, replay) = Replay::shared(trace("open-page.jsonl"));
-    let mut st = State::with(dir.clone(), Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    let mut st = State::with(dir.clone(), Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], engine);
     st.set_keymap(Default::default());
     st.bar_inline = true;
     st.saver = Some(lointain::files::Saver::new(&dir));
@@ -766,29 +749,9 @@ fn no_page_window_is_placed_before_ready() {
     played_to_the_end(&replay, "no-show-before-ready");
 }
 
-/// `[mods] enabled = false` loads no mods on reload; `[extensions] buttons` off hides the
-/// extension buttons.
+/// `[sidebar] extensions = false` hides the extension buttons.
 #[test]
-fn mods_and_extension_buttons_can_be_turned_off() {
-    let dir = config_dir("mods-off");
-    std::fs::create_dir_all(dir.join("mods")).unwrap();
-    std::fs::write(dir.join("mods/t.luau"), "lointain.command({ id = \"x\", title = \"Okapi\", keywords = \"okapi\" }, function() end)\n").unwrap();
-    let cfg = dir.join("config.toml");
-    let text = std::fs::read_to_string(&cfg).unwrap();
-    std::fs::write(&cfg, format!("{text}\n")).unwrap();
-    let (mut rt, replay) = app_in(&dir, trace("open-page.jsonl"));
-    open_from_bar(&mut rt, "www.gnu.org");
-    rt.update(|s, _| s.reload_files = true);
-    settle(&mut rt);
-    assert!(rt.state.mod_commands.iter().any(|m| m.title == "Okapi"), "mods on: the mod loads");
-    let off = std::fs::read_to_string(&cfg).unwrap().replace("enabled = true", "enabled = false");
-    std::fs::write(&cfg, off).unwrap();
-    rt.update(|s, _| s.reload_files = true);
-    settle(&mut rt);
-    let _ = std::fs::remove_dir_all(&dir);
-    assert!(!rt.state.mod_commands.iter().any(|m| m.title == "Okapi"), "mods off: none loaded");
-    played_to_the_end(&replay, "mods-off");
-
+fn extension_buttons_can_be_turned_off() {
     // `[sidebar] extensions = false`: no extension buttons by the address.
     let ext = lointain::extensions::Extension { id: "c".repeat(32), name: "Opts".into(), page: Some("o.html".into()), popup: false, icon: None };
     let (rt, _) = after_open_page(&[], move |s| {

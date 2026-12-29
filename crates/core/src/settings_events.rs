@@ -56,8 +56,6 @@ pub enum SettingFact {
     DownloadFolderChanged(String),
     /// `[sidebar] popup` corner changed (`true` = left, `false` = right).
     PopoverCornerChanged { left: bool },
-    /// `[mods] enabled` changed.
-    ModsEnabledChanged(bool),
     /// `agents.program` changed, or the person explicitly chose an agent program.
     AgentProgramChosen(String),
     /// One of the six free-text Settings draft fields changed (`old` and `new` draft text).
@@ -398,12 +396,6 @@ fn apply_one(config: &mut Config, spec: &SettingSpec, val: &TomlValue, force_age
                 facts.push(SettingFact::ValueChanged("downloads.preview_pdfs"));
             }
         }
-        SettingId::ModsEnabled => {
-            if let TomlValue::Bool(v) = val && config.mods.enabled != *v {
-                config.mods.enabled = *v;
-                facts.push(SettingFact::ModsEnabledChanged(*v));
-            }
-        }
         SettingId::AiProvider => {
             if let TomlValue::Str(v) = val && config.ai.provider != *v {
                 config.ai.provider = v.clone();
@@ -566,9 +558,6 @@ fn diff_and_swap(config: &mut Config, next: Config, facts: &mut Vec<SettingFact>
     if old.extensions != cur.extensions {
         facts.push(SettingFact::ValueChanged("extensions"));
     }
-    if old.mods.enabled != cur.mods.enabled {
-        facts.push(SettingFact::ModsEnabledChanged(cur.mods.enabled));
-    }
     if old.ai.provider != cur.ai.provider {
         facts.push(SettingFact::ValueChanged("ai.provider"));
     }
@@ -619,7 +608,6 @@ mod tests {
             ("downloads.folder", "~/Desktop"),
             ("downloads.sidebar", "false"),
             ("downloads.preview_pdfs", "false"),
-            ("mods.enabled", "false"),
             ("ai.provider", "ollama"),
             ("ai.model", "llama3.2"),
             ("ai.endpoint", "http://127.0.0.1:11434"),
@@ -699,7 +687,6 @@ mod tests {
         cfg.pages.scheme = "dark".into();
         cfg.sidebar.popup = "left".into();
         cfg.downloads.folder = "~/Desktop".into();
-        cfg.mods.enabled = false;
         cfg.extensions = vec!["/tmp/my-ext".into()];
         cfg.ai.provider = "ollama".into();
         cfg.ai.model = "llama3.2".into();
@@ -713,7 +700,6 @@ mod tests {
         assert!(facts.contains(&SettingFact::PageSchemeChanged(Appearance::System)));
         assert!(facts.contains(&SettingFact::PopoverCornerChanged { left: false }));
         assert!(facts.contains(&SettingFact::DownloadFolderChanged("~/Downloads".into())));
-        assert!(facts.contains(&SettingFact::ModsEnabledChanged(true)));
         assert_eq!(cfg.extensions, vec!["/tmp/my-ext".to_string()]);
         assert_eq!(cfg.ai.provider, "ollama");
         assert_eq!(cfg.ai.model, "llama3.2");

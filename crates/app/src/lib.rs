@@ -45,7 +45,6 @@ pub mod link_status;
 pub mod look;
 pub mod mcp;
 pub mod migrate;
-pub mod mods;
 pub mod moves;
 pub mod nav_history;
 pub mod overlay;
@@ -118,39 +117,30 @@ pub static CONFIG_CHANGED: AtomicBool = AtomicBool::new(false);
 /// Set from the watcher thread when `keys.toml` changed.
 pub static KEYS_CHANGED: AtomicBool = AtomicBool::new(false);
 
-/// Set from the watcher thread when `mods/` changed.
-pub static MODS_CHANGED: AtomicBool = AtomicBool::new(false);
-
-/// Translates a file-watcher delta into three independent atomic reload flags so a change to
-/// one file (`config.toml`, `keys.toml`, or `mods/`) never triggers reloading the others.
-pub fn signal_file_changes_to(delta: files::FileChanges, config: &AtomicBool, keys: &AtomicBool, mods: &AtomicBool) {
+/// Translates a file-watcher delta into two independent atomic reload flags so a change to
+/// one file (`config.toml` or `keys.toml`) never triggers reloading the other.
+pub fn signal_file_changes_to(delta: files::FileChanges, config: &AtomicBool, keys: &AtomicBool) {
     if delta.config {
         config.store(true, Ordering::SeqCst);
     }
     if delta.keys {
         keys.store(true, Ordering::SeqCst);
     }
-    if delta.mods {
-        mods.store(true, Ordering::SeqCst);
-    }
 }
 
 /// Raises the process-level reload flags for a file-watcher delta.
 pub fn signal_file_changes(delta: files::FileChanges) {
-    signal_file_changes_to(delta, &CONFIG_CHANGED, &KEYS_CHANGED, &MODS_CHANGED);
+    signal_file_changes_to(delta, &CONFIG_CHANGED, &KEYS_CHANGED);
 }
 
 /// Dispatches independent file-change flags to their respective reloaders.
-pub(crate) fn poll_file_signals(s: &mut State, config: bool, keys: bool, mods: bool) -> bool {
+pub(crate) fn poll_file_signals(s: &mut State, config: bool, keys: bool) -> bool {
     let mut changed = false;
     if config {
         changed |= s.reload_config();
     }
     if keys {
         changed |= s.reload_keys();
-    }
-    if mods {
-        changed |= s.reload_mods();
     }
     changed
 }
@@ -680,8 +670,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     let has_dir = s.dir.as_os_str() != "/nonexistent";
     let cfg_changed = has_dir && CONFIG_CHANGED.load(Ordering::Relaxed) && CONFIG_CHANGED.swap(false, Ordering::SeqCst);
     let keys_changed = has_dir && KEYS_CHANGED.load(Ordering::Relaxed) && KEYS_CHANGED.swap(false, Ordering::SeqCst);
-    let mods_changed = has_dir && MODS_CHANGED.load(Ordering::Relaxed) && MODS_CHANGED.swap(false, Ordering::SeqCst);
-    changed |= poll_file_signals(s, cfg_changed, keys_changed, mods_changed);
+    changed |= poll_file_signals(s, cfg_changed, keys_changed);
     if std::mem::take(&mut s.reload_files) {
         changed |= s.reload();
     }

@@ -31,7 +31,7 @@ fn app_with(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>
     b.tab_mut(t2).unwrap().loading = false;
     b.select_tab(t1).unwrap();
 
-    let mut st = State::with(dir, Config::default(), Theme::default_theme(), b, vec![], Default::default(), engine);
+    let mut st = State::with(dir, Config::default(), Theme::default_theme(), b, vec![], engine);
     st.set_keymap(Default::default());
     st.bar_inline = true;
     st.secure.insert(t1, true);

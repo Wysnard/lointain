@@ -337,7 +337,6 @@ mod tests {
             Theme::default_theme(),
             b,
             vec![],
-            Default::default(),
             engine,
         );
         s.engine_live = true;

@@ -41,7 +41,6 @@ fn audio_app() -> (Runtime<State>, Rc<RefCell<Replay>>) {
         Theme::default_theme(),
         b,
         vec![],
-        Default::default(),
         engine,
     );
     s.engine_live = true;

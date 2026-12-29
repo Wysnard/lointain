@@ -587,7 +587,6 @@ fn reduced_motion_and_disabled_app_inactive_states() {
         Theme::default_theme(),
         Browser::first_run(&Config::default().spaces),
         vec![],
-        Default::default(),
         engine,
     );
     let sp = s.b.active_space;

@@ -23,7 +23,6 @@ fn make_app() -> Runtime<State> {
         Theme::default_theme(),
         Browser::first_run(&Config::default().spaces),
         vec![],
-        Default::default(),
         engine,
     );
     s.set_keymap(Default::default());
@@ -506,14 +505,6 @@ fn cli_binary_config_theme_extensions_mods_and_install() {
     let out = run(&["extensions", "remove", ext_dir.to_str().unwrap()]);
     assert!(out.status.success());
 
-    // mods disable/enable/list
-    let out = run(&["mods", "disable"]);
-    assert!(out.status.success());
-    let out = run(&["--json", "mods", "list"]);
-    let ml: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(ml["enabled"], false);
-    assert!(run(&["mods", "enable"]).status.success());
-
     // install-cli into temp dir
     let bin_dir = home.join("bin");
     let out = run(&["--json", "install-cli", bin_dir.to_str().unwrap()]);
@@ -964,14 +955,6 @@ fn cli_binary_transcript_matches_golden() {
         vec!["extensions", "remove", &ext_s],
         vec!["--json", "extensions", "remove", &ext_s],
         vec!["extensions", "remove", &ext_s],
-        vec!["mods", "path"],
-        vec!["--json", "mods", "path"],
-        vec!["mods", "list"],
-        vec!["--json", "mods", "list"],
-        vec!["mods", "disable"],
-        vec!["--json", "mods", "disable"],
-        vec!["mods", "enable"],
-        vec!["--json", "mods", "enable"],
         vec!["session", "list"],
         vec!["--json", "session", "list"],
         vec!["session", "stop", "dev"],

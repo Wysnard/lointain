@@ -519,7 +519,6 @@ mod tests {
             (Some("pages"), "scheme", TomlValue::Str("system".into())),
             (Some("downloads"), "folder", TomlValue::Str("~/Desktop".into())),
             (Some("downloads"), "sidebar", TomlValue::Bool(false)),
-            (Some("mods"), "enabled", TomlValue::Bool(false)),
         ];
         for (tbl, key, val) in edits {
             s = set_config_key(&s, *tbl, key, val);
@@ -536,7 +535,6 @@ mod tests {
         assert_eq!(cfg.pages.scheme, "system");
         assert_eq!(cfg.downloads.folder, "~/Desktop");
         assert!(!cfg.downloads.sidebar);
-        assert!(!cfg.mods.enabled);
         assert!(s.starts_with("# Lointain settings."));
     }
 

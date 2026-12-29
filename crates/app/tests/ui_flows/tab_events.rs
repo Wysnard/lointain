@@ -22,7 +22,7 @@ fn app(tweak: impl FnOnce(&mut Browser)) -> (Runtime<State>, Rc<RefCell<Replay>>
     b.tab_mut(t).unwrap().loading = false;
     b.select_tab(t).unwrap();
     tweak(&mut b);
-    let mut st = State::with(dir, Config::default(), Theme::default_theme(), b, vec![], Default::default(), engine);
+    let mut st = State::with(dir, Config::default(), Theme::default_theme(), b, vec![], engine);
     st.bar_inline = true;
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(st));
     let mut rt = App::new(lointain::spec()).headless_runtime((1280.0, 860.0), Env::new(true, 1.0));

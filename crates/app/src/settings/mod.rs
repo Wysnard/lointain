@@ -26,7 +26,6 @@ use crate::appearance::{self, Place, title as cap_title};
 use crate::files;
 use crate::icons;
 use crate::look::{Edges, Look, color, mix_oklab};
-use crate::mods::Mods;
 use crate::state::State;
 
 // ---- Sections, feedback & settings state --------------------------------------------------------
@@ -102,7 +101,7 @@ impl Section {
             Section::Spaces => "Reset a Space’s logins, and choose what a new profile starts with",
             Section::Agent => "Hand a task to your own agent from the command bar",
             Section::Shortcuts => "Choose Edit and press any key combination to rebind",
-            Section::Extensions => "Install, turn on and off, site access, the dock, popups, and Luau mods",
+            Section::Extensions => "Install, turn on and off, site access, the dock, and popups",
         }
     }
 
@@ -881,16 +880,6 @@ pub fn toggle_preview_pdfs(s: &mut State) {
     );
 }
 
-pub fn toggle_mods_enabled(s: &mut State) {
-    let on = !s.config().mods.enabled;
-    apply_and_persist(
-        s,
-        "mods.enabled",
-        TomlValue::Bool(on),
-        if on { "Luau mods enabled" } else { "Luau mods disabled" },
-    );
-}
-
 // ---- Shortcuts & resetting defaults -------------------------------------------------------------
 
 fn is_macos_reserved(chord: &Chord) -> bool {
@@ -1544,7 +1533,6 @@ mod tests {
         set_sidebar_popup(&mut s, "left");
         toggle_downloads_sidebar(&mut s);
         toggle_preview_pdfs(&mut s);
-        toggle_mods_enabled(&mut s);
 
         let raw = std::fs::read_to_string(dir.join("config.toml")).unwrap();
         assert!(raw.starts_with("# Lointain settings."), "comments preserved");
@@ -1560,7 +1548,6 @@ mod tests {
         assert_eq!(parsed.sidebar.popup, "left");
         assert!(!parsed.downloads.sidebar);
         assert!(!parsed.downloads.preview_pdfs);
-        assert!(!parsed.mods.enabled);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1663,7 +1650,6 @@ mod tests {
             lointain_core::theme::Theme::default_theme(),
             lointain_core::Browser::new("Personal"),
             vec![],
-            Mods::default(),
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
         st.bar_inline = true;
@@ -1704,7 +1690,6 @@ mod tests {
             ("downloads.folder", downloads_str.clone()),
             ("downloads.sidebar", "false".into()),
             ("downloads.preview_pdfs", "false".into()),
-            ("mods.enabled", "false".into()),
             ("tabs.sleep_after", "45".into()),
             ("tabs.max_awake", "8".into()),
             ("shelf.keep_days", "14".into()),
@@ -1764,7 +1749,6 @@ mod tests {
         assert_eq!(parsed.downloads.folder, downloads_str);
         assert!(!parsed.downloads.sidebar);
         assert!(!parsed.downloads.preview_pdfs);
-        assert!(!parsed.mods.enabled);
         assert_eq!(parsed.tabs.sleep_after, 45);
         assert_eq!(parsed.tabs.max_awake, 8);
         assert_eq!(parsed.shelf.keep_days, 14);
@@ -1866,7 +1850,6 @@ mod tests {
             lointain_core::theme::Theme::default_theme(),
             lointain_core::Browser::new("Personal"),
             vec![],
-            Mods::default(),
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
         st.open_settings_section(Section::General);
@@ -2194,12 +2177,11 @@ mod tests {
         rt.frame(1.3);
         assert!(rt.state.config().icon_labels);
 
-        // Extensions section renders Toolbar & Popups -> Chrome Extensions -> Luau Mods in order.
+        // Extensions section renders Toolbar & Popups -> Chrome Extensions in order.
         rt.click("settings-nav-extensions");
         rt.frame(1.4);
         let elems = rt.elements();
         let y_of = |key: &str| elems.iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect[1]).expect(key);
         assert!(y_of("settings-card-toolbar-&-popups") < y_of("settings-card-chrome-extensions"));
-        assert!(y_of("settings-card-chrome-extensions") < y_of("settings-card-luau-mods"));
     }
 }

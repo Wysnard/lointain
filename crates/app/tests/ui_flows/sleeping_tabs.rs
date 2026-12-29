@@ -40,7 +40,7 @@ fn app_with(steps: Vec<Step>, tweak: impl FnOnce(&mut State)) -> (Runtime<State>
     let name = std::thread::current().name().unwrap_or("sleep").replace("::", "-");
     let dir = std::env::temp_dir().join(format!("lointain-sleeping-tabs-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
-    let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], engine);
     s.set_keymap(Default::default());
     s.bar_inline = true;
     tweak(&mut s);

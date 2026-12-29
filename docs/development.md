@@ -39,7 +39,7 @@ The replaced profile is kept beside it as `<folder>.backup-<date>`. Logins carry
 | `scripts/install-hooks.sh` | Installs git hooks (replay tests + perf gate on commit, [conventional commit](https://www.conventionalcommits.org) subjects) |
 
 ```sh
-# Core model, ranking, config, session, mods, UI flows
+# Core model, ranking, config, session, UI flows
 cargo test
 # Headless browser flows against recorded Chromium traces
 cargo test -p lointain --test engine_replay
@@ -73,7 +73,7 @@ crates/core    Browser model, ranking, Spaces/jars, config, keys, CLI parser
 crates/ui      Shared Air design tokens, icons, sidebar, and command bar UI
 crates/engine  CEF integration, message pump, Space profiles, site scripts, macOS
 crates/app     Rune UI: sidebar, bar, splits, Link Preview, Settings, History, CLI
-defaults/      Bundled config, keys, Air tokens, example mods, test extension
+defaults/      Bundled config, keys, Air tokens, test extension
 inbox/         Where crash reports and feedback arrive: a Cloudflare Worker
 site/          Lointain website (https://lointain.pages.dev/), built in Rune
 ```

@@ -59,8 +59,6 @@ mod link_preview;
 mod link_status;
 #[path = "ui_flows/markers.rs"]
 mod markers;
-#[path = "ui_flows/mods.rs"]
-mod mods;
 #[path = "ui_flows/nav_history.rs"]
 mod nav_history;
 #[path = "ui_flows/overlays.rs"]

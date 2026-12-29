@@ -21,7 +21,6 @@ pub struct Config {
     pub restore_session: bool,
     /// Show short text captions on icon-first pickers in Settings and Welcome (default false).
     pub icon_labels: bool,
-    pub mods: Mods,
     pub downloads: Downloads,
     pub pages: Pages,
     pub ai: Ai,
@@ -260,12 +259,6 @@ pub struct Sidebar {
     pub swipe_spaces: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
-#[serde(default)]
-pub struct Mods {
-    pub enabled: bool,
-}
-
 impl Default for Config {
     fn default() -> Self {
         Config {
@@ -276,7 +269,6 @@ impl Default for Config {
             spaces: vec!["Personal".into(), "Work".into()],
             restore_session: true,
             icon_labels: false,
-            mods: Mods { enabled: true },
             downloads: Downloads::default(),
             pages: Pages::default(),
             ai: Ai::default(),
@@ -303,11 +295,6 @@ impl Default for Sidebar {
             pinned_extensions: vec![],
             swipe_spaces: true,
         }
-    }
-}
-impl Default for Mods {
-    fn default() -> Self {
-        Mods { enabled: true }
     }
 }
 

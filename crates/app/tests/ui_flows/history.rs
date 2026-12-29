@@ -36,7 +36,6 @@ fn replay_state(steps: Vec<Step>, tweak: impl FnOnce(&mut State)) -> (Runtime<St
         Theme::default_theme(),
         Browser::first_run(&config.spaces),
         vec![],
-        Default::default(),
         engine,
     );
     s.set_keymap(Default::default());
