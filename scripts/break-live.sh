@@ -33,6 +33,7 @@ dport=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); p
 python3 -I "$PWD/scripts/download-server.py" "$dport" >/dev/null 2>&1 &
 dsrv=$!
 trap 'kill $srv $dsrv 2>/dev/null' EXIT
+source scripts/test-sites.sh  # any other site a scenario opens is our own page too
 export PAGES="http://127.0.0.1:$port" DLS="http://127.0.0.1:$dport"
 
 # launch DIR K SECS POKE [URL] [KILL_AT] [HOOK]: one background run, quit by its plan at SECS, or

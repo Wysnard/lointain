@@ -4,8 +4,8 @@
 # here, while the replay tests in crates/app/tests/engine_replay/ keep passing).
 # Chromium runs hidden, in a process that cannot become the active app: no window, no focus
 # taken, so agents may run it. The fixed pages in crates/app/tests/pages are served on
-# 127.0.0.1:47183 while it runs; open-page.jsonl also visits https://www.gnu.org (the lock needs
-# real https), so it needs the network.
+# 127.0.0.1:47183 while it runs, and the sites a trace names are our pages too (scripts/test-sites.sh):
+# no network.
 # Usage: scripts/check-traces.sh [trace.jsonl ...]   (default: every trace in crates/app/tests/traces)
 #        scripts/check-traces.sh --record SCRIPT OUT  (lointain --record-trace, with the pages served)
 set -uo pipefail
@@ -32,6 +32,9 @@ server=$!
 trap 'kill $server 2>/dev/null' EXIT
 for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$port/home.html" && break; sleep 0.1; done
 
+# www.gnu.org in open-page.jsonl and open-page-live.jsonl is our page too, over https (the lock).
+source scripts/test-sites.sh
+
 # Profiles left by runs that were killed before they could clean up (a clean run removes its own).
 for d in "${TMPDIR:-/tmp}"/lointain-check-*; do
   [ -d "$d" ] || continue
@@ -57,8 +60,6 @@ if [ "${1:-}" = "--record" ]; then
 fi
 
 [ $# -gt 0 ] || set -- crates/app/tests/traces/*.jsonl
-# open-page.jsonl and open-page-live.jsonl visit www.gnu.org (the lock needs real https).
-curl -s -o /dev/null --max-time 8 https://www.gnu.org/ || echo "note: https://www.gnu.org/ does not answer now; open-page.jsonl and open-page-live.jsonl may fail for that reason (not Chromium)"
 # The traces are independent (each run makes its own profile, named by its pid), so they play
 # side by side, LOINTAIN_CHECK_JOBS at a time (default 4; 1 plays them one after another).
 # Results are read and printed in the order given, as before.
