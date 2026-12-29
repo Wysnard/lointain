@@ -7,8 +7,8 @@
 
 design/journeys.toml says which steps there are; each one's picture is its headless scene, so the
 page always shows what the code draws. design/board.html is the page and design/board-math.js holds
-its camera and tier math. Uses `cwebp` (falls back to macOS `sips` JPEG) + CoreGraphics sprite sheet
-so cold loads fetch one overview sheet instead of 127 full PNGs. Takes no focus without --open.
+its camera and tier math. Uses `cwebp` (falls back to macOS `sips` JPEG) and one overview sprite sheet
+(CoreGraphics on a Mac, ImageMagick's `montage` on Linux) so cold loads don't fetch every full PNG. Takes no focus without --open.
 """
 
 from __future__ import annotations
@@ -209,7 +209,9 @@ def draw(scene: str, cache: pathlib.Path, cwebp: str | None, ext: str, fresh: bo
 
 
 def build_sprite(wanted: list[str], cache: pathlib.Path, cwebp: str | None, ext: str, fresh: bool) -> tuple[pathlib.Path, int]:
-    ensure_sprite_tool()
+    mac = sys.platform == "darwin"
+    if mac:
+        ensure_sprite_tool()
     sig = hashlib.sha256(("|".join(wanted) + f":{SPRITE_COLS}:{SPRITE_CELL}:{SPRITE_QUALITY}:{CWEBP_METHOD}:{ext}").encode()).hexdigest()[:12]
     sprite = cache / f"thumbs-{sig}.{ext}"
     rows = math.ceil(len(wanted) / SPRITE_COLS)
@@ -218,7 +220,12 @@ def build_sprite(wanted: list[str], cache: pathlib.Path, cwebp: str | None, ext:
     raw = cache / f".thumbs-{sig}.{os.getpid()}.png"
     try:
         pngs = [str(cache / f"{scene}.png") for scene in wanted]
-        subprocess.run([str(SPRITE_BIN), str(raw), str(SPRITE_COLS), str(SPRITE_CELL[0]), str(SPRITE_CELL[1]), *pngs], check=True)
+        if mac:
+            subprocess.run([str(SPRITE_BIN), str(raw), str(SPRITE_COLS), str(SPRITE_CELL[0]), str(SPRITE_CELL[1]), *pngs], check=True)
+        else:
+            # Shrunk as each is read: all of them at full size is past ImageMagick's memory limit.
+            small = [f"{png}[{SPRITE_CELL[0]}x{SPRITE_CELL[1]}!]" for png in pngs]
+            subprocess.run(["montage", *small, "-background", "white", "-tile", f"{SPRITE_COLS}x", "-geometry", "+0+0", str(raw)], check=True)
         encode_image(raw, sprite, cwebp, width=None, quality=SPRITE_QUALITY)
     finally:
         raw.unlink(missing_ok=True)
