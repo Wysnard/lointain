@@ -175,7 +175,7 @@ home=""; log=""; id=""; runs=0; fails=0
 # launch SECS POKE [URL]: runs the app in the background until the plan quits it at SECS (or earlier
 # when the plan uses `then:quit` / `+0.2:quit`). Environment set before the call reaches the app.
 launch() {
-  local secs=$1 pid
+  local secs=$1 pid rc=0
   LOINTAIN_HOME="$home" LOINTAIN_MUTE=1 LOINTAIN_MOCK_KEYCHAIN=1 LOINTAIN_BACKGROUND=1 \
     LOINTAIN_POKE="$2,$secs:quit" LOINTAIN_OPEN="${3:-}" "$bin" >"$log" 2>&1 &
   pid=$!; echo "$pid" >>"$out/apps"
@@ -184,9 +184,18 @@ launch() {
     # Where it was stuck, for the report: the main thread's stack.
     sample "$pid" 2 -file "$out/stuck-$id-$((runs + 1)).txt" >/dev/null 2>&1
     kill "$pid" 2>/dev/null; sleep 1; kill -9 "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null || true
     bad "the app did not quit by itself"
+  else
+    wait "$pid" 2>/dev/null || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      bad "the app exited with status $rc"
+    fi
   fi
   runs=$((runs + 1)); cp "$log" "$out/run-$id-$runs.log" 2>/dev/null; log="$out/run-$id-$runs.log"
+  if grep -qF "panicked at" "$log"; then
+    bad "panic logged: $(grep -m1 -F 'panicked at' "$log")"
+  fi
   if grep -qF 'background: took_focus=false showed_window=false' "$log"; then :
   elif grep -qF 'showed_window=true' "$log"; then bad "a window showed on screen (it must stay under the desktop picture)"
   elif grep -qF 'background: took_focus=true' "$log"; then bad "the app became the active app (it must stay in the background)"
@@ -388,7 +397,19 @@ run_11() {
   expect "the tab it opens is made in Work's jar" "jar=Space(1) url=$page?from=ext"
   expect "the popup over Personal's page sees Personal's cookie" '[popover] title JAR:personal'
   expect "the tab it opens there is made in Personal's" "jar=Space(0) url=$page?from=ext"
-  if grep -q 'bound Lointain tab 6 <-> shadow browser id=5' "$log"; then bad "Personal's new tab took Work's extension tab"; else ok "each new tab keeps its own extension tab"; fi
+  if python3 -I - "$log" <<'PY'
+import re, sys
+pairs = re.findall(r"bound Lointain tab (\d+) <-> shadow browser id=(\d+)", open(sys.argv[1], errors="replace").read())
+by_shadow = {}
+for tab, sid in pairs:
+    if sid in by_shadow and by_shadow[sid] != tab:
+        sys.exit(f"shadow browser id={sid} reused by tabs {by_shadow[sid]} and {tab}")
+    by_shadow[sid] = tab
+if len(set(t for t, _ in pairs)) < 2:
+    sys.exit(f"expected at least 2 distinct tab<->shadow bindings, saw {pairs}")
+PY
+  then ok "each new tab keeps its own extension tab"
+  else bad "shadow tab binding collision or missing bindings"; fi
 }
 
 run_12() {
@@ -401,8 +422,9 @@ run_12() {
   else bad "each swipe moved one Space (got: $(grep '\[poke\] space ' "$log" | awk '{print $3}' | tr '\n' ' '))"; fi
   expect "the late coasting was swallowed, not taken for a swipe" 'momentum=true gesture=Coasting'
   expect "a page left on screen behind the engine's back is put away when a swipe lands" 'was on screen though hidden: hidden again'
-  if grep -q '\[poke\] space Work .*on_screen=\[[0-9]*\]$' "$log" && [ "$(grep -c '\[poke\] space Work' "$log")" -ge 1 ]; then ok "only the active Space's page is on screen after it"
-  else bad "only the active Space's page is on screen after it"; fi
+  last_space=$(grep '\[poke\] space ' "$log" | tail -1)
+  if printf '%s\n' "$last_space" | grep -qE '^\[poke\] space Work .*on_screen=\[[0-9]+\]$'; then ok "only the active Space's page is on screen after it"
+  else bad "only the active Space's page is on screen after it (got: $last_space)"; fi
 }
 
 run_13() {
@@ -412,9 +434,23 @@ run_13() {
   python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$PWD/crates/app/tests/pages" >/dev/null 2>&1 &
   srv=$!; disown $srv
   local site="http://127.0.0.1:$port" P="$home/Profile" started
-  in_history() { python3 -I scripts/chromium-history.py "$P/$1" ${3:-} | grep -qF "$2"; }
-  has() { if in_history "$2" "$3"; then ok "$1"; else bad "$1"; fi; }
-  gone() { if in_history "$2" "$3" "${4:-}"; then bad "$1"; else ok "$1"; fi; }
+  in_history() {
+    local hist
+    if ! hist=$(python3 -I scripts/chromium-history.py "$P/$1" ${3:-}); then
+      return 2
+    fi
+    printf '%s\n' "$hist" | grep -qF "$2"
+  }
+  has() {
+    local rc=0
+    in_history "$2" "$3" || rc=$?
+    if [ "$rc" -eq 0 ]; then ok "$1"; else bad "$1 (rc=$rc)"; fi
+  }
+  gone() {
+    local rc=0
+    in_history "$2" "$3" "${4:-}" || rc=$?
+    if [ "$rc" -eq 1 ]; then ok "$1"; else bad "$1 (rc=$rc)"; fi
+  }
   # Chromium writes visits to disk about 10 s after they are made.
   LOINTAIN_EXTENSIONS="" launch 17 "2:open=$site/cookie.html?set=personal,3:open=$site/home.html,4:space=Work,4.5:open=$site/cookie.html?set=work"
   has "Chromium keeps its own copy of a visit (the original profile)" Default "$site/home.html"

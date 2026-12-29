@@ -19,11 +19,11 @@ use lointain_core::scope::{BarScope, CommandScope, FollowupTarget};
 use lointain_core::{Section, SpaceId};
 use rune::{Env, Key, Runtime};
 
-use crate::common::{main_runtime, press_key, rect_of, right_click_key};
+use crate::common::{main_runtime, press, rect_of, right_click_key};
 
 fn type_text(rt: &mut Runtime<State>, text: &str) {
     for c in text.chars() {
-        press_key(rt, Key::Text(c.to_string()));
+        press(rt, Key::Text(c.to_string()));
     }
 }
 
@@ -80,7 +80,7 @@ fn inline_double_click_preselect_enter_check_outside_click_escape_and_validation
     // Guard empty name: clearing text and pressing Enter stays in edit mode and refuses save.
     rt.state.renaming.as_mut().unwrap().1 = rune::TextEdit::new("   ");
     rt.frame(1.0 / 60.0);
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert!(rt.state.renaming.is_some(), "empty name must not commit on Enter");
     assert_eq!(rt.state.b.current().name, "Personal");
 
@@ -93,14 +93,14 @@ fn inline_double_click_preselect_enter_check_outside_click_escape_and_validation
         assert!(ed.preedit().is_some(), "preedit must be active");
     }
     rt.frame(1.0 / 60.0);
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert!(rt.state.renaming.is_some(), "IME preedit must prevent Enter from committing");
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
     assert!(rt.state.renaming.is_some(), "IME preedit must prevent Escape from cancelling");
     rt.state.renaming.as_mut().unwrap().1.ime(&rune::Ime::Preedit(String::new(), None, vec![]));
 
     // Escape cancels cleanly without changing name.
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
     assert!(rt.state.renaming.is_none());
     assert_eq!(rt.state.b.current().name, "Personal");
     assert!(rect_of(&rt, "space-rename-save").is_none());
@@ -109,7 +109,7 @@ fn inline_double_click_preselect_enter_check_outside_click_escape_and_validation
     double_click_key(&mut rt, "space-name");
     rt.state.renaming.as_mut().unwrap().1 = rune::TextEdit::new("  Dolomites trip  ");
     rt.frame(1.0 / 60.0);
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert!(rt.state.renaming.is_none());
     assert_eq!(rt.state.b.current().name, "Dolomites trip");
     assert_eq!(rt.state.b.active_space, sp_id);
@@ -177,16 +177,16 @@ fn right_click_space_header_and_background_space_dot_menus_and_keyboard_access()
     rt.frame(1.0 / 60.0);
     assert!(rt.state.tab_menu.is_none());
     assert_eq!(rt.state.renaming.as_ref().map(|(id, _)| *id), Some(personal));
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
     assert!(rt.state.renaming.is_none());
 
     // From the keyboard: Return on the name opens its menu on Rename Space, and Return again edits it.
     rt.update(|_s, tx| tx.focus("space-name", true));
     rt.frame(1.0 / 60.0);
-    press_key(&mut rt, Key::Enter);
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert_eq!(rt.state.renaming.as_ref().map(|(id, _)| *id), Some(personal));
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
     assert!(rt.state.renaming.is_none());
 
     // Right-click background Space dot -> Rename Space opens command bar for Work WITHOUT switching active Space/page.
@@ -224,9 +224,9 @@ fn command_bar_rename_space_and_space_options_and_search_consistency() {
         .position(|r| r.target == Target::Action(Action::RenameSpace))
         .expect("Rename Space command must be searchable");
     for _ in 0..idx {
-        press_key(&mut rt, Key::Down);
+        press(&mut rt, Key::Down);
     }
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert!(rt.state.bar.open);
     assert_eq!(
         rt.state.bar.scope,
@@ -237,7 +237,7 @@ fn command_bar_rename_space_and_space_options_and_search_consistency() {
     // Typing replaces preselected text; Enter commits rename.
     type_text(&mut rt, "Studio");
     assert_eq!(rt.state.bar.query.text, "Studio");
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert!(!rt.state.bar.open);
     assert_eq!(rt.state.b.space(personal).unwrap().name, "Studio");
 
@@ -254,8 +254,8 @@ fn command_bar_rename_space_and_space_options_and_search_consistency() {
     rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
     rt.frame(1.0);
     type_text(&mut rt, "Work");
-    press_key(&mut rt, Key::Down);
-    press_key(&mut rt, Key::Right);
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Right);
     assert_eq!(rt.state.bar.scope, Some(BarScope::Space(work)));
     let items = rt.state.scope_items();
     let ren_idx = items
@@ -263,24 +263,24 @@ fn command_bar_rename_space_and_space_options_and_search_consistency() {
         .position(|it| it.target == FollowupTarget::EnterScope(CommandScope::RenameSpace { space: Some(work), from_space_scope: true }))
         .expect("Space options must include Rename Space");
     for _ in 0..ren_idx {
-        press_key(&mut rt, Key::Down);
+        press(&mut rt, Key::Down);
     }
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert_eq!(
         rt.state.bar.scope,
         Some(BarScope::Command(CommandScope::RenameSpace { space: Some(work), from_space_scope: true }))
     );
     // Escape pops back to Space(work) scope!
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
     assert_eq!(rt.state.bar.scope, Some(BarScope::Space(work)));
 
     // Re-enter Rename Space from Work options and rename Work -> "Client A" without switching from Studio.
     for _ in 0..ren_idx {
-        press_key(&mut rt, Key::Down);
+        press(&mut rt, Key::Down);
     }
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     type_text(&mut rt, "Client A");
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert!(!rt.state.bar.open);
     assert_eq!(rt.state.b.space(work).unwrap().name, "Client A");
     assert_eq!(rt.state.b.active_space, personal, "renaming background Space must not switch active Space");

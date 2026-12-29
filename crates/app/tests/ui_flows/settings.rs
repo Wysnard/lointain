@@ -253,8 +253,8 @@ fn shortcuts_recording_and_reset_conflict_prompts_replace_atomically() {
     use lointain_core::commands::Action;
     use lointain_core::keys::{Chord, Keymap};
 
-    let dir = std::env::temp_dir().join(format!("lointain-ui-keys-conflict-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let _guard = crate::common::TempDirGuard::new("ui-keys-conflict");
+    let dir = _guard.0.clone();
     lointain::files::ensure_defaults(&dir);
 
     let mut rt = page(Section::Shortcuts);
@@ -312,8 +312,8 @@ fn shortcuts_recording_and_reset_conflict_prompts_replace_atomically() {
 fn command_bar_shortcut_reset_conflict_and_replace() {
     use lointain_core::scope::{FollowupTarget, shortcut_edit_followups};
 
-    let dir = std::env::temp_dir().join(format!("lointain-ui-bar-keys-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let _guard = crate::common::TempDirGuard::new("ui-bar-keys");
+    let dir = _guard.0.clone();
     lointain::files::ensure_defaults(&dir);
 
     let mut s = State::demo();
@@ -354,8 +354,8 @@ fn command_bar_shortcut_reset_conflict_and_replace() {
 fn keymap_reload_and_bar_edit_clear_stale_pending_conflict() {
     use lointain_core::keys::Chord;
 
-    let dir = std::env::temp_dir().join(format!("lointain-ui-keys-reload-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let _guard = crate::common::TempDirGuard::new("ui-keys-reload");
+    let dir = _guard.0.clone();
     lointain::files::ensure_defaults(&dir);
 
     let mut rt = page(Section::Shortcuts);

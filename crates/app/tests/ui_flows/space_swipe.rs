@@ -210,13 +210,16 @@ fn off_in_the_settings_the_sidebar_ignores_sideways_swipes() {
 
 #[test]
 fn under_reduce_motion_a_swipe_switches_without_sliding() {
-    let mut s = State::demo();
-    s.bar_inline = true;
-    space_swipe::pose(&mut s, -150.0);
-    assert!(s.space_swipe.dx < 0.0);
-    // The model side: `neighbour` finds no Space past either end.
-    assert_eq!(space_swipe::neighbour(&s, -1), None);
-    assert_eq!(space_swipe::neighbour(&s, 1), Some(s.b.spaces[1].id));
+    let mut rt = rt_with(|_| {});
+    rt.set_system_reduced_motion(true);
+    rt.frame(1.0 / 60.0);
+    let at = over_list(&rt);
+    swipe(&mut rt, at, 14, -10.0, 0.0);
+    assert_eq!(active_name(&rt), "Work", "under reduced motion, a swipe still switches Spaces");
+    assert_eq!(rt.state.space_swipe.dx, 0.0, "under reduced motion, the Space switch happens immediately without sliding");
+    assert_eq!(space_swipe::neighbour(&rt.state, -1), Some(rt.state.b.spaces[0].id));
+    settle(&mut rt);
+    assert_eq!(rt.state.space_swipe.dx, 0.0);
 }
 
 /// A swipe as macOS sends it, the fingers and then the coasting, and a second swipe after it,

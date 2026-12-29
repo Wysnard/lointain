@@ -24,9 +24,7 @@ fn build_app(
     tweak: impl FnOnce(&mut State),
 ) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
-    let name = std::thread::current().name().unwrap_or("dl-drawer").replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("lointain-dl-drawer-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut s = State::with(
         dir,
         Config::default(),
@@ -279,8 +277,8 @@ fn grouped_searchable_downloads_and_pause_resume_retry_cancel_clear() {
 
 #[test]
 fn real_completed_local_file_is_draggable_without_blocking_page_input_and_incomplete_is_not() {
-    let dir = std::env::temp_dir().join(format!("lointain-dl-drag-test-{}", std::process::id()));
-    let _ = std::fs::create_dir_all(&dir);
+    let _guard = crate::common::TempDirGuard::new("dl-drag");
+    let dir = _guard.0.clone();
     let real_file = dir.join("Hotel booking.pdf");
     std::fs::write(&real_file, b"%PDF-1.4\nhello\n").expect("write real local file");
     let real_path = real_file.to_string_lossy().to_string();
@@ -336,8 +334,8 @@ fn real_completed_local_file_is_draggable_without_blocking_page_input_and_incomp
 
 #[test]
 fn private_downloads_are_strictly_isolated_from_normal_drawer_and_purged_on_end_private() {
-    let dir = std::env::temp_dir().join(format!("lointain-dl-priv-test-{}", std::process::id()));
-    let _ = std::fs::create_dir_all(&dir);
+    let _guard = crate::common::TempDirGuard::new("dl-priv");
+    let dir = _guard.0.clone();
     let secret_file = dir.join("secret-dossier.pdf");
     std::fs::write(&secret_file, b"%PDF-1.4\nsecret\n").expect("write secret temp file");
     let secret_path = secret_file.to_string_lossy().to_string();

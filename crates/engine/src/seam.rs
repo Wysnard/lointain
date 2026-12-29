@@ -794,6 +794,10 @@ impl Engine for Replay {
     fn system_dark(&self) -> bool {
         self.world.system_dark
     }
+
+    fn button_held(&self) -> bool {
+        self.world.button_held
+    }
 }
 
 /// Wraps an engine and writes every command and event to a trace, as they pass.
@@ -992,6 +996,7 @@ impl Command {
                 | Command::CookiesElsewhere { .. }
                 | Command::NavHistory { .. }
                 | Command::NavHistoryJump { .. }
+                | Command::Zoom { .. }
         )
     }
 }
@@ -1032,6 +1037,14 @@ pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), ti
     while i < steps.len() {
         match &steps[i] {
             Step::Sent(c) => {
+                // Drain events queued before this command so pre-command events can never satisfy
+                // post-command `Step::Got` expectations, while still surfacing prior errors.
+                report.received.extend(engine.take_events().into_iter().filter(|e| !matches!(e, Event::FaviconRgba(..))));
+                if let Some(bad) = report.received[seen..].iter().find(|e| matches!(e, Event::LoadFailed(..) | Event::Crashed(_))) {
+                    report.trouble = Some(bad.clone());
+                    return report;
+                }
+                seen = report.received.len();
                 engine.send(c.clone());
                 after = Some(c.clone());
             }
@@ -1346,17 +1359,42 @@ mod tests {
     }
 
     /// Commands Chromium answers with no event are named by kind, wherever they sit (before a
-    /// load too); commands with an answer are not.
+    /// load too); commands with an answer (including `Zoom`, which emits `Event::Zoom`) are not.
     #[test]
     fn unanswered_commands_are_named() {
         let steps = parse_trace(TRACE).unwrap();
         assert!(unanswered(&steps).is_empty(), "{:?}", unanswered(&steps));
-        let mut more = vec![steps[0].clone(), Step::Sent(Command::Zoom { tab: 1, dir: 1 })];
-        more.extend(steps[1..].iter().cloned()); // a zoom right before CreateTab and its load
-        more.push(Step::Sent(Command::Zoom { tab: 1, dir: 0 }));
+        assert!(!Command::Zoom { tab: 1, dir: 1 }.has_no_answer());
+        let mut more = vec![steps[0].clone(), Step::Sent(Command::FocusPage(1)), Step::Sent(Command::Zoom { tab: 1, dir: 1 })];
+        more.extend(steps[1..].iter().cloned()); // a FocusPage right before CreateTab and its load
+        more.push(Step::Sent(Command::FocusPage(1)));
         more.push(Step::Sent(Command::FocusUi));
         more.push(Step::Got(Event::PageFocused(1)));
-        assert_eq!(unanswered(&more), vec![("Zoom".to_string(), 2), ("FocusUi".to_string(), 1)]);
+        assert_eq!(unanswered(&more), vec![("FocusPage".to_string(), 2), ("FocusUi".to_string(), 1)]);
+    }
+
+    /// Causality: an event delivered BEFORE `Step::Sent(c)` must never satisfy a `Step::Got`
+    /// expected AFTER `c`.
+    #[test]
+    fn check_does_not_match_pre_command_events_after_command() {
+        let want = vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::Reload(1)),
+            Step::Got(Event::Title(1, "After".into())),
+        ];
+        // Engine emits Title("After") BEFORE Reload is even sent, and emits nothing after Reload.
+        let premature = vec![
+            Step::Got(Event::Ready),
+            Step::Got(Event::Title(1, "After".into())),
+            Step::Sent(Command::Reload(1)),
+        ];
+        let mut engine = Replay::new(premature);
+        let r = check(&want, &mut engine, || {}, ms(20));
+        assert_eq!(
+            r.missing.as_ref().map(|m| &m.expected),
+            Some(&Event::Title(1, "After".into())),
+            "pre-command Title must not satisfy post-command expectation"
+        );
     }
 
     /// In a trace from the real app, CreateTab is followed at once by FocusPage, then the page's

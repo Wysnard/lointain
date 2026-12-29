@@ -508,8 +508,8 @@ fn keep_it_closes_chromiums_question_and_a_silent_dialog_times_out() {
 
 #[test]
 fn removing_a_startup_folder_asks_chromium_then_leaves_config() {
-    let dir = std::env::temp_dir().join(format!("lointain-ext-remove-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let _guard = crate::common::TempDirGuard::new("ext-remove");
+    let dir = _guard.0.clone();
     let folder = dir.join("my-ext");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("manifest.json"), r#"{"manifest_version":3,"name":"Mine","version":"1"}"#).unwrap();
@@ -554,8 +554,8 @@ fn removing_a_startup_folder_asks_chromium_then_leaves_config() {
 
 #[test]
 fn load_unpacked_hands_chromium_the_folder_and_shows_it_at_once() {
-    let dir = std::env::temp_dir().join(format!("lointain-ext-load-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let _guard = crate::common::TempDirGuard::new("ext-load");
+    let dir = _guard.0.clone();
     let folder = dir.join("fresh-ext");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("manifest.json"), r#"{"manifest_version":3,"name":"Fresh","version":"2","action":{"default_popup":"p.html"}}"#).unwrap();
@@ -721,9 +721,8 @@ fn the_cli_reaches_the_same_chromium_calls_by_name() {
 
 #[test]
 fn pins_from_settings_update_the_dock_and_config() {
-    let dir = std::env::temp_dir().join(format!("lointain-ext-mgr-pin-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let _guard = crate::common::TempDirGuard::new("ext-mgr-pin");
+    let dir = _guard.0.clone();
     std::fs::write(dir.join("config.toml"), lointain_core::config::DEFAULT_FILE).unwrap();
 
     let replay = Replay::new(vec![Step::Sent(Command::ClosePopover), Step::Sent(Command::FocusUi)]);
@@ -790,8 +789,8 @@ fn opening_a_popup_from_settings_honours_the_corner() {
 
 #[test]
 fn site_access_reads_real_manifest_and_chromium_profile_and_syncs_on_reload() {
-    let root = std::env::temp_dir().join(format!("lointain-ext-site-access-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let _guard = crate::common::TempDirGuard::new("ext-site-access");
+    let root = _guard.0.clone();
     let default_dir = root.join("Profile/Default");
     let broad_id = "cjpalhdlnbpafiamejdnhcphjbkeiagm";
     let activetab_id = "aapbdbdomjkkjkaonfhkkikfgjllcleb";
@@ -971,23 +970,26 @@ fn settings_extensions_heading_never_overlaps_buttons_across_breakpoint() {
                 );
             }
 
-            // P4 check: extension names must NOT truncate to ~5 letters between 940 and 1012px wide.
+            // P4 check: extension names must NOT truncate to ~5 letters across breakpoints.
             if !is_private {
-                for ext_name in ["Bitwarden", "uBlock Origin", "Reader"] {
-                    if let Some(name_el) = els.iter().find(|e| {
-                        !e.exiting
-                            && e.path.contains("settings-card-chrome-extensions")
-                            && e.text.as_deref() == Some(ext_name)
-                    }) {
-                        if let Some(ts) = name_el.text_size {
-                            assert!(
-                                name_el.rect[2] + 1.0 >= ts[0],
-                                "{scene} {size:?}: extension name '{ext_name}' truncated to {}pt (needs {}pt)",
-                                name_el.rect[2],
-                                ts[0]
-                            );
-                        }
-                    }
+                for ext_name in ["Bitwarden Password Manager", "Lointain Hello"] {
+                    let name_el = els
+                        .iter()
+                        .find(|e| {
+                            !e.exiting
+                                && e.path.contains("settings-card-chrome-extensions")
+                                && e.text.as_deref() == Some(ext_name)
+                        })
+                        .unwrap_or_else(|| panic!("{scene} {size:?}: missing expected extension name '{ext_name}'"));
+                    let ts = name_el
+                        .text_size
+                        .unwrap_or_else(|| panic!("{scene} {size:?}: missing text_size for '{ext_name}'"));
+                    assert!(
+                        name_el.rect[2] + 1.0 >= ts[0],
+                        "{scene} {size:?}: extension name '{ext_name}' truncated to {}pt (needs {}pt)",
+                        name_el.rect[2],
+                        ts[0]
+                    );
                 }
             }
         }

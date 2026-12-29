@@ -18,7 +18,7 @@ const CRASH: &str = "THE CRASH\nLointain 0.7.0\nlointain + 0x10\n";
 static SENT: Mutex<Vec<Report>> = Mutex::new(vec![]);
 
 fn accept(r: &Report) -> Result<(), String> {
-    SENT.lock().unwrap().push(r.clone());
+    SENT.lock().unwrap_or_else(|e| e.into_inner()).push(r.clone());
     Ok(())
 }
 
@@ -27,7 +27,7 @@ fn refuse(_: &Report) -> Result<(), String> {
 }
 
 fn sent(note: &str) -> Vec<Report> {
-    SENT.lock().unwrap().iter().filter(|r| r.note == note).cloned().collect()
+    SENT.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|r| r.note == note).cloned().collect()
 }
 
 fn app(size: (f32, f32), sender: fn(&Report) -> Result<(), String>) -> Runtime<State> {

@@ -21,14 +21,12 @@ use lointain_engine::seam::{Replay, Step, World};
 use lointain_engine::Event;
 use rune::{App, Env, Key, Runtime};
 
-use crate::common::{hold, main_runtime, press_key};
+use crate::common::{hold, main_runtime, press};
 
 fn replay_app(steps: Vec<Step>, setup: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
     replay.borrow_mut().world = World::default();
-    let name = std::thread::current().name().unwrap_or("close-undo").replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("lointain-close-undo-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut s = State::with(
         dir,
         Config::default(),
@@ -208,7 +206,7 @@ fn archive_space_compact_popup_shows_truthful_consequences_cancels_safely_and_di
     assert!(body.contains("Restore them from the shelf") && body.contains("a few minutes only"), "truthful consequences: {body}");
 
     // 2. Escape safely cancels without archiving.
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
     assert!(rt.state.confirm.is_none());
     assert!(rt.state.b.space(work).is_some() && rt.state.b.tab(w_tab).is_some());
 
@@ -295,7 +293,7 @@ fn permanent_space_delete_popup_shows_truthful_counts_cancels_safely_and_cannot_
     assert_eq!(body, "12 kept links and 3 tabs will be deleted, with this Space’s logins and cookies. Browsing history is unchanged. This can’t be undone.");
 
     // 2. Accidental Enter immediately hits focused Cancel and returns to filtered Archived Spaces!
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert!(rt.state.confirm.is_none());
     assert!(rt.state.b.archived_space(aid).is_some(), "accidental Enter must never delete");
     assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Shelf)));

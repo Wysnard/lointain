@@ -154,13 +154,19 @@ wiki="https://en.wikipedia.org/wiki/Arc_(web_browser)"
 
 if want 1; then
 echo "run 1: keys.toml rebinds live: a real ⌘S into the page, before and after freeing it, and a typo keeps the last good keys"
-rm -rf "$home"
+rm -rf "$home"; mkdir -p "$home"
 b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
 listen=$(b64 "(function(){window.__k=[];document.addEventListener('keydown',function(e){__k.push((e.metaKey?'cmd+':'')+e.key)},true);return 'listening'})()")
 heard=$(b64 "'KEYS['+window.__k.join(' ')+']'")
-LOINTAIN_EXTENSIONS="" launch 9 "1:front,5:title-from=eval(atob('$listen')),6:press=cmd+s,6.5:title-from=eval(atob('$heard')),7:dump,12:press=cmd+s,12.5:title-from=eval(atob('$heard')),13:key=cmd+t,13.5:dump,16:key=cmd+s,16.5:dump" "https://www.gnu.org/"
-printf 'sidebar.toggle = ""\n' > "$home/keys.toml"; sleep 5
-printf '"sidebar.toggle" = "cmd+s+"\n' > "$home/keys.toml"; sleep 4
+(
+  sleep 8
+  printf 'sidebar.toggle = ""\n' > "$home/keys.toml"
+  sleep 6
+  printf '"sidebar.toggle" = "cmd+s+"\n' > "$home/keys.toml"
+) &
+writer=$!
+LOINTAIN_EXTENSIONS="" launch 19 "1:front,5:title-from=eval(atob('$listen')),6:press=cmd+s,6.5:title-from=eval(atob('$heard')),7:dump,12:press=cmd+s,12.5:title-from=eval(atob('$heard')),13:key=cmd+t,13.5:dump,16:key=cmd+s,16.5:dump" "https://www.gnu.org/"
+wait "$writer" 2>/dev/null || true
 first=$(grep 'sidebar=.* keys:' "$log" | head -1); firstt=$(grep 'active title=' "$log" | head -1)
 case "$first $firstt" in *'sidebar=false'*'KEYS[]'*) ok "by default a real ⌘S hides the sidebar and the page never sees it";; *) bad "default ⌘S: $first $firstt";; esac
 expect "after freeing it, the page's own listener gets ⌘S" 'active title="PAGE:KEYS[cmd+s]"'
@@ -178,10 +184,10 @@ LOINTAIN_EXTENSIONS="" launch 13 "1:front,2:bar,2.3:type=exa,4.5:dump,5:esc,7:fr
 ms=$(grep -o 'first_frame_ms=Some([0-9.]*' "$log" | head -1 | grep -o '[0-9.]*$')
 if [ -n "$ms" ] && awk "BEGIN{exit !($ms < 100)}"; then ok "key to the bar's first UI turn ${ms} ms (< 100)"; else bad "key to the bar's first UI turn '${ms}' ms"; fi
 if grep -qF 'bar open=true query="exa"' "$log"; then ok "bar stays open during launch"
-elif grep -qF 'settle app_active=false -> close' "$log"; then echo "  skip  bar stays open during launch (another app took focus, so closing was right; rerun with the machine idle)"
+elif grep -qF 'settle app_active=false -> close' "$log"; then bad "bar closed during launch (another app took focus; rerun with the machine idle)"
 else bad "bar stays open during launch"; fi
 if grep -qF 'bar open=true query="chr"' "$log"; then ok "bar stays open during a page load"
-elif [ "$(grep -c 'settle app_active=false -> close' "$log")" -ge 2 ]; then echo "  skip  bar stays open during a page load (another app took focus, so closing was right; rerun with the machine idle)"
+elif [ "$(grep -c 'settle app_active=false -> close' "$log")" -ge 2 ]; then bad "bar closed during a page load (another app took focus; rerun with the machine idle)"
 else bad "bar stays open during a page load"; fi
 quit
 fi
@@ -270,7 +276,15 @@ sees "and is seen once Lointain gives it back, so this check can tell" 3 'strip=
 sees "a click on Lointain's green button leaves full screen, and macOS's buttons are back" 4 'parent_fs=false html_fs=None lights=[true, true, true] strip=(in window'
 sees "a click on macOS's own green button goes back in, with the strip hidden again" 5 'parent_fs=true html_fs=None lights=[true, true, true] strip=(down=false seen=false deaf=true'
 sees "and out again" 6 'parent_fs=false html_fs=None lights=[true, true, true] strip=(in window'
-if grep -qxF '[poke] plan-end' "$log"; then bad "a click on macOS's own red button closes the window"; else ok "a click on macOS's own red button closes the window"; fi
+if grep -qxF '[poke] plan-end' "$log"; then
+  bad "a click on macOS's own red button closes the window"
+elif grep -qF 'panicked at' "$log"; then
+  bad "the app panicked instead of closing cleanly: $(grep -m1 -F 'panicked at' "$log")"
+elif ! grep -qF 'lointain: window place saved at quit' "$log"; then
+  bad "the window closed without clean quit (possible crash before red button)"
+else
+  ok "a click on macOS's own red button closes the window"
+fi
 quit
 fi
 

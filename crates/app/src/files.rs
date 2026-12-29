@@ -1439,7 +1439,9 @@ mod agent_place_tests {
 
     #[test]
     fn on_quit_flushes_pending_small_writes_and_final_window_frame() {
-        let dir = std::env::temp_dir().join(format!("lointain-quit-flush-{}", std::process::id()));
+        static LAST_FRAME_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = LAST_FRAME_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("lointain-quit-flush-{}-{}", std::process::id(), std::thread::current().name().unwrap_or("t")));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 

@@ -754,18 +754,19 @@ fn no_page_window_is_placed_before_ready() {
 fn extension_buttons_can_be_turned_off() {
     // `[sidebar] extensions = false`: no extension buttons by the address.
     let ext = lointain::extensions::Extension { id: "c".repeat(32), name: "Opts".into(), page: Some("o.html".into()), popup: false, icon: None };
-    let (rt, _) = after_open_page(&[], move |s| {
+    let (rt, replay) = after_open_page(&[], move |s| {
         s.extensions = vec![ext];
         let _ = s.set_setting("sidebar.extensions", lointain_core::config_edit::TomlValue::Bool(false));
     });
     assert!(!rt.elements().iter().any(|e| e.label.as_deref() == Some("Opts options")), "buttons hidden");
+    played_to_the_end(&replay, "extension-buttons-off");
 }
 
 /// The keychain hint: a first load that starts is timed, any finished load ends the wait, and a
 /// first load still running after 8 s says why the page may be blank.
 #[test]
 fn the_keychain_hint_waits_for_the_first_load() {
-    let (mut rt, replay) = app_with(trace("open-page.jsonl"), World::default(), |s| {
+    let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), |s| {
         s.real_keychain = true;
         let sp = s.b.active_space;
         let id = s.b.new_tab(sp, "https://www.gnu.org/").unwrap();
@@ -779,7 +780,7 @@ fn the_keychain_hint_waits_for_the_first_load() {
     rt.frame(1.0 / 60.0);
     assert!(rt.state.first_load.is_none() && !rt.state.nothing_loaded, "a finished load ends the wait");
 
-    let (mut rt, replay2) = app_with(trace("open-page.jsonl"), World::default(), |s| {
+    let (mut rt, replay2) = app_with(vec![Step::Got(Event::Ready)], World::default(), |s| {
         s.real_keychain = true;
         let sp = s.b.active_space;
         let id = s.b.new_tab(sp, "https://www.gnu.org/").unwrap();

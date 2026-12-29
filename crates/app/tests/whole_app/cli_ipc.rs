@@ -14,8 +14,11 @@ use lointain_engine::seam::Replay;
 use rune::{App, Env, Runtime};
 
 fn make_app() -> Runtime<State> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let (engine, _replay) = Replay::shared(vec![]);
-    let dir = std::env::temp_dir().join(format!("lointain-cli-ipc-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("lointain-cli-ipc-test-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let mut s = State::with(
         dir,
@@ -34,7 +37,10 @@ fn make_app() -> Runtime<State> {
 }
 
 fn temp_home(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("lointain-cli-home-{tag}-{}", std::process::id()));
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("lointain-cli-home-{tag}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir

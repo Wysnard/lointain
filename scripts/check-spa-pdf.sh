@@ -21,8 +21,8 @@ mkdir -p "$LOINTAIN_HOME"
 log="$tmp/run.log"
 srv1_log="$tmp/srv1.log"
 srv2_log="$tmp/srv2.log"
-port1=47189
-port2=47190
+port1=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+port2=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
 sess="spa-pdf-$$"
 
 cleanup() {
@@ -142,16 +142,28 @@ python3 -I "$tmp/serve.py" "$port1" "$tmp/site1" "$srv1_log" >/dev/null 2>&1 &
 server1=$!; disown "$server1" 2>/dev/null || true
 python3 -I "$tmp/serve.py" "$port2" "$tmp/site2" "$srv2_log" >/dev/null 2>&1 &
 server2=$!; disown "$server2" 2>/dev/null || true
+ready=0
 for _ in $(seq 1 50); do
-  curl -s -o /dev/null "http://127.0.0.1:$port1/spa.html" && curl -s -o /dev/null "http://127.0.0.1:$port2/" && break
+  if curl -sf -o /dev/null "http://127.0.0.1:$port1/spa.html" && curl -sf -o /dev/null "http://127.0.0.1:$port2/"; then
+    ready=1
+    break
+  fi
   sleep 0.1
 done
+if [ "$ready" -ne 1 ]; then
+  echo "FAIL spa-pdf: local HTTP servers failed to bind on ports $port1 / $port2" >&2
+  exit 1
+fi
 
 # 1. Unnamed blank popup -> blob: PDF must succeed and be adopted by adopt_stray.
-out=$(LOINTAIN_DEBUG=1 LOINTAIN_TEST_POPUPS=1 "$bin" --headless eval \
+if ! out=$(LOINTAIN_DEBUG=1 LOINTAIN_TEST_POPUPS=1 "$bin" --headless eval \
   --url "http://127.0.0.1:$port1/spa.html" \
   "document.getElementById('open').click(); new Promise(r => setTimeout(() => r(document.getElementById('status').textContent), 2500))" \
-  2>"$log")
+  2>"$log"); then
+  echo "FAIL spa-pdf: headless eval for unnamed popup exited non-zero (got: $out)" >&2
+  tail -20 "$log" >&2
+  exit 1
+fi
 
 if ! printf '%s\n' "$out" | grep -q 'SPA:OPENED'; then
   echo "FAIL spa-pdf: window.open('about:blank', '_blank') did not return a window (got: $out)" >&2
@@ -166,11 +178,20 @@ fi
 
 # 2. Named blank target ("pay") must NOT enter STRAY (preserves form POST target behavior).
 : > "$log"
-out2=$(LOINTAIN_DEBUG=1 LOINTAIN_TEST_POPUPS=1 "$bin" --headless eval \
+if ! out2=$(LOINTAIN_DEBUG=1 LOINTAIN_TEST_POPUPS=1 "$bin" --headless eval \
   --url "http://127.0.0.1:$port1/spa.html" \
   "document.getElementById('named').click(); new Promise(r => setTimeout(() => r(document.getElementById('status').textContent), 800))" \
-  2>"$log")
+  2>"$log"); then
+  echo "FAIL spa-pdf: headless eval for named target exited non-zero (got: $out2)" >&2
+  tail -20 "$log" >&2
+  exit 1
+fi
 
+if ! printf '%s\n' "$out2" | grep -q 'NAMED:OPENED'; then
+  echo "FAIL spa-pdf: named blank target 'pay' did not return a window (got: $out2)" >&2
+  tail -20 "$log" >&2
+  exit 1
+fi
 if grep -q '\[stray\] adopt' "$log"; then
   echo "FAIL spa-pdf: named blank target 'pay' was unexpectedly adopted via STRAY" >&2
   grep '\[stray\]' "$log" >&2

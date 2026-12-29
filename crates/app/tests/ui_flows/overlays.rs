@@ -85,11 +85,19 @@ fn modal_collision_matrix_enforces_exclusivity_and_cleanup() {
                 "find" => s.bar.open && s.bar.mode == BarMode::Find,
                 "confirm" => s.confirm.is_some(),
                 "switcher" => s.switcher.is_visible(),
-                // A real right-click: with one of these open it lands on that overlay, not on the row.
-                "tab_menu" => s.tab_menu.is_some() || matches!(a, "bar" | "find" | "switcher" | "tab_menu"),
+                // Real right-click on a sidebar row: when a full-window overlay backdrop (`bar`,
+                // `find`, `switcher`) is up, the right-click lands on that overlay and dismisses it;
+                // when `tab_menu` is already open, right-clicking re-opens or dismisses cleanly;
+                // otherwise `tab_menu` MUST open.
+                "tab_menu" => match a {
+                    "bar" | "find" => s.tab_menu.is_some() || !s.bar.open,
+                    "switcher" => s.tab_menu.is_some() || !s.switcher.is_visible(),
+                    "tab_menu" => s.tab_menu.is_some() || !s.bar.open,
+                    _ => s.tab_menu.is_some(),
+                },
                 _ => s.page_menu.is_some(),
             };
-            assert!(opened, "{a} -> {b}: {b} must open");
+            assert!(opened, "{a} -> {b}: unexpected collision outcome");
             assert_state_invariants(&rt.state, &format!("{a} -> {b}"));
 
             // If a was page_menu and b replaced it, CEF callback req=1 MUST have been cancelled.
@@ -566,6 +574,7 @@ fn a_notice_rides_on_the_agents_box_as_it_grows_and_shrinks() {
         }
         for grows in [true, false] {
             if grows { option_return(&mut rt) } else { press(&mut rt, Key::Escape) }
+            let mut checked = 0usize;
             for n in 0..40 {
                 if late && n == 2 {
                     say(&mut rt);
@@ -575,10 +584,12 @@ fn a_notice_rides_on_the_agents_box_as_it_grows_and_shrinks() {
                 let at = |key: &str| els.iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect);
                 let Some(held) = at("agent-held") else { continue };
                 let (Some(notice), Some(cut)) = (at("notice"), at("notices")) else { continue };
+                checked += 1;
                 // What shows of it ends where it does, or where it is cut.
                 let bottom = (notice[1] + notice[3]).min(cut[1] + cut[3]);
                 assert!(bottom <= held[1] + 1.0, "late {late}, grows {grows}, frame {n}: {notice:?} cut at {} over {held:?}", cut[1] + cut[3]);
             }
+            assert!(checked > 0, "late {late}, grows {grows}: notice & agent-held overlap check never ran");
             if late {
                 rt.update(|s, tx| {
                     s.dismiss_toast();

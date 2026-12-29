@@ -1051,14 +1051,16 @@ fn nudging_tab_up_one_row_and_back_keeps_open_slot() {
 /// matches the slot's width, and opening a slot at row 0 leaves no extra top-padding gap.
 #[test]
 fn dragging_in_small_steps_never_hides_a_neighbour_row() {
-    let check_step = |rt: &Runtime<State>, y: f32, dragged_key: &str, neighbour_keys: &[&str], label: &str| {
+    let check_step = |rt: &Runtime<State>, y: f32, dragged_key: &str, neighbour_keys: &[&str], label: &str| -> bool {
         let card = rect_of(rt, "lifted");
         let card_top = card[1];
         let card_bot = card[1] + card[3];
         assert_eq!(card[2], lointain::view::LIFTED_SIZE, "{label} y={y}: floating favicon width must be 30pt");
         assert_eq!(card[3], lointain::view::LIFTED_SIZE, "{label} y={y}: floating favicon height must be 30pt");
         assert!(texts_in(rt, "lifted").is_empty(), "{label} y={y}: floating favicon must have no visible overlay text");
+        let mut saw_slot = false;
         if let Some(slot_el) = rt.elements().iter().find(|e| e.key.as_deref() == Some("slot") && !e.exiting) {
+            saw_slot = true;
             let slot = slot_el.rect;
             assert!(
                 card[0] >= slot[0] + 6.5,
@@ -1081,6 +1083,7 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
                 "{label} y={y}: lifted card [{card_top:.1}..{card_bot:.1}] covers {nk}'s midpoint {mid:.1} (rect {r:?})"
             );
         }
+        saw_slot
     };
 
     // 1. Drag DOWN in 3pt steps across 3 tabs.
@@ -1092,12 +1095,16 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
     lift(&mut rt, "tab-3");
     let mut y = r3[1] + r3[3] / 2.0;
     let end_y = r5[1] + r5[3] / 2.0;
+    let mut down_slots = 0usize;
     while y <= end_y {
         rt.pointer_move(120.0, y);
         settle_held(&mut rt);
-        check_step(&rt, y, "tab-3", &["tab-4", "tab-5"], "drag-down");
+        if check_step(&rt, y, "tab-3", &["tab-4", "tab-5"], "drag-down") {
+            down_slots += 1;
+        }
         y += 3.0;
     }
+    assert!(down_slots > 0, "drag-down must have opened and checked slot placement");
     rt.pointer_up(120.0, end_y);
     settle(&mut rt);
     assert_eq!(rt.state.b.current().tabs, vec![TabId(4), TabId(5), TabId(3)]);
@@ -1108,12 +1115,16 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
     lift(&mut rt, "tab-3");
     let mut y = r3_now[1] + r3_now[3] / 2.0;
     let top_y = r4[1] + r4[3] / 2.0;
+    let mut up_slots = 0usize;
     while y >= top_y {
         rt.pointer_move(120.0, y);
         settle_held(&mut rt);
-        check_step(&rt, y, "tab-3", &["tab-4", "tab-5"], "drag-up");
+        if check_step(&rt, y, "tab-3", &["tab-4", "tab-5"], "drag-up") {
+            up_slots += 1;
+        }
         y -= 3.0;
     }
+    assert!(up_slots > 0, "drag-up must have opened and checked slot placement");
     // At visual index 0, the gap between `slot` bottom and `tab-4` top is normal 2pt (not 7pt).
     let slot_top = rect_of(&rt, "slot");
     let moved_r4 = rect_of(&rt, "tab-4");

@@ -582,7 +582,7 @@ fn reduced_motion_and_disabled_app_inactive_states() {
     let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
     replay.borrow_mut().world = World::default();
     let mut s = State::with(
-        std::env::temp_dir().join("lointain-hover-reduced-motion"),
+        std::path::PathBuf::from("/nonexistent"),
         Config::default(),
         Theme::default_theme(),
         Browser::new_profile(),
@@ -711,26 +711,30 @@ fn sidebar_scroll_dismisses_preview_and_late_events_after_close_are_rejected() {
     assert!(!rt.state.hover_preview.is_active(), "sidebar scroll must immediately dismiss hover preview");
     assert!(!has_key(&rt, "hover-preview"));
 
-    // Grab the in-flight CDP id (if any) and close tab before CdpResult arrives -> rejected cleanly.
-    let cid = replay.borrow().sent.iter().rev().find_map(|c| match c {
-        Command::Cdp { id, method, .. } if method == "Page.captureScreenshot" => Some(*id),
-        _ => None,
+    // Grab the in-flight CDP id and close tab before CdpResult arrives -> rejected cleanly.
+    let cid = replay
+        .borrow()
+        .sent
+        .iter()
+        .rev()
+        .find_map(|c| match c {
+            Command::Cdp { id, method, .. } if method == "Page.captureScreenshot" => Some(*id),
+            _ => None,
+        })
+        .expect("hover preview must have issued an in-flight Page.captureScreenshot CDP call");
+    rt.update(|s, _| s.close(bg));
+    rt.frame(1.0 / 60.0);
+    replay.borrow_mut().deliver(Event::CdpResult {
+        id: cid,
+        tab: bg.0,
+        ok: true,
+        result: sample_png_cdp_json(10, 20, 30),
     });
-    if let Some(cid) = cid {
-        rt.update(|s, _| s.close(bg));
+    for _ in 0..8 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
         rt.frame(1.0 / 60.0);
-        replay.borrow_mut().deliver(Event::CdpResult {
-            id: cid,
-            tab: bg.0,
-            ok: true,
-            result: sample_png_cdp_json(10, 20, 30),
-        });
-        for _ in 0..8 {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-            rt.frame(1.0 / 60.0);
-        }
-        assert!(rt.state.hover_preview.cache.is_empty(), "late CdpResult for closed tab must never cache");
     }
+    assert!(rt.state.hover_preview.cache.is_empty(), "late CdpResult for closed tab must never cache");
 }
 
 #[test]

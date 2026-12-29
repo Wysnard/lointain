@@ -14,11 +14,11 @@ use lointain_core::model::MAX_SPACE_NAME;
 use lointain_core::scope::{BarScope, CommandScope};
 use rune::{Env, Key, Runtime};
 
-use crate::common::{main_runtime, press_key, rect_of};
+use crate::common::{main_runtime, press, rect_of};
 
 fn type_text(rt: &mut Runtime<State>, text: &str) {
     for c in text.chars() {
-        press_key(rt, Key::Text(c.to_string()));
+        press(rt, Key::Text(c.to_string()));
     }
 }
 
@@ -60,7 +60,7 @@ fn footer_plus_opens_inline_header_input_enter_commits_escape_and_blur_leave_no_
     );
 
     // 2. Empty Enter refuses commit and creates NO phantom Space.
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert!(rt.state.creating_space.is_some(), "empty Enter keeps editor open");
     assert_eq!(rt.state.b.spaces.len(), orig_count, "empty Enter creates no phantom Space");
 
@@ -72,15 +72,15 @@ fn footer_plus_opens_inline_header_input_enter_commits_escape_and_blur_leave_no_
         ed.ime(&rune::Ime::Preedit("かな".into(), None, vec![]));
     }
     rt.frame(1.0 / 60.0);
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert!(rt.state.creating_space.is_some(), "IME preedit suppresses Enter");
     assert_eq!(rt.state.b.spaces.len(), orig_count);
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
     assert!(rt.state.creating_space.is_some(), "IME preedit suppresses Escape");
     rt.state.creating_space.as_mut().unwrap().ime(&rune::Ime::Preedit(String::new(), None, vec![]));
 
     // 4. Escape cancels cleanly with zero phantom Space.
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
     assert!(rt.state.creating_space.is_none(), "Escape closes inline create");
     assert_eq!(rt.state.b.spaces.len(), orig_count, "Escape leaves no phantom Space");
     assert_eq!(rt.state.b.active_space, orig_space);
@@ -108,7 +108,7 @@ fn footer_plus_opens_inline_header_input_enter_commits_escape_and_blur_leave_no_
     let expected_hue = rt.state.b.spaces.iter().filter(|s| !s.private).count();
     click_key(&mut rt, "new-space-button");
     type_text(&mut rt, "  Italy trip  ");
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert!(rt.state.creating_space.is_none());
     assert_eq!(rt.state.b.spaces.len(), orig_count + 1);
     let created = rt.state.b.current();
@@ -154,14 +154,14 @@ fn works_from_private_right_sidebar_compact_peek_preserves_command_bar_and_idle_
     assert!(rt_priv.state.creating_space.is_some());
     assert!(rect_of(&rt_priv, "space-create-input").is_some());
     assert_eq!(rt_priv.state.b.spaces.len(), count_before);
-    press_key(&mut rt_priv, Key::Escape);
+    press(&mut rt_priv, Key::Escape);
     assert!(rt_priv.state.creating_space.is_none());
     assert_eq!(rt_priv.state.b.active_space, priv_id, "Escape stays in Private");
     assert_eq!(rt_priv.state.b.spaces.len(), count_before);
 
     click_key(&mut rt_priv, "new-space-button");
     type_text(&mut rt_priv, "Studio");
-    press_key(&mut rt_priv, Key::Enter);
+    press(&mut rt_priv, Key::Enter);
     assert!(rt_priv.state.creating_space.is_none());
     assert!(!rt_priv.state.b.in_private(), "switched to new normal Space");
     assert_eq!(rt_priv.state.b.current().name, "Studio");
@@ -202,12 +202,12 @@ fn works_from_private_right_sidebar_compact_peek_preserves_command_bar_and_idle_
         .position(|r| r.target == Target::Action(Action::NewSpace))
         .expect("New space command preserved in command bar");
     for _ in 0..idx {
-        press_key(&mut rt_bar, Key::Down);
+        press(&mut rt_bar, Key::Down);
     }
-    press_key(&mut rt_bar, Key::Right);
+    press(&mut rt_bar, Key::Right);
     assert_eq!(rt_bar.state.bar.scope, Some(BarScope::Command(CommandScope::NewSpace)));
     type_text(&mut rt_bar, "From Bar");
-    press_key(&mut rt_bar, Key::Enter);
+    press(&mut rt_bar, Key::Enter);
     assert!(!rt_bar.state.bar.open);
     assert_eq!(rt_bar.state.b.current().name, "From Bar");
 

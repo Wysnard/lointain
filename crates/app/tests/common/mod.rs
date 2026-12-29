@@ -38,6 +38,19 @@ pub fn texts_in(rt: &Runtime<State>, key: &str) -> Vec<String> {
     all.iter().filter(|e| !e.exiting && inside(e.rect)).filter_map(|e| e.text.clone()).collect()
 }
 
+/// Like [`texts_in`], but panics when `key` is missing so a test cannot pass on a silent `vec![]`.
+#[allow(dead_code)]
+pub fn texts_in_present(rt: &Runtime<State>, key: &str) -> Vec<String> {
+    let all = rt.elements();
+    let box_el = all
+        .iter()
+        .find(|e| e.key.as_deref() == Some(key) && !e.exiting)
+        .unwrap_or_else(|| panic!("expected container element {key:?} to be present"));
+    let [x, y, w, h] = box_el.rect;
+    let inside = |r: [f32; 4]| r[0] >= x - 0.5 && r[1] >= y - 0.5 && r[0] + r[2] <= x + w + 0.5 && r[1] + r[3] <= y + h + 0.5;
+    all.iter().filter(|e| !e.exiting && inside(e.rect)).filter_map(|e| e.text.clone()).collect()
+}
+
 pub fn all_texts(rt: &Runtime<State>) -> Vec<String> {
     rt.elements()
         .iter()
@@ -47,11 +60,6 @@ pub fn all_texts(rt: &Runtime<State>) -> Vec<String> {
 }
 
 pub fn press(rt: &mut Runtime<State>, key: Key) {
-    rt.key(KeyEvent { key, mods: Mods::default() });
-    rt.frame(1.0 / 60.0);
-}
-
-pub fn press_key(rt: &mut Runtime<State>, key: Key) {
     rt.key(KeyEvent { key, mods: Mods::default() });
     rt.frame(1.0 / 60.0);
 }
@@ -75,12 +83,9 @@ pub fn click_point(rt: &mut Runtime<State>, x: f32, y: f32) {
     rt.frame(1.0 / 60.0);
 }
 
-/// Moves the clock on, so that the next click is no second half of a double click.
+/// Moves the clock on by a delta, so that the next click is no second half of a double click.
 pub fn a_while_later(rt: &mut Runtime<State>) {
-    use std::cell::Cell;
-    thread_local!(static CLOCK: Cell<f64> = const { Cell::new(1.0) });
-    CLOCK.set(CLOCK.get() + 2.0);
-    rt.frame(CLOCK.get());
+    rt.frame(2.0);
 }
 
 pub fn right_click_key(rt: &mut Runtime<State>, key: &str) {
@@ -147,9 +152,11 @@ pub fn cmd_shift(c: char) -> KeyEvent {
     }
 }
 
-/// What must hold after any input: the active Space and tab exist, splits are sound, and one overlay
-/// at most is open.
+/// What must hold after any input: all browser model invariants (`s.b.check()`), active Space and
+/// tab integrity, sound splits, and at most one modal overlay open.
 pub fn assert_state_invariants(s: &State, ctx: &str) {
+    let errs = s.b.check();
+    assert!(errs.is_empty(), "{ctx}: Browser::check() failed: {errs:?}");
     assert!(s.b.space(s.b.active_space).is_some(), "{ctx}: active_space missing");
     for sp in &s.b.spaces {
         if let Some(a) = sp.active {
@@ -171,10 +178,26 @@ pub fn assert_state_invariants(s: &State, ctx: &str) {
     ];
     let active: Vec<&str> = bar_users.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     assert!(active.len() <= 1, "{ctx}: overlapping bar-overlay modals: {active:?}");
+    assert!(
+        s.downloads_drawer.open || s.downloads_drawer.dragging_id.is_none(),
+        "{ctx}: downloads drawer dragging while drawer is closed"
+    );
 }
 
 /// Deletes its folder when dropped.
 pub struct TempDirGuard(pub PathBuf);
+
+impl TempDirGuard {
+    pub fn new(tag: &str) -> Self {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("lointain-test-{tag}-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        Self(dir)
+    }
+}
 
 impl Drop for TempDirGuard {
     fn drop(&mut self) {
@@ -185,14 +208,10 @@ impl Drop for TempDirGuard {
 /// A first-run state on an empty replay, as when Chromium is ready, in a folder of its own.
 pub fn replay_state() -> (State, Rc<RefCell<Replay>>, TempDirGuard) {
     let (engine, replay) = Replay::shared(vec![]);
-    let dir = std::env::temp_dir().join(format!(
-        "lointain-break-{}",
-        std::thread::current().name().unwrap_or("test").replace("::", "-")
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    let guard = TempDirGuard(dir.clone());
+    let tag = std::thread::current().name().unwrap_or("test").replace("::", "-");
+    let guard = TempDirGuard::new(&format!("break-{tag}"));
     let mut s = State::with(
-        dir,
+        guard.0.clone(),
         Config::default(),
         lointain_core::theme::Theme::default_theme(),
         lointain_core::Browser::new_profile(),
@@ -281,28 +300,32 @@ pub fn assert_inside(label: &str, outer: [f32; 4], inner: [f32; 4]) {
     );
 }
 
-// Drivers that move a running clock `t` on.
+// Drivers that advance a virtual clock `t` by per-frame deltas (`rt.frame(dt)` takes dt, not
+// cumulative time).
 
 pub fn click_key_at(rt: &mut Runtime<State>, key: &str, t: &mut f64) {
     rt.click(key);
-    *t += 1.0 / 60.0;
-    rt.frame(*t);
-    *t += 1.0 / 60.0;
-    rt.frame(*t);
+    let dt = 1.0 / 60.0;
+    *t += dt;
+    rt.frame(dt);
+    *t += dt;
+    rt.frame(dt);
 }
 
 pub fn press_key_at(rt: &mut Runtime<State>, key: Key, t: &mut f64) {
     rt.key(KeyEvent { key, mods: Mods::default() });
-    *t += 1.0 / 60.0;
-    rt.frame(*t);
-    *t += 1.0 / 60.0;
-    rt.frame(*t);
+    let dt = 1.0 / 60.0;
+    *t += dt;
+    rt.frame(dt);
+    *t += dt;
+    rt.frame(dt);
 }
 
 pub fn type_text_at(rt: &mut Runtime<State>, s: &str, t: &mut f64) {
+    let dt = 1.0 / 60.0;
     for ch in s.chars() {
         rt.key(KeyEvent { key: Key::Text(ch.to_string()), mods: Mods::default() });
-        *t += 1.0 / 60.0;
-        rt.frame(*t);
+        *t += dt;
+        rt.frame(dt);
     }
 }

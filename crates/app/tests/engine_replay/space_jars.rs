@@ -599,9 +599,13 @@ fn a_held_move_replays_what_was_asked_and_the_queue_drains_after_a_confirm() {
     });
     settle(&mut rt);
     // Its turn: tab 3 is Personal's page on screen now, so it is asked first.
-    if let Some(r) = rt.state.pending_move.as_ref().map(|p| p.req) {
-        deliver(&mut rt, &replay, Event::Busy { tab: 3, req: r, busy: false });
-    }
+    let r = rt
+        .state
+        .pending_move
+        .as_ref()
+        .map(|p| p.req)
+        .expect("tab 3 must become pending_move and ask busy after confirmation closes");
+    deliver(&mut rt, &replay, Event::Busy { tab: 3, req: r, busy: false });
     assert_eq!(space_of(&rt, 3), work, "the confirmation closed: the queue drains");
     assert!(rt.state.queued_moves.is_empty());
 }
@@ -676,9 +680,13 @@ fn a_move_made_while_the_busy_question_is_open_waits_behind_it() {
     });
     settle(&mut rt);
     assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work, "the held move runs");
-    if let Some(r) = rt.state.pending_move.as_ref().map(|p| p.req) {
-        // Tab 4 became Personal's page on screen: its own turn asks it first.
-        deliver(&mut rt, &_replay, Event::Busy { tab: 4, req: r, busy: false });
-    }
+    let r = rt
+        .state
+        .pending_move
+        .as_ref()
+        .map(|p| p.req)
+        .expect("tab 4 must become pending_move and ask busy after held move completes");
+    // Tab 4 became Personal's page on screen: its own turn asks it first.
+    deliver(&mut rt, &_replay, Event::Busy { tab: 4, req: r, busy: false });
     assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work, "then the one made meanwhile");
 }
