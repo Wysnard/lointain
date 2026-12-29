@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.8.0](https://github.com/Wysnard/lointain/compare/v0.7.0...v0.8.0) (2026-12-29)
+
+
+### Features
+
+* **look:** make cards stand out, and use the same few greys on every screen ([#229](https://github.com/Wysnard/lointain/issues/229)) ([0f6effd](https://github.com/Wysnard/lointain/commit/0f6effdd643ab5ed08040d635ad27fac7edec802))
+* **agent:** run tasks on your own Codex ([#228](https://github.com/Wysnard/lointain/issues/228)) ([50c2a39](https://github.com/Wysnard/lointain/commit/50c2a39e64ecd00f0c7bdbf2a8845a72ef6e2146))
+* **reports:** capture more crashes and failures in bug reports ([#227](https://github.com/Wysnard/lointain/issues/227)) ([4cc6a40](https://github.com/Wysnard/lointain/commit/4cc6a4061bf16288996fa294dba6454ae904b85f))
+* **components:** add the welcome's wizard as a shared component ([#226](https://github.com/Wysnard/lointain/issues/226)) ([023b353](https://github.com/Wysnard/lointain/commit/023b353f6291aee04335cc0d66b2ae00c6c5e391))
+* **welcome:** bring the website's landscapes, ring and serif to the first run ([#223](https://github.com/Wysnard/lointain/issues/223)) ([f5a55ee](https://github.com/Wysnard/lointain/commit/f5a55eecdd563c6543504143f1c713fea5c45de2))
+* **private:** one dark look for private browsing, whatever your Spaces and Mac ([#219](https://github.com/Wysnard/lointain/issues/219)) ([51d6cc5](https://github.com/Wysnard/lointain/commit/51d6cc5740b63f9324b6cebc4829f64356fb65f7))
+* turn Lointain dark in each Space's own colour, with the Mac or on its own ([#216](https://github.com/Wysnard/lointain/issues/216)) ([57ac549](https://github.com/Wysnard/lointain/commit/57ac5495ec9ad78857151949279e12346d722916))
+* a light goes over the agent pill's words while it works ([#215](https://github.com/Wysnard/lointain/issues/215)) ([7002031](https://github.com/Wysnard/lointain/commit/7002031a275cc4614d5360d7cf683e0f172014a8))
+* **settings:** split General into sections, give your agent its own page ([#214](https://github.com/Wysnard/lointain/issues/214)) ([dc5e7a2](https://github.com/Wysnard/lointain/commit/dc5e7a201760f73c04b319d8819775a03f3c97be))
+* **history:** show the folders and Spaces you let go of on the History page ([#211](https://github.com/Wysnard/lointain/issues/211)) ([8a2b821](https://github.com/Wysnard/lointain/commit/8a2b821370ddd345b87aa200b5aa85af639beda4))
+* pick a Space's own colour with one rainbow slider ([#210](https://github.com/Wysnard/lointain/issues/210)) ([c5b79c6](https://github.com/Wysnard/lointain/commit/c5b79c69754cf1cac8c402be028bd1bbb75533d3))
+* **release:** offer a .dmg download, publish releases after assets ([a2c7c83](https://github.com/Wysnard/lointain/commit/a2c7c83d173c86a459061ce2bf071198da7c41f3))
+* **ui:** give Lointain's own pages, menus and cards a soft tint of the Space's colour ([#213](https://github.com/Wysnard/lointain/issues/213)) ([6521eca](https://github.com/Wysnard/lointain/commit/6521ecad9472773ef6dc65b4277d9c57b99376af))
+* **spaces:** open everything to do with a Space from its name ([#209](https://github.com/Wysnard/lointain/issues/209)) ([4ca875f](https://github.com/Wysnard/lointain/commit/4ca875f26a800834d996b8b06a09b5147df7d584))
+* **history:** fold back-to-back visits, act per day, and navigate by keyboard ([#193](https://github.com/Wysnard/lointain/issues/193)) ([76642dc](https://github.com/Wysnard/lointain/commit/76642dc5b24b01aaa4e4a6f451dc4c39bdf676bd))
+* **welcome:** set up your agent in the welcome ([#194](https://github.com/Wysnard/lointain/issues/194)) ([cd4c2df](https://github.com/Wysnard/lointain/commit/cd4c2df2d50195301f4d34659987f2f933e3b1c1))
+* **reports:** send a report after a crash, and send feedback ([#191](https://github.com/Wysnard/lointain/issues/191)) ([b6400bd](https://github.com/Wysnard/lointain/commit/b6400bd9f2282a85abe74fdc639a10f55281e236))
+* **menus:** right-click menus take the sidebar's colour and transparency ([#190](https://github.com/Wysnard/lointain/issues/190)) ([6f38527](https://github.com/Wysnard/lointain/commit/6f385274854632dae8840b34283c8d33ebce07d4))
+
+
+### Bug Fixes
+
+* **extensions:** stop the blink when an extension is added ([#232](https://github.com/Wysnard/lointain/issues/232)) ([b3bd148](https://github.com/Wysnard/lointain/commit/b3bd148e1ee527de68aecbccb5cf30a73881d513))
+* **spaces:** start on the original profile after a Space was used last ([271b684](https://github.com/Wysnard/lointain/commit/271b684727885a5582eb2ceb6130e550f52d3c42))
+* let one SIGTERM quit the whole app, Chromium included ([#231](https://github.com/Wysnard/lointain/issues/231)) ([026f0df](https://github.com/Wysnard/lointain/commit/026f0df2d023ba27da021a07f9853d2271b764b9))
+* ⇧⌘T brings back the last thing that left, a folder or Space too ([#207](https://github.com/Wysnard/lointain/issues/207)) ([7b0d6e9](https://github.com/Wysnard/lointain/commit/7b0d6e91c621fc9cc9c7c6d468abb0e9336ef06f))
+* show only this Space's recent pages on its start screen, with keys 1 to 6 ([#208](https://github.com/Wysnard/lointain/issues/208)) ([7cd76fa](https://github.com/Wysnard/lointain/commit/7cd76fa9dc4e18c69b84a6504249f30a149e0a89))
+* **import:** read other browsers' history and bookmarks with their log, name what fails ([#206](https://github.com/Wysnard/lointain/issues/206)) ([4e4663f](https://github.com/Wysnard/lointain/commit/4e4663f91b3784efb1f7062bc71d5a086e48b48f))
+* **ui:** take Rune's fixes for buttons, dialogs, the colour picker and checkboxes ([#205](https://github.com/Wysnard/lointain/issues/205)) ([e475289](https://github.com/Wysnard/lointain/commit/e47528929e82bb9979ad32bec8d61829e46d1be0))
+* show a card's I-beam over a page instead of the arrow ([#204](https://github.com/Wysnard/lointain/issues/204)) ([b97c206](https://github.com/Wysnard/lointain/commit/b97c206ea57f8e9f28c7e079ed540448c9208e37))
+* **ui:** stop text field focus blinking when clicked ([#201](https://github.com/Wysnard/lointain/issues/201)) ([4647cdf](https://github.com/Wysnard/lointain/commit/4647cdfe5163764a438efc69f7d8fc4d5f0c6f02))
+* **history:** remove favicons of cleared sites from disk ([#196](https://github.com/Wysnard/lointain/issues/196)) ([3c6628b](https://github.com/Wysnard/lointain/commit/3c6628b138357fe345595e9156892cff93c74196))
+* take Rune's fixes for file drags, cursor, swipes and drop marks ([#195](https://github.com/Wysnard/lointain/issues/195)) ([98fbbb1](https://github.com/Wysnard/lointain/commit/98fbbb142b61efa8c866abe35b14b4d9feaa8c81))
+
+
+### Performance Improvements
+
+* move favicon, window, and pill saves onto one ordered writer ([#200](https://github.com/Wysnard/lointain/issues/200)) ([8be70c0](https://github.com/Wysnard/lointain/commit/8be70c045127f133eab7a19779006f3bbfc07c69))
+* **files:** watch config and extensions with OS events, not polling ([#199](https://github.com/Wysnard/lointain/issues/199)) ([79c8eb0](https://github.com/Wysnard/lointain/commit/79c8eb08a81c452d858d4871ba2a95345f65f8b4))
+* **extensions:** read extension changes off the main thread ([#198](https://github.com/Wysnard/lointain/issues/198)) ([1e3f610](https://github.com/Wysnard/lointain/commit/1e3f610b8d6fa4a4b8768f329a7754d34a0a8ebd))
+* **jars:** delete dropped space folders in the background ([#197](https://github.com/Wysnard/lointain/issues/197)) ([7e7ff7c](https://github.com/Wysnard/lointain/commit/7e7ff7c775fd48256cfaa201635f77ca583fcfe2))
+
 ## [0.7.0](https://github.com/Wysnard/lointain/compare/v0.6.0...v0.7.0) (2026-12-27)
 
 
