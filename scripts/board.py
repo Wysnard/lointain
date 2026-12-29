@@ -223,8 +223,9 @@ def build_sprite(wanted: list[str], cache: pathlib.Path, cwebp: str | None, ext:
         if mac:
             subprocess.run([str(SPRITE_BIN), str(raw), str(SPRITE_COLS), str(SPRITE_CELL[0]), str(SPRITE_CELL[1]), *pngs], check=True)
         else:
-            cell = f"{SPRITE_CELL[0]}x{SPRITE_CELL[1]}!+0+0"
-            subprocess.run(["montage", *pngs, "-background", "white", "-tile", f"{SPRITE_COLS}x", "-geometry", cell, str(raw)], check=True)
+            # Shrunk as each is read: all of them at full size is past ImageMagick's memory limit.
+            small = [f"{png}[{SPRITE_CELL[0]}x{SPRITE_CELL[1]}!]" for png in pngs]
+            subprocess.run(["montage", *small, "-background", "white", "-tile", f"{SPRITE_COLS}x", "-geometry", "+0+0", str(raw)], check=True)
         encode_image(raw, sprite, cwebp, width=None, quality=SPRITE_QUALITY)
     finally:
         raw.unlink(missing_ok=True)
