@@ -818,6 +818,119 @@ pub fn keep_chrome_windows_out_of_full_screen() {
     }
 }
 
+thread_local! {
+    /// The next tabbed window Chrome shows is one never to be shown (see [`expect_unshown`]).
+    static EXPECT_UNSHOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The address that marks a window as never shown (an associated object goes with its window, so
+/// a later window at the same address is not taken for it).
+static UNSHOWN: u8 = 0;
+
+/// Keeps `w`, one of Chrome's own tabbed windows, off the screen for good: Chrome may ask to show
+/// it as often as it likes ([`refuse_to_show_unshown_windows`]).
+pub fn never_show(w: &NSWindow) {
+    let this = w as *const NSWindow as *mut AnyObject;
+    // The value only has to be there: the window's own class, which is never freed.
+    let value = objc2::runtime::AnyObject::class(w) as *const objc2::runtime::AnyClass as *mut AnyObject;
+    unsafe { objc2::ffi::objc_setAssociatedObject(this, (&raw const UNSHOWN).cast(), value, objc2::ffi::OBJC_ASSOCIATION_ASSIGN) };
+}
+
+/// Whether the next tabbed window Chrome shows is to be [`never_show`]n. Chrome makes a window
+/// asked for a moment later, and shows it before it says it is there.
+pub fn expect_unshown(expect: bool) {
+    EXPECT_UNSHOWN.set(expect);
+}
+
+/// Whether `this` is never to be shown.
+fn is_unshown(this: *mut AnyObject) -> bool {
+    !unsafe { objc2::ffi::objc_getAssociatedObject(this, (&raw const UNSHOWN).cast()) }.is_null()
+}
+
+/// [`is_unshown`] as Chrome shows `this`: the window [`expect_unshown`] waits for is marked here.
+fn refuses_to_show(this: *mut AnyObject) -> bool {
+    if EXPECT_UNSHOWN.try_with(|e| e.replace(false)).unwrap_or(false) {
+        never_show(unsafe { &*(this as *const NSWindow) });
+    }
+    is_unshown(this)
+}
+
+/// Makes Chrome's tabbed windows marked by [`never_show`] refuse to come on screen or take the
+/// keys. Ordering such a window out once Chrome has shown it is too late: even fully transparent
+/// it takes the keys and the main window's look from Lointain for about 0.3 s, and the browser
+/// blinks. Every other window is shown as before.
+pub fn refuse_to_show_unshown_windows() {
+    use objc2::runtime::{AnyClass, Imp, Sel};
+    use objc2::sel;
+    use std::sync::OnceLock;
+    static KEY_FRONT: OnceLock<Imp> = OnceLock::new();
+    static FRONT: OnceLock<Imp> = OnceLock::new();
+    static REGARDLESS: OnceLock<Imp> = OnceLock::new();
+    static ORDER: OnceLock<Imp> = OnceLock::new();
+    static CAN_KEY: OnceLock<Imp> = OnceLock::new();
+    static CAN_MAIN: OnceLock<Imp> = OnceLock::new();
+    if KEY_FRONT.get().is_some() {
+        return;
+    }
+    let Some(cls) = AnyClass::get(c"BrowserNativeWidgetWindow") else {
+        eprintln!("lointain: no BrowserNativeWidgetWindow class; adding an extension may blink");
+        return;
+    };
+    unsafe extern "C-unwind" fn key_front(this: *mut AnyObject, cmd: Sel, sender: *mut AnyObject) {
+        if let (false, Some(imp)) = (refuses_to_show(this), KEY_FRONT.get()) {
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) = unsafe { std::mem::transmute(*imp) };
+            unsafe { f(this, cmd, sender) };
+        }
+    }
+    unsafe extern "C-unwind" fn front(this: *mut AnyObject, cmd: Sel, sender: *mut AnyObject) {
+        if let (false, Some(imp)) = (refuses_to_show(this), FRONT.get()) {
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) = unsafe { std::mem::transmute(*imp) };
+            unsafe { f(this, cmd, sender) };
+        }
+    }
+    unsafe extern "C-unwind" fn regardless(this: *mut AnyObject, cmd: Sel) {
+        if let (false, Some(imp)) = (refuses_to_show(this), REGARDLESS.get()) {
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) = unsafe { std::mem::transmute(*imp) };
+            unsafe { f(this, cmd) };
+        }
+    }
+    unsafe extern "C-unwind" fn order(this: *mut AnyObject, cmd: Sel, place: isize, other: isize) {
+        // 0 is `NSWindowOut`: going away is always allowed.
+        if let (true, Some(imp)) = (place == 0 || !refuses_to_show(this), ORDER.get()) {
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel, isize, isize) = unsafe { std::mem::transmute(*imp) };
+            unsafe { f(this, cmd, place, other) };
+        }
+    }
+    unsafe extern "C-unwind" fn can_key(this: *mut AnyObject, cmd: Sel) -> Bool {
+        let (false, Some(imp)) = (is_unshown(this), CAN_KEY.get()) else { return Bool::NO };
+        let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool = unsafe { std::mem::transmute(*imp) };
+        unsafe { f(this, cmd) }
+    }
+    unsafe extern "C-unwind" fn can_main(this: *mut AnyObject, cmd: Sel) -> Bool {
+        let (false, Some(imp)) = (is_unshown(this), CAN_MAIN.get()) else { return Bool::NO };
+        let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool = unsafe { std::mem::transmute(*imp) };
+        unsafe { f(this, cmd) }
+    }
+    // Added on Chrome's class only (or replaced where it has its own), so no other window is touched.
+    let put = |sel: Sel, ours: Imp, types: &std::ffi::CStr, original: &OnceLock<Imp>| {
+        let Some(m) = cls.instance_method(sel) else { return };
+        let _ = original.set(m.implementation());
+        if !unsafe { objc2::ffi::class_addMethod(cls as *const _ as *mut _, sel, ours, types.as_ptr()) }.as_bool() {
+            unsafe { m.set_implementation(ours) };
+        }
+    };
+    type WithSender = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject);
+    type Asks = unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool;
+    unsafe {
+        put(sel!(makeKeyAndOrderFront:), std::mem::transmute::<WithSender, Imp>(key_front), c"v@:@", &KEY_FRONT);
+        put(sel!(orderFront:), std::mem::transmute::<WithSender, Imp>(front), c"v@:@", &FRONT);
+        put(sel!(orderFrontRegardless), std::mem::transmute::<unsafe extern "C-unwind" fn(*mut AnyObject, Sel), Imp>(regardless), c"v@:", &REGARDLESS);
+        put(sel!(orderWindow:relativeTo:), std::mem::transmute::<unsafe extern "C-unwind" fn(*mut AnyObject, Sel, isize, isize), Imp>(order), c"v@:qq", &ORDER);
+        put(sel!(canBecomeKeyWindow), std::mem::transmute::<Asks, Imp>(can_key), c"c@:", &CAN_KEY);
+        put(sel!(canBecomeMainWindow), std::mem::transmute::<Asks, Imp>(can_main), c"c@:", &CAN_MAIN);
+    }
+}
+
 /// No page is on screen any more (the last tab closed, an empty space): if the pointer was
 /// over the page, the browser window gets its cursor rects back, or its cursors stay off.
 pub fn page_left_screen(parent: &NSWindow) {

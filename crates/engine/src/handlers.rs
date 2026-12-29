@@ -314,10 +314,19 @@ fn ensure_install_window(browser: &mut Browser) {
     if has_one {
         return;
     }
-    INSTALL_WINDOW_PENDING.with(|p| p.set(true));
+    install_window_pending(true);
     if !crate::make_hidden_window(POPUP, Some(ctx)) {
-        INSTALL_WINDOW_PENDING.with(|p| p.set(false));
+        install_window_pending(false);
     }
+}
+
+/// Notes that a window for an install is on its way, or is here. Until then macOS is told to
+/// keep the next window Chrome shows off the screen: shown even for a moment, it takes the keys
+/// from the page and the browser blinks.
+fn install_window_pending(pending: bool) {
+    INSTALL_WINDOW_PENDING.with(|p| p.set(pending));
+    #[cfg(target_os = "macos")]
+    mac::expect_unshown(pending);
 }
 
 /// Hides a window opened for an extension install, by [`ensure_install_window`] or by Chromium
@@ -330,7 +339,7 @@ fn hide_install_window(browser: &mut Browser, url: &str) -> bool {
         return false;
     }
     let id = browser.identifier();
-    INSTALL_WINDOW_PENDING.with(|p| p.set(false));
+    install_window_pending(false);
     INSTALL_WINDOWS.with(|w| {
         let mut w = w.borrow_mut();
         if !w.iter().any(|b| b.identifier() == id) {
@@ -354,6 +363,7 @@ fn hide_install_window(browser: &mut Browser, url: &str) -> bool {
 extern "C" fn keep_install_windows_hidden(_: *mut c_void) {
     let windows: Vec<_> = INSTALL_WINDOWS.with(|w| w.borrow().iter().filter_map(|b| b.host()).filter_map(|h| mac::window_of_view(h.window_handle())).collect());
     for ns in windows {
+        mac::never_show(&ns);
         if ns.isVisible() || ns.alphaValue() > 0.0 {
             mac::set_visible(&ns, false);
         }

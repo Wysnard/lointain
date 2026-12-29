@@ -808,6 +808,7 @@ pub fn boot() -> library_loader::LibraryLoader {
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
     mac::install_application();
     mac::keep_chrome_windows_out_of_full_screen();
+    mac::refuse_to_show_unshown_windows();
     mac::cursor_trace::install();
     loader
 }
