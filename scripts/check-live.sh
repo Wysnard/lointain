@@ -37,6 +37,7 @@
 #      yes; what is added while it works reaches it
 #  19. after a crash the next start offers a report over the page, and what is sent is the crash's own
 #      stack and no address; after a force quit and after a quit it offers nothing
+#  20. one SIGTERM, SIGINT or SIGHUP ends the whole app, Chromium's processes too, through Lointain's own quit
 # What needs focus (real keys into the page, the bar holding while the app starts) is in
 # scripts/check-live-focus.sh. What a replay or a trace already proves is not repeated here
 # (crates/app/tests/engine_replay/, scripts/check-traces.sh): pages, titles, navigation, find,
@@ -548,8 +549,30 @@ assert not any(w in t for w in ("127.0.0.1", "diary", "/Users/", "secret", sys.a
   kill $srv 2>/dev/null
 }
 
+run_20() {
+  echo "run 20: one signal ends the whole app through its own quit"
+  local sig pid kids left p
+  for sig in TERM INT HUP; do
+    rm -rf "$home"; mkdir -p "$home"; log="$out/run-20-$sig.log"
+    # Through Python: a background job of a script starts with SIGINT ignored.
+    LOINTAIN_HOME="$home" LOINTAIN_MUTE=1 LOINTAIN_MOCK_KEYCHAIN=1 LOINTAIN_BACKGROUND=1 LOINTAIN_EXTENSIONS="" \
+      LOINTAIN_POKE="3:dump,40:quit" LOINTAIN_OPEN="file://$PWD/crates/app/tests/pages/home.html" \
+      python3 -I -c 'import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execv(sys.argv[1], sys.argv[1:])' "$bin" >"$log" 2>&1 &
+    pid=$!; disown $pid; echo "$pid" >>"$out/apps"; runs=$((runs + 1))
+    for _ in $(seq 100); do grep -qF '[poke] bar open=' "$log" && break; sleep 0.2; done
+    kids=$(pgrep -P "$pid")
+    kill -"$sig" "$pid"
+    for _ in $(seq 50); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+    if kill -0 "$pid" 2>/dev/null; then bad "SIG$sig: still running 10 s later"; kill -9 "$pid"; else ok "SIG$sig ends the app"; fi
+    left=""; for p in $kids; do kill -0 "$p" 2>/dev/null && left="$left $p"; done
+    if [ -n "$kids" ] && [ -z "$left" ]; then ok "SIG$sig: Chromium's processes are gone too"; else bad "SIG$sig: Chromium's processes: had [$kids], left [$left]"; fi
+    expect "SIG$sig: Lointain's own quit ran" 'lointain: window place saved at quit'
+    expect "SIG$sig: no focus taken" 'background: took_focus=false showed_window=false'
+  done
+}
+
 # Longest first, so the slow runs do not start last.
-order="18 19 17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9"
+order="18 19 20 17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
 # LOINTAIN_CHECK_ONLY="17 18": those runs alone, while working on what they check.
 order=${LOINTAIN_CHECK_ONLY:-$order}
@@ -576,7 +599,7 @@ running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/de
 for site in https://www.gnu.org/ https://en.wikipedia.org/ https://expired.badssl.com/ http://http.badssl.com/ https://news.ycombinator.com/; do
   curl -sk -o /dev/null --max-time 8 "$site" || echo "note: $site does not answer now; the checks that visit it may fail for that reason (not the app)"
 done
-echo "19 checks, $jobs at a time (about 60 s); each prints its report when all are done"
+echo "20 checks, $jobs at a time (about 60 s); each prints its report when all are done"
 exec 3>&2
 for n in $order; do
   while [ "$(running)" -ge "$jobs" ]; do sleep 0.2; done
@@ -595,4 +618,4 @@ fails=$(cat "$out"/[0-9]*.out | grep -c '^  FAIL')
 for n in $(tr " " "\n" <<<"$order" | sort -n); do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
 
 echo
-if [ "$fails" -eq 0 ]; then echo "all live checks passed (19 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all live checks passed (20 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi

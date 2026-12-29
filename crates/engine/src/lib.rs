@@ -716,6 +716,11 @@ pub(crate) fn left_by_page(id: &str, in_field: bool, press: &KeyPress) -> bool {
 /// The app's Quit command, as keys.toml names it.
 const QUIT: &str = "app.quit";
 
+/// Asks for Lointain's Quit from any thread, as ⌘Q does (a signal asked the process to end).
+pub fn ask_quit() {
+    emit(Event::Shortcut(QUIT.into()));
+}
+
 /// A link from another app, from the "open URL" Apple event.
 pub(crate) fn opened_url(url: String) {
     emit(Event::OpenUrl(url));

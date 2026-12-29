@@ -59,6 +59,7 @@ pub mod shelf;
 mod scenes;
 pub mod sidebar_keys;
 pub mod sidebar_peek;
+pub mod signals;
 pub mod site_info;
 pub mod sleep;
 pub mod space_swipe;
