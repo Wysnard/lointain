@@ -34,7 +34,7 @@ LIVE BROWSER CONTROL:
                                                  is to you only: Lointain enforces nothing from it
                        done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
-  action [id|--list]   Run a built-in command-bar action or mod command
+  action [id|--list]   Run a built-in command-bar action
 
 FOR YOUR OWN AGENT:
   mcp                  The browser tools of one agent run, as an MCP server on stdin and stdout.
@@ -68,7 +68,6 @@ APP & CONFIG:
                        update | load <folder> | uninstall <ext> --yes (Chromium asks you)
                        shortcuts [ext] | shortcut <ext> <command|popup> <keys|none>
                        shortcut-scope <ext> <command|popup> <global|lointain>
-  mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
   install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
 == is_cli_invocation
@@ -558,18 +557,6 @@ APP & CONFIG:
   => Err("removing uBlock needs your consent: run `lointain extensions uninstall uBlock --yes`")
 ["extensions", "uninstall", "uBlock", "--yes"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(Live { ext: Some("uBlock"), action: Uninstall }) })
-["mods"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Mods(List) })
-["mod", "list"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Mods(List) })
-["mods", "path"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Mods(Path) })
-["mods", "enable"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Mods(Enable) })
-["mods", "disable"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Mods(Disable) })
-["mods", "bogus"]
-  => Err("unknown mods subcommand 'bogus' (expected list, path, enable, disable)")
 ["session"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Session(List) })
 ["sessions", "list"]
