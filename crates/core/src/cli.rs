@@ -827,7 +827,7 @@ fn parse_scroll(args: &[String]) -> Result<Cmd, String> {
             }
             v => {
                 if let Ok(n) = v.parse::<i32>() {
-                    amount = n.abs();
+                    amount = n.saturating_abs();
                     if n < 0 {
                         dir = ScrollDir::Up;
                     }
@@ -2273,5 +2273,11 @@ mod tests {
         // The wire form an older or newer peer reads.
         let wire = serde_json::to_string(&IpcRequest::AsAgent { token: "t".into(), req: Box::new(IpcRequest::Folder { cmd: FolderCmd::Done }) }).unwrap();
         assert_eq!(wire, r#"{"op":"as_agent","token":"t","req":{"op":"folder","cmd":"done"}}"#);
+    }
+
+    #[test]
+    fn parse_scroll_handles_i32_min_without_overflow() {
+        let parsed = parse_args(&["scroll".into(), "-2147483648".into()]).unwrap();
+        assert_eq!(parsed.cmd, Cmd::Scroll { dir: ScrollDir::Up, amount: i32::MAX, selector: None });
     }
 }

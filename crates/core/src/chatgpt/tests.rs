@@ -199,3 +199,24 @@ fn a_token_is_never_in_the_debug_words() {
     let words = format!("{:?}", Saved { tokens: Some(Tokens { access: "SECRET-A".into(), refresh: "SECRET-R".into(), expires_at: 1, renew_from: None }), ..saved() });
     assert!(!words.contains("SECRET"), "{words}");
 }
+
+#[test]
+fn extreme_timestamps_saturate_instead_of_overflowing() {
+    let s = Saved {
+        on: true,
+        tokens: Some(Tokens { access: "a".into(), refresh: "r".into(), expires_at: i64::MIN, renew_from: None }),
+        ..saved()
+    };
+    assert_eq!(s.need(100), Need::Renew);
+    let ans = json!({
+        "token_type": "Bearer",
+        "scope": "chatgpt.tokens.use.direct",
+        "expires_in": i64::MAX,
+        "access_token": "tok",
+        "refresh_token": "ref",
+    });
+    assert_eq!(tokens(&ans, 1000).unwrap().expires_at, i64::MAX);
+    let a = Attempt { state: "s".into(), nonce: "n".into(), verifier: "v".into(), port: 8080, host: "h".into(), known: None };
+    let claims = json!({ "aud": "oaiapp_1", "iss": ISSUER, "nonce": "n", "sub": "u1", "exp": i64::MAX });
+    assert!(a.who(&claims, "oaiapp_1", ISSUER, 1000).is_ok());
+}

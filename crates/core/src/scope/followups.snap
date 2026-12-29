@@ -797,13 +797,12 @@ Command | Move tab up | One slot up | Move | Action(MoveTabUp) | None | Some("TH
 Command | Move tab down | One slot down | Move | Action(MoveTabDown) | None | Some("THIS SPACE") | false
 Command | Pin or unpin tab | Pin to top of sidebar | Toggle | Action(PinTab) | None | Some("THIS SPACE") | false
 ## spaces demo ""
-Space | Personal | 3 tabs | Current | Space(SpaceId(1)) | None | None | false
+Space | Personal | 7 tabs | Current | Space(SpaceId(1)) | None | None | false
 Space | Work | 1 tab | Switch | Space(SpaceId(2)) | None | None | false
 Space | Empty | 0 tabs | Switch | Space(SpaceId(13)) | None | None | false
 Command | New Space | Create a new Space | Create | Action(NewSpace) | None | None | false
 ## space_scope demo SpaceId(1) ""
 Command | Keep this page in Personal | docs.rs | Keep | KeepCurrentInSpace(SpaceId(1)) | None | Some("ACTIONS") | false
-Command | Rename Space | Rename Personal | Rename | EnterScope(RenameSpace { space: Some(SpaceId(1)), from_space_scope: true }) | None | Some("ACTIONS") | false
 Command | Colour and transparency | Change Personal’s colour or glass | Customize | Action(Appearance) | None | Some("ACTIONS") | false
 Command | New kept folder | Organize kept links in Personal | Create | Action(NewKeptFolder) | None | Some("ACTIONS") | false
 Command | Rename Space | Rename Personal | Rename | EnterScope(RenameSpace { space: Some(SpaceId(1)), from_space_scope: true }) | None | Some("ACTIONS") | false
@@ -1061,7 +1060,6 @@ Command | New tab in split | No other tabs in this Space. Open a new page beside
 Space | Solo | 0 tabs | Current | Space(SpaceId(1)) | None | None | false
 Command | New Space | Create a new Space | Create | Action(NewSpace) | None | None | false
 ## space_scope solo SpaceId(1) ""
-Command | Rename Space | Rename Solo | Rename | EnterScope(RenameSpace { space: Some(SpaceId(1)), from_space_scope: true }) | None | Some("ACTIONS") | false
 Command | Colour and transparency | Change Solo’s colour or glass | Customize | Action(Appearance) | None | Some("ACTIONS") | false
 Command | New kept folder | Organize kept links in Solo | Create | Action(NewKeptFolder) | None | Some("ACTIONS") | false
 Command | Rename Space | Rename Solo | Rename | EnterScope(RenameSpace { space: Some(SpaceId(1)), from_space_scope: true }) | None | Some("ACTIONS") | false
@@ -1457,7 +1455,6 @@ Space | Lone | 1 tab | Current | Space(SpaceId(1)) | None | None | false
 Command | New Space | Create a new Space | Create | Action(NewSpace) | None | None | false
 ## space_scope lone SpaceId(1) ""
 Command | Keep this page in Lone | lone.example | Keep | KeepCurrentInSpace(SpaceId(1)) | None | Some("ACTIONS") | false
-Command | Rename Space | Rename Lone | Rename | EnterScope(RenameSpace { space: Some(SpaceId(1)), from_space_scope: true }) | None | Some("ACTIONS") | false
 Command | Colour and transparency | Change Lone’s colour or glass | Customize | Action(Appearance) | None | Some("ACTIONS") | false
 Command | New kept folder | Organize kept links in Lone | Create | Action(NewKeptFolder) | None | Some("ACTIONS") | false
 Command | Rename Space | Rename Lone | Rename | EnterScope(RenameSpace { space: Some(SpaceId(1)), from_space_scope: true }) | None | Some("ACTIONS") | false

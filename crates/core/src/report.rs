@@ -324,7 +324,8 @@ pub fn code_place(file: &str, line: u32) -> String {
     let from = parts.iter().rposition(|p| *p == "src").map_or(parts.len() - 1, |i| i.saturating_sub(1));
     // Not a folder that is someone's name: `/Users/them/src/x.rs`.
     let from = if parts[from].is_empty() || from > 0 && matches!(parts[from - 1], "Users" | "home") { from + 1 } else { from };
-    format!("{}:{line}", parts[from..].join("/"))
+    let joined = parts[from..].join("/");
+    format!("{joined}:{line}")
 }
 
 /// Which Lointain process a macOS `.ips` crash file came from.
@@ -604,15 +605,22 @@ fn version(s: &str) -> Option<&str> {
     (s.split('.').count() == 3 && s.split('.').all(part)).then_some(s)
 }
 
-/// The same for the place of a panic: `ui/src/field.rs:12`, as [`code_place`] writes it.
+/// The same for the place of a panic: `ui/src/field.rs:12` or `main.rs:12`, as [`code_place`] writes it.
 fn place(s: &str) -> Option<&str> {
     let (file, line) = s.rsplit_once(':')?;
     let name = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'));
     let parts: Vec<&str> = file.strip_suffix(".rs")?.split('/').collect();
-    // A crate's folder can hold its version (`serde-1.0.2`), before `src`.
-    let at = parts.iter().position(|p| *p == "src")?;
-    let folder = at == 0 || at == 1 && parts[0].split('.').all(name);
-    (folder && s.len() <= 120 && parts[at..].iter().all(|p| name(p)) && line.parse::<u32>().is_ok()).then_some(s)
+    if s.len() > 120 || line.parse::<u32>().is_err() {
+        return None;
+    }
+    if let Some(at) = parts.iter().position(|p| *p == "src") {
+        // A crate's folder can hold its version (`serde-1.0.2`), before `src`.
+        let folder = at == 0 || at == 1 && parts[0].split('.').all(name);
+        (folder && parts[at..].iter().all(|p| name(p))).then_some(s)
+    } else {
+        // Single filename fallback when `code_place` receives a path without a `src/` segment.
+        (parts.len() == 1 && name(parts[0])).then_some(s)
+    }
 }
 
 /// Whether the run that left `running` crashed: macOS wrote a crash file for it, it panicked on

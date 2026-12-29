@@ -134,10 +134,15 @@ fn canonical_url_key(url: &str) -> String {
     }
 }
 
-/// Normalizes a raw folder name to fit Lointain's folder-name constraints.
+/// Normalizes a raw folder name to fit Lointain's folder-name constraints (matching
+/// `Browser::create_folder` by stripping control and bidi override characters).
 fn normalize_folder_label(raw: Option<&str>) -> String {
-    let base = raw.map(str::trim).filter(|s| !s.is_empty()).unwrap_or("Bookmarks");
-    let collapsed: String = base.split_whitespace().collect::<Vec<_>>().join(" ");
+    let stripped: String = raw
+        .unwrap_or("")
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        .collect();
+    let collapsed: String = stripped.split_whitespace().collect::<Vec<_>>().join(" ");
     let clean = if collapsed.is_empty() { "Bookmarks".to_string() } else { collapsed };
     clean.chars().take(MAX_FOLDER_NAME).collect()
 }
@@ -239,9 +244,9 @@ pub fn parse_netscape_html_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>,
             i += 1;
             continue;
         }
-        let Some(rel_end) = src[i..].find('>') else { break };
-        let tag_raw = &src[i + 1..i + rel_end];
-        let tag_end = i + rel_end + 1;
+        let Some(tag_end_gt) = find_tag_end(src, i) else { break };
+        let tag_raw = &src[i + 1..tag_end_gt];
+        let tag_end = tag_end_gt + 1;
         let tag_trim = tag_raw.trim();
 
         if tag_trim.is_empty() || tag_trim.starts_with('!') || tag_trim.starts_with('?') {
@@ -321,54 +326,122 @@ pub fn parse_netscape_html_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>,
     Ok(out)
 }
 
+/// Finds the closing `>` of the HTML tag starting at `start` (`src[start] == '<'`), ignoring
+/// `>` characters inside single- or double-quoted attribute values.
+fn find_tag_end(src: &str, start: usize) -> Option<usize> {
+    let bytes = src.as_bytes();
+    let mut quote: Option<u8> = None;
+    let mut j = start + 1;
+    while j < bytes.len() {
+        let b = bytes[j];
+        match quote {
+            Some(q) if b == q => quote = None,
+            Some(_) => {}
+            None if b == b'"' || b == b'\'' => quote = Some(b),
+            None if b == b'>' => return Some(j),
+            None => {}
+        }
+        j += 1;
+    }
+    None
+}
+
 fn read_until_close_tag<'a>(src: &'a str, start: usize, tag: &str) -> Option<(&'a str, usize)> {
     let rest = &src[start..];
-    let lower = rest.to_ascii_uppercase();
+    let bytes = rest.as_bytes();
     let needle = format!("</{tag}");
-    let pos = lower.find(&needle)?;
-    let close_gt = rest[pos..].find('>')?;
-    Some((&rest[..pos], start + pos + close_gt + 1))
+    let needle_bytes = needle.as_bytes();
+    let mut pos = 0;
+    while pos + needle_bytes.len() < bytes.len() {
+        if bytes[pos] == b'<'
+            && bytes[pos..pos + needle_bytes.len()].eq_ignore_ascii_case(needle_bytes)
+        {
+            let after = bytes[pos + needle_bytes.len()];
+            if after == b'>' || after == b'/' || after.is_ascii_whitespace() {
+                let close_gt = rest[pos + needle_bytes.len()..].find('>')?;
+                let next_i = start + pos + needle_bytes.len() + close_gt + 1;
+                return Some((&rest[..pos], next_i));
+            }
+        }
+        pos += 1;
+    }
+    None
 }
 
 fn strip_html_tags(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut in_tag = false;
+    let mut quote: Option<char> = None;
     for ch in s.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => out.push(ch),
-            _ => {}
+        if in_tag {
+            match quote {
+                Some(q) if ch == q => quote = None,
+                Some(_) => {}
+                None if ch == '"' || ch == '\'' => quote = Some(ch),
+                None if ch == '>' => in_tag = false,
+                None => {}
+            }
+        } else if ch == '<' {
+            in_tag = true;
+            quote = None;
+        } else {
+            out.push(ch);
         }
     }
     out
 }
 
+/// Quote-aware HTML attribute extraction: scans attribute tokens in order so `NAME=...` inside
+/// another attribute's quoted value is never matched.
 fn extract_attr(attrs: &str, name: &str) -> Option<String> {
-    let upper = attrs.to_ascii_uppercase();
-    let mut search_from = 0;
-    while let Some(rel) = upper[search_from..].find(name) {
-        let pos = search_from + rel;
-        let before_ok = pos == 0
-            || attrs.as_bytes()[pos - 1].is_ascii_whitespace()
-            || attrs.as_bytes()[pos - 1] == b'"'
-            || attrs.as_bytes()[pos - 1] == b'\'';
-        let after = &attrs[pos + name.len()..];
-        let after_trim = after.trim_start();
-        if before_ok && let Some(after_eq) = after_trim.strip_prefix('=') {
-            let val_part = after_eq.trim_start();
-            if let Some(rest) = val_part.strip_prefix('"') {
-                let end = rest.find('"').unwrap_or(rest.len());
-                return Some(rest[..end].to_string());
-            }
-            if let Some(rest) = val_part.strip_prefix('\'') {
-                let end = rest.find('\'').unwrap_or(rest.len());
-                return Some(rest[..end].to_string());
-            }
-            let end = val_part.find(|c: char| c.is_ascii_whitespace() || c == '>').unwrap_or(val_part.len());
-            return Some(val_part[..end].to_string());
+    let bytes = attrs.as_bytes();
+    let len = bytes.len();
+    let mut i = 0;
+    while i < len {
+        while i < len && (bytes[i].is_ascii_whitespace() || bytes[i] == b'/') {
+            i += 1;
         }
-        search_from = pos + name.len();
+        if i >= len {
+            break;
+        }
+        let name_start = i;
+        while i < len && !bytes[i].is_ascii_whitespace() && !matches!(bytes[i], b'=' | b'>' | b'/') {
+            i += 1;
+        }
+        let attr_name = &attrs[name_start..i];
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let value = if i < len && bytes[i] == b'=' {
+            i += 1;
+            while i < len && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i < len && (bytes[i] == b'"' || bytes[i] == b'\'') {
+                let q = bytes[i];
+                i += 1;
+                let val_start = i;
+                while i < len && bytes[i] != q {
+                    i += 1;
+                }
+                let val = &attrs[val_start..i];
+                if i < len && bytes[i] == q {
+                    i += 1;
+                }
+                Some(val)
+            } else {
+                let val_start = i;
+                while i < len && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' {
+                    i += 1;
+                }
+                Some(&attrs[val_start..i])
+            }
+        } else {
+            None
+        };
+        if attr_name.eq_ignore_ascii_case(name) {
+            return value.map(str::to_string);
+        }
     }
     None
 }
@@ -510,11 +583,13 @@ pub fn apply_bookmark_import(
             (None, folder.name.clone(), false, None)
         } else {
             let unique_name = unique_import_folder_name(b, space, &folder.name);
-            let fid = b
-                .create_folder(space, &unique_name, Section::Kept, &[])
-                .expect("checked normal space and unique folder name");
-            outcome.folders_created += 1;
-            (Some(fid), unique_name, true, Some(false))
+            match b.create_folder(space, &unique_name, Section::Kept, &[]) {
+                Ok(fid) => {
+                    outcome.folders_created += 1;
+                    (Some(fid), unique_name, true, Some(false))
+                }
+                Err(_) => (None, unique_name, false, None),
+            }
         };
 
         let mut added = 0usize;
@@ -693,5 +768,38 @@ mod tests {
         let err = apply_bookmark_import(&mut b, priv_sp, "Safari", &preview).unwrap_err();
         assert_eq!(err, BookmarkImportError::PrivateSpace);
         assert!(b.space(priv_sp).unwrap().folders.is_empty());
+    }
+
+    #[test]
+    fn html_parser_handles_quoted_gt_close_tag_boundaries_quoted_attrs_and_bidi_folders() {
+        let html = "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n\
+            <DT><H3>\u{202E}\x07</H3>\n<DL><p>\n\
+            <DT><A TITLE=\"HREF='https://evil.example' and a > b\" HREF=\"https://real.example/path\">Link <ADDRESS>addr</ADDRESS> tail</A>\n\
+            </DL><p>\n</DL><p>";
+        let parsed = parse_netscape_html_bookmarks(html).unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].url, "https://real.example/path", "must ignore HREF= inside TITLE quotes and > inside quotes");
+        assert_eq!(parsed[0].title, "Link addr tail", "must not stop at </ADDRESS> when closing <A>");
+
+        let preview = group_bookmarks(parsed);
+        assert_eq!(preview.folders.len(), 1);
+        assert_eq!(preview.folders[0].name, "Bookmarks", "control/bidi-only folder name falls back cleanly");
+
+        // Applying an import with a raw control/bidi folder name must never panic even if constructed directly.
+        let mut b = Browser::new("Personal");
+        let sp = b.active_space;
+        let out = apply_bookmark_import(&mut b, sp, "HTML", &preview).unwrap();
+        assert_eq!(out.links_added, 1);
+        assert_eq!(out.folders_created, 1);
+
+        let direct_bad = BookmarkPreview {
+            folders: vec![FolderPreview {
+                name: "\u{202E}\x07".into(),
+                bookmarks: vec![ImportedBookmark { title: "X".into(), url: "https://x.example".into(), folder: None }],
+                selected: true,
+            }],
+        };
+        let out_bad = apply_bookmark_import(&mut b, sp, "HTML", &direct_bad).unwrap();
+        assert_eq!(out_bad.folders_created, 0, "invalid direct folder name fails gracefully without panicking");
     }
 }

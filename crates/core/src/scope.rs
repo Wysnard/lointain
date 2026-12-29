@@ -1013,7 +1013,7 @@ pub fn space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
         .iter()
         .filter(|s| !s.private)
         .map(|s| {
-            let n = s.pinned.len() + s.tabs.len();
+            let n = s.pinned.len() + s.kept.len() + s.tabs.len() + s.folders.iter().map(|f| f.tabs.len()).sum::<usize>();
             let here = s.id == browser.active_space;
             let subtitle = format!("{n} tab{}", if n == 1 { "" } else { "s" });
             FollowupItem::new(Kind::Space, s.name.clone(), subtitle, if here { "Current" } else { "Switch" }, FollowupTarget::Space(s.id))
@@ -1112,9 +1112,6 @@ pub fn space_scope_followups(browser: &Browser, target: SpaceId, filter: &str) -
         }
     } else {
         rows.extend(keep);
-        if same_side {
-            rows.push(rename_row());
-        }
         rows.push(action_row(Action::Appearance, format!("Change {}’s colour or glass", sp.name), "Customize").group("ACTIONS"));
         rows.push(action_row(Action::NewKeptFolder, format!("Organize kept links in {}", sp.name), "Create").group("ACTIONS"));
     }
@@ -2023,6 +2020,11 @@ mod tests {
     /// Every follow-up row as one line: kind, title, subtitle, action, target, badge, group, danger.
     fn render_rows(out: &mut String, call: &str, rows: &[FollowupItem]) {
         use std::fmt::Write;
+        let mut seen = std::collections::BTreeSet::new();
+        for r in rows {
+            let key = format!("{:?}|{}|{:?}", r.kind, r.title, r.target);
+            assert!(seen.insert(key.clone()), "duplicate follow-up row in `{call}`: {key}");
+        }
         let _ = writeln!(out, "## {call}");
         for r in rows {
             let _ = writeln!(

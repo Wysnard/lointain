@@ -84,7 +84,7 @@ impl Saved {
         match &self.tokens {
             Some(t) if self.on => {
                 let early = t.renew_from.is_some_and(|from| now < from);
-                if t.expires_at - now > MARGIN || (early && t.expires_at > now) { Need::Use(t.access.clone()) } else { Need::Renew }
+                if t.expires_at.saturating_sub(now) > MARGIN || (early && t.expires_at > now) { Need::Use(t.access.clone()) } else { Need::Renew }
             }
             _ => Need::Connect,
         }
@@ -255,7 +255,7 @@ impl Attempt {
     pub fn who(&self, claims: &Value, client: &str, issuer: &str, now: i64) -> Result<Registration, Trouble> {
         let audience = &claims["aud"];
         let for_us = audience == client || audience.as_array().is_some_and(|a| a.iter().any(|x| x == client));
-        let fresh = claims["exp"].as_i64().is_some_and(|exp| exp + CLOCK_SLACK > now);
+        let fresh = claims["exp"].as_i64().is_some_and(|exp| exp.saturating_add(CLOCK_SLACK) > now);
         let subject = claims["sub"].as_str().filter(|s| !s.is_empty());
         let Some(subject) = subject.filter(|_| for_us && fresh && claims["iss"] == issuer && claims["nonce"] == self.nonce.as_str()) else { return Err(Trouble::Unverified) };
         if self.known.as_ref().is_some_and(|k| k.subject != subject) {
@@ -290,7 +290,7 @@ pub fn tokens(answer: &Value, now: i64) -> Result<Tokens, Trouble> {
     if !access.bytes().all(|b| b.is_ascii_graphic()) {
         return Err(Trouble::Odd);
     }
-    Ok(Tokens { access, refresh, expires_at: now + lives, renew_from: answer["earliest_refresh_at"].as_i64() })
+    Ok(Tokens { access, refresh, expires_at: now.saturating_add(lives), renew_from: answer["earliest_refresh_at"].as_i64() })
 }
 
 /// The model a task uses, from the account's own list, and how hard it thinks: what

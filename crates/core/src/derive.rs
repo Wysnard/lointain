@@ -461,7 +461,7 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
             Mode::Light => sign(h.lilac, 6.2, 0.18),
             // The Space's own colour: lilac would say private browsing, and there it would say nothing.
             Mode::Dark => {
-                let l = on_ground(6.2 * s.read).cbrt();
+                let l = on_ground(6.2 * s.read).clamp(0.0, 1.0).cbrt();
                 from_oklab([l, 0.085 * seed.way[0], 0.085 * seed.way[1]])
             }
             Mode::Night => sign(h.amber, 6.2, 0.18),

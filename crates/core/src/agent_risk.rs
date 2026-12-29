@@ -59,11 +59,15 @@ pub fn amounts(text: &str) -> Vec<u64> {
     let digit = |i: usize| c.get(i).is_some_and(char::is_ascii_digit);
     let (mut out, mut i) = (vec![], 0);
     while i < c.len() {
-        if !digit(i) {
+        let leading_dot = matches!(c[i], '.' | ',') && digit(i + 1) && (i == 0 || !c[i - 1].is_alphanumeric());
+        if !digit(i) && !leading_dot {
             i += 1;
             continue;
         }
         let from = i;
+        if leading_dot {
+            i += 1;
+        }
         // A point, a comma or a space inside a number, the space only before three digits.
         while digit(i) || (digit(i + 1) && (matches!(c[i], '.' | ',' | '\'') || (c[i] == ' ' && digit(i + 2) && digit(i + 3) && !digit(i + 4)))) {
             i += 1;
@@ -74,10 +78,28 @@ pub fn amounts(text: &str) -> Vec<u64> {
             continue;
         }
         let number = &c[from..i];
-        let cents = number.len() > 3 && matches!(number[number.len() - 3], '.' | ',');
-        let digits: String = number.iter().filter(|c| c.is_ascii_digit()).take(15).collect();
-        let n: u64 = digits.parse().unwrap_or_default();
-        out.push(if cents { n } else { n * 100 });
+        let last_sep = number.iter().rposition(|&ch| ch == '.' || ch == ',');
+        let value = match last_sep {
+            Some(sep) => {
+                let frac = &number[sep + 1..];
+                if (frac.len() == 1 || frac.len() == 2) && frac.iter().all(char::is_ascii_digit) {
+                    let whole_digits: String = number[..sep].iter().filter(|ch| ch.is_ascii_digit()).take(15).collect();
+                    let whole: u64 = if whole_digits.is_empty() { 0 } else { whole_digits.parse().unwrap_or_default() };
+                    let frac_str: String = frac.iter().collect();
+                    let cents: u64 = frac_str.parse().unwrap_or_default();
+                    let cents = if frac.len() == 1 { cents * 10 } else { cents };
+                    whole.saturating_mul(100).saturating_add(cents)
+                } else {
+                    let digits: String = number.iter().filter(|ch| ch.is_ascii_digit()).take(15).collect();
+                    digits.parse::<u64>().unwrap_or_default().saturating_mul(100)
+                }
+            }
+            None => {
+                let digits: String = number.iter().filter(|ch| ch.is_ascii_digit()).take(15).collect();
+                digits.parse::<u64>().unwrap_or_default().saturating_mul(100)
+            }
+        };
+        out.push(value);
     }
     out
 }
@@ -320,7 +342,19 @@ mod tests {
 
     #[test]
     fn an_amount_is_read_however_it_is_written_and_a_yes_is_to_its_amount() {
-        for (text, want) in [("£280", vec![28_000]), ("Total: 280.00 GBP", vec![28_000]), ("1 234,50 €", vec![123_450]), ("$2,800 or $1.5", vec![280_000, 1_500]), ("14 March at 17:45", vec![]), ("2 adults, £9.99", vec![999])] {
+        for (text, want) in [
+            ("£280", vec![28_000]),
+            ("Total: 280.00 GBP", vec![28_000]),
+            ("1 234,50 €", vec![123_450]),
+            ("$2,800 or $1.5", vec![280_000, 150]),
+            ("£10.5", vec![1_050]),
+            ("€9,5", vec![950]),
+            ("$.50", vec![50]),
+            ("$.5", vec![50]),
+            ("$1.50 vs $1.5 vs $15.00", vec![150, 150, 1_500]),
+            ("14 March at 17:45", vec![]),
+            ("2 adults, £9.99", vec![999]),
+        ] {
             assert_eq!(amounts(text), want, "{text}");
         }
         let page = |totals: &[&str], prices: &[&str]| Target { totals: totals.iter().map(|s| s.to_string()).collect(), prices: prices.iter().map(|s| s.to_string()).collect(), ..button("Confirm booking") };
@@ -331,6 +365,11 @@ mod tests {
         assert!(page(&[], &["£280"]).agreed(&[]), "an amount beside it may be anything's");
         assert!(!button("Pay £300").agreed(&told));
         assert_eq!(page(&["£280"], &["£20"]).price().as_deref(), Some("£280"));
+        // 1-decimal vs 10x price must never falsely match.
+        let told_one_fifty = amounts("Pay $1.5?");
+        assert!(page(&["$1.50"], &[]).agreed(&told_one_fifty));
+        assert!(!page(&["$15.00"], &[]).agreed(&told_one_fifty), "$1.5 must not agree to $15.00");
+        assert!(page(&["$.50"], &[]).agreed(&amounts("Pay $0.50?")));
     }
 
     #[test]

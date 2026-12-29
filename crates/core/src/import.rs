@@ -109,10 +109,16 @@ pub struct ImportSummary {
     pub history_added: usize,
 }
 
-/// True for normal web URLs worth importing (skips internal browser pages and javascript: links).
+/// True for normal web URLs worth importing (skips internal browser pages, javascript: links,
+/// empty hosts, and control/whitespace characters).
 pub fn is_importable_url(url: &str) -> bool {
     let u = url.trim();
-    u.starts_with("https://") || u.starts_with("http://")
+    if u.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    let has_http = u.len() > 8 && u.as_bytes()[..8].eq_ignore_ascii_case(b"https://")
+        || u.len() > 7 && u.as_bytes()[..7].eq_ignore_ascii_case(b"http://");
+    has_http && crate::url::host_str(u).is_some()
 }
 
 /// Parses a Chromium `Bookmarks` JSON file (Chrome, Brave, Arc).

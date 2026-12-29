@@ -72,7 +72,7 @@ fn exact_key(raw: &str) -> ExactKey<'_> {
         SchemeKey::Other(scheme)
     };
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let host = rest[..end].trim_start_matches("www.");
+    let host = url::strip_www_ci(&rest[..end]);
     let tail = &rest[end..];
     let path = if tail.contains(['?', '#']) { tail } else { tail.trim_end_matches('/') };
     ExactKey { scheme, host, path: std::borrow::Cow::Borrowed(path) }
@@ -234,7 +234,7 @@ mod tests {
                 return (scheme_norm, String::new(), path.trim_end_matches('/').to_string());
             }
             let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-            let host = rest[..end].trim_start_matches("www.").to_ascii_lowercase();
+            let host = url::strip_www_ci(&rest[..end]).to_ascii_lowercase();
             let tail = &rest[end..];
             let path = if tail.contains(['?', '#']) { tail.to_string() } else { tail.trim_end_matches('/').to_string() };
             (scheme_norm, host, path)
@@ -289,6 +289,9 @@ mod tests {
     fn exact_url_matching_normalizes_scheme_host_and_trailing_slash_only() {
         assert!(same_exact_url("https://fieldnotes.co/dolomites", "https://fieldnotes.co/dolomites/"));
         assert!(same_exact_url("https://www.FieldNotes.co/dolomites", "http://fieldnotes.co/dolomites"));
+        assert!(same_exact_url("https://WWW.FieldNotes.co/dolomites", "http://fieldnotes.co/dolomites"));
+        assert!(!same_exact_url("https://www.com/", "https://com/"));
+        assert!(!same_exact_url("https://www.www.example.com/", "https://example.com/"));
         assert!(same_exact_url("https://example.com/report.pdf#navpanes=0", "https://example.com/report.pdf"));
         assert!(!same_exact_url("https://fieldnotes.co/dolomites", "https://fieldnotes.co/Dolomites"));
         assert!(!same_exact_url("https://fieldnotes.co/dolomites", "https://fieldnotes.co/dolomites?day=2"));
