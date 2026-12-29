@@ -73,7 +73,8 @@ assets=$(gh release view "v$last" --json assets --jq '.assets[].name' 2>/dev/nul
 if ! grep -qx "Lointain-$last-arm64.zip" <<< "$assets"; then
   echo "v$last was tagged, but its app was never published."
   confirm "Build and publish v$last again?"
-  start --ref "v$last"
+  # The workflow of `main`, the code of the tag.
+  start --ref main -f "version=$last"
   exit
 fi
 
