@@ -1415,6 +1415,8 @@ thread_local! {
     /// before its profile is ready never loads its first address. Made when it is
     /// ([`JarReady`]). A jar is listed here from the moment its context is asked for.
     static JAR_WAIT: RefCell<HashMap<u64, Vec<(TabKey, String)>>> = RefCell::new(HashMap::new());
+    /// Pages asked for in a jar that is held ([`hold_jar`]), by jar.
+    static HELD: RefCell<HashMap<u64, Vec<(TabKey, String)>>> = RefCell::new(HashMap::new());
     /// When each jar in [`JAR_WAIT`] was asked for: a profile not up within [`JAR_READY_WITHIN`]
     /// fails its waiting pages ([`expire_jar_waits`]) instead of leaving them loading for ever.
     static JAR_ASKED: RefCell<HashMap<u64, std::time::Instant>> = RefCell::new(HashMap::new());
@@ -1474,6 +1476,13 @@ fn jar_ready(jar: u64) {
     for (key, url) in waiting {
         create_tab_in(key, &url, Jar::Space(jar));
     }
+    if !is_held(jar) {
+        open_waiting_popover(jar);
+    }
+}
+
+/// Opens the popup that waited for jar `jar`.
+fn open_waiting_popover(jar: u64) {
     if let Some(w) = take_waiting_popover(jar) {
         NEXT_TILE.with(|t| t.set(w.tile));
         if !open_popover(PopoverOver::Space(jar), &w.url) {
@@ -1761,10 +1770,35 @@ fn jar_context(jar: u64) -> Option<RequestContext> {
     Some(ctx)
 }
 
+/// Keeps pages out of jar `jar` until [`release_jar`]: its extensions are about to change, and
+/// must not see a page before. Its profile opens, and the hidden helpers' pages are made.
+pub fn hold_jar(jar: u64) {
+    HELD.with(|h| {
+        h.borrow_mut().entry(jar).or_default();
+    });
+}
+
+/// Makes the pages that waited, and the popup.
+pub fn release_jar(jar: u64) {
+    let pages = HELD.with(|h| h.borrow_mut().remove(&jar)).unwrap_or_default();
+    if !pages.is_empty() {
+        LATE_MADE.with(|l| l.set(true));
+    }
+    for (key, url) in pages {
+        create_tab_in(key, &url, Jar::Space(jar));
+    }
+    open_waiting_popover(jar);
+}
+
+fn is_held(jar: u64) -> bool {
+    HELD.with(|h| h.borrow().contains_key(&jar))
+}
+
 /// Lets jar `jar` go: its cookies are deleted now (Chromium keeps its folder open, so the
 /// folder goes at the next start, when the session no longer names it). Jar 0, the original
 /// profile, loses its cookies and stays.
 pub fn drop_jar(jar: u64) {
+    HELD.with(|h| h.borrow_mut().remove(&jar));
     PENDING.with(|p| p.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));
     JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));
     JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
@@ -1874,6 +1908,10 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
                 JAR_WAIT.with(|w| w.borrow_mut().get_mut(&n).expect("checked").push((key, url.to_string())));
                 return;
             }
+            Some(_) if is_held(n) && !is_hidden_helper(key) => {
+                HELD.with(|h| h.borrow_mut().entry(n).or_default().push((key, url.to_string())));
+                return;
+            }
             Some(c) => Some(c),
             // Never fall back to another jar: the page would read another space's logins.
             None => {
@@ -1952,7 +1990,9 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
             }
         }
     });
-    JAR_WAIT.with(|w| w.borrow_mut().values_mut().flatten().filter(|(k, _)| *k == from).for_each(|(k, _)| *k = to));
+    for waits in [&JAR_WAIT, &HELD] {
+        waits.with(|w| w.borrow_mut().values_mut().flatten().filter(|(k, _)| *k == from).for_each(|(k, _)| *k = to));
+    }
     PREVIEW_HOST_TAB.with(|m| {
         m.borrow_mut().retain(|_, k| *k != from);
     });
@@ -2291,7 +2331,9 @@ pub fn close_tab(key: TabKey) {
     loading::closed(key);
     // A page still waiting for Chromium or its jar's profile is never made.
     PENDING.with(|p| p.borrow_mut().retain(|(k, _, _)| *k != key));
-    JAR_WAIT.with(|w| w.borrow_mut().values_mut().for_each(|v| v.retain(|(k, _)| *k != key)));
+    for waits in [&JAR_WAIT, &HELD] {
+        waits.with(|w| w.borrow_mut().values_mut().for_each(|v| v.retain(|(k, _)| *k != key)));
+    }
     PREVIEW_HOST_TAB.with(|m| m.borrow_mut().retain(|_, k| *k != key));
     LAST_LINK_STATUS.with(|m| m.borrow_mut().remove(&key));
     HELD_RUN_TABS.lock().unwrap().remove(&key);
@@ -3305,7 +3347,7 @@ pub fn open_popover(over: PopoverOver, url: &str) -> bool {
                 0 => None,
                 _ => match jar_context(n) {
                     // Its profile is still being set up: `jar_ready` opens the popup.
-                    Some(_) if JAR_WAIT.with(|w| w.borrow().contains_key(&n)) => {
+                    Some(_) if is_held(n) || JAR_WAIT.with(|w| w.borrow().contains_key(&n)) => {
                         POP_WAITS.with(|w| *w.borrow_mut() = Some(PopWaits { jar: n, url: url.into(), tile }));
                         return true;
                     }

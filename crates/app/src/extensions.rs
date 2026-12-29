@@ -121,7 +121,11 @@ pub struct ProfileTables {
 /// Reads the `extensions.settings` object from `Profile/Default/Secure Preferences` and
 /// `Profile/Default/Preferences` in a single pass, skipping all non-extension JSON keys.
 pub fn read_profile_prefs_tables(profile_dir: &Path) -> ProfileTables {
-    let default_dir = profile_dir.join("Default");
+    read_prefs_tables(&profile_dir.join("Default"))
+}
+
+/// The same of any one profile's folder.
+pub(crate) fn read_prefs_tables(default_dir: &Path) -> ProfileTables {
     let mut tables = Vec::with_capacity(2);
     let mut ignores_files = false;
     for prefs_name in ["Secure Preferences", "Preferences"] {

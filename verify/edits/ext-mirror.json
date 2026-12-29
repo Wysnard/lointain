@@ -1,0 +1,50 @@
+[
+ {
+  "file": "crates/core/src/ext_mirror.rs",
+  "find": "            (true, false) => HostAccess::OnSpecificSites,",
+  "replace": "            (true, false) => HostAccess::OnAllSites,",
+  "why": "an extension kept to a few sites runs on all of them in the other Spaces"
+ },
+ {
+  "file": "crates/core/src/ext_mirror.rs",
+  "find": "if withheld { sites } else { vec![] } }\n    }",
+  "replace": "vec![] }\n    }",
+  "why": "the sites the person allowed are forgotten"
+ },
+ {
+  "file": "crates/app/src/ext_mirror.rs",
+  "find": "    if !tables.ignores_files || tables.settings.is_empty() {",
+  "replace": "    if tables.settings.is_empty() {",
+  "why": "files are written while the first Space would let them take its own extensions over"
+ },
+ {
+  "file": "crates/app/src/ext_mirror.rs",
+  "find": "    if !tables.ignores_files || tables.settings.is_empty() {",
+  "replace": "    if !tables.ignores_files {",
+  "why": "preferences that could not be read count as no extensions"
+ },
+ {
+  "file": "crates/app/src/ext_mirror.rs",
+  "find": " && !profile.join(\"Default/Extensions\").join(id).is_dir() && !own(id) {",
+  "replace": " && !own(id) {",
+  "why": "a read at a bad moment removes the extension and its sign-in from every other Space"
+ },
+ {
+  "file": "crates/app/src/ext_mirror.rs",
+  "find": ".is_dir() && !own(id) {",
+  "replace": ".is_dir() {",
+  "why": "removing it from the first Space deletes the copy another Space added itself, and its data"
+ },
+ {
+  "file": "crates/app/src/ext_mirror.rs",
+  "find": "        prefs[\"extensions\"][\"block_external_extensions\"] = true.into();\n",
+  "replace": "",
+  "why": "after damaged preferences the first Space's own extensions are taken over by the files"
+ },
+ {
+  "file": "crates/core/src/ext_mirror.rs",
+  "find": "(all(self) || self.sites.iter()",
+  "replace": "(self.sites.iter()",
+  "why": "a Space left on every site is not held when the extension is limited"
+ }
+]

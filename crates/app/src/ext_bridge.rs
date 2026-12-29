@@ -260,6 +260,7 @@ fn on_answer(s: &mut State, id: u64, ok: bool, result: &str) -> bool {
                 _ => None,
             };
             s.ext_bridge.snapshot = Some(answer.snapshot);
+            s.mirror_snapshot();
             if let Some(id) = removed {
                 // A startup folder would load it again at the next launch: it leaves config.toml.
                 for raw in crate::ext_manager::startup_folders_of(s, &id) {

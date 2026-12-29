@@ -1,0 +1,23 @@
+$ sh verify/cargo-test.sh -q -p lointain-core -p lointain --lib -- ext_mirror::
+mutate ext-mirror
+files crates/core/src/ext_mirror.rs, crates/app/src/ext_mirror.rs
+planted 8 edits from the list you wrote.
+killed    8. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     8 of 8 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/ext_mirror.rs:35  edit: an extension kept to a few sites runs on all of them in the other Spaces. exit 101
+  killed    crates/core/src/ext_mirror.rs:39  edit: the sites the person allowed are forgotten. exit 101
+  killed    crates/app/src/ext_mirror.rs:136  edit: files are written while the first Space would let them take its own extensions over. exit 101
+  killed    crates/app/src/ext_mirror.rs:136  edit: preferences that could not be read count as no extensions. exit 101
+  killed    crates/app/src/ext_mirror.rs:166  edit: a read at a bad moment removes the extension and its sign-in from every other Space. exit 101
+  killed    crates/app/src/ext_mirror.rs:166  edit: removing it from the first Space deletes the copy another Space added itself, and its data. exit 101
+  killed    crates/app/src/ext_mirror.rs:101  edit: after damaged preferences the first Space's own extensions are taken over by the files. exit 101
+  killed    crates/core/src/ext_mirror.rs:45  edit: a Space left on every site is not held when the extension is limited. exit 101

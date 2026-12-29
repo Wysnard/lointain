@@ -28,6 +28,7 @@ fn in_work() -> (Runtime<State>, Rc<RefCell<Replay>>) {
         s.everywhere_extensions = Some(Default::default());
     });
     settle(&mut rt);
+    asked(&replay);
     (rt, replay)
 }
 
@@ -40,6 +41,9 @@ fn asked(replay: &RefCell<Replay>) -> Vec<String> {
             Command::CreateTab { tab: MIRROR, url, jar } => Some(format!("open {url} in {jar}")),
             Command::Cdp { id, tab: MIRROR, params, .. } => Some(format!("{id} {params}")),
             Command::CloseTab(MIRROR) => Some("close".into()),
+            Command::HoldJar(j) => Some(format!("hold {j}")),
+            Command::ReleaseJar(j) => Some(format!("release {j}")),
+            Command::CreateTab { url, jar: 1, .. } => Some(format!("page {url}")),
             _ => None,
         })
         .collect()
@@ -118,4 +122,46 @@ fn a_new_one_says_when_it_comes_and_a_crash_is_let_go() {
     assert_eq!(asked(&replay), ["close"]);
     tell(&mut rt, &replay, Event::Closed(MIRROR));
     assert_eq!(asked(&replay), [""; 0]);
+}
+
+/// Bitwarden was on every site in Work when Lointain last ran, and is now kept to one: Work's page
+/// waits for that. It does not wait for ever: a page that fails lets it go, and says so.
+#[test]
+fn no_page_opens_in_a_space_whose_extensions_are_wider_than_they_should_be() {
+    let last = |access: &str| serde_json::json!({ "jars": { "1": { "own": [], "matched": [{ "id": BITWARDEN, "on": true, "access": access, "sites": [] }] } } }).to_string();
+    let start = |access: &'static str| {
+        let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), move |s| {
+            let work = s.b.spaces[1].id;
+            s.b.new_tab(work, &format!("http://{HOME}")).unwrap();
+            s.b.switch_space(work).unwrap();
+            let profile = s.dir.join("Profile");
+            std::fs::create_dir_all(&profile).unwrap();
+            std::fs::write(profile.join("ext-mirror.json"), last(access)).unwrap();
+            s.ext_mirror = lointain::ext_mirror::ExtMirror::at_start(&profile, on_disk(true).store, &[1]);
+        });
+        settle(&mut rt);
+        (rt, replay)
+    };
+    let (page, open) = (format!("page http://{HOME}"), "open chrome://extensions/ in 1".to_string());
+
+    let (_, replay) = start("ON_CLICK");
+    assert_eq!(asked(&replay), [page.clone(), open.clone()], "it had less: nothing to wait for");
+
+    let (mut rt, replay) = start("ON_ALL_SITES");
+    assert_eq!(asked(&replay), ["hold 1".to_string(), page.clone(), open.clone()]);
+    tell(&mut rt, &replay, Event::Loading { tab: MIRROR, loading: false, back: false, forward: false, secure: false });
+    let script = asked(&replay).pop().unwrap();
+    assert!(script.contains("n < 0"), "a page that waits does not wait for a download: {script}");
+    let id = script.split(' ').next().unwrap().parse().unwrap();
+    let value = serde_json::json!({ "running": [BITWARDEN], "missing": [], "errors": [] }).to_string();
+    tell(&mut rt, &replay, Event::CdpResult { id, tab: MIRROR, ok: true, result: serde_json::json!({ "result": { "value": value } }).to_string() });
+    assert_eq!(asked(&replay), ["release 1", "close"]);
+    let kept = std::fs::read_to_string(rt.state.dir.join("Profile/ext-mirror.json")).unwrap();
+    assert!(kept.contains("https://bank.example/*"), "the next start has nothing to wait for: {kept}");
+
+    let (mut rt, replay) = start("ON_ALL_SITES");
+    asked(&replay);
+    tell(&mut rt, &replay, Event::Crashed(MIRROR));
+    assert_eq!(asked(&replay), ["release 1", "close"]);
+    assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("could not update the extensions")), "{:?}", texts_in(&rt, "notice"));
 }

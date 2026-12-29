@@ -300,10 +300,12 @@ impl State {
             return;
         }
         let cmd = self.create_page_command(id, url);
+        if let Command::CreateTab { jar, .. } = &cmd {
+            self.mirror_page_opens(*jar);
+        }
         self.engine.send(cmd);
         self.created.insert(id);
         self.page_jars.insert(id, self.b.tab_jar(id));
-        self.ext_mirror.page_opened();
         // A page made again where one was on screen (signed out, moved between jars) is a new,
         // hidden window: place the pages again even though the place did not change.
         if crate::sleep::in_view(self).contains(&Some(id)) {
@@ -314,7 +316,7 @@ impl State {
     /// The jar a page made outside [`State::create_page`] lives in (a promoted preview).
     pub(crate) fn note_page_jar(&mut self, id: TabId, jar: Option<JarId>) {
         self.page_jars.insert(id, jar);
-        self.ext_mirror.page_opened();
+        self.mirror_page_opens(jar.map_or(0, |j| j.0));
     }
 
     /// Lets go every page whose tab now belongs to a space with another jar, and makes the ones

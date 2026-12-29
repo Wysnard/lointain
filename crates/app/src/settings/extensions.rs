@@ -139,11 +139,12 @@ pub fn spaces_lines(s: &State) -> Vec<String> {
     let first = s.b.spaces.iter().find(|sp| !sp.private && sp.jar == lointain_core::JarId::ORIGINAL).map(|sp| sp.name.clone());
     match first {
         Some(n) => vec![
-            format!("Extensions run in every Space, with the switches and site access you set here. Get extensions opens the store in {n}, and what you add there reaches your other Spaces the next time Lointain starts."),
+            format!("Extensions from the Web Store and your config folder run in every Space, with the switches and site access you set here. Get extensions opens the store in {n}, and what you add there reaches your other Spaces the next time Lointain starts."),
+            format!("One you load unpacked runs in {n} only."),
             "Each Space keeps its own extension data and sign-ins.".into(),
         ],
         None => vec![
-            "Extensions run in every Space, with the switches and site access you set here. You can\u{2019}t add new ones from the Web Store: the Space it adds them to was deleted.".into(),
+            "Extensions from the Web Store and your config folder run in every Space, with the switches and site access you set here. You can\u{2019}t add new ones from the Web Store: the Space it adds them to was deleted.".into(),
             "Each Space keeps its own extension data and sign-ins.".into(),
         ],
     }

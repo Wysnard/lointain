@@ -1,0 +1,40 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core -p lointain --lib -- ext_mirror::
+# defect: crates/core/src/ext_mirror.rs:35 edit: an extension kept to a few sites runs on all of them in the other Spaces
+# exit: 101
+# digest: e8bf180b898b3673
+FAIL  ext-mirror. a planted defect made the check fail at crates/core/src/ext_mirror.rs:35: edit: an extension kept to a few sites runs on all of them in the other Spaces (exit 101)
+running 3 tests
+...
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 299 filtered out; finished in 0.00s
+
+
+running 4 tests
+. 1/4
+ext_mirror::tests::limited_sites_stay_limited --- FAILED
+. 3/4
+ext_mirror::tests::wider_says_where_an_extension_would_run_that_it_should_not --- FAILED
+
+failures:
+
+---- ext_mirror::tests::limited_sites_stay_limited stdout ----
+
+thread 'ext_mirror::tests::limited_sites_stay_limited' (22932938) panicked at crates/core/src/ext_mirror.rs:133:9:
+assertion `left == right` failed
+  left: ("ON_ALL_SITES", ["https://bank.example/*"])
+ right: ("ON_SPECIFIC_SITES", ["https://bank.example/*"])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- ext_mirror::tests::wider_says_where_an_extension_would_run_that_it_should_not stdout ----
+
+thread 'ext_mirror::tests::wider_says_where_an_extension_would_run_that_it_should_not' (22932940) panicked at crates/core/src/ext_mirror.rs:148:13:
+[Mirrored { id: "a", on: true, access: "ON_ALL_SITES", sites: [] }] to [Mirrored { id: "a", on: true, access: "ON_ALL_SITES", sites: ["x"] }]
+
+
+failures:
+    ext_mirror::tests::limited_sites_stay_limited
+    ext_mirror::tests::wider_says_where_an_extension_would_run_that_it_should_not
+
+test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 395 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

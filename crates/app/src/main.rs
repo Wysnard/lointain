@@ -147,6 +147,7 @@ fn main() {
     // The live checks (scripts/check-live.sh): the whole app, but under the desktop picture and never
     // the active app, so it takes no focus. See `engine::Options::background`.
     let background = std::env::var("LOINTAIN_BACKGROUND").is_ok_and(|v| v == "1");
+    lointain::ext_mirror::shield_first_space(&dir.join("Profile"));
     let initial_ext_snap = lointain::extensions::scan_disk(&extensions, &dir.join("Profile"));
     let unpacked_extensions = extensions.clone();
     // Lointain's own, which clears Chromium's copy of the history: in no list of extensions.
@@ -211,6 +212,7 @@ fn main() {
     lointain::jars::tidy_jars_before_chromium(&jars_lock, &profile, &mut jar_map, seed);
     drop(jars_lock);
     // As each Space's profile opens, Chromium reads which extensions it is to have.
+    lointain::ext_mirror::note_own(&profile, &on_disk);
     lointain::ext_mirror::write_files(&profile, initial_ext_snap.store.as_deref());
     // Chromium reads a file as an extension asks for its app: the links have to be there first.
     if let Err(e) = lointain::native_apps::link(&profile, &lointain::native_apps::sources(&files::home())) {
