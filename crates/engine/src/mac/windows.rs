@@ -93,6 +93,19 @@ pub fn adopt(parent: &NSWindow, child: &NSWindow, radius: f64) {
     keep_page_out_of_full_screen(child);
 }
 
+/// A page takes its place in `parent`: [`adopt`]ed, and its view hosted there when pages are
+/// ([`hosted`]).
+pub fn adopt_page(parent: &NSWindow, page: &NSWindow, radius: f64) {
+    if hosted::view_of(page).is_some() {
+        page.setExcludedFromWindowsMenu(true);
+        unsafe { parent.addChildWindow_ordered(page, NSWindowOrderingMode::Above) };
+    } else {
+        adopt(parent, page, radius);
+        hosted::host(parent, page);
+    }
+    set_radius(page, radius);
+}
+
 /// Detaches `child` from whatever parent window currently owns it without destroying it.
 pub fn detach_child(child: &NSWindow) {
     if let Some(p) = child.parentWindow() {
@@ -162,7 +175,7 @@ pub fn set_blank(child: &NSWindow, on: bool) {
 }
 
 pub fn set_radius(child: &NSWindow, radius: f64) {
-    if let Some(view) = child.contentView()
+    if let Some(view) = hosted::view_of(child).or_else(|| child.contentView())
         && let Some(layer) = view.layer()
     {
         layer.setCornerRadius(radius);
@@ -196,12 +209,22 @@ pub fn screen_rect(parent: &NSWindow, rect: [f64; 4]) -> Option<[f64; 4]> {
 /// `document.hidden`, and holds its permission prompts until you come back.
 /// Whether a page window can be seen: ordered in, and not faded out by [`set_visible`].
 pub fn on_screen(w: &NSWindow) -> bool {
+    if let Some(view) = hosted::view_of(w) {
+        return w.isVisible() && !view.isHidden();
+    }
     w.isVisible() && w.alphaValue() > 0.0
 }
 
 pub fn set_visible(child: &NSWindow, visible: bool) {
-    child.setAlphaValue(if visible { 1.0 } else { 0.0 });
-    child.setIgnoresMouseEvents(!visible);
+    if hosted::set_shown(child, visible) {
+        if visible {
+            // Chromium draws a page only while its window is ordered in.
+            child.orderWindow_relativeTo(NSWindowOrderingMode::Above, child.parentWindow().map_or(0, |p| p.windowNumber()));
+        }
+    } else {
+        child.setAlphaValue(if visible { 1.0 } else { 0.0 });
+        child.setIgnoresMouseEvents(!visible);
+    }
     if !visible {
         if let Some(parent) = child.parentWindow() {
             parent.removeChildWindow(child);
@@ -218,14 +241,17 @@ pub fn set_visible(child: &NSWindow, visible: bool) {
 }
 
 pub fn set_alpha(child: &NSWindow, a: f64) {
-    child.setAlphaValue(a);
+    match hosted::view_of(child) {
+        Some(view) => view.setAlphaValue(a),
+        None => child.setAlphaValue(a),
+    }
 }
 
 /// Makes a page window (and any child windows hung on it) ignore mouse events (`true`), or take
 /// them again (`false`). Used while a tab is dragged from the sidebar so AppKit hit-testing
 /// (`windowNumberAtPoint:`) sees the browser window underneath instead of Chromium's child window.
 pub fn set_ignores_mouse(child: &NSWindow, ignore: bool) {
-    child.setIgnoresMouseEvents(ignore);
+    child.setIgnoresMouseEvents(ignore || hosted::view_of(child).is_some());
     if let Some(kids) = child.childWindows() {
         for k in kids.iter() {
             set_ignores_mouse(&k, ignore);
@@ -234,6 +260,10 @@ pub fn set_ignores_mouse(child: &NSWindow, ignore: bool) {
 }
 
 pub fn focus(window: &NSWindow) {
+    if hosted::focus(window) {
+        return;
+    }
+    hosted::focus_host(window);
     window.makeKeyWindow();
 }
 
@@ -243,10 +273,11 @@ pub fn key_window() -> Option<Retained<NSWindow>> {
 }
 
 pub fn is_key(window: &NSWindow) -> bool {
-    window.isKeyWindow()
+    hosted::has_keys(window).unwrap_or_else(|| window.isKeyWindow())
 }
 
 pub fn close(window: &NSWindow) {
+    hosted::unhost(window);
     if let Some(parent) = window.parentWindow() {
         parent.removeChildWindow(window);
     }
@@ -412,9 +443,16 @@ pub fn post_real_move(w: &NSWindow, at: (f64, f64)) {
 /// Rebuilds a `ScrollWheel` event for `page` (at `at`, screen points) and delivers it to the
 /// view under the pointer, preserving native trackpad phase, momentum, and precise deltas.
 pub(super) fn forward_scroll(event: &NSEvent, page: &NSWindow, at: NSPoint) {
-    let Some(view) = page.contentView() else { return };
+    let hosted = hosted::place(page);
+    let Some(view) = hosted.as_ref().map(|(_, v)| v.clone()).or_else(|| page.contentView()) else { return };
+    let page = hosted.as_ref().map_or(page, |(w, _)| w);
     let local = page.convertPointFromScreen(at);
-    let target = view.hitTest(local).unwrap_or(view);
+    // `hitTest:` takes a point in the superview's space; a content view's is its window's.
+    let hit = match unsafe { view.superview() } {
+        Some(up) if hosted.is_some() => up.convertPoint_fromView(local, None),
+        _ => local,
+    };
+    let target = view.hitTest(hit).unwrap_or(view);
     if let Some(cg) = event.CGEvent()
         && let Some(ph) = primary_height()
     {
@@ -659,6 +697,11 @@ pub fn set_frame_top_left(w: &NSWindow, [x, y, width, height]: [f64; 4]) {
 /// Updates `w`'s AppKit frame to `want` (top-left screen points) whenever its actual frame drifted
 /// by more than half a point from `want`.
 pub fn sync_frame_top_left(w: &NSWindow, want: [f64; 4]) {
+    if let ([x, y, width, height], Some(ph)) = (want, primary_height())
+        && hosted::set_frame(w, NSRect::new(NSPoint::new(x, ph - y - height), NSSize::new(width, height)))
+    {
+        return;
+    }
     let drifted = frame_top_left(w).is_none_or(|actual| crate::display_sync::frame_drifted(actual, want));
     if drifted {
         set_frame_top_left(w, want);
@@ -671,13 +714,15 @@ pub fn sync_frame_top_left(w: &NSWindow, want: [f64; 4]) {
 /// buried. Returns `true` when `child` had to be re-attached or re-ordered.
 pub fn ensure_child_above(parent: &NSWindow, child: &NSWindow, radius: f64) -> bool {
     let attached = child.parentWindow().is_some_and(|p| p.windowNumber() == parent.windowNumber());
-    if attached && child.isVisible() && child.alphaValue() >= 0.99 {
+    if attached && child.isVisible() && (child.alphaValue() >= 0.99 || hosted::view_of(child).is_some()) {
         return false;
     }
     if !attached {
-        adopt(parent, child, radius);
+        adopt_page(parent, child, radius);
     }
-    child.setAlphaValue(1.0);
+    if !hosted::set_shown(child, true) {
+        child.setAlphaValue(1.0);
+    }
     unsafe {
         parent.addChildWindow_ordered(child, NSWindowOrderingMode::Above);
     }
@@ -833,6 +878,8 @@ pub fn set_edge(child: &NSWindow, width: f64, rgba: [f64; 4]) {
 pub fn post_key(w: &NSWindow, code: u16, ch: char, flags: u32, repeats: u32) {
     use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
     let Some(mtm) = MainThreadMarker::new() else { return };
+    let hosted = hosted::place(w);
+    let w = hosted.as_ref().map_or(w, |(w, _)| w);
     let mut m = M::empty();
     if flags & 2 != 0 {
         m |= M::Shift;
@@ -973,6 +1020,12 @@ pub fn post_click(w: &NSWindow, p: NSPoint) {
     use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
     let Some(mtm) = MainThreadMarker::new() else { return };
     let app = NSApp(mtm);
+    let hosted = hosted::place(w);
+    let (w, p) = match &hosted {
+        // `p` is from the bottom left; the view may be measured from the top.
+        Some((win, view)) => (&**win, view.convertPoint_toView(NSPoint::new(p.x, if view.isFlipped() { view.bounds().size.height - p.y } else { p.y }), None)),
+        None => (w, p),
+    };
     // Queued, as a real click arrives: the app dispatches it (and sees it first), and a view that
     // tracks the mouse after the press finds the release waiting in the queue.
     for ty in [T::LeftMouseDown, T::LeftMouseUp] {

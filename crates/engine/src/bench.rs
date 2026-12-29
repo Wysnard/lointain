@@ -284,7 +284,7 @@ extern "C" fn send_pending_key(_: *mut c_void) {
     });
     #[cfg(target_os = "macos")]
     if let Some(ns) = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone())) {
-        ns.makeKeyWindow();
+        mac::focus(&ns);
         mac::post_key(&ns, code, ch, mods, repeats);
     }
 }
@@ -528,6 +528,9 @@ pub fn fullscreen_diagnostics(key: Option<TabKey>) -> String {
             TABS.with(|t| t.borrow().get(&k).and_then(|w| w.ns.as_ref()).and_then(|ns| mac::frame_top_left(ns)))
         }).map(|r| r.map(f64::round));
         let html_fs = fullscreen_tab();
+        if mac::hosted::on() {
+            eprintln!("[hosted] {}", mac::hosted::describe());
+        }
         format!("parent_fs={parent_fs} html_fs={html_fs:?} lights={lights:?} strip=({strip}) page_frame={page_frame:?} parent_frame={parent_frame:?}")
     }
     #[cfg(not(target_os = "macos"))]

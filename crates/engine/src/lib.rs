@@ -1847,7 +1847,7 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
         } else if !is_preview_key(key)
             && let (Some(p), Some(n)) = (parent(), ns.as_ref())
         {
-            mac::adopt(&p, n, *RADIUS.lock().unwrap());
+            mac::adopt_page(&p, n, *RADIUS.lock().unwrap());
             mac::set_visible(n, false);
         } else if let Some(n) = ns.as_ref() {
             mac::set_visible(n, false);
@@ -2451,7 +2451,7 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
                 }
                 // Hidden tabs stay ordered out; the shown one is a child of the browser window.
                 if want && ns.parentWindow().is_none() {
-                    mac::adopt(&p, &ns, *RADIUS.lock().unwrap());
+                    mac::adopt_page(&p, &ns, *RADIUS.lock().unwrap());
                 }
                 if want && let Some([x, y, w, h]) = mac::screen_rect(&p, rect) {
                     let r = Rect { x: x.round() as i32, y: y.round() as i32, width: w.round() as i32, height: h.round() as i32 };
@@ -2662,6 +2662,11 @@ pub(crate) fn on_parent_display_trigger(trigger: display_sync::DisplayTrigger) {
     } else {
         mac::full_screen_strip::show();
     }
+    if mac::hosted::on() && !HTML_FULLSCREEN.with(|f| f.get()).is_some_and(|fs| !fs.parent_was_fullscreen) {
+        // AppKit resizes, moves and shows the pages with the window they are in.
+        place_popover();
+        return;
+    }
     let snap = mac::parent_snapshot(&p);
     let plan = DISPLAY_SYNC.with(|d| {
         let Ok(mut s) = d.try_borrow_mut() else {
@@ -2858,6 +2863,8 @@ fn place_html_fullscreen(p: &objc2_app_kit::NSWindow, fs: HtmlFullscreen) {
                 if fs.parent_was_fullscreen {
                     let _ = mac::ensure_child_above(p, &ns, 0.0);
                 } else {
+                    // The browser window does not fill the screen, so the page needs its own.
+                    mac::hosted::unhost(&ns);
                     mac::detach_child(&ns);
                 }
                 if let Some([x, y, w, h]) = bounds {
@@ -2945,7 +2952,7 @@ pub(crate) fn set_tab_html_fullscreen(key: TabKey, on: bool) {
             {
                 mac::set_radius(ns, radius);
                 if ns.parentWindow().is_none() {
-                    mac::adopt(&p, ns, radius);
+                    mac::adopt_page(&p, ns, radius);
                 }
             }
         });
@@ -4481,7 +4488,7 @@ pub fn activate() {
 /// sometimes for focus it only meant to take, so a `PageFocused` event is checked against this.
 pub fn page_is_key(key: TabKey) -> bool {
     #[cfg(target_os = "macos")]
-    return TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.as_ref().map(|n| n.isKeyWindow())).unwrap_or(false));
+    return TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.as_ref().map(|n| mac::is_key(n))).unwrap_or(false));
     #[cfg(not(target_os = "macos"))]
     true
 }
@@ -4517,7 +4524,7 @@ pub fn stray_page(key: TabKey) {
     #[cfg(target_os = "macos")]
     TABS.with(|t| {
         if let (Some(ns), Some(p)) = (t.borrow().get(&key).and_then(|w| w.ns.clone()), parent()) {
-            mac::adopt(&p, &ns, *RADIUS.lock().unwrap());
+            mac::adopt_page(&p, &ns, *RADIUS.lock().unwrap());
             mac::set_visible(&ns, true);
         }
     });

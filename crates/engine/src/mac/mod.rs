@@ -3,6 +3,7 @@
 #![allow(unsafe_code)]
 
 pub mod full_screen_strip;
+pub mod hosted;
 pub mod updater;
 mod windows;
 pub use windows::*;
@@ -27,6 +28,11 @@ pub(super) fn log_hook_panic(hook: &str, payload: Box<dyn std::any::Any + Send>)
         "non-string panic payload"
     };
     let _ = writeln!(std::io::stderr(), "lointain: ERROR: caught Rust panic in ObjC hook {hook}: {msg}");
+}
+
+/// A strong reference to `w`, a live window.
+fn retained(w: &NSWindow) -> Retained<NSWindow> {
+    objc2::Message::retain(w)
 }
 
 // ---- URL & document Apple events ---------------------------------------------------------------
@@ -179,15 +185,16 @@ define_class!(
             {
                 use objc2_app_kit::NSEventType as T;
                 if matches!(event.r#type(), T::LeftMouseDown | T::RightMouseDown | T::OtherMouseDown) {
-                    crate::mouse_down_in(event.windowNumber());
-                    crate::person_acted_in(event.windowNumber());
+                    let page = hosted::page_number(event);
+                    crate::mouse_down_in(page);
+                    crate::person_acted_in(page);
                     peek_mouse_down(event);
                 }
                 if matches!(event.r#type(), T::LeftMouseDragged | T::RightMouseDragged | T::OtherMouseDragged) {
                     peek_mouse_dragged();
                 }
                 if event.r#type() == T::KeyDown {
-                    crate::person_acted_in(event.windowNumber());
+                    crate::person_acted_in(hosted::page_number(event));
                 }
                 if event.r#type() == T::FlagsChanged {
                     use objc2_app_kit::NSEventModifierFlags as M;
@@ -421,6 +428,16 @@ fn pointer_moved(event: &NSEvent) -> bool {
     } else if step.over && parent.areCursorRectsEnabled() {
         parent.disableCursorRects();
     }
+    if step.drop && let Some((_, view)) = hosted::place(&page) {
+        // The page is in this window, as the browser UI is: the page's view alone gets the move.
+        if let Some(view) = hosted::input_view(&view)
+            && window_numbered(event.windowNumber()).is_some_and(|w| w.windowNumber() == parent.windowNumber())
+        {
+            view.mouseMoved(event);
+        }
+        apply_page_cursor();
+        return true;
+    }
     if step.drop {
         MOVES_DROPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         // AppKit aims moves at the key window: while the browser UI (or the other split pane) is
@@ -456,7 +473,9 @@ fn apply_page_cursor() {
     if let Some(page) = page_at(at) {
         // Skips windows that let clicks through, such as the link status pill.
         let top = || MainThreadMarker::new().map_or(0, |mtm| NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(at, 0, mtm));
-        if !crate::pointer::app_sets_cursor(page.isKeyWindow(), page.windowNumber(), top) {
+        // Hosted, its cursor rects are off with the browser window's, so the app always sets it.
+        let (key, number) = hosted::place(&page).map_or_else(|| (page.isKeyWindow(), page.windowNumber()), |(w, _)| (false, w.windowNumber()));
+        if !crate::pointer::app_sets_cursor(key, number, top) {
             return;
         }
     }
@@ -499,6 +518,13 @@ fn crossing_over_page(event: &NSEvent) -> bool {
     }
     let Some(page) = page_at(at) else { return false };
     let Some(parent) = page.parentWindow() else { return false };
+    if let Some((w, view)) = hosted::place(&page)
+        && event.windowNumber() == w.windowNumber()
+    {
+        // The browser UI's own crossings go; the page's, in the same window, stay.
+        let owner: Option<Retained<AnyObject>> = event.trackingArea().and_then(|a| a.owner());
+        return !owner.is_some_and(|o| o.downcast_ref::<NSView>().is_some_and(|v| v.isDescendantOf(&view)));
+    }
     let f = page.frame();
     let role = classify_window(event.windowNumber(), &page, &parent);
     crate::pointer::drop_crossing_for((at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height], role)
@@ -962,7 +988,7 @@ fn switcher_page_key(event: &NSEvent) -> bool {
     let kind = event.r#type();
     if kind == T::KeyUp {
         let code = event.keyCode();
-        let is_page = crate::is_page_window(event.windowNumber());
+        let is_page = crate::is_page_window(hosted::page_number(event));
         let drop_it = SWITCHER_KEYUP_GUARD.with(|g| {
             let mut guard = g.get();
             let suppress = guard.take_up(code, is_page);
@@ -980,7 +1006,7 @@ fn switcher_page_key(event: &NSEvent) -> bool {
     if kind != T::KeyDown {
         return false;
     }
-    let win_num = event.windowNumber();
+    let win_num = hosted::page_number(event);
     let active = crate::switcher_active();
     let code = event.keyCode();
     if !crate::is_page_window(win_num) {
@@ -1051,13 +1077,15 @@ fn send_synthetic_flags(target: &NSWindow, syn: crate::SyntheticFlags, timestamp
     if syn.shift {
         flags |= M::Shift;
     }
+    let hosted = hosted::place(target);
+    let number = hosted.as_ref().map_or_else(|| target.windowNumber(), |(w, _)| w.windowNumber());
     let empty = objc2_foundation::NSString::from_str("");
     let cloned = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
         objc2_app_kit::NSEventType::FlagsChanged,
         NSPoint::new(0.0, 0.0),
         flags,
         timestamp,
-        target.windowNumber(),
+        number,
         None,
         &empty,
         &empty,
@@ -1065,7 +1093,11 @@ fn send_synthetic_flags(target: &NSWindow, syn: crate::SyntheticFlags, timestamp
         syn.key_code,
     );
     if let Some(ev) = cloned {
-        target.sendEvent(&ev);
+        match hosted.as_ref().and_then(|(_, view)| hosted::input_view(view)) {
+            // Straight to the page: the browser window's keys may be with something else by now.
+            Some(view) => view.flagsChanged(&ev),
+            None => target.sendEvent(&ev),
+        }
     }
 }
 
@@ -1081,7 +1113,7 @@ fn current_event_timestamp() -> f64 {
 /// must be suppressed to avoid leaking an orphan keyup into a page window.
 fn handle_modifier_flags_changed(event: &NSEvent) -> bool {
     use objc2_app_kit::NSEventModifierFlags as M;
-    let win_num = event.windowNumber();
+    let win_num = hosted::page_number(event);
     let is_page = crate::is_page_window(win_num);
     let f = event.modifierFlags();
     let decision = with_modifier_ledger(|m| {
@@ -1398,7 +1430,7 @@ fn page_shortcut_key(event: &NSEvent) -> bool {
         return false;
     }
     let Some((code, mods)) = chord_of(event) else { return false };
-    if !crate::is_page_window(event.windowNumber()) {
+    if !crate::is_page_window(hosted::page_number(event)) {
         return false;
     }
     if crate::shortcut_for(code, mods).is_some_and(|id| crate::page_first(&id)) {
@@ -1465,7 +1497,7 @@ fn fullscreen_escape_key(event: &NSEvent) -> bool {
     if f.intersects(M::Command | M::Control | M::Option) {
         return false;
     }
-    if crate::fullscreen_tab().is_none() || crate::is_page_window(event.windowNumber()) {
+    if crate::fullscreen_tab().is_none() || crate::is_page_window(hosted::page_number(event)) {
         return false;
     }
     crate::exit_html_fullscreen();
