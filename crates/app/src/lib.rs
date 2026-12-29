@@ -340,7 +340,6 @@ fn event_kind(e: &lointain_engine::Event) -> &'static str {
         E::SwitcherCommit => "SwitcherCommit",
         E::SwitcherCancel => "SwitcherCancel",
         E::CommandHeld { .. } => "CommandHeld",
-        E::CommandUsed => "CommandUsed",
         E::PageContextMenu(..) => "PageContextMenu",
         E::PageContextMenuDismiss { .. } => "PageContextMenuDismiss",
         E::Ready => "Ready",
@@ -612,7 +611,6 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= page_menu::settle_focus(s, clock, tx);
     changed |= sidebar_peek::poll(s, clock, tx);
     changed |= sidebar_keys::poll(s, tx);
-    changed |= tab_numbers::poll(s, clock, tx);
     changed |= s.poll_pending_move(clock, tx);
     changed |= hover_preview::poll(s, clock, tx);
     changed |= copy_hint::poll(s, clock, tx);

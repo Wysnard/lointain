@@ -1,35 +1,28 @@
 //! ⌘ held over the sidebar: each tab that ⌘1 to ⌘9 goes to shows its number until ⌘ is let go.
 //!
 //! The page usually has the keys, so the engine tells of ⌘ wherever it is pressed
-//! (`Event::CommandHeld`). The numbers wait [`HOLD_SECS`], and any other key pressed first calls
-//! them off (`Event::CommandUsed`): ⌘C and ⌘V draw nothing. Once they show, ⌘ and a digit goes to a
-//! tab and they stay, renumbered. The open bar's own hints, which wait for nothing, are in
-//! `bar_modifiers.rs`: there ⌘1 to ⌘9 run its rows, and the sidebar shows none.
+//! (`Event::CommandHeld`). The numbers show at once while ⌘ is held alone, and stay as digits go
+//! to tabs, renumbered. The open bar's own hints are in `bar_modifiers.rs`: there ⌘1 to ⌘9 run its
+//! rows, and the sidebar shows none.
 //!
 //! A number is drawn where [`State::numbered_tab`] says its key goes, which is what runs it too.
 
 use std::cell::RefCell;
-use std::time::Duration;
 
 use lointain_core::TabId;
 use rune::Tx;
 
 use crate::state::{BarMode, State};
 
-/// How long ⌘ is held, alone, before the numbers show.
-pub const HOLD_SECS: f64 = 0.35;
-
 #[derive(Debug, Default)]
 pub struct TabNumbers {
-    /// When they show (app clock), while ⌘ is held and they do not yet.
-    due: Option<f64>,
     shown: bool,
     /// The tab each number goes to and its key, as the sidebar is being drawn.
     drawn: RefCell<Vec<(TabId, String)>>,
 }
 
 impl TabNumbers {
-    /// ⌘ has been held long enough.
+    /// ⌘ is held.
     pub fn shown(&self) -> bool {
         self.shown
     }
@@ -42,43 +35,18 @@ impl TabNumbers {
 
 /// ⌘ alone went down (`held`), or it was let go or another modifier joined it. True to redraw.
 pub fn on_held(s: &mut State, held: bool, tx: &mut Tx) -> bool {
-    if held {
-        s.tab_numbers.due = Some(tx.clock() + HOLD_SECS);
-        tx.wake_after(Duration::from_secs_f64(HOLD_SECS));
-        return false;
-    }
-    s.tab_numbers.due = None;
-    let was = std::mem::take(&mut s.tab_numbers.shown);
-    if was {
+    let show = held && !bar_has_digits(s);
+    let changed = std::mem::replace(&mut s.tab_numbers.shown, show) != show;
+    if changed {
         tx.instant();
     }
-    was
-}
-
-/// A key was pressed with ⌘: a shortcut, so numbers not shown yet will not be.
-pub fn on_used(s: &mut State) {
-    s.tab_numbers.due = None;
+    changed
 }
 
 /// The open bar runs its own rows with ⌘1 to ⌘9 (not Find, which has none), and so does the
 /// agent's card while it has the keys.
 fn bar_has_digits(s: &State) -> bool {
     (s.bar.open && s.bar.mode != BarMode::Find) || crate::agent_pill::has_keys(s)
-}
-
-pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
-    let Some(due) = s.tab_numbers.due else { return false };
-    if clock < due {
-        tx.wake_after(Duration::from_secs_f64(due - clock));
-        return false;
-    }
-    s.tab_numbers.due = None;
-    if bar_has_digits(s) {
-        return false;
-    }
-    s.tab_numbers.shown = true;
-    tx.instant();
-    true
 }
 
 /// Works out the numbers for the sidebar about to be drawn: none where a digit goes to no tab, and

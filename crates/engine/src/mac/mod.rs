@@ -188,7 +188,6 @@ define_class!(
                 }
                 if event.r#type() == T::KeyDown {
                     crate::person_acted_in(event.windowNumber());
-                    tell_command(|h| h.key_down());
                 }
                 if event.r#type() == T::FlagsChanged {
                     use objc2_app_kit::NSEventModifierFlags as M;
@@ -321,16 +320,16 @@ thread_local! {
     static SWITCHER_KEYUP_GUARD: Cell<crate::SwitcherKeyupGuard> = const { Cell::new(crate::SwitcherKeyupGuard::new()) };
 }
 
-/// Tells the app when ⌘ alone goes down or up, or is used in a shortcut.
-fn tell_command(f: impl FnOnce(&mut crate::CommandHold) -> Option<crate::CommandNews>) {
+/// Tells the app when ⌘ alone goes down or up.
+fn tell_command(f: impl FnOnce(&mut crate::CommandHold) -> Option<bool>) {
     let news = COMMAND_HOLD.with(|c| {
         let mut h = c.get();
         let news = f(&mut h);
         c.set(h);
         news
     });
-    if let Some(n) = news {
-        crate::emit_command(n);
+    if let Some(held) = news {
+        crate::emit_command(held);
     }
 }
 

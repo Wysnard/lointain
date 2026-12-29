@@ -717,10 +717,6 @@ impl State {
             E::CommandHeld { held } => {
                 return crate::tab_numbers::on_held(self, held, tx);
             }
-            E::CommandUsed => {
-                crate::tab_numbers::on_used(self);
-                return false;
-            }
             E::PageContextMenu(ctx) => {
                 return self.open_page_menu(ctx, tx);
             }
