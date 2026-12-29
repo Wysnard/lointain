@@ -555,13 +555,17 @@ s = http.server.HTTPServer(("127.0.0.1", 0), H); print(s.server_port, flush=True
   touch "$out/run-19-before"
   end_badly "4:crash-plant"
   # macOS writes its file in seconds, or minutes when the Mac is busy: the app waits, a check can't.
-  until grep -lq "\"pid\" : $pid," $(find "$reports" -name 'lointain-*.ips' -newer "$out/run-19-before" 2>/dev/null) /dev/null || [ $((waited += 1)) -gt 180 ]; do sleep 1; done
+  local crash_file="" crashed=$pid
+  until crash_file=$(find "$reports" -name 'lointain-*.ips' -newer "$out/run-19-before" -exec grep -l "\"pid\" : $crashed," {} + 2>/dev/null | head -1); [ -n "$crash_file" ] || [ $((waited += 1)) -gt 180 ]; do sleep 1; done
   LOINTAIN_SHOTS="$out/shots" launch 24 "12:report?,12.2:report-read,13:report?,13.1:shot=report,13.3:report-write=it went,13.5:report-send,16:report?"
   local said; said=$(grep -F '[poke] report ' "$log")
   if sed -n 1p <<<"$said" | grep -q 'Crash reading=false.*window=Some.*shown=true'; then ok "after a crash, a report is offered over the page"; else bad "not offered: $(sed -n 1p <<<"$said")"; fi
   if sed -n 2p <<<"$said" | grep -q 'reading=true.*shown=true'; then ok "the whole text can be read in it"; else bad "not opened: $(sed -n 2p <<<"$said")"; fi
   if sed -n 3p <<<"$said" | grep -q 'card=None'; then ok "sent, it goes away"; else bad "still there: $(sed -n 3p <<<"$said")"; fi
-  if python3 -I -c '
+  if [ -z "$crash_file" ]; then
+    # It stops at 25 files of one program's name, so then no crash of Lointain's has a stack.
+    bad "macOS wrote no crash file in 3 minutes, so the report has no stack: it keeps 25 a name, and $(find "$reports" -maxdepth 1 -name 'lointain-20*.ips' | wc -l | tr -d ' ') named lointain are in $reports (move old ones out)"
+  elif python3 -I -c '
 import json, sys
 r = json.load(open(sys.argv[1])); t = r["text"]
 assert set(r) == {"kind", "note", "email", "text"} and r["kind"] == "crash" and r["note"] == "it went", r
@@ -572,6 +576,8 @@ assert not any(w in t for w in ("127.0.0.1", "diary", "/Users/", "secret", sys.a
   end_badly "60:quit" 5
   launch 12 "11:report?"
   if grep -qF 'card=None' "$log"; then ok "after a force quit, nothing is offered"; else bad "offered after a force quit: $(grep -F '[poke] report' "$log")"; fi
+  # Only the file of the crash made here: left behind, they add up to the 25 macOS stops at.
+  if [ -n "$crash_file" ]; then rm -f -- "$crash_file"; fi
   unset LOINTAIN_REPORTS_URL
   kill $srv 2>/dev/null
 }
