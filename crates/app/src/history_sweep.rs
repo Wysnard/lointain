@@ -218,6 +218,14 @@ pub fn poll(s: &mut State) {
     }
 }
 
+/// Time until the current history-sweep run times out, if one is active.
+pub fn wake_in(s: &State) -> Option<Duration> {
+    let run = s.history_sweeps.run.as_ref()?;
+    let urls: usize = s.history_sweeps.due[..run.count].iter().map(|x| x.urls.len()).sum();
+    let limit = TIMEOUT + PER_URL * urls as u32;
+    Some(limit.saturating_sub(run.since.elapsed()).max(Duration::from_millis(50)))
+}
+
 /// Has the damaged databases deleted for a removal of everything, and notes once they are.
 fn drop_set_aside(s: &mut State) {
     if !s.history_sweeps.due.iter().any(|x| x.set_aside) {

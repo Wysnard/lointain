@@ -147,7 +147,7 @@ pub fn read_browser_bookmarks(kind: BrowserKind, profile: &Path) -> Result<Bookm
             if !places.is_file() {
                 return Err("Firefox places.sqlite not found.".into());
             }
-            let sql = "SELECT p.url, coalesce(b.title, p.title), parent.title FROM moz_bookmarks b JOIN moz_places p ON b.fk = p.id LEFT JOIN moz_bookmarks parent ON b.parent = parent.id WHERE b.type = 1 AND p.url LIKE 'http%' ORDER BY parent.position ASC, b.position ASC;";
+            let sql = "SELECT p.url, coalesce(b.title, p.title), parent.title FROM moz_bookmarks b JOIN moz_places p ON b.fk = p.id LEFT JOIN moz_bookmarks parent ON b.parent = parent.id WHERE b.type = 1 AND p.url LIKE 'http%' ORDER BY coalesce(parent.position, 0) ASC, parent.id ASC, b.position ASC;";
             BrowserDb::open(&places)
                 .and_then(|db| db.bookmarks(sql))
                 .map_err(|e| format!("Could not read Firefox bookmarks: {e}"))?
@@ -284,6 +284,7 @@ fn start_initial_scan(s: &mut State) {
             initial_source: initial,
             preview,
         });
+        crate::hover_preview::wake_ui();
     });
 }
 
@@ -293,12 +294,15 @@ pub fn select_browser(s: &mut State, kind: BrowserKind) {
     s.bookmark_import.outcome = None;
     s.bookmark_import.source = ImportSource::Browser(kind);
     s.bookmark_import.error = None;
+    // Always bump generation and drop any previous worker channel so an in-flight scan from a
+    // prior browser cannot overwrite this selection even when the new choice needs no worker.
+    s.bookmark_import.generation = s.bookmark_import.generation.wrapping_add(1);
+    s.bookmark_import.rx = None;
 
     let detected = s.bookmark_import.browsers.iter().find(|b| b.kind == kind).cloned();
     match detected {
         Some(b) if b.installed && !b.needs_permission => {
             if let Some(profile) = b.profile_path {
-                s.bookmark_import.generation = s.bookmark_import.generation.wrapping_add(1);
                 let generation = s.bookmark_import.generation;
                 s.bookmark_import.loading = true;
                 s.bookmark_import.preview = BookmarkPreview::default();
@@ -311,6 +315,7 @@ pub fn select_browser(s: &mut State, kind: BrowserKind) {
                         source: ImportSource::Browser(kind),
                         preview,
                     });
+                    crate::hover_preview::wake_ui();
                 });
             } else {
                 s.bookmark_import.loading = false;
@@ -350,6 +355,7 @@ pub fn pick_file(s: &mut State) {
     std::thread::spawn(move || {
         let picked = pick_bookmarks_file_dialog();
         let _ = tx_ch.send(WorkerMsg::FilePicked { generation, picked });
+        crate::hover_preview::wake_ui();
     });
 }
 

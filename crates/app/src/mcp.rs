@@ -153,11 +153,20 @@ pub fn serve(dir: &Path, token: RunToken) -> Result<(), String> {
             }
             Message::Call { id, call } => {
                 let key = id.to_string();
-                if running.lock().unwrap().len() >= MAX_CALLS {
+                let mut map = running.lock().unwrap();
+                if map.contains_key(&key) {
+                    drop(map);
+                    write(&out, &mcp::reply(id, Out::Error("a call with this request id is already in flight".into()).result()));
+                    continue;
+                }
+                if map.len() >= MAX_CALLS {
+                    drop(map);
                     write(&out, &mcp::reply(id, Out::Error("too many tools are waiting: wait for one to finish".into()).result()));
                     continue;
                 }
-                running.lock().unwrap().insert(key.clone(), None);
+                map.insert(key.clone(), None);
+                asks.retain(|a| map.contains_key(&a.to_string()));
+                drop(map);
                 if call.waits_for_a_person() {
                     let answer = answer.clone();
                     asks.push(id.clone());
@@ -187,10 +196,15 @@ pub fn serve(dir: &Path, token: RunToken) -> Result<(), String> {
     while !queued.is_finished() && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(20));
     }
-    let left: Vec<String> = running.lock().unwrap().drain().map(|(key, _)| key).collect();
-    for id in left.iter().filter_map(|key| serde_json::from_str(key).ok()) {
-        closed(id);
-        unfinished += 1;
+    let left: Vec<(String, Option<UnixStream>)> = running.lock().unwrap().drain().collect();
+    for (key, stream) in left {
+        if let Some(stream) = stream {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
+        if let Ok(id) = serde_json::from_str(&key) {
+            closed(id);
+            unfinished += 1;
+        }
     }
     if unfinished > 0 {
         return Err(format!("{unfinished} call(s) were not finished before the input closed"));

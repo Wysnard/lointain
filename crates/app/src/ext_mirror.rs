@@ -320,6 +320,22 @@ pub fn poll(s: &mut State) {
     s.engine.send(Command::CreateTab { tab: MIRROR, url: MANAGER_URL.into(), jar });
 }
 
+/// Time until the current extension-mirror run times out or a failed jar retries, if any.
+pub fn wake_in(s: &State) -> Option<Duration> {
+    if let Some(run) = &s.ext_mirror.run {
+        return Some(TIMEOUT.saturating_sub(run.since.elapsed()).max(Duration::from_millis(50)));
+    }
+    if !s.ext_mirror.look || !s.engine_live {
+        return None;
+    }
+    s.ext_mirror
+        .failed
+        .values()
+        .filter(|(n, _)| *n <= AGAIN.len())
+        .map(|(n, at)| AGAIN[n - 1].saturating_sub(at.elapsed()).max(Duration::from_millis(50)))
+        .min()
+}
+
 fn step(s: &mut State, step: Step) {
     if let Some(run) = &mut s.ext_mirror.run {
         (run.step, run.since) = (step, Instant::now());

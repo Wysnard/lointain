@@ -375,16 +375,26 @@ pub fn poll(s: &mut State) -> bool {
     if since.elapsed() < limit {
         return false;
     }
-    if s.ext_bridge.inflight.as_ref().is_some_and(|(_, r)| r.op.waits_for_person()) {
-        // Nobody answered Chromium's dialog: closing the page closes it, and nothing changes.
-        s.engine.send(Command::CloseTab(MANAGER));
-    }
-    if s.ext_bridge.page == Page::Loading {
-        // Let the half-made page go, so the next request starts clean.
+    if s.ext_bridge.page != Page::Closed {
+        // Close the hidden manager page in every state (Loading or Ready, including unanswered
+        // Chromium dialogs) so a timed-out request never leaks a hung MANAGER tab.
         s.engine.send(Command::CloseTab(MANAGER));
     }
     closed(s, "Chromium's extension manager did not answer in time");
     true
+}
+
+/// Time until the current extension-bridge timeout, if something is waiting.
+pub fn wake_in(s: &State) -> Option<Duration> {
+    if !(s.ext_bridge.inflight.is_some() || !s.ext_bridge.queue.is_empty()) && s.ext_bridge.page != Page::Loading {
+        return None;
+    }
+    let since = s.ext_bridge.since?;
+    let limit = match &s.ext_bridge.inflight {
+        Some((_, r)) if r.op.waits_for_person() => Duration::from_secs(ext_manage::PERSON_TIMEOUT_SECS),
+        _ => TIMEOUT,
+    };
+    Some(limit.saturating_sub(since.elapsed()).max(Duration::from_millis(50)))
 }
 
 // ---- The Chromium side, checked hidden ------------------------------------------------------

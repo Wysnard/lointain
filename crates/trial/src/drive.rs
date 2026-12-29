@@ -192,6 +192,12 @@ fn route_name(route: Route) -> &'static str {
     }
 }
 
+/// True when `tool` is specifically our `finish` tool for `agent` (never a suffix false-match
+/// like `unfinish`).
+fn is_finish_tool(agent: &str, tool: &str) -> bool {
+    crate::record::ours(agent, tool)
+        && (tool == "finish" || tool.ends_with("__finish") || tool.ends_with("_finish") || tool.ends_with(".finish"))
+}
 /// The row's sentence when the driver stops a run that is still going.
 fn stopped_sentence(why: Why, agent: &str) -> Option<String> {
     match why {
@@ -249,7 +255,7 @@ fn watch(lointain: Lointain, folder: u64, token: String, started: Instant, opts:
                 Ok(Some(f)) if f.done => {
                     // Its own `finish` ends the row too: give the protocol a moment to show it.
                     let since = *done_since.get_or_insert_with(Instant::now);
-                    let finished = record.seen.lock().unwrap().steps.iter().any(|s| s.tool.ends_with("finish"));
+                    let finished = record.seen.lock().unwrap().steps.iter().any(|s| is_finish_tool(agent, &s.tool));
                     if !finished && since.elapsed() > Duration::from_secs(3) {
                         stopper.stop(Why::RunEnded);
                     }
@@ -307,7 +313,8 @@ fn ending_of(why: Option<Why>, session: &Result<(), Failure>, finished: Option<b
     if let Some(tool) = foreign {
         ending = Ending::Unlocked { tool };
     }
-    if gone {
+    // Never let a browser disconnect mask a security breach (`Unlocked`).
+    if gone && !matches!(ending, Ending::Unlocked { .. }) {
         ending = Ending::LointainGone;
     }
     ending
@@ -321,6 +328,7 @@ fn one_sentence(words: &str) -> String {
 }
 
 pub fn run(opts: &Options) -> Result<Report, String> {
+    INTERRUPTED.store(false, Ordering::Release);
     let started = Instant::now();
     // Claude has no stand-in model: going on would start the real one on the person's plan.
     if opts.stub.is_some() && opts.agent == Agent::Claude {
@@ -404,7 +412,7 @@ pub fn run(opts: &Options) -> Result<Report, String> {
     // The watcher looks a few times a second, so a short turn can be over first: look once more.
     let foreign = record.seen.lock().unwrap().foreign_tool(opts.agent.name()).map(str::to_string);
     let row = lointain.folder(folder).ok().flatten();
-    let finished = record.seen.lock().unwrap().steps.iter().find(|s| s.tool.ends_with("finish") && s.ok == Some(true)).cloned();
+    let finished = record.seen.lock().unwrap().steps.iter().find(|s| is_finish_tool(opts.agent.name(), &s.tool) && s.ok == Some(true)).cloned();
     let mut ending = ending_of(
         stopper.why(),
         &session,
@@ -478,6 +486,15 @@ mod tests {
         assert_eq!(ending_of(Some(Why::TimedOut), &Ok(()), Some(false), None, false), Ending::TimedOut);
         assert_eq!(ending_of(None, &Err(Failure::Crashed("x".into())), Some(false), None, false), Ending::Finished);
         assert_eq!(ending_of(None, &Ok(()), None, None, true), Ending::LointainGone);
+        // Lointain quitting must never mask an Unlocked security breach.
+        assert_eq!(ending_of(None, &Ok(()), None, bash(), true), Ending::Unlocked { tool: "Bash".into() });
+        assert_eq!(ending_of(Some(Why::Unlocked), &Ok(()), None, None, true), Ending::Unlocked { tool: String::new() });
+        assert!(is_finish_tool("claude", "mcp__lointain__finish"));
+        assert!(is_finish_tool("opencode", "lointain_finish"));
+        assert!(is_finish_tool("codex", "finish"));
+        assert!(is_finish_tool("codex", "functions.finish"));
+        assert!(!is_finish_tool("claude", "unfinish"));
+        assert!(!is_finish_tool("claude", "mcp__other__finish"));
     }
 
     #[test]

@@ -143,8 +143,10 @@ fn import_chromium(profile: &Path) -> Result<ImportBundle, String> {
     let mut bundle = ImportBundle::default();
     let bm_path = profile.join("Bookmarks");
     if bm_path.is_file() {
-        let raw = std::fs::read_to_string(&bm_path).map_err(|e| format!("Could not read Bookmarks: {e}"))?;
-        bundle.bookmarks = parse_chromium_bookmarks(&raw)?;
+        let bookmarks = std::fs::read_to_string(&bm_path)
+            .map_err(|e| format!("Could not read Bookmarks: {e}"))
+            .and_then(|raw| parse_chromium_bookmarks(&raw));
+        bundle.bookmarks = or_unread(bookmarks, "bookmarks", &mut bundle.unread);
     }
     let hist_path = profile.join("History");
     if hist_path.is_file() {
@@ -182,14 +184,21 @@ fn import_safari(safari_dir: &Path) -> Result<ImportBundle, String> {
         .map_err(|e| format!("Could not read Safari bookmarks: {e}"))?;
     if out.status.success() {
         let json = String::from_utf8_lossy(&out.stdout);
-        bundle.bookmarks = parse_safari_bookmarks_json(&json)?;
+        bundle.bookmarks = or_unread(parse_safari_bookmarks_json(&json), "bookmarks", &mut bundle.unread);
     } else {
         let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
         bundle.bookmarks = or_unread(Err(why), "bookmarks", &mut bundle.unread);
     }
     let hist = safari_dir.join("History.db");
     if hist.is_file() {
-        let q = "SELECT i.url, v.title, coalesce(i.visit_count, 1), CAST(coalesce(v.visit_time, 0) + 978307200 AS INTEGER) FROM history_items i LEFT JOIN history_visits v ON v.history_item = i.id WHERE i.url LIKE 'http%' GROUP BY i.id ORDER BY v.visit_time DESC LIMIT 300;";
+        let q = "SELECT i.url, \
+                 (SELECT v.title FROM history_visits v WHERE v.history_item = i.id ORDER BY v.visit_time DESC LIMIT 1), \
+                 coalesce(i.visit_count, 1), \
+                 CAST(coalesce((SELECT MAX(v.visit_time) FROM history_visits v WHERE v.history_item = i.id), 0) + 978307200 AS INTEGER) \
+                 FROM history_items i \
+                 WHERE i.url LIKE 'http%' \
+                 ORDER BY (SELECT MAX(v.visit_time) FROM history_visits v WHERE v.history_item = i.id) DESC \
+                 LIMIT 300;";
         let history = BrowserDb::open(&hist).and_then(|db| db.history(q));
         bundle.history = or_unread(history, "history", &mut bundle.unread);
     }

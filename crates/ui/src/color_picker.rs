@@ -386,7 +386,7 @@ impl<'a, S: 'static> ColorPicker<'a, S> {
             .disabled(disabled)
             .on_change(move |s: &mut S, _| f(s).follow_typed())
             .on_enter(done.clone())
-            .on_key(move |s: &mut S, ev, tx| ev.key == Key::Escape && escape.as_ref().map(|run| run(s, tx)).is_some())
+            .on_key(move |s: &mut S, ev, tx| !disabled && ev.key == Key::Escape && escape.as_ref().map(|run| run(s, tx)).is_some())
             .edit(move |s: &mut S| &mut f(s).typed)
             .grow(1.0);
         let mut form = row().key(format!("{key}-form")).w_full().gap(6.0).center_y().child(typed);
@@ -476,10 +476,12 @@ impl<'a> Swatch<'a> {
         };
         let mut dot = row().size(dot_w, dot_w).radius(dot_w * 0.5).center().fill(fill).border(1.0, edge);
         if any {
-            let ink = match (empty, colour.luminance() > 0.45) {
-                (true, _) => l.foreground,
-                (false, true) => l.on_light,
-                (false, false) => l.on_dark,
+            let ink = if empty {
+                l.foreground
+            } else if l.on_light.contrast(colour) >= l.on_dark.contrast(colour) {
+                l.on_light
+            } else {
+                l.on_dark
             };
             dot = dot.child(text("#").font(l.font(sign, 580.0)).color(ink));
         }
@@ -650,5 +652,43 @@ mod tests {
         rt.pointer_up(x, y);
         rt.frame(0.1);
         assert_ne!(rt.state.picked.hex(), "#112233", "the next one is");
+    }
+
+    #[test]
+    fn swatch_hash_ink_meets_wcag_aa_across_air_palette_and_rgb_cube() {
+        let air = lointain_core::theme::Theme::default_theme();
+        let mut dark_theme = air.clone();
+        dark_theme.mode = lointain_core::derive::Mode::Dark;
+        let light = Look::new(&air, air.space_color(0));
+        let dark = Look::new(&dark_theme, dark_theme.space_color(0));
+        fn render_swatch(s: &(Look, Color), _cx: &mut Cx<(Look, Color)>) -> El {
+            Swatch::new(&s.0, "Custom", s.1).on(true).any(true).press(|_: &mut (Look, Color), _| {})
+        }
+        for l in [light, dark] {
+            // Every Air Space swatch colour + a dense sample of the RGB cube.
+            let mut colours: Vec<Color> = air.spaces.iter().map(|h| crate::color(h)).collect();
+            for r in (0..=255).step_by(51) {
+                for g in (0..=255).step_by(51) {
+                    for b in (0..=255).step_by(51) {
+                        colours.push(Color::srgb_u8(r, g, b));
+                    }
+                }
+            }
+            for colour in colours {
+                let c_light = l.on_light.contrast(colour);
+                let c_dark = l.on_dark.contrast(colour);
+                let best = c_light.max(c_dark);
+                assert!(best >= 4.0, "best of on_light/on_dark against {colour:?} should be high contrast (got {best:.2})");
+            }
+            // Also verify rendered Swatch picks the higher-contrast ink for a medium-light colour (lum ~0.30).
+            let mid = Color::srgb_u8(140, 155, 165);
+            assert!(mid.luminance() > 0.179 && mid.luminance() < 0.45);
+            assert!(l.on_light.contrast(mid) > l.on_dark.contrast(mid));
+            let expected_ink = l.on_light;
+            let mut rt = Runtime::new((l, mid), render_swatch, (120.0, 60.0), Env::new(false, 1.0));
+            rt.frame(0.0);
+            let hash_el = rt.elements().into_iter().find(|e| e.text.as_deref() == Some("#")).expect("# text");
+            assert_eq!(hash_el.text_color, Some(expected_ink), "medium-light custom swatch must use dark ink on_light");
+        }
     }
 }

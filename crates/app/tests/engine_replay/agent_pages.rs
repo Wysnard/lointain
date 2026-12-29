@@ -342,3 +342,49 @@ fn a_yes_the_agent_asked_for_covers_the_one_press_it_was_about() {
     t.page_says(button("Pay now"));
     assert!(t.rt.state.agent_rows.desk.on(t.fid).is_some() && !t.pressed());
 }
+
+#[test]
+fn weighing_errors_and_parse_failures_fail_closed_never_pressing() {
+    // 1. CDP error during initial weigh -> fails closed, never sends click.
+    let mut t = task();
+    let rx = t.press();
+    let id = t.scripts().last().unwrap().0;
+    t.replay.borrow_mut().deliver(Event::CdpResult { id, tab: t.tab, ok: false, result: "target crashed".into() });
+    settle(&mut t.rt);
+    assert!(!t.pressed(), "must never fail open on CDP error");
+    let resp = rx.try_recv().unwrap();
+    assert!(!resp.ok && resp.error.as_deref().unwrap_or("").contains("could not check element safety"), "{resp:?}");
+
+    // 2. Malformed Target JSON (wrong field type) -> fails closed, never defaults to harmless Target.
+    let mut t = task();
+    let rx = t.press();
+    t.page_says(serde_json::json!({ "ok": true, "words": 12345 }));
+    assert!(!t.pressed(), "must never fail open on malformed target JSON");
+    let resp = rx.try_recv().unwrap();
+    assert!(!resp.ok && resp.error.as_deref().unwrap_or("").contains("could not inspect element"), "{resp:?}");
+
+    // 3. Missing element returns element not found directly without executing press_op.
+    let mut t = task();
+    let rx = t.press();
+    t.page_says(serde_json::json!({ "ok": false, "error": "element not found: @e1" }));
+    assert!(!t.pressed(), "missing element must not fall through to press_op");
+    let resp = rx.try_recv().unwrap();
+    assert!(!resp.ok && resp.error.as_deref() == Some("element not found: @e1"), "{resp:?}");
+
+    // 4. Post-approval re-verification JS/CDP error -> fails closed, never presses.
+    let mut t = task();
+    let rx = t.press();
+    t.page_says(button("Confirm booking"));
+    t.answer(true);
+    let reverify_id = t.scripts().last().unwrap().0;
+    t.replay.borrow_mut().deliver(Event::CdpResult {
+        id: reverify_id,
+        tab: t.tab,
+        ok: true,
+        result: serde_json::json!({ "exceptionDetails": { "text": "ReferenceError: boom" } }).to_string(),
+    });
+    settle(&mut t.rt);
+    assert!(!t.pressed(), "post-approval re-verification failure must fail closed");
+    let resp = rx.try_recv().unwrap();
+    assert!(!resp.ok && resp.error.as_deref().unwrap_or("").contains("ReferenceError"), "{resp:?}");
+}

@@ -695,8 +695,13 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         let preloaded = PENDING_EXTENSIONS.lock().ok().and_then(|mut slot| slot.take());
         changed |= s.extensions_changed_on_disk(preloaded);
     }
-    if s.ext_bridge.waiting() && crate::ext_bridge::poll(s) {
-        changed = true;
+    if s.ext_bridge.waiting() {
+        if crate::ext_bridge::poll(s) {
+            changed = true;
+        }
+        if let Some(wait) = crate::ext_bridge::wake_in(s) {
+            tx.wake_after(wait);
+        }
     }
     if s.bar.open
         && s.bar.first_frame_ms.is_none()
@@ -730,7 +735,13 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= history_expiry::poll(s, clock, tx);
     changed |= history_store::poll(s);
     history_sweep::poll(s);
+    if let Some(wait) = history_sweep::wake_in(s) {
+        tx.wake_after(wait);
+    }
     ext_mirror::poll(s);
+    if let Some(wait) = ext_mirror::wake_in(s) {
+        tx.wake_after(wait);
+    }
     if let Some(fb) = &s.settings.feedback
         && !fb.is_err
     {

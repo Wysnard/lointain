@@ -7,6 +7,7 @@ let selected = -1;
 let height;
 
 function render() {
+  if (!height || height <= 0) return;
   const progress = Math.min(chapters.length - 1, Math.max(0, scrollY / height));
   const current = Math.min(chapters.length - 1, Math.round(progress));
   if (selected !== current) document.body.classList.toggle('night', current === chapters.length - 1);
@@ -33,7 +34,7 @@ function render() {
 
 function configure() {
   selected = -1;
-  height = chapters[0].offsetHeight;
+  height = (chapters[0] && chapters[0].offsetHeight) || innerHeight;
   render();
   document.body.classList.toggle('tour', motion.matches);
 }

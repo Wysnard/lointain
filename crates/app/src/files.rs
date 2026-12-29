@@ -40,7 +40,8 @@ pub fn load_keys(dir: &Path) -> Result<lointain_core::keys::Keymap, String> {
     let actions: Vec<&str> = lointain_core::commands::Action::ALL.iter().map(|a| a.id()).collect();
     match std::fs::read_to_string(dir.join("keys.toml")) {
         Ok(src) => lointain_core::keys::Keymap::parse(&src, &actions),
-        Err(_) => Ok(Default::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+        Err(e) => Err(format!("Could not read keys.toml: {e}")),
     }
 }
 
@@ -824,7 +825,11 @@ fn write_burst(file: &Path, burst: Vec<Save>) {
 /// only copy of someone's tabs.
 pub fn read_session(dir: &Path) -> Result<Option<Saved>, String> {
     let file = dir.join("session.json");
-    let Ok(bytes) = std::fs::read(&file) else { return Ok(None) };
+    let bytes = match std::fs::read(&file) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("Your last session could not be read ({e}).")),
+    };
     match serde_json::from_slice(&bytes) {
         Ok(s) => Ok(Some(s)),
         Err(e) => {

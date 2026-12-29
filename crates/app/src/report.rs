@@ -298,8 +298,8 @@ pub fn start(dir: &Path) -> LastRun {
             let patience = if has_proof { PANIC_WAIT } else { CRASH_FILE_WAIT };
             if let Some((crash, end)) = find_crash(&left, panic, signal, &folders, patience) {
                 let _ = tx.send(rules::crash_text(&crash, &recent, end, &setup()));
-                crate::hover_preview::wake_ui();
             }
+            crate::hover_preview::wake_ui();
         });
         rx
     });

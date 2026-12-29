@@ -104,11 +104,25 @@ impl<'a> Dialog<'a> {
         panel.content(c).build_panel()
     }
 
-    /// The dialog over the faded page. A press on the page runs `close`. It is asked for, so it is
-    /// there at once, whole, and gone at once.
+    /// The dialog over the faded page. A press on the page or pressing Escape runs `close`,
+    /// while focus stays trapped inside the modal card.
     pub fn over<S: 'static>(self, close: impl Fn(&mut S, &mut Tx) + 'static) -> El {
         let (l, key) = (self.l, format!("{}-scrim", self.key));
-        let card = self.card().on_press(|_: &mut S| {});
-        col().key(key).w_full().h_full().center().fill(l.scrim).transition(Transition::none()).instant_entrances().on_press(close).child(card)
+        let close = std::rc::Rc::new(close);
+        let on_esc = close.clone();
+        let card = self
+            .card()
+            .modal_handler(false, rune::TxHandler::new(move |s: &mut S, tx: &mut Tx| on_esc(s, tx)))
+            .on_press(|_: &mut S| {});
+        col()
+            .key(key)
+            .w_full()
+            .h_full()
+            .center()
+            .fill(l.scrim)
+            .transition(Transition::none())
+            .instant_entrances()
+            .on_press(move |s: &mut S, tx: &mut Tx| close(s, tx))
+            .child(card)
     }
 }

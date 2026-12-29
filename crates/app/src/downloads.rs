@@ -171,6 +171,7 @@ fn clear_stale_failures(s: &mut State, current_id: u32, url: &str, private: bool
         });
         s.download_confirmed.retain(|id, _| s.downloads.iter().any(|i| i.id == *id));
         s.download_pending.retain(|id, _| s.downloads.iter().any(|i| i.id == *id));
+        s.download_jars.retain(|id, _| s.downloads.iter().any(|i| i.id == *id));
     }
 }
 
@@ -207,6 +208,14 @@ pub fn on_event(s: &mut State, d: Download) {
             }
             if !d.private { // sweep: allow, logging only: the line printed when a download starts
                 eprintln!("lointain: download started: {}", d.name);
+            }
+            if !d.private
+                && let Some(jar) = s
+                    .b
+                    .space_jar(s.b.active_space)
+                    .or_else(|| s.b.private_return.and_then(|sp| s.b.space_jar(sp)))
+            {
+                s.download_jars.insert(d.id, jar);
             }
             s.downloads.push(Item {
                 id: d.id,
@@ -307,29 +316,39 @@ pub fn on_event(s: &mut State, d: Download) {
 }
 
 /// Retries a failed or canceled download directly through CEF's `StartDownload` on a live Chromium
-/// tab's host (skipping native `lointain://settings` tabs which have no Chromium host, and falling
-/// back to `open_tab` only when the current space matches the download's privacy), refusing to
-/// cross the private boundary in either direction. Clears the old failure toast in the matching
-/// lane only after the retry is actually dispatched.
+/// tab in the same Space/cookie jar (skipping native `lointain://settings` tabs which have no
+/// Chromium host, and falling back to `open_tab` only when the current Space matches both privacy
+/// and cookie jar), never crossing private or Space cookie-jar boundaries. Clears the old failure
+/// toast in the matching lane only after the retry is actually dispatched.
 pub fn retry(s: &mut State, id: u32) -> bool {
     let Some(item) = s.downloads.iter().find(|i| i.id == id).cloned() else { return false };
     if item.url.is_empty() || (item.private && !s.b.in_private()) {
         return false;
     }
+    let want_jar = if item.private {
+        None
+    } else {
+        s.download_jars
+            .get(&item.id)
+            .copied()
+            .or_else(|| s.b.space_jar(s.b.active_space))
+            .or_else(|| s.b.private_return.and_then(|sp| s.b.space_jar(sp)))
+    };
+    let same_lane = |t: lointain_core::TabId| {
+        !s.is_native_tab(t)
+            && s.created.contains(&t)
+            && s.b.is_private(t) == item.private
+            && (item.private || s.b.tab_jar(t) == want_jar)
+    };
     let host_tab = s
         .b
         .current()
         .active
-        .filter(|&t| !s.is_native_tab(t) && s.created.contains(&t) && s.b.is_private(t) == item.private)
-        .or_else(|| {
-            s.b.tabs
-                .keys()
-                .copied()
-                .find(|&t| !s.is_native_tab(t) && s.created.contains(&t) && s.b.is_private(t) == item.private)
-        });
+        .filter(|&t| same_lane(t))
+        .or_else(|| s.b.tabs.keys().copied().find(|&t| same_lane(t)));
     if let Some(tab) = host_tab {
         s.engine.send(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() });
-    } else if s.b.in_private() == item.private {
+    } else if s.b.in_private() == item.private && (item.private || s.b.space_jar(s.b.active_space) == want_jar) {
         s.open_tab(&item.url);
     } else {
         return false;
@@ -398,6 +417,7 @@ pub fn dismiss(s: &mut State, id: u32) {
     s.downloads.retain(|i| i.id != id);
     s.download_confirmed.remove(&id);
     s.download_pending.remove(&id);
+    s.download_jars.remove(&id);
     // sweep: allow, toast clock and size caches only: poll drops the clock when no toast shows, and the toast view measures itself again
     if s.toast.clear_source_for(item.private, ToastSource::Download(id)) {
         s.toast_last_clock = None;
@@ -1263,5 +1283,49 @@ mod tests {
         rt.frame(1.0);
         let more = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("downloads-more")).expect("desktop overflow row");
         assert_eq!(more.label.as_deref(), Some("Show all downloads (3 more)"));
+    }
+
+    #[test]
+    fn retry_never_borrows_live_tab_from_another_spaces_cookie_jar() {
+        let mut s = State::demo();
+        let personal = s.b.spaces[0].id;
+        let work = s.b.spaces[1].id;
+        assert_ne!(s.b.space_jar(personal), s.b.space_jar(work));
+        s.b.switch_space(personal).unwrap();
+        let personal_tabs: Vec<_> = s.b.tabs.values().filter(|t| t.space == personal).map(|t| t.id).collect();
+        for t in personal_tabs {
+            let _ = s.b.close_tab(t);
+        }
+        s.created.clear();
+        let work_tab = s.b.new_tab(work, "https://work.example/").unwrap();
+        s.created.insert(work_tab);
+        s.b.switch_space(personal).unwrap();
+
+        on_event(
+            &mut s,
+            Download {
+                id: 77,
+                name: "statement.pdf".into(),
+                path: "/tmp/statement.pdf".into(),
+                received: 0,
+                total: 100,
+                speed: 0,
+                state: DownloadState::Failed,
+                url: "https://bank.example/statement.pdf".into(),
+                private: false,
+            },
+        );
+        let before_tabs = s.b.tabs.len();
+        assert!(retry(&mut s, 77));
+        assert_eq!(s.b.tabs.len(), before_tabs + 1, "must open a fresh tab in Personal's jar, not reuse Work's tab");
+        assert_eq!(s.b.tab_jar(s.b.current().active.unwrap()), s.b.space_jar(personal));
+
+        let personal_tabs: Vec<_> = s.b.tabs.values().filter(|t| t.space == personal).map(|t| t.id).collect();
+        for t in personal_tabs {
+            let _ = s.b.close_tab(t);
+        }
+        s.created.retain(|t| s.b.tab(*t).is_some());
+        s.b.switch_space(work).unwrap();
+        assert!(!retry(&mut s, 77), "must not retry a Personal download through Work's jar");
     }
 }
