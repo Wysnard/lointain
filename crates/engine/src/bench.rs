@@ -43,7 +43,7 @@ fn hidden<R>(data_dir: PathBuf, f: impl FnOnce(&mut dyn seam::Engine, &mut dyn F
         let seed: Vec<u64> = v.split(',').filter_map(|n| n.trim().parse().ok()).collect();
         Jars { dropped: vec![], seed, wipe_original: wipe }
     });
-    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions, bench: false, background: false, jars })?;
+    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions, bench: false, background: false, save_passwords: false, jars })?;
     let mut intruded = false;
     let r = {
         let mut turn = || {
@@ -91,7 +91,7 @@ pub fn bench(url: &str, data_dir: PathBuf, secs: f64, ui_load_ms: f64) -> Result
     use std::time::{Duration, Instant};
     mac::bench_policy();
     mac::stalls::start();
-    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![], bench: true, background: false, jars: None })?;
+    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![], bench: true, background: false, save_passwords: false, jars: None })?;
     heartbeat();
     let turn = |d: f64| mac::run_loop_for(d);
     let deadline = Instant::now() + Duration::from_secs(20);

@@ -38,6 +38,7 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 | `[pages] scheme` | `"system"` | Light or dark for the whole of Lointain, websites and extension popups too: `"system"` (follows the Mac while Lointain runs), `"light"` or `"dark"`. [Why the key has this name](#light-or-dark). |
 | `[downloads] folder` | `"~/Downloads"` | Folder where downloads save directly with no dialog. |
 | `[downloads] sidebar` | `true` | Show active and recent download cards in the sidebar. |
+| `[privacy] save_passwords` | `false` | Chromium offers to save the passwords you type, in the Space you type them in. Off, so a password manager extension does it. What Chromium saved before stays, and is still filled in. |
 | `[downloads] preview_pdfs` | `true` | Preview finished PDF downloads and local PDF paths in a Lointain tab. |
 
 The `[ai]` table is unused: nothing reads it, so Settings, the bar and the CLI don't offer it. If your file has one, Lointain leaves it as it is.

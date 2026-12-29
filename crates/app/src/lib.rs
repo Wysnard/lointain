@@ -27,6 +27,7 @@ pub mod downloads_drawer;
 pub mod drag;
 pub mod ext_bridge;
 pub mod ext_manager;
+pub mod ext_mirror;
 pub mod extensions;
 pub mod file_drag;
 pub mod files;
@@ -729,6 +730,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= history_expiry::poll(s, clock, tx);
     changed |= history_store::poll(s);
     history_sweep::poll(s);
+    ext_mirror::poll(s);
     if let Some(fb) = &s.settings.feedback
         && !fb.is_err
     {

@@ -228,6 +228,7 @@ pub struct ExtensionWatch {
     pub initial_extensions: Vec<crate::extensions::Extension>,
     pub initial_access: std::collections::HashMap<String, crate::ext_manager::ExtensionAccess>,
     pub initial_icons: std::collections::HashMap<String, rune::Pixels>,
+    pub initial_store: Option<Vec<lointain_core::ext_mirror::Mirrored>>,
 }
 
 /// Keeps the file watcher alive until dropped, then stops the OS watcher and joins its worker
@@ -400,6 +401,7 @@ fn maybe_notify_extensions(
     last_ext: &mut Vec<FileStamp>,
     last_extensions: &mut Vec<crate::extensions::Extension>,
     last_access: &mut std::collections::HashMap<String, crate::ext_manager::ExtensionAccess>,
+    last_store: &mut Option<Vec<lointain_core::ext_mirror::Mirrored>>,
     icon_cache: &mut crate::extensions::IconCache,
     extensions_changed: &impl Fn(crate::extensions::DiskSnapshot),
 ) {
@@ -407,17 +409,20 @@ fn maybe_notify_extensions(
     if now_ext != *last_ext {
         *last_ext = now_ext;
         let scan = crate::extensions::scan_disk_without_icons(unpacked, profile_dir);
-        if scan.extensions == *last_extensions && scan.access == *last_access {
+        crate::ext_mirror::write_files(profile_dir, scan.store.as_deref());
+        if scan.extensions == *last_extensions && scan.access == *last_access && scan.store == *last_store {
             return;
         }
         let icons = icon_cache.load(&scan.extensions);
         *last_extensions = scan.extensions.clone();
         *last_access = scan.access.clone();
+        *last_store = scan.store.clone();
         extensions_changed(crate::extensions::DiskSnapshot {
             extensions: scan.extensions,
             access: scan.access,
             icons,
             config_ids: scan.config_ids,
+            store: scan.store,
         });
     }
 }
@@ -455,6 +460,7 @@ pub fn watch(
     let unpacked = ext_watch.unpacked;
     let mut last_extensions = ext_watch.initial_extensions;
     let mut last_access = ext_watch.initial_access;
+    let mut last_store = ext_watch.initial_store;
     let mut icon_cache = crate::extensions::IconCache::seeded(&last_extensions, &ext_watch.initial_icons);
 
     match watcher {
@@ -505,6 +511,7 @@ pub fn watch(
                                 &mut last_ext,
                                 &mut last_extensions,
                                 &mut last_access,
+                                &mut last_store,
                                 &mut icon_cache,
                                 &extensions_changed,
                             );
@@ -548,6 +555,7 @@ pub fn watch(
                             &mut last_ext,
                             &mut last_extensions,
                             &mut last_access,
+                            &mut last_store,
                             &mut icon_cache,
                             &extensions_changed,
                         );
@@ -1154,6 +1162,7 @@ mod session_file_tests {
             unpacked: vec![],
             initial_extensions: init_snap.extensions,
             initial_access: init_snap.access,
+            initial_store: None,
             initial_icons: init_snap.icons,
         };
         let _guard = super::watch(

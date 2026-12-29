@@ -187,7 +187,9 @@ fn a_whole_keyword_finds_its_command_before_searching() {
     let r = rank("settings", &src(&b, &[]));
     assert_eq!(r[0].target, Target::Action(Action::Settings), "{r:#?}");
     assert_eq!(r[1].kind, Kind::Search);
-    assert_eq!(r[2].target, Target::Action(Action::OpenConfig), "{r:#?}");
+    // Chromium's is named for what it is, under Lointain's own.
+    assert_eq!(r[2].target, Target::Action(Action::ChromiumSettings), "{r:#?}");
+    assert_eq!(r[3].target, Target::Action(Action::OpenConfig), "{r:#?}");
     let r = rank("toml", &src(&b, &[]));
     assert_eq!(r[0].target, Target::Action(Action::OpenConfig), "{r:#?}");
     assert_eq!(r[1].kind, Kind::Search);
@@ -208,7 +210,8 @@ fn the_words_for_chromiums_own_pages_find_them() {
     for (q, a) in [
         ("history", Action::History),
         ("downloads", Action::Downloads),
-        ("passwords", Action::ChromiumSettings),
+        ("passwords", Action::SavedPasswords),
+        ("chromium settings", Action::ChromiumSettings),
         ("quit", Action::Quit),
         ("print", Action::Print),
         ("devtools", Action::DevTools),

@@ -303,6 +303,7 @@ impl State {
         self.engine.send(cmd);
         self.created.insert(id);
         self.page_jars.insert(id, self.b.tab_jar(id));
+        self.ext_mirror.page_opened();
         // A page made again where one was on screen (signed out, moved between jars) is a new,
         // hidden window: place the pages again even though the place did not change.
         if crate::sleep::in_view(self).contains(&Some(id)) {
@@ -313,6 +314,7 @@ impl State {
     /// The jar a page made outside [`State::create_page`] lives in (a promoted preview).
     pub(crate) fn note_page_jar(&mut self, id: TabId, jar: Option<JarId>) {
         self.page_jars.insert(id, jar);
+        self.ext_mirror.page_opened();
     }
 
     /// Lets go every page whose tab now belongs to a space with another jar, and makes the ones
@@ -590,10 +592,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Outside the Space on the original profile only extensions from config folders are
-    /// offered: one from the Web Store is installed in the original profile alone.
+    /// Outside the Space on the original profile an extension from the Web Store is offered once
+    /// it is there and on (`ext_mirror`), one from a config folder always.
     #[test]
-    fn a_web_store_extension_is_offered_only_in_the_original_profiles_space() {
+    fn a_web_store_extension_is_offered_in_the_spaces_that_have_it() {
         let mut s = State::demo();
         let ext = |id: &str| crate::extensions::Extension { id: id.into(), name: id.into(), page: Some("popup.html".into()), popup: true, icon: None };
         s.extensions = vec![ext("fromconfig"), ext("fromstore")];

@@ -432,6 +432,12 @@ fn apply_one(config: &mut Config, spec: &SettingSpec, val: &TomlValue, force_age
                 facts.push(SettingFact::ValueChanged("history.keep_days"));
             }
         }
+        SettingId::SavePasswords => {
+            if let TomlValue::Bool(v) = val && config.privacy.save_passwords != *v {
+                config.privacy.save_passwords = *v;
+                facts.push(SettingFact::ValueChanged("privacy.save_passwords"));
+            }
+        }
     }
 }
 
@@ -460,6 +466,9 @@ fn diff_and_swap(config: &mut Config, next: Config, facts: &mut Vec<SettingFact>
     }
     if old.history.keep_days != cur.history.keep_days {
         facts.push(SettingFact::ValueChanged("history.keep_days"));
+    }
+    if old.privacy.save_passwords != cur.privacy.save_passwords {
+        facts.push(SettingFact::ValueChanged("privacy.save_passwords"));
     }
     if old.transparency != cur.transparency {
         facts.push(SettingFact::ValueChanged("transparency"));
@@ -605,6 +614,7 @@ mod tests {
             ("tabs.max_awake", "8"),
             ("shelf.keep_days", "14"),
             ("history.keep_days", "90"),
+            ("privacy.save_passwords", "true"),
         ];
         assert_eq!(samples.len(), SETTINGS.len(), "sample list covers every Config leaf");
 

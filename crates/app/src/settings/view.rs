@@ -188,7 +188,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
             .on_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
                 Key::Down => {
                     if sec == Section::Extensions {
-                        tx.focus("settings-chrome-privacy", true);
+                        tx.focus("settings-open-folder", true);
                     } else {
                         let next = sec.step(1);
                         switch_section(s, next, tx);
@@ -236,7 +236,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.run(Action::OpenConfig, tx))
         .on_key(|_s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
             Key::Up => {
-                tx.focus("settings-chrome-privacy", true);
+                tx.focus("settings-nav-extensions", true);
                 true
             }
             _ => false,
@@ -244,37 +244,8 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .child(icon(&icons::FOLDER, 14.5).color(l.muted_foreground))
         .child(text("Config folder").font(l.font(12.0, 450.0)).color(l.muted_foreground));
 
-    let chrome_btn = row()
-        .key("settings-chrome-privacy")
-        .role("button")
-        .focusable(true)
-        .label("Passwords, cookies and site permissions")
-        .w_full()
-        .h(32.0)
-        .px(10.0)
-        .gap(10.0)
-        .center_y()
-        .radius(s.theme.radius.control)
-        .hover_fill(l.accent)
-        .cursor(Cursor::Pointer)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| s.run(Action::ChromiumSettings, tx))
-        .on_key(|_s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
-            Key::Up => {
-                tx.focus("settings-nav-extensions", true);
-                true
-            }
-            Key::Down => {
-                tx.focus("settings-open-folder", true);
-                true
-            }
-            _ => false,
-        })
-        .child(icon(&icons::LOCK, 14.5).color(l.muted_foreground))
-        .child(text("Passwords and privacy").font(l.font(12.0, 450.0)).color(l.muted_foreground).truncate());
-
     rail.child(spacer())
         .child(card::hairline(l).mx(8.0).mb(5.0))
-        .child(chrome_btn)
         .child(config_btn)
 }
 
@@ -500,7 +471,7 @@ fn section_cards(
         }
         Section::Spaces => {
             logins_card(s, l, query, compact, narrow, v);
-            privacy_card(s, l, query, compact, narrow, v);
+            privacy_card(s, l, query, compact, v);
             spaces_card(s, l, query, compact, v);
         }
         Section::Agent => super::agent::cards(s, l, query, compact, narrow, v),
@@ -1399,49 +1370,45 @@ fn downloads_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narro
     }
 }
 
-/// 4. Privacy & site data (explicitly names passwords, cookies, and site permissions)
-fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
-    if matches_query(query, "privacy passwords cookies site permissions security history cache chromium chrome://settings") {
-        let actions = row()
-            .gap(8.0)
-            .flex_wrap()
-            .center_y()
-            .child(Button::new(l, "Open Chromium settings").press(|s: &mut State, tx| {
-                s.run(Action::ChromiumSettings, tx);
-            }));
-        let body = if compact || narrow {
-            col()
-                .w_full()
-                .min_w(0.0)
-                .gap(10.0)
-                .child(card::heading(l, "Passwords and privacy"))
-                .child(actions)
-        } else {
-            row()
-                .w_full()
-                .min_w(0.0)
-                .gap(16.0)
-                .center_y()
-                .child(card::heading(l, "Passwords and privacy").grow(1.0).min_w(0.0))
-                .child(actions)
-        };
-        out.push(
-            Card::new(l).padding(if compact { 14.0 } else { 20.0 }).gap(10.0).view()
-                .key("settings-card-passwords-and-privacy")
-                .child(body)
-                // Chromium's settings open as a tab in this Space, so they are this Space's.
-                .child(
-                    text(format!(
-                        "Saved passwords, autofill and site permissions are in Chromium\u{2019}s settings, which open in {}.",
-                        s.b.current().name
-                    ))
-                    .key("settings-privacy-space")
-                    .font(l.small())
-                    .color(l.muted_foreground)
-                    .wrap(),
-                ),
+/// 4. Passwords and privacy: Lointain's switch, then the pages of Chromium's that hold the rest,
+/// each opened where it is about, never at the top of Chromium's own settings.
+fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, out: &mut Vec<El>) {
+    if !finds(query, &["privacy.save_passwords"], "privacy passwords cookies site permissions camera microphone location notifications popups addresses cards payment autofill security chromium chrome://settings") {
+        return;
+    }
+    let mut rows = vec![
+        ControlRow::new(l, "Offer to save passwords")
+            .note(if s.config().privacy.save_passwords { "Chromium saves them in the Space you type them in. This switch counts for every Space." } else { "Off, so your password manager does it, in every Space. Passwords Chromium already saved stay, and are still filled in." })
+            .control(Switch::new(l, "Offer to save passwords").on(s.config().privacy.save_passwords).press(|s: &mut State, tx| {
+                toggle_save_passwords(s);
+                tx.animated();
+            }).key("settings-toggle-save-passwords"))
+            .key(row_key("Offer to save passwords")),
+    ];
+    // Titles say what a page holds; the button that it opens elsewhere.
+    for (title, note, key, url) in [
+        ("Saved passwords", "See, export or delete what Chromium saved.", "settings-open-passwords", "chrome://password-manager/passwords"),
+        ("Site permissions", "Camera, microphone, location, notifications and pop-ups.", "settings-open-permissions", "chrome://settings/content"),
+        ("Third-party cookies", "Whether other sites may follow you on a page.", "settings-open-cookies", "chrome://settings/cookies"),
+        ("Addresses and cards", "What Chromium fills in for you in forms.", "settings-open-autofill", "chrome://settings/autofill"),
+    ] {
+        rows.push(
+            ControlRow::new(l, title)
+                .note(note)
+                .control(Button::new(l, "Open").small().icon(&icons::ARROW_UP_RIGHT).press(move |s: &mut State, tx| {
+                    s.open_tab(url);
+                    tx.animated();
+                }).key(key).label(format!("Open {}", title.to_lowercase())))
+                .key(row_key(title)),
         );
     }
+    // Chromium keeps these with a Space's profile: say whose they are.
+    let whose = text(format!("Open shows Chromium\u{2019}s own page in a tab. What you change there counts in {} only.", s.b.current().name))
+        .key("settings-privacy-space")
+        .font(l.small())
+        .color(l.muted_foreground)
+        .wrap();
+    out.push(general_card(l, "Passwords and privacy", compact, card::divided(l, rows).into_iter().chain([whose])));
 }
 
 /// 4b. Logins per Space: each normal Space is its own cookie jar (`jars.rs`), with a way to sign

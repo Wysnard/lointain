@@ -78,6 +78,8 @@ pub enum Action {
     History,
     Downloads,
     ChromiumSettings,
+    /// The passwords Chromium saved, in the current Space.
+    SavedPasswords,
     ZoomIn,
     ZoomOut,
     ZoomReset,
@@ -116,7 +118,7 @@ pub fn current_id(id: &str) -> &str {
 
 impl Action {
     /// Every command the bar, Settings, keys.toml and the CLI list.
-    pub const ALL: [Action; 61] = [
+    pub const ALL: [Action; 62] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
@@ -161,6 +163,7 @@ impl Action {
         Action::History,
         Action::Downloads,
         Action::ChromiumSettings,
+        Action::SavedPasswords,
         Action::ZoomIn,
         Action::ZoomOut,
         Action::ZoomReset,
@@ -230,6 +233,7 @@ impl Action {
             Action::History => "history.open",
             Action::Downloads => "downloads.open",
             Action::ChromiumSettings => "chromium.settings",
+            Action::SavedPasswords => "chromium.passwords",
             Action::ZoomIn => "page.zoom_in",
             Action::ZoomOut => "page.zoom_out",
             Action::ZoomReset => "page.zoom_reset",
@@ -301,7 +305,8 @@ impl Action {
             Action::ExtensionShortcuts => "Extension keyboard shortcuts",
             Action::History => "History",
             Action::Downloads => "Downloads",
-            Action::ChromiumSettings => "Passwords and privacy",
+            Action::ChromiumSettings => "Chromium settings",
+            Action::SavedPasswords => "Saved passwords",
             Action::ZoomIn => "Zoom in",
             Action::ZoomOut => "Zoom out",
             Action::ZoomReset => "Actual size",
@@ -379,7 +384,8 @@ impl Action {
             Action::ExtensionShortcuts => "addon plugin extensions keyboard shortcuts keys commands hotkeys",
             Action::History => "visited pages past lointain://history chrome://history",
             Action::Downloads => "files saved chrome://downloads",
-            Action::ChromiumSettings => "chromium cookies site permissions autofill chrome://settings",
+            Action::ChromiumSettings => "privacy cookies site permissions autofill chrome://settings",
+            Action::SavedPasswords => "passwords and privacy chromium logins export password manager",
             Action::ZoomIn => "bigger larger magnify",
             Action::ZoomOut => "smaller",
             Action::ZoomReset => "zoom reset 100",

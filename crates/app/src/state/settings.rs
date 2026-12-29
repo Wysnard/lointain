@@ -251,6 +251,9 @@ impl State {
                     self.ext_manager.pins_cleared = false;
                 }
             }
+            SettingFact::ValueChanged("privacy.save_passwords") => {
+                self.engine.send(lointain_engine::Command::SavePasswords(self.config().privacy.save_passwords));
+            }
             SettingFact::ValueChanged(_) => {
                 // Read on demand by views and timers (transparency, sidebar.side,
                 // sidebar.visible [next launch only], tabs.*, shelf.*, history.*, etc.).
@@ -862,6 +865,7 @@ mod tests {
             ("tabs.max_awake", "5".into()),
             ("shelf.keep_days", "90".into()),
             ("sidebar.swipe_spaces", "false".into()),
+            ("privacy.save_passwords", "true".into()),
             ("agents.ask", "false".into()),
             ("agents.program", "codex".into()),
             ("sidebar.extensions", "false".into()),
@@ -886,6 +890,7 @@ mod tests {
                 "downloads.sidebar" => crate::settings::toggle_downloads_sidebar(&mut s_ui),
                 "downloads.preview_pdfs" => crate::settings::toggle_preview_pdfs(&mut s_ui),
                 "history.keep_days" => crate::settings::set_keep_history(&mut s_ui, 90),
+                "privacy.save_passwords" => crate::settings::toggle_save_passwords(&mut s_ui),
                 "transparency" => crate::settings::set_transparency(&mut s_ui, raw),
                 "pages.scheme" => crate::settings::set_page_scheme(&mut s_ui, raw),
                 "icon_labels" => crate::settings::toggle_icon_labels(&mut s_ui),

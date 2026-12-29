@@ -18,6 +18,10 @@ impl State {
         if page == engine::SWEEPER {
             return crate::history_sweep::on_event(self, &e);
         }
+        // Nor the one that brings the first Space's extensions to another.
+        if page == engine::MIRROR {
+            return crate::ext_mirror::on_event(self, &e);
+        }
         // Nor is a closed tab's page, waiting to come back. Only an open shelf shows what it says.
         if self.on_held_event(&e) {
             return self.on_shelf() && matches!(e, E::Busy { .. });
