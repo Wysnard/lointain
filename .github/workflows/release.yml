@@ -6,7 +6,9 @@ name: Release
 #   drafts the GitHub Release. `release-macos` then builds Lointain.app, signs Sparkle's
 #   appcast.xml, attaches the assets, publishes the draft and updates Casks/lointain.rb. Until then
 #   the release before stays the latest one, so its download and its appcast.xml keep working.
-# - A `v*` tag pushed by hand, or `workflow_dispatch` without `cut`, only builds and publishes.
+# - With `version`, it builds and publishes that tag again, as `release.sh` asks after a failed build:
+#   the code is the tag's, the workflow is `main`'s, so a fix made here since reaches the retry.
+# - A `v*` tag pushed by hand, or `workflow_dispatch` with no input, only builds and publishes.
 #
 # Required repository secret for in-app Sparkle updates:
 #   SPARKLE_PRIVATE_KEY   Ed25519 private key matching `defaults/sparkle-public-key`
@@ -18,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without leading v (defaults to Cargo.toml version)"
+        description: "Build and publish this tagged version again (0.8.0, without the v)"
         required: false
         type: string
       cut:
@@ -90,13 +92,13 @@ jobs:
         needs.cut-release.result == 'success' ||
         (github.event_name == 'workflow_dispatch' && inputs.cut == '')
       )
-    runs-on: macos-15
+    runs-on: macos-26 # macos-15 got no runner for 0.7.0 and 0.8.0 (2026-12-27, 2026-12-29)
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ needs.cut-release.outputs.tag_name || github.ref }}
+          ref: ${{ needs.cut-release.outputs.tag_name || (inputs.version && format('refs/tags/v{0}', inputs.version)) || github.ref }}
 
       - name: Resolve version and build number
         id: meta
@@ -108,7 +110,6 @@ jobs:
             version="${GITHUB_REF_NAME#v}"
           elif [[ -n "${{ inputs.version }}" ]]; then
             version="${{ inputs.version }}"
-            version="${version#v}"
           else
             version=$(awk -F'"' '/^version = "/ {print $2; exit}' Cargo.toml)
           fi
@@ -121,6 +122,8 @@ jobs:
         run: rustup show
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-26 # nothing compiled against the SDK of another macOS
 
       - name: Prepare CEF cache directory
         run: mkdir -p /Users/Shared/lointain/cef-cache
