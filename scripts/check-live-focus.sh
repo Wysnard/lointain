@@ -24,34 +24,126 @@
 #  11. a click on a tab gives its page the keys, and the row under the still pointer stays lit (moves
 #      the cursor)
 #  12. the bar opened and closed again and again ends open, over the page, with the keys
-# Needs LOINTAIN_E2E=1 from an agent's shell (see AGENTS.md). Stops a running Lointain first.
-# Usage: scripts/bundle.sh && LOINTAIN_E2E=1 scripts/check-live-focus.sh [run ...]   (e.g. 7 8)
+# Needs LOINTAIN_E2E=1 from an agent's shell (see AGENTS.md). Stops a running Lointain first, and
+# restores the previously frontmost app automatically when finished.
+# Usage: scripts/bundle.sh && LOINTAIN_E2E=1 scripts/check-live-focus.sh [--list | RUN_OR_TAG ...]
+#   Examples: LOINTAIN_E2E=1 scripts/check-live-focus.sh --list
+#             LOINTAIN_E2E=1 scripts/check-live-focus.sh bar hover
+#             LOINTAIN_E2E=1 scripts/check-live-focus.sh 7 8
 set -uo pipefail
 cd "$(dirname "$0")/.."
+
+FOCUS_META=(
+  "1|keys-rebind|keys.toml rebinds live, real Cmd+S reaches page"
+  "2|bar-hold|command bar opens fast and holds during start and load"
+  "3|split-focus|click in split partner moves keyboard focus"
+  "4|swipe-focus|sidebar Space swipe works while page keeps keys"
+  "5|fullscreen-video|HTML5 video fullscreen + Esc keeps macOS Full Screen and traffic lights"
+  "6|page-keys|Ctrl+W reaches page field before browser shortcut"
+  "7|sidebar-keys|Opt+Cmd+S moves keys to sidebar row and back"
+  "8|bar-cmd-num|Cmd+2 in open bar runs second row, not tab 2"
+  "9|fullscreen-strip|top edge in macOS Full Screen hides native button strip"
+  "10|agent-pill|agent card takes real letters, drags with cursor, persists"
+  "11|hover-focus|sidebar row stays lit under still pointer when page takes keys"
+  "12|bar-toggle|rapid Cmd+T toggles end open over page with keys"
+)
+
+if [ "${1:-}" = "--list" ] || [ "${1:-}" = "-l" ]; then
+  printf "%-4s %-18s %s\n" "RUN" "TAG" "CHECK"
+  for entry in "${FOCUS_META[@]}"; do
+    IFS='|' read -r num slug desc <<<"$entry"
+    printf "%-4s %-18s %s\n" "$num" "$slug" "$desc"
+  done
+  exit 0
+fi
+
 source scripts/e2e-guard.sh
 export LOINTAIN_E2E=1  # passed on to scripts/live.sh
 home="$PWD/target/check-focus-home"
+bin="$PWD/dist/Lointain.app/Contents/MacOS/lointain"
 log=target/live.log
 fails=0
+started=$(date +%s)
+# Remember what the user was focused on so we hand the Mac back on exit (even on failure or Ctrl+C).
+prev_app=$(osascript -e 'tell application "System Events" to get bundle identifier of first application process whose frontmost is true' 2>/dev/null || true)
+restore_focus() {
+  local pids
+  pids=$(pgrep -f "^$bin$" 2>/dev/null || true)
+  if [ -n "$pids" ]; then
+    LOINTAIN_HOME="$home" "$bin" --timeout 2 action app.quit >/dev/null 2>&1 || kill $pids 2>/dev/null || true
+  fi
+  if [ -n "$prev_app" ] && [ "$prev_app" != "app.lointain.browser.dev" ]; then
+    open -b "$prev_app" >/dev/null 2>&1 || true
+  fi
+}
+trap restore_focus EXIT
+
 ok() { echo "  ok    $1"; }
-bad() { echo "  FAIL  $1"; fails=$((fails + 1)); }
+bad() {
+  echo "  FAIL  $1 (log: target/check-focus-run-$((runs + 1)).log)"
+  if [ -f "$log" ]; then
+    local ctx
+    ctx=$(grep -E 'panicked at|TIMEOUT|deadline [0-9.]+s exceeded' "$log" 2>/dev/null | head -3)
+    if [ -n "$ctx" ]; then printf '%s\n' "$ctx" | sed 's/^/          /'; fi
+    ctx=$(grep -F '[poke] ' "$log" 2>/dev/null | tail -5)
+    if [ -n "$ctx" ]; then printf '%s\n' "$ctx" | sed 's/^/          /'; fi
+  fi
+  fails=$((fails + 1))
+}
 expect() { if grep -qF -- "$2" "$log"; then ok "$1"; else bad "$1 (no \"$2\" in log)"; fi; }
-only=" $* "
-want() { [ "$only" = "  " ] || case "$only" in *" $1 "*) ;; *) false;; esac; }
-runs=0
-quit() { runs=$((runs + 1)); cp "$log" "target/check-focus-run-$runs.log" 2>/dev/null; osascript -e "tell application \"$PWD/dist/Lointain.app\" to quit" >/dev/null 2>&1; sleep 3; pkill -f "^$PWD/dist/Lointain.app/Contents/MacOS/lointain$" 2>/dev/null; sleep 1; }
-# Starts the app on a plan and returns once the plan's own clock has passed SECONDS. That clock
-# starts with the app's first frame, seconds after the launch on a busy Mac: a sleep counted from
-# the launch read the log, and quit the app, before the last steps had run.
-launch() { # seconds poke [url]
-  local pid
-  pid=$(LOINTAIN_HOME="$home" LOINTAIN_POKE="$2,$1:plan-end" scripts/live.sh "${3:-}")
-  for _ in $(seq 1 $((($1 + 30) * 5))); do
-    grep -qxF '[poke] plan-end' "$log" 2>/dev/null && return
-    kill -0 "$pid" 2>/dev/null || break
-    sleep 0.2
+
+# Resolve optional CLI arguments (run numbers or hyphen-delimited tag tokens).
+selected=" "
+if [ $# -gt 0 ]; then
+  for tok in "$@"; do
+    found_any=0
+    for entry in "${FOCUS_META[@]}"; do
+      IFS='|' read -r num slug _desc <<<"$entry"
+      if [ "$tok" = "$num" ] || [ "$slug" = "$tok" ] || [[ "-$slug-" == *"-$tok"* ]]; then
+        selected="$selected$num "
+        found_any=1
+      fi
+    done
+    if [ "$found_any" = 0 ]; then
+      echo "check-live-focus.sh: no run matched '$tok' (use --list to see runs)" >&2
+      exit 2
+    fi
   done
-  [ -n "${ENDS_ITSELF:-}" ] || bad "the plan did not reach its end: the checks below read a log cut short"
+fi
+want() { [ "$selected" = " " ] || case "$selected" in *" $1 "*) ;; *) false;; esac; }
+
+runs=0
+quit() {
+  runs=$((runs + 1))
+  cp "$log" "target/check-focus-run-$runs.log" 2>/dev/null
+  # Ask the app to quit cleanly via IPC (no 4s blind sleep), then poll at 0.1s.
+  LOINTAIN_HOME="$home" "$bin" --timeout 2 action app.quit >/dev/null 2>&1 || \
+    osascript -e "tell application \"$PWD/dist/Lointain.app\" to quit" >/dev/null 2>&1 || true
+  for _ in $(seq 1 30); do
+    pgrep -f "^$bin$" >/dev/null 2>&1 || return 0
+    sleep 0.1
+  done
+  pkill -f "^$bin$" 2>/dev/null || true
+  for _ in $(seq 1 15); do
+    pgrep -f "^$bin$" >/dev/null 2>&1 || return 0
+    sleep 0.1
+  done
+  pkill -9 -f "^$bin$" 2>/dev/null || true
+}
+# Starts the app on a plan and returns once `[poke] plan-end` is logged (or the ceiling expires).
+launch() { # seconds poke [url]
+  local pid poke_err
+  pid=$(LOINTAIN_HOME="$home" LOINTAIN_POKE="$2,$1:plan-end" scripts/live.sh "${3:-}")
+  for _ in $(seq 1 $((($1 + 30) * 10))); do
+    grep -qxF '[poke] plan-end' "$log" 2>/dev/null && break
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  if ! grep -qxF '[poke] plan-end' "$log" 2>/dev/null; then
+    [ -n "${ENDS_ITSELF:-}" ] || bad "the plan did not reach its end: the checks below read a log cut short"
+  fi
+  poke_err=$(grep -E '^\[poke\] .*(TIMEOUT|FAILED|deadline [0-9.]+s exceeded)|^\[poke\] unknown (wait|step) ' "$log" 2>/dev/null | head -1)
+  if [ -n "$poke_err" ]; then bad "poke step failed: $poke_err"; fi
 }
 
 [ -x dist/Lointain.app/Contents/MacOS/lointain ] || { echo "build first: scripts/bundle.sh"; exit 2; }
@@ -97,7 +189,7 @@ fi
 if want 3; then
 echo "run 3: split view: a real click in the other page gives it the keys, and a real key goes there"
 rm -rf "$home"
-LOINTAIN_EXTENSIONS="" launch 12 "1:front,4:split-open=https://www.gnu.org/,8:split?,8.5:click-partner,9.5:split?,10:focus?" "$wiki"
+LOINTAIN_EXTENSIONS="" launch 18 "0:front,wait-loaded,wait-rect,then:split-open=https://www.gnu.org/,wait-tabs=2,wait-loaded=gnu.org,+0.6:split?,+0.2:click-partner,+0.6:split?,+0.2:focus?,+0.1:plan-end" "$wiki"
 expect "the new page has the keys at first" 'split axis=Row a=3 Some([252.0, 8.0, 524.0, 844.0]) b=4 Some([788.0, 8.0, 524.0, 844.0]) active=Some(4)'
 expect "a click on the left page moves the keys there" 'split axis=Row a=3 Some([252.0, 8.0, 524.0, 844.0]) b=4 Some([788.0, 8.0, 524.0, 844.0]) active=Some(3)'
 expect "its window is key" 'focus tab=Some(3) page_is_key=true'
@@ -158,7 +250,7 @@ fi
 if want 8; then
 echo "run 8: a real ⌘2 in the open bar runs its second row, and goes to a tab once the bar is closed"
 rm -rf "$home"
-LOINTAIN_EXTENSIONS="" launch 14 "1:front,2.5:open=$keys_url?m=plain,3.5:open=$keys_url?m=input,4.5:open=$keys_url?m=textarea,6.5:bar,7.5:press-window=cmd+2,8.5:state?,9:press=cmd+3,10:state?"
+LOINTAIN_EXTENSIONS="" launch 18 "0:front,then:open=$keys_url?m=plain,wait-loaded,then:open=$keys_url?m=input,wait-loaded,then:open=$keys_url?m=textarea,wait-loaded,+0.3:bar,+0.5:press-window=cmd+2,+0.5:state?,+0.3:press=cmd+3,+0.5:state?,+0.1:plan-end"
 # Three tabs, 3 4 5, on the last: the recent rows are 4 then 3, and tab 2 is 4.
 actives=$(grep -o 'state space=.* active=Some([0-9]*)' "$log" | grep -o '[0-9]*)$' | tr '\n' ' ')
 if [ "$actives" = "3) 5) " ]; then ok "⌘2 ran the second row, not tab 2; ⌘3 then went to tab 3"; else bad "the tabs on screen after ⌘2 and ⌘3: $actives"; fi
@@ -219,7 +311,7 @@ fi
 if want 11; then
 echo "run 11: the row under a still pointer stays lit when its page takes the keys"
 rm -rf "$home"
-LOINTAIN_EXTENSIONS="" launch 10 "1:front,3:open=$keys_url?m=input,4:open=$keys_url?m=plain,5:point-at=126;260,5.3:point-at=127;261,6:hover?,6.3:click-ui=127;261,7.5:hover?,8.5:hover?" "$keys_url?m=textarea"
+LOINTAIN_EXTENSIONS="" launch 15 "0:front,wait-loaded,then:open=$keys_url?m=input,wait-loaded,then:open=$keys_url?m=plain,wait-loaded,wait-rect,+0.3:point-at=126;260,+0.3:point-at=127;261,+0.4:hover?,+0.2:click-ui=127;261,+0.8:hover?,+1.0:hover?,+0.1:plan-end" "$keys_url?m=textarea"
 row() { grep -F '[poke] hover row=' "$log" | sed -n "$1p"; }
 lit=$(row 1 | grep -o 'Some([^ ]*'); second=$(row 2); third=$(row 3)
 if [ -n "$lit" ]; then ok "the pointer lights a row ($lit"; else bad "no row under the pointer: $(row 1)"; fi
@@ -231,8 +323,8 @@ fi
 if want 12; then
 echo "run 12: the bar opened and closed again and again ends open, over the page, with the keys"
 rm -rf "$home"
-again=""; for i in 0 1 2 3 4 5; do again="$again,4.${i}0:toggle-bar,4.${i}4:toggle-bar"; done
-LOINTAIN_EXTENSIONS="" LOINTAIN_SHOTS="$PWD/target/check-focus-shots" launch 9 "1:front$again,4.65:toggle-bar,5.2:press-window=h,5.4:press-window=i,5.8:overlays?=open,5.9:shot=bar,6:dump,6.5:esc,7:overlays?=shut,7.2:focus?" "$keys_url?m=plain"
+again=""; for _ in 0 1 2 3 4 5; do again="$again,+0.04:toggle-bar,+0.04:toggle-bar"; done
+LOINTAIN_EXTENSIONS="" LOINTAIN_SHOTS="$PWD/target/check-focus-shots" launch 14 "0:front,wait-loaded,wait-rect$again,+0.2:toggle-bar,+0.5:press-window=h,+0.2:press-window=i,+0.4:overlays?=open,+0.1:shot=bar,+0.1:dump,+0.3:esc,+0.4:overlays?=shut,+0.2:focus?,+0.1:plan-end" "$keys_url?m=plain"
 expect "it is up, over the page, and takes the mouse" 'overlay open Bar shown=true child=true over=true deaf=false'
 expect "what is typed is in it" 'bar open=true query="hi"'
 expect "closed, it is gone" 'overlay shut Bar shown=false'
@@ -240,5 +332,6 @@ expect "and the page has the keys back" 'page_is_key=true'
 quit
 fi
 
+elapsed=$(( $(date +%s) - started ))
 echo
-if [ "$fails" -eq 0 ]; then echo "all focus checks passed"; else echo "$fails focus check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all focus checks passed (${elapsed}s)"; else echo "$fails focus check(s) failed (${elapsed}s)"; exit 1; fi

@@ -289,6 +289,10 @@ APP & CONFIG:
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Action { id: Some("sidebar.toggle"), list: false } })
 ["action", "sidebar.toggle", "extra"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Action { id: Some("sidebar.toggle"), list: false } })
+["poke"]
+  => Err("usage: lointain poke <step>")
+["poke", "state?"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Poke { step: "state?" } })
 ["goto"]
   => Err("usage: lointain goto <url>")
 ["goto", "example.com"]

@@ -59,7 +59,7 @@ launch() {
     grep -q 'background: Lointain became the active app' "$log" && echo "FOCUS: the app became the active app" >>"$dir/verdict"
     return
   fi
-  for _ in $(seq 1 $(((secs + 25) * 2))); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+  for _ in $(seq 1 $(((secs + 25) * 10))); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
   if kill -0 "$pid" 2>/dev/null; then
     sample "$app" 2 -file "$dir/stuck-$k.txt" >/dev/null 2>&1
     kill "$app" 2>/dev/null; sleep 1; kill -9 "$app" 2>/dev/null
@@ -92,9 +92,12 @@ logged = collections.Counter(l[len("[poke] "):].rstrip("\n") for l in open(sys.a
 missing = collections.Counter(plan) - logged
 if missing:
     print("SHORT: %d planned step(s) never logged: %s" % (sum(missing.values()), ", ".join(list(missing)[:4])))
-unknown = [l.strip() for l in open(sys.argv[1], errors="replace") if l.startswith("[poke] unknown step")]
+unknown = [l.strip() for l in open(sys.argv[1], errors="replace") if l.startswith(("[poke] unknown step", "[poke] unknown wait"))]
 if unknown:
     print("UNKNOWN-STEP: " + unknown[0])
+timed_out = [l.strip() for l in open(sys.argv[1], errors="replace") if l.startswith("[poke] ") and ("TIMEOUT" in l or "FAILED" in l or ("deadline " in l and "exceeded" in l))]
+if timed_out:
+    print("WAIT-FAIL: " + timed_out[0])
 PY
 }
 
@@ -140,6 +143,12 @@ open(sys.argv[2], "w").write(text)' defaults/config.toml "$dir/home/config.toml"
   if [ -s "$dir/verdict" ]; then
     printf '%s\tFAIL\t%s\n' "$NAME" "$(head -1 "$dir/verdict")" >>"$summary"
     echo "FAIL  $NAME"; sed 's/^/        /' "$dir/verdict"
+    local poke_tail
+    poke_tail=$(grep -F '[poke] ' "$dir/all.log" 2>/dev/null | tail -5)
+    if [ -n "$poke_tail" ]; then
+      echo "        last [poke] lines:"
+      printf '%s\n' "$poke_tail" | sed 's/^/          /'
+    fi
   elif [ -s "$dir/known" ]; then
     printf '%s\tKNOWN\t%s: %s\n' "$NAME" "$KNOWN" "$(head -1 "$dir/known")" >>"$summary"
     echo "KNOWN $NAME  (open finding $KNOWN still reproduces)"; sed 's/^/        /' "$dir/known"

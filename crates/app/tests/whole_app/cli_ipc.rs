@@ -817,6 +817,7 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
                 IpcRequest::Screenshot { .. } => IpcResponse::ok(serde_json::json!({ "data_base64": "iVBORw0KGgo=" })),
                 IpcRequest::Wait { spec: WaitSpec::Ms { ms }, .. } => IpcResponse::ok(serde_json::json!({ "waited_ms": ms })),
                 IpcRequest::Wait { .. } => IpcResponse { ok: false, data: None, error: None },
+                IpcRequest::Poke { step } => IpcResponse::ok(serde_json::json!({ "step": step })),
                 IpcRequest::Shutdown => IpcResponse::ok(serde_json::json!({ "quitting": true })),
             };
             let mut out = serde_json::to_string(&resp).unwrap();

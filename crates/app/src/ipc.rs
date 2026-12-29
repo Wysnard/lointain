@@ -1365,6 +1365,13 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                 (IpcResponse::err(format!("unknown action '{id}'. Run 'lointain action --list' to see available actions.")), false)
             }
         }
+        #[cfg(debug_assertions)]
+        IpcRequest::Poke { step } => match crate::poke::run_live(s, &step, tx) {
+            Ok((data, changed)) => (IpcResponse::ok(data), changed),
+            Err(e) => (IpcResponse::err(e), false),
+        },
+        #[cfg(not(debug_assertions))]
+        IpcRequest::Poke { .. } => (IpcResponse::err("poke is only available in dev builds"), false),
         IpcRequest::SpaceColor { color } => {
             let sid = s.b.active_space;
             let trimmed = color.trim();

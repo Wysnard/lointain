@@ -113,6 +113,8 @@ const TABLE: &[&[&str]] = &[
     &["action", "list"],
     &["action", "sidebar.toggle"],
     &["action", "sidebar.toggle", "extra"],
+    &["poke"],
+    &["poke", "state?"],
     // Page automation.
     &["goto"],
     &["goto", "example.com"],

@@ -1,11 +1,16 @@
 //! Dev and test hook: `LOINTAIN_POKE="6:bar,7.5:type=wiki,9:down,10:enter"` drives the running
-//! app through the same code paths a key press takes, at seconds after start. macOS will not
-//! let scripts send real keystrokes without accessibility rights, so live checks use this.
-//! Every step prints `[poke] …` to stderr. Unset, it does nothing.
+//! app through the same code paths a key press takes. macOS will not let scripts send real
+//! keystrokes without accessibility rights, so live checks use this.
+//!
+//! Steps can use absolute timestamps (`6:bar`), relative delays after the previous step
+//! (`+0.3:dump`, `then:dump`), or event-driven wait gates (`wait-loaded`, `wait-loaded=SUBSTR`,
+//! `wait-url=SUBSTR`, `wait-title=SUBSTR`, `wait-rect`, `wait-popover`, `wait-no-popover`,
+//! `wait-download-done`, `wait-recovery`, `wait-tabs=N`, `wait-space=NAME`; optional `@SECS`
+//! timeout, default 15 s). Every step prints `[poke] …` to stderr. Unset, it does nothing.
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use lointain_engine as engine;
 use rune::{TextEdit, Tx};
@@ -25,26 +30,318 @@ pub fn keeps_bar() -> bool {
     KEEP_BAR.with(|k| k.get())
 }
 
+#[derive(Clone, Debug, PartialEq)]
+enum Schedule {
+    /// Absolute seconds from plan start (`3.5:step`).
+    At(f64),
+    /// Relative seconds after the previous step finished (`+0.5:step`, `then:step`, or bare `wait-*`).
+    After(f64),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Entry {
+    when: Schedule,
+    action: String,
+}
+
 struct Plan {
     start: Instant,
-    steps: Vec<(f64, String)>,
+    last_done: Instant,
+    sequential: bool,
+    /// Ordered front-to-back; next step is at `next`.
+    steps: Vec<Entry>,
+    next: usize,
+    wait_started: Option<Instant>,
+    /// Hard wall-clock deadline `(secs, terminal_action)` extracted from a trailing `N:quit` or
+    /// `N:plan-end` in a sequential plan so stuck wait gates can never delay the safety exit.
+    deadline: Option<(f64, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum WaitCheck {
+    Ready,
+    Pending,
+    Unknown,
+    Failed(String),
+}
+
+#[derive(Debug, Default)]
+enum StepOutcome {
+    #[default]
+    Ok,
+    Pending,
+    Err(String),
+}
+
+#[derive(Debug, Default)]
+struct PollOut {
+    due: Vec<String>,
+    logs: Vec<String>,
+    wake_after: Option<Duration>,
+    done: bool,
 }
 
 thread_local! {
     static PLAN: RefCell<Option<Plan>> = RefCell::new(
         std::env::var("LOINTAIN_POKE").ok().filter(|v| !v.is_empty()).map(|v| {
             POKE_STATE.store(2, Ordering::Release);
-            Plan { start: Instant::now(), steps: parse(&v) }
+            Plan::from_str(&v, Instant::now())
         })
     );
 }
 
-fn parse(v: &str) -> Vec<(f64, String)> {
-    let mut steps: Vec<(f64, String)> =
-        v.split(',').filter_map(|p| p.split_once(':')).filter_map(|(t, a)| Some((t.trim().parse().ok()?, a.trim().to_string()))).collect();
-    steps.sort_by(|a, b| a.0.total_cmp(&b.0));
-    steps.reverse();
-    steps
+fn is_wait_step(action: &str) -> bool {
+    action.starts_with("wait-")
+}
+
+/// Parses `"wait-loaded@8=foo"` -> `Ok(("wait-loaded", 8.0, "foo"))`.
+/// Rejects non-finite or non-positive `@SECS` values so callers never panic on `Duration::from_secs_f64`.
+fn parse_wait(action: &str) -> Result<(&str, f64, &str), String> {
+    let (head, arg) = action.split_once('=').unwrap_or((action, ""));
+    let (name, timeout) = match head.split_once('@') {
+        Some((n, raw)) => {
+            let t = raw
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .ok_or_else(|| format!("invalid wait timeout {raw:?} in {action:?} (must be > 0)"))?;
+            (n, t)
+        }
+        None => (head, 15.0),
+    };
+    Ok((name, timeout, arg))
+}
+
+fn parse(v: &str) -> (Vec<Entry>, bool) {
+    let mut steps = Vec::new();
+    let mut sequential = false;
+    for raw in v.split(',') {
+        let raw = raw.trim();
+        if raw.is_empty() {
+            continue;
+        }
+        if let Some((prefix, action)) = raw.split_once(':') {
+            let p = prefix.trim();
+            let a = action.trim().to_string();
+            if p == "then" {
+                sequential = true;
+                steps.push(Entry { when: Schedule::After(0.0), action: a });
+            } else if let Some(rel) = p.strip_prefix('+')
+                && let Ok(dt) = rel.parse::<f64>()
+            {
+                sequential = true;
+                steps.push(Entry { when: Schedule::After(dt.max(0.0)), action: a });
+            } else if let Ok(t) = p.parse::<f64>() {
+                if is_wait_step(&a) {
+                    sequential = true;
+                }
+                steps.push(Entry { when: Schedule::At(t), action: a });
+            }
+        } else if is_wait_step(raw) {
+            sequential = true;
+            steps.push(Entry { when: Schedule::After(0.0), action: raw.to_string() });
+        }
+    }
+    if !sequential {
+        steps.sort_by(|a, b| match (&a.when, &b.when) {
+            (Schedule::At(x), Schedule::At(y)) => x.total_cmp(y),
+            _ => std::cmp::Ordering::Equal,
+        });
+    }
+    (steps, sequential)
+}
+
+impl Plan {
+    fn from_str(v: &str, now: Instant) -> Self {
+        let (mut steps, sequential) = parse(v);
+        let deadline = if sequential
+            && let Some(Entry { when: Schedule::At(t), action }) = steps.last()
+            && matches!(action.as_str(), "quit" | "plan-end")
+        {
+            let pair = (*t, action.clone());
+            steps.pop();
+            Some(pair)
+        } else {
+            None
+        };
+        Self { start: now, last_done: now, sequential, steps, next: 0, wait_started: None, deadline }
+    }
+
+    fn advance(
+        &mut self,
+        now: Instant,
+        mut check_wait: impl FnMut(&str, &str) -> WaitCheck,
+        mut describe_state: impl FnMut() -> String,
+    ) -> PollOut {
+        let mut out = PollOut::default();
+        let elapsed = now.duration_since(self.start).as_secs_f64();
+
+        // Hard deadline preempts blocked wait gates or delayed sequential steps.
+        if let Some((d, ref term)) = self.deadline
+            && elapsed >= d
+        {
+            let term = term.clone();
+            if let Some(blocked) = self.steps.get(self.next) {
+                out.logs.push(format!(
+                    "[poke] {term} (deadline {d:.1}s exceeded while waiting on {}; {})",
+                    blocked.action,
+                    describe_state(),
+                ));
+            }
+            out.due.push(term);
+            self.deadline = None;
+            self.next = self.steps.len();
+            self.wait_started = None;
+            out.done = true;
+            return out;
+        }
+
+        while let Some(entry) = self.steps.get(self.next) {
+            let remaining = match entry.when {
+                Schedule::At(t) => t - now.duration_since(self.start).as_secs_f64(),
+                Schedule::After(dt) => dt - now.duration_since(self.last_done).as_secs_f64(),
+            };
+            if remaining > 0.0 {
+                out.wake_after = Some(Duration::from_secs_f64(remaining.max(0.01)));
+                break;
+            }
+            if is_wait_step(&entry.action) {
+                // Yield one tick after an immediately preceding mutating step so engine events and
+                // layout can settle before checking the wait gate.
+                if !out.due.is_empty() {
+                    out.wake_after = Some(Duration::from_millis(16));
+                    break;
+                }
+                let (wname, timeout_s, warg) = match parse_wait(&entry.action) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        out.logs.push(format!("[poke] {} FAILED ({e})", entry.action));
+                        self.wait_started = None;
+                        self.last_done = now;
+                        self.next += 1;
+                        continue;
+                    }
+                };
+                let started = *self.wait_started.get_or_insert(now);
+                let waited = now.duration_since(started).as_secs_f64();
+                match check_wait(wname, warg) {
+                    WaitCheck::Ready => {
+                        out.logs.push(format!("[poke] {} ok ({waited:.2}s)", entry.action));
+                        self.wait_started = None;
+                        self.last_done = now;
+                        self.next += 1;
+                        continue;
+                    }
+                    WaitCheck::Failed(reason) => {
+                        out.logs.push(format!("[poke] {} FAILED ({reason}; {})", entry.action, describe_state()));
+                        self.wait_started = None;
+                        self.last_done = now;
+                        self.next += 1;
+                        continue;
+                    }
+                    WaitCheck::Unknown => {
+                        out.logs.push(format!("[poke] unknown wait {}", entry.action));
+                        self.wait_started = None;
+                        self.last_done = now;
+                        self.next += 1;
+                        continue;
+                    }
+                    WaitCheck::Pending => {
+                        if waited >= timeout_s {
+                            out.logs.push(format!("[poke] {} TIMEOUT ({waited:.1}s; {})", entry.action, describe_state()));
+                            self.wait_started = None;
+                            self.last_done = now;
+                            self.next += 1;
+                            continue;
+                        }
+                        out.wake_after = Some(Duration::from_millis(50));
+                        break;
+                    }
+                }
+            }
+            let action = entry.action.clone();
+            if matches!(action.as_str(), "quit" | "plan-end") {
+                self.deadline = None;
+            }
+            out.due.push(action);
+            self.last_done = now;
+            self.next += 1;
+            if self.sequential && self.steps.get(self.next).is_some() {
+                out.wake_after = Some(Duration::from_millis(16));
+                break;
+            }
+        }
+
+        if let Some((d, _)) = self.deadline {
+            let until_deadline = (d - now.duration_since(self.start).as_secs_f64()).max(0.01);
+            let dl_dur = Duration::from_secs_f64(until_deadline);
+            out.wake_after = Some(match out.wake_after {
+                Some(w) => w.min(dl_dur),
+                None => dl_dur,
+            });
+        }
+
+        if self.next >= self.steps.len() && self.deadline.is_none() && out.due.is_empty() {
+            out.done = true;
+        }
+        out
+    }
+}
+
+fn wait_ready(s: &State, name: &str, arg: &str) -> WaitCheck {
+    if name == "wait-loaded" {
+        let Some(id) = s.b.current().active else {
+            return WaitCheck::Pending;
+        };
+        if let Some(rec) = s.recovery.get(&id) {
+            return WaitCheck::Failed(format!("recovery kind={:?} heading={:?}", rec.kind, rec.heading()));
+        }
+        if s.is_failed(id) {
+            return WaitCheck::Failed("page load failed".into());
+        }
+        let ok = !s.pending.contains_key(&id)
+            && s.b.tab(id).is_some_and(|t| !t.loading && !t.url.is_empty() && (arg.is_empty() || t.url.contains(arg)));
+        return if ok { WaitCheck::Ready } else { WaitCheck::Pending };
+    }
+    let ok = match name {
+        "wait-url" => s.b.active_tab().is_some_and(|t| t.url.contains(arg)),
+        "wait-title" => s.b.active_tab().is_some_and(|t| t.title.contains(arg)),
+        "wait-rect" => s.b.current().active.is_some_and(|t| engine::page_rect(t.0).is_some()),
+        "wait-popover" => engine::popover_place().is_some(),
+        "wait-no-popover" => engine::popover_place().is_none(),
+        "wait-download-done" => s.downloads.iter().any(|d| {
+            matches!(d.state, engine::DownloadState::Done) && (arg.is_empty() || d.name.contains(arg))
+        }),
+        "wait-recovery" => s.b.current().active.is_some_and(|t| s.recovery.contains_key(&t)),
+        "wait-tabs" => arg.parse::<usize>().is_ok_and(|n| s.b.tabs.len() >= n),
+        "wait-space" => s.b.current().name == arg,
+        _ => return WaitCheck::Unknown,
+    };
+    if ok { WaitCheck::Ready } else { WaitCheck::Pending }
+}
+
+fn describe_wait_state(s: &State) -> String {
+    let active = s.b.current().active;
+    let tab_info = active.and_then(|id| s.b.tab(id)).map_or_else(
+        || "active=None".to_string(),
+        |t| format!(
+            "active={:?} url={:?} title={:?} loading={} pending={} rect={} recovery={}",
+            t.id,
+            t.url,
+            t.title,
+            t.loading,
+            s.pending.contains_key(&t.id),
+            engine::page_rect(t.id.0).is_some(),
+            s.recovery.contains_key(&t.id),
+        ),
+    );
+    format!(
+        "space={:?} tabs={} popover={} downloads={} {tab_info}",
+        s.b.current().name,
+        s.b.tabs.len(),
+        engine::popover_place().is_some(),
+        s.downloads.len(),
+    )
 }
 
 /// Runs the steps that are due. True when it changed something.
@@ -61,33 +358,61 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
         }
         _ => {}
     }
-    let due: Vec<String> = PLAN.with(|p| {
+    let out = PLAN.with(|p| {
         let mut p = p.borrow_mut();
         let Some(plan) = p.as_mut() else {
             POKE_STATE.store(1, Ordering::Release);
-            return Vec::new();
+            return PollOut::default();
         };
-        let now = plan.start.elapsed().as_secs_f64();
-        let mut due = Vec::new();
-        while plan.steps.last().is_some_and(|(t, _)| *t <= now) {
-            due.push(plan.steps.pop().unwrap().1);
-        }
-        if plan.steps.is_empty() && due.is_empty() {
+        let out = plan.advance(Instant::now(), |n, a| wait_ready(s, n, a), || describe_wait_state(s));
+        if out.done {
             *p = None;
             POKE_STATE.store(1, Ordering::Release);
-        } else if let Some((t, _)) = plan.steps.last() {
-            tx.wake_after(std::time::Duration::from_secs_f64((t - now).max(0.01)));
+        } else if let Some(wake) = out.wake_after {
+            tx.wake_after(wake);
         }
-        due
+        out
     });
-    for step in &due {
+    for line in &out.logs {
+        eprintln!("{line}");
+    }
+    for step in &out.due {
         eprintln!("[poke] {step}");
         run(s, step, tx);
     }
-    !due.is_empty()
+    !out.due.is_empty()
+}
+
+/// Runs a single poke step or wait-gate check synchronously from a dev-only IPC request
+/// (`lointain poke <step>`). Never called in release builds.
+#[cfg(debug_assertions)]
+pub(crate) fn run_live(s: &mut State, step: &str, tx: &mut Tx) -> Result<(serde_json::Value, bool), String> {
+    let step = step.trim();
+    if is_wait_step(step) {
+        let (name, _timeout, arg) = parse_wait(step)?;
+        return match wait_ready(s, name, arg) {
+            WaitCheck::Ready => Ok((serde_json::json!({ "status": "ready" }), false)),
+            WaitCheck::Pending => Ok((serde_json::json!({ "status": "pending", "state": describe_wait_state(s) }), false)),
+            WaitCheck::Failed(reason) => Err(format!("{step} FAILED ({reason}; {})", describe_wait_state(s))),
+            WaitCheck::Unknown => Err(format!("unknown wait step: {step}")),
+        };
+    }
+    eprintln!("[poke] {step}");
+    let mut outcome = StepOutcome::Ok;
+    run_checked(s, step, tx, &mut outcome);
+    match outcome {
+        StepOutcome::Ok => Ok((serde_json::json!({ "step": step }), true)),
+        StepOutcome::Pending => Ok((serde_json::json!({ "step": step, "status": "pending" }), false)),
+        StepOutcome::Err(e) => Err(e),
+    }
 }
 
 fn run(s: &mut State, step: &str, tx: &mut Tx) {
+    let mut outcome = StepOutcome::Ok;
+    run_checked(s, step, tx, &mut outcome);
+}
+
+fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome) {
     let (name, arg) = step.split_once('=').unwrap_or((step, ""));
     match name {
         "bar" => s.open_bar(crate::state::BarMode::NewTab, tx),
@@ -126,7 +451,10 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 }
                 None => eprintln!("[poke] key {} -> page", c.text()),
             },
-            Err(e) => eprintln!("[poke] key {arg}: {e}"),
+            Err(e) => {
+                eprintln!("[poke] key {arg}: {e}");
+                *outcome = StepOutcome::Err(format!("key {arg}: {e}"));
+            }
         },
         // A real key event into the page, through AppKit: "press=cmd+s" or "press=esc".
         // "hold=ctrl+d" keeps the key down for five repeats.
@@ -139,7 +467,10 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             } else {
                 match lointain_core::keys::Chord::parse(arg) {
                     Ok(c) => {
-                        let lointain_core::keys::Key::Char(ch) = c.key else { return };
+                        let lointain_core::keys::Key::Char(ch) = c.key else {
+                            *outcome = StepOutcome::Err(format!("{name} {arg}: unsupported non-char key"));
+                            return;
+                        };
                         const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
                         let mac = MAC.find(ch).map(|i| i as u16).unwrap_or(0);
                         if let Some(t) = s.b.current().active {
@@ -147,7 +478,10 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                             engine::send_key(t.0, mac, ch, c.flags(), if name == "hold" { 5 } else { 0 });
                         }
                     }
-                    Err(e) => eprintln!("[poke] press {arg}: {e}"),
+                    Err(e) => {
+                        eprintln!("[poke] press {arg}: {e}");
+                        *outcome = StepOutcome::Err(format!("{name} {arg}: {e}"));
+                    }
                 }
             }
         }
@@ -162,11 +496,19 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 "up" => (126, '\u{F700}'),
                 _ if arg.contains('+') => match lointain_core::keys::Chord::parse(arg) {
                     Ok(lointain_core::keys::Chord { key: lointain_core::keys::Key::Char(c), .. }) => (MAC.find(c).unwrap_or(0) as u16, c),
-                    _ => return eprintln!("[poke] {name} {arg}: no such chord"),
+                    _ => {
+                        eprintln!("[poke] {name} {arg}: no such chord");
+                        *outcome = StepOutcome::Err(format!("{name} {arg}: no such chord"));
+                        return;
+                    }
                 },
-                _ => match arg.chars().next().and_then(|c| Some((MAC.find(c)? as u16, c))) {
+                _ => match arg.chars().next().filter(|_| arg.chars().count() == 1).and_then(|c| Some((MAC.find(c)? as u16, c))) {
                     Some(k) => k,
-                    None => return eprintln!("[poke] {name} {arg}: no such key"),
+                    None => {
+                        eprintln!("[poke] {name} {arg}: no such key");
+                        *outcome = StepOutcome::Err(format!("{name} {arg}: no such key"));
+                        return;
+                    }
                 },
             };
             let mods = lointain_core::keys::Chord::parse(arg).map_or(0, |c| c.flags());
@@ -557,7 +899,11 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             let v: Vec<f64> = arg.split(';').filter_map(|n| n.trim().parse().ok()).collect();
             let from = match v.as_slice() {
                 [x, y, ..] => (*x, *y),
-                _ => return eprintln!("[poke] {name}: want x;y"),
+                _ => {
+                    eprintln!("[poke] {name}: want x;y");
+                    *outcome = StepOutcome::Err(format!("{name}: want x;y"));
+                    return;
+                }
             };
             let to = match v.as_slice() {
                 [_, _, x2, y2] => (*x2, *y2),
@@ -615,12 +961,20 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                     eprintln!("[poke] check pending {stray:?}");
                     PLAN.with(|p| {
                         if let Some(plan) = p.borrow_mut().as_mut() {
-                            let at = plan.start.elapsed().as_secs_f64() + 0.5;
-                            let i = plan.steps.iter().position(|(t, _)| *t < at).unwrap_or(plan.steps.len());
-                            plan.steps.insert(i, (at, "check?again".into()));
+                            if plan.sequential {
+                                plan.steps.insert(plan.next, Entry { when: Schedule::After(0.5), action: "check?again".into() });
+                            } else {
+                                let at = plan.start.elapsed().as_secs_f64() + 0.5;
+                                let offset = plan.steps[plan.next..]
+                                    .iter()
+                                    .position(|e| matches!(e.when, Schedule::At(t) if t > at))
+                                    .map_or(plan.steps.len(), |i| plan.next + i);
+                                plan.steps.insert(offset, Entry { when: Schedule::At(at), action: "check?again".into() });
+                            }
                         }
                     });
                     if bad.is_empty() {
+                        *outcome = StepOutcome::Pending;
                         return;
                     }
                 } else {
@@ -640,6 +994,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 );
             } else {
                 eprintln!("[poke] check BAD {bad:?}");
+                *outcome = StepOutcome::Err(format!("check BAD: {bad:?}"));
             }
         }
         // Screenshots of the browser window and each page window on screen into
@@ -759,9 +1114,117 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         }
         // Its own line in the log is all it is for: a script waits for it (check-live-focus.sh).
         "plan-end" => {}
-        _ => eprintln!("[poke] unknown step {step:?}"),
+        _ => {
+            *outcome = StepOutcome::Err(format!("unknown poke step: {step}"));
+            eprintln!("[poke] unknown step {step:?}");
+        }
     }
 }
 
 /// Where the live swipe checks put the pointer: over the sidebar's tab list (window points).
 const SWIPE_AT: (f64, f64) = (120.0, 330.0);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_keeps_absolute_plans_sorted_and_non_sequential() {
+        let (steps, seq) = parse("5:dump,1:keep-bar,3.5:open=https://a.test/");
+        assert!(!seq);
+        assert_eq!(steps, vec![
+            Entry { when: Schedule::At(1.0), action: "keep-bar".into() },
+            Entry { when: Schedule::At(3.5), action: "open=https://a.test/".into() },
+            Entry { when: Schedule::At(5.0), action: "dump".into() },
+        ]);
+    }
+
+    #[test]
+    fn parse_preserves_order_for_relative_and_wait_steps() {
+        let (steps, seq) = parse("wait-loaded,then:dump,+0.4:go=http://a.test/,wait-url@8=a.test,+0.2:quit");
+        assert!(seq);
+        assert_eq!(steps, vec![
+            Entry { when: Schedule::After(0.0), action: "wait-loaded".into() },
+            Entry { when: Schedule::After(0.0), action: "dump".into() },
+            Entry { when: Schedule::After(0.4), action: "go=http://a.test/".into() },
+            Entry { when: Schedule::After(0.0), action: "wait-url@8=a.test".into() },
+            Entry { when: Schedule::After(0.2), action: "quit".into() },
+        ]);
+        assert_eq!(parse_wait("wait-url@8=a.test"), Ok(("wait-url", 8.0, "a.test")));
+        assert_eq!(parse_wait("wait-loaded"), Ok(("wait-loaded", 15.0, "")));
+        assert!(parse_wait("wait-popover@-1").is_err());
+        assert!(parse_wait("wait-popover@0").is_err());
+        assert!(parse_wait("wait-popover@nan").is_err());
+        assert!(parse_wait("wait-popover@inf").is_err());
+    }
+
+    #[test]
+    fn wait_loaded_fails_immediately_on_failed_page_and_rejects_bad_timeouts() {
+        let t0 = Instant::now();
+        let mut plan = Plan::from_str("wait-loaded,wait-popover@-1,then:dump,5:quit", t0);
+        let r = plan.advance(
+            t0 + Duration::from_millis(50),
+            |name, _| if name == "wait-loaded" { WaitCheck::Failed("recovery kind=Unavailable".into()) } else { WaitCheck::Pending },
+            || "failed=true".into(),
+        );
+        assert!(r.logs.iter().any(|l| l.contains("wait-loaded FAILED (recovery kind=Unavailable; failed=true)")));
+        assert!(r.logs.iter().any(|l| l.contains("wait-popover@-1 FAILED (invalid wait timeout")));
+        assert_eq!(r.due, vec!["dump"]);
+    }
+
+    #[test]
+    fn wait_loaded_reports_failed_when_active_tab_has_recovery() {
+        let mut s = State::demo();
+        let active = s.b.current().active.expect("active tab");
+        s.recovery.insert(active, crate::recovery::RecoveryState::unavailable("http://127.0.0.1:1/"));
+        let check = wait_ready(&s, "wait-loaded", "");
+        assert!(matches!(check, WaitCheck::Failed(ref msg) if msg.contains("Unavailable")), "got {check:?}");
+        assert_eq!(wait_ready(&s, "wait-recovery", ""), WaitCheck::Ready);
+    }
+
+    #[test]
+    fn wait_gates_block_until_ready_and_reject_unknown_names() {
+        let t0 = Instant::now();
+        let mut plan = Plan::from_str("wait-loaded,wait-tpyo=x,then:dump,+0.2:quit,10:quit", t0);
+        assert_eq!(plan.deadline, Some((10.0, "quit".into())));
+
+        // Still pending at t0 + 0.1s: nothing fires yet.
+        let r1 = plan.advance(t0 + Duration::from_millis(100), |_, _| WaitCheck::Pending, || "st".into());
+        assert!(r1.due.is_empty() && r1.logs.is_empty() && !r1.done);
+
+        // Becomes ready at t0 + 0.5s; unknown wait immediately follows and logs unknown (never ok), then dump runs.
+        let r2 = plan.advance(
+            t0 + Duration::from_millis(500),
+            |name, _| if name == "wait-loaded" { WaitCheck::Ready } else { WaitCheck::Unknown },
+            || "st".into(),
+        );
+        assert!(r2.logs.iter().any(|l| l.starts_with("[poke] wait-loaded ok")));
+        assert!(r2.logs.iter().any(|l| l == "[poke] unknown wait wait-tpyo=x"));
+        assert!(!r2.logs.iter().any(|l| l.contains("wait-tpyo=x ok")));
+        assert_eq!(r2.due, vec!["dump"]);
+
+        // +0.2:quit fires after 0.2s and clears the trailing deadline.
+        let r3 = plan.advance(t0 + Duration::from_millis(750), |_, _| WaitCheck::Ready, || "st".into());
+        assert_eq!(r3.due, vec!["quit"]);
+        assert_eq!(plan.deadline, None);
+    }
+
+    #[test]
+    fn wait_timeout_logs_state_and_trailing_quit_is_a_hard_deadline() {
+        let t0 = Instant::now();
+        let mut plan = Plan::from_str("wait-popover@2,wait-rect@5,3:quit", t0);
+        assert_eq!(plan.deadline, Some((3.0, "quit".into())));
+
+        // At 0s wait-popover starts; at 2.1s it times out and wait-rect starts.
+        let _ = plan.advance(t0, |_, _| WaitCheck::Pending, || "mock-state".into());
+        let r1 = plan.advance(t0 + Duration::from_millis(2100), |_, _| WaitCheck::Pending, || "mock-state".into());
+        assert!(r1.logs.iter().any(|l| l.contains("wait-popover@2 TIMEOUT") && l.contains("mock-state")));
+        assert!(r1.due.is_empty());
+
+        // At 3.05s the hard deadline fires quit even though wait-rect@5 has 4s left.
+        let r2 = plan.advance(t0 + Duration::from_millis(3050), |_, _| WaitCheck::Pending, || "mock-state".into());
+        assert_eq!(r2.due, vec!["quit"]);
+        assert!(r2.done);
+        assert!(r2.logs.iter().any(|l| l.contains("deadline 3.0s exceeded while waiting on wait-rect@5")));
+    }
+}

@@ -43,12 +43,27 @@ debug = "line-tables-only"
 debug = false
 opt-level = 2
 
-[profile.test]
+# Match dev and test profiles so `cargo build` and `cargo test` share compiled artifacts instead
+# of building workspace crates twice. `lointain-core` and external deps stay at opt-level 2
+# (rank_perf and proptests); the app, UI and engine crates stay at opt-level 0 for fast rebuilds.
+[profile.dev.package.lointain-core]
 opt-level = 2
 
-# The app crate is what `100x verify mutate` rebuilds once per planted defect; unoptimised it
-# compiles much faster. Dependencies and lointain-core keep opt-level 2 (never 1, see above).
+[profile.test]
+opt-level = 0
+
+[profile.test.package."*"]
+debug = false
+opt-level = 2
+
+[profile.test.package.lointain-core]
+opt-level = 2
+
 [profile.test.package.lointain]
+opt-level = 0
+[profile.test.package.lointain-ui]
+opt-level = 0
+[profile.test.package.lointain-engine]
 opt-level = 0
 
 [profile.release]

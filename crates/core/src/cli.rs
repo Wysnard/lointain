@@ -75,6 +75,8 @@ pub enum Cmd {
     Spaces(SpaceCmd),
     Folders(FolderCmd),
     Action { id: Option<String>, list: bool },
+    /// Dev-only live probe/drive step (`poke.rs`) executed over IPC on the running browser.
+    Poke { step: String },
     // ---- Page automation (live tab or --headless / --session) ----
     Goto { url: String },
     Snapshot { url: Option<String>, interactive_only: bool },
@@ -439,6 +441,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
         "spaces" | "space" => Cmd::Spaces(parse_spaces(tail)?),
         "folders" | "folder" => Cmd::Folders(parse_folders(tail)?),
         "action" | "actions" => parse_action(tail)?,
+        "poke" => Cmd::Poke { step: arg_at(tail, 0, "usage: lointain poke <step>")? },
         "goto" | "navigate" => Cmd::Goto { url: arg_at(tail, 0, "usage: lointain goto <url>")? },
         "snapshot" | "snap" => parse_snapshot(tail)?,
         "click" => Cmd::Click { target: arg_at(tail, 0, "usage: lointain click <@ref|selector>")? },
@@ -1228,6 +1231,8 @@ pub enum IpcRequest {
     /// Forgets a kept jar (no Space uses it): recorded as let go, its folder goes at the next start.
     JarForget { jar: u64 },
     Action { id: String },
+    /// Dev-only live poke step (`crates/app/src/poke.rs`), rejected in release builds and for agent tokens.
+    Poke { step: String },
     SpaceColor { color: String },
     Folder { cmd: FolderCmd },
     /// An agent run's request: answered only when `token` is live and `req` stays inside the

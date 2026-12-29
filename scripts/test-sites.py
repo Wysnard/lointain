@@ -72,6 +72,14 @@ def certificate(folder, name):
     return context, base64.b64encode(hashlib.sha256(der).digest()).decode()
 
 
+def parse_watch_pid_file(argv):
+    for i, a in enumerate(argv[1:], 1):
+        if a == "--watch-pid-file" and i + 1 < len(argv):
+            return argv[i + 1]
+    return None
+
+
+watch_pid_file = parse_watch_pid_file(sys.argv)
 parent = os.getppid()
 with tempfile.TemporaryDirectory() as folder:
     good, pin = certificate(folder, "good")
@@ -91,6 +99,30 @@ secure.tls = good
 for server in (secure, plain):
     threading.Thread(target=server.serve_forever, daemon=True).start()
 print(f"{secure.server_port},{plain.server_port},{pin}", flush=True)
+
+if watch_pid_file:
+    # Stay alive for the lifetime of the session's app PID (written right after start launches it).
+    app_pid = None
+    deadline = time.monotonic() + 30.0
+    while app_pid is None and time.monotonic() < deadline:
+        try:
+            raw = open(watch_pid_file).read().strip()
+            if raw.isdigit():
+                app_pid = int(raw)
+                break
+        except OSError:
+            pass
+        time.sleep(0.1)
+    if app_pid is None:
+        sys.exit(0)
+    while True:
+        try:
+            os.kill(app_pid, 0)
+        except OSError:
+            break
+        time.sleep(0.5)
+    sys.exit(0)
+
 while os.getppid() == parent:
     time.sleep(1)
 sys.exit(0)
