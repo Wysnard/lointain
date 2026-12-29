@@ -68,8 +68,12 @@ refuse_if_open
 
 # Built beside the target, then swapped in, so a failed copy leaves the target as it was.
 stage="$dst.copying-$$"
-backup="$dst.backup-$(date +%Y%m%d-%H%M%S)"
-[ ! -e "$backup" ] || die "$backup already exists"
+backup=""
+if [ -e "$dst" ]; then
+  backup="$dst.backup-$(date +%Y%m%d-%H%M%S)"
+  [ ! -e "$backup" ] || backup="$backup-$$"
+  [ ! -e "$backup" ] || die "$backup already exists"
+fi
 trap 'rm -rf "$stage"' EXIT
 mkdir "$stage"
 chmod "$(stat -f %Lp "$src")" "$stage"

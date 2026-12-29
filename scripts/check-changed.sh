@@ -310,6 +310,19 @@ for f in files:
     if f.startswith("crates/docs/"):
         need_docs = True
         continue
+    if f.startswith("crates/trial/"):
+        extra_cmds.add("cargo test --manifest-path crates/trial/Cargo.toml --target-dir target/agent-trial/build")
+        continue
+    if f == "design/board-math.js":
+        extra_cmds.add("node verify/board-math-check.mjs")
+        continue
+    if f == "design/board-finder.js":
+        extra_cmds.add("node verify/board-finder-check.mjs")
+        continue
+    if f == "site/horizon/tour.js":
+        need_site = True
+        extra_cmds.add("node site/check-tour.cjs")
+        continue
     if f.startswith("site/"):
         need_site = True
         if f == "site/Cargo.toml":
@@ -317,6 +330,9 @@ for f in files:
         continue
     if f.startswith("inbox/"):
         extra_cmds.add("node --test inbox/test/inbox.test.mjs")
+        continue
+    if f in ("scripts/copy-profile.sh", "scripts/check-copy-profile.sh"):
+        extra_cmds.add("bash scripts/check-copy-profile.sh")
         continue
     if f == "scripts/test-sites.py":
         extra_cmds.add("python3 -I verify/check-test-sites.py")

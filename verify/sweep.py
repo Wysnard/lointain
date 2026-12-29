@@ -32,7 +32,32 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "crates/app/src"
 SKIP_FILES = {"poke.rs", "main.rs"}  # the live test hook and process start: outside the seam
-MODULES = ["find", "downloads", "extensions", "appearance", "overlay"]
+MODULES = [
+    "find",
+    "downloads",
+    "downloads_drawer",
+    "extensions",
+    "appearance",
+    "overlay",
+    "tab_menu",
+    "page_menu",
+    "switcher",
+    "nav_history",
+    "zoom",
+    "site_info",
+    "link_preview",
+    "hover_preview",
+    "split",
+    "private",
+    "ext_bridge",
+    "ext_mirror",
+    "history_sweep",
+    "agent_pill",
+    "agent_rows",
+    "agent_task",
+    "report",
+    "bookmark_import",
+]
 # Not the seam: notices on screen, and the Mac opening a file (Finder, an editor).
 NOT_SEAM = {"notify", "warn", "warn_all", "open_keys", ("downloads", "reveal"), ("downloads", "open")}
 
@@ -49,7 +74,7 @@ def allow_reason(lines, n):
 
 
 def names(path, pattern):
-    return sorted(set(re.findall(pattern, path.read_text())))
+    return sorted(set(re.findall(pattern, path.read_text(), re.MULTILINE)))
 
 
 @functools.lru_cache(maxsize=None)
@@ -57,38 +82,103 @@ def call_pattern(module=None):
     """`self.m(`/`s.m(` for State's `&mut self` methods, the engine calls, and the modules'
     functions, called as `crate::module::f(`, or bare inside their own `module`."""
     # Only actions: a function that returns a value (a query, a view) is not planted.
-    methods = sorted({m for f in sorted((SRC / "state").glob("*.rs")) for m in names(f, r"pub fn (\w+)\(&mut self[^)]*\)\s*\{") if m not in NOT_SEAM})
-    funcs = {m: [f for f in names(SRC / f"{m}.rs", r"(?:pub )?fn (\w+)\([^)]*\)\s*\{") if (m, f) not in NOT_SEAM] for m in MODULES}
+    # Supports `pub`, `pub(crate)`, `pub(super)`, and multi-line parameter lists.
+    vis = r"(?:pub(?:\([^)]*\))?\s+)?"
+    methods = sorted({
+        m
+        for f in sorted((SRC / "state").glob("*.rs"))
+        for m in names(f, rf"^\s*{vis}fn\s+(\w+)\s*\(\s*&mut\s+self\b[^)]*\)\s*\{{")
+        if m not in NOT_SEAM
+    })
+    funcs = {
+        m: [
+            f
+            for f in names(SRC / f"{m}.rs", rf"^\s*{vis}fn\s+(\w+)\s*\([^)]*&mut\s+State\b[^)]*\)\s*\{{")
+            if (m, f) not in NOT_SEAM
+        ]
+        for m in MODULES
+        if (SRC / f"{m}.rs").is_file()
+    }
     alt = "|".join(re.escape(m) for m in methods)
     mods = "|".join(f"crate::{m}::(?:{'|'.join(map(re.escape, fs))})" for m, fs in funcs.items() if fs)
-    own = "|".join(funcs.get(module, [])) if module else ""
+    own = "|".join(re.escape(f) for f in funcs.get(module, [])) if module else ""
     bare = f"|(?<![\\w:.])(?:{own})" if own else ""
     return re.compile(rf"(?:(?<![\w:.])(?:(?:self|s)\.(?:engine\.(?:send|host|open_popover)|{alt})|{mods}){bare})\(")
 
+
+def _scan_tokens(s, start=0):
+    """Yields `(index, ch)` for structural characters outside Rust string/char literals and comments."""
+    i, n = start, len(s)
+    while i < n:
+        ch = s[i]
+        # Line comment
+        if ch == "/" and i + 1 < n and s[i + 1] == "/":
+            break
+        # Raw string literal: r"...", r#"..."#, br#"..."#
+        if ch == "r" or (ch == "b" and i + 1 < n and s[i + 1] == "r"):
+            j = i + (2 if ch == "b" else 1)
+            hashes = 0
+            while j < n and s[j] == "#":
+                hashes += 1
+                j += 1
+            if j < n and s[j] == '"':
+                j += 1
+                end_seq = '"' + ("#" * hashes)
+                k = s.find(end_seq, j)
+                i = (k + len(end_seq)) if k != -1 else n
+                continue
+        # Normal/byte string literal
+        if ch == '"' or (ch == "b" and i + 1 < n and s[i + 1] == '"'):
+            i += 2 if ch == "b" else 1
+            while i < n:
+                if s[i] == "\\":
+                    i += 2
+                elif s[i] == '"':
+                    i += 1
+                    break
+                else:
+                    i += 1
+            continue
+        # Char literal (distinguished from lifetime `'a` by closing quote within 1..=6 chars)
+        if ch == "'":
+            if i + 2 < n and s[i + 1] == "\\" and i + 3 < n:
+                end_q = s.find("'", i + 3)
+                if end_q != -1 and end_q - i <= 8:
+                    i = end_q + 1
+                    continue
+            elif i + 2 < n and s[i + 2] == "'":
+                i += 3
+                continue
+        yield i, ch
+        i += 1
+
+
 def split_args(s):
-    """The call's arguments, split at top-level commas."""
-    out, depth, cur = [], 0, ""
-    for ch in s:
+    """The call's arguments, split at top-level commas outside string/char literals."""
+    out, depth, start = [], 0, 0
+    for i, ch in _scan_tokens(s):
         if ch in "([{":
             depth += 1
         elif ch in ")]}":
             depth -= 1
-        if ch == "," and depth == 0:
-            out.append(cur.strip())
-            cur = ""
-        else:
-            cur += ch
-    if cur.strip():
-        out.append(cur.strip())
+        elif ch == "," and depth == 0:
+            part = s[start:i].strip()
+            if part:
+                out.append(part)
+            start = i + 1
+    tail = s[start:].strip()
+    if tail:
+        out.append(tail)
     return out
 
 
 def close_paren(s, i):
+    """Matching `)` for `(` at index `i`, ignoring parens inside string/char literals."""
     depth = 0
-    for j in range(i, len(s)):
-        if s[j] == "(":
+    for j, ch in _scan_tokens(s, i):
+        if ch == "(":
             depth += 1
-        elif s[j] == ")":
+        elif ch == ")":
             depth -= 1
             if depth == 0:
                 return j
@@ -107,11 +197,14 @@ def main():
         for n, line in enumerate(lines[:end]):
             if re.match(r"\s*(pub(\([\w:]+\))? )?fn ", line) or line.strip().startswith("//"):
                 continue
+            matches = list(call_pattern(path.stem if path.stem in MODULES else None).finditer(line))
             reason = allow_reason(lines, n)
             if reason is not None:
-                allowed.append(f"{rel}:{n + 1}: {reason}")
+                # Only honor `// sweep: allow` when it actually guards a call site on this line.
+                if matches:
+                    allowed.append(f"{rel}:{n + 1}: {reason}")
                 continue
-            for m in call_pattern(path.stem if path.stem in MODULES else None).finditer(line):
+            for m in matches:
                 open_at = m.end() - 1
                 end = close_paren(line, open_at)
                 if end is None:

@@ -11,8 +11,13 @@ on:
     paths:
       - "crates/**"
       - "site/**"
+      - "inbox/**"
+      - "design/**"
+      - "verify/**"
       - "defaults/**"
       - "scripts/ci-test.sh"
+      - "scripts/copy-profile.sh"
+      - "scripts/check-copy-profile.sh"
       - ".cargo/config.toml"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -54,6 +59,13 @@ jobs:
         with:
           path: /Users/Shared/lointain/cef-cache
           key: ${{ runner.os }}-arm64-cef-test-${{ hashFiles('Cargo.lock') }}
+
+      - uses: actions/setup-node@v7 # node:sqlite, inbox, board & tour checks
+        with:
+          node-version: 24
+
+      - name: Test the reports inbox
+        run: node --test inbox/test/inbox.test.mjs
 
       - name: Test
         run: scripts/ci-test.sh
