@@ -149,6 +149,31 @@ impl SettingQueue {
     }
 }
 
+/// Validates and canonicalizes a parsed [`Config`] key by key with the same rules as Settings and
+/// the command bar ([`settings::validate_toml_value`]). Any single invalid key keeps its value
+/// from `fallback` (defaults at startup, live config on reload) and appends a problem string
+/// without discarding the rest of the file.
+pub fn validate_loaded_config(mut loaded: Config, fallback: &Config, problems: &mut Vec<String>) -> Config {
+    for spec in settings::SETTINGS {
+        let raw = settings::value_of(&loaded, spec);
+        match settings::validate_toml_value(spec, &raw) {
+            Ok(canon) => {
+                if canon != raw {
+                    let mut ignored = Vec::new();
+                    apply_one(&mut loaded, spec, &canon, false, &mut ignored);
+                }
+            }
+            Err(err) => {
+                problems.push(format!("config.toml: {err}"));
+                let kept = settings::value_of(fallback, spec);
+                let mut ignored = Vec::new();
+                apply_one(&mut loaded, spec, &kept, false, &mut ignored);
+            }
+        }
+    }
+    loaded
+}
+
 /// Applies `change` to `config` and returns the compact [`SettingFact`]s describing what changed.
 ///
 /// Atomic on error: if any key or value in `Set`, `SetBatch`, or `ChooseAgentProgram` is invalid,

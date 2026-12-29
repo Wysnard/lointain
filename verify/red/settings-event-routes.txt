@@ -1,27 +1,27 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --lib -- state::settings::tests files::session_file_tests::classify_event_filters_own_files_and_profile_noise
-# defect: crates/app/src/state/settings.rs:189 edit: DownloadFolderChanged must emit Host::DownloadDir across all routes
+# defect: crates/app/src/state/settings.rs:239 edit: DownloadFolderChanged must emit Host::DownloadDir across all routes
 # exit: 101
-# digest: 219573306c0a7cb6
-FAIL  settings-event-routes. a planted defect made the check fail at crates/app/src/state/settings.rs:189: edit: DownloadFolderChanged must emit Host::DownloadDir across all routes (exit 101)
-running 13 tests
-........ 8/13
+# digest: 4c3e08eaa2c4e573
+FAIL  settings-event-routes. a planted defect made the check fail at crates/app/src/state/settings.rs:239: edit: DownloadFolderChanged must emit Host::DownloadDir across all routes (exit 101)
+running 15 tests
+......... 9/15
 state::settings::tests::every_offered_setting_matches_across_settings_bar_and_reload --- FAILED
-....
+.....
 failures:
 
 ---- state::settings::tests::every_offered_setting_matches_across_settings_bar_and_reload stdout ----
 
-thread 'state::settings::tests::every_offered_setting_matches_across_settings_bar_and_reload' (19025452) panicked at crates/app/src/state/settings.rs:915:21:
+thread 'state::settings::tests::every_offered_setting_matches_across_settings_bar_and_reload' (19311087) panicked at crates/app/src/state/settings.rs:960:21:
 assertion `left == right` failed: downloads.folder must emit Host::DownloadDir
   left: []
- right: [DownloadDir("/tmp/lointain-verify-501-1618397034/lointain-route-parity-96881/downloads-alt")]
+ right: [DownloadDir("/tmp/lointain-verify-501-1618397034/lointain-route-parity-9551/downloads-alt")]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
     state::settings::tests::every_offered_setting_matches_across_settings_bar_and_reload
 
-test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 280 filtered out; finished in 0.03s
+test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 280 filtered out; finished in 0.04s
 
 error: test failed, to rerun pass `-p lointain --lib`

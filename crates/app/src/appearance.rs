@@ -555,7 +555,7 @@ pub fn set_transparency(s: &mut State, level: &str) {
         Ok(crate::state::settings::SaveOutcome::AppliedLiveSaveFailed(msg)) => {
             s.warn_save_error(msg);
         }
-        Ok(crate::state::settings::SaveOutcome::Queued) | Err(_) => {}
+        Err(_) => {}
     }
 }
 

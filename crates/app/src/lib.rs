@@ -701,9 +701,10 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         changed = true;
         tx.wake_after(Duration::ZERO);
     }
-    let cfg_changed = CONFIG_CHANGED.load(Ordering::Relaxed) && CONFIG_CHANGED.swap(false, Ordering::SeqCst);
-    let keys_changed = KEYS_CHANGED.load(Ordering::Relaxed) && KEYS_CHANGED.swap(false, Ordering::SeqCst);
-    let mods_changed = MODS_CHANGED.load(Ordering::Relaxed) && MODS_CHANGED.swap(false, Ordering::SeqCst);
+    let has_dir = s.dir.as_os_str() != "/nonexistent";
+    let cfg_changed = has_dir && CONFIG_CHANGED.load(Ordering::Relaxed) && CONFIG_CHANGED.swap(false, Ordering::SeqCst);
+    let keys_changed = has_dir && KEYS_CHANGED.load(Ordering::Relaxed) && KEYS_CHANGED.swap(false, Ordering::SeqCst);
+    let mods_changed = has_dir && MODS_CHANGED.load(Ordering::Relaxed) && MODS_CHANGED.swap(false, Ordering::SeqCst);
     changed |= poll_file_signals(s, cfg_changed, keys_changed, mods_changed);
     if std::mem::take(&mut s.reload_files) {
         changed |= s.reload();

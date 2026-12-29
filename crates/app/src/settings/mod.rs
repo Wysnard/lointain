@@ -466,14 +466,22 @@ pub(crate) fn report_global_error(s: &mut State, msg: impl Into<String>) {
     set_feedback(s, FeedbackField::Global, msg, true);
 }
 
-/// Replaces a stale save-failed red banner with a normal saved confirmation once pending unsaved
-/// edits have been written to `config.toml`.
-pub(crate) fn clear_save_failed_banner(s: &mut State) -> bool {
-    if s.settings.feedback.as_ref().is_some_and(|f| f.is_err && f.field == FeedbackField::Global) {
-        set_feedback(s, FeedbackField::Global, "Settings saved", false);
-        return true;
+/// Clears or updates a stale `"Not saved yet."` red banner once waiting edits have been written
+/// (`saved = true` -> `"Settings saved"`) or superseded by disk (`saved = false` -> cleared).
+/// Leaves unrelated validation errors untouched.
+pub(crate) fn clear_save_failed_banner(s: &mut State, saved: bool) -> bool {
+    let is_save_failed = s.settings.feedback.as_ref().is_some_and(|f| {
+        f.is_err && f.field == FeedbackField::Global && f.msg.starts_with("Not saved yet.")
+    });
+    if !is_save_failed {
+        return false;
     }
-    false
+    if saved {
+        set_feedback(s, FeedbackField::Global, "Settings saved", false);
+    } else {
+        s.settings.feedback = None;
+    }
+    true
 }
 
 fn report_save_outcome(s: &mut State, outcome: crate::state::settings::SaveOutcome, ok_msg: &str) -> bool {
@@ -486,7 +494,6 @@ fn report_save_outcome(s: &mut State, outcome: crate::state::settings::SaveOutco
             set_feedback(s, FeedbackField::Global, msg, true);
             true
         }
-        crate::state::settings::SaveOutcome::Queued => false,
     }
 }
 
@@ -1082,7 +1089,7 @@ pub fn apply_config_from_bar(s: &mut State, key: &str, raw: &str) -> Result<Stri
         format!("{}: {disp}", spec.title)
     };
     match outcome {
-        crate::state::settings::SaveOutcome::Saved | crate::state::settings::SaveOutcome::Queued => {
+        crate::state::settings::SaveOutcome::Saved => {
             s.notify_success(&ok_msg);
             Ok(ok_msg)
         }

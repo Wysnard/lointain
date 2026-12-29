@@ -142,8 +142,15 @@ fn has_retired_theme_key(src: &str) -> bool {
     false
 }
 
-/// Reads config.toml.
+/// Reads config.toml, validating and canonicalizing every key against `Config::default()`.
 pub fn load(dir: &Path) -> Loaded {
+    load_with_fallback(dir, &Config::default())
+}
+
+/// Reads config.toml, validating and canonicalizing every key using the same rules as Settings
+/// and the command bar. Any single invalid key keeps its value from `fallback` and records a
+/// problem without discarding the rest of the file.
+pub fn load_with_fallback(dir: &Path, fallback: &Config) -> Loaded {
     let mut problems = vec![];
     let mut notice = None;
     let mut config_ok = true;
@@ -151,43 +158,38 @@ pub fn load(dir: &Path) -> Loaded {
     let config = match std::fs::read_to_string(dir.join("config.toml")) {
         Ok(src) => match Config::parse(&src) {
             Ok(cfg) => {
-                // Validate list constraints (e.g. startup space length, duplicate pins) with the
-                // same rules as Settings and the bar so a hand-edited config.toml cannot load a
-                // list that later UI edits would reject.
-                for key in ["spaces", "sidebar.pinned_extensions"] {
-                    if let Some(spec) = lointain_core::settings::find(key) {
-                        let val = lointain_core::settings::value_of(&cfg, spec);
-                        if let Err(err) = lointain_core::settings::validate_toml_value(spec, &val) {
-                            problems.push(format!("config.toml: {err}"));
-                            config_ok = false;
-                        }
-                    }
+                let mut validated = lointain_core::settings_events::validate_loaded_config(cfg, fallback, &mut problems);
+                // If a custom download folder was set in config.toml on a real directory, check
+                // that it exists (matching Settings and the command bar). Leave the default folder
+                // alone so fresh/headless environments where ~/Downloads does not exist stay clean.
+                if dir.as_os_str() != "/nonexistent"
+                    && validated.downloads.folder != Config::default().downloads.folder
+                    && let Err(why) = check_folder(dir, &validated.downloads.folder)
+                {
+                    problems.push(format!("config.toml: {why}"));
+                    validated.downloads.folder = fallback.downloads.folder.clone();
                 }
-                if !config_ok {
-                    Config::default()
-                } else {
-                    let marker = dir.join(".theme-notice-shown");
-                    if has_retired_theme_key(&src) && !marker.exists() {
-                        notice = Some("Themes are gone. Give each Space its own colour in its menu: click its name in the sidebar.".into());
-                        let _ = std::fs::write(&marker, "");
-                    }
-                    cfg
+                let marker = dir.join(".theme-notice-shown");
+                if has_retired_theme_key(&src) && !marker.exists() {
+                    notice = Some("Themes are gone. Give each Space its own colour in its menu: click its name in the sidebar.".into());
+                    let _ = std::fs::write(&marker, "");
                 }
+                validated
             }
             Err(e) => {
                 problems.push(format!("config.toml: {e}"));
                 config_ok = false;
-                Config::default()
+                fallback.clone()
             }
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             config_missing = true;
-            Config::default()
+            fallback.clone()
         }
         Err(e) => {
             problems.push(format!("config.toml: {e}"));
             config_ok = false;
-            Config::default()
+            fallback.clone()
         }
     };
     Loaded { config, problems, notice, config_ok, config_missing }

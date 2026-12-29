@@ -57,8 +57,6 @@ pub(crate) enum SaveOutcome {
     Saved,
     /// Applied live, but `config.toml` could not be written; recorded in `unsaved_config_edits`.
     AppliedLiveSaveFailed(String),
-    /// Enqueued behind an outer `apply_setting` call; caller must not write or report prematurely.
-    Queued,
 }
 
 /// Formats a failed `config.toml` write reason into one short, plain message shared by Settings,
@@ -102,6 +100,29 @@ fn full_live_config_edits(
         .collect()
 }
 
+/// Persists `edits` to an existing `config.toml` (via `save_config_keys`), or recreates a
+/// deleted `config.toml` starting from the commented `DEFAULT_FILE` patched with every live
+/// setting so no setting is lost and comments stay intact.
+fn write_config_or_recreate(
+    path: &std::path::Path,
+    cfg: &Config,
+    override_key: Option<(&'static str, &TomlValue)>,
+    edits: &[(Option<&'static str>, &'static str, TomlValue)],
+) -> Result<(), String> {
+    if !path.exists() {
+        let mut src = lointain_core::config::DEFAULT_FILE.to_string();
+        for (table, field, val) in full_live_config_edits(cfg, override_key) {
+            src = lointain_core::config_edit::set_config_key(&src, table, field, &val);
+        }
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("couldn't create config directory: {e}"))?;
+        }
+        std::fs::write(path, src).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    save_config_keys(path, edits).map(|_| ())
+}
+
 /// Slot indices in `State::file_problems`.
 const PROB_CONFIG: usize = 0;
 const PROB_KEYS: usize = 1;
@@ -135,10 +156,6 @@ impl State {
     /// an active outer call), and `Err` when the initial change is invalid (leaving `Config`
     /// untouched).
     pub fn apply_setting(&mut self, change: SettingChange) -> Result<bool, String> {
-        self.apply_setting_inner(change, None)
-    }
-
-    fn apply_setting_inner(&mut self, change: SettingChange, mut on_fact: Option<&mut dyn FnMut(&mut State, &SettingFact)>) -> Result<bool, String> {
         if !self.setting_queue.begin(change) {
             return Ok(false);
         }
@@ -153,9 +170,42 @@ impl State {
                         any_changed = true;
                     }
                     for fact in facts {
-                        if let Some(hook) = on_fact.as_deref_mut() {
-                            hook(self, &fact);
-                        }
+                        self.react_to_setting_fact(fact);
+                    }
+                }
+                Err(err) => {
+                    if is_first {
+                        self.setting_queue.finish();
+                        return Err(err);
+                    }
+                    eprintln!("lointain: queued setting change refused: {err}");
+                }
+            }
+        }
+        Ok(any_changed)
+    }
+
+    #[cfg(test)]
+    fn apply_setting_with_hook(
+        &mut self,
+        change: SettingChange,
+        on_fact: &mut dyn FnMut(&mut State, &SettingFact),
+    ) -> Result<bool, String> {
+        if !self.setting_queue.begin(change) {
+            return Ok(false);
+        }
+        let mut any_changed = false;
+        let mut steps = 0usize;
+        while let Some(next) = self.setting_queue.next(steps) {
+            let is_first = steps == 0;
+            steps += 1;
+            match self.config.reduce(next) {
+                Ok(facts) => {
+                    if !facts.is_empty() {
+                        any_changed = true;
+                    }
+                    for fact in facts {
+                        on_fact(self, &fact);
                         self.react_to_setting_fact(fact);
                     }
                 }
@@ -225,16 +275,16 @@ impl State {
 
     /// Applies `change` and persists `disk_keys` to `config.toml` together with any previously
     /// unsaved live edits. Refused changes return `Err` without touching disk; re-entrant calls
-    /// enqueue and return `SaveOutcome::Queued`. If `config.toml` was deleted, recreates it from
-    /// the full live config so no other setting is lost.
+    /// while another change is already running return `Err` rather than dropping persistence.
+    /// If `config.toml` was deleted, recreates it from `DEFAULT_FILE` + the full live config so
+    /// no other setting is lost and comments stay intact.
     pub(crate) fn apply_and_save(
         &mut self,
         change: SettingChange,
         disk_keys: &[(&'static str, TomlValue)],
     ) -> Result<SaveOutcome, String> {
         if self.setting_queue.is_active() {
-            self.apply_setting(change)?;
-            return Ok(SaveOutcome::Queued);
+            return Err("another setting change is already running".into());
         }
         let bases: Vec<(&'static core_settings::SettingSpec, TomlValue)> = disk_keys
             .iter()
@@ -249,24 +299,19 @@ impl State {
         }
 
         let path = self.dir.join("config.toml");
-        let combined: Vec<(Option<&'static str>, &'static str, TomlValue)> = if !path.exists() {
-            full_live_config_edits(self.config(), None)
-        } else {
-            let mut edits: Vec<(Option<&'static str>, &'static str, TomlValue)> = self
-                .unsaved_config_edits
-                .iter()
-                .filter(|e| !bases.iter().any(|(spec, _)| spec.key == e.key))
-                .map(|e| (e.table, e.field, e.value.clone()))
-                .collect();
-            for (spec, _) in &bases {
-                let canonical = core_settings::value_of(self.config(), spec);
-                edits.push((spec.table, spec.field, canonical));
-            }
-            edits
-        };
+        let mut combined: Vec<(Option<&'static str>, &'static str, TomlValue)> = self
+            .unsaved_config_edits
+            .iter()
+            .filter(|e| !bases.iter().any(|(spec, _)| spec.key == e.key))
+            .map(|e| (e.table, e.field, e.value.clone()))
+            .collect();
+        for (spec, _) in &bases {
+            let canonical = core_settings::value_of(self.config(), spec);
+            combined.push((spec.table, spec.field, canonical));
+        }
 
-        match save_config_keys(&path, &combined) {
-            Ok(_) => {
+        match write_config_or_recreate(&path, self.config(), None, &combined) {
+            Ok(()) => {
                 self.unsaved_config_edits.clear();
                 Ok(SaveOutcome::Saved)
             }
@@ -312,19 +357,14 @@ impl State {
         }
         let spec = core_settings::find(key).ok_or_else(|| core_settings::unknown_key(key))?;
         let path = self.dir.join("config.toml");
-        let combined: Vec<(Option<&'static str>, &'static str, TomlValue)> = if !path.exists() {
-            full_live_config_edits(self.config(), Some((spec.key, value)))
-        } else {
-            let mut edits: Vec<(Option<&'static str>, &'static str, TomlValue)> = self
-                .unsaved_config_edits
-                .iter()
-                .filter(|e| e.key != spec.key)
-                .map(|e| (e.table, e.field, e.value.clone()))
-                .collect();
-            edits.push((spec.table, spec.field, value.clone()));
-            edits
-        };
-        save_config_keys(&path, &combined)?;
+        let mut combined: Vec<(Option<&'static str>, &'static str, TomlValue)> = self
+            .unsaved_config_edits
+            .iter()
+            .filter(|e| e.key != spec.key)
+            .map(|e| (e.table, e.field, e.value.clone()))
+            .collect();
+        combined.push((spec.table, spec.field, value.clone()));
+        write_config_or_recreate(&path, self.config(), Some((spec.key, value)), &combined)?;
         self.unsaved_config_edits.clear();
         Ok(())
     }
@@ -344,17 +384,14 @@ impl State {
             return false;
         }
         let path = self.dir.join("config.toml");
-        let edits: Vec<(Option<&'static str>, &'static str, TomlValue)> = if !path.exists() {
-            full_live_config_edits(self.config(), None)
-        } else {
-            self.unsaved_config_edits
-                .iter()
-                .map(|e| (e.table, e.field, e.value.clone()))
-                .collect()
-        };
-        if save_config_keys(&path, &edits).is_ok() {
+        let edits: Vec<(Option<&'static str>, &'static str, TomlValue)> = self
+            .unsaved_config_edits
+            .iter()
+            .map(|e| (e.table, e.field, e.value.clone()))
+            .collect();
+        if write_config_or_recreate(&path, self.config(), None, &edits).is_ok() {
             self.unsaved_config_edits.clear();
-            crate::settings::clear_save_failed_banner(self);
+            crate::settings::clear_save_failed_banner(self, true);
             if self.toast.active().is_some_and(|t| t.message.starts_with("Not saved yet.")) {
                 self.dismiss_toast();
             }
@@ -379,12 +416,14 @@ impl State {
     }
 
     /// Reloads `config.toml` only (never touches `keys.toml` or `mods/`).
+    /// Validates and canonicalizes every key against the same rules as Settings and the bar,
+    /// keeping live values for any single bad key without discarding the rest of the file.
     /// Returns `true` only when a setting value, theme, or config-error toast actually changed.
     pub fn reload_config(&mut self) -> bool {
-        let mut loaded = files::load(&self.dir);
+        let mut loaded = files::load_with_fallback(&self.dir, self.config());
         self.file_problems[PROB_CONFIG] = loaded.problems;
         let mut changed = false;
-        let mut disk_overrode: Option<(&'static str, String)> = None;
+        let mut disk_overrode: Vec<(&'static str, String)> = Vec::new();
         if loaded.config_ok && !loaded.config_missing {
             self.history_expiry.config_read();
             // Reconcile pending unsaved live edits against disk before diffing:
@@ -392,7 +431,7 @@ impl State {
             // - disk == edit.base: file did not deliberately edit this key (e.g. typo fixed or
             //   another key saved), so keep our live value in `loaded.config` and retain the entry.
             // - otherwise: disk deliberately changed this key to another value; drop, let disk win,
-            //   and note the override so the person isn't left wondering why their choice moved.
+            //   and note every overridden key so the person isn't left wondering why their choice moved.
             self.unsaved_config_edits.retain(|edit| {
                 let Some(spec) = core_settings::find(edit.key) else {
                     return false;
@@ -407,9 +446,7 @@ impl State {
                     );
                     true
                 } else {
-                    if disk_overrode.is_none() {
-                        disk_overrode = Some((spec.key, core_settings::display_value(&loaded.config, spec)));
-                    }
+                    disk_overrode.push((spec.key, core_settings::display_value(&loaded.config, spec)));
                     false
                 }
             });
@@ -418,16 +455,24 @@ impl State {
             // and clear the stale save-failed banner so the next launch keeps what is on screen.
             if !self.unsaved_config_edits.is_empty() {
                 changed |= self.flush_unsaved_config_edits();
-            } else if disk_overrode.is_some() {
-                changed |= crate::settings::clear_save_failed_banner(self);
+            } else if !disk_overrode.is_empty() {
+                changed |= crate::settings::clear_save_failed_banner(self, false);
             }
         }
         if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) && changed {
             eprintln!("lointain: config reloaded: transparency {:?}", self.config().transparency);
         }
         changed |= self.sync_file_problem_toast(Some(PROB_CONFIG));
-        if let Some((key, disp)) = disk_overrode && self.file_problems.iter().all(Vec::is_empty) {
-            self.notify(format!("config.toml sets {key} to {disp}"));
+        if !disk_overrode.is_empty() && self.file_problems.iter().all(Vec::is_empty) {
+            let note = match disk_overrode.as_slice() {
+                [(key, disp)] => format!("config.toml sets {key} to {disp}"),
+                [(k1, _), (k2, _)] => format!("config.toml sets {k1} and {k2}"),
+                many => {
+                    let keys: Vec<&str> = many.iter().map(|(k, _)| *k).collect();
+                    format!("config.toml sets {}", keys.join(", "))
+                }
+            };
+            self.notify(note);
             changed = true;
         }
         changed
@@ -530,9 +575,9 @@ mod tests {
         let mut s = State::demo();
         let mut order: Vec<String> = Vec::new();
         let changed = s
-            .apply_setting_inner(
+            .apply_setting_with_hook(
                 SettingChange::Set { key: "transparency", value: TomlValue::Str("low".into()) },
-                Some(&mut |st: &mut State, fact: &SettingFact| {
+                &mut |st: &mut State, fact: &SettingFact| {
                     order.push(format!("fact:{fact:?}"));
                     if *fact == SettingFact::ValueChanged("transparency") {
                         // Queue two nested changes during the outer reaction: neither executes until
@@ -544,7 +589,7 @@ mod tests {
                         assert!(st.config().restore_session, "nested change 2 has not mutated state mid-outer-reaction");
                         order.push("outer-done".into());
                     }
-                }),
+                },
             )
             .unwrap();
 
@@ -1479,19 +1524,23 @@ mod tests {
         assert!(!s.theme.dark());
         assert_eq!(s.config().extensions, vec!["/tmp/keep-ext"]);
 
-        // M10: a refused queued change during a reaction does not fail the outer call or abort later items.
+        // M10 + R3 F5: a refused queued change during a reaction does not fail the outer call or
+        // abort later items, and re-entrant `apply_and_save` returns Err rather than dropping disk writes.
+        let mut reentrant_save_err = false;
         let ok = s
-            .apply_setting_inner(
+            .apply_setting_with_hook(
                 SettingChange::Set { key: "transparency", value: TomlValue::Str("low".into()) },
-                Some(&mut |st: &mut State, fact: &SettingFact| {
+                &mut |st: &mut State, fact: &SettingFact| {
                     if *fact == SettingFact::ValueChanged("transparency") {
+                        reentrant_save_err = st.apply_and_save_one("icon_labels", TomlValue::Bool(true)).is_err();
                         let _ = st.apply_setting(SettingChange::Set { key: "transparency", value: TomlValue::Str("bogus".into()) });
                         let _ = st.apply_setting(SettingChange::Set { key: "icon_labels", value: TomlValue::Bool(true) });
                     }
-                }),
+                },
             )
             .expect("refused queued change must not fail outer apply_setting");
         assert!(ok);
+        assert!(reentrant_save_err, "apply_and_save must refuse re-entrant calls out loud");
         assert_eq!(s.config().transparency, "low");
         assert!(s.config().icon_labels, "subsequent valid queued change must still run");
 
@@ -1538,5 +1587,309 @@ mod tests {
         }
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ---- Round 3 regression & edge-case tests --------------------------------------------------
+
+    /// Round 3 F1 & F2: per-key validation & canonicalization on launch and reload keep every valid
+    /// setting even when one key (like `spaces = []`, a >48-char space name, `sidebar.side = "top"`,
+    /// `downloads.folder = ""`, or a nonexistent download folder) is invalid, and canonicalize
+    /// mixed-case spellings like `"HIGH"` and `"Dark"` identically to Settings and the bar.
+    #[test]
+    fn per_key_file_validation_and_canonicalization_preserve_other_settings() {
+        let root = std::env::temp_dir().join(format!("lointain-per-key-val-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("launch");
+        files::ensure_defaults(&dir);
+        let cfg_path = dir.join("config.toml");
+
+        // F1: spaces=[] + valid search/restore/transparency -> valid keys MUST still load!
+        std::fs::write(
+            &cfg_path,
+            "transparency = \"HIGH\"\nrestore_session = false\nspaces = []\n\n[search]\nname = \"Kagi\"\nurl = \"https://kagi.com/search?q={}\"\n\n[pages]\nscheme = \"Dark\"\n",
+        )
+        .unwrap();
+        let loaded = files::load(&dir);
+        assert!(loaded.config_ok, "valid TOML with one bad key keeps config_ok=true");
+        assert_eq!(loaded.config.transparency, "high", "mixed-case transparency canonicalized");
+        assert_eq!(loaded.config.pages.scheme, "dark", "mixed-case pages.scheme canonicalized");
+        assert!(!loaded.config.restore_session, "restore_session preserved despite bad spaces");
+        assert_eq!(loaded.config.search.name, "Kagi", "search.name preserved despite bad spaces");
+        assert_eq!(loaded.config.spaces, Config::default().spaces, "only invalid key falls back");
+        assert!(loaded.problems.iter().any(|p| p.contains("spaces")), "pill names the bad key: {:?}", loaded.problems);
+
+        // F2: on reload, bad keys (`sidebar.side = "top"`, `tabs.max_awake = 99999`,
+        // `downloads.folder = ""`, nonexistent download folder, `agents.program = "bogus"`) keep
+        // their current live values and report problems while valid keys in the same file apply.
+        let mut s = State::with(
+            dir.clone(),
+            loaded.config,
+            lointain_core::theme::Theme::default_theme(),
+            lointain_core::Browser::first_run(&Config::default().spaces),
+            vec![],
+            Mods::default(),
+            Box::new(lointain_engine::seam::Replay::new(vec![])),
+        );
+        std::fs::write(
+            &cfg_path,
+            "icon_labels = true\n\n[sidebar]\nside = \"top\"\n\n[tabs]\nmax_awake = 99999\n\n[downloads]\nfolder = \"\"\n\n[agents]\nprogram = \"bogus\"\n",
+        )
+        .unwrap();
+        assert!(s.reload_config());
+        assert!(s.config().icon_labels, "valid key in same file applied");
+        assert_eq!(s.config().sidebar.side, "left", "invalid sidebar.side kept live value");
+        assert_eq!(s.config().tabs.max_awake, 0, "out-of-range max_awake kept live value");
+        assert_eq!(s.config().downloads.folder, "~/Downloads", "empty downloads.folder kept live value");
+        assert_eq!(s.config().agents.program, "claude", "invalid agents.program kept live value");
+        assert!(s.toast.active().is_some_and(|t| t.message.contains("config.toml:")));
+
+        // Nonexistent custom download folder is refused on reload, matching Settings & bar.
+        std::fs::write(&cfg_path, "[downloads]\nfolder = \"/no/such/lointain/folder\"\n").unwrap();
+        assert!(s.reload_config());
+        assert_eq!(s.config().downloads.folder, "~/Downloads");
+        assert!(s.toast.active().is_some_and(|t| t.message.contains("does not exist")));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Round 3 F3 (X1, X5, X6, X7, X8, X9, X15, X17) + F4 + F6 + F7:
+    /// proves `poll_inner` reads `CONFIG_CHANGED`/`KEYS_CHANGED`/`MODS_CHANGED`, `on_quit` flushes
+    /// waiting edits, missing-file recreation preserves comments & live settings across all 3 paths,
+    /// refused `apply_and_persist` & `toggle_pin` surface errors, dismissed file pills stay quiet
+    /// on unrelated reloads, disk-wins clears `"Not saved yet."` without saying `"Settings saved"`
+    /// while preserving unrelated validation banners, and `add_unpacked`/`forget_unpacked` use
+    /// unified save error formatting.
+    #[test]
+    fn watcher_flags_on_quit_and_edge_cases_hold() {
+        use rune::{App, Env};
+
+        let root = std::env::temp_dir().join(format!("lointain-r3-edges-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+
+        // X17: real `CONFIG_CHANGED`, `KEYS_CHANGED`, `MODS_CHANGED` flags driven through `poll_inner`!
+        let dir_flags = root.join("flags");
+        files::ensure_defaults(&dir_flags);
+        std::fs::write(
+            dir_flags.join("mods/m1.luau"),
+            "lointain.command({ id = \"m1\", title = \"M1\", keywords = \"m1\" }, function() end)\n",
+        )
+        .unwrap();
+        let s_flags = State::with(
+            dir_flags.clone(),
+            Config::default(),
+            lointain_core::theme::Theme::default_theme(),
+            lointain_core::Browser::first_run(&Config::default().spaces),
+            vec![],
+            Mods::default(),
+            Box::new(lointain_engine::seam::Replay::new(vec![])),
+        );
+        crate::INITIAL.with(|i| *i.borrow_mut() = Some(s_flags));
+        let mut rt = App::new(crate::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+
+        // Edit config.toml + keys.toml + mods/, raise ONLY CONFIG_CHANGED -> only config reloads!
+        let cfg_text = lointain_core::config_edit::set_config_key(
+            &std::fs::read_to_string(dir_flags.join("config.toml")).unwrap(),
+            None,
+            "transparency",
+            &TomlValue::Str("high".into()),
+        );
+        std::fs::write(dir_flags.join("config.toml"), cfg_text).unwrap();
+        std::fs::write(dir_flags.join("keys.toml"), "\"sidebar.toggle\" = \"cmd+k\"\n").unwrap();
+        let keys_before = rt.state.keymap.clone();
+        crate::signal_file_changes(files::FileChanges { config: true, keys: false, mods: false });
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.config().transparency, "high", "CONFIG_CHANGED must reload config.toml in poll_inner");
+        assert_eq!(rt.state.keymap, keys_before, "CONFIG_CHANGED alone must not reload keys.toml");
+        assert!(rt.state.mod_commands.is_empty(), "CONFIG_CHANGED alone must not reload mods/");
+
+        // Raise KEYS_CHANGED -> keys.toml reloads; mods/ still untouched!
+        crate::signal_file_changes(files::FileChanges { config: false, keys: true, mods: false });
+        rt.frame(1.0 / 60.0);
+        assert_ne!(rt.state.keymap, keys_before, "KEYS_CHANGED must reload keys.toml in poll_inner");
+        assert!(rt.state.mod_commands.is_empty(), "KEYS_CHANGED alone must not reload mods/");
+
+        // Raise MODS_CHANGED -> mods/ reloads!
+        crate::signal_file_changes(files::FileChanges { config: false, keys: false, mods: true });
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.mod_commands.iter().any(|c| c.title == "M1"), "MODS_CHANGED must reload mods/ in poll_inner");
+
+        // X1: on_quit flushes pending unsaved edits when config.toml becomes writable!
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let cfg_p = dir_flags.join("config.toml");
+            std::fs::set_permissions(&cfg_p, std::fs::Permissions::from_mode(0o444)).unwrap();
+            crate::settings::toggle_icon_labels(&mut rt.state);
+            assert!(rt.state.config().icon_labels && !rt.state.unsaved_config_edits.is_empty());
+            std::fs::set_permissions(&cfg_p, std::fs::Permissions::from_mode(0o644)).unwrap();
+            rt.update(|s, tx| crate::on_quit(s, tx));
+            assert!(rt.state.unsaved_config_edits.is_empty(), "on_quit must flush pending edits");
+            let on_disk = Config::parse(&std::fs::read_to_string(&cfg_p).unwrap()).unwrap();
+            assert!(on_disk.icon_labels, "on_quit must write waiting icon_labels=true to disk");
+        }
+
+        // X8 & X7: refused change through shared `apply_and_persist` (not `set_ai_provider`) AND
+        // refused `toggle_pin` (id > 64 chars) both surface errors instead of reporting success/silence.
+        let dir_err = root.join("refused");
+        files::ensure_defaults(&dir_err);
+        let mut s = State::with(
+            dir_err.clone(),
+            Config::default(),
+            lointain_core::theme::Theme::default_theme(),
+            lointain_core::Browser::first_run(&Config::default().spaces),
+            vec![],
+            Mods::default(),
+            Box::new(lointain_engine::seam::Replay::new(vec![])),
+        );
+        crate::settings::set_transparency(&mut s, "bogus");
+        assert!(
+            s.settings.feedback.as_ref().is_some_and(|f| f.is_err && f.msg.contains("bogus")),
+            "apply_and_persist refusal must report error, never success: {:?}",
+            s.settings.feedback
+        );
+        let long_id = "z".repeat(65);
+        s.ext_manager.pins_cleared = true;
+        assert!(!crate::ext_manager::toggle_pin(&mut s, &long_id));
+        assert!(
+            s.toast.active().is_some_and(|t| t.message.contains("64 characters")),
+            "refused toggle_pin must surface error: {:?}",
+            s.toast.active()
+        );
+
+        // X9: closing the broken-file pill is remembered across an unrelated reload of another file.
+        s.dismiss_toast();
+        std::fs::write(dir_err.join("keys.toml"), "\"sidebar.toggle\" = [123\n").unwrap();
+        assert!(s.reload_keys());
+        assert!(s.toast.active().is_some());
+        assert!(s.dismiss_toast());
+        assert!(s.toast.active().is_none());
+        assert!(!s.reload_config(), "unrelated clean config reload must respect dismissed keys pill");
+        assert!(s.toast.active().is_none(), "dismissed keys pill must stay dismissed on unrelated reload");
+
+        // X15 + F4: when disk overrides 2 unsaved keys, banner clears (NOT "Settings saved"),
+        // pill names both keys, and an unrelated validation banner is NOT wiped by flush!
+        let dir_win = root.join("disk-win");
+        files::ensure_defaults(&dir_win);
+        let cfg_win = dir_win.join("config.toml");
+        let base_win = std::fs::read_to_string(&cfg_win).unwrap();
+        let disk_two = lointain_core::config_edit::set_config_key(
+            &lointain_core::config_edit::set_config_key(&base_win, None, "transparency", &TomlValue::Str("low".into())),
+            Some("tabs"),
+            "sleep_after",
+            &TomlValue::Int(15),
+        );
+        std::fs::write(&cfg_win, format!("broken = = =\n{disk_two}")).unwrap();
+        let mut s_win = State::with(
+            dir_win.clone(),
+            Config::default(),
+            lointain_core::theme::Theme::default_theme(),
+            lointain_core::Browser::first_run(&Config::default().spaces),
+            vec![],
+            Mods::default(),
+            Box::new(lointain_engine::seam::Replay::new(vec![])),
+        );
+        crate::settings::set_transparency(&mut s_win, "high");
+        crate::settings::set_sleep_after(&mut s_win, 60);
+        assert!(s_win.settings.feedback.as_ref().is_some_and(|f| f.is_err && f.msg.starts_with("Not saved yet.")));
+        std::fs::write(&cfg_win, &disk_two).unwrap();
+        assert!(s_win.reload_config());
+        assert_eq!(s_win.config().transparency, "low");
+        assert_eq!(s_win.config().tabs.sleep_after, 15);
+        assert!(s_win.settings.feedback.is_none(), "disk-wins must clear red banner without saying Settings saved: {:?}", s_win.settings.feedback);
+        assert!(
+            s_win.toast.active().is_some_and(|t| t.message.contains("transparency") && t.message.contains("tabs.sleep_after")),
+            "pill must name all overridden keys: {:?}",
+            s_win.toast.active()
+        );
+
+        // Unrelated validation banner is NOT wiped when a waiting edit later flushes!
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let dir_keep = root.join("keep-err");
+            files::ensure_defaults(&dir_keep);
+            let cfg_keep = dir_keep.join("config.toml");
+            let mut s_keep = State::with(
+                dir_keep.clone(),
+                Config::default(),
+                lointain_core::theme::Theme::default_theme(),
+                lointain_core::Browser::first_run(&Config::default().spaces),
+                vec![],
+                Mods::default(),
+                Box::new(lointain_engine::seam::Replay::new(vec![])),
+            );
+            std::fs::set_permissions(&cfg_keep, std::fs::Permissions::from_mode(0o444)).unwrap();
+            crate::settings::toggle_icon_labels(&mut s_keep);
+            // Trigger an unrelated validation error banner.
+            crate::settings::set_transparency(&mut s_keep, "bogus");
+            assert!(s_keep.settings.feedback.as_ref().is_some_and(|f| f.is_err && f.msg.contains("bogus")));
+            std::fs::set_permissions(&cfg_keep, std::fs::Permissions::from_mode(0o644)).unwrap();
+            assert!(s_keep.flush_unsaved_config_edits());
+            assert!(
+                s_keep.settings.feedback.as_ref().is_some_and(|f| f.is_err && f.msg.contains("bogus")),
+                "flushing waiting edits must not overwrite an unrelated validation error banner"
+            );
+
+            // F6: add_unpacked & forget_unpacked use unified "Not saved yet." wording and Settings banner/pill.
+            let ext_dir = dir_keep.join("ext1");
+            std::fs::create_dir_all(&ext_dir).unwrap();
+            std::fs::write(ext_dir.join("manifest.json"), r#"{"name":"E1","manifest_version":3,"version":"1.0"}"#).unwrap();
+            let ext_str = ext_dir.to_string_lossy().into_owned();
+            std::fs::set_permissions(&cfg_keep, std::fs::Permissions::from_mode(0o444)).unwrap();
+            let err = crate::ext_manager::add_unpacked(&mut s_keep, &ext_str).unwrap_err();
+            assert!(err.starts_with("Not saved yet."), "add_unpacked error must use unified format: {err}");
+            std::fs::set_permissions(&cfg_keep, std::fs::Permissions::from_mode(0o644)).unwrap();
+            crate::ext_manager::add_unpacked(&mut s_keep, &ext_str).unwrap();
+            std::fs::set_permissions(&cfg_keep, std::fs::Permissions::from_mode(0o444)).unwrap();
+            crate::ext_manager::forget_unpacked(&mut s_keep, &ext_str);
+            assert!(
+                s_keep.toast.active().is_some_and(|t| t.is_persistent() && t.message.starts_with("Not saved yet.") && t.action == Some(lointain_core::toast::ToastAction::OpenConfig)),
+                "forget_unpacked must use persistent save-error pill with OpenConfig: {:?}",
+                s_keep.toast.active()
+            );
+            std::fs::set_permissions(&cfg_keep, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+            // X5, X6 & F7: missing-file recreation via `add_unpacked` AND via `flush_unsaved_config_edits`
+            // writes the full commented config (not 1 key, and keeps DEFAULT_FILE comments).
+            let dir_miss = root.join("missing-all");
+            files::ensure_defaults(&dir_miss);
+            let cfg_miss = dir_miss.join("config.toml");
+            let ext2 = dir_miss.join("ext2");
+            std::fs::create_dir_all(&ext2).unwrap();
+            std::fs::write(ext2.join("manifest.json"), r#"{"name":"E2","manifest_version":3,"version":"1.0"}"#).unwrap();
+            let mut s_miss = State::with(
+                dir_miss.clone(),
+                Config::default(),
+                lointain_core::theme::Theme::default_theme(),
+                lointain_core::Browser::first_run(&Config::default().spaces),
+                vec![],
+                Mods::default(),
+                Box::new(lointain_engine::seam::Replay::new(vec![])),
+            );
+            crate::settings::set_transparency(&mut s_miss, "high");
+            crate::settings::set_page_scheme(&mut s_miss, "dark");
+            // X5: add_unpacked into deleted config.toml preserves transparency="high" and comments.
+            std::fs::remove_file(&cfg_miss).unwrap();
+            crate::ext_manager::add_unpacked(&mut s_miss, &ext2.to_string_lossy()).unwrap();
+            let recreated1 = std::fs::read_to_string(&cfg_miss).unwrap();
+            assert!(recreated1.contains("# Lointain settings."), "recreated file must keep DEFAULT_FILE comments");
+            let parsed1 = Config::parse(&recreated1).unwrap();
+            assert_eq!((parsed1.transparency.as_str(), parsed1.pages.scheme.as_str()), ("high", "dark"));
+
+            // X6: flush_unsaved_config_edits into deleted config.toml preserves all live settings.
+            std::fs::set_permissions(&cfg_miss, std::fs::Permissions::from_mode(0o444)).unwrap();
+            crate::settings::toggle_icon_labels(&mut s_miss);
+            std::fs::set_permissions(&cfg_miss, std::fs::Permissions::from_mode(0o644)).unwrap();
+            std::fs::remove_file(&cfg_miss).unwrap();
+            assert!(s_miss.flush_unsaved_config_edits());
+            let recreated2 = std::fs::read_to_string(&cfg_miss).unwrap();
+            assert!(recreated2.contains("# Lointain settings."));
+            let parsed2 = Config::parse(&recreated2).unwrap();
+            assert_eq!((parsed2.transparency.as_str(), parsed2.pages.scheme.as_str(), parsed2.icon_labels), ("high", "dark", true));
+        }
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

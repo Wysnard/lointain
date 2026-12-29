@@ -557,7 +557,6 @@ pub fn toggle_pin(s: &mut State, id: &str) -> bool {
             }
             now_pinned
         }
-        Ok(crate::state::settings::SaveOutcome::Queued) => !now_pinned,
         Err(reason) => {
             if s.settings_active() {
                 crate::settings::report_global_error(s, reason);
@@ -710,7 +709,8 @@ pub fn add_unpacked(s: &mut State, folder: &str) -> Result<String, String> {
         let mut list = s.config().extensions.clone();
         list.push(folder.to_string());
         let val = TomlValue::StrArray(list);
-        s.save_config_key_flushing_unsaved("extensions", &val)?;
+        s.save_config_key_flushing_unsaved("extensions", &val)
+            .map_err(|e| crate::state::settings::format_save_error(&e))?;
         s.apply_setting(SettingChange::Set { key: "extensions", value: val })?;
     }
     Ok(name)
@@ -736,7 +736,12 @@ pub fn forget_unpacked(s: &mut State, raw: &str) {
     }
     let val = TomlValue::StrArray(list);
     if let Err(e) = s.save_config_key_flushing_unsaved("extensions", &val) {
-        s.notify(&e);
+        let msg = crate::state::settings::format_save_error(&e);
+        if s.settings_active() {
+            crate::settings::report_global_error(s, msg);
+        } else {
+            s.warn_save_error(msg);
+        }
         return;
     }
     let _ = s.apply_setting(SettingChange::Set { key: "extensions", value: val });
