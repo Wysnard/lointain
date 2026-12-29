@@ -639,6 +639,9 @@ pub(crate) fn run_live(s: &mut State, step: &str, tx: &mut Tx) -> Result<(serde_
     if matches!(step, "accept" | "cancel") && s.confirm.is_none() {
         return Err(format!("{step}: no open confirmation dialog"));
     }
+    if step == "enter" && !s.bar.open {
+        return Err("enter: command bar is closed".into());
+    }
     run_checked(s, step, tx, &mut outcome);
     match outcome {
         StepOutcome::Ok => Ok((serde_json::json!({ "step": step }), true)),
@@ -934,10 +937,16 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         }
         // Puts the active tab in a new folder NAME.
         "folder" => {
+            if arg.trim().is_empty() {
+                *outcome = StepOutcome::Err("folder: missing folder NAME (use folder=NAME)".into());
+                return;
+            }
             let sp = s.b.active_space;
             if let Some(t) = s.b.current().active {
                 let _ = s.b.create_folder(sp, arg, lointain_core::Section::Regular, &[t]);
                 tx.animated();
+            } else {
+                *outcome = StepOutcome::Err("folder: no active tab".into());
             }
         }
         // Prints whether the active tab is kept, its folder and whether that is kept, how many
@@ -1215,27 +1224,35 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 eprintln!("[poke] active None OK");
                 return;
             };
-            let (url, title, loading) = s.b.tab(id).map_or(("", "", false), |t| (t.url.as_str(), t.title.as_str(), t.loading));
-            let pending = s.pending.contains_key(&id);
-            if let Some(rec) = s.recovery.get(&id)
-                && !rec.retrying
-                && !loading
-                && !pending
-            {
-                let msg = format!("active tab {} {url} FAILED: {:?} {:?}", id.0, rec.kind, rec.heading());
-                eprintln!("[poke] {msg}");
-                *outcome = StepOutcome::Err(msg);
-            } else if let Some(err) = engine::last_load_error(id.0)
-                && !loading
-                && !pending
-            {
-                let msg = format!("active tab {} {url} FAILED: load error {err}", id.0);
-                eprintln!("[poke] {msg}");
-                *outcome = StepOutcome::Err(msg);
-            } else if loading || pending {
-                eprintln!("[poke] active tab {} {url} title={title:?} LOADING", id.0);
-            } else {
-                eprintln!("[poke] active tab {} {url} title={title:?} OK", id.0);
+            let partner = s.b.active_split().and_then(|sp| sp.partner(id));
+            let mut failed_msgs = Vec::new();
+            for (role, tid) in [("active", Some(id)), ("split partner", partner)] {
+                let Some(tid) = tid else { continue };
+                let (url, title, loading) = s.b.tab(tid).map_or(("", "", false), |t| (t.url.as_str(), t.title.as_str(), t.loading));
+                let pending = s.pending.contains_key(&tid);
+                if let Some(rec) = s.recovery.get(&tid)
+                    && !rec.retrying
+                    && !loading
+                    && !pending
+                {
+                    let msg = format!("{role} tab {} {url} FAILED: {:?} {:?}", tid.0, rec.kind, rec.heading());
+                    eprintln!("[poke] {msg}");
+                    failed_msgs.push(msg);
+                } else if let Some(err) = engine::last_load_error(tid.0)
+                    && !loading
+                    && !pending
+                {
+                    let msg = format!("{role} tab {} {url} FAILED: load error {err}", tid.0);
+                    eprintln!("[poke] {msg}");
+                    failed_msgs.push(msg);
+                } else if loading || pending {
+                    eprintln!("[poke] {role} tab {} {url} title={title:?} LOADING", tid.0);
+                } else {
+                    eprintln!("[poke] {role} tab {} {url} title={title:?} OK", tid.0);
+                }
+            }
+            if !failed_msgs.is_empty() {
+                *outcome = StepOutcome::Err(failed_msgs.join("; "));
             }
         }
         "state?" => {
@@ -1275,12 +1292,16 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "report-read" => {
             if let Some(c) = &mut s.reports.card {
                 c.reading = true;
+                tx.animated();
+            } else {
+                *outcome = StepOutcome::Err("report-read: no open crash report".into());
             }
-            tx.animated();
         }
         "report-write" => {
             if let Some(c) = &mut s.reports.card {
                 c.note = rune::TextEdit::new(arg);
+            } else {
+                *outcome = StepOutcome::Err("report-write: no open crash report".into());
             }
         }
         "report-send" => {
@@ -1307,7 +1328,13 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 *outcome = StepOutcome::Err(format!("pill-put {arg:?}: want finite x:y"));
             }
         }
-        "pill-small" => crate::agent_pill::shrink(s, tx),
+        "pill-small" => {
+            if crate::agent_pill::describe(s) == "none" {
+                *outcome = StepOutcome::Err("pill-small: no active agent pill".into());
+                return;
+            }
+            crate::agent_pill::shrink(s, tx);
+        }
         // Presses a button of the newest task's folder: stop, again, read, signin, install.
         "task" => {
             let Some(act) = crate::agent_rows::Act::ALL.into_iter().find(|a| a.name() == arg) else {
@@ -1352,8 +1379,14 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         }
         // Runs page JS that copies some text into the title; `dump` prints it.
         "title-from" => {
+            if arg.trim().is_empty() {
+                *outcome = StepOutcome::Err("title-from: missing JS expression (use title-from=EXPR)".into());
+                return;
+            }
             if let Some(t) = s.b.current().active {
                 engine::eval(t.0, &format!("document.title = 'PAGE:' + (({arg}) || 'none')"));
+            } else {
+                *outcome = StepOutcome::Err("title-from: no active tab".into());
             }
         }
         // Lets the active tab's page go and makes a new one under the same key in one step
@@ -1776,6 +1809,12 @@ mod tests {
                 "accept",
                 "cancel",
                 "pill-open",
+                "pill-small",
+                "report-read",
+                "report-write=x",
+                "folder",
+                "title-from=",
+                "enter",
             ] {
                 arg_errs.push((step, run_live(s, step, tx).is_err()));
             }

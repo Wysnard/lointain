@@ -275,6 +275,7 @@ broad_whole_app = False
 whole_app_mods = set()
 broad_scenes = False
 fallback_reasons = []
+uncovered_files = []
 
 for f in files:
     # Direct test edits: run that exact test module
@@ -324,7 +325,10 @@ for f in files:
     if f == "scripts/session.sh":
         extra_cmds.add("scripts/check-session.sh")
         continue
-    if f.startswith("docs/") or f.endswith(".md") or f.startswith("scripts/"):
+    if f.startswith("docs/") or f.endswith(".md"):
+        continue
+    if f.startswith("scripts/"):
+        uncovered_files.append(f)
         continue
 
     # Manifest / lock / toolchain / cargo config / global theme / core derive / shared app state: full broad check
@@ -433,6 +437,8 @@ for f in files:
         if f.startswith("crates/app/tests/"):
             broad_whole_app = True
         fallback_reasons.append(f"{f} (unmatched code file -> broad suite)")
+    elif not matched:
+        uncovered_files.append(f)
 
 if need_core_all:
     extra_cmds.discard("cargo test -p lointain-core --test cli_parse")
@@ -732,18 +738,25 @@ if run_fast:
             if c.startswith("scripts/check-"):
                 skipped.append(c)
 
+    uncovered_note = ""
+    if uncovered_files:
+        shown = ", ".join(uncovered_files[:6])
+        if len(uncovered_files) > 6:
+            shown += f" (+{len(uncovered_files) - 6} more)"
+        uncovered_note = f" No check covers: {shown}."
+
     if fast_failed:
         sys.stdout.flush()
-        print(f"\ncheck-changed --fast: FAILED ({', '.join(fast_failed)})", file=sys.stderr)
+        print(f"\ncheck-changed --fast: FAILED ({', '.join(fast_failed)}).{uncovered_note}", file=sys.stderr)
     elif not test_specs and not fast_extras:
         if skipped:
-            print(f"\ncheck-changed --fast: ok (no fast checks). Not run: {', '.join(skipped)}")
+            print(f"\ncheck-changed --fast: ok (no fast checks). Not run: {', '.join(skipped)}.{uncovered_note}")
         else:
             print(f"\ncheck-changed --fast: no automatic check covers: {', '.join(files)}")
     else:
         detail = fast_summary or f"{len(fast_extras)} extra check(s)"
-        not_run = f" Not run: {', '.join(skipped)}" if skipped else ""
-        print(f"\ncheck-changed --fast: ok ({detail}).{not_run}")
+        not_run = f" Not run: {', '.join(skipped)}." if skipped else ""
+        print(f"\ncheck-changed --fast: ok ({detail}).{not_run}{uncovered_note}")
 
 if run_scenes and scene_cmd:
     print(f"\n>>> {' '.join(scene_cmd)}", flush=True)

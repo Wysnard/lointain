@@ -30,7 +30,7 @@ LOINTAIN_HOME=$(scripts/session.sh home) ...                        # only the f
 ```
 
 - **Default to a temporary session.** Name one only when tabs or logins must survive a restart.
-- **Truthful gates:** `wait-loaded` and `inspect` fail immediately (non-zero, with reason) on recovery/load-failed pages as well as Chromium certificate and security/policy errors (e.g. `https://expired.badssl.com/`, `http://127.0.0.1:1/`).
+- **Truthful gates:** `wait-loaded` and `inspect` fail immediately (non-zero, with reason) on recovery/load-failed pages as well as Chromium certificate and security/policy errors (e.g. `https://expired.badssl.com/`, `http://127.0.0.1:1/`), and `inspect` checks both the active tab and its active split partner. HTTP 404/500 responses count as loaded because the server answered with a page.
 - **Background screenshot caveat:** in a background session macOS skips redrawing occluded Rune UI windows, so the command bar (`overlays?` reports `Bar none`), sidebar, address bar, and native recovery screens ("This page didn't load") can be stale or blank in `shot` PNGs. Use `session.sh inspect` for live UI/recovery state, `lointain --scene <name> --snap` for Rune UI pixels (including recovery screens), or `LOINTAIN_E2E=1 session.sh start --foreground` for live UI captures.
 - **Isolation & cleanup:** only touches this checkout's sessions (`LOINTAIN_SESSIONS_DIR` defaults to `target/sessions`; temp sessions live in `LOINTAIN_TMP_SESSIONS_DIR`). Stop sessions before `scripts/bundle.sh`. Not the CLI's own `--session NAME` (which is Chromium alone, with no browser UI). After changing `session.sh` or `test-sites.py`, run `scripts/check-session.sh`.
 
