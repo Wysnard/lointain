@@ -1,5 +1,6 @@
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::button::Button;
+use lointain_ui::inputs::Segmented;
 use lointain_ui::wizard::{self, Fit, Wizard};
 
 use super::*;
@@ -745,6 +746,7 @@ fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
         let mark = crate::icons::agent_el(l, s.welcome.agent_is.name(), 18.0).opacity(if s.welcome.agent.ready() { 1.0 } else { 0.4 });
         list = list.child(summary_line(l, "welcome-summary-agent", "Your agent", agent_summary(&s.welcome.agent).into(), mark, line_py, true));
     }
+    list = list.child(password_line(s, l, fit, line_py));
     list = list.child(summary_line(
         l,
         "welcome-summary-default",
@@ -814,6 +816,35 @@ fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
     }
 
     content
+}
+
+/// Lointain saves no passwords by itself: which password manager to get, if any.
+fn password_line(s: &State, l: &Look, fit: Fit, py: f32) -> El {
+    let picked = s.welcome.password_manager;
+    let options = PasswordManager::ALL.map(|m| (m.id(), m.name())).into_iter().chain([("none", "Not now")]);
+    let pick = Segmented::new(l, "welcome-passwords").options(options).current(picked.map_or("none", |m| m.id())).pick(|s: &mut State, val, tx| {
+        s.welcome.password_manager = PasswordManager::ALL.into_iter().find(|m| m.id() == val);
+        tx.animated();
+    });
+    let note = match picked {
+        Some(_) => "Opens in the Web Store next.",
+        None => "Lointain leaves your passwords to one.",
+    };
+    col().key("welcome-summary-passwords").w_full().child(
+        row()
+            .w_full()
+            // The control is taller than a line of words: the row stays the height of the others.
+            .py((py - 5.0).max(3.0))
+            .gap(10.0)
+            .center_y()
+            .child(
+                col().grow(1.0).min_w(0.0).gap(1.0)
+                    .child(text("Password manager").font(l.font(14.0, 450.0)).color(l.foreground))
+                    .children((!fit.short).then(|| text(note).key("welcome-passwords-note").font(l.small()).color(l.muted_foreground).wrap())),
+            )
+            .child(pick),
+    )
+    .child(el().w_full().h(1.0).fill(l.border))
 }
 
 fn summary_line(l: &Look, key: &'static str, left: &str, right: String, badge: El, py: f32, divider: bool) -> El {

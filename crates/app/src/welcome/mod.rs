@@ -6,7 +6,7 @@
 //!    and optional real browser bookmarks/history import
 //! 3. Your agent — Claude Code or Codex, whether it is on this Mac and signed in, and the one thing
 //!    left to do, in Terminal (`lointain_core::agent_setup`); not there while "Ask your agent" is off
-//! 4. Ready to browse — live setup summary and explicit native macOS default-browser action
+//! 4. Ready to browse — live setup summary, a password manager to get, and explicit native macOS default-browser action
 //!
 //! Layout invariants:
 //! - Fixed footer with zero button movement across all steps (both desktop & 720×480).
@@ -93,6 +93,39 @@ impl Step {
             Step::MakeItYours => "Make it yours",
             Step::Agent => "Your agent",
             Step::Ready => "Start browsing",
+        }
+    }
+}
+
+/// The password managers the last step offers: Lointain saves no passwords by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PasswordManager {
+    Bitwarden,
+    OnePassword,
+}
+
+impl PasswordManager {
+    pub const ALL: [PasswordManager; 2] = [PasswordManager::Bitwarden, PasswordManager::OnePassword];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            PasswordManager::Bitwarden => "Bitwarden",
+            PasswordManager::OnePassword => "1Password",
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            PasswordManager::Bitwarden => "bitwarden",
+            PasswordManager::OnePassword => "1password",
+        }
+    }
+
+    /// Its own page in the Chrome Web Store, by the extension's id.
+    pub fn store_page(self) -> &'static str {
+        match self {
+            PasswordManager::Bitwarden => "https://chromewebstore.google.com/detail/bitwarden-password-manage/nngceckbapebfimnlniiiahkandclblb",
+            PasswordManager::OnePassword => "https://chromewebstore.google.com/detail/1password-password-manage/aeblfdkhhhdcdjpifhhbdiojplfjncoa",
         }
     }
 }
@@ -253,6 +286,8 @@ pub struct WelcomeState {
     agents_said: [Option<Found>; 2],
     /// Why Terminal could not be opened for it.
     pub agent_trouble: Option<&'static str>,
+    /// The password manager whose store page opens as the setup ends.
+    pub password_manager: Option<PasswordManager>,
     confirm_wait: Option<ConfirmWait>,
     bg_jobs: Vec<Receiver<BgMessage>>,
 }
@@ -281,6 +316,7 @@ impl Default for WelcomeState {
             agent_chosen: true,
             agents_said: [None; 2],
             agent_trouble: None,
+            password_manager: None,
             confirm_wait: None,
             bg_jobs: Vec::new(),
         }
@@ -928,7 +964,11 @@ fn go(s: &mut State, what: Move, tx: &mut Tx) {
         // At either end the key is taken, and nothing moves.
         Move::Stay => {}
         Move::Finish | Move::Skip => {
+            let get = s.welcome.password_manager.take().filter(|_| what == Move::Finish);
             s.finish_welcome();
+            if let Some(manager) = get {
+                crate::settings::open_store(s, manager.store_page());
+            }
             tx.animated();
         }
     }
@@ -1404,6 +1444,28 @@ mod tests {
         rt.key(KeyEvent { key: Key::Down, mods: Mods::default() });
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.welcome.demo, DemoView::Sidebar);
+    }
+
+    #[test]
+    fn a_picked_password_manager_opens_in_the_store_as_the_setup_ends() {
+        for (skip, pick, opens) in [(false, Some("bitwarden"), true), (false, Some("1password"), true), (false, None, false), (true, Some("bitwarden"), false)] {
+            let mut rt = welcome_runtime((1320.0, 860.0), Step::Ready);
+            if let Some(id) = pick {
+                click_key(&mut rt, &format!("welcome-passwords-{id}"));
+            }
+            let picked = rt.state.welcome.password_manager;
+            assert_eq!(picked.map(|m| m.id()), pick);
+            // From another Space: extensions are added in the first one.
+            let other = rt.state.b.spaces[1].id;
+            rt.update(move |s, tx| {
+                s.switch_space(other);
+                super::go(s, if skip { Move::Skip } else { Move::Finish }, tx);
+            });
+            let active = rt.state.b.current().active.and_then(|t| rt.state.b.tab(t)).map(|t| t.url.clone());
+            assert!(!rt.state.welcome.open);
+            assert_eq!(active.as_deref() == picked.map(|m| m.store_page()) && picked.is_some(), opens, "{pick:?}: {active:?}");
+            assert_eq!(rt.state.b.current().jar == lointain_core::JarId::ORIGINAL, opens);
+        }
     }
 
     #[test]

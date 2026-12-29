@@ -246,7 +246,7 @@ pub fn read_profile_access_map_from_tables(
 /// Reads real Chromium permission settings (`withholding_permissions`, `active_permissions`,
 /// `runtime_granted_permissions`) from `Profile/Default/Secure Preferences` and `Preferences`.
 pub fn read_profile_access_map(profile_dir: &Path) -> HashMap<String, (ProfileAccess, Option<PathBuf>)> {
-    let tables = crate::extensions::read_profile_prefs_tables(profile_dir);
+    let tables = crate::extensions::read_profile_prefs_tables(profile_dir).settings;
     read_profile_access_map_from_tables(&tables, profile_dir)
 }
 
@@ -373,7 +373,8 @@ fn classify_host_scope(hosts: &[String]) -> HostScope {
 fn collect_perm_hosts(obj: Option<&serde_json::Value>) -> Vec<String> {
     let mut out = Vec::new();
     let Some(obj) = obj.and_then(|v| v.as_object()) else { return out };
-    for key in ["explicit_hosts", "scriptable_hosts"] {
+    // Chromium writes the names in the singular.
+    for key in ["explicit_host", "scriptable_host", "explicit_hosts", "scriptable_hosts"] {
         if let Some(arr) = obj.get(key).and_then(|v| v.as_array()) {
             for h in arr.iter().filter_map(|v| v.as_str()) {
                 if is_host_pattern(h) {

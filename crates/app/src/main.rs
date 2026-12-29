@@ -147,6 +147,7 @@ fn main() {
     // The live checks (scripts/check-live.sh): the whole app, but under the desktop picture and never
     // the active app, so it takes no focus. See `engine::Options::background`.
     let background = std::env::var("LOINTAIN_BACKGROUND").is_ok_and(|v| v == "1");
+    lointain::ext_mirror::shield_first_space(&dir.join("Profile"));
     let initial_ext_snap = lointain::extensions::scan_disk(&extensions, &dir.join("Profile"));
     let unpacked_extensions = extensions.clone();
     // Lointain's own, which clears Chromium's copy of the history: in no list of extensions.
@@ -210,7 +211,14 @@ fn main() {
     // wipe are done and recorded as done before Chromium starts.
     lointain::jars::tidy_jars_before_chromium(&jars_lock, &profile, &mut jar_map, seed);
     drop(jars_lock);
-    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false, bench: false, background, jars: None }) {
+    // As each Space's profile opens, Chromium reads which extensions it is to have.
+    lointain::ext_mirror::note_own(&profile, &on_disk);
+    lointain::ext_mirror::write_files(&profile, initial_ext_snap.store.as_deref());
+    // Chromium reads a file as an extension asks for its app: the links have to be there first.
+    if let Err(e) = lointain::native_apps::link(&profile, &lointain::native_apps::sources(&files::home())) {
+        eprintln!("lointain: extensions may not reach the Mac apps they work with: {e}");
+    }
+    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false, bench: false, background, save_passwords: loaded.config.privacy.save_passwords, jars: None }) {
         eprintln!("lointain: {e}");
         std::process::exit(1);
     }
@@ -292,10 +300,12 @@ fn main() {
         initial_extensions: initial_ext_snap.extensions.clone(),
         initial_access: initial_ext_snap.access.clone(),
         initial_icons: initial_ext_snap.icons.clone(),
+        initial_store: initial_ext_snap.store.clone(),
     };
     state.extension_icons = initial_ext_snap.icons;
     state.extensions = initial_ext_snap.extensions;
     state.everywhere_extensions = Some(initial_ext_snap.config_ids);
+    state.ext_mirror = lointain::ext_mirror::ExtMirror::at_start(&profile, initial_ext_snap.store, &on_disk);
     state.unpacked_extensions = unpacked_extensions;
     state.ext_manager.access = initial_ext_snap.access;
     match files::load_keys(&dir) {

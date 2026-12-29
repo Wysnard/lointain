@@ -248,6 +248,7 @@ pub fn for_action(action: Action) -> &'static Icon {
         Action::ToggleSidebar | Action::FocusSidebar => &SIDEBAR,
         Action::Appearance => &PALETTE,
         Action::Settings | Action::ChromiumSettings => &SETTINGS,
+        Action::SavedPasswords => &LOCK,
         Action::Welcome => &SPARK,
         Action::CloseTab => &CLOSE,
         Action::PinTab => &PIN,

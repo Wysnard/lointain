@@ -533,7 +533,7 @@ fn the_address_pill_through_a_load() {
     deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: true, forward: false, secure: false });
     assert!(!locked(&rt) && not_secure(&rt), "a finished http page: Not secure");
     // Chromium's own pages are never called not secure.
-    run_from_bar(&mut rt, "passwords and privacy");
+    run_from_bar(&mut rt, "chromium settings");
     deliver(&mut rt, &replay, Event::Loading { tab: 4, loading: false, back: false, forward: false, secure: false });
     assert!(!not_secure(&rt), "chrome:// is not a web page");
     played_to_the_end(&replay, "pill");
