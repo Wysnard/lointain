@@ -33,6 +33,10 @@ __THEME__
           scrollbar-width: thin;
         }
         [data-rune-static] #contents { max-height: calc(100dvh - 72px); }
+        /* Stuck at the very place the live menu sticks at (below), its filter out of sight. When the
+           live page comes, Rune scrolls to keep the first thing in view where it was: once scrolled
+           that is this menu, so any difference here makes the whole page jump by as much. */
+        [data-rune-static] #components { top: -56px; max-height: calc(100dvh + 40px); }
         [data-rune-static] :is(#components, #contents) > * { flex-shrink: 0; }
 
         /* In the live page Rune puts the same links over its canvas, at their drawn offsets.
