@@ -3532,6 +3532,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.dismiss_toast();
         settings::reset_key(s, "sidebar.toggle");
     }),
+    // A password manager picked: its store page opens as the setup ends.
+    ("welcome-ready-passwords", |s| {
+        s.welcome.seed_demo(welcome::Step::Ready);
+        s.welcome.password_manager = Some(welcome::PasswordManager::Bitwarden);
+    }),
 ];
 
 // ---- Fixtures: tab selection --------------------------------------------------------------------

@@ -81,7 +81,7 @@ note = "The page turns by itself, only once the agent says it is signed in, and 
 name = "Ready"
 scene = "welcome-ready"
 mark = "welcome-article"
-note = "A summary of what was chosen, and an offer to make Lointain the default browser. Start browsing ends the setup."
+note = "A summary of what was chosen, a password manager to get, and an offer to make Lointain the default browser. Start browsing ends the setup."
 
 [[journey.row.step]]
 name = "The first tab"
@@ -1243,6 +1243,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 # theme, size, place or detail.
 [scenes_without_a_step.looks_of]
 "welcome-look" = ["welcome-sidebar", "welcome-split"]
+"welcome-ready" = ["welcome-ready-passwords"]
 "welcome-setup" = ["welcome-setup-looking", "welcome-setup-sign-in", "welcome-setup-unsure", "welcome-setup-trouble", "welcome-setup-codex"]
 "bar-empty" = ["bar-empty-action", "bar-empty-kept", "bar-empty-folder", "bar-empty-split", "bar-empty-settings", "bar-empty-private"]
 "start" = ["start-new"]

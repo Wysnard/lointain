@@ -69,3 +69,8 @@ sidebar = true
 # Open finished PDF downloads and local PDF paths inside Lointain tabs instead of your system app.
 # Inline web PDFs always preview in-tab.
 preview_pdfs = true
+
+[privacy]
+# true: Chromium offers to save the passwords you type, in the Space you type them in. Off, so a
+# password manager extension does it. What Chromium saved before stays, and is still filled in.
+save_passwords = false

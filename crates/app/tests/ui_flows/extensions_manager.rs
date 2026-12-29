@@ -268,6 +268,7 @@ fn an_extension_added_from_the_stores_tab_shows_in_settings_open_behind_it() {
         let mut extensions = s.extensions.clone();
         extensions.push(added);
         s.extensions_changed_on_disk(Some(DiskSnapshot {
+            store: None,
             extensions,
             access: s.ext_manager.access.clone(),
             icons: s.extension_icons.clone(),

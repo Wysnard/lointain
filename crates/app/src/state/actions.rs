@@ -249,6 +249,7 @@ impl State {
             }
             Action::Downloads => self.open_downloads_drawer(tx),
             Action::ChromiumSettings => self.open_tab("chrome://settings"),
+            Action::SavedPasswords => self.open_tab("chrome://password-manager/passwords"),
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => {
                 let dir = match a {
                     Action::ZoomIn => 1,
@@ -414,10 +415,12 @@ impl State {
     /// parsing, manifest scan, and PNG icon decoding already completed off the main thread)
     /// against `ext_bridge.snapshot` and `known_extensions`.
     pub(crate) fn apply_extension_snapshot(&mut self, snap: crate::extensions::DiskSnapshot) -> (bool, bool) {
+        self.mirror_extensions(snap.store);
         let scan = crate::extensions::DiskScan {
             extensions: snap.extensions,
             access: snap.access,
             config_ids: snap.config_ids,
+            store: None,
         };
         self.reconcile_extension_scan(scan, Some(snap.icons))
     }

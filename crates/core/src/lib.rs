@@ -20,6 +20,7 @@ pub mod config_edit;
 pub mod derive;
 pub mod duplicate;
 pub mod ext_manage;
+pub mod ext_mirror;
 pub mod history;
 pub mod history_sweep;
 pub mod import;

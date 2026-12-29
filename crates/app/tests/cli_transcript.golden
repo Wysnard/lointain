@@ -344,7 +344,8 @@ extensions.developer_mode Toggle extension developer mode
 extensions.shortcuts Extension keyboard shortcuts
 history.open         History
 downloads.open       Downloads
-chromium.settings    Passwords and privacy
+chromium.settings    Chromium settings
+chromium.passwords   Saved passwords
 page.zoom_in         Zoom in
 page.zoom_out        Zoom out
 page.zoom_reset      Actual size
@@ -542,7 +543,11 @@ stdout:
   },
   {
     "id": "chromium.settings",
-    "title": "Passwords and privacy"
+    "title": "Chromium settings"
+  },
+  {
+    "id": "chromium.passwords",
+    "title": "Saved passwords"
   },
   {
     "id": "page.zoom_in",
@@ -704,6 +709,11 @@ sidebar = true
 # Open finished PDF downloads and local PDF paths inside Lointain tabs instead of your system app.
 # Inline web PDFs always preview in-tab.
 preview_pdfs = true
+
+[privacy]
+# true: Chromium offers to save the passwords you type, in the Space you type them in. Off, so a
+# password manager extension does it. What Chromium saved before stays, and is still filled in.
+save_passwords = false
 stderr:
 
 $ lointain --json config show
@@ -751,6 +761,9 @@ stdout:
   "history": {
     "keep_days": 365
   },
+  "privacy": {
+    "save_passwords": false
+  },
   "agents": {
     "ask": true,
     "program": "claude"
@@ -778,6 +791,7 @@ tabs.sleep_after         2 h                      [minutes (whole number, 0 = ne
 tabs.max_awake           No limit                 [tabs (whole number, 0 = no limit)]
 shelf.keep_days          30 days                  [days (whole number, 0 = never)]
 sidebar.swipe_spaces     On                       [bool (true|false)]
+privacy.save_passwords   Off                      [bool (true|false)]
 agents.ask               On                       [bool (true|false)]
 agents.program           Claude Code              [claude|codex]
 sidebar.extensions       On                       [bool (true|false)]
@@ -945,6 +959,15 @@ stdout:
     "value": true
   },
   {
+    "description": "Chromium offers to save passwords, in the Space you type them in. Off by default: a password manager extension does it better",
+    "display": "Off",
+    "key": "privacy.save_passwords",
+    "section": "SPACES AND LOGINS",
+    "title": "Offer to save passwords",
+    "type": "bool (true|false)",
+    "value": false
+  },
+  {
     "description": "⌥↵ hands what you typed to your agent, which works in your Space with the accounts you are signed in to there",
     "display": "On",
     "key": "agents.ask",
@@ -1019,19 +1042,19 @@ stderr:
 $ lointain --json config get spaces
 exit: Some(1)
 stdout:
-{"ok":false,"error":"unknown config key 'spaces'. Run `lointain config list` to see all 24 keys."}
+{"ok":false,"error":"unknown config key 'spaces'. Run `lointain config list` to see all 25 keys."}
 stderr:
 
 $ lointain config get nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 24 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
 
 $ lointain --json config get nope.key
 exit: Some(1)
 stdout:
-{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 24 keys."}
+{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys."}
 stderr:
 
 $ lointain config set transparency high
@@ -1066,6 +1089,9 @@ stdout:
     "icon_labels": false,
     "pages": {
       "scheme": "dark"
+    },
+    "privacy": {
+      "save_passwords": false
     },
     "restore_session": true,
     "search": {
@@ -1150,6 +1176,9 @@ stdout:
     "pages": {
       "scheme": "system"
     },
+    "privacy": {
+      "save_passwords": false
+    },
     "restore_session": true,
     "search": {
       "name": "DuckDuckGo",
@@ -1183,7 +1212,7 @@ $ lointain config reset nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 24 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
 
 $ lointain --json config reset
 exit: Some(0)
@@ -1213,6 +1242,9 @@ stdout:
     "icon_labels": false,
     "pages": {
       "scheme": "system"
+    },
+    "privacy": {
+      "save_passwords": false
     },
     "restore_session": true,
     "search": {
@@ -1351,7 +1383,8 @@ extensions.manage      (unbound)      Manage extensions
 extensions.developer_mode (unbound)      Toggle extension developer mode
 extensions.shortcuts   (unbound)      Extension keyboard shortcuts
 downloads.open         (unbound)      Downloads
-chromium.settings      (unbound)      Passwords and privacy
+chromium.settings      (unbound)      Chromium settings
+chromium.passwords     (unbound)      Saved passwords
 page.print             (unbound)      Print
 page.dev_tools         (unbound)      Developer tools
 split.with             (unbound)      Split with…
@@ -1932,7 +1965,13 @@ stdout:
     "chords": [],
     "glyphs": "",
     "id": "chromium.settings",
-    "title": "Passwords and privacy"
+    "title": "Chromium settings"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "chromium.passwords",
+    "title": "Saved passwords"
   },
   {
     "chords": [],

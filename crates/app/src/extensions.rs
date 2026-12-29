@@ -80,7 +80,7 @@ pub fn read_profile(profile_dir: &Path) -> Vec<Extension> {
     read_profile_with_paths(profile_dir).into_iter().map(|(e, _)| e).collect()
 }
 
-fn is_chromium_ext_id(s: &str) -> bool {
+pub(crate) fn is_chromium_ext_id(s: &str) -> bool {
     s.len() == 32 && s.bytes().all(|b| (b'a'..=b'p').contains(&b))
 }
 
@@ -104,23 +104,40 @@ struct PrefsFile {
 
 #[derive(serde::Deserialize)]
 struct PrefsExtensions {
+    /// See `ext_mirror::from_store`.
+    #[serde(default)]
+    block_external_extensions: bool,
     #[serde(default)]
     settings: serde_json::Value,
 }
 
+/// What the original profile's preferences say of extensions.
+pub struct ProfileTables {
+    pub settings: Vec<serde_json::Map<String, serde_json::Value>>,
+    /// It leaves the files in `External Extensions` to the other profiles.
+    pub ignores_files: bool,
+}
+
 /// Reads the `extensions.settings` object from `Profile/Default/Secure Preferences` and
 /// `Profile/Default/Preferences` in a single pass, skipping all non-extension JSON keys.
-pub fn read_profile_prefs_tables(profile_dir: &Path) -> Vec<serde_json::Map<String, serde_json::Value>> {
-    let default_dir = profile_dir.join("Default");
+pub fn read_profile_prefs_tables(profile_dir: &Path) -> ProfileTables {
+    read_prefs_tables(&profile_dir.join("Default"))
+}
+
+/// The same of any one profile's folder.
+pub(crate) fn read_prefs_tables(default_dir: &Path) -> ProfileTables {
     let mut tables = Vec::with_capacity(2);
+    let mut ignores_files = false;
     for prefs_name in ["Secure Preferences", "Preferences"] {
         let Ok(bytes) = std::fs::read(default_dir.join(prefs_name)) else { continue };
         let Ok(parsed) = serde_json::from_slice::<PrefsFile>(&bytes) else { continue };
-        if let Some(serde_json::Value::Object(map)) = parsed.extensions.map(|e| e.settings) {
+        let Some(e) = parsed.extensions else { continue };
+        ignores_files |= e.block_external_extensions;
+        if let serde_json::Value::Object(map) = e.settings {
             tables.push(map);
         }
     }
-    tables
+    ProfileTables { settings: tables, ignores_files }
 }
 
 fn read_profile_from_tables(
@@ -205,7 +222,7 @@ fn read_profile_from_tables(
 }
 
 fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::PathBuf)> {
-    let tables = read_profile_prefs_tables(profile_dir);
+    let tables = read_profile_prefs_tables(profile_dir).settings;
     read_profile_from_tables(&tables, profile_dir).into_iter().map(|(e, _, p)| (e, p)).collect()
 }
 
@@ -216,6 +233,8 @@ pub struct DiskScan {
     pub extensions: Vec<Extension>,
     pub access: std::collections::HashMap<String, crate::ext_manager::ExtensionAccess>,
     pub config_ids: std::collections::HashSet<String>,
+    /// Those from the Web Store, on or off, for the other Spaces (`ext_mirror::from_store`).
+    pub store: Option<Vec<lointain_core::ext_mirror::Mirrored>>,
 }
 
 /// Complete disk scan including decoded PNG icons, built off the main thread by the watcher (or
@@ -225,12 +244,16 @@ pub struct DiskSnapshot {
     pub access: std::collections::HashMap<String, crate::ext_manager::ExtensionAccess>,
     pub icons: std::collections::HashMap<String, rune::Pixels>,
     pub config_ids: std::collections::HashSet<String>,
+    /// Those from the Web Store, on or off, for the other Spaces (`ext_mirror::from_store`).
+    pub store: Option<Vec<lointain_core::ext_mirror::Mirrored>>,
 }
 
 /// Scans `Secure Preferences`, `Preferences`, `Extensions/`, and every extension's `manifest.json`
 /// in a single pass — parsing each JSON file at most once — without decoding PNG icons.
 pub fn scan_disk_without_icons(unpacked: &[std::path::PathBuf], profile_dir: &Path) -> DiskScan {
     let tables = read_profile_prefs_tables(profile_dir);
+    let store = crate::ext_mirror::from_store(&tables, profile_dir);
+    let tables = tables.settings;
     let profile_access_map = crate::ext_manager::read_profile_access_map_from_tables(&tables, profile_dir);
     let profile_exts = read_profile_from_tables(&tables, profile_dir);
 
@@ -285,7 +308,7 @@ pub fn scan_disk_without_icons(unpacked: &[std::path::PathBuf], profile_dir: &Pa
         }
     }
 
-    DiskScan { extensions, access, config_ids }
+    DiskScan { extensions, access, config_ids, store }
 }
 
 /// Performs a full single-pass disk scan including PNG icon decoding.
@@ -297,6 +320,7 @@ pub fn scan_disk(unpacked: &[std::path::PathBuf], profile_dir: &Path) -> DiskSna
         access: scan.access,
         icons,
         config_ids: scan.config_ids,
+        store: scan.store,
     }
 }
 
@@ -317,9 +341,11 @@ pub fn config_ids(unpacked: &[std::path::PathBuf], profile_dir: &Path) -> std::c
 }
 
 /// Whether extension `e` runs in the current Space: always in the Space on the original profile
-/// (where every extension is installed), else only one loaded from a config folder.
+/// (where every extension is installed), else one loaded from a config folder, or one from the
+/// Web Store that Chromium has there (`ext_mirror`).
 pub fn runs_here(s: &State, e: &Extension) -> bool {
-    s.b.current().jar == lointain_core::JarId::ORIGINAL || s.everywhere_extensions.as_ref().is_none_or(|ids| ids.contains(&e.id))
+    let jar = s.b.current().jar;
+    jar == lointain_core::JarId::ORIGINAL || s.everywhere_extensions.as_ref().is_none_or(|ids| ids.contains(&e.id)) || s.ext_mirror.runs_in(jar.0, &e.id)
 }
 
 pub fn read_all(unpacked: &[std::path::PathBuf], profile_dir: &Path) -> Vec<Extension> {
@@ -2386,6 +2412,7 @@ mod tests {
         let icons2 = cache.load(&scan2.extensions);
         assert_eq!(icons2.len(), 1);
         let (reloaded2, _) = st.apply_extension_snapshot(DiskSnapshot {
+            store: None,
             extensions: scan2.extensions,
             access: scan2.access,
             icons: icons2,
@@ -2410,6 +2437,7 @@ mod tests {
 
         // Empty disk snapshot while Chromium still reports id_a ENABLED preserves cached metadata + icon.
         let (reloaded4, needs_refresh4) = st.apply_extension_snapshot(DiskSnapshot {
+            store: None,
             extensions: vec![],
             access: Default::default(),
             icons: Default::default(),
@@ -2551,6 +2579,7 @@ mod tests {
         let mut apply_total = std::time::Duration::ZERO;
         for _ in 0..iters {
             let snap = DiskSnapshot {
+                store: None,
                 extensions: prebuilt.extensions.clone(),
                 access: prebuilt.access.clone(),
                 icons: prebuilt.icons.clone(),

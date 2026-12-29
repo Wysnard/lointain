@@ -476,7 +476,7 @@ fn chromium_pages_from_the_bar() {
         Command::ClosePopover,
         Command::FocusUi,
         Command::FocusUi,
-        // Passwords and privacy: Chromium's page, in a tab.
+        // Chromium settings: Chromium's page, in a tab.
         Command::ClosePopover,
         Command::FocusUi,
         Command::CreateTab { tab: 5, url: "chrome://settings".into(), jar: 0 },
@@ -491,7 +491,7 @@ fn chromium_pages_from_the_bar() {
     run_from_bar(&mut rt, "load unpacked extension");
     assert_eq!(rt.state.b.current().active, Some(settings), "Load unpacked: the same Settings tab");
     assert!(rt.state.b.tabs.values().all(|t| !lointain_core::url::is_extensions(&t.url)), "no tab shows Chromium's manager");
-    run_from_bar(&mut rt, "passwords and privacy");
+    run_from_bar(&mut rt, "chromium settings");
     run_from_bar(&mut rt, "downloads");
     assert!(rt.state.downloads_drawer.open, "Downloads command opens in-place sidebar");
     assert_eq!(rt.state.b.current().active, Some(TabId(5)), "website stays visible");

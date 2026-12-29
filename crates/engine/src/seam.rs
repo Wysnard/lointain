@@ -68,6 +68,11 @@ pub enum Command {
     FetchFavicon { tab: TabKey, url: String },
     /// Light (`Some(false)`) or dark (`Some(true)`) pages, or `None` to follow the Mac.
     SetColorScheme(Option<bool>),
+    /// Whether Chromium offers to save passwords, in every space's jar.
+    SavePasswords(bool),
+    /// Pages asked for in a space's jar wait, but Lointain's own hidden ones, until it is released.
+    HoldJar(u64),
+    ReleaseJar(u64),
     /// Find in page: a new search (`next: false`), or the next or previous match of the same
     /// one. Empty text stops finding.
     Find { tab: TabKey, text: String, forward: bool, next: bool },
@@ -337,6 +342,9 @@ impl Engine for Cef {
             }
             Command::FetchFavicon { tab, url } => crate::fetch_favicon(tab, &url),
             Command::SetColorScheme(dark) => crate::set_color_scheme(dark),
+            Command::SavePasswords(on) => crate::set_save_passwords(on),
+            Command::HoldJar(jar) => crate::hold_jar(jar),
+            Command::ReleaseJar(jar) => crate::release_jar(jar),
             Command::Find { tab, text, forward, next } => crate::find(tab, &text, forward, next),
             Command::StopFinding(tab) => crate::stop_finding(tab),
             Command::FocusPage(tab) => crate::focus_page(tab),
@@ -1033,8 +1041,7 @@ pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), ti
             // traces that predate silencing still keep their `Closed` line unedited.
             Step::Got(Event::Closed(k))
                 if matches!(after, Some(Command::CloseTab(t)) if t == *k)
-                    && *k != crate::SWEEPER
-                    && *k != crate::MANAGER => {}
+                    && !crate::is_hidden_helper(*k) => {}
             Step::Got(want) => {
                 let start = std::time::Instant::now();
                 loop {

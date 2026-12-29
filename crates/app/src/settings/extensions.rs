@@ -48,14 +48,7 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
     let dev_locked = snap.is_some_and(|x| x.developer_mode_locked);
 
     let store_btn = Button::new(l, "Get extensions").small().icon(&icons::ARROW_UP_RIGHT).press(|s: &mut State, tx| {
-        // An extension installs into the profile of the page it is added from: open the store
-        // in the Space this list manages, so what you add shows up here.
-        let home = s.b.spaces.iter().find(|sp| !sp.private && sp.jar == lointain_core::JarId::ORIGINAL).map(|sp| (sp.id, sp.name.clone()));
-        if let Some((id, name)) = home.filter(|(id, _)| *id != s.b.active_space) {
-            s.switch_space(id);
-            s.notify(format!("The Web Store opens in {name}: extensions added there show in Settings"));
-        }
-        s.open_tab(CHROME_WEB_STORE);
+        open_store(s, CHROME_WEB_STORE);
         tx.animated();
     }).key("settings-ext-store");
     let dev_switch = row()
@@ -146,14 +139,26 @@ pub fn spaces_lines(s: &State) -> Vec<String> {
     let first = s.b.spaces.iter().find(|sp| !sp.private && sp.jar == lointain_core::JarId::ORIGINAL).map(|sp| sp.name.clone());
     match first {
         Some(n) => vec![
-            format!("Extensions from the Web Store run in {n} only, and this list and its switches are {n}\u{2019}s. Get extensions opens the store there."),
-            "Extensions from your config folder run in every Space. Each Space keeps its own extension data and sign-ins.".into(),
+            format!("Extensions from the Web Store and your config folder run in every Space, with the switches and site access you set here. Get extensions opens the store in {n}, and what you add there reaches your other Spaces the next time Lointain starts."),
+            format!("One you load unpacked runs in {n} only."),
+            "Each Space keeps its own extension data and sign-ins.".into(),
         ],
         None => vec![
-            "Extensions from the Web Store run in no Space now: the Space that held them was deleted.".into(),
-            "Extensions from your config folder run in every Space. Each Space keeps its own extension data and sign-ins.".into(),
+            "Extensions from the Web Store and your config folder run in every Space, with the switches and site access you set here. You can\u{2019}t add new ones from the Web Store: the Space it adds them to was deleted.".into(),
+            "Each Space keeps its own extension data and sign-ins.".into(),
         ],
     }
+}
+
+/// Opens a page of the Web Store. An extension installs into the profile of the page it is added
+/// from: so in the Space Settings manages, from which it reaches the others (`ext_mirror`).
+pub(crate) fn open_store(s: &mut State, url: &str) {
+    let home = s.b.spaces.iter().find(|sp| !sp.private && sp.jar == lointain_core::JarId::ORIGINAL).map(|sp| (sp.id, sp.name.clone()));
+    if let Some((id, name)) = home.filter(|(id, _)| *id != s.b.active_space) {
+        s.switch_space(id);
+        s.notify(format!("The Web Store opens in {name}: extensions added there show in Settings"));
+    }
+    s.open_tab(url);
 }
 
 /// Where "Get extensions" goes: installing happens on the store's page, with Chromium's consent.

@@ -93,6 +93,16 @@ pub const MANAGER: TabKey = u64::MAX - 4;
 /// (`lointain_core::history_sweep`). Never shown, as [`MANAGER`].
 pub const SWEEPER: TabKey = u64::MAX - 5;
 
+/// Chromium's extension manager in another space's jar, where the first Space's extensions are
+/// made to match (`lointain_core::ext_mirror`). Never shown, as [`MANAGER`].
+pub const MIRROR: TabKey = u64::MAX - 6;
+
+/// Whether `key` is a page of Lointain's own that nobody sees: its driver opens one, waits for
+/// its `Closed`, and may open the next under the same key.
+pub(crate) fn is_hidden_helper(key: TabKey) -> bool {
+    matches!(key, MANAGER | SWEEPER | MIRROR)
+}
+
 /// Base key for ephemeral Link Preview and external lightweight browser windows. Keys in
 /// `[LINK_PREVIEW_BASE, POPOVER)` never collide with real `TabId`s and never appear in the
 /// sidebar, session, or recents until promoted via [`seam::Command::PromoteTab`].
@@ -220,7 +230,7 @@ pub(crate) fn out_of_view(key: TabKey) -> bool {
 
 /// True when `key` belongs to an ephemeral Link Preview or external lightweight window.
 pub fn is_preview_key(key: TabKey) -> bool {
-    (LINK_PREVIEW_BASE..POPOVER).contains(&key) && key != ANCHOR && key != MANAGER && key != SWEEPER
+    (LINK_PREVIEW_BASE..POPOVER).contains(&key) && key != ANCHOR && !is_hidden_helper(key)
 }
 
 type SharedKey = Arc<AtomicU64>;
@@ -860,6 +870,8 @@ pub struct Options {
     /// its windows stay under the desktop picture (on no display to see), ignore the mouse, and never activate, so
     /// it takes no focus from the people and agents using the Mac. Pages keep drawing.
     pub background: bool,
+    /// Chromium offers to save passwords, in every space's jar ([`set_save_passwords`]).
+    pub save_passwords: bool,
     /// Space cookie jars to tidy before Chromium starts (`None`: leave every jar folder alone,
     /// as the hidden checks and a run whose session could not be read do).
     pub jars: Option<Jars>,
@@ -1216,6 +1228,7 @@ pub fn shutdown() {
     // Let the space jars' contexts go before Chromium shuts down, so their profiles close as
     // the original one does (site storage written out).
     JARS.with(|j| j.borrow_mut().clear());
+    ORIGINAL_READY.with(|c| c.borrow_mut().take());
     for _ in 0..10 {
         do_message_loop_work();
         std::thread::sleep(std::time::Duration::from_millis(5));
@@ -1288,7 +1301,6 @@ wrap_app! {
                 // Prevents Chromium's built-in component extensions from spawning an idle ~35-55 MiB
                 // background `--extension-process` renderer when no user extension needs one.
                 cl.append_switch(Some(&CefString::from("disable-component-extensions-with-background-pages")));
-                cl.append_switch(Some(&CefString::from("disable-default-apps")));
                 cl.append_switch(Some(&CefString::from("disable-sync")));
                 cl.append_switch_with_value(Some(&CefString::from("gpu-program-cache-size-kb")), Some(&CefString::from("2048")));
             }
@@ -1335,6 +1347,13 @@ wrap_browser_process_handler! {
 
     impl BrowserProcessHandler {
         fn on_context_initialized(&self) {
+            if let Some(o) = OPTIONS.lock().unwrap().as_ref() {
+                SAVE_PASSWORDS.store(o.save_passwords, Ordering::Relaxed);
+            }
+            // The original profile comes up a moment later: `jar_ready` then sets it up.
+            ORIGINAL_READY.with(|c| {
+                *c.borrow_mut() = request_context_cef_create_context_shared(request_context_get_global_context().as_mut(), Some(&mut JarReady::new(0)));
+            });
             READY.store(true, Ordering::SeqCst);
             emit(Event::Ready);
         }
@@ -1370,7 +1389,40 @@ pub fn set_color_scheme(dark: Option<bool>) {
     JARS.with(|j| j.borrow().values().for_each(|ctx| ctx.set_chrome_color_scheme(v, 0)));
 }
 
+/// Whether Chromium offers to save passwords: given to each jar as its profile comes up.
+static SAVE_PASSWORDS: AtomicBool = AtomicBool::new(false);
+
+/// Has Chromium offer to save passwords, or not, in every space's jar. What it saved before stays.
+pub fn set_save_passwords(on: bool) {
+    SAVE_PASSWORDS.store(on, Ordering::Relaxed);
+    let jars: Vec<RequestContext> = JARS.with(|j| j.borrow().values().cloned().collect());
+    for ctx in request_context_get_global_context().into_iter().chain(jars) {
+        set_bool_pref(&ctx, "credentials_enable_service", on);
+    }
+}
+
+/// The preferences Lointain decides in jar `jar`'s profile, once it is up.
+fn set_up_profile(ctx: &RequestContext, jar: u64) {
+    set_bool_pref(ctx, "credentials_enable_service", SAVE_PASSWORDS.load(Ordering::Relaxed));
+    // The files in `External Extensions` bring the original profile's extensions to the other
+    // jars: its own stay as the person added them. Chromium reads this as the profile opens, so
+    // it counts from the next start.
+    set_bool_pref(ctx, "extensions.block_external_extensions", jar == 0);
+}
+
+fn set_bool_pref(ctx: &RequestContext, name: &str, on: bool) {
+    let Some(mut value) = value_create() else { return };
+    value.set_bool(on as _);
+    // Not `default()`: that is a null string, and CEF turns the whole call down for it.
+    let mut why = CefString::from("");
+    if ctx.set_preference(Some(&CefString::from(name)), Some(&mut value), Some(&mut why)) == 0 {
+        eprintln!("lointain: Chromium did not take {name} = {on}: {why}");
+    }
+}
+
 thread_local! {
+    /// Shares the global context: made only to be told when that is ready ([`JarReady`]).
+    static ORIGINAL_READY: RefCell<Option<RequestContext>> = const { RefCell::new(None) };
     /// The last colour scheme asked for, given to each jar as it is made.
     static SCHEME: std::cell::Cell<Option<ColorVariant>> = const { std::cell::Cell::new(None) };
     /// Each space's cookie jar that has a page made, by jar number (never 0: the original
@@ -1380,6 +1432,8 @@ thread_local! {
     /// before its profile is ready never loads its first address. Made when it is
     /// ([`JarReady`]). A jar is listed here from the moment its context is asked for.
     static JAR_WAIT: RefCell<HashMap<u64, Vec<(TabKey, String)>>> = RefCell::new(HashMap::new());
+    /// Pages asked for in a jar that is held ([`hold_jar`]), by jar.
+    static HELD: RefCell<HashMap<u64, Vec<(TabKey, String)>>> = RefCell::new(HashMap::new());
     /// When each jar in [`JAR_WAIT`] was asked for: a profile not up within [`JAR_READY_WITHIN`]
     /// fails its waiting pages ([`expire_jar_waits`]) instead of leaving them loading for ever.
     static JAR_ASKED: RefCell<HashMap<u64, std::time::Instant>> = RefCell::new(HashMap::new());
@@ -1426,6 +1480,9 @@ fn expire_jar_waits() {
 /// Jar `jar`'s profile is ready: makes the pages that waited for it.
 fn jar_ready(jar: u64) {
     JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
+    if let Some(ctx) = live_jar_context(jar) {
+        set_up_profile(&ctx, jar);
+    }
     let waiting = JAR_WAIT.with(|w| w.borrow_mut().remove(&jar)).unwrap_or_default();
     if debug() {
         eprintln!("[jar] ready jar={jar} waiting={}", waiting.len());
@@ -1436,6 +1493,13 @@ fn jar_ready(jar: u64) {
     for (key, url) in waiting {
         create_tab_in(key, &url, Jar::Space(jar));
     }
+    if !is_held(jar) {
+        open_waiting_popover(jar);
+    }
+}
+
+/// Opens the popup that waited for jar `jar`.
+fn open_waiting_popover(jar: u64) {
     if let Some(w) = take_waiting_popover(jar) {
         NEXT_TILE.with(|t| t.set(w.tile));
         if !open_popover(PopoverOver::Space(jar), &w.url) {
@@ -1723,10 +1787,35 @@ fn jar_context(jar: u64) -> Option<RequestContext> {
     Some(ctx)
 }
 
+/// Keeps pages out of jar `jar` until [`release_jar`]: its extensions are about to change, and
+/// must not see a page before. Its profile opens, and the hidden helpers' pages are made.
+pub fn hold_jar(jar: u64) {
+    HELD.with(|h| {
+        h.borrow_mut().entry(jar).or_default();
+    });
+}
+
+/// Makes the pages that waited, and the popup.
+pub fn release_jar(jar: u64) {
+    let pages = HELD.with(|h| h.borrow_mut().remove(&jar)).unwrap_or_default();
+    if !pages.is_empty() {
+        LATE_MADE.with(|l| l.set(true));
+    }
+    for (key, url) in pages {
+        create_tab_in(key, &url, Jar::Space(jar));
+    }
+    open_waiting_popover(jar);
+}
+
+fn is_held(jar: u64) -> bool {
+    HELD.with(|h| h.borrow().contains_key(&jar))
+}
+
 /// Lets jar `jar` go: its cookies are deleted now (Chromium keeps its folder open, so the
 /// folder goes at the next start, when the session no longer names it). Jar 0, the original
 /// profile, loses its cookies and stays.
 pub fn drop_jar(jar: u64) {
+    HELD.with(|h| h.borrow_mut().remove(&jar));
     PENDING.with(|p| p.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));
     JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));
     JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
@@ -1836,6 +1925,10 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
                 JAR_WAIT.with(|w| w.borrow_mut().get_mut(&n).expect("checked").push((key, url.to_string())));
                 return;
             }
+            Some(_) if is_held(n) && !is_hidden_helper(key) => {
+                HELD.with(|h| h.borrow_mut().entry(n).or_default().push((key, url.to_string())));
+                return;
+            }
             Some(c) => Some(c),
             // Never fall back to another jar: the page would read another space's logins.
             None => {
@@ -1854,7 +1947,7 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
     #[cfg(target_os = "macos")]
     let ns = {
         let ns = mac::window_of_view(window.window_handle() as *mut c_void);
-        if HIDDEN.load(Ordering::SeqCst) || key == MANAGER || key == SWEEPER {
+        if HIDDEN.load(Ordering::SeqCst) || is_hidden_helper(key) {
             // Hidden (trace check / headless CLI, or the extension manager's and history sweeper's pages): no parent window, never shown, but sized to a
             // real desktop viewport off-screen so layout, rects, and screenshots work properly.
             window.set_bounds(Some(&Rect { x: -30000, y: 0, width: 1280, height: 800 }));
@@ -1914,7 +2007,9 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
             }
         }
     });
-    JAR_WAIT.with(|w| w.borrow_mut().values_mut().flatten().filter(|(k, _)| *k == from).for_each(|(k, _)| *k = to));
+    for waits in [&JAR_WAIT, &HELD] {
+        waits.with(|w| w.borrow_mut().values_mut().flatten().filter(|(k, _)| *k == from).for_each(|(k, _)| *k = to));
+    }
     PREVIEW_HOST_TAB.with(|m| {
         m.borrow_mut().retain(|_, k| *k != from);
     });
@@ -2253,7 +2348,9 @@ pub fn close_tab(key: TabKey) {
     loading::closed(key);
     // A page still waiting for Chromium or its jar's profile is never made.
     PENDING.with(|p| p.borrow_mut().retain(|(k, _, _)| *k != key));
-    JAR_WAIT.with(|w| w.borrow_mut().values_mut().for_each(|v| v.retain(|(k, _)| *k != key)));
+    for waits in [&JAR_WAIT, &HELD] {
+        waits.with(|w| w.borrow_mut().values_mut().for_each(|v| v.retain(|(k, _)| *k != key)));
+    }
     PREVIEW_HOST_TAB.with(|m| m.borrow_mut().retain(|_, k| *k != key));
     LAST_LINK_STATUS.with(|m| m.borrow_mut().remove(&key));
     HELD_RUN_TABS.lock().unwrap().remove(&key);
@@ -2275,8 +2372,8 @@ pub fn close_tab(key: TabKey) {
     TAB_ZOOM.with(|z| z.borrow_mut().remove(&key));
     cancel_page_menu_for_tab(key);
     // Drop events already queued for this page so they can never land on a reopened tab reusing
-    // the same key. Internal singletons (SWEEPER, MANAGER) still report their own `Closed`.
-    if key != SWEEPER && key != MANAGER {
+    // the same key. Internal singletons (`is_hidden_helper`) still report their own `Closed`.
+    if !is_hidden_helper(key) {
         purge_queued_events(key);
     }
     if let Some(tab) = tab {
@@ -2309,8 +2406,8 @@ pub fn close_tab(key: TabKey) {
         }
         // Detach the closing browser from `key` before destroying it so no late CEF callback or
         // `on_before_close` cleanup can touch a new page reusing `key` or emit a stale `Closed`.
-        // `SWEEPER` and `MANAGER` keep their key because their drivers wait for `Event::Closed`.
-        if key != SWEEPER && key != MANAGER {
+        // Hidden helpers keep their key because their drivers wait for `Event::Closed`.
+        if !is_hidden_helper(key) {
             tab.shared_key.store(CLOSING, Ordering::Relaxed);
         }
         destroy_page(tab);
@@ -3268,7 +3365,7 @@ pub fn open_popover(over: PopoverOver, url: &str) -> bool {
                 0 => None,
                 _ => match jar_context(n) {
                     // Its profile is still being set up: `jar_ready` opens the popup.
-                    Some(_) if JAR_WAIT.with(|w| w.borrow().contains_key(&n)) => {
+                    Some(_) if is_held(n) || JAR_WAIT.with(|w| w.borrow().contains_key(&n)) => {
                         POP_WAITS.with(|w| *w.borrow_mut() = Some(PopWaits { jar: n, url: url.into(), tile }));
                         return true;
                     }

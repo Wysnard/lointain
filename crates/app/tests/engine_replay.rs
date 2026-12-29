@@ -8,6 +8,8 @@ mod agent_pages;
 mod arguments_and_aftermath;
 #[path = "engine_replay/core_flows.rs"]
 mod core_flows;
+#[path = "engine_replay/ext_mirror.rs"]
+mod ext_mirror;
 #[path = "engine_replay/held_pages.rs"]
 mod held_pages;
 #[path = "engine_replay/history_sweep.rs"]

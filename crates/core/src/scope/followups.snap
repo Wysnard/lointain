@@ -1573,6 +1573,7 @@ Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(Setti
 Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
 Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
 Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SPACES AND LOGINS") | false
+Command | Offer to save passwords | privacy.save_passwords · Off | Turn on | SetConfig { key: "privacy.save_passwords", raw: "true" } | Some("Off") | Some("SPACES AND LOGINS") | false
 Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("AGENT") | false
 Command | Agent for your tasks | agents.program · Claude Code | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
@@ -1602,6 +1603,7 @@ Command | Search engine URL | search.url · https://duckduckgo.com/?q={} | Edit 
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
 Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
+Command | Offer to save passwords | privacy.save_passwords · Off | Turn on | SetConfig { key: "privacy.save_passwords", raw: "true" } | Some("Off") | Some("SPACES AND LOGINS") | false
 Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("AGENT") | false
 Command | Restore previous session | restore_session · On | Turn off | SetConfig { key: "restore_session", raw: "false" } | Some("On") | Some("TABS") | false
 Command | Open extensions in | sidebar.extension_open · Popup over page | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("EXTENSIONS") | false
@@ -1616,6 +1618,7 @@ Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(Setti
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
 Command | Restore previous session | restore_session · On | Turn off | SetConfig { key: "restore_session", raw: "false" } | Some("On") | Some("TABS") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+Command | Offer to save passwords | privacy.save_passwords · Off | Turn on | SetConfig { key: "privacy.save_passwords", raw: "true" } | Some("Off") | Some("SPACES AND LOGINS") | false
 Command | Agent for your tasks | agents.program · Claude Code | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
@@ -1637,6 +1640,7 @@ Command | Window transparency | transparency · Medium | Choose | EnterScope(Set
 Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
 Command | Agent for your tasks | agents.program · Claude Code | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Restore previous session | restore_session · On | Turn off | SetConfig { key: "restore_session", raw: "false" } | Some("On") | Some("TABS") | false
+Command | Offer to save passwords | privacy.save_passwords · Off | Turn on | SetConfig { key: "privacy.save_passwords", raw: "true" } | Some("Off") | Some("SPACES AND LOGINS") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
@@ -2061,6 +2065,25 @@ Command | Off | sidebar.swipe_spaces = false | Apply | SetConfig { key: "sidebar
 ## setting_edit default sidebar.swipe_spaces "https://x.example/?q={}"
 ## setting_edit default sidebar.swipe_spaces "two"
 ## setting_edit default sidebar.swipe_spaces "bad value"
+## setting_edit default privacy.save_passwords ""
+Command | On | privacy.save_passwords = true | Apply | SetConfig { key: "privacy.save_passwords", raw: "true" } | None | None | false
+Command | Off | privacy.save_passwords = false | Current | SetConfig { key: "privacy.save_passwords", raw: "false" } | Some("Current") | None | false
+## setting_edit default privacy.save_passwords "on"
+Command | On | privacy.save_passwords = true | Apply | SetConfig { key: "privacy.save_passwords", raw: "true" } | None | None | false
+Command | Off | privacy.save_passwords = false | Current | SetConfig { key: "privacy.save_passwords", raw: "false" } | Some("Current") | None | false
+## setting_edit default privacy.save_passwords "off"
+Command | Off | privacy.save_passwords = false | Current | SetConfig { key: "privacy.save_passwords", raw: "false" } | Some("Current") | None | false
+## setting_edit default privacy.save_passwords "auto"
+## setting_edit default privacy.save_passwords "90"
+## setting_edit default privacy.save_passwords "3 h"
+## setting_edit default privacy.save_passwords "30 m"
+## setting_edit default privacy.save_passwords "never"
+## setting_edit default privacy.save_passwords "soonish"
+## setting_edit default privacy.save_passwords "Kagi"
+## setting_edit default privacy.save_passwords "duck"
+## setting_edit default privacy.save_passwords "https://x.example/?q={}"
+## setting_edit default privacy.save_passwords "two"
+## setting_edit default privacy.save_passwords "bad value"
 ## setting_edit default agents.ask ""
 Command | On | agents.ask = true | Current | SetConfig { key: "agents.ask", raw: "true" } | Some("Current") | None | false
 Command | Off | agents.ask = false | Apply | SetConfig { key: "agents.ask", raw: "false" } | None | None | false
@@ -2307,6 +2330,7 @@ Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(Se
 Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
 Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
 Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SPACES AND LOGINS") | false
+Command | Offer to save passwords | privacy.save_passwords · On | Turn off | SetConfig { key: "privacy.save_passwords", raw: "false" } | Some("On") | Some("SPACES AND LOGINS") | false
 Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("AGENT") | false
 Command | Agent for your tasks | agents.program · Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
@@ -2335,6 +2359,7 @@ Command | Window transparency | transparency · High | Choose | EnterScope(Setti
 Command | Search engine URL | search.url · https://kagi.com/search?q={} | Edit | EnterScope(SettingEdit("search.url")) | None | Some("SEARCH") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+Command | Offer to save passwords | privacy.save_passwords · On | Turn off | SetConfig { key: "privacy.save_passwords", raw: "false" } | Some("On") | Some("SPACES AND LOGINS") | false
 Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("AGENT") | false
 Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
 Command | Restore previous session | restore_session · Off | Turn on | SetConfig { key: "restore_session", raw: "true" } | Some("Off") | Some("TABS") | false
@@ -2348,6 +2373,7 @@ Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(Se
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
 Command | Restore previous session | restore_session · Off | Turn on | SetConfig { key: "restore_session", raw: "true" } | Some("Off") | Some("TABS") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+Command | Offer to save passwords | privacy.save_passwords · On | Turn off | SetConfig { key: "privacy.save_passwords", raw: "false" } | Some("On") | Some("SPACES AND LOGINS") | false
 Command | Agent for your tasks | agents.program · Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
@@ -2369,6 +2395,7 @@ Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterSco
 Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
 Command | Agent for your tasks | agents.program · Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Restore previous session | restore_session · Off | Turn on | SetConfig { key: "restore_session", raw: "true" } | Some("Off") | Some("TABS") | false
+Command | Offer to save passwords | privacy.save_passwords · On | Turn off | SetConfig { key: "privacy.save_passwords", raw: "false" } | Some("On") | Some("SPACES AND LOGINS") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
 Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
@@ -2868,6 +2895,29 @@ Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetCon
 ## setting_edit changed sidebar.swipe_spaces "two"
 Command | Reset Swipe between Spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed sidebar.swipe_spaces "bad value"
+## setting_edit changed privacy.save_passwords ""
+Command | On | privacy.save_passwords = true | Current | SetConfig { key: "privacy.save_passwords", raw: "true" } | Some("Current") | None | false
+Command | Off | privacy.save_passwords = false | Apply | SetConfig { key: "privacy.save_passwords", raw: "false" } | None | None | false
+Command | Reset Offer to save passwords to default | Currently On | Reset | SetConfig { key: "privacy.save_passwords", raw: "false" } | None | Some("ACTIONS") | false
+## setting_edit changed privacy.save_passwords "on"
+Command | On | privacy.save_passwords = true | Current | SetConfig { key: "privacy.save_passwords", raw: "true" } | Some("Current") | None | false
+Command | Reset Offer to save passwords to default | Currently On | Reset | SetConfig { key: "privacy.save_passwords", raw: "false" } | None | Some("ACTIONS") | false
+## setting_edit changed privacy.save_passwords "off"
+Command | Off | privacy.save_passwords = false | Apply | SetConfig { key: "privacy.save_passwords", raw: "false" } | None | None | false
+Command | Reset Offer to save passwords to default | Currently On | Reset | SetConfig { key: "privacy.save_passwords", raw: "false" } | None | Some("ACTIONS") | false
+## setting_edit changed privacy.save_passwords "auto"
+Command | Reset Offer to save passwords to default | Currently On | Reset | SetConfig { key: "privacy.save_passwords", raw: "false" } | None | Some("ACTIONS") | false
+## setting_edit changed privacy.save_passwords "90"
+## setting_edit changed privacy.save_passwords "3 h"
+## setting_edit changed privacy.save_passwords "30 m"
+## setting_edit changed privacy.save_passwords "never"
+## setting_edit changed privacy.save_passwords "soonish"
+## setting_edit changed privacy.save_passwords "Kagi"
+## setting_edit changed privacy.save_passwords "duck"
+## setting_edit changed privacy.save_passwords "https://x.example/?q={}"
+## setting_edit changed privacy.save_passwords "two"
+Command | Reset Offer to save passwords to default | Currently On | Reset | SetConfig { key: "privacy.save_passwords", raw: "false" } | None | Some("ACTIONS") | false
+## setting_edit changed privacy.save_passwords "bad value"
 ## setting_edit changed agents.ask ""
 Command | On | agents.ask = true | Apply | SetConfig { key: "agents.ask", raw: "true" } | None | None | false
 Command | Off | agents.ask = false | Current | SetConfig { key: "agents.ask", raw: "false" } | Some("Current") | None | false
@@ -3308,10 +3358,10 @@ Command | Manage extensions | extensions.manage · Unbound | Rebind | EnterScope
 Command | Toggle extension developer mode | extensions.developer_mode · Unbound | Rebind | EnterScope(ShortcutEdit("extensions.developer_mode")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Extension keyboard shortcuts | extensions.shortcuts · Unbound | Rebind | EnterScope(ShortcutEdit("extensions.shortcuts")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Downloads | downloads.open · Unbound | Rebind | EnterScope(ShortcutEdit("downloads.open")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Passwords and privacy | chromium.settings · Unbound | Rebind | EnterScope(ShortcutEdit("chromium.settings")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Chromium settings | chromium.settings · Unbound | Rebind | EnterScope(ShortcutEdit("chromium.settings")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Saved passwords | chromium.passwords · Unbound | Rebind | EnterScope(ShortcutEdit("chromium.passwords")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Print | page.print · Unbound | Rebind | EnterScope(ShortcutEdit("page.print")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Developer tools | page.dev_tools · Unbound | Rebind | EnterScope(ShortcutEdit("page.dev_tools")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Split with… | split.with · Unbound | Rebind | EnterScope(ShortcutEdit("split.with")) | None | Some("KEYBOARD SHORTCUTS") | false
 ## shortcuts "reload"
 Command | Reload page | page.reload · ⌘R | Rebind | EnterScope(ShortcutEdit("page.reload")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Reset this Space's logins and site data | space.reset · Unbound | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false

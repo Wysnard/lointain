@@ -26,6 +26,7 @@ pub struct Config {
     pub tabs: Tabs,
     pub shelf: Shelf,
     pub history: History,
+    pub privacy: Privacy,
     pub agents: Agents,
 }
 
@@ -156,6 +157,14 @@ impl Default for Pages {
     }
 }
 
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct Privacy {
+    /// Chromium offers to save the passwords you type, in the Space you type them in. Off: that is
+    /// a password manager's job. What it saved before stays, and is still filled in.
+    pub save_passwords: bool,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Downloads {
@@ -273,6 +282,7 @@ impl Default for Config {
             tabs: Tabs::default(),
             shelf: Shelf::default(),
             history: History::default(),
+            privacy: Privacy::default(),
             agents: Agents::default(),
         }
     }

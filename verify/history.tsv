@@ -7682,6 +7682,12 @@ ts	id	event	commit	hash	note	result
 2026-12-29T17:55:42Z	split-invariants	sync	61f9b477	a528db106f332b37	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
 2026-12-29T17:55:42Z	split-session	run	61f9b477	896a318e29b1c309	exit 0, 0.2 s	holds
 2026-12-29T17:55:42Z	split-session	sync	61f9b477	896a318e29b1c309	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T19:12:07Z	ext-mirror	add	759cbcb4	c14549b82dc4cc3e	The first Space's Web Store extensions reach the other Spaces with the sites and switch they have there and never wider; no file is written before the first Space ignores them, and one is removed only when its extension is gone from the first Space's disk	unchecked
+2026-12-29T19:12:07Z	ext-mirror	run	759cbcb4	c14549b82dc4cc3e	exit 0, 20.9 s	holds
+2026-12-29T19:13:55Z	ext-mirror	mutate	759cbcb4	c14549b82dc4cc3e	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/ext-mirror.txt	killed 5 of 5
+2026-12-29T19:22:34Z	ext-mirror	amend	759cbcb4	70f06b39cf6eb756	was {"property":"The first Space's Web Store extensions reach the other Spaces with the sites and switch they have there and never wider; no file is written before the first Space ignores them, and one is removed only when its extension is gone from the first Space's disk","covers":"crates/core/src/ext_mirror.rs,crates/app/src/ext_mirror.rs","command":"sh verify/cargo-test.sh -q -p lointain-core -p lointain --lib -- ext_mirror::","level":"sampled"} evidence: Review found a closed Space could open wider than allowed, and a Space's own copy could be deleted	unchecked
+2026-12-29T19:23:48Z	ext-mirror	run	759cbcb4	70f06b39cf6eb756	exit 0, 0.8 s	holds
+2026-12-29T19:25:00Z	ext-mirror	mutate	759cbcb4	70f06b39cf6eb756	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/ext-mirror.txt	killed 8 of 8
 2026-12-29T21:14:01Z	poke-truthful-gates	add	37c2617a	ef7d36d9cb5286ee	wait-loaded stays Pending during recovery retry and fails once settled on recovery or load failure; @SECS wait timeouts reject non-finite or non-positive values without panicking; numeric, enum, no-arg, and path poke steps reject invalid inputs; check BAD exits non-zero; hard deadlines fire even behind stuck waits	unchecked
 2026-12-29T21:14:01Z	test-sites-watch-pid	add	37c2617a	f4a6c38965619810	Under --watch-pid-file, test-sites.py emits a valid LOINTAIN_TEST_SITES mapping, stays serving after its starter exits while the watched PID is alive, and exits within 2.5s after the watched PID dies	unchecked
 2026-12-29T21:14:01Z	waived-scripts-diff-png-swift	waive	37c2617a		Dev-only PNG diff/bounding-box helper for scripts/compare-scenes.sh; no browser runtime logic	waived
@@ -7801,3 +7807,71 @@ ts	id	event	commit	hash	note	result
 2026-12-29T22:05:39Z	seam-sweep	sync	466ee610	5e1f4ee803e8f0b2	Verified passing after Round 3 minor fixes (split-partner status? check, remaining missing-target guards)	holds
 2026-12-29T22:05:39Z	poke-truthful-gates	run	466ee610	9cd2acb3f652fbe5	exit 0, 0.2 s	holds
 2026-12-29T22:05:39Z	poke-truthful-gates	sync	466ee610	9cd2acb3f652fbe5	Verified passing after Round 3 minor fixes (split-partner status? check, remaining missing-target guards)	holds
+2026-12-29T22:09:26Z	rank-prefix	run	a15cb1af	870105b0fd0b0514	exit 0, 12.1 s	holds
+2026-12-29T22:09:38Z	rank-prefix	sync	a15cb1af	870105b0fd0b0514	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:09:38Z	seam-replay	run	a15cb1af	b2e9d947e2749dc0	exit 0, 8.3 s	holds
+2026-12-29T22:09:46Z	seam-replay	sync	a15cb1af	b2e9d947e2749dc0	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:09:46Z	seam-open-page	run	a15cb1af	ec153ef37ccbd971	exit 0, 26.6 s	holds
+2026-12-29T22:10:13Z	seam-open-page	sync	a15cb1af	ec153ef37ccbd971	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:10:13Z	seam-check	run	a15cb1af	b2e9d947e2749dc0	exit 0, 0.3 s	holds
+2026-12-29T22:10:14Z	seam-check	sync	a15cb1af	b2e9d947e2749dc0	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:10:14Z	seam-flows	run	a15cb1af	e0dac30de511bcb5	exit 0, 0.3 s	holds
+2026-12-29T22:10:14Z	seam-flows	sync	a15cb1af	e0dac30de511bcb5	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:10:14Z	seam-app-side	run	a15cb1af	8d55738c5358cc27	exit 0, 0.3 s	holds
+2026-12-29T22:10:14Z	seam-app-side	sync	a15cb1af	8d55738c5358cc27	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:10:15Z	seam-host	run	a15cb1af	7bda812b1d6a56e6	exit 0, 0.3 s	holds
+2026-12-29T22:10:15Z	seam-host	sync	a15cb1af	7bda812b1d6a56e6	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:10:15Z	seam-events	run	a15cb1af	143c4de1b6ac86d5	exit 0, 0.3 s	holds
+2026-12-29T22:10:15Z	seam-events	sync	a15cb1af	143c4de1b6ac86d5	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:10:15Z	seam-sweep	run	a15cb1af	56d1f2425217fbe8	exit 0, 15.4 s	holds
+2026-12-29T22:10:31Z	seam-sweep	sync	a15cb1af	56d1f2425217fbe8	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:10:31Z	seam-events-sweep	run	a15cb1af	19c83c37c27884e5	exit 0, 7.8 s	holds
+2026-12-29T22:10:39Z	seam-events-sweep	sync	a15cb1af	19c83c37c27884e5	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:10:39Z	ui-idle-no-work	run	a15cb1af	3621440ffed1fd7a	exit 0, 3.1 s	holds
+2026-12-29T22:10:42Z	ui-idle-no-work	sync	a15cb1af	3621440ffed1fd7a	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:10:42Z	split-flows	run	a15cb1af	b2eb5f47e2a3baeb	exit 0, 0.3 s	holds
+2026-12-29T22:10:43Z	split-flows	sync	a15cb1af	b2eb5f47e2a3baeb	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:10:43Z	private-no-leak	run	a15cb1af	f4d3d7efc1accf53	exit 0, 6.9 s	holds
+2026-12-29T22:10:50Z	private-no-leak	sync	a15cb1af	f4d3d7efc1accf53	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:10:50Z	private-flow	run	a15cb1af	997250f20377c33c	exit 0, 0.3 s	holds
+2026-12-29T22:10:50Z	private-flow	sync	a15cb1af	997250f20377c33c	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:10:50Z	private-jars	run	a15cb1af	784a09beac5921a8	exit 0, 3.4 s	holds
+2026-12-29T22:10:54Z	private-jars	sync	a15cb1af	784a09beac5921a8	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:10:54Z	appearance-controls	run	a15cb1af	5d79d15544ed3518	exit 0, 13.9 s	holds
+2026-12-29T22:11:08Z	appearance-controls	sync	a15cb1af	5d79d15544ed3518	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:08Z	settings-config-edit	run	a15cb1af	a9ffb57c0079874d	exit 0, 1 s	holds
+2026-12-29T22:11:09Z	settings-config-edit	sync	a15cb1af	a9ffb57c0079874d	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:09Z	minimal-icons	run	a15cb1af	3a724bfa296b9f34	exit 0, 1.5 s	holds
+2026-12-29T22:11:10Z	minimal-icons	sync	a15cb1af	3a724bfa296b9f34	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:11Z	settings-parity	run	a15cb1af	e17324f8e3b751d3	exit 0, 0.7 s	holds
+2026-12-29T22:11:11Z	settings-parity	sync	a15cb1af	e17324f8e3b751d3	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:11Z	extensions-tiles	run	a15cb1af	8acfe945e859dc47	exit 0, 1.1 s	holds
+2026-12-29T22:11:13Z	extensions-tiles	sync	a15cb1af	8acfe945e859dc47	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:13Z	score-early-reject	run	a15cb1af	870105b0fd0b0514	exit 0, 0.2 s	holds
+2026-12-29T22:11:13Z	score-early-reject	sync	a15cb1af	870105b0fd0b0514	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:13Z	extensions-dock	run	a15cb1af	d29b282e151192ec	exit 0, 1 s	holds
+2026-12-29T22:11:14Z	extensions-dock	sync	a15cb1af	d29b282e151192ec	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:14Z	rank-equivalence	run	a15cb1af	b9a37a281dc76b33	exit 0, 0.4 s	holds
+2026-12-29T22:11:15Z	rank-equivalence	sync	a15cb1af	b9a37a281dc76b33	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:15Z	ext-settings-sole-manager	run	a15cb1af	0e8de827b4d429f9	exit 0, 0.4 s	holds
+2026-12-29T22:11:15Z	ext-settings-sole-manager	sync	a15cb1af	0e8de827b4d429f9	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:15Z	jar-move-hint	run	a15cb1af	54b3f918ef97a038	exit 0, 4.5 s	holds
+2026-12-29T22:11:20Z	jar-move-hint	sync	a15cb1af	54b3f918ef97a038	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:20Z	agent-run-tokens	run	a15cb1af	032bc71e235ed2b8	exit 0, 6.2 s	holds
+2026-12-29T22:11:26Z	agent-run-tokens	sync	a15cb1af	032bc71e235ed2b8	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:26Z	browser-break-scenarios	run	a15cb1af	a716f6c7311edd39	exit 0, 1 s	holds
+2026-12-29T22:11:27Z	browser-break-scenarios	sync	a15cb1af	a716f6c7311edd39	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:27Z	settings-places	run	a15cb1af	6ca32296a4ad3f57	exit 0, 0.6 s	holds
+2026-12-29T22:11:28Z	settings-places	sync	a15cb1af	6ca32296a4ad3f57	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:28Z	settings-fields	run	a15cb1af	78432a951730692e	exit 0, 0.5 s	holds
+2026-12-29T22:11:29Z	settings-fields	sync	a15cb1af	78432a951730692e	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:29Z	dark-screens	run	a15cb1af	329f359c35d92b43	exit 0, 3.8 s	holds
+2026-12-29T22:11:33Z	dark-screens	sync	a15cb1af	329f359c35d92b43	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:33Z	dark-follows-the-mac	run	a15cb1af	8eb07521ce5e901b	exit 0, 0.3 s	holds
+2026-12-29T22:11:33Z	dark-follows-the-mac	sync	a15cb1af	8eb07521ce5e901b	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:33Z	dark-scheme-carries-over	run	a15cb1af	f9d0955096df3fb8	exit 0, 0.2 s	holds
+2026-12-29T22:11:33Z	dark-scheme-carries-over	sync	a15cb1af	f9d0955096df3fb8	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:34Z	settings-events-core	run	a15cb1af	de91e5f02b2f7ace	exit 0, 0.2 s	holds
+2026-12-29T22:11:34Z	settings-events-core	sync	a15cb1af	de91e5f02b2f7ace	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-29T22:11:34Z	settings-event-routes	run	a15cb1af	93af022cfde4d856	exit 0, 0.3 s	holds
+2026-12-29T22:11:34Z	settings-event-routes	sync	a15cb1af	93af022cfde4d856	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds

@@ -6,6 +6,7 @@ pub mod agent;
 mod extensions;
 mod view;
 pub use extensions::add_typed_site;
+pub(crate) use extensions::open_store;
 pub use view::view;
 
 use std::time::Instant;
@@ -854,6 +855,16 @@ pub fn toggle_preview_pdfs(s: &mut State) {
     );
 }
 
+pub fn toggle_save_passwords(s: &mut State) {
+    let on = !s.config().privacy.save_passwords;
+    apply_and_persist(
+        s,
+        "privacy.save_passwords",
+        TomlValue::Bool(on),
+        if on { "Chromium offers to save passwords" } else { "Chromium no longer offers to save passwords" },
+    );
+}
+
 // ---- Shortcuts & resetting defaults -------------------------------------------------------------
 
 /// Applies a [`KeyChange`] through `crates/core`'s single pure `change_keys` path:
@@ -1559,6 +1570,7 @@ mod tests {
             ("tabs.max_awake", "8".into()),
             ("shelf.keep_days", "14".into()),
             ("history.keep_days", "3 months".into()),
+            ("privacy.save_passwords", "true".into()),
             ("agents.ask", "false".into()),
             ("agents.program", "codex".into()),
         ];

@@ -43,6 +43,7 @@ fn control(setting: &str) -> &'static str {
         "downloads.sidebar" => "settings-toggle-downloads-sidebar",
         "downloads.preview_pdfs" => "settings-toggle-preview-pdfs",
         "history.keep_days" => "settings-keep-history-",
+        "privacy.save_passwords" => "settings-toggle-save-passwords",
         "transparency" => "settings-glass-",
         "pages.scheme" => "settings-scheme-",
         "icon_labels" => "settings-toggle-icon-labels",
@@ -412,4 +413,28 @@ fn nonexistent_mode_consecutive_shortcut_edits_compose() {
     assert_eq!(s.keymap().hint("sidebar.toggle"), "⌘B", "first edit must survive unbind");
     assert_eq!(s.keymap().hint("find.open"), "⌘J", "second edit must survive unbind");
     assert_eq!(s.keymap().hint("bar.edit"), "");
+}
+
+/// What Chromium keeps opens at its own page, not at the top of Chromium's settings, and the rail
+/// holds nothing that looks like a section and leaves Settings.
+#[test]
+fn passwords_and_permissions_open_at_their_own_page() {
+    for (key, url) in [
+        ("settings-open-passwords", "chrome://password-manager/passwords"),
+        ("settings-open-permissions", "chrome://settings/content"),
+        ("settings-open-cookies", "chrome://settings/cookies"),
+        ("settings-open-autofill", "chrome://settings/autofill"),
+    ] {
+        let mut rt = page(Section::Spaces);
+        assert!(!draws(&rt, "settings-chrome-privacy"));
+        let r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).expect(key).rect;
+        let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+        rt.pointer_move(x, y);
+        rt.frame(1.5);
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(2.0);
+        let active = rt.state.b.current().active.and_then(|t| rt.state.b.tab(t)).map(|t| t.url.clone());
+        assert_eq!(active.as_deref(), Some(url));
+    }
 }

@@ -342,10 +342,12 @@ pub struct State {
     /// Validated unpacked extension folders passed to Chromium at startup (from config.toml / env).
     pub unpacked_extensions: Vec<PathBuf>,
     /// Extensions loaded from config folders (`--load-extension`): they run in every Space's
-    /// cookie jar. Any other (from the Web Store, or Load unpacked) lives in the original
-    /// profile only, so a Space with its own jar does not offer it (`extensions::runs_here`).
+    /// cookie jar. One from the Web Store runs in the jars [`State::ext_mirror`] says, one from
+    /// Load unpacked in the original profile only (`extensions::runs_here`).
     /// `None` when unknown (headless scenes and tests): every extension shows.
     pub everywhere_extensions: Option<std::collections::HashSet<String>>,
+    /// The Web Store ones in the other Spaces (see `ext_mirror`).
+    pub ext_mirror: crate::ext_mirror::ExtMirror,
     /// Settings → Extensions: what is open in it, and site access read from manifests and prefs.
     pub ext_manager: crate::ext_manager::ExtManagerState,
     /// The line to Chromium's own extension manager, which makes every change (see `ext_bridge`).
@@ -667,6 +669,7 @@ impl State {
             known_extension_access: HashMap::new(),
             unpacked_extensions: vec![],
             everywhere_extensions: Default::default(),
+            ext_mirror: Default::default(),
             ext_manager: Default::default(),
             ext_bridge: Default::default(),
             history_sweeps: Default::default(),

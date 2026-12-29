@@ -114,6 +114,7 @@ pub enum SettingId {
     DownloadsSidebar,
     DownloadsPreviewPdfs,
     HistoryKeepDays,
+    SavePasswords,
     Transparency,
     PagesScheme,
     IconLabels,
@@ -541,6 +542,17 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Bool,
     },
     SettingSpec {
+        id: SettingId::SavePasswords,
+        key: "privacy.save_passwords",
+        table: Some("privacy"),
+        field: "save_passwords",
+        title: "Offer to save passwords",
+        description: "Chromium offers to save passwords, in the Space you type them in. Off by default: a password manager extension does it better",
+        keywords: "passwords password manager save remember login credentials keychain chromium bitwarden 1password privacy",
+        section: SettingSection::Spaces,
+        kind: SettingKind::Bool,
+    },
+    SettingSpec {
         id: SettingId::AgentsAsk,
         key: "agents.ask",
         table: Some("agents"),
@@ -878,6 +890,7 @@ pub fn value_of(cfg: &Config, spec: &SettingSpec) -> TomlValue {
         SettingId::TabsMaxAwake => TomlValue::Int(cfg.tabs.max_awake),
         SettingId::ShelfKeepDays => TomlValue::Int(cfg.shelf.keep_days),
         SettingId::HistoryKeepDays => TomlValue::Int(cfg.history.keep_days),
+        SettingId::SavePasswords => TomlValue::Bool(cfg.privacy.save_passwords),
     }
 }
 
@@ -1128,6 +1141,7 @@ mod tests {
             ("tabs.max_awake", "8"),
             ("shelf.keep_days", "14"),
             ("history.keep_days", "90"),
+            ("privacy.save_passwords", "true"),
         ];
         assert_eq!(samples.len(), SETTINGS.len(), "sample list must cover every setting");
 
@@ -1175,6 +1189,7 @@ mod tests {
             ("sidebar.extensions", "yep"),
             ("downloads.sidebar", "nope"),
             ("downloads.preview_pdfs", "sometimes"),
+            ("privacy.save_passwords", "ask"),
             ("search.name", "   "),
             ("search.url", "https://example.com/search"),
             ("search.url", "ftp://example.com/?q={}"),
