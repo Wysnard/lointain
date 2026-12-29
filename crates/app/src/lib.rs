@@ -46,6 +46,7 @@ pub mod look;
 pub mod mcp;
 pub mod migrate;
 pub mod moves;
+pub mod native_apps;
 pub mod nav_history;
 pub mod overlay;
 pub mod page_menu;

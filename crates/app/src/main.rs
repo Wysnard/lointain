@@ -210,6 +210,10 @@ fn main() {
     // wipe are done and recorded as done before Chromium starts.
     lointain::jars::tidy_jars_before_chromium(&jars_lock, &profile, &mut jar_map, seed);
     drop(jars_lock);
+    // Chromium reads a file as an extension asks for its app: the links have to be there first.
+    if let Err(e) = lointain::native_apps::link(&profile, &lointain::native_apps::sources(&files::home())) {
+        eprintln!("lointain: extensions may not reach the Mac apps they work with: {e}");
+    }
     if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false, bench: false, background, jars: None }) {
         eprintln!("lointain: {e}");
         std::process::exit(1);

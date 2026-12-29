@@ -18,7 +18,7 @@ pub fn config_dir() -> PathBuf {
     home().join("Library/Application Support/Lointain")
 }
 
-fn home() -> PathBuf {
+pub fn home() -> PathBuf {
     std::env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("/tmp"))
 }
 
