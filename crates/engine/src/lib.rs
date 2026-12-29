@@ -2540,8 +2540,18 @@ struct Pop {
     over: PopoverOver,
     size: (i32, i32),
     tile: Option<PopoverTile>,
-    opening: Option<(std::time::Instant, f64)>,
+    opening: Option<PopOpening>,
     url: String,
+}
+
+/// How far a panel that is not fully shown yet has come.
+#[derive(Clone, Copy)]
+enum PopOpening {
+    /// Unseen while its page loads and finds its size: Chromium reports a full 800x600, then a sliver
+    /// or 25x25, before the real one, and each would flash by.
+    Waiting { since: std::time::Instant, changed: std::time::Instant, loaded: bool },
+    /// Coming in, since then.
+    Showing(std::time::Instant),
 }
 
 struct PopWaits {
@@ -3272,9 +3282,13 @@ pub fn open_popover(over: PopoverOver, url: &str) -> bool {
     let ns = {
         let ns = mac::window_of_view(window.window_handle() as *mut c_void);
         let look = *POP_LOOK.lock().unwrap();
+        if let Some(n) = &ns {
+            // Before it is moved on screen: it is empty and white until its page is ready.
+            mac::set_alpha(n, 0.0);
+            mac::set_blank(n, true);
+        }
         if let (Some(p), Some(n)) = (parent(), ns.as_ref()) {
             mac::adopt(&p, n, look.radius);
-            mac::set_shadow(n, true);
             mac::set_edge(n, look.edge, look.edge_rgba);
         }
         ns
@@ -3284,25 +3298,16 @@ pub fn open_popover(over: PopoverOver, url: &str) -> bool {
     if debug() {
         eprintln!("[popover] open {url} over {over:?} target={target}");
     }
-    let fade = POP_LOOK.lock().unwrap().fade;
-    // Wait for the first content size so the empty startup window doesn't slide in.
-    // Fixed-size extensions that never resize still appear after a short grace period.
-    let opening = tile.filter(|t| !t.reduced_motion && fade > 0.0).map(|_| {
-        (std::time::Instant::now() + std::time::Duration::from_millis(150), fade)
-    });
+    let now = std::time::Instant::now();
+    let opening = Some(PopOpening::Waiting { since: now, changed: now, loaded: false });
     POP.with(|p| *p.borrow_mut() = Some(Pop { window, view, ns, over, size: (360, 240), tile, opening, url: url.to_string() }));
     place_popover();
     #[cfg(target_os = "macos")]
-    if opening.is_some() {
-        schedule_popup_frame();
-    }
+    schedule_popup_frame();
     #[cfg(target_os = "macos")]
     POP.with(|p| {
         if let (false, false, Some(n)) = (HIDDEN.load(Ordering::SeqCst), BACKGROUND.load(Ordering::Relaxed), p.borrow().as_ref().and_then(|p| p.ns.clone())) {
             n.makeKeyAndOrderFront(None);
-            if tile.is_none() && fade > 0.0 {
-                mac::fade_in(&n, fade);
-            }
         }
     });
     true
@@ -3424,10 +3429,13 @@ fn popover_gone() {
 fn popover_resized(w: i32, h: i32) {
     POP.with(|p| {
         if let Some(p) = p.borrow_mut().as_mut() {
-            p.size = (w.clamp(25, 800), h.clamp(25, 600));
-            if let Some((start, _)) = &mut p.opening {
-                *start = (*start).min(std::time::Instant::now());
+            let size = (w.clamp(25, 800), h.clamp(25, 600));
+            if size != p.size
+                && let Some(PopOpening::Waiting { changed, .. }) = &mut p.opening
+            {
+                *changed = std::time::Instant::now();
             }
+            p.size = size;
         }
     });
     if debug() {
@@ -3436,6 +3444,34 @@ fn popover_resized(w: i32, h: i32) {
     // Not from inside Chromium's layout pass: moving the window there lays it out again.
     #[cfg(target_os = "macos")]
     mac::on_main_after(0, place_popover_later);
+}
+
+/// The popup's page finished loading.
+fn popover_loaded() {
+    POP.with(|p| {
+        if let Some(PopOpening::Waiting { changed, loaded, .. }) = p.borrow_mut().as_mut().and_then(|p| p.opening.as_mut()) {
+            *changed = std::time::Instant::now();
+            *loaded = true;
+        }
+    });
+}
+
+/// Whether a popup can be shown: its page loaded, and its size is a real one (an empty page is
+/// 25x25, one half laid out a sliver) that held for `still` seconds. After a second (`waited`) it is
+/// shown as it is, so a click never seems to do nothing.
+fn popup_ready(size: (i32, i32), loaded: bool, still: f64, waited: f64) -> bool {
+    waited >= 1.0 || (loaded && size.0.min(size.1) >= 50 && still >= 0.06)
+}
+
+#[test]
+fn a_popup_shows_once_its_page_has_a_size_that_holds() {
+    let full = (480, 600);
+    assert!(popup_ready(full, true, 0.06, 0.2));
+    assert!(!popup_ready(full, false, 0.5, 0.5), "still loading");
+    assert!(!popup_ready(full, true, 0.02, 0.2), "it just changed size");
+    assert!(!popup_ready((25, 25), true, 0.5, 0.5), "nothing drawn yet");
+    assert!(!popup_ready((33, 600), true, 0.5, 0.5), "half laid out");
+    assert!(popup_ready((25, 25), false, 0.0, 1.0), "never kept waiting for more than a second");
 }
 
 extern "C" fn place_popover_later(_: *mut c_void) {
@@ -3491,11 +3527,19 @@ pub struct PopoverTile {
 }
 
 // Move the whole window, leaving Chromium's layout and auto-sizing untouched.
-fn popup_motion(mut rect: [f64; 4], tile: PopoverTile, progress: f64) -> ([f64; 4], f64) {
+// One opened from a tile slides out of the sidebar; any other only fades.
+fn popup_motion(mut rect: [f64; 4], tile: Option<PopoverTile>, progress: f64) -> ([f64; 4], f64) {
     let remaining = (1.0 - progress.clamp(0.0, 1.0)).powi(3);
-    let offset = if tile.on_right { 22.0 } else { -22.0 };
-    rect[0] += offset * remaining;
+    if let Some(tile) = tile {
+        rect[0] += if tile.on_right { 22.0 } else { -22.0 } * remaining;
+    }
     (rect, 1.0 - remaining)
+}
+
+/// How long a popup takes to come in (0 = at once).
+#[cfg(target_os = "macos")]
+fn popup_seconds(tile: Option<PopoverTile>) -> f64 {
+    if tile.is_some_and(|t| t.reduced_motion) { 0.0 } else { POP_LOOK.lock().unwrap().fade }
 }
 
 #[cfg(target_os = "macos")]
@@ -3503,19 +3547,30 @@ fn schedule_popup_frame() {
     thread_local! { static PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
     extern "C" fn tick(_: *mut c_void) {
         PENDING.with(|p| p.set(false));
-        let Some((start, duration)) = POP.with(|p| p.borrow().as_ref()?.opening) else { return };
-        if std::time::Instant::now() < start {
-            schedule_popup_frame();
-            return;
-        }
-        if start.elapsed().as_secs_f64() < duration {
-            schedule_popup_frame();
-        } else {
-            POP.with(|p| {
-                if let Some(pop) = p.borrow_mut().as_mut() {
-                    pop.opening = None;
+        let more = POP.with(|p| {
+            let mut p = p.borrow_mut();
+            let Some(pop) = p.as_mut() else { return false };
+            match pop.opening {
+                Some(PopOpening::Waiting { since, changed, loaded }) => {
+                    if popup_ready(pop.size, loaded, changed.elapsed().as_secs_f64(), since.elapsed().as_secs_f64()) {
+                        if debug() {
+                            eprintln!("[popover] show {}x{} after {} ms", pop.size.0, pop.size.1, since.elapsed().as_millis());
+                        }
+                        if let Some(n) = &pop.ns {
+                            mac::set_alpha(n, 0.0);
+                            mac::set_blank(n, false);
+                        }
+                        pop.opening = Some(PopOpening::Showing(std::time::Instant::now()));
+                    }
                 }
-            });
+                Some(PopOpening::Showing(start)) if start.elapsed().as_secs_f64() >= popup_seconds(pop.tile) => pop.opening = None,
+                Some(PopOpening::Showing(_)) => {}
+                None => return false,
+            }
+            pop.opening.is_some()
+        });
+        if more {
+            schedule_popup_frame();
         }
         place_popover();
     }
@@ -3544,9 +3599,10 @@ fn sidebar_popup_follows_its_row_and_fits_after_resize() {
     let right = PopoverTile { rect: [1100., 200., 52., 42.], on_right: true, ..tile };
     assert_eq!(popup_beside_tile(page, (360, 240), right), [690., 200., 360., 240.]);
     let end = popup_beside_tile(page, (360, 240), tile);
-    assert_eq!(popup_motion(end, tile, 0.0), ([248., 154., 360., 240.], 0.0));
-    assert_eq!(popup_motion(end, right, 0.5), ([272.75, 154., 360., 240.], 0.875));
-    assert_eq!(popup_motion(end, tile, 1.0), (end, 1.0));
+    assert_eq!(popup_motion(end, Some(tile), 0.0), ([248., 154., 360., 240.], 0.0));
+    assert_eq!(popup_motion(end, Some(right), 0.5), ([272.75, 154., 360., 240.], 0.875));
+    assert_eq!(popup_motion(end, Some(tile), 1.0), (end, 1.0));
+    assert_eq!(popup_motion(end, None, 0.5), (end, 0.875), "no tile to slide out of");
 }
 
 /// Where the panel is now, in the browser window's content (for checks), and its page's key (0 with no page).
@@ -3591,9 +3647,10 @@ fn place_popover_now() {
                 Some(tile) => popup_beside_tile(page, pop.size, tile),
                 None => popover_rect(page, pop.size, POP_LEFT.load(Ordering::SeqCst)),
             };
-            let (r, alpha) = match (pop.tile, pop.opening) {
-                (Some(tile), Some((start, duration))) => popup_motion(r, tile, start.elapsed().as_secs_f64() / duration),
-                _ => (r, 1.0),
+            let (r, alpha) = match pop.opening {
+                Some(PopOpening::Waiting { .. }) => popup_motion(r, pop.tile, 0.0),
+                Some(PopOpening::Showing(start)) => popup_motion(r, pop.tile, start.elapsed().as_secs_f64() / popup_seconds(pop.tile).max(0.001)),
+                None => (r, 1.0),
             };
             if let Some([x, y, w, h]) = mac::screen_rect(&p, r) {
                 let want = Rect { x: x.round() as i32, y: y.round() as i32, width: w.round() as i32, height: h.round() as i32 };

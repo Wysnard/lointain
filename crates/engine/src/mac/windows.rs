@@ -1,5 +1,5 @@
 use objc2::runtime::NSObjectProtocol;
-use objc2_app_kit::{NSAnimatablePropertyContainer, NSAnimationContext, NSPanel};
+use objc2_app_kit::NSPanel;
 use objc2_core_graphics::CGEvent;
 use objc2_quartz_core::CACornerMask;
 
@@ -150,6 +150,15 @@ pub fn current_modifiers() -> lointain_core::link_preview::ClickModifiers {
 /// Gives a child window the system's drop shadow (popups float; pages sit flat in their card).
 pub fn set_shadow(child: &NSWindow, on: bool) {
     child.setHasShadow(on);
+}
+
+/// Draws nothing of a child window, nor its shadow, while `on`. Its alpha alone does not hold:
+/// Chromium sets a new window's to 1 when its first frame arrives, and that frame is empty.
+pub fn set_blank(child: &NSWindow, on: bool) {
+    if let Some(layer) = child.contentView().and_then(|v| v.layer()) {
+        layer.setOpacity(if on { 0.0 } else { 1.0 });
+    }
+    set_shadow(child, !on);
 }
 
 pub fn set_radius(child: &NSWindow, radius: f64) {
@@ -812,15 +821,6 @@ pub fn set_edge(child: &NSWindow, width: f64, rgba: [f64; 4]) {
     layer.setBorderColor(Some(&cg));
 }
 
-/// Fades a window in over `seconds` (the popup panel opening).
-pub fn fade_in(w: &NSWindow, seconds: f64) {
-    w.setAlphaValue(0.0);
-    NSAnimationContext::beginGrouping();
-    NSAnimationContext::currentContext().setDuration(seconds);
-    w.animator().setAlphaValue(1.0);
-    NSAnimationContext::endGrouping();
-}
-
 /// Sends a key press (down and up) to `w` through AppKit, as the keyboard would: it goes through
 /// the app's key equivalents, then the window, then Chromium. Test runs only. `flags` are
 /// Chromium's modifier bits (shift 2, ctrl 4, alt 8, cmd 128); `code` is the macOS key code.
@@ -1021,7 +1021,7 @@ mod tests {
     }
 
     #[test]
-    fn layer_color_and_animation_context_typed_objc_calls_succeed() {
+    fn layer_and_color_typed_objc_calls_succeed() {
         let layer = objc2_quartz_core::CALayer::layer();
         layer.setCornerRadius(8.0);
         let all = CACornerMask::LayerMinXMinYCorner
@@ -1034,9 +1034,5 @@ mod tests {
         let cg = c.CGColor();
         layer.setBorderWidth(1.0);
         layer.setBorderColor(Some(&cg));
-
-        NSAnimationContext::beginGrouping();
-        NSAnimationContext::currentContext().setDuration(0.15);
-        NSAnimationContext::endGrouping();
     }
 }
