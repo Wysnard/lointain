@@ -470,7 +470,16 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                     }
                     if started.elapsed() >= max_wait {
                         let st = data.get("state").and_then(|v| v.as_str()).unwrap_or("");
-                        return Err(format!("{step} TIMEOUT ({:.1}s; {st})", started.elapsed().as_secs_f64()));
+                        let hint = step
+                            .split_once('=')
+                            .and_then(|(h, a)| {
+                                let (prefix, raw) = a.rsplit_once('@')?;
+                                raw.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0)?;
+                                let wname = h.split_once('@').map_or(h, |(n, _)| n);
+                                Some(format!("; hint: put @SECS before '=', e.g. {wname}@{raw}={prefix}"))
+                            })
+                            .unwrap_or_default();
+                        return Err(format!("{step} TIMEOUT ({:.1}s; {st}{hint})", started.elapsed().as_secs_f64()));
                     }
                     std::thread::sleep(Duration::from_millis(50));
                 }

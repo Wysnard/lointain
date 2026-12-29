@@ -53,6 +53,8 @@ ok "test-sites stays alive after start returns" 'kill -0 "$ts_pid" 2>/dev/null'
 ok "live poke wait-loaded and inspect succeed on a served test site" '$S poke "$ts" wait-loaded wait-rect >/dev/null && $S inspect "$ts" >/dev/null'
 $S poke "$ts" "open=https://news.ycombinator.com/" "wait-tabs=2" "wait-loaded=news.ycombinator.com" >/dev/null
 ok "a second test site opened later loads its real title" '$S poke "$ts" "state?" | grep -qF "title=\"Hacker News\""'
+ok "wait-loaded fails on certificate error (expired.badssl.com)" '$S poke "$ts" "open=https://expired.badssl.com/" >/dev/null && ! $S poke "$ts" "wait-loaded@8" 2>/dev/null'
+ok "wait-loaded fails on unsafe port (127.0.0.1:1)" '$S poke "$ts" "open=http://127.0.0.1:1/" >/dev/null && ! $S poke "$ts" "wait-loaded@8" 2>/dev/null'
 ok "negative wait timeout and bad key are rejected without panicking" '! $S poke "$ts" "wait-popover@-1" 2>/dev/null && ! $S poke "$ts" "key=zzz+q" 2>/dev/null && ! $S poke "$ts" "press-window=€" 2>/dev/null'
 $S stop "$ts"
 sleep 0.7

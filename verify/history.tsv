@@ -7777,3 +7777,15 @@ ts	id	event	commit	hash	note	result
 2026-12-29T21:20:20Z	settings-event-routes	sync	37c2617a	f4ee335fc9c0144c	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
 2026-12-29T21:20:20Z	poke-truthful-gates	run	37c2617a	b3004bac73290a9a	exit 0, 0.3 s	holds
 2026-12-29T21:20:21Z	poke-truthful-gates	sync	37c2617a	b3004bac73290a9a	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:36:00Z	seam-sweep	run	ce8203a2	36b862cd0228dd72	exit 0, 13.2 s	holds
+2026-12-29T21:36:13Z	seam-sweep	sync	ce8203a2	36b862cd0228dd72	Verified passing after Round 1 review fixes (LAST_LOAD_ERROR engine gate, poke validation/guards, cli wait hint)	holds
+2026-12-29T21:36:13Z	private-jars	run	ce8203a2	3d5629a6a7e40247	exit 0, 4.6 s	holds
+2026-12-29T21:36:18Z	private-jars	sync	ce8203a2	3d5629a6a7e40247	Verified passing after Round 1 review fixes (LAST_LOAD_ERROR engine gate, poke validation/guards, cli wait hint)	holds
+2026-12-29T21:36:18Z	settings-parity	run	ce8203a2	373c406f7a85c37c	exit 0, 7 s	holds
+2026-12-29T21:36:25Z	settings-parity	sync	ce8203a2	373c406f7a85c37c	Verified passing after Round 1 review fixes (LAST_LOAD_ERROR engine gate, poke validation/guards, cli wait hint)	holds
+2026-12-29T21:36:25Z	jar-move-hint	run	ce8203a2	fdf616896e0c63cf	exit 0, 4.3 s	holds
+2026-12-29T21:36:30Z	jar-move-hint	sync	ce8203a2	fdf616896e0c63cf	Verified passing after Round 1 review fixes (LAST_LOAD_ERROR engine gate, poke validation/guards, cli wait hint)	holds
+2026-12-29T21:36:30Z	leave-site-dialogs	run	ce8203a2	d3d426aeb018fd83	exit 0, 0.3 s	holds
+2026-12-29T21:36:30Z	leave-site-dialogs	sync	ce8203a2	d3d426aeb018fd83	Verified passing after Round 1 review fixes (LAST_LOAD_ERROR engine gate, poke validation/guards, cli wait hint)	holds
+2026-12-29T21:36:30Z	poke-truthful-gates	run	ce8203a2	3cc51bbe9b2db110	exit 0, 0.2 s	holds
+2026-12-29T21:36:31Z	poke-truthful-gates	sync	ce8203a2	3cc51bbe9b2db110	Verified passing after Round 1 review fixes (LAST_LOAD_ERROR engine gate, poke validation/guards, cli wait hint)	holds

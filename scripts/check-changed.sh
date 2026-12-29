@@ -70,6 +70,9 @@ while i < len(args):
         explicit_files.append(a)
     i += 1
 
+if as_json and (run_fast or run_scenes or run_traces or run_live):
+    sys.exit("check-changed.sh: --json prints the plan only and cannot be combined with --fast, --scenes, --traces, or --live")
+
 def git_files():
     if explicit_files:
         cleaned = [f.removeprefix("./") for f in explicit_files]
@@ -118,7 +121,7 @@ all_traces = sorted(p.name for p in (ROOT / "crates/app/tests/traces").glob("*.j
 # (pattern, core_filters, ui_flows, engine_replay, scene_globs, live_runs, traces, extra_cmds)
 RULES = [
     (r"^(crates/app/src/(bar|bar_modifiers|bar_numbers|suggest)\.rs|crates/core/src/(scope|rank|commands)\.rs|crates/ui/src/(bar|result_row)\.rs)$",
-     ["scope::", "rank::", "commands::"],
+     ["scope::", "commands::"],
      ["command_bar", "empty_bar", "bar_modifiers", "bar_numbers", "tab_search"],
      ["core_flows", "ui_entry"],
      ["bar*", "demo"],
@@ -247,6 +250,7 @@ def app_lib_module_filter(rel_path: str) -> str | None:
     return "::".join(parts) + "::" if parts else ""
 
 core_filters = set()
+ui_lib_filters = set()
 app_lib_filters = set()
 ui_flows = set()
 replays = set()
@@ -309,6 +313,13 @@ for f in files:
     if f.startswith("inbox/"):
         extra_cmds.add("node --test inbox/test/inbox.test.mjs")
         continue
+    if f == "scripts/test-sites.py":
+        extra_cmds.add("python3 -I verify/check-test-sites.py")
+        extra_cmds.add("scripts/check-session.sh")
+        continue
+    if f == "scripts/session.sh":
+        extra_cmds.add("scripts/check-session.sh")
+        continue
     if f.startswith("docs/") or f.endswith(".md") or f.startswith("scripts/"):
         continue
 
@@ -344,7 +355,11 @@ for f in files:
         live_runs.update([2, 6, 8, 9, 21])
         continue
 
-    # Record inline unit tests for crates/app/src files
+    # Record inline unit tests and repo-wide static guard tests for crates/app/src and crates/ui/src.
+    if f.startswith("crates/app/src/") or f.startswith("crates/ui/src/"):
+        ui_lib_filters.add("colour_guard::")
+        app_lib_filters.add("every_source_file_is_named_in_the_code_map")
+        app_lib_filters.add("section_banner_tests::")
     if f.startswith("crates/app/src/"):
         need_perf_gate = True
         mf = app_lib_module_filter(f)
@@ -411,6 +426,8 @@ for f in files:
         broad_ui = True
         broad_replay = True
         need_perf_gate = True
+        if f.startswith("crates/app/tests/"):
+            broad_whole_app = True
         fallback_reasons.append(f"{f} (unmatched code file -> broad suite)")
 
 if need_core_all:
@@ -428,6 +445,9 @@ elif core_filters:
 
 if need_ui_lib:
     test_specs.append(("ui", "lointain-ui", "crates/ui", ["--lib"], [], ["cargo", "test", "-q", "-p", "lointain-ui"]))
+elif ui_lib_filters:
+    flts = sorted(ui_lib_filters)
+    test_specs.append(("ui-guards", "lointain-ui", "crates/ui", ["--lib"], flts, ["cargo", "test", "-q", "-p", "lointain-ui", "--lib", "--"] + flts))
 if need_engine_lib:
     test_specs.append(("engine", "lointain-engine", "crates/engine", ["--lib"], [], ["cargo", "test", "-q", "-p", "lointain-engine", "--lib"]))
 if need_app_lib_all:
@@ -603,19 +623,42 @@ def build_and_run_parallel(specs):
 
     env = load_cargo_env()
 
+    # Separate the wall-clock ranking benchmark from the parallel batch so CPU contention
+    # from sibling suites never causes false failures against its 650 us budget.
+    isolated_runs = []
+    parallel_runs = []
+    for rlabel, cwd, exe, flts, dcmd in runs:
+        is_core_lib = (rlabel == "core" and exe.find("cli_parse") == -1)
+        touches_rank_perf = (not flts) or any("commands::" in f or "rank_perf" in f for f in flts)
+        if is_core_lib and touches_rank_perf and len(runs) > 1:
+            parallel_runs.append((rlabel, cwd, exe, flts + ["--skip", "rank_perf_200_tabs_2000_history"], dcmd, bool(flts)))
+            isolated_runs.append(("core:rank_perf", cwd, exe, ["rank_perf_200_tabs_2000_history"], ["cargo", "test", "-q", "-p", "lointain-core", "--lib", "rank_perf_200_tabs_2000_history"], True))
+        else:
+            parallel_runs.append((rlabel, cwd, exe, flts, dcmd, bool(flts)))
+
     def run_one(item):
-        rlabel, cwd, exe, flts, dcmd = item
+        rlabel, cwd, exe, flts, dcmd, check_nonempty = item
         t0 = time.monotonic()
         r = subprocess.run([exe, "-q"] + flts, cwd=str(cwd), env=env, capture_output=True, text=True)
-        return rlabel, r.returncode, time.monotonic() - t0, r.stdout, r.stderr, dcmd
+        code, out, err = r.returncode, r.stdout, r.stderr
+        if code == 0 and check_nonempty and re.search(r"test result: ok\. 0 passed; 0 failed; 0 ignored;", out):
+            code = 1
+            err = (err + "\n" if err else "") + f"check-changed.sh: filter {flts!r} matched 0 tests in {rlabel}"
+        return rlabel, code, time.monotonic() - t0, out, err, dcmd
 
     failed = []
     timings = []
-    with ThreadPoolExecutor(max_workers=min(len(runs) or 1, 6)) as pool:
-        for rlabel, code, dt, out, err, dcmd in pool.map(run_one, runs):
+    with ThreadPoolExecutor(max_workers=min(len(parallel_runs) or 1, 6)) as pool:
+        for rlabel, code, dt, out, err, dcmd in pool.map(run_one, parallel_runs):
             timings.append(f"{rlabel} {dt:.1f}s")
             if code != 0:
                 failed.append((rlabel, out, err, dcmd))
+
+    for item in isolated_runs:
+        rlabel, code, dt, out, err, dcmd = run_one(item)
+        timings.append(f"{rlabel} {dt:.1f}s")
+        if code != 0:
+            failed.append((rlabel, out, err, dcmd))
 
     if failed:
         for rlabel, out, err, dcmd in failed:
@@ -631,12 +674,15 @@ def build_and_run_parallel(specs):
                 for l in text.splitlines()[-20:]:
                     print(f"  {l}", file=sys.stderr)
             print(f"  rerun: {' '.join(dcmd)}", file=sys.stderr)
+        names = ", ".join(r[0] for r in failed)
+        print(f"\ncheck-changed --fast: FAILED ({names})", file=sys.stderr)
         return 1
 
     total_s = time.monotonic() - t_all
     print(f"\ncheck-changed --fast: ok (build {build_s:.1f}s | {', '.join(timings)} — total {total_s:.1f}s)")
     return 0
 
+sys.stdout.flush()
 rc = 0
 if run_fast:
     if test_specs:

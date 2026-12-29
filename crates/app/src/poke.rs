@@ -90,6 +90,20 @@ thread_local! {
     );
 }
 
+fn misplaced_timeout_hint(wname: &str, warg: &str) -> String {
+    if let Some((prefix, raw)) = warg.rsplit_once('@')
+        && !raw.is_empty()
+        && raw.parse::<f64>().is_ok_and(|v| v.is_finite() && v > 0.0)
+    {
+        return format!("; hint: put @SECS before '=', e.g. {wname}@{raw}={prefix}");
+    }
+    String::new()
+}
+
+fn allow_real_pointer() -> bool {
+    !engine::is_background() || std::env::var("LOINTAIN_E2E").ok().as_deref() == Some("1")
+}
+
 fn is_wait_step(action: &str) -> bool {
     action.starts_with("wait-")
 }
@@ -285,7 +299,8 @@ impl Plan {
                     }
                     WaitCheck::Pending => {
                         if waited >= timeout_s {
-                            out.logs.push(format!("[poke] {} TIMEOUT ({waited:.1}s; {})", entry.action, describe_state()));
+                            let hint = misplaced_timeout_hint(wname, warg);
+                            out.logs.push(format!("[poke] {} TIMEOUT ({waited:.1}s; {}{hint})", entry.action, describe_state()));
                             self.wait_started = None;
                             self.last_done = now;
                             self.next += 1;
@@ -342,8 +357,8 @@ fn wait_ready(s: &State, name: &str, arg: &str) -> WaitCheck {
         if loading {
             return WaitCheck::Pending;
         }
-        if s.is_failed(id) {
-            return WaitCheck::Failed("page load failed".into());
+        if let Some(err) = engine::last_load_error(id.0) {
+            return WaitCheck::Failed(format!("load error {err}"));
         }
         let ok = s.b.tab(id).is_some_and(|t| !t.url.is_empty() && (arg.is_empty() || t.url.contains(arg)));
         return if ok { WaitCheck::Ready } else { WaitCheck::Pending };
@@ -693,7 +708,13 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // Moves the pointer over the sidebar's tab list, as far as the browser window knows.
         "point" => engine::move_pointer_to(SWIPE_AT),
         // The same with the real cursor (moves the person's cursor once).
-        "point-real" => engine::move_real_pointer_to(SWIPE_AT),
+        "point-real" => {
+            if !allow_real_pointer() {
+                *outcome = StepOutcome::Err("point-real: refused in background session (moves real cursor; set LOINTAIN_E2E=1)".into());
+                return;
+            }
+            engine::move_real_pointer_to(SWIPE_AT);
+        }
         // Swipes sideways over the sidebar like two fingers (DX points a move, then the system's
         // coasting), the pointer left where it is: space_swipe.rs's live check.
         "swipe" | "swipe-late" => {
@@ -759,21 +780,33 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "hover?" => eprintln!("[poke] hover row={:?} page_is_key={}", s.hovered, s.b.current().active.is_some_and(|t| engine::page_is_key(t.0))),
         // Moves the real cursor to "x;y", points from the browser window's top-left.
         "point-at" => {
-            if let Some([x, y]) = parse_finite_list::<2>(arg, ';') {
+            if !allow_real_pointer() {
+                *outcome = StepOutcome::Err("point-at: refused in background session (moves real cursor; set LOINTAIN_E2E=1)".into());
+                return;
+            }
+            if let Some([x, y]) = parse_finite_list::<2>(arg, ';')
+                && (-100_000.0..=100_000.0).contains(&x)
+                && (-100_000.0..=100_000.0).contains(&y)
+            {
                 engine::move_real_pointer_to((x, y));
             } else {
-                *outcome = StepOutcome::Err(format!("point-at {arg:?}: want finite x;y"));
+                *outcome = StepOutcome::Err(format!("point-at {arg:?}: want finite x;y within display bounds"));
             }
         }
         // The real cursor to the screen's top edge, X points from the window's left: what brings the
         // menu bar in full screen. On a Mac with a notch that is above the window.
         "point-top" => {
+            if !allow_real_pointer() {
+                *outcome = StepOutcome::Err("point-top: refused in background session (moves real cursor; set LOINTAIN_E2E=1)".into());
+                return;
+            }
             if let Ok(x) = arg.parse::<f64>()
                 && x.is_finite()
+                && (-100_000.0..=100_000.0).contains(&x)
             {
                 engine::move_real_pointer_to_top(x);
             } else {
-                *outcome = StepOutcome::Err(format!("point-top {arg:?}: want finite numeric x"));
+                *outcome = StepOutcome::Err(format!("point-top {arg:?}: want finite numeric x within display bounds"));
             }
         }
         "scheme" => {
@@ -818,6 +851,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             let id = s.extensions.iter().find(|e| e.page.is_some()).map(|e| e.id.clone());
             if let Some(id) = id {
                 crate::extensions::toggle_popup(s, &id);
+            } else {
+                *outcome = StepOutcome::Err("popup: no extension with a popup is loaded".into());
             }
         }
         "open-ext" => {
@@ -846,9 +881,15 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         }
         "find" => crate::find::open(s, tx),
         "find-next" => {
-            if let Some(t) = s.b.current().active {
-                s.engine.send(engine::Command::Find { tab: t.0, text: s.find.searched.clone(), forward: true, next: true });
+            let Some(t) = s.b.current().active else {
+                *outcome = StepOutcome::Err("find-next: no active tab".into());
+                return;
+            };
+            if s.find.searched.is_empty() {
+                *outcome = StepOutcome::Err("find-next: no active find query".into());
+                return;
             }
+            s.engine.send(engine::Command::Find { tab: t.0, text: s.find.searched.clone(), forward: true, next: true });
         }
         // ---- Page navigation, drags & splits ----
         "go" => {
@@ -878,6 +919,10 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             eprintln!("[poke] drag-overlay shown={} attached={} win={win:?} at={:?}", s.drag_overlay_shown, s.drag_overlay_attached, s.drag.and_then(|d| d.at));
         }
         "drag-end" => {
+            if s.drag.is_none() {
+                *outcome = StepOutcome::Err("drag-end: no active drag".into());
+                return;
+            }
             s.cancel_drag();
             tx.animated();
         }
@@ -903,6 +948,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "click-partner" => {
             if let Some(p) = s.b.active_split().zip(s.b.current().active).and_then(|(sp, a)| sp.partner(a)) {
                 engine::click_page(p.0);
+            } else {
+                *outcome = StepOutcome::Err("click-partner: no active split".into());
             }
         }
         // Where each page of the split is, and which one has the keys.
@@ -963,6 +1010,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "toast-action" => {
             if let Some(a) = s.visible_toast().and_then(|t| t.action.clone()) {
                 s.run_toast_action(&a, tx);
+            } else {
+                *outcome = StepOutcome::Err("toast-action: no visible toast action".into());
             }
         }
         "state?" => {
@@ -1027,6 +1076,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             };
             if let Some(fid) = s.tasks.handed.last().map(|h| h.0) {
                 crate::agent_rows::press(s, fid, act, tx);
+            } else {
+                *outcome = StepOutcome::Err("task: no active agent task".into());
             }
         }
         "tasks?" => {
@@ -1048,10 +1099,16 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         }
         "back" => s.run(lointain_core::commands::Action::Back, tx),
         "retry-recovery" => {
-            if let Some(t) = s.b.current().active {
-                s.retry_recovery(t);
-                tx.animated();
+            let Some(t) = s.b.current().active else {
+                *outcome = StepOutcome::Err("retry-recovery: no active tab".into());
+                return;
+            };
+            if !s.recovery.contains_key(&t) {
+                *outcome = StepOutcome::Err("retry-recovery: active tab has no recovery screen".into());
+                return;
             }
+            s.retry_recovery(t);
+            tx.animated();
         }
         // Runs page JS that copies some text into the title; `dump` prints it.
         "title-from" => {
@@ -1199,6 +1256,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 *outcome = StepOutcome::Err(format!("shot {arg:?}: want plain filename prefix without path separators or '..'"));
                 return;
             }
+            tx.animated();
             let dir = std::env::var("LOINTAIN_SHOTS").unwrap_or_else(|_| "target/break-live/shots".into());
             let _ = std::fs::create_dir_all(&dir);
             let (ui, pages) = engine::window_numbers();
@@ -1296,6 +1354,10 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             engine::keep_popover_open(true);
         }
         "type" => {
+            if !has_arg {
+                *outcome = StepOutcome::Err("type: missing '=TEXT' (use 'type=' to clear the bar)".into());
+                return;
+            }
             let mut q = TextEdit::new(arg);
             q.set_selection(arg.len(), arg.len());
             s.bar.query = q;
@@ -1452,6 +1514,15 @@ mod tests {
                 "split-open=",
                 "shot=../escape",
                 "wait-recovery=junk@1",
+                "point-top=1e300",
+                "click-partner",
+                "task=stop",
+                "popup",
+                "retry-recovery",
+                "drag-end",
+                "toast-action",
+                "find-next",
+                "type",
             ] {
                 arg_errs.push((step, run_live(s, step, tx).is_err()));
             }

@@ -1221,6 +1221,7 @@ wrap_load_handler! {
                 && let Some(f) = frame.filter(|f| f.is_main() != 0)
             {
                 clear_tab_audio(key, true);
+                clear_load_error(key);
                 crate::loading::arrived(key, &CefString::from(&f.url()).to_string());
             }
         }
@@ -1231,6 +1232,7 @@ wrap_load_handler! {
             }
             let main = frame.filter(|f| f.is_main() != 0);
             if http_status_code > 0 && main.is_some() {
+                clear_load_error(key);
                 emit(Event::Loaded(key));
                 if let Some(f) = main {
                     for js in crate::site_scripts::scripts_for(&CefString::from(&f.url()).to_string(), HIDDEN.load(Ordering::SeqCst)) {
@@ -1249,11 +1251,15 @@ wrap_load_handler! {
             }
             let code = error_code.get_raw() as i32;
             let text = error_text.map(|s| s.to_string()).unwrap_or_default();
-            if is_ignored_load_error(code, &text) {
+            if code == 0 || code == -3 {
+                return;
+            }
+            let error = error_code_name(code, &text);
+            if is_protected_security_error(code, &text) {
+                record_load_error(key, error);
                 return;
             }
             let url = failed_url.map(|u| u.to_string()).unwrap_or_default();
-            let error = error_code_name(code, &text);
             emit(Event::LoadFailed(key, url.clone()));
             emit(Event::LoadFailedDetail { tab: key, url, code, error });
         }

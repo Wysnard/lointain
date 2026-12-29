@@ -136,6 +136,23 @@ static HELD_RUN_TABS: Mutex<std::collections::BTreeSet<TabKey>> = Mutex::new(std
 /// the run started may still be on its way, so they save nothing until the person clicks or types
 /// in them, or sends them somewhere (`true` once they have).
 static LEFT_TABS: Mutex<std::collections::BTreeMap<TabKey, bool>> = Mutex::new(std::collections::BTreeMap::new());
+/// Last protected security/policy main-frame load error per tab (e.g. certificate error or unsafe
+/// port) that Chromium handles with its own interstitial instead of Lointain's recovery screen.
+/// Cleared on next navigation, load end, or tab close so `poke`'s `wait-loaded` gate can fail loudly.
+static LAST_LOAD_ERROR: Mutex<std::collections::BTreeMap<TabKey, String>> = Mutex::new(std::collections::BTreeMap::new());
+
+pub(crate) fn record_load_error(key: TabKey, err: String) {
+    LAST_LOAD_ERROR.lock().unwrap().insert(key, err);
+}
+
+pub(crate) fn clear_load_error(key: TabKey) {
+    LAST_LOAD_ERROR.lock().unwrap().remove(&key);
+}
+
+/// Last Chromium main-frame security/policy load error on `key`, if any (dev/test gate helper).
+pub fn last_load_error(key: TabKey) -> Option<String> {
+    LAST_LOAD_ERROR.lock().unwrap().get(&key).cloned()
+}
 
 pub(crate) fn set_left_tabs(tabs: Vec<TabKey>) {
     let mut left = LEFT_TABS.lock().unwrap();
@@ -2252,6 +2269,7 @@ pub fn close_tab(key: TabKey) {
     MEDIA_ACCESS.lock().unwrap().remove(&key);
     forget_site_cdp_for_tab(key);
     clear_tab_audio(key, false);
+    clear_load_error(key);
     PENDING_MUTE.with(|m| m.borrow_mut().remove(&key));
     AUDIO_CDP_REG.with(|r| r.borrow_mut().remove(&key));
     TAB_ZOOM.with(|z| z.borrow_mut().remove(&key));
