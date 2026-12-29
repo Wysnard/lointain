@@ -564,8 +564,13 @@ impl Browser {
         }
     }
 
-    /// The browser a first run starts with: one space per name (the first active, none with
-    /// tabs). `names` empty gives one "Personal" space.
+    /// The browser a new profile starts with: the spaces Personal and Work, no tabs.
+    pub fn new_profile() -> Self {
+        Browser::first_run(&["Personal".into(), "Work".into()])
+    }
+
+    /// A browser with one space per name (the first active, none with tabs). `names` empty gives
+    /// one "Personal" space.
     pub fn first_run(names: &[String]) -> Self {
         let personal = ["Personal".to_string()];
         let names = if names.is_empty() { &personal[..] } else { names };

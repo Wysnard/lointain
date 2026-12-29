@@ -1609,7 +1609,6 @@ mod tests {
         let updates: &[(&str, &str)] = &[
             ("transparency", "high"),
             ("extensions", "/tmp/ext-a, /tmp/ext-b"),
-            ("spaces", "Home, Work, Reading"),
             ("restore_session", "false"),
             ("icon_labels", "true"),
             ("search.name", "Kagi"),
@@ -1658,7 +1657,6 @@ mod tests {
         assert!(loaded.config_ok, "problems: {:?}", loaded.problems);
         assert_eq!(loaded.config.transparency, "high");
         assert_eq!(loaded.config.extensions, vec!["/tmp/ext-a", "/tmp/ext-b"]);
-        assert_eq!(loaded.config.spaces, vec!["Home", "Work", "Reading"]);
         assert!(!loaded.config.restore_session);
         assert!(loaded.config.icon_labels);
         assert_eq!(loaded.config.search.name, "Kagi");
@@ -1694,7 +1692,7 @@ mod tests {
 
         // Invalid values are refused without corrupting config.toml.
         assert!(run_config(&dir, &ConfigCmd::Set("pages.scheme".into(), "bogus".into()), false).is_err());
-        assert!(run_config(&dir, &ConfigCmd::Set("spaces".into(), "".into()), false).is_err());
+        assert!(run_config(&dir, &ConfigCmd::Set("spaces".into(), "Home".into()), false).is_err());
         assert!(run_config(&dir, &ConfigCmd::Set("ai.provider".into(), "unknown".into()), false).is_err());
         assert!(run_config(&dir, &ConfigCmd::Set("downloads.folder".into(), "/nonexistent/lointain/dl".into()), false).is_err());
         assert!(run_config(&dir, &ConfigCmd::Set("downloads.folder".into(), "/etc/hosts".into()), false).unwrap_err().contains("a file, not a folder"));

@@ -408,7 +408,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_empty_bar(s);
     }),
     ("bar-empty-first-run", |s| {
-        s.b = lointain_core::Browser::first_run(&s.config().spaces);
+        s.b = lointain_core::Browser::new_profile();
         demo_empty_bar(s);
     }),
     // ---- Split view -----------------------------------------------------------------------------

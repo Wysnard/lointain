@@ -39,7 +39,7 @@ fn app(name: &str) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
     let dir = std::env::temp_dir().join(format!("lointain-private-props-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], engine);
+    let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::new_profile(), vec![], engine);
     s.bar_inline = true; // the bar draws in the main window, where the keys typed here reach it
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
     let mut rt = App::new(lointain::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));

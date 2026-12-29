@@ -29,12 +29,11 @@ use crate::common::{
 fn replay_state(steps: Vec<Step>, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
     let dir = std::path::PathBuf::from("/nonexistent");
-    let config = Config::default();
     let mut s = State::with(
         dir,
-        config.clone(),
+        Config::default(),
         Theme::default_theme(),
-        Browser::first_run(&config.spaces),
+        Browser::new_profile(),
         vec![],
         engine,
     );

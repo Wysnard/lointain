@@ -2,7 +2,7 @@
 
 [← Lointain](../README.md)
 
-Configuration lives as plain text in `~/Library/Application Support/Lointain/`. Save a file and Lointain applies it immediately with no restart (only `extensions` startup folders and launch-only settings such as `[sidebar] visible`, `restore_session`, and `spaces` wait for the next launch). If a file has a syntax error, Lointain keeps the last good version and shows what went wrong in the sidebar.
+Configuration lives as plain text in `~/Library/Application Support/Lointain/`. Save a file and Lointain applies it immediately with no restart (only `extensions` startup folders and launch-only settings such as `[sidebar] visible` and `restore_session` wait for the next launch). If a file has a syntax error, Lointain keeps the last good version and shows what went wrong in the sidebar.
 
 ```text
 config.toml   all settings (optional, comment-preserving)
@@ -12,13 +12,12 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 ```
 
 <details>
-<summary><strong>All <code>config.toml</code> settings (25 keys)</strong></summary>
+<summary><strong>All <code>config.toml</code> settings (24 keys)</strong></summary>
 
 | Key | Default | Meaning |
 |---|---|---|
 | `transparency` | `"medium"` | Desktop glass blur on the frame, and how much shows through a right-click menu: `"none"`, `"low"`, `"medium"`, `"high"`. Pages stay solid. |
-| `spaces` | `["Personal", "Work"]` | Spaces created on first run. |
-| `restore_session` | `true` | Restore spaces, tabs, splits, and folders at launch. |
+| `restore_session` | `true` | Bring back the tabs you had open at launch. With `false` only those go: Spaces, folders with their tabs, and pinned and kept tabs still come back. |
 | `icon_labels` | `false` | Show short text captions on icon pickers in Settings and Welcome. |
 | `extensions` | `[]` | Unpacked Chrome extension folders loaded at startup (next launch). |
 | `[search] name, url` | DuckDuckGo | Default search engine (`{}` becomes your query). |

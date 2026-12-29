@@ -191,12 +191,11 @@ pub fn replay_state() -> (State, Rc<RefCell<Replay>>, TempDirGuard) {
     ));
     let _ = std::fs::remove_dir_all(&dir);
     let guard = TempDirGuard(dir.clone());
-    let cfg = Config::default();
     let mut s = State::with(
         dir,
-        cfg.clone(),
+        Config::default(),
         lointain_core::theme::Theme::default_theme(),
-        lointain_core::Browser::first_run(&cfg.spaces),
+        lointain_core::Browser::new_profile(),
         vec![],
         engine,
     );

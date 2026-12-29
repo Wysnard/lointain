@@ -103,7 +103,7 @@ fn write_if_missing(path: &Path, contents: &str) {
     }
 }
 
-const README: &str = "# Lointain config\n\nOpen Settings inside Lointain with ⌘, (or `lointain://settings`) to edit appearance, search, startup, downloads, keyboard shortcuts, and extensions. Passwords, cookies, and site permissions live in Chromium settings (`chrome://settings`).\n\n- `config.toml`: settings (transparency, search engine, extensions, spaces).\n- `keys.toml`: keyboard shortcuts. Rebind or unbind any of them.\n- `extensions/`: put unpacked Chrome extensions here and list them in config.toml.\n\nEvery file reloads live when saved, except `extensions` and launch-only settings (`[sidebar] visible`, `restore_session`, `spaces`), which apply at the next launch. The full reference is in the project's README.md.\n";
+const README: &str = "# Lointain config\n\nOpen Settings inside Lointain with ⌘, (or `lointain://settings`) to edit appearance, search, startup, downloads, keyboard shortcuts, and extensions. Passwords, cookies, and site permissions live in Chromium settings (`chrome://settings`).\n\n- `config.toml`: settings (transparency, search engine, extensions).\n- `keys.toml`: keyboard shortcuts. Rebind or unbind any of them.\n- `extensions/`: put unpacked Chrome extensions here and list them in config.toml.\n\nEvery file reloads live when saved, except `extensions` and launch-only settings (`[sidebar] visible`, `restore_session`), which apply at the next launch. The full reference is in the project's README.md.\n";
 
 pub struct Loaded {
     pub config: Config,
