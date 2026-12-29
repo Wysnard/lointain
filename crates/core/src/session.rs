@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::agent_task::Task;
 use crate::commands::HistoryEntry;
 use crate::model::{
-    ArchiveId, ArchivedFolder, ArchivedFolderEntry, ArchivedSpace, ArchivedSplit, ArchivedTab, Axis, Browser, Folder, FolderId, FolderOwner, Section, SpaceColor, SpaceId, Split,
+    ArchiveId, ArchivedFolder, ArchivedFolderEntry, ArchivedSpace, ArchivedSplit, ArchivedTab, Axis, Browser, Folder, FolderId, FolderOwner, Section, SpaceColor, SpaceId, Split, sidebar_order,
 };
 
 // ---- History list -------------------------------------------------------------------------------
@@ -587,7 +587,6 @@ pub fn restore(saved: &Saved) -> Option<Browser> {
         ids.push(b.new_space(&s.name));
     }
     for (s, &sid) in saved.spaces.iter().zip(&ids) {
-        let mut order = vec![];
         let add_tab = |b: &mut Browser, st: &SavedTab, preserved: bool| -> Option<crate::TabId> {
             // A saved extension manager tab (Lointain's former `lointain://extensions`, or
             // Chromium's page) comes back as Settings, where extensions are managed now.
@@ -613,36 +612,23 @@ pub fn restore(saved: &Saved) -> Option<Browser> {
             Some(id)
         };
 
-        let mut pinned_ids = Vec::with_capacity(s.pinned.len());
-        for t in &s.pinned {
-            let id = add_tab(&mut b, t, true)?;
-            pinned_ids.push(id);
-            order.push(id);
-        }
-        let mut kept_ids = Vec::with_capacity(s.kept.len());
-        for t in &s.kept {
-            let id = add_tab(&mut b, t, true)?;
-            kept_ids.push(id);
-            order.push(id);
-        }
+        let add_tabs =|b: &mut Browser, tabs: &[SavedTab], preserved: bool| -> Option<Vec<crate::TabId>> { tabs.iter().map(|t| add_tab(b, t, preserved)).collect() };
 
-        // Restore folders in `Space::ordered()` order (kept folders first, then regular folders;
-        // agents' folders come after the loose tabs), skipping empty-named or duplicate-named
-        // folders cleanly (folding any orphan tabs into their section's loose list so no tabs are
-        // ever lost from a damaged save).
-        let mut agents_order = vec![];
+        let pinned_ids = add_tabs(&mut b, &s.pinned, true)?;
+        let mut kept_ids = add_tabs(&mut b, &s.kept, true)?;
+
+        // Restore the folders, skipping empty-named or duplicate-named ones cleanly (folding any
+        // orphan tabs into their section's loose list so no tabs are ever lost from a damaged
+        // save). `in_folders` has the tabs of all of them: what the saved places count.
+        let mut in_folders = Vec::with_capacity(s.folders.len());
         let mut restored_folders: Vec<Folder> = vec![];
         let mut seen_names = std::collections::BTreeSet::new();
         let mut orphan_regular_ids = vec![];
         for (want_regular, section) in [(false, Section::Kept), (true, Section::Regular)] {
             for sf in s.folders.iter().filter(|f| f.regular == want_regular) {
                 let preserved = section == Section::Kept;
-                let mut f_tabs = Vec::with_capacity(sf.tabs.len());
-                for t in &sf.tabs {
-                    let id = add_tab(&mut b, t, preserved)?;
-                    f_tabs.push(id);
-                    if want_regular && sf.folder_owner().is_some() { agents_order.push(id) } else { order.push(id) }
-                }
+                let f_tabs = add_tabs(&mut b, &sf.tabs, preserved)?;
+                in_folders.push((section, sf.folder_owner().is_some(), f_tabs.clone()));
                 let trimmed = sf.name.trim();
                 let clean: String = trimmed.chars().take(crate::model::MAX_FOLDER_NAME).collect();
                 if !clean.is_empty() && seen_names.insert(clean.to_ascii_lowercase()) {
@@ -665,13 +651,12 @@ pub fn restore(saved: &Saved) -> Option<Browser> {
             }
         }
 
+        let loose = add_tabs(&mut b, &s.tabs, false)?;
+        // `active` and `splits` are places in this order.
+        let folders = in_folders.iter().map(|(section, agents, tabs)| (*section, *agents, &tabs[..]));
+        let order: Vec<crate::TabId> = sidebar_order(&pinned_ids, &kept_ids[..s.kept.len()], folders, &loose).copied().collect();
         let mut regular_ids = orphan_regular_ids;
-        for t in &s.tabs {
-            let id = add_tab(&mut b, t, false)?;
-            regular_ids.push(id);
-            order.push(id);
-        }
-        order.extend(agents_order);
+        regular_ids.extend(loose);
 
         // Put tabs back in saved order, preserving open/closed state.
         let active_candidate = s.active.and_then(|i| order.get(i).copied()).filter(|id| b.tab(*id).is_some_and(|t| t.open));
@@ -776,19 +761,17 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
                 }
             }
         };
-        let mut pinned = Vec::with_capacity(sa.pinned.len());
-        let mut ordered_open = Vec::new();
-        for t in &sa.pinned {
-            let at = to_tab(t, true);
-            ordered_open.push(at.open);
-            pinned.push(at);
-        }
-        let mut kept = Vec::with_capacity(sa.kept.len());
-        for t in &sa.kept {
-            let at = to_tab(t, true);
-            ordered_open.push(at.open);
-            kept.push(at);
-        }
+        // Whether the tab at each place is open: `active` and `splits` name open ones only.
+        let open = |tabs: &[SavedTab], preserved: bool| -> Vec<bool> { tabs.iter().map(|t| !preserved || t.open).collect() };
+        let in_folders: Vec<_> = sa
+            .folders
+            .iter()
+            .map(|f| (if f.regular { Section::Regular } else { Section::Kept }, f.folder_owner().is_some(), open(&f.tabs, !f.regular)))
+            .collect();
+        let in_folders = in_folders.iter().map(|(section, agents, tabs)| (*section, *agents, &tabs[..]));
+        let ordered_open: Vec<bool> = sidebar_order(&open(&sa.pinned, true), &open(&sa.kept, true), in_folders, &open(&sa.tabs, false)).copied().collect();
+        let pinned = sa.pinned.iter().map(|t| to_tab(t, true)).collect();
+        let mut kept: Vec<ArchivedTab> = sa.kept.iter().map(|t| to_tab(t, true)).collect();
         let mut folders = Vec::new();
         let mut seen_names = std::collections::BTreeSet::new();
         let mut orphan_regular = Vec::new();
@@ -796,9 +779,6 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
             for sf in sa.folders.iter().filter(|f| f.regular == want_regular) {
                 let preserved = section == Section::Kept;
                 let f_tabs: Vec<ArchivedTab> = sf.tabs.iter().map(|t| to_tab(t, preserved)).collect();
-                for t in &f_tabs {
-                    ordered_open.push(t.open);
-                }
                 let clean: String = sf.name.trim().chars().take(crate::model::MAX_FOLDER_NAME).collect();
                 if !clean.is_empty() && seen_names.insert(clean.to_ascii_lowercase()) {
                     folders.push(ArchivedFolder { name: clean, section, open: sf.open, tabs: f_tabs, color: sf.folder_color(), owner: sf.folder_owner(), task: sf.folder_task() });
@@ -810,11 +790,7 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
             }
         }
         let mut tabs = orphan_regular;
-        for t in &sa.tabs {
-            let at = to_tab(t, false);
-            ordered_open.push(at.open);
-            tabs.push(at);
-        }
+        tabs.extend(sa.tabs.iter().map(|t| to_tab(t, false)));
         let active_idx = sa.active.filter(|&i| ordered_open.get(i).copied() == Some(true));
         let mut seen_splits = std::collections::BTreeSet::new();
         let splits: Vec<ArchivedSplit> = sa
@@ -1505,5 +1481,17 @@ mod split_tests {
         assert_eq!(split_urls(&off), [("https://agent1.example/".to_string(), "https://agent2.example/".to_string())]);
         assert!(off.current().tabs.is_empty() && off.current().active.is_none());
         assert!(off.check().is_empty(), "{:?}", off.check());
+
+        // The same from the shelf, straight away and after a restart.
+        b.new_space("Other");
+        let (aid, ..) = b.archive_space(home, 5).unwrap();
+        for mut r in [b.clone(), restore(&save(&b)).unwrap()] {
+            r.restore_archived_space(aid).unwrap();
+            let mut got = split_urls(&r);
+            got.sort();
+            assert_eq!(got, [("agent1", "agent2"), ("loose1", "loose2")].map(|(a, b)| (format!("https://{a}.example/"), format!("https://{b}.example/"))));
+            assert_eq!(r.active_tab().unwrap().url, "https://loose1.example/");
+            assert!(r.check().is_empty(), "{:?}", r.check());
+        }
     }
 }

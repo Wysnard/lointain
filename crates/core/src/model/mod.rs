@@ -290,6 +290,31 @@ impl Folder {
     }
 }
 
+/// The one order of a space's tabs, as the sidebar shows them: pinned, loose kept, kept folders,
+/// the person's own regular folders, loose regular, agents' folders. A folder is its section,
+/// whether an agent owns it, and its tabs.
+///
+/// Splits and the active tab are saved, and shelved, as places in this order. Whatever writes or
+/// reads such a place counts with this function, so the two sides can't disagree.
+pub(crate) fn sidebar_order<'a, T: 'a>(
+    pinned: &'a [T],
+    kept: &'a [T],
+    folders: impl Iterator<Item = (Section, bool, &'a [T])> + Clone + 'a,
+    loose: &'a [T],
+) -> impl Iterator<Item = &'a T> + 'a {
+    let tier = move |section: Section, agents: bool| {
+        folders.clone().filter(move |f| (f.0, f.1) == (section, agents)).flat_map(|f| f.2)
+    };
+    pinned
+        .iter()
+        .chain(kept)
+        .chain(tier(Section::Kept, false))
+        .chain(tier(Section::Kept, true))
+        .chain(tier(Section::Regular, false))
+        .chain(loose)
+        .chain(tier(Section::Regular, true))
+}
+
 impl Space {
     /// The space's colour: the one it picked, else its palette colour in `theme`. The private
     /// Space has its own, always.
@@ -380,17 +405,10 @@ impl Space {
     pub fn has_kept_content(&self) -> bool {
         !self.kept.is_empty() || self.folders.iter().any(|f| f.section == Section::Kept)
     }
-    /// All tabs in exact sidebar visual order: pinned, loose kept, kept folders, regular folders,
-    /// loose regular, agents' folders.
+    /// All tabs in the sidebar's order ([`sidebar_order`]).
     pub fn ordered(&self) -> impl Iterator<Item = TabId> + '_ {
-        self.pinned
-            .iter()
-            .chain(self.kept.iter())
-            .chain(self.folders_in(Section::Kept).flat_map(|f| f.tabs.iter()))
-            .chain(self.own_folders().flat_map(|f| f.tabs.iter()))
-            .chain(self.tabs.iter())
-            .chain(self.agent_folders().flat_map(|f| f.tabs.iter()))
-            .copied()
+        let folders = self.folders.iter().map(|f| (f.section, f.owner.is_some(), &f.tabs[..]));
+        sidebar_order(&self.pinned, &self.kept, folders, &self.tabs).copied()
     }
     fn list_of(&mut self, id: TabId) -> Option<&mut Vec<TabId>> {
         if self.pinned.contains(&id) {

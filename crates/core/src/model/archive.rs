@@ -108,14 +108,10 @@ impl ArchivedSpace {
         self.regular_tab_count() + self.kept_link_count()
     }
 
-    /// Tabs in exact `Space::ordered()` order (pinned, loose kept, kept folders, regular folders, loose regular).
+    /// Tabs in the sidebar's order ([`sidebar_order`]), as `Space::ordered()`.
     pub fn ordered(&self) -> impl Iterator<Item = &ArchivedTab> + '_ {
-        self.pinned
-            .iter()
-            .chain(self.kept.iter())
-            .chain(self.folders.iter().filter(|f| f.section == Section::Kept).flat_map(|f| f.tabs.iter()))
-            .chain(self.folders.iter().filter(|f| f.section == Section::Regular).flat_map(|f| f.tabs.iter()))
-            .chain(self.tabs.iter())
+        let folders = self.folders.iter().map(|f| (f.section, f.owner.is_some(), &f.tabs[..]));
+        sidebar_order(&self.pinned, &self.kept, folders, &self.tabs)
     }
 
     /// Compact truthful summary matching the archived Spaces picker (`"3 tabs · 2 kept links"`).
@@ -323,7 +319,6 @@ impl Browser {
             },
         );
 
-        let mut order: Vec<TabId> = Vec::new();
         let add_tab = |b: &mut Browser, at: &ArchivedTab, preserved: bool| -> TabId {
             let tid = TabId(b.fresh());
             let saved_url = if preserved { at.saved_url.clone().or_else(|| Some(at.url.clone())) } else { None };
@@ -351,31 +346,19 @@ impl Browser {
             tid
         };
 
-        let mut pinned_ids = Vec::with_capacity(arch.pinned.len());
-        for t in &arch.pinned {
-            let tid = add_tab(self, t, true);
-            pinned_ids.push(tid);
-            order.push(tid);
-        }
-        let mut kept_ids = Vec::with_capacity(arch.kept.len());
-        for t in &arch.kept {
-            let tid = add_tab(self, t, true);
-            kept_ids.push(tid);
-            order.push(tid);
-        }
+        let pinned_ids: Vec<TabId> = arch.pinned.iter().map(|t| add_tab(self, t, true)).collect();
+        let mut kept_ids: Vec<TabId> = arch.kept.iter().map(|t| add_tab(self, t, true)).collect();
 
+        // The tabs each folder had, also one that does not come back: what the places count.
+        let mut in_folders = Vec::with_capacity(arch.folders.len());
         let mut restored_folders = Vec::new();
         let mut seen_names = std::collections::BTreeSet::new();
         let mut orphan_regular_ids = Vec::new();
         for section in [Section::Kept, Section::Regular] {
             for af in arch.folders.iter().filter(|f| f.section == section) {
                 let preserved = section == Section::Kept;
-                let mut f_tabs = Vec::with_capacity(af.tabs.len());
-                for t in &af.tabs {
-                    let tid = add_tab(self, t, preserved);
-                    f_tabs.push(tid);
-                    order.push(tid);
-                }
+                let f_tabs: Vec<TabId> = af.tabs.iter().map(|t| add_tab(self, t, preserved)).collect();
+                in_folders.push((section, af.owner.is_some(), f_tabs.clone()));
                 let clean: String = af.name.trim().chars().take(MAX_FOLDER_NAME).collect();
                 if !clean.is_empty() && seen_names.insert(clean.to_ascii_lowercase()) {
                     let fid = FolderId(self.fresh());
@@ -397,12 +380,12 @@ impl Browser {
             }
         }
 
+        let loose: Vec<TabId> = arch.tabs.iter().map(|t| add_tab(self, t, false)).collect();
+        // `active` and `splits` are places in this order.
+        let folders = in_folders.iter().map(|(section, agents, tabs)| (*section, *agents, &tabs[..]));
+        let order: Vec<TabId> = sidebar_order(&pinned_ids, &kept_ids[..arch.kept.len()], folders, &loose).copied().collect();
         let mut regular_ids = orphan_regular_ids;
-        for t in &arch.tabs {
-            let tid = add_tab(self, t, false);
-            regular_ids.push(tid);
-            order.push(tid);
-        }
+        regular_ids.extend(loose);
 
         let active_candidate = arch
             .active

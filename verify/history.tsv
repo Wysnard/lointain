@@ -7662,3 +7662,23 @@ ts	id	event	commit	hash	note	result
 2026-12-29T17:45:42Z	split-invariants	sync	7edd37a1	57f28d4fc4d0d3bd	model/mod.rs: added new_profile(), which calls first_run with Personal and Work; no rule changed	holds
 2026-12-29T17:45:42Z	split-session	run	7edd37a1	23d5fc8feab841f8	exit 0, 0.2 s	holds
 2026-12-29T17:45:43Z	split-session	sync	7edd37a1	23d5fc8feab841f8	session.rs: restore numbers an agent folder's tabs after the loose tabs, as save does; restore_without_open_tabs replaces fresh_with_archives; banners. model/mod.rs: new_profile() added, no rule changed	holds
+2026-12-29T17:55:38Z	folder-whole-steps	run	61f9b477	c9321a4bf83220e9	exit 0, 0.2 s	holds
+2026-12-29T17:55:38Z	folder-whole-steps	sync	61f9b477	c9321a4bf83220e9	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:38Z	model-close-neighbour	run	61f9b477	dd993eea563b1f00	exit 0, 0.7 s	holds
+2026-12-29T17:55:39Z	model-close-neighbour	sync	61f9b477	dd993eea563b1f00	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:39Z	model-drop-undo	run	61f9b477	dd993eea563b1f00	exit 0, 0.2 s	holds
+2026-12-29T17:55:40Z	model-drop-undo	sync	61f9b477	dd993eea563b1f00	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:40Z	model-invariants	run	61f9b477	a528db106f332b37	exit 0, 0.2 s	holds
+2026-12-29T17:55:40Z	model-invariants	sync	61f9b477	a528db106f332b37	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:40Z	model-liveness	run	61f9b477	dd993eea563b1f00	exit 0, 0.1 s	holds
+2026-12-29T17:55:40Z	model-liveness	sync	61f9b477	dd993eea563b1f00	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:40Z	model-place-tab	run	61f9b477	dd993eea563b1f00	exit 0, 0.2 s	holds
+2026-12-29T17:55:41Z	model-place-tab	sync	61f9b477	dd993eea563b1f00	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:41Z	private-model	run	61f9b477	1ebaba8653bf1c3f	exit 0, 0.2 s	holds
+2026-12-29T17:55:41Z	private-model	sync	61f9b477	1ebaba8653bf1c3f	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:41Z	session-titled	run	61f9b477	896a318e29b1c309	exit 0, 0.2 s	holds
+2026-12-29T17:55:41Z	session-titled	sync	61f9b477	896a318e29b1c309	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:41Z	split-invariants	run	61f9b477	a528db106f332b37	exit 0, 0.2 s	holds
+2026-12-29T17:55:42Z	split-invariants	sync	61f9b477	a528db106f332b37	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:42Z	split-session	run	61f9b477	896a318e29b1c309	exit 0, 0.2 s	holds
+2026-12-29T17:55:42Z	split-session	sync	61f9b477	896a318e29b1c309	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
