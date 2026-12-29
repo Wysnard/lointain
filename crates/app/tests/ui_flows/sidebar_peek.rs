@@ -192,7 +192,7 @@ fn geometry_single_and_split_unchanged_while_peeking_on_left_and_right() {
     for (side, expected_x, edge_x) in [("left", 6.0_f32, 3.0_f32), ("right", 1022.0_f32, 1277.0_f32)] {
         // 1. Single-page focused mode
         let (mut rt, replay) = runtime_with((1280.0, 1024.0), Env::new(true, 1.0), |s| {
-            s.config.sidebar.side = side.into();
+            let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str(side.into()));
         });
         let strip_before = rect_of(&rt, "collapsed-strip");
         let page_before = rt.state.slot.expect("page slot laid out");
@@ -223,7 +223,7 @@ fn geometry_single_and_split_unchanged_while_peeking_on_left_and_right() {
 
         // 2. Split view focused mode
         let (mut rt_split, replay_split) = runtime_with((1280.0, 1024.0), Env::new(true, 1.0), |s| {
-            s.config.sidebar.side = side.into();
+            let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str(side.into()));
             let tabs: Vec<_> = s.b.current().ordered().collect();
             s.b.split(tabs[3], tabs[1], Side::Right).unwrap();
         });
@@ -384,7 +384,7 @@ fn keeps_open_during_sidebar_interactions_drag_space_overflow_and_overlays() {
     // 3. Snapshot 02 (hover_preview) keeps peek open and anchors cleanly outside peek card on both sides.
     for side in ["left", "right"] {
         let (mut rt, _) = runtime_with((1280.0, 1024.0), Env::new(true, 1.0), |s| {
-            s.config.sidebar.side = side.into();
+            let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str(side.into()));
             s.peek.show_sticky();
         });
         rt.pointer_move(if side == "right" { 1140.0 } else { 120.0 }, 300.0);

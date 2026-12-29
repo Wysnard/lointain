@@ -166,7 +166,7 @@ pub fn sync(s: &mut State) {
     // Gate cheaply on suggest::request first so empty inputs, URLs, and private browsing never
     // run `s.results()` on every keystroke; only skip Commands when a live request would fire.
     let wanted = if eligible
-        && let Some(req) = suggest::request(&s.bar.query.text, s.b.in_private(), s.config.search.suggest_template())
+        && let Some(req) = suggest::request(&s.bar.query.text, s.b.in_private(), s.config().search.suggest_template())
     {
         if s.suggester.is_some()
             && s.results().first().is_some_and(|r| r.kind == lointain_core::commands::Kind::Command)

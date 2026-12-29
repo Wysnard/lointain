@@ -209,7 +209,7 @@ fn waiting(keep_days: u32) -> Runtime<State> {
     rt.update(|s, tx| {
         s.close_bar(tx); // sweep: allow, test set-up
         s.toast = Default::default();
-        s.config.shelf.keep_days = keep_days;
+        let _ = s.set_setting("shelf.keep_days", lointain_core::config_edit::TomlValue::Int(keep_days));
     });
     // The new value is seen, then has stood long enough.
     pass(&mut rt, 3_601);
@@ -258,14 +258,14 @@ fn never_is_never_and_no_row_counts_down() {
 fn a_number_on_the_way_to_another_deletes_nothing() {
     let mut rt = waiting(30);
     pass(&mut rt, 10 * DAY);
-    rt.update(|s, _| s.config.shelf.keep_days = 3);
+    rt.update(|s, _| { let _ = s.set_setting("shelf.keep_days", lointain_core::config_edit::TomlValue::Int(3)); });
     pass(&mut rt, 3_601);
     assert_eq!(on_the_shelf(&rt).len(), 3, "seen for the first time");
-    rt.update(|s, _| s.config.shelf.keep_days = 30);
+    rt.update(|s, _| { let _ = s.set_setting("shelf.keep_days", lointain_core::config_edit::TomlValue::Int(30)); });
     pass(&mut rt, 601);
     pass(&mut rt, 3_601);
     assert_eq!(on_the_shelf(&rt).len(), 3);
-    rt.update(|s, _| s.config.shelf.keep_days = 3);
+    rt.update(|s, _| { let _ = s.set_setting("shelf.keep_days", lointain_core::config_edit::TomlValue::Int(3)); });
     pass(&mut rt, 3_601);
     pass(&mut rt, 601);
     assert!(on_the_shelf(&rt).is_empty(), "it stood");

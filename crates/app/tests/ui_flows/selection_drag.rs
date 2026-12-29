@@ -450,7 +450,7 @@ fn private_browsing_enforces_space_boundary_and_allows_local_multi_reorder() {
 #[test]
 fn single_tab_drag_right_sidebar_compact_and_zero_idle_work_preserved() {
     let (mut s, ids, work) = make_six_tab_state();
-    s.config.sidebar.side = "right".into();
+    let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
     let mut rt = runtime_for(s, (720.0, 480.0));
 
     // Select ids[1] and ids[2], then drag UNSELECTED ids[0] -> single-tab drag only!

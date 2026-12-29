@@ -102,8 +102,8 @@ fn exact_already_open_url_in_new_tab_bar_opens_another_copy_first_and_offers_swi
 #[test]
 fn preserves_configured_web_search_default_and_non_url_queries() {
     let mut rt = runtime_with(|s| {
-        s.config.search.name = "Kagi".into();
-        s.config.search.url = "https://kagi.com/search?q={}".into();
+        let _ = s.set_setting("search.name", lointain_core::config_edit::TomlValue::Str("Kagi".into()));
+        let _ = s.set_setting("search.url", lointain_core::config_edit::TomlValue::Str("https://kagi.com/search?q={}".into()));
         let sp = s.b.active_space;
         let t = s.b.new_tab(sp, "https://fieldnotes.co/dolomites").unwrap();
         s.b.tab_mut(t).unwrap().title = "The Dolomites".into();

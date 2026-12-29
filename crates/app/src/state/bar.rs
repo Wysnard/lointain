@@ -44,16 +44,16 @@ impl State {
             BarScope::SearchPicker => scope::search_picker_followups(
                 filter,
                 &self.bar.saved_query,
-                &self.config.search.name,
-                &self.config.search.url,
+                &self.config().search.name,
+                &self.config().search.url,
                 self.b.in_private(),
                 self.b.current().active.is_some(),
             ),
             BarScope::SearchQuery { target } => scope::search_query_followups(
                 *target,
                 filter,
-                &self.config.search.name,
-                &self.config.search.url,
+                &self.config().search.name,
+                &self.config().search.url,
             ),
             BarScope::Command(CommandScope::NewSpace) => scope::new_space_followups(&self.b, filter),
             BarScope::Command(CommandScope::RenameSpace { space, .. }) => scope::rename_space_followups(&self.b, *space, filter),
@@ -61,14 +61,14 @@ impl State {
             BarScope::Command(CommandScope::NewRegularFolder) => scope::new_folder_followups(&self.b, false, filter),
             BarScope::Command(CommandScope::Appearance) => crate::appearance::scope_items(self),
             BarScope::Command(CommandScope::SplitWith) => scope::split_with_followups(&self.b, filter),
-            BarScope::Command(CommandScope::NewTabInSplit) => scope::new_tab_in_split_followups(filter, &self.config.search.name, &self.config.search.url),
+            BarScope::Command(CommandScope::NewTabInSplit) => scope::new_tab_in_split_followups(filter, &self.config().search.name, &self.config().search.url),
             BarScope::Command(CommandScope::MoveTab) => scope::move_tab_followups(&self.b, filter),
             BarScope::Command(CommandScope::EndPrivate) => scope::end_private_followups(&self.b, filter),
             BarScope::Command(CommandScope::Shelf) => self.shelf_rows(filter),
             BarScope::Command(CommandScope::Zoom) => scope::zoom_followups(filter),
             BarScope::Command(CommandScope::Spaces) => scope::space_followups(&self.b, filter),
             BarScope::Command(CommandScope::Extensions) => {
-                let popover_mode = self.config.sidebar.extension_open.eq_ignore_ascii_case("popover");
+                let popover_mode = self.config().sidebar.extension_open.eq_ignore_ascii_case("popover");
                 let mut rows: Vec<FollowupItem> = crate::extensions::commands(self)
                     .into_iter()
                     .map(|m| {
@@ -164,8 +164,8 @@ impl State {
                 });
                 scope::filter_followups(rows, filter)
             }
-            BarScope::Command(CommandScope::Settings) => scope::settings_followups(&self.config, filter),
-            BarScope::Command(CommandScope::SettingEdit(key)) => scope::setting_edit_followups(&self.config, *key, filter),
+            BarScope::Command(CommandScope::Settings) => scope::settings_followups(self.config(), filter),
+            BarScope::Command(CommandScope::SettingEdit(key)) => scope::setting_edit_followups(self.config(), *key, filter),
             BarScope::Command(CommandScope::Shortcuts) => scope::shortcuts_followups(&self.keymap, filter),
             BarScope::Command(CommandScope::ShortcutEdit(id)) => scope::shortcut_edit_followups(&self.keymap, *id, filter),
             BarScope::Command(CommandScope::ResetSettings) => scope::reset_settings_followups(filter),
@@ -387,7 +387,7 @@ impl State {
                 return;
             }
             FollowupTarget::PickSearch(target) => {
-                match scope::pick_search_step(target, &self.bar.saved_query, &self.config.search.name, &self.config.search.url) {
+                match scope::pick_search_step(target, &self.bar.saved_query, &self.config().search.name, &self.config().search.url) {
                     PickSearchOutcome::EnterQuery(next_scope) => {
                         self.bar.scope = Some(next_scope);
                         self.bar.saved_query.clear();
@@ -560,9 +560,9 @@ impl State {
             now: self.bar_time(),
             picks: &self.picks,
             mods: &mods,
-            search_template: &self.config.search.url,
-            search_name: &self.config.search.name,
-            preview_pdfs: self.config.downloads.preview_pdfs,
+            search_template: &self.config().search.url,
+            search_name: &self.config().search.name,
+            preview_pdfs: self.config().downloads.preview_pdfs,
         };
         if self.bar.mode == BarMode::SplitWith {
             return (self.split_candidates(&src), None);
@@ -747,7 +747,7 @@ impl State {
             }
         } else {
             if !self.bar.suggestions.is_empty() && !self.b.in_private() {
-                commands::insert_suggestions(&mut items, &self.bar.suggestions, &self.config.search.url, &self.config.search.name);
+                commands::insert_suggestions(&mut items, &self.bar.suggestions, &self.config().search.url, &self.config().search.name);
             }
             if let Some(comp) = self.inline_completion() {
                 commands::lead_with_completion(&mut items, &self.b, &comp);
@@ -997,7 +997,7 @@ impl State {
             Target::Tab(id) if splitting && Some(id) != self.b.current().active => self.split_with(id, lointain_core::Side::Right),
             Target::Tab(id) => self.select(id),
             Target::Open(u)
-                if !self.config.downloads.preview_pdfs
+                if !self.config().downloads.preview_pdfs
                     && url::is_file(&u)
                     && url::is_pdf_url(&u) =>
             {

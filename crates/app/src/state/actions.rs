@@ -370,7 +370,7 @@ impl State {
                             self.open_tab(&u)
                         }
                         mods::Effect::Search(q) => {
-                            let u = url::search_url(&self.config.search.url, &q);
+                            let u = url::search_url(&self.config().search.url, &q);
                             self.open_tab(&u)
                         }
                         mods::Effect::Run(a) => match Action::from_id(&a) {
@@ -388,7 +388,7 @@ impl State {
     /// How much of the desktop shows through the window frame now: the config's transparency,
     /// except in private browsing, which stays solid.
     pub fn glass(&self) -> f32 {
-        if self.b.in_private() { 0.0 } else { self.config.glass() }
+        if self.b.in_private() { 0.0 } else { self.config().glass() }
     }
 
     pub fn apply_theme(&mut self) {
@@ -402,7 +402,7 @@ impl State {
         // The popup page is light when Light is picked (see [pages] scheme): a faint border would
         // vanish against a white popup and a white page under it, so a light popup gets a dark
         // hairline unless the bar's border is already strong on its own.
-        let popup_light = self.config.pages.appearance() == Appearance::Light;
+        let popup_light = self.config().pages.appearance() == Appearance::Light;
         if popup_light && rgba[3] < 0.5 {
             rgba = [0.0, 0.0, 0.0, 0.18];
         }
@@ -419,7 +419,7 @@ impl State {
     /// before every frame, so the window turns in the same frame as its glass; it answers true, and
     /// works, only when that changes.
     pub fn follow_appearance(&mut self) -> bool {
-        let dark = match self.config.pages.appearance() {
+        let dark = match self.config().pages.appearance() {
             Appearance::Light => false,
             Appearance::Dark => true,
             Appearance::System => self.engine.system_dark() || crate::scenes::dark_mac(),
@@ -430,57 +430,6 @@ impl State {
         self.theme = if dark { Theme::dark_theme() } else { Theme::default_theme() };
         self.apply_theme();
         true
-    }
-
-    /// Re-reads config, keys and mods after a file changed.
-    pub fn reload(&mut self) {
-        let loaded = files::load(&self.dir);
-        let mut problems = loaded.problems;
-        // A file that fails to parse keeps the last good values: a typo while editing never
-        // drops the browser back to the defaults.
-        let prev_config = self.config.clone();
-        if loaded.config_ok {
-            // The sidebar follows config.toml only when that setting itself changes, so another
-            // edit never brings back a sidebar hidden with ⌘S.
-            if loaded.config.sidebar.visible != self.config.sidebar.visible {
-                self.sidebar = loaded.config.sidebar.visible;
-                if self.sidebar {
-                    self.peek.hide_now();
-                }
-            }
-            self.config = loaded.config;
-            self.history_expiry.config_read();
-        }
-        if self.config.mods.enabled {
-            self.mods = Mods::load(&self.dir.join("mods"));
-            problems.extend(self.mods.problems.clone());
-        } else {
-            self.mods = Mods::default();
-        }
-        self.mod_commands = self.mods.commands();
-        match files::load_keys(&self.dir) {
-            Ok(k) => self.set_keymap(k),
-            Err(e) => problems.push(e),
-        }
-        self.apply_config();
-        self.follow_appearance();
-        self.apply_theme();
-        if self.settings_active() {
-            self.settings.sync_preserving_drafts(&prev_config, &self.config);
-        }
-        if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
-            eprintln!("lointain: files reloaded: transparency {:?}", self.config.transparency);
-        }
-        if !problems.is_empty() {
-            self.warn_all(&problems);
-        } else {
-            // The config file that was wrong is fine now: clear only config errors (active or held),
-            // leaving unrelated errors like a failed download untouched.
-            if self.toast.clear_source(lointain_core::toast::ToastSource::Config) {
-                self.toast_last_clock = None;
-                self.toast_measured_size = None;
-            }
-        }
     }
 
     /// Re-reads installed extensions (startup unpacked + Chromium profile) after Chromium updates
@@ -1031,9 +980,9 @@ impl State {
 
     /// Hands the engine the settings it keeps itself: the download folder, the popup's corner.
     pub fn apply_config(&mut self) {
-        let dir = files::resolve(&self.dir, &self.config.downloads.folder);
+        let dir = files::resolve(&self.dir, &self.config().downloads.folder);
         self.engine.host(Host::DownloadDir(dir));
-        self.engine.host(Host::PopoverLeft(self.config.sidebar.popup.eq_ignore_ascii_case("left")));
+        self.engine.host(Host::PopoverLeft(self.config().sidebar.popup.eq_ignore_ascii_case("left")));
         self.apply_scheme();
     }
 
@@ -1043,7 +992,7 @@ impl State {
         if !self.engine_live && !self.engine.ready() {
             return;
         }
-        let dark = match self.config.pages.appearance() {
+        let dark = match self.config().pages.appearance() {
             Appearance::Light => Some(false),
             Appearance::Dark => Some(true),
             Appearance::System => None,

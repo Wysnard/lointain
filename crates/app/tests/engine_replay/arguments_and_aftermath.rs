@@ -336,6 +336,7 @@ fn a_saved_config_file_reaches_chromium() {
     lointain::files::ensure_defaults(&dir);
     let cfg = dir.join("config.toml");
     std::fs::write(&cfg, std::fs::read_to_string(&cfg).unwrap().replace("scheme = \"system\"", "scheme = \"dark\"")).unwrap();
+    std::fs::write(dir.join("keys.toml"), "\"sidebar.toggle\" = \"cmd+b\"\n").unwrap();
     let steps = then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(true))]);
     let (engine, replay) = Replay::shared(steps);
     let mut s = State::with(dir.clone(), Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
@@ -349,7 +350,7 @@ fn a_saved_config_file_reaches_chromium() {
     rt.update(|s, _| s.reload_files = true);
     settle(&mut rt);
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(rt.state.config.pages.scheme, "dark");
+    assert_eq!(rt.state.config().pages.scheme, "dark");
     assert!(replay.borrow().host.iter().filter(|h| matches!(h, Host::PageKeys(_))).count() > keys_before, "the keys were handed over again");
     played_to_the_end(&replay, "config-reload");
 }
@@ -411,7 +412,7 @@ fn picking_colour_and_transparency_from_the_bar_applies_and_saves() {
     run_from_bar(&mut rt, "transparency low");
     let saved = std::fs::read_to_string(dir.join("config.toml")).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(rt.state.config.transparency, "low");
+    assert_eq!(rt.state.config().transparency, "low");
     assert_eq!(rt.state.glass(), 0.25);
     assert!(saved.lines().any(|l| l.trim() == "transparency = \"low\""), "saved in config.toml");
     assert!(saved.contains("[search]"), "other sections of config.toml stay intact");
@@ -423,11 +424,7 @@ fn picking_colour_and_transparency_from_the_bar_applies_and_saves() {
 #[test]
 fn transparency_changed_on_disk_is_applied() {
     let dir = config_dir("transparency-disk");
-    // Each reload hands the page scheme to Chromium again (apply_config).
-    let (mut rt, replay) = app_in(
-        &dir,
-        then_sent("open-page.jsonl", &[Command::SetColorScheme(None), Command::SetColorScheme(None)]),
-    );
+    let (mut rt, replay) = app_in(&dir, trace("open-page.jsonl"));
     open_from_bar(&mut rt, "www.gnu.org");
     let cfg = dir.join("config.toml");
     let text = std::fs::read_to_string(&cfg).unwrap();
@@ -435,7 +432,7 @@ fn transparency_changed_on_disk_is_applied() {
     std::fs::write(&cfg, text.replace(&line, "transparency = \"high\"")).unwrap();
     rt.update(|s, _| s.reload_files = true);
     settle(&mut rt);
-    assert_eq!(rt.state.config.transparency, "high");
+    assert_eq!(rt.state.config().transparency, "high");
     assert_eq!(rt.state.glass(), 0.65);
 
     // A bad transparency keeps the last good value and shows a sticky notice.
@@ -443,7 +440,7 @@ fn transparency_changed_on_disk_is_applied() {
     rt.update(|s, _| s.reload_files = true);
     settle(&mut rt);
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(rt.state.config.transparency, "high", "invalid config keeps previous transparency");
+    assert_eq!(rt.state.config().transparency, "high", "invalid config keeps previous transparency");
     assert!(rt.state.toast.active().is_some_and(|t| t.is_persistent() && t.message.contains("transparency")), "sticky warning shown");
     played_to_the_end(&replay, "transparency-disk");
 }
@@ -519,7 +516,7 @@ fn a_download_from_start_to_finish() {
 #[test]
 fn downloads_can_stay_out_of_the_sidebar() {
     use lointain_engine::{Download, DownloadState};
-    let (mut rt, replay) = after_open_page(&[], |s| s.config.downloads.sidebar = false);
+    let (mut rt, replay) = after_open_page(&[], |s| { let _ = s.set_setting("downloads.sidebar", lointain_core::config_edit::TomlValue::Bool(false)); });
     deliver(&mut rt, &replay, Event::Download(Download { id: 1, name: "a.zip".into(), path: "/tmp/a.zip".into(), received: 1, total: 2, speed: 1, state: DownloadState::Going, url: String::new(), private: false }));
     assert!(texts_in(&rt, "downloads").is_empty() && !texts(&rt).iter().any(|t| t == "a.zip"));
     played_to_the_end(&replay, "downloads-off");
@@ -723,12 +720,12 @@ fn a_broken_config_file_keeps_the_last_good_one() {
     let dir = config_dir("broken");
     let (mut rt, replay) = app_in(&dir, then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(false))]));
     open_from_bar(&mut rt, "www.gnu.org");
-    rt.update(|s, _| s.config.pages.scheme = "light".into());
+    rt.update(|s, _| { let _ = s.set_setting("pages.scheme", lointain_core::config_edit::TomlValue::Str("light".into())); });
     std::fs::write(dir.join("config.toml"), "[pages\nscheme = \"dark\"\n").unwrap();
     rt.update(|s, _| s.reload_files = true);
     settle(&mut rt);
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(rt.state.config.pages.scheme, "light", "the last good settings stay");
+    assert_eq!(rt.state.config().pages.scheme, "light", "the last good settings stay");
     assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("config.toml")), "the problem is said: {:?}", rt.state.toast.active());
     played_to_the_end(&replay, "broken-config");
 }
@@ -773,7 +770,7 @@ fn mods_and_extension_buttons_can_be_turned_off() {
     let cfg = dir.join("config.toml");
     let text = std::fs::read_to_string(&cfg).unwrap();
     std::fs::write(&cfg, format!("{text}\n")).unwrap();
-    let (mut rt, replay) = app_in(&dir, then_sent("open-page.jsonl", &[Command::SetColorScheme(None), Command::SetColorScheme(None)]));
+    let (mut rt, replay) = app_in(&dir, trace("open-page.jsonl"));
     open_from_bar(&mut rt, "www.gnu.org");
     rt.update(|s, _| s.reload_files = true);
     settle(&mut rt);
@@ -790,7 +787,7 @@ fn mods_and_extension_buttons_can_be_turned_off() {
     let ext = lointain::extensions::Extension { id: "c".repeat(32), name: "Opts".into(), page: Some("o.html".into()), popup: false, icon: None };
     let (rt, _) = after_open_page(&[], move |s| {
         s.extensions = vec![ext];
-        s.config.sidebar.extensions = false;
+        let _ = s.set_setting("sidebar.extensions", lointain_core::config_edit::TomlValue::Bool(false));
     });
     assert!(!rt.elements().iter().any(|e| e.label.as_deref() == Some("Opts options")), "buttons hidden");
 }

@@ -619,7 +619,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             };
             sec = sec.child(head_el);
 
-            let show_labels = s.config.icon_labels;
+            let show_labels = s.config().icon_labels;
             let swatches = row()
                 .key("settings-swatches")
                 .role("radiogroup")
@@ -652,7 +652,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
         } else {
             None
         };
-        let effective_level = if solid_private || reduced_transparency { "none" } else { s.config.transparency.as_str() };
+        let effective_level = if solid_private || reduced_transparency { "none" } else { s.config().transparency.as_str() };
         let opts: Vec<(&'static str, String)> = TRANSPARENCY.iter().map(|&(v, _)| (v, cap_title(v))).collect();
         let seg = Segmented::new(l, "settings-glass").options(opts.clone()).current(effective_level).stretch(compact || narrow).disabled(disabled).pick(|s: &mut State, val, tx| {
                 set_transparency(s, val);
@@ -662,7 +662,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
     }
 
     if finds(query, &["pages.scheme"], "light or dark mode night system mac macos page colour color scheme websites window appearance") {
-        let seg = Segmented::new(l, "settings-scheme").options(lointain_core::settings::PAGE_SCHEME_CHOICES.iter().copied()).current(s.config.pages.appearance().id()).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
+        let seg = Segmented::new(l, "settings-scheme").options(lointain_core::settings::PAGE_SCHEME_CHOICES.iter().copied()).current(s.config().pages.appearance().id()).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_page_scheme(s, val);
                 tx.animated();
             });
@@ -674,7 +674,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             l,
             "Show labels on icon pickers",
             None,
-            Switch::new(l, "Show labels on icon pickers").on(s.config.icon_labels).press(|s: &mut State, tx| {
+            Switch::new(l, "Show labels on icon pickers").on(s.config().icon_labels).press(|s: &mut State, tx| {
                 toggle_icon_labels(s);
                 tx.animated();
             }).key("settings-toggle-icon-labels"),
@@ -741,7 +741,7 @@ fn appearance_row(l: &Look, title: &str, note: Option<&str>, control: El, stack:
 /// What light or dark is now, in words: "Dark", or "Light, as your Mac is".
 fn scheme_words(s: &State) -> String {
     let now = if s.theme.dark() { "Dark" } else { "Light" };
-    match s.config.pages.appearance() {
+    match s.config().pages.appearance() {
         lointain_core::config::Appearance::System => format!("{now}, as your Mac is"),
         _ => now.into(),
     }
@@ -757,7 +757,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
     let trans_label = if reduced_transparency {
         "Solid (Reduce Transparency)".to_string()
     } else {
-        format!("Transparency: {}", cap_title(&s.config.transparency))
+        format!("Transparency: {}", cap_title(&s.config().transparency))
     };
     let words = if solid_private {
         format!("{} · Always dark · Solid", sp.name)
@@ -769,7 +769,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
     let tint_strength: f32 = if solid_private || reduced_transparency {
         1.0
     } else {
-        match s.config.transparency.to_ascii_lowercase().as_str() {
+        match s.config().transparency.to_ascii_lowercase().as_str() {
             "none" => 0.96,
             "low" => 0.80,
             "high" => 0.44,
@@ -984,7 +984,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
             .gap(10.0);
         let accent = l.ring;
         for p in SEARCH_PRESETS {
-            let active = s.config.search.url.eq_ignore_ascii_case(p.url);
+            let active = s.config().search.url.eq_ignore_ascii_case(p.url);
             let name = p.name;
             let url = p.url;
             let host = p.host;
@@ -1088,7 +1088,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
             }));
 
         // Search suggestions mode (Auto / Off / Custom URL)
-        let sug_mode = match &s.config.search.suggest {
+        let sug_mode = match &s.config().search.suggest {
             lointain_core::config::Suggest::Auto => "auto",
             lointain_core::config::Suggest::Off => "off",
             lointain_core::config::Suggest::Url(_) => "custom",
@@ -1133,7 +1133,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
 fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, out: &mut Vec<El>) {
     let mut startup_rows: Vec<El> = vec![];
     if finds(query, &["restore_session"], "restore previous session bring back startup tabs spaces reopen") {
-        startup_rows.push(ControlRow::new(l, "Restore previous session").control(Switch::new(l, "Restore previous session").on(s.config.restore_session).press(|s: &mut State, tx| {
+        startup_rows.push(ControlRow::new(l, "Restore previous session").control(Switch::new(l, "Restore previous session").on(s.config().restore_session).press(|s: &mut State, tx| {
                 toggle_restore_session(s);
                 tx.animated();
             }).key("settings-toggle-restore")).key(row_key("Restore previous session")));
@@ -1149,14 +1149,14 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, out: &m
 fn sidebar_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
     let mut rows: Vec<El> = vec![];
     if finds(query, &["sidebar.side"], "sidebar side position left right edge layout") {
-        let side_seg = Segmented::new(l, "settings-sidebar-side").options([("left", "Left"), ("right", "Right")]).current(&s.config.sidebar.side).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
+        let side_seg = Segmented::new(l, "settings-sidebar-side").options([("left", "Left"), ("right", "Right")]).current(&s.config().sidebar.side).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_sidebar_side(s, val);
                 tx.animated();
             });
         rows.push(appearance_row(l, "Sidebar side", None, side_seg, compact || narrow));
     }
     if finds(query, &["sidebar.visible"], "sidebar visible show hide launch startup default") {
-        rows.push(appearance_row(l, "Show sidebar on launch", None, Switch::new(l, "Show sidebar on launch").on(s.config.sidebar.visible).press(|s: &mut State, tx| {
+        rows.push(appearance_row(l, "Show sidebar on launch", None, Switch::new(l, "Show sidebar on launch").on(s.config().sidebar.visible).press(|s: &mut State, tx| {
                 toggle_sidebar_visible(s);
                 tx.animated();
             }).key("settings-toggle-sidebar-visible"), false));
@@ -1170,25 +1170,25 @@ fn sidebar_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
 fn spaces_card(s: &State, l: &Look, query: Option<&str>, compact: bool, out: &mut Vec<El>) {
     let mut rows: Vec<El> = vec![];
     if finds(query, &["sidebar.swipe_spaces"], "swipe gesture trackpad two fingers horizontal scroll switch spaces arc sidebar") {
-        rows.push(ControlRow::new(l, "Swipe between Spaces").note("Swipe sideways with two fingers on the sidebar to move to the next or previous Space.").control(Switch::new(l, "Swipe between Spaces").on(s.config.sidebar.swipe_spaces).press(|s: &mut State, tx| {
+        rows.push(ControlRow::new(l, "Swipe between Spaces").note("Swipe sideways with two fingers on the sidebar to move to the next or previous Space.").control(Switch::new(l, "Swipe between Spaces").on(s.config().sidebar.swipe_spaces).press(|s: &mut State, tx| {
                 toggle_swipe_spaces(s);
                 tx.animated();
             }).key("settings-toggle-swipe-spaces")).key(row_key("Swipe between Spaces")));
     }
     if finds(query, &["spaces"], "default spaces first run workspaces startup new profile") {
         let mut chips = row().w_full().min_w(0.0).gap(8.0).flex_wrap().center_y();
-        for (i, name) in s.config.spaces.iter().enumerate() {
+        for (i, name) in s.config().spaces.iter().enumerate() {
             let mut chip = row()
                 .h(28.0)
                 .pl(12.0)
-                .pr(if s.config.spaces.len() > 1 { 4.0 } else { 12.0 })
+                .pr(if s.config().spaces.len() > 1 { 4.0 } else { 12.0 })
                 .gap(4.0)
                 .center_y()
                 .radius(14.0)
                 .fill(l.muted)
                 .border(1.0, l.border)
                 .child(text(name.clone()).font(l.font(12.5, 500.0)).color(l.foreground));
-            if s.config.spaces.len() > 1 {
+            if s.config().spaces.len() > 1 {
                 chip = chip.child(
                     IconButton::new(l, &icons::CLOSE, format!("Remove {name}")).small().press(move |s: &mut State, tx: &mut rune::Tx| {
                         remove_default_space(s, i);
@@ -1277,7 +1277,7 @@ fn saves_on_leave(el: El, field: FeedbackField) -> El {
 fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
     let mut rows: Vec<El> = vec![];
     if finds(query, &["tabs.sleep_after"], "tabs sleep tabs after sleeping asleep wake unload suspend memory idle never minutes hours") {
-        let minutes = s.config.tabs.sleep_after;
+        let minutes = s.config().tabs.sleep_after;
         let options: Vec<(&'static str, String)> = SLEEP_AFTER_KEYS
             .iter()
             .zip(lointain_core::settings::SLEEP_AFTER_CHOICES)
@@ -1303,7 +1303,7 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
         rows.push(block);
     }
     if finds(query, &["tabs.max_awake"], "tabs kept awake limit memory ram sleep cap unlimited") {
-        let count = s.config.tabs.max_awake;
+        let count = s.config().tabs.max_awake;
         let options: Vec<(&'static str, String)> = MAX_AWAKE_KEYS
             .iter()
             .zip(lointain_core::settings::MAX_AWAKE_CHOICES)
@@ -1348,7 +1348,7 @@ fn shelf_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
     if !finds(query, &["shelf.keep_days"], "shelf delete shelved items after days let go archive folders spaces expire keep never") {
         return;
     }
-    let days = s.config.shelf.keep_days;
+    let days = s.config().shelf.keep_days;
     let options: Vec<(&'static str, String)> = KEEP_DAYS_KEYS
         .iter()
         .zip(lointain_core::settings::KEEP_DAYS_CHOICES)
@@ -1378,7 +1378,7 @@ fn history_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
     if !finds(query, &["history.keep_days"], "keep history for visits pages delete clear erase old expire retention privacy days months year forever") {
         return;
     }
-    let days = s.config.history.keep_days;
+    let days = s.config().history.keep_days;
     let options: Vec<(&'static str, String)> = KEEP_HISTORY_KEYS
         .iter()
         .zip(lointain_core::settings::KEEP_HISTORY_CHOICES)
@@ -1416,7 +1416,7 @@ fn downloads_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narro
             FeedbackField::Downloads,
         );
         let reveal = Button::new(l, "Reveal").press(|s: &mut State, _tx| {
-            let dir = files::resolve(&s.dir, &s.config.downloads.folder);
+            let dir = files::resolve(&s.dir, &s.config().downloads.folder);
             let _ = std::process::Command::new("open").arg(dir).spawn();
         });
         let folder_row = if narrow {
@@ -1437,14 +1437,14 @@ fn downloads_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narro
     }
 
     if finds(query, &["downloads.sidebar"], "downloads sidebar cards progress show hide") {
-        dl_rows.push(ControlRow::new(l, "Show downloads in sidebar").control(Switch::new(l, "Show downloads in sidebar").on(s.config.downloads.sidebar).press(|s: &mut State, tx| {
+        dl_rows.push(ControlRow::new(l, "Show downloads in sidebar").control(Switch::new(l, "Show downloads in sidebar").on(s.config().downloads.sidebar).press(|s: &mut State, tx| {
                 toggle_downloads_sidebar(s);
                 tx.animated();
             }).key("settings-toggle-downloads-sidebar")).key(row_key("Show downloads in sidebar")));
     }
 
     if finds(query, &["downloads.preview_pdfs"], "downloads pdf preview viewer tab browser external") {
-        dl_rows.push(ControlRow::new(l, "Open saved PDFs in Lointain").note("PDFs you download or open from your Mac show in a tab. PDFs on websites always show in a tab.").control(Switch::new(l, "Open saved PDFs in Lointain").on(s.config.downloads.preview_pdfs).press(|s: &mut State, tx| {
+        dl_rows.push(ControlRow::new(l, "Open saved PDFs in Lointain").note("PDFs you download or open from your Mac show in a tab. PDFs on websites always show in a tab.").control(Switch::new(l, "Open saved PDFs in Lointain").on(s.config().downloads.preview_pdfs).press(|s: &mut State, tx| {
                 toggle_preview_pdfs(s);
                 tx.animated();
             }).key("settings-toggle-preview-pdfs")).key(row_key("Open saved PDFs in Lointain")));
@@ -1568,7 +1568,7 @@ fn ai_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool
         return;
     }
     if matches_query(query, "ai assistant provider model endpoint openrouter chatgpt ollama llm") {
-        let current_provider = if s.config.ai.provider.is_empty() { "none" } else { s.config.ai.provider.as_str() };
+        let current_provider = if s.config().ai.provider.is_empty() { "none" } else { s.config().ai.provider.as_str() };
         let prov_seg = Segmented::new(l, "settings-ai-provider").options([
                 ("none", "None"),
                 ("openrouter", "OpenRouter"),
@@ -1579,8 +1579,8 @@ fn ai_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool
                 tx.animated();
             });
         let ep_err = field_has_err(s, &FeedbackField::AiEndpoint);
-        let ai_dirty = s.settings.ai_model.text.trim() != s.config.ai.model
-            || s.settings.ai_endpoint.text.trim() != s.config.ai.endpoint;
+        let ai_dirty = s.settings.ai_model.text.trim() != s.config().ai.model
+            || s.settings.ai_endpoint.text.trim() != s.config().ai.endpoint;
         let model_box = Field::new(l, "settings-ai-model", "AI model", &s.settings.ai_model)
             .placeholder("e.g. gpt-4o or llama3.2")
             .on_enter(|s: &mut State, tx| {
@@ -2040,20 +2040,20 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
     // 1. Extension dock & opening behaviour
     let mut toolbar_rows: Vec<El> = vec![];
     if finds(query, &["sidebar.extensions"], "sidebar extensions dock tiles buttons icons spaces toolbar pinned") {
-        toolbar_rows.push(ControlRow::new(l, "Show the extension dock in the sidebar").note("Keep installed extensions in a scrolling dock above the Spaces bar.").control(Switch::new(l, "Show the extension dock in the sidebar").on(s.config.sidebar.extensions).press(|s: &mut State, tx| {
+        toolbar_rows.push(ControlRow::new(l, "Show the extension dock in the sidebar").note("Keep installed extensions in a scrolling dock above the Spaces bar.").control(Switch::new(l, "Show the extension dock in the sidebar").on(s.config().sidebar.extensions).press(|s: &mut State, tx| {
                 toggle_sidebar_extensions(s);
                 tx.animated();
             }).key("settings-toggle-sidebar-ext")).key(row_key("Show the extension dock in the sidebar")));
     }
     if finds(query, &["sidebar.extension_open"], "sidebar extension open tab page popover popup bitwarden") {
-        let seg = Segmented::new(l, "settings-extension-open").options([("popover", "Popup over page"), ("tab", "Full tab")]).current(&s.config.sidebar.extension_open).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
+        let seg = Segmented::new(l, "settings-extension-open").options([("popover", "Popup over page"), ("tab", "Full tab")]).current(&s.config().sidebar.extension_open).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_sidebar_extension_open(s, val);
                 tx.animated();
             });
         toolbar_rows.push(ControlRow::new(l, "Open extensions in").note("Popup opens a small floating window pointed at the active page (like Arc); full tab keeps logins and vaults open in a dedicated tab.").stacked(compact || narrow).control(seg).key(row_key("Open extensions in")));
     }
     if finds(query, &["sidebar.popup"], "sidebar extension popup corner left right placement position") {
-        let seg = Segmented::new(l, "settings-popup-side").options([("right", "Top right"), ("left", "Top left")]).current(&s.config.sidebar.popup).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
+        let seg = Segmented::new(l, "settings-popup-side").options([("right", "Top right"), ("left", "Top left")]).current(&s.config().sidebar.popup).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_sidebar_popup(s, val);
                 tx.animated();
             });
@@ -2099,7 +2099,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                             .wrap(),
                     ),
             )
-            .child(Switch::new(l, "Enable Luau mods").on(s.config.mods.enabled).press(|s: &mut State, tx| {
+            .child(Switch::new(l, "Enable Luau mods").on(s.config().mods.enabled).press(|s: &mut State, tx| {
                 toggle_mods_enabled(s);
                 tx.animated();
             }).key("settings-toggle-mods"));
@@ -2148,7 +2148,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
             .center_y()
             .child(
                 Button::new(l, "Reload mods").small().icon(&icons::RELOAD).press(|s: &mut State, tx: &mut rune::Tx| {
-                    if s.config.mods.enabled {
+                    if s.config().mods.enabled {
                         s.mods = Mods::load(&s.dir.join("mods"));
                     } else {
                         s.mods = Mods::default();

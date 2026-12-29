@@ -113,7 +113,7 @@ fn with_nothing_recent_no_button_is_picked_for_you() {
 /// A first run, or a new tab's start screen: no tab to act on, and a line that says what to do.
 #[test]
 fn with_no_tab_the_bar_says_what_it_can_do() {
-    let mut rt = open(|s| s.b = lointain_core::Browser::first_run(&s.config.spaces));
+    let mut rt = open(|s| s.b = lointain_core::Browser::first_run(&s.config().spaces));
     assert!(rt.state.results().is_empty());
     assert!(all_texts(&rt).contains(&"Type to search the web, your tabs and commands".into()));
     press(&mut rt, Key::Down);

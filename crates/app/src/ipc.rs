@@ -1005,7 +1005,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 IpcRequest::Goto { tab: Some(id), url, timeout_ms } => {
                     let _serving = Serving::start(token.0, tab);
                     // The agent's page loads where it is: the person keeps their tab.
-                    let resolved = resolve_url(&url, &s.config.search.url);
+                    let resolved = resolve_url(&url, &s.config().search.url);
                     if !lointain_core::agent_run::may_visit(&resolved) {
                         let _ = reply.send(IpcResponse::err(lointain_core::agent_run::AGENT_ADDRESSES));
                         return false;
@@ -1047,7 +1047,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
         }
         // Async page automation ops:
         IpcRequest::Goto { tab, url, timeout_ms } => {
-            let resolved = resolve_url(&url, &s.config.search.url);
+            let resolved = resolve_url(&url, &s.config().search.url);
             let target_tab = match tab {
                 Some(id) => {
                     if s.b.tab(TabId(id)).is_none() {
@@ -1218,7 +1218,7 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
             (IpcResponse::ok(info), false)
         }
         IpcRequest::Open { url, space, private, background } => {
-            let resolved = resolve_url(&url, &s.config.search.url);
+            let resolved = resolve_url(&url, &s.config().search.url);
             let prev_space = s.b.active_space;
             let prev_tab = s.b.current().active;
             if private {
@@ -1542,7 +1542,7 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd, clo
             if url.trim().is_empty() {
                 return (IpcResponse::err("usage: lointain folders open <url> --token TOKEN: the address is empty"), false);
             }
-            let resolved = resolve_url(url.trim(), &s.config.search.url);
+            let resolved = resolve_url(url.trim(), &s.config().search.url);
             if !lointain_core::agent_run::may_visit(&resolved) {
                 return (IpcResponse::err(lointain_core::agent_run::AGENT_ADDRESSES), false);
             }

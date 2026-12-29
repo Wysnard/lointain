@@ -51,7 +51,7 @@ fn option_return(rt: &mut Runtime<State>) {
 fn a_connected_plan_s_limit_leads_to_where_it_is_set() {
     for (agent, on, first) in [(Provider::Codex, true, "agent-usage"), (Provider::Codex, false, "agent-again"), (Provider::Claude, true, "agent-again")] {
         let mut rt = run_scene("ask-bar", STANDARD, move |s| {
-            s.config.agents.program = agent.key().into();
+            let _ = s.set_setting("agents.program", lointain_core::config_edit::TomlValue::Str(agent.key().into()));
             s.chatgpt.on = on;
         });
         option_return(&mut rt);
@@ -167,7 +167,7 @@ fn nothing_is_offered_or_done_without_words_in_a_scope_in_private_or_switched_of
     assert!(!has_key(&rt, "bar-ask"));
 
     // Switched off, the bar is as it was: ⌥↵ is ↵.
-    let mut rt = run_scene("ask-bar", STANDARD, |s| s.config.agents.ask = false);
+    let mut rt = run_scene("ask-bar", STANDARD, |s| { let _ = s.set_setting("agents.ask", lointain_core::config_edit::TomlValue::Bool(false)); });
     assert!(!has_key(&rt, "bar-ask"));
     let tabs = rt.state.b.tabs.len();
     send_key(&mut rt, Key::Enter, option());
@@ -807,7 +807,7 @@ fn a_notice_stands_clear_of_the_pill() {
 fn the_pill_and_the_card_fit_the_smallest_window_on_either_side() {
     for right in [false, true] {
         for scene in ["agent-pill", "agent-pill-asks", "agent-pill-held", "agent-pill-signed-out", "agent-card", "agent-card-asks", "agent-card-long", "agent-card-answered"] {
-            let rt = run_scene(scene, (720.0, 480.0), |s| if right { s.config.sidebar.side = "right".into() });
+            let rt = run_scene(scene, (720.0, 480.0), |s| if right { let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into())); });
             let key = if scene != "agent-pill" { "agent-card" } else { "agent-pill" };
             let (r, page) = (rect_of(&rt, key).unwrap(), rt.state.slot.unwrap());
             assert!(r[0] >= page[0] && r[0] + r[2] <= page[0] + page[2] + 0.5, "{scene} right={right}: {r:?} in {page:?}");
@@ -1037,17 +1037,17 @@ fn nothing_that_waits_is_lost_when_it_cannot_start() {
     let (mut rt, fid) = running();
     let space = rt.state.b.active_space;
     rt.state.pills.next.entry(space).or_default().push_back("then the trains".into());
-    rt.state.config.agents.ask = false;
+    let _ = rt.state.set_setting("agents.ask", lointain_core::config_edit::TomlValue::Bool(false));
     say(&mut rt, fid, Msg::Over(Ok("At 17:45.".into())));
     assert_eq!(rt.state.pills.next[&space], ["then the trains"], "switched off, it waits");
-    rt.state.config.agents.ask = true;
+    let _ = rt.state.set_setting("agents.ask", lointain_core::config_edit::TomlValue::Bool(true));
     frames(&mut rt, 5);
     assert_eq!(tasks(&rt.state).iter().filter(|t| t.1).count(), 1);
 
     // Words it never heard that cannot be asked either are said not to have been.
     let (mut rt, fid) = running();
     rt.update(|s, _| assert!(lointain::agent_task::add(s, fid, "and on Monday?")));
-    rt.state.config.agents.ask = false;
+    let _ = rt.state.set_setting("agents.ask", lointain_core::config_edit::TomlValue::Bool(false));
     say(&mut rt, fid, Msg::Over(Ok("At 17:45.".into())));
     assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Your agent was done before it heard “and on Monday?”"));
 
@@ -1445,14 +1445,14 @@ fn marks(rt: &Runtime<State>) -> Vec<String> {
 #[test]
 fn a_task_goes_to_the_chosen_agent_and_wears_its_mark_everywhere() {
     for agent in Provider::ALL {
-        let mut rt = run_scene("ask-bar", STANDARD, |s| s.config.agents.program = agent.key().into());
+        let mut rt = run_scene("ask-bar", STANDARD, |s| { let _ = s.set_setting("agents.program", lointain_core::config_edit::TomlValue::Str(agent.key().into())); });
         assert_eq!(marks(&rt), [agent.name()], "the bar's line");
         option_return(&mut rt);
         let fid = tasks(&rt.state)[0].0;
         assert_eq!(rt.state.b.current().folder(fid).and_then(lointain::agent_task::ran), Some(agent));
         assert_eq!(marks(&rt), [agent.name()], "its pill and its folder");
         // Another is chosen while it works: this task stays with the one that is on it.
-        rt.state.config.agents.program = agent.other().key().into();
+        let _ = rt.state.set_setting("agents.program", lointain_core::config_edit::TomlValue::Str(agent.other().key().into()));
         frames(&mut rt, 3);
         assert_eq!(marks(&rt), [agent.name()]);
         assert_eq!(lointain::agent_task::spoken_to(&rt.state), agent, "what is added goes to it");
@@ -1475,7 +1475,7 @@ fn the_bar_finds_the_choice_by_the_agents_names() {
         assert!(rows.iter().any(|i| i.target == Target::Mod("setting:open:agents.program".into())), "{word}: {:?}", rows.iter().map(|i| &i.title).collect::<Vec<_>>());
         press(&mut rt, Key::Enter);
         frames(&mut rt, 3);
-        assert!(!rt.state.bar.open && rt.state.config.agents.program == "claude", "{word}: Return is a search");
+        assert!(!rt.state.bar.open && rt.state.config().agents.program == "claude", "{word}: Return is a search");
     }
 }
 
@@ -1495,7 +1495,7 @@ fn a_task_one_agent_cannot_do_goes_on_with_the_other() {
             assert!(has_key(&rt, "agent-again"), "or later, with the same one");
             assert_eq!(texts_in(&rt, "agent-use"), ["Go on with Codex"]);
             click(&mut rt, "agent-use");
-            assert_eq!(rt.state.config.agents.program, "claude", "this task only");
+            assert_eq!(rt.state.config().agents.program, "claude", "this task only");
             assert!(rt.state.toast.active().is_some_and(|t| t.action == Some(ToastAction::AlwaysUse(Provider::Codex))), "and a way to keep it");
             assert_eq!(lointain::agent_task::agent(&rt.state), Provider::Claude);
             assert_eq!(tasks(&rt.state), [(fid, true)], "the same task, in its folder");

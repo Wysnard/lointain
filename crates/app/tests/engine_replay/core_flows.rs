@@ -232,7 +232,7 @@ fn an_extension_popup_opens_over_the_page() {
     let steps = then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB), Command::OpenPopover { tab: TAB, url: url.clone() }]);
     let ext = lointain::extensions::Extension { id: id.into(), name: "Hello Popup".into(), page: Some("popup.html".into()), popup: true, icon: None };
     let (mut rt, replay) = app_with(steps, World::default(), |s| {
-        s.config.sidebar.extension_open = "popover".into();
+        let _ = s.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("popover".into()));
         s.extensions = vec![ext];
     });
     open_from_bar(&mut rt, "www.gnu.org");
@@ -462,7 +462,7 @@ fn an_extension_popup_picked_again_closes() {
     let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::OpenPopover { tab: TAB, url }, Command::ClosePopover, Command::FocusPage(TAB), Command::ClosePopover];
     let ext = lointain::extensions::Extension { id: id.into(), name: "Hello Popup".into(), page: Some("popup.html".into()), popup: true, icon: None };
     let (mut rt, replay) = after_open_page(&more, |s| {
-        s.config.sidebar.extension_open = "popover".into();
+        let _ = s.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("popover".into()));
         s.extensions = vec![ext];
     });
     run_from_bar(&mut rt, "hello popup");

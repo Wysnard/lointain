@@ -26,6 +26,7 @@ url = "https://duckduckgo.com/?q={}"
 # suggest = false
 
 [sidebar]
+# Show the sidebar when Lointain starts (applies at the next launch).
 visible = true
 # Show installed extensions in a dock above the Spaces bar (one row; it scrolls when they don't all fit).
 extensions = true

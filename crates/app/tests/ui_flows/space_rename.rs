@@ -363,7 +363,7 @@ fn private_isolation_archived_spaces_stale_targets_peek_right_sidebar_compact_an
     // 4. Right sidebar, peek hold-open, and compact 720x480 layout fit without clipping.
     let mut rt_compact = main_runtime(
         |st| {
-            st.config.sidebar.side = "right".into();
+            let _ = st.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
             let sp = st.b.active_space;
             let mut ed = rune::TextEdit::new("Dolomites trip");
             ed.set_selection(0, ed.text.len());

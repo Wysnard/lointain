@@ -2,7 +2,7 @@
 
 [← Lointain](../README.md)
 
-Configuration lives as plain text in `~/Library/Application Support/Lointain/`. Save a file and Lointain applies it immediately with no restart (only `extensions` startup folders wait for the next launch). If a file has a syntax error, Lointain keeps the last good version and shows what went wrong in the sidebar.
+Configuration lives as plain text in `~/Library/Application Support/Lointain/`. Save a file and Lointain applies it immediately with no restart (only `extensions` startup folders and launch-only settings such as `[sidebar] visible`, `restore_session`, and `spaces` wait for the next launch). If a file has a syntax error, Lointain keeps the last good version and shows what went wrong in the sidebar.
 
 ```text
 config.toml   all settings (optional, comment-preserving)

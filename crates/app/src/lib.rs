@@ -109,8 +109,14 @@ pub static HAS_OVERLAY_WINDOWS: AtomicBool = AtomicBool::new(false);
 /// Set from `main` once the live suggest worker is ready to be attached to `State`.
 pub static HAS_SUGGESTER: AtomicBool = AtomicBool::new(false);
 
-/// Set from the watcher thread when a config file changed.
-pub static FILES_CHANGED: AtomicBool = AtomicBool::new(false);
+/// Set from the watcher thread when `config.toml` changed.
+pub static CONFIG_CHANGED: AtomicBool = AtomicBool::new(false);
+
+/// Set from the watcher thread when `keys.toml` changed.
+pub static KEYS_CHANGED: AtomicBool = AtomicBool::new(false);
+
+/// Set from the watcher thread when `mods/` changed.
+pub static MODS_CHANGED: AtomicBool = AtomicBool::new(false);
 
 /// Set from the watcher thread when Chromium's extension preferences changed.
 pub static EXTENSIONS_CHANGED: AtomicBool = AtomicBool::new(false);
@@ -661,9 +667,17 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         changed = true;
         tx.wake_after(Duration::ZERO);
     }
-    if (FILES_CHANGED.load(Ordering::Relaxed) && FILES_CHANGED.swap(false, Ordering::SeqCst)) || std::mem::take(&mut s.reload_files) {
-        s.reload();
-        changed = true;
+    if CONFIG_CHANGED.load(Ordering::Relaxed) && CONFIG_CHANGED.swap(false, Ordering::SeqCst) {
+        changed |= s.reload_config();
+    }
+    if KEYS_CHANGED.load(Ordering::Relaxed) && KEYS_CHANGED.swap(false, Ordering::SeqCst) {
+        changed |= s.reload_keys();
+    }
+    if MODS_CHANGED.load(Ordering::Relaxed) && MODS_CHANGED.swap(false, Ordering::SeqCst) {
+        changed |= s.reload_mods();
+    }
+    if std::mem::take(&mut s.reload_files) {
+        changed |= s.reload();
     }
     if EXTENSIONS_CHANGED.load(Ordering::Acquire) && EXTENSIONS_CHANGED.swap(false, Ordering::AcqRel) {
         let preloaded = PENDING_EXTENSIONS.lock().ok().and_then(|mut slot| slot.take());
@@ -1813,7 +1827,7 @@ mod sidebar_slide_tests {
         let mut replay = lointain_engine::seam::Replay::new(vec![]);
         replay.world.window_frame = Some([0.0, 0.0, 1260.0, 846.0]);
         s.engine = Box::new(replay);
-        s.config.sidebar.side = side.into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str(side.into()));
         let laid = card_rect(&s, [0.0; 4]);
         (s, laid)
     }

@@ -506,7 +506,7 @@ pub fn is_active(s: &State, id: &str) -> bool {
         return s.b.current().color.as_deref().is_some_and(|c| c.eq_ignore_ascii_case(hex));
     }
     if let Some(level) = id.strip_prefix(GLASS) {
-        return s.config.transparency.eq_ignore_ascii_case(level);
+        return s.config().transparency.eq_ignore_ascii_case(level);
     }
     false
 }
@@ -546,10 +546,23 @@ pub fn set_colour(s: &mut State, c: SpaceColor) {
 
 /// Sets how see-through the frame is, now and in config.toml.
 pub fn set_transparency(s: &mut State, level: &str) {
-    s.config.transparency = level.to_string();
+    if s.apply_setting(lointain_core::settings_events::SettingChange::Set {
+        key: "transparency",
+        value: lointain_core::config_edit::TomlValue::Str(level.to_string()),
+    })
+    .is_err()
+    {
+        return;
+    }
     s.notify(format!("Transparency: {}", title(level)));
-    if let Err(e) = remember(&s.dir.join("config.toml"), "transparency", level) {
-        s.warn(format!("Couldn't save transparency to config.toml ({e}). It applies until you quit."));
+    if s.dir.as_os_str() != "/nonexistent" {
+        match remember(&s.dir.join("config.toml"), "transparency", level) {
+            Ok(()) => s.mark_config_saved(),
+            Err(e) => {
+                s.mark_config_save_failed();
+                s.warn(format!("Couldn't save transparency to config.toml ({e}). It applies until you quit."));
+            }
+        }
     }
 }
 
@@ -705,10 +718,10 @@ mod tests {
     fn private_omits_colours_and_stays_solid_while_normal_follows_config() {
         let mut s = State::demo();
         for (name, g) in TRANSPARENCY {
-            s.config.transparency = name.into();
+            let _ = s.set_setting("transparency", lointain_core::config_edit::TomlValue::Str(name.into()));
             assert_eq!(s.glass(), g);
         }
-        s.config.transparency = "high".into();
+        let _ = s.set_setting("transparency", lointain_core::config_edit::TomlValue::Str("high".into()));
         s.b.open_private("Private");
         assert_eq!(s.glass(), 0.0, "private browsing stays solid");
         s.bar.query = TextEdit::new("colour");

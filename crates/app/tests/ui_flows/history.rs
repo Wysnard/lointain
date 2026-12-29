@@ -900,7 +900,7 @@ fn keep_history_for_is_chosen_in_settings_and_deletes_nothing_then() {
     let mut rt = demo_rt((1320.0, 860.0), |s| {
         s.dir = std::env::temp_dir().join(format!("lointain-keep-history-{}", std::process::id()));
         std::fs::create_dir_all(&s.dir).unwrap();
-        s.history_expiry = lointain::history_expiry::HistoryExpiry::start(Some(s.config.history.keep_days));
+        s.history_expiry = lointain::history_expiry::HistoryExpiry::start(Some(s.config().history.keep_days));
         s.open_settings();
         s.settings.search = TextEdit::new("keep history");
     });
@@ -911,7 +911,7 @@ fn keep_history_for_is_chosen_in_settings_and_deletes_nothing_then() {
     let saved = std::fs::read_to_string(rt.state.dir.join("config.toml")).unwrap();
     assert_eq!(Config::parse(&saved).unwrap().history.keep_days, 30);
     assert_eq!(rt.state.history.len(), pages);
-    rt.update(|s, _| s.config.history.keep_days = 45);
+    rt.update(|s, _| { let _ = s.set_setting("history.keep_days", lointain_core::config_edit::TomlValue::Int(45)); });
     settle(&mut rt, &mut t);
     let note = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("settings-keep-history-custom")).and_then(|e| e.text);
     assert_eq!(note.as_deref(), Some("Now 45 days, set in config.toml."));

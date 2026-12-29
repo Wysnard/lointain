@@ -518,7 +518,7 @@ fn split_pair_shows_both_panes_and_right_click_targets_exact_half() {
 #[test]
 fn preserves_direct_close_overlays_sidebar_collapse_right_side_clamping_and_idle_zero_work() {
     let (mut rt, replay) = runtime_with((720.0, 480.0), |s| {
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
     });
     let active = rt.state.b.current().active.unwrap();
     let bg = rt.state.b.current().tabs.iter().copied().find(|&id| id != active).unwrap();

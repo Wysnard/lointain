@@ -186,7 +186,7 @@ fn thin_insertion_line_with_leading_dot_and_subtle_dashed_pin_slots() {
 fn compact_left_and_right_sidebar_drag_and_split_preview_parity() {
     for (label, side) in [("compact-left", "left"), ("compact-right", "right")] {
         let mut s = State::demo();
-        s.config.sidebar.side = side.into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str(side.into()));
         s.bar_inline = true;
         lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
         let mut rt = App::new(lointain::spec()).headless_runtime((720.0, 480.0), Env::new(true, 1.0));

@@ -9,6 +9,8 @@ use std::time::{Duration, SystemTime};
 use lointain_core::config::{self, Config};
 use lointain_core::session::Saved;
 
+// ---- Config folder, defaults & loading ---------------------------------------------------------
+
 pub fn config_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("LOINTAIN_HOME") {
         return PathBuf::from(dir);
@@ -105,7 +107,7 @@ fn write_if_missing(path: &Path, contents: &str) {
     }
 }
 
-const README: &str = "# Lointain config\n\nOpen Settings inside Lointain with ⌘, (or `lointain://settings`) to edit appearance, search, startup, downloads, keyboard shortcuts, and extensions. Passwords, cookies, and site permissions live in Chromium settings (`chrome://settings`).\n\n- `config.toml`: settings (transparency, search engine, extensions, spaces).\n- `keys.toml`: keyboard shortcuts. Rebind or unbind any of them.\n- `mods/*.luau`: scripts that add commands to the command bar.\n- `extensions/`: put unpacked Chrome extensions here and list them in config.toml.\n\nEvery file reloads live when saved, except the `extensions` list, which applies at the next launch. The full reference is in the project's README.md.\n";
+const README: &str = "# Lointain config\n\nOpen Settings inside Lointain with ⌘, (or `lointain://settings`) to edit appearance, search, startup, downloads, keyboard shortcuts, and extensions. Passwords, cookies, and site permissions live in Chromium settings (`chrome://settings`).\n\n- `config.toml`: settings (transparency, search engine, extensions, spaces).\n- `keys.toml`: keyboard shortcuts. Rebind or unbind any of them.\n- `mods/*.luau`: scripts that add commands to the command bar.\n- `extensions/`: put unpacked Chrome extensions here and list them in config.toml.\n\nEvery file reloads live when saved, except `extensions` and launch-only settings (`[sidebar] visible`, `restore_session`, `spaces`), which apply at the next launch. The full reference is in the project's README.md.\n";
 
 pub struct Loaded {
     pub config: Config,
@@ -188,6 +190,8 @@ pub fn check_folder(dir: &Path, folder: &str) -> Result<(), &'static str> {
     }
 }
 
+// ---- File & extension watcher ------------------------------------------------------------------
+
 /// Startup baseline handed to the watcher thread so it can scan extension prefs, manifests,
 /// and PNG icons off the main thread and suppress wakeups when non-extension Chromium prefs change.
 #[derive(Default)]
@@ -216,23 +220,42 @@ impl Drop for WatchGuard {
     }
 }
 
+/// Which config files changed on disk, emitted by [`watch`] so a `config.toml` write never
+/// re-reads `keys.toml` or reloads `mods/`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FileChanges {
+    pub config: bool,
+    pub keys: bool,
+    pub mods: bool,
+}
+
+impl FileChanges {
+    pub fn any(self) -> bool {
+        self.config || self.keys || self.mods
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct WatchSignal {
     sync_watches: bool,
     check_config: bool,
+    check_keys: bool,
+    check_mods: bool,
     check_ext: bool,
 }
 
 impl WatchSignal {
-    const ALL: Self = Self { sync_watches: true, check_config: true, check_ext: true };
+    const ALL: Self = Self { sync_watches: true, check_config: true, check_keys: true, check_mods: true, check_ext: true };
 
     fn any(self) -> bool {
-        self.sync_watches || self.check_config || self.check_ext
+        self.sync_watches || self.check_config || self.check_keys || self.check_mods || self.check_ext
     }
 
     fn merge(&mut self, other: Self) {
         self.sync_watches |= other.sync_watches;
         self.check_config |= other.check_config;
+        self.check_keys |= other.check_keys;
+        self.check_mods |= other.check_mods;
         self.check_ext |= other.check_ext;
     }
 }
@@ -371,7 +394,7 @@ fn classify_event(roots: &WatchRoots, event: &rune_fs_watch::WatchEvent) -> Watc
         }
         if path == &roots.mods {
             sig.sync_watches = true;
-            sig.check_config = true;
+            sig.check_mods = true;
             continue;
         }
         if path == &roots.profile || path == &roots.default || path == &roots.extensions {
@@ -383,12 +406,15 @@ fn classify_event(roots: &WatchRoots, event: &rune_fs_watch::WatchEvent) -> Watc
         let name = path.file_name();
         if parent == Some(roots.dir.as_path()) {
             let Some(name) = name else { continue };
-            if name != "favicons" && name != "extensions" && !is_own_file(name) {
+            let n = name.to_string_lossy();
+            if n == "config.toml" || n == "config.toml.tmp" {
                 sig.check_config = true;
+            } else if n == "keys.toml" || n == "keys.toml.tmp" {
+                sig.check_keys = true;
             }
         } else if parent == Some(roots.mods.as_path()) {
             if name.is_some_and(|n| !is_own_file(n)) {
-                sig.check_config = true;
+                sig.check_mods = true;
             }
         } else if parent == Some(roots.default.as_path()) {
             if name == Some(std::ffi::OsStr::new("Preferences"))
@@ -440,15 +466,15 @@ fn maybe_notify_extensions(
 }
 
 /// Watches the config folder and Chromium's extension preferences using the OS's event-driven
-/// watcher (`FSEvents` on macOS, `inotify` on Linux via `rune-fs-watch`), calling `changed` when a
-/// config file changes and `extensions_changed` with a pre-scanned [`crate::extensions::DiskSnapshot`]
-/// only when extension metadata or site access actually changed (skipping non-extension Chromium
-/// `Preferences` writes and decoding PNG icons off the main thread). Falls back to 400 ms polling
-/// only if OS watcher setup fails.
+/// watcher (`FSEvents` on macOS, `inotify` on Linux via `rune-fs-watch`), calling `changed` with
+/// which of `config.toml`, `keys.toml`, or `mods/` actually changed, and `extensions_changed`
+/// with a pre-scanned [`crate::extensions::DiskSnapshot`] only when extension metadata or site
+/// access actually changed (skipping non-extension Chromium `Preferences` writes and decoding PNG
+/// icons off the main thread). Falls back to 400 ms polling only if OS watcher setup fails.
 pub fn watch(
     dir: PathBuf,
     ext_watch: ExtensionWatch,
-    changed: impl Fn() + Send + 'static,
+    changed: impl Fn(FileChanges) + Send + 'static,
     extensions_changed: impl Fn(crate::extensions::DiskSnapshot) + Send + 'static,
 ) -> WatchGuard {
     let dir = normalize_watch_path(&dir);
@@ -477,7 +503,9 @@ pub fn watch(
         Ok(mut watcher) => {
             let mut watch_set = WatchSet::new(roots);
             watch_set.sync(&mut watcher);
-            let mut last = stamp(&dir);
+            let mut last_cfg = file_stamp(&dir.join("config.toml"));
+            let mut last_keys = file_stamp(&dir.join("keys.toml"));
+            let mut last_mods = mods_stamp(&dir);
             let mut last_ext = extension_prefs_stamp(&dir);
             let thread = std::thread::Builder::new()
                 .name("lointain-watch".into())
@@ -499,12 +527,30 @@ pub fn watch(
                         if sig.sync_watches {
                             watch_set.sync(&mut watcher);
                         }
+                        let mut delta = FileChanges::default();
                         if sig.check_config {
-                            let now = stamp(&dir);
-                            if now != last {
-                                last = now;
-                                changed();
+                            let now = file_stamp(&dir.join("config.toml"));
+                            if now != last_cfg {
+                                last_cfg = now;
+                                delta.config = true;
                             }
+                        }
+                        if sig.check_keys {
+                            let now = file_stamp(&dir.join("keys.toml"));
+                            if now != last_keys {
+                                last_keys = now;
+                                delta.keys = true;
+                            }
+                        }
+                        if sig.check_mods {
+                            let now = mods_stamp(&dir);
+                            if now != last_mods {
+                                last_mods = now;
+                                delta.mods = true;
+                            }
+                        }
+                        if delta.any() {
+                            changed(delta);
                         }
                         if sig.check_ext {
                             maybe_notify_extensions(
@@ -525,7 +571,9 @@ pub fn watch(
             WatchGuard { tx: Some(tx), thread: Some(thread) }
         }
         Err(_) => {
-            let mut last = stamp(&dir);
+            let mut last_cfg = file_stamp(&dir.join("config.toml"));
+            let mut last_keys = file_stamp(&dir.join("keys.toml"));
+            let mut last_mods = mods_stamp(&dir);
             let mut last_ext = extension_prefs_stamp(&dir);
             let thread = std::thread::Builder::new()
                 .name("lointain-watch".into())
@@ -535,10 +583,24 @@ pub fn watch(
                             Ok(WatchMsg::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
                             Ok(WatchMsg::Signal(_)) | Err(mpsc::RecvTimeoutError::Timeout) => {}
                         }
-                        let now = stamp(&dir);
-                        if now != last {
-                            last = now;
-                            changed();
+                        let mut delta = FileChanges::default();
+                        let now_cfg = file_stamp(&dir.join("config.toml"));
+                        if now_cfg != last_cfg {
+                            last_cfg = now_cfg;
+                            delta.config = true;
+                        }
+                        let now_keys = file_stamp(&dir.join("keys.toml"));
+                        if now_keys != last_keys {
+                            last_keys = now_keys;
+                            delta.keys = true;
+                        }
+                        let now_mods = mods_stamp(&dir);
+                        if now_mods != last_mods {
+                            last_mods = now_mods;
+                            delta.mods = true;
+                        }
+                        if delta.any() {
+                            changed(delta);
                         }
                         maybe_notify_extensions(
                             &dir,
@@ -598,28 +660,47 @@ fn extension_prefs_stamp(dir: &Path) -> Vec<FileStamp> {
     out
 }
 
-fn stamp(dir: &Path) -> Vec<FileStamp> {
+fn file_stamp(path: &Path) -> Option<FileStamp> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let m = meta.modified().ok()?;
+    Some((path.to_path_buf(), m, meta.len(), file_inode(&meta)))
+}
+
+fn mods_stamp(dir: &Path) -> Vec<FileStamp> {
     let mut out = vec![];
-    for sub in ["", "mods"] {
-        if let Ok(rd) = std::fs::read_dir(dir.join(sub)) {
-            for e in rd.flatten() {
-                let p = e.path();
-                // The session and the history database (with its log) are ours, written as pages
-                // open: they are no config change.
-                let ours = p.file_name().is_some_and(is_own_file);
-                if p.is_file()
-                    && !ours
-                    && let Ok(meta) = std::fs::metadata(&p)
-                    && let Ok(m) = meta.modified()
-                {
-                    out.push((p, m, meta.len(), file_inode(&meta)));
-                }
+    if let Ok(rd) = std::fs::read_dir(dir.join("mods")) {
+        for e in rd.flatten() {
+            let p = e.path();
+            let ours = p.file_name().is_some_and(is_own_file);
+            if p.is_file()
+                && !ours
+                && let Ok(meta) = std::fs::metadata(&p)
+                && let Ok(m) = meta.modified()
+            {
+                out.push((p, m, meta.len(), file_inode(&meta)));
             }
         }
     }
     out.sort();
     out
 }
+
+#[cfg(test)]
+fn stamp(dir: &Path) -> Vec<FileStamp> {
+    let mut out = mods_stamp(dir);
+    for name in ["config.toml", "keys.toml"] {
+        if let Some(s) = file_stamp(&dir.join(name)) {
+            out.push(s);
+        }
+    }
+    out.sort();
+    out
+}
+
+// ---- Background session & state saver ----------------------------------------------------------
 
 /// A background writer for the session file: the newest save wins, writes are atomic.
 /// jars.json to write beside a session: the profile folder, the map, and its version.
@@ -832,6 +913,8 @@ pub fn read_session(dir: &Path) -> Result<Option<Saved>, String> {
     }
 }
 
+// ---- Tests -------------------------------------------------------------------------------------
+
 #[cfg(test)]
 mod session_file_tests {
     use super::read_session;
@@ -994,10 +1077,13 @@ mod session_file_tests {
         }
 
         let cfg = super::classify_event(&roots, &ev(dir.join("config.toml")));
-        assert!(cfg.check_config && !cfg.check_ext && !cfg.sync_watches);
+        assert!(cfg.check_config && !cfg.check_keys && !cfg.check_mods && !cfg.check_ext && !cfg.sync_watches);
+
+        let keys_ev = super::classify_event(&roots, &ev(dir.join("keys.toml")));
+        assert!(keys_ev.check_keys && !keys_ev.check_config && !keys_ev.check_mods && !keys_ev.check_ext && !keys_ev.sync_watches);
 
         let mod_ev = super::classify_event(&roots, &ev(dir.join("mods/hello.luau")));
-        assert!(mod_ev.check_config && !mod_ev.check_ext && !mod_ev.sync_watches);
+        assert!(mod_ev.check_mods && !mod_ev.check_config && !mod_ev.check_keys && !mod_ev.check_ext && !mod_ev.sync_watches);
 
         for noise in ["Profile/Default/Cookies", "Profile/Default/History", "Profile/Default/Preferences.tmp"] {
             assert!(!super::classify_event(&roots, &ev(dir.join(noise))).any(), "profile noise should be ignored: {noise}");
@@ -1026,13 +1112,13 @@ mod session_file_tests {
         let _ = std::fs::remove_dir_all(&dir);
         super::ensure_defaults(&dir);
 
-        let (cfg_tx, cfg_rx) = std::sync::mpsc::channel::<()>();
+        let (cfg_tx, cfg_rx) = std::sync::mpsc::channel::<super::FileChanges>();
         let (ext_tx, ext_rx) = std::sync::mpsc::channel::<crate::extensions::DiskSnapshot>();
         let _guard = super::watch(
             dir.clone(),
             super::ExtensionWatch::default(),
-            move || {
-                let _ = cfg_tx.send(());
+            move |delta| {
+                let _ = cfg_tx.send(delta);
             },
             move |snap| {
                 let _ = ext_tx.send(snap);
@@ -1046,16 +1132,26 @@ mod session_file_tests {
         assert!(cfg_rx.recv_timeout(Duration::from_millis(120)).is_err(), "own files must not trigger config reload");
         assert!(ext_rx.recv_timeout(Duration::from_millis(50)).is_err(), "own files must not trigger ext reload");
 
-        // Atomic rename-over save of config.toml triggers config callback promptly.
+        // Atomic rename-over save of config.toml triggers ONLY config (never keys or mods).
         let tmp = dir.join("config.toml.tmp");
         std::fs::write(&tmp, "# updated\n").unwrap();
         std::fs::rename(&tmp, dir.join("config.toml")).unwrap();
-        cfg_rx.recv_timeout(Duration::from_secs(2)).expect("atomic rename of config.toml must notify");
+        let d = cfg_rx.recv_timeout(Duration::from_secs(2)).expect("atomic rename of config.toml must notify");
+        assert_eq!(d, super::FileChanges { config: true, keys: false, mods: false });
         while cfg_rx.try_recv().is_ok() {}
 
-        // Creating a mod file under mods/ triggers config callback.
+        // Atomic rename-over save of keys.toml triggers ONLY keys (never config or mods).
+        let ktmp = dir.join("keys.toml.tmp");
+        std::fs::write(&ktmp, "# updated keys\n").unwrap();
+        std::fs::rename(&ktmp, dir.join("keys.toml")).unwrap();
+        let d = cfg_rx.recv_timeout(Duration::from_secs(2)).expect("atomic rename of keys.toml must notify");
+        assert_eq!(d, super::FileChanges { config: false, keys: true, mods: false });
+        while cfg_rx.try_recv().is_ok() {}
+
+        // Creating a mod file under mods/ triggers ONLY mods (never config or keys).
         std::fs::write(dir.join("mods/extra.luau"), "-- mod\n").unwrap();
-        cfg_rx.recv_timeout(Duration::from_secs(2)).expect("new mod file must notify");
+        let d = cfg_rx.recv_timeout(Duration::from_secs(2)).expect("new mod file must notify");
+        assert_eq!(d, super::FileChanges { config: false, keys: false, mods: true });
         while cfg_rx.try_recv().is_ok() {}
 
         // Profile/Default did not exist at watcher startup: creating it and writing non-extension
@@ -1152,7 +1248,7 @@ mod session_file_tests {
         let _guard = super::watch(
             dir.clone(),
             ext_watch,
-            move || {
+            move |_delta| {
                 c1.fetch_add(1, Ordering::SeqCst);
                 let _ = cfg_tx.send(Instant::now());
             },
@@ -1237,6 +1333,8 @@ mod session_file_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+// ---- Site favicons -----------------------------------------------------------------------------
 
 /// Keeps a site's icon as `favicons/<host>.rgba`: width and height (u32, little endian), then
 /// the pixels. Small (a 32x32 icon is 4 KB) and read once at start.

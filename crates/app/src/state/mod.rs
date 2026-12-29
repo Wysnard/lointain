@@ -4,6 +4,7 @@ mod actions;
 mod bar;
 mod events;
 mod folders;
+mod settings;
 mod tabs;
 
 use std::collections::{HashMap, HashSet};
@@ -121,7 +122,13 @@ pub type Shown = (Option<TabId>, [f32; 4], Option<(TabId, [f32; 4])>);
 
 pub struct State {
     pub dir: PathBuf,
-    pub config: Config,
+    config: settings::ConfigCell,
+    setting_queue: lointain_core::settings_events::SettingQueue,
+    /// Last parse problems per config file (`0 = config.toml`, `1 = keys.toml`, `2 = mods/`).
+    file_problems: [Vec<String>; 3],
+    /// Raw `config.toml` disk text captured when a live save failed (e.g. read-only file), so
+    /// unrelated or rescan reloads never overwrite live settings while disk text is unchanged.
+    unsaved_config_disk: Option<Option<String>>,
     pub theme: Theme,
     pub b: Browser,
     /// The newest pages visited, as the database has them. Changed only in `history_store.rs`.
@@ -512,7 +519,10 @@ impl State {
             sidebar_shown: if config.sidebar.visible { 1.0 } else { 0.0 },
             sidebar_anim: None,
             dir,
-            config,
+            config: settings::ConfigCell::new(config),
+            setting_queue: Default::default(),
+            file_problems: Default::default(),
+            unsaved_config_disk: None,
             theme,
             b,
             history_store: crate::history_store::HistoryStore::in_memory(&history),

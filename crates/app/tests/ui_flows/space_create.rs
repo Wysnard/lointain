@@ -170,7 +170,7 @@ fn works_from_private_right_sidebar_compact_peek_preserves_command_bar_and_idle_
     // 2. Right sidebar, compact 720×480 layout, and peek hold-open.
     let mut rt_compact = main_runtime(
         |s| {
-            s.config.sidebar.side = "right".into();
+            let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
             let mut ed = rune::TextEdit::new("Italy trip");
             ed.focused = true;
             s.creating_space = Some(ed);

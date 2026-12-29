@@ -1384,7 +1384,7 @@ impl State {
                 self.engine.send(Command::PageMenuCancel { req });
                 let q = menu.ctx.selection_text.trim();
                 if !q.is_empty() {
-                    let target = url::search_url(&self.config.search.url, q);
+                    let target = url::search_url(&self.config().search.url, q);
                     self.open_url_for_pane(tab, &target);
                 }
             }

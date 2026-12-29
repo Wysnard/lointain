@@ -517,7 +517,7 @@ fn folder_entries(s: &State, l: &Look, m: &TabMenu, fid: FolderId) -> Vec<Entry>
                 read.sep_before = true;
                 out.push(read);
             }
-            if f.owner.as_ref().is_some_and(|o| o.done) && crate::agent_rows::unanswered(f).is_some() && s.config.agents.ask {
+            if f.owner.as_ref().is_some_and(|o| o.done) && crate::agent_rows::unanswered(f).is_some() && s.config().agents.ask {
                 out.push(entry("Run again", Lead::Icon(&icons::RELOAD), Action::RunAgain));
             }
             let mut rename = entry("Rename folder", Lead::Icon(&icons::PENCIL), Action::RenameFolder);
@@ -2297,7 +2297,7 @@ mod tests {
 
         // 2. Right sidebar on 720x480: menu anchors to the LEFT of the right sidebar and stays inside window.
         let (mut rt_r, _) = runtime_with((720.0, 480.0), |s| {
-            s.config.sidebar.side = "right".into();
+            let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         });
         let bg_r = rt_r.state.b.current().tabs[2];
         let tab_r = rect_of(&rt_r, &format!("tab-{}", bg_r.0));

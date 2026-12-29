@@ -383,8 +383,16 @@ fn main() {
     let _file_watcher = files::watch(
         dir,
         ext_watch,
-        move || {
-            lointain::FILES_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
+        move |delta| {
+            if delta.config {
+                lointain::CONFIG_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            if delta.keys {
+                lointain::KEYS_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            if delta.mods {
+                lointain::MODS_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
             h_files.wake();
         },
         move |snap| {

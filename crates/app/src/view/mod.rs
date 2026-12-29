@@ -31,7 +31,7 @@ pub const PAGE: &str = "page";
 
 /// True when the sidebar is configured on the right edge of the window (`[sidebar] side = "right"`).
 pub(crate) fn sidebar_on_right(s: &State) -> bool {
-    s.config.sidebar.side.eq_ignore_ascii_case("right")
+    s.config().sidebar.side.eq_ignore_ascii_case("right")
 }
 
 /// True when `window_x` is at or past the boundary between the sidebar and the page card.
@@ -798,7 +798,7 @@ mod tests {
         let near_edge = drag::Drag { at: Some([238.0, 220.0]), ..vertical };
         assert!(lifted_crosses_sidebar(&s, near_edge));
         // Right sidebar (edge at 1320 - 252 = 1068): centered inside is false, crossing left is true.
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         let right_mid = drag::Drag { at: Some([1194.0, 220.0]), ..vertical };
         assert!(!lifted_crosses_sidebar(&s, right_mid));
         let right_edge = drag::Drag { at: Some([1082.0, 220.0]), ..vertical };

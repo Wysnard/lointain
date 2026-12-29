@@ -146,7 +146,7 @@ fn a_large_history_never_holds_up_the_browser_ui() {
     // opened meanwhile, the History tab and the frames wait for none of it.
     let before: i64 = other.query_row("SELECT count(*) FROM visit", [], |r| r.get(0)).unwrap();
     rt.update(|s, _| {
-        s.config.history.keep_days = 30;
+        let _ = s.set_setting("history.keep_days", lointain_core::config_edit::TomlValue::Int(30));
         s.history_expiry = lointain::history_expiry::HistoryExpiry::start(Some(30));
     });
     let at = std::time::Instant::now();

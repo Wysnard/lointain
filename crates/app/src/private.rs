@@ -1111,7 +1111,7 @@ mod tests {
                 s.b.new_space("Fourth");
                 s.b.new_space("Fifth");
             },
-            |s: &mut State| s.config.transparency = "high".into(),
+            |s: &mut State| { let _ = s.set_setting("transparency", lointain_core::config_edit::TomlValue::Str("high".into())); },
         ] {
             assert_eq!(colours(dress), one);
         }

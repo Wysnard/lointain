@@ -130,7 +130,7 @@ fn randomized_rapid_browser_stress_preserves_invariants() {
 #[test]
 fn stretch_seeded_cross_feature_fuzz_500_steps() {
     let (mut s, replay, _guard) = replay_state();
-    s.config.tabs.sleep_after = 1; // 1 minute so sleeping tabs actually trigger during fuzzing
+    let _ = s.set_setting("tabs.sleep_after", lointain_core::config_edit::TomlValue::Int(1)); // 1 minute so sleeping tabs actually trigger during fuzzing
     let mut rt = runtime_for(s, (1320.0, 860.0));
     let mut tx = Tx::default();
     let mut seed: u64 = 0xC0FFEE_100F_A55E;

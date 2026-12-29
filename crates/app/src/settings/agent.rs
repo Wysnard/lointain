@@ -71,7 +71,7 @@ pub(super) fn cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
     // While it is looked at the row keeps its place. Off, with no agent to hand it to, or in private browsing, the keys do nothing.
     if crate::agent_task::offered(s) && !matches!(s.welcome.agent.found(), Some(Found::NotInstalled | Found::SignedOut)) {
         rows.push(ControlRow::new(l, "Give it a task").note("Open the bar, type it, then hand it over.").control(keys(s, l)).key("settings-agent-keys"));
-    } else if s.config.agents.ask && s.b.in_private() {
+    } else if s.config().agents.ask && s.b.in_private() {
         rows.push(text("Your agent does not work in private browsing. Switch to another Space to give it a task.").key("settings-agent-private").font(l.small()).color(l.muted_foreground).wrap());
     }
     out.push(Card::new(l).padding(pad).children(card::divided(l, rows)).view().key("settings-card-agent"));
@@ -82,7 +82,7 @@ pub(super) fn cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                 .child(text(title).font(l.font(13.0, 550.0)).color(l.foreground))
                 .child(text(words).font(l.small()).color(l.muted_foreground).wrap()))
     });
-    out.push(Card::new(l).title(if s.config.agents.ask { "What it may do" } else { "What it may do once it is on" }).padding(pad).children(card::divided(l, may)).view().key("settings-card-agent-may"));
+    out.push(Card::new(l).title(if s.config().agents.ask { "What it may do" } else { "What it may do once it is on" }).padding(pad).children(card::divided(l, may)).view().key("settings-card-agent-may"));
 }
 
 /// Which agent it is, what a look found of it, and the one button while something is missing.
@@ -194,7 +194,7 @@ fn which(s: &State, l: &Look, stretch: bool) -> El {
 }
 
 fn switch(s: &State, l: &Look) -> El {
-    Switch::new(l, "Ask your agent from the command bar").on(s.config.agents.ask).press(|s: &mut State, tx| {
+    Switch::new(l, "Ask your agent from the command bar").on(s.config().agents.ask).press(|s: &mut State, tx| {
         toggle_ask_agent(s);
         tx.animated();
     }).key("settings-toggle-ask-agent")

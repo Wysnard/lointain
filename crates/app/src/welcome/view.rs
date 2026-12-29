@@ -18,7 +18,7 @@ fn title(l: &Look, fit: Fit, words: &str) -> El {
 pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: bool, reduced_motion: bool) -> El {
     s.welcome.reduced_motion.store(reduced_motion, Ordering::Relaxed);
     // The first step holds the agent's card too, so the room every step shares is taller.
-    let fit = Fit::new(win_w, win_h, s.config.agents.ask);
+    let fit = Fit::new(win_w, win_h, s.config().agents.ask);
     let raw_glass = s.glass();
     let glass = if reduced_transparency { 0.0 } else { raw_glass.clamp(0.0, 1.0) };
     let glassy = glass > 0.0 && rune::tooling::headless_run().is_none();
@@ -98,7 +98,7 @@ fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
         .child(horizon::mark(l.foreground, (logo_sz * 0.68).round()));
 
     // With the agent's card, a short window has no room for the pictures' extras.
-    let agent = s.config.agents.ask;
+    let agent = s.config().agents.ask;
     let heading = title(l, fit, "Welcome to Lointain").key("welcome-title");
 
     let subtitle = wizard::lead(l, fit, "Explore the browser before you set it up. Choose a feature to see it in action.");
@@ -241,7 +241,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
     let subtitle = wizard::lead(l, fit, "Choose how you search and give your Personal Space a colour. You can change both in Settings.");
 
     // 1. Real Search Engine selector
-    let cur_engine = s.config.search.name.clone();
+    let cur_engine = s.config().search.name.clone();
     let ink = l.foreground;
     let engines = SEARCH_PRESETS.iter().map(|p| {
         Choice::new(p.name.to_ascii_lowercase(), p.name).mark(move || match icons::site_pixels(p.name) {
@@ -686,7 +686,7 @@ fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
 
     let subtitle = wizard::lead(l, fit, "Here’s your setup. Make Lointain your default if you’d like links from other apps to open here.");
 
-    let engine_name = s.config.search.name.clone();
+    let engine_name = s.config().search.name.clone();
     let engine_icon = match icons::site_pixels(&engine_name) {
         Some(px) => icons::brand_el(px, 18.0, 4.0),
         None => icon(&icons::SEARCH, 16.0).color(l.foreground),
@@ -741,7 +741,7 @@ fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
     if let Some(imp) = imported_line {
         list = list.child(imp);
     }
-    if s.config.agents.ask {
+    if s.config().agents.ask {
         let mark = crate::icons::agent_el(l, s.welcome.agent_is.name(), 18.0).opacity(if s.welcome.agent.ready() { 1.0 } else { 0.4 });
         list = list.child(summary_line(l, "welcome-summary-agent", "Your agent", agent_summary(&s.welcome.agent).into(), mark, line_py, true));
     }

@@ -25,7 +25,7 @@ fn dark(name: &str, colour: &str, theme: Option<Theme>) -> Option<Runtime<State>
     if s.b.in_private() != (colour == PRIVATE) {
         return None;
     }
-    s.config.pages.scheme = "dark".into();
+    let _ = s.set_setting("pages.scheme", lointain_core::config_edit::TomlValue::Str("dark".into()));
     if colour != PRIVATE {
         s.b.set_color(s.b.active_space, SpaceColor::Own(colour.into())).unwrap();
     }

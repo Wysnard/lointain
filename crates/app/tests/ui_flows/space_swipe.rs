@@ -200,7 +200,7 @@ fn a_sideways_mouse_wheel_steps_one_space_per_slide() {
 
 #[test]
 fn off_in_the_settings_the_sidebar_ignores_sideways_swipes() {
-    let mut rt = rt_with(|s| s.config.sidebar.swipe_spaces = false);
+    let mut rt = rt_with(|s| { let _ = s.set_setting("sidebar.swipe_spaces", lointain_core::config_edit::TomlValue::Bool(false)); });
     let at = over_list(&rt);
     swipe(&mut rt, at, 20, -10.0, 0.0);
     settle(&mut rt);

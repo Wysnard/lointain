@@ -439,7 +439,7 @@ pub fn reveal(path: &str) {
 
 /// Opens the configured downloads folder in Finder.
 pub fn reveal_folder(s: &State) {
-    let dir = crate::files::resolve(&s.dir, &s.config.downloads.folder);
+    let dir = crate::files::resolve(&s.dir, &s.config().downloads.folder);
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::process::Command::new("open").arg(&dir).spawn();
 }
@@ -462,7 +462,7 @@ pub fn preview_url(path: &str, preview_pdfs: bool) -> Option<String> {
 /// tab in the current space if already open), other files (or PDFs when disabled) open with
 /// macOS's default app.
 pub fn open_download(s: &mut State, path: &str) {
-    if let Some(url) = preview_url(path, s.config.downloads.preview_pdfs) {
+    if let Some(url) = preview_url(path, s.config().downloads.preview_pdfs) {
         let base = url.split('#').next().unwrap_or(&url);
         let existing = {
             let sp = s.b.current();
@@ -592,7 +592,7 @@ fn summary_lead<'a>(visible: &[&'a Item]) -> &'a Item {
 }
 
 pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) -> Option<El> {
-    if !s.config.downloads.sidebar {
+    if !s.config().downloads.sidebar {
         return None;
     }
     let in_private = s.b.in_private();
@@ -832,7 +832,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
     let paused = i.state == DownloadState::Paused;
     let failed = i.state == DownloadState::Failed;
     let bad = matches!(i.state, DownloadState::Failed | DownloadState::Canceled);
-    let previews_pdf = done && preview_url(&i.path, s.config.downloads.preview_pdfs).is_some();
+    let previews_pdf = done && preview_url(&i.path, s.config().downloads.preview_pdfs).is_some();
 
     let tile_icon = if done {
         icon(&icons::CHECK, 15.0).color(pal.bar)
