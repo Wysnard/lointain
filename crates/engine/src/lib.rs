@@ -4637,6 +4637,15 @@ pub fn window_frame() -> Option<[f64; 4]> {
     None
 }
 
+/// How large the browser window is inside, in points, in full screen too (see
+/// [`seam::Engine::window_size`]).
+pub fn window_size() -> Option<[f64; 2]> {
+    #[cfg(target_os = "macos")]
+    return parent().and_then(|p| mac::content_size(&p));
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
 /// Moves and sizes the browser window (top-left rect in screen points).
 pub fn set_window_frame(r: [f64; 4]) {
     #[cfg(target_os = "macos")]

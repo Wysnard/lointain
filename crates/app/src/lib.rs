@@ -439,9 +439,24 @@ fn step_bar(s: &mut State, refocus: bool) -> overlay::BarOverlayEffects {
                 s.engine.host(Host::Overlay(n, false)); // sweep: allow, needs the bar overlay window, which a headless run has none of
             }
         }
-        None => {}
+        None => follow_window(s),
     }
     fx
+}
+
+/// Keeps the bar's window over the whole browser window when that changes size under it (full screen
+/// entered or left with the bar open). It only moves: the keys and the order stay as they are.
+fn follow_window(s: &mut State) {
+    if !s.bar_overlay.up {
+        return;
+    }
+    let whole = whole_window(s);
+    if s.bar_overlay.outgrown(whole)
+        && let Some(w) = &s.bar_window
+        && overlay::place(w, Some(whole), false)
+    {
+        s.bar_overlay.over = Some(whole);
+    }
 }
 
 /// Puts the bar's window over the whole browser window, above everything else there, with the keys.
@@ -451,6 +466,7 @@ fn bar_on_top(s: &mut State) {
         && overlay::place(w, Some(whole), true)
         && let Some(n) = w.window_number()
     {
+        s.bar_overlay.over = Some(whole);
         s.engine.host(Host::Overlay(n, true)); // sweep: allow, needs the bar overlay window, which a headless run has none of
     }
 }
@@ -1012,7 +1028,7 @@ fn place_link_preview(s: &mut State, tx: &mut Tx) {
         let laid = s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1]);
         let card = card_rect(s, laid);
         let area = [card[0] as f64, card[1] as f64, card[2] as f64, card[3] as f64];
-        let win_w = s.engine.window_frame().map(|f| f[2]).unwrap_or(WINDOW.0 as f64);
+        let win_w = whole_window(s)[2];
         let cef = link_preview::cef_rect_in_overlay(area, win_w);
         (p.key, area, cef)
     });
@@ -1353,7 +1369,7 @@ fn place_nav_history_overlay(s: &mut State, tx: &mut Tx) {
 
 /// The browser window from corner to corner: where an overlay that floats anywhere over it goes.
 pub(crate) fn whole_window(s: &State) -> [f64; 4] {
-    let [w, h] = s.engine.window_frame().map_or([f64::from(WINDOW.0), f64::from(WINDOW.1)], |f| [f[2], f[3]]);
+    let [w, h] = s.engine.window_size().unwrap_or([f64::from(WINDOW.0), f64::from(WINDOW.1)]);
     [0.0, 0.0, w, h]
 }
 
@@ -1884,6 +1900,18 @@ mod sidebar_slide_tests {
         // A native tab in a split keeps its card, and its page window none.
         s.created.remove(&b);
         assert!(!bare_page(&s, b) && bare_page(&s, a));
+    }
+
+    /// Full screen has no `window_frame`: the bar, find and the other floating windows kept the
+    /// default window's size there, in the screen's top left corner.
+    #[test]
+    fn what_floats_over_the_window_covers_all_of_a_full_screen_one() {
+        let (mut s, _) = in_window("left");
+        assert_eq!(whole_window(&s), [0.0, 0.0, 1260.0, 846.0]);
+        let mut replay = lointain_engine::seam::Replay::new(vec![]);
+        (replay.world.window_frame, replay.world.full_screen) = (None, Some([2560.0, 1080.0]));
+        s.engine = Box::new(replay);
+        assert_eq!(whole_window(&s), [0.0, 0.0, 2560.0, 1080.0]);
     }
 
     #[test]

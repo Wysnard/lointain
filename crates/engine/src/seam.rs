@@ -285,8 +285,13 @@ pub trait Engine {
     fn pointer(&self) -> Option<[f32; 2]> {
         None
     }
-    /// The browser window's frame on screen, top-left origin.
+    /// The browser window's frame on screen, top-left origin: the place to put it back to, so `None`
+    /// in full screen and while minimized. For how large it is now, ask [`Engine::window_size`].
     fn window_frame(&self) -> Option<[f64; 4]>;
+    /// How large the browser window is inside, in points, in full screen too.
+    fn window_size(&self) -> Option<[f64; 2]> {
+        self.window_frame().map(|[_, _, w, h]| [w, h])
+    }
     /// The screens' usable areas, the main one first.
     fn screen_areas(&self) -> Vec<[f64; 4]>;
     /// Whether the host OS is currently in dark appearance (`[pages] scheme = "system"`).
@@ -454,6 +459,10 @@ impl Engine for Cef {
         crate::window_frame()
     }
 
+    fn window_size(&self) -> Option<[f64; 2]> {
+        crate::window_size()
+    }
+
     fn screen_areas(&self) -> Vec<[f64; 4]> {
         crate::screen_areas()
     }
@@ -556,6 +565,8 @@ pub struct World {
     pub key_page: Option<TabKey>,
     /// The browser window's frame; `None` (default) as when there is no window.
     pub window_frame: Option<[f64; 4]>,
+    /// The browser window's size in full screen, where it has no `window_frame` (default: not in it).
+    pub full_screen: Option<[f64; 2]>,
     pub screens: Vec<[f64; 4]>,
     /// What [`Engine::open_popover`] answers (default yes).
     pub popover_opens: bool,
@@ -569,7 +580,7 @@ pub struct World {
 
 impl Default for World {
     fn default() -> World {
-        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true, system_dark: false, pressed_ago: None, button_held: false }
+        World { app_active: true, key_page: None, window_frame: None, full_screen: None, screens: vec![], popover_opens: true, system_dark: false, pressed_ago: None, button_held: false }
     }
 }
 
@@ -689,6 +700,10 @@ impl Engine for SharedReplay {
         self.0.borrow().window_frame()
     }
 
+    fn window_size(&self) -> Option<[f64; 2]> {
+        self.0.borrow().window_size()
+    }
+
     fn screen_areas(&self) -> Vec<[f64; 4]> {
         self.0.borrow().screen_areas()
     }
@@ -758,6 +773,10 @@ impl Engine for Replay {
 
     fn window_frame(&self) -> Option<[f64; 4]> {
         self.world.window_frame
+    }
+
+    fn window_size(&self) -> Option<[f64; 2]> {
+        self.world.full_screen.or(self.world.window_frame.map(|[_, _, w, h]| [w, h]))
     }
 
     fn screen_areas(&self) -> Vec<[f64; 4]> {
@@ -862,6 +881,10 @@ impl<E: Engine> Engine for Recorder<E> {
 
     fn window_frame(&self) -> Option<[f64; 4]> {
         self.inner.window_frame()
+    }
+
+    fn window_size(&self) -> Option<[f64; 2]> {
+        self.inner.window_size()
     }
 
     fn screen_areas(&self) -> Vec<[f64; 4]> {

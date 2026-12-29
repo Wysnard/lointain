@@ -22,6 +22,15 @@ pub struct BarOverlayState {
     pub coming: bool,
     /// Whether `Host::ExcludeFromParent(n)` has been sent for the current `bar_window`.
     pub excluded: bool,
+    /// Where it was last put, in the browser window.
+    pub over: Option<[f64; 4]>,
+}
+
+impl BarOverlayState {
+    /// It is up, but no longer over the `whole` browser window, which changed size since.
+    pub fn outgrown(&self, whole: [f64; 4]) -> bool {
+        self.up && self.over != Some(whole)
+    }
 }
 
 /// What one step of [`step_bar_overlay`] asks for.
@@ -114,6 +123,16 @@ mod tests {
             assert_eq!(step_bar_overlay(&mut st, true, true, Some(42), false), BarOverlayEffects::default(), "put up once");
         }
         assert_eq!(step_bar_overlay(&mut st, true, true, Some(42), true).place, Some(true), "the keys again");
+    }
+
+    #[test]
+    fn an_open_bar_follows_the_window_into_full_screen() {
+        let (small, full) = ([0.0, 0.0, 1320.0, 860.0], [0.0, 0.0, 2560.0, 1080.0]);
+        let mut st = BarOverlayState { up: true, over: Some(small), ..Default::default() };
+        assert!(!st.outgrown(small), "nothing to do while the window stays as it is");
+        assert!(st.outgrown(full));
+        st.up = false;
+        assert!(!st.outgrown(full), "closed, it is placed when it next opens");
     }
 
     #[test]
