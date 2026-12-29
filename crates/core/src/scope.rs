@@ -1459,7 +1459,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
             }
             rows
         }
-        SettingKind::StringList { min_items, item_noun, .. } => {
+        SettingKind::StringList { item_noun, .. } => {
             let current = match settings::value_of(cfg, spec) {
                 TomlValue::StrArray(v) => v,
                 _ => vec![],
@@ -1480,16 +1480,11 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 }
             }
             for (idx, item) in current.iter().enumerate() {
-                if current.len() <= min_items {
-                    let subtitle = format!("At least {min_items} {item_noun} required");
-                    rows.push(FollowupItem::command(item.clone(), subtitle, "Keep", FollowupTarget::Prompt).badge("Protected").group("CURRENT ITEMS"));
-                } else {
-                    let mut without = current.clone();
-                    without.remove(idx);
-                    let json_list = serde_json::to_string(&without).unwrap_or_default();
-                    let row = FollowupItem::command(format!("Remove “{item}”"), format!("From {}", spec.key), "Remove", set(json_list));
-                    rows.push(row.group("CURRENT ITEMS").danger());
-                }
+                let mut without = current.clone();
+                without.remove(idx);
+                let json_list = serde_json::to_string(&without).unwrap_or_default();
+                let row = FollowupItem::command(format!("Remove “{item}”"), format!("From {}", spec.key), "Remove", set(json_list));
+                rows.push(row.group("CURRENT ITEMS").danger());
             }
             if current.is_empty() && q.is_empty() {
                 let subtitle = format!("Type a {item_noun} above and press Enter to add it");

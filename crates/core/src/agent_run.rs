@@ -423,7 +423,7 @@ mod tests {
 
     #[test]
     fn a_token_is_found_whatever_is_wedged_into_it() {
-        let mut b = Browser::first_run(&crate::config::Config::default().spaces);
+        let mut b = Browser::new_profile();
         let sp = b.active_space;
         let fid = b.create_agent_folder(sp, "F", "claude").unwrap();
         let mut runs = Runs::default();

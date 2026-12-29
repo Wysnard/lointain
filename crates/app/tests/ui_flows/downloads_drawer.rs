@@ -31,7 +31,7 @@ fn build_app(
         dir,
         Config::default(),
         Theme::default_theme(),
-        Browser::first_run(&Config::default().spaces),
+        Browser::new_profile(),
         vec![],
         engine,
     );

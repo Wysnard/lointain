@@ -1133,7 +1133,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
 fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, out: &mut Vec<El>) {
     let mut startup_rows: Vec<El> = vec![];
     if finds(query, &["restore_session"], "restore previous session bring back startup tabs spaces reopen") {
-        startup_rows.push(ControlRow::new(l, "Restore previous session").control(Switch::new(l, "Restore previous session").on(s.config().restore_session).press(|s: &mut State, tx| {
+        startup_rows.push(ControlRow::new(l, "Restore previous session").note("Bring back the tabs you had open. Your Spaces, folders, pinned and kept tabs come back either way.").control(Switch::new(l, "Restore previous session").on(s.config().restore_session).press(|s: &mut State, tx| {
                 toggle_restore_session(s);
                 tx.animated();
             }).key("settings-toggle-restore")).key(row_key("Restore previous session")));
@@ -1166,7 +1166,7 @@ fn sidebar_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
     }
 }
 
-/// Moving between Spaces, and the ones a new profile starts with.
+/// Moving between Spaces.
 fn spaces_card(s: &State, l: &Look, query: Option<&str>, compact: bool, out: &mut Vec<El>) {
     let mut rows: Vec<El> = vec![];
     if finds(query, &["sidebar.swipe_spaces"], "swipe gesture trackpad two fingers horizontal scroll switch spaces arc sidebar") {
@@ -1174,62 +1174,6 @@ fn spaces_card(s: &State, l: &Look, query: Option<&str>, compact: bool, out: &mu
                 toggle_swipe_spaces(s);
                 tx.animated();
             }).key("settings-toggle-swipe-spaces")).key(row_key("Swipe between Spaces")));
-    }
-    if finds(query, &["spaces"], "default spaces first run workspaces startup new profile") {
-        let mut chips = row().w_full().min_w(0.0).gap(8.0).flex_wrap().center_y();
-        for (i, name) in s.config().spaces.iter().enumerate() {
-            let mut chip = row()
-                .h(28.0)
-                .pl(12.0)
-                .pr(if s.config().spaces.len() > 1 { 4.0 } else { 12.0 })
-                .gap(4.0)
-                .center_y()
-                .radius(14.0)
-                .fill(l.muted)
-                .border(1.0, l.border)
-                .child(text(name.clone()).font(l.font(12.5, 500.0)).color(l.foreground));
-            if s.config().spaces.len() > 1 {
-                chip = chip.child(
-                    IconButton::new(l, &icons::CLOSE, format!("Remove {name}")).small().press(move |s: &mut State, tx: &mut rune::Tx| {
-                        remove_default_space(s, i);
-                        tx.animated();
-                    }).key(format!("settings-space-rm-{i}")),
-                );
-            }
-            chips = chips.child(chip);
-        }
-        let sp_err = field_has_err(s, &FeedbackField::NewSpace);
-        let add_row = row()
-            .w_full()
-            .min_w(0.0)
-            .gap(8.0)
-            .center_y()
-            .child(
-                Field::new(l, "settings-new-space-input", "Add space name", &s.settings.new_space_name)
-                    .placeholder("Add Space name…")
-                    .error(sp_err.is_some())
-                    .on_enter(|s: &mut State, tx| {
-                        add_default_space(s);
-                        tx.animated();
-                    })
-                    .edit(|s: &mut State| &mut s.settings.new_space_name)
-                    .grow(1.0),
-            )
-            .child(Button::new(l, "Add").press(|s: &mut State, tx| {
-                add_default_space(s);
-                tx.animated();
-            }));
-        let mut block = col()
-            .w_full()
-            .min_w(0.0)
-            .gap(10.0)
-            .child(text("Spaces for a new profile").font(l.body()).color(l.foreground))
-            .child(chips)
-            .child(add_row);
-        if let Some(msg) = sp_err {
-            block = block.child(inline_err_text(l, msg));
-        }
-        rows.push(block);
     }
     if !rows.is_empty() {
         out.push(general_card(l, "Spaces", compact, card::divided(l, rows)));

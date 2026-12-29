@@ -7638,3 +7638,47 @@ ts	id	event	commit	hash	note	result
 2026-12-29T15:32:27Z	dark-follows-the-mac	sync	83d8f46e	73ed09139e99f637	Verified after change_keys postcondition released-default fix and settings-shortcuts-conflict scene update	holds
 2026-12-29T15:32:27Z	settings-event-routes	run	83d8f46e	da866e86a7b52a70	exit 0, 0.4 s	holds
 2026-12-29T15:32:27Z	settings-event-routes	sync	83d8f46e	da866e86a7b52a70	Verified after change_keys postcondition released-default fix and settings-shortcuts-conflict scene update	holds
+2026-12-29T17:45:16Z	dark-screens	run	7edd37a1	9882cfabb3914e19	exit 0, 19 s	holds
+2026-12-29T17:45:35Z	dark-screens	sync	7edd37a1	9882cfabb3914e19	scenes.rs: one scene builds its first-run browser with Browser::new_profile(), the same two Spaces; nothing drawn differently	holds
+2026-12-29T17:45:35Z	folder-whole-steps	run	7edd37a1	cef012fc9212cb32	exit 0, 0.2 s	holds
+2026-12-29T17:45:35Z	folder-whole-steps	sync	7edd37a1	cef012fc9212cb32	session.rs: restore numbers an agent folder's tabs after the loose tabs, as save does; restore_without_open_tabs replaces fresh_with_archives; banners. model/mod.rs: new_profile() added, no rule changed	holds
+2026-12-29T17:45:35Z	model-close-neighbour	run	7edd37a1	4e6e1421e71a9d32	exit 0, 4.2 s	holds
+2026-12-29T17:45:40Z	model-close-neighbour	sync	7edd37a1	4e6e1421e71a9d32	model/mod.rs: added new_profile(), which calls first_run with Personal and Work; no rule changed	holds
+2026-12-29T17:45:40Z	model-drop-undo	run	7edd37a1	4e6e1421e71a9d32	exit 0, 0.2 s	holds
+2026-12-29T17:45:40Z	model-drop-undo	sync	7edd37a1	4e6e1421e71a9d32	model/mod.rs: added new_profile(), which calls first_run with Personal and Work; no rule changed	holds
+2026-12-29T17:45:40Z	model-invariants	run	7edd37a1	57f28d4fc4d0d3bd	exit 0, 0.2 s	holds
+2026-12-29T17:45:40Z	model-invariants	sync	7edd37a1	57f28d4fc4d0d3bd	model/mod.rs: added new_profile(), which calls first_run with Personal and Work; no rule changed	holds
+2026-12-29T17:45:40Z	model-liveness	run	7edd37a1	4e6e1421e71a9d32	exit 0, 0.1 s	holds
+2026-12-29T17:45:41Z	model-liveness	sync	7edd37a1	4e6e1421e71a9d32	model/mod.rs: added new_profile(), which calls first_run with Personal and Work; no rule changed	holds
+2026-12-29T17:45:41Z	model-place-tab	run	7edd37a1	4e6e1421e71a9d32	exit 0, 0.2 s	holds
+2026-12-29T17:45:41Z	model-place-tab	sync	7edd37a1	4e6e1421e71a9d32	model/mod.rs: added new_profile(), which calls first_run with Personal and Work; no rule changed	holds
+2026-12-29T17:45:41Z	private-model	run	7edd37a1	5188b2a109bdb1e4	exit 0, 0.2 s	holds
+2026-12-29T17:45:41Z	private-model	sync	7edd37a1	5188b2a109bdb1e4	session.rs: restore numbers an agent folder's tabs after the loose tabs, as save does; restore_without_open_tabs replaces fresh_with_archives; banners. model/mod.rs: new_profile() added, no rule changed	holds
+2026-12-29T17:45:41Z	session-titled	run	7edd37a1	23d5fc8feab841f8	exit 0, 0.1 s	holds
+2026-12-29T17:45:42Z	session-titled	sync	7edd37a1	23d5fc8feab841f8	session.rs: restore numbers an agent folder's tabs after the loose tabs, as save does; restore_without_open_tabs replaces fresh_with_archives; banners. model/mod.rs: new_profile() added, no rule changed	holds
+2026-12-29T17:45:42Z	space-jars-apart	run	7edd37a1	c311b9e5134870d7	exit 0, 0.2 s	holds
+2026-12-29T17:45:42Z	space-jars-apart	sync	7edd37a1	c311b9e5134870d7	jars.rs: comments, and one test that builds its two starts directly now that fresh_with_archives is gone; no jar code changed	holds
+2026-12-29T17:45:42Z	split-invariants	run	7edd37a1	57f28d4fc4d0d3bd	exit 0, 0.3 s	holds
+2026-12-29T17:45:42Z	split-invariants	sync	7edd37a1	57f28d4fc4d0d3bd	model/mod.rs: added new_profile(), which calls first_run with Personal and Work; no rule changed	holds
+2026-12-29T17:45:42Z	split-session	run	7edd37a1	23d5fc8feab841f8	exit 0, 0.2 s	holds
+2026-12-29T17:45:43Z	split-session	sync	7edd37a1	23d5fc8feab841f8	session.rs: restore numbers an agent folder's tabs after the loose tabs, as save does; restore_without_open_tabs replaces fresh_with_archives; banners. model/mod.rs: new_profile() added, no rule changed	holds
+2026-12-29T17:55:38Z	folder-whole-steps	run	61f9b477	c9321a4bf83220e9	exit 0, 0.2 s	holds
+2026-12-29T17:55:38Z	folder-whole-steps	sync	61f9b477	c9321a4bf83220e9	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:38Z	model-close-neighbour	run	61f9b477	dd993eea563b1f00	exit 0, 0.7 s	holds
+2026-12-29T17:55:39Z	model-close-neighbour	sync	61f9b477	dd993eea563b1f00	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:39Z	model-drop-undo	run	61f9b477	dd993eea563b1f00	exit 0, 0.2 s	holds
+2026-12-29T17:55:40Z	model-drop-undo	sync	61f9b477	dd993eea563b1f00	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:40Z	model-invariants	run	61f9b477	a528db106f332b37	exit 0, 0.2 s	holds
+2026-12-29T17:55:40Z	model-invariants	sync	61f9b477	a528db106f332b37	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:40Z	model-liveness	run	61f9b477	dd993eea563b1f00	exit 0, 0.1 s	holds
+2026-12-29T17:55:40Z	model-liveness	sync	61f9b477	dd993eea563b1f00	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:40Z	model-place-tab	run	61f9b477	dd993eea563b1f00	exit 0, 0.2 s	holds
+2026-12-29T17:55:41Z	model-place-tab	sync	61f9b477	dd993eea563b1f00	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:41Z	private-model	run	61f9b477	1ebaba8653bf1c3f	exit 0, 0.2 s	holds
+2026-12-29T17:55:41Z	private-model	sync	61f9b477	1ebaba8653bf1c3f	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:41Z	session-titled	run	61f9b477	896a318e29b1c309	exit 0, 0.2 s	holds
+2026-12-29T17:55:41Z	session-titled	sync	61f9b477	896a318e29b1c309	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:41Z	split-invariants	run	61f9b477	a528db106f332b37	exit 0, 0.2 s	holds
+2026-12-29T17:55:42Z	split-invariants	sync	61f9b477	a528db106f332b37	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T17:55:42Z	split-session	run	61f9b477	896a318e29b1c309	exit 0, 0.2 s	holds
+2026-12-29T17:55:42Z	split-session	sync	61f9b477	896a318e29b1c309	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds

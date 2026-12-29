@@ -158,9 +158,7 @@ fn main() {
     let fresh = std::env::var("LOINTAIN_FRESH").is_ok();
     let restored = if !fresh {
         match files::read_session(&dir) {
-            Ok(Some(saved)) if !loaded.config.restore_session => {
-                Some(session::fresh_with_archives(&loaded.config.spaces, &saved))
-            }
+            Ok(Some(saved)) if !loaded.config.restore_session => session::restore_without_open_tabs(&saved),
             Ok(s) => s.and_then(|s| session::restore(&s)),
             Err(e) => {
                 session_problem = Some(e);
@@ -171,7 +169,7 @@ fn main() {
         None
     };
     let from_session = restored.is_some();
-    let mut browser = restored.unwrap_or_else(|| Browser::first_run(&loaded.config.spaces));
+    let mut browser = restored.unwrap_or_else(Browser::new_profile);
     browser.saw_time(session::unix_now_secs());
     // Jar folders already on disk: whatever the session says, no new space is given one of them
     // (a lost, unreadable or empty session would otherwise start numbering on top of them).

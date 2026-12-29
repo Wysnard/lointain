@@ -56,7 +56,6 @@ fn control(setting: &str) -> &'static str {
         "tabs.max_awake" => "settings-max-awake-",
         "shelf.keep_days" => "settings-keep-days-",
         "sidebar.swipe_spaces" => "settings-toggle-swipe-spaces",
-        "spaces" => "settings-new-space-input",
         "agents.ask" => "settings-toggle-ask-agent",
         "agents.program" => "settings-agent-program-",
         "sidebar.extensions" => "settings-toggle-sidebar-ext",

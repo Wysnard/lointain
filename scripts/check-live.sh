@@ -15,7 +15,8 @@
 #      one step keeps the tab and its new page alive (and a real window.close() still closes it)
 #   6. the lock follows Chromium on a certificate error, the address follows the page, a crash is marked
 #      and stays marked until another page takes the dead one's place
-#   7. tabs and the window's place come back after quit and relaunch
+#   7. tabs and the window's place come back after quit and relaunch; with "Restore previous
+#      session" off, only the loose tabs do not
 #   8. split view: two pages on their cards, side by side and stacked, restored after a relaunch
 #   9. the drag overlay attaches over the page edge and detaches when the drag ends
 #  10. a Space's cookie jar keeps a cookie set just before quit, and after a relaunch a page in
@@ -250,6 +251,14 @@ run_7() {
   expect "both tabs restored" 'tabs=2 active='
   expect "the active tab comes back" 'active title="Hacker News"'
   expect "the window goes back where it was" 'window placed [140.0, 120.0, 1100.0, 720.0]'
+  # "Restore previous session" off, in a file that still has the old `spaces` line.
+  printf 'spaces = ["Personal", "Work"]\nrestore_session = false\n' >"$home/config.toml"
+  echo '{"spaces":[{"name":"Home","hue":0,"jar":0,"tabs":[{"url":"https://loose.example/","title":"Loose"}]},{"name":"Travel","hue":1,"jar":1,"kept":[{"url":"https://kept.example/","title":"Kept"}],"folders":[{"name":"Today","regular":true,"tabs":[{"url":"https://map.example/","title":"Map"}]}],"tabs":[{"url":"https://other.example/","title":"Other"}],"active":2}],"active_space":1,"next_jar":2}' >"$home/session.json"
+  LOINTAIN_EXTENSIONS="" launch 6 "4:state?"
+  expect "with restore off, it opens on the Space left last, no tab selected" 'state space="Travel" active=None'
+  expect "a kept tab stays, in its Space and its logins" 'space="Travel" jar=Some(1) page_jar=None title="Kept"'
+  expect "a folder keeps its tabs" 'space="Travel" jar=Some(1) page_jar=None title="Map"'
+  if grep -qE 'loose\.example|other\.example' "$log"; then bad "a loose tab came back"; else ok "the loose tabs are gone"; fi
 }
 
 run_8() {
@@ -307,7 +316,8 @@ run_11() {
 run_12() {
   echo "run 12: one swipe on the sidebar switches one Space, even when its coasting reaches it late, and quick swipes chain"
   rm -rf "$home"; mkdir -p "$home"
-  sed 's/^spaces = .*/spaces = ["Personal", "Work", "Reading"]/' defaults/config.toml >"$home/config.toml"
+  # Three Spaces: a new profile has two.
+  echo '{"spaces":[{"name":"Personal","hue":0,"jar":0},{"name":"Work","hue":1,"jar":1},{"name":"Reading","hue":2,"jar":2}],"next_jar":3}' >"$home/session.json"
   LOINTAIN_EXTENSIONS="" LOINTAIN_SWIPE_TRACE=1 LOINTAIN_DEBUG=1 launch 21 "3:open=about:blank,4:point,5:swipe-late=-9,8:space?,8.5:swipe=9,10.5:space?,11:swipe=-9,11.25:swipe=-9,14:space?,14.5:open=about:blank,15.5:space=Personal,16:stray=Reading,16.5:swipe=-9,18.5:space?,19:pages?"
   if [ "$(grep '\[poke\] space ' "$log" | awk '{print $3}' | tr '\n' ' ')" = "Work Personal Reading Work " ]; then ok "each swipe moved one Space, two of them chained (Work, Personal, then Work and Reading, then Work)"
   else bad "each swipe moved one Space (got: $(grep '\[poke\] space ' "$log" | awk '{print $3}' | tr '\n' ' '))"; fi

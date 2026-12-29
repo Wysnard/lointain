@@ -251,12 +251,6 @@ fn apply_one(config: &mut Config, spec: &SettingSpec, val: &TomlValue, force_age
                 facts.push(SettingFact::ValueChanged("extensions"));
             }
         }
-        SettingId::Spaces => {
-            if let TomlValue::StrArray(v) = val && config.spaces != *v {
-                config.spaces = v.clone();
-                facts.push(SettingFact::ValueChanged("spaces"));
-            }
-        }
         SettingId::RestoreSession => {
             if let TomlValue::Bool(v) = val && config.restore_session != *v {
                 config.restore_session = *v;
@@ -528,9 +522,6 @@ fn diff_and_swap(config: &mut Config, next: Config, facts: &mut Vec<SettingFact>
     if old.sidebar.swipe_spaces != cur.sidebar.swipe_spaces {
         facts.push(SettingFact::ValueChanged("sidebar.swipe_spaces"));
     }
-    if old.spaces != cur.spaces {
-        facts.push(SettingFact::ValueChanged("spaces"));
-    }
     if old.agents.ask != cur.agents.ask {
         facts.push(SettingFact::ValueChanged("agents.ask"));
     }
@@ -589,7 +580,6 @@ mod tests {
         let samples: &[(&str, &str)] = &[
             ("transparency", "high"),
             ("extensions", "/tmp/ext-a, /tmp/ext-b"),
-            ("spaces", "Personal, Work, Lab"),
             ("restore_session", "false"),
             ("icon_labels", "true"),
             ("agents.ask", "false"),
@@ -665,7 +655,7 @@ mod tests {
         assert!(reduce(&mut cfg, SettingChange::Set { key: "nope", value: TomlValue::Bool(true) }).is_err());
         assert!(reduce(&mut cfg, SettingChange::Set { key: "transparency", value: TomlValue::Str("ultra".into()) }).is_err());
         assert!(reduce(&mut cfg, SettingChange::Set { key: "tabs.max_awake", value: TomlValue::Int(MAX_AWAKE_CEILING + 1) }).is_err());
-        assert!(reduce(&mut cfg, SettingChange::Set { key: "spaces", value: TomlValue::StrArray(vec![]) }).is_err());
+        assert!(reduce(&mut cfg, SettingChange::Set { key: "sidebar.pinned_extensions", value: TomlValue::StrArray(vec!["a".into(), "A".into()]) }).is_err());
         assert_eq!(cfg, before);
 
         // Batch where first edit is valid and second is invalid: neither applies.

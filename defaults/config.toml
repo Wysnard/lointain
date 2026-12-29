@@ -11,10 +11,8 @@ transparency = "medium"
 # Changes here apply at the next launch. You can also use chrome://extensions.
 extensions = []
 
-# The spaces made on first run.
-spaces = ["Personal", "Work"]
-
-# Bring back your tabs and spaces when Lointain starts.
+# Bring back the tabs you had open when Lointain starts. Your Spaces, folders, pinned and kept tabs
+# come back either way.
 restore_session = true
 
 [search]

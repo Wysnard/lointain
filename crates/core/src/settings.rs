@@ -127,7 +127,6 @@ pub enum SettingId {
     TabsMaxAwake,
     ShelfKeepDays,
     SidebarSwipeSpaces,
-    Spaces,
     AgentsAsk,
     AgentsProgram,
     SidebarExtensions,
@@ -158,9 +157,8 @@ pub enum SettingKind {
     DownloadsFolder,
     /// Optional HTTP(S) endpoint URL (empty allowed).
     EndpointUrl,
-    /// String array (e.g. startup `spaces` or unpacked `extensions`).
+    /// String array (e.g. unpacked `extensions`; empty allowed).
     StringList {
-        min_items: usize,
         max_item_len: usize,
         dedupe_ci: bool,
         item_noun: &'static str,
@@ -493,7 +491,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: None,
         field: "restore_session",
         title: "Restore previous session",
-        description: "Bring back your Spaces and tabs when Lointain starts",
+        description: "Bring back the tabs you had open when Lointain starts (Spaces, folders, pinned and kept tabs always come back)",
         keywords: "session startup reopen tabs history",
         section: SettingSection::Tabs,
         kind: SettingKind::Bool,
@@ -541,22 +539,6 @@ pub const SETTINGS: &[SettingSpec] = &[
         keywords: "swipe gesture trackpad two fingers horizontal scroll switch spaces arc",
         section: SettingSection::Spaces,
         kind: SettingKind::Bool,
-    },
-    SettingSpec {
-        id: SettingId::Spaces,
-        key: "spaces",
-        table: None,
-        field: "spaces",
-        title: "Startup Spaces",
-        description: "Spaces created on first run (at least one required)",
-        keywords: "default spaces workspaces first run startup",
-        section: SettingSection::Spaces,
-        kind: SettingKind::StringList {
-            min_items: 1,
-            max_item_len: 48,
-            dedupe_ci: true,
-            item_noun: "space",
-        },
     },
     SettingSpec {
         id: SettingId::AgentsAsk,
@@ -623,7 +605,6 @@ pub const SETTINGS: &[SettingSpec] = &[
         keywords: "extensions pin dock toolbar sidebar buttons",
         section: SettingSection::Extensions,
         kind: SettingKind::StringList {
-            min_items: 0,
             max_item_len: 64,
             dedupe_ci: true,
             item_noun: "extension",
@@ -639,7 +620,6 @@ pub const SETTINGS: &[SettingSpec] = &[
         keywords: "chrome extensions addons unpacked folders",
         section: SettingSection::Extensions,
         kind: SettingKind::StringList {
-            min_items: 0,
             max_item_len: 512,
             dedupe_ci: false,
             item_noun: "extension",
@@ -765,11 +745,8 @@ pub fn validate_toml_value(spec: &SettingSpec, val: &TomlValue) -> Result<TomlVa
             }
             Ok(TomlValue::Str(trimmed.to_string()))
         }
-        (SettingKind::StringList { min_items, max_item_len, dedupe_ci, item_noun }, TomlValue::StrArray(raw_items)) => {
+        (SettingKind::StringList { max_item_len, dedupe_ci, item_noun }, TomlValue::StrArray(raw_items)) => {
             let items: Vec<String> = raw_items.iter().map(|s| s.trim().to_string()).collect();
-            if items.len() < min_items {
-                return Err(format!("'{}' requires at least {min_items} {item_noun}", spec.key));
-            }
             let mut seen: Vec<String> = Vec::with_capacity(items.len());
             for item in &items {
                 if item.is_empty() {
@@ -872,7 +849,6 @@ pub fn value_of(cfg: &Config, spec: &SettingSpec) -> TomlValue {
     match spec.id {
         SettingId::Transparency => TomlValue::Str(cfg.transparency.clone()),
         SettingId::Extensions => TomlValue::StrArray(cfg.extensions.clone()),
-        SettingId::Spaces => TomlValue::StrArray(cfg.spaces.clone()),
         SettingId::RestoreSession => TomlValue::Bool(cfg.restore_session),
         SettingId::IconLabels => TomlValue::Bool(cfg.icon_labels),
         SettingId::AgentsAsk => TomlValue::Bool(cfg.agents.ask),
@@ -953,9 +929,7 @@ pub fn type_summary(kind: SettingKind) -> String {
         SettingKind::Suggest => "auto|off|url with {}".into(),
         SettingKind::DownloadsFolder => "folder path".into(),
         SettingKind::EndpointUrl => "http(s) url|empty".into(),
-        SettingKind::StringList { min_items, .. } => {
-            if min_items > 0 { "list (1+ items)".into() } else { "list".into() }
-        }
+        SettingKind::StringList { .. } => "list".into(),
         SettingKind::Minutes(_) => "minutes (whole number, 0 = never)".into(),
         SettingKind::Count(_) => "tabs (whole number, 0 = no limit)".into(),
         SettingKind::Days(_, zero) => format!("days (whole number, 0 = {})", zero.to_lowercase()),
@@ -1129,7 +1103,6 @@ mod tests {
         let samples: &[(&str, &str)] = &[
             ("transparency", "high"),
             ("extensions", "/tmp/ext-a, /tmp/ext-b"),
-            ("spaces", "Personal, Work, Research"),
             ("restore_session", "false"),
             ("icon_labels", "true"),
             ("agents.ask", "false"),
@@ -1210,10 +1183,9 @@ mod tests {
             ("downloads.folder", "~otheruser/Downloads"),
             ("ai.endpoint", "localhost:11434"),
             ("ai.endpoint", "http://127.0.0.1:11434/a b"),
-            ("spaces", ""),
-            ("spaces", "[]"),
-            ("spaces", "Work, work"),
-            ("spaces", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), // 49 chars
+            ("spaces", "Home, Work"), // no longer a setting
+            ("sidebar.pinned_extensions", "abc, ABC"),
+            ("sidebar.pinned_extensions", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), // 65 chars
             ("tabs.sleep_after", ""),
             ("tabs.sleep_after", "-5"),
             ("tabs.sleep_after", "1.5"),
@@ -1241,7 +1213,7 @@ mod tests {
 
     #[test]
     fn string_list_accepts_json_and_csv_and_suggest_modes() {
-        let (_, v_json) = parse_assignment("spaces", r#"["Home", "Lab"]"#).unwrap();
+        let (_, v_json) = parse_assignment("extensions", r#"["Home", "Lab"]"#).unwrap();
         assert_eq!(v_json, TomlValue::StrArray(vec!["Home".into(), "Lab".into()]));
 
         let (_, v_csv) = parse_assignment("extensions", "").unwrap();

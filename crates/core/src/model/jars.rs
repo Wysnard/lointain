@@ -28,10 +28,9 @@ impl JarId {
 /// It is also the only thing that ever lets a jar folder be deleted: `dropped` lists the jars
 /// let go on purpose (a deleted space or archive, a space reset onto a new jar, a kept jar
 /// forgotten), written before Chromium is told to drop them, and only those folders are removed
-/// at the next start. A jar no space names for any other reason (a renamed space under
-/// `restore_session = false`, a start that did not restore the whole session) is `kept`, under
-/// the name of the space it was last seen with, until the person forgets it: it is never given
-/// to another space by itself ([`Browser::settle_jars`]).
+/// at the next start. A jar no space names for any other reason (a start that did not restore the
+/// whole session) is `kept`, under the name of the space it was last seen with, until the person
+/// forgets it: it is never given to another space by itself ([`Browser::settle_jars`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct JarMap {
@@ -177,8 +176,7 @@ impl Browser {
     ///
     /// - The original profile is never left to nobody while it may be someone's: when no space or
     ///   archive has it and it was never let go (`original_gone`), the first space takes it back,
-    ///   if that space's own jar holds nothing yet (a renamed first space under
-    ///   `restore_session = false`, a start that did not restore).
+    ///   if that space's own jar holds nothing yet (a start that did not restore).
     /// - Every other jar folder no space names is kept, under its last name, until forgotten:
     ///   nothing is deleted for not being named (only `dropped` jars go), and a kept jar is never
     ///   given to a space by itself, not even one of the same name made later.
@@ -488,31 +486,29 @@ mod tests {
         assert!(c.check().is_empty(), "{:?}", c.check());
     }
 
-    /// Finding 1 (review of e42fc20): with `restore_session = false`, renaming the first space
-    /// in config.toml made the next start give it a new jar; jar 0 was then named by nobody and
-    /// its logins were deleted, and so was the jar of a space the person had made. Now nothing is
-    /// deleted for not being named: the first space takes the original profile back, the made
-    /// space's jar is kept under its name, and nothing is dropped.
+    /// Finding 1 (review of e42fc20): a start that gave the first space a new jar left jar 0 named
+    /// by nobody and its logins were deleted, and so was the jar of a space the person had made.
+    /// Now nothing is deleted for not being named: the first space takes the original profile
+    /// back, the made space's jar is kept under its name, and nothing is dropped.
     #[test]
-    fn a_renamed_first_space_keeps_the_original_profile_and_nothing_is_deleted() {
+    fn a_first_space_on_a_new_jar_takes_the_original_profile_back_and_nothing_is_deleted() {
         let mut b = Browser::first_run(&["Personal".into(), "Work".into()]);
         b.new_space("Side");
-        let saved = crate::session::save(&b);
         let prev = b.jar_map();
-        // restore_session = false, and config.toml now says Home, Work.
-        let mut fresh = crate::session::fresh_with_archives(&["Home".into(), "Work".into()], &saved);
+        // A start with other spaces than the last one saved: Home is new, and Side is not there.
+        let mut fresh = Browser::first_run(&["Home".into(), "Work".into()]);
+        fresh.restore_jars(&[None, Some(1)], &[], 3);
         let map = fresh.settle_jars(&prev, &[1, 2]);
         assert_eq!(fresh.spaces[0].jar, JarId::ORIGINAL, "Home takes the original profile back");
         assert_eq!(fresh.spaces[1].jar, JarId(1), "Work keeps its jar by name");
         assert!(map.dropped.is_empty(), "nothing is deleted at this start");
         assert_eq!(map.kept, vec![("Side".to_string(), 2)], "Side's jar is kept, under its name");
         assert!(fresh.check().is_empty(), "{:?}", fresh.check());
-        // A Side made again later (or listed in config.toml) does not take those logins by
-        // itself (review of 9fc7708, finding 6): a new space is not the old one. The jar stays
-        // kept until the person forgets it.
-        // The first start saved its own session (Home, Work): that is what the next one reads.
-        let saved = crate::session::save(&fresh);
-        let mut again = crate::session::fresh_with_archives(&["Home".into(), "Work".into(), "Side".into()], &saved);
+        // A Side made again later does not take those logins by itself (review of 9fc7708,
+        // finding 6): a new space is not the old one. The jar stays kept until the person
+        // forgets it.
+        let mut again = Browser::first_run(&["Home".into(), "Work".into(), "Side".into()]);
+        again.restore_jars(&[Some(0), Some(1), None], &[], fresh.next_jar());
         let map2 = again.settle_jars(&map, &[1, 2]);
         assert_ne!(again.spaces[2].jar, JarId(2), "a new Side starts empty");
         assert_eq!(map2.kept, vec![("Side".to_string(), 2)], "the old one stays kept");

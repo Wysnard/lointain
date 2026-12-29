@@ -99,7 +99,7 @@ impl Section {
             Section::Look => "Space colour, light or dark, transparency, and the sidebar",
             Section::Search => "The engine the command bar searches with, and its suggestions",
             Section::Tabs => "What comes back at the start, sleeping tabs, and the shelf",
-            Section::Spaces => "Reset a Space’s logins, and choose what a new profile starts with",
+            Section::Spaces => "Each Space’s logins, and swiping between Spaces",
             Section::Agent => "Hand a task to your own agent from the command bar",
             Section::Shortcuts => "Choose Edit and press any key combination to rebind",
             Section::Extensions => "Install, turn on and off, site access, the dock, and popups",
@@ -145,7 +145,6 @@ pub enum FeedbackField {
     SearchName,
     SearchUrl,
     SearchSuggest,
-    NewSpace,
     Downloads,
     AiEndpoint,
     Shortcut(String),
@@ -201,7 +200,6 @@ pub struct SettingsState {
     pub search_url: TextEdit,
     pub search_suggest: TextEdit,
     pub downloads_folder: TextEdit,
-    pub new_space_name: TextEdit,
     pub ai_model: TextEdit,
     pub ai_endpoint: TextEdit,
     /// Inline validation / status feedback shown inside Settings.
@@ -231,7 +229,6 @@ impl Default for SettingsState {
             search_url: TextEdit::new(""),
             search_suggest: TextEdit::new(""),
             downloads_folder: TextEdit::new(""),
-            new_space_name: TextEdit::new(""),
             ai_model: TextEdit::new(""),
             ai_endpoint: TextEdit::new(""),
             feedback: None,
@@ -773,36 +770,6 @@ pub fn toggle_icon_labels(s: &mut State) {
         TomlValue::Bool(on),
         if on { "Icon labels shown" } else { "Icon labels hidden" },
     );
-}
-
-pub fn add_default_space(s: &mut State) {
-    let name = s.settings.new_space_name.text.trim().to_string();
-    if name.is_empty() {
-        return;
-    }
-    if name.chars().count() > 48 {
-        set_feedback(s, FeedbackField::NewSpace, "Space name must be 48 characters or fewer", true);
-        return;
-    }
-    if s.config().spaces.iter().any(|sp| sp.eq_ignore_ascii_case(&name)) {
-        set_feedback(s, FeedbackField::NewSpace, format!("Space \"{name}\" is already listed"), true);
-        return;
-    }
-    let mut list = s.config().spaces.clone();
-    list.push(name.clone());
-    if apply_and_persist(s, "spaces", TomlValue::StrArray(list), &format!("Added startup space \"{name}\"")) {
-        s.settings.new_space_name = TextEdit::new("");
-    }
-}
-
-pub fn remove_default_space(s: &mut State, idx: usize) {
-    if s.config().spaces.len() <= 1 || idx >= s.config().spaces.len() {
-        set_feedback(s, FeedbackField::NewSpace, "Keep at least one default space", true);
-        return;
-    }
-    let mut list = s.config().spaces.clone();
-    let removed = list.remove(idx);
-    apply_and_persist(s, "spaces", TomlValue::StrArray(list), &format!("Removed startup space \"{removed}\""));
 }
 
 pub fn toggle_sidebar_visible(s: &mut State) {
@@ -1572,7 +1539,6 @@ mod tests {
         let updates: Vec<(&str, String)> = vec![
             ("transparency", "high".into()),
             ("extensions", "/tmp/ext-1".into()),
-            ("spaces", "Personal, Work, Lab".into()),
             ("restore_session", "false".into()),
             ("icon_labels", "true".into()),
             ("search.name", "Kagi".into()),
@@ -1631,7 +1597,6 @@ mod tests {
         assert_eq!(&parsed, rt.state.config());
         assert_eq!(parsed.transparency, "high");
         assert_eq!(parsed.extensions, vec!["/tmp/ext-1"]);
-        assert_eq!(parsed.spaces, vec!["Personal", "Work", "Lab"]);
         assert!(!parsed.restore_session);
         assert!(parsed.icon_labels);
         assert_eq!(parsed.search.name, "Kagi");

@@ -15,9 +15,8 @@ pub struct Config {
     /// under the config folder.
     pub extensions: Vec<String>,
     pub sidebar: Sidebar,
-    /// Names of the spaces created on first run.
-    pub spaces: Vec<String>,
-    /// Restore tabs and spaces from the last session.
+    /// Bring back the loose tabs that were open. Everything else in the session (spaces, folders,
+    /// pinned and kept tabs) always comes back.
     pub restore_session: bool,
     /// Show short text captions on icon-first pickers in Settings and Welcome (default false).
     pub icon_labels: bool,
@@ -266,7 +265,6 @@ impl Default for Config {
             search: Search::default(),
             extensions: vec![],
             sidebar: Sidebar::default(),
-            spaces: vec!["Personal".into(), "Work".into()],
             restore_session: true,
             icon_labels: false,
             downloads: Downloads::default(),
@@ -374,6 +372,13 @@ mod tests {
     fn a_file_from_before_the_colour_picker_still_loads() {
         let c = Config::parse("theme = \"paper\"\ntheme_cycle = [\"dusk\"]\n").unwrap();
         assert_eq!(c, Config::default());
+    }
+
+    /// `spaces` named the spaces a new profile started with. Every config.toml written then has it.
+    #[test]
+    fn a_file_that_still_names_the_first_spaces_loads() {
+        let c = Config::parse("spaces = [\"Personal\", \"Work\", \"Reading\"]\nrestore_session = false\n").unwrap();
+        assert_eq!(c, Config { restore_session: false, ..Config::default() });
     }
 
     #[test]

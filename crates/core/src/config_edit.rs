@@ -884,10 +884,10 @@ mod tests {
     #[test]
     fn handles_multiline_arrays_and_control_chars_and_refuses_broken_or_non_utf8_files() {
         // Multi-line array patched cleanly.
-        let ml = "spaces = [\n  \"Personal\", # home\n  \"Work\",\n]\ntransparency = \"low\"\n";
-        let patched = set_config_key(ml, None, "spaces", &TomlValue::StrArray(vec!["Personal".into(), "Work".into(), "Reading".into()]));
+        let ml = "extensions = [\n  \"~/a\", # mine\n  \"~/b\",\n]\ntransparency = \"low\"\n";
+        let patched = set_config_key(ml, None, "extensions", &TomlValue::StrArray(vec!["~/a".into(), "~/b".into(), "~/c".into()]));
         let cfg = Config::parse(&patched).expect("multi-line array patched cleanly");
-        assert_eq!(cfg.spaces, vec!["Personal", "Work", "Reading"]);
+        assert_eq!(cfg.extensions, vec!["~/a", "~/b", "~/c"]);
         assert_eq!(cfg.transparency, "low");
 
         // Control chars escaped cleanly.
@@ -927,7 +927,7 @@ mod tests {
         let edits: &[(Option<&str>, &str, TomlValue)] = &[
             (None, "transparency", TomlValue::Str("low".into())),
             (None, "restore_session", TomlValue::Bool(false)),
-            (None, "spaces", TomlValue::StrArray(vec!["Home".into(), "Code".into(), "Read".into()])),
+            (None, "extensions", TomlValue::StrArray(vec!["~/a".into(), "~/b".into()])),
             (Some("search"), "name", TomlValue::Str("Brave".into())),
             (Some("search"), "url", TomlValue::Str("https://search.brave.com/search?q={}".into())),
             (Some("sidebar"), "visible", TomlValue::Bool(false)),
@@ -943,7 +943,7 @@ mod tests {
         let cfg = Config::parse(&s).expect("all edits parse cleanly");
         assert_eq!(cfg.transparency, "low");
         assert!(!cfg.restore_session);
-        assert_eq!(cfg.spaces, vec!["Home", "Code", "Read"]);
+        assert_eq!(cfg.extensions, vec!["~/a", "~/b"]);
         assert_eq!(cfg.search.name, "Brave");
         assert_eq!(cfg.search.url, "https://search.brave.com/search?q={}");
         assert!(!cfg.sidebar.visible);

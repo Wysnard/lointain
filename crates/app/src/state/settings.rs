@@ -825,7 +825,7 @@ mod tests {
                 dir.clone(),
                 Config::default(),
                 lointain_core::theme::Theme::default_theme(),
-                lointain_core::Browser::first_run(&Config::default().spaces),
+                lointain_core::Browser::new_profile(),
                 vec![],
                 engine,
             );
@@ -862,7 +862,6 @@ mod tests {
             ("tabs.max_awake", "5".into()),
             ("shelf.keep_days", "90".into()),
             ("sidebar.swipe_spaces", "false".into()),
-            ("spaces", "Personal, Work, Lab".into()),
             ("agents.ask", "false".into()),
             ("agents.program", "codex".into()),
             ("sidebar.extensions", "false".into()),
@@ -906,10 +905,6 @@ mod tests {
                 "tabs.max_awake" => crate::settings::set_max_awake(&mut s_ui, 5),
                 "shelf.keep_days" => crate::settings::set_keep_days(&mut s_ui, 90),
                 "sidebar.swipe_spaces" => crate::settings::toggle_swipe_spaces(&mut s_ui),
-                "spaces" => {
-                    s_ui.settings.new_space_name = rune::TextEdit::new("Lab");
-                    crate::settings::add_default_space(&mut s_ui);
-                }
                 "agents.ask" => crate::settings::toggle_ask_agent(&mut s_ui),
                 "agents.program" => crate::settings::set_agent_program(&mut s_ui, raw),
                 "sidebar.extensions" => crate::settings::toggle_sidebar_extensions(&mut s_ui),
@@ -1018,7 +1013,7 @@ mod tests {
                     dir.clone(),
                     Config::default(),
                     lointain_core::theme::Theme::default_theme(),
-                    lointain_core::Browser::first_run(&Config::default().spaces),
+                    lointain_core::Browser::new_profile(),
                     vec![],
                     Box::new(lointain_engine::seam::Replay::new(vec![])),
                 );
@@ -1102,7 +1097,7 @@ mod tests {
                 dir.clone(),
                 loaded_f2.config,
                 lointain_core::theme::Theme::default_theme(),
-                lointain_core::Browser::first_run(&Config::default().spaces),
+                lointain_core::Browser::new_profile(),
                 vec![],
                 Box::new(lointain_engine::seam::Replay::new(vec![])),
             );
@@ -1155,7 +1150,7 @@ mod tests {
                 dir_f3a.clone(),
                 loaded_f3a.config,
                 lointain_core::theme::Theme::default_theme(),
-                lointain_core::Browser::first_run(&Config::default().spaces),
+                lointain_core::Browser::new_profile(),
                 vec![],
                 Box::new(lointain_engine::seam::Replay::new(vec![])),
             );
@@ -1186,7 +1181,7 @@ mod tests {
                 dir_f3b.clone(),
                 loaded_f3b.config,
                 lointain_core::theme::Theme::default_theme(),
-                lointain_core::Browser::first_run(&Config::default().spaces),
+                lointain_core::Browser::new_profile(),
                 vec![],
                 Box::new(lointain_engine::seam::Replay::new(vec![])),
             );
@@ -1317,7 +1312,7 @@ mod tests {
             dir1.clone(),
             loaded.config,
             lointain_core::theme::Theme::default_theme(),
-            lointain_core::Browser::first_run(&Config::default().spaces),
+            lointain_core::Browser::new_profile(),
             vec![],
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
@@ -1340,7 +1335,7 @@ mod tests {
             dir3.clone(),
             Config::default(),
             lointain_core::theme::Theme::default_theme(),
-            lointain_core::Browser::first_run(&Config::default().spaces),
+            lointain_core::Browser::new_profile(),
             vec![],
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
@@ -1364,7 +1359,7 @@ mod tests {
             dir4.clone(),
             Config::default(),
             lointain_core::theme::Theme::default_theme(),
-            lointain_core::Browser::first_run(&Config::default().spaces),
+            lointain_core::Browser::new_profile(),
             vec![],
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
@@ -1381,26 +1376,26 @@ mod tests {
             s4.toast.active()
         );
 
-        // Round 2 F3 (Q10): hand-edited invalid list (>48-char space name or duplicate pin) in
-        // config.toml is rejected with a config error pill on reload rather than silently loaded.
+        // Round 2 F3 (Q10): hand-edited invalid list (a duplicate pin) in config.toml is rejected
+        // with a config error pill on reload rather than silently loaded.
         let dir5 = root.join("q10");
         files::ensure_defaults(&dir5);
         std::fs::write(
             dir5.join("config.toml"),
-            "spaces = [\"Personal\", \"A space with a long descriptive name for my reading and research\"]\n",
+            "[sidebar]\npinned_extensions = [\"abc\", \"ABC\"]\n",
         )
         .unwrap();
         let mut s5 = State::with(
             dir5.clone(),
             Config::default(),
             lointain_core::theme::Theme::default_theme(),
-            lointain_core::Browser::first_run(&Config::default().spaces),
+            lointain_core::Browser::new_profile(),
             vec![],
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
         assert!(s5.reload_config());
-        assert_eq!(s5.config().spaces, Config::default().spaces, "invalid spaces list must not load live");
-        assert!(s5.toast.active().is_some_and(|t| t.message.contains("48 characters")));
+        assert!(s5.config().sidebar.pinned_extensions.is_empty(), "invalid pins must not load live");
+        assert!(s5.toast.active().is_some_and(|t| t.message.contains("duplicate extension")));
 
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -1420,7 +1415,7 @@ mod tests {
                 dir.clone(),
                 Config::default(),
                 lointain_core::theme::Theme::default_theme(),
-                lointain_core::Browser::first_run(&Config::default().spaces),
+                lointain_core::Browser::new_profile(),
                 vec![],
                 Box::new(lointain_engine::seam::Replay::new(vec![])),
             );
@@ -1471,7 +1466,7 @@ mod tests {
             dir.clone(),
             Config::default(),
             lointain_core::theme::Theme::default_theme(),
-            lointain_core::Browser::first_run(&Config::default().spaces),
+            lointain_core::Browser::new_profile(),
             vec![],
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
@@ -1534,7 +1529,7 @@ mod tests {
             dir.clone(),
             Config::default(),
             lointain_core::theme::Theme::default_theme(),
-            lointain_core::Browser::first_run(&Config::default().spaces),
+            lointain_core::Browser::new_profile(),
             vec![],
             engine,
         );
@@ -1632,7 +1627,7 @@ mod tests {
     // ---- Round 3 regression & edge-case tests --------------------------------------------------
 
     /// Round 3 F1 & F2: per-key validation & canonicalization on launch and reload keep every valid
-    /// setting even when one key (like `spaces = []`, a >48-char space name, `sidebar.side = "top"`,
+    /// setting even when one key (like a list with a duplicate, `sidebar.side = "top"`,
     /// `downloads.folder = ""`, or a nonexistent download folder) is invalid, and canonicalize
     /// mixed-case spellings like `"HIGH"` and `"Dark"` identically to Settings and the bar.
     #[test]
@@ -1643,20 +1638,20 @@ mod tests {
         files::ensure_defaults(&dir);
         let cfg_path = dir.join("config.toml");
 
-        // F1: spaces=[] + valid search/restore/transparency -> valid keys MUST still load!
+        // F1: duplicate pins + valid search/restore/transparency -> valid keys MUST still load!
         std::fs::write(
             &cfg_path,
-            "transparency = \"HIGH\"\nrestore_session = false\nspaces = []\n\n[search]\nname = \"Kagi\"\nurl = \"https://kagi.com/search?q={}\"\n\n[pages]\nscheme = \"Dark\"\n",
+            "transparency = \"HIGH\"\nrestore_session = false\n\n[sidebar]\npinned_extensions = [\"abc\", \"ABC\"]\n\n[search]\nname = \"Kagi\"\nurl = \"https://kagi.com/search?q={}\"\n\n[pages]\nscheme = \"Dark\"\n",
         )
         .unwrap();
         let loaded = files::load(&dir);
         assert!(loaded.config_ok, "valid TOML with one bad key keeps config_ok=true");
         assert_eq!(loaded.config.transparency, "high", "mixed-case transparency canonicalized");
         assert_eq!(loaded.config.pages.scheme, "dark", "mixed-case pages.scheme canonicalized");
-        assert!(!loaded.config.restore_session, "restore_session preserved despite bad spaces");
-        assert_eq!(loaded.config.search.name, "Kagi", "search.name preserved despite bad spaces");
-        assert_eq!(loaded.config.spaces, Config::default().spaces, "only invalid key falls back");
-        assert!(loaded.problems.iter().any(|p| p.contains("spaces")), "pill names the bad key: {:?}", loaded.problems);
+        assert!(!loaded.config.restore_session, "restore_session preserved despite bad pins");
+        assert_eq!(loaded.config.search.name, "Kagi", "search.name preserved despite bad pins");
+        assert!(loaded.config.sidebar.pinned_extensions.is_empty(), "only invalid key falls back");
+        assert!(loaded.problems.iter().any(|p| p.contains("duplicate extension \"ABC\"")), "pill names the bad value: {:?}", loaded.problems);
 
         // F2: on reload, bad keys (`sidebar.side = "top"`, `tabs.max_awake = 99999`,
         // `downloads.folder = ""`, nonexistent download folder, `agents.program = "bogus"`) keep
@@ -1665,7 +1660,7 @@ mod tests {
             dir.clone(),
             loaded.config,
             lointain_core::theme::Theme::default_theme(),
-            lointain_core::Browser::first_run(&Config::default().spaces),
+            lointain_core::Browser::new_profile(),
             vec![],
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
@@ -1723,7 +1718,7 @@ mod tests {
             dir_flags.clone(),
             Config::default(),
             lointain_core::theme::Theme::default_theme(),
-            lointain_core::Browser::first_run(&Config::default().spaces),
+            lointain_core::Browser::new_profile(),
             vec![],
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
@@ -1775,7 +1770,7 @@ mod tests {
             dir_err.clone(),
             Config::default(),
             lointain_core::theme::Theme::default_theme(),
-            lointain_core::Browser::first_run(&Config::default().spaces),
+            lointain_core::Browser::new_profile(),
             vec![],
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
@@ -1821,7 +1816,7 @@ mod tests {
             dir_win.clone(),
             Config::default(),
             lointain_core::theme::Theme::default_theme(),
-            lointain_core::Browser::first_run(&Config::default().spaces),
+            lointain_core::Browser::new_profile(),
             vec![],
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
@@ -1850,7 +1845,7 @@ mod tests {
                 dir_keep.clone(),
                 Config::default(),
                 lointain_core::theme::Theme::default_theme(),
-                lointain_core::Browser::first_run(&Config::default().spaces),
+                lointain_core::Browser::new_profile(),
                 vec![],
                 Box::new(lointain_engine::seam::Replay::new(vec![])),
             );
@@ -1897,7 +1892,7 @@ mod tests {
                 dir_miss.clone(),
                 Config::default(),
                 lointain_core::theme::Theme::default_theme(),
-                lointain_core::Browser::first_run(&Config::default().spaces),
+                lointain_core::Browser::new_profile(),
                 vec![],
                 Box::new(lointain_engine::seam::Replay::new(vec![])),
             );

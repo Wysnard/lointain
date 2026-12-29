@@ -325,7 +325,7 @@ fn a_saved_config_file_reaches_chromium() {
     std::fs::write(dir.join("keys.toml"), "\"sidebar.toggle\" = \"cmd+b\"\n").unwrap();
     let steps = then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(true))]);
     let (engine, replay) = Replay::shared(steps);
-    let mut s = State::with(dir.clone(), Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], engine);
+    let mut s = State::with(dir.clone(), Config::default(), Theme::default_theme(), Browser::new_profile(), vec![], engine);
     s.set_keymap(Default::default());
     s.bar_inline = true;
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
@@ -436,7 +436,7 @@ fn transparency_changed_on_disk_is_applied() {
 fn an_opened_page_is_saved_for_next_time() {
     let dir = config_dir("session");
     let (engine, replay) = Replay::shared(trace("open-page.jsonl"));
-    let mut st = State::with(dir.clone(), Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], engine);
+    let mut st = State::with(dir.clone(), Config::default(), Theme::default_theme(), Browser::new_profile(), vec![], engine);
     st.set_keymap(Default::default());
     st.bar_inline = true;
     st.saver = Some(lointain::files::Saver::new(&dir));

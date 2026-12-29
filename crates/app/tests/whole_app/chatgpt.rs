@@ -441,7 +441,7 @@ fn a_person_connects_gives_a_task_and_disconnects() {
     let (profile, openai, own) = (Profile::new("app"), OpenAi::new(), Own::with("app", "FAKE_ON_PLAN"));
     let (engine, _replay) = lointain_engine::seam::Replay::shared(vec![]);
     let config = Config::default();
-    let mut s = State::with(profile.0.clone(), config.clone(), Theme::default_theme(), Browser::first_run(&config.spaces), vec![], engine);
+    let mut s = State::with(profile.0.clone(), config.clone(), Theme::default_theme(), Browser::new_profile(), vec![], engine);
     let _ = s.set_setting("agents.program", lointain_core::config_edit::TomlValue::Str("codex".into()));
     s.chatgpt.server = openai.server();
     s.tasks.starter = Some(lointain::agent_task::Starter { programs: vec![(Provider::Codex, own.codex())], lointain: env!("CARGO_BIN_EXE_lointain").into(), terminal: false });

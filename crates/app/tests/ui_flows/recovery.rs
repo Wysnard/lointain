@@ -29,7 +29,7 @@ fn make_app(size: (f32, f32), steps: Vec<Step>, tweak: impl FnOnce(&mut State)) 
     let name = std::thread::current().name().unwrap_or("recovery").replace("::", "-");
     let dir = std::env::temp_dir().join(format!("lointain-recovery-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
-    let mut browser = Browser::first_run(&Config::default().spaces);
+    let mut browser = Browser::new_profile();
     let sp = browser.active_space;
     let id = browser.new_tab(sp, SITE).unwrap();
     if let Some(t) = browser.tab_mut(id) {

@@ -585,7 +585,7 @@ fn reduced_motion_and_disabled_app_inactive_states() {
         std::env::temp_dir().join("lointain-hover-reduced-motion"),
         Config::default(),
         Theme::default_theme(),
-        Browser::first_run(&Config::default().spaces),
+        Browser::new_profile(),
         vec![],
         engine,
     );

@@ -8,8 +8,10 @@ use serde::{Deserialize, Serialize};
 use crate::agent_task::Task;
 use crate::commands::HistoryEntry;
 use crate::model::{
-    ArchiveId, ArchivedFolder, ArchivedFolderEntry, ArchivedSpace, ArchivedSplit, ArchivedTab, Axis, Browser, Folder, FolderId, FolderOwner, Section, SpaceColor, SpaceId, Split,
+    ArchiveId, ArchivedFolder, ArchivedFolderEntry, ArchivedSpace, ArchivedSplit, ArchivedTab, Axis, Browser, Folder, FolderId, FolderOwner, Section, SpaceColor, SpaceId, Split, sidebar_order,
 };
+
+// ---- History list -------------------------------------------------------------------------------
 
 /// How many pages the list in memory holds, whoever adds to it: browsing, or importing from
 /// another browser. The bar, name completion and the start screen read this list; the database
@@ -172,6 +174,8 @@ pub fn retitle(history: &mut [HistoryEntry], url: &str, title: &str) {
         h.title = title.into();
     }
 }
+
+// ---- What a saved session holds -----------------------------------------------------------------
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -428,6 +432,8 @@ impl Default for SavedTab {
     }
 }
 
+// ---- Saving -------------------------------------------------------------------------------------
+
 /// The session to write to disk. The private session is never in it: not its space, not its
 /// tabs. While it is the current space, the save says the space it was opened from.
 pub fn save(b: &Browser) -> Saved {
@@ -569,6 +575,8 @@ fn archived_folder_of(sf: &SavedFolder) -> Option<ArchivedFolder> {
     Some(ArchivedFolder { name: clean, section, open: sf.open, tabs, color: sf.folder_color(), owner: sf.folder_owner(), task })
 }
 
+// ---- Restoring ----------------------------------------------------------------------------------
+
 /// Rebuilds a browser from a save. Returns `None` for a save with no spaces. Older saves also hold
 /// a `history` list, which nothing reads any more.
 pub fn restore(saved: &Saved) -> Option<Browser> {
@@ -579,7 +587,6 @@ pub fn restore(saved: &Saved) -> Option<Browser> {
         ids.push(b.new_space(&s.name));
     }
     for (s, &sid) in saved.spaces.iter().zip(&ids) {
-        let mut order = vec![];
         let add_tab = |b: &mut Browser, st: &SavedTab, preserved: bool| -> Option<crate::TabId> {
             // A saved extension manager tab (Lointain's former `lointain://extensions`, or
             // Chromium's page) comes back as Settings, where extensions are managed now.
@@ -605,34 +612,23 @@ pub fn restore(saved: &Saved) -> Option<Browser> {
             Some(id)
         };
 
-        let mut pinned_ids = Vec::with_capacity(s.pinned.len());
-        for t in &s.pinned {
-            let id = add_tab(&mut b, t, true)?;
-            pinned_ids.push(id);
-            order.push(id);
-        }
-        let mut kept_ids = Vec::with_capacity(s.kept.len());
-        for t in &s.kept {
-            let id = add_tab(&mut b, t, true)?;
-            kept_ids.push(id);
-            order.push(id);
-        }
+        let add_tabs =|b: &mut Browser, tabs: &[SavedTab], preserved: bool| -> Option<Vec<crate::TabId>> { tabs.iter().map(|t| add_tab(b, t, preserved)).collect() };
 
-        // Restore folders in `Space::ordered()` order (kept folders first, then regular folders),
-        // skipping empty-named or duplicate-named folders cleanly (folding any orphan tabs into
-        // their section's loose list so no tabs are ever lost from a damaged save).
+        let pinned_ids = add_tabs(&mut b, &s.pinned, true)?;
+        let mut kept_ids = add_tabs(&mut b, &s.kept, true)?;
+
+        // Restore the folders, skipping empty-named or duplicate-named ones cleanly (folding any
+        // orphan tabs into their section's loose list so no tabs are ever lost from a damaged
+        // save). `in_folders` has the tabs of all of them: what the saved places count.
+        let mut in_folders = Vec::with_capacity(s.folders.len());
         let mut restored_folders: Vec<Folder> = vec![];
         let mut seen_names = std::collections::BTreeSet::new();
         let mut orphan_regular_ids = vec![];
         for (want_regular, section) in [(false, Section::Kept), (true, Section::Regular)] {
             for sf in s.folders.iter().filter(|f| f.regular == want_regular) {
                 let preserved = section == Section::Kept;
-                let mut f_tabs = Vec::with_capacity(sf.tabs.len());
-                for t in &sf.tabs {
-                    let id = add_tab(&mut b, t, preserved)?;
-                    f_tabs.push(id);
-                    order.push(id);
-                }
+                let f_tabs = add_tabs(&mut b, &sf.tabs, preserved)?;
+                in_folders.push((section, sf.folder_owner().is_some(), f_tabs.clone()));
                 let trimmed = sf.name.trim();
                 let clean: String = trimmed.chars().take(crate::model::MAX_FOLDER_NAME).collect();
                 if !clean.is_empty() && seen_names.insert(clean.to_ascii_lowercase()) {
@@ -655,12 +651,12 @@ pub fn restore(saved: &Saved) -> Option<Browser> {
             }
         }
 
+        let loose = add_tabs(&mut b, &s.tabs, false)?;
+        // `active` and `splits` are places in this order.
+        let folders = in_folders.iter().map(|(section, agents, tabs)| (*section, *agents, &tabs[..]));
+        let order: Vec<crate::TabId> = sidebar_order(&pinned_ids, &kept_ids[..s.kept.len()], folders, &loose).copied().collect();
         let mut regular_ids = orphan_regular_ids;
-        for t in &s.tabs {
-            let id = add_tab(&mut b, t, false)?;
-            regular_ids.push(id);
-            order.push(id);
-        }
+        regular_ids.extend(loose);
 
         // Put tabs back in saved order, preserving open/closed state.
         let active_candidate = s.active.and_then(|i| order.get(i).copied()).filter(|id| b.tab(*id).is_some_and(|t| t.open));
@@ -703,25 +699,20 @@ pub fn restore(saved: &Saved) -> Option<Browser> {
     Some(b)
 }
 
-/// Explicit archives survive even when startup skips the previous tabs.
-pub fn fresh_with_archives(names: &[String], saved: &Saved) -> Browser {
-    let mut b = Browser::first_run(names);
-    load_archives(&mut b, saved);
-    // Each configured space takes the jar of the saved space with its name, never by place: a
-    // reordered or deleted space must not hand its logins to another. A name with no saved
-    // space gets a fresh, empty jar.
-    let mut left: Vec<&SavedSpace> = saved.spaces.iter().collect();
-    let jars: Vec<Option<u64>> = b
-        .spaces
-        .iter()
-        .filter(|s| !s.private)
-        .map(|sp| {
-            let i = left.iter().position(|ss| ss.name.trim().eq_ignore_ascii_case(sp.name.trim()))?;
-            left.remove(i).jar
-        })
-        .collect();
-    restore_jars(&mut b, saved, jars);
-    b
+/// [`restore`] with "Restore previous session" off: only the loose open tabs are left behind, and
+/// no tab is selected. What a person set up stays: the spaces with their colours and logins,
+/// folders with their tabs, pinned and kept tabs, and the shelf.
+pub fn restore_without_open_tabs(saved: &Saved) -> Option<Browser> {
+    let mut b = restore(saved)?;
+    let loose: Vec<crate::TabId> = b.spaces.iter().flat_map(|s| s.tabs.iter().copied()).collect();
+    for id in loose {
+        // Ends a split the tab was in, too.
+        let _ = b.close_tab(id);
+    }
+    for s in &mut b.spaces {
+        s.active = None;
+    }
+    Some(b)
 }
 
 /// Puts back `spaces`, the jar each normal space takes (in order), and every archive's saved
@@ -770,19 +761,17 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
                 }
             }
         };
-        let mut pinned = Vec::with_capacity(sa.pinned.len());
-        let mut ordered_open = Vec::new();
-        for t in &sa.pinned {
-            let at = to_tab(t, true);
-            ordered_open.push(at.open);
-            pinned.push(at);
-        }
-        let mut kept = Vec::with_capacity(sa.kept.len());
-        for t in &sa.kept {
-            let at = to_tab(t, true);
-            ordered_open.push(at.open);
-            kept.push(at);
-        }
+        // Whether the tab at each place is open: `active` and `splits` name open ones only.
+        let open = |tabs: &[SavedTab], preserved: bool| -> Vec<bool> { tabs.iter().map(|t| !preserved || t.open).collect() };
+        let in_folders: Vec<_> = sa
+            .folders
+            .iter()
+            .map(|f| (if f.regular { Section::Regular } else { Section::Kept }, f.folder_owner().is_some(), open(&f.tabs, !f.regular)))
+            .collect();
+        let in_folders = in_folders.iter().map(|(section, agents, tabs)| (*section, *agents, &tabs[..]));
+        let ordered_open: Vec<bool> = sidebar_order(&open(&sa.pinned, true), &open(&sa.kept, true), in_folders, &open(&sa.tabs, false)).copied().collect();
+        let pinned = sa.pinned.iter().map(|t| to_tab(t, true)).collect();
+        let mut kept: Vec<ArchivedTab> = sa.kept.iter().map(|t| to_tab(t, true)).collect();
         let mut folders = Vec::new();
         let mut seen_names = std::collections::BTreeSet::new();
         let mut orphan_regular = Vec::new();
@@ -790,9 +779,6 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
             for sf in sa.folders.iter().filter(|f| f.regular == want_regular) {
                 let preserved = section == Section::Kept;
                 let f_tabs: Vec<ArchivedTab> = sf.tabs.iter().map(|t| to_tab(t, preserved)).collect();
-                for t in &f_tabs {
-                    ordered_open.push(t.open);
-                }
                 let clean: String = sf.name.trim().chars().take(crate::model::MAX_FOLDER_NAME).collect();
                 if !clean.is_empty() && seen_names.insert(clean.to_ascii_lowercase()) {
                     folders.push(ArchivedFolder { name: clean, section, open: sf.open, tabs: f_tabs, color: sf.folder_color(), owner: sf.folder_owner(), task: sf.folder_task() });
@@ -804,11 +790,7 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
             }
         }
         let mut tabs = orphan_regular;
-        for t in &sa.tabs {
-            let at = to_tab(t, false);
-            ordered_open.push(at.open);
-            tabs.push(at);
-        }
+        tabs.extend(sa.tabs.iter().map(|t| to_tab(t, false)));
         let active_idx = sa.active.filter(|&i| ordered_open.get(i).copied() == Some(true));
         let mut seen_splits = std::collections::BTreeSet::new();
         let splits: Vec<ArchivedSplit> = sa
@@ -875,7 +857,7 @@ mod tests {
     #[test]
     fn a_task_stays_with_its_folder_and_one_cut_off_by_a_quit_says_so() {
         use crate::agent_task::{Outcome, Task};
-        let mut b = Browser::first_run(&crate::config::Config::default().spaces);
+        let mut b = Browser::new_profile();
         let s = b.active_space;
         let mut folder = |name: &str, task: Task, done: bool| {
             let fid = b.create_agent_folder(s, name, "Claude Code").unwrap();
@@ -1345,10 +1327,8 @@ mod split_tests {
         assert_eq!(r.archived.len(), 2);
         assert_eq!(r.archived[0].id, arch_id, "ArchiveId stays stable across restarts");
         assert_eq!(r.archived[0].archived_at, 1_797_125_000);
-        let fresh = fresh_with_archives(&["New profile".into()], &parsed);
-        assert!(fresh.tabs.is_empty());
-        assert_eq!(fresh.spaces[0].name, "New profile");
-        assert_eq!(save(&fresh).archived, parsed.archived);
+        let no_tabs = restore_without_open_tabs(&parsed).unwrap();
+        assert_eq!(save(&no_tabs).archived, parsed.archived, "the shelf survives a start without the open tabs");
         assert_eq!(save(&r), parsed);
 
         // Restoring the archived Space reproduces layout, URLs, metadata, open/closed, collapse, splits, colour, active.
@@ -1430,26 +1410,88 @@ mod split_tests {
         assert!(r2.jar_seeds.is_empty(), "seeded once: the next start copies nothing");
     }
 
-    /// Startup without the previous tabs: the configured spaces take the saved jars by name.
+    /// "Restore previous session" off: the loose open tabs go, in every space, and nothing is
+    /// selected. All the rest of the save comes back as it was.
     #[test]
-    fn a_fresh_start_keeps_the_saved_jars_by_name_and_the_archives_their_own() {
-        use crate::model::JarId;
-        let mut b = Browser::first_run(&["Personal".into(), "Work".into()]);
-        let w = b.spaces[1].id;
-        b.renew_jar(w).unwrap(); // Work: jar 2
-        let side = b.new_space("Side"); // jar 3
-        b.archive_space(side, 1).unwrap();
+    fn a_start_without_the_open_tabs_drops_only_the_loose_ones() {
+        let mut b = Browser::first_run(&["Home".into(), "Work".into()]);
+        let work = b.spaces[1].id;
+        b.renew_jar(work).unwrap();
+        let travel = b.new_space("Travel");
+        b.spaces[2].color = Some("#1BA39C".into());
+        let tab = |b: &mut Browser, s, n: &str| b.new_tab(s, &format!("https://{n}.example/")).unwrap();
+        let (pin, kept) = (tab(&mut b, travel, "pin"), tab(&mut b, travel, "kept"));
+        b.pin(pin).unwrap();
+        b.keep_tab(kept).unwrap();
+        let (stay, map, visa) = (tab(&mut b, travel, "stay"), tab(&mut b, travel, "map"), tab(&mut b, travel, "visa"));
+        b.create_folder(travel, "Hotels", Section::Kept, &[stay]).unwrap();
+        b.create_folder(travel, "Today", Section::Regular, &[map, visa]).unwrap();
+        let (loose, other) = (tab(&mut b, travel, "loose"), tab(&mut b, travel, "other"));
+        tab(&mut b, work, "mail");
+        b.split(map, visa, crate::model::Side::Right).unwrap();
+        b.split(loose, other, crate::model::Side::Right).unwrap();
+        b.select_tab(loose).unwrap();
         let saved = save(&b);
-        // By name, not by place: Work first, Personal second, and a new name gets a fresh jar.
-        let f = fresh_with_archives(&["Work".into(), "Personal".into(), "Reading".into()], &saved);
-        assert_eq!(f.spaces.iter().map(|s| (s.name.as_str(), s.jar)).collect::<Vec<_>>(), vec![("Work", JarId(2)), ("Personal", JarId(0)), ("Reading", JarId(4))]);
-        assert_eq!(f.archived[0].jar, JarId(3));
-        assert!(f.check().is_empty(), "{:?}", f.check());
-        // A deleted space made again from the config never takes another space's logins.
-        let mut d = Browser::first_run(&["Personal".into(), "Work".into()]);
-        let p = d.spaces[0].id;
-        d.close_space(p).unwrap();
-        let g = fresh_with_archives(&["Personal".into(), "Work".into()], &save(&d));
-        assert_eq!(g.spaces.iter().map(|s| (s.name.as_str(), s.jar)).collect::<Vec<_>>(), vec![("Personal", JarId(2)), ("Work", JarId(1))]);
+        assert_eq!(saved.spaces[2].splits.len(), 2);
+
+        let r = restore_without_open_tabs(&saved).unwrap();
+        assert!(r.check().is_empty(), "{:?}", r.check());
+        let mut expected = saved;
+        for s in &mut expected.spaces {
+            s.tabs.clear();
+            s.active = None;
+        }
+        // The split of the two tabs in the folder stays, the one of the two loose tabs goes.
+        expected.spaces[2].splits.truncate(1);
+        assert_eq!(save(&r), expected);
+        let mut urls: Vec<&str> = r.tabs.values().map(|t| t.url.as_str()).collect();
+        urls.sort();
+        assert_eq!(urls, ["https://kept.example/", "https://map.example/", "https://pin.example/", "https://stay.example/", "https://visa.example/"]);
+        assert_eq!(r.current().name, "Travel", "it opens on the space left last");
+    }
+
+    /// An agent's folder is shown after the loose tabs, and saved so: splits and the selected tab
+    /// come back on the tabs they were on, with and without the loose ones.
+    #[test]
+    fn splits_beside_an_agents_folder_come_back_on_their_own_tabs() {
+        let mut b = Browser::first_run(&["Home".into()]);
+        let home = b.active_space;
+        let fid = b.create_agent_folder(home, "Flights", "claude").unwrap();
+        let mut ids = vec![];
+        for n in ["agent1", "agent2", "loose1", "loose2"] {
+            ids.push(b.new_tab(home, &format!("https://{n}.example/")).unwrap());
+        }
+        for (i, &id) in ids[..2].iter().enumerate() {
+            b.place_tab_at(id, home, crate::model::Placement::Folder(fid), i).unwrap();
+        }
+        b.split(ids[0], ids[1], crate::model::Side::Right).unwrap();
+        b.split(ids[2], ids[3], crate::model::Side::Right).unwrap();
+        b.select_tab(ids[2]).unwrap();
+        let split_urls = |b: &Browser| -> Vec<(String, String)> {
+            let url = |id| b.tab(id).unwrap().url.clone();
+            b.current().splits.iter().map(|s| (url(s.a), url(s.b))).collect()
+        };
+        let saved = save(&b);
+
+        let on = restore(&saved).unwrap();
+        assert_eq!(split_urls(&on), split_urls(&b));
+        assert_eq!(on.active_tab().unwrap().url, "https://loose1.example/");
+
+        let off = restore_without_open_tabs(&saved).unwrap();
+        assert_eq!(split_urls(&off), [("https://agent1.example/".to_string(), "https://agent2.example/".to_string())]);
+        assert!(off.current().tabs.is_empty() && off.current().active.is_none());
+        assert!(off.check().is_empty(), "{:?}", off.check());
+
+        // The same from the shelf, straight away and after a restart.
+        b.new_space("Other");
+        let (aid, ..) = b.archive_space(home, 5).unwrap();
+        for mut r in [b.clone(), restore(&save(&b)).unwrap()] {
+            r.restore_archived_space(aid).unwrap();
+            let mut got = split_urls(&r);
+            got.sort();
+            assert_eq!(got, [("agent1", "agent2"), ("loose1", "loose2")].map(|(a, b)| (format!("https://{a}.example/"), format!("https://{b}.example/"))));
+            assert_eq!(r.active_tab().unwrap().url, "https://loose1.example/");
+            assert!(r.check().is_empty(), "{:?}", r.check());
+        }
     }
 }
