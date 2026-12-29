@@ -7,7 +7,11 @@ app=$(scripts/bundle.sh "${1:-}" | tail -1)
 # A stable signature lets the real keychain remember "Always Allow". An ad-hoc one changes every
 # rebuild, so the keychain would ask each time and no page loads until it's answered: those
 # builds use a fixed key instead (LOINTAIN_MOCK_KEYCHAIN=0 or 1 overrides either way).
-if codesign -dv "$app" 2>&1 | grep -q '^TeamIdentifier=[A-Z0-9]'; then
+# The output is captured first: piped, `grep -q` leaves at its match while codesign still writes,
+# codesign fails on the closed pipe, and `pipefail` makes a signed build read as unsigned. The key
+# then changes between launches, and Chromium may drop extensions saved under the other one.
+signature=$(codesign -dv "$app" 2>&1 || true)
+if grep -q '^TeamIdentifier=[A-Z0-9]' <<<"$signature"; then
   export LOINTAIN_MOCK_KEYCHAIN=${LOINTAIN_MOCK_KEYCHAIN:-0}
 else
   export LOINTAIN_MOCK_KEYCHAIN=${LOINTAIN_MOCK_KEYCHAIN:-1}
