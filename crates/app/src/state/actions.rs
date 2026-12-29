@@ -349,44 +349,6 @@ impl State {
         }
     }
 
-    pub fn run_mod(&mut self, id: &str, tx: &mut Tx) {
-        let snapshot = mods::Snapshot {
-            tabs: self
-                .b
-                .current()
-                .ordered()
-                .filter_map(|t| self.b.tab(t))
-                .map(|t| (t.label(), t.url.clone(), Some(t.id) == self.b.current().active))
-                .collect(),
-            space: self.b.current().name.clone(),
-        };
-        match self.mods.run(id, snapshot) {
-            Ok(effects) => {
-                for e in effects {
-                    match e {
-                        mods::Effect::Open(u) => {
-                            let u = match url::interpret(&u) {
-                                Some(Typed::Url(u)) => u,
-                                _ => u,
-                            };
-                            self.open_tab(&u)
-                        }
-                        mods::Effect::Search(q) => {
-                            let u = url::search_url(&self.config().search.url, &q);
-                            self.open_tab(&u)
-                        }
-                        mods::Effect::Run(a) => match Action::from_id(&a) {
-                            Some(a) => self.run(a, tx),
-                            None => self.warn(format!("A mod asked for \"{a}\", which is not a command")),
-                        },
-                        mods::Effect::Notify(t) => self.notify(t),
-                    }
-                }
-            }
-            Err(e) => self.warn(e),
-        }
-    }
-
     /// How much of the desktop shows through the window frame now: the config's transparency,
     /// except in private browsing, which stays solid.
     pub fn glass(&self) -> f32 {

@@ -59,7 +59,7 @@ fn app_with(steps: Vec<Step>, world: World, tweak: impl FnOnce(&mut State)) -> (
     let name = std::thread::current().name().unwrap_or("replay").replace("::", "-");
     let dir = std::env::temp_dir().join(format!("lointain-engine-replay-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
-    let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], engine);
     s.set_keymap(Default::default());
     s.bar_inline = true; // the bar draws in the main window, as in headless snapshots
     tweak(&mut s);
@@ -243,7 +243,7 @@ fn config_dir(tag: &str) -> std::path::PathBuf {
 /// The app on a real config folder (for flows that read or write its files).
 fn app_in(dir: &std::path::Path, steps: Vec<Step>) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
-    let mut s = State::with(dir.to_path_buf(), Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    let mut s = State::with(dir.to_path_buf(), Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], engine);
     s.set_keymap(Default::default());
     s.bar_inline = true;
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));

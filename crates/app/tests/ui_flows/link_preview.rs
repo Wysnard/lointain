@@ -26,7 +26,6 @@ fn app(steps: Vec<Step>) -> (Runtime<State>, Rc<RefCell<Replay>>) {
         Theme::default_theme(),
         Browser::first_run(&Config::default().spaces),
         vec![],
-        Default::default(),
         engine,
     );
     s.set_keymap(Default::default());

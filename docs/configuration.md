@@ -7,13 +7,12 @@ Configuration lives as plain text in `~/Library/Application Support/Lointain/`. 
 ```text
 config.toml   all settings (optional, comment-preserving)
 keys.toml     keyboard shortcuts: rebind or free any command
-mods/*.luau   sandboxed Luau commands for the command bar
 history.db    pages visited, and what you typed in the bar to pick them (SQLite; never private ones) for as long as `[history] keep_days`, written by Lointain only
 Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 ```
 
 <details>
-<summary><strong>All <code>config.toml</code> settings (26 keys)</strong></summary>
+<summary><strong>All <code>config.toml</code> settings (25 keys)</strong></summary>
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -41,7 +40,6 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 | `[downloads] folder` | `"~/Downloads"` | Folder where downloads save directly with no dialog. |
 | `[downloads] sidebar` | `true` | Show active and recent download cards in the sidebar. |
 | `[downloads] preview_pdfs` | `true` | Preview finished PDF downloads and local PDF paths in a Lointain tab. |
-| `[mods] enabled` | `true` | Load `mods/*.luau` into the command bar. |
 
 The `[ai]` table is unused: nothing reads it, so Settings, the bar and the CLI don't offer it. If your file has one, Lointain leaves it as it is.
 
@@ -79,35 +77,6 @@ Modifiers are `cmd`, `ctrl`, `alt` (or `opt`), and `shift`. Every chord needs `c
 The letters and arrows that act while the keys are in the sidebar (`sidebar.focus`, `⌥⌘S`) are fixed.
 
 Settings → Shortcuts lists every command and its current key. In `keys.toml` each goes by its id (such as `bar.open`, `sidebar.toggle`, `split.focus_other`, and `extension.popup`).
-
-</details>
-
-<details>
-<summary><strong>Luau mods (<code>mods/*.luau</code>)</strong></summary>
-
-Each `.luau` file in `mods/` runs in an isolated sandbox with no file, OS, or network access. Each call gets a 16 MB memory limit and a 250 ms time limit. Commands registered there appear in **⌘T** alongside built-in commands:
-
-```lua
-lointain.command(
-  { id = "random", title = "Random Wikipedia article", keywords = "wiki" },
-  function()
-    lointain.open("https://en.wikipedia.org/wiki/Special:Random")
-  end
-)
-```
-
-| Function | Does |
-|---|---|
-| `lointain.command({id, title, keywords?}, fn)` | Registers a command in the bar |
-| `lointain.open(url)` | Opens a new tab |
-| `lointain.search(words)` | Searches with your configured engine |
-| `lointain.run(action)` | Runs a built-in command (`tab.close`, `tab.pin`, `page.reload`, `space.new`, `sidebar.toggle`, `appearance.open`, `history.open`, `downloads.open`, and more) |
-| `lointain.notify(text)` | Shows a toast notification |
-| `lointain.tabs()` | Returns current Space tabs: `{title, url, active}` |
-| `lointain.space()` | Returns the current Space's name |
-| `lointain.version` | `"0.1"` |
-
-See `mods/examples.luau` in your config folder for working examples.
 
 </details>
 

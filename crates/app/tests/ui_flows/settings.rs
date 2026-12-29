@@ -64,7 +64,6 @@ fn control(setting: &str) -> &'static str {
         "sidebar.popup" => "settings-popup-side-",
         "sidebar.pinned_extensions" => "settings-ext-pin-",
         "extensions" => "settings-ext-load-unpacked",
-        "mods.enabled" => "settings-toggle-mods",
         other => panic!("{other} has no control named here: say where Settings changes it"),
     }
 }

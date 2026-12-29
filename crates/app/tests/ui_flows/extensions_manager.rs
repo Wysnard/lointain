@@ -517,7 +517,7 @@ fn removing_a_startup_folder_asks_chromium_then_leaves_config() {
 
     let (engine, replay) = Replay::shared(vec![]);
     let config = Config::parse(&std::fs::read_to_string(dir.join("config.toml")).unwrap()).unwrap();
-    let st = State::with(dir.clone(), config, lointain_core::theme::Theme::default_theme(), Browser::first_run(&["Personal".into()]), vec![], Default::default(), engine);
+    let st = State::with(dir.clone(), config, lointain_core::theme::Theme::default_theme(), Browser::first_run(&["Personal".into()]), vec![], engine);
     let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 900.0), Env::new(true, 1.0));
     rt.update(|s, _| {
         s.engine_live = true;
@@ -560,7 +560,7 @@ fn load_unpacked_hands_chromium_the_folder_and_shows_it_at_once() {
     std::fs::write(folder.join("manifest.json"), r#"{"manifest_version":3,"name":"Fresh","version":"2","action":{"default_popup":"p.html"}}"#).unwrap();
     let folder = std::fs::canonicalize(&folder).unwrap();
     let (engine, replay) = Replay::shared(vec![]);
-    let st = State::with(dir.clone(), Config::default(), lointain_core::theme::Theme::default_theme(), Browser::first_run(&["Personal".into()]), vec![], Default::default(), engine);
+    let st = State::with(dir.clone(), Config::default(), lointain_core::theme::Theme::default_theme(), Browser::first_run(&["Personal".into()]), vec![], engine);
     let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 900.0), Env::new(true, 1.0));
     rt.update(|s, _| {
         s.engine_live = true;
@@ -732,7 +732,6 @@ fn pins_from_settings_update_the_dock_and_config() {
         lointain_core::theme::Theme::default_theme(),
         Browser::first_run(&["Personal".into(), "Work".into()]),
         Default::default(),
-        Default::default(),
         Box::new(replay),
     );
     seed_demo_extensions(&mut st, Some("https://fieldnotes.co/dolomites"), None);
@@ -759,10 +758,9 @@ fn pins_from_settings_update_the_dock_and_config() {
     assert!(rt.state.ext_manager.pins_cleared);
     assert!(toolbar_extensions(&rt.state).0.is_empty());
 
-    // The three cards stay: toolbar & popups, extensions, Luau mods.
+    // The two cards stay: toolbar & popups, extensions.
     assert!(rt.presented("settings-card-toolbar-&-popups").is_some());
     assert!(rt.presented("settings-card-chrome-extensions").is_some());
-    assert!(rt.presented("settings-card-luau-mods").is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

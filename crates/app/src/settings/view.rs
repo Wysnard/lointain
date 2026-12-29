@@ -2026,7 +2026,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
     cards
 }
 
-// ---- Extensions & Mods section ------------------------------------------------------------------
+// ---- Extensions section -------------------------------------------------------------------------
 
 /// Minimum inner card width (points) for "EXTENSIONS", the Developer mode switch, "Keyboard
 /// shortcuts" and "Get extensions" to sit on one row, and for a row's controls to sit beside
@@ -2077,98 +2077,6 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
         } else {
             super::extensions::installed_card(s, l, compact, narrow, stack_head)
         });
-    }
-
-    // 3. Luau mods
-    if finds(query, &["mods.enabled"], "mods luau scripts commands enable disable extensions") {
-        let header = row()
-            .w_full()
-            .min_w(0.0)
-            .gap(12.0)
-            .center_y()
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(2.0)
-                    .child(text("LUAU MODS").font(l.label()).color(l.muted_foreground))
-                    .child(
-                        text("Load custom command-bar scripts from the mods/ folder in your config directory.")
-                            .font(l.small())
-                            .color(l.muted_foreground)
-                            .wrap(),
-                    ),
-            )
-            .child(Switch::new(l, "Enable Luau mods").on(s.config().mods.enabled).press(|s: &mut State, tx| {
-                toggle_mods_enabled(s);
-                tx.animated();
-            }).key("settings-toggle-mods"));
-
-        let mut card = Card::new(l).padding(pad).gap(12.0).view()
-            .key("settings-card-luau-mods")
-            .child(header);
-
-        if s.mod_commands.is_empty() {
-            card = card.child(
-                text("No mod commands loaded. Add .luau files in mods/ to register custom commands.")
-                    .font(l.small())
-                    .color(l.muted_foreground)
-                    .wrap(),
-            );
-        } else {
-            let mut mod_list_rows: Vec<El> = vec![];
-            for m in &s.mod_commands {
-                let label = match m.id.split_once(':') {
-                    Some((stem, _)) if !stem.is_empty() => format!("{} · {stem}.luau", m.title),
-                    _ => m.title.clone(),
-                };
-                mod_list_rows.push(
-                    row()
-                        .w_full()
-                        .min_w(0.0)
-                        .px(if narrow { 10.0 } else { 14.0 })
-                        .py(10.0)
-                        .gap(10.0)
-                        .center_y()
-                        .child(icon(&icons::TERMINAL, 15.0).color(l.muted_foreground))
-                        .child(text(label).font(l.font(13.0, 500.0)).color(l.foreground).truncate().grow(1.0).min_w(0.0))
-                        .child(text("Active").font(l.font(11.5, 550.0)).color(accent_words(l))),
-                );
-            }
-            card = card.child(
-                Card::new(l).inset(true).rows(mod_list_rows).view(),
-            );
-        }
-
-        let mod_actions = row()
-            .w_full()
-            .min_w(0.0)
-            .gap(8.0)
-            .flex_wrap()
-            .center_y()
-            .child(
-                Button::new(l, "Reload mods").small().icon(&icons::RELOAD).press(|s: &mut State, tx: &mut rune::Tx| {
-                    if s.config().mods.enabled {
-                        s.mods = Mods::load(&s.dir.join("mods"));
-                    } else {
-                        s.mods = Mods::default();
-                    }
-                    s.mod_commands = s.mods.commands();
-                    set_feedback(s, FeedbackField::Global, "Reloaded Luau mods", false);
-                    tx.animated();
-                }).key("settings-reload-mods"),
-            )
-            .child(
-                Button::new(l, "Open mods folder").small().icon(&icons::FOLDER).press(|s: &mut State, _tx: &mut rune::Tx| {
-                    if s.dir.as_os_str() != "/nonexistent" {
-                        let dir = s.dir.join("mods");
-                        let _ = std::fs::create_dir_all(&dir);
-                        let _ = std::process::Command::new("open").arg(dir).spawn();
-                    }
-                }).key("settings-open-mods-folder"),
-            );
-        card = card.child(mod_actions);
-        out.push(card);
     }
 
     out

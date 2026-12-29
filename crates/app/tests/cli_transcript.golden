@@ -36,7 +36,7 @@ LIVE BROWSER CONTROL:
                                                  is to you only: Lointain enforces nothing from it
                        done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
-  action [id|--list]   Run a built-in command-bar action or mod command
+  action [id|--list]   Run a built-in command-bar action
 
 FOR YOUR OWN AGENT:
   mcp                  The browser tools of one agent run, as an MCP server on stdin and stdout.
@@ -70,7 +70,6 @@ APP & CONFIG:
                        update | load <folder> | uninstall <ext> --yes (Chromium asks you)
                        shortcuts [ext] | shortcut <ext> <command|popup> <keys|none>
                        shortcut-scope <ext> <command|popup> <global|lointain>
-  mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
   install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
 stderr:
@@ -113,7 +112,7 @@ LIVE BROWSER CONTROL:
                                                  is to you only: Lointain enforces nothing from it
                        done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
-  action [id|--list]   Run a built-in command-bar action or mod command
+  action [id|--list]   Run a built-in command-bar action
 
 FOR YOUR OWN AGENT:
   mcp                  The browser tools of one agent run, as an MCP server on stdin and stdout.
@@ -147,7 +146,6 @@ APP & CONFIG:
                        update | load <folder> | uninstall <ext> --yes (Chromium asks you)
                        shortcuts [ext] | shortcut <ext> <command|popup> <keys|none>
                        shortcut-scope <ext> <command|popup> <global|lointain>
-  mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
   install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
 stderr:
@@ -190,7 +188,7 @@ LIVE BROWSER CONTROL:
                                                  is to you only: Lointain enforces nothing from it
                        done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
-  action [id|--list]   Run a built-in command-bar action or mod command
+  action [id|--list]   Run a built-in command-bar action
 
 FOR YOUR OWN AGENT:
   mcp                  The browser tools of one agent run, as an MCP server on stdin and stdout.
@@ -224,7 +222,6 @@ APP & CONFIG:
                        update | load <folder> | uninstall <ext> --yes (Chromium asks you)
                        shortcuts [ext] | shortcut <ext> <command|popup> <keys|none>
                        shortcut-scope <ext> <command|popup> <global|lointain>
-  mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
   install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
 stderr:
@@ -709,10 +706,6 @@ sidebar = true
 # Open finished PDF downloads and local PDF paths inside Lointain tabs instead of your system app.
 # Inline web PDFs always preview in-tab.
 preview_pdfs = true
-
-[mods]
-# Luau scripts in mods/ that add commands to the command bar.
-enabled = true
 stderr:
 
 $ lointain --json config show
@@ -741,9 +734,6 @@ stdout:
   ],
   "restore_session": true,
   "icon_labels": false,
-  "mods": {
-    "enabled": true
-  },
   "downloads": {
     "folder": "~/Downloads",
     "sidebar": true,
@@ -802,7 +792,6 @@ sidebar.extension_open   Popup over page          [popover|tab]
 sidebar.popup            Top right                [right|left]
 sidebar.pinned_extensions None                     [list]
 extensions               None                     [list]
-mods.enabled             On                       [bool (true|false)]
 stderr:
 
 $ lointain --json config list
@@ -1036,15 +1025,6 @@ stdout:
     "title": "Unpacked extensions",
     "type": "list",
     "value": []
-  },
-  {
-    "description": "Load Luau scripts from mods/ into the command bar",
-    "display": "On",
-    "key": "mods.enabled",
-    "section": "EXTENSIONS",
-    "title": "Enable Luau mods",
-    "type": "bool (true|false)",
-    "value": true
   }
 ]
 stderr:
@@ -1071,12 +1051,12 @@ $ lointain config get nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
 
 $ lointain --json config get nope.key
 exit: Some(1)
 stdout:
-{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys."}
+{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys."}
 stderr:
 
 $ lointain config set transparency high
@@ -1109,9 +1089,6 @@ stdout:
       "keep_days": 365
     },
     "icon_labels": false,
-    "mods": {
-      "enabled": true
-    },
     "pages": {
       "scheme": "dark"
     },
@@ -1199,9 +1176,6 @@ stdout:
       "keep_days": 365
     },
     "icon_labels": false,
-    "mods": {
-      "enabled": true
-    },
     "pages": {
       "scheme": "system"
     },
@@ -1242,7 +1216,7 @@ $ lointain config reset nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
 
 $ lointain --json config reset
 exit: Some(0)
@@ -1270,9 +1244,6 @@ stdout:
       "keep_days": 365
     },
     "icon_labels": false,
-    "mods": {
-      "enabled": true
-    },
     "pages": {
       "scheme": "system"
     },
@@ -2362,78 +2333,6 @@ exit: Some(1)
 stdout:
 stderr:
 error: extension '<HOME>/my-ext' is not in config.toml
-
-$ lointain mods path
-exit: Some(0)
-stdout:
-<HOME>/mods
-stderr:
-
-$ lointain --json mods path
-exit: Some(0)
-stdout:
-{
-  "path": "<HOME>/mods"
-}
-stderr:
-
-$ lointain mods list
-exit: Some(0)
-stdout:
-mods enabled: true (<HOME>/mods)
-  examples:random-article  Random Wikipedia article
-  examples:search-tabs-on-hn Discuss this page on Hacker News
-stderr:
-
-$ lointain --json mods list
-exit: Some(0)
-stdout:
-{
-  "commands": [
-    {
-      "id": "examples:random-article",
-      "keywords": "wiki read surprise",
-      "title": "Random Wikipedia article"
-    },
-    {
-      "id": "examples:search-tabs-on-hn",
-      "keywords": "hn comments",
-      "title": "Discuss this page on Hacker News"
-    }
-  ],
-  "dir": "<HOME>/mods",
-  "enabled": true,
-  "problems": []
-}
-stderr:
-
-$ lointain mods disable
-exit: Some(0)
-stdout:
-mods disabled
-stderr:
-
-$ lointain --json mods disable
-exit: Some(0)
-stdout:
-{
-  "mods_enabled": false
-}
-stderr:
-
-$ lointain mods enable
-exit: Some(0)
-stdout:
-mods enabled
-stderr:
-
-$ lointain --json mods enable
-exit: Some(0)
-stdout:
-{
-  "mods_enabled": true
-}
-stderr:
 
 $ lointain session list
 exit: Some(0)

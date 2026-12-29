@@ -1,5 +1,5 @@
 //! Single event-driven write path for Lointain's settings (`SettingChange` -> `apply_setting` ->
-//! `SettingFact` -> fixed reactions) plus split reloads for `config.toml`, `keys.toml`, and `mods/`.
+//! `SettingFact` -> fixed reactions) plus split reloads for `config.toml` and `keys.toml`.
 //!
 //! `ConfigCell` keeps `Config` private behind `apply_setting` across the entire crate: no external
 //! module can access `State.config`, and `ConfigCell` exposes no `&mut Config` anywhere (inside
@@ -12,7 +12,6 @@ use lointain_core::settings_events::{self, SettingChange, SettingFact};
 use lointain_engine::seam::Host;
 
 use crate::files;
-use crate::mods::Mods;
 use crate::state::State;
 
 // ---- Core ConfigCell & helpers -----------------------------------------------------------------
@@ -127,7 +126,6 @@ fn write_config_or_recreate(
 /// Slot indices in `State::file_problems`.
 const PROB_CONFIG: usize = 0;
 const PROB_KEYS: usize = 1;
-const PROB_MODS: usize = 2;
 
 // ---- Applying & reacting to setting changes ----------------------------------------------------
 
@@ -241,18 +239,6 @@ impl State {
             }
             SettingFact::PopoverCornerChanged { left } => {
                 self.engine.host(Host::PopoverLeft(left));
-            }
-            SettingFact::ModsEnabledChanged(enabled) => {
-                if enabled {
-                    let loaded = Mods::load(&self.dir.join("mods"));
-                    self.file_problems[PROB_MODS] = loaded.problems.clone();
-                    self.mods = loaded;
-                } else {
-                    self.file_problems[PROB_MODS].clear();
-                    self.mods = Mods::default();
-                }
-                self.mod_commands = self.mods.commands();
-                self.sync_file_problem_toast(Some(PROB_MODS));
             }
             SettingFact::AgentProgramChosen(_) => {
                 crate::agent_task::back_to_chosen(self);
@@ -439,22 +425,22 @@ impl State {
         self.disk_unknown_keys = rejected_keys.into_iter().collect();
     }
 
-    /// Seeds startup file-parse problems for `config.toml`, `keys.toml`, and `mods/` so later
+    /// Seeds startup file-parse problems for `config.toml` and `keys.toml` so later
     /// independent reloads of one file never clear an error pill belonging to another broken file.
-    pub fn seed_file_problems(&mut self, config: Vec<String>, keys: Vec<String>, mods: Vec<String>) {
-        self.file_problems = [config, keys, mods];
+    pub fn seed_file_problems(&mut self, config: Vec<String>, keys: Vec<String>) {
+        self.file_problems = [config, keys];
         self.last_file_problems = self.file_problems.iter().flatten().cloned().collect();
         self.file_problem_dismissed = false;
     }
 
-    /// The combined file-problem toast text currently tracked across `config.toml`, `keys.toml`,
-    /// and `mods/`, matching `State::warn_all`.
+    /// The combined file-problem toast text currently tracked across `config.toml` and
+    /// `keys.toml`, matching `State::warn_all`.
     pub(crate) fn current_file_problem_text(&self) -> Option<String> {
         let problems: Vec<String> = self.file_problems.iter().flatten().cloned().collect();
         format_file_problems(&problems)
     }
 
-    /// Reloads `config.toml` only (never touches `keys.toml` or `mods/`).
+    /// Reloads `config.toml` only (never touches `keys.toml`).
     /// Validates and canonicalizes every key against the same rules as Settings and the bar,
     /// keeping live values for any single bad key without discarding the rest of the file.
     /// Returns `true` only when a setting value, theme, or config-error toast actually changed.
@@ -527,7 +513,7 @@ impl State {
         changed
     }
 
-    /// Reloads `keys.toml` only (never touches `config.toml` or `mods/`).
+    /// Reloads `keys.toml` only (never touches `config.toml`).
     /// Returns `true` only when the keymap or config-error toast actually changed.
     pub fn reload_keys(&mut self) -> bool {
         let mut changed = false;
@@ -547,36 +533,16 @@ impl State {
         changed
     }
 
-    /// Reloads `mods/*.luau` only (never touches `config.toml` or `keys.toml`).
-    /// Returns `true` only when loaded mods or mod problems changed.
-    pub fn reload_mods(&mut self) -> bool {
-        let prev_cmds = self.mod_commands.clone();
-        let prev_probs = self.file_problems[PROB_MODS].clone();
-        if self.config().mods.enabled {
-            let loaded = Mods::load(&self.dir.join("mods"));
-            self.file_problems[PROB_MODS] = loaded.problems.clone();
-            self.mods = loaded;
-        } else {
-            self.file_problems[PROB_MODS].clear();
-            self.mods = Mods::default();
-        }
-        self.mod_commands = self.mods.commands();
-        let mut changed = self.mod_commands != prev_cmds || self.file_problems[PROB_MODS] != prev_probs;
-        changed |= self.sync_file_problem_toast(Some(PROB_MODS));
-        changed
-    }
-
-    /// Reloads `config.toml`, `keys.toml`, and `mods/` (used by tests via `reload_files = true`).
+    /// Reloads `config.toml` and `keys.toml` (used by tests via `reload_files = true`).
     /// Each subsystem is independent; returns `true` only when something actually changed.
     pub fn reload(&mut self) -> bool {
         let c = self.reload_config();
         let k = self.reload_keys();
-        let m = self.reload_mods();
-        c || k || m
+        c || k
     }
 
     /// Keeps the `ToastSource::Config` error pill in sync with the combined file problems across
-    /// `config.toml`, `keys.toml`, and `mods/`. Returns `false` (0 redraws) when the exact same
+    /// `config.toml` and `keys.toml`. Returns `false` (0 redraws) when the exact same
     /// pill is already visible on screen; re-raises it when problems change, when the reloaded
     /// file itself is still broken, or when another toast displaced it without the user closing it.
     fn sync_file_problem_toast(&mut self, reloaded_slot: Option<usize>) -> bool {
@@ -725,11 +691,6 @@ mod tests {
             assert_eq!(s.keymap.hint("sidebar.toggle"), "⌘B");
             assert_eq!(s.config().transparency, "high", "keys reload must not undo live setting");
 
-            // Edit mods/ and reload mods: live transparency must stay "high".
-            std::fs::write(dir.join("mods/hello.luau"), "lointain.command({ id = \"hi\", title = \"Hi\", keywords = \"hi\" }, function() end)\n").unwrap();
-            assert!(s.reload_mods());
-            assert_eq!(s.config().transparency, "high", "mods reload must not undo live setting");
-
             // Even a spurious config reload while the read-only file is untouched keeps "high".
             assert!(!s.reload_config());
             assert_eq!(s.config().transparency, "high", "untouched read-only config must not undo live setting");
@@ -834,7 +795,7 @@ mod tests {
     // ---- Route parity & regression tests -------------------------------------------------------
 
     /// Every offered setting produces the exact same `Config`, `Theme`, Chromium `Command`s,
-    /// `Host` calls, live `sidebar` visibility, and loaded `mod_commands` across Settings UI,
+    /// `Host` calls, and live `sidebar` visibility across Settings UI,
     /// Command Bar, and `config.toml` reload.
     #[test]
     fn every_offered_setting_matches_across_settings_bar_and_reload() {
@@ -859,20 +820,13 @@ mod tests {
             let dir = root.join(format!("{tag}-{}", key.replace('.', "_")));
             let _ = std::fs::remove_dir_all(&dir);
             files::ensure_defaults(&dir);
-            std::fs::write(
-                dir.join("mods/sample.luau"),
-                "lointain.command({ id = \"sample\", title = \"Sample\", keywords = \"sample\" }, function() end)\n",
-            )
-            .unwrap();
             let (engine, replay) = Replay::shared(vec![Step::Got(lointain_engine::Event::Ready)]);
-            let loaded_mods = Mods::load(&dir.join("mods"));
             let mut s = State::with(
                 dir.clone(),
                 Config::default(),
                 lointain_core::theme::Theme::default_theme(),
                 lointain_core::Browser::first_run(&Config::default().spaces),
                 vec![],
-                loaded_mods,
                 engine,
             );
             s.engine_live = true;
@@ -916,7 +870,6 @@ mod tests {
             ("sidebar.popup", "left".into()),
             ("sidebar.pinned_extensions", pin_id.clone()),
             ("extensions", ext_str.clone()),
-            ("mods.enabled", "false".into()),
         ];
 
         let offered_keys: Vec<&'static str> = offered().map(|s| s.key).collect();
@@ -969,7 +922,6 @@ mod tests {
                 "extensions" => {
                     crate::ext_manager::add_unpacked(&mut s_ui, raw).unwrap();
                 }
-                "mods.enabled" => crate::settings::toggle_mods_enabled(&mut s_ui),
                 other => unreachable!("unhandled offered setting {other}"),
             }
 
@@ -986,7 +938,7 @@ mod tests {
             assert!(s_file.reload_config(), "{key}: reload_config must report changed");
 
             // All three routes must end with identical Config, full Theme, Commands, Host calls,
-            // sidebar, dock_extensions, and mod_commands!
+            // sidebar, and dock_extensions!
             assert_eq!(s_ui.config(), s_bar.config(), "{key}: Config differs (Settings vs Bar)");
             assert_eq!(s_ui.config(), s_file.config(), "{key}: Config differs (Settings vs Reload)");
             assert_eq!(s_ui.theme, s_bar.theme, "{key}: Theme differs (Settings vs Bar)");
@@ -1000,8 +952,6 @@ mod tests {
             let dock_ids = |s: &State| -> Vec<String> { crate::extensions::dock_extensions(s).into_iter().map(|e| e.id.clone()).collect() };
             assert_eq!(dock_ids(&s_ui), dock_ids(&s_bar), "{key}: dock_extensions differ (Settings vs Bar)");
             assert_eq!(dock_ids(&s_ui), dock_ids(&s_file), "{key}: dock_extensions differ (Settings vs Reload)");
-            assert_eq!(s_ui.mod_commands, s_bar.mod_commands, "{key}: mod_commands differ (Settings vs Bar)");
-            assert_eq!(s_ui.mod_commands, s_file.mod_commands, "{key}: mod_commands differ (Settings vs Reload)");
 
             // Positive side-effect checks so dropping a reaction across all routes cannot hide behind equality.
             match *key {
@@ -1017,9 +967,6 @@ mod tests {
                         r_ui.borrow().sent.contains(&lointain_engine::Command::SetColorScheme(Some(true))),
                         "pages.scheme=dark must emit Command::SetColorScheme(Some(true))"
                     );
-                }
-                "mods.enabled" => {
-                    assert!(s_ui.mod_commands.is_empty(), "mods.enabled=false must clear mod commands");
                 }
                 "sidebar.visible" => {
                     assert!(s_ui.sidebar, "sidebar.visible=false must not hide the live sidebar");
@@ -1073,7 +1020,6 @@ mod tests {
                     lointain_core::theme::Theme::default_theme(),
                     lointain_core::Browser::first_run(&Config::default().spaces),
                     vec![],
-                    Mods::default(),
                     Box::new(lointain_engine::seam::Replay::new(vec![])),
                 );
                 s.extensions = vec![crate::extensions::Extension {
@@ -1158,11 +1104,10 @@ mod tests {
                 lointain_core::theme::Theme::default_theme(),
                 lointain_core::Browser::first_run(&Config::default().spaces),
                 vec![],
-                Mods::default(),
                 Box::new(lointain_engine::seam::Replay::new(vec![])),
             );
             s.seed_config_load(loaded_f2.config_ok, loaded_f2.rejected_keys.clone());
-            s.seed_file_problems(loaded_f2.problems.clone(), vec![], vec![]);
+            s.seed_file_problems(loaded_f2.problems.clone(), vec![]);
             assert_eq!(s.config().transparency, "medium");
             crate::settings::set_transparency(&mut s, "medium");
             assert!(
@@ -1212,11 +1157,10 @@ mod tests {
                 lointain_core::theme::Theme::default_theme(),
                 lointain_core::Browser::first_run(&Config::default().spaces),
                 vec![],
-                Mods::default(),
                 Box::new(lointain_engine::seam::Replay::new(vec![])),
             );
             s_f3a.seed_config_load(loaded_f3a.config_ok, loaded_f3a.rejected_keys.clone());
-            s_f3a.seed_file_problems(loaded_f3a.problems.clone(), vec![], vec![]);
+            s_f3a.seed_file_problems(loaded_f3a.problems.clone(), vec![]);
             crate::settings::set_transparency(&mut s_f3a, "high");
             assert!(s_f3a.settings.feedback.as_ref().is_some_and(|f| f.is_err && f.msg.starts_with("Not saved yet.")));
             std::fs::write(&cfg_f3a, &low_src_f3a).unwrap();
@@ -1244,11 +1188,10 @@ mod tests {
                 lointain_core::theme::Theme::default_theme(),
                 lointain_core::Browser::first_run(&Config::default().spaces),
                 vec![],
-                Mods::default(),
                 Box::new(lointain_engine::seam::Replay::new(vec![])),
             );
             s_f3b.seed_config_load(loaded_f3b.config_ok, loaded_f3b.rejected_keys.clone());
-            s_f3b.seed_file_problems(loaded_f3b.problems.clone(), vec![], vec![]);
+            s_f3b.seed_file_problems(loaded_f3b.problems.clone(), vec![]);
             std::fs::set_permissions(&cfg_f3b, std::fs::Permissions::from_mode(0o444)).unwrap();
             crate::settings::set_page_scheme(&mut s_f3b, "dark");
             std::fs::set_permissions(&cfg_f3b, std::fs::Permissions::from_mode(0o644)).unwrap();
@@ -1376,10 +1319,9 @@ mod tests {
             lointain_core::theme::Theme::default_theme(),
             lointain_core::Browser::first_run(&Config::default().spaces),
             vec![],
-            Mods::default(),
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
-        s.seed_file_problems(loaded.problems.clone(), vec![], vec![]);
+        s.seed_file_problems(loaded.problems.clone(), vec![]);
         s.warn_all(&loaded.problems);
         assert!(s.toast.active().is_some());
         std::fs::write(dir1.join("keys.toml"), "\"sidebar.toggle\" = \"cmd+b\"\n").unwrap();
@@ -1388,37 +1330,6 @@ mod tests {
             s.toast.active().is_some_and(|t| t.message.contains("config.toml")),
             "saving keys.toml must not clear startup config.toml error pill: {:?}",
             s.toast.active()
-        );
-
-        // R2b: broken mod at startup -> valid config.toml edit must NOT clear the mod pill.
-        let dir2 = root.join("r2b");
-        files::ensure_defaults(&dir2);
-        std::fs::write(dir2.join("mods/bad.luau"), "function broken(").unwrap();
-        let mods = Mods::load(&dir2.join("mods"));
-        assert!(!mods.problems.is_empty());
-        let mod_probs = mods.problems.clone();
-        let mut s2 = State::with(
-            dir2.clone(),
-            Config::default(),
-            lointain_core::theme::Theme::default_theme(),
-            lointain_core::Browser::first_run(&Config::default().spaces),
-            vec![],
-            mods,
-            Box::new(lointain_engine::seam::Replay::new(vec![])),
-        );
-        s2.warn_all(&mod_probs);
-        let updated = lointain_core::config_edit::set_config_key(
-            &std::fs::read_to_string(dir2.join("config.toml")).unwrap(),
-            None,
-            "icon_labels",
-            &TomlValue::Bool(true),
-        );
-        std::fs::write(dir2.join("config.toml"), updated).unwrap();
-        assert!(s2.reload_config());
-        assert!(
-            s2.toast.active().is_some_and(|t| t.message.contains("bad.luau")),
-            "valid config.toml reload must not clear broken mod pill: {:?}",
-            s2.toast.active()
         );
 
         // F5 (R4): broken keys.toml -> two no-op reload_config() calls both return false (0 redraws).
@@ -1431,7 +1342,6 @@ mod tests {
             lointain_core::theme::Theme::default_theme(),
             lointain_core::Browser::first_run(&Config::default().spaces),
             vec![],
-            Mods::default(),
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
         assert!(s3.reload_keys());
@@ -1456,7 +1366,6 @@ mod tests {
             lointain_core::theme::Theme::default_theme(),
             lointain_core::Browser::first_run(&Config::default().spaces),
             vec![],
-            Mods::default(),
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
         assert!(s4.reload_config());
@@ -1487,7 +1396,6 @@ mod tests {
             lointain_core::theme::Theme::default_theme(),
             lointain_core::Browser::first_run(&Config::default().spaces),
             vec![],
-            Mods::default(),
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
         assert!(s5.reload_config());
@@ -1514,7 +1422,6 @@ mod tests {
                 lointain_core::theme::Theme::default_theme(),
                 lointain_core::Browser::first_run(&Config::default().spaces),
                 vec![],
-                Mods::default(),
                 Box::new(lointain_engine::seam::Replay::new(vec![])),
             );
             s.extensions = vec![crate::extensions::Extension {
@@ -1566,7 +1473,6 @@ mod tests {
             lointain_core::theme::Theme::default_theme(),
             lointain_core::Browser::first_run(&Config::default().spaces),
             vec![],
-            Mods::default(),
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
 
@@ -1622,11 +1528,6 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lointain-reactions-m-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         files::ensure_defaults(&dir);
-        std::fs::write(
-            dir.join("mods/hello.luau"),
-            "lointain.command({ id = \"hello\", title = \"Hello\", keywords = \"hello\" }, function() end)\n",
-        )
-        .unwrap();
 
         let (engine, replay) = Replay::shared(vec![Step::Got(lointain_engine::Event::Ready)]);
         let mut s = State::with(
@@ -1635,7 +1536,6 @@ mod tests {
             lointain_core::theme::Theme::default_theme(),
             lointain_core::Browser::first_run(&Config::default().spaces),
             vec![],
-            Mods::default(),
             engine,
         );
         s.engine_live = true;
@@ -1653,16 +1553,6 @@ mod tests {
             replay.borrow().host
         );
         assert!(replay.borrow().sent.contains(&lointain_engine::Command::SetColorScheme(Some(false))));
-
-        // M6: turning mods.enabled OFF then ON reloads mods/hello.luau into mod_commands.
-        crate::settings::toggle_mods_enabled(&mut s);
-        assert!(!s.config().mods.enabled && s.mod_commands.is_empty());
-        crate::settings::toggle_mods_enabled(&mut s);
-        assert!(
-            s.config().mods.enabled && s.mod_commands.iter().any(|c| c.title == "Hello"),
-            "enabling mods must load mods/: {:?}",
-            s.mod_commands
-        );
 
         // M12: bar/file change updates untouched Settings drafts while preserving locally edited ones.
         s.settings.search_url = rune::TextEdit::new("https://typing.example/?q={}");
@@ -1703,32 +1593,23 @@ mod tests {
         assert_eq!(s.config().transparency, "low");
         assert!(s.config().icon_labels, "subsequent valid queued change must still run");
 
-        // M5 & M9: poll_file_signals(s, true, false, false) reloads ONLY config.toml, leaving modified
-        // keys.toml and mods/ untouched; signal_file_changes_to raises only the matching flag.
-        let (f_cfg, f_keys, f_mods) = (
-            std::sync::atomic::AtomicBool::new(false),
+        // M5 & M9: poll_file_signals(s, true, false) reloads ONLY config.toml, leaving modified
+        // keys.toml untouched; signal_file_changes_to raises only the matching flag.
+        let (f_cfg, f_keys) = (
             std::sync::atomic::AtomicBool::new(false),
             std::sync::atomic::AtomicBool::new(false),
         );
-        crate::signal_file_changes_to(files::FileChanges { config: true, keys: false, mods: false }, &f_cfg, &f_keys, &f_mods);
+        crate::signal_file_changes_to(files::FileChanges { config: true, keys: false }, &f_cfg, &f_keys);
         assert!(f_cfg.load(std::sync::atomic::Ordering::SeqCst));
         assert!(!f_keys.load(std::sync::atomic::Ordering::SeqCst));
-        assert!(!f_mods.load(std::sync::atomic::Ordering::SeqCst));
 
         std::fs::write(dir.join("keys.toml"), "\"sidebar.toggle\" = \"cmd+k\"\n").unwrap();
-        std::fs::write(
-            dir.join("mods/added.luau"),
-            "lointain.command({ id = \"added\", title = \"Added\", keywords = \"added\" }, function() end)\n",
-        )
-        .unwrap();
         let keys_before = s.keymap.clone();
-        let mods_before = s.mod_commands.clone();
         // First config signal syncs `config.toml` (reverting the unsaved in-memory M10 test edits)
-        // without touching `keys.toml` or `mods/`; second identical config signal is a no-op.
-        assert!(crate::poll_file_signals(&mut s, true, false, false));
-        assert!(!crate::poll_file_signals(&mut s, true, false, false));
+        // without touching `keys.toml`; second identical config signal is a no-op.
+        assert!(crate::poll_file_signals(&mut s, true, false));
+        assert!(!crate::poll_file_signals(&mut s, true, false));
         assert_eq!(s.keymap, keys_before, "config signal must not reload keys.toml");
-        assert_eq!(s.mod_commands, mods_before, "config signal must not reload mods/");
 
         // M20 (F9): ConfigCell::new is confined to state/mod.rs (State::with) and state/settings.rs.
         let state_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/state");
@@ -1786,7 +1667,6 @@ mod tests {
             lointain_core::theme::Theme::default_theme(),
             lointain_core::Browser::first_run(&Config::default().spaces),
             vec![],
-            Mods::default(),
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
         std::fs::write(
@@ -1836,21 +1716,15 @@ mod tests {
         let root = std::env::temp_dir().join(format!("lointain-r3-edges-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
 
-        // X17: real `CONFIG_CHANGED`, `KEYS_CHANGED`, `MODS_CHANGED` flags driven through `poll_inner`!
+        // X17: real `CONFIG_CHANGED` and `KEYS_CHANGED` flags driven through `poll_inner`!
         let dir_flags = root.join("flags");
         files::ensure_defaults(&dir_flags);
-        std::fs::write(
-            dir_flags.join("mods/m1.luau"),
-            "lointain.command({ id = \"m1\", title = \"M1\", keywords = \"m1\" }, function() end)\n",
-        )
-        .unwrap();
         let s_flags = State::with(
             dir_flags.clone(),
             Config::default(),
             lointain_core::theme::Theme::default_theme(),
             lointain_core::Browser::first_run(&Config::default().spaces),
             vec![],
-            Mods::default(),
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
         crate::INITIAL.with(|i| *i.borrow_mut() = Some(s_flags));
@@ -1858,7 +1732,7 @@ mod tests {
         rt.frame(0.0);
         rt.frame(1.0 / 60.0);
 
-        // Edit config.toml + keys.toml + mods/, raise ONLY CONFIG_CHANGED -> only config reloads!
+        // Edit config.toml + keys.toml, raise ONLY CONFIG_CHANGED -> only config reloads!
         let cfg_text = lointain_core::config_edit::set_config_key(
             &std::fs::read_to_string(dir_flags.join("config.toml")).unwrap(),
             None,
@@ -1868,22 +1742,15 @@ mod tests {
         std::fs::write(dir_flags.join("config.toml"), cfg_text).unwrap();
         std::fs::write(dir_flags.join("keys.toml"), "\"sidebar.toggle\" = \"cmd+k\"\n").unwrap();
         let keys_before = rt.state.keymap.clone();
-        crate::signal_file_changes(files::FileChanges { config: true, keys: false, mods: false });
+        crate::signal_file_changes(files::FileChanges { config: true, keys: false });
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.config().transparency, "high", "CONFIG_CHANGED must reload config.toml in poll_inner");
         assert_eq!(rt.state.keymap, keys_before, "CONFIG_CHANGED alone must not reload keys.toml");
-        assert!(rt.state.mod_commands.is_empty(), "CONFIG_CHANGED alone must not reload mods/");
 
-        // Raise KEYS_CHANGED -> keys.toml reloads; mods/ still untouched!
-        crate::signal_file_changes(files::FileChanges { config: false, keys: true, mods: false });
+        // Raise KEYS_CHANGED -> keys.toml reloads!
+        crate::signal_file_changes(files::FileChanges { config: false, keys: true });
         rt.frame(1.0 / 60.0);
         assert_ne!(rt.state.keymap, keys_before, "KEYS_CHANGED must reload keys.toml in poll_inner");
-        assert!(rt.state.mod_commands.is_empty(), "KEYS_CHANGED alone must not reload mods/");
-
-        // Raise MODS_CHANGED -> mods/ reloads!
-        crate::signal_file_changes(files::FileChanges { config: false, keys: false, mods: true });
-        rt.frame(1.0 / 60.0);
-        assert!(rt.state.mod_commands.iter().any(|c| c.title == "M1"), "MODS_CHANGED must reload mods/ in poll_inner");
 
         // X1: on_quit flushes pending unsaved edits when config.toml becomes writable!
         #[cfg(unix)]
@@ -1910,7 +1777,6 @@ mod tests {
             lointain_core::theme::Theme::default_theme(),
             lointain_core::Browser::first_run(&Config::default().spaces),
             vec![],
-            Mods::default(),
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
         crate::settings::set_transparency(&mut s, "bogus");
@@ -1957,7 +1823,6 @@ mod tests {
             lointain_core::theme::Theme::default_theme(),
             lointain_core::Browser::first_run(&Config::default().spaces),
             vec![],
-            Mods::default(),
             Box::new(lointain_engine::seam::Replay::new(vec![])),
         );
         crate::settings::set_transparency(&mut s_win, "high");
@@ -1987,7 +1852,6 @@ mod tests {
                 lointain_core::theme::Theme::default_theme(),
                 lointain_core::Browser::first_run(&Config::default().spaces),
                 vec![],
-                Mods::default(),
                 Box::new(lointain_engine::seam::Replay::new(vec![])),
             );
             std::fs::set_permissions(&cfg_keep, std::fs::Permissions::from_mode(0o444)).unwrap();
@@ -2035,7 +1899,6 @@ mod tests {
                 lointain_core::theme::Theme::default_theme(),
                 lointain_core::Browser::first_run(&Config::default().spaces),
                 vec![],
-                Mods::default(),
                 Box::new(lointain_engine::seam::Replay::new(vec![])),
             );
             crate::settings::set_transparency(&mut s_miss, "high");

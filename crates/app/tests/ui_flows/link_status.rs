@@ -34,7 +34,6 @@ fn runtime_with_replay(
         lointain_core::theme::Theme::default_theme(),
         b,
         vec![],
-        Default::default(),
         engine,
     );
     s.bar_inline = true;

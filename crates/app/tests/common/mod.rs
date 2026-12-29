@@ -198,7 +198,6 @@ pub fn replay_state() -> (State, Rc<RefCell<Replay>>, TempDirGuard) {
         lointain_core::theme::Theme::default_theme(),
         lointain_core::Browser::first_run(&cfg.spaces),
         vec![],
-        Default::default(),
         engine,
     );
     s.set_keymap(Default::default());

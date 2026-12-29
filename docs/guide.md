@@ -8,7 +8,7 @@
 
 ## One command bar for everything
 
-Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, Luau mods, and **63 built-in commands** as you type.
+Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, and **63 built-in commands** as you type.
 
 - **Smart ranking and inline completion.** Queries without a strong tab or command match put web search first, with live suggestions underneath (off in private browsing). Pages from your history are ordered by how well they match and by how often and how recently you visited them, so this week's page comes before last year's. A page you pick a few times for the same letters comes first for them; the bar remembers that with your history, clears it with your history, and never learns in private browsing. Several words match in any order, in the title or the address (`booking ortisei`). Typing a visited host (`gi` → `github.com`) completes inline: press **→** to accept or **Enter** to open.
 - **Fast keyboard navigation.** Cycle results with **↓ / ↑** or **Tab / ⇧Tab**. Press **→** on a Space, command, or empty bar to open follow-up options: switch search engines, search in a split or private tab, move tabs, or preview Space colours live.

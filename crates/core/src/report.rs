@@ -108,12 +108,11 @@ impl Recent {
 pub const MAX_FAILURES: usize = 16;
 
 /// Whitelisted startup and subsystem failure codes. Never a path, URL, or user string.
-pub const SUBSYSTEM_FAILURES: [&str; 7] = [
+pub const SUBSYSTEM_FAILURES: [&str; 6] = [
     "startup.config",
     "startup.session",
     "startup.history",
     "startup.jars",
-    "startup.mods",
     "startup.extensions",
     "agent.failed",
 ];
@@ -202,7 +201,6 @@ impl Failure {
                 "startup.session" => "saved session could not be read".into(),
                 "startup.history" => "history could not be opened".into(),
                 "startup.jars" => "Space logins could not be matched".into(),
-                "startup.mods" => "mods could not be loaded".into(),
                 "startup.extensions" => "an extension could not be loaded".into(),
                 "agent.failed" => "agent task failed".into(),
                 other => format!("subsystem: {other}"),

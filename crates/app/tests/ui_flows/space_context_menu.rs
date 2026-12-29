@@ -480,7 +480,6 @@ fn deleting_a_space_by_dialog_or_ipc_cleans_all_per_tab_state() {
             lointain_core::theme::Theme::default_theme(),
             b,
             vec![],
-            Default::default(),
             engine,
         );
         st.engine_live = true;

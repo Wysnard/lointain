@@ -173,13 +173,7 @@ fn bar_settings_has_single_extensions_and_mods_section_unique_keys_and_working_k
     press_key_at(&mut rt, Key::Escape, &mut t);
     assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Settings)));
 
-    // 2. Filter for "luau" -> Enter toggles `mods.enabled`.
-    let before_mods = rt.state.config().mods.enabled;
-    type_text_at(&mut rt, "luau", &mut t);
-    press_key_at(&mut rt, Key::Enter, &mut t);
-    assert_eq!(rt.state.config().mods.enabled, !before_mods);
-
-    // 3. Reopen bar-settings and filter for "unpacked" -> Enter opens SettingEdit("extensions").
+    // 2. Reopen bar-settings and filter for "unpacked" -> Enter opens SettingEdit("extensions").
     let mut rt = run_scene("bar-settings", (1320.0, 860.0), |_| {});
     let mut t = 0.1;
     type_text_at(&mut rt, "unpacked", &mut t);

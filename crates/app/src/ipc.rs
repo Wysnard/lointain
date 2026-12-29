@@ -1361,9 +1361,6 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
             if let Some(a) = Action::from_id(&id) {
                 s.run(a, tx);
                 (IpcResponse::ok(serde_json::json!({ "action": a.id(), "title": a.title() })), true)
-            } else if s.mod_commands.iter().any(|m| m.id == id) {
-                s.run_mod(&id, tx);
-                (IpcResponse::ok(serde_json::json!({ "mod": id })), true)
             } else {
                 (IpcResponse::err(format!("unknown action '{id}'. Run 'lointain action --list' to see available actions.")), false)
             }

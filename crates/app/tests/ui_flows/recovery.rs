@@ -36,7 +36,7 @@ fn make_app(size: (f32, f32), steps: Vec<Step>, tweak: impl FnOnce(&mut State)) 
         t.title = "The Dolomites".into();
         t.loading = false;
     }
-    let mut s = State::with(dir, Config::default(), Theme::default_theme(), browser, vec![], Default::default(), engine);
+    let mut s = State::with(dir, Config::default(), Theme::default_theme(), browser, vec![], engine);
     s.set_keymap(Default::default());
     s.bar_inline = true;
     tweak(&mut s);

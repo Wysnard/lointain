@@ -372,7 +372,7 @@ impl Action {
             Action::Reload => "refresh",
             Action::Back | Action::Forward => "history navigate",
             Action::CopyUrl => "link clipboard share",
-            Action::OpenConfig => "settings preferences options customize toml mods",
+            Action::OpenConfig => "settings preferences options customize toml",
             Action::LoadExtension => "addon plugin install unpacked",
             Action::Extensions => "addon plugin chrome://extensions lointain://extensions remove uninstall disable enable site access permissions",
             Action::ExtensionDeveloperMode => "addon plugin extensions developer mode unpacked reload inspect",

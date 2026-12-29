@@ -32,7 +32,7 @@ fn demo() -> Demo {
     let name = std::thread::current().name().unwrap_or("keys").replace("::", "-");
     let dir = std::env::temp_dir().join(format!("lointain-sidebar-keys-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
-    let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], engine);
     s.set_keymap(Default::default());
     s.bar_inline = true;
     let sp = s.b.active_space;

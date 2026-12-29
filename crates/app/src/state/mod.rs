@@ -15,7 +15,7 @@ use lointain_core::config::{Appearance, Config};
 use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget, PickSearchOutcome};
 use lointain_core::session;
 use lointain_core::theme::Theme;
-use lointain_core::url::{self, Typed};
+use lointain_core::url;
 use lointain_core::{ArchiveId, Browser, CloseOutcome, FolderId, Placement, Section, SpaceId, TabId};
 use lointain_engine as engine;
 use lointain_engine::Command;
@@ -23,7 +23,6 @@ use lointain_engine::seam::Host;
 use rune::{TextEdit, Tx};
 
 use crate::files;
-use crate::mods::{self, Mods};
 
 /// The bar's "Keyboard shortcuts" command (opens Settings → Shortcuts).
 const KEYS_COMMAND: &str = "lointain:keys";
@@ -124,8 +123,8 @@ pub struct State {
     pub dir: PathBuf,
     config: settings::ConfigCell,
     setting_queue: lointain_core::settings_events::SettingQueue,
-    /// Last parse problems per config file (`0 = config.toml`, `1 = keys.toml`, `2 = mods/`).
-    file_problems: [Vec<String>; 3],
+    /// Last parse problems per config file (`0 = config.toml`, `1 = keys.toml`).
+    file_problems: [Vec<String>; 2],
     /// Combined file problems last surfaced to `ToastSource::Config`, so no-op reloads while
     /// another file has a problem neither redraw nor re-pop the same pill.
     last_file_problems: Vec<String>,
@@ -283,8 +282,6 @@ pub struct State {
     pub first_load: Option<std::time::Instant>,
     /// No page has finished loading yet this launch.
     pub nothing_loaded: bool,
-    pub mods: Mods,
-    pub mod_commands: Vec<ModCommand>,
     /// Closed tabs, oldest first, for ⇧⌘T (`shelf.rs`): memory only, never saved.
     pub closed: Vec<lointain_core::shelf::ClosedTab>,
     pub(crate) closed_seq: u64,
@@ -515,16 +512,14 @@ impl State {
             session::visit(&mut history, u, t, i as u64, 1000);
         }
         // Demo data for headless scenes: no Chromium, so an empty replay answers.
-        let mut st = State::with(PathBuf::from("/nonexistent"), Config::default(), theme, b, history, Mods::default(), Box::new(engine::seam::Replay::new(vec![])));
+        let mut st = State::with(PathBuf::from("/nonexistent"), Config::default(), theme, b, history, Box::new(engine::seam::Replay::new(vec![])));
         st.bar_inline = true;
         st
     }
 
     /// A browser state talking to Chromium through `engine`: the real one live (`seam::live()`),
     /// a replay in tests. Given here, before anything can send, so nothing reaches another engine.
-    pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, mods: Mods, engine: Box<dyn engine::Engine>) -> State {
-        let mod_commands = mods.commands();
-        let initial_mod_problems = mods.problems.clone();
+    pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, engine: Box<dyn engine::Engine>) -> State {
         let mut settings = crate::settings::SettingsState::default();
         settings.sync_from(&config);
         let copy_hint_learned = files::read_copy_hint_learned(&dir);
@@ -535,7 +530,7 @@ impl State {
             dir,
             config: settings::ConfigCell::new(config),
             setting_queue: Default::default(),
-            file_problems: [Vec::new(), Vec::new(), initial_mod_problems],
+            file_problems: [Vec::new(), Vec::new()],
             last_file_problems: Vec::new(),
             file_problem_dismissed: false,
             unsaved_config_edits: Vec::new(),
@@ -637,8 +632,6 @@ impl State {
             real_keychain: false,
             first_load: None,
             nothing_loaded: true,
-            mods,
-            mod_commands,
             closed: vec![],
             closed_seq: 0,
             shelf_time: Default::default(),

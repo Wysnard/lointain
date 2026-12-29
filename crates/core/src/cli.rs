@@ -92,7 +92,6 @@ pub enum Cmd {
     Keys(KeysCmd),
     Theme(ThemeCmd),
     Extensions(ExtCmd),
-    Mods(ModCmd),
     Session(SessionCmd),
     InstallCli { dir: Option<String> },
     // ---- The browser tools for an agent, as an MCP server on stdin and stdout ----
@@ -270,14 +269,6 @@ pub enum ExtAction {
     Shortcut { command: String, keys: Option<String> },
     /// Makes a shortcut work everywhere on the Mac, or only in Lointain.
     ShortcutScope { command: String, global: bool },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum ModCmd {
-    List,
-    Path,
-    Enable,
-    Disable,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -463,7 +454,6 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
         "keys" | "shortcuts" | "keybindings" => Cmd::Keys(parse_keys(tail)?),
         "theme" | "appearance" => Cmd::Theme(parse_theme(tail)?),
         "extensions" | "ext" => Cmd::Extensions(parse_extensions(tail)?),
-        "mods" | "mod" => Cmd::Mods(parse_mods(tail)?),
         "session" | "sessions" => Cmd::Session(parse_session(tail)?),
         "install-cli" => Cmd::InstallCli { dir: tail.first().cloned() },
         "mcp" => parse_mcp(tail)?,
@@ -1119,16 +1109,6 @@ fn parse_extensions_live(sub: &str, args: &[String]) -> Result<ExtCmd, String> {
     }
 }
 
-fn parse_mods(args: &[String]) -> Result<ModCmd, String> {
-    match args.first().map(String::as_str) {
-        None | Some("list") => Ok(ModCmd::List),
-        Some("path") => Ok(ModCmd::Path),
-        Some("enable") => Ok(ModCmd::Enable),
-        Some("disable") => Ok(ModCmd::Disable),
-        Some(other) => Err(format!("unknown mods subcommand '{other}' (expected list, path, enable, disable)")),
-    }
-}
-
 fn parse_session(args: &[String]) -> Result<SessionCmd, String> {
     match args.first().map(String::as_str) {
         None | Some("list") => Ok(SessionCmd::List),
@@ -1174,7 +1154,7 @@ LIVE BROWSER CONTROL:
                                                  is to you only: Lointain enforces nothing from it
                        done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
-  action [id|--list]   Run a built-in command-bar action or mod command
+  action [id|--list]   Run a built-in command-bar action
 
 FOR YOUR OWN AGENT:
   mcp                  The browser tools of one agent run, as an MCP server on stdin and stdout.
@@ -1208,7 +1188,6 @@ APP & CONFIG:
                        update | load <folder> | uninstall <ext> --yes (Chromium asks you)
                        shortcuts [ext] | shortcut <ext> <command|popup> <keys|none>
                        shortcut-scope <ext> <command|popup> <global|lointain>
-  mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
   install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
 ";
