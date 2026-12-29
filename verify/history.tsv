@@ -7682,3 +7682,98 @@ ts	id	event	commit	hash	note	result
 2026-12-29T17:55:42Z	split-invariants	sync	61f9b477	a528db106f332b37	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
 2026-12-29T17:55:42Z	split-session	run	61f9b477	896a318e29b1c309	exit 0, 0.2 s	holds
 2026-12-29T17:55:42Z	split-session	sync	61f9b477	896a318e29b1c309	Tab order written once (sidebar_order, model/mod.rs) and used by Space::ordered, ArchivedSpace::ordered, the shelf's restore and both session loaders. Same order for a live space; a shelved one now counts an agent's folder after the loose tabs.	holds
+2026-12-29T21:14:01Z	poke-truthful-gates	add	37c2617a	ef7d36d9cb5286ee	wait-loaded stays Pending during recovery retry and fails once settled on recovery or load failure; @SECS wait timeouts reject non-finite or non-positive values without panicking; numeric, enum, no-arg, and path poke steps reject invalid inputs; check BAD exits non-zero; hard deadlines fire even behind stuck waits	unchecked
+2026-12-29T21:14:01Z	test-sites-watch-pid	add	37c2617a	f4a6c38965619810	Under --watch-pid-file, test-sites.py emits a valid LOINTAIN_TEST_SITES mapping, stays serving after its starter exits while the watched PID is alive, and exits within 2.5s after the watched PID dies	unchecked
+2026-12-29T21:14:01Z	waived-scripts-diff-png-swift	waive	37c2617a		Dev-only PNG diff/bounding-box helper for scripts/compare-scenes.sh; no browser runtime logic	waived
+2026-12-29T21:14:01Z	waived-scripts-scene-diff-py	waive	37c2617a		Dev-only JSON scene tree diff formatter for scripts/compare-scenes.sh; no browser runtime logic	waived
+2026-12-29T21:14:01Z	waived-verify-check-test-sites-py	waive	37c2617a		Verification test script itself, not production code	waived
+2026-12-29T21:14:01Z	poke-truthful-gates	run	37c2617a	ef7d36d9cb5286ee	exit 0, 15.4 s	holds
+2026-12-29T21:14:16Z	test-sites-watch-pid	run	37c2617a	f4a6c38965619810	exit 0, 1.9 s	holds
+2026-12-29T21:14:49Z	test-sites-watch-pid	mutate	37c2617a	f4a6c38965619810	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/test-sites-watch-pid.txt	killed 3 of 3
+2026-12-29T21:15:34Z	poke-truthful-gates	mutate	37c2617a	ef7d36d9cb5286ee	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/poke-truthful-gates.txt	killed 3 of 3
+2026-12-29T21:18:37Z	rank-prefix	run	37c2617a	6610cb604b3b1777	exit 0, 0.4 s	holds
+2026-12-29T21:18:38Z	rank-prefix	sync	37c2617a	6610cb604b3b1777	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:18:38Z	seam-replay	run	37c2617a	b7776df25128430e	exit 0, 0.3 s	holds
+2026-12-29T21:18:38Z	seam-replay	sync	37c2617a	b7776df25128430e	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:18:38Z	seam-open-page	run	37c2617a	bd886546fd328e20	exit 0, 16.9 s	holds
+2026-12-29T21:18:55Z	seam-open-page	sync	37c2617a	bd886546fd328e20	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:18:55Z	seam-check	run	37c2617a	b7776df25128430e	exit 0, 0.3 s	holds
+2026-12-29T21:18:56Z	seam-check	sync	37c2617a	b7776df25128430e	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:18:56Z	seam-flows	run	37c2617a	b9c9e29f30c7f19f	exit 0, 0.3 s	holds
+2026-12-29T21:18:56Z	seam-flows	sync	37c2617a	b9c9e29f30c7f19f	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:18:56Z	seam-app-side	run	37c2617a	4ab27a082de416e1	exit 0, 0.3 s	holds
+2026-12-29T21:18:57Z	seam-app-side	sync	37c2617a	4ab27a082de416e1	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:18:57Z	seam-host	run	37c2617a	929c4316a6da2491	exit 0, 0.3 s	holds
+2026-12-29T21:18:57Z	seam-host	sync	37c2617a	929c4316a6da2491	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:18:57Z	seam-events	run	37c2617a	22b189895c066355	exit 0, 0.3 s	holds
+2026-12-29T21:18:57Z	seam-events	sync	37c2617a	22b189895c066355	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:18:58Z	seam-sweep	run	37c2617a	4d05a737e0ba26d8	exit 0, 14 s	holds
+2026-12-29T21:19:12Z	seam-sweep	sync	37c2617a	4d05a737e0ba26d8	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:12Z	seam-events-sweep	run	37c2617a	b0c04aa5ea2434f4	exit 0, 7.5 s	holds
+2026-12-29T21:19:19Z	seam-events-sweep	sync	37c2617a	b0c04aa5ea2434f4	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:19Z	ui-idle-no-work	run	37c2617a	d7e77cdf6c521bd0	exit 0, 3.1 s	holds
+2026-12-29T21:19:22Z	ui-idle-no-work	sync	37c2617a	d7e77cdf6c521bd0	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:23Z	split-flows	run	37c2617a	cbe9935fd0dcda21	exit 0, 0.3 s	holds
+2026-12-29T21:19:23Z	split-flows	sync	37c2617a	cbe9935fd0dcda21	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:23Z	private-no-leak	run	37c2617a	8798ff4ff6512e31	exit 0, 7 s	holds
+2026-12-29T21:19:30Z	private-no-leak	sync	37c2617a	8798ff4ff6512e31	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:30Z	private-flow	run	37c2617a	bf6efcc71b2c31bc	exit 0, 0.3 s	holds
+2026-12-29T21:19:30Z	private-flow	sync	37c2617a	bf6efcc71b2c31bc	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:31Z	private-jars	run	37c2617a	74d8c4e17048e33f	exit 0, 3.4 s	holds
+2026-12-29T21:19:34Z	private-jars	sync	37c2617a	74d8c4e17048e33f	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:34Z	appearance-controls	run	37c2617a	ca15c61d3248a6be	exit 0, 11.3 s	holds
+2026-12-29T21:19:46Z	appearance-controls	sync	37c2617a	ca15c61d3248a6be	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:46Z	bar-scope	run	37c2617a	cfdf885737e051fb	exit 0, 0.8 s	holds
+2026-12-29T21:19:46Z	bar-scope	sync	37c2617a	cfdf885737e051fb	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:47Z	settings-config-edit	run	37c2617a	7295f396a7946131	exit 0, 1.1 s	holds
+2026-12-29T21:19:48Z	settings-config-edit	sync	37c2617a	7295f396a7946131	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:48Z	toast-notifications	run	37c2617a	48c4c1798fd44d35	exit 0, 1.2 s	holds
+2026-12-29T21:19:49Z	toast-notifications	sync	37c2617a	48c4c1798fd44d35	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:49Z	settings-parity	run	37c2617a	804b129975c9d678	exit 0, 0.7 s	holds
+2026-12-29T21:19:50Z	settings-parity	sync	37c2617a	804b129975c9d678	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:50Z	extensions-tiles	run	37c2617a	0766db7d3cb4e0ca	exit 0, 1.1 s	holds
+2026-12-29T21:19:51Z	extensions-tiles	sync	37c2617a	0766db7d3cb4e0ca	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:51Z	score-early-reject	run	37c2617a	6610cb604b3b1777	exit 0, 0.2 s	holds
+2026-12-29T21:19:51Z	score-early-reject	sync	37c2617a	6610cb604b3b1777	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:52Z	extensions-dock	run	37c2617a	6171a79df2063c42	exit 0, 1 s	holds
+2026-12-29T21:19:53Z	extensions-dock	sync	37c2617a	6171a79df2063c42	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:53Z	rank-equivalence	run	37c2617a	b9cca1ea3ef8444f	exit 0, 0.4 s	holds
+2026-12-29T21:19:53Z	rank-equivalence	sync	37c2617a	b9cca1ea3ef8444f	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:53Z	ext-settings-sole-manager	run	37c2617a	9ebe005d70b1b51a	exit 0, 0.3 s	holds
+2026-12-29T21:19:54Z	ext-settings-sole-manager	sync	37c2617a	9ebe005d70b1b51a	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:54Z	jar-move-hint	run	37c2617a	f517307c066ad3e2	exit 0, 4.3 s	holds
+2026-12-29T21:19:58Z	jar-move-hint	sync	37c2617a	f517307c066ad3e2	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:58Z	folder-app-flows	run	37c2617a	fab2025aec0a44e9	exit 0, 0.9 s	holds
+2026-12-29T21:19:59Z	folder-app-flows	sync	37c2617a	fab2025aec0a44e9	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:19:59Z	agent-run-tokens	run	37c2617a	a7a56febc9ddd13f	exit 0, 6.2 s	holds
+2026-12-29T21:20:05Z	agent-run-tokens	sync	37c2617a	a7a56febc9ddd13f	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:06Z	cmd-t-bar-overlay-and-battle-invariants	run	37c2617a	9f4939aab2ffd545	exit 0, 1.3 s	holds
+2026-12-29T21:20:07Z	cmd-t-bar-overlay-and-battle-invariants	sync	37c2617a	9f4939aab2ffd545	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:07Z	browser-break-scenarios	run	37c2617a	c176598bae1942aa	exit 0, 1 s	holds
+2026-12-29T21:20:08Z	browser-break-scenarios	sync	37c2617a	c176598bae1942aa	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:08Z	leave-site-dialogs	run	37c2617a	0569440b99ed3e4a	exit 0, 0.3 s	holds
+2026-12-29T21:20:08Z	leave-site-dialogs	sync	37c2617a	0569440b99ed3e4a	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:08Z	cli-space-name-cap	run	37c2617a	59725b9f4369440a	exit 0, 0.2 s	holds
+2026-12-29T21:20:09Z	cli-space-name-cap	sync	37c2617a	59725b9f4369440a	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:09Z	agent-ask-never-hangs	run	37c2617a	0a17efb4102529fd	exit 0, 5.8 s	holds
+2026-12-29T21:20:15Z	agent-ask-never-hangs	sync	37c2617a	0a17efb4102529fd	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:15Z	agent-held-press	run	37c2617a	59725b9f4369440a	exit 0, 0.3 s	holds
+2026-12-29T21:20:15Z	agent-held-press	sync	37c2617a	59725b9f4369440a	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:15Z	report-says-nothing-private	run	37c2617a	a5bb6ed0def6cf03	exit 0, 0.4 s	holds
+2026-12-29T21:20:16Z	report-says-nothing-private	sync	37c2617a	a5bb6ed0def6cf03	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:16Z	report-only-a-real-crash	run	37c2617a	d01c546445b23c7c	exit 0, 1.5 s	holds
+2026-12-29T21:20:17Z	report-only-a-real-crash	sync	37c2617a	d01c546445b23c7c	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:18Z	settings-places	run	37c2617a	57bcdfd0b06f22fe	exit 0, 0.6 s	holds
+2026-12-29T21:20:18Z	settings-places	sync	37c2617a	57bcdfd0b06f22fe	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:18Z	settings-fields	run	37c2617a	4779c6c6a23d2e57	exit 0, 0.5 s	holds
+2026-12-29T21:20:19Z	settings-fields	sync	37c2617a	4779c6c6a23d2e57	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:19Z	dark-follows-the-mac	run	37c2617a	2b2c96f7c98cb788	exit 0, 0.2 s	holds
+2026-12-29T21:20:19Z	dark-follows-the-mac	sync	37c2617a	2b2c96f7c98cb788	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:19Z	dark-scheme-carries-over	run	37c2617a	a70f57bd8ad6cfc0	exit 0, 0.2 s	holds
+2026-12-29T21:20:20Z	dark-scheme-carries-over	sync	37c2617a	a70f57bd8ad6cfc0	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:20Z	settings-events-core	run	37c2617a	704965a62c3a5c2d	exit 0, 0.2 s	holds
+2026-12-29T21:20:20Z	settings-events-core	sync	37c2617a	704965a62c3a5c2d	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:20Z	settings-event-routes	run	37c2617a	f4ee335fc9c0144c	exit 0, 0.3 s	holds
+2026-12-29T21:20:20Z	settings-event-routes	sync	37c2617a	f4ee335fc9c0144c	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds
+2026-12-29T21:20:20Z	poke-truthful-gates	run	37c2617a	b3004bac73290a9a	exit 0, 0.3 s	holds
+2026-12-29T21:20:21Z	poke-truthful-gates	sync	37c2617a	b3004bac73290a9a	Verified passing on chore/faster-feedback-loop; covered changes reviewed (no regression to stated property)	holds

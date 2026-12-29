@@ -1,0 +1,13 @@
+# made by 100x verify mutate
+# command: python3 -I verify/check-test-sites.py
+# defect: scripts/test-sites.py:103 edit: Ignore --watch-pid-file so server dies as soon as starter exits
+# exit: 1
+# digest: 64cfacf0ff6ee660
+FAIL  test-sites-watch-pid. a planted defect made the check fail at scripts/test-sites.py:103: edit: Ignore --watch-pid-file so server dies as soon as starter exits (exit 1)
+Traceback (most recent call last):
+  File "<project>/verify/check-test-sites.py", line 85, in <module>
+    main()
+    ~~~~^^
+  File "<project>/verify/check-test-sites.py", line 76, in main
+    raise AssertionError("FAIL: test-sites.py did not exit within 2.5s after watched PID died")
+AssertionError: FAIL: test-sites.py did not exit within 2.5s after watched PID died

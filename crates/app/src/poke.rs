@@ -138,6 +138,8 @@ fn parse_wait(action: &str) -> Result<(&str, f64, &str), String> {
     Ok((name, timeout, arg))
 }
 
+// ---- Plan parsing & scheduling ----
+
 fn parse(v: &str) -> (Vec<Entry>, bool) {
     let mut steps = Vec::new();
     let mut sequential = false;
@@ -449,6 +451,8 @@ pub(crate) fn run_live(s: &mut State, step: &str, tx: &mut Tx) -> Result<(serde_
         StepOutcome::Err(e) => Err(e),
     }
 }
+
+// ---- Live IPC & step dispatch ----
 
 fn run(s: &mut State, step: &str, tx: &mut Tx) {
     let mut outcome = StepOutcome::Ok;
@@ -846,6 +850,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 s.engine.send(engine::Command::Find { tab: t.0, text: s.find.searched.clone(), forward: true, next: true });
             }
         }
+        // ---- Page navigation, drags & splits ----
         "go" => {
             if arg.trim().is_empty() {
                 *outcome = StepOutcome::Err("go: missing URL".into());
@@ -1333,6 +1338,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
 
 /// Where the live swipe checks put the pointer: over the sidebar's tab list (window points).
 const SWIPE_AT: (f64, f64) = (120.0, 330.0);
+
+// ---- Unit tests ----
 
 #[cfg(test)]
 mod tests {
