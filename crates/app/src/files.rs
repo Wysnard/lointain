@@ -269,7 +269,6 @@ impl FileChanges {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct WatchSignal {
-    sync_watches: bool,
     check_config: bool,
     check_keys: bool,
     check_mods: bool,
@@ -277,14 +276,13 @@ struct WatchSignal {
 }
 
 impl WatchSignal {
-    const ALL: Self = Self { sync_watches: true, check_config: true, check_keys: true, check_mods: true, check_ext: true };
+    const ALL: Self = Self { check_config: true, check_keys: true, check_mods: true, check_ext: true };
 
     fn any(self) -> bool {
-        self.sync_watches || self.check_config || self.check_keys || self.check_mods || self.check_ext
+        self.check_config || self.check_keys || self.check_mods || self.check_ext
     }
 
     fn merge(&mut self, other: Self) {
-        self.sync_watches |= other.sync_watches;
         self.check_config |= other.check_config;
         self.check_keys |= other.check_keys;
         self.check_mods |= other.check_mods;
@@ -315,15 +313,20 @@ impl WatchRoots {
         Self { dir, mods, profile, default, extensions }
     }
 
-    fn targets(&self) -> [(&Path, rune_fs_watch::RecursiveMode); 5] {
+    /// Watches every folder, those that are not there yet too: `mods/` is optional, and Chromium
+    /// makes the profile's after the first start.
+    fn register(&self, watcher: &mut rune_fs_watch::Watcher) -> rune_fs_watch::Result<()> {
         use rune_fs_watch::RecursiveMode::{NonRecursive, Recursive};
-        [
+        for (path, mode) in [
             (&self.dir, NonRecursive),
             (&self.mods, NonRecursive),
             (&self.profile, NonRecursive),
             (&self.default, NonRecursive),
             (&self.extensions, Recursive),
-        ]
+        ] {
+            watcher.watch_when_present(path, mode)?;
+        }
+        Ok(())
     }
 }
 
@@ -346,18 +349,6 @@ fn normalize_watch_path(path: &Path) -> PathBuf {
 }
 
 #[cfg(unix)]
-fn dir_identity(path: &Path) -> Option<(u64, u64)> {
-    use std::os::unix::fs::MetadataExt;
-    let meta = std::fs::metadata(path).ok()?;
-    meta.is_dir().then_some((meta.dev(), meta.ino()))
-}
-
-#[cfg(not(unix))]
-fn dir_identity(path: &Path) -> Option<(u64, u64)> {
-    std::fs::metadata(path).ok()?.is_dir().then_some((0, 0))
-}
-
-#[cfg(unix)]
 fn file_inode(meta: &std::fs::Metadata) -> u64 {
     use std::os::unix::fs::MetadataExt;
     meta.ino()
@@ -366,37 +357,6 @@ fn file_inode(meta: &std::fs::Metadata) -> u64 {
 #[cfg(not(unix))]
 fn file_inode(_meta: &std::fs::Metadata) -> u64 {
     0
-}
-
-struct WatchSet {
-    roots: WatchRoots,
-    registered: [Option<(u64, u64)>; 5],
-}
-
-impl WatchSet {
-    fn new(roots: WatchRoots) -> Self {
-        Self { roots, registered: [None; 5] }
-    }
-
-    /// Registers watches on every target directory that exists (or whose inode changed after
-    /// replacement) and unwatches directories that disappeared.
-    fn sync(&mut self, watcher: &mut rune_fs_watch::Watcher) {
-        let targets = self.roots.targets();
-        for (slot, (target, mode)) in self.registered.iter_mut().zip(targets) {
-            match dir_identity(target) {
-                Some(id) if *slot != Some(id) => {
-                    if watcher.watch(target, mode).is_ok() {
-                        *slot = Some(id);
-                    }
-                }
-                None if slot.is_some() => {
-                    let _ = watcher.unwatch(target);
-                    *slot = None;
-                }
-                _ => {}
-            }
-        }
-    }
 }
 
 fn is_own_file(name: &std::ffi::OsStr) -> bool {
@@ -425,12 +385,10 @@ fn classify_event(roots: &WatchRoots, event: &rune_fs_watch::WatchEvent) -> Watc
             continue;
         }
         if path == &roots.mods {
-            sig.sync_watches = true;
             sig.check_mods = true;
             continue;
         }
         if path == &roots.profile || path == &roots.default || path == &roots.extensions {
-            sig.sync_watches = true;
             sig.check_ext = true;
             continue;
         }
@@ -524,7 +482,8 @@ pub fn watch(
         if sig.any() {
             let _ = cb_tx.send(WatchMsg::Signal(sig));
         }
-    });
+    })
+    .and_then(|mut watcher| roots.register(&mut watcher).map(|()| watcher));
 
     let unpacked = ext_watch.unpacked;
     let mut last_extensions = ext_watch.initial_extensions;
@@ -532,9 +491,7 @@ pub fn watch(
     let mut icon_cache = crate::extensions::IconCache::seeded(&last_extensions, &ext_watch.initial_icons);
 
     match watcher {
-        Ok(mut watcher) => {
-            let mut watch_set = WatchSet::new(roots);
-            watch_set.sync(&mut watcher);
+        Ok(watcher) => {
             let mut last_cfg = file_stamp(&dir.join("config.toml"));
             let mut last_keys = file_stamp(&dir.join("keys.toml"));
             let mut last_mods = mods_stamp(&dir);
@@ -555,9 +512,6 @@ pub fn watch(
                         }
                         if stop {
                             break;
-                        }
-                        if sig.sync_watches {
-                            watch_set.sync(&mut watcher);
                         }
                         let mut delta = FileChanges::default();
                         if sig.check_config {
@@ -1109,13 +1063,13 @@ mod session_file_tests {
         }
 
         let cfg = super::classify_event(&roots, &ev(dir.join("config.toml")));
-        assert!(cfg.check_config && !cfg.check_keys && !cfg.check_mods && !cfg.check_ext && !cfg.sync_watches);
+        assert!(cfg.check_config && !cfg.check_keys && !cfg.check_mods && !cfg.check_ext);
 
         let keys_ev = super::classify_event(&roots, &ev(dir.join("keys.toml")));
-        assert!(keys_ev.check_keys && !keys_ev.check_config && !keys_ev.check_mods && !keys_ev.check_ext && !keys_ev.sync_watches);
+        assert!(keys_ev.check_keys && !keys_ev.check_config && !keys_ev.check_mods && !keys_ev.check_ext);
 
         let mod_ev = super::classify_event(&roots, &ev(dir.join("mods/hello.luau")));
-        assert!(mod_ev.check_mods && !mod_ev.check_config && !mod_ev.check_keys && !mod_ev.check_ext && !mod_ev.sync_watches);
+        assert!(mod_ev.check_mods && !mod_ev.check_config && !mod_ev.check_keys && !mod_ev.check_ext);
 
         for noise in ["Profile/Default/Cookies", "Profile/Default/History", "Profile/Default/Preferences.tmp"] {
             assert!(!super::classify_event(&roots, &ev(dir.join(noise))).any(), "profile noise should be ignored: {noise}");
@@ -1123,7 +1077,7 @@ mod session_file_tests {
 
         for prefs in ["Profile/Default/Preferences", "Profile/Default/Secure Preferences"] {
             let sig = super::classify_event(&roots, &ev(dir.join(prefs)));
-            assert!(sig.check_ext && !sig.check_config && !sig.sync_watches, "{prefs}");
+            assert!(sig.check_ext && !sig.check_config, "{prefs}");
         }
 
         assert!(
@@ -1183,6 +1137,17 @@ mod session_file_tests {
         // Creating a mod file under mods/ triggers ONLY mods (never config or keys).
         std::fs::write(dir.join("mods/extra.luau"), "-- mod\n").unwrap();
         let d = cfg_rx.recv_timeout(Duration::from_secs(2)).expect("new mod file must notify");
+        assert_eq!(d, super::FileChanges { config: false, keys: false, mods: true });
+        while cfg_rx.try_recv().is_ok() {}
+
+        // A mods/ folder taken away and made again, as a sync tool does, is still followed.
+        std::fs::remove_dir_all(dir.join("mods")).unwrap();
+        cfg_rx.recv_timeout(Duration::from_secs(2)).expect("mods/ taken away must notify");
+        std::fs::create_dir(dir.join("mods")).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        while cfg_rx.try_recv().is_ok() {}
+        std::fs::write(dir.join("mods/again.luau"), "-- mod\n").unwrap();
+        let d = cfg_rx.recv_timeout(Duration::from_secs(2)).expect("a mod in the new mods/ must notify");
         assert_eq!(d, super::FileChanges { config: false, keys: false, mods: true });
         while cfg_rx.try_recv().is_ok() {}
 

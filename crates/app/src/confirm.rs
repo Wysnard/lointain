@@ -416,7 +416,7 @@ impl State {
         self.prepare_for_confirm(tx);
         self.confirm = Some(SpaceConfirm::Answer { folder: fid });
         self.engine.send(lointain_engine::Command::FocusUi);
-        crate::sync_bar_overlay(self, None, false, tx);
+        crate::sync_bar_overlay(self, false, tx);
         tx.focus_when_shown("answer-copy", false);
         tx.animated();
     }
@@ -449,7 +449,7 @@ impl State {
 
     fn show_confirm_overlay(&mut self, tx: &mut Tx) {
         self.engine.send(lointain_engine::Command::FocusUi);
-        crate::sync_bar_overlay(self, None, false, tx);
+        crate::sync_bar_overlay(self, false, tx);
         // Safe default: focus Cancel first so an accidental Enter never lets go or deletes.
         tx.focus_when_shown("confirm-cancel", false);
         tx.animated();
@@ -458,7 +458,7 @@ impl State {
     /// Safely cancels the active confirmation popup without changing anything.
     pub fn cancel_confirm(&mut self, tx: &mut Tx) -> bool {
         let Some(c) = self.confirm.take() else { return false };
-        crate::sync_bar_overlay(self, None, false, tx);
+        crate::sync_bar_overlay(self, false, tx);
         match c {
             SpaceConfirm::DeleteShelved { return_filter: Some(filter), .. } if !self.b.in_private() => {
                 self.open_shelf(tx);
@@ -503,7 +503,7 @@ impl State {
     /// Executes the confirmed Space action via Lointain's existing dispatch paths.
     pub fn accept_confirm(&mut self, tx: &mut Tx) -> bool {
         let Some(c) = self.confirm.take() else { return false };
-        crate::sync_bar_overlay(self, None, false, tx);
+        crate::sync_bar_overlay(self, false, tx);
         match c {
             SpaceConfirm::Archive { space, .. } => {
                 self.archive_space(space);

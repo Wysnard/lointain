@@ -19,10 +19,10 @@ lointain-engine = { path = "crates/engine" }
 lointain-ui = { path = "crates/ui" }
 
 # Rune is pre-release: one exact `dev` rev for every Rune line across the workspace.
-rune = { git = "https://github.com/anomalyco/rune", rev = "b8b3310e5a6bb34c7ba100d9fa42be6b59be086c" }
-rune-fs-watch = { git = "https://github.com/anomalyco/rune", rev = "b8b3310e5a6bb34c7ba100d9fa42be6b59be086c" }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "b8b3310e5a6bb34c7ba100d9fa42be6b59be086c", default-features = false }
-rune-knobs = { git = "https://github.com/anomalyco/rune", rev = "b8b3310e5a6bb34c7ba100d9fa42be6b59be086c", features = ["panel"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "f45386f510abf1170067e6b4b049f42dd77fbc7c" }
+rune-fs-watch = { git = "https://github.com/anomalyco/rune", rev = "f45386f510abf1170067e6b4b049f42dd77fbc7c" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "f45386f510abf1170067e6b4b049f42dd77fbc7c", default-features = false }
+rune-knobs = { git = "https://github.com/anomalyco/rune", rev = "f45386f510abf1170067e6b4b049f42dd77fbc7c", features = ["panel"] }
 
 cef = { version = "=158.1.1", default-features = false, features = ["sandbox", "build-util"] }
 objc2 = "0.6.5"

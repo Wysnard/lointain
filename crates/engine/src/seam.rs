@@ -152,34 +152,24 @@ pub enum Host {
     /// Shows this tab's page window at this rect of the browser window (`None`: no page), and
     /// with a split its partner's beside it. The first is the focused page (the popup's).
     Show(Option<TabKey>, [f64; 4], Option<(TabKey, [f64; 4])>),
-    /// The command bar's window over (`true`) or off the browser window.
+    /// The command bar's window was put over the browser window, and takes the keys (`true`), or taken
+    /// away.
     Overlay(u32, bool),
     /// Laid-out rect (`[x, y, w, h]` in browser-window top-left content points) of the open
     /// command bar or Find pill (`None` when closed), so scroll events outside the card pass
     /// through the full-window overlay to the Chromium page underneath.
     BarCardRect(Option<[f64; 4]>),
-    /// Click-through drag overlay above every page window (no focus taken).
-    DragOverlay(u32, bool),
-    /// Click-through hover preview overlay above every page window (no focus taken).
-    HoverOverlay(u32, bool),
-    /// Click-through link-destination status pill overlay above every page window (no focus taken).
-    StatusOverlay(u32, bool),
+    /// An overlay window of the app's own was made: keeps it out of the Window menu, and a panel from
+    /// taking the keys at a press on what types nothing. The app places it itself.
+    DressOverlay(u32),
     /// Active bottom-left dodge zone `(tab, [x, y, w, h])` in browser-window top-left content
     /// coordinates while a hovered link status pill is visible (`None` when hidden). Used by
     /// AppKit `pointer_moved` to emit `Event::LinkStatusDodge` only on overlap transitions.
     StatusDodgeZone(Option<(TabKey, [f64; 4])>),
-    /// Non-activating bottom-center toast overlay above every page window (`Some(rect)` places and
-    /// shows it at `rect` in top-left content-view coordinates; `None` hides and detaches it).
-    ToastOverlay(u32, Option<[f64; 4]>),
-    /// The agent's pill or card, above every page window at `rect` (top-left content-view
-    /// coordinates; `None` hides and detaches it). `raise` puts it back over a page that was just
-    /// shown; without, only its frame changes, as on every step of a drag. It takes no keys.
-    AgentOverlay { window: u32, rect: Option<[f64; 4]>, raise: bool },
     /// Gives the keyboard to the agent's window: the person opened its card.
     AgentKeys(u32),
-    /// Non-activating floating sidebar peek overlay above every page window (`Some(rect)` places
-    /// and shows it at `rect` in top-left content-view coordinates; `None` hides and detaches it).
-    PeekOverlay(u32, Option<[f64; 4]>),
+    /// The sidebar peek's window while it is up over the pages, for where the pointer is.
+    PeekWindow(Option<u32>),
     /// Active hidden-sidebar auto-reveal hit zones (`Some(zone)` while sidebar is hidden, `None`
     /// while docked), used by AppKit `sendEvent:` for native edge trigger, input routing, page
     /// click dismissal, and reliable leave detection above live CEF child windows.
@@ -218,17 +208,12 @@ pub enum Host {
     /// Whether the Back/Forward navigation history popover is currently open (sent only on
     /// open/close transitions so Escape and clicks on a focused CEF page can dismiss it).
     NavHistoryOpen(bool),
-    /// Non-activating floating Back/Forward navigation history popover above every CEF page window
-    /// (`Some(rect)` places and shows it at `rect` in top-left content-view coordinates; `None`
-    /// hides and detaches it).
-    NavHistoryOverlay(u32, Option<[f64; 4]>),
+    /// The Back/Forward list's window while it is up over the pages, for where the pointer is.
+    NavHistoryWindow(Option<u32>),
     /// Currently pinned tab keys (`Placement::Pinned`), sent only when the pinned set changes so
     /// CEF's synchronous navigation handlers can route outbound pinned-tab clicks to Link Preview
     /// without flashing or navigating the source page.
     PinnedTabs(Vec<TabKey>),
-    /// Places (or hides/detaches) the in-app Link Preview Rune overlay window above every normal
-    /// CEF page window at `rect` (top-left content-view coordinates of the browser window).
-    PreviewOverlay(u32, Option<[f64; 4]>),
     /// Attaches a live CEF preview browser (`tab`) as a child of `host_window` (either the in-app
     /// Link Preview overlay or the standalone lightweight external window) at `rect` (top-left
     /// content-view coordinates of `host_window`) with bottom-rounded `corner_radius`.
@@ -269,18 +254,13 @@ pub trait Engine {
     fn app_active(&self) -> bool;
     /// This tab's page window has the keyboard.
     fn page_is_key(&self, tab: TabKey) -> bool;
-    /// Whether the bar overlay window is currently visible and attached above pages.
-    fn overlay_visible(&self, _window_number: u32) -> bool {
-        true
-    }
     /// Seconds since a mouse button last went down in one of the app's windows, or None when none
     /// has. It tells a page that took the keys because the person clicked it from one Chromium
     /// focused by itself.
     fn pressed_ago(&self) -> Option<f64> {
         None
     }
-    /// Whether a window of Lointain's lets the mouse through: Rune sets that as it shows one, which
-    /// can come after the window was placed.
+    /// Whether a window of Lointain's lets the mouse through, for the live checks.
     fn ignores_mouse(&self, _window_number: u32) -> bool {
         false
     }
@@ -389,14 +369,10 @@ impl Engine for Cef {
             Host::Show(tab, rect, partner) => crate::show(tab, rect, partner),
             Host::Overlay(n, visible) => crate::overlay(n, visible),
             Host::BarCardRect(rect) => crate::set_bar_card_rect(rect),
-            Host::DragOverlay(n, visible) => crate::drag_overlay(n, visible),
-            Host::HoverOverlay(n, visible) => crate::hover_overlay(n, visible),
-            Host::StatusOverlay(n, visible) => crate::status_overlay(n, visible),
+            Host::DressOverlay(n) => crate::dress_overlay(n),
             Host::StatusDodgeZone(zone) => crate::set_status_dodge_zone(zone),
-            Host::ToastOverlay(n, rect) => crate::toast_overlay(n, rect),
-            Host::AgentOverlay { window, rect, raise } => crate::agent_overlay(window, rect, raise),
             Host::AgentKeys(n) => crate::agent_keys(n),
-            Host::PeekOverlay(n, rect) => crate::peek_overlay(n, rect),
+            Host::PeekWindow(n) => crate::set_peek_window(n),
             Host::PeekZone(zone) => crate::set_peek_zone(zone),
             Host::PagesIgnoreMouse(ignore) => crate::set_pages_ignore_mouse(ignore),
             Host::ExcludeFromParent(n) => crate::exclude_from_parent(n),
@@ -412,9 +388,8 @@ impl Engine for Cef {
             Host::ListenForUrls => crate::listen_for_urls(),
             Host::ZoomPopoverOpen(open) => crate::set_zoom_popover_open(open),
             Host::NavHistoryOpen(open) => crate::set_nav_history_open(open),
-            Host::NavHistoryOverlay(n, rect) => crate::nav_history_overlay(n, rect),
+            Host::NavHistoryWindow(n) => crate::set_nav_history_window(n),
             Host::PinnedTabs(tabs) => crate::set_pinned_tabs(tabs),
-            Host::PreviewOverlay(n, rect) => crate::preview_overlay(n, rect),
             Host::ShowPreview { host_window, tab, rect, corner_radius } => {
                 crate::show_preview(host_window, tab, rect, corner_radius);
             }
@@ -446,9 +421,6 @@ impl Engine for Cef {
 
     fn page_is_key(&self, tab: TabKey) -> bool {
         crate::page_is_key(tab)
-    }
-    fn overlay_visible(&self, window_number: u32) -> bool {
-        crate::overlay_visible(window_number)
     }
 
     fn pressed_ago(&self) -> Option<f64> {

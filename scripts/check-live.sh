@@ -39,6 +39,8 @@
 #  19. after a crash the next start offers a report over the page, and what is sent is the crash's own
 #      stack and no address; after a force quit and after a quit it offers nothing
 #  20. one SIGTERM, SIGINT or SIGHUP ends the whole app, Chromium's processes too, through Lointain's own quit
+#  21. what floats over the page (a notice, a tab's preview, a link's address, the Back list, the
+#      sidebar's peek, Link Preview) comes up over it, takes the mouse or lets it through, and goes
 # What needs focus (real keys into the page, the bar holding while the app starts) is in
 # scripts/check-live-focus.sh. What a replay or a trace already proves is not repeated here
 # (crates/app/tests/engine_replay/, scripts/check-traces.sh): pages, titles, navigation, find,
@@ -580,8 +582,25 @@ run_20() {
   done
 }
 
+run_21() {
+  echo "run 21: what floats over the page comes up over it, takes the mouse or not, and goes"
+  rm -rf "$home"
+  local page="file://$PWD/crates/app/tests/pages/home.html" name what
+  LOINTAIN_EXTENSIONS="" launch 22 "3:open=$page,4:go=$page?two,5:overlay=status,5.8:overlay=status,6.5:overlays?=a,7:overlay=gone,8:overlay=hover,8.8:overlay=hover,9.5:overlays?=b,10:overlay=gone,10.5:overlay=nav,11.5:overlays?=c,12:overlay=gone,12.5:overlay=preview,14:overlays?=d,14.5:overlay=gone,15.5:overlay=peek,16.4:overlay=peek,17.2:overlays?=e,17.5:overlay=gone,18:key=cmd+w,19:overlays?=f"
+  up() { # STEP NAME DEAF WHAT
+    if grep -qE "\[poke\] overlay $1 $2 shown=true child=true over=true deaf=$3 " "$log"; then ok "$4"; else bad "$4: $(grep -F "[poke] overlay $1 $2 " "$log")"; fi
+  }
+  up a Status true "a link's address is over the page and lets the mouse through"
+  up b Hover true "a tab's preview too"
+  up c NavHistory false "the Back list is over the page and takes the mouse"
+  up d Preview false "Link Preview too"
+  up e Peek false "the sidebar's peek too"
+  up f Toast false "a notice too"
+  if grep -E '\[poke\] overlay f ' "$log" | grep -v ' Toast ' | grep -q 'shown=true'; then bad "one stayed: $(grep -E '\[poke\] overlay f .*shown=true' "$log")"; else ok "each is gone once closed"; fi
+}
+
 # Longest first, so the slow runs do not start last.
-order="18 19 20 17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9"
+order="18 19 20 21 17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
 # LOINTAIN_CHECK_ONLY="17 18": those runs alone, while working on what they check.
 order=${LOINTAIN_CHECK_ONLY:-$order}
@@ -605,7 +624,7 @@ trap 'exit 143' TERM INT
 running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/dev/null && n=$((n + 1)); done; echo $n; }
 # The sites the runs visit are our own pages on this Mac.
 source scripts/test-sites.sh
-echo "20 checks, $jobs at a time (about 60 s); each prints its report when all are done"
+echo "21 checks, $jobs at a time (about 60 s); each prints its report when all are done"
 exec 3>&2
 for n in $order; do
   while [ "$(running)" -ge "$jobs" ]; do sleep 0.2; done
@@ -624,4 +643,4 @@ fails=$(cat "$out"/[0-9]*.out | grep -c '^  FAIL')
 for n in $(tr " " "\n" <<<"$order" | sort -n); do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
 
 echo
-if [ "$fails" -eq 0 ]; then echo "all live checks passed (20 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all live checks passed (21 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi

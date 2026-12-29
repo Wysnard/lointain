@@ -175,7 +175,7 @@ pub struct State {
     /// Last laid-out `[width, height]` of the toast pill from `on_layout` (used to size the live
     /// overlay panel tightly around the pill's real bounds without character-count guessing).
     pub toast_measured_size: Option<[f32; 2]>,
-    /// Last rect sent to `Host::ToastOverlay`, so idle frames send zero host calls.
+    /// Where the toast's window was last placed, so an idle frame moves nothing.
     pub toast_overlay_rect: Option<[f64; 4]>,
     /// Whether the live toast overlay window has been registered and attached.
     pub toast_overlay_attached: bool,
@@ -328,6 +328,7 @@ pub struct State {
     pub drag_overlay_attached: bool,
     pub hover_overlay_shown: bool,
     pub hover_overlay_attached: bool,
+    pub drag_excluded: bool,
     pub hover_excluded: bool,
     /// The light or dark system appearance last given to the windows (`true` = dark): the
     /// theme's, for the browser window, the bar and the peek, and the chrome's (dark in Private
@@ -665,6 +666,7 @@ impl State {
             drag_overlay_attached: false,
             hover_overlay_shown: false,
             hover_overlay_attached: false,
+            drag_excluded: false,
             hover_excluded: false,
             scheme: None,
             extensions: vec![],

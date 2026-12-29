@@ -291,6 +291,8 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         // Gives macOS's full-screen strip back, as if Lointain had not hidden it (the live check's
         // proof that it can tell).
         "strip-back" => engine::give_strip_back(),
+        // The row the browser UI has under the pointer, and who has the keys.
+        "hover?" => eprintln!("[poke] hover row={:?} page_is_key={}", s.hovered, s.b.current().active.is_some_and(|t| engine::page_is_key(t.0))),
         // Moves the real cursor to "x;y", points from the browser window's top-left.
         "point-at" => {
             if let Some((x, y)) = arg.split_once(';').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))) {
@@ -677,6 +679,38 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             eprintln!("[poke] extra windows {extra:?}");
         }
         "windows" => engine::dump_windows(arg),
+        // Opens one of the overlays over the page, or closes them all. The peek, a tab's preview and a
+        // link's address show only while Lointain is the active app, which a background run never is:
+        // their windows are put where they go, as the app does (a first time makes the window).
+        "overlay" => {
+            use crate::Overlay as O;
+            let Some(tab) = s.b.current().active else { return };
+            let peek = crate::sidebar_peek::card_rect(crate::WINDOW.0, crate::WINDOW.1, s.theme.layout.sidebar_width, false).map(f64::from);
+            let rects = [(O::Peek, "peek", peek), (O::Hover, "hover", crate::whole_window(s)), (O::Status, "status", crate::whole_window(s))];
+            if let Some((o, _, rect)) = rects.into_iter().find(|(_, name, _)| *name == arg) {
+                crate::ensure_overlay(s, o, tx);
+                _ = o.window(s).is_some_and(|w| crate::overlay::place(&w, Some(rect), true));
+                return;
+            }
+            match arg {
+                "nav" => crate::nav_history::open(s, crate::nav_history::NavDirection::Back, [60.0, 8.0, 28.0, 28.0], false, true, tx),
+                "preview" => s.open_link_preview(Some(tab), "http://127.0.0.1:9/", false, tx),
+                _ => {
+                    s.close_nav_history();
+                    s.close_link_preview_quiet();
+                    for (o, ..) in rects {
+                        _ = o.window(s).is_some_and(|w| crate::overlay::place(&w, None, false));
+                    }
+                }
+            }
+            tx.animated();
+        }
+        "overlays?" => {
+            for o in crate::Overlay::ALL.into_iter().filter(|o| o.is_child()) {
+                let said = o.window(s).and_then(|w| w.window_number()).map_or("none".into(), engine::describe_overlay);
+                eprintln!("[poke] overlay {arg} {o:?} {said}");
+            }
+        }
         "keep-bar" => {
             KEEP_BAR.with(|k| k.set(true));
             engine::keep_popover_open(true);

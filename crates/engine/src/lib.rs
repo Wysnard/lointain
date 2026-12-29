@@ -3941,57 +3941,25 @@ mod tests {
 
 // ---- UI overlay windows & previews --------------------------------------------------------------
 
-/// Shows (or hides) a UI window, by its window number, over the whole browser window and above
-/// every page: the command bar.
+/// The command bar's window was put over the pages, and takes the keys, or was taken away.
 pub fn overlay(window_number: u32, visible: bool) {
     BAR_OVERLAY_WINDOW.with(|w| w.set(visible.then_some(window_number as isize)));
     #[cfg(target_os = "macos")]
     {
-        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
-        mac::overlay(&p, &w, visible);
+        if visible && let Some(w) = mac::window_numbered(window_number as isize) {
+            w.makeKeyWindow();
+        }
     }
 }
 
-/// Whether the bar overlay window `window_number` is currently visible and attached above pages.
-pub fn overlay_visible(window_number: u32) -> bool {
+/// An overlay window of the app's own was made (see [`seam::Host::DressOverlay`]).
+pub fn dress_overlay(window_number: u32) {
     #[cfg(target_os = "macos")]
-    {
-        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return false };
-        mac::overlay_visible(&p, &w)
+    if let Some(w) = mac::window_numbered(window_number as isize) {
+        mac::dress_overlay(&w);
     }
     #[cfg(not(target_os = "macos"))]
-    {
-        let _ = window_number;
-        true
-    }
-}
-
-pub fn drag_overlay(window_number: u32, visible: bool) {
-    #[cfg(target_os = "macos")]
-    {
-        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
-        mac::drag_overlay(&p, &w, visible);
-    }
-}
-
-/// Shows or hides the click-through hover preview overlay above every page window without taking
-/// keyboard focus or intercepting pointer events.
-pub fn hover_overlay(window_number: u32, visible: bool) {
-    #[cfg(target_os = "macos")]
-    {
-        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
-        mac::drag_overlay(&p, &w, visible);
-    }
-}
-
-/// Shows or hides the click-through link-status overlay above every page window without taking
-/// keyboard focus or intercepting pointer events.
-pub fn status_overlay(window_number: u32, visible: bool) {
-    #[cfg(target_os = "macos")]
-    {
-        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
-        mac::drag_overlay(&p, &w, visible);
-    }
+    let _ = window_number;
 }
 
 /// Updates the active bottom-left dodge zone for the hovered link status pill (`None` when hidden).
@@ -4008,27 +3976,6 @@ pub fn set_status_dodge_zone(zone: Option<(TabKey, [f64; 4])>) {
             STATUS_DODGING.with(|d| d.set(inside));
         }
     }
-}
-
-/// Shows (or hides) the non-activating toast overlay window at `rect` (top-left content-view
-/// coordinates) above every page window without taking keyboard focus.
-pub fn toast_overlay(window_number: u32, rect: Option<[f64; 4]>) {
-    #[cfg(target_os = "macos")]
-    {
-        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
-        mac::toast_overlay(&p, &w, rect);
-    }
-}
-
-/// Places (or hides) the agent's pill or card (see [`seam::Host::AgentOverlay`]).
-pub fn agent_overlay(window_number: u32, rect: Option<[f64; 4]>, raise: bool) {
-    #[cfg(target_os = "macos")]
-    {
-        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
-        mac::agent_overlay(&p, &w, rect, raise);
-    }
-    #[cfg(not(target_os = "macos"))]
-    let _ = (window_number, rect, raise);
 }
 
 /// Whether a mouse button is down now (see [`seam::Engine::button_held`]).
@@ -4075,35 +4022,14 @@ pub fn pointer_at() -> Option<[f32; 2]> {
     None
 }
 
-/// Shows (or hides) the non-activating interactive sidebar peek panel at `rect` (top-left
-/// content-view coordinates) above every CEF page window without stealing keyboard focus.
-pub fn peek_overlay(window_number: u32, rect: Option<[f64; 4]>) {
-    PEEK_WINDOW.with(|w| w.set(rect.map(|_| window_number as isize)));
-    #[cfg(target_os = "macos")]
-    {
-        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
-        mac::peek_overlay(&p, &w, rect);
-    }
+/// The sidebar peek's window while it is up (see [`seam::Host::PeekWindow`]).
+pub fn set_peek_window(window_number: Option<u32>) {
+    PEEK_WINDOW.with(|w| w.set(window_number.map(|n| n as isize)));
 }
 
-/// Shows (or hides) the non-activating interactive Back/Forward history popover at `rect`
-/// (top-left content-view coordinates) above every CEF page window without stealing keyboard focus.
-pub fn nav_history_overlay(window_number: u32, rect: Option<[f64; 4]>) {
-    NAV_HISTORY_WINDOW.with(|w| w.set(rect.map(|_| window_number as isize)));
-    #[cfg(target_os = "macos")]
-    {
-        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
-        mac::nav_history_overlay(&p, &w, rect);
-    }
-}
-
-/// Places (or hides) the in-app Link Preview overlay window above every normal CEF page window.
-pub fn preview_overlay(window_number: u32, rect: Option<[f64; 4]>) {
-    #[cfg(target_os = "macos")]
-    {
-        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
-        mac::preview_overlay(&p, &w, rect);
-    }
+/// The Back/Forward list's window while it is up (see [`seam::Host::NavHistoryWindow`]).
+pub fn set_nav_history_window(window_number: Option<u32>) {
+    NAV_HISTORY_WINDOW.with(|w| w.set(window_number.map(|n| n as isize)));
 }
 
 /// Attaches a live CEF preview browser (`tab`) as a bottom-rounded child of `host_window` (either
@@ -4261,6 +4187,18 @@ pub fn page_is_key(key: TabKey) -> bool {
 pub fn dump_windows(tag: &str) {
     #[cfg(target_os = "macos")]
     mac::dump_windows(tag);
+}
+
+/// An overlay window in one line (live checks): on screen, a child of the browser window, over every
+/// page, through to the mouse, and where it is from the browser window's top left.
+pub fn describe_overlay(window_number: u32) -> String {
+    #[cfg(target_os = "macos")]
+    if let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) {
+        let pages: Vec<isize> = window_numbers().1.into_iter().map(|(_, n)| n).collect();
+        return mac::describe_overlay(&p, &w, &pages);
+    }
+    let _ = window_number;
+    "none".into()
 }
 
 /// The page windows on screen now (live checks: they must be the active tab's).

@@ -62,7 +62,7 @@ pub struct SidebarPeek {
     pub sticky: bool,
     /// Laid-out rect of the focused title-strip sidebar toggle button (`strip-sidebar`).
     pub toggle_rect: Option<[f32; 4]>,
-    /// Last overlay rect sent to `Host::PeekOverlay` (live macOS panel).
+    /// Where the live panel was last placed.
     pub overlay_rect: Option<[f64; 4]>,
     /// Whether the live `peek_window` is currently attached above CEF page windows.
     pub overlay_attached: bool,
@@ -522,11 +522,9 @@ pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
     }
     let need_attach = want.is_some() && !s.peek.overlay_attached;
     if want != s.peek.overlay_rect || need_attach {
-        let attached = if let Some(w) = &s.peek_window {
-            crate::overlay::show_peek(s.engine.as_mut(), w, want) // sweep: allow, needs the peek overlay window, which a headless run has none of
-        } else {
-            false
-        };
+        let attached = s.peek_window.as_ref().is_some_and(|w| crate::overlay::place(w, want, need_attach));
+        let up = s.peek_window.as_ref().filter(|_| attached && want.is_some()).and_then(|w| w.window_number());
+        s.engine.host(Host::PeekWindow(up)); // sweep: allow, needs its overlay window, which a headless run has none of
         if want.is_some() {
             s.peek.overlay_attached = attached;
             if attached {

@@ -587,7 +587,7 @@ impl State {
         if self.preview_overlay_rect.take().is_some()
             && let Some(w) = &self.preview_window
         {
-            let _ = crate::overlay::show_preview_overlay(self.engine.as_mut(), w, None);
+            crate::overlay::place(w, None, false);
         }
     }
 
