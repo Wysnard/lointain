@@ -297,7 +297,7 @@ impl State {
     /// the tab's playing state did not change (costing zero redraws).
     pub fn on_audio_event(&mut self, tab: TabKey, playing: bool) -> bool {
         let id = TabId(tab);
-        if self.b.tab(id).is_none() || self.is_native_tab(id) {
+        if !self.has_live_page(id) {
             return false;
         }
         if playing {

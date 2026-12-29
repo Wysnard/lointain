@@ -1339,10 +1339,13 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                 let jar = s.b.space(sid).map(|sp| sp.jar);
                 match s.b.close_space(sid) {
                     Ok(closed) => {
-                        for t in &closed {
-                            s.engine.send(Command::CloseTab(t.0));
+                        for &t in &closed {
+                            s.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
+                            if s.created.contains(&t) {
+                                s.engine.send(Command::CloseTab(t.0));
+                            }
+                            s.forget_tab(t, false);
                         }
-                        s.created.retain(|t| !closed.contains(t));
                         if let Some(jar) = jar {
                             s.let_jar_go(jar);
                         }

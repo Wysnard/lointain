@@ -7,9 +7,9 @@ use super::*;
 fn a_page_that_loads_after_failing_is_no_longer_marked() {
     let (mut rt, replay) = after_open_page(&[], |_| {});
     deliver(&mut rt, &replay, Event::LoadFailed(TAB, "https://www.gnu.org/".into()));
-    assert!(rt.state.failed.contains(&TabId(TAB)));
+    assert!(rt.state.is_failed(TabId(TAB)));
     deliver(&mut rt, &replay, Event::Loaded(TAB));
-    assert!(!rt.state.failed.contains(&TabId(TAB)), "Loaded clears the mark");
+    assert!(!rt.state.is_failed(TabId(TAB)), "Loaded clears the mark");
     played_to_the_end(&replay, "loaded");
 }
 
@@ -19,9 +19,12 @@ fn a_page_that_loads_after_failing_is_no_longer_marked() {
 fn a_crash_in_a_background_tab_is_quiet() {
     let (mut rt, replay) = app_with(started(4, NEXT), World::default(), session(&[HOME, NEXT]));
     settle(&mut rt);
-    rt.update(|s, _| s.b.tab_mut(TabId(3)).unwrap().loading = true);
+    rt.update(|s, _| {
+        s.created.insert(TabId(3));
+        s.b.tab_mut(TabId(3)).unwrap().loading = true;
+    });
     deliver(&mut rt, &replay, Event::Crashed(3));
-    assert!(rt.state.failed.contains(&TabId(3)));
+    assert!(rt.state.is_failed(TabId(3)));
     assert!(!rt.state.b.tab(TabId(3)).unwrap().loading, "its spinner stops");
     assert!(!texts(&rt).iter().any(|t| t.starts_with("This page stopped working")), "no warning over the page in front");
     played_to_the_end(&replay, "bg-crash");
@@ -630,6 +633,9 @@ fn arrow_keys_in_the_bar_pick_the_row() {
 fn a_background_page_closing_itself_closes_its_own_tab() {
     let (mut rt, replay) = app_with(with(started(4, NEXT), &[Command::CloseTab(3)]), World::default(), session(&[HOME, NEXT]));
     settle(&mut rt);
+    rt.update(|s, _| {
+        s.created.insert(TabId(3));
+    });
     deliver(&mut rt, &replay, Event::Closed(3));
     assert!(rt.state.b.tab(TabId(3)).is_none() && rt.state.b.tab(TabId(4)).is_some(), "the background tab closed, the front one stayed");
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
@@ -796,7 +802,12 @@ fn mods_and_extension_buttons_can_be_turned_off() {
 /// first load still running after 8 s says why the page may be blank.
 #[test]
 fn the_keychain_hint_waits_for_the_first_load() {
-    let (mut rt, replay) = app_with(trace("open-page.jsonl"), World::default(), |s| s.real_keychain = true);
+    let (mut rt, replay) = app_with(trace("open-page.jsonl"), World::default(), |s| {
+        s.real_keychain = true;
+        let sp = s.b.active_space;
+        let id = s.b.new_tab(sp, "https://www.gnu.org/").unwrap();
+        s.created.insert(id);
+    });
     settle(&mut rt);
     replay.borrow_mut().deliver(Event::Loading { tab: 3, loading: true, back: false, forward: false, secure: false });
     rt.frame(1.0 / 60.0);
@@ -805,7 +816,12 @@ fn the_keychain_hint_waits_for_the_first_load() {
     rt.frame(1.0 / 60.0);
     assert!(rt.state.first_load.is_none() && !rt.state.nothing_loaded, "a finished load ends the wait");
 
-    let (mut rt, replay2) = app_with(trace("open-page.jsonl"), World::default(), |s| s.real_keychain = true);
+    let (mut rt, replay2) = app_with(trace("open-page.jsonl"), World::default(), |s| {
+        s.real_keychain = true;
+        let sp = s.b.active_space;
+        let id = s.b.new_tab(sp, "https://www.gnu.org/").unwrap();
+        s.created.insert(id);
+    });
     settle(&mut rt);
     rt.update(|s, _| s.first_load = Some(std::time::Instant::now() - std::time::Duration::from_secs(9)));
     settle(&mut rt);

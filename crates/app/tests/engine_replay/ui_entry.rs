@@ -736,7 +736,7 @@ fn a_failed_load_from_chromium_is_marked() {
     key(&mut rt, Key::Enter, false);
     settle(&mut rt);
     played_to_the_end(&replay, "failed-load");
-    assert!(rt.state.failed.contains(&TabId(TAB)), "Chromium's failed load marks the tab");
+    assert!(rt.state.is_failed(TabId(TAB)), "Chromium's failed load marks the tab");
     assert!(!rt.state.history.iter().any(|h| h.url.contains("nothing.html")), "and is no visit: {:?}", rt.state.history);
     assert!(rt.elements().iter().any(|e| e.label.as_deref().is_some_and(|l| l.ends_with("(did not load)"))), "the row says it did not load");
 }

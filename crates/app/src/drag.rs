@@ -988,11 +988,7 @@ impl State {
                     .collect();
                 for id in to_close {
                     self.engine.send(lointain_engine::Command::CloseTab(id.0));
-                    self.created.remove(&id);
-                    self.favicons.remove(&id);
-                    self.favicon_origin.remove(&id);
-                    self.nav.remove(&id);
-                    self.forget_tab(id);
+                    self.forget_tab(id, browser.tab(id).is_some());
                 }
                 self.b = browser;
                 self.bring_back_held(None);
@@ -1046,10 +1042,7 @@ impl State {
                         if self.created.contains(&id) {
                             self.hold_or_close(tab, slot);
                         }
-                        self.favicons.remove(&id);
-                        self.favicon_origin.remove(&id);
-                        self.nav.remove(&id);
-                        self.forget_tab(id);
+                        self.forget_tab(id, false);
                     }
                     // What was typed in its pages since waits with it, as when it was let go.
                     self.held.went_with(archive_id);

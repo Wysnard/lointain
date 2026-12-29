@@ -995,6 +995,13 @@ pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), ti
                 after = Some(c.clone());
             }
             Step::Got(want) if window_only(want) => {}
+            // App-initiated `CloseTab` silences the closing page so live Chromium no longer echoes
+            // `Event::Closed(k)` (except internal singletons `SWEEPER` and `MANAGER`). Recorded
+            // traces that predate silencing still keep their `Closed` line unedited.
+            Step::Got(Event::Closed(k))
+                if matches!(after, Some(Command::CloseTab(t)) if t == *k)
+                    && *k != crate::SWEEPER
+                    && *k != crate::MANAGER => {}
             Step::Got(want) => {
                 let start = std::time::Instant::now();
                 loop {

@@ -574,7 +574,7 @@ pub fn can_capture_thumbnail(s: &State, id: TabId) -> bool {
     if !s.engine_live || s.b.in_private() || s.b.is_private(id) || s.is_native_tab(id) {
         return false;
     }
-    if !s.created.contains(&id) || s.failed.contains(&id) {
+    if !s.created.contains(&id) || s.is_failed(id) {
         return false;
     }
     let Some(t) = s.b.tab(id) else { return false };
@@ -835,7 +835,7 @@ pub fn on_cdp_result(s: &mut State, cdp_id: u64, tab: TabId, ok: bool, result: &
 /// Re-validates every freshness and privacy invariant before dispatching decode or committing a
 /// decoded thumbnail into the in-memory cache.
 fn validate_capture_freshness(s: &State, tab: TabId, url: &str, nav_gen: u64) -> bool {
-    if s.b.is_private(tab) || s.is_native_tab(tab) || s.failed.contains(&tab) {
+    if s.b.is_private(tab) || s.is_native_tab(tab) || s.is_failed(tab) {
         return false;
     }
     if s.hover_preview.nav_gen(tab) != nav_gen {
@@ -1001,7 +1001,7 @@ pub fn palette(l: &Look, blur: bool) -> Palette {
 /// Cached real thumbnail for `id` if it is an open ordinary tab and its cache entry matches its
 /// current URL and navigation generation. Always `None` for private, closed, or native tabs.
 pub(crate) fn cached_thumbnail<'a>(s: &'a State, id: TabId) -> Option<&'a Pixels> {
-    if s.b.in_private() || s.b.is_private(id) || s.is_native_tab(id) || s.failed.contains(&id) {
+    if s.b.in_private() || s.b.is_private(id) || s.is_native_tab(id) || s.is_failed(id) {
         return None;
     }
     let t = s.b.tab(id)?;
@@ -1109,7 +1109,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
         let mut twins = row().key("hover-preview-twins").w_full().gap(6.0);
         for (idx, &id) in tabs.iter().enumerate() {
             let Some(t) = s.b.tab(id) else { continue };
-            let failed = s.failed.contains(&id);
+            let failed = s.is_failed(id);
             let closed_kept = is_closed_kept(s, id);
             let pane_shot = if let Some(px) = thumbs[idx] {
                 el().key(format!("hover-preview-shot-{idx}"))
@@ -1201,7 +1201,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
         for (idx, &id) in tabs.iter().enumerate() {
             let Some(t) = s.b.tab(id) else { continue };
             let resting = !t.open;
-            let failed = s.failed.contains(&id);
+            let failed = s.is_failed(id);
             let closed_kept = is_closed_kept(s, id);
             let mut fav = if failed {
                 row()

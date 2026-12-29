@@ -213,6 +213,9 @@ impl State {
     /// Never fakes a percentage; returns `false` when unchanged so idle frames never redraw.
     pub fn on_zoom_event(&mut self, tab: u64, percent: u32, can_in: bool, can_out: bool) -> bool {
         let id = TabId(tab);
+        if !self.has_live_page(id) {
+            return false;
+        }
         let next = ZoomLevel { percent, can_in, can_out };
         let prev = self.zoom_of(id);
         if prev == next {

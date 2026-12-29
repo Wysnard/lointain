@@ -98,6 +98,15 @@ pub const SWEEPER: TabKey = u64::MAX - 5;
 /// sidebar, session, or recents until promoted via [`seam::Command::PromoteTab`].
 pub const LINK_PREVIEW_BASE: TabKey = 1 << 61;
 
+/// Base key for closed tabs' pages kept until their downloads end (`close_tab`): below the held
+/// and preview ranges, far above any tab's id.
+const LINGERING_BASE: TabKey = 1 << 60;
+
+/// Sentinel key assigned to an app-closed page in [`close_tab`] before destroying it so no late
+/// Chromium callback or `on_before_close` cleanup can act on the tab's key (or a newly opened page
+/// reusing that key). Below [`LINK_PREVIEW_BASE`] so `beforeunload` still answers Leave cleanly.
+pub(crate) const CLOSING: TabKey = LINGERING_BASE - 1;
+
 /// Base key for the pages of closed tabs that hold something, kept while they can come back
 /// ([`seam::Command::HoldTab`]): between the lingering downloads' range and the previews'. The
 /// app picks the keys. No tab uses one, so whatever such a page reports lands on no row.
@@ -106,6 +115,16 @@ pub const HELD_BASE: TabKey = 3 << 59;
 /// True when `key` belongs to a closed tab's kept page.
 pub fn is_held_key(key: TabKey) -> bool {
     (HELD_BASE..LINK_PREVIEW_BASE).contains(&key)
+}
+
+pub(crate) fn is_lingering_key(key: TabKey) -> bool {
+    (LINGERING_BASE..HELD_BASE).contains(&key)
+}
+
+/// True for any page that the app has already closed (`CLOSING` or `LINGERING`): its callbacks
+/// must never emit page events or touch another page's engine state under its old tab key.
+pub(crate) fn is_silenced_key(key: TabKey) -> bool {
+    key == CLOSING || is_lingering_key(key)
 }
 
 /// The pages an agent's run works in ([`seam::Host::RunTabs`]): they download nothing, open no
@@ -152,10 +171,11 @@ pub(crate) fn person_acted_in(n: isize) {
     }
 }
 
-/// Whether `key`'s page may save nothing: a run works in it, or one did and the person has not
-/// taken it over.
+/// Whether `key`'s page may save nothing: a run works in it, one did and the person has not
+/// taken it over, or it is already closing (`CLOSING`). `LINGERING` pages stay allowed so
+/// downloads that were already running when the tab closed can finish.
 pub(crate) fn saves_nothing(key: TabKey) -> bool {
-    is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)
+    key == CLOSING || is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)
 }
 
 pub(crate) fn set_run_tabs(tabs: Vec<TabKey>) {
@@ -636,7 +656,69 @@ pub fn set_page_keys(table: Vec<(i32, u32, String)>) {
 static EVENTS: Mutex<Vec<Event>> = Mutex::new(Vec::new());
 static WAKER: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
 
+/// The page key an [`Event`] belongs to, when it reports news of one page.
+/// Global events (downloads, shortcuts, window switcher, popover) return `None`.
+pub(crate) fn event_tab_key(e: &Event) -> Option<TabKey> {
+    use Event as E;
+    match e {
+        E::Url(k, _)
+        | E::Title(k, _)
+        | E::Favicon(k, _)
+        | E::FaviconRgba(k, ..)
+        | E::PageFocused(k)
+        | E::LoadFailed(k, _)
+        | E::Crashed(k)
+        | E::Loaded(k)
+        | E::Closed(k) => Some(*k),
+        E::OpenTab { from, .. } | E::LinkPreview { from, .. } => Some(*from),
+        E::LinkPreviewEscape { key } => Some(*key),
+        E::Loading { tab, .. }
+        | E::Found { tab, .. }
+        | E::LoadFailedDetail { tab, .. }
+        | E::CrashedDetail { tab, .. }
+        | E::DownloadRefused { tab }
+        | E::CdpResult { tab, .. }
+        | E::SitePermissions { tab, .. }
+        | E::SiteCookies { tab, .. }
+        | E::SiteStorage { tab, .. }
+        | E::SiteDataCleared { tab, .. }
+        | E::Busy { tab, .. }
+        | E::BusyReason { tab, .. }
+        | E::CookiesElsewhere { tab, .. }
+        | E::Audio { tab, .. }
+        | E::Zoom { tab, .. }
+        | E::ZoomMenu { tab }
+        | E::NavHistory { tab, .. }
+        | E::LinkStatus { tab, .. }
+        | E::LinkStatusDodge { tab, .. } => Some(*tab),
+        E::PageContextMenu(ctx) => Some(ctx.tab),
+        E::Ready
+        | E::Shortcut(_)
+        | E::OpenUrl(_)
+        | E::PopoverClosed
+        | E::Download(_)
+        | E::Peek(_)
+        | E::ZoomDismiss
+        | E::NavHistoryDismiss
+        | E::SwitcherStep { .. }
+        | E::SwitcherCommit
+        | E::SwitcherCancel
+        | E::CommandHeld { .. }
+        | E::CommandUsed
+        | E::PageContextMenuDismiss { .. } => None,
+    }
+}
+
+/// Drops any already-queued per-page events for `key` from [`EVENTS`] (used when a page closes
+/// or moves off `key` so stale news never lands on a new page reusing `key`).
+pub(crate) fn purge_queued_events(key: TabKey) {
+    EVENTS.lock().unwrap().retain(|e| event_tab_key(e) != Some(key));
+}
+
 fn emit(e: Event) {
+    if event_tab_key(&e).is_some_and(is_silenced_key) {
+        return;
+    }
     EVENTS.lock().unwrap().push(e);
     if let Some(w) = WAKER.lock().unwrap().as_ref() {
         w();
@@ -2037,7 +2119,7 @@ fn read_browser_zoom(b: &Browser) -> Option<(u32, bool, bool)> {
 }
 
 fn sync_tab_zoom(key: TabKey, b: &Browser) {
-    if key == POPOVER || key == POPUP || key == STRAY {
+    if key == POPOVER || key == POPUP || key == STRAY || is_silenced_key(key) {
         return;
     }
     let Some(next) = read_browser_zoom(b) else { return };
@@ -2143,6 +2225,7 @@ pub fn hold_tab(key: TabKey, hold: TabKey, req: u64) {
             h.was_hidden(1);
         }
     });
+    purge_queued_events(key);
     promote_tab(key, hold);
     set_audio_muted(hold, true);
     eval(hold, HUSH_PRINT);
@@ -2154,8 +2237,12 @@ pub fn hold_tab(key: TabKey, hold: TabKey, req: u64) {
 
 pub fn close_tab(key: TabKey) {
     loading::closed(key);
-    // A page still waiting for its jar's profile is never made.
+    // A page still waiting for Chromium or its jar's profile is never made.
+    PENDING.with(|p| p.borrow_mut().retain(|(k, _, _)| *k != key));
     JAR_WAIT.with(|w| w.borrow_mut().values_mut().for_each(|v| v.retain(|(k, _)| *k != key)));
+    PREVIEW_HOST_TAB.with(|m| m.borrow_mut().retain(|_, k| *k != key));
+    LAST_LINK_STATUS.with(|m| m.borrow_mut().remove(&key));
+    HELD_RUN_TABS.lock().unwrap().remove(&key);
     if let Some((shadow, _)) = SHADOW_BY_TAB.with(|m| m.borrow_mut().remove(&key)) {
         TAB_BY_SHADOW.with(|m| m.borrow_mut().remove(&shadow.identifier()));
         if let Some(h) = shadow.host() {
@@ -2166,12 +2253,17 @@ pub fn close_tab(key: TabKey) {
     leave_page_slot(key);
     // The page is gone: a later page under the same key (a tab woken from sleep) starts clean.
     MEDIA_ACCESS.lock().unwrap().remove(&key);
-    forget_busy_questions(key);
+    forget_site_cdp_for_tab(key);
     clear_tab_audio(key, false);
     PENDING_MUTE.with(|m| m.borrow_mut().remove(&key));
     AUDIO_CDP_REG.with(|r| r.borrow_mut().remove(&key));
     TAB_ZOOM.with(|z| z.borrow_mut().remove(&key));
     cancel_page_menu_for_tab(key);
+    // Drop events already queued for this page so they can never land on a reopened tab reusing
+    // the same key. Internal singletons (SWEEPER, MANAGER) still report their own `Closed`.
+    if key != SWEEPER && key != MANAGER {
+        purge_queued_events(key);
+    }
     if let Some(tab) = tab {
         #[cfg(target_os = "macos")]
         if let Some(ns) = &tab.ns {
@@ -2200,13 +2292,16 @@ pub fn close_tab(key: TabKey) {
             LINGERING.with(|l| l.borrow_mut().insert(kept, tab));
             return;
         }
+        // Detach the closing browser from `key` before destroying it so no late CEF callback or
+        // `on_before_close` cleanup can touch a new page reusing `key` or emit a stale `Closed`.
+        // `SWEEPER` and `MANAGER` keep their key because their drivers wait for `Event::Closed`.
+        if key != SWEEPER && key != MANAGER {
+            tab.shared_key.store(CLOSING, Ordering::Relaxed);
+        }
         destroy_page(tab);
     }
 }
 
-/// Keys for closed tabs' pages kept for their downloads (`close_tab`): below the previews' range,
-/// far above any tab's id.
-const LINGERING_BASE: TabKey = 1 << 60;
 static NEXT_LINGERING: AtomicU64 = AtomicU64::new(LINGERING_BASE);
 
 thread_local! {
@@ -3661,9 +3756,11 @@ pub fn eval(key: TabKey, js: &str) {
 }
 
 pub fn fetch_favicon(key: TabKey, url: &str) {
+    let sk = TABS.with(|t| t.borrow().get(&key).map(|w| w.shared_key.clone()));
+    let Some(sk) = sk else { return };
     with_browser(key, |b| {
         if let Some(h) = b.host() {
-            let mut cb = FaviconCallback::new(key);
+            let mut cb = FaviconCallback::new(sk.clone());
             h.download_image(Some(&CefString::from(url)), 1, 32, 0, Some(&mut cb));
         }
     });
@@ -3671,10 +3768,14 @@ pub fn fetch_favicon(key: TabKey, url: &str) {
 
 wrap_download_image_callback! {
     struct FaviconCallback {
-        key: TabKey,
+        key: SharedKey,
     }
     impl DownloadImageCallback {
         fn on_download_image_finished(&self, url: Option<&CefString>, status: i32, image: Option<&mut Image>) {
+            let key = key_of(&self.key);
+            if is_silenced_key(key) {
+                return;
+            }
             let dbg = std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty());
             let Some(image) = image else {
                 if dbg { eprintln!("[favicon] no image status={status} url={:?}", url.map(|u| u.to_string())); }
@@ -3694,7 +3795,7 @@ wrap_download_image_callback! {
                     px.data(Some(&mut buf), 0);
                     if dbg { eprintln!("[favicon] scale={scale} {w}x{h} bytes={n}"); }
                     if w > 0 && h > 0 && buf.len() == (w * h * 4) as usize {
-                        emit(Event::FaviconRgba(self.key, w as u32, h as u32, buf));
+                        emit(Event::FaviconRgba(key, w as u32, h as u32, buf));
                         return;
                     }
                 }
@@ -3851,6 +3952,80 @@ mod tests {
         DOWNLOAD_TABS.lock().unwrap().insert(5, 82);
         assert!(DOWNLOAD_TABS.lock().unwrap().values().any(|t| *t == 82));
         DOWNLOAD_TABS.lock().unwrap().remove(&5);
+    }
+
+    /// Closing a tab purges events already queued for that tab while keeping other tabs' events
+    /// and download updates intact.
+    #[test]
+    fn close_tab_purges_queued_events_for_that_tab_only() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        take_events();
+        emit(Event::Loading { tab: 91, loading: true, back: false, forward: false, secure: false });
+        emit(Event::Url(91, "https://old.example/".into()));
+        emit(Event::Crashed(91));
+        emit(Event::Closed(91));
+        emit(Event::Audio { tab: 91, playing: true });
+        emit(Event::Zoom { tab: 91, percent: 150, can_in: true, can_out: true });
+        emit(Event::Title(92, "Keep me".into()));
+        emit(Event::Download(Download {
+            id: 7,
+            name: "file.pdf".into(),
+            path: "/tmp/file.pdf".into(),
+            received: 10,
+            total: 100,
+            speed: 50,
+            state: DownloadState::Going,
+            url: "https://old.example/file.pdf".into(),
+            private: false,
+        }));
+        close_tab(91);
+        let got = take_events();
+        assert_eq!(got.len(), 2, "only the other tab's event and download survive: {got:?}");
+        assert!(matches!(&got[0], Event::Title(92, t) if t == "Keep me"));
+        assert!(matches!(&got[1], Event::Download(d) if d.id == 7));
+    }
+
+    /// Once a closing page is detached to `CLOSING` (or `LINGERING`), its late `on_before_close`
+    /// and callbacks emit nothing and never wipe a new page's mute/zoom state under the old key,
+    /// while a real self-close (or `SWEEPER`/`MANAGER` close) still emits `Event::Closed`.
+    #[test]
+    fn silenced_closing_page_does_not_corrupt_reused_tab_key_or_emit_closed() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        take_events();
+
+        // Simulate sleep/broken-close followed by immediate reopen on tab 93:
+        // new page sets mute and zoom under key 93; old page's `shared_key` was detached to `CLOSING`.
+        let old_key = shared_key(93);
+        old_key.store(CLOSING, Ordering::Relaxed);
+        PENDING_MUTE.with(|m| m.borrow_mut().insert(93, true));
+        TAB_ZOOM.with(|z| z.borrow_mut().insert(93, (150, true, true)));
+
+        // Old page's late callbacks + `on_before_close` must emit nothing and leave tab 93 intact.
+        emit(Event::Loading { tab: key_of(&old_key), loading: true, back: false, forward: false, secure: false });
+        emit(Event::Crashed(key_of(&old_key)));
+        emit(Event::Url(key_of(&old_key), "https://old.example/".into()));
+        on_page_before_close(key_of(&old_key));
+        on_page_before_close(LINGERING_BASE + 1);
+
+        assert_eq!(take_events(), vec![], "silenced closing/lingering pages must emit no events");
+        assert_eq!(PENDING_MUTE.with(|m| m.borrow().get(&93).copied()), Some(true), "new page's mute preserved");
+        assert_eq!(TAB_ZOOM.with(|z| z.borrow().get(&93).copied()), Some((150, true, true)), "new page's zoom preserved");
+
+        // A real self-close (`window.close()`) on the new page (key 93) cleans up and emits `Closed(93)`.
+        on_page_before_close(93);
+        assert_eq!(take_events(), vec![Event::Closed(93)]);
+        assert_eq!(PENDING_MUTE.with(|m| m.borrow().get(&93).copied()), None);
+        assert_eq!(TAB_ZOOM.with(|z| z.borrow().get(&93).copied()), None);
+
+        // Internal singletons (`SWEEPER`, `MANAGER`) still report `Closed` when destroyed.
+        on_page_before_close(SWEEPER);
+        on_page_before_close(MANAGER);
+        assert_eq!(take_events(), vec![Event::Closed(SWEEPER), Event::Closed(MANAGER)]);
+
+        // `CLOSING` stays below `LINK_PREVIEW_BASE` so `beforeunload` answers Leave even if a new
+        // page now occupies the original tab key.
+        assert!(!is_preview_key(CLOSING) && !is_held_key(CLOSING));
+        assert!(CLOSING < LINK_PREVIEW_BASE);
     }
 
     #[test]
@@ -4377,6 +4552,13 @@ mod left_page_tests {
         assert!(!saves_nothing(key));
         set_left_tabs(vec![]);
         assert!(!saves_nothing(key));
+    }
+
+    #[test]
+    fn closing_page_saves_nothing_while_lingering_page_can_finish_downloads() {
+        assert!(saves_nothing(CLOSING), "a closing page must refuse new downloads");
+        assert!(!saves_nothing(LINGERING_BASE), "a lingering page keeps its download allowance");
+        assert!(!saves_nothing(LINGERING_BASE + 1), "a lingering page keeps its download allowance");
     }
 }
 

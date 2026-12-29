@@ -478,6 +478,9 @@ fn a_sign_in_page_out_of_view_is_asked_again() {
     settle(&mut rt);
     let active = rt.state.b.current().active.unwrap().0;
     let other = if active == 3 { 4 } else { 3 };
+    rt.update(|s, _| {
+        s.created.insert(TabId(other));
+    });
     // The page on screen first: the later question must not replace its own.
     replay.borrow_mut().deliver(Event::Loaded(active));
     replay.borrow_mut().deliver(Event::Loaded(other));

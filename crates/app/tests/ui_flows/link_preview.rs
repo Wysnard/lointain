@@ -437,3 +437,95 @@ fn scenario_07_internal_scheme_boundary() {
     assert_eq!(rt.state.b.tab(promoted_qp).unwrap().url, "https://untrusted.example/start");
     assert_state_invariants(&rt.state, "scenario_07");
 }
+
+/// Promoting a Link Preview or Quick Preview on a site-muted host must apply the mute command
+/// and wake sleep tracking just like any newly created page.
+#[test]
+fn promoting_a_preview_on_a_muted_site_mutes_the_new_tab() {
+    let (mut s, replay, _guard) = replay_state();
+    s.audio.seed_site_muted("muted.example", false);
+    let mut rt = runtime_for(s, (1320.0, 860.0));
+    let mut tx = Tx::default();
+    rt.state.open_tab("https://other.example/");
+    let src = rt.state.b.current().active.unwrap();
+
+    // 1. In-app Link Preview promoted on muted host.
+    rt.state.open_link_preview(Some(src), "https://muted.example/video", false, &mut tx);
+    let lp_tab = rt.state.promote_link_preview(&mut tx).expect("link preview promotes");
+    assert!(rt.state.audio.effective_muted(&rt.state, lp_tab));
+    assert!(
+        replay.borrow().sent.contains(&Command::SetAudioMuted { tab: lp_tab.0, muted: true }),
+        "promoted Link Preview on muted site must send SetAudioMuted(true): {:?}",
+        replay.borrow().sent
+    );
+
+    // 2. Standalone Quick Preview promoted on muted host.
+    rt.state.open_quick_preview("https://muted.example/clip", &mut tx);
+    let qp_tab = rt.state.promote_quick_preview(&mut tx).expect("quick preview promotes");
+    assert!(rt.state.audio.effective_muted(&rt.state, qp_tab));
+    assert!(
+        replay.borrow().sent.contains(&Command::SetAudioMuted { tab: qp_tab.0, muted: true }),
+        "promoted Quick Preview on muted site must send SetAudioMuted(true): {:?}",
+        replay.borrow().sent
+    );
+}
+
+/// A Link Preview or Quick Preview crash is recorded in the session's failure report, even
+/// though preview keys are never in `State.created`.
+#[test]
+fn preview_crash_detail_is_recorded_in_session_reports() {
+    use crate::common::info_of;
+    let (mut rt, _replay) = app(vec![]);
+    rt.update(|s, tx| {
+        s.open_tab("https://other.example/");
+        let src = s.b.current().active.unwrap();
+        // 1. Link Preview crash.
+        s.open_link_preview(Some(src), "https://preview.example/a", false, tx);
+        let lp_key = s.link_preview.as_ref().unwrap().key;
+        s.on_engine(Event::Crashed(lp_key), tx);
+        s.on_engine(
+            Event::CrashedDetail {
+                tab: lp_key,
+                status: "The page process crashed.".into(),
+                code: 11,
+                error: String::new(),
+            },
+            tx,
+        );
+        assert!(s.link_preview.as_ref().unwrap().failed);
+        s.run(lointain_core::commands::Action::Feedback, tx);
+        s.reports.card.as_mut().expect("feedback card opens").reading = true;
+    });
+    settle(&mut rt);
+    let text = info_of(&rt, "report-text").expect("report text renders").text.unwrap();
+    assert!(
+        text.contains("RECENT FAILURES") && text.contains("The page process crashed."),
+        "Link Preview crash must be recorded in session reports:\n{text}"
+    );
+
+    // 2. Quick Preview crash.
+    rt.update(|s, tx| {
+        s.reports.card = None;
+        s.open_quick_preview("https://preview.example/b", tx);
+        let qp_key = s.quick_preview.as_ref().unwrap().key;
+        s.on_engine(Event::Crashed(qp_key), tx);
+        s.on_engine(
+            Event::CrashedDetail {
+                tab: qp_key,
+                status: "The page ran out of memory.".into(),
+                code: 0,
+                error: String::new(),
+            },
+            tx,
+        );
+        assert!(s.quick_preview.as_ref().unwrap().failed);
+        s.run(lointain_core::commands::Action::Feedback, tx);
+        s.reports.card.as_mut().expect("feedback card opens").reading = true;
+    });
+    settle(&mut rt);
+    let text = info_of(&rt, "report-text").expect("report text renders").text.unwrap();
+    assert!(
+        text.contains("The page ran out of memory."),
+        "Quick Preview crash must be recorded in session reports:\n{text}"
+    );
+}

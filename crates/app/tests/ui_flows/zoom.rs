@@ -197,6 +197,8 @@ fn context_menu_targets_clicked_split_pane() {
     let tabs = rt.state.b.current().tabs.clone();
     let second = tabs[1];
     assert_eq!(rt.state.b.current().active, Some(tabs[0]));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.created.contains(&second), "split partner page is created before context menu event");
 
     // User right-clicked Zoom on the second split pane!
     replay.borrow_mut().deliver(Event::Zoom { tab: second.0, percent: 150, can_in: true, can_out: true });

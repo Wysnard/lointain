@@ -378,7 +378,7 @@ fn toast_crash_reload_and_clear_on_load_or_close() {
     // 2. A successful load on the crashed tab clears its recovery state automatically.
     deliver(&mut rt, &replay, Event::Loaded(TAB));
     assert!(!rt.state.is_recovery_tab(TabId(TAB)), "successful load must clear crash recovery");
-    assert!(!rt.state.failed.contains(&TabId(TAB)));
+    assert!(!rt.state.is_failed(TabId(TAB)));
 
     // 3. Closing a crashed tab clears its recovery state cleanly.
     deliver(&mut rt, &replay, Event::Crashed(TAB));

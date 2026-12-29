@@ -183,9 +183,10 @@ impl State {
     pub(crate) fn hold_or_close(&mut self, before: &Tab, slot: usize) -> Option<TabKey> {
         let id = before.id;
         let had_page = self.created.remove(&id);
+        let jar = self.page_jars.remove(&id);
         // The last private page takes the session with it: nothing of it may wait.
         let session_over = self.b.space(before.space).is_some_and(|s| s.private && s.is_empty());
-        let broken = self.failed.contains(&id) || self.recovery.contains_key(&id);
+        let broken = self.is_failed(id);
         if !had_page || session_over || broken {
             self.engine.send(Command::CloseTab(id.0));
             return None;
@@ -198,7 +199,7 @@ impl State {
             tab: id,
             slot,
             closed_url: before.url.clone(),
-            jar: self.page_jars.remove(&id).unwrap_or_else(|| self.b.space_jar(before.space)),
+            jar: jar.unwrap_or_else(|| self.b.space_jar(before.space)),
             offer: self.held.next,
             shelf: None,
             since: None,

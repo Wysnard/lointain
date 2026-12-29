@@ -204,12 +204,12 @@ fn offline_only_on_genuine_evidence_and_crashed_has_no_duplicate_toast() {
 #[test]
 fn stale_events_and_background_tabs_are_isolated() {
     let mut steps = started_steps(&[]);
-    steps.push(Step::Sent(Command::CreateTab { tab: 4, url: "https://other.example/".into(), jar: 0 }));
     steps.push(Step::Sent(Command::FocusPage(4)));
     let (mut rt, replay) = make_app((1280.0, 1024.0), steps, |s| {
         let sp = s.b.active_space;
         let other = s.b.new_tab(sp, "https://other.example/").unwrap();
         s.b.tab_mut(other).unwrap().loading = false;
+        s.created.insert(other);
         let _ = s.b.select_tab(TabId(TAB));
     });
 
@@ -307,7 +307,6 @@ fn compact_720x480_focused_mode_private_night_and_zero_idle_work() {
         let psp = s.b.active_space;
         let pid = s.b.new_tab(psp, SITE).unwrap();
         s.b.tab_mut(pid).unwrap().loading = false;
-        s.failed.insert(pid);
         s.recovery.insert(pid, RecoveryState::crashed(SITE));
     });
     prt.frame(1.0 / 60.0);
@@ -318,7 +317,6 @@ fn compact_720x480_focused_mode_private_night_and_zero_idle_work() {
     // 3. In the dark the horizon is there too, by moonlight.
     let (mut drt, _) = make_app((1280.0, 1024.0), vec![Step::Got(Event::Ready)], |s| {
         let _ = s.set_setting("pages.scheme", lointain_core::config_edit::TomlValue::Str("dark".into()));
-        s.failed.insert(TabId(TAB));
         s.recovery.insert(TabId(TAB), RecoveryState::unavailable(SITE));
     });
     drt.frame(1.0 / 60.0);
@@ -413,7 +411,7 @@ fn a_crash_screen_stays_until_another_page_replaces_the_dead_one() {
         // The next page arrives: the screen goes, and the page shows.
         deliver(&mut rt, &replay, Event::Url(TAB, NEXT.into()));
         assert!(rect_of(&rt, "recovery-view-3").is_none(), "{way}");
-        assert!(!rt.state.failed.contains(&TabId(TAB)), "{way}");
+        assert!(!rt.state.is_failed(TabId(TAB)), "{way}");
         assert!(matches!(replay.borrow().host.last(), Some(Host::Show(Some(TAB), _, None))), "{way}");
     }
 }
@@ -433,5 +431,53 @@ fn a_page_arriving_after_the_crash_takes_the_screens_place() {
     assert!(texts(&rt).iter().any(|t| t == "This tab stopped working"));
     deliver(&mut rt, &replay, Event::Loaded(TAB));
     assert!(rect_of(&rt, "recovery-view-3").is_none(), "a live page is never covered");
+    assert_replay_clean(&replay);
+}
+
+/// Closing a crashed kept tab or regular tab cleans all per-tab state (including `page_jars`),
+/// and clicking the kept tab again or undoing the regular close brings it back cleanly.
+#[test]
+fn closing_a_crashed_tab_cleans_up_for_reopen_and_undo() {
+    // 1. Kept crashed tab: close -> all page state cleaned (icon kept) -> click again reopens cleanly.
+    let (mut rt, replay) = make_app((1280.0, 1024.0), started_steps(&[
+        Command::CloseTab(TAB),
+        Command::CreateTab { tab: TAB, url: SITE.into(), jar: 0 },
+        Command::FocusPage(TAB),
+    ]), |s| {
+        s.b.keep_tab(TabId(TAB)).unwrap();
+    });
+    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    assert!(rt.state.is_recovery_tab(TabId(TAB)));
+    rt.update(|s, _| s.close(TabId(TAB)));
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.created.contains(&TabId(TAB)));
+    assert!(!rt.state.page_jars.contains_key(&TabId(TAB)), "closing a crashed kept tab must clear page_jars");
+    assert!(!rt.state.is_recovery_tab(TabId(TAB)));
+    // Late Closed while closed does nothing.
+    deliver(&mut rt, &replay, Event::Closed(TAB));
+    assert!(rt.state.b.tab(TabId(TAB)).is_some());
+    // Reopen kept tab -> fresh live page, no recovery screen.
+    rt.update(|s, _| s.select(TabId(TAB)));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.created.contains(&TabId(TAB)));
+    assert!(!rt.state.is_recovery_tab(TabId(TAB)));
+    assert_replay_clean(&replay);
+
+    // 2. Regular crashed tab: close -> all page state cleaned -> Undo restores tab and creates fresh page.
+    let (mut rt, replay) = make_app((1280.0, 1024.0), started_steps(&[
+        Command::CloseTab(TAB),
+        Command::CreateTab { tab: TAB, url: SITE.into(), jar: 0 },
+        Command::FocusPage(TAB),
+    ]), |_| {});
+    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    rt.update(|s, _| s.close(TabId(TAB)));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.b.tab(TabId(TAB)).is_none());
+    assert!(!rt.state.page_jars.contains_key(&TabId(TAB)), "closing a crashed regular tab must clear page_jars");
+    rt.update(|s, _| s.undo_move());
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.b.tab(TabId(TAB)).is_some(), "Undo restores crashed regular tab");
+    assert!(rt.state.created.contains(&TabId(TAB)));
+    assert!(!rt.state.is_recovery_tab(TabId(TAB)));
     assert_replay_clean(&replay);
 }

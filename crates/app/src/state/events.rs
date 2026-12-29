@@ -55,6 +55,9 @@ impl State {
                     return false;
                 }
                 let id = TabId(k);
+                if !self.has_live_page(id) {
+                    return false;
+                }
                 if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) { // sweep: allow, debug logging only
                     eprintln!("[url] tab={k} {u}");
                 }
@@ -81,7 +84,6 @@ impl State {
                     && self.recovery.get(&id).is_some_and(|r| !r.url.is_empty() && !crate::recovery::urls_match(&r.url, &u));
                 if left_failed_page {
                     self.recovery.remove(&id);
-                    self.failed.remove(&id);
                 }
                 if let Some(t) = self.b.tab_mut(id)
                     && t.url != u
@@ -99,7 +101,7 @@ impl State {
                     self.link_status.clear_tab(id);
                     self.on_tab_audio_navigated(id, old_host.as_deref(), new_host.as_deref());
                     // The address of Chromium's page about a failed load: nothing was visited yet.
-                    if self.failed.contains(&id) {
+                    if self.is_failed(id) {
                         self.visit_owed(id);
                     } else if !self.b.is_private(id) {
                         self.record_visit(id, &u, "");
@@ -128,11 +130,14 @@ impl State {
                     return false;
                 }
                 let id = TabId(k);
+                if !self.has_live_page(id) {
+                    return false;
+                }
                 // Pages repeat their title (players, feeds, chat counters): the same one again
                 // changes nothing, so it costs no redraw and no session save.
                 // A new address keeps the last page's title until this news: history must
                 // still get it for the new address.
-                let kept_out = self.b.is_private(id) || self.failed.contains(&id);
+                let kept_out = self.b.is_private(id) || self.is_failed(id);
                 if self.b.tab(id).is_some_and(|t| t.title == title && (kept_out || session::titled(&self.history, &t.url, &title))) {
                     return false;
                 }
@@ -166,6 +171,9 @@ impl State {
                     return changed;
                 }
                 let id = TabId(tab);
+                if !self.has_live_page(id) {
+                    return false;
+                }
                 let cleared_toast = if loading {
                     self.toast.clear_source(lointain_core::toast::ToastSource::Tab(tab))
                 } else {
@@ -241,10 +249,18 @@ impl State {
                     self.favicon_origin.insert(id, origin);
                 }
             }
-            E::Favicon(k, u) => self.engine.send(Command::FetchFavicon { tab: k, url: u }),
+            E::Favicon(k, u) => {
+                if !self.has_live_page(TabId(k)) {
+                    return false;
+                }
+                self.engine.send(Command::FetchFavicon { tab: k, url: u });
+            }
             E::FaviconRgba(k, w, h, rgba) => {
                 // A private page's icon is drawn, never kept: no file, no icon for its site.
                 let id = TabId(k);
+                if !self.has_live_page(id) {
+                    return false;
+                }
                 let host = self.b.tab(id).and_then(|t| url::host(&t.url));
                 let private = self.b.is_private(id);
                 if !private
@@ -450,7 +466,7 @@ impl State {
                     return true;
                 }
                 let id = TabId(k);
-                if self.b.tab(id).is_none() || self.is_native_tab(id) {
+                if !self.has_live_page(id) {
                     return false;
                 }
                 self.hover_preview.on_tab_navigated(id);
@@ -465,7 +481,6 @@ impl State {
                 if let Some(t) = self.b.tab_mut(id) {
                     let url = t.url.clone();
                     t.loading = false;
-                    self.failed.insert(id);
                     let mut next = crate::recovery::RecoveryState::crashed(url);
                     if let Some(prev) = self.recovery.get(&id) {
                         next.details_open = prev.details_open;
@@ -475,6 +490,12 @@ impl State {
             }
             E::CrashedDetail { tab, status, code, error } => {
                 let id = TabId(tab);
+                let live_tab = self.has_live_page(id);
+                let live_preview = self.link_preview.as_ref().is_some_and(|p| p.key == tab)
+                    || self.quick_preview.as_ref().is_some_and(|q| q.key == tab);
+                if !live_tab && !live_preview {
+                    return false;
+                }
                 let private = self.b.private_space().is_some();
                 self.reports.record_failure(
                     private,
@@ -483,7 +504,9 @@ impl State {
                         code: (code != 0).then_some(code),
                     },
                 );
-                if let Some(rec) = self.recovery.get_mut(&id) {
+                if live_tab
+                    && let Some(rec) = self.recovery.get_mut(&id)
+                {
                     return rec.apply_crash_detail(&status, code, &error);
                 }
                 return false;
@@ -502,7 +525,9 @@ impl State {
                     return false;
                 }
                 let id = TabId(k);
-                self.failed.remove(&id);
+                if !self.has_live_page(id) {
+                    return false;
+                }
                 self.recovery.remove(&id);
                 self.visit_owed_is_due(id);
                 // A sign-in page: is the site signed in in another Space? (`jars.rs`)
@@ -524,7 +549,7 @@ impl State {
                     return true;
                 }
                 let id = TabId(k);
-                if self.b.tab(id).is_none() || self.is_native_tab(id) {
+                if !self.has_live_page(id) {
                     return false;
                 }
                 if !u.is_empty() {
@@ -560,7 +585,6 @@ impl State {
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = false;
                 }
-                self.failed.insert(id);
                 let mut next = crate::recovery::RecoveryState::unavailable(target_url);
                 if let Some(prev) = self.recovery.get(&id) {
                     next.details_open = prev.details_open;
@@ -570,6 +594,9 @@ impl State {
             }
             E::LoadFailedDetail { tab, url, code, error } => {
                 let id = TabId(tab);
+                if !self.has_live_page(id) {
+                    return false;
+                }
                 if let Some(rec) = self.recovery.get_mut(&id) {
                     return rec.apply_load_detail(&url, code, &error);
                 }
@@ -629,9 +656,11 @@ impl State {
                     self.hide_quick_window();
                     return true;
                 }
-                // A page the app closed to put its tab to sleep: the tab keeps its row, and
-                // nothing on screen changes.
-                if crate::sleep::took_closed(self, TabId(k)) {
+                // Only a tab that currently has a live page can close itself (`window.close()`,
+                // or an extension closing its shadow tab). An app-initiated `CloseTab` detaches
+                // the closing page in `crates/engine`, and any late or trace-replayed `Closed`
+                // for a sleeping, kept-closed, or removed tab does nothing and costs no redraw.
+                if !self.has_live_page(TabId(k)) {
                     return false;
                 }
                 // A page that closed itself (window.close() after a sign-in, say) closes its tab.

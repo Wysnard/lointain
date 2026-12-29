@@ -805,6 +805,9 @@ fn mid_drag_interruptions_clean_up_drag_and_mouse_ignore() {
     settle(&mut rt);
 
     // 3. Closing the dragged tab from Chromium mid-drag cancels the drag cleanly.
+    rt.update(|s, _| {
+        s.created.insert(TabId(4));
+    });
     lift(&mut rt, "tab-4");
     replay.borrow_mut().deliver(Event::Closed(4));
     settle(&mut rt);
