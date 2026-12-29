@@ -11,9 +11,8 @@
 
 use std::io::{BufRead, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -25,6 +24,7 @@ use lointain_core::agent_task::Outcome;
 use lointain_core::claude_code::{self, Event, Stream};
 use lointain_core::codex::{self, Do, Session};
 
+use crate::agent_spawn::{Child, Start};
 use crate::chatgpt;
 
 /// Set in every process of one task, so that one that left its group is still found.
@@ -297,36 +297,6 @@ fn carried_settings() -> Option<String> {
     claude_code::carried_settings(&serde_json::from_str(&text).ok()?).map(|v| v.to_string())
 }
 
-/// A command for `program` with only `env`, in `cwd`, leading a process group of its own, with
-/// none of this process's open files.
-fn command(program: &Path, args: &[String], env: &[(String, String)], cwd: &Path) -> Command {
-    let mut cmd = Command::new(program);
-    cmd.args(args).env_clear().envs(env.iter().map(|(k, v)| (k, v))).current_dir(cwd).process_group(0);
-    // SAFETY: only async-signal-safe calls between fork and exec.
-    #[allow(unsafe_code)]
-    unsafe {
-        cmd.pre_exec(|| {
-            // The browser's files and sockets are not the agent's.
-            for fd in 3..libc::getdtablesize().min(8192) {
-                libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
-            }
-            for sig in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP, libc::SIGPIPE, libc::SIGCHLD] {
-                libc::signal(sig, libc::SIG_DFL);
-            }
-            Ok(())
-        });
-    }
-    cmd
-}
-
-/// Every start goes through here, one at a time: macOS makes a pipe and marks it close-on-exec
-/// in two steps, so a child started on another thread in between would inherit it.
-fn spawn(mut cmd: Command) -> std::io::Result<Child> {
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-    let _lock = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    cmd.spawn()
-}
-
 /// Ends `child` and everything it started: waits `grace` for them to go by themselves, then asks,
 /// then kills. Returns the ids of any that would not die.
 fn end(child: &mut Child, marker: &str, family: &mut Family, grace: Duration) -> Vec<u32> {
@@ -420,8 +390,7 @@ fn run(job: Job, handle: &Handle, tell: &impl Fn(Msg), alive: &mut Vec<u32>) -> 
         return Err((Outcome::NotSignedIn, None));
     }
 
-    let mut cmd = command(&program, &claude_code::args(&config, settings.as_deref()), &env, &cwd);
-    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let cmd = Start::new(&program, &claude_code::args(&config, settings.as_deref()), &env, &cwd);
     if handle.stopped() {
         return Ok(());
     }
@@ -526,8 +495,7 @@ struct Talk {
 impl Talk {
     /// Starts `cmd`; its lines reach `tx` through `line`. `None` when it could not be started.
     #[allow(clippy::type_complexity)]
-    fn start<T: Send + 'static>(handle: &Handle, mut cmd: Command, tx: mpsc::Sender<T>, line: impl Fn(String) -> T + Send + 'static) -> Result<Option<(Talk, mpsc::Receiver<String>)>, (Outcome, Option<String>)> {
-        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    fn start<T: Send + 'static>(handle: &Handle, cmd: Start, tx: mpsc::Sender<T>, line: impl Fn(String) -> T + Send + 'static) -> Result<Option<(Talk, mpsc::Receiver<String>)>, (Outcome, Option<String>)> {
         let Ok(mut child) = start_unless_stopped(handle, cmd)? else { return Ok(None) };
         read_lines(child.stdout.take(), tx, line);
         let err = last_line(child.stderr.take());
@@ -551,7 +519,7 @@ impl Talk {
 /// it is over, stopped, or Codex goes. `hear` gets what it comes to; both processes have then
 /// ended. `limit` is the longest it may take to be locked, or to answer a look.
 #[allow(clippy::too_many_arguments)]
-fn converse(mut session: Session, codex: Command, tools: Option<Command>, limit: Duration, marker: &str, handle: &Handle, hear: &mut impl FnMut(Do), alive: &mut Vec<u32>) -> Result<(), (Outcome, Option<String>)> {
+fn converse(mut session: Session, codex: Start, tools: Option<Start>, limit: Duration, marker: &str, handle: &Handle, hear: &mut impl FnMut(Do), alive: &mut Vec<u32>) -> Result<(), (Outcome, Option<String>)> {
     enum Said {
         Codex(String),
         Tools(String),
@@ -650,14 +618,14 @@ fn converse(mut session: Session, codex: Command, tools: Option<Command>, limit:
 }
 
 /// `codex app-server` for one task or one look, on its own sign-in or on `plan`'s token.
-fn codex_command(program: &Path, dir: &RunDir, marker: &str, plan: Option<&Plan>) -> Command {
+fn codex_command(program: &Path, dir: &RunDir, marker: &str, plan: Option<&Plan>) -> Start {
     let (var, tmp) = (|k: &str| std::env::var(k).ok(), dir.0.join("tmp"));
     let (args, mut env) = match plan {
         Some(plan) => (codex::plan_args(&plan.file, &plan.server.api), codex::plan_env(program, &tmp, &plan.home, var)),
         None => (codex::args(), codex::env(program, &tmp, var)),
     };
     env.push((MARKER.into(), marker.into()));
-    command(program, &args, &env, &dir.0.join("work"))
+    Start::new(program, &args, &env, &dir.0.join("work"))
 }
 
 /// Between two looks whether a running task's token has to be renewed.
@@ -708,7 +676,7 @@ fn run_codex(job: &Job, program: &Path, token: &Path, dir: &RunDir, marker: &str
     // Where this process found Chromium's library, which `lointain` cannot start without on Linux.
     #[cfg(target_os = "linux")]
     let env: Vec<_> = env.into_iter().chain(std::env::var("LD_LIBRARY_PATH").ok().map(|dirs| ("LD_LIBRARY_PATH", dirs))).collect();
-    let tools = command(&job.lointain, &["mcp".into(), "--token-file".into(), token.display().to_string()], &env.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<Vec<_>>(), &cwd);
+    let tools = Start::new(&job.lointain, &["mcp".into(), "--token-file".into(), token.display().to_string()], &env.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<Vec<_>>(), &cwd);
     let plan = job.plan.as_ref().map(|server| Plan::new(server, &job.home, dir)).transpose()?;
     let session = Session::task(&job.task, &cwd, env!("CARGO_PKG_VERSION"));
     let session = match &plan {
@@ -749,8 +717,7 @@ fn trace_codex(line: &str) {
 fn asked_signed_in(program: &Path, settings: Option<&Path>, env: &[(String, String)], cwd: &Path, marker: &str, handle: &Handle, alive: &mut Vec<u32>) -> Result<Option<bool>, (Outcome, Option<String>)> {
     let mut status_args: Vec<String> = settings.iter().flat_map(|s| ["--settings".to_string(), s.display().to_string()]).collect();
     status_args.extend(["auth", "status", "--json"].map(String::from));
-    let mut status = command(program, &status_args, env, cwd);
-    status.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let status = Start { talks: false, ..Start::new(program, &status_args, env, cwd) };
     if let Ok(mut child) = start_unless_stopped(handle, status)? {
         let out = child.stdout.take();
         let (tx, rx) = mpsc::channel();
@@ -812,12 +779,12 @@ pub fn check(agent: Provider, program: Option<PathBuf>, plan: Option<(PathBuf, c
 }
 
 /// Starts `cmd` unless the task was stopped, noting its process before anyone can ask to stop it.
-fn start_unless_stopped(handle: &Handle, cmd: Command) -> Result<std::io::Result<Child>, (Outcome, Option<String>)> {
+fn start_unless_stopped(handle: &Handle, cmd: Start) -> Result<std::io::Result<Child>, (Outcome, Option<String>)> {
     let mut s = handle.shared();
     if s.stop {
         return Err((Outcome::Stopped, None));
     }
-    let child = spawn(cmd);
+    let child = cmd.start();
     if let Ok(c) = &child {
         s.pids.push(c.id());
     }

@@ -1,0 +1,9 @@
+[
+  { "file": "crates/app/src/agent_spawn.rs", "find": " | libc::POSIX_SPAWN_CLOEXEC_DEFAULT", "replace": "", "why": "this process's open files are handed on" },
+  { "file": "crates/app/src/agent_spawn.rs", "find": " | libc::POSIX_SPAWN_SETSIGDEF", "replace": "", "why": "ignored signals stay ignored" },
+  { "file": "crates/app/src/agent_spawn.rs", "find": " | libc::POSIX_SPAWN_SETSIGMASK", "replace": "", "why": "held back signals stay held back" },
+  { "file": "crates/app/src/agent_spawn.rs", "find": "libc::POSIX_SPAWN_SETPGROUP | ", "replace": "", "why": "no group of its own" },
+  { "file": "crates/app/src/agent_spawn.rs", "find": "ok(libc::posix_spawn_file_actions_addchdir_np(&mut with.files, cwd.as_ptr()))?;", "replace": "let _ = &cwd;", "why": "started in this process's folder" },
+  { "file": "crates/app/src/agent_spawn.rs", "find": "            self.stdin = None;\n", "replace": "", "why": "waits without closing its input" },
+  { "file": "crates/app/src/agent_spawn.rs", "find": "_ => self.ended = Some(ExitStatus::from_raw(status)),", "replace": "_ => return Ok(Some(ExitStatus::from_raw(status))),", "why": "how it ended is forgotten" }
+]

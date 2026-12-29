@@ -5,6 +5,7 @@
 
 pub mod agent_pill;
 pub mod agent_proc;
+mod agent_spawn;
 pub mod agent_rows;
 pub mod agent_task;
 pub mod ai;

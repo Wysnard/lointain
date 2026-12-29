@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain --lib agent_spawn::
+# defect: crates/app/src/agent_spawn.rs:189 edit: this process's open files are handed on
+# exit: 101
+# digest: 46fc3285c858f3c3
+FAIL  agent-spawn. a planted defect made the check fail at crates/app/src/agent_spawn.rs:189: edit: this process's open files are handed on (exit 101)
+running 5 tests
+.. 2/5
+agent_spawn::tests::it_has_none_of_this_process_s_open_files --- FAILED
+..
+failures:
+
+---- agent_spawn::tests::it_has_none_of_this_process_s_open_files stdout ----
+
+thread 'agent_spawn::tests::it_has_none_of_this_process_s_open_files' (20946194) panicked at crates/app/src/agent_spawn.rs:286:9:
+assertion `left == right` failed
+  left: "open\n"
+ right: "closed\n"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    agent_spawn::tests::it_has_none_of_this_process_s_open_files
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 294 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p lointain --lib`
