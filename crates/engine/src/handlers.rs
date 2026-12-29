@@ -1444,6 +1444,8 @@ wrap_keyboard_handler! {
     }
 }
 
+// ---- Browser views, windows and DevTools messages -----------------------------------------------
+
 wrap_browser_view_delegate! {
     pub(crate) struct LointainBrowserViewDelegate {
         key: TabKey,
