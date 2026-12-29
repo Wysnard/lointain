@@ -229,6 +229,9 @@ fn main() {
 
     let mods = if loaded.config.mods.enabled { mods::Mods::load(&dir.join("mods")) } else { mods::Mods::default() };
     let had_mod_problems = !mods.problems.is_empty();
+    let startup_config_problems = loaded.problems.clone();
+    let startup_mod_problems = mods.problems.clone();
+    let mut startup_keys_problems = Vec::new();
     let had_session_problem = session_problem.is_some();
     let had_missing_ext = !missing.is_empty();
     let mut problems = loaded.problems.clone();
@@ -304,10 +307,12 @@ fn main() {
     match files::load_keys(&dir) {
         Ok(k) => state.set_keymap(k),
         Err(e) => {
+            startup_keys_problems.push(e.clone());
             problems.push(e);
             state.set_keymap(Default::default());
         }
     }
+    state.seed_file_problems(startup_config_problems, startup_keys_problems, startup_mod_problems);
     state.saved_window = files::read_window(&dir);
     state.pills.place = files::read_agent_place(&dir);
     state.apply_config();
@@ -384,15 +389,7 @@ fn main() {
         dir,
         ext_watch,
         move |delta| {
-            if delta.config {
-                lointain::CONFIG_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
-            }
-            if delta.keys {
-                lointain::KEYS_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
-            }
-            if delta.mods {
-                lointain::MODS_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
-            }
+            lointain::signal_file_changes(delta);
             h_files.wake();
         },
         move |snap| {

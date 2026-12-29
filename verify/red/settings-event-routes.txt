@@ -1,40 +1,27 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --lib -- state::settings::tests files::session_file_tests::classify_event_filters_own_files_and_profile_noise
-# defect: crates/app/src/state/settings.rs:166 edit: An untouched read-only config.toml must not overwrite a live setting whose save failed
+# defect: crates/app/src/state/settings.rs:143 edit: DownloadFolderChanged must emit Host::DownloadDir across all routes
 # exit: 101
-# digest: ce116267bde604a7
-FAIL  settings-event-routes. a planted defect made the check fail at crates/app/src/state/settings.rs:166: edit: An untouched read-only config.toml must not overwrite a live setting whose save failed (exit 101)
-warning: unused variable: `guarded`
-   --> crates/app/src/state/settings.rs:164:21
-    |
-164 |         if let Some(ref guarded) = self.unsaved_config_disk {
-    |                     ^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_guarded`
-    |
-    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
-
-warning: unused variable: `current_disk`
-   --> crates/app/src/state/settings.rs:165:17
-    |
-165 |             let current_disk = std::fs::read_to_string(self.dir.join("config.toml")).ok();
-    |                 ^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_current_disk`
-
-
-running 8 tests
-...... 6/8
-state::settings::tests::read_only_config_keeps_live_setting_across_keys_mods_and_config_reloads --- FAILED
-.
+# digest: f7d02b13bfcb2263
+FAIL  settings-event-routes. a planted defect made the check fail at crates/app/src/state/settings.rs:143: edit: DownloadFolderChanged must emit Host::DownloadDir across all routes (exit 101)
+running 13 tests
+........ 8/13
+state::settings::tests::every_offered_setting_matches_across_settings_bar_and_reload --- FAILED
+....
 failures:
 
----- state::settings::tests::read_only_config_keeps_live_setting_across_keys_mods_and_config_reloads stdout ----
+---- state::settings::tests::every_offered_setting_matches_across_settings_bar_and_reload stdout ----
 
-thread 'state::settings::tests::read_only_config_keeps_live_setting_across_keys_mods_and_config_reloads' (18461247) panicked at crates/app/src/state/settings.rs:368:13:
-assertion failed: !s.reload_config()
+thread 'state::settings::tests::every_offered_setting_matches_across_settings_bar_and_reload' (18768485) panicked at crates/app/src/state/settings.rs:753:21:
+assertion `left == right` failed: downloads.folder must emit Host::DownloadDir
+  left: []
+ right: [DownloadDir("/tmp/lointain-verify-501-1618397034/lointain-route-parity-95802/downloads-alt")]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    state::settings::tests::read_only_config_keeps_live_setting_across_keys_mods_and_config_reloads
+    state::settings::tests::every_offered_setting_matches_across_settings_bar_and_reload
 
-test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 280 filtered out; finished in 0.15s
+test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 280 filtered out; finished in 0.02s
 
 error: test failed, to rerun pass `-p lointain --lib`

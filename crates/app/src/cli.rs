@@ -659,7 +659,7 @@ fn run_config(dir: &Path, cc: &ConfigCmd, json: bool) -> Result<i32, String> {
                     println!("reset {} = {}", spec.key, settings_schema::display_value(&updated, spec));
                 });
             } else {
-                let (_, edits) = settings_schema::reset_to_defaults(&Config::default());
+                let edits = settings_schema::default_reset_edits();
                 let updated = config_edit::save_config_keys(&path, &edits)?;
                 emit(json, &serde_json::json!({ "reset": "all", "preserved": ["extensions"], "config": updated }), || {
                     println!("reset all settings to defaults (extensions preserved)");

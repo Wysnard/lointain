@@ -18,7 +18,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use lointain_core::config_edit::{TomlValue, save_config_key};
+use lointain_core::config_edit::TomlValue;
 use lointain_core::settings_events::SettingChange;
 use lointain_engine::Command;
 use lointain_ui::button::{Button, IconButton, Variant};
@@ -537,19 +537,24 @@ pub fn toggle_pin(s: &mut State, id: &str) -> bool {
         true
     };
 
-    s.ext_manager.pins_cleared = list.is_empty();
+    let list_empty = list.is_empty();
     let val = TomlValue::StrArray(list);
-    let _ = s.apply_setting(SettingChange::Set { key: "sidebar.pinned_extensions", value: val.clone() });
-    if s.dir.as_os_str() != "/nonexistent" {
-        match save_config_key(&s.dir.join("config.toml"), Some("sidebar"), "pinned_extensions", &val) {
-            Ok(_) => s.mark_config_saved(),
-            Err(reason) => {
-                s.mark_config_save_failed();
-                s.warn(format!("Applied live, but couldn't save config.toml ({reason})"));
+    match s.apply_and_save_one("sidebar.pinned_extensions", val) {
+        Ok(crate::state::settings::SaveOutcome::Saved) => {
+            if list_empty {
+                s.ext_manager.pins_cleared = true;
             }
+            now_pinned
         }
+        Ok(crate::state::settings::SaveOutcome::AppliedLiveSaveFailed(reason)) => {
+            if list_empty {
+                s.ext_manager.pins_cleared = true;
+            }
+            s.warn(format!("Applied live, but couldn't save config.toml ({reason})"));
+            now_pinned
+        }
+        Ok(crate::state::settings::SaveOutcome::Queued) | Err(_) => !now_pinned,
     }
-    now_pinned
 }
 
 // ---- State transitions --------------------------------------------------------------------------
@@ -693,10 +698,7 @@ pub fn add_unpacked(s: &mut State, folder: &str) -> Result<String, String> {
         let mut list = s.config().extensions.clone();
         list.push(folder.to_string());
         let val = TomlValue::StrArray(list);
-        if s.dir.as_os_str() != "/nonexistent" {
-            save_config_key(&s.dir.join("config.toml"), None, "extensions", &val)?;
-            s.mark_config_saved();
-        }
+        s.save_config_key_flushing_unsaved("extensions", &val)?;
         s.apply_setting(SettingChange::Set { key: "extensions", value: val })?;
     }
     Ok(name)
@@ -721,14 +723,9 @@ pub fn forget_unpacked(s: &mut State, raw: &str) {
         return;
     }
     let val = TomlValue::StrArray(list);
-    if s.dir.as_os_str() != "/nonexistent" {
-        match save_config_key(&s.dir.join("config.toml"), None, "extensions", &val) {
-            Ok(_) => s.mark_config_saved(),
-            Err(e) => {
-                s.notify(&e);
-                return;
-            }
-        }
+    if let Err(e) = s.save_config_key_flushing_unsaved("extensions", &val) {
+        s.notify(&e);
+        return;
     }
     let _ = s.apply_setting(SettingChange::Set { key: "extensions", value: val });
 }

@@ -14,7 +14,7 @@ use lointain_core::{SpaceColor, SpaceId};
 use lointain_core::commands::Action;
 use lointain_core::config::{Config, TRANSPARENCY};
 use lointain_core::config_edit::{
-    SEARCH_PRESETS, TomlValue, save_config_key, save_config_keys, save_key_binding, validate_search_url,
+    SEARCH_PRESETS, TomlValue, save_key_binding, validate_search_url,
 };
 use lointain_core::keys::{BINDINGS, Chord, Keymap};
 use lointain_core::settings::SettingSection;
@@ -460,40 +460,40 @@ fn revert_field(s: &mut State, field: &FeedbackField) -> bool {
     changed
 }
 
-fn persist_config(s: &mut State, table: Option<&str>, key: &str, value: &TomlValue, ok_msg: &str) {
-    let path = s.dir.join("config.toml");
-    // Only write when `s.dir` is a real directory (demo state uses `/nonexistent`).
-    if s.dir.as_os_str() == "/nonexistent" {
-        set_feedback(s, FeedbackField::Global, ok_msg, false);
-        return;
-    }
-    match save_config_key(&path, table, key, value) {
-        Ok(_) => {
-            s.mark_config_saved();
+fn report_save_outcome(s: &mut State, outcome: crate::state::settings::SaveOutcome, ok_msg: &str) -> bool {
+    match outcome {
+        crate::state::settings::SaveOutcome::Saved => {
             set_feedback(s, FeedbackField::Global, ok_msg, false);
+            true
         }
-        Err(reason) => {
-            s.mark_config_save_failed();
+        crate::state::settings::SaveOutcome::AppliedLiveSaveFailed(reason) => {
             set_feedback(s, FeedbackField::Global, format!("Applied live, but couldn't save config.toml ({reason})"), true);
+            true
         }
+        crate::state::settings::SaveOutcome::Queued => false,
     }
 }
 
-fn persist_config_batch(s: &mut State, edits: &[(Option<&str>, &str, TomlValue)], ok_msg: &str) {
-    let path = s.dir.join("config.toml");
-    if s.dir.as_os_str() == "/nonexistent" {
-        set_feedback(s, FeedbackField::Global, ok_msg, false);
-        return;
+/// Applies one setting through `State::apply_and_save_one` and persists/reports ONLY on `Ok`.
+/// Refused values never touch disk or report success.
+fn apply_and_persist(s: &mut State, key: &'static str, value: TomlValue, ok_msg: &str) -> bool {
+    match s.apply_and_save_one(key, value) {
+        Ok(outcome) => report_save_outcome(s, outcome, ok_msg),
+        Err(_) => false,
     }
-    match save_config_keys(&path, edits) {
-        Ok(_) => {
-            s.mark_config_saved();
-            set_feedback(s, FeedbackField::Global, ok_msg, false);
-        }
-        Err(reason) => {
-            s.mark_config_save_failed();
-            set_feedback(s, FeedbackField::Global, format!("Applied live, but couldn't save config.toml ({reason})"), true);
-        }
+}
+
+/// Applies a batch/special `SettingChange` through `State::apply_and_save` and persists/reports
+/// ONLY on `Ok`.
+fn apply_and_persist_change(
+    s: &mut State,
+    change: SettingChange,
+    disk_keys: &[(&'static str, TomlValue)],
+    ok_msg: &str,
+) -> bool {
+    match s.apply_and_save(change, disk_keys) {
+        Ok(outcome) => report_save_outcome(s, outcome, ok_msg),
+        Err(_) => false,
     }
 }
 
@@ -509,19 +509,11 @@ fn command_title(id: &str) -> &str {
 // ---- Appearance & search setters ----------------------------------------------------------------
 
 pub fn set_transparency(s: &mut State, level: &str) {
-    let val = TomlValue::Str(level.into());
-    if s.apply_setting(SettingChange::Set { key: "transparency", value: val.clone() }).is_err() {
-        return;
-    }
-    persist_config(s, None, "transparency", &val, &format!("Transparency: {}", cap_title(level)));
+    apply_and_persist(s, "transparency", TomlValue::Str(level.into()), &format!("Transparency: {}", cap_title(level)));
 }
 
 pub fn set_page_scheme(s: &mut State, scheme: &str) {
-    let val = TomlValue::Str(scheme.into());
-    if s.apply_setting(SettingChange::Set { key: "pages.scheme", value: val.clone() }).is_err() {
-        return;
-    }
-    persist_config(s, Some("pages"), "scheme", &val, &format!("Light or dark: {}", cap_title(scheme)));
+    apply_and_persist(s, "pages.scheme", TomlValue::Str(scheme.into()), &format!("Light or dark: {}", cap_title(scheme)));
 }
 
 pub fn set_space_colour_for(s: &mut State, space_id: SpaceId, c: SpaceColor, label: &str) {
@@ -533,23 +525,22 @@ pub fn set_space_colour_for(s: &mut State, space_id: SpaceId, c: SpaceColor, lab
 }
 
 pub fn select_search_preset(s: &mut State, name: &str, url: &str) {
-    let edits = [
-        (Some("search"), "name", TomlValue::Str(name.into())),
-        (Some("search"), "url", TomlValue::Str(url.into())),
-    ];
-    if s.apply_setting(SettingChange::SetBatch(vec![
+    let pairs = [
         ("search.name", TomlValue::Str(name.into())),
         ("search.url", TomlValue::Str(url.into())),
-    ]))
-    .is_err()
-    {
+    ];
+    if !apply_and_persist_change(
+        s,
+        SettingChange::SetBatch(pairs.to_vec()),
+        &pairs,
+        &format!("Search engine: {name}"),
+    ) {
         return;
     }
     s.settings.search_name = TextEdit::new(name);
     s.settings.search_url = TextEdit::new(url);
     s.settings.clear_error(&FeedbackField::SearchName);
     s.settings.clear_error(&FeedbackField::SearchUrl);
-    persist_config_batch(s, &edits, &format!("Search engine: {name}"));
 }
 
 
@@ -569,35 +560,34 @@ fn apply_search_engine(s: &mut State) {
     if s.settings.errors.iter().any(|(f, _)| matches!(f, FeedbackField::SearchName | FeedbackField::SearchUrl)) {
         return;
     }
-    if s.apply_setting(SettingChange::SetBatch(vec![
+    let pairs = [
         ("search.name", TomlValue::Str(name.clone())),
         ("search.url", TomlValue::Str(url.clone())),
-    ]))
-    .is_err()
-    {
+    ];
+    if !apply_and_persist_change(
+        s,
+        SettingChange::SetBatch(pairs.to_vec()),
+        &pairs,
+        &format!("Search engine: {name}"),
+    ) {
         return;
     }
     s.settings.search_name = TextEdit::new(&name);
     s.settings.search_url = TextEdit::new(&url);
-    persist_config_batch(
-        s,
-        &[(Some("search"), "name", TomlValue::Str(name.clone())), (Some("search"), "url", TomlValue::Str(url))],
-        &format!("Search engine: {name}"),
-    );
 }
 
 pub fn set_search_suggest_mode(s: &mut State, mode: &str) {
     s.settings.clear_error(&FeedbackField::SearchSuggest);
     match mode {
         "auto" => {
-            let _ = s.apply_setting(SettingChange::Set { key: "search.suggest", value: TomlValue::Bool(true) });
-            s.settings.search_suggest = TextEdit::new("");
-            persist_config(s, Some("search"), "suggest", &TomlValue::Bool(true), "Search suggestions: Auto");
+            if apply_and_persist(s, "search.suggest", TomlValue::Bool(true), "Search suggestions: Auto") {
+                s.settings.search_suggest = TextEdit::new("");
+            }
         }
         "off" => {
-            let _ = s.apply_setting(SettingChange::Set { key: "search.suggest", value: TomlValue::Bool(false) });
-            s.settings.search_suggest = TextEdit::new("");
-            persist_config(s, Some("search"), "suggest", &TomlValue::Bool(false), "Search suggestions: Off");
+            if apply_and_persist(s, "search.suggest", TomlValue::Bool(false), "Search suggestions: Off") {
+                s.settings.search_suggest = TextEdit::new("");
+            }
         }
         _ => {}
     }
@@ -614,32 +604,30 @@ pub fn apply_custom_search_suggest(s: &mut State) {
         return;
     }
     s.settings.clear_error(&FeedbackField::SearchSuggest);
-    let _ = s.apply_setting(SettingChange::Set { key: "search.suggest", value: TomlValue::Str(raw.clone()) });
-    s.settings.search_suggest = TextEdit::new(&raw);
-    persist_config(s, Some("search"), "suggest", &TomlValue::Str(raw), "Custom search suggest URL saved");
+    if apply_and_persist(s, "search.suggest", TomlValue::Str(raw.clone()), "Custom search suggest URL saved") {
+        s.settings.search_suggest = TextEdit::new(&raw);
+    }
 }
 
 // ---- Sidebar, AI, session & downloads setters ---------------------------------------------
 
 pub fn set_sidebar_side(s: &mut State, side: &str) {
     let canon = if side.eq_ignore_ascii_case("right") { "right" } else { "left" };
-    let val = TomlValue::Str(canon.into());
-    let _ = s.apply_setting(SettingChange::Set { key: "sidebar.side", value: val.clone() });
     let label = if canon == "right" { "Right" } else { "Left" };
-    persist_config(s, Some("sidebar"), "side", &val, &format!("Sidebar side: {label}"));
+    apply_and_persist(s, "sidebar.side", TomlValue::Str(canon.into()), &format!("Sidebar side: {label}"));
 }
 
 pub fn set_ai_provider(s: &mut State, provider: &str) {
-    let canon = if provider.eq_ignore_ascii_case("none") { "" } else { provider };
-    let val = TomlValue::Str(canon.into());
-    let _ = s.apply_setting(SettingChange::Set { key: "ai.provider", value: val.clone() });
-    let label = match canon {
-        "openrouter" => "OpenRouter",
-        "chatgpt" => "ChatGPT",
-        "ollama" => "Ollama",
-        _ => "None",
-    };
-    persist_config(s, Some("ai"), "provider", &val, &format!("AI provider: {label}"));
+    let val = TomlValue::Str(provider.into());
+    if let Ok(outcome) = s.apply_and_save_one("ai.provider", val) {
+        let label = match s.config().ai.provider.as_str() {
+            "openrouter" => "OpenRouter",
+            "chatgpt" => "ChatGPT",
+            "ollama" => "Ollama",
+            _ => "None",
+        };
+        report_save_outcome(s, outcome, &format!("AI provider: {label}"));
+    }
 }
 
 pub fn apply_ai_details(s: &mut State) {
@@ -649,51 +637,49 @@ pub fn apply_ai_details(s: &mut State) {
         set_feedback(s, FeedbackField::AiEndpoint, err, true);
         return;
     }
-    let _ = s.apply_setting(SettingChange::SetBatch(vec![
+    let pairs = [
         ("ai.model", TomlValue::Str(model.clone())),
         ("ai.endpoint", TomlValue::Str(endpoint.clone())),
-    ]));
-    s.settings.ai_model = TextEdit::new(&model);
-    s.settings.ai_endpoint = TextEdit::new(&endpoint);
-    persist_config_batch(
+    ];
+    if apply_and_persist_change(
         s,
-        &[
-            (Some("ai"), "model", TomlValue::Str(model)),
-            (Some("ai"), "endpoint", TomlValue::Str(endpoint)),
-        ],
+        SettingChange::SetBatch(pairs.to_vec()),
+        &pairs,
         "AI model and endpoint saved",
-    );
+    ) {
+        s.settings.ai_model = TextEdit::new(&model);
+        s.settings.ai_endpoint = TextEdit::new(&endpoint);
+    }
 }
 
 pub fn toggle_restore_session(s: &mut State) {
     let on = !s.config().restore_session;
-    let _ = s.apply_setting(SettingChange::Set { key: "restore_session", value: TomlValue::Bool(on) });
-    persist_config(s, None, "restore_session", &TomlValue::Bool(on), if on { "Session restore enabled" } else { "Session restore disabled" });
+    apply_and_persist(
+        s,
+        "restore_session",
+        TomlValue::Bool(on),
+        if on { "Session restore enabled" } else { "Session restore disabled" },
+    );
 }
 
 /// "Sleep tabs after": the minutes a tab stays out of view before it sleeps (0 = never). It
 /// takes effect at once: the sleep rules read the config each time and judge every tab afresh.
 pub fn set_sleep_after(s: &mut State, minutes: u32) {
-    let _ = s.apply_setting(SettingChange::Set { key: "tabs.sleep_after", value: TomlValue::Int(minutes) });
     let label = lointain_core::settings::minutes_label(minutes);
-    persist_config(s, Some("tabs"), "sleep_after", &TomlValue::Int(minutes), &format!("Sleep tabs after: {label}"));
+    apply_and_persist(s, "tabs.sleep_after", TomlValue::Int(minutes), &format!("Sleep tabs after: {label}"));
 }
 
 /// "Tabs kept awake": maximum viewed, non-kept tabs kept awake at once (0 = no limit).
 pub fn set_max_awake(s: &mut State, count: u32) {
-    if s.apply_setting(SettingChange::Set { key: "tabs.max_awake", value: TomlValue::Int(count) }).is_err() {
-        return;
-    }
     let label = lointain_core::settings::max_awake_label(count);
-    persist_config(s, Some("tabs"), "max_awake", &TomlValue::Int(count), &format!("Tabs kept awake: {label}"));
+    apply_and_persist(s, "tabs.max_awake", TomlValue::Int(count), &format!("Tabs kept awake: {label}"));
 }
 
 /// "Delete shelved items after": whole days (0 = never). It counts from the shelf's next look
 /// (`shelf.rs`), never while it is being changed.
 pub fn set_keep_days(s: &mut State, days: u32) {
-    let _ = s.apply_setting(SettingChange::Set { key: "shelf.keep_days", value: TomlValue::Int(days) });
     let label = lointain_core::settings::days_label(days, "Never");
-    persist_config(s, Some("shelf"), "keep_days", &TomlValue::Int(days), &format!("Delete shelved items after: {label}"));
+    apply_and_persist(s, "shelf.keep_days", TomlValue::Int(days), &format!("Delete shelved items after: {label}"));
 }
 
 /// The "Delete shelved items after" choices as the segmented control keys them, matching
@@ -703,9 +689,8 @@ const KEEP_DAYS_KEYS: [&str; 5] = ["0", "7", "30", "90", "365"];
 /// "Keep history for": whole days (0 = forever). It counts from the next start, or a day later
 /// (`history_expiry.rs`), never at once.
 pub fn set_keep_history(s: &mut State, days: u32) {
-    let _ = s.apply_setting(SettingChange::Set { key: "history.keep_days", value: TomlValue::Int(days) });
     let label = lointain_core::settings::days_label(days, "Forever");
-    persist_config(s, Some("history"), "keep_days", &TomlValue::Int(days), &format!("Keep history for: {label}"));
+    apply_and_persist(s, "history.keep_days", TomlValue::Int(days), &format!("Keep history for: {label}"));
 }
 
 /// The "Keep history for" choices as the segmented control keys them, matching
@@ -721,25 +706,32 @@ const MAX_AWAKE_KEYS: [&str; 5] = ["0", "3", "5", "8", "12"];
 
 pub fn toggle_ask_agent(s: &mut State) {
     let on = !s.config().agents.ask;
-    let _ = s.apply_setting(SettingChange::Set { key: "agents.ask", value: TomlValue::Bool(on) });
-    persist_config(s, Some("agents"), "ask", &TomlValue::Bool(on), if on { "Ask your agent is on" } else { "Ask your agent is off" });
+    apply_and_persist(
+        s,
+        "agents.ask",
+        TomlValue::Bool(on),
+        if on { "Ask your agent is on" } else { "Ask your agent is off" },
+    );
 }
 
 /// Which agent tasks go to, from now on; one at work goes on. What is known of the one before says
 /// nothing of this one, so it is looked at afresh where that shows.
 pub fn set_agent_program(s: &mut State, program: &str) {
-    if s.apply_setting(SettingChange::ChooseAgentProgram(program.to_string())).is_err() {
-        return;
+    let pairs = [("agents.program", TomlValue::Str(program.to_string()))];
+    if let Ok(outcome) = s.apply_and_save(SettingChange::ChooseAgentProgram(program.to_string()), &pairs) {
+        let label = lointain_core::settings::display_value(s.config(), lointain_core::settings::find("agents.program").expect("a setting"));
+        report_save_outcome(s, outcome, &format!("Your agent: {label}"));
     }
-    let chosen = s.config().agents.program.clone();
-    let label = lointain_core::settings::display_value(s.config(), lointain_core::settings::find("agents.program").expect("a setting"));
-    persist_config(s, Some("agents"), "program", &TomlValue::Str(chosen), &format!("Your agent: {label}"));
 }
 
 pub fn toggle_icon_labels(s: &mut State) {
     let on = !s.config().icon_labels;
-    let _ = s.apply_setting(SettingChange::Set { key: "icon_labels", value: TomlValue::Bool(on) });
-    persist_config(s, None, "icon_labels", &TomlValue::Bool(on), if on { "Icon labels shown" } else { "Icon labels hidden" });
+    apply_and_persist(
+        s,
+        "icon_labels",
+        TomlValue::Bool(on),
+        if on { "Icon labels shown" } else { "Icon labels hidden" },
+    );
 }
 
 pub fn add_default_space(s: &mut State) {
@@ -757,9 +749,9 @@ pub fn add_default_space(s: &mut State) {
     }
     let mut list = s.config().spaces.clone();
     list.push(name.clone());
-    let _ = s.apply_setting(SettingChange::Set { key: "spaces", value: TomlValue::StrArray(list.clone()) });
-    s.settings.new_space_name = TextEdit::new("");
-    persist_config(s, None, "spaces", &TomlValue::StrArray(list), &format!("Added startup space \"{name}\""));
+    if apply_and_persist(s, "spaces", TomlValue::StrArray(list), &format!("Added startup space \"{name}\"")) {
+        s.settings.new_space_name = TextEdit::new("");
+    }
 }
 
 pub fn remove_default_space(s: &mut State, idx: usize) {
@@ -769,44 +761,47 @@ pub fn remove_default_space(s: &mut State, idx: usize) {
     }
     let mut list = s.config().spaces.clone();
     let removed = list.remove(idx);
-    let _ = s.apply_setting(SettingChange::Set { key: "spaces", value: TomlValue::StrArray(list.clone()) });
-    persist_config(s, None, "spaces", &TomlValue::StrArray(list), &format!("Removed startup space \"{removed}\""));
+    apply_and_persist(s, "spaces", TomlValue::StrArray(list), &format!("Removed startup space \"{removed}\""));
 }
 
 pub fn toggle_sidebar_visible(s: &mut State) {
     let on = !s.config().sidebar.visible;
-    let _ = s.apply_setting(SettingChange::Set { key: "sidebar.visible", value: TomlValue::Bool(on) });
-    persist_config(s, Some("sidebar"), "visible", &TomlValue::Bool(on), if on { "Sidebar shown on launch" } else { "Sidebar hidden on launch" });
+    apply_and_persist(
+        s,
+        "sidebar.visible",
+        TomlValue::Bool(on),
+        if on { "Sidebar shown on launch" } else { "Sidebar hidden on launch" },
+    );
 }
 
 pub fn toggle_swipe_spaces(s: &mut State) {
     let on = !s.config().sidebar.swipe_spaces;
-    let _ = s.apply_setting(SettingChange::Set { key: "sidebar.swipe_spaces", value: TomlValue::Bool(on) });
-    persist_config(s, Some("sidebar"), "swipe_spaces", &TomlValue::Bool(on), if on { "Swipe between spaces on" } else { "Swipe between spaces off" });
+    apply_and_persist(
+        s,
+        "sidebar.swipe_spaces",
+        TomlValue::Bool(on),
+        if on { "Swipe between spaces on" } else { "Swipe between spaces off" },
+    );
 }
 
 pub fn toggle_sidebar_extensions(s: &mut State) {
     let on = !s.config().sidebar.extensions;
-    let _ = s.apply_setting(SettingChange::Set { key: "sidebar.extensions", value: TomlValue::Bool(on) });
-    persist_config(s, Some("sidebar"), "extensions", &TomlValue::Bool(on), if on { "Extension dock shown in sidebar" } else { "Extension dock hidden in sidebar" });
+    apply_and_persist(
+        s,
+        "sidebar.extensions",
+        TomlValue::Bool(on),
+        if on { "Extension dock shown in sidebar" } else { "Extension dock hidden in sidebar" },
+    );
 }
 
 pub fn set_sidebar_extension_open(s: &mut State, mode: &str) {
-    let val = TomlValue::Str(mode.into());
-    if s.apply_setting(SettingChange::Set { key: "sidebar.extension_open", value: val.clone() }).is_err() {
-        return;
-    }
     let label = if mode.eq_ignore_ascii_case("popover") { "Popup over page" } else { "Full tab" };
-    persist_config(s, Some("sidebar"), "extension_open", &val, &format!("Open extensions in: {label}"));
+    apply_and_persist(s, "sidebar.extension_open", TomlValue::Str(mode.into()), &format!("Open extensions in: {label}"));
 }
 
 pub fn set_sidebar_popup(s: &mut State, side: &str) {
-    let val = TomlValue::Str(side.into());
-    if s.apply_setting(SettingChange::Set { key: "sidebar.popup", value: val.clone() }).is_err() {
-        return;
-    }
     let label = if side.eq_ignore_ascii_case("left") { "Top left" } else { "Top right" };
-    persist_config(s, Some("sidebar"), "popup", &val, &format!("Extension popup corner: {label}"));
+    apply_and_persist(s, "sidebar.popup", TomlValue::Str(side.into()), &format!("Extension popup corner: {label}"));
 }
 
 pub fn apply_downloads_folder(s: &mut State) {
@@ -826,33 +821,39 @@ pub fn apply_downloads_folder(s: &mut State) {
         return;
     }
     s.settings.clear_error(&FeedbackField::Downloads);
-    let _ = s.apply_setting(SettingChange::Set { key: "downloads.folder", value: TomlValue::Str(folder.clone()) });
-    s.settings.downloads_folder = TextEdit::new(&folder);
-    persist_config(s, Some("downloads"), "folder", &TomlValue::Str(folder), "Download folder saved");
+    if apply_and_persist(s, "downloads.folder", TomlValue::Str(folder.clone()), "Download folder saved") {
+        s.settings.downloads_folder = TextEdit::new(&folder);
+    }
 }
 
 pub fn toggle_downloads_sidebar(s: &mut State) {
     let on = !s.config().downloads.sidebar;
-    let _ = s.apply_setting(SettingChange::Set { key: "downloads.sidebar", value: TomlValue::Bool(on) });
-    persist_config(s, Some("downloads"), "sidebar", &TomlValue::Bool(on), if on { "Downloads shown in sidebar" } else { "Downloads hidden in sidebar" });
+    apply_and_persist(
+        s,
+        "downloads.sidebar",
+        TomlValue::Bool(on),
+        if on { "Downloads shown in sidebar" } else { "Downloads hidden in sidebar" },
+    );
 }
 
 pub fn toggle_preview_pdfs(s: &mut State) {
     let on = !s.config().downloads.preview_pdfs;
-    let _ = s.apply_setting(SettingChange::Set { key: "downloads.preview_pdfs", value: TomlValue::Bool(on) });
-    persist_config(
+    apply_and_persist(
         s,
-        Some("downloads"),
-        "preview_pdfs",
-        &TomlValue::Bool(on),
+        "downloads.preview_pdfs",
+        TomlValue::Bool(on),
         if on { "Saved PDFs preview in Lointain" } else { "Saved PDFs open in your system app" },
     );
 }
 
 pub fn toggle_mods_enabled(s: &mut State) {
     let on = !s.config().mods.enabled;
-    let _ = s.apply_setting(SettingChange::Set { key: "mods.enabled", value: TomlValue::Bool(on) });
-    persist_config(s, Some("mods"), "enabled", &TomlValue::Bool(on), if on { "Luau mods enabled" } else { "Luau mods disabled" });
+    apply_and_persist(
+        s,
+        "mods.enabled",
+        TomlValue::Bool(on),
+        if on { "Luau mods enabled" } else { "Luau mods disabled" },
+    );
 }
 
 // ---- Shortcuts & resetting defaults -------------------------------------------------------------
@@ -1014,11 +1015,12 @@ pub fn reset_key(s: &mut State, id: &str) {
 }
 
 pub fn reset_all_defaults(s: &mut State) {
-    let (_, edits) = lointain_core::settings::reset_to_defaults(s.config());
-    let _ = s.apply_setting(SettingChange::ResetToDefaults);
-    s.sync_settings_drafts();
-    s.settings.reset_armed = false;
-    persist_config_batch(s, &edits, "Settings reset to defaults");
+    let pairs = lointain_core::settings::default_reset_pairs();
+    if apply_and_persist_change(s, SettingChange::ResetToDefaults, &pairs, "Settings reset to defaults") {
+        s.ext_manager.pins_cleared = false;
+        s.sync_settings_drafts();
+        s.settings.reset_armed = false;
+    }
 }
 
 // ---- command bar settings parity ----------------------------------------------------------------
@@ -1043,7 +1045,7 @@ pub fn apply_config_from_bar(s: &mut State, key: &str, raw: &str) -> Result<Stri
     } else {
         SettingChange::Set { key: spec.key, value: tv.clone() }
     };
-    s.apply_setting(change)?;
+    let outcome = s.apply_and_save(change, &[(spec.key, tv)])?;
 
     let disp = lointain_core::settings::display_value(s.config(), spec);
     let ok_msg = if spec.key == "extensions" {
@@ -1051,20 +1053,17 @@ pub fn apply_config_from_bar(s: &mut State, key: &str, raw: &str) -> Result<Stri
     } else {
         format!("{}: {disp}", spec.title)
     };
-    if s.dir.as_os_str() != "/nonexistent" {
-        let path = s.dir.join("config.toml");
-        match save_config_key(&path, spec.table, spec.field, &tv) {
-            Ok(_) => s.mark_config_saved(),
-            Err(reason) => {
-                s.mark_config_save_failed();
-                let err = format!("Applied live, but couldn't save config.toml ({reason})");
-                s.warn(&err);
-                return Err(err);
-            }
+    match outcome {
+        crate::state::settings::SaveOutcome::Saved | crate::state::settings::SaveOutcome::Queued => {
+            s.notify_success(&ok_msg);
+            Ok(ok_msg)
+        }
+        crate::state::settings::SaveOutcome::AppliedLiveSaveFailed(reason) => {
+            let err = format!("Applied live, but couldn't save config.toml ({reason})");
+            s.warn(&err);
+            Err(err)
         }
     }
-    s.notify_success(&ok_msg);
-    Ok(ok_msg)
 }
 
 /// Applies and persists a `keys.toml` shortcut change from the command bar (`None` = reset to

@@ -115,8 +115,10 @@ pub struct Loaded {
     pub problems: Vec<String>,
     /// A one-time informational notice on startup (e.g. retired config keys).
     pub notice: Option<String>,
-    /// False when config.toml failed to parse and `config` is the defaults.
+    /// False when config.toml failed to read or parse and `config` is the defaults.
     pub config_ok: bool,
+    /// True when config.toml does not exist on disk (`NotFound`).
+    pub config_missing: bool,
 }
 
 /// True when `src` sets a retired top-level `theme` or `theme_cycle` key.
@@ -145,6 +147,7 @@ pub fn load(dir: &Path) -> Loaded {
     let mut problems = vec![];
     let mut notice = None;
     let mut config_ok = true;
+    let mut config_missing = false;
     let config = match std::fs::read_to_string(dir.join("config.toml")) {
         Ok(src) => match Config::parse(&src) {
             Ok(cfg) => {
@@ -161,9 +164,17 @@ pub fn load(dir: &Path) -> Loaded {
                 Config::default()
             }
         },
-        Err(_) => Config::default(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            config_missing = true;
+            Config::default()
+        }
+        Err(e) => {
+            problems.push(format!("config.toml: {e}"));
+            config_ok = false;
+            Config::default()
+        }
     };
-    Loaded { config, problems, notice, config_ok }
+    Loaded { config, problems, notice, config_ok, config_missing }
 }
 
 /// Expands `~` and makes relative paths relative to the config folder.

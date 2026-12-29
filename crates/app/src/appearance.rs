@@ -546,23 +546,16 @@ pub fn set_colour(s: &mut State, c: SpaceColor) {
 
 /// Sets how see-through the frame is, now and in config.toml.
 pub fn set_transparency(s: &mut State, level: &str) {
-    if s.apply_setting(lointain_core::settings_events::SettingChange::Set {
-        key: "transparency",
-        value: lointain_core::config_edit::TomlValue::Str(level.to_string()),
-    })
-    .is_err()
-    {
-        return;
-    }
-    s.notify(format!("Transparency: {}", title(level)));
-    if s.dir.as_os_str() != "/nonexistent" {
-        match remember(&s.dir.join("config.toml"), "transparency", level) {
-            Ok(()) => s.mark_config_saved(),
-            Err(e) => {
-                s.mark_config_save_failed();
-                s.warn(format!("Couldn't save transparency to config.toml ({e}). It applies until you quit."));
-            }
+    let val = lointain_core::config_edit::TomlValue::Str(level.to_string());
+    match s.apply_and_save_one("transparency", val) {
+        Ok(crate::state::settings::SaveOutcome::Saved) => {
+            let cur = s.config().transparency.clone();
+            s.notify(format!("Transparency: {}", title(&cur)));
         }
+        Ok(crate::state::settings::SaveOutcome::AppliedLiveSaveFailed(e)) => {
+            s.warn(format!("Couldn't save transparency to config.toml ({e}). It applies until you quit."));
+        }
+        Ok(crate::state::settings::SaveOutcome::Queued) | Err(_) => {}
     }
 }
 

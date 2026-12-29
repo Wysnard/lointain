@@ -8,8 +8,8 @@
 use std::collections::VecDeque;
 
 use crate::config::{Appearance, Config, Suggest};
-use crate::config_edit::{TomlValue, validate_search_url};
-use crate::settings::{self, MAX_AWAKE_CEILING, SettingKind, SettingSpec};
+use crate::config_edit::TomlValue;
+use crate::settings::{self, SettingId, SettingSpec};
 
 /// Maximum number of chained `SettingChange` steps drained in a single `apply()` call before
 /// treating the chain as a reaction cycle (asserts in debug builds, halts safely in release).
@@ -149,108 +149,6 @@ impl SettingQueue {
     }
 }
 
-/// Validates and canonicalizes a typed [`TomlValue`] against `spec.kind`.
-///
-/// Mirrors [`settings::parse_value`] so typed `SettingChange::Set` / `SetBatch` requests uphold
-/// the exact same invariants as string-parsed CLI and command bar edits.
-pub fn validate_toml_value(spec: &SettingSpec, val: &TomlValue) -> Result<TomlValue, String> {
-    match (spec.kind, val) {
-        (SettingKind::Bool, TomlValue::Bool(b)) => Ok(TomlValue::Bool(*b)),
-        (SettingKind::Enum(choices), TomlValue::Str(raw)) => {
-            let trimmed = raw.trim();
-            let lower = trimmed.to_ascii_lowercase();
-            if lower == "none" && choices.iter().any(|(c, _)| c.is_empty()) {
-                return Ok(TomlValue::Str(String::new()));
-            }
-            if let Some((canon, _)) = choices.iter().find(|(c, _)| c.eq_ignore_ascii_case(&lower)) {
-                return Ok(TomlValue::Str((*canon).to_string()));
-            }
-            let allowed: Vec<&str> = choices
-                .iter()
-                .map(|(c, _)| if c.is_empty() { "none" } else { *c })
-                .collect();
-            Err(format!("invalid value '{raw}' for '{}' (expected one of: {})", spec.key, allowed.join(", ")))
-        }
-        (SettingKind::Text { .. }, TomlValue::Str(raw)) => Ok(TomlValue::Str(raw.trim().to_string())),
-        (SettingKind::NonEmptyText { .. }, TomlValue::Str(raw)) => {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
-                return Err(format!("'{}' cannot be empty", spec.key));
-            }
-            Ok(TomlValue::Str(trimmed.to_string()))
-        }
-        (SettingKind::SearchUrl, TomlValue::Str(raw)) => {
-            let trimmed = raw.trim();
-            validate_search_url(trimmed).map_err(str::to_string)?;
-            Ok(TomlValue::Str(trimmed.to_string()))
-        }
-        (SettingKind::Suggest, TomlValue::Bool(b)) => Ok(TomlValue::Bool(*b)),
-        (SettingKind::Suggest, TomlValue::Str(raw)) => {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
-                return Ok(TomlValue::Bool(false));
-            }
-            validate_search_url(trimmed).map_err(|e| format!("invalid search.suggest value: {e} (or use 'auto' / 'off')"))?;
-            Ok(TomlValue::Str(trimmed.to_string()))
-        }
-        (SettingKind::DownloadsFolder, TomlValue::Str(raw)) => {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
-                return Err("download folder cannot be empty".into());
-            }
-            if trimmed.starts_with('~') && trimmed != "~" && !trimmed.starts_with("~/") {
-                return Err("use ~/ for your home folder, such as ~/Downloads".into());
-            }
-            Ok(TomlValue::Str(trimmed.to_string()))
-        }
-        (SettingKind::EndpointUrl, TomlValue::Str(raw)) => {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
-                return Ok(TomlValue::Str(String::new()));
-            }
-            if trimmed.chars().any(char::is_whitespace) {
-                return Err("endpoint URL cannot contain spaces".into());
-            }
-            let lower = trimmed.to_ascii_lowercase();
-            if !lower.starts_with("http://") && !lower.starts_with("https://") {
-                return Err("endpoint URL must start with http:// or https://".into());
-            }
-            Ok(TomlValue::Str(trimmed.to_string()))
-        }
-        (SettingKind::StringList { min_items, max_item_len, dedupe_ci, item_noun }, TomlValue::StrArray(raw_items)) => {
-            let items: Vec<String> = raw_items.iter().map(|s| s.trim().to_string()).collect();
-            if items.len() < min_items {
-                return Err(format!("'{}' requires at least {min_items} {item_noun}", spec.key));
-            }
-            let mut seen: Vec<String> = Vec::with_capacity(items.len());
-            for item in &items {
-                if item.is_empty() {
-                    return Err(format!("{item_noun} name cannot be empty"));
-                }
-                if item.chars().count() > max_item_len {
-                    return Err(format!("{item_noun} \"{item}\" must be {max_item_len} characters or fewer"));
-                }
-                if dedupe_ci {
-                    let low = item.to_ascii_lowercase();
-                    if seen.contains(&low) {
-                        return Err(format!("duplicate {item_noun} \"{item}\""));
-                    }
-                    seen.push(low);
-                }
-            }
-            Ok(TomlValue::StrArray(items))
-        }
-        (SettingKind::Minutes(_) | SettingKind::Days(_, _), TomlValue::Int(n)) => Ok(TomlValue::Int(*n)),
-        (SettingKind::Count(_), TomlValue::Int(n)) => {
-            if *n > MAX_AWAKE_CEILING {
-                return Err(format!("invalid value '{n}' for '{}' (expected 0..={MAX_AWAKE_CEILING} tabs, or 'no limit')", spec.key));
-            }
-            Ok(TomlValue::Int(*n))
-        }
-        _ => Err(format!("type mismatch applying value to '{}'", spec.key)),
-    }
-}
-
 /// Applies `change` to `config` and returns the compact [`SettingFact`]s describing what changed.
 ///
 /// Atomic on error: if any key or value in `Set`, `SetBatch`, or `ChooseAgentProgram` is invalid,
@@ -259,7 +157,7 @@ pub fn reduce(config: &mut Config, change: SettingChange) -> Result<Vec<SettingF
     match change {
         SettingChange::Set { key, value } => {
             let spec = settings::find(key).ok_or_else(|| settings::unknown_key(key))?;
-            let valid = validate_toml_value(spec, &value)?;
+            let valid = settings::validate_toml_value(spec, &value)?;
             let mut facts = Vec::new();
             apply_one(config, spec, &valid, false, &mut facts);
             Ok(facts)
@@ -269,7 +167,7 @@ pub fn reduce(config: &mut Config, change: SettingChange) -> Result<Vec<SettingF
             let mut validated: Vec<(&'static SettingSpec, TomlValue)> = Vec::with_capacity(edits.len());
             for (key, value) in edits {
                 let spec = settings::find(key).ok_or_else(|| settings::unknown_key(key))?;
-                let valid = validate_toml_value(spec, &value)?;
+                let valid = settings::validate_toml_value(spec, &value)?;
                 validated.push((spec, valid));
             }
             let mut facts = Vec::new();
@@ -280,14 +178,14 @@ pub fn reduce(config: &mut Config, change: SettingChange) -> Result<Vec<SettingF
         }
         SettingChange::ChooseAgentProgram(raw) => {
             let spec = settings::find("agents.program").expect("agents.program is in SETTINGS");
-            let valid = validate_toml_value(spec, &TomlValue::Str(raw))?;
+            let valid = settings::validate_toml_value(spec, &TomlValue::Str(raw))?;
             let mut facts = Vec::new();
             apply_one(config, spec, &valid, true, &mut facts);
             Ok(facts)
         }
         SettingChange::ResetToDefaults => {
             let mut facts = Vec::new();
-            for spec in settings::offered().filter(|s| s.key != "extensions") {
+            for spec in settings::offered().filter(|s| s.id != SettingId::Extensions) {
                 let dv = settings::default_value(spec);
                 apply_one(config, spec, &dv, false, &mut facts);
             }
@@ -309,67 +207,70 @@ fn suggest_draft(s: &Suggest) -> String {
 }
 
 /// Applies one already-validated `(spec, val)` to `config` and pushes any resulting facts.
+/// Exhaustive over [`SettingId`]: adding a new setting fails to compile until handled here.
 fn apply_one(config: &mut Config, spec: &SettingSpec, val: &TomlValue, force_agent_fact: bool, facts: &mut Vec<SettingFact>) {
-    match (spec.key, val) {
-        ("transparency", TomlValue::Str(v)) => {
-            if config.transparency != *v {
+    match spec.id {
+        SettingId::Transparency => {
+            if let TomlValue::Str(v) = val && config.transparency != *v {
                 config.transparency = v.clone();
                 facts.push(SettingFact::ValueChanged("transparency"));
             }
         }
-        ("extensions", TomlValue::StrArray(v)) => {
-            if config.extensions != *v {
+        SettingId::Extensions => {
+            if let TomlValue::StrArray(v) = val && config.extensions != *v {
                 config.extensions = v.clone();
                 facts.push(SettingFact::ValueChanged("extensions"));
             }
         }
-        ("spaces", TomlValue::StrArray(v)) => {
-            if config.spaces != *v {
+        SettingId::Spaces => {
+            if let TomlValue::StrArray(v) = val && config.spaces != *v {
                 config.spaces = v.clone();
                 facts.push(SettingFact::ValueChanged("spaces"));
             }
         }
-        ("restore_session", TomlValue::Bool(v)) => {
-            if config.restore_session != *v {
+        SettingId::RestoreSession => {
+            if let TomlValue::Bool(v) = val && config.restore_session != *v {
                 config.restore_session = *v;
                 facts.push(SettingFact::ValueChanged("restore_session"));
             }
         }
-        ("icon_labels", TomlValue::Bool(v)) => {
-            if config.icon_labels != *v {
+        SettingId::IconLabels => {
+            if let TomlValue::Bool(v) = val && config.icon_labels != *v {
                 config.icon_labels = *v;
                 facts.push(SettingFact::ValueChanged("icon_labels"));
             }
         }
-        ("agents.ask", TomlValue::Bool(v)) => {
-            if config.agents.ask != *v {
+        SettingId::AgentsAsk => {
+            if let TomlValue::Bool(v) = val && config.agents.ask != *v {
                 config.agents.ask = *v;
                 facts.push(SettingFact::ValueChanged("agents.ask"));
             }
         }
-        ("agents.program", TomlValue::Str(v)) => {
-            let changed = config.agents.program != *v;
-            if changed {
-                config.agents.program = v.clone();
-            }
-            if changed || force_agent_fact {
-                facts.push(SettingFact::AgentProgramChosen(config.agents.program.clone()));
+        SettingId::AgentsProgram => {
+            if let TomlValue::Str(v) = val {
+                let changed = config.agents.program != *v;
+                if changed {
+                    config.agents.program = v.clone();
+                }
+                if changed || force_agent_fact {
+                    facts.push(SettingFact::AgentProgramChosen(config.agents.program.clone()));
+                }
             }
         }
-        ("search.name", TomlValue::Str(v)) => {
-            if config.search.name != *v {
+        SettingId::SearchName => {
+            if let TomlValue::Str(v) = val && config.search.name != *v {
                 let old = std::mem::replace(&mut config.search.name, v.clone());
                 facts.push(SettingFact::DraftFieldChanged { field: DraftField::SearchName, old, new: v.clone() });
             }
         }
-        ("search.url", TomlValue::Str(v)) => {
-            if config.search.url != *v {
+        SettingId::SearchUrl => {
+            if let TomlValue::Str(v) = val && config.search.url != *v {
                 let old = std::mem::replace(&mut config.search.url, v.clone());
                 facts.push(SettingFact::DraftFieldChanged { field: DraftField::SearchUrl, old, new: v.clone() });
             }
         }
-        ("search.suggest", v) => {
-            let next = match v {
+        SettingId::SearchSuggest => {
+            let next = match val {
                 TomlValue::Bool(true) => Suggest::Auto,
                 TomlValue::Bool(false) => Suggest::Off,
                 TomlValue::Str(s) if s.trim().is_empty() => Suggest::Off,
@@ -387,40 +288,40 @@ fn apply_one(config: &mut Config, spec: &SettingSpec, val: &TomlValue, force_age
                 }
             }
         }
-        ("sidebar.side", TomlValue::Str(v)) => {
-            if config.sidebar.side != *v {
+        SettingId::SidebarSide => {
+            if let TomlValue::Str(v) = val && config.sidebar.side != *v {
                 config.sidebar.side = v.clone();
                 facts.push(SettingFact::ValueChanged("sidebar.side"));
             }
         }
-        ("sidebar.visible", TomlValue::Bool(v)) => {
-            if config.sidebar.visible != *v {
+        SettingId::SidebarVisible => {
+            if let TomlValue::Bool(v) = val && config.sidebar.visible != *v {
                 config.sidebar.visible = *v;
                 facts.push(SettingFact::ValueChanged("sidebar.visible"));
             }
         }
-        ("sidebar.extensions", TomlValue::Bool(v)) => {
-            if config.sidebar.extensions != *v {
+        SettingId::SidebarExtensions => {
+            if let TomlValue::Bool(v) = val && config.sidebar.extensions != *v {
                 config.sidebar.extensions = *v;
                 facts.push(SettingFact::ValueChanged("sidebar.extensions"));
             }
         }
-        ("sidebar.swipe_spaces", TomlValue::Bool(v)) => {
-            if config.sidebar.swipe_spaces != *v {
+        SettingId::SidebarSwipeSpaces => {
+            if let TomlValue::Bool(v) = val && config.sidebar.swipe_spaces != *v {
                 config.sidebar.swipe_spaces = *v;
                 facts.push(SettingFact::ValueChanged("sidebar.swipe_spaces"));
             }
         }
-        ("sidebar.extension_open", TomlValue::Str(v)) => {
-            if config.sidebar.extension_open != *v {
+        SettingId::SidebarExtensionOpen => {
+            if let TomlValue::Str(v) = val && config.sidebar.extension_open != *v {
                 config.sidebar.extension_open = v.clone();
                 facts.push(SettingFact::ValueChanged("sidebar.extension_open"));
             }
         }
-        ("sidebar.popup", TomlValue::Str(v)) => {
-            let old_left = config.sidebar.popup.eq_ignore_ascii_case("left");
-            let new_left = v.eq_ignore_ascii_case("left");
-            if config.sidebar.popup != *v {
+        SettingId::SidebarPopup => {
+            if let TomlValue::Str(v) = val && config.sidebar.popup != *v {
+                let old_left = config.sidebar.popup.eq_ignore_ascii_case("left");
+                let new_left = v.eq_ignore_ascii_case("left");
                 config.sidebar.popup = v.clone();
                 if old_left != new_left {
                     facts.push(SettingFact::PopoverCornerChanged { left: new_left });
@@ -429,15 +330,15 @@ fn apply_one(config: &mut Config, spec: &SettingSpec, val: &TomlValue, force_age
                 }
             }
         }
-        ("sidebar.pinned_extensions", TomlValue::StrArray(v)) => {
-            if config.sidebar.pinned_extensions != *v {
+        SettingId::SidebarPinnedExtensions => {
+            if let TomlValue::StrArray(v) = val && config.sidebar.pinned_extensions != *v {
                 config.sidebar.pinned_extensions = v.clone();
                 facts.push(SettingFact::ValueChanged("sidebar.pinned_extensions"));
             }
         }
-        ("pages.scheme", TomlValue::Str(v)) => {
-            let old_app = config.pages.appearance();
-            if config.pages.scheme != *v {
+        SettingId::PagesScheme => {
+            if let TomlValue::Str(v) = val && config.pages.scheme != *v {
+                let old_app = config.pages.appearance();
                 config.pages.scheme = v.clone();
                 let new_app = config.pages.appearance();
                 if old_app != new_app {
@@ -447,74 +348,73 @@ fn apply_one(config: &mut Config, spec: &SettingSpec, val: &TomlValue, force_age
                 }
             }
         }
-        ("downloads.folder", TomlValue::Str(v)) => {
-            if config.downloads.folder != *v {
+        SettingId::DownloadsFolder => {
+            if let TomlValue::Str(v) = val && config.downloads.folder != *v {
                 let old = std::mem::replace(&mut config.downloads.folder, v.clone());
                 facts.push(SettingFact::DownloadFolderChanged(v.clone()));
                 facts.push(SettingFact::DraftFieldChanged { field: DraftField::DownloadsFolder, old, new: v.clone() });
             }
         }
-        ("downloads.sidebar", TomlValue::Bool(v)) => {
-            if config.downloads.sidebar != *v {
+        SettingId::DownloadsSidebar => {
+            if let TomlValue::Bool(v) = val && config.downloads.sidebar != *v {
                 config.downloads.sidebar = *v;
                 facts.push(SettingFact::ValueChanged("downloads.sidebar"));
             }
         }
-        ("downloads.preview_pdfs", TomlValue::Bool(v)) => {
-            if config.downloads.preview_pdfs != *v {
+        SettingId::DownloadsPreviewPdfs => {
+            if let TomlValue::Bool(v) = val && config.downloads.preview_pdfs != *v {
                 config.downloads.preview_pdfs = *v;
                 facts.push(SettingFact::ValueChanged("downloads.preview_pdfs"));
             }
         }
-        ("mods.enabled", TomlValue::Bool(v)) => {
-            if config.mods.enabled != *v {
+        SettingId::ModsEnabled => {
+            if let TomlValue::Bool(v) = val && config.mods.enabled != *v {
                 config.mods.enabled = *v;
                 facts.push(SettingFact::ModsEnabledChanged(*v));
             }
         }
-        ("ai.provider", TomlValue::Str(v)) => {
-            if config.ai.provider != *v {
+        SettingId::AiProvider => {
+            if let TomlValue::Str(v) = val && config.ai.provider != *v {
                 config.ai.provider = v.clone();
                 facts.push(SettingFact::ValueChanged("ai.provider"));
             }
         }
-        ("ai.model", TomlValue::Str(v)) => {
-            if config.ai.model != *v {
+        SettingId::AiModel => {
+            if let TomlValue::Str(v) = val && config.ai.model != *v {
                 let old = std::mem::replace(&mut config.ai.model, v.clone());
                 facts.push(SettingFact::DraftFieldChanged { field: DraftField::AiModel, old, new: v.clone() });
             }
         }
-        ("ai.endpoint", TomlValue::Str(v)) => {
-            if config.ai.endpoint != *v {
+        SettingId::AiEndpoint => {
+            if let TomlValue::Str(v) = val && config.ai.endpoint != *v {
                 let old = std::mem::replace(&mut config.ai.endpoint, v.clone());
                 facts.push(SettingFact::DraftFieldChanged { field: DraftField::AiEndpoint, old, new: v.clone() });
             }
         }
-        ("tabs.sleep_after", TomlValue::Int(v)) => {
-            if config.tabs.sleep_after != *v {
+        SettingId::TabsSleepAfter => {
+            if let TomlValue::Int(v) = val && config.tabs.sleep_after != *v {
                 config.tabs.sleep_after = *v;
                 facts.push(SettingFact::ValueChanged("tabs.sleep_after"));
             }
         }
-        ("tabs.max_awake", TomlValue::Int(v)) => {
-            if config.tabs.max_awake != *v {
+        SettingId::TabsMaxAwake => {
+            if let TomlValue::Int(v) = val && config.tabs.max_awake != *v {
                 config.tabs.max_awake = *v;
                 facts.push(SettingFact::ValueChanged("tabs.max_awake"));
             }
         }
-        ("shelf.keep_days", TomlValue::Int(v)) => {
-            if config.shelf.keep_days != *v {
+        SettingId::ShelfKeepDays => {
+            if let TomlValue::Int(v) = val && config.shelf.keep_days != *v {
                 config.shelf.keep_days = *v;
                 facts.push(SettingFact::ValueChanged("shelf.keep_days"));
             }
         }
-        ("history.keep_days", TomlValue::Int(v)) => {
-            if config.history.keep_days != *v {
+        SettingId::HistoryKeepDays => {
+            if let TomlValue::Int(v) = val && config.history.keep_days != *v {
                 config.history.keep_days = *v;
                 facts.push(SettingFact::ValueChanged("history.keep_days"));
             }
         }
-        (other, _) => panic!("unhandled SettingSpec key in settings_events::apply_one: {other}"),
     }
 }
 
@@ -660,7 +560,7 @@ fn diff_and_swap(config: &mut Config, next: Config, facts: &mut Vec<SettingFact>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{SETTINGS, apply_to_config, find, offered, parse_assignment, reset_to_defaults};
+    use crate::settings::{MAX_AWAKE_CEILING, SETTINGS, default_reset_edits, find, offered, parse_assignment};
 
     /// Every offered setting produces the exact same `Config` and exact same `SettingFact`s
     /// whether applied via `SettingChange::Set` or via `SettingChange::Reload`.
@@ -706,7 +606,7 @@ mod tests {
             assert!(!facts_set.is_empty(), "{key}: changing from default must emit a fact");
 
             let mut target = Config::default();
-            apply_to_config(&mut target, spec, &tv).unwrap();
+            reduce(&mut target, SettingChange::Set { key: spec.key, value: tv.clone() }).unwrap();
             let mut by_reload = Config::default();
             let facts_reload = reduce(&mut by_reload, SettingChange::Reload(Box::new(target))).unwrap();
 
@@ -773,7 +673,10 @@ mod tests {
         cfg.ai.provider = "ollama".into();
         cfg.ai.model = "llama3.2".into();
 
-        let (expected, _) = reset_to_defaults(&cfg);
+        let mut expected = Config::default();
+        expected.extensions = cfg.extensions.clone();
+        expected.ai = cfg.ai.clone();
+        assert_eq!(default_reset_edits().len(), offered().count() - 1);
         let facts = reduce(&mut cfg, SettingChange::ResetToDefaults).unwrap();
         assert_eq!(cfg, expected);
         assert!(facts.contains(&SettingFact::PageSchemeChanged(Appearance::System)));

@@ -4,7 +4,7 @@ mod actions;
 mod bar;
 mod events;
 mod folders;
-mod settings;
+pub(crate) mod settings;
 mod tabs;
 
 use std::collections::{HashMap, HashSet};
@@ -126,9 +126,13 @@ pub struct State {
     setting_queue: lointain_core::settings_events::SettingQueue,
     /// Last parse problems per config file (`0 = config.toml`, `1 = keys.toml`, `2 = mods/`).
     file_problems: [Vec<String>; 3],
-    /// Raw `config.toml` disk text captured when a live save failed (e.g. read-only file), so
-    /// unrelated or rescan reloads never overwrite live settings while disk text is unchanged.
-    unsaved_config_disk: Option<Option<String>>,
+    /// Combined file problems last surfaced to `ToastSource::Config`, so no-op reloads while
+    /// another file has a problem neither redraw nor re-pop the same pill.
+    last_file_problems: Vec<String>,
+    /// Live setting edits that could not be saved to `config.toml` (e.g. read-only file or
+    /// syntax error). Flushed with the next save that succeeds, and preserved across reloads
+    /// whenever `config.toml` did not deliberately set those keys to another value.
+    unsaved_config_edits: Vec<settings::UnsavedEdit>,
     pub theme: Theme,
     pub b: Browser,
     /// The newest pages visited, as the database has them. Changed only in `history_store.rs`.
@@ -511,6 +515,7 @@ impl State {
     /// a replay in tests. Given here, before anything can send, so nothing reaches another engine.
     pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, mods: Mods, engine: Box<dyn engine::Engine>) -> State {
         let mod_commands = mods.commands();
+        let initial_mod_problems = mods.problems.clone();
         let mut settings = crate::settings::SettingsState::default();
         settings.sync_from(&config);
         let copy_hint_learned = files::read_copy_hint_learned(&dir);
@@ -521,8 +526,9 @@ impl State {
             dir,
             config: settings::ConfigCell::new(config),
             setting_queue: Default::default(),
-            file_problems: Default::default(),
-            unsaved_config_disk: None,
+            file_problems: [Vec::new(), Vec::new(), initial_mod_problems],
+            last_file_problems: Vec::new(),
+            unsaved_config_edits: Vec::new(),
             theme,
             b,
             history_store: crate::history_store::HistoryStore::in_memory(&history),
