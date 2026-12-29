@@ -8,6 +8,7 @@ name: Release
 #   the release before stays the latest one, so its download and its appcast.xml keep working.
 # - With `version`, it builds and publishes that tag again, as `release.sh` asks after a failed build:
 #   the code is the tag's, the workflow is `main`'s, so a fix made here since reaches the retry.
+# - When GitHub has no Mac free for the build, release-retry.yml starts it again.
 # - A `v*` tag pushed by hand, or `workflow_dispatch` with no input, only builds and publishes.
 #
 # Required repository secret for in-app Sparkle updates:

@@ -36,6 +36,7 @@ last_run() { # [gh run list flags]: "id status url" of the newest run of release
 }
 follow() { # id url
   echo "Workflow run: $2"
+  echo "If GitHub has no Mac free, the build starts again by itself: three tries in all."
   if [[ "$watch_run" == 1 ]]; then gh run watch "$1" --exit-status --interval 15; fi
 }
 confirm() {
