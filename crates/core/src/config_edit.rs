@@ -618,7 +618,8 @@ fn unpatchable_syntax_error() -> KeyChangeError {
 }
 
 /// Verifies that the patched `keymap` has the exact expected chords for `target_id`, every
-/// `replaced` owner (losing only `removed_from_owners`), and leaves every other command unchanged.
+/// `replaced` owner (losing only `removed_from_owners`), and leaves every other command unchanged
+/// except for regaining its own default chord(s) that the edit released.
 fn verify_keys_postcondition(
     before: &Keymap,
     after: &Keymap,
@@ -627,6 +628,12 @@ fn verify_keys_postcondition(
     replaced: &[String],
     removed_from_owners: &[Chord],
 ) -> Result<(), KeyChangeError> {
+    let defaults = Keymap::default();
+    let released: Vec<Chord> = before
+        .chords(target_id)
+        .into_iter()
+        .filter(|c| !expected_target.contains(c))
+        .collect();
     for id in all_known_shortcut_ids() {
         let actual = after.chords(id);
         if id == target_id {
@@ -642,8 +649,19 @@ fn verify_keys_postcondition(
             if actual != expected {
                 return Err(unpatchable_syntax_error());
             }
-        } else if actual != before.chords(id) {
-            return Err(unpatchable_syntax_error());
+        } else {
+            let prev = before.chords(id);
+            if actual != prev {
+                let def = defaults.chords(id);
+                let all_prev_kept = prev.iter().all(|c| actual.contains(c));
+                let all_new_are_released_defaults = actual
+                    .iter()
+                    .filter(|c| !prev.contains(c))
+                    .all(|c| def.contains(c) && released.contains(c));
+                if !all_prev_kept || !all_new_are_released_defaults {
+                    return Err(unpatchable_syntax_error());
+                }
+            }
         }
     }
     Ok(())
@@ -1280,5 +1298,27 @@ mod tests {
             change_keys(legacy_table, KeyChange::Bind { id: "folder.let_go".into(), chords: vec!["ctrl+b".into()], replace: false }),
             Err(KeyChangeError::InvalidResult(_))
         ));
+
+        // Hand-edited one-line file where find.open took sidebar.toggle's default (cmd+s) without
+        // naming sidebar.toggle: releasing cmd+s via reset, unbind, or rebind naturally restores
+        // sidebar.toggle's default and must succeed.
+        let one_line = "\"find.open\" = \"cmd+s\"\n";
+        let r_reset = change_keys(one_line, KeyChange::Reset { id: "find.open".into(), replace: false })
+            .expect("resetting hand-edited override restores released default");
+        assert_eq!(r_reset.keymap.hint("find.open"), "⌘F");
+        assert_eq!(r_reset.keymap.hint("sidebar.toggle"), "⌘S");
+
+        let r_unbind = change_keys(one_line, KeyChange::Unbind { id: "find.open".into() })
+            .expect("unbinding hand-edited override restores released default");
+        assert_eq!(r_unbind.keymap.hint("find.open"), "");
+        assert_eq!(r_unbind.keymap.hint("sidebar.toggle"), "⌘S");
+
+        let r_bind = change_keys(
+            one_line,
+            KeyChange::Bind { id: "find.open".into(), chords: vec!["cmd+j".into()], replace: false },
+        )
+        .expect("rebinding hand-edited override restores released default");
+        assert_eq!(r_bind.keymap.hint("find.open"), "⌘J");
+        assert_eq!(r_bind.keymap.hint("sidebar.toggle"), "⌘S");
     }
 }

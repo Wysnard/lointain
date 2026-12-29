@@ -7557,3 +7557,84 @@ ts	id	event	commit	hash	note	result
 2026-12-29T14:27:15Z	dark-follows-the-mac	sync	c2b952a1	b882ce3a9ee20284	Read the diff: a new private module agent_spawn, named in lib.rs; nothing this row covers behaves differently. Its check passes.	holds
 2026-12-29T14:27:15Z	task-process	sync	c2b952a1	ac78cd6abf6008b3	Read the diff: processes start through agent_spawn (posix_spawn on macOS) instead of Command with pre_exec; endings, groups and the marker are as before. Its check passes, and live runs 17 and 18.	holds
 2026-12-29T14:27:16Z	agent-spawn	run	c2b952a1	6c8d64691cf8a51f	exit 0, 0.3 s	holds
+2026-12-29T15:15:06Z	settings-config-edit	run	83d8f46e	67899818adef7107	exit 0, 96.2 s	holds
+2026-12-29T15:16:43Z	settings-parity	run	83d8f46e	8765f0401c20a5f1	exit 0, 2.3 s	holds
+2026-12-29T15:16:45Z	bar-scope	run	83d8f46e	7ea9c73ea1e27f87	exit 0, 9.4 s	holds
+2026-12-29T15:17:02Z	settings-config-edit	sync	83d8f46e	67899818adef7107	Unified keys.toml editing behind change_keys with postcondition verification and single-quote bracket_delta fix	holds
+2026-12-29T15:17:02Z	settings-parity	sync	83d8f46e	8765f0401c20a5f1	Wired KeysCmd::Reset --replace and all three shortcut surfaces through change_keys	holds
+2026-12-29T15:17:02Z	bar-scope	sync	83d8f46e	7ea9c73ea1e27f87	Added reset-conflict Replace followup row in shortcut_edit_followups	holds
+2026-12-29T15:17:09Z	seam-open-page	run	83d8f46e	4e764943809c610e	exit 0, 0.8 s	holds
+2026-12-29T15:17:10Z	seam-open-page	sync	83d8f46e	4e764943809c610e	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:17:10Z	seam-find	run	83d8f46e	2c425f2c8dfa0231	exit 0, 0.8 s	holds
+2026-12-29T15:17:12Z	seam-find	sync	83d8f46e	2c425f2c8dfa0231	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:17:12Z	seam-flows	run	83d8f46e	a1485c10a270ee9e	exit 0, 1.6 s	holds
+2026-12-29T15:17:14Z	seam-flows	sync	83d8f46e	a1485c10a270ee9e	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:17:15Z	seam-app-side	run	83d8f46e	b0d08c553175b940	exit 0, 1.4 s	holds
+2026-12-29T15:17:16Z	seam-app-side	sync	83d8f46e	b0d08c553175b940	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:17:17Z	seam-host	run	83d8f46e	df044d016c0b9841	exit 0, 1.3 s	holds
+2026-12-29T15:17:18Z	seam-host	sync	83d8f46e	df044d016c0b9841	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:17:19Z	seam-events	run	83d8f46e	0cc061974523bc70	exit 0, 2.2 s	holds
+2026-12-29T15:17:22Z	seam-events	sync	83d8f46e	0cc061974523bc70	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:17:23Z	seam-sweep	run	83d8f46e	16ae648cebd19c89	exit 0, 48 s	holds
+2026-12-29T15:18:11Z	seam-sweep	sync	83d8f46e	16ae648cebd19c89	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:18:11Z	seam-events-sweep	run	83d8f46e	e9519a812281712d	exit 0, 31.7 s	holds
+2026-12-29T15:18:43Z	seam-events-sweep	sync	83d8f46e	e9519a812281712d	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:18:43Z	ui-idle-no-work	run	83d8f46e	d47219f452733af2	exit 0, 1 s	holds
+2026-12-29T15:18:44Z	ui-idle-no-work	sync	83d8f46e	d47219f452733af2	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:18:44Z	split-flows	run	83d8f46e	7d351bb609b6c4b3	exit 0, 0.6 s	holds
+2026-12-29T15:18:45Z	split-flows	sync	83d8f46e	7d351bb609b6c4b3	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:18:45Z	drag-flows	run	83d8f46e	93e683ebbfc51614	exit 0, 1.2 s	holds
+2026-12-29T15:18:46Z	drag-flows	sync	83d8f46e	93e683ebbfc51614	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:18:47Z	private-flow	run	83d8f46e	8407ae1756b69eb7	exit 0, 0.5 s	holds
+2026-12-29T15:18:47Z	private-flow	sync	83d8f46e	8407ae1756b69eb7	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:18:47Z	minimal-icons	run	83d8f46e	d69e960d4cc37ff2	exit 0, 2 s	holds
+2026-12-29T15:18:50Z	minimal-icons	sync	83d8f46e	d69e960d4cc37ff2	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:18:50Z	tab-row-memo	run	83d8f46e	d09b7b47b7c83c94	exit 0, 0.4 s	holds
+2026-12-29T15:18:50Z	tab-row-memo	sync	83d8f46e	d09b7b47b7c83c94	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:18:50Z	extensions-dock	run	83d8f46e	a8e135e6c8731625	exit 0, 1.6 s	holds
+2026-12-29T15:18:52Z	extensions-dock	sync	83d8f46e	a8e135e6c8731625	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:18:52Z	jar-move-hint	run	83d8f46e	d9cb67bba5152674	exit 0, 5 s	holds
+2026-12-29T15:18:57Z	jar-move-hint	sync	83d8f46e	d9cb67bba5152674	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:18:57Z	folder-app-flows	run	83d8f46e	27047a8130367742	exit 0, 1.5 s	holds
+2026-12-29T15:18:59Z	folder-app-flows	sync	83d8f46e	27047a8130367742	Mechanical State::keymap() getter refactor and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:18:59Z	agent-run-tokens	run	83d8f46e	d11c3d10182a5312	exit 101, 0.7 s	broken
+2026-12-29T15:19:12Z	agent-run-tokens	run	83d8f46e	d11c3d10182a5312	exit 0, 56.6 s	holds
+2026-12-29T15:20:08Z	agent-run-tokens	sync	83d8f46e	d11c3d10182a5312	Mechanical State::keymap() getter refactor, KeysCmd::Reset --replace, and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:20:09Z	cmd-t-bar-overlay-and-battle-invariants	run	83d8f46e	01058df8ebc6d54e	exit 0, 6.7 s	holds
+2026-12-29T15:20:15Z	cmd-t-bar-overlay-and-battle-invariants	sync	83d8f46e	01058df8ebc6d54e	Mechanical State::keymap() getter refactor, KeysCmd::Reset --replace, and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:20:16Z	docs-routing-cache	run	83d8f46e	ce4b964262086f56	exit 0, 458.3 s	holds
+2026-12-29T15:27:54Z	docs-routing-cache	sync	83d8f46e	ce4b964262086f56	Mechanical State::keymap() getter refactor, KeysCmd::Reset --replace, and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:27:54Z	agent-words-kept	run	83d8f46e	f081d19e123eb95d	exit 0, 12.4 s	holds
+2026-12-29T15:28:07Z	agent-words-kept	sync	83d8f46e	f081d19e123eb95d	Mechanical State::keymap() getter refactor, KeysCmd::Reset --replace, and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:28:07Z	agent-card-stays	run	83d8f46e	9823904df91d1430	exit 0, 7.4 s	holds
+2026-12-29T15:28:14Z	agent-card-stays	sync	83d8f46e	9823904df91d1430	Mechanical State::keymap() getter refactor, KeysCmd::Reset --replace, and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:28:15Z	space-dots-under-pointer	run	83d8f46e	4dd1cece037396ab	exit 0, 25.3 s	holds
+2026-12-29T15:28:40Z	space-dots-under-pointer	sync	83d8f46e	4dd1cece037396ab	Mechanical State::keymap() getter refactor, KeysCmd::Reset --replace, and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:29:10Z	seam-sweep	run	83d8f46e	e31ffe013c91075c	exit 0, 40.5 s	holds
+2026-12-29T15:29:51Z	seam-sweep	sync	83d8f46e	e31ffe013c91075c	Verified after change_keys postcondition released-default fix and settings-shortcuts-conflict scene update	holds
+2026-12-29T15:28:40Z	list-wiring	run	83d8f46e	382e213a9817330f	exit 0, 214.4 s	holds
+2026-12-29T15:32:15Z	list-wiring	sync	83d8f46e	382e213a9817330f	Mechanical State::keymap() getter refactor, KeysCmd::Reset --replace, and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:29:51Z	settings-config-edit	run	83d8f46e	d657772ba5671850	exit 0, 144.8 s	holds
+2026-12-29T15:32:16Z	settings-config-edit	sync	83d8f46e	d657772ba5671850	Verified after change_keys postcondition released-default fix and settings-shortcuts-conflict scene update	holds
+2026-12-29T15:32:15Z	settings-places	run	83d8f46e	2424571c7f765b80	exit 0, 1.4 s	holds
+2026-12-29T15:32:16Z	settings-places	sync	83d8f46e	2424571c7f765b80	Mechanical State::keymap() getter refactor, KeysCmd::Reset --replace, and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:32:16Z	settings-fields	run	83d8f46e	e08216f4f2efe347	exit 0, 1.1 s	holds
+2026-12-29T15:32:18Z	settings-fields	sync	83d8f46e	e08216f4f2efe347	Mechanical State::keymap() getter refactor, KeysCmd::Reset --replace, and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:32:16Z	list-wiring	run	83d8f46e	382e213a9817330f	exit 0, 2 s	holds
+2026-12-29T15:32:18Z	list-wiring	sync	83d8f46e	382e213a9817330f	Verified after change_keys postcondition released-default fix and settings-shortcuts-conflict scene update	holds
+2026-12-29T15:32:18Z	settings-places	run	83d8f46e	2424571c7f765b80	exit 0, 0.9 s	holds
+2026-12-29T15:32:19Z	settings-places	sync	83d8f46e	2424571c7f765b80	Verified after change_keys postcondition released-default fix and settings-shortcuts-conflict scene update	holds
+2026-12-29T15:32:19Z	settings-fields	run	83d8f46e	e08216f4f2efe347	exit 0, 0.9 s	holds
+2026-12-29T15:32:20Z	settings-fields	sync	83d8f46e	e08216f4f2efe347	Verified after change_keys postcondition released-default fix and settings-shortcuts-conflict scene update	holds
+2026-12-29T15:32:18Z	dark-screens	run	83d8f46e	ab94f0c80cd38009	exit 0, 6.1 s	holds
+2026-12-29T15:32:24Z	dark-screens	sync	83d8f46e	ab94f0c80cd38009	Mechanical State::keymap() getter refactor, KeysCmd::Reset --replace, and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:32:24Z	dark-follows-the-mac	run	83d8f46e	73ed09139e99f637	exit 0, 0.4 s	holds
+2026-12-29T15:32:24Z	dark-follows-the-mac	sync	83d8f46e	73ed09139e99f637	Mechanical State::keymap() getter refactor, KeysCmd::Reset --replace, and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:32:25Z	settings-event-routes	run	83d8f46e	da866e86a7b52a70	exit 0, 0.5 s	holds
+2026-12-29T15:32:25Z	settings-event-routes	sync	83d8f46e	da866e86a7b52a70	Mechanical State::keymap() getter refactor, KeysCmd::Reset --replace, and set_keymap clearing stale shortcut conflict	holds
+2026-12-29T15:32:21Z	dark-screens	run	83d8f46e	ab94f0c80cd38009	exit 0, 5.7 s	holds
+2026-12-29T15:32:26Z	dark-screens	sync	83d8f46e	ab94f0c80cd38009	Verified after change_keys postcondition released-default fix and settings-shortcuts-conflict scene update	holds
+2026-12-29T15:32:26Z	dark-follows-the-mac	run	83d8f46e	73ed09139e99f637	exit 0, 0.3 s	holds
+2026-12-29T15:32:27Z	dark-follows-the-mac	sync	83d8f46e	73ed09139e99f637	Verified after change_keys postcondition released-default fix and settings-shortcuts-conflict scene update	holds
+2026-12-29T15:32:27Z	settings-event-routes	run	83d8f46e	da866e86a7b52a70	exit 0, 0.4 s	holds
+2026-12-29T15:32:27Z	settings-event-routes	sync	83d8f46e	da866e86a7b52a70	Verified after change_keys postcondition released-default fix and settings-shortcuts-conflict scene update	holds

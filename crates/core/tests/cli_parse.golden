@@ -485,9 +485,9 @@ APP & CONFIG:
 ["keys", "unbind"]
   => Err("usage: lointain keys unbind <command>")
 ["keys", "reset"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(Reset(None)) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(Reset { id: None, replace: false }) })
 ["keys", "reset", "sidebar.toggle"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(Reset(Some("sidebar.toggle"))) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(Reset { id: Some("sidebar.toggle"), replace: false }) })
 ["keys", "bogus"]
   => Err("unknown keys subcommand 'bogus' (expected path, list, get, set, unbind, reset)")
 ["theme"]
