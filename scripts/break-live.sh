@@ -41,6 +41,7 @@ export PAGES="http://127.0.0.1:$port" DLS="http://127.0.0.1:$dport"
 # the app (with $HOME_DIR set to its profile), for what happens outside it: a config file edited.
 launch() {
   local dir=$1 k=$2 secs=$3 poke=$4 url=${5:-} kill_at=${6:-} hook=${7:-} log="$1/run-$2.log" pid hpid="" app
+  touch "$dir/started-$k"
   # The app runs inside a subshell that writes its exit status: the shell's own line about a
   # process killed by a signal (with the whole environment) then goes to shell-K.log, not here.
   ( LOINTAIN_HOME="$dir/home" LOINTAIN_MUTE=1 LOINTAIN_MOCK_KEYCHAIN=1 LOINTAIN_BACKGROUND=1 \
@@ -67,6 +68,13 @@ launch() {
   wait "$pid" 2>/dev/null; local st; st=$(cat "$dir/status-$k" 2>/dev/null || echo 0)
   [ -n "$hpid" ] && { kill "$hpid"; wait "$hpid"; } 2>/dev/null
   [ "$st" -gt 128 ] && echo "CRASH: exit status $st (signal $((st - 128)))" >>"$dir/verdict"
+  # A planted crash leaves no file behind: macOS keeps 25 a name, then writes none for a real one.
+  # It takes seconds, minutes when the Mac is busy. Only this run's own is deleted, by its pid.
+  if [ "$st" -gt 128 ] && [[ "$poke" == *crash-plant* ]]; then
+    local file="" waited=0
+    until file=$(find "$HOME/Library/Logs/DiagnosticReports" -name 'lointain-*.ips' -newer "$dir/started-$k" -exec grep -l "\"pid\" : $app," {} + 2>/dev/null | head -1); [ -n "$file" ] || [ $((waited += 1)) -gt 60 ]; do sleep 1; done
+    if [ -n "$file" ]; then rm -f -- "$file"; else echo "      (macOS wrote no crash file for the planted crash in a minute; a late one is in ~/Library/Logs/DiagnosticReports)"; fi
+  fi
   grep -n "panicked at" "$log" | head -3 | sed 's/^/PANIC: /' >>"$dir/verdict"
   grep -q 'background: took_focus=true' "$log" && echo "FOCUS: the app became the active app" >>"$dir/verdict"
   grep -q 'showed_window=true' "$log" && echo "SHOWN: a window showed above the desktop picture" >>"$dir/verdict"
