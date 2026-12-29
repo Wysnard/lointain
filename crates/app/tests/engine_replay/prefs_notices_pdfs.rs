@@ -104,8 +104,6 @@ fn settings_controls_apply_live_and_persist() {
         Step::Sent(C::FocusUi),
         // Light or dark -> Dark
         Step::Sent(C::SetColorScheme(Some(true))),
-        // Sidebar popup -> Left calls apply_config(), which re-applies the active scheme
-        Step::Sent(C::SetColorScheme(Some(true))),
     ];
     let (mut rt, replay) = app_with(steps, World::default(), |s| {
         std::fs::create_dir_all(&s.dir).unwrap();
@@ -129,22 +127,22 @@ fn settings_controls_apply_live_and_persist() {
     rt.frame(1.0 / 60.0);
     assert!(rt.state.theme.dark());
     settle(&mut rt);
-    assert_eq!(rt.state.config.pages.scheme, "dark");
+    assert_eq!(rt.state.config().pages.scheme, "dark");
 
     // Switch to Search -> pick Kagi preset
     rt.click("settings-nav-search");
     settle(&mut rt);
     rt.click("settings-preset-kagi");
     settle(&mut rt);
-    assert_eq!(rt.state.config.search.name, "Kagi");
-    assert_eq!(rt.state.config.search.url, "https://kagi.com/search?q={}");
+    assert_eq!(rt.state.config().search.name, "Kagi");
+    assert_eq!(rt.state.config().search.url, "https://kagi.com/search?q={}");
 
     // Switch to Extensions -> change popup placement to Left -> reaches Host::PopoverLeft(true)
     rt.click("settings-nav-extensions");
     settle(&mut rt);
     rt.click("settings-popup-side-left");
     settle(&mut rt);
-    assert_eq!(rt.state.config.sidebar.popup, "left");
+    assert_eq!(rt.state.config().sidebar.popup, "left");
     assert!(replay.borrow().host.contains(&Host::PopoverLeft(true)));
 
     // Switch to Shortcuts -> record ⌘B for bar.edit (in the top Tabs & Command bar group), then reset back to ⌘L
@@ -179,13 +177,16 @@ fn settings_controls_apply_live_and_persist() {
 fn toast_completed_failed_and_system_scheme_flows() {
     let dl_url = "https://example.com/report.pdf";
     let more = [
+        Command::SetColorScheme(Some(false)),
+        Command::SetColorScheme(Some(true)),
+        Command::SetColorScheme(None),
         Command::StartDownload { tab: TAB, url: dl_url.into() },
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
 
     // 1. The notice is as light or dark as the window, on the next frame.
     for (scheme, mac, dark) in [("light", true, false), ("dark", false, true), ("system", false, false), ("system", true, true), ("system", false, false)] {
-        rt.state.config.pages.scheme = scheme.into();
+        let _ = rt.state.set_setting("pages.scheme", lointain_core::config_edit::TomlValue::Str(scheme.into()));
         replay.borrow_mut().world.system_dark = mac;
         rt.frame(1.0 / 60.0);
         assert_eq!(lointain::toast::is_dark(&rt.state), dark, "{scheme}, a dark Mac: {mac}");
@@ -812,7 +813,7 @@ fn clicking_finished_pdf_download_previews_in_tab() {
     let (mut rt_off, replay_off) = app_with(
         vec![Step::Got(E::Ready), Step::Sent(C::SetColorScheme(None))],
         World::default(),
-        |s| s.config.downloads.preview_pdfs = false,
+        |s| { let _ = s.set_setting("downloads.preview_pdfs", lointain_core::config_edit::TomlValue::Bool(false)); },
     );
     settle(&mut rt_off);
     replay_off.borrow_mut().deliver(E::Download(Download {
@@ -845,7 +846,7 @@ fn typing_local_pdf_path_with_preview_off_does_not_open_tab() {
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
     ];
-    let (mut rt, replay) = app_with(steps, World::default(), |s| s.config.downloads.preview_pdfs = false);
+    let (mut rt, replay) = app_with(steps, World::default(), |s| { let _ = s.set_setting("downloads.preview_pdfs", lointain_core::config_edit::TomlValue::Bool(false)); });
     open_from_bar(&mut rt, "/nonexistent-lointain-test/My Doc.pdf");
     assert!(rt.state.b.tabs.is_empty(), "preview_pdfs=false must not create a tab for local PDFs");
     played_to_the_end(&replay, "local-pdf-path-off");
@@ -1064,7 +1065,7 @@ fn the_window_turns_with_the_mac() {
         assert_eq!(redraws(), before + 1, "one change, one redraw");
     }
     for (scheme, dark) in [("light", false), ("dark", true)] {
-        rt.state.config.pages.scheme = scheme.into();
+        let _ = rt.state.set_setting("pages.scheme", lointain_core::config_edit::TomlValue::Str(scheme.into()));
         for mac in [false, true] {
             replay.borrow_mut().world.system_dark = mac;
             rt.frame(1.0 / 60.0);

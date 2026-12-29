@@ -297,8 +297,8 @@ pub fn fixes(s: &State, f: &Folder) -> Vec<Act> {
     });
     // A connected plan has a limit for Lointain alone, which the person can raise there.
     let usage = (outcome == Some(Outcome::PlanLimit) && crate::agent_task::ran(f).is_some_and(|a| crate::chatgpt::pays_for(s, a))).then_some(Act::Usage);
-    let other = outcome.filter(|_| s.config.agents.ask).and_then(|o| crate::agent_task::stand_in(s, f, o)).map(Act::Use);
-    fix.into_iter().chain(usage).chain(other).chain(s.config.agents.ask.then_some(Act::Again).filter(|_| outcome.is_some())).collect()
+    let other = outcome.filter(|_| s.config().agents.ask).and_then(|o| crate::agent_task::stand_in(s, f, o)).map(Act::Use);
+    fix.into_iter().chain(usage).chain(other).chain(s.config().agents.ask.then_some(Act::Again).filter(|_| outcome.is_some())).collect()
 }
 
 /// The agent that ran the task on `fid`.

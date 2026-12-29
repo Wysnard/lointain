@@ -445,7 +445,7 @@ fn keyboard_focus_reduced_motion_layouts_and_zero_idle_work() {
 
     // 2. Right sidebar & peeking sidebar keep tooltip strictly within sidebar bounds.
     let (rt_right, _) = app_in(PathBuf::from("/nonexistent"), (1280.0, 800.0), false, |s| {
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         let t = s.b.active_tab().unwrap();
         s.copy_hint.show_for_scene(t.id, t.url.clone());
     });

@@ -154,12 +154,12 @@ fn rows_that_ask_still_ask_and_a_held_digit_runs_once() {
     digit(&mut rt, '1');
     let inside = rt.state.bar.scope.clone();
     assert!(matches!(inside, Some(BarScope::Command(CommandScope::SettingEdit(_)))), "{inside:?}");
-    let config = rt.state.config.clone();
+    let config = rt.state.config().clone();
     for _ in 0..5 {
         rt.repeat_key(KeyEvent { key: Key::Command('1'), mods: Mods { cmd: true, ..Mods::default() } });
         rt.frame(1.0 / 60.0);
     }
-    assert!(rt.state.bar.scope == inside && rt.state.config == config);
+    assert!(rt.state.bar.scope == inside && rt.state.config() == &config);
 }
 
 #[test]

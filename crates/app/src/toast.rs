@@ -36,7 +36,7 @@ pub fn is_dark(s: &State) -> bool {
 fn surface(s: &State, l: &Look, reduced: bool) -> Colors {
     // The private frame stays solid. The floating panel only blurs its own page.
     let glass = if reduced { 0.0 } else {
-        crate::appearance::preview_glass(s).unwrap_or_else(|| s.config.glass())
+        crate::appearance::preview_glass(s).unwrap_or_else(|| s.config().glass())
     };
     colors(l, glass)
 }
@@ -282,7 +282,7 @@ mod tests {
     fn live_glass_pill_keeps_its_tint_on_a_layer_under_the_text() {
         use rune::{Env, Runtime};
         let mut s = State::demo();
-        s.config.transparency = "medium".into();
+        let _ = s.set_setting("transparency", lointain_core::config_edit::TomlValue::Str("medium".into()));
         s.notify_success("Link copied");
         let mut rt = Runtime::new(s, overlay_view, (360.0, 40.0), Env::new(true, 1.0));
         rt.frame(0.0);
@@ -336,7 +336,7 @@ mod tests {
         assert_eq!(surface(&s, &lilac, true).fill.a, 1.0);
         let mut previous = 1.01;
         for level in ["none", "low", "medium", "high"] {
-            s.config.transparency = level.into();
+            let _ = s.set_setting("transparency", lointain_core::config_edit::TomlValue::Str(level.into()));
             let bg = surface(&s, &lilac, false).fill;
             assert!(bg.a < previous);
             previous = bg.a;

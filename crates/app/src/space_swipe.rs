@@ -151,7 +151,7 @@ fn width(s: &State) -> f32 {
 
 /// Whether a swipe may start now: on, and nothing else holds the pointer or the sidebar.
 fn allowed(s: &State) -> bool {
-    s.config.sidebar.swipe_spaces
+    s.config().sidebar.swipe_spaces
         && s.drag.is_none()
         && !s.spaces_footer.is_reordering()
         && s.creating_space.is_none()

@@ -2110,7 +2110,7 @@ mod tests {
                 SettingKind::Text { .. } | SettingKind::NonEmptyText { .. } => "Custom".into(),
             };
             if let Ok(val) = settings::parse_value(spec, &raw) {
-                let _ = settings::apply_to_config(&mut changed, spec, &val);
+                let _ = crate::settings_events::reduce(&mut changed, crate::settings_events::SettingChange::Set { key: spec.key, value: val });
             }
         }
         for (cn, cfg) in [("default", &def), ("changed", &changed)] {

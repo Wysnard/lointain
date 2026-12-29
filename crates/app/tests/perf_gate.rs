@@ -95,7 +95,7 @@ fn an_idle_browser_does_no_work() {
     for _ in 0..240 {
         if planted() {
             // A feature that has the frame loop report a change every frame.
-            rt.state.reload_files = true;
+            rt.state.sidebar = !rt.state.sidebar;
         }
         rt.frame(1.0 / 120.0);
     }
@@ -114,7 +114,7 @@ fn a_running_agents_clock_redraws_only_when_its_time_changes() {
     let fid = rt.state.b.create_agent_folder(sp, "Hut availability", "claude").expect("a folder");
     rt.state.runs.start(fid, &[7; 32]);
     // One frame the folder's row is built in, as the run's command would have asked for.
-    rt.state.reload_files = true;
+    rt.update(|_, tx| tx.animated());
     for _ in 0..30 {
         rt.frame(1.0 / 60.0);
     }
@@ -122,7 +122,7 @@ fn a_running_agents_clock_redraws_only_when_its_time_changes() {
     let before = redraws();
     for _ in 0..240 {
         if planted() {
-            rt.state.reload_files = true;
+            rt.state.sidebar = !rt.state.sidebar;
         }
         rt.frame(1.0 / 120.0);
     }
@@ -155,7 +155,7 @@ fn an_idle_split_does_no_work() {
     let before = redraws();
     for i in 0..240 {
         if planted() {
-            rt.state.reload_files = true;
+            rt.state.sidebar = !rt.state.sidebar;
         }
         if i % 20 == 0 {
             replay.borrow_mut().deliver(Event::PageFocused(first.0));
@@ -414,7 +414,7 @@ fn an_idle_settled_agent_pill_does_no_work() {
     let before = redraws();
     for _ in 0..120 {
         if planted() {
-            rt.state.reload_files = true;
+            rt.state.sidebar = !rt.state.sidebar;
         }
         rt.frame(1.0 / 120.0);
     }

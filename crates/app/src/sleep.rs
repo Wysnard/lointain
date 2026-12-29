@@ -448,8 +448,8 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     // A tab waiting for its last Snapshot: rare, and gone within two seconds.
     let slept = !s.sleep.snapping.is_empty() && finish_snapping(s, clock, tx);
     let view = in_view(s);
-    let minutes = s.config.tabs.sleep_after;
-    let max_awake_cfg = s.config.tabs.max_awake;
+    let minutes = s.config().tabs.sleep_after;
+    let max_awake_cfg = s.config().tabs.max_awake;
     s.sleep.now = clock;
     if !s.sleep.stale
         && view == s.sleep.view
@@ -626,9 +626,9 @@ pub fn on_busy(s: &mut State, tab: TabKey, req: u64, busy: bool, clock: f64) -> 
     }
     s.sleep.asked.remove(&id);
     let from_cap = s.sleep.cap_asked.remove(&id);
-    let minutes = s.config.tabs.sleep_after;
+    let minutes = s.config().tabs.sleep_after;
     let time_due = minutes != 0 && s.sleep.away.get(&id).is_some_and(|since| since + minutes as f64 * 60.0 <= clock + SLACK_SECS);
-    let max_awake = effective_max_awake(s.config.tabs.max_awake);
+    let max_awake = effective_max_awake(s.config().tabs.max_awake);
     let is_kept = s.b.tab(id).and_then(|t| s.b.space(t.space)).is_some_and(|sp| sp.is_preserved(id));
     let view = in_view(s);
     let awake_countable = s

@@ -86,17 +86,59 @@ pub fn offered() -> impl Iterator<Item = &'static SettingSpec> {
 /// A key written to config.toml: its table, its field and its value.
 pub type ConfigEdit = (Option<&'static str>, &'static str, TomlValue);
 
-/// "Reset settings to defaults": `cfg` with every offered setting at its default, and the edits
-/// that write it. `extensions` stays, and so does a hidden setting: nobody could see it go.
-pub fn reset_to_defaults(cfg: &Config) -> (Config, Vec<ConfigEdit>) {
-    let mut cfg = cfg.clone();
-    let mut edits = Vec::new();
-    for spec in offered().filter(|s| s.key != "extensions") {
-        let value = default_value(spec);
-        apply_to_config(&mut cfg, spec, &value).expect("a default fits its own setting");
-        edits.push((spec.table, spec.field, value));
-    }
-    (cfg, edits)
+/// Disk edits for "Reset settings to defaults": every offered setting except `extensions`, with
+/// zero `Config` clone. Hidden settings and `extensions` stay untouched.
+pub fn default_reset_edits() -> Vec<ConfigEdit> {
+    let def = Config::default();
+    offered()
+        .filter(|s| s.id != SettingId::Extensions)
+        .map(|spec| (spec.table, spec.field, value_of(&def, spec)))
+        .collect()
+}
+
+/// Key/value pairs for "Reset settings to defaults" (every offered setting except `extensions`),
+/// with zero `Config` clone.
+pub fn default_reset_pairs() -> Vec<(&'static str, TomlValue)> {
+    let def = Config::default();
+    offered()
+        .filter(|s| s.id != SettingId::Extensions)
+        .map(|spec| (spec.key, value_of(&def, spec)))
+        .collect()
+}
+
+/// Typed identifier for every parameter in [`SETTINGS`]. Matching on `SettingId` lets `value_of`
+/// and `settings_events::reduce` fail to compile if a new setting is added without handling it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingId {
+    DownloadsFolder,
+    DownloadsSidebar,
+    DownloadsPreviewPdfs,
+    HistoryKeepDays,
+    Transparency,
+    PagesScheme,
+    IconLabels,
+    SidebarSide,
+    SidebarVisible,
+    SearchName,
+    SearchUrl,
+    SearchSuggest,
+    RestoreSession,
+    TabsSleepAfter,
+    TabsMaxAwake,
+    ShelfKeepDays,
+    SidebarSwipeSpaces,
+    Spaces,
+    AgentsAsk,
+    AgentsProgram,
+    SidebarExtensions,
+    SidebarExtensionOpen,
+    SidebarPopup,
+    SidebarPinnedExtensions,
+    Extensions,
+    ModsEnabled,
+    AiProvider,
+    AiModel,
+    AiEndpoint,
 }
 
 /// Value domain and validation rules for a `Config` parameter.
@@ -138,6 +180,7 @@ pub enum SettingKind {
 /// Metadata and validation specification for one `config.toml` parameter.
 #[derive(Clone, Copy, Debug)]
 pub struct SettingSpec {
+    pub id: SettingId,
     pub key: &'static str,
     pub table: Option<&'static str>,
     pub field: &'static str,
@@ -314,6 +357,7 @@ pub fn parse_days(raw: &str, zero: &str) -> Option<u32> {
 /// Tested exhaustively against `Config::default()` so no field can be added without registering it.
 pub const SETTINGS: &[SettingSpec] = &[
     SettingSpec {
+        id: SettingId::DownloadsFolder,
         key: "downloads.folder",
         table: Some("downloads"),
         field: "folder",
@@ -324,6 +368,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::DownloadsFolder,
     },
     SettingSpec {
+        id: SettingId::DownloadsSidebar,
         key: "downloads.sidebar",
         table: Some("downloads"),
         field: "sidebar",
@@ -334,6 +379,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Bool,
     },
     SettingSpec {
+        id: SettingId::DownloadsPreviewPdfs,
         key: "downloads.preview_pdfs",
         table: Some("downloads"),
         field: "preview_pdfs",
@@ -344,6 +390,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Bool,
     },
     SettingSpec {
+        id: SettingId::HistoryKeepDays,
         key: "history.keep_days",
         table: Some("history"),
         field: "keep_days",
@@ -354,6 +401,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Days(KEEP_HISTORY_CHOICES, "Forever"),
     },
     SettingSpec {
+        id: SettingId::Transparency,
         key: "transparency",
         table: None,
         field: "transparency",
@@ -364,6 +412,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Enum(TRANSPARENCY_CHOICES),
     },
     SettingSpec {
+        id: SettingId::PagesScheme,
         key: "pages.scheme",
         table: Some("pages"),
         field: "scheme",
@@ -374,6 +423,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Enum(PAGE_SCHEME_CHOICES),
     },
     SettingSpec {
+        id: SettingId::IconLabels,
         key: "icon_labels",
         table: None,
         field: "icon_labels",
@@ -384,6 +434,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Bool,
     },
     SettingSpec {
+        id: SettingId::SidebarSide,
         key: "sidebar.side",
         table: Some("sidebar"),
         field: "side",
@@ -394,6 +445,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Enum(SIDEBAR_SIDE_CHOICES),
     },
     SettingSpec {
+        id: SettingId::SidebarVisible,
         key: "sidebar.visible",
         table: Some("sidebar"),
         field: "visible",
@@ -404,6 +456,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Bool,
     },
     SettingSpec {
+        id: SettingId::SearchName,
         key: "search.name",
         table: Some("search"),
         field: "name",
@@ -414,6 +467,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::NonEmptyText { placeholder: "DuckDuckGo" },
     },
     SettingSpec {
+        id: SettingId::SearchUrl,
         key: "search.url",
         table: Some("search"),
         field: "url",
@@ -424,6 +478,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::SearchUrl,
     },
     SettingSpec {
+        id: SettingId::SearchSuggest,
         key: "search.suggest",
         table: Some("search"),
         field: "suggest",
@@ -434,6 +489,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Suggest,
     },
     SettingSpec {
+        id: SettingId::RestoreSession,
         key: "restore_session",
         table: None,
         field: "restore_session",
@@ -444,6 +500,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Bool,
     },
     SettingSpec {
+        id: SettingId::TabsSleepAfter,
         key: "tabs.sleep_after",
         table: Some("tabs"),
         field: "sleep_after",
@@ -454,6 +511,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Minutes(SLEEP_AFTER_CHOICES),
     },
     SettingSpec {
+        id: SettingId::TabsMaxAwake,
         key: "tabs.max_awake",
         table: Some("tabs"),
         field: "max_awake",
@@ -464,6 +522,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Count(MAX_AWAKE_CHOICES),
     },
     SettingSpec {
+        id: SettingId::ShelfKeepDays,
         key: "shelf.keep_days",
         table: Some("shelf"),
         field: "keep_days",
@@ -474,6 +533,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Days(KEEP_DAYS_CHOICES, "Never"),
     },
     SettingSpec {
+        id: SettingId::SidebarSwipeSpaces,
         key: "sidebar.swipe_spaces",
         table: Some("sidebar"),
         field: "swipe_spaces",
@@ -484,6 +544,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Bool,
     },
     SettingSpec {
+        id: SettingId::Spaces,
         key: "spaces",
         table: None,
         field: "spaces",
@@ -499,6 +560,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         },
     },
     SettingSpec {
+        id: SettingId::AgentsAsk,
         key: "agents.ask",
         table: Some("agents"),
         field: "ask",
@@ -509,6 +571,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Bool,
     },
     SettingSpec {
+        id: SettingId::AgentsProgram,
         key: "agents.program",
         table: Some("agents"),
         field: "program",
@@ -519,6 +582,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Enum(AGENT_PROGRAM_CHOICES),
     },
     SettingSpec {
+        id: SettingId::SidebarExtensions,
         key: "sidebar.extensions",
         table: Some("sidebar"),
         field: "extensions",
@@ -529,6 +593,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Bool,
     },
     SettingSpec {
+        id: SettingId::SidebarExtensionOpen,
         key: "sidebar.extension_open",
         table: Some("sidebar"),
         field: "extension_open",
@@ -539,6 +604,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Enum(SIDEBAR_EXTENSION_OPEN_CHOICES),
     },
     SettingSpec {
+        id: SettingId::SidebarPopup,
         key: "sidebar.popup",
         table: Some("sidebar"),
         field: "popup",
@@ -549,6 +615,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Enum(SIDEBAR_POPUP_CHOICES),
     },
     SettingSpec {
+        id: SettingId::SidebarPinnedExtensions,
         key: "sidebar.pinned_extensions",
         table: Some("sidebar"),
         field: "pinned_extensions",
@@ -564,6 +631,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         },
     },
     SettingSpec {
+        id: SettingId::Extensions,
         key: "extensions",
         table: None,
         field: "extensions",
@@ -579,6 +647,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         },
     },
     SettingSpec {
+        id: SettingId::ModsEnabled,
         key: "mods.enabled",
         table: Some("mods"),
         field: "enabled",
@@ -589,6 +658,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Bool,
     },
     SettingSpec {
+        id: SettingId::AiProvider,
         key: "ai.provider",
         table: Some("ai"),
         field: "provider",
@@ -599,6 +669,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Enum(AI_PROVIDER_CHOICES),
     },
     SettingSpec {
+        id: SettingId::AiModel,
         key: "ai.model",
         table: Some("ai"),
         field: "model",
@@ -609,6 +680,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Text { placeholder: "e.g. gpt-4o or llama3.2" },
     },
     SettingSpec {
+        id: SettingId::AiEndpoint,
         key: "ai.endpoint",
         table: Some("ai"),
         field: "endpoint",
@@ -638,12 +710,13 @@ pub fn parse_assignment(key: &str, raw: &str) -> Result<(&'static SettingSpec, T
     Ok((spec, val))
 }
 
-/// Parses and validates `raw` according to `spec.kind`.
-pub fn parse_value(spec: &SettingSpec, raw: &str) -> Result<TomlValue, String> {
-    let trimmed = raw.trim();
-    match spec.kind {
-        SettingKind::Bool => parse_bool(spec.key, trimmed).map(TomlValue::Bool),
-        SettingKind::Enum(choices) => {
+/// Validates and canonicalizes a typed [`TomlValue`] against `spec.kind`.
+/// Single source of truth used by both [`parse_value`] and `settings_events::reduce`.
+pub fn validate_toml_value(spec: &SettingSpec, val: &TomlValue) -> Result<TomlValue, String> {
+    match (spec.kind, val) {
+        (SettingKind::Bool, TomlValue::Bool(b)) => Ok(TomlValue::Bool(*b)),
+        (SettingKind::Enum(choices), TomlValue::Str(raw)) => {
+            let trimmed = raw.trim();
             let lower = trimmed.to_ascii_lowercase();
             // Accept "none" as an alias for empty string when "" is a valid choice (e.g. ai.provider).
             if lower == "none" && choices.iter().any(|(c, _)| c.is_empty()) {
@@ -656,34 +729,32 @@ pub fn parse_value(spec: &SettingSpec, raw: &str) -> Result<TomlValue, String> {
                 .iter()
                 .map(|(c, _)| if c.is_empty() { "none" } else { *c })
                 .collect();
-            Err(format!(
-                "invalid value '{raw}' for '{}' (expected one of: {})",
-                spec.key,
-                allowed.join(", ")
-            ))
+            Err(format!("invalid value '{raw}' for '{}' (expected one of: {})", spec.key, allowed.join(", ")))
         }
-        SettingKind::Text { .. } => Ok(TomlValue::Str(trimmed.to_string())),
-        SettingKind::NonEmptyText { .. } => {
+        (SettingKind::Text { .. }, TomlValue::Str(raw)) => Ok(TomlValue::Str(raw.trim().to_string())),
+        (SettingKind::NonEmptyText { .. }, TomlValue::Str(raw)) => {
+            let trimmed = raw.trim();
             if trimmed.is_empty() {
                 return Err(format!("'{}' cannot be empty", spec.key));
             }
             Ok(TomlValue::Str(trimmed.to_string()))
         }
-        SettingKind::SearchUrl => {
+        (SettingKind::SearchUrl, TomlValue::Str(raw)) => {
+            let trimmed = raw.trim();
             validate_search_url(trimmed).map_err(str::to_string)?;
             Ok(TomlValue::Str(trimmed.to_string()))
         }
-        SettingKind::Suggest => match trimmed.to_ascii_lowercase().as_str() {
-            "auto" | "true" | "on" | "yes" | "1" => Ok(TomlValue::Bool(true)),
-            "off" | "false" | "no" | "0" | "" => Ok(TomlValue::Bool(false)),
-            _ => {
-                validate_search_url(trimmed).map_err(|e| {
-                    format!("invalid search.suggest value: {e} (or use 'auto' / 'off')")
-                })?;
-                Ok(TomlValue::Str(trimmed.to_string()))
+        (SettingKind::Suggest, TomlValue::Bool(b)) => Ok(TomlValue::Bool(*b)),
+        (SettingKind::Suggest, TomlValue::Str(raw)) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return Ok(TomlValue::Bool(false));
             }
-        },
-        SettingKind::DownloadsFolder => {
+            validate_search_url(trimmed).map_err(|e| format!("invalid search.suggest value: {e} (or use 'auto' / 'off')"))?;
+            Ok(TomlValue::Str(trimmed.to_string()))
+        }
+        (SettingKind::DownloadsFolder, TomlValue::Str(raw)) => {
+            let trimmed = raw.trim();
             if trimmed.is_empty() {
                 return Err("download folder cannot be empty".into());
             }
@@ -692,7 +763,8 @@ pub fn parse_value(spec: &SettingSpec, raw: &str) -> Result<TomlValue, String> {
             }
             Ok(TomlValue::Str(trimmed.to_string()))
         }
-        SettingKind::EndpointUrl => {
+        (SettingKind::EndpointUrl, TomlValue::Str(raw)) => {
+            let trimmed = raw.trim();
             if trimmed.is_empty() {
                 return Ok(TomlValue::Str(String::new()));
             }
@@ -705,21 +777,18 @@ pub fn parse_value(spec: &SettingSpec, raw: &str) -> Result<TomlValue, String> {
             }
             Ok(TomlValue::Str(trimmed.to_string()))
         }
-        SettingKind::StringList { min_items, max_item_len, dedupe_ci, item_noun } => {
-            let items = parse_string_list(trimmed)?;
+        (SettingKind::StringList { min_items, max_item_len, dedupe_ci, item_noun }, TomlValue::StrArray(raw_items)) => {
+            let items: Vec<String> = raw_items.iter().map(|s| s.trim().to_string()).collect();
             if items.len() < min_items {
                 return Err(format!("'{}' requires at least {min_items} {item_noun}", spec.key));
             }
             let mut seen: Vec<String> = Vec::with_capacity(items.len());
             for item in &items {
                 if item.is_empty() {
-                    return Err(format!("{} name cannot be empty", item_noun));
+                    return Err(format!("{item_noun} name cannot be empty"));
                 }
                 if item.chars().count() > max_item_len {
-                    return Err(format!(
-                        "{} \"{item}\" must be {max_item_len} characters or fewer",
-                        item_noun
-                    ));
+                    return Err(format!("{item_noun} \"{item}\" must be {max_item_len} characters or fewer"));
                 }
                 if dedupe_ci {
                     let low = item.to_ascii_lowercase();
@@ -731,16 +800,54 @@ pub fn parse_value(spec: &SettingSpec, raw: &str) -> Result<TomlValue, String> {
             }
             Ok(TomlValue::StrArray(items))
         }
-        SettingKind::Minutes(_) => parse_minutes(trimmed).map(TomlValue::Int).ok_or_else(|| {
-            format!("invalid value '{raw}' for '{}' (expected whole minutes, such as 120, or 'never')", spec.key)
-        }),
-        SettingKind::Days(_, zero) => parse_days(trimmed, zero).map(TomlValue::Int).ok_or_else(|| {
-            format!("invalid value '{raw}' for '{}' (expected whole days, such as 30, or '{}')", spec.key, zero.to_lowercase())
-        }),
-        SettingKind::Count(_) => parse_max_awake(trimmed).map(TomlValue::Int).ok_or_else(|| {
-            format!("invalid value '{raw}' for '{}' (expected 0..={MAX_AWAKE_CEILING} tabs, or 'no limit')", spec.key)
-        }),
+        (SettingKind::Minutes(_) | SettingKind::Days(_, _), TomlValue::Int(n)) => Ok(TomlValue::Int(*n)),
+        (SettingKind::Count(_), TomlValue::Int(n)) => {
+            if *n > MAX_AWAKE_CEILING {
+                return Err(format!("invalid value '{n}' for '{}' (expected 0..={MAX_AWAKE_CEILING} tabs, or 'no limit')", spec.key));
+            }
+            Ok(TomlValue::Int(*n))
+        }
+        _ => Err(format!("type mismatch applying value to '{}'", spec.key)),
     }
+}
+
+/// Parses and validates `raw` according to `spec.kind`.
+pub fn parse_value(spec: &SettingSpec, raw: &str) -> Result<TomlValue, String> {
+    let trimmed = raw.trim();
+    let parsed = match spec.kind {
+        SettingKind::Bool => TomlValue::Bool(parse_bool(spec.key, trimmed)?),
+        SettingKind::Enum(_)
+        | SettingKind::Text { .. }
+        | SettingKind::NonEmptyText { .. }
+        | SettingKind::SearchUrl
+        | SettingKind::DownloadsFolder
+        | SettingKind::EndpointUrl => TomlValue::Str(raw.to_string()),
+        SettingKind::Suggest => match trimmed.to_ascii_lowercase().as_str() {
+            "auto" | "true" | "on" | "yes" | "1" => TomlValue::Bool(true),
+            "off" | "false" | "no" | "0" | "" => TomlValue::Bool(false),
+            _ => TomlValue::Str(trimmed.to_string()),
+        },
+        SettingKind::StringList { .. } => TomlValue::StrArray(parse_string_list(trimmed)?),
+        SettingKind::Minutes(_) => {
+            let n = parse_minutes(trimmed).ok_or_else(|| {
+                format!("invalid value '{raw}' for '{}' (expected whole minutes, such as 120, or 'never')", spec.key)
+            })?;
+            TomlValue::Int(n)
+        }
+        SettingKind::Days(_, zero) => {
+            let n = parse_days(trimmed, zero).ok_or_else(|| {
+                format!("invalid value '{raw}' for '{}' (expected whole days, such as 30, or '{}')", spec.key, zero.to_lowercase())
+            })?;
+            TomlValue::Int(n)
+        }
+        SettingKind::Count(_) => {
+            let n = parse_max_awake(trimmed).ok_or_else(|| {
+                format!("invalid value '{raw}' for '{}' (expected 0..={MAX_AWAKE_CEILING} tabs, or 'no limit')", spec.key)
+            })?;
+            TomlValue::Int(n)
+        }
+    };
+    validate_toml_value(spec, &parsed)
 }
 
 fn parse_bool(key: &str, v: &str) -> Result<bool, String> {
@@ -774,83 +881,41 @@ pub fn default_value(spec: &SettingSpec) -> TomlValue {
 
 /// Extracts the current `TomlValue` of `spec` from `cfg`.
 pub fn value_of(cfg: &Config, spec: &SettingSpec) -> TomlValue {
-    match spec.key {
-        "transparency" => TomlValue::Str(cfg.transparency.clone()),
-        "extensions" => TomlValue::StrArray(cfg.extensions.clone()),
-        "spaces" => TomlValue::StrArray(cfg.spaces.clone()),
-        "restore_session" => TomlValue::Bool(cfg.restore_session),
-        "icon_labels" => TomlValue::Bool(cfg.icon_labels),
-        "agents.ask" => TomlValue::Bool(cfg.agents.ask),
-        "agents.program" => TomlValue::Str(cfg.agents.program.clone()),
-        "search.name" => TomlValue::Str(cfg.search.name.clone()),
-        "search.url" => TomlValue::Str(cfg.search.url.clone()),
-        "search.suggest" => match &cfg.search.suggest {
+    match spec.id {
+        SettingId::Transparency => TomlValue::Str(cfg.transparency.clone()),
+        SettingId::Extensions => TomlValue::StrArray(cfg.extensions.clone()),
+        SettingId::Spaces => TomlValue::StrArray(cfg.spaces.clone()),
+        SettingId::RestoreSession => TomlValue::Bool(cfg.restore_session),
+        SettingId::IconLabels => TomlValue::Bool(cfg.icon_labels),
+        SettingId::AgentsAsk => TomlValue::Bool(cfg.agents.ask),
+        SettingId::AgentsProgram => TomlValue::Str(cfg.agents.program.clone()),
+        SettingId::SearchName => TomlValue::Str(cfg.search.name.clone()),
+        SettingId::SearchUrl => TomlValue::Str(cfg.search.url.clone()),
+        SettingId::SearchSuggest => match &cfg.search.suggest {
             Suggest::Auto => TomlValue::Bool(true),
             Suggest::Off => TomlValue::Bool(false),
             Suggest::Url(u) => TomlValue::Str(u.clone()),
         },
-        "sidebar.side" => TomlValue::Str(cfg.sidebar.side.clone()),
-        "sidebar.visible" => TomlValue::Bool(cfg.sidebar.visible),
-        "sidebar.extensions" => TomlValue::Bool(cfg.sidebar.extensions),
-        "sidebar.swipe_spaces" => TomlValue::Bool(cfg.sidebar.swipe_spaces),
-        "sidebar.extension_open" => TomlValue::Str(cfg.sidebar.extension_open.clone()),
-        "sidebar.popup" => TomlValue::Str(cfg.sidebar.popup.clone()),
-        "sidebar.pinned_extensions" => TomlValue::StrArray(cfg.sidebar.pinned_extensions.clone()),
-        "pages.scheme" => TomlValue::Str(cfg.pages.scheme.clone()),
-        "downloads.folder" => TomlValue::Str(cfg.downloads.folder.clone()),
-        "downloads.sidebar" => TomlValue::Bool(cfg.downloads.sidebar),
-        "downloads.preview_pdfs" => TomlValue::Bool(cfg.downloads.preview_pdfs),
-        "mods.enabled" => TomlValue::Bool(cfg.mods.enabled),
-        "ai.provider" => TomlValue::Str(cfg.ai.provider.clone()),
-        "ai.model" => TomlValue::Str(cfg.ai.model.clone()),
-        "ai.endpoint" => TomlValue::Str(cfg.ai.endpoint.clone()),
-        "tabs.sleep_after" => TomlValue::Int(cfg.tabs.sleep_after),
-        "tabs.max_awake" => TomlValue::Int(cfg.tabs.max_awake),
-        "shelf.keep_days" => TomlValue::Int(cfg.shelf.keep_days),
-        "history.keep_days" => TomlValue::Int(cfg.history.keep_days),
-        other => panic!("unhandled SettingSpec key: {other}"),
+        SettingId::SidebarSide => TomlValue::Str(cfg.sidebar.side.clone()),
+        SettingId::SidebarVisible => TomlValue::Bool(cfg.sidebar.visible),
+        SettingId::SidebarExtensions => TomlValue::Bool(cfg.sidebar.extensions),
+        SettingId::SidebarSwipeSpaces => TomlValue::Bool(cfg.sidebar.swipe_spaces),
+        SettingId::SidebarExtensionOpen => TomlValue::Str(cfg.sidebar.extension_open.clone()),
+        SettingId::SidebarPopup => TomlValue::Str(cfg.sidebar.popup.clone()),
+        SettingId::SidebarPinnedExtensions => TomlValue::StrArray(cfg.sidebar.pinned_extensions.clone()),
+        SettingId::PagesScheme => TomlValue::Str(cfg.pages.scheme.clone()),
+        SettingId::DownloadsFolder => TomlValue::Str(cfg.downloads.folder.clone()),
+        SettingId::DownloadsSidebar => TomlValue::Bool(cfg.downloads.sidebar),
+        SettingId::DownloadsPreviewPdfs => TomlValue::Bool(cfg.downloads.preview_pdfs),
+        SettingId::ModsEnabled => TomlValue::Bool(cfg.mods.enabled),
+        SettingId::AiProvider => TomlValue::Str(cfg.ai.provider.clone()),
+        SettingId::AiModel => TomlValue::Str(cfg.ai.model.clone()),
+        SettingId::AiEndpoint => TomlValue::Str(cfg.ai.endpoint.clone()),
+        SettingId::TabsSleepAfter => TomlValue::Int(cfg.tabs.sleep_after),
+        SettingId::TabsMaxAwake => TomlValue::Int(cfg.tabs.max_awake),
+        SettingId::ShelfKeepDays => TomlValue::Int(cfg.shelf.keep_days),
+        SettingId::HistoryKeepDays => TomlValue::Int(cfg.history.keep_days),
     }
-}
-
-/// Applies a validated `TomlValue` to `cfg` in memory.
-pub fn apply_to_config(cfg: &mut Config, spec: &SettingSpec, val: &TomlValue) -> Result<(), String> {
-    match (spec.key, val) {
-        ("transparency", TomlValue::Str(s)) => cfg.transparency = s.clone(),
-        ("extensions", TomlValue::StrArray(v)) => cfg.extensions = v.clone(),
-        ("spaces", TomlValue::StrArray(v)) => cfg.spaces = v.clone(),
-        ("restore_session", TomlValue::Bool(b)) => cfg.restore_session = *b,
-        ("icon_labels", TomlValue::Bool(b)) => cfg.icon_labels = *b,
-        ("agents.ask", TomlValue::Bool(b)) => cfg.agents.ask = *b,
-        ("agents.program", TomlValue::Str(s)) => cfg.agents.program = s.clone(),
-        ("search.name", TomlValue::Str(s)) => cfg.search.name = s.clone(),
-        ("search.url", TomlValue::Str(s)) => cfg.search.url = s.clone(),
-        ("search.suggest", TomlValue::Bool(true)) => cfg.search.suggest = Suggest::Auto,
-        ("search.suggest", TomlValue::Bool(false)) => cfg.search.suggest = Suggest::Off,
-        ("search.suggest", TomlValue::Str(s)) => {
-            cfg.search.suggest = if s.trim().is_empty() { Suggest::Off } else { Suggest::Url(s.clone()) };
-        }
-        ("sidebar.side", TomlValue::Str(s)) => cfg.sidebar.side = s.clone(),
-        ("sidebar.visible", TomlValue::Bool(b)) => cfg.sidebar.visible = *b,
-        ("sidebar.extensions", TomlValue::Bool(b)) => cfg.sidebar.extensions = *b,
-        ("sidebar.swipe_spaces", TomlValue::Bool(b)) => cfg.sidebar.swipe_spaces = *b,
-        ("sidebar.extension_open", TomlValue::Str(s)) => cfg.sidebar.extension_open = s.clone(),
-        ("sidebar.popup", TomlValue::Str(s)) => cfg.sidebar.popup = s.clone(),
-        ("sidebar.pinned_extensions", TomlValue::StrArray(v)) => cfg.sidebar.pinned_extensions = v.clone(),
-        ("pages.scheme", TomlValue::Str(s)) => cfg.pages.scheme = s.clone(),
-        ("downloads.folder", TomlValue::Str(s)) => cfg.downloads.folder = s.clone(),
-        ("downloads.sidebar", TomlValue::Bool(b)) => cfg.downloads.sidebar = *b,
-        ("downloads.preview_pdfs", TomlValue::Bool(b)) => cfg.downloads.preview_pdfs = *b,
-        ("mods.enabled", TomlValue::Bool(b)) => cfg.mods.enabled = *b,
-        ("ai.provider", TomlValue::Str(s)) => cfg.ai.provider = s.clone(),
-        ("ai.model", TomlValue::Str(s)) => cfg.ai.model = s.clone(),
-        ("ai.endpoint", TomlValue::Str(s)) => cfg.ai.endpoint = s.clone(),
-        ("tabs.sleep_after", TomlValue::Int(n)) => cfg.tabs.sleep_after = *n,
-        ("tabs.max_awake", TomlValue::Int(n)) => cfg.tabs.max_awake = *n,
-        ("shelf.keep_days", TomlValue::Int(n)) => cfg.shelf.keep_days = *n,
-        ("history.keep_days", TomlValue::Int(n)) => cfg.history.keep_days = *n,
-        _ => return Err(format!("type mismatch applying value to '{}'", spec.key)),
-    }
-    Ok(())
 }
 
 /// Human-friendly summary of the current value of `spec` in `cfg` (for UI rows and CLI listings).
@@ -1029,7 +1094,9 @@ mod tests {
         assert_eq!(Config::parse(&edited).unwrap().ai, cfg.ai);
         assert!(edited.contains("[ai] # mine"));
 
-        let (reset, edits) = reset_to_defaults(&cfg);
+        let mut reset = cfg.clone();
+        crate::settings_events::reduce(&mut reset, crate::settings_events::SettingChange::ResetToDefaults).unwrap();
+        let edits = default_reset_edits();
         assert_eq!(reset, Config { ai: cfg.ai.clone(), ..Config::default() });
         let written = edits.iter().fold(edited, |t, (table, field, v)| set_config_key(&t, *table, field, v));
         assert_eq!(Config::parse(&written).unwrap(), reset, "the file says what the app runs with");
@@ -1109,7 +1176,7 @@ mod tests {
         let mut expected = Config::default();
         for (key, raw) in samples {
             let (spec, tv) = parse_assignment(key, raw).unwrap_or_else(|e| panic!("failed {key}={raw}: {e}"));
-            apply_to_config(&mut expected, spec, &tv).unwrap();
+            crate::settings_events::reduce(&mut expected, crate::settings_events::SettingChange::Set { key: spec.key, value: tv.clone() }).unwrap();
             toml_src = set_config_key(&toml_src, spec.table, spec.field, &tv);
         }
 

@@ -251,7 +251,7 @@ fn the_menu_stays_in_the_window() {
         for size in [(1320.0, 860.0), (720.0, 480.0)] {
             for from_dot in [false, true] {
                 for picker in [false, true] {
-                    let mut rt = main_runtime(|s| s.config.sidebar.side = side.into(), size);
+                    let mut rt = main_runtime(|s| { let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str(side.into())); }, size);
                     let id = rt.state.b.active_space;
                     right_click_key(&mut rt, &if from_dot { format!("space-{}", id.0) } else { "space-name".to_owned() });
                     if picker {

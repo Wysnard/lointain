@@ -48,7 +48,7 @@ fn the_buttons_show_in_full_screen_only_and_never_move() {
     let looks: [(&str, fn(&mut State)); 4] = [
         ("sidebar", |_| {}),
         ("no sidebar", |s| (s.sidebar, s.sidebar_shown) = (false, 0.0)),
-        ("sidebar on the right", |s| s.config.sidebar.side = "right".into()),
+        ("sidebar on the right", |s| { let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into())); }),
         ("welcome", |s| s.open_welcome()),
     ];
     let mut places = vec![];

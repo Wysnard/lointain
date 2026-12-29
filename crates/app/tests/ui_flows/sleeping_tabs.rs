@@ -663,7 +663,7 @@ fn a_closed_for_a_slept_page_keeps_the_row() {
 fn the_setting_changes_deadlines_live_and_zero_is_never() {
     let (mut rt, replay) = awake(&[HOME, NEXT]);
     let left = rt.state.sleep.away_since(TabId(3)).unwrap();
-    assert_eq!(rt.state.config.tabs.sleep_after, 120);
+    assert_eq!(rt.state.config().tabs.sleep_after, 120);
     assert_eq!(rt.state.sleep.next_deadline(), Some(left + 120.0 * MIN));
     let before = mark(&replay);
     pass(&mut rt, 31.0 * MIN);
@@ -682,14 +682,14 @@ fn the_setting_changes_deadlines_live_and_zero_is_never() {
         settle(rt);
     };
     set(&mut rt, "30");
-    assert_eq!(rt.state.config.tabs.sleep_after, 30);
+    assert_eq!(rt.state.config().tabs.sleep_after, 30);
     assert_eq!(sent_since(&replay, before).iter().filter(|c| matches!(c, Command::AskBusy { .. })).collect::<Vec<_>>(), vec![&ask(3, 1)], "away 31 minutes, due at 30: asked at once");
     deliver(&mut rt, &replay, Event::Busy { tab: 3, req: 1, busy: true });
 
     // Longer: the busy page's ten-minute look is dropped with the old interval, and the new
     // deadline is four hours from when it left view.
     set(&mut rt, "4 h");
-    assert_eq!(rt.state.config.tabs.sleep_after, 240);
+    assert_eq!(rt.state.config().tabs.sleep_after, 240);
     assert_eq!(rt.state.sleep.next_deadline(), Some(left + 240.0 * MIN));
     let before = mark(&replay);
     pass(&mut rt, 60.0 * MIN);
@@ -703,7 +703,7 @@ fn the_setting_changes_deadlines_live_and_zero_is_never() {
     // Never: nothing falls due, nothing is asked, however long. An answer still out puts
     // nothing to sleep either.
     set(&mut rt, "never");
-    assert_eq!(rt.state.config.tabs.sleep_after, 0);
+    assert_eq!(rt.state.config().tabs.sleep_after, 0);
     assert_eq!(rt.state.sleep.next_deadline(), None);
     let before = mark(&replay);
     pass(&mut rt, 100.0 * 60.0 * MIN);
@@ -721,7 +721,7 @@ fn the_setting_changes_deadlines_live_and_zero_is_never() {
     let before = mark(&replay);
     rt.state.reload_files = true;
     settle(&mut rt);
-    assert_eq!(rt.state.config.tabs.sleep_after, 5);
+    assert_eq!(rt.state.config().tabs.sleep_after, 5);
     assert_eq!(sent_since(&replay, before).iter().filter(|c| matches!(c, Command::AskBusy { .. })).collect::<Vec<_>>(), vec![&ask(3, 3)]);
     pass(&mut rt, 4.0 * MIN);
     assert!(!sent_since(&replay, before).contains(&ask(3, 4)));
@@ -754,7 +754,7 @@ fn the_command_bar_offers_sleep_tabs_after_with_the_same_choices() {
     });
     settle(&mut rt);
     assert!(!rt.state.bar.open);
-    assert_eq!(rt.state.config.tabs.sleep_after, 240);
+    assert_eq!(rt.state.config().tabs.sleep_after, 240);
     let saved = std::fs::read_to_string(rt.state.dir.join("config.toml")).unwrap();
     assert_eq!(Config::parse(&saved).unwrap().tabs.sleep_after, 240);
     assert_eq!(rt.state.visible_toast().map(|t| t.message.clone()), Some("Sleep tabs after: 4 h".into()));
@@ -789,19 +789,19 @@ fn settings_offers_the_choices_and_shows_a_custom_value_truthfully() {
     assert!(element(&rt, "settings-sleep-after-custom").is_none());
 
     click_key(&mut rt, "settings-sleep-after-240");
-    assert_eq!(rt.state.config.tabs.sleep_after, 240);
+    assert_eq!(rt.state.config().tabs.sleep_after, 240);
     assert_eq!(chosen(&rt), ["240"]);
     let saved = std::fs::read_to_string(rt.state.dir.join("config.toml")).unwrap();
     assert_eq!(Config::parse(&saved).unwrap().tabs.sleep_after, 240);
     click_key(&mut rt, "settings-sleep-after-0");
-    assert_eq!(rt.state.config.tabs.sleep_after, 0);
+    assert_eq!(rt.state.config().tabs.sleep_after, 0);
     assert_eq!(chosen(&rt), ["0"]);
 
     // 45 minutes, from the file: no choice is lit, and a line says what the value is.
     std::fs::write(rt.state.dir.join("config.toml"), "[tabs]\nsleep_after = 45\n").unwrap();
     rt.state.reload_files = true;
     settle(&mut rt);
-    assert_eq!(rt.state.config.tabs.sleep_after, 45);
+    assert_eq!(rt.state.config().tabs.sleep_after, 45);
     assert_eq!(chosen(&rt), Vec::<String>::new());
     assert_eq!(element(&rt, "settings-sleep-after-custom").and_then(|e| e.text), Some("Now 45 min, set in config.toml.".into()));
 }
@@ -1106,7 +1106,7 @@ fn working_set_awake_tab_cap_respects_grace_lru_busy_and_split() {
         "http://127.0.0.1:47183/7.html",
     ];
     let (mut rt, replay) = awake(&urls);
-    rt.update(|s, _| s.config.tabs.max_awake = 5);
+    rt.update(|s, _| { let _ = s.set_setting("tabs.max_awake", lointain_core::config_edit::TomlValue::Int(5)); });
     settle(&mut rt);
     let asks_since = |since: usize| -> Vec<(u64, u64)> {
         sent_since(&replay, since)
@@ -1148,7 +1148,7 @@ fn working_set_awake_tab_cap_respects_grace_lru_busy_and_split() {
     rt.update(|s, _| {
         s.b.keep_tab(TabId(5)).unwrap();
         s.sleep.toggle_keep_awake(TabId(6));
-        s.config.tabs.max_awake = 1;
+        let _ = s.set_setting("tabs.max_awake", lointain_core::config_edit::TomlValue::Int(1));
         s.b.split(TabId(9), TabId(8), Side::Right).unwrap();
     });
     settle(&mut rt);
@@ -1200,7 +1200,7 @@ fn max_awake_zero_is_default_and_works_independently_of_sleep_after_never() {
         "http://127.0.0.1:47183/7.html",
     ];
     let (mut rt, replay) = awake(&urls);
-    assert_eq!(rt.state.config.tabs.max_awake, 0, "default is No limit");
+    assert_eq!(rt.state.config().tabs.max_awake, 0, "default is No limit");
     let before = mark(&replay);
     pass(&mut rt, CAP_GRACE_SECS + 10.0);
     let asks = sent_since(&replay, before).into_iter().filter(|c| matches!(c, Command::AskBusy { .. })).count();
@@ -1210,8 +1210,8 @@ fn max_awake_zero_is_default_and_works_independently_of_sleep_after_never() {
     // Setting sleep_after = 0 ("Never") with max_awake = 5 still enforces max_awake independently.
     let before2 = mark(&replay);
     rt.update(|s, _| {
-        s.config.tabs.sleep_after = 0;
-        s.config.tabs.max_awake = 5;
+        let _ = s.set_setting("tabs.sleep_after", lointain_core::config_edit::TomlValue::Int(0));
+        let _ = s.set_setting("tabs.max_awake", lointain_core::config_edit::TomlValue::Int(5));
     });
     settle(&mut rt);
     pass(&mut rt, CAP_GRACE_SECS + 1.0);
@@ -1235,7 +1235,7 @@ fn many_awake_discovery_toast_opens_settings_and_cap_toast_fires_once() {
     let urls: Vec<String> = (1..=15).map(|i| format!("http://127.0.0.1:47183/t{i}.html")).collect();
     let url_refs: Vec<&str> = urls.iter().map(|s| s.as_str()).collect();
     let (mut rt, replay) = awake(&url_refs);
-    assert_eq!(rt.state.config.tabs.max_awake, 0);
+    assert_eq!(rt.state.config().tabs.max_awake, 0);
     let toast = rt.state.visible_toast().expect("15+ awake tabs shows discovery toast");
     assert!(toast.message.contains("15+ tabs awake"), "unexpected toast: {}", toast.message);
     assert_eq!(toast.action, Some(ToastAction::OpenSettings));
@@ -1263,7 +1263,7 @@ fn many_awake_discovery_toast_opens_settings_and_cap_toast_fires_once() {
     // Enabling max_awake = 5 sleeps excess idle tabs and fires the cap toast once.
     let before = mark(&replay);
     rt.update(|s, _| {
-        s.config.tabs.max_awake = 5;
+        let _ = s.set_setting("tabs.max_awake", lointain_core::config_edit::TomlValue::Int(5));
     });
     settle(&mut rt);
     pass(&mut rt, CAP_GRACE_SECS + 1.0);

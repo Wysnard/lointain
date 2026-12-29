@@ -588,7 +588,7 @@ fn load_unpacked_hands_chromium_the_folder_and_shows_it_at_once() {
     answer(&mut rt, &replay, &Snapshot { developer_mode: true, items: vec![fresh], ..Default::default() }, None);
     assert!(matches!(hosts(&replay).last(), Some(Host::ManagerFolder(None))), "the folder is not kept for another dialog");
     assert!(rt.state.extensions.iter().any(|e| e.name == "Fresh" && e.popup), "in the dock now, no restart: {:?}", rt.state.extensions);
-    assert!(rt.state.config.extensions.is_empty(), "Chromium keeps it in its profile, not config.toml");
+    assert!(rt.state.config().extensions.is_empty(), "Chromium keeps it in its profile, not config.toml");
     assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("Loaded Fresh")), "{:?}", rt.state.toast.active().map(|t| t.message.clone()));
 
     // A folder with no manifest is refused before Chromium sees it.
@@ -746,7 +746,7 @@ fn pins_from_settings_update_the_dock_and_config() {
 
     let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 900.0), Env::new(true, 1.0));
     rt.frame(0.0);
-    assert!(rt.state.config.sidebar.pinned_extensions == vec![ublock_id.clone()]);
+    assert!(rt.state.config().sidebar.pinned_extensions == vec![ublock_id.clone()]);
 
     click(&mut rt, &format!("settings-ext-pin-{readwise_id}"));
     assert!(is_pinned(&rt.state, &readwise_id));
@@ -755,7 +755,7 @@ fn pins_from_settings_update_the_dock_and_config() {
 
     click(&mut rt, &format!("settings-ext-pin-{ublock_id}"));
     click(&mut rt, &format!("settings-ext-pin-{readwise_id}"));
-    assert!(rt.state.config.sidebar.pinned_extensions.is_empty());
+    assert!(rt.state.config().sidebar.pinned_extensions.is_empty());
     assert!(rt.state.ext_manager.pins_cleared);
     assert!(toolbar_extensions(&rt.state).0.is_empty());
 
@@ -779,7 +779,7 @@ fn opening_a_popup_from_settings_honours_the_corner() {
     let ([rx, _, rw, _], _) = rt.presented("ext-popup-panel").expect("popup panel presented");
     assert!(rx + rw > 1200.0, "top right by default: x={rx}, w={rw}");
     rt.update(|s, tx| {
-        s.config.sidebar.popup = "left".into();
+        let _ = s.set_setting("sidebar.popup", lointain_core::config_edit::TomlValue::Str("left".into()));
         tx.instant();
     });
     rt.frame(1.0);
@@ -900,7 +900,7 @@ fn settings_matches_the_dock_and_one_unpin_removes_one() {
     };
     assert_eq!(label(&rt, &ids[3]), "Unpin Extension 3 from dock");
     click(&mut rt, &format!("settings-ext-pin-{}", ids[3]));
-    let list = rt.state.config.sidebar.pinned_extensions.clone();
+    let list = rt.state.config().sidebar.pinned_extensions.clone();
     assert_eq!(list, ids.iter().filter(|id| *id != &ids[3]).cloned().collect::<Vec<_>>(), "one unpin removes one, order kept");
     assert_eq!(label(&rt, &ids[3]), "Pin Extension 3 to dock");
 }

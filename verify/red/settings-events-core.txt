@@ -1,0 +1,26 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core settings_events::tests
+# defect: crates/core/src/settings_events.rs:214 edit: ChooseAgentProgram must still emit AgentProgramChosen when re-selecting the same agent program
+# exit: 101
+# digest: 5d8da1b83fb7eed6
+FAIL  settings-events-core. a planted defect made the check fail at crates/core/src/settings_events.rs:214: edit: ChooseAgentProgram must still emit AgentProgramChosen when re-selecting the same agent program (exit 101)
+running 7 tests
+...... 6/7
+settings_events::tests::choose_agent_program_emits_fact_even_when_unchanged --- FAILED
+
+failures:
+
+---- settings_events::tests::choose_agent_program_emits_fact_even_when_unchanged stdout ----
+
+thread 'settings_events::tests::choose_agent_program_emits_fact_even_when_unchanged' (19535456) panicked at crates/core/src/settings_events.rs:660:9:
+assertion `left == right` failed
+  left: []
+ right: [AgentProgramChosen("claude")]
+
+
+failures:
+    settings_events::tests::choose_agent_program_emits_fact_even_when_unchanged
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 381 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

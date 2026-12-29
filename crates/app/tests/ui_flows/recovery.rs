@@ -317,7 +317,7 @@ fn compact_720x480_focused_mode_private_night_and_zero_idle_work() {
 
     // 3. In the dark the horizon is there too, by moonlight.
     let (mut drt, _) = make_app((1280.0, 1024.0), vec![Step::Got(Event::Ready)], |s| {
-        s.config.pages.scheme = "dark".into();
+        let _ = s.set_setting("pages.scheme", lointain_core::config_edit::TomlValue::Str("dark".into()));
         s.failed.insert(TabId(TAB));
         s.recovery.insert(TabId(TAB), RecoveryState::unavailable(SITE));
     });

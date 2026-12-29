@@ -34,6 +34,7 @@ pub mod scope;
 pub mod session;
 pub mod shelf;
 pub mod settings;
+pub mod settings_events;
 pub mod suggest;
 pub mod theme;
 pub mod toast;

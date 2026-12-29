@@ -88,8 +88,8 @@ fn archived_spaces_are_completely_invisible_by_default_even_exact_name_while_his
     });
     let mut rt = runtime_with(
         |s| {
-            s.config.search.name = "Kagi".into();
-            s.config.search.url = "https://kagi.com/search?q={}".into();
+            let _ = s.set_setting("search.name", lointain_core::config_edit::TomlValue::Str("Kagi".into()));
+            let _ = s.set_setting("search.url", lointain_core::config_edit::TomlValue::Str("https://kagi.com/search?q={}".into()));
             s.suggester = Some(sug);
             let kyoto = s.b.new_space("Kyoto");
             let _ = s.b.set_color(kyoto, SpaceColor::Own("#DF9E88".into()));

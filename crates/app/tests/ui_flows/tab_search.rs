@@ -11,8 +11,8 @@ use crate::common::{press, type_text};
 
 fn runtime_with(setup: impl FnOnce(&mut State), size: (f32, f32)) -> Runtime<State> {
     let mut s = State::demo();
-    s.config.search.name = "Google".into();
-    s.config.search.url = "https://www.google.com/search?q={}".into();
+    let _ = s.set_setting("search.name", lointain_core::config_edit::TomlValue::Str("Google".into()));
+    let _ = s.set_setting("search.url", lointain_core::config_edit::TomlValue::Str("https://www.google.com/search?q={}".into()));
     s.bar_inline = true;
     setup(&mut s);
     let mut rt = Runtime::new(s, bar::view, size, Env::new(true, 1.0));

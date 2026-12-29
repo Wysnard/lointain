@@ -585,7 +585,7 @@ fn open_or_focus_tab(s: &mut State, id: &str, name: &str, url: &str) {
 ///   refuses the popup).
 /// - `"tab"`: opens or focuses its full `chrome-extension://<id>/<page>` tab in the current space.
 pub fn open(s: &mut State, id: &str) {
-    if s.config.sidebar.extension_open.eq_ignore_ascii_case("popover") {
+    if s.config().sidebar.extension_open.eq_ignore_ascii_case("popover") {
         toggle_popup(s, id);
         return;
     }
@@ -602,7 +602,7 @@ pub fn toggle_popup(s: &mut State, id: &str) {
 }
 
 pub(crate) fn open_from_dock(s: &mut State, id: &str) {
-    if s.config.sidebar.extension_open.eq_ignore_ascii_case("popover") {
+    if s.config().sidebar.extension_open.eq_ignore_ascii_case("popover") {
         toggle_popup_at(s, id, s.extension_buttons.get(id).copied());
     } else {
         open(s, id);
@@ -809,9 +809,9 @@ pub(crate) fn dock_extensions(s: &State) -> Vec<&Extension> {
     if s.ext_manager.pins_cleared {
         return vec![];
     }
-    if !s.config.sidebar.pinned_extensions.is_empty() {
+    if !s.config().sidebar.pinned_extensions.is_empty() {
         return s
-            .config
+            .config()
             .sidebar
             .pinned_extensions
             .iter()
@@ -825,7 +825,7 @@ pub(crate) fn dock_extensions(s: &State) -> Vec<&Extension> {
 /// Whether the dock shows at all: extensions on in the sidebar, not in Private browsing
 /// (Chromium runs no extension off the record), and at least one to show.
 pub(crate) fn dock_shown(s: &State) -> bool {
-    s.config.sidebar.extensions && !s.b.in_private() && !dock_extensions(s).is_empty()
+    s.config().sidebar.extensions && !s.b.in_private() && !dock_extensions(s).is_empty()
 }
 
 /// The dock's visible window for this frame.
@@ -1196,7 +1196,7 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
 /// Hidden in Private browsing. Shows up to 4 icons directly; past 4 shows 3 plus `+N`.
 pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
     use rune::{Cursor, row, text};
-    if !s.config.sidebar.extensions || s.b.in_private() {
+    if !s.config().sidebar.extensions || s.b.in_private() {
         return vec![];
     }
     let mut out = vec![];
@@ -1688,10 +1688,10 @@ mod tests {
         let mut st = State::demo();
         st.extensions = fake(12);
         let ids: Vec<String> = st.extensions.iter().map(|e| e.id.clone()).collect();
-        st.config.sidebar.pinned_extensions = vec![ids[11].clone(), ids[3].clone(), "unknown".into(), ids[0].clone()];
+        let _ = st.set_setting("sidebar.pinned_extensions", lointain_core::config_edit::TomlValue::StrArray(vec![ids[11].clone(), ids[3].clone(), "unknown".into(), ids[0].clone()]));
         let order: Vec<&str> = dock_extensions(&st).iter().map(|e| e.id.as_str()).collect();
         assert_eq!(order, [ids[11].as_str(), ids[3].as_str(), ids[0].as_str()]);
-        st.config.sidebar.pinned_extensions.clear();
+        let _ = st.set_setting("sidebar.pinned_extensions", lointain_core::config_edit::TomlValue::StrArray(vec![]));
         let sp = st.b.active_space;
         let tab = st.b.new_tab(sp, &format!("chrome-extension://{}/popup.html", ids[11])).unwrap();
         assert!(st.visible_ordered().contains(&tab), "out of view: a row");
@@ -1894,7 +1894,7 @@ mod tests {
             let ids: Vec<String> = st.extensions.iter().map(|e| e.id.clone()).collect();
             let sp = st.b.spaces[space].id;
             st.switch_space(sp);
-            st.config.sidebar.extension_open = "tab".into();
+            let _ = st.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("tab".into()));
             open(&mut st, &ids[1]);
             let mut rt = Runtime::new(st, crate::view::view, (1320.0, 860.0), Env::new(true, 1.0));
             rt.frame(0.0);
@@ -2126,7 +2126,7 @@ mod tests {
     #[test]
     fn the_heading_manages_and_a_middle_click_closes() {
         let (mut rt, ids) = whole_app(4);
-        rt.update(|s, _| s.config.sidebar.extension_open = "tab".into());
+        rt.update(|s, _| { let _ = s.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("tab".into())); });
         tap(&mut rt, &format!("ext-{}", ids[2]));
         let tab = rt.state.b.current().active.unwrap();
         assert!(rt.elements().iter().all(|e| !e.key.as_deref().is_some_and(|k| k.starts_with("ext-close-"))), "no close badge");

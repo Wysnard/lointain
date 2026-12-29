@@ -49,7 +49,7 @@ impl State {
         }
         let (now, _) = crate::history::now_and_today(self.history_ui.fixed_clock);
         self.dirty |= self.b.start_shelf_time(now);
-        let days = self.config.shelf.keep_days;
+        let days = self.config().shelf.keep_days;
         if self.shelf_time.days.replace(days).is_some_and(|before| before != days) {
             return SETTLE;
         }

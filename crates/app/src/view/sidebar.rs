@@ -210,7 +210,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
     let has_reg_folders = sp.own_folders().next().is_some()
         || s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Regular);
     let in_private = s.b.in_private();
-    let has_visible_downloads = s.config.downloads.sidebar
+    let has_visible_downloads = s.config().downloads.sidebar
         && s.downloads.iter().any(|i| crate::downloads::is_visible(i, in_private));
     let (pins_scroll, downloads_budget) = sidebar_layout_plan(
         s,

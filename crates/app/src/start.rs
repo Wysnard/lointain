@@ -753,7 +753,7 @@ mod tests {
         assert_eq!(wakes.load(Ordering::Relaxed) - wakes_before, 0, "idle Air start screen must trigger zero live wakes");
 
         // Negative check: a real change increments both polls and redraws, proving the gate cannot trivially pass.
-        no_sb_rt.state.reload_files = true;
+        no_sb_rt.state.sidebar = true;
         no_sb_rt.frame(1.0 / 120.0);
         let (polls_mut, redraws_mut) = ui_perf_counts();
         assert_eq!(polls_mut - polls_after, 1, "mutation frame must run poll once");
@@ -765,7 +765,7 @@ mod tests {
     #[test]
     fn the_start_screen_has_a_moonlit_landscape_in_the_dark() {
         let mut s = empty_space_state(false);
-        s.config.pages.scheme = "dark".into();
+        let _ = s.set_setting("pages.scheme", lointain_core::config_edit::TomlValue::Str("dark".into()));
         crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
         let mut rt = App::new(crate::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
         rt.frame(0.0);

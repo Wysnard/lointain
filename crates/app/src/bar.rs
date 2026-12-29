@@ -503,7 +503,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 "Nothing on the shelf matches".into()
             } else {
                 scoped
-                    .and_then(|sc| scope::empty_prompt(sc, &s.config.search.name))
+                    .and_then(|sc| scope::empty_prompt(sc, &s.config().search.name))
                     .unwrap_or_else(|| "No matching options. Clear the filter to see all.".into())
             };
             list = list.child(ui_bar::empty(&l, msg).key("empty-followups"));
@@ -541,7 +541,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 Cow::Borrowed("Tabs and kept links")
             } else if is_suggestion(s, item) {
                 // Name the provider once, on the group, instead of on every suggestion.
-                Cow::Owned(suggestions_heading(&s.config.search.name))
+                Cow::Owned(suggestions_heading(&s.config().search.name))
             } else {
                 Cow::Borrowed(item.kind.section())
             };
@@ -611,7 +611,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             }
             Some(i)
                 if i.kind == Kind::Open
-                    && s.config.downloads.preview_pdfs
+                    && s.config().downloads.preview_pdfs
                     && matches!(&i.target, Target::Open(u) if lointain_core::url::is_pdf_url(u)) =>
             {
                 "Preview"
@@ -1036,7 +1036,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
         // A suggestion's provider is named once, on its group heading: the row keeps the plain
         // search glyph so only the suggested words differ from row to row.
         _ if suggestion => RowFav::Icon(icons::for_kind(item.kind), 16.0, tint),
-        _ if item.kind == Kind::Search => match icons::site_pixels(&s.config.search.name) {
+        _ if item.kind == Kind::Search => match icons::site_pixels(&s.config().search.name) {
             Some(px) => RowFav::Brand(px, 16.0),
             None => RowFav::Icon(icons::for_kind(item.kind), 16.0, tint),
         },
@@ -1055,7 +1055,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
     let row_version = (
         look_key,
         i,
-        (selected, can_tab, show_verb, splitting, current, current_space, tab_open, s.config.downloads.preview_pdfs, destination, number),
+        (selected, can_tab, show_verb, splitting, current, current_space, tab_open, s.config().downloads.preview_pdfs, destination, number),
         (chord, held_verb, lit),
         keys.as_str(),
         item.kind as u8,
@@ -1081,7 +1081,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
         };
         let action = held_verb.or(destination).unwrap_or(match item.kind {
             Kind::Tab | Kind::Open | Kind::Search | Kind::History if splitting => "Open beside",
-            Kind::Open if s.config.downloads.preview_pdfs && matches!(&item.target, Target::Open(u) if lointain_core::url::is_pdf_url(u)) => "Preview",
+            Kind::Open if s.config().downloads.preview_pdfs && matches!(&item.target, Target::Open(u) if lointain_core::url::is_pdf_url(u)) => "Preview",
             Kind::Command if hint_row || matches!(&item.target, Target::Mod(m) if crate::settings::is_bar_error_row(m)) => "Keep typing",
             Kind::Command if appearance_row => "Apply",
             _ => item.verb(tab_open, current_space),
@@ -1170,7 +1170,7 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
         FollowupTarget::Search(_) => {
             let site_name = match s.bar.scope.as_ref() {
                 Some(BarScope::SearchQuery { target: SearchTarget::Site(name) }) => *name,
-                _ => s.config.search.name.as_str(),
+                _ => s.config().search.name.as_str(),
             };
             match icons::site_pixels(site_name) {
                 Some(px) => RowFav::Brand(px, 18.0),
@@ -1418,7 +1418,7 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
             // ⌥↵ hands the words to the person's agent, and is never ↵ by another name: where
             // there is nothing to hand over it does nothing. With the feature off it is ↵.
-            if ev.mods.alt && s.config.agents.ask {
+            if ev.mods.alt && s.config().agents.ask {
                 // ⇧ is for a task to do next: with the agent free there is no next.
                 let next = ev.mods.shift && busy_here(s);
                 if !ev.mods.cmd && !ev.mods.ctrl && ev.mods.shift == next && !tx.key_repeat() {
@@ -2217,8 +2217,8 @@ mod tests {
     #[test]
     fn proposal_01_no_top_hit_heading_trailing_action_only_on_selected_row_and_compact_fit() {
         let mut s = State::demo();
-        s.config.search.name = "Google".into();
-        s.config.search.url = "https://www.google.com/search?q={}".into();
+        let _ = s.set_setting("search.name", lointain_core::config_edit::TomlValue::Str("Google".into()));
+        let _ = s.set_setting("search.url", lointain_core::config_edit::TomlValue::Str("https://www.google.com/search?q={}".into()));
         s.bar_inline = true;
         let personal = s.b.spaces[0].id;
         let work = s.b.spaces[1].id;

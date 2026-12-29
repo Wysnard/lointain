@@ -39,8 +39,8 @@ fn custom_engine_exact_space_defaults_to_web_search_and_survives_suggestions_and
     });
     let mut rt = runtime_with(
         |s| {
-            s.config.search.name = "Kagi".into();
-            s.config.search.url = "https://kagi.com/search?q={}".into();
+            let _ = s.set_setting("search.name", lointain_core::config_edit::TomlValue::Str("Kagi".into()));
+            let _ = s.set_setting("search.url", lointain_core::config_edit::TomlValue::Str("https://kagi.com/search?q={}".into()));
             // Seed history that would otherwise trigger inline completion for "work" -> "workday.com".
             for i in 0..8 {
                 lointain_core::session::visit(&mut s.history, "https://workday.com/home", "Workday", 50 + i, 1000);

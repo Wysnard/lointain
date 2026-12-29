@@ -4,6 +4,7 @@ mod actions;
 mod bar;
 mod events;
 mod folders;
+pub(crate) mod settings;
 mod tabs;
 
 use std::collections::{HashMap, HashSet};
@@ -121,7 +122,27 @@ pub type Shown = (Option<TabId>, [f32; 4], Option<(TabId, [f32; 4])>);
 
 pub struct State {
     pub dir: PathBuf,
-    pub config: Config,
+    config: settings::ConfigCell,
+    setting_queue: lointain_core::settings_events::SettingQueue,
+    /// Last parse problems per config file (`0 = config.toml`, `1 = keys.toml`, `2 = mods/`).
+    file_problems: [Vec<String>; 3],
+    /// Combined file problems last surfaced to `ToastSource::Config`, so no-op reloads while
+    /// another file has a problem neither redraw nor re-pop the same pill.
+    last_file_problems: Vec<String>,
+    /// True only when the user explicitly dismissed the active file-problem pill (stays false
+    /// when another error toast merely displaced it).
+    file_problem_dismissed: bool,
+    /// Live setting edits that could not be saved to `config.toml` (e.g. read-only file or
+    /// syntax error). Flushed with the next save that succeeds, and preserved across reloads
+    /// whenever `config.toml` did not deliberately set those keys to another value.
+    unsaved_config_edits: Vec<settings::UnsavedEdit>,
+    /// False while `config.toml` has never been read cleanly since launch (e.g. syntax error at
+    /// startup), so any unsaved choice made before the first clean read has an unknown disk base
+    /// and wins when the file is repaired.
+    config_ever_read: bool,
+    /// Keys whose values on disk were refused by per-key validation, so their live values are only
+    /// fallbacks and any unsaved choice made for them has an unknown disk base.
+    disk_unknown_keys: HashSet<&'static str>,
     pub theme: Theme,
     pub b: Browser,
     /// The newest pages visited, as the database has them. Changed only in `history_store.rs`.
@@ -504,6 +525,7 @@ impl State {
     /// a replay in tests. Given here, before anything can send, so nothing reaches another engine.
     pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, mods: Mods, engine: Box<dyn engine::Engine>) -> State {
         let mod_commands = mods.commands();
+        let initial_mod_problems = mods.problems.clone();
         let mut settings = crate::settings::SettingsState::default();
         settings.sync_from(&config);
         let copy_hint_learned = files::read_copy_hint_learned(&dir);
@@ -512,7 +534,14 @@ impl State {
             sidebar_shown: if config.sidebar.visible { 1.0 } else { 0.0 },
             sidebar_anim: None,
             dir,
-            config,
+            config: settings::ConfigCell::new(config),
+            setting_queue: Default::default(),
+            file_problems: [Vec::new(), Vec::new(), initial_mod_problems],
+            last_file_problems: Vec::new(),
+            file_problem_dismissed: false,
+            unsaved_config_edits: Vec::new(),
+            config_ever_read: true,
+            disk_unknown_keys: HashSet::new(),
             theme,
             b,
             history_store: crate::history_store::HistoryStore::in_memory(&history),
@@ -922,7 +951,15 @@ impl State {
     /// Dismisses the toast visible in the active space (restoring any held persistent toast if
     /// the dismissed toast was transient). Never touches hidden private toasts from a normal space.
     pub fn dismiss_toast(&mut self) -> bool {
-        let changed = self.toast.dismiss_for(self.b.in_private());
+        let in_private = self.b.in_private();
+        if let Some(expected) = self.current_file_problem_text()
+            && self.toast.active_for(in_private).is_some_and(|t| {
+                t.source == lointain_core::toast::ToastSource::Config && t.message == expected
+            })
+        {
+            self.file_problem_dismissed = true;
+        }
+        let changed = self.toast.dismiss_for(in_private);
         self.toast_last_clock = None;
         self.toast_measured_size = None;
         changed

@@ -103,7 +103,7 @@ pub fn verb(s: &State, held: Held, target: &Target) -> Option<&'static str> {
 /// The same for a follow-up row (`State::choose_followup`).
 pub fn followup_verb(s: &State, held: Held, target: &FollowupTarget) -> Option<&'static str> {
     match (held, target) {
-        (_, FollowupTarget::PickSearch(t)) => match scope::pick_search_step(*t, &s.bar.saved_query, &s.config.search.name, &s.config.search.url) {
+        (_, FollowupTarget::PickSearch(t)) => match scope::pick_search_step(*t, &s.bar.saved_query, &s.config().search.name, &s.config().search.url) {
             PickSearchOutcome::Execute(run) => followup_verb(s, held, &run),
             PickSearchOutcome::EnterQuery(_) => None,
         },

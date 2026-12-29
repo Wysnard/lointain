@@ -7161,3 +7161,286 @@ ts	id	event	commit	hash	note	result
 2026-12-28T22:43:44Z	agent-choice	amend	42cf61ab	b0436d71bc57bb69	was {"property":"A task goes to the chosen agent, and with none chosen to the one on this Mac, Claude Code before Codex; each is looked for, installed after a typed yes and signed in its own way, and a path in a script stays one word","covers":"crates/core/src/agent_program.rs","command":"sh verify/cargo-test.sh -q -p lointain-core --lib agent_program::","level":"exhaustive"} evidence: The owner asked on 2026-12-28 to drop the Automatic choice: with none chosen it is Claude Code, and the welcome asks	unchecked
 2026-12-28T22:43:44Z	agent-choice	run	42cf61ab	b0436d71bc57bb69	exit 0, 11.6 s	holds
 2026-12-28T22:45:43Z	agent-choice	mutate	42cf61ab	b0436d71bc57bb69	killed 7 (3 by a timeout), survived 0, invalid 0. 7 planted. Report in verify/mutation/agent-choice.txt	killed 7 of 7
+2026-12-29T08:31:48Z	settings-events-core	add	2c27caf3	eaba96c5a6d6f0ba	SettingChange reduction is deterministic and minimal: no-op updates emit no facts, ChooseAgentProgram always emits AgentProgramChosen even for the same program, sidebar.visible changes emit ConfigOnly with no live visibility effect, and SettingQueue drains strictly FIFO while trapping cycles at MAX_CHAINED_CHANGES	unchecked
+2026-12-29T08:31:48Z	settings-event-routes	add	2c27caf3	d7210c66d73cea0b	Every offered setting applied through Settings UI, command bar, or config.toml reload produces the same Config, Theme, Chromium Commands, and Host calls; sidebar.visible never moves the live sidebar; config.toml reloads leave keys.toml and mods untouched and cause zero redraws on no-op; failed saves to a read-only config.toml are never undone by unrelated reloads and toggle_pin surfaces save errors	unchecked
+2026-12-29T08:31:48Z	settings-events-core	run	2c27caf3	eaba96c5a6d6f0ba	exit 0, 3.3 s	holds
+2026-12-29T08:31:52Z	settings-event-routes	run	2c27caf3	d7210c66d73cea0b	exit 0, 0.4 s	holds
+2026-12-29T08:32:55Z	settings-events-core	mutate	2c27caf3	eaba96c5a6d6f0ba	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/settings-events-core.txt	killed 3 of 3
+2026-12-29T08:33:42Z	settings-event-routes	mutate	2c27caf3	d7210c66d73cea0b	killed 2, survived 2, invalid 0. 4 planted. Report in verify/mutation/settings-event-routes.txt	killed 2 of 4
+2026-12-29T08:34:02Z	settings-events-core	run	2c27caf3	eaba96c5a6d6f0ba	exit 0, 0.2 s	holds
+2026-12-29T08:34:03Z	settings-event-routes	run	2c27caf3	35c68391772ef267	exit 0, 6.7 s	holds
+2026-12-29T08:34:53Z	settings-event-routes	mutate	2c27caf3	35c68391772ef267	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/settings-event-routes.txt	killed 4 of 4
+2026-12-29T08:35:00Z	settings-event-routes	sync	2c27caf3	35c68391772ef267	Added positive side-effect assertions for Host::DownloadDir, Host::PopoverLeft, Command::SetColorScheme, mods.enabled, and sidebar.visible; 4/4 mutations killed (100%)	holds
+2026-12-29T08:35:00Z	settings-events-core	run	2c27caf3	eaba96c5a6d6f0ba	exit 0, 0.2 s	holds
+2026-12-29T08:35:00Z	settings-event-routes	run	2c27caf3	35c68391772ef267	exit 0, 0.4 s	holds
+2026-12-29T08:35:06Z	settings-config-edit	run	2c27caf3	1e4116e2f7f653fd	exit 101, 0.8 s	broken
+2026-12-29T08:37:36Z	settings-event-routes	run	2c27caf3	46ec4ed8f856a2bc	exit 0, 0.4 s	holds
+2026-12-29T08:37:37Z	settings-event-routes	sync	2c27caf3	46ec4ed8f856a2bc	Switched poll_inner 0-redraw test from global CONFIG_CHANGED to per-state reload_files so parallel tests never race	holds
+2026-12-29T08:37:37Z	settings-events-core	run	2c27caf3	eaba96c5a6d6f0ba	exit 0, 0.2 s	holds
+2026-12-29T08:37:37Z	settings-event-routes	run	2c27caf3	46ec4ed8f856a2bc	exit 0, 0.4 s	holds
+2026-12-29T08:37:37Z	settings-config-edit	run	2c27caf3	1e4116e2f7f653fd	exit 0, 6.4 s	holds
+2026-12-29T08:37:44Z	settings-parity	run	2c27caf3	71e1cb7fa7274a59	exit 0, 0.9 s	holds
+2026-12-29T08:37:45Z	settings-places	run	2c27caf3	b18d5445626ea270	exit 0, 3.9 s	holds
+2026-12-29T08:37:49Z	settings-fields	run	2c27caf3	867c6a18e7a1fdf4	exit 0, 0.5 s	holds
+2026-12-29T08:37:50Z	appearance-controls	run	2c27caf3	203eb051415fbf19	exit 0, 1.3 s	holds
+2026-12-29T08:37:51Z	ext-settings-sole-manager	run	2c27caf3	4573efb38d8d91c7	exit 0, 0.4 s	holds
+2026-12-29T08:37:51Z	ui-idle-no-work	run	2c27caf3	ff9717cfc605636a	exit 0, 2.5 s	holds
+2026-12-29T08:37:54Z	dark-follows-the-mac	run	2c27caf3	40a58fd2de80b7b4	exit 0, 0.3 s	holds
+2026-12-29T08:37:54Z	history-expiry	run	2c27caf3	82900b695c769a38	exit 0, 0.3 s	holds
+2026-12-29T08:38:07Z	settings-config-edit	sync	2c27caf3	1e4116e2f7f653fd	Reviewed settings event-driven refactor changes; check passes unchanged	holds
+2026-12-29T08:38:07Z	settings-parity	sync	2c27caf3	71e1cb7fa7274a59	Reviewed settings event-driven refactor changes; check passes unchanged	holds
+2026-12-29T08:38:07Z	settings-places	sync	2c27caf3	b18d5445626ea270	Reviewed settings event-driven refactor changes; check passes unchanged	holds
+2026-12-29T08:38:07Z	settings-fields	sync	2c27caf3	867c6a18e7a1fdf4	Reviewed settings event-driven refactor changes; check passes unchanged	holds
+2026-12-29T08:38:07Z	appearance-controls	sync	2c27caf3	203eb051415fbf19	Reviewed settings event-driven refactor changes; check passes unchanged	holds
+2026-12-29T08:38:07Z	ext-settings-sole-manager	sync	2c27caf3	4573efb38d8d91c7	Reviewed settings event-driven refactor changes; check passes unchanged	holds
+2026-12-29T08:38:07Z	ui-idle-no-work	sync	2c27caf3	ff9717cfc605636a	Reviewed settings event-driven refactor changes; check passes unchanged	holds
+2026-12-29T08:38:08Z	dark-follows-the-mac	sync	2c27caf3	40a58fd2de80b7b4	Reviewed settings event-driven refactor changes; check passes unchanged	holds
+2026-12-29T08:38:08Z	history-expiry	sync	2c27caf3	82900b695c769a38	Reviewed settings event-driven refactor changes; check passes unchanged	holds
+2026-12-29T09:11:01Z	settings-events-core	amend	069f9e47	2e28f83e5c4a8463	was {"property":"SettingChange reduction is deterministic and minimal: no-op updates emit no facts, ChooseAgentProgram always emits AgentProgramChosen even for the same program, sidebar.visible changes emit ConfigOnly with no live visibility effect, and SettingQueue drains strictly FIFO while trapping cycles at MAX_CHAINED_CHANGES","covers":"crates/core/src/settings_events.rs","command":"sh verify/cargo-test.sh -q -p lointain-core settings_events::tests","level":"bounded"} evidence: Corrected fact name from nonexistent ConfigOnly to ValueChanged("sidebar.visible") per judge F10	unchecked
+2026-12-29T09:11:01Z	settings-events-core	run	069f9e47	2e28f83e5c4a8463	exit 0, 0.2 s	holds
+2026-12-29T09:11:01Z	settings-events-core	sync	069f9e47	2e28f83e5c4a8463	Unified SettingId exhaustive reducer and single validate_toml_value; amended fact name per F10	holds
+2026-12-29T09:11:01Z	settings-event-routes	run	069f9e47	08813898225c7752	exit 0, 0.4 s	holds
+2026-12-29T09:11:02Z	settings-event-routes	sync	069f9e47	08813898225c7752	Fixed F1-F11 and added tests for all Round 1 findings and surviving mutations	holds
+2026-12-29T09:11:43Z	settings-events-core	mutate	069f9e47	2e28f83e5c4a8463	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/settings-events-core.txt	killed 3 of 3
+2026-12-29T09:12:56Z	settings-event-routes	mutate	069f9e47	08813898225c7752	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/settings-event-routes.txt	killed 10 of 10
+2026-12-29T09:13:04Z	settings-events-core	run	069f9e47	2e28f83e5c4a8463	exit 0, 0.2 s	holds
+2026-12-29T09:13:05Z	settings-event-routes	run	069f9e47	08813898225c7752	exit 0, 0.4 s	holds
+2026-12-29T09:13:05Z	settings-config-edit	run	069f9e47	0f07e2951baa28d4	exit 0, 1.2 s	holds
+2026-12-29T09:13:06Z	settings-config-edit	sync	069f9e47	0f07e2951baa28d4	Verified after Round 1 review fixes (F1-F11)	holds
+2026-12-29T09:13:07Z	settings-parity	run	069f9e47	e2e8e1a1b8dc1c1b	exit 0, 0.8 s	holds
+2026-12-29T09:13:07Z	settings-parity	sync	069f9e47	e2e8e1a1b8dc1c1b	Verified after Round 1 review fixes (F1-F11)	holds
+2026-12-29T09:13:08Z	settings-places	run	069f9e47	4bd7e3d51519cef5	exit 0, 0.7 s	holds
+2026-12-29T09:13:08Z	settings-places	sync	069f9e47	4bd7e3d51519cef5	Verified after Round 1 review fixes (F1-F11)	holds
+2026-12-29T09:13:08Z	settings-fields	run	069f9e47	399f9d8d32ad7ef6	exit 0, 0.5 s	holds
+2026-12-29T09:13:09Z	settings-fields	sync	069f9e47	399f9d8d32ad7ef6	Verified after Round 1 review fixes (F1-F11)	holds
+2026-12-29T09:13:09Z	appearance-controls	run	069f9e47	0912bf61d26fcffb	exit 0, 1.3 s	holds
+2026-12-29T09:13:10Z	appearance-controls	sync	069f9e47	0912bf61d26fcffb	Verified after Round 1 review fixes (F1-F11)	holds
+2026-12-29T09:13:10Z	ext-settings-sole-manager	run	069f9e47	e82aef54b3516f35	exit 0, 0.4 s	holds
+2026-12-29T09:13:11Z	ext-settings-sole-manager	sync	069f9e47	e82aef54b3516f35	Verified after Round 1 review fixes (F1-F11)	holds
+2026-12-29T09:13:11Z	ui-idle-no-work	run	069f9e47	cb07a2cb6c28f717	exit 0, 0.6 s	holds
+2026-12-29T09:13:12Z	ui-idle-no-work	sync	069f9e47	cb07a2cb6c28f717	Verified after Round 1 review fixes (F1-F11)	holds
+2026-12-29T09:13:12Z	dark-follows-the-mac	run	069f9e47	ea8cd2d66cec265f	exit 0, 0.3 s	holds
+2026-12-29T09:13:12Z	dark-follows-the-mac	sync	069f9e47	ea8cd2d66cec265f	Verified after Round 1 review fixes (F1-F11)	holds
+2026-12-29T09:13:12Z	history-expiry	run	069f9e47	82900b695c769a38	exit 0, 0.3 s	holds
+2026-12-29T09:13:13Z	history-expiry	sync	069f9e47	82900b695c769a38	Verified after Round 1 review fixes (F1-F11)	holds
+2026-12-29T09:13:13Z	bar-scope	run	069f9e47	063c4423f2f75355	exit 0, 0.8 s	holds
+2026-12-29T09:13:14Z	bar-scope	sync	069f9e47	063c4423f2f75355	Verified after Round 1 review fixes (F1-F11)	holds
+2026-12-29T09:38:42Z	settings-event-routes	run	5fde07fa	6eb2a8f15ea11098	exit 0, 0.8 s	holds
+2026-12-29T09:38:43Z	settings-event-routes	sync	5fde07fa	6eb2a8f15ea11098	Fixed Round 2 F1-F6, F8, F9 and added Q1-Q10/B6/B7 regression tests	holds
+2026-12-29T09:40:32Z	settings-event-routes	mutate	5fde07fa	6eb2a8f15ea11098	killed 13, survived 0, invalid 0. 13 planted. Report in verify/mutation/settings-event-routes.txt	killed 13 of 13
+2026-12-29T09:40:44Z	settings-events-core	run	5fde07fa	2e28f83e5c4a8463	exit 0, 0.2 s	holds
+2026-12-29T09:40:44Z	settings-event-routes	run	5fde07fa	6eb2a8f15ea11098	exit 0, 0.6 s	holds
+2026-12-29T09:40:45Z	settings-config-edit	run	5fde07fa	887952db3c410a07	exit 0, 1.3 s	holds
+2026-12-29T09:40:46Z	settings-config-edit	sync	5fde07fa	887952db3c410a07	Verified after Round 2 review fixes (F1-F6, F8, F9)	holds
+2026-12-29T09:40:46Z	settings-parity	run	5fde07fa	e87d68052d6158e8	exit 0, 0.8 s	holds
+2026-12-29T09:40:47Z	settings-parity	sync	5fde07fa	e87d68052d6158e8	Verified after Round 2 review fixes (F1-F6, F8, F9)	holds
+2026-12-29T09:40:47Z	settings-places	run	5fde07fa	a9437da95b940101	exit 0, 0.8 s	holds
+2026-12-29T09:40:48Z	settings-places	sync	5fde07fa	a9437da95b940101	Verified after Round 2 review fixes (F1-F6, F8, F9)	holds
+2026-12-29T09:40:48Z	settings-fields	run	5fde07fa	935198fc8d425459	exit 0, 0.5 s	holds
+2026-12-29T09:40:49Z	settings-fields	sync	5fde07fa	935198fc8d425459	Verified after Round 2 review fixes (F1-F6, F8, F9)	holds
+2026-12-29T09:40:49Z	appearance-controls	run	5fde07fa	48524bf63a933f39	exit 0, 1.3 s	holds
+2026-12-29T09:40:50Z	appearance-controls	sync	5fde07fa	48524bf63a933f39	Verified after Round 2 review fixes (F1-F6, F8, F9)	holds
+2026-12-29T09:40:50Z	ext-settings-sole-manager	run	5fde07fa	0baa47ae65c49c6a	exit 0, 0.4 s	holds
+2026-12-29T09:40:51Z	ext-settings-sole-manager	sync	5fde07fa	0baa47ae65c49c6a	Verified after Round 2 review fixes (F1-F6, F8, F9)	holds
+2026-12-29T09:40:51Z	ui-idle-no-work	run	5fde07fa	d08b3e9ab7d55c6e	exit 0, 0.7 s	holds
+2026-12-29T09:40:52Z	ui-idle-no-work	sync	5fde07fa	d08b3e9ab7d55c6e	Verified after Round 2 review fixes (F1-F6, F8, F9)	holds
+2026-12-29T09:40:52Z	dark-follows-the-mac	run	5fde07fa	3f321b6547e88de1	exit 0, 0.3 s	holds
+2026-12-29T09:40:52Z	dark-follows-the-mac	sync	5fde07fa	3f321b6547e88de1	Verified after Round 2 review fixes (F1-F6, F8, F9)	holds
+2026-12-29T10:08:22Z	settings-events-core	run	7f23e1d2	c79b3927454a9e57	exit 0, 0.2 s	holds
+2026-12-29T10:08:22Z	settings-events-core	sync	7f23e1d2	c79b3927454a9e57	Added validate_loaded_config for per-key validation and canonicalization (Round 3 F1/F2)	holds
+2026-12-29T10:08:22Z	settings-event-routes	run	7f23e1d2	1b9b5d23b8dd0036	exit 0, 0.4 s	holds
+2026-12-29T10:08:23Z	settings-event-routes	sync	7f23e1d2	1b9b5d23b8dd0036	Fixed Round 3 F1-F8 and added tests for X1, X5-X9, X15, X17	holds
+2026-12-29T10:08:50Z	settings-events-core	mutate	7f23e1d2	c79b3927454a9e57	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/settings-events-core.txt	killed 3 of 3
+2026-12-29T10:10:19Z	settings-event-routes	mutate	7f23e1d2	1b9b5d23b8dd0036	killed 12, survived 1, invalid 0. 13 planted. Report in verify/mutation/settings-event-routes.txt	killed 12 of 13
+2026-12-29T10:11:58Z	settings-event-routes	mutate	7f23e1d2	1b9b5d23b8dd0036	killed 13, survived 0, invalid 0. 13 planted. Report in verify/mutation/settings-event-routes.txt	killed 13 of 13
+2026-12-29T10:11:58Z	settings-events-core	run	7f23e1d2	c79b3927454a9e57	exit 0, 0.2 s	holds
+2026-12-29T10:11:58Z	settings-event-routes	run	7f23e1d2	1b9b5d23b8dd0036	exit 0, 0.4 s	holds
+2026-12-29T10:11:59Z	settings-config-edit	run	7f23e1d2	c8c4504e22fb811f	exit 0, 1.2 s	holds
+2026-12-29T10:12:00Z	settings-config-edit	sync	7f23e1d2	c8c4504e22fb811f	Verified after Round 3 review fixes (F1-F8)	holds
+2026-12-29T10:12:00Z	settings-parity	run	7f23e1d2	e773750ec934a828	exit 0, 0.9 s	holds
+2026-12-29T10:12:01Z	settings-parity	sync	7f23e1d2	e773750ec934a828	Verified after Round 3 review fixes (F1-F8)	holds
+2026-12-29T10:12:01Z	settings-places	run	7f23e1d2	2fd004d9a2b4ef32	exit 0, 0.7 s	holds
+2026-12-29T10:12:02Z	settings-places	sync	7f23e1d2	2fd004d9a2b4ef32	Verified after Round 3 review fixes (F1-F8)	holds
+2026-12-29T10:12:02Z	settings-fields	run	7f23e1d2	59216694307dc684	exit 0, 0.5 s	holds
+2026-12-29T10:12:03Z	settings-fields	sync	7f23e1d2	59216694307dc684	Verified after Round 3 review fixes (F1-F8)	holds
+2026-12-29T10:12:03Z	appearance-controls	run	7f23e1d2	8b5e2ad91a6ced64	exit 0, 1.3 s	holds
+2026-12-29T10:12:04Z	appearance-controls	sync	7f23e1d2	8b5e2ad91a6ced64	Verified after Round 3 review fixes (F1-F8)	holds
+2026-12-29T10:12:04Z	ext-settings-sole-manager	run	7f23e1d2	b970fe569c9a934a	exit 0, 0.4 s	holds
+2026-12-29T10:12:05Z	ext-settings-sole-manager	sync	7f23e1d2	b970fe569c9a934a	Verified after Round 3 review fixes (F1-F8)	holds
+2026-12-29T10:12:05Z	ui-idle-no-work	run	7f23e1d2	b6777219411354b7	exit 0, 0.6 s	holds
+2026-12-29T10:12:05Z	ui-idle-no-work	sync	7f23e1d2	b6777219411354b7	Verified after Round 3 review fixes (F1-F8)	holds
+2026-12-29T10:12:06Z	dark-follows-the-mac	run	7f23e1d2	7ce46b88ffd99ba9	exit 0, 0.3 s	holds
+2026-12-29T10:12:06Z	dark-follows-the-mac	sync	7f23e1d2	7ce46b88ffd99ba9	Verified after Round 3 review fixes (F1-F8)	holds
+2026-12-29T10:17:47Z	model-invariants	run	83b25118	2dc816fb82a5ca2e	exit 0, 0.4 s	holds
+2026-12-29T10:17:48Z	model-invariants	sync	83b25118	2dc816fb82a5ca2e	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:17:48Z	model-close-neighbour	run	83b25118	10918263df567d1b	exit 0, 0.2 s	holds
+2026-12-29T10:17:48Z	model-close-neighbour	sync	83b25118	10918263df567d1b	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:17:48Z	model-liveness	run	83b25118	10918263df567d1b	exit 0, 0.2 s	holds
+2026-12-29T10:17:49Z	model-liveness	sync	83b25118	10918263df567d1b	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:17:49Z	rank-prefix	run	83b25118	609f8f43f23303d9	exit 0, 0.4 s	holds
+2026-12-29T10:17:49Z	rank-prefix	sync	83b25118	609f8f43f23303d9	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:17:49Z	keys-defaults	run	83b25118	9ebae809daac391b	exit 0, 0.2 s	holds
+2026-12-29T10:17:50Z	keys-defaults	sync	83b25118	9ebae809daac391b	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:17:50Z	theme-tokens	run	83b25118	f643e7daeb784e2e	exit 0, 0.2 s	holds
+2026-12-29T10:17:50Z	theme-tokens	sync	83b25118	f643e7daeb784e2e	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:17:50Z	downloads-text	run	83b25118	3f67a2691c8feb1e	exit 0, 26.8 s	holds
+2026-12-29T10:18:17Z	downloads-text	sync	83b25118	3f67a2691c8feb1e	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:18:17Z	seam-replay	run	83b25118	ee44ec8cb164aecf	exit 0, 0.5 s	holds
+2026-12-29T10:18:18Z	seam-replay	sync	83b25118	ee44ec8cb164aecf	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:18:18Z	seam-open-page	run	83b25118	b22e6bdc0e4f96d3	exit 0, 0.3 s	holds
+2026-12-29T10:18:18Z	seam-open-page	sync	83b25118	b22e6bdc0e4f96d3	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:18:18Z	seam-check	run	83b25118	ee44ec8cb164aecf	exit 0, 0.3 s	holds
+2026-12-29T10:18:19Z	seam-check	sync	83b25118	ee44ec8cb164aecf	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:18:19Z	seam-find	run	83b25118	61182f6d5530c42e	exit 0, 0.3 s	holds
+2026-12-29T10:18:19Z	seam-find	sync	83b25118	61182f6d5530c42e	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:18:19Z	seam-flows	run	83b25118	cf7ff2f0d674e175	exit 0, 0.3 s	holds
+2026-12-29T10:18:20Z	seam-flows	sync	83b25118	cf7ff2f0d674e175	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:18:20Z	seam-app-side	run	83b25118	89070f4d1e87b7da	exit 0, 0.3 s	holds
+2026-12-29T10:18:20Z	seam-app-side	sync	83b25118	89070f4d1e87b7da	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:18:20Z	seam-host	run	83b25118	bad4aa717350a517	exit 0, 0.3 s	holds
+2026-12-29T10:18:20Z	seam-host	sync	83b25118	bad4aa717350a517	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:18:21Z	seam-events	run	83b25118	fe6e54e85839423e	exit 0, 0.3 s	holds
+2026-12-29T10:18:21Z	seam-events	sync	83b25118	fe6e54e85839423e	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:18:21Z	seam-sweep	run	83b25118	b5e29d07812f3e32	exit 0, 9.3 s	holds
+2026-12-29T10:18:30Z	seam-sweep	sync	83b25118	b5e29d07812f3e32	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:18:31Z	seam-events-sweep	run	83b25118	85ca09b98e29af2d	exit 0, 9.6 s	holds
+2026-12-29T10:18:40Z	seam-events-sweep	sync	83b25118	85ca09b98e29af2d	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:18:40Z	pointer-owner	run	83b25118	e06bf8b1d0b7c2ff	exit 0, 0.3 s	holds
+2026-12-29T10:18:41Z	pointer-owner	sync	83b25118	e06bf8b1d0b7c2ff	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:18:41Z	session-titled	run	83b25118	292cdec61e07c2c5	exit 0, 0.2 s	holds
+2026-12-29T10:18:41Z	session-titled	sync	83b25118	292cdec61e07c2c5	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:18:41Z	site-rest-and-colours	run	83b25118	195212ec25ac2cb5	exit 0, 162.1 s	holds
+2026-12-29T10:21:23Z	site-rest-and-colours	sync	83b25118	195212ec25ac2cb5	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:23Z	split-invariants	run	83b25118	2dc816fb82a5ca2e	exit 0, 0.4 s	holds
+2026-12-29T10:21:24Z	split-invariants	sync	83b25118	2dc816fb82a5ca2e	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:24Z	split-session	run	83b25118	292cdec61e07c2c5	exit 0, 0.2 s	holds
+2026-12-29T10:21:24Z	split-session	sync	83b25118	292cdec61e07c2c5	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:24Z	split-layout	run	83b25118	5441453b71f398ae	exit 0, 0.5 s	holds
+2026-12-29T10:21:25Z	split-layout	sync	83b25118	5441453b71f398ae	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:25Z	split-pointer-pick	run	83b25118	e06bf8b1d0b7c2ff	exit 0, 0.2 s	holds
+2026-12-29T10:21:25Z	split-pointer-pick	sync	83b25118	e06bf8b1d0b7c2ff	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:25Z	split-flows	run	83b25118	e2abb227a3dbc599	exit 0, 0.5 s	holds
+2026-12-29T10:21:26Z	split-flows	sync	83b25118	e2abb227a3dbc599	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:26Z	model-place-tab	run	83b25118	10918263df567d1b	exit 0, 0.3 s	holds
+2026-12-29T10:21:26Z	model-place-tab	sync	83b25118	10918263df567d1b	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:27Z	model-drop-undo	run	83b25118	10918263df567d1b	exit 0, 0.2 s	holds
+2026-12-29T10:21:27Z	model-drop-undo	sync	83b25118	10918263df567d1b	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:27Z	drag-flows	run	83b25118	3775699e06f9ba8c	exit 0, 0.7 s	holds
+2026-12-29T10:21:28Z	drag-flows	sync	83b25118	3775699e06f9ba8c	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:28Z	private-model	run	83b25118	b693f30345803946	exit 0, 0.2 s	holds
+2026-12-29T10:21:28Z	private-model	sync	83b25118	b693f30345803946	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:28Z	private-no-leak	run	83b25118	2f8efe2877bd8609	exit 0, 6.5 s	holds
+2026-12-29T10:21:35Z	private-no-leak	sync	83b25118	2f8efe2877bd8609	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:35Z	private-flow	run	83b25118	80639bf767e3c9d8	exit 0, 0.5 s	holds
+2026-12-29T10:21:35Z	private-flow	sync	83b25118	80639bf767e3c9d8	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:36Z	search-suggest	run	83b25118	76133f1e72f76ce6	exit 0, 0.6 s	holds
+2026-12-29T10:21:36Z	search-suggest	sync	83b25118	76133f1e72f76ce6	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:36Z	pdf-preview	run	83b25118	0bf7e9f3aac61566	exit 0, 0.8 s	holds
+2026-12-29T10:21:37Z	pdf-preview	sync	83b25118	0bf7e9f3aac61566	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:37Z	minimal-icons	run	83b25118	76173bc07470c706	exit 0, 1.6 s	holds
+2026-12-29T10:21:39Z	minimal-icons	sync	83b25118	76173bc07470c706	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:39Z	toast-notifications	run	83b25118	fbf3b4e1d4974382	exit 0, 1.4 s	holds
+2026-12-29T10:21:41Z	toast-notifications	sync	83b25118	fbf3b4e1d4974382	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:41Z	extensions-tiles	run	83b25118	8063c595ef66f787	exit 0, 1.3 s	holds
+2026-12-29T10:21:42Z	extensions-tiles	sync	83b25118	8063c595ef66f787	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:42Z	score-early-reject	run	83b25118	609f8f43f23303d9	exit 0, 0.2 s	holds
+2026-12-29T10:21:42Z	score-early-reject	sync	83b25118	609f8f43f23303d9	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:42Z	tab-row-memo	run	83b25118	49b680a51e16edf8	exit 0, 0.4 s	holds
+2026-12-29T10:21:43Z	tab-row-memo	sync	83b25118	49b680a51e16edf8	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:43Z	extensions-dock	run	83b25118	31fade0d3f4da5ad	exit 0, 1.3 s	holds
+2026-12-29T10:21:44Z	extensions-dock	sync	83b25118	31fade0d3f4da5ad	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:44Z	look-cache	run	83b25118	e7a5882f524ea950	exit 0, 7.6 s	holds
+2026-12-29T10:21:52Z	look-cache	sync	83b25118	e7a5882f524ea950	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:52Z	rank-equivalence	run	83b25118	54298162ffc44fce	exit 0, 0.4 s	holds
+2026-12-29T10:21:53Z	rank-equivalence	sync	83b25118	54298162ffc44fce	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:53Z	space-jars-apart	run	83b25118	01d04493227debc7	exit 0, 0.2 s	holds
+2026-12-29T10:21:53Z	space-jars-apart	sync	83b25118	01d04493227debc7	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:53Z	space-jar-folders	run	83b25118	5b269af5a255c39a	exit 0, 0.2 s	holds
+2026-12-29T10:21:53Z	space-jar-folders	sync	83b25118	5b269af5a255c39a	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:54Z	jar-move-hint	run	83b25118	5200f755c79ee459	exit 0, 4.4 s	holds
+2026-12-29T10:21:58Z	jar-move-hint	sync	83b25118	5200f755c79ee459	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:58Z	folder-whole-steps	run	83b25118	73fec08a98a191f2	exit 0, 0.2 s	holds
+2026-12-29T10:21:58Z	folder-whole-steps	sync	83b25118	73fec08a98a191f2	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:21:59Z	folder-app-flows	run	83b25118	2528a2d63f5069b0	exit 0, 1.2 s	holds
+2026-12-29T10:22:00Z	folder-app-flows	sync	83b25118	2528a2d63f5069b0	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:22:00Z	agent-run-tokens	run	83b25118	5e77951f1d8f1ca9	exit 101, 5.5 s	broken
+2026-12-29T10:22:05Z	cmd-t-bar-overlay-and-battle-invariants	run	83b25118	afb88ff59e86b3e8	exit 0, 1.5 s	holds
+2026-12-29T10:22:07Z	cmd-t-bar-overlay-and-battle-invariants	sync	83b25118	afb88ff59e86b3e8	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:22:07Z	browser-break-scenarios	run	83b25118	95d0bb3d0c43a516	exit 0, 1.1 s	holds
+2026-12-29T10:22:08Z	browser-break-scenarios	sync	83b25118	95d0bb3d0c43a516	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:22:08Z	leave-site-dialogs	run	83b25118	10b8ad647d6c25cd	exit 0, 0.3 s	holds
+2026-12-29T10:22:09Z	leave-site-dialogs	sync	83b25118	10b8ad647d6c25cd	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:22:09Z	cli-space-name-cap	run	83b25118	c0e62b0d970f609c	exit 0, 0.3 s	holds
+2026-12-29T10:22:09Z	cli-space-name-cap	sync	83b25118	c0e62b0d970f609c	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:22:09Z	history-store	run	83b25118	1e90e4486ea68d8b	exit 0, 0.8 s	holds
+2026-12-29T10:22:10Z	history-store	sync	83b25118	1e90e4486ea68d8b	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:22:10Z	history-timeline	run	83b25118	3b715bacf2fa889d	exit 0, 0.2 s	holds
+2026-12-29T10:22:11Z	history-timeline	sync	83b25118	3b715bacf2fa889d	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:22:11Z	agent-ask-never-hangs	run	83b25118	5f22cb9723bfeea2	exit 0, 5.9 s	holds
+2026-12-29T10:22:17Z	agent-ask-never-hangs	sync	83b25118	5f22cb9723bfeea2	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:22:17Z	task-process	run	83b25118	f9e6eed3298e57fc	exit 0, 6.3 s	holds
+2026-12-29T10:22:23Z	task-process	sync	83b25118	f9e6eed3298e57fc	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:22:23Z	task-run-tabs	run	83b25118	ec8342b92cc7f172	exit 0, 0.4 s	holds
+2026-12-29T10:22:24Z	task-run-tabs	sync	83b25118	ec8342b92cc7f172	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:22:24Z	docs-routing-cache	run	83b25118	6b076837e284c171	exit 0, 161.7 s	holds
+2026-12-29T10:25:06Z	docs-routing-cache	sync	83b25118	6b076837e284c171	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:25:06Z	agent-held-press	run	83b25118	c0e62b0d970f609c	exit 0, 0.7 s	holds
+2026-12-29T10:25:06Z	agent-held-press	sync	83b25118	c0e62b0d970f609c	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:25:07Z	agent-words-kept	run	83b25118	5cc4dbde40e4e09f	exit 0, 6.4 s	holds
+2026-12-29T10:25:13Z	agent-words-kept	sync	83b25118	5cc4dbde40e4e09f	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:25:13Z	live-bar	run	83b25118	0408364e9437c41f	exit 0, 0.2 s	holds
+2026-12-29T10:25:13Z	live-bar	sync	83b25118	0408364e9437c41f	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:25:14Z	live-side	run	83b25118	bc76bd8cdf0e7dca	exit 0, 0.5 s	holds
+2026-12-29T10:25:14Z	live-side	sync	83b25118	bc76bd8cdf0e7dca	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:25:14Z	live-agent-pill	run	83b25118	c785517c0846d438	exit 0, 0.4 s	holds
+2026-12-29T10:25:15Z	live-agent-pill	sync	83b25118	c785517c0846d438	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:25:15Z	code-block-marks	run	83b25118	47c59bb04907a766	exit 0, 128.8 s	holds
+2026-12-29T10:27:24Z	code-block-marks	sync	83b25118	47c59bb04907a766	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:27:24Z	code-block-copy	run	83b25118	47c59bb04907a766	exit 0, 0.3 s	holds
+2026-12-29T10:27:24Z	code-block-copy	sync	83b25118	47c59bb04907a766	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:27:24Z	agent-card-stays	run	83b25118	b7bb3cd2b29804b8	exit 0, 6.1 s	holds
+2026-12-29T10:27:30Z	agent-card-stays	sync	83b25118	b7bb3cd2b29804b8	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:27:30Z	horizontal-list	run	83b25118	48de1b6f968fd709	exit 0, 0.2 s	holds
+2026-12-29T10:27:31Z	horizontal-list	sync	83b25118	48de1b6f968fd709	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:27:31Z	space-dots-under-pointer	run	83b25118	003c804dd25e4ed2	exit 0, 2 s	holds
+2026-12-29T10:27:33Z	space-dots-under-pointer	sync	83b25118	003c804dd25e4ed2	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:27:33Z	list-keys	run	83b25118	c9b069822544b757	exit 0, 0.3 s	holds
+2026-12-29T10:27:33Z	list-keys	sync	83b25118	c9b069822544b757	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:27:33Z	tab-row-state	run	83b25118	a3b331e8fef833a2	exit 0, 0.2 s	holds
+2026-12-29T10:27:34Z	tab-row-state	sync	83b25118	a3b331e8fef833a2	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:27:34Z	result-row-parts	run	83b25118	eb76510a5a2dc6e5	exit 0, 0.3 s	holds
+2026-12-29T10:27:34Z	result-row-parts	sync	83b25118	eb76510a5a2dc6e5	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:27:34Z	floating-lists	run	83b25118	2cab584f05623c88	exit 0, 0.4 s	holds
+2026-12-29T10:27:35Z	floating-lists	sync	83b25118	2cab584f05623c88	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:27:35Z	list-wiring	run	83b25118	cd0f59ef093afe51	exit 0, 1.6 s	holds
+2026-12-29T10:27:37Z	list-wiring	sync	83b25118	cd0f59ef093afe51	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:27:37Z	report-only-a-real-crash	run	83b25118	7fc513c8271899c6	exit 0, 20.4 s	holds
+2026-12-29T10:27:57Z	report-only-a-real-crash	sync	83b25118	7fc513c8271899c6	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:27:57Z	report-sent-as-shown	run	83b25118	568843990acb1ecd	exit 0, 0.7 s	holds
+2026-12-29T10:27:58Z	report-sent-as-shown	sync	83b25118	568843990acb1ecd	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:27:58Z	report-send-ends	run	83b25118	568843990acb1ecd	exit 0, 0.3 s	holds
+2026-12-29T10:27:59Z	report-send-ends	sync	83b25118	568843990acb1ecd	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:27:59Z	history-rows	run	83b25118	8590de350c5d0acd	exit 0, 0.4 s	holds
+2026-12-29T10:27:59Z	history-rows	sync	83b25118	8590de350c5d0acd	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:27:59Z	dark-look	run	83b25118	e7a5882f524ea950	exit 0, 0.2 s	holds
+2026-12-29T10:28:00Z	dark-look	sync	83b25118	e7a5882f524ea950	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:28:00Z	dark-screens	run	83b25118	8d279224bf9139fc	exit 0, 4.4 s	holds
+2026-12-29T10:28:04Z	dark-screens	sync	83b25118	8d279224bf9139fc	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:28:04Z	dark-scheme-carries-over	run	83b25118	55205532c4f48914	exit 0, 0.2 s	holds
+2026-12-29T10:28:05Z	dark-scheme-carries-over	sync	83b25118	55205532c4f48914	Re-verified and synced clean after settings event-driven refactor	holds
+2026-12-29T10:28:30Z	agent-run-tokens	run	83b25118	5e77951f1d8f1ca9	exit 0, 7.8 s	holds
+2026-12-29T10:28:38Z	agent-run-tokens	sync	83b25118	5e77951f1d8f1ca9	Blessed CLI golden transcript for updated defaults/config.toml sidebar.visible comment; all checks pass	holds
+2026-12-29T10:29:09Z	private-jars	run	83b25118	7cf71a456c359546	exit 0, 5.9 s	holds
+2026-12-29T10:29:15Z	private-jars	sync	83b25118	7cf71a456c359546	Re-verified hidden Chromium trace check for private-jars and private.jsonl	holds
+2026-12-29T10:38:12Z	seam-sweep	run	bb11b4ed	404c6c1a963d2e6b	exit 0, 27.3 s	holds
+2026-12-29T10:38:39Z	seam-sweep	sync	bb11b4ed	404c6c1a963d2e6b	Verified after PR #239 fixes (missing download folder from file, honest save failure on same-as-live, unknown base wins after launch typo/refusal)	holds
+2026-12-29T10:38:39Z	jar-move-hint	run	bb11b4ed	d3ee2e0e82c3526d	exit 0, 14.3 s	holds
+2026-12-29T10:38:54Z	jar-move-hint	sync	bb11b4ed	d3ee2e0e82c3526d	Verified after PR #239 fixes (missing download folder from file, honest save failure on same-as-live, unknown base wins after launch typo/refusal)	holds
+2026-12-29T10:38:54Z	settings-events-core	run	bb11b4ed	8fb92f9b4979d5be	exit 0, 1 s	holds
+2026-12-29T10:38:55Z	settings-events-core	sync	bb11b4ed	8fb92f9b4979d5be	Verified after PR #239 fixes (missing download folder from file, honest save failure on same-as-live, unknown base wins after launch typo/refusal)	holds
+2026-12-29T10:38:56Z	settings-event-routes	run	bb11b4ed	eae95dad13809a5b	exit 0, 1.2 s	holds
+2026-12-29T10:38:57Z	settings-event-routes	sync	bb11b4ed	eae95dad13809a5b	Verified after PR #239 fixes (missing download folder from file, honest save failure on same-as-live, unknown base wins after launch typo/refusal)	holds
+2026-12-29T10:39:39Z	settings-events-core	mutate	bb11b4ed	8fb92f9b4979d5be	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/settings-events-core.txt	killed 3 of 3
+2026-12-29T10:41:32Z	settings-event-routes	mutate	bb11b4ed	eae95dad13809a5b	killed 13, survived 0, invalid 0. 13 planted. Report in verify/mutation/settings-event-routes.txt	killed 13 of 13
+2026-12-29T10:41:32Z	settings-events-core	run	bb11b4ed	8fb92f9b4979d5be	exit 0, 0.2 s	holds
+2026-12-29T10:41:32Z	settings-event-routes	run	bb11b4ed	eae95dad13809a5b	exit 0, 0.4 s	holds

@@ -1334,7 +1334,7 @@ struct Around {
 
 fn around(s: &State, inline: bool) -> Around {
     Around {
-        back: s.config.restore_session,
+        back: s.config().restore_session,
         crash: s.reports.crash_aside.is_some(),
         fields: s.reports.fields.unwrap_or(112.0),
         summary_h: s.reports.summary_h.unwrap_or(TEXT_H),

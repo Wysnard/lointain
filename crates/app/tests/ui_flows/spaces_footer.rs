@@ -24,7 +24,7 @@ const CTRL_CMD: Mods = Mods { cmd: true, alt: false, ctrl: true, shift: false, l
 fn make_spaces_state(count: usize, sidebar_width: f32, side: &str) -> State {
     let mut s = State::demo();
     s.bar_inline = true;
-    s.config.sidebar.side = side.into();
+    let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str(side.into()));
     s.theme.layout.sidebar_width = sidebar_width;
     let extra = [
         "Personal",

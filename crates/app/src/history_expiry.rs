@@ -70,7 +70,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut rune::Tx) -> bool {
         return false;
     }
     let went = take(&mut s.history_expiry.under_way).is_some_and(|done| s.after_expiry(done));
-    let days = s.config.history.keep_days;
+    let days = s.config().history.keep_days;
     let changed = s.history_expiry.days != Some(days);
     if !changed && (days == 0 || clock < s.history_expiry.next) {
         return went;

@@ -114,12 +114,12 @@ pub struct Tasks {
 /// Whether the bar offers to hand words over: the setting is on, and this is not private
 /// browsing, which a run never enters.
 pub fn offered(s: &State) -> bool {
-    s.config.agents.ask && !s.b.in_private()
+    s.config().agents.ask && !s.b.in_private()
 }
 
 /// The agent a task goes to: the one chosen in the welcome or in Settings.
 pub fn agent(s: &State) -> Provider {
-    agent_program::pick(&s.config.agents.program)
+    agent_program::pick(&s.config().agents.program)
 }
 
 /// Looks which agents are on this Mac: at the start, before each task, when one fails, and before
@@ -140,12 +140,22 @@ pub fn stand_in(s: &State, f: &Folder, outcome: Outcome) -> Option<Provider> {
 /// The agent the task over `fid` goes to now: the other one, where the person had it go on, else
 /// the chosen one.
 fn agent_for(s: &State, fid: FolderId) -> Provider {
-    s.tasks.instead.get(&fid).filter(|(_, then)| *then == s.config.agents.program).map_or_else(|| agent(s), |(other, _)| *other)
+    s.tasks.instead.get(&fid).filter(|(_, then)| *then == s.config().agents.program).map_or_else(|| agent(s), |(other, _)| *other)
 }
 
 /// The person chose an agent, or the same one again: every task goes to that one.
 pub(crate) fn back_to_chosen(s: &mut State) {
     s.tasks.instead.clear();
+}
+
+#[cfg(test)]
+pub(crate) fn set_stand_in_for_test(s: &mut State, fid: FolderId, other: Provider) {
+    s.tasks.instead.insert(fid, (other, s.config().agents.program.clone()));
+}
+
+#[cfg(test)]
+pub(crate) fn agent_for_test(s: &State, fid: FolderId) -> Provider {
+    agent_for(s, fid)
 }
 
 /// The agent that ran, or runs, the task on `f`, when Lointain knows it.
@@ -235,7 +245,7 @@ fn queue(s: &mut State, space: SpaceId, words: &str) -> bool {
 /// Starts what waits in a Space whose agent is free. A task that could not run holds it back until
 /// the person has closed that.
 pub fn start_next(s: &mut State, clock: f64) -> bool {
-    if s.pills.next.is_empty() || !s.config.agents.ask {
+    if s.pills.next.is_empty() || !s.config().agents.ask {
         return false;
     }
     let free: Vec<SpaceId> = s.pills.next.keys().copied().filter(|&sp| busy_in(s, sp).is_none() && !crate::agent_pill::holds_next(s, sp)).collect();
@@ -335,7 +345,7 @@ pub fn ask(s: &mut State, words: &str, clock: f64) -> Option<FolderId> {
 
 fn ask_in(s: &mut State, sp: SpaceId, words: &str, clock: f64) -> Option<FolderId> {
     let words = task::clean_task(words);
-    if words.is_empty() || !s.config.agents.ask || s.b.space(sp).is_none_or(|x| x.private) {
+    if words.is_empty() || !s.config().agents.ask || s.b.space(sp).is_none_or(|x| x.private) {
         return None;
     }
     if task::too_long(&words) {
@@ -361,7 +371,7 @@ pub fn run_instead(s: &mut State, fid: FolderId, other: Provider, clock: f64) ->
     // Of folders that are gone nothing is kept.
     let b = &s.b;
     s.tasks.instead.retain(|f, _| b.folder_space(*f).is_some());
-    let before = s.tasks.instead.insert(fid, (other, s.config.agents.program.clone()));
+    let before = s.tasks.instead.insert(fid, (other, s.config().agents.program.clone()));
     let runs = run_again(s, fid, clock);
     if runs {
         // For this task: the next one goes to the chosen agent again, unless they say so here.
@@ -381,7 +391,7 @@ pub fn run_again(s: &mut State, fid: FolderId, clock: f64) -> bool {
     let Some(sid) = s.b.folder_space(fid) else { return false };
     let private = s.b.space(sid).is_none_or(|x| x.private);
     let waits = folder(s, fid).is_some_and(|f| f.owner.as_ref().is_some_and(|o| o.done) && f.task.is_some());
-    if private || !waits || !s.config.agents.ask {
+    if private || !waits || !s.config().agents.ask {
         return false;
     }
     if busy_in(s, sid).is_some() {
@@ -931,7 +941,7 @@ fn follow_with(s: &mut State, fid: FolderId, words: &str, added: &[String], cloc
     }
     let words = task::clean_task(words);
     let Some(space) = s.b.folder_space(fid) else { return false };
-    if words.is_empty() || !s.config.agents.ask || s.b.space(space).is_none_or(|x| x.private) || running(s, fid) {
+    if words.is_empty() || !s.config().agents.ask || s.b.space(space).is_none_or(|x| x.private) || running(s, fid) {
         return false;
     }
     if busy_in(s, space).is_some() {

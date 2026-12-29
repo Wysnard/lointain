@@ -18,7 +18,8 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use lointain_core::config_edit::{TomlValue, save_config_key};
+use lointain_core::config_edit::TomlValue;
+use lointain_core::settings_events::SettingChange;
 use lointain_engine::Command;
 use lointain_ui::button::{Button, IconButton, Variant};
 use lointain_ui::popover::Popover;
@@ -466,7 +467,7 @@ pub fn active_web_url(s: &State) -> Option<String> {
 /// True when `pinned_extensions` is actively controlled (either non-empty in config or explicitly
 /// cleared by unpinning the last pinned extension).
 pub fn has_explicit_pins(s: &State) -> bool {
-    !s.config.sidebar.pinned_extensions.is_empty() || s.ext_manager.pins_cleared
+    !s.config().sidebar.pinned_extensions.is_empty() || s.ext_manager.pins_cleared
 }
 
 /// True when extension `id` is currently pinned, that is kept in the sidebar's dock. With no pins
@@ -474,20 +475,20 @@ pub fn has_explicit_pins(s: &State) -> bool {
 /// them counts as pinned and a page-less one does not.
 pub fn is_pinned(s: &State, id: &str) -> bool {
     if has_explicit_pins(s) {
-        return s.config.sidebar.pinned_extensions.iter().any(|p| p == id);
+        return s.config().sidebar.pinned_extensions.iter().any(|p| p == id);
     }
     s.extensions.iter().any(|e| e.id == id && e.page.is_some())
 }
 
 /// Selects the extensions to show beside the address and the overflow count (`+N`).
 pub fn toolbar_extensions(s: &State) -> (Vec<&Extension>, usize) {
-    if !s.config.sidebar.extensions {
+    if !s.config().sidebar.extensions {
         return (vec![], 0);
     }
     let with_page: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some() && crate::extensions::runs_here(s, e)).collect();
     if has_explicit_pins(s) {
         let pinned: Vec<&Extension> = s
-            .config
+            .config()
             .sidebar
             .pinned_extensions
             .iter()
@@ -523,7 +524,7 @@ pub fn toolbar_extensions(s: &State) -> (Vec<&Extension>, usize) {
 /// the dock's default (every extension with a page), so the first unpin removes only that one.
 pub fn toggle_pin(s: &mut State, id: &str) -> bool {
     let mut list: Vec<String> = if has_explicit_pins(s) {
-        s.config.sidebar.pinned_extensions.clone()
+        s.config().sidebar.pinned_extensions.clone()
     } else {
         s.extensions.iter().filter(|e| e.page.is_some()).map(|e| e.id.clone()).collect()
     };
@@ -536,17 +537,35 @@ pub fn toggle_pin(s: &mut State, id: &str) -> bool {
         true
     };
 
-    s.ext_manager.pins_cleared = list.is_empty();
-    s.config.sidebar.pinned_extensions = list.clone();
-    if s.dir.as_os_str() != "/nonexistent" {
-        let _ = save_config_key(
-            &s.dir.join("config.toml"),
-            Some("sidebar"),
-            "pinned_extensions",
-            &TomlValue::StrArray(list),
-        );
+    let list_empty = list.is_empty();
+    let val = TomlValue::StrArray(list);
+    match s.apply_and_save_one("sidebar.pinned_extensions", val) {
+        Ok(crate::state::settings::SaveOutcome::Saved) => {
+            if list_empty {
+                s.ext_manager.pins_cleared = true;
+            }
+            now_pinned
+        }
+        Ok(crate::state::settings::SaveOutcome::AppliedLiveSaveFailed(msg)) => {
+            if list_empty {
+                s.ext_manager.pins_cleared = true;
+            }
+            if s.settings_active() {
+                crate::settings::report_global_error(s, msg);
+            } else {
+                s.warn_save_error(msg);
+            }
+            now_pinned
+        }
+        Err(reason) => {
+            if s.settings_active() {
+                crate::settings::report_global_error(s, reason);
+            } else {
+                s.warn(reason);
+            }
+            !now_pinned
+        }
     }
-    now_pinned
 }
 
 // ---- State transitions --------------------------------------------------------------------------
@@ -607,7 +626,7 @@ impl State {
             return;
         }
         let unpacked: Vec<PathBuf> = self
-            .config
+            .config()
             .extensions
             .iter()
             .map(|p| crate::files::resolve(&self.dir, p))
@@ -686,13 +705,13 @@ pub fn add_unpacked(s: &mut State, folder: &str) -> Result<String, String> {
     let manifest = std::fs::read_to_string(abs.join("manifest.json")).map_err(|_| format!("No manifest.json in {}", abs.display()))?;
     let m: serde_json::Value = serde_json::from_str(&manifest).map_err(|e| format!("manifest.json is not valid JSON: {e}"))?;
     let name = m.get("name").and_then(|v| v.as_str()).unwrap_or("the extension").to_string();
-    if !s.config.extensions.iter().any(|x| x == folder) {
-        let mut list = s.config.extensions.clone();
+    if !s.config().extensions.iter().any(|x| x == folder) {
+        let mut list = s.config().extensions.clone();
         list.push(folder.to_string());
-        if s.dir.as_os_str() != "/nonexistent" {
-            save_config_key(&s.dir.join("config.toml"), None, "extensions", &TomlValue::StrArray(list.clone()))?;
-        }
-        s.config.extensions = list;
+        let val = TomlValue::StrArray(list);
+        s.save_config_key_flushing_unsaved("extensions", &val)
+            .map_err(|e| crate::state::settings::format_save_error(&e))?;
+        s.apply_setting(SettingChange::Set { key: "extensions", value: val })?;
     }
     Ok(name)
 }
@@ -700,7 +719,7 @@ pub fn add_unpacked(s: &mut State, folder: &str) -> Result<String, String> {
 /// `config.toml`'s folders that Chromium has not loaded yet (added since launch): the raw entry
 /// and its resolved path.
 pub fn pending_unpacked(s: &State) -> Vec<(String, PathBuf)> {
-    s.config
+    s.config()
         .extensions
         .iter()
         .map(|raw| (raw.clone(), crate::files::resolve(&s.dir, raw)))
@@ -710,23 +729,27 @@ pub fn pending_unpacked(s: &State) -> Vec<(String, PathBuf)> {
 
 /// Takes folder `raw` out of `config.toml`'s `extensions`.
 pub fn forget_unpacked(s: &mut State, raw: &str) {
-    let mut list = s.config.extensions.clone();
+    let mut list = s.config().extensions.clone();
     list.retain(|x| x != raw);
-    if list.len() == s.config.extensions.len() {
+    if list.len() == s.config().extensions.len() {
         return;
     }
-    if s.dir.as_os_str() != "/nonexistent"
-        && let Err(e) = save_config_key(&s.dir.join("config.toml"), None, "extensions", &TomlValue::StrArray(list.clone()))
-    {
-        s.notify(&e);
+    let val = TomlValue::StrArray(list);
+    if let Err(e) = s.save_config_key_flushing_unsaved("extensions", &val) {
+        let msg = crate::state::settings::format_save_error(&e);
+        if s.settings_active() {
+            crate::settings::report_global_error(s, msg);
+        } else {
+            s.warn_save_error(msg);
+        }
         return;
     }
-    s.config.extensions = list;
+    let _ = s.apply_setting(SettingChange::Set { key: "extensions", value: val });
 }
 
 /// `config.toml`'s startup folders that load extension `id`.
 pub fn startup_folders_of(s: &State, id: &str) -> Vec<String> {
-    s.config
+    s.config()
         .extensions
         .iter()
         .filter(|raw| crate::extensions::unpacked_id(&crate::files::resolve(&s.dir, raw)) == id)
@@ -1007,7 +1030,7 @@ pub fn popup_panel(s: &State, l: &Look, card_w: f32) -> Option<El> {
     let site_access = resolve_site_access(&ext_access, active_url.as_deref());
     let manageable = can_manage_site_access(&ext_access);
 
-    let left_corner = s.config.sidebar.popup.eq_ignore_ascii_case("left");
+    let left_corner = s.config().sidebar.popup.eq_ignore_ascii_case("left");
     let pop_w = 316.0_f32.min((card_w - 24.0).max(220.0));
     let pop_x = if left_corner { 12.0 } else { (card_w - pop_w - 12.0).max(12.0) };
 
@@ -1103,7 +1126,7 @@ pub fn seed_demo_extensions(s: &mut State, active_site: Option<&str>, open_popup
     s.extension_icons.clear();
 
     // Only uBlock Origin pinned initially (matches `pins: [true, false, false]` in review.html).
-    s.config.sidebar.pinned_extensions = vec![ublock_id.into()];
+    let _ = s.set_setting("sidebar.pinned_extensions", TomlValue::StrArray(vec![ublock_id.into()]));
     s.ext_manager.pins_cleared = false;
     s.ext_manager.active_site_hint = active_site.map(str::to_string);
 

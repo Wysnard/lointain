@@ -888,7 +888,7 @@ fn go_step(s: &mut State, step: Step, tx: &mut Tx) {
     // From a step early, so the agent's own step opens with the answer; and each time, because a
     // sign-in or a sign-out happens elsewhere.
     if step != Step::Welcome {
-        if s.config.agents.ask {
+        if s.config().agents.ask {
             look_at_agent(s);
         }
     }
@@ -905,7 +905,7 @@ fn go_step(s: &mut State, step: Step, tx: &mut Tx) {
 /// The steps the wizard goes through. The agent's stays for as long as it is on screen, when the
 /// setting goes off meanwhile (config.toml is read again as it changes).
 fn steps(s: &State) -> impl Iterator<Item = Step> + use<> {
-    Step::offered(s.config.agents.ask || s.welcome.step == Step::Agent)
+    Step::offered(s.config().agents.ask || s.welcome.step == Step::Agent)
 }
 
 /// Where the step on screen is among them, and how many they are.
@@ -936,7 +936,7 @@ fn go(s: &mut State, what: Move, tx: &mut Tx) {
 
 /// How many demonstrations are offered: the agent's only while it can be asked.
 fn demos(s: &State) -> usize {
-    if s.config.agents.ask { DemoView::ALL.len() } else { DemoView::ALL.len() - 1 }
+    if s.config().agents.ask { DemoView::ALL.len() } else { DemoView::ALL.len() - 1 }
 }
 
 fn reveal_for_demo(demo: DemoView) -> RevealKind {
@@ -956,7 +956,7 @@ fn select_demo(s: &mut State, demo: DemoView, tx: &mut Tx) {
 
 /// Lointain has the keys again: the person may have set their agent up meanwhile.
 pub(crate) fn came_back(s: &mut State) {
-    if s.welcome.open && s.config.agents.ask && matches!(s.welcome.step, Step::Agent | Step::Ready) || crate::settings::agent::shown(s) {
+    if s.welcome.open && s.config().agents.ask && matches!(s.welcome.step, Step::Agent | Step::Ready) || crate::settings::agent::shown(s) {
         look_at_agent(s);
     }
 }
@@ -1208,7 +1208,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 select_demo(s, DemoView::Command, tx);
                 return true;
             }
-            Key::Text(t) if t == "4" && s.config.agents.ask => {
+            Key::Text(t) if t == "4" && s.config().agents.ask => {
                 select_demo(s, DemoView::Agent, tx);
                 return true;
             }
@@ -1452,7 +1452,7 @@ mod tests {
             assert_eq!(el.label.as_deref(), Some(preset.name));
         }
         click_key(&mut rt, "welcome-search-kagi");
-        assert_eq!(rt.state.config.search.name, "Kagi");
+        assert_eq!(rt.state.config().search.name, "Kagi");
         let saved = Config::parse(&std::fs::read_to_string(dir.join("config.toml")).unwrap()).unwrap();
         assert_eq!(saved.search.name, "Kagi");
         assert_eq!(saved.search.url, "https://kagi.com/search?q={}");
@@ -1939,7 +1939,7 @@ mod tests {
         let mut rt = stub.runtime();
         rt.update(|s, _| {
             s.finish_welcome();
-            s.config.agents.ask = false;
+            let _ = s.set_setting("agents.ask", lointain_core::config_edit::TomlValue::Bool(false));
             s.open_settings_section(crate::settings::Section::Agent);
         });
         let settle = |rt: &mut Runtime<State>| {
@@ -1969,7 +1969,7 @@ mod tests {
         assert!(rect_of(&rt, "settings-agent-keys").is_none());
         click_key(&mut rt, "settings-toggle-ask-agent");
         rt.frame(0.001);
-        assert!(rt.state.config.agents.ask && rect_of(&rt, "settings-agent-keys").is_some());
+        assert!(rt.state.config().agents.ask && rect_of(&rt, "settings-agent-keys").is_some());
         // It rests: no look by itself once nothing is awaited.
         let asked = stub.asked();
         rt.frame(30.0);
@@ -2018,7 +2018,7 @@ mod tests {
         looked(&mut rt);
 
         click_key(&mut rt, "welcome-agent-program-codex");
-        assert_eq!(rt.state.config.agents.program, "codex");
+        assert_eq!(rt.state.config().agents.program, "codex");
         looked(&mut rt);
         assert_eq!(text_of(&rt, "welcome-setup-title").as_deref(), Some("Your agent is ready"));
         rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
@@ -2029,7 +2029,7 @@ mod tests {
         // The arrow keys choose too, and what was known of one says nothing of the other.
         rt.key(KeyEvent { key: Key::Up, mods: Mods::default() });
         rt.frame(0.001);
-        assert_eq!(rt.state.config.agents.program, "claude");
+        assert_eq!(rt.state.config().agents.program, "claude");
         assert!(!rt.state.welcome.agent.ready(), "Codex's answer is not Claude Code's");
         looked(&mut rt);
         assert_eq!(rt.state.welcome.agent.found(), Some(Found::NotInstalled));
@@ -2040,7 +2040,7 @@ mod tests {
 
         // Chosen elsewhere (the bar, the file), it follows; the wait for the other is over, and an
         // answer about it that comes late is let go.
-        rt.state.config.agents.program = "codex".into();
+        let _ = rt.state.set_setting("agents.program", lointain_core::config_edit::TomlValue::Str("codex".into()));
         rt.frame(0.001);
         assert!(!rt.state.welcome.agent.waiting());
         apply_bg_message(&mut rt.state, BgMessage::Agent(Provider::Claude, Found::SignedOut));
@@ -2072,7 +2072,7 @@ mod tests {
     fn with_your_agent_turned_off_there_is_no_step_for_it() {
         let mut s = State::demo();
         s.welcome.seed_demo(Step::Welcome);
-        s.config.agents.ask = false;
+        let _ = s.set_setting("agents.ask", lointain_core::config_edit::TomlValue::Bool(false));
         crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
         let mut rt = App::new(crate::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
         rt.frame(1.0 / 60.0);
@@ -2087,7 +2087,7 @@ mod tests {
         // Turned off while its step is on screen: Back and Continue still lead to its neighbours.
         for (key, to) in [("welcome-back", Step::MakeItYours), ("welcome-next", Step::Ready)] {
             let mut rt = welcome_runtime((1320.0, 860.0), Step::Agent);
-            rt.state.config.agents.ask = false;
+            let _ = rt.state.set_setting("agents.ask", lointain_core::config_edit::TomlValue::Bool(false));
             rt.frame(1.0 / 60.0);
             click_key(&mut rt, key);
             assert_eq!(rt.state.welcome.step, to, "{key}");

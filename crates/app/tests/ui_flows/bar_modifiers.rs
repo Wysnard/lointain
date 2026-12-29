@@ -74,7 +74,7 @@ fn option_promises_the_agent_only_where_return_reaches_it() {
     assert_eq!(foot(&rt), ["⌥↵", "Ask your agent", "esc", "Close"]);
     assert!(!has_key(&rt, "row-marker"), "Return runs no row");
     // Anywhere else that hands nothing over, holding it changes nothing.
-    let off = |s: &mut State| s.config.agents.ask = false;
+    let off = |s: &mut State| { let _ = s.set_setting("agents.ask", lointain_core::config_edit::TomlValue::Bool(false)); };
     let same = |_: &mut State| {};
     for (scene, tweak) in [("bar-scope-search-query", same as fn(&mut State)), ("bar-private-search", same), ("ask-bar", off), ("bar-empty", off)] {
         let mut rt = run_scene(scene, STANDARD, tweak);

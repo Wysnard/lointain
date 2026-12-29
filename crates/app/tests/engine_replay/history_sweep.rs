@@ -224,7 +224,7 @@ fn visited(url: &str, days_ago: u64) -> HistoryEntry {
 /// 100 and 10 days ago.
 fn keeping(keep_days: Option<u32>, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     live(|s| {
-        s.config.history.keep_days = keep_days.unwrap_or(365);
+        let _ = s.set_setting("history.keep_days", lointain_core::config_edit::TomlValue::Int(keep_days.unwrap_or(365)));
         s.history_ui.fixed_clock = Some((NOW, 0));
         s.use_history(HistoryStore::in_memory(&[visited("https://400.example/", 400), visited("https://100.example/", 100), visited("https://10.example/", 10)]));
         s.history_expiry = HistoryExpiry::start(keep_days);
@@ -260,7 +260,7 @@ fn old_visits_go_at_start_and_once_a_day_and_a_new_limit_waits_a_day() {
     pass(&mut rt, 20 * 3_600, 20 * 3_600);
     write(&mut rt, "[history]\nkeep_days = 1\n");
     write(&mut rt, "[history]\nkeep_days = \"90 days\"\n");
-    assert_eq!(rt.state.config.history.keep_days, 1, "a value that cannot be read changes nothing");
+    assert_eq!(rt.state.config().history.keep_days, 1, "a value that cannot be read changes nothing");
     pass(&mut rt, 5 * 3_600, 5 * 3_600);
     assert_eq!(kept(&rt), ["100", "10"], "a day since the last time, not since the change");
     write(&mut rt, "[history]\nkeep_days = 90\n");

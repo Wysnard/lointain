@@ -264,8 +264,7 @@ fn settings_reach_the_engine() {
         assert!(parent.is_some() && parent < show, "page windows learn their parent before the first is shown");
     }
     rt.update(|s, _| {
-        s.config.pages.scheme = "dark".into();
-        s.apply_config();
+        s.set_setting("pages.scheme", lointain_core::config_edit::TomlValue::Str("dark".into())).unwrap();
     });
     played_to_the_end(&replay, "settings");
 }
@@ -569,7 +568,7 @@ fn extension_tile_and_bar_open_tab_and_reuse_without_duplicates() {
     assert_eq!(rt.state.popover, None, "second click closes the popup");
 
     // Switch to "tab" mode: click the Phi-style sidebar tile -> opens tab 4 and reuses it.
-    rt.update(|s, _| s.config.sidebar.extension_open = "tab".into());
+    rt.update(|s, _| { let _ = s.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("tab".into())); });
     click_key(&mut rt, &format!("ext-{id}"));
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
     assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.url.as_str()), Some(bw_url.as_str()));
@@ -651,7 +650,7 @@ fn extension_strip_settings_and_edge_paths_reach_the_engine() {
     ];
     let (mut rt, replay) = after_open_page(&more, move |s| {
         s.extensions = exts;
-        s.config.sidebar.extension_open = "tab".into();
+        let _ = s.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("tab".into()));
         s.sidebar = false;
         s.sidebar_shown = 0.0;
     });
@@ -680,7 +679,7 @@ fn extension_strip_settings_and_edge_paths_reach_the_engine() {
 
     // 4. Options-only extension in popover mode falls back to open_or_focus_tab.
     rt.update(|s, _| {
-        s.config.sidebar.extension_open = "popover".into();
+        let _ = s.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("popover".into()));
         lointain::extensions::open(s, &id1);
     });
     settle(&mut rt);
@@ -688,7 +687,7 @@ fn extension_strip_settings_and_edge_paths_reach_the_engine() {
 
     // 5. Tab mode with an active popover closes the popover before focusing the tab.
     rt.update(|s, _| {
-        s.config.sidebar.extension_open = "tab".into();
+        let _ = s.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("tab".into()));
         s.popover = Some(id0.clone());
         lointain::extensions::open(s, &id0);
     });

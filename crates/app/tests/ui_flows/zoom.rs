@@ -214,7 +214,7 @@ fn focused_mode_peek_right_sidebar_and_compact_window_layout() {
     let (mut rt, replay) = app_with((720.0, 480.0), |s| {
         s.sidebar = false;
         s.sidebar_shown = 0.0;
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
     });
     let tab = rt.state.b.current().active.unwrap();
     replay.borrow_mut().deliver(Event::Zoom { tab: tab.0, percent: 110, can_in: true, can_out: true });

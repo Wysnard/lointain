@@ -486,7 +486,7 @@ fn geometry_fits_strictly_inside_left_right_and_compact_sidebars() {
         ("air-compact-right", (720.0, 480.0), "right", None),
     ] {
         let (mut rt, _) = harness(size, |s| {
-            s.config.sidebar.side = side.into();
+            let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str(side.into()));
             open_web_tab(s, "https://fieldwork.press/dolomites", "The Dolomites", true);
             s.seed_site_info(
                 SiteStep::Overview,

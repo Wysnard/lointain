@@ -210,7 +210,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     // Right-side sidebar layout (`[sidebar] side = "right"`) with Settings -> General open.
     ("sidebar-right", |s| {
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         s.open_settings_section(crate::settings::Section::General);
     }),
     // Mixed results under section headings: a tab, commands with their keys, history, search.
@@ -359,14 +359,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     // Right-side sidebar hovering Work's horizontal Space dot.
     ("drag-space-right", |s| {
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         let t = s.b.current().tabs[1];
         let w = s.b.spaces[1].id;
         s.drag = Some(drag::Drag { at: Some([1128.0, 834.0]), ..drag::Drag::at(t, drag::Spot::Space(w)) });
     }),
     // Right-side sidebar reordering in today's list.
     ("drag-reorder-right", |s| {
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         let t = s.b.current().tabs[2];
         s.drag = Some(drag::Drag { at: Some([1194.0, 256.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: false, gap: 0 }) });
     }),
@@ -408,7 +408,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_empty_bar(s);
     }),
     ("bar-empty-first-run", |s| {
-        s.b = lointain_core::Browser::first_run(&s.config.spaces);
+        s.b = lointain_core::Browser::first_run(&s.config().spaces);
         demo_empty_bar(s);
     }),
     // ---- Split view -----------------------------------------------------------------------------
@@ -684,7 +684,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("ext-manager-popup-left", |s| {
         ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), Some(1));
-        s.config.sidebar.popup = "left".into();
+        let _ = s.set_setting("sidebar.popup", lointain_core::config_edit::TomlValue::Str("left".into()));
     }),
     ("ext-manager-private", |s| {
         demo_private(s);
@@ -917,7 +917,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     // The sidebar on the right, the picker open.
     ("space-menu-right", |s| {
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         demo_space_menu(s, false);
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
         s.appearance.picked.set_hue(160.0);
@@ -1042,7 +1042,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("full-screen-right", |s| {
         s.full_screen_scene = true;
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
     }),
     ("full-screen-private", |s| {
         s.b.open_private("Private");
@@ -1061,7 +1061,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     // The same with the swatches' names shown, on a colour of the space's own.
     ("settings-colour-named", |s| {
-        s.config.icon_labels = true;
+        let _ = s.set_setting("icon_labels", lointain_core::config_edit::TomlValue::Bool(true));
         let id = s.b.active_space;
         s.b.set_color(id, lointain_core::SpaceColor::Own("#F2A65A".into())).unwrap();
         s.open_settings_section(settings::Section::Look);
@@ -1129,7 +1129,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.chatgpt.trouble = Some(crate::chatgpt::Trouble::OtherAccount);
     }),
     ("settings-agent-off", |s| {
-        s.config.agents.ask = false;
+        let _ = s.set_setting("agents.ask", lointain_core::config_edit::TomlValue::Bool(false));
         s.open_settings_section(settings::Section::Agent);
         s.welcome.agent = Setup::seeded(Some(Found::Ready), false);
     }),
@@ -1264,7 +1264,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     // Dark is picked, so the window and its notice are dark too.
     ("toast-dark-scheme-error", |s| {
-        s.config.pages.scheme = "dark".into();
+        let _ = s.set_setting("pages.scheme", lointain_core::config_edit::TomlValue::Str("dark".into()));
         s.warn_config("config.toml: line 14 syntax error");
     }),
     ("toast-dark-done", |s| {
@@ -1306,7 +1306,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.open_tab_menu_at(target, tab_menu::Section::Root, [10.0, 265.0, 232.0, 34.0], format!("tab-{}", target.0), false);
     }),
     ("tab-menu-right", |s| {
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         let target = s.b.current().tabs[2];
         s.open_tab_menu_at(target, tab_menu::Section::Root, [1078.0, 311.0, 232.0, 34.0], format!("tab-{}", target.0), false);
     }),
@@ -1382,7 +1382,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.seed_site_info(site_info::Step::SiteData, true, Some(Default::default()), Some(Some(2)), Some(Some(131_072)), false, None);
     }),
     ("site-info-right", |s| {
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         demo_site_tab(s, "https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", true);
         let perms = lointain_engine::SitePermissions {
             camera: lointain_engine::PermissionSetting::Ask,
@@ -1756,7 +1756,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_welcome_task(s);
     }),
     ("welcome-agent-preview-codex", |s| {
-        s.config.agents.program = Provider::Codex.key().into();
+        let _ = s.set_setting("agents.program", lointain_core::config_edit::TomlValue::Str(Provider::Codex.key().into()));
         demo_welcome_task(s);
     }),
     // The website's picture of a task (`site/horizon/ask.webp`): a run at work, in the window
@@ -2055,7 +2055,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // Snapshot 02 tab hover preview with right-side sidebar (anchored left of the sidebar).
     ("hover-preview-right", |s| {
         let (_, _, reg) = demo_markers(s);
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         s.hovered = Some(reg);
         let url = s.b.tab(reg).unwrap().url.clone();
         let (px, bytes) = demo_scene_thumb_alps();
@@ -2115,7 +2115,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("spaces-overflow-right", |s| {
         demo_spaces_overflow(s, 10);
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         spaces_footer::step_manual(s, 2);
     }),
     ("spaces-overflow-compact", |s| {
@@ -2268,7 +2268,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("peek-right", |s| {
         let _ = demo_markers(s);
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         s.sidebar = false;
         s.sidebar_shown = 0.0;
         s.bar_inline = true;
@@ -2753,7 +2753,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // Back history popover with sidebar on the right (clamped within right window edge).
     ("nav-history-right", |s| {
         s.bar_inline = true;
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         if let Some(id) = s.b.current().active {
             s.nav.insert(id, state::Nav { back: true, forward: true });
             s.nav_history.seed_open(id, nav_history::NavDirection::Back, [1184.0, 5.0, 30.0, 28.0], false, demo_nav_stack(), 4);
@@ -2896,7 +2896,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     // "Copy link" tooltip with sidebar on the right.
     ("copy-hint-right", |s| {
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         if let Some(t) = s.b.active_tab().map(|t| (t.id, t.url.clone())) {
             s.secure.insert(t.0, true);
             s.copy_hint.show_for_scene(t.0, t.1);
@@ -2930,7 +2930,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     // Multi-tab sidebar selection with sidebar placed on the right.
     ("selection-right", |s| {
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         setup_selection_scene(s, false);
     }),
     // Multi-tab sidebar selection inside the floating peeking sidebar in focused mode.
@@ -3010,7 +3010,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     // Multi-tab drag with sidebar placed on the right over the Work Space dot.
     ("selection-drag-right", |s| {
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         setup_selection_drag_scene(s, false, false);
         let work = s.b.spaces[1].id;
         let ordered = s.ordered_selected_tabs();
@@ -3049,7 +3049,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     // Right-side sidebar inline Space rename.
     ("space-rename-right", |s| {
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         let sp = s.b.active_space;
         let mut ed = rune::TextEdit::new("Dolomites trip");
         ed.set_selection(0, ed.text.len());
@@ -3089,7 +3089,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     // Right-side sidebar inline New Space creation.
     ("space-create-right", |s| {
-        s.config.sidebar.side = "right".into();
+        let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         let mut ed = rune::TextEdit::new("Italy trip");
         ed.focused = true;
         s.creating_space = Some(ed);
@@ -4115,7 +4115,7 @@ fn demo_agent_setup(s: &mut State, found: Found, waiting: bool) {
 
 /// Codex is the agent tasks go to.
 fn demo_codex(s: &mut State, found: Found, waiting: bool) {
-    s.config.agents.program = Provider::Codex.key().into();
+    let _ = s.set_setting("agents.program", lointain_core::config_edit::TomlValue::Str(Provider::Codex.key().into()));
     s.welcome.agent_is = Provider::Codex;
     s.welcome.agent = Setup::seeded(Some(found), waiting);
 }
@@ -4385,8 +4385,8 @@ fn demo_tab_search(s: &mut State, sel: usize) {
 
     let _ = s.b.switch_space(personal);
     let _ = s.b.select_tab(dolomites);
-    s.config.search.name = "Google".into();
-    s.config.search.url = "https://www.google.com/search?q={}".into();
+    let _ = s.set_setting("search.name", lointain_core::config_edit::TomlValue::Str("Google".into()));
+    let _ = s.set_setting("search.url", lointain_core::config_edit::TomlValue::Str("https://www.google.com/search?q={}".into()));
     s.bar.open = true;
     s.bar_inline = true;
     s.bar.query = rune::TextEdit::new("dolomites");
@@ -4406,7 +4406,7 @@ const GREY: lointain_core::SpaceColor = lointain_core::SpaceColor::Palette(6);
 /// The scene called `name` in the dark, its Space in `colour`.
 fn dark(s: &mut State, name: &str, colour: lointain_core::SpaceColor) {
     (SCENES.iter().find(|(n, _)| *n == name).expect("a scene to darken").1)(s);
-    s.config.pages.scheme = "dark".into();
+    let _ = s.set_setting("pages.scheme", lointain_core::config_edit::TomlValue::Str("dark".into()));
     let _ = s.b.set_color(s.b.active_space, colour);
 }
 
