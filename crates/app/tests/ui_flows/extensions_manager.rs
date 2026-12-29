@@ -11,7 +11,7 @@ use lointain::ext_manager::{
     ExtensionAccess, HostScope, ManifestAccess, ProfileAccess, SiteAccess, can_manage_site_access, demo_snapshot, inspect_all, is_pinned,
     resolve_site_access, seed_demo_extensions, toggle_pin, toolbar_extensions,
 };
-use lointain::extensions::{Extension, read_all};
+use lointain::extensions::{DiskSnapshot, Extension, read_all};
 use lointain::settings::Section;
 use lointain::state::State;
 use lointain::{INITIAL, SCENES, spec};
@@ -247,6 +247,40 @@ fn turning_an_extension_off_asks_chromium_and_shows_its_read() {
     assert!(texts(&rt).iter().any(|t| t == "Off"));
     assert!(!rt.state.extensions.iter().any(|e| e.id == ublock), "an extension that is off leaves the dock");
     assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("Turned off uBlock Origin")), "a toast says it");
+}
+
+#[test]
+fn an_extension_added_from_the_stores_tab_shows_in_settings_open_behind_it() {
+    let (mut st, replay) = live();
+    st.ext_bridge.page = Page::Ready;
+    let settings = st.open_extensions_settings(None).unwrap();
+    let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 900.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let mut snap = demo_snapshot(&rt.state, false);
+    answer(&mut rt, &replay, &snap, None);
+
+    // The store's tab comes in front, and the watcher sees the new extension there.
+    let id = "p".repeat(32);
+    let added = Extension { id: id.clone(), name: "Dark Reader".into(), page: Some("popup.html".into()), popup: true, icon: None };
+    rt.update(move |s, _| {
+        s.open_tab("https://chromewebstore.google.com/");
+        assert!(!s.settings_active());
+        let mut extensions = s.extensions.clone();
+        extensions.push(added);
+        s.extensions_changed_on_disk(Some(DiskSnapshot {
+            extensions,
+            access: s.ext_manager.access.clone(),
+            icons: s.extension_icons.clone(),
+            config_ids: Default::default(),
+        }));
+    });
+    assert_eq!(calls(&replay).len(), 2, "Chromium is asked again with Settings behind");
+    snap.items.push(ExtInfo { id: id.clone(), name: "Dark Reader".into(), state: "ENABLED".into(), ..Default::default() });
+    answer(&mut rt, &replay, &snap, None);
+
+    rt.update(move |s, _| s.select(settings));
+    rt.frame(1.0);
+    assert!(rt.presented(&format!("settings-ext-toggle-{id}")).is_some(), "the new extension is in the list");
 }
 
 #[test]

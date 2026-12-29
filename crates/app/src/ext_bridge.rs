@@ -130,6 +130,24 @@ impl State {
             self.ext_request(ExtOp::Refresh, None);
         }
     }
+
+    /// The watcher saw the profile's extensions change (an install from the Web Store, a change
+    /// by policy, files gone while Chromium runs): takes in what it read, and asks Chromium for
+    /// a fresh read. Once Chromium has been read, every change asks again, whatever tab is in
+    /// front: an extension is added from the store's tab, with Settings open behind or beside
+    /// it, and an old read would also keep one turned on again out of the dock. True when the
+    /// extensions shown changed.
+    pub fn extensions_changed_on_disk(&mut self, scanned: Option<crate::extensions::DiskSnapshot>) -> bool {
+        let (reloaded, needs_refresh) = match scanned {
+            Some(snap) => self.apply_extension_snapshot(snap),
+            None => self.reload_extensions_checked(),
+        };
+        let on_screen = self.settings_active() && self.settings.section == crate::settings::Section::Extensions;
+        if needs_refresh || self.ext_bridge.snapshot.is_some() || (reloaded && on_screen) {
+            self.ext_refresh();
+        }
+        reloaded
+    }
 }
 
 /// Sends what can go now: the page when there is none, else the next call when none is out.
