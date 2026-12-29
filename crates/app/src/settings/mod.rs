@@ -460,14 +460,30 @@ fn revert_field(s: &mut State, field: &FeedbackField) -> bool {
     changed
 }
 
+/// Reports a Settings-wide error in the top banner (used by Settings controls including extension
+/// pins so every control on the Settings page speaks through the same component).
+pub(crate) fn report_global_error(s: &mut State, msg: impl Into<String>) {
+    set_feedback(s, FeedbackField::Global, msg, true);
+}
+
+/// Replaces a stale save-failed red banner with a normal saved confirmation once pending unsaved
+/// edits have been written to `config.toml`.
+pub(crate) fn clear_save_failed_banner(s: &mut State) -> bool {
+    if s.settings.feedback.as_ref().is_some_and(|f| f.is_err && f.field == FeedbackField::Global) {
+        set_feedback(s, FeedbackField::Global, "Settings saved", false);
+        return true;
+    }
+    false
+}
+
 fn report_save_outcome(s: &mut State, outcome: crate::state::settings::SaveOutcome, ok_msg: &str) -> bool {
     match outcome {
         crate::state::settings::SaveOutcome::Saved => {
             set_feedback(s, FeedbackField::Global, ok_msg, false);
             true
         }
-        crate::state::settings::SaveOutcome::AppliedLiveSaveFailed(reason) => {
-            set_feedback(s, FeedbackField::Global, format!("Applied live, but couldn't save config.toml ({reason})"), true);
+        crate::state::settings::SaveOutcome::AppliedLiveSaveFailed(msg) => {
+            set_feedback(s, FeedbackField::Global, msg, true);
             true
         }
         crate::state::settings::SaveOutcome::Queued => false,
@@ -475,16 +491,19 @@ fn report_save_outcome(s: &mut State, outcome: crate::state::settings::SaveOutco
 }
 
 /// Applies one setting through `State::apply_and_save_one` and persists/reports ONLY on `Ok`.
-/// Refused values never touch disk or report success.
+/// Refused values never touch disk and surface the reducer's reason in the Settings banner.
 fn apply_and_persist(s: &mut State, key: &'static str, value: TomlValue, ok_msg: &str) -> bool {
     match s.apply_and_save_one(key, value) {
         Ok(outcome) => report_save_outcome(s, outcome, ok_msg),
-        Err(_) => false,
+        Err(reason) => {
+            set_feedback(s, FeedbackField::Global, reason, true);
+            false
+        }
     }
 }
 
 /// Applies a batch/special `SettingChange` through `State::apply_and_save` and persists/reports
-/// ONLY on `Ok`.
+/// ONLY on `Ok`, surfacing any refusal reason in the Settings banner.
 fn apply_and_persist_change(
     s: &mut State,
     change: SettingChange,
@@ -493,7 +512,10 @@ fn apply_and_persist_change(
 ) -> bool {
     match s.apply_and_save(change, disk_keys) {
         Ok(outcome) => report_save_outcome(s, outcome, ok_msg),
-        Err(_) => false,
+        Err(reason) => {
+            set_feedback(s, FeedbackField::Global, reason, true);
+            false
+        }
     }
 }
 
@@ -619,14 +641,17 @@ pub fn set_sidebar_side(s: &mut State, side: &str) {
 
 pub fn set_ai_provider(s: &mut State, provider: &str) {
     let val = TomlValue::Str(provider.into());
-    if let Ok(outcome) = s.apply_and_save_one("ai.provider", val) {
-        let label = match s.config().ai.provider.as_str() {
-            "openrouter" => "OpenRouter",
-            "chatgpt" => "ChatGPT",
-            "ollama" => "Ollama",
-            _ => "None",
-        };
-        report_save_outcome(s, outcome, &format!("AI provider: {label}"));
+    match s.apply_and_save_one("ai.provider", val) {
+        Ok(outcome) => {
+            let label = match s.config().ai.provider.as_str() {
+                "openrouter" => "OpenRouter",
+                "chatgpt" => "ChatGPT",
+                "ollama" => "Ollama",
+                _ => "None",
+            };
+            report_save_outcome(s, outcome, &format!("AI provider: {label}"));
+        }
+        Err(reason) => set_feedback(s, FeedbackField::Global, reason, true),
     }
 }
 
@@ -718,9 +743,12 @@ pub fn toggle_ask_agent(s: &mut State) {
 /// nothing of this one, so it is looked at afresh where that shows.
 pub fn set_agent_program(s: &mut State, program: &str) {
     let pairs = [("agents.program", TomlValue::Str(program.to_string()))];
-    if let Ok(outcome) = s.apply_and_save(SettingChange::ChooseAgentProgram(program.to_string()), &pairs) {
-        let label = lointain_core::settings::display_value(s.config(), lointain_core::settings::find("agents.program").expect("a setting"));
-        report_save_outcome(s, outcome, &format!("Your agent: {label}"));
+    match s.apply_and_save(SettingChange::ChooseAgentProgram(program.to_string()), &pairs) {
+        Ok(outcome) => {
+            let label = lointain_core::settings::display_value(s.config(), lointain_core::settings::find("agents.program").expect("a setting"));
+            report_save_outcome(s, outcome, &format!("Your agent: {label}"));
+        }
+        Err(reason) => set_feedback(s, FeedbackField::Global, reason, true),
     }
 }
 
@@ -1058,10 +1086,9 @@ pub fn apply_config_from_bar(s: &mut State, key: &str, raw: &str) -> Result<Stri
             s.notify_success(&ok_msg);
             Ok(ok_msg)
         }
-        crate::state::settings::SaveOutcome::AppliedLiveSaveFailed(reason) => {
-            let err = format!("Applied live, but couldn't save config.toml ({reason})");
-            s.warn(&err);
-            Err(err)
+        crate::state::settings::SaveOutcome::AppliedLiveSaveFailed(msg) => {
+            s.warn_save_error(&msg);
+            Err(msg)
         }
     }
 }

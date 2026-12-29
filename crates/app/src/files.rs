@@ -151,12 +151,28 @@ pub fn load(dir: &Path) -> Loaded {
     let config = match std::fs::read_to_string(dir.join("config.toml")) {
         Ok(src) => match Config::parse(&src) {
             Ok(cfg) => {
-                let marker = dir.join(".theme-notice-shown");
-                if has_retired_theme_key(&src) && !marker.exists() {
-                    notice = Some("Themes are gone. Give each Space its own colour in its menu: click its name in the sidebar.".into());
-                    let _ = std::fs::write(&marker, "");
+                // Validate list constraints (e.g. startup space length, duplicate pins) with the
+                // same rules as Settings and the bar so a hand-edited config.toml cannot load a
+                // list that later UI edits would reject.
+                for key in ["spaces", "sidebar.pinned_extensions"] {
+                    if let Some(spec) = lointain_core::settings::find(key) {
+                        let val = lointain_core::settings::value_of(&cfg, spec);
+                        if let Err(err) = lointain_core::settings::validate_toml_value(spec, &val) {
+                            problems.push(format!("config.toml: {err}"));
+                            config_ok = false;
+                        }
+                    }
                 }
-                cfg
+                if !config_ok {
+                    Config::default()
+                } else {
+                    let marker = dir.join(".theme-notice-shown");
+                    if has_retired_theme_key(&src) && !marker.exists() {
+                        notice = Some("Themes are gone. Give each Space its own colour in its menu: click its name in the sidebar.".into());
+                        let _ = std::fs::write(&marker, "");
+                    }
+                    cfg
+                }
             }
             Err(e) => {
                 problems.push(format!("config.toml: {e}"));

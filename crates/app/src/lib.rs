@@ -794,6 +794,7 @@ pub static LAST_FRAME: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::ne
 /// what changed in its last half second is kept too.
 pub fn on_quit(s: &mut State, _tx: &mut Tx) {
     settings::save_fields(s);
+    s.flush_unsaved_config_edits();
     ipc::stop_server();
     agent_rows::quit(s);
     agent_task::quit(s);

@@ -546,14 +546,26 @@ pub fn toggle_pin(s: &mut State, id: &str) -> bool {
             }
             now_pinned
         }
-        Ok(crate::state::settings::SaveOutcome::AppliedLiveSaveFailed(reason)) => {
+        Ok(crate::state::settings::SaveOutcome::AppliedLiveSaveFailed(msg)) => {
             if list_empty {
                 s.ext_manager.pins_cleared = true;
             }
-            s.warn(format!("Applied live, but couldn't save config.toml ({reason})"));
+            if s.settings_active() {
+                crate::settings::report_global_error(s, msg);
+            } else {
+                s.warn_save_error(msg);
+            }
             now_pinned
         }
-        Ok(crate::state::settings::SaveOutcome::Queued) | Err(_) => !now_pinned,
+        Ok(crate::state::settings::SaveOutcome::Queued) => !now_pinned,
+        Err(reason) => {
+            if s.settings_active() {
+                crate::settings::report_global_error(s, reason);
+            } else {
+                s.warn(reason);
+            }
+            !now_pinned
+        }
     }
 }
 

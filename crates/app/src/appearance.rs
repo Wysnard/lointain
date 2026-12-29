@@ -552,8 +552,8 @@ pub fn set_transparency(s: &mut State, level: &str) {
             let cur = s.config().transparency.clone();
             s.notify(format!("Transparency: {}", title(&cur)));
         }
-        Ok(crate::state::settings::SaveOutcome::AppliedLiveSaveFailed(e)) => {
-            s.warn(format!("Couldn't save transparency to config.toml ({e}). It applies until you quit."));
+        Ok(crate::state::settings::SaveOutcome::AppliedLiveSaveFailed(msg)) => {
+            s.warn_save_error(msg);
         }
         Ok(crate::state::settings::SaveOutcome::Queued) | Err(_) => {}
     }

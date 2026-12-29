@@ -129,6 +129,9 @@ pub struct State {
     /// Combined file problems last surfaced to `ToastSource::Config`, so no-op reloads while
     /// another file has a problem neither redraw nor re-pop the same pill.
     last_file_problems: Vec<String>,
+    /// True only when the user explicitly dismissed the active file-problem pill (stays false
+    /// when another error toast merely displaced it).
+    file_problem_dismissed: bool,
     /// Live setting edits that could not be saved to `config.toml` (e.g. read-only file or
     /// syntax error). Flushed with the next save that succeeds, and preserved across reloads
     /// whenever `config.toml` did not deliberately set those keys to another value.
@@ -528,6 +531,7 @@ impl State {
             setting_queue: Default::default(),
             file_problems: [Vec::new(), Vec::new(), initial_mod_problems],
             last_file_problems: Vec::new(),
+            file_problem_dismissed: false,
             unsaved_config_edits: Vec::new(),
             theme,
             b,
@@ -938,7 +942,15 @@ impl State {
     /// Dismisses the toast visible in the active space (restoring any held persistent toast if
     /// the dismissed toast was transient). Never touches hidden private toasts from a normal space.
     pub fn dismiss_toast(&mut self) -> bool {
-        let changed = self.toast.dismiss_for(self.b.in_private());
+        let in_private = self.b.in_private();
+        if let Some(expected) = self.current_file_problem_text()
+            && self.toast.active_for(in_private).is_some_and(|t| {
+                t.source == lointain_core::toast::ToastSource::Config && t.message == expected
+            })
+        {
+            self.file_problem_dismissed = true;
+        }
+        let changed = self.toast.dismiss_for(in_private);
         self.toast_last_clock = None;
         self.toast_measured_size = None;
         changed
