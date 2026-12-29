@@ -45,6 +45,7 @@
 #  22. an extension's popup with no page on screen: over Settings it opens as a popup and is told its
 #      tab is a blank one, never a page loaded out of sight; over a Space with no tab, whose
 #      profile was not open yet, it runs in that Space's jar
+#  23. an extension's popup is shown once, at its own size, never empty while its page loads
 # What needs focus (real keys into the page, the bar holding while the app starts) is in
 # scripts/check-live-focus.sh. What a replay or a trace already proves is not repeated here
 # (crates/app/tests/engine_replay/, scripts/check-traces.sh): pages, titles, navigation, find,
@@ -637,8 +638,17 @@ run_22() {
   if grep -qF 'url=chrome-extension://' <(grep -F '[create_tab]' "$log"); then bad "it opened as a tab"; else ok "never as a tab"; fi
 }
 
+run_23() {
+  echo "run 23: an extension's popup is seen only at its own size"
+  rm -rf "$home"
+  # Its page is empty until its script draws it, as a password manager's is.
+  LOINTAIN_EXTENSIONS="$PWD/crates/app/tests/pages/ext-late-popup" LOINTAIN_DEBUG=1 launch 9 "1:keep-bar,5:popup,7:popup" "https://www.gnu.org/"
+  expect "it is shown once its page is drawn" '[popover] show 480x600 after'
+  n=$(grep -cF '[popover] show ' "$log"); if [ "$n" -eq 1 ]; then ok "never while it is empty"; else bad "shown $n times, not once"; fi
+}
+
 # Longest first, so the slow runs do not start last.
-order="18 19 20 21 22 17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9"
+order="18 19 20 21 22 17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9 23"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
 # LOINTAIN_CHECK_ONLY="17 18": those runs alone, while working on what they check.
 order=${LOINTAIN_CHECK_ONLY:-$order}
@@ -662,7 +672,7 @@ trap 'exit 143' TERM INT
 running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/dev/null && n=$((n + 1)); done; echo $n; }
 # The sites the runs visit are our own pages on this Mac.
 source scripts/test-sites.sh
-echo "22 checks, $jobs at a time (about 60 s); each prints its report when all are done"
+echo "23 checks, $jobs at a time (about 60 s); each prints its report when all are done"
 exec 3>&2
 for n in $order; do
   while [ "$(running)" -ge "$jobs" ]; do sleep 0.2; done
@@ -681,4 +691,4 @@ fails=$(cat "$out"/[0-9]*.out | grep -c '^  FAIL')
 for n in $(tr " " "\n" <<<"$order" | sort -n); do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
 
 echo
-if [ "$fails" -eq 0 ]; then echo "all live checks passed (22 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all live checks passed (23 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi

@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "Late Popup",
+  "version": "1.0",
+  "description": "Test: a popup that is empty until its script draws it, as a password manager's is.",
+  "action": { "default_popup": "popup.html" }
+}

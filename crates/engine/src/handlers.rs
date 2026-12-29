@@ -1181,6 +1181,9 @@ wrap_load_handler! {
                     let u = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
                     eprintln!("[popover] loading={} url={u}", is_loading != 0);
                 }
+                if is_loading == 0 {
+                    popover_loaded();
+                }
                 return;
             }
             if key == ANCHOR {
