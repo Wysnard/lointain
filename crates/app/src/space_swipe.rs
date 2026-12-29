@@ -500,7 +500,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
     c = c.child(ui::rule(l));
 
     // New tab, as the sidebar draws it at rest.
-    c = c.child(ui::new_tab(l, &s.keymap.hint("bar.open")));
+    c = c.child(ui::new_tab(l, &s.keymap().hint("bar.open")));
     let regular: Vec<El> = sp.own_folders().map(folder).collect();
     if !regular.is_empty() {
         c = c.child(zone(regular));

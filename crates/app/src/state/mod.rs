@@ -368,7 +368,7 @@ pub struct State {
     /// Headless snapshots draw the bar inside the main window.
     pub bar_inline: bool,
     /// keys.toml, laid over the defaults (the last good version when the file has a mistake).
-    pub keymap: lointain_core::keys::Keymap,
+    pub(super) keymap: lointain_core::keys::Keymap,
     /// The extension whose popup is open over the page, by id.
     pub popover: Option<String>,
     /// Downloads this session, newest last, until dismissed.

@@ -14,7 +14,8 @@ use lointain_core::{SpaceColor, SpaceId};
 use lointain_core::commands::Action;
 use lointain_core::config::{Config, TRANSPARENCY};
 use lointain_core::config_edit::{
-    SEARCH_PRESETS, TomlValue, save_key_binding, validate_search_url,
+    KeyChange, KeyChangeError, KeyChangeResult, KeyConflict, KeyOutcome, KeySaveError, SEARCH_PRESETS, TomlValue,
+    change_keys, keymap_overrides_toml, save_keys_change, validate_search_url,
 };
 use lointain_core::keys::{BINDINGS, Chord, Keymap};
 use lointain_core::settings::SettingSection;
@@ -173,13 +174,19 @@ pub struct Feedback {
     pub at: Instant,
 }
 
+/// Which shortcut operation triggered a pending conflict prompt in Settings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConflictAction {
+    Bind(Chord),
+    Reset,
+}
+
 /// A pending shortcut conflict waiting for the user to confirm "Replace" or "Cancel".
 #[derive(Clone, Debug)]
 pub struct ShortcutConflict {
     pub target_id: String,
-    pub chord: Chord,
-    pub other_id: String,
-    pub other_title: String,
+    pub action: ConflictAction,
+    pub conflicts: Vec<KeyConflict>,
 }
 
 /// Transient UI state for the Settings tab (`lointain://settings`).
@@ -893,31 +900,43 @@ pub fn toggle_mods_enabled(s: &mut State) {
 
 // ---- Shortcuts & resetting defaults -------------------------------------------------------------
 
-fn is_macos_reserved(chord: &Chord) -> bool {
-    lointain_core::settings::is_macos_reserved_chord(chord)
+/// Applies a [`KeyChange`] through `crates/core`'s single pure `change_keys` path:
+/// disk-first atomic save on real config dirs, or effective-override composition in `/nonexistent`
+/// (headless tests/scenes) mode so consecutive edits never clobber each other.
+fn apply_keys_change(s: &State, change: KeyChange) -> Result<KeyChangeResult, KeySaveError> {
+    if s.dir.as_os_str() == "/nonexistent" {
+        let src = keymap_overrides_toml(s.keymap());
+        change_keys(&src, change).map_err(KeySaveError::Change)
+    } else {
+        save_keys_change(&s.dir.join("keys.toml"), change)
+    }
 }
 
-fn commit_chord(s: &mut State, id: &str, chord: Chord) {
-    let chord_text = chord.text();
-    let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
+/// Commits a recorded chord for `id`, updating `keys.toml` and `State`'s keymap immediately.
+/// Refuses system-reserved chords (`⌘Q`, `⌘H`, `⌘C`/`⌘V`/`⌘X`/`⌘A`/`⌘Z`) and offers one-click
+/// replacement when another command already owns the chord.
+pub fn record_chord(s: &mut State, id: &str, chord: Chord) {
     let title = command_title(id).to_string();
-    if s.dir.as_os_str() == "/nonexistent" {
-        let next_src = lointain_core::config_edit::set_key_binding("", id, Some(&[chord_text]));
-        if let Ok(km) = Keymap::parse(&next_src, &actions) {
-            s.set_keymap(km);
+    match apply_keys_change(
+        s,
+        KeyChange::Bind { id: id.to_string(), chords: vec![chord.text()], replace: false },
+    ) {
+        Ok(res) => {
+            s.set_keymap(res.keymap);
             s.settings.recording_key = None;
-            s.settings.pending_conflict = None;
             set_feedback(s, FeedbackField::Global, format!("{title}: {}", chord.glyphs()), false);
         }
-        return;
-    }
-    let path = s.dir.join("keys.toml");
-    match save_key_binding(&path, id, Some(&[chord_text]), &actions) {
-        Ok(km) => {
-            s.set_keymap(km);
-            s.settings.recording_key = None;
-            s.settings.pending_conflict = None;
-            set_feedback(s, FeedbackField::Global, format!("{title}: {}", chord.glyphs()), false);
+        Err(KeySaveError::Change(KeyChangeError::ReservedChord(c))) => {
+            set_feedback(s, FeedbackField::Shortcut(id.to_string()), format!("{} is reserved by macOS", c.glyphs()), true);
+        }
+        Err(KeySaveError::Change(KeyChangeError::Conflict { target_id, conflicts, .. })) => {
+            let summary = KeyChangeError::format_conflict_summary(&conflicts);
+            s.settings.pending_conflict = Some(ShortcutConflict {
+                target_id: target_id.to_string(),
+                action: ConflictAction::Bind(chord),
+                conflicts,
+            });
+            set_feedback(s, FeedbackField::Shortcut(target_id.to_string()), summary, true);
         }
         Err(reason) => {
             set_feedback(s, FeedbackField::Shortcut(id.to_string()), format!("Couldn't save keys.toml ({reason})"), true);
@@ -925,69 +944,27 @@ fn commit_chord(s: &mut State, id: &str, chord: Chord) {
     }
 }
 
-/// Commits a recorded chord for `id`, updating `keys.toml` and `State.keymap` immediately.
-/// Refuses system-reserved chords (`⌘Q`, `⌘H`, `⌘C`/`⌘V`/`⌘X`/`⌘A`/`⌘Z`) and offers one-click
-/// replacement when another command already owns the chord.
-pub fn record_chord(s: &mut State, id: &str, chord: Chord) {
-    if is_macos_reserved(&chord) {
-        set_feedback(s, FeedbackField::Shortcut(id.to_string()), format!("{} is reserved by macOS", chord.glyphs()), true);
-        return;
-    }
-    if let Some(other) = s.keymap.lookup(&chord)
-        && other != id
-    {
-        let other_title = command_title(other).to_string();
-        s.settings.pending_conflict = Some(ShortcutConflict {
-            target_id: id.to_string(),
-            chord,
-            other_id: other.to_string(),
-            other_title: other_title.clone(),
-        });
-        set_feedback(
-            s,
-            FeedbackField::Shortcut(id.to_string()),
-            format!("{} is already used by {other_title}", chord.glyphs()),
-            true,
-        );
-        return;
-    }
-    commit_chord(s, id, chord);
-}
-
-/// Resolves a pending shortcut conflict by removing only the conflicting chord from the previous
-/// owner (preserving any other chords it has) and assigning the chord to the target command.
+/// Resolves a pending shortcut conflict (from recording or resetting) by atomically removing only
+/// the conflicting chord(s) from their previous owner(s) and applying the target binding or reset
+/// in one `keys.toml` write.
 pub fn replace_conflict_chord(s: &mut State) {
     let Some(conflict) = s.settings.pending_conflict.take() else { return };
-    let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
-    let chord_text = conflict.chord.text();
     let target_title = command_title(&conflict.target_id).to_string();
-    let remaining: Vec<String> = s
-        .keymap
-        .chords(&conflict.other_id)
-        .into_iter()
-        .filter(|c| *c != conflict.chord)
-        .map(|c| c.text())
-        .collect();
-    if s.dir.as_os_str() == "/nonexistent" {
-        let s1 = lointain_core::config_edit::set_key_binding("", &conflict.other_id, Some(&remaining));
-        let s2 = lointain_core::config_edit::set_key_binding(&s1, &conflict.target_id, Some(&[chord_text]));
-        if let Ok(km) = Keymap::parse(&s2, &actions) {
-            s.set_keymap(km);
+    let (change, ok_msg) = match conflict.action {
+        ConflictAction::Bind(chord) => (
+            KeyChange::Bind { id: conflict.target_id.clone(), chords: vec![chord.text()], replace: true },
+            format!("{target_title}: {}", chord.glyphs()),
+        ),
+        ConflictAction::Reset => (
+            KeyChange::Reset { id: conflict.target_id.clone(), replace: true },
+            format!("Reset {target_title} to default"),
+        ),
+    };
+    match apply_keys_change(s, change) {
+        Ok(res) => {
+            s.set_keymap(res.keymap);
             s.settings.recording_key = None;
-            set_feedback(s, FeedbackField::Global, format!("{target_title}: {}", conflict.chord.glyphs()), false);
-        }
-        return;
-    }
-    let path = s.dir.join("keys.toml");
-    if let Err(reason) = save_key_binding(&path, &conflict.other_id, Some(&remaining), &actions) {
-        set_feedback(s, FeedbackField::Shortcut(conflict.target_id), format!("Couldn't save keys.toml ({reason})"), true);
-        return;
-    }
-    match save_key_binding(&path, &conflict.target_id, Some(&[chord_text]), &actions) {
-        Ok(km) => {
-            s.set_keymap(km);
-            s.settings.recording_key = None;
-            set_feedback(s, FeedbackField::Global, format!("{target_title}: {}", conflict.chord.glyphs()), false);
+            set_feedback(s, FeedbackField::Global, ok_msg, false);
         }
         Err(reason) => {
             set_feedback(s, FeedbackField::Shortcut(conflict.target_id), format!("Couldn't save keys.toml ({reason})"), true);
@@ -996,24 +973,11 @@ pub fn replace_conflict_chord(s: &mut State) {
 }
 
 pub fn unbind_key(s: &mut State, id: &str) {
-    let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
     let title = command_title(id).to_string();
-    if s.dir.as_os_str() == "/nonexistent" {
-        let next_src = lointain_core::config_edit::set_key_binding("", id, Some(&[]));
-        if let Ok(km) = Keymap::parse(&next_src, &actions) {
-            s.set_keymap(km);
+    match apply_keys_change(s, KeyChange::Unbind { id: id.to_string() }) {
+        Ok(res) => {
+            s.set_keymap(res.keymap);
             s.settings.recording_key = None;
-            s.settings.pending_conflict = None;
-            set_feedback(s, FeedbackField::Global, format!("Cleared shortcut for {title}"), false);
-        }
-        return;
-    }
-    let path = s.dir.join("keys.toml");
-    match save_key_binding(&path, id, Some(&[]), &actions) {
-        Ok(km) => {
-            s.set_keymap(km);
-            s.settings.recording_key = None;
-            s.settings.pending_conflict = None;
             set_feedback(s, FeedbackField::Global, format!("Cleared shortcut for {title}"), false);
         }
         Err(reason) => {
@@ -1023,25 +987,21 @@ pub fn unbind_key(s: &mut State, id: &str) {
 }
 
 pub fn reset_key(s: &mut State, id: &str) {
-    let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
     let title = command_title(id).to_string();
-    if s.dir.as_os_str() == "/nonexistent" {
-        let next_src = lointain_core::config_edit::set_key_binding("", id, None);
-        if let Ok(km) = Keymap::parse(&next_src, &actions) {
-            s.set_keymap(km);
+    match apply_keys_change(s, KeyChange::Reset { id: id.to_string(), replace: false }) {
+        Ok(res) => {
+            s.set_keymap(res.keymap);
             s.settings.recording_key = None;
-            s.settings.pending_conflict = None;
             set_feedback(s, FeedbackField::Global, format!("Reset {title} to default"), false);
         }
-        return;
-    }
-    let path = s.dir.join("keys.toml");
-    match save_key_binding(&path, id, None, &actions) {
-        Ok(km) => {
-            s.set_keymap(km);
-            s.settings.recording_key = None;
-            s.settings.pending_conflict = None;
-            set_feedback(s, FeedbackField::Global, format!("Reset {title} to default"), false);
+        Err(KeySaveError::Change(KeyChangeError::Conflict { target_id, conflicts, .. })) => {
+            let summary = KeyChangeError::format_conflict_summary(&conflicts);
+            s.settings.pending_conflict = Some(ShortcutConflict {
+                target_id: target_id.to_string(),
+                action: ConflictAction::Reset,
+                conflicts,
+            });
+            set_feedback(s, FeedbackField::Shortcut(target_id.to_string()), summary, true);
         }
         Err(reason) => {
             set_feedback(s, FeedbackField::Shortcut(id.to_string()), format!("Couldn't save keys.toml ({reason})"), true);
@@ -1108,97 +1068,40 @@ pub fn apply_shortcut_from_bar(
     chords: Option<Vec<String>>,
     replace: bool,
 ) -> Result<String, String> {
-    lointain_core::settings::validate_shortcut_id(id)?;
-    let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
-    let title = lointain_core::settings::shortcut_title(id).to_string();
-
-    let mut parsed_chords = Vec::new();
-    if let Some(ref list) = chords {
-        for raw in list {
-            let chord = Chord::parse(raw).map_err(|e| format!("Invalid chord '{raw}': {e}"))?;
-            if lointain_core::settings::is_macos_reserved_chord(&chord) {
-                let err = format!("{} is reserved by macOS", chord.glyphs());
-                s.warn(&err);
-                return Err(err);
-            }
-            parsed_chords.push(chord);
-        }
-    }
-
-    let mut cleared_owners: Vec<String> = Vec::new();
-    for chord in &parsed_chords {
-        if let Some(other) = s.keymap.lookup(chord)
-            && other != id
-        {
-            if !replace {
-                let other_title = lointain_core::settings::shortcut_title(other);
-                let err = format!("{} is already used by {other_title}", chord.glyphs());
-                s.warn(&err);
-                return Err(err);
-            }
-            if !cleared_owners.iter().any(|o| o == other) {
-                cleared_owners.push(other.to_string());
-            }
-        }
-    }
-
-    let chord_texts_opt: Option<Vec<String>> = chords.map(|_| parsed_chords.iter().map(|c| c.text()).collect());
-    let km = if s.dir.as_os_str() == "/nonexistent" {
-        let mut src = String::new();
-        for owner in &cleared_owners {
-            let remaining: Vec<String> = s
-                .keymap
-                .chords(owner)
-                .into_iter()
-                .filter(|c| !parsed_chords.contains(c))
-                .map(|c| c.text())
-                .collect();
-            src = lointain_core::config_edit::set_key_binding(&src, owner, Some(&remaining));
-        }
-        let next = lointain_core::config_edit::set_key_binding(&src, id, chord_texts_opt.as_deref());
-        Keymap::parse(&next, &actions)?
-    } else {
-        let path = s.dir.join("keys.toml");
-        for owner in &cleared_owners {
-            let remaining: Vec<String> = s
-                .keymap
-                .chords(owner)
-                .into_iter()
-                .filter(|c| !parsed_chords.contains(c))
-                .map(|c| c.text())
-                .collect();
-            save_key_binding(&path, owner, Some(&remaining), &actions)?;
-        }
-        save_key_binding(&path, id, chord_texts_opt.as_deref(), &actions)?
+    let change = match chords {
+        None => KeyChange::Reset { id: id.to_string(), replace },
+        Some(v) if v.is_empty() => KeyChange::Unbind { id: id.to_string() },
+        Some(v) => KeyChange::Bind { id: id.to_string(), chords: v, replace },
     };
-    s.set_keymap(km);
-    let glyphs = s.keymap.hint(id);
-    let msg = match chord_texts_opt {
-        None => format!("Reset {title} shortcut to default"),
-        Some(ref v) if v.is_empty() => format!("Unbound shortcut for {title}"),
-        Some(_) => format!("{title}: {glyphs}"),
+    let res = match apply_keys_change(s, change) {
+        Ok(res) => res,
+        Err(err) => {
+            let msg = err.to_string();
+            if matches!(
+                err,
+                KeySaveError::Change(KeyChangeError::ReservedChord(_) | KeyChangeError::Conflict { .. })
+            ) {
+                s.warn(&msg);
+            }
+            return Err(msg);
+        }
+    };
+    let outcome = res.outcome;
+    s.set_keymap(res.keymap);
+    let msg = match outcome {
+        KeyOutcome::Reset { id, .. } => format!("Reset {} shortcut to default", lointain_core::settings::shortcut_title(id)),
+        KeyOutcome::Unbound { id } => format!("Unbound shortcut for {}", lointain_core::settings::shortcut_title(id)),
+        KeyOutcome::Bound { id, .. } => format!("{}: {}", lointain_core::settings::shortcut_title(id), s.keymap().hint(id)),
+        KeyOutcome::ResetAll => "All shortcuts reset to defaults".to_string(),
     };
     s.notify_success(&msg);
     Ok(msg)
 }
 
-/// Resets every shortcut override in `keys.toml` to Lointain's defaults and updates `State.keymap`.
+/// Resets every shortcut override in `keys.toml` to Lointain's defaults and updates `State`'s keymap.
 pub fn reset_all_shortcuts_from_bar(s: &mut State) -> Result<String, String> {
-    let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
-    if s.dir.as_os_str() != "/nonexistent" {
-        let path = s.dir.join("keys.toml");
-        let src = lointain_core::config_edit::read_existing(&path)?;
-        if !src.trim().is_empty() {
-            Keymap::parse(&src, &actions).map_err(|e| format!("keys.toml has an error ({e})"))?;
-        }
-        let updated = lointain_core::config_edit::reset_key_bindings(&src);
-        let km = Keymap::parse(&updated, &actions)?;
-        lointain_core::config_edit::write_preserving_symlink(&path, &updated)
-            .map_err(|e| format!("Couldn't save keys.toml ({e})"))?;
-        s.set_keymap(km);
-    } else {
-        s.set_keymap(Keymap::default());
-    }
+    let res = apply_keys_change(s, KeyChange::ResetAll).map_err(|e| e.to_string())?;
+    s.set_keymap(res.keymap);
     let msg = "All shortcuts reset to defaults".to_string();
     s.notify_success(&msg);
     Ok(msg)
@@ -1577,29 +1480,29 @@ mod tests {
 
         let chord = Chord::parse("cmd+b").unwrap();
         record_chord(&mut s, "sidebar.toggle", chord);
-        assert_eq!(s.keymap.hint("sidebar.toggle"), "⌘B");
+        assert_eq!(s.keymap().hint("sidebar.toggle"), "⌘B");
 
         // Attempting to bind an already-owned chord (⌘T owned by bar.open) offers conflict replace.
         let taken = Chord::parse("cmd+t").unwrap();
         record_chord(&mut s, "find.open", taken);
-        assert_eq!(s.keymap.hint("bar.open"), "⌘T");
-        assert_eq!(s.keymap.hint("find.open"), "⌘F");
+        assert_eq!(s.keymap().hint("bar.open"), "⌘T");
+        assert_eq!(s.keymap().hint("find.open"), "⌘F");
         assert!(s.settings.pending_conflict.is_some());
 
         // One-click Replace transfers ⌘T to find.open and unbinds bar.open.
         replace_conflict_chord(&mut s);
-        assert_eq!(s.keymap.hint("find.open"), "⌘T");
-        assert_eq!(s.keymap.hint("bar.open"), "");
+        assert_eq!(s.keymap().hint("find.open"), "⌘T");
+        assert_eq!(s.keymap().hint("bar.open"), "");
 
         // macOS reserved shortcuts (⌘Q, ⌘V) are refused.
         record_chord(&mut s, "sidebar.toggle", Chord::parse("cmd+v").unwrap());
-        assert_eq!(s.keymap.hint("sidebar.toggle"), "⌘B");
+        assert_eq!(s.keymap().hint("sidebar.toggle"), "⌘B");
 
         unbind_key(&mut s, "sidebar.toggle");
-        assert_eq!(s.keymap.hint("sidebar.toggle"), "");
+        assert_eq!(s.keymap().hint("sidebar.toggle"), "");
 
         reset_key(&mut s, "sidebar.toggle");
-        assert_eq!(s.keymap.hint("sidebar.toggle"), "⌘S");
+        assert_eq!(s.keymap().hint("sidebar.toggle"), "⌘S");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1814,7 +1717,7 @@ mod tests {
             let bind_row = s.scope_items().into_iter().next().unwrap();
             s.choose_followup(Some(bind_row), false, false, tx);
         });
-        assert_eq!(rt.state.keymap.hint("sidebar.toggle"), "⌘B");
+        assert_eq!(rt.state.keymap().hint("sidebar.toggle"), "⌘B");
         let keys_toml = std::fs::read_to_string(dir.join("keys.toml")).unwrap();
         assert!(keys_toml.contains("\"sidebar.toggle\" = \"cmd+b\""));
 

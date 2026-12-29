@@ -92,7 +92,7 @@ pub fn draw(s: &State) {
     let slots = s.numbered_slots();
     for n in 1..=9 {
         let Some(id) = s.numbered_tab(&slots, n) else { continue };
-        let key = s.keymap.chords(&format!("tab.{n}")).into_iter().find(|c| c.cmd && !c.alt && !c.ctrl && !c.shift);
+        let key = s.keymap().chords(&format!("tab.{n}")).into_iter().find(|c| c.cmd && !c.alt && !c.ctrl && !c.shift);
         // The last tab of a short list has a number of its own beside ⌘9.
         if let Some(key) = key
             && !drawn.iter().any(|(t, _)| *t == id)

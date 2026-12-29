@@ -3,11 +3,13 @@
 //! resulting TOML before writing, and preserves comments, inline notes, key order, line endings
 //! (LF or CRLF), file permissions, and dotfiles symlinks.
 
+use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::commands::Action;
 use crate::config::Config;
-use crate::keys::Keymap;
+use crate::keys::{Chord, Keymap};
 
 /// A typed TOML scalar or string array written into `config.toml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -414,21 +416,353 @@ pub fn save_config_key(path: &Path, table: Option<&str>, key: &str, value: &Toml
     save_config_keys(path, &[(table, key, value.clone())])
 }
 
-/// Safely patches a shortcut binding in `keys.toml`: refuses unreadable or broken `keys.toml`,
-/// validates the patched text with `Keymap::parse` before writing, and preserves permissions/symlinks.
-pub fn save_key_binding(path: &Path, id: &str, chords: Option<&[String]>, actions: &[&str]) -> Result<Keymap, String> {
-    let src = read_existing(path)?;
-    if !src.trim().is_empty() {
-        Keymap::parse(&src, actions).map_err(|e| format!("keys.toml has an error ({e}); fix it before saving from Settings"))?;
+/// A keyboard shortcut edit applied to `keys.toml` via [`change_keys`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeyChange {
+    /// Assign `chords` to `id` (an empty list unbinds `id`). When `replace` is true, conflicting
+    /// chords are removed from their current owners in the same atomic edit.
+    Bind { id: String, chords: Vec<String>, replace: bool },
+    /// Explicitly unbind `id` (`"id" = ""`).
+    Unbind { id: String },
+    /// Reset `id` to its default chord(s) by removing its custom line. When `replace` is true, any
+    /// other command currently owning one of `id`'s default chords loses that chord atomically.
+    Reset { id: String, replace: bool },
+    /// Remove all custom shortcut overrides so every command returns to its default.
+    ResetAll,
+}
+
+/// One conflicting chord currently owned by another command.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyConflict {
+    pub chord: Chord,
+    pub owner_id: String,
+    pub owner_title: String,
+}
+
+/// Why [`change_keys`] refused an edit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeyChangeError {
+    /// Existing `keys.toml` could not be parsed.
+    BrokenFile(String),
+    /// Unknown shortcut command id.
+    UnknownCommand(String),
+    /// Invalid chord syntax.
+    InvalidChord { raw: String, reason: String },
+    /// Chord is reserved by macOS (e.g. `⌘Q`, `⌘C`).
+    ReservedChord(Chord),
+    /// One or more target chords are already owned by another command and `replace` was false.
+    Conflict {
+        target_id: &'static str,
+        target_title: &'static str,
+        conflicts: Vec<KeyConflict>,
+        is_reset: bool,
+    },
+    /// The patched `keys.toml` failed post-parse verification.
+    InvalidResult(String),
+}
+
+impl KeyChangeError {
+    /// Formats a conflict for human-facing surfaces (Settings / command bar).
+    pub fn format_conflict_summary(conflicts: &[KeyConflict]) -> String {
+        match conflicts {
+            [c] => format!("{} is already used by {}", c.chord.glyphs(), c.owner_title),
+            many => {
+                let parts: Vec<String> = many.iter().map(|c| format!("{} ({})", c.chord.glyphs(), c.owner_title)).collect();
+                format!("{} are already in use", parts.join(", "))
+            }
+        }
     }
-    let updated = set_key_binding(&src, id, chords);
-    let parsed = Keymap::parse(&updated, actions)?;
-    write_preserving_symlink(path, &updated).map_err(|e| match e.kind() {
+
+    /// Formats an error for CLI output (includes chord text, owner command ids, and `--replace`).
+    pub fn to_cli_message(&self) -> String {
+        match self {
+            KeyChangeError::BrokenFile(e) => format!("keys.toml has an error ({e}); fix it before saving"),
+            KeyChangeError::UnknownCommand(id) => {
+                format!("unknown shortcut command '{id}'. Run `lointain keys list` to see all commands.")
+            }
+            KeyChangeError::InvalidChord { raw, reason } => {
+                format!("invalid shortcut chord '{raw}': {reason} (use e.g. cmd+b, ctrl+shift+k, f5)")
+            }
+            KeyChangeError::ReservedChord(c) => format!("{} ({}) is reserved by macOS", c.glyphs(), c.text()),
+            KeyChangeError::Conflict { conflicts, .. } => match conflicts.as_slice() {
+                [c] => format!(
+                    "{} ({}) is already used by {} ({}); pass --replace to reassign",
+                    c.chord.glyphs(),
+                    c.chord.text(),
+                    c.owner_id,
+                    c.owner_title
+                ),
+                many => {
+                    let parts: Vec<String> = many
+                        .iter()
+                        .map(|c| format!("{} ({}) by {} ({})", c.chord.glyphs(), c.chord.text(), c.owner_id, c.owner_title))
+                        .collect();
+                    format!("already used: {}; pass --replace to reassign", parts.join(", "))
+                }
+            },
+            KeyChangeError::InvalidResult(e) => e.clone(),
+        }
+    }
+}
+
+impl fmt::Display for KeyChangeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            KeyChangeError::BrokenFile(e) => write!(f, "keys.toml has an error ({e}); fix it before saving"),
+            KeyChangeError::UnknownCommand(id) => {
+                write!(f, "unknown shortcut command '{id}'. Run `lointain keys list` to see all commands.")
+            }
+            KeyChangeError::InvalidChord { raw, reason } => write!(f, "Invalid chord '{raw}': {reason}"),
+            KeyChangeError::ReservedChord(c) => write!(f, "{} is reserved by macOS", c.glyphs()),
+            KeyChangeError::Conflict { conflicts, .. } => f.write_str(&Self::format_conflict_summary(conflicts)),
+            KeyChangeError::InvalidResult(e) => f.write_str(e),
+        }
+    }
+}
+
+/// What [`change_keys`] performed on success.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeyOutcome {
+    Bound {
+        id: &'static str,
+        chords: Vec<Chord>,
+        replaced: Vec<String>,
+    },
+    Unbound {
+        id: &'static str,
+    },
+    Reset {
+        id: &'static str,
+        chords: Vec<Chord>,
+        replaced: Vec<String>,
+    },
+    ResetAll,
+}
+
+/// Output of a successful [`change_keys`] call: one patched `keys.toml`, its parsed `Keymap`,
+/// and the structured outcome.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyChangeResult {
+    pub text: String,
+    pub keymap: Keymap,
+    pub outcome: KeyOutcome,
+}
+
+/// Error returned by [`save_keys_change`] when reading, validating, or writing `keys.toml`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeySaveError {
+    Read(String),
+    Change(KeyChangeError),
+    Write(String),
+}
+
+impl KeySaveError {
+    pub fn to_cli_message(&self) -> String {
+        match self {
+            KeySaveError::Read(e) | KeySaveError::Write(e) => e.clone(),
+            KeySaveError::Change(e) => e.to_cli_message(),
+        }
+    }
+}
+
+impl fmt::Display for KeySaveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            KeySaveError::Read(e) | KeySaveError::Write(e) => f.write_str(e),
+            KeySaveError::Change(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+/// Normalizes a shortcut command id (including legacy ids in `OLD_IDS`) to its canonical
+/// `&'static str`, or `None` if unknown.
+pub fn canonical_shortcut_id(id: &str) -> Option<&'static str> {
+    let now = crate::commands::current_id(id);
+    if let Some((cmd, _)) = crate::settings::all_shortcut_commands().into_iter().find(|(cmd, _)| *cmd == now) {
+        return Some(cmd);
+    }
+    Action::from_id(now).map(|a| a.id())
+}
+
+fn format_io_error(e: io::Error) -> String {
+    match e.kind() {
         io::ErrorKind::PermissionDenied => "permission denied".to_string(),
         io::ErrorKind::ReadOnlyFilesystem => "read-only file".to_string(),
         _ => format!("write failed ({e})"),
-    })?;
-    Ok(parsed)
+    }
+}
+
+/// Pure single-source-of-truth transition for all `keys.toml` edits (Settings, command bar, CLI).
+///
+/// Validates existing `keys.toml`, normalizes legacy command ids via `current_id`, validates
+/// chords and macOS-reserved bindings, detects conflicts for both `Bind` and `Reset`, and returns
+/// one patched `keys.toml` string (preserving comments, CRLF/LF, and unrelated keys) alongside
+/// the parsed [`Keymap`].
+pub fn change_keys(text: &str, change: KeyChange) -> Result<KeyChangeResult, KeyChangeError> {
+    let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
+    let current_km = if text.trim().is_empty() {
+        Keymap::default()
+    } else {
+        Keymap::parse(text, &actions).map_err(KeyChangeError::BrokenFile)?
+    };
+
+    match change {
+        KeyChange::ResetAll => {
+            let updated = reset_key_bindings(text);
+            let keymap = Keymap::parse(&updated, &actions).map_err(KeyChangeError::InvalidResult)?;
+            Ok(KeyChangeResult { text: updated, keymap, outcome: KeyOutcome::ResetAll })
+        }
+        KeyChange::Unbind { id } => {
+            let id = canonical_shortcut_id(&id).ok_or_else(|| KeyChangeError::UnknownCommand(id))?;
+            let updated = set_key_binding(text, id, Some(&[]));
+            let keymap = Keymap::parse(&updated, &actions).map_err(KeyChangeError::InvalidResult)?;
+            Ok(KeyChangeResult { text: updated, keymap, outcome: KeyOutcome::Unbound { id } })
+        }
+        KeyChange::Bind { id, chords, replace } => {
+            let id = canonical_shortcut_id(&id).ok_or_else(|| KeyChangeError::UnknownCommand(id))?;
+            if chords.is_empty() {
+                let updated = set_key_binding(text, id, Some(&[]));
+                let keymap = Keymap::parse(&updated, &actions).map_err(KeyChangeError::InvalidResult)?;
+                return Ok(KeyChangeResult { text: updated, keymap, outcome: KeyOutcome::Unbound { id } });
+            }
+
+            let mut parsed_chords: Vec<Chord> = Vec::with_capacity(chords.len());
+            for raw in &chords {
+                let chord = Chord::parse(raw).map_err(|reason| KeyChangeError::InvalidChord { raw: raw.clone(), reason })?;
+                if crate::settings::is_macos_reserved_chord(&chord) {
+                    return Err(KeyChangeError::ReservedChord(chord));
+                }
+                if !parsed_chords.contains(&chord) {
+                    parsed_chords.push(chord);
+                }
+            }
+
+            let mut conflicts: Vec<KeyConflict> = Vec::new();
+            for &chord in &parsed_chords {
+                if let Some(other) = current_km.lookup(&chord)
+                    && other != id
+                {
+                    conflicts.push(KeyConflict {
+                        chord,
+                        owner_id: other.to_string(),
+                        owner_title: crate::settings::shortcut_title(other).to_string(),
+                    });
+                }
+            }
+
+            if !conflicts.is_empty() && !replace {
+                return Err(KeyChangeError::Conflict {
+                    target_id: id,
+                    target_title: crate::settings::shortcut_title(id),
+                    conflicts,
+                    is_reset: false,
+                });
+            }
+
+            let mut replaced: Vec<String> = Vec::new();
+            let mut updated = text.to_string();
+            for c in &conflicts {
+                if !replaced.iter().any(|o| o == &c.owner_id) {
+                    replaced.push(c.owner_id.clone());
+                }
+            }
+            for owner in &replaced {
+                let remaining: Vec<String> = current_km
+                    .chords(owner)
+                    .into_iter()
+                    .filter(|c| !parsed_chords.contains(c))
+                    .map(|c| c.text())
+                    .collect();
+                updated = set_key_binding(&updated, owner, Some(&remaining));
+            }
+            let chord_texts: Vec<String> = parsed_chords.iter().map(|c| c.text()).collect();
+            updated = set_key_binding(&updated, id, Some(&chord_texts));
+            let keymap = Keymap::parse(&updated, &actions).map_err(KeyChangeError::InvalidResult)?;
+            Ok(KeyChangeResult {
+                text: updated,
+                keymap,
+                outcome: KeyOutcome::Bound { id, chords: parsed_chords, replaced },
+            })
+        }
+        KeyChange::Reset { id, replace } => {
+            let id = canonical_shortcut_id(&id).ok_or_else(|| KeyChangeError::UnknownCommand(id))?;
+            let defaults = Keymap::default().chords(id);
+
+            let mut conflicts: Vec<KeyConflict> = Vec::new();
+            for &chord in &defaults {
+                if let Some(other) = current_km.lookup(&chord)
+                    && other != id
+                {
+                    conflicts.push(KeyConflict {
+                        chord,
+                        owner_id: other.to_string(),
+                        owner_title: crate::settings::shortcut_title(other).to_string(),
+                    });
+                }
+            }
+
+            if !conflicts.is_empty() && !replace {
+                return Err(KeyChangeError::Conflict {
+                    target_id: id,
+                    target_title: crate::settings::shortcut_title(id),
+                    conflicts,
+                    is_reset: true,
+                });
+            }
+
+            let mut replaced: Vec<String> = Vec::new();
+            let mut updated = text.to_string();
+            for c in &conflicts {
+                if !replaced.iter().any(|o| o == &c.owner_id) {
+                    replaced.push(c.owner_id.clone());
+                }
+            }
+            for owner in &replaced {
+                let remaining: Vec<String> = current_km
+                    .chords(owner)
+                    .into_iter()
+                    .filter(|c| !defaults.contains(c))
+                    .map(|c| c.text())
+                    .collect();
+                updated = set_key_binding(&updated, owner, Some(&remaining));
+            }
+            updated = set_key_binding(&updated, id, None);
+            let keymap = Keymap::parse(&updated, &actions).map_err(KeyChangeError::InvalidResult)?;
+            let chords = keymap.chords(id);
+            Ok(KeyChangeResult {
+                text: updated,
+                keymap,
+                outcome: KeyOutcome::Reset { id, chords, replaced },
+            })
+        }
+    }
+}
+
+/// Serializes `km`'s effective overrides against [`Keymap::default()`] as valid `keys.toml` text.
+/// Used in `/nonexistent` (headless tests/scenes) mode so consecutive edits compose cleanly.
+pub fn keymap_overrides_toml(km: &Keymap) -> String {
+    let defaults = Keymap::default();
+    let unlisted = Action::UNLISTED.map(|a| a.id());
+    let ids = crate::settings::all_shortcut_commands().into_iter().map(|(id, _)| id).chain(unlisted);
+    let mut out = String::new();
+    for id in ids {
+        let cur = km.chords(id);
+        let def = defaults.chords(id);
+        if cur != def {
+            let texts: Vec<String> = cur.into_iter().map(|c| c.text()).collect();
+            out = set_key_binding(&out, id, Some(&texts));
+        }
+    }
+    out
+}
+
+/// Reads `keys.toml`, applies `change` via [`change_keys`], and writes the resulting text in one
+/// atomic operation preserving symlinks, permissions, comments, and line endings.
+pub fn save_keys_change(path: &Path, change: KeyChange) -> Result<KeyChangeResult, KeySaveError> {
+    let src = read_existing(path).map_err(KeySaveError::Read)?;
+    let res = change_keys(&src, change).map_err(KeySaveError::Change)?;
+    write_preserving_symlink(path, &res.text).map_err(|e| KeySaveError::Write(format_io_error(e)))?;
+    Ok(res)
 }
 
 #[cfg(test)]
@@ -604,5 +938,239 @@ mod tests {
         for p in SEARCH_PRESETS {
             assert!(validate_search_url(p.url).is_ok(), "preset {} invalid", p.name);
         }
+    }
+
+    #[test]
+    fn change_keys_bind_conflict_replace_unbind_reset_and_reset_all() {
+        let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
+
+        // Bind a free chord preserving comments.
+        let r1 = change_keys(
+            DEFAULT_KEYS,
+            KeyChange::Bind { id: "sidebar.toggle".into(), chords: vec!["cmd+b".into()], replace: false },
+        )
+        .expect("bind free chord");
+        assert!(r1.text.starts_with("# Lointain keyboard shortcuts."));
+        assert_eq!(r1.keymap.hint("sidebar.toggle"), "⌘B");
+        assert_eq!(Keymap::parse(&r1.text, &actions).unwrap(), r1.keymap);
+        assert_eq!(
+            r1.outcome,
+            KeyOutcome::Bound {
+                id: "sidebar.toggle",
+                chords: vec![Chord::parse("cmd+b").unwrap()],
+                replaced: vec![],
+            }
+        );
+
+        // Conflicting bind without replace is refused and names owner.
+        let err = change_keys(
+            &r1.text,
+            KeyChange::Bind { id: "find.open".into(), chords: vec!["cmd+b".into()], replace: false },
+        )
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            KeyChangeError::Conflict { target_id: "find.open", is_reset: false, ref conflicts, .. }
+            if conflicts.len() == 1 && conflicts[0].owner_id == "sidebar.toggle" && conflicts[0].chord == Chord::parse("cmd+b").unwrap()
+        ));
+
+        // Conflicting bind with replace atomically unbinds previous owner (which had only ⌘B) and binds target.
+        let r2 = change_keys(
+            &r1.text,
+            KeyChange::Bind { id: "find.open".into(), chords: vec!["cmd+b".into()], replace: true },
+        )
+        .expect("replace conflict");
+        assert_eq!(r2.keymap.hint("find.open"), "⌘B");
+        assert_eq!(r2.keymap.hint("sidebar.toggle"), "");
+        assert_eq!(Keymap::parse(&r2.text, &actions).unwrap(), r2.keymap);
+        assert_eq!(
+            r2.outcome,
+            KeyOutcome::Bound {
+                id: "find.open",
+                chords: vec![Chord::parse("cmd+b").unwrap()],
+                replaced: vec!["sidebar.toggle".into()],
+            }
+        );
+
+        // Unbind clears the command.
+        let r3 = change_keys(&r2.text, KeyChange::Unbind { id: "find.open".into() }).expect("unbind");
+        assert_eq!(r3.keymap.hint("find.open"), "");
+        assert_eq!(r3.outcome, KeyOutcome::Unbound { id: "find.open" });
+
+        // Reset restores default when default is free.
+        let r4 = change_keys(&r3.text, KeyChange::Reset { id: "sidebar.toggle".into(), replace: false }).expect("reset");
+        assert_eq!(r4.keymap.hint("sidebar.toggle"), "⌘S");
+        assert_eq!(
+            r4.outcome,
+            KeyOutcome::Reset {
+                id: "sidebar.toggle",
+                chords: vec![Chord::parse("cmd+s").unwrap()],
+                replaced: vec![],
+            }
+        );
+
+        // Reset all restores every command to defaults.
+        let r5 = change_keys(&r2.text, KeyChange::ResetAll).expect("reset all");
+        assert_eq!(r5.keymap, Keymap::default());
+        assert_eq!(r5.outcome, KeyOutcome::ResetAll);
+    }
+
+    #[test]
+    fn change_keys_reset_stolen_default_single_and_multi_chord() {
+        let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
+
+        // Steal sidebar.toggle's default (cmd+s) for find.open.
+        let r1 = change_keys(
+            "",
+            KeyChange::Bind { id: "find.open".into(), chords: vec!["cmd+s".into()], replace: true },
+        )
+        .unwrap();
+        assert_eq!(r1.keymap.hint("sidebar.toggle"), "");
+        assert_eq!(r1.keymap.hint("find.open"), "⌘S");
+
+        // Resetting sidebar.toggle without replace refuses and reports is_reset = true.
+        let err = change_keys(
+            &r1.text,
+            KeyChange::Reset { id: "sidebar.toggle".into(), replace: false },
+        )
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            KeyChangeError::Conflict { target_id: "sidebar.toggle", is_reset: true, ref conflicts, .. }
+            if conflicts.len() == 1 && conflicts[0].owner_id == "find.open" && conflicts[0].chord == Chord::parse("cmd+s").unwrap()
+        ));
+
+        // Resetting sidebar.toggle with replace strips cmd+s from find.open (leaving it explicitly
+        // unbound so its own default cmd+f does not resurface) and restores cmd+s to sidebar.toggle.
+        let r2 = change_keys(
+            &r1.text,
+            KeyChange::Reset { id: "sidebar.toggle".into(), replace: true },
+        )
+        .expect("reset with replace");
+        assert_eq!(r2.keymap.hint("sidebar.toggle"), "⌘S");
+        assert_eq!(r2.keymap.hint("find.open"), "");
+        assert_eq!(Keymap::parse(&r2.text, &actions).unwrap(), r2.keymap);
+        assert_eq!(
+            r2.outcome,
+            KeyOutcome::Reset {
+                id: "sidebar.toggle",
+                chords: vec![Chord::parse("cmd+s").unwrap()],
+                replaced: vec!["find.open".into()],
+            }
+        );
+
+        // Multi-chord default (tab.next has ctrl+cmd+down and ctrl+tab): two different commands
+        // steal each default chord, one with an extra chord that must be preserved.
+        let m1 = change_keys(
+            "",
+            KeyChange::Bind { id: "find.open".into(), chords: vec!["ctrl+cmd+down".into(), "cmd+b".into()], replace: true },
+        )
+        .unwrap();
+        let m2 = change_keys(
+            &m1.text,
+            KeyChange::Bind { id: "bar.edit".into(), chords: vec!["ctrl+tab".into()], replace: true },
+        )
+        .unwrap();
+        assert_eq!(m2.keymap.chords("tab.next"), vec![]);
+
+        let merr = change_keys(&m2.text, KeyChange::Reset { id: "tab.next".into(), replace: false }).unwrap_err();
+        match merr {
+            KeyChangeError::Conflict { target_id, is_reset, conflicts, .. } => {
+                assert_eq!(target_id, "tab.next");
+                assert!(is_reset);
+                assert_eq!(conflicts.len(), 2);
+                assert_eq!(conflicts[0].owner_id, "find.open");
+                assert_eq!(conflicts[1].owner_id, "bar.edit");
+            }
+            other => panic!("expected Conflict, got {other:?}"),
+        }
+
+        let m3 = change_keys(&m2.text, KeyChange::Reset { id: "tab.next".into(), replace: true }).unwrap();
+        assert_eq!(m3.keymap.chords("tab.next"), Keymap::default().chords("tab.next"));
+        assert_eq!(m3.keymap.chords("find.open"), vec![Chord::parse("cmd+b").unwrap()], "non-conflicting chord preserved");
+        assert_eq!(m3.keymap.chords("bar.edit"), vec![], "emptied owner stays unbound");
+        assert_eq!(Keymap::parse(&m3.text, &actions).unwrap(), m3.keymap);
+    }
+
+    #[test]
+    fn change_keys_validates_legacy_ids_reserved_chords_unknown_and_broken_toml() {
+        // Legacy ID normalized across bind, unbind, and reset.
+        let b = change_keys(
+            "",
+            KeyChange::Bind { id: "folder.archive".into(), chords: vec!["cmd+b".into()], replace: false },
+        )
+        .expect("legacy bind");
+        assert_eq!(b.keymap.hint("folder.let_go"), "⌘B");
+        assert!(b.text.contains("\"folder.let_go\" = \"cmd+b\""));
+
+        let u = change_keys(&b.text, KeyChange::Unbind { id: "folder.archive".into() }).expect("legacy unbind");
+        assert_eq!(u.keymap.hint("folder.let_go"), "");
+        assert_eq!(u.outcome, KeyOutcome::Unbound { id: "folder.let_go" });
+
+        let r = change_keys(&u.text, KeyChange::Reset { id: "folder.archive".into(), replace: false }).expect("legacy reset");
+        assert_eq!(r.keymap.chords("folder.let_go"), Keymap::default().chords("folder.let_go"));
+
+        // macOS-reserved chords refused.
+        assert!(matches!(
+            change_keys("", KeyChange::Bind { id: "sidebar.toggle".into(), chords: vec!["cmd+q".into()], replace: false }),
+            Err(KeyChangeError::ReservedChord(_))
+        ));
+        assert!(matches!(
+            change_keys("", KeyChange::Bind { id: "sidebar.toggle".into(), chords: vec!["cmd+c".into()], replace: false }),
+            Err(KeyChangeError::ReservedChord(_))
+        ));
+
+        // Unknown command refused.
+        assert!(matches!(
+            change_keys("", KeyChange::Bind { id: "nope.cmd".into(), chords: vec!["cmd+b".into()], replace: false }),
+            Err(KeyChangeError::UnknownCommand(_))
+        ));
+        assert!(matches!(
+            change_keys("", KeyChange::Unbind { id: "nope.cmd".into() }),
+            Err(KeyChangeError::UnknownCommand(_))
+        ));
+        assert!(matches!(
+            change_keys("", KeyChange::Reset { id: "nope.cmd".into(), replace: false }),
+            Err(KeyChangeError::UnknownCommand(_))
+        ));
+
+        // Invalid chord syntax refused.
+        assert!(matches!(
+            change_keys("", KeyChange::Bind { id: "sidebar.toggle".into(), chords: vec!["notachord".into()], replace: false }),
+            Err(KeyChangeError::InvalidChord { .. })
+        ));
+
+        // Broken keys.toml refused for every operation including ResetAll.
+        let broken = "\"sidebar.toggle\" = \"unclosed\n";
+        assert!(matches!(
+            change_keys(broken, KeyChange::Bind { id: "sidebar.toggle".into(), chords: vec!["cmd+b".into()], replace: false }),
+            Err(KeyChangeError::BrokenFile(_))
+        ));
+        assert!(matches!(
+            change_keys(broken, KeyChange::ResetAll),
+            Err(KeyChangeError::BrokenFile(_))
+        ));
+    }
+
+    #[test]
+    fn keymap_overrides_toml_round_trips_consecutive_edits() {
+        let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
+        let r1 = change_keys(
+            &keymap_overrides_toml(&Keymap::default()),
+            KeyChange::Bind { id: "sidebar.toggle".into(), chords: vec!["cmd+b".into()], replace: false },
+        )
+        .unwrap();
+        let r2 = change_keys(
+            &keymap_overrides_toml(&r1.keymap),
+            KeyChange::Bind { id: "find.open".into(), chords: vec!["cmd+j".into()], replace: false },
+        )
+        .unwrap();
+        assert_eq!(r2.keymap.hint("sidebar.toggle"), "⌘B", "first edit preserved");
+        assert_eq!(r2.keymap.hint("find.open"), "⌘J", "second edit applied");
+
+        let parsed = Keymap::parse(&keymap_overrides_toml(&r2.keymap), &actions).unwrap();
+        assert_eq!(parsed.hint("sidebar.toggle"), "⌘B");
+        assert_eq!(parsed.hint("find.open"), "⌘J");
+        assert_eq!(keymap_overrides_toml(&Keymap::default()), "");
     }
 }

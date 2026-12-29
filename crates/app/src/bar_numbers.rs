@@ -56,7 +56,7 @@ fn chord(n: usize) -> Chord {
 
 /// Whether the bar may use this digit now.
 fn is_free(s: &State, n: usize) -> bool {
-    s.keymap.lookup(&chord(n)).is_none_or(|id| !BAR_OWN.contains(&id))
+    s.keymap().lookup(&chord(n)).is_none_or(|id| !BAR_OWN.contains(&id))
 }
 
 /// Whether a row can be run by a number. Not one that destroys something: that takes ↵ on a row
@@ -153,7 +153,7 @@ fn digit(s: &State, ev: &KeyEvent, tx: &Tx) -> Option<usize> {
         return (n > 0).then_some(n as usize);
     }
     // What this layout types there may be a shortcut of its own (⌘-).
-    if crate::chord_of(ev).is_some_and(|c| s.keymap.lookup(&c).is_some()) {
+    if crate::chord_of(ev).is_some_and(|c| s.keymap().lookup(&c).is_some()) {
         return None;
     }
     physical_digit(tx)

@@ -246,3 +246,163 @@ fn a_narrow_pane_shows_every_choice_whole() {
         }
     }
 }
+
+/// Recording a taken chord or resetting a shortcut whose default chord was stolen both prompt
+/// inline in Settings, and clicking Replace updates `keys.toml` atomically in one write.
+#[test]
+fn shortcuts_recording_and_reset_conflict_prompts_replace_atomically() {
+    use lointain_core::commands::Action;
+    use lointain_core::keys::{Chord, Keymap};
+
+    let dir = std::env::temp_dir().join(format!("lointain-ui-keys-conflict-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    lointain::files::ensure_defaults(&dir);
+
+    let mut rt = page(Section::Shortcuts);
+    rt.update(|s, _| {
+        s.dir = dir.clone();
+        lointain::settings::record_chord(s, "find.open", Chord::parse("cmd+s").unwrap());
+    });
+    rt.frame(2.0);
+    rt.frame(3.0);
+
+    // Recording conflict banner appears for find.open; keymap and disk are still untouched.
+    assert!(draws(&rt, "settings-key-conflict-find.open"));
+    assert!(draws(&rt, "settings-key-replace-find.open"));
+    assert_eq!(rt.state.keymap().hint("find.open"), "⌘F");
+    assert_eq!(rt.state.keymap().hint("sidebar.toggle"), "⌘S");
+
+    // Clicking Replace steals ⌘S for find.open and unbinds sidebar.toggle atomically.
+    let mut t = 4.0;
+    click_key_at(&mut rt, "settings-key-replace-find.open", &mut t);
+    assert!(!draws(&rt, "settings-key-conflict-find.open"));
+    assert_eq!(rt.state.keymap().hint("find.open"), "⌘S");
+    assert_eq!(rt.state.keymap().hint("sidebar.toggle"), "");
+
+    // Clicking Reset on sidebar.toggle must prompt instead of silently leaving it unbound.
+    assert!(draws(&rt, "settings-key-reset-sidebar.toggle"));
+    click_key_at(&mut rt, "settings-key-reset-sidebar.toggle", &mut t);
+    assert!(draws(&rt, "settings-key-conflict-sidebar.toggle"));
+    assert!(draws(&rt, "settings-key-replace-sidebar.toggle"));
+    assert_eq!(rt.state.keymap().hint("sidebar.toggle"), "");
+    assert_eq!(rt.state.keymap().hint("find.open"), "⌘S");
+
+    // Confirming Replace restores sidebar.toggle to ⌘S and leaves find.open unbound.
+    click_key_at(&mut rt, "settings-key-replace-sidebar.toggle", &mut t);
+    assert!(!draws(&rt, "settings-key-conflict-sidebar.toggle"));
+    assert_eq!(rt.state.keymap().hint("sidebar.toggle"), "⌘S");
+    assert_eq!(rt.state.keymap().hint("find.open"), "");
+
+    let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
+    let on_disk = std::fs::read_to_string(dir.join("keys.toml")).unwrap();
+    let parsed = Keymap::parse(&on_disk, &actions).unwrap();
+    assert_eq!(parsed.hint("sidebar.toggle"), "⌘S");
+    assert_eq!(parsed.hint("find.open"), "");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Command bar shortcut edits route through `change_keys`: reset refuses when the default chord is
+/// taken unless `replace` is true, and `shortcut_edit_followups` surfaces the Replace row.
+#[test]
+fn command_bar_shortcut_reset_conflict_and_replace() {
+    use lointain_core::scope::{FollowupTarget, shortcut_edit_followups};
+
+    let dir = std::env::temp_dir().join(format!("lointain-ui-bar-keys-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    lointain::files::ensure_defaults(&dir);
+
+    let mut s = State::demo();
+    s.dir = dir.clone();
+
+    lointain::settings::apply_shortcut_from_bar(&mut s, "find.open", Some(vec!["cmd+s".into()]), true).unwrap();
+    assert_eq!(s.keymap().hint("find.open"), "⌘S");
+    assert_eq!(s.keymap().hint("sidebar.toggle"), "");
+
+    // Follow-ups for resetting sidebar.toggle offer a Replace conflict row.
+    let rows = shortcut_edit_followups(s.keymap(), "sidebar.toggle", "reset");
+    assert!(
+        rows.iter().any(|r| matches!(r.target, FollowupTarget::SetShortcut { id: "sidebar.toggle", chords: None, replace: true })),
+        "expected reset-replace followup row, got: {rows:?}"
+    );
+
+    // Non-replace reset refuses and names the current owner.
+    let err = lointain::settings::apply_shortcut_from_bar(&mut s, "sidebar.toggle", None, false).unwrap_err();
+    assert!(err.contains("Find in page"), "expected owner title in error: {err}");
+    assert_eq!(s.keymap().hint("sidebar.toggle"), "");
+
+    // Replace reset restores sidebar.toggle and unbinds find.open.
+    lointain::settings::apply_shortcut_from_bar(&mut s, "sidebar.toggle", None, true).unwrap();
+    assert_eq!(s.keymap().hint("sidebar.toggle"), "⌘S");
+    assert_eq!(s.keymap().hint("find.open"), "");
+
+    // Reset all restores everything to defaults.
+    lointain::settings::reset_all_shortcuts_from_bar(&mut s).unwrap();
+    assert_eq!(s.keymap().hint("find.open"), "⌘F");
+    assert_eq!(s.keymap().hint("sidebar.toggle"), "⌘S");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// External `keys.toml` reloads and command bar shortcut edits both go through `State::set_keymap`,
+/// clearing any stale `pending_conflict` banner in Settings.
+#[test]
+fn keymap_reload_and_bar_edit_clear_stale_pending_conflict() {
+    use lointain_core::keys::Chord;
+
+    let dir = std::env::temp_dir().join(format!("lointain-ui-keys-reload-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    lointain::files::ensure_defaults(&dir);
+
+    let mut rt = page(Section::Shortcuts);
+    rt.update(|s, _| {
+        s.dir = dir.clone();
+        lointain::settings::record_chord(s, "find.open", Chord::parse("cmd+s").unwrap());
+    });
+    rt.frame(2.0);
+    assert!(rt.state.settings.pending_conflict.is_some());
+    assert!(draws(&rt, "settings-key-conflict-find.open"));
+
+    // External keys.toml edit + reload clears the stale conflict banner.
+    std::fs::write(dir.join("keys.toml"), "\"sidebar.toggle\" = \"cmd+b\"\n").unwrap();
+    rt.update(|s, _| {
+        assert!(s.reload_keys());
+    });
+    rt.frame(3.0);
+    assert!(rt.state.settings.pending_conflict.is_none());
+    assert!(!draws(&rt, "settings-key-conflict-find.open"));
+
+    // Trigger another conflict, then edit from the command bar: also clears pending_conflict.
+    rt.update(|s, _| {
+        lointain::settings::record_chord(s, "find.open", Chord::parse("cmd+b").unwrap());
+    });
+    assert!(rt.state.settings.pending_conflict.is_some());
+    rt.update(|s, _| {
+        lointain::settings::apply_shortcut_from_bar(s, "bar.edit", Some(vec!["cmd+j".into()]), false).unwrap();
+    });
+    assert!(rt.state.settings.pending_conflict.is_none());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Consecutive shortcut edits in `/nonexistent` (headless test/scene) mode compose cleanly instead
+/// of wiping earlier edits.
+#[test]
+fn nonexistent_mode_consecutive_shortcut_edits_compose() {
+    use lointain_core::keys::Chord;
+
+    let mut s = State::demo();
+    assert_eq!(s.dir.as_os_str(), "/nonexistent");
+
+    lointain::settings::record_chord(&mut s, "sidebar.toggle", Chord::parse("cmd+b").unwrap());
+    assert_eq!(s.keymap().hint("sidebar.toggle"), "⌘B");
+
+    lointain::settings::record_chord(&mut s, "find.open", Chord::parse("cmd+j").unwrap());
+    assert_eq!(s.keymap().hint("sidebar.toggle"), "⌘B", "first edit must survive second edit");
+    assert_eq!(s.keymap().hint("find.open"), "⌘J");
+
+    lointain::settings::unbind_key(&mut s, "bar.edit");
+    assert_eq!(s.keymap().hint("sidebar.toggle"), "⌘B", "first edit must survive unbind");
+    assert_eq!(s.keymap().hint("find.open"), "⌘J", "second edit must survive unbind");
+    assert_eq!(s.keymap().hint("bar.edit"), "");
+}

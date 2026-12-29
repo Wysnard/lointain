@@ -429,7 +429,7 @@ fn append_space_removal_entries(s: &State, sid: SpaceId, out: &mut Vec<Entry>) {
     if s.b.private_space() == Some(sid) {
         let mut end = entry("End Private…", Lead::Icon(&icons::CLOSE), Action::EndPrivate);
         if sid == s.b.active_space {
-            end.shortcut = s.keymap.hint("space.let_go");
+            end.shortcut = s.keymap().hint("space.let_go");
         }
         end.sep_before = !out.is_empty();
         end.danger = true;
@@ -445,7 +445,7 @@ fn append_space_removal_entries(s: &State, sid: SpaceId, out: &mut Vec<Entry>) {
     let mut archive = entry("Let go of Space…", Lead::Icon(&icons::ARCHIVE), Action::ArchiveSpace(sid));
     // The key acts on the Space on screen, so only that Space's menu shows it.
     if sid == s.b.active_space {
-        archive.shortcut = s.keymap.hint("space.let_go");
+        archive.shortcut = s.keymap().hint("space.let_go");
     }
     out.push(archive);
     let mut delete = entry("Delete Space…", Lead::Icon(&icons::TRASH), Action::DeleteSpace(sid));
@@ -503,7 +503,7 @@ fn folder_entries(s: &State, l: &Look, m: &TabMenu, fid: FolderId) -> Vec<Entry>
             // ⌃D and ⌃W act on the folder of the tab on screen, so only its menu shows them.
             // Letting go says how many tabs leave where it has no key to show.
             let current = s.bar_folder() == Some(fid);
-            let key = |id: &str| if current { s.keymap.hint(id) } else { String::new() };
+            let key = |id: &str| if current { s.keymap().hint(id) } else { String::new() };
             let go_key = Some(key("folder.let_go")).filter(|k| !k.is_empty()).unwrap_or_else(|| count(n));
             keep.shortcut = key("folder.keep");
             out.push(keep);
@@ -587,11 +587,11 @@ fn tab_entries(s: &State, l: &Look, m: &TabMenu, tab_id: TabId) -> Vec<Entry> {
             let can_copy = !tab.url.trim().is_empty();
             let can_move = !move_targets(s, tab_id).is_empty();
             let can_split = !split_targets(s, tab_id).is_empty();
-            let reload_hint = s.keymap.hint("page.reload");
-            let copy_hint = s.keymap.hint("page.copy_url");
-            let pin_hint = s.keymap.hint("tab.pin");
-            let unsplit_hint = s.keymap.hint("split.unsplit");
-            let close_hint = s.keymap.hint("tab.close");
+            let reload_hint = s.keymap().hint("page.reload");
+            let copy_hint = s.keymap().hint("page.copy_url");
+            let pin_hint = s.keymap().hint("tab.pin");
+            let unsplit_hint = s.keymap().hint("split.unsplit");
+            let close_hint = s.keymap().hint("tab.close");
 
             let mut out = vec![];
             let mut reload = entry("Reload", Lead::Icon(&icons::RELOAD), Action::Reload);
@@ -623,7 +623,7 @@ fn tab_entries(s: &State, l: &Look, m: &TabMenu, tab_id: TabId) -> Vec<Entry> {
             if !pinned {
                 let mut keep = entry("Keep", Lead::Icon(&icons::BOOKMARK), if preserved { Action::ReleaseTab } else { Action::KeepTab });
                 keep.checked = preserved;
-                keep.shortcut = s.keymap.hint("tab.keep");
+                keep.shortcut = s.keymap().hint("tab.keep");
                 out.push(keep);
             }
 

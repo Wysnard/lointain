@@ -152,11 +152,11 @@ fn settings_controls_apply_live_and_persist() {
     settle(&mut rt);
     key(&mut rt, Key::Command('b'), true);
     settle(&mut rt);
-    assert_eq!(rt.state.keymap.hint("bar.edit"), "⌘B");
+    assert_eq!(rt.state.keymap().hint("bar.edit"), "⌘B");
     assert!(replay.borrow().host.iter().any(|h| matches!(h, Host::PageKeys(_))));
     rt.click("settings-key-reset-bar.edit");
     settle(&mut rt);
-    assert_eq!(rt.state.keymap.hint("bar.edit"), "⌘L");
+    assert_eq!(rt.state.keymap().hint("bar.edit"), "⌘L");
 
     // Verify config.toml on disk still has its comments and the new values.
     let saved = std::fs::read_to_string(rt.state.dir.join("config.toml")).unwrap();

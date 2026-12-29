@@ -319,7 +319,7 @@ fn view_with_horizon<'a>(
         .child(icon(&icons::SEARCH, 17.0).color(l.muted_foreground))
         .child(text("Go anywhere").font(l.body()).color(quiet))
         .child(el().w(40.0))
-        .child(lointain_ui::sidebar::chord(l, &s.keymap.hint("bar.open")));
+        .child(lointain_ui::sidebar::chord(l, &s.keymap().hint("bar.open")));
     // Gentle upward optical lift (up to 48pt padding-bottom -> 24pt center shift, matching the
     // approved reference's `-mt-12`) so the controls rest calmly above the lower mist.
     let lift = if card_h.is_finite() && card_h > 0.0 { (card_h * 0.06).min(48.0) } else { 0.0 };

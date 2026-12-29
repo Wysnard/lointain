@@ -201,6 +201,6 @@ fn switch(s: &State, l: &Look) -> El {
 }
 
 fn keys(s: &State, l: &Look) -> El {
-    let bar = s.keymap.hint("bar.open");
+    let bar = s.keymap().hint("bar.open");
     row().gap(6.0).center_y().shrink_by(0.0).children((!bar.is_empty()).then(|| key_cap(l, &bar))).child(key_cap(l, "⌥↵"))
 }
