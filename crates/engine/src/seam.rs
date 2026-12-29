@@ -27,6 +27,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Event, PermissionSetting, SitePermission, TabKey};
 
+/// What an extension's popup opens over: it runs with that page's or that Space's logins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PopoverOver {
+    /// The page of a tab on screen, which the popup sees as its current tab.
+    Page(TabKey),
+    /// The place of the page in a Space with none on screen (Settings, History, no tab), by the
+    /// Space's jar. The popup's current tab is a blank one.
+    Space(u64),
+}
+
 /// What the app asks Chromium to do: every call that changes what a page does, in the order the
 /// app makes them. A trace holds these.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,8 +90,9 @@ pub enum Command {
     StartDownload { tab: TabKey, url: String },
     /// Brings Lointain to the front (a link from another app).
     Activate,
-    /// An extension's popup over a tab's page. [`Engine::open_popover`] sends it and says if it opened.
-    OpenPopover { tab: TabKey, url: String },
+    /// An extension's popup over a page, or over a Space with none on screen. [`Engine::open_popover`]
+    /// sends it and says if it opened.
+    OpenPopover { over: PopoverOver, url: String },
     ClosePopover,
     /// A Chrome DevTools Protocol command for page automation (`Runtime.evaluate`, `Input.*`,
     /// `Page.captureScreenshot`, …). Answered by [`Event::CdpResult`].
@@ -242,9 +253,9 @@ pub trait Engine {
     fn send(&mut self, command: Command);
     /// What Chromium reported since the last call.
     fn take_events(&mut self) -> Vec<Event>;
-    /// Opens an extension's popup over a tab ([`Command::OpenPopover`]); false when it did not
+    /// Opens an extension's popup ([`Command::OpenPopover`]); false when it did not
     /// (the tab has no window yet, Chromium is not ready, or that popup was already open).
-    fn open_popover(&mut self, tab: TabKey, url: &str) -> bool;
+    fn open_popover(&mut self, over: PopoverOver, url: &str) -> bool;
     fn host(&mut self, call: Host);
     /// Chromium has started.
     fn ready(&self) -> bool;
@@ -336,8 +347,8 @@ impl Engine for Cef {
             Command::Activate => crate::activate(),
             // The app opens popups with `Engine::open_popover`, which answers; this arm is for a
             // trace played into Chromium, where the answer is not checked (no extension loaded).
-            Command::OpenPopover { tab, url } => {
-                crate::open_popover(tab, &url);
+            Command::OpenPopover { over, url } => {
+                crate::open_popover(over, &url);
             }
             Command::ClosePopover => crate::close_popover(),
             Command::Cdp { id, tab, method, params } => crate::send_cdp(id, tab, &method, &params),
@@ -360,8 +371,8 @@ impl Engine for Cef {
         }
     }
 
-    fn open_popover(&mut self, tab: TabKey, url: &str) -> bool {
-        crate::open_popover(tab, url)
+    fn open_popover(&mut self, over: PopoverOver, url: &str) -> bool {
+        crate::open_popover(over, url)
     }
 
     fn host(&mut self, call: Host) {
@@ -638,8 +649,8 @@ impl Engine for SharedReplay {
         self.0.borrow_mut().take_events()
     }
 
-    fn open_popover(&mut self, tab: TabKey, url: &str) -> bool {
-        self.0.borrow_mut().open_popover(tab, url)
+    fn open_popover(&mut self, over: PopoverOver, url: &str) -> bool {
+        self.0.borrow_mut().open_popover(over, url)
     }
 
     fn host(&mut self, call: Host) {
@@ -716,8 +727,8 @@ impl Engine for Replay {
         events
     }
 
-    fn open_popover(&mut self, tab: TabKey, url: &str) -> bool {
-        self.send(Command::OpenPopover { tab, url: url.to_string() });
+    fn open_popover(&mut self, over: PopoverOver, url: &str) -> bool {
+        self.send(Command::OpenPopover { over, url: url.to_string() });
         self.world.popover_opens
     }
 
@@ -807,9 +818,9 @@ impl<E: Engine> Engine for Recorder<E> {
 
     // The trace keeps the attempt: the app sent it whatever Chromium answered, and a replay
     // answers from its `World` (`popover_opens`), as it does any on-the-spot answer.
-    fn open_popover(&mut self, tab: TabKey, url: &str) -> bool {
-        self.write(&Step::Sent(Command::OpenPopover { tab, url: url.to_string() }));
-        self.inner.open_popover(tab, url)
+    fn open_popover(&mut self, over: PopoverOver, url: &str) -> bool {
+        self.write(&Step::Sent(Command::OpenPopover { over, url: url.to_string() }));
+        self.inner.open_popover(over, url)
     }
 
     // Window and settings calls and the on-the-spot answers are not in a trace.

@@ -402,7 +402,7 @@ fn extension_buttons_options_and_a_refused_popup() {
     // A popup Chromium refuses opens as a tab; the keys.toml command tries the popup.
     let p = pop.clone();
     let (mut rt, replay) = app_with(
-        then_sent("open-page.jsonl", &[Command::OpenPopover { tab: TAB, url: pop_url.clone() }, Command::CreateTab { tab: 4, url: pop_url.clone(), jar: 0 }, Command::FocusPage(4)]),
+        then_sent("open-page.jsonl", &[Command::OpenPopover { over: PopoverOver::Page(TAB), url: pop_url.clone() }, Command::CreateTab { tab: 4, url: pop_url.clone(), jar: 0 }, Command::FocusPage(4)]),
         World { popover_opens: false, ..World::default() },
         move |s| s.extensions = vec![p],
     );
@@ -411,6 +411,51 @@ fn extension_buttons_options_and_a_refused_popup() {
     assert_eq!(rt.state.popover, None, "refused: not marked open");
     assert!(rt.state.b.tab(TabId(4)).is_some(), "opened as a tab instead");
     played_to_the_end(&replay, "ext-refused");
+}
+
+/// With no page on screen an extension's popup still opens as a popup, with the Space's logins:
+/// over Settings and over a Space with no tab. Going somewhere else closes it. Over Settings beside
+/// a page in a split, it opens over that page.
+#[test]
+fn an_extension_popup_opens_with_no_page_on_screen() {
+    let id = "abcdefghijklmnopabcdefghijklmnop";
+    let key = format!("ext-{id}");
+    let url = format!("chrome-extension://{id}/popup.html");
+    let ext = lointain::extensions::Extension { id: id.into(), name: "Hello Popup".into(), page: Some("popup.html".into()), popup: true, icon: None };
+    let over = |over| Command::OpenPopover { over, url: url.clone() };
+
+    let e = ext.clone();
+    let more = [Command::ClosePopover, Command::FocusUi, over(PopoverOver::Space(0)), Command::ClosePopover, over(PopoverOver::Space(0)), Command::FocusUi, Command::ClosePopover, over(PopoverOver::Space(1))];
+    let (mut rt, replay) = after_open_page(&more, move |s| s.extensions = vec![e]);
+    rt.update(|s, _| s.open_settings());
+    settle(&mut rt);
+    let tabs = rt.state.b.tabs.len();
+    click_key(&mut rt, &key);
+    assert_eq!(rt.state.popover.as_deref(), Some(id), "over Settings");
+    click_key(&mut rt, &key);
+    assert_eq!(rt.state.popover, None, "a second click closes it");
+    click_key(&mut rt, &key);
+    let work = rt.state.b.spaces.iter().find(|sp| sp.name == "Work").unwrap().id;
+    rt.update(|s, _| s.switch_space(work));
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, None, "Work has no tab");
+    assert_eq!(rt.state.popover, None, "another Space: closed");
+    click_key(&mut rt, &key);
+    assert_eq!(rt.state.popover.as_deref(), Some(id), "over a Space with no tab, in its own jar");
+    assert_eq!(rt.state.b.tabs.len(), tabs, "never a tab");
+    played_to_the_end(&replay, "popup-no-page");
+
+    let more = [Command::ClosePopover, Command::FocusUi, over(PopoverOver::Page(TAB))];
+    let (mut rt, replay) = after_open_page(&more, move |s| s.extensions = vec![ext]);
+    rt.update(|s, _| {
+        s.open_settings();
+        let settings = s.b.current().active.unwrap();
+        s.b.split(settings, TabId(TAB), lointain_core::Side::Right).unwrap();
+    });
+    settle(&mut rt);
+    click_key(&mut rt, &key);
+    assert_eq!(rt.state.popover.as_deref(), Some(id));
+    played_to_the_end(&replay, "popup-split-settings");
 }
 
 /// Chromium's own pages from the bar each open in a tab, except its extension manager: Manage
@@ -498,7 +543,7 @@ fn the_dock_scrolls_to_hidden_extensions() {
     let first = exts[0].id.clone();
     let last = exts[11].id.clone();
     let url = format!("chrome-extension://{first}/popup.html");
-    let (mut rt, replay) = after_open_page(&[Command::OpenPopover { tab: TAB, url }, Command::ClosePopover], move |s| s.extensions = exts);
+    let (mut rt, replay) = after_open_page(&[Command::OpenPopover { over: PopoverOver::Page(TAB), url }, Command::ClosePopover], move |s| s.extensions = exts);
     // Out of view, a button is only there to slide in: nothing reaches it.
     let in_view = |rt: &Runtime<State>, id: &str| {
         let key = format!("ext-{id}");
@@ -536,7 +581,7 @@ fn extension_tile_and_bar_open_tab_and_reuse_without_duplicates() {
     let more = [
         // 0. Default ("popover") mode: clicking the tile opens the Arc-style popup over tab 3,
         //    and clicking it again closes the popup.
-        Command::OpenPopover { tab: TAB, url: bw_url.clone() },
+        Command::OpenPopover { over: PopoverOver::Page(TAB), url: bw_url.clone() },
         Command::ClosePopover,
         // 1. In "tab" mode: click Bitwarden tile -> opens tab 4 and focuses it.
         Command::CreateTab { tab: 4, url: bw_url.clone(), jar: 0 },

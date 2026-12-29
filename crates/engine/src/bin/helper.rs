@@ -17,7 +17,8 @@ thread_local! {
     static TARGETS: RefCell<HashMap<i32, String>> = RefCell::new(HashMap::new());
 }
 
-/// Runs before the popup's own scripts. `B` is the page window's [left, top, width, height].
+/// Runs before the popup's own scripts. `B` is the page window's [left, top, width, height], or
+/// empty when the popup opened with no page on screen (Settings, History, a Space with no tab).
 const SHIM: &str = r#"(() => {
   const B = __BOUNDS__;
   // Chrome adds `chrome` just after this context is made, and before the popup's first script
@@ -45,6 +46,12 @@ const SHIM: &str = r#"(() => {
         // Each Lointain tab is its own Chromium window, so "the active tab" with no window named
         // would be one per tab: the page under the popup is the one meant, as in one Chrome window.
         const here = q.currentWindow === true || q.lastFocusedWindow === true || q.windowId === c.windows.WINDOW_ID_CURRENT || (q.active === true && q.windowId === undefined);
+        // No page on screen: the current tab is a blank one (the popup's own, unnamed), as over
+        // Chrome's new tab page. Never a page that happens to be loaded out of sight.
+        if (B.length === 0 && here) {
+          if (me === null || q.url !== undefined || q.title !== undefined) return [];
+          return query({ windowId: me }).then(ts => ts.slice(0, 1).map(t => Object.assign({}, t, { url: "about:blank", title: "", active: true, pendingUrl: undefined, favIconUrl: undefined })));
+        }
         if (id !== null && here) {
           delete q.currentWindow; delete q.lastFocusedWindow; q.windowId = id;
         }
