@@ -229,7 +229,7 @@ fn the_bar_closes_only_when_another_app_took_focus() {
 fn an_extension_popup_opens_over_the_page() {
     let id = "abcdefghijklmnopabcdefghijklmnop";
     let url = format!("chrome-extension://{id}/popup.html");
-    let steps = then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB), Command::OpenPopover { tab: TAB, url: url.clone() }]);
+    let steps = then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB), Command::OpenPopover { over: PopoverOver::Page(TAB), url: url.clone() }]);
     let ext = lointain::extensions::Extension { id: id.into(), name: "Hello Popup".into(), page: Some("popup.html".into()), popup: true, icon: None };
     let (mut rt, replay) = app_with(steps, World::default(), |s| {
         let _ = s.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("popover".into()));
@@ -459,7 +459,7 @@ fn deleting_a_space_closes_its_pages() {
 fn an_extension_popup_picked_again_closes() {
     let id = "abcdefghijklmnopabcdefghijklmnop";
     let url = format!("chrome-extension://{id}/popup.html");
-    let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::OpenPopover { tab: TAB, url }, Command::ClosePopover, Command::FocusPage(TAB), Command::ClosePopover];
+    let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::OpenPopover { over: PopoverOver::Page(TAB), url }, Command::ClosePopover, Command::FocusPage(TAB), Command::ClosePopover];
     let ext = lointain::extensions::Extension { id: id.into(), name: "Hello Popup".into(), page: Some("popup.html".into()), popup: true, icon: None };
     let (mut rt, replay) = after_open_page(&more, |s| {
         let _ = s.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("popover".into()));

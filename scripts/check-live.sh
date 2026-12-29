@@ -42,6 +42,9 @@
 #  20. one SIGTERM, SIGINT or SIGHUP ends the whole app, Chromium's processes too, through Lointain's own quit
 #  21. what floats over the page (a notice, a tab's preview, a link's address, the Back list, the
 #      sidebar's peek, Link Preview) comes up over it, takes the mouse or lets it through, and goes
+#  22. an extension's popup with no page on screen: over Settings it opens as a popup and is told its
+#      tab is a blank one, never a page loaded out of sight; over a Space with no tab, whose
+#      profile was not open yet, it runs in that Space's jar
 # What needs focus (real keys into the page, the bar holding while the app starts) is in
 # scripts/check-live-focus.sh. What a replay or a trace already proves is not repeated here
 # (crates/app/tests/engine_replay/, scripts/check-traces.sh): pages, titles, navigation, find,
@@ -621,8 +624,21 @@ run_21() {
   if grep -E '\[poke\] overlay f ' "$log" | grep -v ' Toast ' | grep -q 'shown=true'; then bad "one stayed: $(grep -E '\[poke\] overlay f .*shown=true' "$log")"; else ok "each is gone once closed"; fi
 }
 
+run_22() {
+  echo "run 22: an extension's popup opens with no page on screen"
+  rm -rf "$home"
+  LOINTAIN_EXTENSIONS="$ext" LOINTAIN_DEBUG=1 launch 17 "1:keep-bar,5:key=cmd+comma,6:popup,8.5:popup-place,9:popup,10:popup-place,10.5:space=Work,11.5:popup,14.5:popup-place,15:space=Personal,16:popup-place" "https://www.gnu.org/"
+  expect "over Settings it opens as a popup" 'lointain: popup of Lointain Hello over no page, jar 0'
+  expect "its tab is a blank one, not the page behind Settings" '[popover] title SAW:this page shim=true'
+  if grep -qF 'SAW:www.gnu.org' "$log"; then bad "it was given a page that is not on screen"; else ok "no page out of sight is given to it"; fi
+  expect "over a Space with no tab too, in its jar" 'lointain: popup of Lointain Hello over no page, jar 1'
+  n=$(grep -cF 'popup-place Some((0, ' "$log"); if [ "$n" -eq 2 ]; then ok "it is on screen both times"; else bad "on screen $n times of 2"; fi
+  n=$(grep -cF 'popup-place None' "$log"); if [ "$n" -eq 2 ]; then ok "picking it again closes it, and so does another Space"; else bad "closed $n times of 2"; fi
+  if grep -qF 'url=chrome-extension://' <(grep -F '[create_tab]' "$log"); then bad "it opened as a tab"; else ok "never as a tab"; fi
+}
+
 # Longest first, so the slow runs do not start last.
-order="18 19 20 21 17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9"
+order="18 19 20 21 22 17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
 # LOINTAIN_CHECK_ONLY="17 18": those runs alone, while working on what they check.
 order=${LOINTAIN_CHECK_ONLY:-$order}
@@ -646,7 +662,7 @@ trap 'exit 143' TERM INT
 running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/dev/null && n=$((n + 1)); done; echo $n; }
 # The sites the runs visit are our own pages on this Mac.
 source scripts/test-sites.sh
-echo "21 checks, $jobs at a time (about 60 s); each prints its report when all are done"
+echo "22 checks, $jobs at a time (about 60 s); each prints its report when all are done"
 exec 3>&2
 for n in $order; do
   while [ "$(running)" -ge "$jobs" ]; do sleep 0.2; done
@@ -665,4 +681,4 @@ fails=$(cat "$out"/[0-9]*.out | grep -c '^  FAIL')
 for n in $(tr " " "\n" <<<"$order" | sort -n); do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
 
 echo
-if [ "$fails" -eq 0 ]; then echo "all live checks passed (21 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all live checks passed (22 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi

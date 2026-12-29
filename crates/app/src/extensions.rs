@@ -11,7 +11,9 @@
 
 use std::path::Path;
 
+use lointain_core::TabId;
 use lointain_core::commands::ModCommand;
+use lointain_engine::PopoverOver;
 use lointain_ui::horizontal_list::{self, ArrowLook, Fit, ListScroll, Move};
 use sha2::{Digest, Sha256};
 
@@ -581,8 +583,8 @@ fn open_or_focus_tab(s: &mut State, id: &str, name: &str, url: &str) {
 
 /// Opens extension `id` according to `config.sidebar.extension_open`:
 /// - `"popover"` (default): toggles an Arc-style floating popup window over the active page
-///   (falling back to a tab when no web page is active, for non-popup extensions, or if Chromium
-///   refuses the popup).
+///   or, with no web page on screen, where the page goes (falling back to a tab for non-popup
+///   extensions, or if Chromium refuses the popup).
 /// - `"tab"`: opens or focuses its full `chrome-extension://<id>/<page>` tab in the current space.
 pub fn open(s: &mut State, id: &str) {
     if s.config().sidebar.extension_open.eq_ignore_ascii_case("popover") {
@@ -595,8 +597,9 @@ pub fn open(s: &mut State, id: &str) {
 }
 
 /// Opens extension `id`'s popup over the page on screen, or closes it when it is the one open.
-/// With no page on screen (or when the extension has only an options/side-panel page), opens or
-/// focuses its extension page tab instead.
+/// With no page on screen (Settings, History, a Space with no tab) it opens in the page's place,
+/// with the Space's logins. An extension with only an options or side-panel page opens or
+/// focuses its page's tab instead.
 pub fn toggle_popup(s: &mut State, id: &str) {
     toggle_popup_at(s, id, None);
 }
@@ -607,6 +610,38 @@ pub(crate) fn open_from_dock(s: &mut State, id: &str) {
     } else {
         open(s, id);
     }
+}
+
+/// What a popup opens over: the active tab's page, else its split partner's (Settings beside a
+/// page), else the current Space's empty page place. `None` in private browsing with no page:
+/// its profile holds no extension.
+fn popup_place(s: &State) -> Option<PopoverOver> {
+    let on_screen = |t: &TabId| s.created.contains(t) && !s.is_native_tab(*t) && !s.is_recovery_tab(*t);
+    let space = s.b.current();
+    let page = space.active.filter(on_screen).or_else(|| {
+        let active = space.active?;
+        space.split_of(active)?.partner(active).filter(on_screen)
+    });
+    match page {
+        Some(t) => Some(PopoverOver::Page(t.0)),
+        None => s.b.space_jar(s.b.active_space).map(|j| PopoverOver::Space(j.0)),
+    }
+}
+
+/// Closes a popup opened with no page on screen once the person is somewhere else: another
+/// Space or tab. (Chromium's side closes the others: their page left the screen. Between two
+/// places with no page it sees no change.) One comparison a frame from `poll`.
+pub fn close_left_popup(s: &mut State) -> bool {
+    let Some(from) = s.popover_from else { return false };
+    if s.popover.is_some() && from == (s.b.active_space, s.b.current().active) {
+        return false;
+    }
+    s.popover_from = None;
+    if s.popover.take().is_none() {
+        return false;
+    }
+    s.engine.send(lointain_engine::Command::ClosePopover);
+    true
 }
 
 fn toggle_popup_at(s: &mut State, id: &str, button: Option<[f32; 4]>) {
@@ -621,8 +656,8 @@ fn toggle_popup_at(s: &mut State, id: &str, button: Option<[f32; 4]>) {
         s.popover = None;
         return;
     }
-    let tab = s.b.current().active.filter(|t| s.created.contains(t));
-    if tab.is_some() && let Some(rect) = button {
+    let over = popup_place(s);
+    if over.is_some() && let Some(rect) = button {
         let anchor = lointain_engine::PopoverTile {
             rect: rect.map(f64::from),
             on_right: crate::view::sidebar_on_right(s),
@@ -630,9 +665,13 @@ fn toggle_popup_at(s: &mut State, id: &str, button: Option<[f32; 4]>) {
         };
         s.engine.host(lointain_engine::seam::Host::PopoverTile(anchor));
     }
-    match tab {
-        Some(tab) if s.engine.open_popover(tab.0, &url) => { // sweep: allow, its answer is used; an_extension_popup_opens_over_the_page and extension_buttons_options_and_a_refused_popup check both answers
-            eprintln!("lointain: popup of {} over tab {}", e.name, tab.0);
+    match over {
+        Some(over) if s.engine.open_popover(over, &url) => { // sweep: allow, its answer is used; an_extension_popup_opens_over_the_page and extension_buttons_options_and_a_refused_popup check both answers
+            match over {
+                PopoverOver::Page(tab) => eprintln!("lointain: popup of {} over tab {tab}", e.name),
+                PopoverOver::Space(jar) => eprintln!("lointain: popup of {} over no page, jar {jar}", e.name),
+            }
+            s.popover_from = matches!(over, PopoverOver::Space(_)).then(|| (s.b.active_space, s.b.current().active));
             s.popover = Some(id.to_string());
         }
         _ => open_or_focus_tab(s, &e.id, &e.name, &url),
@@ -1274,7 +1313,7 @@ mod tests {
     }
 
     #[test]
-    fn an_extension_button_opens_its_page_not_the_address_bar() {
+    fn an_extension_button_opens_its_popup_not_the_address_bar() {
         use rune::{Env, Runtime};
         let mut st = State::demo();
         st.extensions = read(&[Path::new(env!("CARGO_MANIFEST_DIR")).join("../../defaults/extensions/lointain-hello")]);
@@ -1286,10 +1325,11 @@ mod tests {
         rt.pointer_down(x + w / 2.0, y + h / 2.0);
         rt.pointer_up(x + w / 2.0, y + h / 2.0);
         rt.frame(1.0);
-        // No engine in a test, so the popup falls back to a tab; what matters is that the press
-        // reached the button, not the address pill around it.
+        // The press reached the button, not the address pill around it. No page is made in a test,
+        // and the popup opens all the same.
         assert!(!rt.state.bar.open, "the press opened the address bar");
-        assert_eq!(rt.state.b.tabs.len(), tabs + 1);
+        assert_eq!(rt.state.popover.as_ref(), Some(&rt.state.extensions[0].id));
+        assert_eq!(rt.state.b.tabs.len(), tabs, "not as a tab");
     }
 
     #[test]
@@ -1478,7 +1518,8 @@ mod tests {
         assert_eq!(items[0].title, "Bitwarden Password Manager");
         assert!(items[0].score >= PREFIX, "expected PREFIX score, got {}", items[0].score);
 
-        // Default mode opens full extension page tab and reuses it on repeat calls.
+        // "tab" mode opens the full extension page and reuses it on repeat calls.
+        let _ = st.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("tab".into()));
         let before = st.b.tabs.len();
         open(&mut st, bw_id);
         assert_eq!(st.b.tabs.len(), before + 1);
@@ -1736,7 +1777,8 @@ mod tests {
     fn the_dock_follows_the_open_extension_and_a_scrolled_away_tab_keeps_its_row() {
         let (mut rt, ids) = whole_app(12);
         assert_eq!(rt.state.ext_dock.scroll.first, 0);
-        // What the command bar's `ext:` row runs. No engine here: the popup falls back to a tab.
+        // What the command bar's `ext:` row runs, with extensions set to open as a tab.
+        rt.update(|s, _| { let _ = s.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("tab".into())); });
         let cmd = format!("ext:chrome-extension://{}/popup.html", ids[11]);
         rt.update(|s, _| assert!(run(s, &cmd)));
         rt.frame(1.0);
@@ -1849,7 +1891,8 @@ mod tests {
         assert_eq!(rt.state.ext_dock.scroll.first, 0);
         let tabs = rt.state.b.tabs.len();
         press(&mut rt, rune::Key::Enter);
-        assert_eq!(rt.state.b.tabs.len(), tabs + 1, "Return opened the focused extension");
+        assert_eq!(rt.state.popover.as_deref(), Some(ids[0].as_str()), "Return opened the focused extension");
+        assert_eq!(rt.state.b.tabs.len(), tabs, "not as a tab");
     }
 
     /// F6: a popup closes when its button leaves the window, and only then: one opened while its

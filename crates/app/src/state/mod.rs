@@ -368,6 +368,9 @@ pub struct State {
     pub keymap: lointain_core::keys::Keymap,
     /// The extension whose popup is open over the page, by id.
     pub popover: Option<String>,
+    /// The Space and tab the open popup was opened from, when no page was on screen there
+    /// (`extensions::close_left_popup`).
+    pub(crate) popover_from: Option<(lointain_core::SpaceId, Option<TabId>)>,
     /// Downloads this session, newest last, until dismissed.
     pub downloads: Vec<crate::downloads::Item>,
     /// Last CEF-confirmed download state per download id, so Paused / Resumed toasts only appear
@@ -677,6 +680,7 @@ impl State {
             bar_inline: false,
             keymap: Default::default(),
             popover: None,
+            popover_from: None,
             downloads: vec![],
             download_confirmed: HashMap::new(),
             download_pending: HashMap::new(),

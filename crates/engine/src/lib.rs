@@ -42,7 +42,7 @@ mod site_scripts;
 mod switcher;
 
 pub use pointer::PeekZone;
-pub use seam::{Command, Engine};
+pub use seam::{Command, Engine, PopoverOver};
 pub use audio::*;
 pub use bench::*;
 pub use handlers::*;
@@ -1405,6 +1405,7 @@ fn expire_jar_waits() {
         for (key, url) in waiting {
             emit(Event::LoadFailed(key, url));
         }
+        drop_waiting_popover(jar);
     }
 }
 
@@ -1420,6 +1421,12 @@ fn jar_ready(jar: u64) {
     }
     for (key, url) in waiting {
         create_tab_in(key, &url, Jar::Space(jar));
+    }
+    if let Some(w) = take_waiting_popover(jar) {
+        NEXT_TILE.with(|t| t.set(w.tile));
+        if !open_popover(PopoverOver::Space(jar), &w.url) {
+            emit(Event::PopoverClosed);
+        }
     }
 }
 
@@ -1709,6 +1716,7 @@ pub fn drop_jar(jar: u64) {
     PENDING.with(|p| p.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));
     JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));
     JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
+    drop_waiting_popover(jar);
     let ctx = if jar == 0 { request_context_get_global_context() } else { JARS.with(|j| j.borrow_mut().remove(&jar)) };
     if let Some(ctx) = ctx
         && let Some(cookies) = ctx.cookie_manager(None)
@@ -1728,11 +1736,6 @@ pub(crate) fn live_jar_context(jar: u64) -> Option<RequestContext> {
 
 /// The space jar `tab`'s page lives in, when it is one of its own (not the original profile,
 /// not the private session's).
-fn space_jar_context_of(tab: TabKey) -> Option<RequestContext> {
-    space_jar_of(tab).map(|(_, c)| c)
-}
-
-/// [`space_jar_context_of`], with the jar's number.
 fn space_jar_of(tab: TabKey) -> Option<(u64, RequestContext)> {
     let ctx = TABS.with(|t| t.borrow().get(&tab).and_then(|w| w.view.browser()).and_then(|b| b.host()).and_then(|h| h.request_context()))?;
     let mine = |c: &mut RequestContext| ctx.is_same(Some(c)) != 0 || ctx.is_sharing_with(Some(c)) != 0;
@@ -2373,7 +2376,7 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
                 mac::dump_windows(&n.to_string());
             }
         }
-        if POP.with(|pop| pop.borrow().as_ref().is_some_and(|pop| Some(pop.tab) != key)) {
+        if POP.with(|pop| pop.borrow().as_ref().is_some_and(|pop| !pop.over.fits(key))) {
             close_popover();
         }
         // A native recovery card still occupies the page slot while CEF is parked offscreen.
@@ -2534,11 +2537,17 @@ struct Pop {
     #[allow(dead_code)]
     view: BrowserView,
     ns: Option<NsWindow>,
-    tab: TabKey,
+    over: PopoverOver,
     size: (i32, i32),
     tile: Option<PopoverTile>,
     opening: Option<(std::time::Instant, f64)>,
     url: String,
+}
+
+struct PopWaits {
+    jar: u64,
+    url: String,
+    tile: Option<PopoverTile>,
 }
 
 struct AnchorWin {
@@ -2548,6 +2557,8 @@ struct AnchorWin {
 
 thread_local! {
     static POP: RefCell<Option<Pop>> = const { RefCell::new(None) };
+    /// A popup that waits for its Space's profile to be set up (`jar_ready` opens it).
+    static POP_WAITS: RefCell<Option<PopWaits>> = const { RefCell::new(None) };
     static NEXT_TILE: std::cell::Cell<Option<PopoverTile>> = const { std::cell::Cell::new(None) };
     static ANCHOR_WIN: RefCell<Option<AnchorWin>> = const { RefCell::new(None) };
     static ANCHOR_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -3168,31 +3179,90 @@ pub fn set_pages_ignore_mouse(ignore: bool) {
 /// Gap between the panel and the page card's edges.
 const POP_INSET: f64 = 10.0;
 
-/// Opens `url` (an extension's popup page) in the panel over `tab`'s page. Opening the one that
-/// is already open closes it, as clicking a toolbar button twice does.
-pub fn open_popover(tab: TabKey, url: &str) -> bool {
+impl PopoverOver {
+    /// Whether a popup over this stays while `shown` is the page on screen.
+    fn fits(self, shown: Option<TabKey>) -> bool {
+        match self {
+            PopoverOver::Page(k) => shown == Some(k),
+            PopoverOver::Space(_) => shown.is_none(),
+        }
+    }
+}
+
+#[test]
+fn a_popup_stays_only_while_what_it_opened_over_is_on_screen() {
+    assert!(PopoverOver::Page(3).fits(Some(3)));
+    assert!(!PopoverOver::Page(3).fits(Some(4)));
+    assert!(!PopoverOver::Page(3).fits(None), "its page left the screen");
+    assert!(PopoverOver::Space(0).fits(None));
+    assert!(!PopoverOver::Space(0).fits(Some(3)), "a page came on screen");
+}
+
+/// The popup waiting for jar `jar`'s profile, if one is.
+fn take_waiting_popover(jar: u64) -> Option<PopWaits> {
+    POP_WAITS.with(|w| {
+        let mut w = w.borrow_mut();
+        if w.as_ref().is_some_and(|w| w.jar == jar) { w.take() } else { None }
+    })
+}
+
+/// Jar `jar` will not come up: the popup waiting for it is not going to open.
+fn drop_waiting_popover(jar: u64) {
+    if take_waiting_popover(jar).is_some() {
+        emit(Event::PopoverClosed);
+    }
+}
+
+/// Opens `url` (an extension's popup page) in the panel over a page, or where the page goes in a
+/// Space with none on screen. Opening the one that is already open closes it, as clicking a
+/// toolbar button twice does.
+pub fn open_popover(over: PopoverOver, url: &str) -> bool {
     let tile = NEXT_TILE.with(|t| t.take());
-    let same = POP.with(|p| p.borrow().as_ref().is_some_and(|p| p.url == url && p.tab == tab));
+    let same = POP.with(|p| p.borrow().as_ref().is_some_and(|p| p.url == url && p.over == over));
     close_popover();
     if same || !ready() {
         return false;
     }
-    let jar = space_jar_of(tab);
+    // Over a page in a space's own jar, or a space with no page, the popup runs in that jar's
+    // profile, where the extension's instance sees that space's logins and storage.
+    let (jar, target) = match over {
+        PopoverOver::Page(tab) => {
+            let Some(b) = TABS.with(|t| t.borrow().get(&tab).map(|w| w.window.bounds())) else { return false };
+            (space_jar_of(tab), format!("[{},{},{},{}]", b.x, b.y, b.width, b.height))
+        }
+        PopoverOver::Space(n) => {
+            // The panel is placed by the page's slot: before there is one it would never show.
+            if SHOWN.with(|s| s.get()).is_none() {
+                return false;
+            }
+            let jar = match n {
+                0 => None,
+                _ => match jar_context(n) {
+                    // Its profile is still being set up: `jar_ready` opens the popup.
+                    Some(_) if JAR_WAIT.with(|w| w.borrow().contains_key(&n)) => {
+                        POP_WAITS.with(|w| *w.borrow_mut() = Some(PopWaits { jar: n, url: url.into(), tile }));
+                        return true;
+                    }
+                    Some(c) => Some((n, c)),
+                    // Never fall back to another jar: the popup would act on another space's logins.
+                    None => return false,
+                },
+            };
+            // No page: the popup is told its current tab is a blank one.
+            (jar, "[]".to_string())
+        }
+    };
     ensure_anchor_window(jar.as_ref().map_or(0, |(n, _)| *n), jar.as_ref().map(|(_, c)| c.clone()));
-    let Some(target) = TABS.with(|t| t.borrow().get(&tab).map(|w| w.window.bounds())) else { return false };
     let mut extra = dictionary_value_create();
     if let Some(d) = extra.as_mut() {
-        let b = format!("[{},{},{},{}]", target.x, target.y, target.width, target.height);
-        d.set_string(Some(&CefString::from("lointain_target")), Some(&CefString::from(b.as_str())));
+        d.set_string(Some(&CefString::from("lointain_target")), Some(&CefString::from(target.as_str())));
     }
     let mut client = LointainClient::new(shared_key(POPOVER));
     let mut delegate = LointainBrowserViewDelegate::new(POPOVER);
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
-    // Over a page in a space's own jar, the popup runs in that jar's profile, where the
-    // extension's instance sees that space's logins and storage.
-    // Over any other page, the original profile, named (see `create_tab_in`: no context means
+    // With no jar of its own, the original profile, named (see `create_tab_in`: no context means
     // the profile Chrome used last).
-    let mut ctx = space_jar_context_of(tab).or_else(request_context_get_global_context);
+    let mut ctx = jar.map(|(_, c)| c).or_else(request_context_get_global_context);
     let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), extra.as_mut(), ctx.as_mut(), Some(&mut delegate)) else {
         return false;
     };
@@ -3212,7 +3282,7 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
     #[cfg(not(target_os = "macos"))]
     let ns = None;
     if debug() {
-        eprintln!("[popover] open {url} over tab {tab} target={target:?}");
+        eprintln!("[popover] open {url} over {over:?} target={target}");
     }
     let fade = POP_LOOK.lock().unwrap().fade;
     // Wait for the first content size so the empty startup window doesn't slide in.
@@ -3220,7 +3290,7 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
     let opening = tile.filter(|t| !t.reduced_motion && fade > 0.0).map(|_| {
         (std::time::Instant::now() + std::time::Duration::from_millis(150), fade)
     });
-    POP.with(|p| *p.borrow_mut() = Some(Pop { window, view, ns, tab, size: (360, 240), tile, opening, url: url.to_string() }));
+    POP.with(|p| *p.borrow_mut() = Some(Pop { window, view, ns, over, size: (360, 240), tile, opening, url: url.to_string() }));
     place_popover();
     #[cfg(target_os = "macos")]
     if opening.is_some() {
@@ -3242,8 +3312,11 @@ pub fn popover_open() -> bool {
     POP.with(|p| p.borrow().is_some())
 }
 
-/// Closes the panel, if open.
+/// Closes the panel, if open (or waiting to open).
 pub fn close_popover() {
+    if POP_WAITS.with(|w| w.borrow_mut().take()).is_some() {
+        emit(Event::PopoverClosed);
+    }
     let Some(pop) = POP.with(|p| p.borrow_mut().take()) else { return };
     if debug() {
         eprintln!("[popover] close");
@@ -3476,7 +3549,7 @@ fn sidebar_popup_follows_its_row_and_fits_after_resize() {
     assert_eq!(popup_motion(end, tile, 1.0), (end, 1.0));
 }
 
-/// Where the panel is now, in the browser window's content (for checks), and its page's key.
+/// Where the panel is now, in the browser window's content (for checks), and its page's key (0 with no page).
 pub fn popover_place() -> Option<(TabKey, [f64; 4])> {
     #[cfg(target_os = "macos")]
     return POP.with(|p| {
@@ -3484,7 +3557,11 @@ pub fn popover_place() -> Option<(TabKey, [f64; 4])> {
         let p = p.as_ref()?;
         let par = parent()?;
         let r = mac::rect_in_parent(&par, p.ns.as_ref()?)?;
-        Some((p.tab, r))
+        let key = match p.over {
+            PopoverOver::Page(k) => k,
+            PopoverOver::Space(_) => 0,
+        };
+        Some((key, r))
     });
     #[cfg(not(target_os = "macos"))]
     None
@@ -3507,7 +3584,7 @@ fn place_popover_now() {
         POP.with(|pop| {
             let pop = pop.borrow();
             let Some(pop) = pop.as_ref() else { return };
-            if key.is_some_and(|key| pop.tab != key) {
+            if key.is_some() && !pop.over.fits(key) {
                 return;
             }
             let r = match pop.tile {

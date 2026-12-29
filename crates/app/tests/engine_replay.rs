@@ -37,7 +37,7 @@ use lointain_core::config::Config;
 use lointain_core::theme::Theme;
 use lointain_core::TabId;
 use lointain_engine::seam::{Host, Replay, Step, World, read_trace};
-use lointain_engine::{Command, Event};
+use lointain_engine::{Command, Event, PopoverOver};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
 fn trace(name: &str) -> Vec<Step> {

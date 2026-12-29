@@ -594,10 +594,10 @@
   "why": "crates/app/src/ext_manager.rs:768 s.engine.send(Command::CloseTab(lointain_engine::MANAGER)) does nothing"
  },
  {
-  "file": "crates/app/src/ext_manager.rs",
-  "find": "            s.engine.send(Command::ClosePopover);",
-  "replace": "            { let _ = (&(Command::ClosePopover),); };",
-  "why": "crates/app/src/ext_manager.rs:923 s.engine.send(Command::ClosePopover) does nothing"
+  "file": "crates/app/src/extensions.rs",
+  "find": "    if s.popover.take().is_none() {\n        return false;\n    }\n    s.engine.send(lointain_engine::Command::ClosePopover);",
+  "replace": "    if s.popover.take().is_none() {\n        return false;\n    }\n    { let _ = (&(lointain_engine::Command::ClosePopover),); };",
+  "why": "crates/app/src/extensions.rs close_left_popup s.engine.send(lointain_engine::Command::ClosePopover) does nothing"
  },
  {
   "file": "crates/app/src/ext_manager.rs",

@@ -929,7 +929,7 @@ pub fn resolve_extension(s: &State, typed: &str) -> Option<String> {
 
 /// Opens an extension from Settings:
 /// - In live Chromium, delegates to `extensions::toggle_popup` (which opens the real CEF popover
-///   over an active web tab or falls back to a tab for options / when no web page is active).
+///   over the page on screen or in its place, or a tab for an extension with no popup).
 /// - In headless / demo mode (`!s.engine_live`), toggles `s.popover` directly for popup extensions
 ///   so the native popup presentation can be inspected and interacted with cleanly.
 pub fn open_extension(s: &mut State, id: &str) {
@@ -941,25 +941,6 @@ pub fn open_extension(s: &mut State, id: &str) {
             s.popover = Some(id.to_string());
         }
         return;
-    }
-    // If a split partner is a live web page while a native tab is focused, open the real Chromium
-    // popup over that web page so the extension has live tab context.
-    if e.popup
-        && s.engine_live
-        && let Some(active) = s.b.current().active.filter(|&a| s.is_native_tab(a))
-        && let Some(partner) = s.b.current().split_of(active).and_then(|x| x.partner(active)).filter(|t| s.created.contains(t))
-        && let Some(page) = e.page.as_ref()
-    {
-        if s.popover.as_deref() == Some(id) {
-            s.engine.send(Command::ClosePopover);
-            s.popover = None;
-            return;
-        }
-        let ext_url = format!("chrome-extension://{}/{}", e.id, page.trim_start_matches('/'));
-        if s.engine.open_popover(partner.0, &ext_url) { // sweep: allow, partner web-tab fallback when native Extensions tab is active
-            s.popover = Some(id.to_string());
-            return;
-        }
     }
     crate::extensions::toggle_popup(s, id);
 }
