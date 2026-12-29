@@ -441,7 +441,7 @@ pub fn app() -> App<Docs> {
         .on_url_change(|s, url, _| s.sync_url(url))
 }
 
-/// Extracts inline SVG strings for every `stroke!` / `stroke_thin!` icon in `crates/ui/src/icons.rs`
+/// Extracts inline SVG strings for every `stroke!` icon in `crates/ui/src/icons.rs`
 /// so static HTML exports of `icons.html` render crisp stroke glyphs even without WebGPU.
 #[cfg(not(target_arch = "wasm32"))]
 fn icon_svgs() -> std::collections::HashMap<String, String> {
@@ -449,17 +449,12 @@ fn icon_svgs() -> std::collections::HashMap<String, String> {
     let mut map = std::collections::HashMap::new();
     for line in src.lines() {
         let trimmed = line.trim();
-        let (thin, rest) = if let Some(r) = trimmed.strip_prefix("stroke_thin!(") {
-            (true, r)
-        } else if let Some(r) = trimmed.strip_prefix("stroke!(") {
-            (false, r)
-        } else {
-            continue;
-        };
+        let Some(rest) = trimmed.strip_prefix("stroke!(") else { continue };
         let Some((name, after_name)) = rest.split_once(',') else { continue };
         let Some((_, after_raw)) = after_name.split_once("r#\"") else { continue };
-        let Some((paths, _)) = after_raw.rsplit_once("\"#)") else { continue };
-        let sw = if thin { "1.45" } else { "1.7" };
+        let Some((paths, width)) = after_raw.rsplit_once("\"#") else { continue };
+        // What follows the paths is `);`, or `, "1.45");` for a weight of its own.
+        let sw = width.split('"').nth(1).unwrap_or("1.7");
         let svg = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{paths}</svg>"#
         );

@@ -5,25 +5,18 @@
 use lointain_core::commands::Kind;
 use rune::Icon;
 
+/// One glyph at the usual weight, or at the `$width` given.
 macro_rules! stroke {
     ($name:ident, $id:literal, $paths:literal) => {
-        pub static $name: Icon = Icon::svg(
-            $id,
-            concat!(
-                r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">"##,
-                $paths,
-                "</svg>"
-            ),
-        );
+        stroke!($name, $id, $paths, "1.7");
     };
-}
-
-macro_rules! stroke_thin {
-    ($name:ident, $id:literal, $paths:literal) => {
+    ($name:ident, $id:literal, $paths:literal, $width:literal) => {
         pub static $name: Icon = Icon::svg(
             $id,
             concat!(
-                r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">"##,
+                r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=""##,
+                $width,
+                r##"" stroke-linecap="round" stroke-linejoin="round">"##,
                 $paths,
                 "</svg>"
             ),
@@ -127,9 +120,9 @@ stroke!(POWER, "power", r#"<path d="M12 4v7"/><path d="M7.2 6.8a7.5 7.5 0 1 0 9.
 stroke!(BACKSPACE, "backspace", r#"<path d="M9.5 6.5h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-9l-5.5-5.5z"/><path d="M12.5 10l4 4M16.5 10l-4 4"/>"#);
 stroke!(VOLUME_HIGH, "volume-high", r#"<path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 8q4 4 0 8"/><path d="M19 5q6 7 0 14"/>"#);
 stroke!(VOLUME_MUTED, "volume-muted", r#"<path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 9l6 6M22 9l-6 6"/>"#);
-stroke_thin!(RECOVERY_UNAVAILABLE, "recovery-unavailable", r#"<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19M3 3l3 3m12 12 3 3"/>"#);
-stroke_thin!(RECOVERY_OFFLINE, "recovery-offline", r#"<path d="M2 2l20 20M3 8q1-1 3-2M10 5Q16 4 22 9M6 12q2-2 4-2M15 10q2 0 3 2M9 16q3-3 6 0M12 20h.01"/>"#);
-stroke_thin!(RECOVERY_CRASHED, "recovery-crashed", r#"<path d="M14 2H5v20h14V7zM14 2v6h5M12 11v4m0 3h.01"/>"#);
+stroke!(RECOVERY_UNAVAILABLE, "recovery-unavailable", r#"<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19M3 3l3 3m12 12 3 3"/>"#, "1.45");
+stroke!(RECOVERY_OFFLINE, "recovery-offline", r#"<path d="M2 2l20 20M3 8q1-1 3-2M10 5Q16 4 22 9M6 12q2-2 4-2M15 10q2 0 3 2M9 16q3-3 6 0M12 20h.01"/>"#, "1.45");
+stroke!(RECOVERY_CRASHED, "recovery-crashed", r#"<path d="M14 2H5v20h14V7zM14 2v6h5M12 11v4m0 3h.01"/>"#, "1.45");
 
 // ---- Lookups ------------------------------------------------------------------------------------
 
@@ -247,7 +240,7 @@ pub fn for_kind(kind: Kind) -> &'static Icon {
 mod tests {
     #[test]
     fn every_icon_is_in_the_list() {
-        let drawn = include_str!("icons.rs").lines().filter(|l| l.starts_with("stroke!(") || l.starts_with("stroke_thin!(")).count();
+        let drawn = include_str!("icons.rs").lines().filter(|l| l.starts_with("stroke!(")).count();
         assert_eq!(super::ALL.len(), drawn);
     }
 }
