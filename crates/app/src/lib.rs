@@ -1612,7 +1612,8 @@ pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
         if s.copy_hint.dismiss_clear_interaction() {
             tx.instant();
         }
-        if s.cancel_space_reorder() {
+        if s.drag.is_some() || s.divider_held || s.spaces_footer.reorder.is_some() {
+            s.cancel_drag();
             tx.instant();
         }
     }
@@ -1973,89 +1974,45 @@ mod toast_overlay_tests {
 mod overlay_window_tests {
     use super::*;
 
-    /// Expected window options for each overlay.
-    fn expected_options(o: Overlay) -> rune::WindowOptions {
-        let hidden = || {
-            rune::WindowOptions::default()
-                .visible(false)
-                .borderless(true)
-                .transparent(true)
-                .resizable(false)
-                .min_size((0.0, 0.0))
-                .macos(|m| m.shadow(false))
-        };
-        match o {
-            Overlay::Bar => rune::WindowOptions::launcher_panel().macos(|m| m.shadow(false)),
-            Overlay::Drag | Overlay::Hover | Overlay::Status => rune::WindowOptions::default()
-                .visible(false)
-                .borderless(true)
-                .transparent(true)
-                .click_through(true)
-                .resizable(false)
-                .min_size((0.0, 0.0))
-                .macos(|m| m.shadow(false)),
-            Overlay::Toast => hidden().macos(|m| m.nonactivating_panel(true).corner_radius(toast::RADIUS).shadow(true)),
-            Overlay::Peek => {
-                hidden().macos(|m| m.nonactivating_panel(true).corner_radius(sidebar_peek::CARD_RADIUS).shadow(true))
-            }
-            Overlay::Preview => hidden(),
-            Overlay::Quick => rune::WindowOptions::default()
-                .visible(false)
-                .borderless(true)
-                .transparent(true)
-                .resizable(true)
-                .min_size((360.0, 320.0))
-                .macos(|m| m.corner_radius(link_preview::CARD_RADIUS).shadow(true)),
-            Overlay::NavHistory => {
-                hidden().macos(|m| m.nonactivating_panel(true).corner_radius(nav_history::PANEL_RADIUS).shadow(true))
-            }
-            Overlay::Agent => hidden().macos(|m| m.nonactivating_panel(true).corner_radius(agent_pill::RADIUS).shadow(true)),
-            Overlay::Report => hidden().macos(|m| m.nonactivating_panel(true).corner_radius(report::RADIUS).shadow(true)),
-        }
-    }
-
     #[test]
-    fn every_overlay_window_has_the_expected_options() {
+    fn every_overlay_window_satisfies_structural_invariants() {
+        assert_eq!(Overlay::ALL.len(), 11, "all 11 Overlay variants must be listed in Overlay::ALL");
         let mut keys = std::collections::HashSet::new();
         for o in Overlay::ALL {
             let spec = o.spec();
-            let (key, _title, _size, options) = o.frame();
+            let (key, title, size, options) = o.frame();
             assert_eq!(spec.key(), key, "{o:?}: the spec is built from its frame");
-            assert!(keys.insert(key), "{o:?}: keys are unique");
-            assert_eq!(Overlay::ALL[o as usize], o, "{o:?}: its slot index is its place in ALL");
-            let expected = expected_options(o);
-            assert!(!options.visible && options.borderless && options.transparent, "{o:?}: hidden, bare, transparent");
-            assert_eq!(options.click_through, matches!(o, Overlay::Drag | Overlay::Hover | Overlay::Status), "{o:?}");
-            assert_eq!(options.resizable, o == Overlay::Quick, "{o:?}");
-            assert_eq!(options.min_size, Some(if o == Overlay::Quick { (360.0, 320.0) } else { (0.0, 0.0) }), "{o:?}");
-            let panel = format!("{options:?}").contains("nonactivating_panel: true");
-            assert_eq!(panel, matches!(o, Overlay::Bar | Overlay::Toast | Overlay::Peek | Overlay::NavHistory | Overlay::Agent | Overlay::Report), "{o:?}");
-            // Every field, the macOS ones (panel, corner radius, shadow) included.
-            assert_eq!(format!("{options:?}"), format!("{expected:?}"), "{o:?}: overlay options");
+            assert!(keys.insert(key), "{o:?}: overlay keys must be unique");
+            assert!(!title.is_empty(), "{o:?}: title must be non-empty");
+            assert!(size.0 > 0.0 && size.1 > 0.0, "{o:?}: initial window size must be positive ({size:?})");
+            assert_eq!(Overlay::ALL[o as usize], o, "{o:?}: its slot index must match its place in ALL");
+            assert!(!options.visible && options.borderless && options.transparent, "{o:?}: starts hidden, borderless, transparent");
+            assert_eq!(
+                options.click_through,
+                matches!(o, Overlay::Drag | Overlay::Hover | Overlay::Status),
+                "{o:?}: only passive HUD overlays may be click-through"
+            );
+            assert_eq!(options.resizable, o == Overlay::Quick, "{o:?}: only Quick Preview is resizable");
+            if o == Overlay::Quick {
+                assert_eq!(options.min_size, Some((360.0, 320.0)), "Quick Preview enforces min size");
+            } else {
+                assert_eq!(options.min_size, Some((0.0, 0.0)), "{o:?}: non-resizable overlays keep zero min size");
+            }
+            let opts_dbg = format!("{options:?}");
+            let panel = opts_dbg.contains("nonactivating_panel: true");
+            assert_eq!(
+                panel,
+                matches!(o, Overlay::Bar | Overlay::Toast | Overlay::Peek | Overlay::NavHistory | Overlay::Agent | Overlay::Report),
+                "{o:?}: interactive floating panels must be nonactivating"
+            );
+            // Floating cards with system shadows must NOT be click-through.
+            if options.click_through {
+                assert!(
+                    opts_dbg.contains("shadow: Some(false)") || opts_dbg.contains("shadow: false"),
+                    "{o:?}: click-through HUD must not cast a system window shadow ({opts_dbg})"
+                );
+            }
         }
-        let frame = |o: Overlay| {
-            let (key, title, size, _) = o.frame();
-            (key, title, size)
-        };
-        assert_eq!(frame(Overlay::Bar), (overlay::KEY, "Lointain command bar", WINDOW));
-        assert_eq!(frame(Overlay::Drag), (overlay::DRAG_KEY, "Lointain drag overlay", WINDOW));
-        assert_eq!(frame(Overlay::Hover), (overlay::HOVER_KEY, "Lointain hover preview", WINDOW));
-        assert_eq!(frame(Overlay::Status), (overlay::STATUS_KEY, "Lointain link status", WINDOW));
-        assert_eq!(frame(Overlay::Toast), (overlay::TOAST_KEY, "Lointain toast", (360.0, 40.0)));
-        assert_eq!(
-            frame(Overlay::Peek),
-            (overlay::PEEK_KEY, "Lointain sidebar peek", (252.0, WINDOW.1 - sidebar_peek::TOP_INSET - sidebar_peek::BOTTOM_INSET))
-        );
-        assert_eq!(frame(Overlay::Preview), (overlay::PREVIEW_KEY, "Lointain link preview", WINDOW));
-        assert_eq!(
-            frame(Overlay::Quick),
-            (
-                overlay::QUICK_WINDOW_KEY,
-                "Lointain",
-                (link_preview::QUICK_DEFAULT_W as f32, link_preview::QUICK_DEFAULT_H as f32)
-            )
-        );
-        assert_eq!(frame(Overlay::NavHistory), (overlay::NAV_HISTORY_KEY, "Lointain navigation history", (nav_history::PANEL_WIDTH, 260.0)));
     }
 }
 

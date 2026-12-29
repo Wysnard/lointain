@@ -123,3 +123,62 @@ fn the_checks_find_a_planted_fault() {
     let lilac = Theme::dark_theme().with_own("border", "#B8A6FF80").with_own("foreground", "#ECE0FF");
     assert!(!faults(&dark("dark-bar", "#8CCB9B", Some(lilac)).unwrap()).1.is_empty());
 }
+
+/// Switching dynamically between Light and Dark while overlays or native screens are open keeps
+/// overlays mounted, updates their look cleanly, and satisfies state invariants + dark readability.
+#[test]
+fn dynamic_light_dark_switching_with_open_overlays_stays_valid_and_readable() {
+    use lointain::state::BarMode;
+    use lointain_core::config_edit::TomlValue;
+    use rune::Tx;
+
+    for overlay in ["bar", "confirm", "tab_menu", "downloads_drawer", "settings", "history"] {
+        let mut s = State::demo();
+        let _ = s.set_setting("pages.scheme", TomlValue::Str("light".into()));
+        s.bar_inline = true;
+        INITIAL.with(|i| *i.borrow_mut() = Some(s));
+        let mut rt = App::new(spec()).headless_runtime((1320.0, 860.0), Env::new(false, 1.0));
+        rt.set_system_reduced_motion(true);
+        rt.frame(0.0);
+        rt.frame(0.5);
+
+        let sp = rt.state.b.active_space;
+        let tab = rt.state.b.current().active.unwrap();
+        let mut tx = Tx::default();
+        match overlay {
+            "bar" => rt.state.open_bar(BarMode::NewTab, &mut tx),
+            "confirm" => {
+                let _ = rt.state.open_archive_space_popup(sp, None, &mut tx);
+            }
+            "tab_menu" => {
+                rt.state.open_tab_menu_at(tab, lointain::tab_menu::Section::Root, [10.0, 120.0, 200.0, 32.0], format!("tab-{}", tab.0), true);
+            }
+            "downloads_drawer" => rt.state.open_downloads_drawer(&mut tx),
+            "settings" => rt.state.open_settings(),
+            "history" => {
+                rt.state.open_history();
+            }
+            _ => unreachable!(),
+        }
+        rt.frame(0.1);
+
+        // Switch Light -> Dark -> Light -> Dark dynamically while the overlay stays open.
+        for (scheme, want_dark) in [("dark", true), ("light", false), ("dark", true)] {
+            let _ = rt.state.set_setting("pages.scheme", TomlValue::Str(scheme.into()));
+            rt.frame(0.0);
+            rt.frame(0.2);
+            assert_eq!(rt.state.theme.dark(), want_dark, "{overlay}: theme.dark() after switching to {scheme}");
+            assert!(rt.state.b.check().is_empty(), "{overlay} ({scheme}): model invariants");
+        }
+        match overlay {
+            "bar" => assert!(rt.state.bar.open),
+            "confirm" => assert!(rt.state.confirm.is_some()),
+            "tab_menu" => assert!(rt.state.tab_menu.is_some()),
+            "downloads_drawer" => assert!(rt.state.downloads_drawer.open),
+            "settings" | "history" => assert!(rt.state.b.current().active.is_some()),
+            _ => unreachable!(),
+        }
+        let (unread, _) = faults(&rt);
+        assert!(unread.is_empty(), "{overlay}: unreadable text after Light -> Dark switch:\n  {}", unread.join("\n  "));
+    }
+}

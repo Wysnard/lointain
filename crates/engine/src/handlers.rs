@@ -1651,4 +1651,35 @@ mod tests {
             assert!(!is_chrome_start_page(u), "{u}");
         }
     }
+
+    #[test]
+    fn unique_path_sanitizes_and_numbers_collisions() {
+        use super::unique_path;
+        let dir = std::env::temp_dir().join(format!("lointain-unique-path-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // Clean path when free.
+        let p0 = unique_path(&dir, "report.pdf");
+        assert_eq!(p0, dir.join("report.pdf"));
+        std::fs::write(&p0, b"0").unwrap();
+
+        // Collision increments (1), (2) while preserving extension.
+        let p1 = unique_path(&dir, "report.pdf");
+        assert_eq!(p1, dir.join("report (1).pdf"));
+        std::fs::write(&p1, b"1").unwrap();
+        assert_eq!(unique_path(&dir, "report.pdf"), dir.join("report (2).pdf"));
+
+        // Extensionless file collisions append (1).
+        let bare = dir.join("README");
+        std::fs::write(&bare, b"x").unwrap();
+        assert_eq!(unique_path(&dir, "README"), dir.join("README (1)"));
+
+        // Path separators and colons are neutralized; leading-dot and blank names get a prefix.
+        assert_eq!(unique_path(&dir, "../evil:file/name.txt"), dir.join("download.._evil_file_name.txt"));
+        assert_eq!(unique_path(&dir, ".env"), dir.join("download.env"));
+        assert_eq!(unique_path(&dir, "   "), dir.join("download   "));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

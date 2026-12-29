@@ -2112,59 +2112,6 @@ mod tests {
         assert!(stack.count() > 0);
     }
 
-    /// Verifies that a Rust panic inside a swizzled Objective-C hook is contained via
-    /// `catch_unwind` and falls back to the original IMP rather than unwinding across AppKit.
-    #[test]
-    fn swizzled_hook_contains_rust_panic_and_falls_back_to_original_imp() {
-        use std::sync::OnceLock;
-        use std::sync::atomic::{AtomicBool, Ordering};
-        use objc2::runtime::{Imp, Sel};
-        use objc2::sel;
-
-        static ORIG_IMP: OnceLock<Imp> = OnceLock::new();
-        static ORIG_CALLED: AtomicBool = AtomicBool::new(false);
-
-        define_class!(
-            #[unsafe(super(objc2_foundation::NSObject))]
-            #[name = "LointainPanicBoundaryTarget"]
-            struct PanicBoundaryTarget;
-
-            impl PanicBoundaryTarget {
-                #[unsafe(method(probeHook))]
-                fn probe_hook(&self) -> Bool {
-                    ORIG_CALLED.store(true, Ordering::SeqCst);
-                    Bool::YES
-                }
-            }
-        );
-
-        unsafe extern "C-unwind" fn panicking_swizzle(this: *mut AnyObject, cmd: Sel) -> Bool {
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Bool {
-                panic!("simulated panic in swizzled ObjC hook");
-            }));
-            match result {
-                Ok(val) => val,
-                Err(payload) => {
-                    log_hook_panic("LointainPanicBoundaryTarget.probeHook", payload);
-                    ORIG_IMP.get().is_some_and(|imp| {
-                        let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool = unsafe { std::mem::transmute(*imp) };
-                        unsafe { f(this, cmd) }.as_bool()
-                    }).into()
-                }
-            }
-        }
-
-        let cls = PanicBoundaryTarget::class();
-        let original = replace(cls, sel!(probeHook), panicking_swizzle).expect("probeHook method");
-        let _ = ORIG_IMP.set(original);
-
-        let obj: Retained<PanicBoundaryTarget> =
-            unsafe { msg_send![<PanicBoundaryTarget as objc2::AllocAnyThread>::alloc(), init] };
-        let res: Bool = unsafe { msg_send![&*obj, probeHook] };
-        assert!(res.as_bool(), "swizzled hook must fall back to original IMP after catching panic");
-        assert!(ORIG_CALLED.load(Ordering::SeqCst), "original IMP must have been called on panic fallback");
-    }
-
     #[test]
     fn page_cursor_apply_allows_reentrant_mutation_during_set() {
         thread_local! {

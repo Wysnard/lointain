@@ -471,3 +471,93 @@ wrap_context_menu_handler! {
         }
     }
 }
+
+#[cfg(test)]
+mod page_menu_tests {
+    use super::*;
+
+    #[test]
+    fn page_menu_command_validation_allows_root_and_extension_submenus_but_rejects_unsupported_submenus() {
+        let items = vec![
+            ContextMenuItem { command_id: 50154, label: "Undo".into(), enabled: false, checked: false, separator: false, submenu: vec![] },
+            ContextMenuItem { command_id: 50156, label: "Select All".into(), enabled: true, checked: false, separator: false, submenu: vec![] },
+            ContextMenuItem { command_id: 50164, label: "Language Settings".into(), enabled: true, checked: false, separator: false, submenu: vec![] },
+            ContextMenuItem { command_id: -1, label: String::new(), enabled: false, checked: false, separator: true, submenu: vec![] },
+            ContextMenuItem { command_id: 49000, label: "Single Ext Root".into(), enabled: true, checked: false, separator: false, submenu: vec![] },
+            ContextMenuItem {
+                command_id: 49001,
+                label: "Multi Ext Submenu".into(),
+                enabled: true,
+                checked: false,
+                separator: false,
+                submenu: vec![
+                    ContextMenuItem { command_id: 49002, label: "Ext Leaf One".into(), enabled: true, checked: false, separator: false, submenu: vec![] },
+                    ContextMenuItem { command_id: 49003, label: "Ext Leaf Disabled".into(), enabled: false, checked: false, separator: false, submenu: vec![] },
+                    ContextMenuItem {
+                        command_id: 49004,
+                        label: "Ext Nested Group".into(),
+                        enabled: true,
+                        checked: false,
+                        separator: false,
+                        submenu: vec![ContextMenuItem { command_id: 49005, label: "Ext Deep Leaf".into(), enabled: true, checked: true, separator: false, submenu: vec![] }],
+                    },
+                    ContextMenuItem {
+                        command_id: 49006,
+                        label: "Ext Disabled Nested Group".into(),
+                        enabled: false,
+                        checked: false,
+                        separator: false,
+                        submenu: vec![ContextMenuItem { command_id: 49007, label: "Child Of Disabled Group".into(), enabled: true, checked: false, separator: false, submenu: vec![] }],
+                    },
+                    ContextMenuItem { command_id: 105, label: "Spoofed Non-Ext Child".into(), enabled: true, checked: false, separator: false, submenu: vec![] },
+                ],
+            },
+            ContextMenuItem {
+                command_id: 49010,
+                label: "Disabled Root Ext Submenu".into(),
+                enabled: false,
+                checked: false,
+                separator: false,
+                submenu: vec![ContextMenuItem { command_id: 49011, label: "Child Of Disabled Root Ext".into(), enabled: true, checked: false, separator: false, submenu: vec![] }],
+            },
+            ContextMenuItem {
+                command_id: 103,
+                label: "Writing Direction".into(),
+                enabled: true,
+                checked: false,
+                separator: false,
+                submenu: vec![
+                    ContextMenuItem { command_id: 104, label: "Default".into(), enabled: true, checked: true, separator: false, submenu: vec![] },
+                    ContextMenuItem { command_id: 105, label: "Left to Right".into(), enabled: true, checked: false, separator: false, submenu: vec![] },
+                    ContextMenuItem { command_id: 106, label: "Right to Left".into(), enabled: true, checked: false, separator: false, submenu: vec![] },
+                    ContextMenuItem { command_id: 49099, label: "Spoofed Ext Inside Native Submenu".into(), enabled: true, checked: false, separator: false, submenu: vec![] },
+                ],
+            },
+            ContextMenuItem {
+                command_id: 100,
+                label: "Speech".into(),
+                enabled: true,
+                checked: false,
+                separator: false,
+                submenu: vec![
+                    ContextMenuItem { command_id: 101, label: "Start Speaking".into(), enabled: true, checked: false, separator: false, submenu: vec![] },
+                    ContextMenuItem { command_id: 102, label: "Stop Speaking".into(), enabled: false, checked: false, separator: false, submenu: vec![] },
+                ],
+            },
+        ];
+
+        let allowed = collect_allowed_menu_commands(&items);
+        for ok_id in [50156, 50164, 49000, 49002, 49005] {
+            assert!(allowed.contains(&ok_id), "{ok_id} must be allowed");
+            assert_eq!(resolve_page_menu_command(Some((7, &allowed)), 7, ok_id), PageMenuDispatch::Execute(ok_id));
+            assert!(is_valid_menu_command(&items, ok_id));
+        }
+        for bad in [117, 50154, 49001, 49003, 49004, 49006, 49007, 49010, 49011, 49099, 103, 104, 105, 106, 100, 101, 102, -1] {
+            assert!(!allowed.contains(&bad), "{bad} must be rejected");
+            assert_eq!(resolve_page_menu_command(Some((7, &allowed)), 7, bad), PageMenuDispatch::Cancel);
+            assert!(!is_valid_menu_command(&items, bad));
+        }
+        assert_eq!(resolve_page_menu_command(Some((8, &allowed)), 7, 49002), PageMenuDispatch::IgnoreStale);
+        assert_eq!(resolve_page_menu_command(None, 7, 49002), PageMenuDispatch::IgnoreStale);
+    }
+}

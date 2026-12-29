@@ -710,6 +710,7 @@ examples! {
             .words("Kept links stay in their Spaces.")
             .width(260.0)
             .compact(true)
+            .scope("over-scrim")
             .actions([Button::new(l, "Cancel").small().press(cancel), Button::new(l, "Remove").small().primary().danger().press(delete)]);
         row().w_full().max_w(460.0).h(240.0).radius(10.0).clip_rounded(10.0).border(1.0, l.border).child(ask.over(cancel))
     }

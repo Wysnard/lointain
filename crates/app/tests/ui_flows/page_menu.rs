@@ -771,3 +771,34 @@ fn extension_submenus_work_recursively_while_disabled_ancestors_and_native_subme
         assert!(!sent.contains(&Command::PageMenuCommand { req, command_id: bad_id }));
     }
 }
+
+#[test]
+fn tab_switch_and_tab_close_cancel_open_page_menu() {
+    let (mut rt, replay) = app_with((1280.0, 800.0), |s| {
+        let sp = s.b.active_space;
+        let t2 = s.b.new_tab(sp, "https://two.example/").unwrap();
+        s.created.insert(t2);
+    });
+    let tabs = rt.state.b.current().tabs.clone();
+    let (t1, t2) = (tabs[0], tabs[1]);
+    rt.state.select(t1);
+    rt.frame(1.0 / 60.0);
+
+    // 1. Switching tabs while page menu is open dismisses it and sends PageMenuCancel.
+    replay.borrow_mut().deliver(Event::PageContextMenu(plain_ctx(120, t1.0)));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.page_menu.is_some());
+    rt.state.select(t2);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.page_menu.is_none());
+    assert!(replay.borrow().sent.contains(&Command::PageMenuCancel { req: 120 }));
+
+    // 2. Closing the active tab while page menu is open dismisses it and sends PageMenuCancel.
+    replay.borrow_mut().deliver(Event::PageContextMenu(plain_ctx(121, t2.0)));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.page_menu.is_some());
+    rt.state.close(t2);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.page_menu.is_none());
+    assert!(replay.borrow().sent.contains(&Command::PageMenuCancel { req: 121 }));
+}

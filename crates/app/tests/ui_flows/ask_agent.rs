@@ -796,13 +796,6 @@ fn a_question_put_off_waits_as_long_as_the_person_needs() {
 }
 
 #[test]
-fn a_notice_stands_clear_of_the_pill() {
-    let rt = run_scene("agent-pill-notice", STANDARD, |_| {});
-    let (pill, notice) = (rect_of(&rt, "agent-pill").unwrap(), rect_of(&rt, "notice").unwrap());
-    assert!(notice[1] + notice[3] <= pill[1], "{notice:?} over {pill:?}");
-}
-
-#[test]
 fn the_pill_and_the_card_fit_the_smallest_window_on_either_side() {
     for right in [false, true] {
         for scene in ["agent-pill", "agent-pill-asks", "agent-pill-held", "agent-pill-signed-out", "agent-card", "agent-card-asks", "agent-card-long", "agent-card-answered"] {

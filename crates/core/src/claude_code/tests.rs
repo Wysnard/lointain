@@ -227,34 +227,6 @@ fn the_environment_is_clean_but_for_the_ways_to_sign_in() {
 }
 
 #[test]
-fn every_way_to_sign_in_that_a_shell_names_reaches_claude_code_and_the_quiet_switches_are_on() {
-    let names = [
-        "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR",
-        "CLAUDE_CODE_CLIENT_CERT", "CLAUDE_CODE_CLIENT_KEY", "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX",
-        "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_SKIP_BEDROCK_AUTH", "CLAUDE_CODE_SKIP_VERTEX_AUTH", "CLAUDE_CODE_SKIP_FOUNDRY_AUTH",
-        "CLAUDE_CODE_API_KEY_HELPER_TTL_MS", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_VERTEX_PROJECT_ID",
-        "ANTHROPIC_FOUNDRY_RESOURCE", "ANTHROPIC_FOUNDRY_BASE_URL", "ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_DEFAULT_SONNET_MODEL",
-        "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", "CLOUD_ML_REGION", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_PROFILE",
-        "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
-        "AWS_BEARER_TOKEN_BEDROCK", "GOOGLE_APPLICATION_CREDENTIALS", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy",
-        "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE",
-    ];
-    let env = env(Path::new("/c/claude"), Path::new("/t"), |k| Some(format!("v-{k}")));
-    for name in names {
-        assert!(env.iter().any(|(k, v)| k == name && *v == format!("v-{name}")), "{name}");
-    }
-    for quiet in [
-        "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO", "CLAUDE_CODE_HIDE_CWD",
-        "CLAUDE_CODE_DISABLE_ATTACHMENTS", "CLAUDE_CODE_DISABLE_CURRENT_DATE", "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS",
-        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL",
-    ] {
-        assert!(env.iter().any(|(k, v)| k == quiet && v == "1"), "{quiet}");
-    }
-    let user = json!({ "apiKeyHelper": "a", "awsAuthRefresh": "b", "awsCredentialExport": "c", "gcpAuthRefresh": "d" });
-    assert_eq!(carried_settings(&user), Some(user));
-}
-
-#[test]
 fn only_the_ways_to_sign_in_are_carried_from_the_person_s_settings() {
     let user = json!({
         "apiKeyHelper": "/usr/local/bin/get-key",

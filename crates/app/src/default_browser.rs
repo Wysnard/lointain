@@ -175,10 +175,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn maps_known_browser_bundle_ids() {
+    fn maps_known_and_fallback_browser_bundle_ids() {
         assert_eq!(friendly_bundle_name("com.apple.Safari"), "Safari");
+        assert_eq!(friendly_bundle_name("COM.APPLE.SAFARI"), "Safari");
         assert_eq!(friendly_bundle_name("com.google.Chrome"), "Google Chrome");
         assert_eq!(friendly_bundle_name("company.thebrowser.Browser"), "Arc");
         assert_eq!(friendly_bundle_name("org.mozilla.firefox"), "Firefox");
+        // Fallback branch: unknown reverse-DNS extracts last segment; single-segment/trailing-dot/empty stay safe.
+        assert_eq!(friendly_bundle_name("com.kagi.kagimacOS.Orion"), "orion");
+        assert_eq!(friendly_bundle_name("custombrowser"), "custombrowser");
+        assert_eq!(friendly_bundle_name("com.example.trailing."), "com.example.trailing.");
+        assert_eq!(friendly_bundle_name(""), "");
     }
 }

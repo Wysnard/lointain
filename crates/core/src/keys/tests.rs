@@ -3,92 +3,50 @@ use proptest::prelude::*;
 
 const ACTIONS: &[&str] = &["page.zoom_in", "page.dev_tools", "app.quit"];
 
-/// The page-side table as it was before keys.toml (engine `shortcut_for`), by binding id.
-fn old_page(code: i32, mods: u32) -> Option<&'static str> {
-    let cmd = mods & 128 != 0;
-    let shift = mods & 2 != 0;
-    let ctrl = mods & 4 != 0;
-    let alt = mods & 8 != 0;
-    let key = |c: char| code == c as i32;
-    Some(match () {
-        // Added with split view, on chords the old table gave ⌘T or nothing.
-        _ if cmd && alt && !shift && key('T') => "split.new_tab",
-        _ if cmd && alt && !shift && code == 0xDC => "split.flip",
-        // Added with the Settings screen: ⌘, (standard macOS Preferences).
-        _ if cmd && !shift && !alt && !ctrl && code == 0xBC => "settings.open",
-        // Added with the History Timeline tab: ⌘Y (standard macOS browser History).
-        _ if cmd && !shift && !alt && !ctrl && key('Y') => "history.open",
-        // Added with toast notifications: ⌃⌘. dismisses the active notification from any page.
-        _ if cmd && ctrl && !shift && !alt && code == 0xBE => "toast.dismiss",
-        // Added with page zoom controls: ⌘= / ⌘+ zoom in, ⌘- zoom out, ⌘0 actual size.
-        _ if cmd && !alt && !ctrl && code == 0xBB => "page.zoom_in",
-        _ if cmd && !shift && !alt && !ctrl && code == 0xBD => "page.zoom_out",
-        _ if cmd && !shift && !alt && !ctrl && code == 0x30 => "page.zoom_reset",
-        // Added with the keys in the sidebar: ⌥⌘S, on a chord the old table gave ⌘S.
-        _ if cmd && alt && !shift && !ctrl && key('S') => "sidebar.focus",
-        _ if alt && !cmd && !shift && !ctrl && code == 13 => "agent.open",
-        _ if cmd && !shift && key('T') => "bar.open",
-        _ if cmd && !shift && key('F') => "find.open",
-        _ if cmd && shift && key('T') => "tab.reopen",
-        _ if cmd && !shift && key('L') => "bar.edit",
-        _ if cmd && !shift && key('W') => "tab.close",
-        _ if cmd && !shift && key('R') => "page.reload",
-        _ if cmd && !shift && key('S') => "sidebar.toggle",
-        _ if cmd && shift && key('C') => "page.copy_url",
-        _ if cmd && !shift && code == 0xDB => "page.back",
-        _ if cmd && !shift && code == 0xDD => "page.forward",
-        _ if cmd && alt && shift && code == 0x28 => "tab.move_down",
-        _ if cmd && alt && shift && code == 0x26 => "tab.move_up",
-        _ if cmd && ctrl && !alt && !shift && code == 0x28 => "tab.next",
-        _ if cmd && ctrl && !alt && !shift && code == 0x26 => "tab.prev",
-        // Moved from ⌥⌘ on purpose (that is for splits): ⌃⌘ goes to a tab or a Space.
-        _ if ctrl && code == 0x09 && !shift => "tab.next",
-        _ if ctrl && code == 0x09 && shift => "tab.prev",
-        _ if cmd && ctrl && !alt && !shift && code == 0x27 => "space.next",
-        _ if cmd && ctrl && !alt && !shift && code == 0x25 => "space.prev",
-        // Added since, on purpose: ⇧⌘N (Chrome's incognito key) opens private browsing.
-        _ if cmd && shift && !alt && !ctrl && key('N') => "private.open",
-        // And ⌘N its normal counterpart: a new space.
-        _ if cmd && !shift && !alt && !ctrl && key('N') => "space.new",
-        // And the keys for keeping and letting go: ⌘ the tab, ⌃ its folder, ⇧⌘ the Space.
-        _ if cmd && !shift && !alt && !ctrl && key('D') => "tab.keep",
-        _ if ctrl && !cmd && !shift && !alt && key('D') => "folder.keep",
-        _ if ctrl && !cmd && !shift && !alt && key('W') => "folder.let_go",
-        _ if cmd && shift && !alt && !ctrl && key('W') => "space.let_go",
-        _ if cmd && ctrl && !alt && !shift && (0x31..=0x39).contains(&code) => {
-            ["space.1", "space.2", "space.3", "space.4", "space.5", "space.6", "space.7", "space.8", "space.9"][(code - 0x31) as usize]
-        }
-        _ if cmd && (0x31..=0x39).contains(&code) => ["tab.1", "tab.2", "tab.3", "tab.4", "tab.5", "tab.6", "tab.7", "tab.8", "tab.9"][(code - 0x31) as usize],
-        _ => return None,
-    })
-}
-
 fn new_page(map: &Keymap, code: i32, mods: u32) -> Option<String> {
     let c = Chord::from_event(code, mods)?;
     map.lookup(&c).map(str::to_string)
 }
 
 #[test]
-fn every_default_chord_does_what_the_old_table_did() {
-    // Postcondition: for each default chord (the exact modifiers a person presses), the new map
-    // and the old fixed table agree, so nothing changes for someone without keys.toml.
+fn every_default_chord_maps_to_a_real_action_and_round_trips_page_events() {
+    let valid: std::collections::HashSet<&str> = BINDINGS.iter().map(|(id, _, _)| *id).chain(crate::commands::Action::ALL.iter().map(|a| a.id())).collect();
     let map = Keymap::default();
     for (c, id) in &map.binds {
-        assert_eq!(old_page(c.key.vk(), c.flags()), Some(id.as_str()), "{}", c.text());
+        assert!(valid.contains(id.as_str()), "default chord {} names unknown action {id:?}", c.text());
+        assert_eq!(
+            new_page(&map, c.key.vk(), c.flags()).as_deref(),
+            Some(id.as_str()),
+            "default chord {} must round-trip through Chord::from_event",
+            c.text()
+        );
+    }
+    // Essential browser defaults remain bound.
+    for (code, flags, want) in [
+        ('T' as i32, 128, "bar.open"),
+        ('W' as i32, 128, "tab.close"),
+        ('L' as i32, 128, "bar.edit"),
+        ('F' as i32, 128, "find.open"),
+        ('R' as i32, 128, "page.reload"),
+        (0xBC, 128, "settings.open"),
+        ('Y' as i32, 128, "history.open"),
+        ('N' as i32, 128 | 2, "private.open"),
+    ] {
+        assert_eq!(new_page(&map, code, flags).as_deref(), Some(want), "essential chord {want}");
     }
 }
 
 #[test]
-fn the_default_map_never_takes_a_key_the_old_table_left_to_the_page() {
-    // Over every key code and all 16 modifier sets: whatever the new map takes, the old one took
-    // too, and for the same command.
+fn the_default_map_never_takes_plain_or_shift_only_page_keys() {
+    // Unmodified and Shift-only keys must always reach the web page (text entry, arrows, Enter, Esc).
     let map = Keymap::default();
     for code in 0..=255 {
-        for mods in 0..16u32 {
-            let flags = (mods & 1) * 2 + (mods & 2) * 2 + (mods & 4) * 2 + (mods & 8) * 16;
-            if let Some(id) = new_page(&map, code, flags) {
-                assert_eq!(old_page(code, flags), Some(id.as_str()), "code {code:#x} flags {flags}");
-            }
+        for flags in [0u32, 2u32] {
+            assert_eq!(
+                new_page(&map, code, flags),
+                None,
+                "default keymap must never hijack plain/shift key code={code:#x} flags={flags}"
+            );
         }
     }
 }

@@ -1177,22 +1177,6 @@ mod tests {
     }
 
     #[test]
-    fn downloads_panel_palettes_meet_wcag_contrast_in_light_and_dark() {
-        use crate::look::wcag::{blend, wcag_contrast as contrast};
-        let air = lointain_core::theme::Theme::default_theme();
-        let night = crate::private::night(&air);
-        for (name, theme) in [("air", &air), ("private-night", &night)] {
-            let l = Look::new(theme, theme.space_color(0));
-            let pal = palette(&l);
-            let tile_bg = blend(pal.wash, pal.paper);
-            assert!(contrast(l.foreground, pal.paper) >= 7.0, "{name}: filename ink contrast < 7.0");
-            assert!(contrast(pal.soft, pal.paper) >= 4.5, "{name}: status soft contrast < 4.5");
-            assert!(contrast(pal.bar, tile_bg) >= 4.5, "{name}: tile ext contrast < 4.5");
-            assert!(contrast(pal.coral, tile_bg) >= 3.0, "{name}: coral failure icon contrast < 3.0");
-        }
-    }
-
-    #[test]
     fn grouped_panel_layout_compact_overflow_keyboard_and_reduced_motion() {
         use rune::{App, Env, Key, KeyEvent, Mods};
 

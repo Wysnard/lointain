@@ -664,3 +664,70 @@ fn the_sidebars_foot_stays_as_a_drag_starts() {
     let now = held(&rt, "spaces-zone");
     assert!(!was.is_empty() && was.iter().all(|e| now.contains(e)), "it moved or faded");
 }
+
+#[test]
+fn extended_overlay_collision_matrix_cleans_up_secondary_popovers_and_editors() {
+    let secondaries = ["nav_history", "downloads_drawer", "appearance", "reports_card", "space_editor", "open_menu", "link_preview"];
+    let primaries = ["bar", "find", "confirm"];
+
+    for sec in secondaries {
+        for pri in primaries {
+            let (engine, _replay) = Replay::shared(vec![]);
+            let mut rt = main_runtime(|s| s.engine = engine, (1320.0, 860.0));
+            let active_tab = rt.state.b.current().active.unwrap();
+            let active_space = rt.state.b.active_space;
+            let mut tx = Tx::default();
+
+            match sec {
+                "nav_history" => {
+                    rt.state.nav.entry(active_tab).or_default().back = true;
+                    lointain::nav_history::open(&mut rt.state, lointain::nav_history::NavDirection::Back, [280.0, 40.0, 28.0, 28.0], false, false, &mut tx);
+                }
+                "downloads_drawer" => {
+                    rt.state.open_downloads_drawer(&mut tx);
+                }
+                "appearance" => {
+                    rt.state.appearance.open = true;
+                }
+                "reports_card" => {
+                    lointain::report::open_feedback(&mut rt.state, &mut tx);
+                }
+                "space_editor" => {
+                    rt.state.start_new_space(&mut tx);
+                }
+                "open_menu" => {
+                    rt.state.open_menu.open("demo-dropdown");
+                }
+                "link_preview" => {
+                    rt.state.open_link_preview(Some(active_tab), "https://example.org/preview", false, &mut tx);
+                }
+                _ => unreachable!(),
+            }
+            rt.frame(1.0 / 60.0);
+
+            match pri {
+                "bar" => rt.state.open_bar(BarMode::NewTab, &mut tx),
+                "find" => lointain::find::open(&mut rt.state, &mut tx),
+                "confirm" => {
+                    let _ = rt.state.open_archive_space_popup(active_space, None, &mut tx);
+                }
+                _ => unreachable!(),
+            }
+            rt.frame(1.0 / 60.0);
+
+            match pri {
+                "bar" => assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::NewTab, "{sec} -> {pri}"),
+                "find" => assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find, "{sec} -> {pri}"),
+                "confirm" => assert!(rt.state.confirm.is_some(), "{sec} -> {pri}"),
+                _ => unreachable!(),
+            }
+            if sec == "nav_history" {
+                assert!(!rt.state.nav_history.is_open(), "{sec} -> {pri}: nav_history must close");
+            }
+            if sec == "link_preview" {
+                assert!(rt.state.link_preview.is_none(), "{sec} -> {pri}: link_preview must close");
+            }
+            assert_state_invariants(&rt.state, &format!("extended {sec} -> {pri}"));
+        }
+    }
+}

@@ -2031,11 +2031,17 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
     PENDING_MUTE.with(|m| rekey(&mut m.borrow_mut(), from, to));
     AUDIO_CDP_REG.with(|r| rekey(&mut r.borrow_mut(), from, to));
     LAST_LINK_STATUS.with(|m| rekey(&mut m.borrow_mut(), from, to));
-    if let Some(err) = LAST_LOAD_ERROR.lock().unwrap().remove(&from) {
-        LAST_LOAD_ERROR.lock().unwrap().insert(to, err);
+    {
+        let mut errs = LAST_LOAD_ERROR.lock().unwrap();
+        if let Some(err) = errs.remove(&from) {
+            errs.insert(to, err);
+        }
     }
-    if let Some(acted) = LEFT_TABS.lock().unwrap().remove(&from) {
-        LEFT_TABS.lock().unwrap().insert(to, acted);
+    {
+        let mut left = LEFT_TABS.lock().unwrap();
+        if let Some(acted) = left.remove(&from) {
+            left.insert(to, acted);
+        }
     }
     rekey_site_cdp(from, to);
     rekey_tab_audio(from, to);
@@ -4158,18 +4164,29 @@ mod tests {
         assert_eq!(answer(b, true, r#"{"result":{"type":"boolean","value":false}}"#), Event::Busy { tab: 74, req: 6, busy: false });
     }
 
-    /// The camera or the microphone in use, and a running download, are remembered per tab and
-    /// forgotten when the page closes or the download ends.
+    /// Per-tab engine metadata (media access, zoom, mute, load error, left-page flag, pending site
+    /// CDP) is cleared on `close_tab` and transferred cleanly across `promote_tab`.
     #[test]
-    fn calls_and_downloads_are_kept_per_tab() {
+    fn calls_and_per_tab_maps_follow_close_and_promote() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         MEDIA_ACCESS.lock().unwrap().insert(81);
-        assert!(MEDIA_ACCESS.lock().unwrap().contains(&81));
         close_tab(81);
         assert!(!MEDIA_ACCESS.lock().unwrap().contains(&81), "a closed page holds no camera");
-        DOWNLOAD_TABS.lock().unwrap().insert(5, 82);
-        assert!(DOWNLOAD_TABS.lock().unwrap().values().any(|t| *t == 82));
-        DOWNLOAD_TABS.lock().unwrap().remove(&5);
+
+        // Promote tab 82 -> 83 and confirm all per-tab maps rekey cleanly.
+        MEDIA_ACCESS.lock().unwrap().insert(82);
+        PENDING_MUTE.with(|m| m.borrow_mut().insert(82, true));
+        TAB_ZOOM.with(|z| z.borrow_mut().insert(82, (125, true, true)));
+        record_load_error(82, "ERR_TEST".into());
+        LEFT_TABS.lock().unwrap().insert(82, false);
+        promote_tab(82, 83);
+        assert!(!MEDIA_ACCESS.lock().unwrap().contains(&82) && MEDIA_ACCESS.lock().unwrap().contains(&83));
+        assert!(PENDING_MUTE.with(|m| !m.borrow().contains_key(&82) && m.borrow().get(&83) == Some(&true)));
+        assert!(TAB_ZOOM.with(|z| !z.borrow().contains_key(&82) && z.borrow().get(&83) == Some(&(125, true, true))));
+        assert_eq!(last_load_error(82), None);
+        assert_eq!(last_load_error(83).as_deref(), Some("ERR_TEST"));
+        assert!(!LEFT_TABS.lock().unwrap().contains_key(&82) && LEFT_TABS.lock().unwrap().get(&83) == Some(&false));
+        close_tab(83);
     }
 
     /// Closing a tab purges events already queued for that tab while keeping other tabs' events

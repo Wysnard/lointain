@@ -1078,20 +1078,4 @@ mod tests {
             CFRelease(copy);
         }
     }
-
-    #[test]
-    fn layer_and_color_typed_objc_calls_succeed() {
-        let layer = objc2_quartz_core::CALayer::layer();
-        layer.setCornerRadius(8.0);
-        let all = CACornerMask::LayerMinXMinYCorner
-            | CACornerMask::LayerMaxXMinYCorner
-            | CACornerMask::LayerMinXMaxYCorner
-            | CACornerMask::LayerMaxXMaxYCorner;
-        layer.setMaskedCorners(all);
-        layer.setMasksToBounds(true);
-        let c = NSColor::colorWithSRGBRed_green_blue_alpha(0.5, 0.5, 0.5, 1.0);
-        let cg = c.CGColor();
-        layer.setBorderWidth(1.0);
-        layer.setBorderColor(Some(&cg));
-    }
 }

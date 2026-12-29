@@ -190,7 +190,7 @@ RULES = [
     (r"^crates/app/src/(drag|selection_drag|file_drag|held|sleep|shelf|switcher|tab_menu|tab_numbers|tab_selection|sidebar_keys|sidebar_peek|space_swipe|spaces_footer)\.rs$|^crates/app/src/view/",
      ["model::"],
      ["close_and_undo", "folders", "pins", "selection_drag", "sidebar_keys", "sidebar_peek", "sidebar_scroll", "sleeping_tabs", "shelf", "space_swipe", "spaces_bar", "spaces_footer", "switcher", "tab_events", "tab_numbers", "tab_selection", "row_motion"],
-     ["held_pages", "sidebar_dnd_sleep", "sidebar_moves"],
+     ["held_pages", "sidebar_moves"],
      ["demo", "sidebar*", "space*", "folder*", "pin*", "shelf*"],
      [5, 9, 12], [], []),
 

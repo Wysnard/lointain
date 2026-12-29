@@ -339,3 +339,36 @@ fn scenario_13_ctrl_tab_switcher_tab_close_and_cancel() {
     assert!(!rt.state.switcher.is_active(), "Escape must cancel switcher");
     assert_state_invariants(&rt.state, "scenario_13 end");
 }
+
+#[test]
+fn switcher_commit_handles_closed_tab_or_space_mid_switch() {
+    // 1. Highlighted tab closed mid-switch -> SwitcherCommit must not panic and must settle cleanly.
+    let (mut rt, replay, tabs) = make_app((1320.0, 860.0), three_open_tabs);
+    let [_t1, t2, _t3] = [tabs[0], tabs[1], tabs[2]];
+    press_ctrl_tab(&mut rt, false);
+    rt.frame(HOLD_DELAY_SECS + 0.05);
+    let highlighted = rt.state.switcher.selected_tab().expect("highlighted tab");
+    assert_eq!(highlighted, t2);
+
+    rt.state.close(highlighted);
+    rt.frame(1.0 / 60.0);
+    deliver(&mut rt, &replay, Event::SwitcherCommit);
+    assert!(!rt.state.switcher.is_active(), "SwitcherCommit closes switcher even when target tab is gone");
+    assert!(rt.state.b.tab(highlighted).is_none());
+    assert!(rt.state.b.current().active.is_some_and(|id| rt.state.b.tab(id).is_some()));
+    assert_state_invariants(&rt.state, "switcher commit after target tab closed");
+
+    // 2. Active Space archived mid-switch -> SwitcherCommit settles cleanly without panic.
+    let (mut rt2, replay2, _tabs2) = make_app((1320.0, 860.0), three_open_tabs);
+    let sp = rt2.state.b.active_space;
+    press_ctrl_tab(&mut rt2, false);
+    rt2.frame(HOLD_DELAY_SECS + 0.05);
+    assert!(rt2.state.switcher.is_active());
+
+    rt2.state.archive_space(sp);
+    rt2.frame(1.0 / 60.0);
+    deliver(&mut rt2, &replay2, Event::SwitcherCommit);
+    assert!(!rt2.state.switcher.is_active(), "SwitcherCommit closes switcher after Space archive");
+    assert_ne!(rt2.state.b.active_space, sp);
+    assert_state_invariants(&rt2.state, "switcher commit after space archived");
+}

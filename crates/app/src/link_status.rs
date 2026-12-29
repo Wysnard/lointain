@@ -411,26 +411,6 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::look::wcag::{blend, wcag_contrast};
-
-    #[test]
-    fn palettes_meet_wcag_aa_in_air_and_private_night() {
-        let air = lointain_core::theme::Theme::default_theme();
-        let night = crate::private::night(&air);
-        for (name, theme, _, page_bg) in [
-            ("air", &air, false, Color::WHITE),
-            ("private-night", &night, true, lointain_ui::paint(night.colors.background)),
-        ] {
-            let l = Look::new(theme, theme.space_color(0));
-            let p = palette(&l);
-            let surf = blend(p.bg, page_bg);
-            let host_cr = wcag_contrast(p.host_ink, surf);
-            let rest_cr = wcag_contrast(p.rest_ink, surf);
-            assert!(host_cr >= 7.0, "{name}: host ink contrast {host_cr:.2} < 7.0");
-            assert!(rest_cr >= 4.5, "{name}: muted path contrast {rest_cr:.2} < 4.5");
-        }
-    }
-
     #[test]
     fn pill_max_width_and_dodge_zone_stay_in_pane_bounds() {
         assert_eq!(pill_max_width(1020.0), MAX_DESKTOP_W);

@@ -760,4 +760,63 @@ mod tests {
             assert_eq!(*cached.t, *fresh.t);
         }
     }
+
+    /// Authoritative WCAG AA/AAA palette check across Air (light), Dark (`Theme::dark_theme()`),
+    /// and Private Night (`theme::night(&air)`), covering all surfaces, mode tones, badges, and
+    /// space colours so individual app views do not duplicate `Look` token contrast tests.
+    #[test]
+    fn all_looks_and_mode_tones_meet_wcag_aa_in_light_dark_and_private_night() {
+        let air = Theme::default_theme();
+        let dark = Theme::dark_theme();
+        let night = lointain_core::theme::night(&air);
+        let mut single_red = air.clone();
+        single_red.spaces = vec!["#E04040".into()];
+
+        for (label, theme) in [("air", &air), ("dark", &dark), ("private-night", &night), ("single-space", &single_red)] {
+            for hex in theme.spaces.iter().map(String::as_str).chain(["#000000", "#1B2A4A", "#F2A65A"]) {
+                let l = Look::new(theme, hex);
+                // Core surfaces: card, popover, sidebar, raised, muted, accent, selected.
+                for (surf_name, bg) in [
+                    ("card", l.card),
+                    ("popover", l.popover),
+                    ("sidebar", l.sidebar),
+                    ("raised-on-sidebar", crate::wcag::blend(l.raised, l.sidebar)),
+                    ("muted-on-card", crate::wcag::blend(l.muted, l.card)),
+                    ("accent-on-card", crate::wcag::blend(l.accent, l.card)),
+                    ("muted-on-sidebar", crate::wcag::blend(l.muted, l.sidebar)),
+                ] {
+                    let fg_cr = wcag_contrast(l.foreground, bg);
+                    let muted_cr = wcag_contrast(l.muted_foreground, bg);
+                    assert!(fg_cr >= 4.5, "{label}/{hex}/{surf_name}: foreground contrast {fg_cr:.2} < 4.5");
+                    assert!(muted_cr >= 4.5, "{label}/{hex}/{surf_name}: muted_foreground contrast {muted_cr:.2} < 4.5");
+                }
+                // Query, Command, and Danger tones on card + pill + selected row.
+                let (qt, ct, dt) = (l.query_tone(), l.command_tone(), l.danger_tone());
+                for (name, tone) in [("query", qt), ("command", ct), ("danger", dt)] {
+                    let cr_surface = wcag_contrast(tone.ink, l.card);
+                    let cr_pill = wcag_contrast(tone.ink, crate::wcag::blend(tone.fill, l.card));
+                    let cr_sub = wcag_contrast(l.muted_foreground, crate::wcag::blend(tone.row_fill, l.card));
+                    assert!(cr_surface >= 4.5, "{label}/{hex}/{name}: ink vs card {cr_surface:.2} < 4.5");
+                    assert!(cr_pill >= 4.5, "{label}/{hex}/{name}: ink vs pill {cr_pill:.2} < 4.5");
+                    assert!(cr_sub >= 4.5, "{label}/{hex}/{name}: muted on row {cr_sub:.2} < 4.5");
+                }
+                // Distinct OKLab chroma separation between mode tones (in Dark Mode, `command`
+                // intentionally adopts the Space's own hue, so it may sit near blue `query` or
+                // rose `danger` depending on the Space's colour).
+                let lab = |t: ModeTone| t.ink.to_oklab();
+                let dist = |a: [f32; 4], b: [f32; 4]| (a[1] - b[1]).hypot(a[2] - b[2]);
+                assert!(dist(lab(qt), lab(dt)) > 0.08, "{label}/{hex}: query vs danger too close");
+                if label != "dark" {
+                    assert!(dist(lab(qt), lab(ct)) > 0.08, "{label}/{hex}: query vs command too close");
+                    assert!(dist(lab(ct), lab(dt)) > 0.08, "{label}/{hex}: command vs danger too close");
+                }
+            }
+        }
+        // Badge hues across the full 360° circle keep >= 4.5:1 against white text.
+        let air_look = Look::new(&air, air.space_color(0));
+        for n in 0..360 {
+            let tile = air_look.badge(n);
+            assert!(wcag_contrast(Color::WHITE, tile) >= 4.5, "badge({n}) vs white < 4.5");
+        }
+    }
 }

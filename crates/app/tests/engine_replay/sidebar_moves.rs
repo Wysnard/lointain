@@ -1263,3 +1263,82 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
     assert!(rt.state.b.active_split().is_none(), "dragging unpinned half into today's list unsplits");
     assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4), TabId(5)], "unpinned half lands cleanly between tab-3 and tab-5");
 }
+
+/// Losing window focus mid-drag (tab drag, folder drag, or split-divider drag) tears down drag
+/// state cleanly and restores `Host::PagesIgnoreMouse(false)` so Chromium pages never stay deaf.
+#[test]
+fn window_focus_loss_mid_drag_cleans_up_tab_folder_and_split_divider() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(
+        vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::SetColorScheme(None)),
+            Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
+            Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        ],
+        world,
+        |s| {
+            two_restored(s);
+            let sp = s.b.active_space;
+            let t5 = s.b.new_tab(sp, &format!("http://{THIRD}")).unwrap();
+            s.b.tab_mut(t5).unwrap().loading = false;
+            let _ = s.b.create_folder(sp, "Folder", lointain_core::Section::Regular, &[t5]).unwrap();
+            s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+        },
+    );
+    settle(&mut rt);
+
+    // 1. Tab drag + window_focus(false)
+    lift(&mut rt, "tab-3");
+    assert!(rt.state.drag.is_some());
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(true)),
+    );
+    rt.window_focus(false);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.drag.is_none(), "window blur must cancel tab drag");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+    );
+    rt.window_focus(true);
+    rt.frame(1.0 / 60.0);
+
+    // 2. Folder drag + window_focus(false)
+    let fid = rt.state.b.current().folders[0].id;
+    lift(&mut rt, &format!("folder-{}", fid.0));
+    assert!(rt.state.drag.is_some());
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(true)),
+    );
+    rt.window_focus(false);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.drag.is_none(), "window blur must cancel folder drag");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+    );
+    rt.window_focus(true);
+    rt.frame(1.0 / 60.0);
+
+    // 3. Split divider drag + window_focus(false)
+    let div = at(&rt, lointain::split::DIVIDER, 0.5, 0.5);
+    rt.pointer_move(div.0, div.1);
+    rt.pointer_down(div.0, div.1);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.divider_held);
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(true)),
+    );
+    rt.window_focus(false);
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.divider_held, "window blur must cancel split divider drag");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+    );
+    rt.pointer_up(div.0, div.1);
+}

@@ -6,47 +6,7 @@ pub use lointain_ui::{Edges, Look, ModeTone, color, mix_oklab, wcag};
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::wcag::{blend, wcag_contrast};
     use lointain_core::theme::Theme;
-
-    #[test]
-    fn query_command_and_danger_tones_keep_wcag_aa_on_light_and_dark() {
-        let air = Theme::default_theme();
-        // Test against the REAL Private Night theme used in private browsing, plus a 1-colour
-        // custom theme to prove tones never collapse when spaces[] has a single colour.
-        let night = crate::private::night(&air);
-        let mut single_red = air.clone();
-        single_red.spaces = vec!["#E04040".into()];
-
-        for (label, theme) in [("air", &air), ("private-night", &night), ("single-space-colour", &single_red)] {
-            let l = Look::new(theme, theme.space_color(0));
-            let qt = l.query_tone();
-            let ct = l.command_tone();
-            let dt = l.danger_tone();
-            for (name, tone) in [("query", qt), ("command", ct), ("danger", dt)] {
-                let cr_surface = wcag_contrast(tone.ink, l.card);
-                let pill_bg = blend(tone.fill, l.card);
-                let cr_pill = wcag_contrast(tone.ink, pill_bg);
-                let row_bg = blend(tone.row_fill, l.card);
-                let cr_sub = wcag_contrast(l.muted_foreground, row_bg);
-                assert!(cr_surface >= 4.5, "{label}/{name}: ink vs surface contrast {cr_surface:.2} < 4.5");
-                assert!(cr_pill >= 4.5, "{label}/{name}: ink vs pill fill contrast {cr_pill:.2} < 4.5");
-                assert!(cr_sub >= 4.5, "{label}/{name}: muted subtitle on selected row contrast {cr_sub:.2} < 4.5");
-            }
-            // Also verify muted text on Back button fill and footer fill meets >= 4.5:1.
-            let back_bg = blend(l.accent, l.card);
-            let foot_bg = blend(l.muted, l.card);
-            assert!(wcag_contrast(l.muted_foreground, back_bg) >= 4.5, "{label}: Back button contrast < 4.5");
-            assert!(wcag_contrast(l.muted_foreground, foot_bg) >= 4.5, "{label}: Footer hint contrast < 4.5");
-            // All three modes must be visually distinct hues (pairwise OKLab chroma distance).
-            let lab = |t: ModeTone| t.ink.to_oklab();
-            let dist = |a: [f32; 4], b: [f32; 4]| ((a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
-            let (q, c, d) = (lab(qt), lab(ct), lab(dt));
-            assert!(dist(q, c) > 0.08, "{label}: query vs command hues too close ({:.3})", dist(q, c));
-            assert!(dist(q, d) > 0.08, "{label}: query vs danger hues too close ({:.3})", dist(q, d));
-            assert!(dist(c, d) > 0.08, "{label}: command vs danger hues too close ({:.3})", dist(c, d));
-        }
-    }
 
     #[test]
     fn neutral_grey_default_renders_airy_neutral_without_shifting_other_palettes() {

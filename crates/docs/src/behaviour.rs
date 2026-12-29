@@ -654,6 +654,9 @@ fn dialog() {
     rt.pointer_up(5.0, 5.0);
     rt.frame(1.0);
     assert_eq!((rt.state.closed, rt.state.answered), (1, 1), "a press on the page closes it");
+    rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+    rt.frame(1.0);
+    assert_eq!((rt.state.closed, rt.state.answered), (2, 1), "Escape closes a modal Dialog::over");
 
     // Asked for, it is whole on its first frame and gone on the one that closes it.
     let away = |rt: &mut Runtime<Asked>, on: bool| {
