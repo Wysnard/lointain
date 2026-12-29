@@ -667,17 +667,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     if EXTENSIONS_CHANGED.load(Ordering::Acquire) && EXTENSIONS_CHANGED.swap(false, Ordering::AcqRel) {
         let preloaded = PENDING_EXTENSIONS.lock().ok().and_then(|mut slot| slot.take());
-        let (reloaded, needs_refresh) = match preloaded {
-            Some(snap) => s.apply_extension_snapshot(snap),
-            None => s.reload_extensions_checked(),
-        };
-        // An install from the Web Store, a change by policy, or a disk disappearance while
-        // Chromium is running: ask Chromium for its authoritative read so Settings and the dock
-        // both match what Chromium actually runs.
-        if needs_refresh || (reloaded && s.settings_active() && s.settings.section == crate::settings::Section::Extensions) {
-            s.ext_refresh();
-        }
-        changed |= reloaded;
+        changed |= s.extensions_changed_on_disk(preloaded);
     }
     if s.ext_bridge.waiting() && crate::ext_bridge::poll(s) {
         changed = true;
