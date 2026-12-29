@@ -316,9 +316,6 @@ impl State {
             Ok(closed) => {
                 crate::spaces_footer::reveal_active(self);
                 self.hover_preview.dismiss_hard();
-                for &t in &closed {
-                    self.hover_preview.on_tab_closed(t);
-                }
                 self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
                 for (tab, _) in gone.iter().rev() {
                     // They come back as plain tabs: the Space that kept them is gone.
@@ -328,8 +325,13 @@ impl State {
                     }
                 }
                 self.held.seal();
-                closed.iter().for_each(|t| self.engine.send(Command::CloseTab(t.0)));
-                self.created.retain(|t| !closed.contains(t));
+                for &t in &closed {
+                    self.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
+                    if self.created.contains(&t) {
+                        self.engine.send(Command::CloseTab(t.0));
+                    }
+                    self.forget_tab(t, false);
+                }
                 // Its logins go with it: cookies now, the jar's folder at the next start.
                 self.let_jar_go(jar);
                 if let Some(t) = self.b.current().active {
@@ -810,6 +812,8 @@ impl State {
             self.engine.send(Command::CloseTab(from));
             self.create_page(id, url::with_pdf_navpanes_hidden(url));
         }
+        self.sleep.woke(id);
+        self.sync_tab_audio_mute(id);
     }
 
     /// Promotes the standalone lightweight external window into a real tab in a normal (non-private)

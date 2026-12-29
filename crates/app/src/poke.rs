@@ -739,7 +739,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             eprintln!("[poke] find mode={} searched={:?} found={:?}", s.bar.mode == crate::state::BarMode::Find, s.find.searched, s.find.found);
             if let Some(t) = s.b.active_tab() {
                 eprintln!("[poke] active title={:?} url={}", t.title, t.url);
-                eprintln!("[poke] secure={:?} pending={:?} failed={}", s.secure.get(&t.id), s.pending.get(&t.id), s.failed.contains(&t.id));
+                eprintln!("[poke] secure={:?} pending={:?} failed={}", s.secure.get(&t.id), s.pending.get(&t.id), s.is_failed(t.id));
                 if let Some(rec) = s.recovery.get(&t.id) {
                     eprintln!("[poke] recovery kind={:?} heading={:?} retrying={}", rec.kind, rec.heading(), rec.retrying);
                 } else {

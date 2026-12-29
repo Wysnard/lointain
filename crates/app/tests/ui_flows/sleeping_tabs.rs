@@ -638,19 +638,15 @@ fn a_closed_for_a_slept_page_keeps_the_row() {
     assert!(rt.state.closed.is_empty(), "nothing to reopen");
     assert_eq!(redraws(), before, "and that news redraws nothing");
 
-    // Slept and woken at once: the old page's `Closed` comes after the new page was made.
+    // Slept and woken at once: the engine detached the old closing page so no stale `Closed`
+    // arrives for it, and a real `window.close()` from the new page closes the tab on the first event.
     select(&mut rt, 3);
     select(&mut rt, 4);
     rt.update(|s, tx| assert!(s.sleep_tab(TabId(3), tx.clock())));
     select(&mut rt, 3);
     assert!(rt.state.created.contains(&TabId(3)));
     deliver(&mut rt, &replay, Event::Closed(3));
-    assert!(rt.state.b.tab(TabId(3)).is_some(), "the woken tab is not closed by its old page's news");
-    assert!(rt.state.created.contains(&TabId(3)));
-
-    // A page that closes itself (window.close()) closes its tab, as before.
-    deliver(&mut rt, &replay, Event::Closed(3));
-    assert!(rt.state.b.tab(TabId(3)).is_none());
+    assert!(rt.state.b.tab(TabId(3)).is_none(), "real window.close() after sleep+wake closes the tab");
     assert_eq!(rt.state.closed.len(), 1);
 }
 
@@ -1300,4 +1296,92 @@ fn scenario_14_a_late_busy_answer_for_a_closed_tab_does_nothing() {
     assert_eq!(sent_since(&replay, closed), vec![]);
     assert!(rt.state.b.tab(TabId(3)).is_none());
     assert_state_invariants(&rt.state, "scenario_14");
+}
+
+/// Late Chromium events for a sleeping, kept-closed, or removed tab must write nothing, send no
+/// commands, and cost zero redraws; sleeping also clears per-page state (secure, zoom, page_jars,
+/// pending visit) while keeping tab mute, icon, and sleep preferences.
+#[test]
+fn late_page_events_for_asleep_kept_closed_and_closed_tabs_are_ignored() {
+    let (mut rt, replay) = awake(&[HOME, NEXT, THIRD, "http://127.0.0.1:47183/fourth.html"]);
+    let (asleep_id, kept_id, closed_id) = (TabId(3), TabId(4), TabId(5));
+
+    // Seed live per-page state on all three tabs before sleeping / closing them.
+    rt.update(|s, _| {
+        for id in [asleep_id, kept_id, closed_id] {
+            s.secure.insert(id, true);
+            s.zoom.insert(id, lointain::zoom::ZoomLevel { percent: 150, can_in: true, can_out: true });
+            s.favicons.insert(id, rune::Pixels::from_rgba(1, 1, vec![1, 2, 3, 255]));
+            s.favicon_origin.insert(id, "http://127.0.0.1:47183".into());
+        }
+        s.toggle_tab_mute(asleep_id);
+        s.b.keep_tab(kept_id).unwrap();
+    });
+    settle(&mut rt);
+
+    // 1. Sleep tab 3, close kept tab 4 (row stays), close regular tab 5 (removed).
+    rt.update(|s, tx| {
+        assert!(s.sleep_tab(asleep_id, tx.clock()));
+        s.close(kept_id);
+        s.close(closed_id);
+    });
+    settle(&mut rt);
+
+    // Sleep clears per-page state while keeping mute and favicon.
+    assert!(!rt.state.created.contains(&asleep_id));
+    assert!(!rt.state.secure.contains_key(&asleep_id), "sleep must clear secure");
+    assert!(!rt.state.zoom.contains_key(&asleep_id), "sleep must clear zoom");
+    assert!(!rt.state.page_jars.contains_key(&asleep_id), "sleep must clear page_jars");
+    assert!(rt.state.audio.is_tab_muted(asleep_id), "sleep preserves tab mute");
+    assert!(rt.state.favicons.contains_key(&asleep_id), "sleep preserves tab icon");
+    assert!(rt.state.favicons.contains_key(&kept_id), "kept-closed preserves tab icon");
+
+    // 2. Deliver every late page event to all three non-live tabs.
+    let before_cmds = mark(&replay);
+    let before_redraws = redraws();
+    for id in [asleep_id, kept_id, closed_id] {
+        let k = id.0;
+        let late = [
+            Event::Loading { tab: k, loading: true, back: true, forward: true, secure: true },
+            Event::Loading { tab: k, loading: false, back: true, forward: false, secure: true },
+            Event::Url(k, "https://stale.example/late".into()),
+            Event::Title(k, "Stale late title".into()),
+            Event::Favicon(k, "https://stale.example/favicon.ico".into()),
+            Event::FaviconRgba(k, 1, 1, vec![9, 9, 9, 255]),
+            Event::Loaded(k),
+            Event::LoadFailed(k, "https://stale.example/".into()),
+            Event::LoadFailedDetail { tab: k, url: "https://stale.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() },
+            Event::Crashed(k),
+            Event::CrashedDetail { tab: k, status: "crashed".into(), code: 11, error: String::new() },
+            Event::Audio { tab: k, playing: true },
+            Event::Zoom { tab: k, percent: 175, can_in: true, can_out: true },
+            Event::Closed(k),
+        ];
+        for ev in late {
+            deliver(&mut rt, &replay, ev);
+        }
+    }
+
+    assert_eq!(redraws(), before_redraws, "late events for non-live tabs must cost zero redraws");
+    assert_eq!(sent_since(&replay, before_cmds), vec![], "late events for non-live tabs must send no commands");
+    for id in [asleep_id, kept_id, closed_id] {
+        assert!(!rt.state.nav.contains_key(&id), "no stale nav for {id:?}");
+        assert!(!rt.state.secure.contains_key(&id), "no stale secure for {id:?}");
+        assert!(!rt.state.recovery.contains_key(&id), "no stale recovery for {id:?}");
+        assert!(!rt.state.zoom.contains_key(&id), "no stale zoom for {id:?}");
+        assert!(!rt.state.audio.is_playing(id), "no stale audio playing for {id:?}");
+    }
+    assert_eq!(rt.state.b.tab(asleep_id).unwrap().url, HOME);
+    assert!(!rt.state.b.tab(asleep_id).unwrap().loading);
+    assert_eq!(rt.state.b.tab(kept_id).unwrap().url, NEXT);
+    assert!(!rt.state.b.tab(kept_id).unwrap().open);
+    assert!(rt.state.b.tab(closed_id).is_none());
+    assert!(!rt.state.favicons.contains_key(&closed_id));
+
+    // 3. Waking the sleeping tab later starts clean (no stale recovery screen) and accepts fresh zoom.
+    select(&mut rt, asleep_id.0);
+    assert!(rt.state.created.contains(&asleep_id));
+    assert!(!rt.state.is_recovery_tab(asleep_id));
+    deliver(&mut rt, &replay, Event::Zoom { tab: asleep_id.0, percent: 125, can_in: true, can_out: true });
+    assert_eq!(rt.state.zoom_of(asleep_id).percent, 125);
 }

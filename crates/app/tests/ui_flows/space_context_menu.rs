@@ -457,3 +457,98 @@ fn the_private_dots_menu_switches_to_it_and_an_empty_session_ends_unasked() {
     assert!(rt.state.confirm.is_none() && rt.state.b.private_space().is_none());
     assert_eq!(rt.state.b.active_space, personal);
 }
+
+/// Deleting a Space via either the confirmation dialog or IPC must clean up every per-tab map
+/// and send `CloseTab` only for tabs that actually have a live Chromium page.
+#[test]
+fn deleting_a_space_by_dialog_or_ipc_cleans_all_per_tab_state() {
+    use lointain_core::cli::IpcRequest;
+    use lointain_engine::Command;
+
+    for route in ["dialog", "ipc"] {
+        let (engine, replay) = lointain_engine::seam::Replay::shared(vec![]);
+        let mut b = lointain_core::Browser::first_run(&["Personal".into(), "Work".into()]);
+        let work = b.spaces[1].id;
+        let live_id = b.new_tab(work, "https://work.example/live").unwrap();
+        let asleep_id = b.new_tab(work, "https://work.example/asleep").unwrap();
+        let native_id = b.new_tab(work, lointain_core::url::SETTINGS_URL).unwrap();
+        b.switch_space(b.spaces[0].id).unwrap();
+
+        let mut st = State::with(
+            std::path::PathBuf::from("/nonexistent"),
+            lointain_core::config::Config::default(),
+            lointain_core::theme::Theme::default_theme(),
+            b,
+            vec![],
+            Default::default(),
+            engine,
+        );
+        st.engine_live = true;
+        st.bar_inline = true;
+        // Seed full per-tab runtime state on `live_id`.
+        st.created.insert(live_id);
+        st.page_jars.insert(live_id, st.b.tab_jar(live_id));
+        st.nav.insert(live_id, lointain::state::Nav { back: true, forward: true });
+        st.favicons.insert(live_id, rune::Pixels::from_rgba(1, 1, vec![1, 2, 3, 255]));
+        st.favicon_origin.insert(live_id, "https://work.example".into());
+        st.secure.insert(live_id, true);
+        st.recovery.insert(live_id, lointain::recovery::RecoveryState::crashed("https://work.example/live"));
+        st.pending.insert(live_id, "https://work.example/next".into());
+        st.zoom.insert(live_id, lointain::zoom::ZoomLevel { percent: 150, can_in: true, can_out: true });
+        st.audio.seed_playing(live_id);
+        st.audio.seed_muted(live_id);
+        st.sleep.toggle_keep_awake(live_id);
+        st.hover_preview.seed_thumbnail(
+            live_id,
+            "https://work.example/live",
+            rune::Pixels::from_rgba(1, 1, vec![0; 4]),
+            4,
+        );
+
+        lointain::INITIAL.with(|i| *i.borrow_mut() = Some(st));
+        let mut rt = rune::App::new(lointain::spec()).headless_runtime((1280.0, 1024.0), rune::Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+
+        if route == "dialog" {
+            rt.update(|s, tx| { s.open_delete_space_popup(work, None, tx); });
+            rt.frame(1.0 / 60.0);
+            rt.click("confirm-primary");
+            rt.frame(1.0 / 60.0);
+        } else {
+            rt.update(|s, tx| {
+                let (resp, _) = lointain::ipc::handle_sync_request(s, tx, IpcRequest::SpaceDelete { target: "Work".into() });
+                assert!(resp.ok, "IPC SpaceDelete failed: {:?}", resp.error);
+            });
+            rt.frame(1.0 / 60.0);
+        }
+
+        let closed_cmds: Vec<u64> = replay
+            .borrow()
+            .sent
+            .iter()
+            .filter_map(|c| match c {
+                Command::CloseTab(k) => Some(*k),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(closed_cmds, vec![live_id.0], "{route}: CloseTab only for live web tabs, not asleep/native");
+
+        let s = &rt.state;
+        for id in [live_id, asleep_id, native_id] {
+            assert!(!s.created.contains(&id), "{route}: created leaked {id:?}");
+            assert!(!s.page_jars.contains_key(&id), "{route}: page_jars leaked {id:?}");
+            assert!(!s.nav.contains_key(&id), "{route}: nav leaked {id:?}");
+            assert!(!s.favicons.contains_key(&id), "{route}: favicons leaked {id:?}");
+            assert!(!s.favicon_origin.contains_key(&id), "{route}: favicon_origin leaked {id:?}");
+            assert!(!s.secure.contains_key(&id), "{route}: secure leaked {id:?}");
+            assert!(!s.recovery.contains_key(&id), "{route}: recovery leaked {id:?}");
+            assert!(!s.pending.contains_key(&id), "{route}: pending leaked {id:?}");
+            assert!(!s.zoom.contains_key(&id), "{route}: zoom leaked {id:?}");
+            assert!(!s.audio.is_playing(id), "{route}: audio.playing leaked {id:?}");
+            assert!(!s.audio.is_tab_muted(id), "{route}: audio.tab_muted leaked {id:?}");
+            assert!(!s.sleep.is_kept_awake(id), "{route}: sleep leaked {id:?}");
+        }
+        assert!(s.hover_preview.cache.is_empty(), "{route}: hover_preview cache leaked");
+    }
+}

@@ -471,7 +471,7 @@ impl State {
     /// The page in tab `id` says its title. Nothing for a private tab, or for Chromium's error
     /// page, whose title is not the page's.
     pub(crate) fn retitle_history(&mut self, id: TabId, url: &str, title: &str) {
-        if self.b.tab_jar(id).is_some() && !self.failed.contains(&id) {
+        if self.b.tab_jar(id).is_some() && !self.is_failed(id) {
             session::retitle(&mut self.history, url, title);
             self.change_history(Change::Retitle { url: url.into(), title: title.into() });
         }

@@ -414,7 +414,7 @@ fn a_page_closed_by_quitting_keeps_its_tab() {
 fn a_failed_load_and_a_crash_are_marked() {
     let (mut rt, replay) = after_open_page(&[], |_| {});
     deliver(&mut rt, &replay, Event::LoadFailed(TAB, "https://www.gnu.org/".into()));
-    assert!(rt.state.failed.contains(&TabId(TAB)));
+    assert!(rt.state.is_failed(TabId(TAB)));
     assert!(rt.state.is_recovery_tab(TabId(TAB)));
     let label = format!("{TITLE} (did not load)");
     assert!(rt.elements().iter().any(|e| e.label.as_deref() == Some(&label)), "the tab row says it did not load");
@@ -424,7 +424,7 @@ fn a_failed_load_and_a_crash_are_marked() {
     let (mut rt, replay) = after_open_page(&[], |_| {});
     assert!(!texts(&rt).iter().any(|t| t == "This tab stopped working"));
     deliver(&mut rt, &replay, Event::Crashed(TAB));
-    assert!(rt.state.failed.contains(&TabId(TAB)));
+    assert!(rt.state.is_failed(TabId(TAB)));
     assert!(rt.state.is_recovery_tab(TabId(TAB)));
     assert!(rt.state.toast.is_empty(), "must not emit a duplicate crash toast");
     assert!(texts(&rt).iter().any(|t| t == "This tab stopped working"), "native crash recovery heading shown");

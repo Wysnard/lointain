@@ -160,8 +160,6 @@ pub struct State {
     pub favicons: HashMap<TabId, rune::Pixels>,
     /// Each site's last icon, kept on disk, so restored tabs show it before they load.
     pub host_icons: HashMap<String, rune::Pixels>,
-    /// Tabs whose page failed to load (no such host, offline), until they load again.
-    pub failed: std::collections::HashSet<TabId>,
     /// Native in-pane recovery state for tabs whose main frame failed to load or renderer crashed.
     pub recovery: HashMap<TabId, crate::recovery::RecoveryState>,
     /// The tab last scrolled into view in the sidebar.
@@ -625,7 +623,6 @@ impl State {
             hinted: HashSet::new(),
             space_dot_rects: HashMap::new(),
             pin_slot_rect: None,
-            failed: Default::default(),
             recovery: HashMap::new(),
             revealed: None,
             toast: lointain_core::toast::ToastQueue::new(),
@@ -778,6 +775,24 @@ impl State {
         !self.is_native_tab(id) && self.recovery.contains_key(&id)
     }
 
+    /// True when `id`'s page failed to load or crashed (has an active recovery state).
+    pub fn is_failed(&self, id: TabId) -> bool {
+        self.recovery.contains_key(&id)
+    }
+
+    /// True when `id` currently owns a live Chromium page (or, when running headlessly with
+    /// `engine_live == false`, is an open non-native tab so scenes and unit tests keep working).
+    pub(crate) fn has_live_page(&self, id: TabId) -> bool {
+        if self.is_native_tab(id) {
+            return false;
+        }
+        if self.engine_live {
+            self.created.contains(&id)
+        } else {
+            self.b.tab(id).is_some_and(|t| t.open)
+        }
+    }
+
     /// Forgets `id`'s failed load, now that it was sent somewhere else. A crash screen stays: the
     /// dead page is still there until another takes its place (`Event::Loaded`, or `Event::Url`
     /// with another address), and a download, an empty answer or Stop never brings one.
@@ -785,7 +800,6 @@ impl State {
         if self.created.contains(&id) && self.recovery.get(&id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
             return;
         }
-        self.failed.remove(&id);
         self.recovery.remove(&id);
     }
 
@@ -997,7 +1011,6 @@ impl State {
                     if self.is_recovery_tab(TabId(*tab)) {
                         self.retry_recovery(TabId(*tab));
                     } else {
-                        self.failed.remove(&TabId(*tab));
                         self.engine.send(Command::Reload(*tab));
                     }
                 }

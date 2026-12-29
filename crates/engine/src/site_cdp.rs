@@ -366,6 +366,20 @@ pub(crate) fn forget_busy_questions(key: TabKey) {
     PENDING_SITE_CDP.lock().unwrap().retain(|_, op| !matches!(op, SiteCdpOp::Busy { tab, .. } if *tab == key));
 }
 
+/// Drops every in-flight per-tab site CDP operation (`Busy`, `Usage`, `NavHistory`) when `key`'s
+/// page closes so a late response never lands on a new page reusing `key`.
+pub(crate) fn forget_site_cdp_for_tab(key: TabKey) {
+    PENDING_SITE_CDP.lock().unwrap().retain(|_, op| {
+        !matches!(
+            op,
+            SiteCdpOp::Busy { tab, .. }
+                | SiteCdpOp::Usage { tab, .. }
+                | SiteCdpOp::NavHistory { tab, .. }
+                if *tab == key
+        )
+    });
+}
+
 /// Answers [`seam::Command::AskBusy`] with an [`Event::Busy`]: is `key`'s page doing something
 /// a person would miss if the page were let go?
 ///

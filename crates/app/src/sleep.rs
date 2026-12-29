@@ -120,8 +120,6 @@ pub struct Sleep {
     armed: f64,
     /// When each sleeping tab was last in view. A tab restored asleep has none.
     last_seen: HashMap<TabId, f64>,
-    /// Pages the app closed to put their tab to sleep, whose `Closed` has not come yet.
-    closing: HashMap<TabId, u32>,
     /// Tabs on their way to sleep, waiting for a last Snapshot of their page: the capture
     /// request, and the time after which the tab sleeps without one.
     snapping: HashMap<TabId, (u64, f64)>,
@@ -151,7 +149,6 @@ impl Default for Sleep {
             next: f64::INFINITY,
             armed: f64::INFINITY,
             last_seen: HashMap::new(),
-            closing: HashMap::new(),
             snapping: HashMap::new(),
             snap_armed: f64::INFINITY,
         }
@@ -200,7 +197,6 @@ impl Sleep {
         self.pinned_awake.remove(&id);
         self.slept_by_cap.remove(&id);
         self.last_seen.remove(&id);
-        self.closing.remove(&id);
         self.snapping.remove(&id);
     }
 
@@ -332,9 +328,6 @@ fn put_to_sleep(s: &mut State, id: TabId, clock: f64) -> bool {
     }
     s.engine.send(Command::CloseTab(id.0));
     let z = &mut s.sleep;
-    // Chromium reports the page closed: that news is the app's own doing, not a page closing
-    // itself, and must not close the tab (see `took_closed`).
-    *z.closing.entry(id).or_insert(0) += 1;
     let seen = z.away.remove(&id).unwrap_or(clock);
     z.last_seen.insert(id, seen);
     z.retry.remove(&id);
@@ -343,10 +336,13 @@ fn put_to_sleep(s: &mut State, id: TabId, clock: f64) -> bool {
     z.now = clock;
     // One tab fewer to wait for: the earliest deadline is worked out again at the next poll.
     z.stale = true;
+    s.page_jars.remove(&id);
     s.nav.remove(&id);
-    s.failed.remove(&id);
+    s.secure.remove(&id);
     s.recovery.remove(&id);
     s.pending.remove(&id);
+    s.zoom.remove(&id);
+    s.forget_tab_visits(id);
     s.audio.on_tab_slept(id);
     if let Some(t) = s.b.tab_mut(id) {
         t.loading = false;
@@ -664,17 +660,6 @@ pub fn on_busy(s: &mut State, tab: TabKey, req: u64, busy: bool, clock: f64) -> 
         }
     }
     sent == Sent::Asleep
-}
-
-/// Chromium says `id`'s page closed. True when that is a page the app closed to put the tab
-/// to sleep: the tab keeps its row (a page that closed itself closes its tab).
-pub fn took_closed(s: &mut State, id: TabId) -> bool {
-    let Some(n) = s.sleep.closing.get_mut(&id) else { return false };
-    *n -= 1;
-    if *n == 0 {
-        s.sleep.closing.remove(&id);
-    }
-    true
 }
 
 #[cfg(test)]

@@ -115,7 +115,7 @@ wrap_jsdialog_handler! {
 /// tab's kept page, and a page an agent's run works in while it is out of view (an `alert()` would
 /// otherwise jam the agent's tab, and a prompt would appear over whatever the person is doing).
 fn asks_nobody(key: TabKey) -> bool {
-    is_held_key(key) || (is_run_tab(key) && out_of_view(key))
+    is_held_key(key) || is_silenced_key(key) || (is_run_tab(key) && out_of_view(key))
 }
 
 /// Whether a page's "Leave site?" is to be answered Leave without asking: its tab is an ordinary
@@ -604,6 +604,9 @@ wrap_display_handler! {
                 }
                 return;
             }
+            if is_silenced_key(key) {
+                return;
+            }
             if main {
                 let u = url.map(|u| u.to_string()).unwrap_or_default();
                 mirror_url_to_shadow(key, &u);
@@ -616,7 +619,7 @@ wrap_display_handler! {
         fn on_cursor_change(&self, _browser: Option<&mut Browser>, cursor: OsCursor, _type: CursorType, _custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
             let key = key_of(&self.key);
             #[cfg(target_os = "macos")]
-            if key != POPOVER && key != POPUP && key != STRAY && key != ANCHOR {
+            if key != POPOVER && key != POPUP && key != STRAY && key != ANCHOR && !is_silenced_key(key) {
                 mac::page_cursor(cursor.cast());
             }
             // Chromium still sets it itself whenever the page's window is key.
@@ -624,6 +627,9 @@ wrap_display_handler! {
         }
         fn on_title_change(&self, browser: Option<&mut Browser>, title: Option<&CefString>) {
             let key = key_of(&self.key);
+            if is_silenced_key(key) {
+                return;
+            }
             let title = title.map(|t| t.to_string()).unwrap_or_default();
             if key == POPOVER {
                 if debug() {
@@ -657,7 +663,7 @@ wrap_display_handler! {
         }
         fn on_favicon_urlchange(&self, _browser: Option<&mut Browser>, icon_urls: Option<&mut CefStringList>) {
             let key = key_of(&self.key);
-            if key == POPOVER || key == POPUP || key == ANCHOR {
+            if key == POPOVER || key == POPUP || key == ANCHOR || is_silenced_key(key) {
                 return;
             }
             if let Some(list) = icon_urls {
@@ -672,7 +678,7 @@ wrap_display_handler! {
         fn on_media_access_change(&self, _browser: Option<&mut Browser>, has_video_access: ::std::os::raw::c_int, has_audio_access: ::std::os::raw::c_int) {
             let key = key_of(&self.key);
             // A page using the camera or the microphone (a call) is busy: kept for `ask_busy`.
-            if key == POPOVER || key == POPUP || key == STRAY {
+            if key == POPOVER || key == POPUP || key == STRAY || is_silenced_key(key) {
                 return;
             }
             let using = has_video_access != 0 || has_audio_access != 0;
@@ -694,7 +700,7 @@ wrap_display_handler! {
         }
         fn on_fullscreen_mode_change(&self, _browser: Option<&mut Browser>, fullscreen: ::std::os::raw::c_int) {
             let key = key_of(&self.key);
-            if key == POPOVER || key == POPUP || key == ANCHOR || key == STRAY || is_preview_key(key) || is_held_key(key) {
+            if key == POPOVER || key == POPUP || key == ANCHOR || key == STRAY || is_preview_key(key) || is_held_key(key) || is_silenced_key(key) {
                 return;
             }
             set_tab_html_fullscreen(key, fullscreen != 0);
@@ -725,7 +731,7 @@ wrap_display_handler! {
         }
         fn on_status_message(&self, _browser: Option<&mut Browser>, value: Option<&CefString>) {
             let key = key_of(&self.key);
-            if key == POPOVER || key == POPUP || key == STRAY || key == ANCHOR || is_preview_key(key) {
+            if key == POPOVER || key == POPUP || key == STRAY || key == ANCHOR || is_preview_key(key) || is_silenced_key(key) {
                 return;
             }
             let url = value.map(|v| v.to_string()).unwrap_or_default();
@@ -798,7 +804,7 @@ wrap_life_span_handler! {
             _no_javascript_access: Option<&mut i32>,
         ) -> i32 {
             let key = key_of(&self.key);
-            if is_held_key(key) {
+            if is_held_key(key) || is_silenced_key(key) {
                 // A closed tab's page opens nothing.
                 return 1;
             }
@@ -960,7 +966,7 @@ wrap_life_span_handler! {
                 // Chrome sizes a popup to its page, from 25x25 to 800x600.
                 h.set_auto_resize_enabled(1, Some(&Size { width: 25, height: 25 }), Some(&Size { width: 800, height: 600 }));
             }
-            if key != POPUP && key != POPOVER && key != STRAY
+            if key != POPUP && key != POPOVER && key != STRAY && !is_silenced_key(key)
                 && let Some(h) = browser.and_then(|b| b.host())
             {
                 if PENDING_MUTE.with(|m| m.borrow().get(&key).copied()).unwrap_or(false) {
@@ -1000,16 +1006,22 @@ wrap_life_span_handler! {
                 }
                 return;
             }
-            if key == STRAY || key == POPUP {
-                return;
-            }
-            clear_tab_audio(key, false);
-            PENDING_MUTE.with(|m| m.borrow_mut().remove(&key));
-            AUDIO_CDP_REG.with(|r| r.borrow_mut().remove(&key));
-            TAB_ZOOM.with(|z| z.borrow_mut().remove(&key));
-            emit(Event::Closed(key));
+            on_page_before_close(key);
         }
     }
+}
+
+/// Per-page `on_before_close` cleanup and notification. Silenced keys (`CLOSING` / `LINGERING`)
+/// return immediately without touching another page's mute/audio/zoom state or emitting `Closed`.
+pub(crate) fn on_page_before_close(key: TabKey) {
+    if key == STRAY || key == POPUP || is_silenced_key(key) {
+        return;
+    }
+    clear_tab_audio(key, false);
+    PENDING_MUTE.with(|m| m.borrow_mut().remove(&key));
+    AUDIO_CDP_REG.with(|r| r.borrow_mut().remove(&key));
+    TAB_ZOOM.with(|z| z.borrow_mut().remove(&key));
+    emit(Event::Closed(key));
 }
 
 wrap_request_handler! {
@@ -1026,6 +1038,9 @@ wrap_request_handler! {
             is_redirect: ::std::os::raw::c_int,
         ) -> ::std::os::raw::c_int {
             let key = key_of(&self.key);
+            if is_silenced_key(key) {
+                return 1;
+            }
             if is_preview_key(key) || key == POPOVER || key == POPUP || key == STRAY {
                 return 0;
             }
@@ -1082,6 +1097,9 @@ wrap_request_handler! {
             user_gesture: ::std::os::raw::c_int,
         ) -> ::std::os::raw::c_int {
             let key = key_of(&self.key);
+            if is_silenced_key(key) {
+                return 1;
+            }
             if is_preview_key(key) || key == POPOVER || key == POPUP || key == STRAY {
                 return 0;
             }
@@ -1123,7 +1141,7 @@ wrap_request_handler! {
                 close_popover();
                 return;
             }
-            if key == POPUP || key == STRAY {
+            if key == POPUP || key == STRAY || is_silenced_key(key) {
                 return;
             }
             clear_tab_audio(key, true);
@@ -1173,7 +1191,7 @@ wrap_load_handler! {
                 }
                 return;
             }
-            if key == POPUP {
+            if key == POPUP || is_silenced_key(key) {
                 return;
             }
             if is_loading == 0
@@ -1196,7 +1214,7 @@ wrap_load_handler! {
         }
         fn on_load_start(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
             let key = key_of(&self.key);
-            if key != POPOVER && key != POPUP && key != STRAY
+            if key != POPOVER && key != POPUP && key != STRAY && !is_silenced_key(key)
                 && let Some(f) = frame.filter(|f| f.is_main() != 0)
             {
                 clear_tab_audio(key, true);
@@ -1205,7 +1223,7 @@ wrap_load_handler! {
         }
         fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, http_status_code: i32) {
             let key = key_of(&self.key);
-            if key == POPOVER || key == POPUP || key == ANCHOR {
+            if key == POPOVER || key == POPUP || key == ANCHOR || is_silenced_key(key) {
                 return;
             }
             let main = frame.filter(|f| f.is_main() != 0);
@@ -1223,7 +1241,7 @@ wrap_load_handler! {
         }
         fn on_load_error(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, error_code: Errorcode, error_text: Option<&CefString>, failed_url: Option<&CefString>) {
             let key = key_of(&self.key);
-            if key == POPOVER || key == POPUP || key == STRAY || key == ANCHOR || !frame.map(|f| f.is_main() != 0).unwrap_or(false) {
+            if key == POPOVER || key == POPUP || key == STRAY || key == ANCHOR || is_silenced_key(key) || !frame.map(|f| f.is_main() != 0).unwrap_or(false) {
                 return;
             }
             let code = error_code.get_raw() as i32;
@@ -1265,7 +1283,7 @@ wrap_focus_handler! {
     impl FocusHandler {
         fn on_got_focus(&self, browser: Option<&mut Browser>) {
             let key = key_of(&self.key);
-            if key == POPOVER {
+            if key == POPOVER || is_silenced_key(key) {
                 return;
             }
             if let Some(b) = browser {
@@ -1565,25 +1583,33 @@ wrap_dev_tools_message_observer! {
     }
     impl DevToolsMessageObserver {
         fn on_dev_tools_method_result(&self, _browser: Option<&mut Browser>, message_id: i32, success: i32, result: Option<&[u8]>) {
+            let key = key_of(&self.key);
+            if is_silenced_key(key) {
+                return;
+            }
             let text = result.map(|b| String::from_utf8_lossy(b).into_owned()).unwrap_or_else(|| "{}".into());
             if handle_site_cdp_result(message_id, success != 0, &text) {
                 return;
             }
-            emit(Event::CdpResult { id: message_id as u64, tab: key_of(&self.key), ok: success != 0, result: text });
+            emit(Event::CdpResult { id: message_id as u64, tab: key, ok: success != 0, result: text });
         }
         fn on_dev_tools_event(&self, browser: Option<&mut Browser>, method: Option<&CefString>, params: Option<&[u8]>) {
+            let key = key_of(&self.key);
+            if is_silenced_key(key) {
+                return;
+            }
             let Some(m) = method.map(|s| s.to_string()) else { return };
             if let Some(b) = browser
                 && crate::loading::is_first_paint(&m, params.unwrap_or_default())
             {
-                crate::loading::painted(key_of(&self.key), b);
+                crate::loading::painted(key, b);
             }
             if !m.starts_with("Media.") && !m.starts_with("WebAudio.") {
                 return;
             }
             let text = params.map(|b| String::from_utf8_lossy(b)).unwrap_or_default();
-            if let Some(playing) = on_audio_cdp_event(key_of(&self.key), &m, &text) {
-                emit(Event::Audio { tab: key_of(&self.key), playing });
+            if let Some(playing) = on_audio_cdp_event(key, &m, &text) {
+                emit(Event::Audio { tab: key, playing });
             }
         }
     }

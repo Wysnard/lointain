@@ -28,10 +28,7 @@ impl State {
             if self.created.contains(t) {
                 self.hold_or_close(page, slot); // its key goes with the Space (`went_with`)
             }
-            self.favicons.remove(t);
-            self.favicon_origin.remove(t);
-            self.nav.remove(t);
-            self.forget_tab(*t);
+            self.forget_tab(*t, false);
         }
         self.held.went_with(archive_id);
         // Tabs closed in it before wait with it: ⇧⌘T never opens one in another Space.
@@ -395,11 +392,7 @@ impl State {
                     self.settings.reset_armed = false;
                     self.settings.feedback = None;
                 }
-                self.created.remove(&id);
-                self.favicons.remove(&id);
-                self.favicon_origin.remove(&id);
-                self.nav.remove(&id);
-                self.forget_tab(id);
+                self.forget_tab(id, false);
                 self.prune_tab_selection();
                 // The last private page closed (and no kept/pinned links left): end private session.
                 if was_private && !was_native && self.b.private_space().and_then(|p| self.b.space(p)).is_some_and(|p| p.is_empty()) {
@@ -420,9 +413,7 @@ impl State {
                 let had_page = !was_native && (self.created.contains(&id) || !self.engine_live);
                 let page = self.close_or_hold(&before, hold && had_page, had_page);
                 self.note_closed(&before, kind, true, page);
-                self.created.remove(&id);
-                self.nav.remove(&id);
-                self.forget_tab(id);
+                self.forget_tab(id, true);
                 if let Some(cap) = capture {
                     let (undo, note) = crate::confirm::single_close_undo(cap, true);
                     self.undo = Some(undo);
@@ -471,10 +462,7 @@ impl State {
             let had_page = !was_native && (self.created.contains(&id) || (before.open && !self.engine_live));
             let page = self.close_or_hold(&before, had_page, had_page);
             self.note_closed(&before, kind, false, page);
-            self.favicons.remove(&id);
-            self.favicon_origin.remove(&id);
-            self.nav.remove(&id);
-            self.forget_tab(id);
+            self.forget_tab(id, false);
             self.prune_tab_selection();
             if was_private && !was_native && self.b.private_space().and_then(|p| self.b.space(p)).is_some_and(|p| p.is_empty()) {
                 self.end_private();
@@ -638,10 +626,7 @@ impl State {
             if self.created.remove(t) {
                 self.engine.send(Command::CloseTab(t.0));
             }
-            self.favicons.remove(t);
-            self.favicon_origin.remove(t);
-            self.nav.remove(t);
-            self.forget_tab(*t);
+            self.forget_tab(*t, false);
         }
         // Nothing of the session waits to come back either.
         self.release_held_private();

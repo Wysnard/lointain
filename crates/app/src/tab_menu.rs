@@ -1233,7 +1233,6 @@ impl State {
                         self.retry_recovery(target);
                     } else {
                         self.hover_preview.on_tab_navigated(target);
-                        self.failed.remove(&target);
                         if self.engine_live && !self.created.contains(&target) {
                             self.ensure_engine_tab(target);
                         } else {

@@ -219,6 +219,9 @@ impl State {
         }
         self.hint_questions.remove(&req);
         let id = TabId(tab);
+        if !self.has_live_page(id) {
+            return false;
+        }
         let Some(t) = self.b.tab(id) else { return false };
         // Only while the page is still the one on screen, still a sign-in page; a page out of
         // view is asked again at its next load.

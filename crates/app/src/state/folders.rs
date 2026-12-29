@@ -608,10 +608,7 @@ impl State {
                     Went::Folder => {}
                 }
             }
-            self.favicons.remove(&id);
-            self.favicon_origin.remove(&id);
-            self.nav.remove(&id);
-            self.forget_tab(id);
+            self.forget_tab(id, matches!(went, Went::Pages));
         }
     }
 
@@ -780,12 +777,26 @@ impl State {
         tx.instant();
     }
 
-    /// Drops what the app kept about a tab that is gone (the lock, a failed load, a typed address).
-    pub(crate) fn forget_tab(&mut self, id: TabId) {
+    /// Drops all per-tab runtime state for `id`. Pass `keep_icon = true` when a kept or pinned
+    /// tab's page closed while its link remains in the sidebar.
+    pub(crate) fn forget_tab(&mut self, id: TabId, keep_icon: bool) {
+        self.created.remove(&id);
+        self.page_jars.remove(&id);
+        self.nav.remove(&id);
+        if !keep_icon {
+            self.favicons.remove(&id);
+            self.favicon_origin.remove(&id);
+        }
         self.secure.remove(&id);
-        self.failed.remove(&id);
         self.recovery.remove(&id);
         self.pending.remove(&id);
+        self.zoom.remove(&id);
+        self.hinted.retain(|(t, _)| *t != id);
+        self.hint_questions.retain(|_, t| *t != id);
+        self.link_status.clear_tab(id);
+        if self.find.tab == Some(id) {
+            self.find.tab = None;
+        }
         self.forget_tab_visits(id);
         if self.hovered == Some(id) {
             self.hovered = None;
@@ -799,7 +810,6 @@ impl State {
         if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
             self.close_site_info();
         }
-        self.zoom.remove(&id);
         if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
             self.close_zoom_popover();
         }

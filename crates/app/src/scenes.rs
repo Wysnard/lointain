@@ -1016,7 +1016,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_private(s);
         s.end_private(); // sweep: allow, a headless scene's starting state, not app behaviour
         if let Some(&id) = s.b.current().tabs.iter().find(|&&id| Some(id) != s.b.current().active) {
-            s.failed.insert(id);
+            let url = s.b.tab(id).map(|t| t.url.clone()).unwrap_or_default();
+            s.recovery.insert(id, recovery::RecoveryState::unavailable(url));
         }
     }),
     ("no-sidebar", |s| {
@@ -2475,7 +2476,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                 t.title = "The Dolomites".into();
                 t.loading = false;
             }
-            s.failed.insert(id);
             let mut rec = recovery::RecoveryState::unavailable("https://fieldnotes.travel/dolomites");
             rec.apply_load_detail("https://fieldnotes.travel/dolomites", -105, "ERR_NAME_NOT_RESOLVED");
             s.recovery.insert(id, rec);
@@ -2488,7 +2488,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                 t.title = "The Dolomites".into();
                 t.loading = false;
             }
-            s.failed.insert(id);
             let rec = recovery::RecoveryState::offline("https://fieldnotes.travel/dolomites");
             s.recovery.insert(id, rec);
         }
@@ -2500,7 +2499,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                 t.title = "The Dolomites".into();
                 t.loading = false;
             }
-            s.failed.insert(id);
             let rec = recovery::RecoveryState::crashed("https://fieldnotes.travel/dolomites");
             s.recovery.insert(id, rec);
         }
@@ -2512,7 +2510,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                 t.title = "The Dolomites".into();
                 t.loading = false;
             }
-            s.failed.insert(id);
             let mut rec = recovery::RecoveryState::unavailable("https://fieldnotes.travel/dolomites");
             rec.apply_load_detail("https://fieldnotes.travel/dolomites", -105, "ERR_NAME_NOT_RESOLVED");
             rec.details_open = true;
@@ -2530,7 +2527,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                 t.title = "The Dolomites".into();
                 t.loading = false;
             }
-            s.failed.insert(right);
             let mut rec = recovery::RecoveryState::unavailable("https://fieldnotes.travel/dolomites");
             rec.apply_load_detail("https://fieldnotes.travel/dolomites", -105, "ERR_NAME_NOT_RESOLVED");
             s.recovery.insert(right, rec);
@@ -2546,7 +2542,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                 t.title = "The Dolomites".into();
                 t.loading = false;
             }
-            s.failed.insert(id);
             let mut rec = recovery::RecoveryState::unavailable("https://fieldnotes.travel/dolomites");
             rec.apply_load_detail("https://fieldnotes.travel/dolomites", -105, "ERR_NAME_NOT_RESOLVED");
             s.recovery.insert(id, rec);
@@ -2560,7 +2555,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                 t.title = "The Dolomites".into();
                 t.loading = false;
             }
-            s.failed.insert(id);
             let rec = recovery::RecoveryState::crashed("https://fieldnotes.travel/dolomites");
             s.recovery.insert(id, rec);
         }

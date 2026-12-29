@@ -44,7 +44,7 @@ fn tab_state<'a>(s: &State, l: &'a Look, id: TabId, active: bool) -> TabRow<'a> 
         // pair that is not on screen can be, on its own.
         .asleep(!active && s.is_asleep(id))
         .loading(t.loading)
-        .failed(s.failed.contains(&id))
+        .failed(s.is_failed(id))
         .picked(s.is_tab_selected(id))
         .over(s.drag.and_then(|d| d.over) == Some(Spot::PairKept(id)))
         .private(s.b.in_private())
@@ -182,7 +182,7 @@ pub(super) fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active
         | (u32::from(s.landed == Some(id)) << 17)
         | (u32::from(s.hover_preview.needs_anchor(id)) << 18)
         | (u32::from(s.hover_preview.highlights(id)) << 19)
-        | (u32::from(s.failed.contains(&id)) << 20)
+        | (u32::from(s.is_failed(id)) << 20)
         | (u32::from(s.sidebar_keys.on_tab(id)) << 21)
         | (u32::from(crate::agent_task::working(s, id).is_some()) << 22)
         | (u32::from(crate::agent_task::working(s, id) == Some(lointain_core::agent_row::Provider::Codex)) << 29)
@@ -210,7 +210,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
     let Some(t) = s.b.tab(id) else { return el() };
     let dragging = s.dragging();
     let chosen = s.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id));
-    let failed = s.failed.contains(&id);
+    let failed = s.is_failed(id);
     let row_label = tab_label(s, id, active);
     let line = tab_state(s, l, id, active);
 

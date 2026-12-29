@@ -526,11 +526,7 @@ impl State {
                         self.settings.reset_armed = false;
                         self.settings.feedback = None;
                     }
-                    self.created.remove(&id);
-                    self.favicons.remove(&id);
-                    self.favicon_origin.remove(&id);
-                    self.nav.remove(&id);
-                    self.forget_tab(id);
+                    self.forget_tab(id, false);
                     entries.push(ClosedTabRestore::Removed {
                         tab: tab_before,
                         placement,
@@ -546,8 +542,7 @@ impl State {
                         let page = self.hold_or_close(&tab_before, entries.len());
                         self.note_closed(&tab_before, kind, true, page);
                     }
-                    self.nav.remove(&id);
-                    self.forget_tab(id);
+                    self.forget_tab(id, true);
                     entries.push(ClosedTabRestore::KeptClosed {
                         id,
                         prev_url: tab_before.url,
