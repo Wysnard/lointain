@@ -268,6 +268,8 @@ thread_local! {
     /// Chrome's own tabbed windows opened for an install, kept hidden for good (see
     /// [`hide_install_window`]).
     static INSTALL_WINDOWS: RefCell<Vec<Browser>> = const { RefCell::new(Vec::new()) };
+    /// A window for an install was asked for and is not in [`INSTALL_WINDOWS`] yet.
+    static INSTALL_WINDOW_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// A page Chrome opens in a window of its own when it has nothing else to show: its New Tab
@@ -281,10 +283,14 @@ pub(crate) fn is_chrome_start_page(url: &str) -> bool {
 
 /// After an extension's package is saved, Chrome installs it and then wants to show its "added
 /// to Chrome" bubble in one of its own tabbed windows. Lointain's pages are not in one, so Chrome
-/// opens a new window on its New Tab page for it (or shows one it opened before, or the hidden
-/// anchor window). For a while, all of them are kept out of sight.
-fn after_extension_install() {
+/// would open a new window on its New Tab page for it: [`ensure_install_window`] gives it a blank
+/// one first. For a while, that one, any Chrome opens and the hidden anchor window are kept out
+/// of sight.
+fn after_extension_install(browser: Option<&mut Browser>) {
     INSTALL_UI_UNTIL.with(|u| u.set(Some(std::time::Instant::now() + std::time::Duration::from_secs(60))));
+    if let Some(b) = browser {
+        ensure_install_window(b);
+    }
     #[cfg(target_os = "macos")]
     for ms in [0, 50, 150, 400, 900, 1600, 2500, 4000, 6500, 10_000, 20_000, 30_000] {
         mac::on_main_after(ms, keep_anchor_hidden);
@@ -292,16 +298,39 @@ fn after_extension_install() {
     }
 }
 
-/// Hides a window Chromium opened on its own right after an extension install (see
-/// [`after_extension_install`]). It is never closed: Chrome's post-install bubble still refers to
-/// it, and closing it under that bubble crashes Chromium. Hidden, it is also the tabbed window
-/// Chrome finds next time, so it opens no other. True when it was one.
+/// Makes the hidden window Chrome shows its "added to Chrome" bubble in, in the profile `browser`
+/// installs into, unless that profile has one. Left to itself Chrome opens one on its New Tab
+/// page, which stays loaded, asks Google for its content, and makes Chromium log "Requested load
+/// of chrome://newtab/ for incorrect profile type" when an extension goes through the open tabs
+/// (Bitwarden does as it is installed).
+fn ensure_install_window(browser: &mut Browser) {
+    if HIDDEN.load(Ordering::SeqCst) || in_private(browser) || INSTALL_WINDOW_PENDING.with(|p| p.get()) {
+        return;
+    }
+    let Some(ctx) = browser.host().and_then(|h| h.request_context()) else { return };
+    let has_one = INSTALL_WINDOWS.with(|w| {
+        w.borrow().iter().filter_map(|b| b.host()?.request_context()).any(|mut c| ctx.is_same(Some(&mut c)) != 0 || ctx.is_sharing_with(Some(&mut c)) != 0)
+    });
+    if has_one {
+        return;
+    }
+    INSTALL_WINDOW_PENDING.with(|p| p.set(true));
+    if !crate::make_hidden_window(POPUP, Some(ctx)) {
+        INSTALL_WINDOW_PENDING.with(|p| p.set(false));
+    }
+}
+
+/// Hides a window opened for an extension install, by [`ensure_install_window`] or by Chromium
+/// itself (see [`after_extension_install`]). It is never closed: Chrome's post-install bubble
+/// still refers to it, and closing it under that bubble crashes Chromium. Hidden, it is also the
+/// tabbed window Chrome finds next time, so it opens no other. True when it was one.
 fn hide_install_window(browser: &mut Browser, url: &str) -> bool {
     let recent = INSTALL_UI_UNTIL.with(|u| u.get().is_some_and(|t| std::time::Instant::now() < t));
     if !recent || browser.is_popup() != 0 || !is_chrome_start_page(url) {
         return false;
     }
     let id = browser.identifier();
+    INSTALL_WINDOW_PENDING.with(|p| p.set(false));
     INSTALL_WINDOWS.with(|w| {
         let mut w = w.borrow_mut();
         if !w.iter().any(|b| b.identifier() == id) {
@@ -450,7 +479,7 @@ wrap_download_handler! {
             let _ = self.key;
             1
         }
-        fn on_download_updated(&self, _browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, callback: Option<&mut DownloadItemCallback>) {
+        fn on_download_updated(&self, browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, callback: Option<&mut DownloadItemCallback>) {
             let Some(item) = item else { return };
             let id = item.id();
             // Refused, or about to be: it never reaches the Downloads list. One that was running
@@ -470,7 +499,7 @@ wrap_download_handler! {
                     EXTENSION_DOWNLOADS.with(|d| d.borrow_mut().remove(&id));
                 }
                 if item.is_complete() != 0 {
-                    after_extension_install();
+                    after_extension_install(browser);
                 }
                 return;
             }

@@ -2912,6 +2912,16 @@ fn ensure_anchor_window(jar: u64, ctx: Option<RequestContext>) {
         return;
     }
     ANCHOR_JAR.with(|j| j.set(jar));
+    if !make_hidden_window(ANCHOR, ctx) {
+        ANCHOR_PENDING.with(|p| p.set(false));
+    } else if debug() {
+        eprintln!("[anchor] requested hidden normal Chrome window");
+    }
+}
+
+/// Asks Chromium for a normal tabbed Chrome window on a blank page, never shown, in `ctx`'s
+/// profile (`None`: the original one). Its handlers get `key`. False when Chromium refuses.
+pub(crate) fn make_hidden_window(key: TabKey, ctx: Option<RequestContext>) -> bool {
     let mut ctx = ctx.or_else(request_context_get_global_context);
     let wi = WindowInfo {
         bounds: Rect { x: -30000, y: 0, width: 960, height: 720 },
@@ -2920,21 +2930,16 @@ fn ensure_anchor_window(jar: u64, ctx: Option<RequestContext>) {
         runtime_style: RuntimeStyle::CHROME,
         ..Default::default()
     };
-    let mut client = LointainClient::new(shared_key(ANCHOR));
+    let mut client = LointainClient::new(shared_key(key));
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
-    let ok = browser_host_create_browser(
+    browser_host_create_browser(
         Some(&wi),
         Some(&mut client),
         Some(&CefString::from("about:blank")),
         Some(&settings),
         None,
         ctx.as_mut(),
-    );
-    if ok == 0 {
-        ANCHOR_PENDING.with(|p| p.set(false));
-    } else if debug() {
-        eprintln!("[anchor] requested hidden normal Chrome window");
-    }
+    ) != 0
 }
 
 #[cfg(target_os = "macos")]
