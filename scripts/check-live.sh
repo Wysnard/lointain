@@ -11,7 +11,8 @@
 #      extension, no content script (control)
 #   3. a download shows in the sidebar and lands whole, with no Chromium bubble
 #   4. a sign-in popup is its own window and can report back to the page
-#   5. a tab you leave goes to the background, and its prompts wait for it
+#   5. a tab you leave goes to the background, its prompts wait for it, and a sleep+wake in
+#      one step keeps the tab and its new page alive (and a real window.close() still closes it)
 #   6. the lock follows Chromium on a certificate error, the address follows the page, a crash is marked
 #      and stays marked until another page takes the dead one's place
 #   7. tabs and the window's place come back after quit and relaunch
@@ -180,14 +181,29 @@ run_4() {
 }
 
 run_5() {
-  echo "run 5: a tab you leave goes to the background, and its prompts wait for it"
+  echo "run 5: a tab you leave goes to the background, its prompts wait for it, and sleep+wake keeps the tab"
   b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
   start=$(b64 "(function(){window.__t=[];window.__v=[];document.addEventListener('visibilitychange',function(){__v.push(document.visibilityState)});function f(){__t.push(performance.now());if(__t.length>5000)__t.shift();requestAnimationFrame(f)}requestAnimationFrame(f);setTimeout(function(){Notification.requestPermission()},3000);return 'started'})()")
   report=$(b64 "(function(){var now=performance.now();var n=__t.filter(function(x){return x>now-5000&&x<now-1000}).length;return 'FRAMES:'+n+' VIS:'+__v.join('/')})()")
   rm -rf "$home"
-  LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 16 "6:title-from=eval(atob('$start')),7:open=https://en.wikipedia.org/wiki/Horizon,12:windows,14:next-tab,14.2:title-from=eval(atob('$report')),15.5:dump" "https://www.gnu.org/"
+  LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 22 "6:title-from=eval(atob('$start')),7:open=https://en.wikipedia.org/wiki/Horizon,12:windows,14:next-tab,14.2:title-from=eval(atob('$report')),15.5:dump,16:sleep-wake,18.5:title-from='ALIVE',19:dump,19.1:page-rect,19.5:title-from=window.close(),21.5:dump" "https://www.gnu.org/"
   expect "a tab you left draws no frames and says hidden" 'title="PAGE:FRAMES:0 VIS:hidden/visible"'
   if grep '^\[win \].*wants to.*vis=true' "$log" | grep -q .; then bad "a hidden tab's prompt showed over another tab"; else ok "a hidden tab's prompt waits for its tab"; fi
+  expect "sleep-wake ran on the active tab" '[poke] sleep-wake tab=3 slept=true created=true'
+  after_wake=$(awk '/\[poke\] sleep-wake/{p=1; next} /\[poke\] title-from=window\.close/{exit} p' "$log")
+  if printf '%s\n' "$after_wake" | grep -qF 'tabs=2 active=Some(TabId(3))' \
+    && printf '%s\n' "$after_wake" | grep -qF 'active title="PAGE:ALIVE"' \
+    && printf '%s\n' "$after_wake" | grep -qF 'page-rect Some(['; then
+    ok "a tab slept and woken in one step stays open with its new page"
+  else
+    bad "sleep+wake lost the tab or its page"
+  fi
+  after_close=$(awk '/\[poke\] title-from=window\.close/{p=1; next} p' "$log")
+  if printf '%s\n' "$after_close" | grep -qF 'tabs=1 active=Some(TabId(4))'; then
+    ok "window.close() after sleep+wake still closes the tab"
+  else
+    bad "window.close() after sleep+wake did not close the tab"
+  fi
 }
 
 run_6() {

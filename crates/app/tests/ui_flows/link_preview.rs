@@ -469,3 +469,63 @@ fn promoting_a_preview_on_a_muted_site_mutes_the_new_tab() {
         replay.borrow().sent
     );
 }
+
+/// A Link Preview or Quick Preview crash is recorded in the session's failure report, even
+/// though preview keys are never in `State.created`.
+#[test]
+fn preview_crash_detail_is_recorded_in_session_reports() {
+    use crate::common::info_of;
+    let (mut rt, _replay) = app(vec![]);
+    rt.update(|s, tx| {
+        s.open_tab("https://other.example/");
+        let src = s.b.current().active.unwrap();
+        // 1. Link Preview crash.
+        s.open_link_preview(Some(src), "https://preview.example/a", false, tx);
+        let lp_key = s.link_preview.as_ref().unwrap().key;
+        s.on_engine(Event::Crashed(lp_key), tx);
+        s.on_engine(
+            Event::CrashedDetail {
+                tab: lp_key,
+                status: "The page process crashed.".into(),
+                code: 11,
+                error: String::new(),
+            },
+            tx,
+        );
+        assert!(s.link_preview.as_ref().unwrap().failed);
+        s.run(lointain_core::commands::Action::Feedback, tx);
+        s.reports.card.as_mut().expect("feedback card opens").reading = true;
+    });
+    settle(&mut rt);
+    let text = info_of(&rt, "report-text").expect("report text renders").text.unwrap();
+    assert!(
+        text.contains("RECENT FAILURES") && text.contains("The page process crashed."),
+        "Link Preview crash must be recorded in session reports:\n{text}"
+    );
+
+    // 2. Quick Preview crash.
+    rt.update(|s, tx| {
+        s.reports.card = None;
+        s.open_quick_preview("https://preview.example/b", tx);
+        let qp_key = s.quick_preview.as_ref().unwrap().key;
+        s.on_engine(Event::Crashed(qp_key), tx);
+        s.on_engine(
+            Event::CrashedDetail {
+                tab: qp_key,
+                status: "The page ran out of memory.".into(),
+                code: 0,
+                error: String::new(),
+            },
+            tx,
+        );
+        assert!(s.quick_preview.as_ref().unwrap().failed);
+        s.run(lointain_core::commands::Action::Feedback, tx);
+        s.reports.card.as_mut().expect("feedback card opens").reading = true;
+    });
+    settle(&mut rt);
+    let text = info_of(&rt, "report-text").expect("report text renders").text.unwrap();
+    assert!(
+        text.contains("The page ran out of memory."),
+        "Quick Preview crash must be recorded in session reports:\n{text}"
+    );
+}

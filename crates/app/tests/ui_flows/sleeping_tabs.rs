@@ -1377,6 +1377,20 @@ fn late_page_events_for_asleep_kept_closed_and_closed_tabs_are_ignored() {
     assert!(!rt.state.b.tab(kept_id).unwrap().open);
     assert!(rt.state.b.tab(closed_id).is_none());
     assert!(!rt.state.favicons.contains_key(&closed_id));
+    // Late CrashedDetail for non-live tabs does not pollute session failure reports either.
+    rt.update(|s, tx| {
+        s.bar_inline = true;
+        s.run(lointain_core::commands::Action::Feedback, tx);
+        s.reports.card.as_mut().expect("feedback card opens").reading = true;
+    });
+    rt.frame(0.0);
+    rt.frame(0.016);
+    let report_text = crate::common::info_of(&rt, "report-text").expect("report text renders").text.unwrap();
+    assert!(
+        !report_text.contains("RECENT FAILURES"),
+        "late CrashedDetail for non-live tabs must not record a failure:\n{report_text}"
+    );
+    rt.update(|s, _| s.reports.card = None);
 
     // 3. Waking the sleeping tab later starts clean (no stale recovery screen) and accepts fresh zoom.
     select(&mut rt, asleep_id.0);

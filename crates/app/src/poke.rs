@@ -528,6 +528,16 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 engine::eval(t.0, &format!("document.title = 'PAGE:' + (({arg}) || 'none')"));
             }
         }
+        // Lets the active tab's page go and makes a new one under the same key in one step
+        // (the tightest sleep+wake race, proving `engine::close_tab` detaches the closing page).
+        "sleep-wake" => {
+            if let Some(t) = s.b.current().active {
+                let slept = crate::sleep::let_page_go(s, t);
+                s.ensure_engine_tab(t);
+                eprintln!("[poke] sleep-wake tab={} slept={} created={}", t.0, slept, s.created.contains(&t));
+                tx.animated();
+            }
+        }
         // Places the active page at "x;y;w;h" directly (window not drawing is fine).
         "place" => {
             let v: Vec<f64> = arg.split(';').filter_map(|n| n.parse().ok()).collect();

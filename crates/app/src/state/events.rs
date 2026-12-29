@@ -490,7 +490,10 @@ impl State {
             }
             E::CrashedDetail { tab, status, code, error } => {
                 let id = TabId(tab);
-                if !self.has_live_page(id) {
+                let live_tab = self.has_live_page(id);
+                let live_preview = self.link_preview.as_ref().is_some_and(|p| p.key == tab)
+                    || self.quick_preview.as_ref().is_some_and(|q| q.key == tab);
+                if !live_tab && !live_preview {
                     return false;
                 }
                 let private = self.b.private_space().is_some();
@@ -501,7 +504,9 @@ impl State {
                         code: (code != 0).then_some(code),
                     },
                 );
-                if let Some(rec) = self.recovery.get_mut(&id) {
+                if live_tab
+                    && let Some(rec) = self.recovery.get_mut(&id)
+                {
                     return rec.apply_crash_detail(&status, code, &error);
                 }
                 return false;

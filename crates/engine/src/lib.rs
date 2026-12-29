@@ -171,10 +171,11 @@ pub(crate) fn person_acted_in(n: isize) {
     }
 }
 
-/// Whether `key`'s page may save nothing: a run works in it, or one did and the person has not
-/// taken it over.
+/// Whether `key`'s page may save nothing: a run works in it, one did and the person has not
+/// taken it over, or it is already closing (`CLOSING`). `LINGERING` pages stay allowed so
+/// downloads that were already running when the tab closed can finish.
 pub(crate) fn saves_nothing(key: TabKey) -> bool {
-    is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)
+    key == CLOSING || is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)
 }
 
 pub(crate) fn set_run_tabs(tabs: Vec<TabKey>) {
@@ -4551,6 +4552,13 @@ mod left_page_tests {
         assert!(!saves_nothing(key));
         set_left_tabs(vec![]);
         assert!(!saves_nothing(key));
+    }
+
+    #[test]
+    fn closing_page_saves_nothing_while_lingering_page_can_finish_downloads() {
+        assert!(saves_nothing(CLOSING), "a closing page must refuse new downloads");
+        assert!(!saves_nothing(LINGERING_BASE), "a lingering page keeps its download allowance");
+        assert!(!saves_nothing(LINGERING_BASE + 1), "a lingering page keeps its download allowance");
     }
 }
 
