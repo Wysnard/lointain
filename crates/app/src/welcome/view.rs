@@ -88,7 +88,7 @@ pub(super) fn agent_first(s: &State) -> bool {
 fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
     let logo_sz = fit.pick(76.0, 46.0, 40.0);
     let bar_hint = {
-        let h = s.keymap.hint("bar.open");
+        let h = s.keymap().hint("bar.open");
         if h.is_empty() { "⌘T".to_string() } else { h }
     };
     let bar_kbd = format_kbd_spaced(&bar_hint);
@@ -599,7 +599,7 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
 
     // Ready, the last row is what to do with it.
     let last = if ready {
-        let bar = s.keymap.hint("bar.open");
+        let bar = s.keymap().hint("bar.open");
         let bar = format_kbd_spaced(if bar.is_empty() { "⌘T" } else { &bar });
         let keys = row().gap(6.0).center_y().shrink_by(0.0).child(key_chip(l, &bar)).child(key_chip(l, "⌥↵"));
         line("welcome-setup-try", name("Give it a task"), "Open the bar, type it, then hand it over", Some(keys))

@@ -100,7 +100,7 @@ fn page_shortcuts_follow_custom_and_unbound_keys() {
     rt.frame(1.0 / 60.0);
     let rows = lointain::page_menu::entries(&rt.state, rt.state.page_menu.as_ref().unwrap());
     assert!(rows.iter().find(|r| r.label == "Copy link").unwrap().shortcut.is_empty());
-    assert_eq!(rows.iter().find(|r| r.label == "Reload").unwrap().shortcut, rt.state.keymap.hint("page.reload"));
+    assert_eq!(rows.iter().find(|r| r.label == "Reload").unwrap().shortcut, rt.state.keymap().hint("page.reload"));
 }
 
 #[test]

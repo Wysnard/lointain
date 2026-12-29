@@ -1546,7 +1546,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         switcher::step(s, reverse, tx);
         return true;
     }
-    let bound = |c: lointain_core::keys::Chord| s.keymap.lookup(&c).map(str::to_string);
+    let bound = |c: lointain_core::keys::Chord| s.keymap().lookup(&c).map(str::to_string);
     // On a layout whose digits need shift (AZERTY), a ⌘ digit with no command under what it types
     // goes by where it sits, as Chromium reads it in a page.
     let by_place = || {

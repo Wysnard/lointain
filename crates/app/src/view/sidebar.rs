@@ -223,7 +223,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
         has_visible_downloads,
     );
 
-    let new_tab_hint = s.keymap.hint("bar.open");
+    let new_tab_hint = s.keymap().hint("bar.open");
     let build_new_tab = || {
         // In the row's own place, so the list stays where it is as the drag begins.
         if new_tab_keeps(s) {

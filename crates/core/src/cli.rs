@@ -213,7 +213,7 @@ pub enum KeysCmd {
     Get(String),
     Set { id: String, chords: Vec<String>, replace: bool },
     Unbind(String),
-    Reset(Option<String>),
+    Reset { id: Option<String>, replace: bool },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -997,7 +997,23 @@ fn parse_keys(args: &[String]) -> Result<KeysCmd, String> {
             Ok(KeysCmd::Set { id, chords: pos, replace })
         }
         Some("unbind") | Some("clear") => Ok(KeysCmd::Unbind(arg_at(args, 1, "usage: lointain keys unbind <command>")?)),
-        Some("reset") => Ok(KeysCmd::Reset(args.get(1).cloned())),
+        Some("reset") => {
+            let mut replace = false;
+            let mut id: Option<String> = None;
+            for a in &args[1..] {
+                match a.as_str() {
+                    "--replace" | "-f" | "--force" => replace = true,
+                    s if s.starts_with('-') => return Err(format!("unknown flag for keys reset: {s}")),
+                    s => {
+                        if id.is_some() {
+                            return Err("usage: lointain keys reset [command] [--replace]".into());
+                        }
+                        id = Some(s.to_string());
+                    }
+                }
+            }
+            Ok(KeysCmd::Reset { id, replace })
+        }
         Some(other) => Err(format!("unknown keys subcommand '{other}' (expected path, list, get, set, unbind, reset)")),
     }
 }
@@ -2205,9 +2221,16 @@ mod tests {
         );
         assert_eq!(
             parse_args(&s(&["keys", "reset", "sidebar.toggle"])).unwrap().cmd,
-            Cmd::Keys(KeysCmd::Reset(Some("sidebar.toggle".into())))
+            Cmd::Keys(KeysCmd::Reset { id: Some("sidebar.toggle".into()), replace: false })
         );
-        assert_eq!(parse_args(&s(&["keys", "reset"])).unwrap().cmd, Cmd::Keys(KeysCmd::Reset(None)));
+        assert_eq!(
+            parse_args(&s(&["keys", "reset", "sidebar.toggle", "--replace"])).unwrap().cmd,
+            Cmd::Keys(KeysCmd::Reset { id: Some("sidebar.toggle".into()), replace: true })
+        );
+        assert_eq!(
+            parse_args(&s(&["keys", "reset"])).unwrap().cmd,
+            Cmd::Keys(KeysCmd::Reset { id: None, replace: false })
+        );
         assert!(parse_args(&s(&["keys", "set", "sidebar.toggle"])).is_err());
     }
 

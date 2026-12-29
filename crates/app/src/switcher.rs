@@ -325,7 +325,7 @@ pub fn is_ctrl_tab_chord(s: &State, ev: &KeyEvent) -> Option<bool> {
         return None;
     }
     let chord = crate::chord_of(ev)?;
-    match s.keymap.lookup(&chord) {
+    match s.keymap().lookup(&chord) {
         Some("tab.next") | Some("tab.prev") => Some(ev.mods.shift),
         _ => None,
     }

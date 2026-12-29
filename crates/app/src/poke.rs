@@ -745,7 +745,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             }
             eprintln!("[poke] tabs={} active={:?} first_frame_ms={:?}", s.b.tabs.len(), s.b.current().active, s.bar.first_frame_ms);
             eprintln!("[poke] transparency={:?} space colour={:?}", s.config().transparency, s.b.current().color(&s.theme));
-            eprintln!("[poke] sidebar={} keys: bar={:?} sidebar={:?} binds={}", s.sidebar, s.keymap.hint("bar.open"), s.keymap.hint("sidebar.toggle"), s.keymap.binds.len());
+            eprintln!("[poke] sidebar={} keys: bar={:?} sidebar={:?} binds={}", s.sidebar, s.keymap().hint("bar.open"), s.keymap().hint("sidebar.toggle"), s.keymap().binds.len());
             eprintln!("[poke] find mode={} searched={:?} found={:?}", s.bar.mode == crate::state::BarMode::Find, s.find.searched, s.find.found);
             if let Some(t) = s.b.active_tab() {
                 eprintln!("[poke] active title={:?} url={}", t.title, t.url);

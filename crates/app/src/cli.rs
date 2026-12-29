@@ -17,7 +17,7 @@ use lointain_core::cli::{
 use lointain_core::commands::Action;
 use lointain_core::config::Config;
 use lointain_core::config_edit::{self, TomlValue};
-use lointain_core::keys::{Chord, Keymap};
+use lointain_core::keys::Keymap;
 use lointain_core::settings as settings_schema;
 use lointain_engine::{Command, Engine, Event};
 
@@ -751,7 +751,8 @@ fn run_keys(dir: &Path, kc: &KeysCmd, json: bool) -> Result<i32, String> {
             Ok(0)
         }
         KeysCmd::Get(id) => {
-            settings_schema::validate_shortcut_id(id)?;
+            let id = config_edit::canonical_shortcut_id(id)
+                .ok_or_else(|| config_edit::KeyChangeError::UnknownCommand(id.clone()).to_cli_message())?;
             let km = load_keymap(dir, &actions)?;
             let chords = chord_texts(&km, id);
             let glyphs = km.hint(id);
@@ -766,90 +767,69 @@ fn run_keys(dir: &Path, kc: &KeysCmd, json: bool) -> Result<i32, String> {
             Ok(0)
         }
         KeysCmd::Set { id, chords, replace } => {
-            // An earlier build's id sets today's command.
-            let id = lointain_core::commands::current_id(id);
-            settings_schema::validate_shortcut_id(id)?;
-            let mut parsed_chords = Vec::with_capacity(chords.len());
-            for raw in chords {
-                let chord = Chord::parse(raw).map_err(|e| {
-                    format!("invalid shortcut chord '{raw}': {e} (use e.g. cmd+b, ctrl+shift+k, f5)")
-                })?;
-                if settings_schema::is_macos_reserved_chord(&chord) {
-                    return Err(format!("{} ({}) is reserved by macOS", chord.glyphs(), chord.text()));
-                }
-                parsed_chords.push(chord);
-            }
-            let current_km = load_keymap(dir, &actions)?;
-            let mut conflicts: Vec<(String, Chord)> = Vec::new();
-            for chord in &parsed_chords {
-                if let Some(other) = current_km.lookup(chord)
-                    && other != id
-                {
-                    if !*replace {
-                        let other_title = settings_schema::shortcut_title(other);
-                        return Err(format!(
-                            "{} ({}) is already used by {} ({other_title}); pass --replace to reassign",
-                            chord.glyphs(),
-                            chord.text(),
-                            other
-                        ));
-                    }
-                    conflicts.push((other.to_string(), *chord));
-                }
-            }
-            // Remove conflicting chords from previous owners before assigning to `id`.
-            let mut cleared_owners: Vec<String> = Vec::new();
-            for (other, _) in &conflicts {
-                if !cleared_owners.contains(other) {
-                    cleared_owners.push(other.clone());
-                }
-            }
-            for owner in &cleared_owners {
-                let remaining: Vec<String> = current_km
-                    .chords(owner)
-                    .into_iter()
-                    .filter(|c| !parsed_chords.contains(c))
-                    .map(|c| c.text())
-                    .collect();
-                config_edit::save_key_binding(&path, owner, Some(&remaining), &actions)?;
-            }
-            let chord_texts: Vec<String> = parsed_chords.iter().map(|c| c.text()).collect();
-            let km = config_edit::save_key_binding(&path, id, Some(&chord_texts), &actions)?;
-            let glyphs = km.hint(id);
-            emit(json, &serde_json::json!({ "id": id, "chords": chord_texts, "glyphs": glyphs, "replaced": cleared_owners }), || {
-                println!("{id} = {} ({glyphs})", chord_texts.join(", "));
-            });
+            let res = config_edit::save_keys_change(
+                &path,
+                config_edit::KeyChange::Bind { id: id.clone(), chords: chords.clone(), replace: *replace },
+            )
+            .map_err(|e| e.to_cli_message())?;
+            let (canonical_id, replaced) = match res.outcome {
+                config_edit::KeyOutcome::Bound { id, replaced, .. } => (id, replaced),
+                config_edit::KeyOutcome::Unbound { id } => (id, vec![]),
+                _ => unreachable!(),
+            };
+            let chord_texts = chord_texts(&res.keymap, canonical_id);
+            let glyphs = res.keymap.hint(canonical_id);
+            emit(
+                json,
+                &serde_json::json!({ "id": canonical_id, "chords": chord_texts, "glyphs": glyphs, "replaced": replaced }),
+                || {
+                    println!("{canonical_id} = {} ({glyphs})", chord_texts.join(", "));
+                },
+            );
             Ok(0)
         }
         KeysCmd::Unbind(id) => {
-            settings_schema::validate_shortcut_id(id)?;
-            let _ = config_edit::save_key_binding(&path, id, Some(&[]), &actions)?;
-            emit(json, &serde_json::json!({ "id": id, "chords": Vec::<String>::new(), "unbound": true }), || println!("unbound {id}"));
+            let res = config_edit::save_keys_change(&path, config_edit::KeyChange::Unbind { id: id.clone() })
+                .map_err(|e| e.to_cli_message())?;
+            let canonical_id = match res.outcome {
+                config_edit::KeyOutcome::Unbound { id } => id,
+                _ => unreachable!(),
+            };
+            emit(
+                json,
+                &serde_json::json!({ "id": canonical_id, "chords": Vec::<String>::new(), "unbound": true }),
+                || println!("unbound {canonical_id}"),
+            );
             Ok(0)
         }
-        KeysCmd::Reset(opt_id) => {
+        KeysCmd::Reset { id: opt_id, replace } => {
             if let Some(id) = opt_id {
-                settings_schema::validate_shortcut_id(id)?;
-                let km = config_edit::save_key_binding(&path, id, None, &actions)?;
-                let chords = chord_texts(&km, id);
-                let glyphs = km.hint(id);
-                emit(json, &serde_json::json!({ "reset": id, "chords": chords, "glyphs": glyphs }), || {
+                let res = config_edit::save_keys_change(
+                    &path,
+                    config_edit::KeyChange::Reset { id: id.clone(), replace: *replace },
+                )
+                .map_err(|e| e.to_cli_message())?;
+                let (canonical_id, replaced) = match res.outcome {
+                    config_edit::KeyOutcome::Reset { id, replaced, .. } => (id, replaced),
+                    _ => unreachable!(),
+                };
+                let chords = chord_texts(&res.keymap, canonical_id);
+                let glyphs = res.keymap.hint(canonical_id);
+                let payload = if replaced.is_empty() {
+                    serde_json::json!({ "reset": canonical_id, "chords": chords, "glyphs": glyphs })
+                } else {
+                    serde_json::json!({ "reset": canonical_id, "chords": chords, "glyphs": glyphs, "replaced": replaced })
+                };
+                emit(json, &payload, || {
                     if glyphs.is_empty() {
-                        println!("reset {id} (unbound by default)");
+                        println!("reset {canonical_id} (unbound by default)");
                     } else {
-                        println!("reset {id} = {glyphs}");
+                        println!("reset {canonical_id} = {glyphs}");
                     }
                 });
             } else {
-                let src = config_edit::read_existing(&path)?;
-                if !src.trim().is_empty() {
-                    Keymap::parse(&src, &actions)
-                        .map_err(|e| format!("keys.toml has an error ({e}); fix it before resetting"))?;
-                }
-                let updated = config_edit::reset_key_bindings(&src);
-                let _ = Keymap::parse(&updated, &actions)?;
-                config_edit::write_preserving_symlink(&path, &updated)
-                    .map_err(|e| format!("write failed ({e})"))?;
+                let _ = config_edit::save_keys_change(&path, config_edit::KeyChange::ResetAll)
+                    .map_err(|e| e.to_cli_message())?;
                 emit(json, &serde_json::json!({ "reset": "all" }), || println!("reset all shortcuts to defaults"));
             }
             Ok(0)
@@ -1797,11 +1777,23 @@ mod tests {
         // Unbind and reset.
         assert_eq!(run_keys(&dir, &KeysCmd::Unbind("page.dev_tools".into()), true).unwrap(), 0);
         assert_eq!(load_keymap(&dir, &actions).unwrap().hint("page.dev_tools"), "");
-        assert_eq!(run_keys(&dir, &KeysCmd::Reset(Some("sidebar.toggle".into())), true).unwrap(), 0);
+        assert_eq!(run_keys(&dir, &KeysCmd::Reset { id: Some("sidebar.toggle".into()), replace: false }, true).unwrap(), 0);
         assert_eq!(load_keymap(&dir, &actions).unwrap().hint("sidebar.toggle"), "⌘S");
 
+        // Stealing sidebar.toggle's default (cmd+s) makes `keys reset sidebar.toggle` refuse unless `--replace`.
+        assert_eq!(
+            run_keys(&dir, &KeysCmd::Set { id: "page.dev_tools".into(), chords: vec!["cmd+s".into()], replace: true }, true).unwrap(),
+            0
+        );
+        let reset_err = run_keys(&dir, &KeysCmd::Reset { id: Some("sidebar.toggle".into()), replace: false }, true).unwrap_err();
+        assert!(reset_err.contains("page.dev_tools") && reset_err.contains("--replace"), "unexpected reset conflict error: {reset_err}");
+        assert_eq!(run_keys(&dir, &KeysCmd::Reset { id: Some("sidebar.toggle".into()), replace: true }, true).unwrap(), 0);
+        let km = load_keymap(&dir, &actions).unwrap();
+        assert_eq!(km.hint("sidebar.toggle"), "⌘S");
+        assert_eq!(km.hint("page.dev_tools"), "");
+
         // Reset all restores full default keymap.
-        assert_eq!(run_keys(&dir, &KeysCmd::Reset(None), true).unwrap(), 0);
+        assert_eq!(run_keys(&dir, &KeysCmd::Reset { id: None, replace: false }, true).unwrap(), 0);
         assert_eq!(load_keymap(&dir, &actions).unwrap().hint("sidebar.toggle"), "⌘S");
 
         let _ = std::fs::remove_dir_all(&dir);

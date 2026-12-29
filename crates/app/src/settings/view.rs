@@ -844,7 +844,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
                 .child(el().size(6.0, 6.0).radius(3.0).fill(l.selected)),
         );
 
-    let bar_hint = s.keymap.hint("bar.open");
+    let bar_hint = s.keymap().hint("bar.open");
     let go_label = if s.b.in_private() {
         if bar_hint.is_empty() { "Go anywhere, privately".to_string() } else { format!("Go anywhere, privately {bar_hint}") }
     } else if bar_hint.is_empty() {
@@ -1832,7 +1832,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                 continue;
             }
             let is_builtin_quit = id == "app.quit";
-            let current = s.keymap.chords(id);
+            let current = s.keymap().chords(id);
             let glyphs: String = if is_builtin_quit {
                 "⌘Q".to_string()
             } else {
@@ -1857,7 +1857,9 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
             if is_builtin_quit {
                 keys_view = keys_view.child(shortcut_cap(l, "⌘Q", false));
             } else if let Some(conflict) = pending {
-                keys_view = keys_view.child(shortcut_cap(l, &conflict.chord.glyphs(), true));
+                for c in &conflict.conflicts {
+                    keys_view = keys_view.child(shortcut_cap(l, &c.chord.glyphs(), true));
+                }
             } else if recording {
                 // Keep existing chord visible (dimmed) while recording.
                 for ch in &current {
@@ -1966,17 +1968,22 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
 
             // Inline conflict prompt (with one-click Replace) or inline shortcut validation error.
             if let Some(conflict) = pending {
+                let replace_label = match conflict.conflicts.as_slice() {
+                    [c] => format!("Replace shortcut for {}", c.owner_title),
+                    _ => "Replace conflicting shortcuts".to_string(),
+                };
                 let replace_btn = Button::new(l, "Replace").small().primary().danger().press(|s: &mut State, tx: &mut rune::Tx| {
                     replace_conflict_chord(s);
                     tx.animated();
-                }).key(format!("settings-key-replace-{id}")).label(format!("Replace shortcut for {}", conflict.other_title));
+                }).key(format!("settings-key-replace-{id}")).label(replace_label);
                 let cancel_btn = Button::new(l, "Cancel").small().press(|s: &mut State, tx| {
                     s.settings.pending_conflict = None;
                     s.settings.feedback = None;
                     tx.animated();
                 }).key(format!("settings-key-conflict-cancel-{id}")).label("Cancel shortcut replacement");
+                let summary = format!("{}.", lointain_core::config_edit::KeyChangeError::format_conflict_summary(&conflict.conflicts));
                 item_col = item_col.child(
-                    Message::new(l, format!("{} is already used by {}.", conflict.chord.glyphs(), conflict.other_title))
+                    Message::new(l, summary)
                         .error(true)
                         .action(row().gap(6.0).center_y().child(replace_btn).child(cancel_btn))
                         .view()

@@ -514,7 +514,7 @@ fn zoom_entries(s: &State, menu: &PageMenu) -> Vec<Entry> {
         },
         Entry {
             label: "Zoom In".into(),
-            shortcut: s.keymap.hint("page.zoom_in"),
+            shortcut: s.keymap().hint("page.zoom_in"),
             icon: &icons::ZOOM_IN,
             action: Action::ZoomIn,
             enabled: can_in,
@@ -524,7 +524,7 @@ fn zoom_entries(s: &State, menu: &PageMenu) -> Vec<Entry> {
         },
         Entry {
             label: "Zoom Out".into(),
-            shortcut: s.keymap.hint("page.zoom_out"),
+            shortcut: s.keymap().hint("page.zoom_out"),
             icon: &icons::ZOOM_OUT,
             action: Action::ZoomOut,
             enabled: can_out,
@@ -534,7 +534,7 @@ fn zoom_entries(s: &State, menu: &PageMenu) -> Vec<Entry> {
         },
         Entry {
             label: "Actual Size".into(),
-            shortcut: s.keymap.hint("page.zoom_reset"),
+            shortcut: s.keymap().hint("page.zoom_reset"),
             icon: &icons::ZOOM_RESET,
             action: Action::ZoomReset,
             enabled: percent != 100,
@@ -840,7 +840,7 @@ fn root_entries(s: &State, menu: &PageMenu) -> Vec<Entry> {
             &mut out,
             Entry {
                 label: "Back".into(),
-                shortcut: s.keymap.hint("page.back"),
+                shortcut: s.keymap().hint("page.back"),
                 icon: &icons::BACK,
                 action: Action::Back,
                 enabled: can_back,
@@ -854,7 +854,7 @@ fn root_entries(s: &State, menu: &PageMenu) -> Vec<Entry> {
             &mut out,
             Entry {
                 label: "Forward".into(),
-                shortcut: s.keymap.hint("page.forward"),
+                shortcut: s.keymap().hint("page.forward"),
                 icon: &icons::FORWARD,
                 action: Action::Forward,
                 enabled: can_forward,
@@ -880,7 +880,7 @@ fn root_entries(s: &State, menu: &PageMenu) -> Vec<Entry> {
             } else {
                 Entry {
                     label: "Reload".into(),
-                    shortcut: s.keymap.hint("page.reload"),
+                    shortcut: s.keymap().hint("page.reload"),
                     icon: &icons::RELOAD,
                     action: Action::Reload,
                     enabled: true,
@@ -897,7 +897,7 @@ fn root_entries(s: &State, menu: &PageMenu) -> Vec<Entry> {
             &mut out,
             Entry {
                 label: "Copy link".into(),
-                shortcut: s.keymap.hint("page.copy_url"),
+                shortcut: s.keymap().hint("page.copy_url"),
                 icon: &icons::COPY,
                 action: Action::CopyPageLink,
                 enabled: copyable_page_url(s, menu).is_some(),

@@ -1463,7 +1463,7 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
         _ => {
-            if let Some(id) = crate::chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) {
+            if let Some(id) = crate::chord_of(ev).and_then(|c| s.keymap().lookup(&c).map(str::to_string)) {
                 match id.as_str() {
                     // The bar's own key (⌘T, or whatever keys.toml gives it) closes it again;
                     // ignore key-repeat so holding ⌘T does not flicker open/closed.

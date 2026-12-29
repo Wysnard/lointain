@@ -211,7 +211,7 @@ pub fn active_copyable_url(s: &State) -> Option<String> {
 
 /// Returns the individual keycaps for the first configured `page.copy_url` chord, or empty when unbound.
 pub fn shortcut_keycaps(s: &State) -> Vec<String> {
-    s.keymap.chords("page.copy_url").first().map(|c| c.keycaps()).unwrap_or_default()
+    s.keymap().chords("page.copy_url").first().map(|c| c.keycaps()).unwrap_or_default()
 }
 
 /// Global eligibility gate: the hint is shown only when unlearned, `page.copy_url` is bound,
@@ -221,7 +221,7 @@ pub fn can_show(s: &State) -> bool {
     if s.copy_hint.is_learned(s.b.in_private()) {
         return false;
     }
-    if s.keymap.chords("page.copy_url").is_empty() {
+    if s.keymap().chords("page.copy_url").is_empty() {
         return false;
     }
     if active_copy_target(s).is_none() {

@@ -1627,8 +1627,35 @@ pub fn shortcut_edit_followups(keymap: &Keymap, id: &'static str, filter: &str) 
         rows.push(FollowupItem::command(format!("Unbind {title}"), subtitle, "Unbind", target).group("ACTIONS"));
     }
     if q.is_empty() || "reset".starts_with(&q.to_ascii_lowercase()) {
-        let target = FollowupTarget::SetShortcut { id, chords: None, replace: false };
-        rows.push(FollowupItem::command(format!("Reset {title} to default"), format!("Removes custom override for {id}"), "Reset", target).group("ACTIONS"));
+        let defaults = Keymap::default().chords(id);
+        let reset_conflicts: Vec<(String, &str)> = defaults
+            .iter()
+            .filter_map(|c| keymap.lookup(c).filter(|other| *other != id).map(|other| (c.glyphs(), other)))
+            .collect();
+        if let Some((cg, other)) = reset_conflicts.first() {
+            let other_title = settings::shortcut_title(other);
+            let (row_title, subtitle) = if reset_conflicts.len() == 1 {
+                (
+                    format!("Replace {other_title} and reset {title} to default"),
+                    format!("{cg} is currently used by {other_title}"),
+                )
+            } else {
+                let parts: Vec<String> = reset_conflicts
+                    .iter()
+                    .map(|(g, o)| format!("{g} ({})", settings::shortcut_title(o)))
+                    .collect();
+                (
+                    format!("Replace conflicting shortcuts and reset {title} to default"),
+                    format!("{} are currently in use", parts.join(", ")),
+                )
+            };
+            let target = FollowupTarget::SetShortcut { id, chords: None, replace: true };
+            let row = FollowupItem::command(row_title, subtitle, "Replace", target);
+            rows.push(row.badge("Conflict").group("ACTIONS").danger());
+        } else {
+            let target = FollowupTarget::SetShortcut { id, chords: None, replace: false };
+            rows.push(FollowupItem::command(format!("Reset {title} to default"), format!("Removes custom override for {id}"), "Reset", target).group("ACTIONS"));
+        }
     }
     rows
 }

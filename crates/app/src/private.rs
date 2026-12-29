@@ -302,7 +302,7 @@ const ARMED: std::time::Duration = std::time::Duration::from_secs(3);
 /// "End" / "End private browsing": closes every private page and forgets them. With more than
 /// one tab, the first click asks ("Close 3?") and a second within three seconds ends it.
 fn end_button(s: &State, l: &Look) -> El {
-    let hint = s.keymap.hint("private.end");
+    let hint = s.keymap().hint("private.end");
     let sp = s.b.current();
     let n = sp.ordered().count();
     let armed = s.end_armed.is_some_and(|t| t.elapsed() < ARMED);
@@ -409,7 +409,7 @@ fn start_with_horizon<'a>(
         .align(rune::Align::Center)
         .max_w(440.0);
 
-    let go_keys = s.keymap.hint("bar.open");
+    let go_keys = s.keymap().hint("bar.open");
     let go_cap = if go_keys.is_empty() {
         el()
     } else {

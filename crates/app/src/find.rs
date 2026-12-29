@@ -146,7 +146,7 @@ pub fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         _ => {
-            if let Some(id) = crate::chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) {
+            if let Some(id) = crate::chord_of(ev).and_then(|c| s.keymap().lookup(&c).map(str::to_string)) {
                 match id.as_str() {
                     "find.open" => {
                         if !tx.key_repeat() {

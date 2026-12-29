@@ -1203,7 +1203,7 @@ fn sync_key(s: &mut State, cur: Option<(FolderId, Phase, Shape)>) {
     };
     if key != s.pills.key {
         s.pills.key = key;
-        s.engine.host(Host::PageKeys(s.keymap.page_table_for(key)));
+        s.engine.host(Host::PageKeys(s.keymap().page_table_for(key)));
     }
 }
 
@@ -1611,7 +1611,7 @@ fn pill_face_el(s: &State, l: &Look, f: &Folder, fid: FolderId, phase: Phase, w:
     };
     let time = run.as_ref().filter(|_| phase == Phase::Works).map(|r| r.time.as_str());
     let more_n = others_count(s, phase);
-    let hint = s.keymap.hint("agent.open");
+    let hint = s.keymap().hint("agent.open");
     let ends = others(l, more_n).into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
     let m = icons::agent_el(l, f.owner.as_ref().map_or(NAME, |o| o.agent.as_str()), 17.0).cursor(rune::Cursor::Grab);
     Some(handle(AgentPill::new(l, m, line.as_str()).time(time).keys(&hint).waits(matches!(phase, Phase::Asks(_))).shines(phase == Phase::Works && !reduced_motion).buttons(ends).width(w).face()).on_press(pressed))

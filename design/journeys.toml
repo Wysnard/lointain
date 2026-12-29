@@ -1319,6 +1319,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "settings-search" = ["settings-field-error"]
 "settings-agent" = ["settings-agent-sign-in", "settings-agent-install", "settings-agent-looking", "settings-agent-waiting", "settings-agent-unsure", "settings-agent-trouble", "settings-agent-private", "settings-agent-off", "settings-agent-codex", "settings-agent-codex-install", "settings-agent-chatgpt", "settings-agent-chatgpt-signing-in", "settings-agent-chatgpt-ended", "settings-agent-chatgpt-again"]
 "settings-spaces" = ["settings-logins"]
+"settings-shortcuts" = ["settings-shortcuts-conflict"]
 "bar-setting-edit" = ["bar-setting-search"]
 "bar-colour" = ["bar-colour-list", "bar-scope-colour"]
 "keys-typo" = ["toast-dark-scheme-error"]

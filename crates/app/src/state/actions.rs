@@ -966,13 +966,27 @@ impl State {
         self.engine.send(Command::SetColorScheme(dark));
     }
 
-    /// Takes a new keymap: the window side reads it from `self`, the page side gets its table.
+    /// Read-only view of the active keyboard shortcut map. Every runtime change goes through
+    /// [`State::set_keymap`].
+    pub fn keymap(&self) -> &lointain_core::keys::Keymap {
+        &self.keymap
+    }
+
+    /// Takes a new keymap: the window side reads it from `self`, the page side gets its table,
+    /// and any stale shortcut-conflict banner in Settings is cleared.
     pub fn set_keymap(&mut self, k: lointain_core::keys::Keymap) {
         self.engine.host(Host::PageKeys(k.page_table_for(self.pills.key)));
         if k.chords("bar.open").is_empty() && !self.keymap.chords("bar.open").is_empty() {
             self.notify("keys.toml leaves the command bar with no key. The New tab row still opens it.");
         }
         self.keymap = k;
+        if let Some(conflict) = self.settings.pending_conflict.take() {
+            let field = crate::settings::FeedbackField::Shortcut(conflict.target_id);
+            self.settings.clear_error(&field);
+            if self.settings.feedback.as_ref().is_some_and(|f| f.field == field) {
+                self.settings.feedback = None;
+            }
+        }
     }
 
     /// Opens keys.toml in the default editor.

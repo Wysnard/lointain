@@ -572,7 +572,7 @@ fn sleep_other_tabs_from_the_menu_and_the_command_bar() {
     assert_eq!(rt.state.visible_toast().map(|t| t.message.clone()), Some("No other tab is awake here".into()));
     // It is a command like the others, with no key of its own.
     assert_eq!(Action::from_id("tabs.sleep_others"), Some(Action::SleepOthers));
-    assert_eq!(rt.state.keymap.hint("tabs.sleep_others"), "");
+    assert_eq!(rt.state.keymap().hint("tabs.sleep_others"), "");
 }
 
 // ---- waking -------------------------------------------------------------------------------------
