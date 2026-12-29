@@ -92,7 +92,7 @@ logged = collections.Counter(l[len("[poke] "):].rstrip("\n") for l in open(sys.a
 missing = collections.Counter(plan) - logged
 if missing:
     print("SHORT: %d planned step(s) never logged: %s" % (sum(missing.values()), ", ".join(list(missing)[:4])))
-unknown = [l.strip() for l in open(sys.argv[1], errors="replace") if l.startswith(("[poke] unknown step", "[poke] unknown wait"))]
+unknown = [l.strip() for l in open(sys.argv[1], errors="replace") if l.startswith(("[poke] unknown step", "[poke] unknown wait", "[poke] malformed step"))]
 if unknown:
     print("UNKNOWN-STEP: " + unknown[0])
 timed_out = [l.strip() for l in open(sys.argv[1], errors="replace") if l.startswith("[poke] ") and ("TIMEOUT" in l or "FAILED" in l or ("deadline " in l and "exceeded" in l))]

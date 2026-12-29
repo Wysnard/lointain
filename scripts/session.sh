@@ -143,7 +143,7 @@ run_poke_steps() { # FOLDER STEP [STEP...]
 cmd=${1:-}; shift || true
 case "$cmd" in
   -h|--help|help)
-    sed -n '2,29p' "$0"
+    awk 'NR>1 && /^#/{sub(/^# ?/,""); print; next} NR>1{exit}' "$0"
     exit 0 ;;
   start)
     rebuild=0
@@ -197,9 +197,18 @@ case "$cmd" in
       stop_test_sites "$d"
       rm -f "$d/pid"
       nohup python3 -I scripts/test-sites.py --watch-pid-file "$d/pid" >"$d/test-sites.env" 2>>"$d/app.log" </dev/null &
-      echo "$!" >"$d/test-sites.pid"
-      for _ in $(seq 1 50); do [ -s "$d/test-sites.env" ] && break; sleep 0.05; done
+      ts_pid=$!
+      echo "$ts_pid" >"$d/test-sites.pid"
+      for _ in $(seq 1 50); do
+        [ -s "$d/test-sites.env" ] && break
+        kill -0 "$ts_pid" 2>/dev/null || break
+        sleep 0.05
+      done
       extra_test_sites=$(head -1 "$d/test-sites.env" 2>/dev/null || true)
+      if [ -z "$extra_test_sites" ] || ! kill -0 "$ts_pid" 2>/dev/null; then
+        stop_test_sites "$d"
+        die "test-sites.py failed to start (see $d/app.log)"
+      fi
     fi
     bg_val=1
     if [ "$foreground" = 1 ]; then bg_val=0; fi

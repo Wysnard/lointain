@@ -187,7 +187,7 @@ launch() {
   elif grep -qF 'background: took_focus=true' "$log"; then bad "the app became the active app (it must stay in the background)"
   else bad "the run ended without its background line (crashed or killed?)"; fi
   local poke_err
-  poke_err=$(grep -E '^\[poke\] .*(TIMEOUT|FAILED|deadline [0-9.]+s exceeded)|^\[poke\] unknown (wait|step) ' "$log" | head -1)
+  poke_err=$(grep -E '^\[poke\] .*(TIMEOUT|FAILED|deadline [0-9.]+s exceeded)|^\[poke\] (unknown (wait|step)|malformed step) ' "$log" | head -1)
   if [ -n "$poke_err" ]; then bad "poke step failed: $poke_err"; fi
 }
 

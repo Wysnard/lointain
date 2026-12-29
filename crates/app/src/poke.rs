@@ -94,6 +94,23 @@ fn is_wait_step(action: &str) -> bool {
     action.starts_with("wait-")
 }
 
+/// Parses `N` finite numbers separated by `sep`, rejecting extra/missing/non-finite fields.
+fn parse_finite_list<const N: usize>(arg: &str, sep: char) -> Option<[f64; N]> {
+    let mut out = [0.0; N];
+    let mut parts = arg.split(sep);
+    for slot in &mut out {
+        let v: f64 = parts.next()?.trim().parse().ok()?;
+        if !v.is_finite() {
+            return None;
+        }
+        *slot = v;
+    }
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(out)
+}
+
 /// Parses `"wait-loaded@8=foo"` -> `Ok(("wait-loaded", 8.0, "foo"))`.
 /// Rejects non-finite or non-positive `@SECS` values so callers never panic on `Duration::from_secs_f64`.
 fn parse_wait(action: &str) -> Result<(&str, f64, &str), String> {
@@ -109,6 +126,12 @@ fn parse_wait(action: &str) -> Result<(&str, f64, &str), String> {
         }
         None => (head, 15.0),
     };
+    if matches!(name, "wait-url" | "wait-title" | "wait-space" | "wait-tabs") && arg.is_empty() {
+        return Err(format!("{name} requires an argument (use {name}=VALUE, with optional @SECS before '=')"));
+    }
+    if name == "wait-tabs" && !arg.parse::<usize>().is_ok_and(|n| n > 0) {
+        return Err(format!("invalid tab count {arg:?} in {action:?} (want positive integer)"));
+    }
     Ok((name, timeout, arg))
 }
 
@@ -128,18 +151,27 @@ fn parse(v: &str) -> (Vec<Entry>, bool) {
                 steps.push(Entry { when: Schedule::After(0.0), action: a });
             } else if let Some(rel) = p.strip_prefix('+')
                 && let Ok(dt) = rel.parse::<f64>()
+                && dt.is_finite()
+                && dt >= 0.0
             {
                 sequential = true;
-                steps.push(Entry { when: Schedule::After(dt.max(0.0)), action: a });
-            } else if let Ok(t) = p.parse::<f64>() {
+                steps.push(Entry { when: Schedule::After(dt), action: a });
+            } else if let Ok(t) = p.parse::<f64>()
+                && t.is_finite()
+                && t >= 0.0
+            {
                 if is_wait_step(&a) {
                     sequential = true;
                 }
                 steps.push(Entry { when: Schedule::At(t), action: a });
+            } else {
+                eprintln!("[poke] malformed step {raw:?}");
             }
         } else if is_wait_step(raw) {
             sequential = true;
             steps.push(Entry { when: Schedule::After(0.0), action: raw.to_string() });
+        } else {
+            eprintln!("[poke] malformed step {raw:?}");
         }
     }
     if !sequential {
@@ -293,14 +325,22 @@ fn wait_ready(s: &State, name: &str, arg: &str) -> WaitCheck {
         let Some(id) = s.b.current().active else {
             return WaitCheck::Pending;
         };
+        // A retrying recovery screen stays up until Event::Loaded replaces it; wait while
+        // loading or retrying is still in flight, then fail immediately if recovery/failed persists.
+        let loading = s.pending.contains_key(&id) || s.b.tab(id).is_some_and(|t| t.loading);
         if let Some(rec) = s.recovery.get(&id) {
+            if rec.retrying || loading {
+                return WaitCheck::Pending;
+            }
             return WaitCheck::Failed(format!("recovery kind={:?} heading={:?}", rec.kind, rec.heading()));
+        }
+        if loading {
+            return WaitCheck::Pending;
         }
         if s.is_failed(id) {
             return WaitCheck::Failed("page load failed".into());
         }
-        let ok = !s.pending.contains_key(&id)
-            && s.b.tab(id).is_some_and(|t| !t.loading && !t.url.is_empty() && (arg.is_empty() || t.url.contains(arg)));
+        let ok = s.b.tab(id).is_some_and(|t| !t.url.is_empty() && (arg.is_empty() || t.url.contains(arg)));
         return if ok { WaitCheck::Ready } else { WaitCheck::Pending };
     }
     let ok = match name {
@@ -410,10 +450,35 @@ pub(crate) fn run_live(s: &mut State, step: &str, tx: &mut Tx) -> Result<(serde_
 fn run(s: &mut State, step: &str, tx: &mut Tx) {
     let mut outcome = StepOutcome::Ok;
     run_checked(s, step, tx, &mut outcome);
+    if let StepOutcome::Err(e) = outcome {
+        // Avoid double-logging unknown steps (which already logged `[poke] unknown step`).
+        if !e.starts_with("unknown poke step:") && !e.starts_with("check BAD:") {
+            eprintln!("[poke] {step} FAILED ({e})");
+        }
+    }
 }
 
 fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome) {
-    let (name, arg) = step.split_once('=').unwrap_or((step, ""));
+    let (name, arg, has_arg) = match step.split_once('=') {
+        Some((n, a)) => (n, a, true),
+        None => (step, "", false),
+    };
+    // Reject unexpected `=arg` on steps that take no argument.
+    const NO_ARG_STEPS: &[&str] = &[
+        "bar", "toggle-bar", "edit", "close", "reopen", "next-tab", "next-space", "history?",
+        "sidebar", "sidebar-keys?", "answers-seen", "point", "point-real", "space?", "pages?",
+        "kept?", "focus?", "fs?", "hover?", "strip-back", "toggle-fs", "popup-dock", "popup-tile",
+        "popup", "open-ext", "popup-place", "downloads", "glass", "front", "probe", "find",
+        "find-next", "drag-status", "drag-end", "split-flip", "click-partner", "click-page",
+        "split?", "cancel", "accept", "toast-action", "state?", "pill?", "report?", "report-read",
+        "report-send", "pill-open", "pill-small", "tasks?", "back", "retry-recovery", "sleep-wake",
+        "page-rect", "check?", "check?again", "crash-plant", "extra-windows?", "keep-bar", "down",
+        "enter", "esc", "dump", "quit", "plan-end",
+    ];
+    if has_arg && NO_ARG_STEPS.contains(&name) {
+        *outcome = StepOutcome::Err(format!("{name} takes no argument (got {arg:?})"));
+        return;
+    }
     match name {
         "bar" => s.open_bar(crate::state::BarMode::NewTab, tx),
         "toggle-bar" => s.shortcut("bar.open", tx),
@@ -430,7 +495,11 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 "hour" => ClearRange::LastHour,
                 "today" => ClearRange::Today,
                 "week" => ClearRange::Last7Days,
-                _ => ClearRange::All,
+                "all" => ClearRange::All,
+                _ => {
+                    *outcome = StepOutcome::Err(format!("clear-history {arg:?}: want hour|today|week|all"));
+                    return;
+                }
             };
             s.clear_history(range);
         }
@@ -517,9 +586,22 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // ⌘ held over the page: "modifiers=cmd", with a letter "modifiers=cmd+j", let go "modifiers=".
         "modifiers" => {
             const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
-            let letter = arg.strip_prefix("cmd+").and_then(|l| l.chars().next()).and_then(|c| Some((MAC.find(c)? as u16, c)));
+            let (flags, letter) = if arg.is_empty() {
+                (0, None)
+            } else if arg == "cmd" {
+                (128, None)
+            } else if let Some(rest) = arg.strip_prefix("cmd+")
+                && rest.chars().count() == 1
+                && let Some(c) = rest.chars().next()
+                && let Some(idx) = MAC.find(c)
+            {
+                (128, Some((idx as u16, c)))
+            } else {
+                *outcome = StepOutcome::Err(format!("modifiers {arg:?}: want '', 'cmd', or 'cmd+<key>'"));
+                return;
+            };
             if let Some(t) = s.b.current().active {
-                engine::hold_modifiers(t.0, if arg.starts_with("cmd") { 128 } else { 0 }, letter);
+                engine::hold_modifiers(t.0, flags, letter);
             }
         }
         // "numbers?=WHEN" names the moment in the line it prints.
@@ -572,8 +654,19 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         }
         // Scrolls the page like a trackpad for SECS (the live perf check, scripts/perf-live.sh).
         "scroll" => {
+            let secs = if arg.is_empty() {
+                6.0
+            } else if let Ok(v) = arg.parse::<f64>()
+                && v.is_finite()
+                && v > 0.0
+            {
+                v
+            } else {
+                *outcome = StepOutcome::Err(format!("scroll {arg:?}: want positive finite seconds"));
+                return;
+            };
             if let Some(t) = s.b.current().active {
-                engine::drive_scroll(t.0, arg.parse().unwrap_or(6.0));
+                engine::drive_scroll(t.0, secs);
             }
         }
         // Moves the pointer over the sidebar's tab list, as far as the browser window knows.
@@ -582,9 +675,17 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "point-real" => engine::move_real_pointer_to(SWIPE_AT),
         // Swipes sideways over the sidebar like two fingers (DX points a move, then the system's
         // coasting), the pointer left where it is: space_swipe.rs's live check.
-        "swipe" => engine::drive_swipe(SWIPE_AT, arg.parse().unwrap_or(-8), false),
-        // The same, its coasting arriving half a second late (as a busy main thread delivers it).
-        "swipe-late" => engine::drive_swipe(SWIPE_AT, arg.parse().unwrap_or(-8), true),
+        "swipe" | "swipe-late" => {
+            let dx = if arg.is_empty() {
+                -8
+            } else if let Ok(v) = arg.parse::<i32>() {
+                v
+            } else {
+                *outcome = StepOutcome::Err(format!("{name} {arg:?}: want integer dx"));
+                return;
+            };
+            engine::drive_swipe(SWIPE_AT, dx, name == "swipe-late");
+        }
         // Prints the active Space and where a swipe stands.
         "space?" => eprintln!(
             "[poke] space {} dx={} key_page={} active={:?} on_screen={:?}",
@@ -637,31 +738,46 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "hover?" => eprintln!("[poke] hover row={:?} page_is_key={}", s.hovered, s.b.current().active.is_some_and(|t| engine::page_is_key(t.0))),
         // Moves the real cursor to "x;y", points from the browser window's top-left.
         "point-at" => {
-            if let Some((x, y)) = arg.split_once(';').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))) {
+            if let Some([x, y]) = parse_finite_list::<2>(arg, ';') {
                 engine::move_real_pointer_to((x, y));
             } else {
-                *outcome = StepOutcome::Err(format!("point-at {arg:?}: want x;y"));
+                *outcome = StepOutcome::Err(format!("point-at {arg:?}: want finite x;y"));
             }
         }
         // The real cursor to the screen's top edge, X points from the window's left: what brings the
         // menu bar in full screen. On a Mac with a notch that is above the window.
         "point-top" => {
-            if let Ok(x) = arg.parse() {
+            if let Ok(x) = arg.parse::<f64>()
+                && x.is_finite()
+            {
                 engine::move_real_pointer_to_top(x);
             } else {
-                *outcome = StepOutcome::Err(format!("point-top {arg:?}: want numeric x"));
+                *outcome = StepOutcome::Err(format!("point-top {arg:?}: want finite numeric x"));
             }
         }
-        "scheme" => s.engine.send(lointain_engine::Command::SetColorScheme(match arg { "dark" => Some(true), "light" => Some(false), _ => None })),
+        "scheme" => {
+            let val = match arg {
+                "dark" => Some(true),
+                "light" => Some(false),
+                "" | "system" | "auto" => None,
+                _ => {
+                    *outcome = StepOutcome::Err(format!("scheme {arg:?}: want dark|light|system"));
+                    return;
+                }
+            };
+            s.engine.send(lointain_engine::Command::SetColorScheme(val));
+        }
         "quit" => s.run(lointain_core::commands::Action::Quit, tx),
         // Moves the browser window to "x;y;w;h" (top-left screen points), or prints where it is.
         "frame" => {
             if !arg.is_empty() {
-                let v: Vec<f64> = arg.split(';').filter_map(|n| n.parse().ok()).collect();
-                if let [x, y, w, h] = v.as_slice() {
-                    engine::set_window_frame([*x, *y, *w, *h]);
+                if let Some([x, y, w, h]) = parse_finite_list::<4>(arg, ';')
+                    && w > 0.0
+                    && h > 0.0
+                {
+                    engine::set_window_frame([x, y, w, h]);
                 } else {
-                    *outcome = StepOutcome::Err(format!("frame {arg:?}: want x;y;w;h"));
+                    *outcome = StepOutcome::Err(format!("frame {arg:?}: want finite x;y;w;h with w,h > 0"));
                     return;
                 }
             }
@@ -713,14 +829,15 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // Live background check for the native click-through drag overlay window: starts or moves a
         // simulated tab drag at window points `x;y`, logs attach state, and tears down cleanly.
         "drag-at" => {
-            let v: Vec<f32> = arg.split(';').filter_map(|n| n.parse().ok()).collect();
-            if let [x, y] = v.as_slice()
-                && let Some(tab) = s.b.current().tabs.last().copied().or(s.b.current().active)
-            {
+            let Some([x, y]) = parse_finite_list::<2>(arg, ';') else {
+                *outcome = StepOutcome::Err(format!("drag-at {arg:?}: want finite x;y"));
+                return;
+            };
+            if let Some(tab) = s.b.current().tabs.last().copied().or(s.b.current().active) {
                 if s.drag.is_none() {
                     s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
                 }
-                s.drag = Some(crate::drag::Drag { item: crate::drag::DragItem::Tab(tab), tab, over: None, last: None, at: Some([*x, *y]), grab: [110.0, 17.0] });
+                s.drag = Some(crate::drag::Drag { item: crate::drag::DragItem::Tab(tab), tab, over: None, last: None, at: Some([x as f32, y as f32]), grab: [110.0, 17.0] });
                 tx.animated();
             }
         }
@@ -764,19 +881,31 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             if let Some(id) = s.b.spaces.iter().find(|sp| sp.name == arg).map(|sp| sp.id) {
                 s.switch_space(id);
                 tx.animated();
+            } else {
+                *outcome = StepOutcome::Err(format!("space {arg:?}: no such Space"));
             }
         }
         "move" => {
-            let dst = s.b.spaces.iter().find(|sp| sp.name == arg).map(|sp| sp.id);
-            if let (Some(t), Some(dst)) = (s.b.current().active, dst) {
+            let Some(dst) = s.b.spaces.iter().find(|sp| sp.name == arg).map(|sp| sp.id) else {
+                *outcome = StepOutcome::Err(format!("move {arg:?}: no such Space"));
+                return;
+            };
+            if let Some(t) = s.b.current().active {
                 s.move_tab_to_space_by_id(t, dst);
                 tx.animated();
+            } else {
+                *outcome = StepOutcome::Err("move: no active tab".into());
             }
         }
         "select" => {
-            if let Ok(n) = arg.parse() {
-                s.select(lointain_core::TabId(n));
-                tx.animated();
+            if let Ok(n) = arg.parse::<u64>() {
+                let tid = lointain_core::TabId(n);
+                if s.b.tab(tid).is_some() {
+                    s.select(tid);
+                    tx.animated();
+                } else {
+                    *outcome = StepOutcome::Err(format!("select {n}: no such tab"));
+                }
             } else {
                 *outcome = StepOutcome::Err(format!("select {arg:?}: want numeric tab id"));
             }
@@ -838,11 +967,11 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "pill-open" => crate::agent_pill::open(s, tx),
         // Puts it there over the page, as a drag does: "pill-put=300:200", from the page's corner.
         "pill-put" => {
-            if let Some((x, y)) = arg.split_once(':').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))) {
+            if let Some([x, y]) = parse_finite_list::<2>(arg, ':') {
                 use lointain_core::agent_place::{Across, Down, Place};
-                s.pills.place = Some(Place { across: Across::Left, x, down: Down::Top, y });
+                s.pills.place = Some(Place { across: Across::Left, x: x as f32, down: Down::Top, y: y as f32 });
             } else {
-                *outcome = StepOutcome::Err(format!("pill-put {arg:?}: want x:y"));
+                *outcome = StepOutcome::Err(format!("pill-put {arg:?}: want finite x:y"));
             }
         }
         "pill-small" => crate::agent_pill::shrink(s, tx),
@@ -895,13 +1024,15 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         }
         // Places the active page at "x;y;w;h" directly (window not drawing is fine).
         "place" => {
-            let v: Vec<f64> = arg.split(';').filter_map(|n| n.parse().ok()).collect();
-            if let [x, y, w, h] = v.as_slice() {
+            if let Some([x, y, w, h]) = parse_finite_list::<4>(arg, ';')
+                && w > 0.0
+                && h > 0.0
+            {
                 if let Some(t) = s.b.current().active {
-                    engine::show(Some(t.0), [*x, *y, *w, *h], None);
+                    engine::show(Some(t.0), [x, y, w, h], None);
                 }
             } else {
-                *outcome = StepOutcome::Err(format!("place {arg:?}: want x;y;w;h"));
+                *outcome = StepOutcome::Err(format!("place {arg:?}: want finite x;y;w;h with w,h > 0"));
             }
         }
         "page-rect" => {
@@ -913,18 +1044,14 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // the Spaces footer, menus), through AppKit, as a hand gives it: a click, a right click,
         // a ⌘-click, a ⇧-click, a double click, and a press dragged on to "x;y;x2;y2".
         "click-ui" | "rclick-ui" | "cmd-click-ui" | "shift-click-ui" | "dclick-ui" | "drag-ui" => {
-            let v: Vec<f64> = arg.split(';').filter_map(|n| n.trim().parse().ok()).collect();
-            let from = match v.as_slice() {
-                [x, y, ..] => (*x, *y),
-                _ => {
-                    eprintln!("[poke] {name}: want x;y");
-                    *outcome = StepOutcome::Err(format!("{name}: want x;y"));
-                    return;
-                }
-            };
-            let to = match v.as_slice() {
-                [_, _, x2, y2] => (*x2, *y2),
-                _ => from,
+            let (from, to) = if let Some([x, y]) = parse_finite_list::<2>(arg, ';') {
+                ((x, y), (x, y))
+            } else if let Some([x, y, x2, y2]) = parse_finite_list::<4>(arg, ';') {
+                ((x, y), (x2, y2))
+            } else {
+                eprintln!("[poke] {name}: want finite x;y or x;y;x2;y2");
+                *outcome = StepOutcome::Err(format!("{name} {arg:?}: want finite x;y or x;y;x2;y2"));
+                return;
             };
             let (button, cmd, shift, clicks) = match name {
                 "rclick-ui" => (1, false, false, 1),
@@ -1066,7 +1193,6 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // their windows are put where they go, as the app does (a first time makes the window).
         "overlay" => {
             use crate::Overlay as O;
-            let Some(tab) = s.b.current().active else { return };
             let peek = crate::sidebar_peek::card_rect(crate::WINDOW.0, crate::WINDOW.1, s.theme.layout.sidebar_width, false).map(f64::from);
             let rects = [(O::Peek, "peek", peek), (O::Hover, "hover", crate::whole_window(s)), (O::Status, "status", crate::whole_window(s))];
             if let Some((o, _, rect)) = rects.into_iter().find(|(_, name, _)| *name == arg) {
@@ -1076,13 +1202,23 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             }
             match arg {
                 "nav" => crate::nav_history::open(s, crate::nav_history::NavDirection::Back, [60.0, 8.0, 28.0, 28.0], false, true, tx),
-                "preview" => s.open_link_preview(Some(tab), "http://127.0.0.1:9/", false, tx),
-                _ => {
+                "preview" => {
+                    let Some(tab) = s.b.current().active else {
+                        *outcome = StepOutcome::Err("overlay preview: no active tab".into());
+                        return;
+                    };
+                    s.open_link_preview(Some(tab), "http://127.0.0.1:9/", false, tx);
+                }
+                "gone" | "none" | "" => {
                     s.close_nav_history();
                     s.close_link_preview_quiet();
                     for (o, ..) in rects {
                         _ = o.window(s).is_some_and(|w| crate::overlay::place(&w, None, false));
                     }
+                }
+                _ => {
+                    *outcome = StepOutcome::Err(format!("overlay {arg:?}: want peek|hover|status|nav|preview|gone"));
+                    return;
                 }
             }
             tx.animated();
@@ -1190,13 +1326,65 @@ mod tests {
     }
 
     #[test]
-    fn wait_loaded_reports_failed_when_active_tab_has_recovery() {
+    fn wait_loaded_reports_failed_only_after_retry_finishes_and_rejects_bad_args() {
         let mut s = State::demo();
         let active = s.b.current().active.expect("active tab");
-        s.recovery.insert(active, crate::recovery::RecoveryState::unavailable("http://127.0.0.1:1/"));
+        let mut rec = crate::recovery::RecoveryState::unavailable("http://127.0.0.1:47184/");
+        rec.retrying = true;
+        s.recovery.insert(active, rec);
+        // While a retry is in flight (as after `retry-recovery`), wait-loaded must stay Pending.
+        assert_eq!(wait_ready(&s, "wait-loaded", ""), WaitCheck::Pending);
+        // Once retry ends with recovery still present and not loading, wait-loaded fails immediately.
+        s.recovery.get_mut(&active).unwrap().retrying = false;
+        s.b.tab_mut(active).unwrap().loading = false;
         let check = wait_ready(&s, "wait-loaded", "");
         assert!(matches!(check, WaitCheck::Failed(ref msg) if msg.contains("Unavailable")), "got {check:?}");
         assert_eq!(wait_ready(&s, "wait-recovery", ""), WaitCheck::Ready);
+
+        // Numeric list parser rejects NaN, Inf, and dropped junk fields.
+        assert!(parse_finite_list::<4>("nan;nan;nan;nan", ';').is_none());
+        assert!(parse_finite_list::<4>("253;oops;9;1058;842", ';').is_none());
+        assert_eq!(parse_finite_list::<4>("253;9;1058;842", ';'), Some([253.0, 9.0, 1058.0, 842.0]));
+        assert!(parse_wait("wait-tabs=abc").is_err());
+        assert!(parse_wait("wait-space=").is_err());
+    }
+
+    #[test]
+    fn live_check_bad_and_bad_args_return_err() {
+        let mut rt = rune::App::new(crate::spec()).headless_runtime((1320.0, 860.0), rune::Env::new(true, 1.0));
+        rt.frame(0.0);
+        // Overlapping modals trigger check BAD -> Err from run_live.
+        let mut bad_res = None;
+        let mut arg_errs = Vec::new();
+        rt.update(|s, tx| {
+            s.bar.open = true;
+            s.confirm = Some(crate::confirm::SpaceConfirm::EndPrivate { return_focus: None });
+            bad_res = Some(run_live(s, "check?", tx));
+            for step in [
+                "clear-history=junk",
+                "select=99999",
+                "space=NoSuchSpace",
+                "move=NoSuchSpace",
+                "scheme=purple",
+                "swipe=abc",
+                "drag-at=junk",
+                "scroll=junk",
+                "click-page=junk",
+                "popup-dock=junk",
+                "modifiers=junk",
+                "keep-bar=junk",
+                "overlay=junk",
+                "place=nan;nan;nan;nan",
+                "place=253;oops;9;1058;842",
+                "frame=nan;nan;nan;nan",
+            ] {
+                arg_errs.push((step, run_live(s, step, tx).is_err()));
+            }
+        });
+        assert!(matches!(bad_res, Some(Err(ref e)) if e.contains("check BAD")), "expected check BAD Err, got {bad_res:?}");
+        for (step, is_err) in arg_errs {
+            assert!(is_err, "expected {step:?} to fail with Err");
+        }
     }
 
     #[test]

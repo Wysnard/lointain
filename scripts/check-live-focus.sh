@@ -142,7 +142,7 @@ launch() { # seconds poke [url]
   if ! grep -qxF '[poke] plan-end' "$log" 2>/dev/null; then
     [ -n "${ENDS_ITSELF:-}" ] || bad "the plan did not reach its end: the checks below read a log cut short"
   fi
-  poke_err=$(grep -E '^\[poke\] .*(TIMEOUT|FAILED|deadline [0-9.]+s exceeded)|^\[poke\] unknown (wait|step) ' "$log" 2>/dev/null | head -1)
+  poke_err=$(grep -E '^\[poke\] .*(TIMEOUT|FAILED|deadline [0-9.]+s exceeded)|^\[poke\] (unknown (wait|step)|malformed step) ' "$log" 2>/dev/null | head -1)
   if [ -n "$poke_err" ]; then bad "poke step failed: $poke_err"; fi
 }
 

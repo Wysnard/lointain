@@ -43,6 +43,8 @@ while i < len(args):
         explicit_files.extend(args[i + 1:])
         break
     elif a == "--base":
+        if i + 1 >= len(args):
+            sys.exit("check-changed.sh: --base requires a revision argument")
         i += 1
         base = args[i]
     elif a == "--staged":
@@ -62,6 +64,8 @@ while i < len(args):
     elif a in ("-h", "--help"):
         print(pathlib.Path("scripts/check-changed.sh").read_text().split("set -euo")[0])
         sys.exit(0)
+    elif a.startswith("-"):
+        sys.exit(f"check-changed.sh: unknown option {a!r} (pass '--' before file paths)")
     else:
         explicit_files.append(a)
     i += 1
@@ -249,8 +253,11 @@ need_engine_lib = False
 need_app_lib_all = False
 need_perf_gate = False
 need_docs = False
+need_site = False
 broad_ui = False
 broad_replay = False
+broad_whole_app = False
+whole_app_mods = set()
 broad_scenes = False
 fallback_reasons = []
 
@@ -264,6 +271,19 @@ for f in files:
     if m:
         replays.add(m.group(1))
         continue
+    m = re.match(r"crates/app/tests/whole_app/(\w+)\.rs$", f)
+    if m:
+        whole_app_mods.add(m.group(1))
+        continue
+    if f == "crates/app/tests/whole_app.rs":
+        broad_whole_app = True
+        continue
+    if f.startswith("crates/app/tests/common/"):
+        broad_ui = True
+        broad_replay = True
+        broad_whole_app = True
+        fallback_reasons.append(f"{f} (shared test harness -> broad ui_flows + engine_replay + whole_app)")
+        continue
     if f == "crates/app/tests/perf_gate.rs":
         need_perf_gate = True
         continue
@@ -274,15 +294,21 @@ for f in files:
     if f.startswith("crates/docs/"):
         need_docs = True
         continue
+    if f.startswith("site/"):
+        need_site = True
+        if f == "site/Cargo.toml":
+            need_ui_lib = True
+        continue
     if f.startswith("inbox/"):
         extra_cmds.add("node --test inbox/test/inbox.test.mjs")
         continue
     if f.startswith("docs/") or f.endswith(".md") or f.startswith("scripts/"):
         continue
 
-    # Manifest / lock / global theme / core derive / shared app state: full broad check
+    # Manifest / lock / toolchain / cargo config / global theme / core derive / shared app state: full broad check
     if (
-        f in ("Cargo.toml", "Cargo.lock")
+        f in ("Cargo.toml", "Cargo.lock", ".cargo/config.toml", "rust-toolchain.toml")
+        or f.endswith("/Cargo.toml")
         or f.startswith("crates/app/src/state/")
         or f.startswith("defaults/themes/")
         or f in ("crates/app/src/lib.rs", "crates/app/src/look.rs", "crates/ui/src/look.rs", "crates/core/src/derive.rs", "crates/core/src/theme.rs")
@@ -291,12 +317,12 @@ for f in files:
         broad_replay = True
         broad_scenes = True
         need_perf_gate = True
-        if f.startswith("crates/core/") or f.startswith("defaults/themes/") or f in ("Cargo.toml", "Cargo.lock"):
+        if f.startswith("crates/core/") or f.startswith("defaults/themes/") or f in ("Cargo.toml", "Cargo.lock", ".cargo/config.toml", "rust-toolchain.toml") or f.endswith("/Cargo.toml"):
             need_core_all = True
-        if f.startswith("crates/ui/") or f.startswith("defaults/themes/") or f in ("Cargo.toml", "Cargo.lock"):
+        if f.startswith("crates/ui/") or f.startswith("defaults/themes/") or f in ("Cargo.toml", "Cargo.lock", ".cargo/config.toml", "rust-toolchain.toml") or f.endswith("/Cargo.toml"):
             need_ui_lib = True
             need_docs = True
-        if f in ("Cargo.toml", "Cargo.lock"):
+        if f in ("Cargo.toml", "Cargo.lock", ".cargo/config.toml", "rust-toolchain.toml") or f.endswith("/Cargo.toml"):
             need_engine_lib = True
         if f == "crates/app/src/lib.rs":
             need_app_lib_all = True
@@ -370,6 +396,14 @@ for f in files:
         broad_ui = True
         broad_scenes = True
         fallback_reasons.append(f"{f} (default asset -> broad suite)")
+    elif (f.startswith("crates/") or f.endswith(".rs")) and not matched:
+        broad_ui = True
+        broad_replay = True
+        need_perf_gate = True
+        fallback_reasons.append(f"{f} (unmatched code file -> broad suite)")
+
+if need_core_all:
+    extra_cmds.discard("cargo test -p lointain-core --test cli_parse")
 
 # Build structured test specs: (label, pkg, pkg_dir, build_flags, filter_args, display_cmd)
 # App (`lointain`) tests pass `--features tooling` so they share artifacts with headless snapshots,
@@ -400,10 +434,17 @@ if broad_replay:
 elif replays:
     flts = [f"{m}::" for m in sorted(replays)]
     test_specs.append(("engine_replay", "lointain", "crates/app", ["--features", "tooling", "--test", "engine_replay"], flts, ["cargo", "test", "-q", "-p", "lointain", "--features", "tooling", "--test", "engine_replay", "--"] + flts))
+if broad_whole_app:
+    test_specs.append(("whole_app", "lointain", "crates/app", ["--features", "tooling", "--test", "whole_app"], [], ["cargo", "test", "-q", "-p", "lointain", "--features", "tooling", "--test", "whole_app"]))
+elif whole_app_mods:
+    flts = [f"{m}::" for m in sorted(whole_app_mods)]
+    test_specs.append(("whole_app", "lointain", "crates/app", ["--features", "tooling", "--test", "whole_app"], flts, ["cargo", "test", "-q", "-p", "lointain", "--features", "tooling", "--test", "whole_app", "--"] + flts))
 if need_perf_gate:
     test_specs.append(("perf_gate", "lointain", "crates/app", ["--features", "tooling", "--test", "perf_gate"], [], ["cargo", "test", "-q", "-p", "lointain", "--features", "tooling", "--test", "perf_gate"]))
 if need_docs:
     test_specs.append(("docs", "lointain-docs", "crates/docs", ["--lib", "--test", "export"], [], ["cargo", "test", "-q", "-p", "lointain-docs"]))
+if need_site:
+    test_specs.append(("site", "lointain-site", "site", ["--lib"], [], ["cargo", "test", "-q", "-p", "lointain-site"]))
 
 fast_cmds = [spec[5] for spec in test_specs]
 
@@ -584,9 +625,6 @@ def build_and_run_parallel(specs):
     total_s = time.monotonic() - t_all
     print(f"\ncheck-changed --fast: ok (build {build_s:.1f}s | {', '.join(timings)} — total {total_s:.1f}s)")
     return 0
-
-if need_core_all:
-    extra_cmds.discard("cargo test -p lointain-core --test cli_parse")
 
 rc = 0
 if run_fast:
