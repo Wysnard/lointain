@@ -126,6 +126,9 @@ fn parse_wait(action: &str) -> Result<(&str, f64, &str), String> {
         }
         None => (head, 15.0),
     };
+    if matches!(name, "wait-rect" | "wait-popover" | "wait-no-popover" | "wait-recovery") && !arg.is_empty() {
+        return Err(format!("{name} takes no argument (got {arg:?}; put @SECS before '=')"));
+    }
     if matches!(name, "wait-url" | "wait-title" | "wait-space" | "wait-tabs") && arg.is_empty() {
         return Err(format!("{name} requires an argument (use {name}=VALUE, with optional @SECS before '=')"));
     }
@@ -508,7 +511,13 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             let urls: Vec<&str> = s.history.iter().map(|h| h.url.as_str()).collect();
             eprintln!("[poke] history {}: {}", urls.len(), urls.join(" "));
         }
-        "remove-page" => s.remove_history_urls(vec![arg.to_string()]),
+        "remove-page" => {
+            if arg.trim().is_empty() || !arg.contains("://") {
+                *outcome = StepOutcome::Err(format!("remove-page {arg:?}: want URL"));
+                return;
+            }
+            s.remove_history_urls(vec![arg.to_string()]);
+        }
         "sidebar" => s.shortcut("sidebar.toggle", tx),
         // A key as the page would send it: "key=cmd+s" goes through the page side's table,
         // exactly as a key press in the page does (a bound key runs its command, else nothing).
@@ -630,10 +639,18 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // Presses the first (`reply=yes`) or second answer of every open question, as a click
         // does; after `answers-seen` and the wait it starts.
         "reply" => {
+            let yes = match arg {
+                "yes" => true,
+                "no" => false,
+                _ => {
+                    *outcome = StepOutcome::Err(format!("reply {arg:?}: want yes|no"));
+                    return;
+                }
+            };
             let open: Vec<_> = s.agent_rows.desk.folders().filter_map(|f| Some((f, s.agent_rows.desk.on(f)?.id))).collect();
             for (fid, id) in open {
                 let clock = tx.clock();
-                eprintln!("[poke] answered: {}", crate::agent_rows::answer(s, fid, id, arg != "no", clock));
+                eprintln!("[poke] answered: {}", crate::agent_rows::answer(s, fid, id, yes, clock));
                 tx.animated();
             }
         }
@@ -772,12 +789,16 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "frame" => {
             if !arg.is_empty() {
                 if let Some([x, y, w, h]) = parse_finite_list::<4>(arg, ';')
+                    && (-100_000.0..=100_000.0).contains(&x)
+                    && (-100_000.0..=100_000.0).contains(&y)
                     && w > 0.0
+                    && w <= 20_000.0
                     && h > 0.0
+                    && h <= 20_000.0
                 {
                     engine::set_window_frame([x, y, w, h]);
                 } else {
-                    *outcome = StepOutcome::Err(format!("frame {arg:?}: want finite x;y;w;h with w,h > 0"));
+                    *outcome = StepOutcome::Err(format!("frame {arg:?}: want x;y;w;h within display bounds (w,h in 0..=20000)"));
                     return;
                 }
             }
@@ -825,7 +846,13 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 s.engine.send(engine::Command::Find { tab: t.0, text: s.find.searched.clone(), forward: true, next: true });
             }
         }
-        "go" => s.navigate_active(arg),
+        "go" => {
+            if arg.trim().is_empty() {
+                *outcome = StepOutcome::Err("go: missing URL".into());
+                return;
+            }
+            s.navigate_active(arg);
+        }
         // Live background check for the native click-through drag overlay window: starts or moves a
         // simulated tab drag at window points `x;y`, logs attach state, and tears down cleanly.
         "drag-at" => {
@@ -851,9 +878,21 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         }
         // A new tab at this address, as Enter on a typed address in the bar opens one (without
         // the bar, whose window a background run keeps closed).
-        "open" => s.open_tab(arg),
+        "open" => {
+            if arg.trim().is_empty() {
+                *outcome = StepOutcome::Err("open: missing URL".into());
+                return;
+            }
+            s.open_tab(arg);
+        }
         // A new tab at this address beside the active one, as ⌥⌘T and Enter do (split view).
-        "split-open" => s.open_in_split(arg),
+        "split-open" => {
+            if arg.trim().is_empty() {
+                *outcome = StepOutcome::Err("split-open: missing URL".into());
+                return;
+            }
+            s.open_in_split(arg);
+        }
         "split-flip" => s.shortcut("split.flip", tx),
         // A real click in the middle of the split's other page, through AppKit.
         "click-partner" => {
@@ -977,8 +1016,11 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "pill-small" => crate::agent_pill::shrink(s, tx),
         // Presses a button of the newest task's folder: stop, again, read, signin, install.
         "task" => {
-            let newest = s.tasks.handed.last().map(|h| h.0);
-            if let (Some(fid), Some(act)) = (newest, crate::agent_rows::Act::ALL.into_iter().find(|a| a.name() == arg)) {
+            let Some(act) = crate::agent_rows::Act::ALL.into_iter().find(|a| a.name() == arg) else {
+                *outcome = StepOutcome::Err(format!("task {arg:?}: want stop|again|read|signin|install"));
+                return;
+            };
+            if let Some(fid) = s.tasks.handed.last().map(|h| h.0) {
                 crate::agent_rows::press(s, fid, act, tx);
             }
         }
@@ -1025,14 +1067,18 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // Places the active page at "x;y;w;h" directly (window not drawing is fine).
         "place" => {
             if let Some([x, y, w, h]) = parse_finite_list::<4>(arg, ';')
+                && (-100_000.0..=100_000.0).contains(&x)
+                && (-100_000.0..=100_000.0).contains(&y)
                 && w > 0.0
+                && w <= 20_000.0
                 && h > 0.0
+                && h <= 20_000.0
             {
                 if let Some(t) = s.b.current().active {
                     engine::show(Some(t.0), [x, y, w, h], None);
                 }
             } else {
-                *outcome = StepOutcome::Err(format!("place {arg:?}: want finite x;y;w;h with w,h > 0"));
+                *outcome = StepOutcome::Err(format!("place {arg:?}: want x;y;w;h within display bounds (w,h in 0..=20000)"));
             }
         }
         "page-rect" => {
@@ -1144,6 +1190,10 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // Screenshots of the browser window and each page window on screen into
         // $LOINTAIN_SHOTS/NAME-ui.png and NAME-page-K.png (window-server captures, no focus).
         "shot" => {
+            if arg.trim().is_empty() || arg.contains('/') || arg.contains('\\') || arg.contains("..") {
+                *outcome = StepOutcome::Err(format!("shot {arg:?}: want plain filename prefix without path separators or '..'"));
+                return;
+            }
             let dir = std::env::var("LOINTAIN_SHOTS").unwrap_or_else(|_| "target/break-live/shots".into());
             let _ = std::fs::create_dir_all(&dir);
             let (ui, pages) = engine::window_numbers();
@@ -1165,11 +1215,18 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // Answers Chromium's "Leave site?" dialog (260x226 points): "cancel" or "leave".
         "click-dialog" => {
             // Or "x;y": any point of the newest dialog window (a JavaScript alert or confirm).
-            let xy: Vec<f64> = arg.split(';').filter_map(|n| n.parse().ok()).collect();
-            let at = match (arg, xy.as_slice()) {
-                (_, [x, y]) => (*x, *y),
-                ("leave", _) => (189.0, 196.0),
-                _ => (71.0, 196.0),
+            let at = if arg == "leave" {
+                (189.0, 196.0)
+            } else if arg == "cancel" {
+                (71.0, 196.0)
+            } else if let Some([x, y]) = parse_finite_list::<2>(arg, ';')
+                && (-100_000.0..=100_000.0).contains(&x)
+                && (-100_000.0..=100_000.0).contains(&y)
+            {
+                (x, y)
+            } else {
+                *outcome = StepOutcome::Err(format!("click-dialog {arg:?}: want cancel|leave|x;y"));
+                return;
             };
             eprintln!("[poke] click-dialog {arg} -> window {:?}", engine::click_dialog(at));
         }
@@ -1377,6 +1434,17 @@ mod tests {
                 "place=nan;nan;nan;nan",
                 "place=253;oops;9;1058;842",
                 "frame=nan;nan;nan;nan",
+                "frame=1e300;0;1e300;1e300",
+                "click-dialog=junk",
+                "click-dialog=1;oops;2",
+                "task=junk",
+                "reply=junk",
+                "remove-page=junk",
+                "go=",
+                "open=",
+                "split-open=",
+                "shot=../escape",
+                "wait-recovery=junk@1",
             ] {
                 arg_errs.push((step, run_live(s, step, tx).is_err()));
             }

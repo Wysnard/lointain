@@ -72,15 +72,22 @@ while i < len(args):
 
 def git_files():
     if explicit_files:
-        return [f.removeprefix("./") for f in explicit_files]
+        cleaned = [f.removeprefix("./") for f in explicit_files]
+        missing = [f for f in cleaned if not (ROOT / f).exists()]
+        if missing:
+            sys.exit(f"check-changed.sh: file(s) not found: {', '.join(missing)}")
+        return cleaned
     if staged:
         out = subprocess.check_output(["git", "diff", "--cached", "--name-only"], text=True)
         return [l for l in out.splitlines() if l.strip()]
     if base:
-        out = subprocess.check_output(["git", "diff", "--name-only", f"{base}...HEAD"], text=True)
+        r = subprocess.run(["git", "diff", "--name-only", f"{base}...HEAD"], capture_output=True, text=True)
+        if r.returncode != 0:
+            err = r.stderr.strip().splitlines()[0] if r.stderr.strip() else "invalid revision"
+            sys.exit(f"check-changed.sh: --base {base!r} failed ({err})")
         wt = subprocess.check_output(["git", "status", "--porcelain"], text=True)
         extra = [l[3:].split(" -> ")[-1] for l in wt.splitlines() if l.strip()]
-        return sorted(set([l for l in out.splitlines() if l.strip()] + extra))
+        return sorted(set([l for l in r.stdout.splitlines() if l.strip()] + extra))
     # Default: uncommitted changes (staged + unstaged + untracked).
     wt = subprocess.check_output(["git", "status", "--porcelain"], text=True)
     files = [l[3:].split(" -> ")[-1] for l in wt.splitlines() if l.strip()]
@@ -324,6 +331,7 @@ for f in files:
             need_docs = True
         if f in ("Cargo.toml", "Cargo.lock", ".cargo/config.toml", "rust-toolchain.toml") or f.endswith("/Cargo.toml"):
             need_engine_lib = True
+            broad_whole_app = True
         if f == "crates/app/src/lib.rs":
             need_app_lib_all = True
         continue
@@ -355,6 +363,9 @@ for f in files:
             mod_words = set(mod.split("_"))
             if stem == mod or stem in mod_words or mod in stem_words:
                 replays.add(mod)
+
+    if f in ("crates/app/src/cli.rs", "crates/app/src/ipc.rs", "crates/core/src/cli.rs"):
+        whole_app_mods.add("cli_ipc")
 
     matched = False
     for pat, cf, uf, rf, sg, lr, tr, ex in RULES:

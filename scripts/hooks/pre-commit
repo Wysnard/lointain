@@ -20,11 +20,15 @@ staged=$(git diff --cached --name-only)
 touches_browser=0
 touches_engine=0
 touches_docs=0
+touches_cli=0
 if printf '%s\n' "$staged" | grep -qE '^(crates/(core|ui|engine|app)/|Cargo\.(toml|lock)$|design/journeys\.toml$)'; then
   touches_browser=1
 fi
 if printf '%s\n' "$staged" | grep -qE '^(crates/(engine|core)/|Cargo\.(toml|lock)$)'; then
   touches_engine=1
+fi
+if printf '%s\n' "$staged" | grep -qE '^(crates/app/src/(cli|ipc)\.rs|crates/core/src/cli\.rs|crates/app/tests/whole_app/cli_ipc\.rs)$'; then
+  touches_cli=1
 fi
 if printf '%s\n' "$staged" | grep -qE '^crates/docs/'; then
   touches_docs=1
@@ -54,7 +58,7 @@ if [ "$touches_browser" = 0 ] && [ "$touches_docs" = 1 ]; then
   exit 0
 fi
 
-echo "pre-commit: building, then the replay tests, UI flows and perf gate$([ "$touches_engine" = 1 ] && echo ' + engine seam tests')"
+echo "pre-commit: building, then the replay tests, UI flows and perf gate$([ "$touches_engine" = 1 ] && echo ' + engine seam tests')$([ "$touches_cli" = 1 ] && echo ' + cli_ipc')"
 
 say_compile_failed() {
   python3 -I - "$log" >&2 <<'PY'
@@ -88,7 +92,11 @@ if [ "$touches_engine" = 1 ]; then
     say_compile_failed "the engine tests did not build"
   fi
 fi
-if ! cargo test --no-run -p lointain --features tooling --test engine_replay --test ui_flows --test perf_gate >>"$log" 2>&1; then
+app_test_args=(--test engine_replay --test ui_flows --test perf_gate)
+if [ "$touches_cli" = 1 ]; then
+  app_test_args+=(--test whole_app)
+fi
+if ! cargo test --no-run -p lointain --features tooling "${app_test_args[@]}" >>"$log" 2>&1; then
   say_compile_failed "the tests did not build"
 fi
 build_ms=$(( $(now_ms) - started_ms ))
@@ -100,6 +108,10 @@ exe() { # cargo prints the path relative to here, or absolute when CARGO_TARGET_
 replay=$(exe 'tests/engine_replay\.rs')
 flows=$(exe 'tests/ui_flows\.rs')
 gate=$(exe 'tests/perf_gate\.rs')
+cli_ipc=""
+if [ "$touches_cli" = 1 ]; then
+  cli_ipc=$(exe 'tests/whole_app\.rs')
+fi
 seam=""
 if [ "$touches_engine" = 1 ]; then
   seam=$(sed -n "s|.*Executable unittests src/lib\.rs (\(.*lointain_engine.*\))|\1|p" "$log" | tail -1)
@@ -150,14 +162,18 @@ if [ "$touches_engine" = 1 ]; then
   fi
 fi
 run gate crates/app "$gate" -q
+if [ "$touches_cli" = 1 ] && [ -n "$cli_ipc" ] && [ -x "$cli_ipc" ]; then
+  run cli_ipc crates/app "$cli_ipc" -q cli_ipc::
+fi
 
 # Each pid by name: bash 3.2's bare `wait` can return before its jobs end.
 for p in "${pids[@]}"; do wait "$p" || true; done
 
 failed=()
 timings=()
-for t in replay flows seam gate; do
+for t in replay flows seam gate cli_ipc; do
   if [ "$t" = seam ] && [ ! -f "$work/seam" ]; then continue; fi
+  if [ "$t" = cli_ipc ] && [ ! -f "$work/cli_ipc" ]; then continue; fi
   [ -f "$work/$t.code" ] || { failed+=("$t (no result)"); continue; }
   cat "$work/$t" >>"$log"
   ms=$(cat "$work/$t.ms" 2>/dev/null || echo 0)
@@ -176,6 +192,7 @@ rerun_map = {
     "flows": "cargo test -p lointain --features tooling --test ui_flows",
     "gate": "cargo test -p lointain --features tooling --test perf_gate",
     "seam": "cargo test -p lointain-engine --lib",
+    "cli_ipc": "cargo test -p lointain --features tooling --test whole_app -- cli_ipc::",
 }
 reruns = []
 for s in suites:

@@ -17,7 +17,7 @@ When to run one, and the rules on focus and on the installed app, are in `AGENTS
   scripts/session.sh start login-test [URL]                           # named: kept in target/sessions between starts; `rm login-test` deletes it
   LOINTAIN_HOME=$(scripts/session.sh home) ...                        # only the folder, for a script of your own
   ```
-  - **Default to a temporary one.** Name a session only when its tabs or logins must survive a restart.
+  - **Default to a temporary one.** Name a session only when its tabs or logins must survive a restart. `wait-loaded` fails immediately when a tab settles on recovery/load-failed (test with an ordinary unreachable port like `http://127.0.0.1:<closed>`; Chromium's `ERR_UNSAFE_PORT` such as port 1 does not set Lointain's recovery state).
   - Settings: `LOINTAIN_SESSIONS_DIR` (named ones, default `target/sessions`), `LOINTAIN_TMP_SESSIONS_DIR` (temporary ones), and any `LOINTAIN_*` the app reads (`LOINTAIN_POKE`, `LOINTAIN_EXTENSIONS`, `LOINTAIN_DEBUG`, ...) given to `start`. The app's log is `app.log` in the folder `list` prints.
   - It touches only this checkout's sessions. Stop them before `scripts/bundle.sh`, which replaces the app they run from.
   - Not the CLI's own `--session NAME`: that is Chromium alone, with no browser UI. After changing the script, run `scripts/check-session.sh`.

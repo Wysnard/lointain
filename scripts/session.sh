@@ -207,6 +207,7 @@ case "$cmd" in
       extra_test_sites=$(head -1 "$d/test-sites.env" 2>/dev/null || true)
       if [ -z "$extra_test_sites" ] || ! kill -0 "$ts_pid" 2>/dev/null; then
         stop_test_sites "$d"
+        if is_tmp "$name"; then rm -rf "$d"; fi
         die "test-sites.py failed to start (see $d/app.log)"
       fi
     fi
