@@ -7444,3 +7444,59 @@ ts	id	event	commit	hash	note	result
 2026-12-29T10:41:32Z	settings-event-routes	mutate	bb11b4ed	eae95dad13809a5b	killed 13, survived 0, invalid 0. 13 planted. Report in verify/mutation/settings-event-routes.txt	killed 13 of 13
 2026-12-29T10:41:32Z	settings-events-core	run	bb11b4ed	8fb92f9b4979d5be	exit 0, 0.2 s	holds
 2026-12-29T10:41:32Z	settings-event-routes	run	bb11b4ed	eae95dad13809a5b	exit 0, 0.4 s	holds
+2026-12-29T11:46:14Z	seam-replay	run	54e5b2ab	92a0af38a1dcbfa3	exit 0, 0.3 s	holds
+2026-12-29T11:46:14Z	seam-replay	sync	54e5b2ab	92a0af38a1dcbfa3	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:46:14Z	seam-open-page	run	54e5b2ab	4926b82dffa02303	exit 0, 3.2 s	holds
+2026-12-29T11:46:17Z	seam-open-page	sync	54e5b2ab	4926b82dffa02303	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:46:18Z	seam-check	run	54e5b2ab	92a0af38a1dcbfa3	exit 0, 0.3 s	holds
+2026-12-29T11:46:18Z	seam-check	sync	54e5b2ab	92a0af38a1dcbfa3	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:46:18Z	seam-flows	run	54e5b2ab	012f6c97cb70f49c	exit 0, 0.3 s	holds
+2026-12-29T11:46:18Z	seam-flows	sync	54e5b2ab	012f6c97cb70f49c	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:46:18Z	seam-app-side	run	54e5b2ab	c6de82c5655de214	exit 0, 0.3 s	holds
+2026-12-29T11:46:19Z	seam-app-side	sync	54e5b2ab	c6de82c5655de214	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:46:19Z	seam-events	run	54e5b2ab	221225964b2523a7	exit 0, 0.3 s	holds
+2026-12-29T11:46:19Z	seam-events	sync	54e5b2ab	221225964b2523a7	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:46:19Z	seam-sweep	run	54e5b2ab	b40ca85351cee17e	exit 0, 7.5 s	holds
+2026-12-29T11:46:27Z	seam-sweep	sync	54e5b2ab	b40ca85351cee17e	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:46:27Z	seam-events-sweep	run	54e5b2ab	eb2e3e537485ab0a	exit 0, 8 s	holds
+2026-12-29T11:46:35Z	seam-events-sweep	sync	54e5b2ab	eb2e3e537485ab0a	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:46:35Z	ui-idle-no-work	run	54e5b2ab	bb182f60a76a13de	exit 0, 0.6 s	holds
+2026-12-29T11:46:36Z	ui-idle-no-work	sync	54e5b2ab	bb182f60a76a13de	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:46:36Z	split-flows	run	54e5b2ab	eef604bca3dc4e78	exit 0, 0.3 s	holds
+2026-12-29T11:46:37Z	split-flows	sync	54e5b2ab	eef604bca3dc4e78	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:46:37Z	drag-flows	run	54e5b2ab	574b837e8bd3dcd5	exit 0, 12.9 s	holds
+2026-12-29T11:46:50Z	drag-flows	sync	54e5b2ab	574b837e8bd3dcd5	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:46:50Z	private-no-leak	run	54e5b2ab	5bb432f0e161f5c5	exit 0, 8 s	holds
+2026-12-29T11:46:58Z	private-no-leak	sync	54e5b2ab	5bb432f0e161f5c5	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:46:58Z	private-flow	run	54e5b2ab	2bb191c52dab21c2	exit 0, 0.4 s	holds
+2026-12-29T11:46:58Z	private-flow	sync	54e5b2ab	2bb191c52dab21c2	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:46:58Z	private-jars	run	54e5b2ab	e5ba2141067f9b34	exit 0, 3.4 s	holds
+2026-12-29T11:47:02Z	private-jars	sync	54e5b2ab	e5ba2141067f9b34	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:47:02Z	tab-row-memo	run	54e5b2ab	e37e7a48fc511fb7	exit 0, 0.4 s	holds
+2026-12-29T11:47:02Z	tab-row-memo	sync	54e5b2ab	e37e7a48fc511fb7	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:47:03Z	jar-move-hint	run	54e5b2ab	29352fd397f38758	exit 0, 4.7 s	holds
+2026-12-29T11:47:07Z	jar-move-hint	sync	54e5b2ab	29352fd397f38758	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:47:07Z	folder-app-flows	run	54e5b2ab	b7ea174b7b656837	exit 0, 0.9 s	holds
+2026-12-29T11:47:08Z	folder-app-flows	sync	54e5b2ab	b7ea174b7b656837	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:47:08Z	agent-run-tokens	run	54e5b2ab	955fa875394bce0c	exit 0, 6.2 s	holds
+2026-12-29T11:47:15Z	agent-run-tokens	sync	54e5b2ab	955fa875394bce0c	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:47:15Z	cmd-t-bar-overlay-and-battle-invariants	run	54e5b2ab	a4410db6dfd75ebb	exit 0, 1.4 s	holds
+2026-12-29T11:47:16Z	cmd-t-bar-overlay-and-battle-invariants	sync	54e5b2ab	a4410db6dfd75ebb	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:47:16Z	browser-break-scenarios	run	54e5b2ab	b561e8cc5d7c70c9	exit 0, 1.1 s	holds
+2026-12-29T11:47:18Z	browser-break-scenarios	sync	54e5b2ab	b561e8cc5d7c70c9	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:47:18Z	leave-site-dialogs	run	54e5b2ab	82cb7ed8fdabbcbd	exit 0, 0.4 s	holds
+2026-12-29T11:47:18Z	leave-site-dialogs	sync	54e5b2ab	82cb7ed8fdabbcbd	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:47:18Z	cli-space-name-cap	run	54e5b2ab	2f2b49a474d8f332	exit 0, 0.2 s	holds
+2026-12-29T11:47:18Z	cli-space-name-cap	sync	54e5b2ab	2f2b49a474d8f332	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:47:19Z	history-store	run	54e5b2ab	2c9a42f92bd9b6c4	exit 0, 1 s	holds
+2026-12-29T11:47:20Z	history-store	sync	54e5b2ab	2c9a42f92bd9b6c4	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:47:20Z	agent-ask-never-hangs	run	54e5b2ab	157f7587670a0d6f	exit 0, 5.9 s	holds
+2026-12-29T11:47:26Z	agent-ask-never-hangs	sync	54e5b2ab	157f7587670a0d6f	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:47:26Z	agent-held-press	run	54e5b2ab	2f2b49a474d8f332	exit 0, 0.4 s	holds
+2026-12-29T11:47:26Z	agent-held-press	sync	54e5b2ab	2f2b49a474d8f332	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:47:26Z	list-wiring	run	54e5b2ab	d708d4c98c7fff72	exit 0, 3.1 s	holds
+2026-12-29T11:47:29Z	list-wiring	sync	54e5b2ab	d708d4c98c7fff72	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:47:30Z	dark-screens	run	54e5b2ab	28606163f326bef3	exit 0, 4.3 s	holds
+2026-12-29T11:47:34Z	dark-screens	sync	54e5b2ab	28606163f326bef3	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
+2026-12-29T11:47:34Z	dark-follows-the-mac	run	54e5b2ab	e7577dfcaa6a7cb4	exit 0, 0.4 s	holds
+2026-12-29T11:47:35Z	dark-follows-the-mac	sync	54e5b2ab	e7577dfcaa6a7cb4	Verified after silencing closing pages, guarding late page events, unifying forget_tab, and fixing promoted preview mute	holds
