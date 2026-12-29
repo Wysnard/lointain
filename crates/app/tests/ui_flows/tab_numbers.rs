@@ -1,9 +1,8 @@
-//! The tabs' numbers while ⌘ is held (`tab_numbers.rs`): when they show, that each says where its
-//! key goes, and that a shortcut or an open bar shows none. How the Mac's ⌘ becomes these events:
-//! `switcher.rs` in the engine.
+//! The tabs' numbers while ⌘ is held (`tab_numbers.rs`): that they show at once, that each says
+//! where its key goes, and that an open bar or a moved shortcut shows none. How the Mac's ⌘
+//! becomes these events: `switcher.rs` in the engine.
 
 use lointain::state::{BarMode, State};
-use lointain::tab_numbers::HOLD_SECS;
 use lointain_core::{Section, TabId};
 use lointain_core::keys::Keymap;
 use lointain_engine::Event;
@@ -26,7 +25,6 @@ fn wait(rt: &mut Runtime<State>, secs: f64) {
 
 fn hold(rt: &mut Runtime<State>) {
     tell(rt, Event::CommandHeld { held: true });
-    wait(rt, HOLD_SECS + 0.05);
 }
 
 /// Each tab that wears a number, and the number.
@@ -77,26 +75,16 @@ fn the_last_of_many_tabs_is_nine_and_nothing_moves() {
 }
 
 #[test]
-fn a_quick_shortcut_shows_none_and_a_digit_keeps_them() {
+fn numbers_show_at_once_and_a_digit_keeps_them() {
     let mut rt = run_scene("demo", STANDARD, |_| {});
-    tell(&mut rt, Event::CommandHeld { held: true });
-    assert_eq!(numbers(&rt), [], "not at once");
-    tell(&mut rt, Event::CommandUsed);
-    wait(&mut rt, 1.0);
-    assert_eq!(numbers(&rt), [], "⌘C, and ⌘ still down");
-    tell(&mut rt, Event::CommandHeld { held: false });
-
-    tell(&mut rt, Event::CommandHeld { held: true });
-    tell(&mut rt, Event::CommandHeld { held: false });
-    wait(&mut rt, 1.0);
-    assert_eq!(numbers(&rt), [], "a tap");
-
     hold(&mut rt);
     let worn = numbers(&rt);
-    tell(&mut rt, Event::CommandUsed);
+    assert!(!worn.is_empty(), "shown at once");
     rt.update(|s, tx| s.shortcut("tab.2", tx));
     wait(&mut rt, 0.1);
     assert_eq!(numbers(&rt), worn, "ready for the next one");
+    tell(&mut rt, Event::CommandHeld { held: false });
+    assert_eq!(numbers(&rt), [], "gone on release");
 }
 
 #[test]

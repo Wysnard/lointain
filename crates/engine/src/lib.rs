@@ -418,8 +418,6 @@ pub enum Event {
     SwitcherCancel,
     /// ⌘ is now the only modifier down in one of the app's windows (`held`), or no longer is.
     CommandHeld { held: bool },
-    /// A key was pressed while [`Event::CommandHeld`] holds.
-    CommandUsed,
     /// Native Lointain page/link context menu triggered by right-clicking a CEF web page.
     PageContextMenu(PageContextMenu),
     /// Chromium dismissed the active page context menu on its own (e.g. page navigated or closed).
@@ -704,7 +702,6 @@ pub(crate) fn event_tab_key(e: &Event) -> Option<TabKey> {
         | E::SwitcherCommit
         | E::SwitcherCancel
         | E::CommandHeld { .. }
-        | E::CommandUsed
         | E::PageContextMenuDismiss { .. } => None,
     }
 }
@@ -2014,13 +2011,10 @@ pub(crate) fn emit_switcher_step(reverse: bool) {
     emit(Event::SwitcherStep { reverse });
 }
 
-/// Tells the app what `hold` made of a modifier or a key.
+/// Tells the app when ⌘ alone goes down or up.
 #[cfg(target_os = "macos")]
-pub(crate) fn emit_command(news: CommandNews) {
-    emit(match news {
-        CommandNews::Held(held) => Event::CommandHeld { held },
-        CommandNews::Used => Event::CommandUsed,
-    });
+pub(crate) fn emit_command(held: bool) {
+    emit(Event::CommandHeld { held });
 }
 
 #[cfg(target_os = "macos")]
