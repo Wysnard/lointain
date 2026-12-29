@@ -3,7 +3,8 @@ name: Deploy board
 # Draws the board (scripts/board.py: the user paths in design/journeys.toml, as pictures of the
 # code) and publishes it to the Cloudflare Pages project `lointain-board`:
 # https://lointain-board.pages.dev, open to anyone with the link and kept out of search engines.
-# On a Mac, because the scenes are the Mac app's. Uses the same two secrets as deploy-site.yml.
+# On Linux, because GitHub's Macs are often all taken: the scenes are drawn headlessly by the
+# same code, with bundled fonts, through Mesa's software Vulkan. Uses the same two secrets as deploy-site.yml.
 
 on:
   push:
@@ -32,12 +33,24 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      CEF_PATH: /home/runner/cef-cache # in place of the Mac folder in .cargo/config.toml
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      # test.yml's packages, then cwebp and ImageMagick for the pictures.
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev \
+            libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libxcomposite1 libxdamage1 \
+            libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 \
+            webp imagemagick
 
       - name: Install Rust toolchain
         run: rustup show
@@ -45,17 +58,21 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Prepare CEF cache directory
-        run: mkdir -p /Users/Shared/lointain/cef-cache
+        run: mkdir -p "$CEF_PATH"
 
       # test.yml's cache: the app links CEF even to draw without it.
       - name: Cache CEF binaries
         uses: actions/cache@v6
         with:
-          path: /Users/Shared/lointain/cef-cache
-          key: ${{ runner.os }}-arm64-cef-test-${{ hashFiles('Cargo.lock') }}
+          path: ${{ env.CEF_PATH }}
+          key: ${{ runner.os }}-x64-cef-test-${{ hashFiles('Cargo.lock') }}
 
-      - name: Ensure cwebp is installed
-        run: command -v cwebp >/dev/null 2>&1 || brew install webp
+      # libcef.so is loaded from the folder its build script downloaded (scripts/ci-test.sh).
+      - name: Build, and say where CEF is
+        run: |
+          cargo build -p lointain --features tooling
+          cef=$(find "$CEF_PATH" -name libcef.so -print -quit)
+          echo "LD_LIBRARY_PATH=$(dirname "$cef")" >> "$GITHUB_ENV"
 
       - name: Draw the board
         run: python3 -I scripts/board.py --fresh
