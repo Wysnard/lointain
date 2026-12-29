@@ -893,7 +893,7 @@ impl State {
             held: Default::default(),
         };
         self.bar.sel = self.first_sel();
-        crate::sync_bar_overlay(self, None, false, tx);
+        crate::sync_bar_overlay(self, false, tx);
         tx.animated();
     }
 
@@ -919,7 +919,7 @@ impl State {
         self.bar.saved_sel = 0;
         self.bar.pop_swallow_repeat = false;
         crate::suggest::clear(self);
-        crate::sync_bar_overlay(self, None, false, tx);
+        crate::sync_bar_overlay(self, false, tx);
         if focus_header {
             self.engine.send(Command::FocusUi);
             tx.focus_when_shown("show-all-spaces", false);

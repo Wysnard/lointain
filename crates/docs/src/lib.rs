@@ -806,7 +806,8 @@ fn export_look(out: &std::path::Path, templates: &std::path::Path) {
                         ])
                         .run();
                     if let Ok(raw) = std::fs::read_to_string(&dest) {
-                        // Rune quotes the titles' families as one name, which no browser has.
+                        // Rune quotes the titles' families as one name, which no browser has
+                        // (anomalyco/rune#13493).
                         let raw = raw.replace(&format!("\"{}\"", lointain_ui::horizon::SERIF), lointain_ui::horizon::SERIF);
                         let mut html = return_keys(&inject_static_icons(p.slug, &raw));
                         // Before `still_icons`, which would count the signs too.

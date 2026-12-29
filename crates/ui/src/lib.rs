@@ -82,10 +82,7 @@ pub mod wcag {
     /// WCAG 2 contrast ratio between two colours (`1.0..=21.0`), in either order; alpha is ignored,
     /// so [`blend`] a translucent colour over its background first.
     pub fn wcag_contrast(a: Color, b: Color) -> f32 {
-        let la = a.luminance();
-        let lb = b.luminance();
-        let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
-        (hi + 0.05) / (lo + 0.05)
+        a.contrast(b)
     }
 
     /// `fg` drawn over an opaque `bg` at `fg`'s alpha: the opaque colour a reader sees.

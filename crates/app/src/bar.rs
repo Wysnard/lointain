@@ -1627,7 +1627,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         eprintln!("[bar] settle app_active={active} -> {}", if active { "refocus" } else { "close" });
     }
     if active {
-        crate::sync_bar_overlay(s, Some(clock), true, tx);
+        crate::sync_bar_overlay(s, true, tx);
     } else {
         s.close_bar(tx);
     }

@@ -226,10 +226,6 @@ pub fn set_ignores_mouse(child: &NSWindow, ignore: bool) {
 
 pub fn focus(window: &NSWindow) {
     window.makeKeyWindow();
-    // A page taking the keys from the browser window: Rune forgets the pointer then.
-    if let Some(parent) = window.parentWindow() {
-        super::pointer_back_to(&parent);
-    }
 }
 
 /// The window with the keys, if one of ours has them.
@@ -260,35 +256,6 @@ pub fn window_numbered(number: isize) -> Option<Retained<NSWindow>> {
     NSApp(mtm).windowWithWindowNumber(number)
 }
 
-/// Lays `overlay` over `parent`'s whole content area, above every page window, and gives it
-/// the keyboard. With `visible` false, detaches it again.
-pub fn overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
-    if let Some(p) = overlay.parentWindow() {
-        p.removeChildWindow(overlay);
-    }
-    if !visible {
-        overlay.orderOut(None);
-        return;
-    }
-    if let Some(content) = parent.contentView() {
-        let r = content.convertRect_toView(content.bounds(), None);
-        overlay.setFrame_display(parent.convertRectToScreen(r), false);
-    }
-    overlay.setIgnoresMouseEvents(false);
-    overlay.setAlphaValue(1.0);
-    unsafe { parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above) };
-    overlay.makeKeyAndOrderFront(None);
-}
-
-/// Whether the command-bar overlay window is currently visible, opaque, accepting mouse events,
-/// and attached as a child of `parent` (detects a late async `Panel::hide` clobbering a reopen).
-pub fn overlay_visible(parent: &NSWindow, overlay: &NSWindow) -> bool {
-    overlay.isVisible()
-        && overlay.alphaValue() > 0.0
-        && !overlay.ignoresMouseEvents()
-        && overlay.parentWindow().is_some_and(|p| p.windowNumber() == parent.windowNumber())
-}
-
 /// Hosts Chromium's confirmation for the hidden extension manager page `w` (see
 /// `Host::ManagerConsent`): with `on`, lays `w` over `parent`'s content above every page window,
 /// at alpha 0 and click-through, and makes it key, so Chromium parents its dialog to it and
@@ -316,160 +283,41 @@ pub fn consent_host(parent: &NSWindow, w: &NSWindow, on: bool) {
     }
 }
 
-/// Lays a click-through drag overlay above every page window without taking keyboard focus, so a
-/// dragged tab card can float freely out of the sidebar over live web pages while the browser
-/// window keeps tracking the pointer drag.
-pub fn drag_overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
-    if let Some(p) = overlay.parentWindow() {
-        p.removeChildWindow(overlay);
-    }
-    if !visible {
-        overlay.orderOut(None);
-        return;
-    }
-    if let Some(content) = parent.contentView() {
-        let r = content.convertRect_toView(content.bounds(), None);
-        overlay.setFrame_display(parent.convertRectToScreen(r), false);
-    }
-    overlay.setHasShadow(false);
-    overlay.setIgnoresMouseEvents(true);
-    overlay.disableCursorRects();
-    overlay.setAlphaValue(1.0);
-    overlay.setExcludedFromWindowsMenu(true);
-    unsafe {
-        parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
-    }
-}
-
-/// Places a non-activating toast overlay panel tightly at `rect` (points, top-left origin in
-/// `parent`'s content area) above every page window, without stealing keyboard focus. The panel
-/// uses native rounded corner clipping + system shadow (`MacWindowOptions::corner_radius` +
-/// `shadow(true)`), so its frame matches the pill's exact bounds and clicks/scrolls anywhere
-/// outside the pill go straight to Chromium. `setBecomesKeyOnlyIfNeeded: true` ensures clicking
-/// `×` or an action button never makes the toast panel key.
-pub fn toast_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4]>) {
-    let Some([x, y, w, h]) = rect else {
-        if let Some(p) = overlay.parentWindow() {
-            p.removeChildWindow(overlay);
-        }
-        overlay.orderOut(None);
-        return;
-    };
-    if let Some(content) = parent.contentView() {
-        let ch = content.frame().size.height;
-        let ly = if content.isFlipped() { y } else { ch - y - h };
-        let local = NSRect::new(NSPoint::new(x, ly), NSSize::new(w.max(1.0), h.max(1.0)));
-        let in_window = content.convertRect_toView(local, None);
-        let screen = parent.convertRectToScreen(in_window);
-        overlay.setFrame_display(screen, true);
-    }
-    overlay.setHasShadow(true);
-    overlay.setIgnoresMouseEvents(false);
-    overlay.setAlphaValue(1.0);
+/// Sets on an overlay window what Rune has no option for: it stays out of the Window menu, a panel
+/// takes the keys only at a press on what needs them, and one that lets the mouse through leaves the
+/// cursor to the page under it.
+pub fn dress_overlay(overlay: &NSWindow) {
     overlay.setExcludedFromWindowsMenu(true);
     if let Some(panel) = overlay.downcast_ref::<NSPanel>() {
         panel.setBecomesKeyOnlyIfNeeded(true);
     }
-    unsafe {
-        // Re-attach on every call so showing/adopting a newly switched page window never buries
-        // the toast panel beneath the page.
-        if let Some(p) = overlay.parentWindow() {
-            p.removeChildWindow(overlay);
-        }
-        parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
+    if overlay.ignoresMouseEvents() {
+        overlay.disableCursorRects();
     }
-    overlay.orderFront(None);
 }
 
-/// Places the agent's window at `rect` as [`toast_overlay`] does a notice's. One that is up already
-/// and is not to be raised only moves: taking it out and putting it back on every step of a drag
-/// would flicker, and end the drag. Either way it takes the mouse: Rune has a window ignore it while
-/// it comes up, and shows it a turn later than it is asked to.
-pub fn agent_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4]>, raise: bool) {
-    let up = overlay.isVisible() && overlay.parentWindow().is_some_and(|p| p.windowNumber() == parent.windowNumber());
-    let Some([x, y, w, h]) = rect.filter(|_| up && !raise) else { return toast_overlay(parent, overlay, rect) };
-    if let Some(content) = parent.contentView() {
-        let ch = content.frame().size.height;
-        let ly = if content.isFlipped() { y } else { ch - y - h };
-        let local = NSRect::new(NSPoint::new(x, ly), NSSize::new(w.max(1.0), h.max(1.0)));
-        overlay.setFrame_display(parent.convertRectToScreen(content.convertRect_toView(local, None)), true);
-    }
-    overlay.setIgnoresMouseEvents(false);
-    overlay.setAlphaValue(1.0);
-}
-
-/// Places the non-activating interactive sidebar peek panel tightly at `rect` (points, top-left
-/// origin in `parent`'s content area) above every CEF page window without stealing keyboard focus.
-/// Detaches and orders out when `rect` is `None`.
-pub fn peek_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4]>) {
-    let Some([x, y, w, h]) = rect else {
-        if let Some(p) = overlay.parentWindow() {
-            p.removeChildWindow(overlay);
-        }
-        overlay.orderOut(None);
-        return;
-    };
-    if let Some(content) = parent.contentView() {
-        let ch = content.frame().size.height;
-        let ly = if content.isFlipped() { y } else { ch - y - h };
-        let local = NSRect::new(NSPoint::new(x, ly), NSSize::new(w.max(1.0), h.max(1.0)));
-        let in_window = content.convertRect_toView(local, None);
-        let screen = parent.convertRectToScreen(in_window);
-        overlay.setFrame_display(screen, true);
-    }
-    overlay.setHasShadow(true);
-    overlay.setIgnoresMouseEvents(false);
-    overlay.setAlphaValue(1.0);
-    overlay.setExcludedFromWindowsMenu(true);
-    if let Some(panel) = overlay.downcast_ref::<NSPanel>() {
-        panel.setBecomesKeyOnlyIfNeeded(true);
-    }
-    unsafe {
-        if let Some(p) = overlay.parentWindow() {
-            p.removeChildWindow(overlay);
-        }
-        parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
-    }
-    overlay.orderFront(None);
-}
-
-/// Places the non-activating interactive Back/Forward history popover tightly at `rect` (points,
-/// top-left origin in `parent`'s content area) above every CEF page window without stealing focus.
-/// Detaches and orders out when `rect` is `None`.
-pub fn nav_history_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4]>) {
-    peek_overlay(parent, overlay, rect);
-}
-
-/// Places the in-app Link Preview Rune overlay window over `rect` (points, top-left origin in
-/// `parent`'s content area) above every normal CEF page window. Detaches and orders out when
-/// `rect` is `None`.
-pub fn preview_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4]>) {
-    let Some([x, y, w, h]) = rect else {
-        if let Some(p) = overlay.parentWindow() {
-            p.removeChildWindow(overlay);
-        }
-        overlay.orderOut(None);
-        return;
-    };
-    if let Some(content) = parent.contentView() {
-        let ch = content.frame().size.height;
-        let ly = if content.isFlipped() { y } else { ch - y - h };
-        let local = NSRect::new(NSPoint::new(x, ly), NSSize::new(w.max(1.0), h.max(1.0)));
-        let in_window = content.convertRect_toView(local, None);
-        let screen = parent.convertRectToScreen(in_window);
-        overlay.setFrame_display(screen, true);
-    }
-    overlay.setHasShadow(false);
-    overlay.setIgnoresMouseEvents(false);
-    overlay.setAlphaValue(1.0);
-    overlay.setExcludedFromWindowsMenu(true);
-    unsafe {
-        if let Some(p) = overlay.parentWindow() {
-            p.removeChildWindow(overlay);
-        }
-        parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
-    }
-    overlay.orderFront(None);
+/// See `crate::describe_overlay`.
+pub fn describe_overlay(parent: &NSWindow, w: &NSWindow, pages: &[isize]) -> String {
+    let order: Vec<isize> = MainThreadMarker::new()
+        .and_then(|m| NSWindow::windowNumbersWithOptions(objc2_app_kit::NSWindowNumberListOptions::AllSpaces, m))
+        .map(|l| l.iter().map(|n| n.integerValue()).collect())
+        .unwrap_or_default();
+    let place = |n: isize| order.iter().position(|&o| o == n);
+    // A page shown in this very window (Link Preview's) is over it, as it should be.
+    let own: Vec<isize> = w.childWindows().map(|c| c.iter().map(|c| c.windowNumber()).collect()).unwrap_or_default();
+    let over = place(w.windowNumber()).is_some_and(|at| pages.iter().filter(|p| !own.contains(p)).all(|&p| place(p).is_none_or(|p| at < p)));
+    let (f, pf) = (w.frame(), parent.frame());
+    format!(
+        "shown={} child={} over={over} deaf={} shadow={} at=({:.0},{:.0} {:.0}x{:.0})",
+        w.isVisible() && w.alphaValue() > 0.0,
+        w.parentWindow().is_some_and(|p| p.windowNumber() == parent.windowNumber()),
+        w.ignoresMouseEvents(),
+        w.hasShadow(),
+        f.origin.x - pf.origin.x,
+        pf.origin.y + pf.size.height - f.origin.y - f.size.height,
+        f.size.width,
+        f.size.height
+    )
 }
 
 /// Shows (or hides) the standalone lightweight browser window for external macOS HTTP(S) URLs.

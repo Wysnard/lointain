@@ -192,7 +192,7 @@ fn reveal(s: &mut State, tx: &mut Tx) {
         return;
     }
     s.switcher.phase = Phase::Visible { blurred: None };
-    crate::sync_bar_overlay(s, None, false, tx);
+    crate::sync_bar_overlay(s, false, tx);
     tx.animated();
 }
 
@@ -419,7 +419,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             }
             s.switcher.phase = Phase::Visible { blurred: None };
             if s.engine.app_active() {
-                crate::sync_bar_overlay(s, Some(clock), true, tx);
+                crate::sync_bar_overlay(s, true, tx);
                 false
             } else {
                 cancel(s, tx);

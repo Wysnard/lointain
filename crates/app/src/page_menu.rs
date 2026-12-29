@@ -1119,7 +1119,7 @@ impl State {
             blurred: None,
         };
         self.page_menu = Some(menu);
-        crate::sync_bar_overlay(self, None, false, tx);
+        crate::sync_bar_overlay(self, false, tx);
         tx.animated();
         true
     }
@@ -1129,7 +1129,7 @@ impl State {
     pub fn close_page_menu(&mut self, tx: &mut Tx) {
         let Some(menu) = self.page_menu.take() else { return };
         self.engine.send(Command::PageMenuCancel { req: menu.ctx.req });
-        crate::sync_bar_overlay(self, None, false, tx);
+        crate::sync_bar_overlay(self, false, tx);
         if !self.bar_inline {
             self.focus_page_menu_target(menu.tab);
         }
@@ -1152,7 +1152,7 @@ impl State {
             return false;
         }
         self.page_menu = None;
-        crate::sync_bar_overlay(self, None, false, tx);
+        crate::sync_bar_overlay(self, false, tx);
         tx.animated();
         true
     }
@@ -1238,7 +1238,7 @@ impl State {
         let req = menu.ctx.req;
         let private = menu.ctx.private || self.b.is_private(tab);
 
-        crate::sync_bar_overlay(self, None, false, tx);
+        crate::sync_bar_overlay(self, false, tx);
 
         match action {
             Action::NativeCommand(command_id) => {
@@ -1473,7 +1473,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         m.blurred = None;
     }
     if s.engine.app_active() {
-        crate::sync_bar_overlay(s, Some(clock), true, tx);
+        crate::sync_bar_overlay(s, true, tx);
     } else {
         s.close_page_menu(tx);
     }

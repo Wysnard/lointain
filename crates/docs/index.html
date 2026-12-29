@@ -33,9 +33,8 @@ __THEME__
           scrollbar-width: thin;
         }
         [data-rune-static] #contents { max-height: calc(100dvh - 72px); }
-        /* Stuck at the very place the live menu sticks at (below), its filter out of sight. When the
-           live page comes, Rune scrolls to keep the first thing in view where it was: once scrolled
-           that is this menu, so any difference here makes the whole page jump by as much. */
+        /* Stuck at the very place the live menu sticks at (below), its filter out of sight: the menu
+           stays where it is when the live page comes. */
         [data-rune-static] #components { top: -56px; max-height: calc(100dvh + 40px); }
         [data-rune-static] :is(#components, #contents) > * { flex-shrink: 0; }
 
@@ -320,9 +319,9 @@ __THEME__
         }, true);
       })();
 
-      // Rune's canvas covers the part of the page in view. A jump that leaves it wholly off screen
-      // (the page opened on a section, back, forward) makes Rune take it for hidden and stop
-      // drawing: put it back in view, and Rune draws and places it again.
+      // Rune's canvas covers the part of the page in view. Going Back in a live page can leave it wholly
+      // off screen: Rune takes it for hidden and stops drawing. Put back in view, Rune draws and places
+      // it again. Before its first frame, Rune sees to that by itself (anomalyco/rune#13492).
       let followTimer = 0;
       function scheduleFollow() {
         if (followTimer) clearTimeout(followTimer);

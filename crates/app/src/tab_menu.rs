@@ -845,7 +845,7 @@ impl State {
         let list = entries(self, &l, &menu);
         menu.hold_first(&list);
         self.tab_menu = Some(menu);
-        crate::sync_bar_overlay(self, None, false, tx);
+        crate::sync_bar_overlay(self, false, tx);
         tx.animated();
     }
 
@@ -904,7 +904,7 @@ impl State {
         }
         menu.hold_first(&list);
         self.tab_menu = Some(menu);
-        crate::sync_bar_overlay(self, None, false, tx);
+        crate::sync_bar_overlay(self, false, tx);
         tx.animated();
     }
 
@@ -997,7 +997,7 @@ impl State {
         let anchor = crate::sidebar_peek::to_main_rect(self, [10.0, 120.0, 232.0, 34.0]);
         self.open_folder_menu_at(fid, Section::Root, anchor, return_key, false);
         if self.tab_menu.is_some() {
-            crate::sync_bar_overlay(self, None, false, tx);
+            crate::sync_bar_overlay(self, false, tx);
             tx.animated();
         }
     }
@@ -1032,7 +1032,7 @@ impl State {
         let list = entries(self, &l, &menu);
         menu.hold_first(&list);
         self.tab_menu = Some(menu);
-        crate::sync_bar_overlay(self, None, false, tx);
+        crate::sync_bar_overlay(self, false, tx);
         tx.animated();
     }
 
@@ -1091,7 +1091,7 @@ impl State {
         self.close_appearance_picker();
         let menu_tab = (matches!(menu.target, MenuTarget::Tab(_)) && menu.pointer_over_anchor()).then_some(menu.tab);
         self.hover_preview.on_menu_closed(menu_tab, self.hovered);
-        crate::sync_bar_overlay(self, None, false, tx);
+        crate::sync_bar_overlay(self, false, tx);
         if restore_tab_focus && !menu.return_key.is_empty() && self.can_return(&menu) {
             // The ring comes back only when the keyboard was driving (as a web menu's trigger):
             // a click outside the menu dismisses it too, and must not leave a ring on the tab row.
@@ -1635,7 +1635,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         m.blurred = None;
     }
     if s.engine.app_active() {
-        crate::sync_bar_overlay(s, Some(clock), true, tx);
+        crate::sync_bar_overlay(s, true, tx);
     } else {
         s.close_tab_menu(tx, false);
     }

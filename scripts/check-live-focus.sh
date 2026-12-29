@@ -21,6 +21,9 @@
 #  10. the agent's card in its own window: a real press on the pill puts real letters in its field, a
 #      real press on the page takes the keys and leaves it open, the hand drags it, and it is there
 #      after a restart (moves the cursor)
+#  11. a click on a tab gives its page the keys, and the row under the still pointer stays lit (moves
+#      the cursor)
+#  12. the bar opened and closed again and again ends open, over the page, with the keys
 # Needs LOINTAIN_E2E=1 from an agent's shell (see AGENTS.md). Stops a running Lointain first.
 # Usage: scripts/bundle.sh && LOINTAIN_E2E=1 scripts/check-live-focus.sh [run ...]   (e.g. 7 8)
 set -uo pipefail
@@ -95,8 +98,8 @@ if want 3; then
 echo "run 3: split view: a real click in the other page gives it the keys, and a real key goes there"
 rm -rf "$home"
 LOINTAIN_EXTENSIONS="" launch 12 "1:front,4:split-open=https://www.gnu.org/,8:split?,8.5:click-partner,9.5:split?,10:focus?" "$wiki"
-expect "the new page has the keys at first" 'split axis=Row a=3 Some([253.0, 9.0, 524.0, 842.0]) b=4 Some([787.0, 9.0, 524.0, 842.0]) active=Some(4)'
-expect "a click on the left page moves the keys there" 'split axis=Row a=3 Some([253.0, 9.0, 524.0, 842.0]) b=4 Some([787.0, 9.0, 524.0, 842.0]) active=Some(3)'
+expect "the new page has the keys at first" 'split axis=Row a=3 Some([252.0, 8.0, 524.0, 844.0]) b=4 Some([788.0, 8.0, 524.0, 844.0]) active=Some(4)'
+expect "a click on the left page moves the keys there" 'split axis=Row a=3 Some([252.0, 8.0, 524.0, 844.0]) b=4 Some([788.0, 8.0, 524.0, 844.0]) active=Some(3)'
 expect "its window is key" 'focus tab=Some(3) page_is_key=true'
 quit
 fi
@@ -210,6 +213,30 @@ if moved "$(part 6 window)" "$last" -60 -90; then ok "so does the line"; else ba
 quit
 LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_EXTENSIONS="" launch 8 "1:front,4:ask=log $home/agent.log; sleep 60,7:pill?" ""
 if moved "$last" "$(part 1 window)" 0 0; then ok "after a restart it is where it was left"; else bad "after a restart: $last then $(part 1 window)"; fi
+quit
+fi
+
+if want 11; then
+echo "run 11: the row under a still pointer stays lit when its page takes the keys"
+rm -rf "$home"
+LOINTAIN_EXTENSIONS="" launch 10 "1:front,3:open=$keys_url?m=input,4:open=$keys_url?m=plain,5:point-at=126;260,5.3:point-at=127;261,6:hover?,6.3:click-ui=127;261,7.5:hover?,8.5:hover?" "$keys_url?m=textarea"
+row() { grep -F '[poke] hover row=' "$log" | sed -n "$1p"; }
+lit=$(row 1 | grep -o 'Some([^ ]*'); second=$(row 2); third=$(row 3)
+if [ -n "$lit" ]; then ok "the pointer lights a row ($lit"; else bad "no row under the pointer: $(row 1)"; fi
+case "$second" in *"row=$lit page_is_key=true"*) ok "its page has the keys and it is still lit";; *) bad "after the click: $second";; esac
+case "$third" in *"row=$lit page_is_key=true"*) ok "and a second later";; *) bad "a second later: $third";; esac
+quit
+fi
+
+if want 12; then
+echo "run 12: the bar opened and closed again and again ends open, over the page, with the keys"
+rm -rf "$home"
+again=""; for i in 0 1 2 3 4 5; do again="$again,4.${i}0:toggle-bar,4.${i}4:toggle-bar"; done
+LOINTAIN_EXTENSIONS="" LOINTAIN_SHOTS="$PWD/target/check-focus-shots" launch 9 "1:front$again,4.65:toggle-bar,5.2:press-window=h,5.4:press-window=i,5.8:overlays?=open,5.9:shot=bar,6:dump,6.5:esc,7:overlays?=shut,7.2:focus?" "$keys_url?m=plain"
+expect "it is up, over the page, and takes the mouse" 'overlay open Bar shown=true child=true over=true deaf=false'
+expect "what is typed is in it" 'bar open=true query="hi"'
+expect "closed, it is gone" 'overlay shut Bar shown=false'
+expect "and the page has the keys back" 'page_is_key=true'
 quit
 fi
 

@@ -283,21 +283,10 @@ pub fn place_overlay(s: &mut State, tx: &mut rune::Tx) {
     if want_overlay {
         crate::ensure_overlay(s, crate::Overlay::Status, tx);
     }
-    if want_overlay != s.link_status.overlay_shown {
+    if want_overlay != s.link_status.overlay_shown || (want_overlay && !s.link_status.overlay_attached) {
+        let rect = want_overlay.then(|| crate::whole_window(s));
         s.link_status.overlay_shown = want_overlay;
-        s.link_status.overlay_attached = false;
-        if let Some(w) = &s.link_status.window {
-            let called = crate::overlay::show_status(s.engine.as_mut(), w, want_overlay); // sweep: allow, needs the link-status overlay window, which a headless run has none of
-            s.link_status.overlay_attached = want_overlay && called;
-        }
-    } else if s.link_status.overlay_shown
-        && !s.link_status.overlay_attached
-        && let Some(w) = &s.link_status.window
-        && let Some(n) = w.window_number()
-    {
-        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the link-status overlay window, which a headless run has none of
-        s.engine.host(Host::StatusOverlay(n, true)); // sweep: allow, needs the link-status overlay window, which a headless run has none of
-        s.link_status.overlay_attached = true;
+        s.link_status.overlay_attached = s.link_status.window.as_ref().is_some_and(|w| crate::overlay::place(w, rect, true)) && want_overlay;
     }
 }
 
