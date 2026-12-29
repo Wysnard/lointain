@@ -5,7 +5,7 @@
       "source": "google-gemini/demolab",
       "sourceType": "github",
       "skillPath": "skills/deep-research/SKILL.md",
-      "computedHash": "4a23a0813686c970dc93a79607481ba989e87af3413c4d1e1d30c37f62d24b76"
+      "computedHash": "1d47bcb4f6e2420acc94332fe57eb599923fa0fde315e939255d7d483d0a1dd3"
     },
     "gemini-frontend-design": {
       "source": "google-gemini/demolab",
