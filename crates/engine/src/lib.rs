@@ -858,7 +858,7 @@ pub fn start(options: Options) -> Result<(), String> {
         no_sandbox: 0,
         external_message_pump: 1,
         root_cache_path: CefString::from(options.data_dir.to_string_lossy().as_ref()),
-        cache_path: CefString::from(options.data_dir.join("Default").to_string_lossy().as_ref()),
+        cache_path: CefString::from(jars::folder(&options.data_dir, 0).to_string_lossy().as_ref()),
         persist_session_cookies: 1,
         log_severity: LogSeverity::WARNING,
         // White, as the web expects: a page that sets no background of its own (plain HTML,
@@ -1167,6 +1167,10 @@ wrap_app! {
             cl.append_switch(Some(&CefString::from("disable-session-crashed-bubble")));
             cl.append_switch(Some(&CefString::from("no-default-browser-check")));
             cl.append_switch(Some(&CefString::from("no-first-run")));
+            // The original profile, always. Without it CEF's global context (jar 0) is the profile
+            // whose window was in use last (`last_used` in `Local State`), whatever `cache_path`
+            // says: after a quit from Work, Personal ran on Work's logins and extensions.
+            cl.append_switch_with_value(Some(&CefString::from("profile-directory")), Some(&CefString::from(jars::ORIGINAL)));
             // Memory-footprint tuning (only zero-speed-loss switches; never use --disable-features
             // here because CEF crashes at startup).
             if !planted_memory_regression("no_engine_flags") {

@@ -18,7 +18,8 @@
 #   8. split view: two pages on their cards, side by side and stacked, restored after a relaunch
 #   9. the drag overlay attaches over the page edge and detaches when the drag ends
 #  10. a Space's cookie jar keeps a cookie set just before quit, and after a relaunch a page in
-#      the original profile made after a jar's page reads only its own cookies
+#      the original profile made after a jar's page reads only its own cookies, also when the
+#      jar was the profile used last
 #  11. a config-folder extension's popup over a Work page runs in Work's jar, and the tab it
 #      opens lands in Work's jar (then the same over a Personal page)
 #  13. history cleared in Lointain leaves Chromium's own files too, in every Space's profile,
@@ -249,6 +250,14 @@ run_10() {
   # Both cookies are set seconds before quit, before Chromium would write them by itself.
   LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 11 "3:open=$page?set=personal,4.5:space=Work,5:open=$page?set=work,9:state?"
   expect "Work's page opens in Work's jar" "jar=Space(1) url=$page?set=work"
+  # Chromium notes the profile whose window was in use last, and starts in it. A background run's
+  # windows are never in use, so note Work's here, as a quit from Work does for a person.
+  python3 -I - "$home/Profile/Local State" <<'PY' || bad "Work could not be noted as the profile used last"
+import json, sys
+state = json.load(open(sys.argv[1]))
+state["profile"].update(last_used="Jar-1", last_active_profiles=["Jar-1"])
+json.dump(state, open(sys.argv[1], "w"))
+PY
   # Work comes back first: its page is the first made after launch, Personal's comes second.
   LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 11 "6:state?,6.5:space=Personal,9.5:state?"
   kill $srv 2>/dev/null

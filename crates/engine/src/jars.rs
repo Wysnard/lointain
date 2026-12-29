@@ -16,6 +16,9 @@ pub fn take_seed_failures() -> Vec<u64> {
     std::mem::take(&mut *FAILED.lock().unwrap())
 }
 
+/// The original profile's folder (jar 0).
+pub(crate) const ORIGINAL: &str = "Default";
+
 /// What a jar folder's name starts with.
 const PREFIX: &str = "Jar-";
 
@@ -127,7 +130,7 @@ const SEED: &[&str] = &[
 
 /// The folder of jar `jar` under the profile root `root`.
 pub(crate) fn folder(root: &Path, jar: u64) -> PathBuf {
-    if jar == 0 { root.join("Default") } else { root.join(format!("{PREFIX}{jar}")) }
+    if jar == 0 { root.join(ORIGINAL) } else { root.join(format!("{PREFIX}{jar}")) }
 }
 
 /// What of the original profile goes when its jar is let go (its space deleted): the stores that
