@@ -1423,7 +1423,6 @@ fn jar_ready(jar: u64) {
         create_tab_in(key, &url, Jar::Space(jar));
     }
     if let Some(w) = take_waiting_popover(jar) {
-        NEXT_TILE.with(|t| t.set(w.tile));
         if !open_popover(PopoverOver::Space(jar), &w.url) {
             emit(Event::PopoverClosed);
         }
@@ -2527,7 +2526,7 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
 // Chrome opens an extension's popup only in a window with its own toolbar, and CEF makes every
 // browser it hosts in a view a toolbar-less "popup" window (chrome_browser_host_impl.cc), so
 // `chrome.action.openPopup()` refuses ("Browser window has no toolbar"). Lointain opens the popup
-// page itself, in a panel beside its sidebar tile or at the configured page corner, sized as Chrome
+// page itself, in a panel at the configured page corner, sized as Chrome
 // sizes popups. The helper process points the popup's "current window" questions
 // (`tabs.query({active, currentWindow})`, `windows.getCurrent`) at the page's window, found by
 // its bounds, which only the page on screen has (hidden tabs wait off screen).
@@ -2539,7 +2538,6 @@ struct Pop {
     ns: Option<NsWindow>,
     over: PopoverOver,
     size: (i32, i32),
-    tile: Option<PopoverTile>,
     opening: Option<PopOpening>,
     url: String,
 }
@@ -2557,7 +2555,6 @@ enum PopOpening {
 struct PopWaits {
     jar: u64,
     url: String,
-    tile: Option<PopoverTile>,
 }
 
 struct AnchorWin {
@@ -2569,7 +2566,6 @@ thread_local! {
     static POP: RefCell<Option<Pop>> = const { RefCell::new(None) };
     /// A popup that waits for its Space's profile to be set up (`jar_ready` opens it).
     static POP_WAITS: RefCell<Option<PopWaits>> = const { RefCell::new(None) };
-    static NEXT_TILE: std::cell::Cell<Option<PopoverTile>> = const { std::cell::Cell::new(None) };
     static ANCHOR_WIN: RefCell<Option<AnchorWin>> = const { RefCell::new(None) };
     static ANCHOR_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The jar the anchor window is (or is being) made in: 0 for the original profile.
@@ -3227,7 +3223,6 @@ fn drop_waiting_popover(jar: u64) {
 /// Space with none on screen. Opening the one that is already open closes it, as clicking a
 /// toolbar button twice does.
 pub fn open_popover(over: PopoverOver, url: &str) -> bool {
-    let tile = NEXT_TILE.with(|t| t.take());
     let same = POP.with(|p| p.borrow().as_ref().is_some_and(|p| p.url == url && p.over == over));
     close_popover();
     if same || !ready() {
@@ -3250,7 +3245,7 @@ pub fn open_popover(over: PopoverOver, url: &str) -> bool {
                 _ => match jar_context(n) {
                     // Its profile is still being set up: `jar_ready` opens the popup.
                     Some(_) if JAR_WAIT.with(|w| w.borrow().contains_key(&n)) => {
-                        POP_WAITS.with(|w| *w.borrow_mut() = Some(PopWaits { jar: n, url: url.into(), tile }));
+                        POP_WAITS.with(|w| *w.borrow_mut() = Some(PopWaits { jar: n, url: url.into() }));
                         return true;
                     }
                     Some(c) => Some((n, c)),
@@ -3300,7 +3295,7 @@ pub fn open_popover(over: PopoverOver, url: &str) -> bool {
     }
     let now = std::time::Instant::now();
     let opening = Some(PopOpening::Waiting { since: now, changed: now, loaded: false });
-    POP.with(|p| *p.borrow_mut() = Some(Pop { window, view, ns, over, size: (360, 240), tile, opening, url: url.to_string() }));
+    POP.with(|p| *p.borrow_mut() = Some(Pop { window, view, ns, over, size: (360, 240), opening, url: url.to_string() }));
     place_popover();
     #[cfg(target_os = "macos")]
     schedule_popup_frame();
@@ -3519,27 +3514,9 @@ pub fn popover_rect(page: [f64; 4], size: (i32, i32), left: bool) -> [f64; 4] {
     [px, y + POP_INSET, pw, ph]
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PopoverTile {
-    pub rect: [f64; 4],
-    pub on_right: bool,
-    pub reduced_motion: bool,
-}
-
-// Move the whole window, leaving Chromium's layout and auto-sizing untouched.
-// One opened from a tile slides out of the sidebar; any other only fades.
-fn popup_motion(mut rect: [f64; 4], tile: Option<PopoverTile>, progress: f64) -> ([f64; 4], f64) {
-    let remaining = (1.0 - progress.clamp(0.0, 1.0)).powi(3);
-    if let Some(tile) = tile {
-        rect[0] += if tile.on_right { 22.0 } else { -22.0 } * remaining;
-    }
-    (rect, 1.0 - remaining)
-}
-
-/// How long a popup takes to come in (0 = at once).
-#[cfg(target_os = "macos")]
-fn popup_seconds(tile: Option<PopoverTile>) -> f64 {
-    if tile.is_some_and(|t| t.reduced_motion) { 0.0 } else { POP_LOOK.lock().unwrap().fade }
+/// How opaque a popup is, that far into its fade.
+fn popup_alpha(progress: f64) -> f64 {
+    1.0 - (1.0 - progress.clamp(0.0, 1.0)).powi(3)
 }
 
 #[cfg(target_os = "macos")]
@@ -3563,7 +3540,7 @@ fn schedule_popup_frame() {
                         pop.opening = Some(PopOpening::Showing(std::time::Instant::now()));
                     }
                 }
-                Some(PopOpening::Showing(start)) if start.elapsed().as_secs_f64() >= popup_seconds(pop.tile) => pop.opening = None,
+                Some(PopOpening::Showing(start)) if start.elapsed().as_secs_f64() >= POP_LOOK.lock().unwrap().fade => pop.opening = None,
                 Some(PopOpening::Showing(_)) => {}
                 None => return false,
             }
@@ -3579,30 +3556,17 @@ fn schedule_popup_frame() {
     }
 }
 
-fn popup_beside_tile(page: [f64; 4], size: (i32, i32), tile: PopoverTile) -> [f64; 4] {
-    let [x, y, w, h] = popover_rect(page, size, true);
-    // A peek sidebar can overlap the page. Keep its trigger clear when space permits.
-    let right = page[0] + page[2] - POP_INSET - w;
-    let bottom = page[1] + page[3] - POP_INSET - h;
-    let [tx, ty, tw, _] = tile.rect;
-    let px = if tile.on_right { tx - POP_INSET - w } else { tx + tw + POP_INSET };
-    [px.clamp(x, right.max(x)), ty.clamp(y, bottom.max(y)), w, h]
+#[test]
+fn a_popup_sits_in_a_top_corner_of_the_page_and_fits_it() {
+    let page = [260., 10., 800., 500.];
+    assert_eq!(popover_rect(page, (360, 240), false), [690., 20., 360., 240.]);
+    assert_eq!(popover_rect(page, (360, 240), true), [270., 20., 360., 240.]);
+    assert_eq!(popover_rect(page, (800, 600), false), [270., 20., 780., 480.], "no larger than the page");
 }
 
 #[test]
-fn sidebar_popup_follows_its_row_and_fits_after_resize() {
-    let page = [260., 10., 800., 500.];
-    let tile = PopoverTile { rect: [80., 154., 52., 42.], on_right: false, reduced_motion: false };
-    assert_eq!(popup_beside_tile(page, (360, 240), tile), [270., 154., 360., 240.]);
-    assert_eq!(popup_beside_tile(page, (800, 600), tile), [270., 20., 780., 480.]);
-    assert_eq!(popup_beside_tile([0., 0., 800., 500.], (360, 240), tile), [142., 154., 360., 240.]);
-    let right = PopoverTile { rect: [1100., 200., 52., 42.], on_right: true, ..tile };
-    assert_eq!(popup_beside_tile(page, (360, 240), right), [690., 200., 360., 240.]);
-    let end = popup_beside_tile(page, (360, 240), tile);
-    assert_eq!(popup_motion(end, Some(tile), 0.0), ([248., 154., 360., 240.], 0.0));
-    assert_eq!(popup_motion(end, Some(right), 0.5), ([272.75, 154., 360., 240.], 0.875));
-    assert_eq!(popup_motion(end, Some(tile), 1.0), (end, 1.0));
-    assert_eq!(popup_motion(end, None, 0.5), (end, 0.875), "no tile to slide out of");
+fn a_popup_fades_in_from_unseen_to_solid() {
+    assert_eq!([0.0, 0.5, 1.0, 2.0].map(popup_alpha), [0.0, 0.875, 1.0, 1.0]);
 }
 
 /// Where the panel is now, in the browser window's content (for checks), and its page's key (0 with no page).
@@ -3643,14 +3607,11 @@ fn place_popover_now() {
             if key.is_some() && !pop.over.fits(key) {
                 return;
             }
-            let r = match pop.tile {
-                Some(tile) => popup_beside_tile(page, pop.size, tile),
-                None => popover_rect(page, pop.size, POP_LEFT.load(Ordering::SeqCst)),
-            };
-            let (r, alpha) = match pop.opening {
-                Some(PopOpening::Waiting { .. }) => popup_motion(r, pop.tile, 0.0),
-                Some(PopOpening::Showing(start)) => popup_motion(r, pop.tile, start.elapsed().as_secs_f64() / popup_seconds(pop.tile).max(0.001)),
-                None => (r, 1.0),
+            let r = popover_rect(page, pop.size, POP_LEFT.load(Ordering::SeqCst));
+            let alpha = match pop.opening {
+                Some(PopOpening::Waiting { .. }) => 0.0,
+                Some(PopOpening::Showing(start)) => popup_alpha(start.elapsed().as_secs_f64() / POP_LOOK.lock().unwrap().fade.max(0.001)),
+                None => 1.0,
             };
             if let Some([x, y, w, h]) = mac::screen_rect(&p, r) {
                 let want = Rect { x: x.round() as i32, y: y.round() as i32, width: w.round() as i32, height: h.round() as i32 };

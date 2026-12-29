@@ -22,6 +22,8 @@ pub struct BarOverlayState {
     pub coming: bool,
     /// Whether `Host::ExcludeFromParent(n)` has been sent for the current `bar_window`.
     pub excluded: bool,
+    /// Where it was last placed.
+    pub at: Option<[f64; 4]>,
 }
 
 /// What one step of [`step_bar_overlay`] asks for.

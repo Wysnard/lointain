@@ -122,12 +122,12 @@ wiki="https://en.wikipedia.org/wiki/Arc_(web_browser)"
 run_1() {
   echo "run 1: an extension's content script, and its popup over the page"
   rm -rf "$home"
-  LOINTAIN_EXTENSIONS="$ext" LOINTAIN_DEBUG=1 launch 17 "1:keep-bar,5:popup,8:popup-place,8.3:title-from=document.documentElement.dataset.lointainPopupSaw,8.5:dump,9:sidebar,10.5:popup-place,11:popup,11.5:popup-place,12.5:popup,14:click-page,15:popup-place,15.5:probe,16:dump" "https://www.gnu.org/"
+  LOINTAIN_EXTENSIONS="$ext" LOINTAIN_DEBUG=1 launch 17 "1:keep-bar,5:popup-dock,8:popup-place,8.3:title-from=document.documentElement.dataset.lointainPopupSaw,8.5:dump,9:sidebar,10.5:popup-place,11:popup,11.5:popup-place,12.5:popup,14:click-page,15:popup-place,15.5:probe,16:dump" "https://www.gnu.org/"
   expect "its popup opens over the page, not as a tab" 'lointain: popup of Lointain Hello over tab'
   expect "the popup asks for its tab and gets the page" 'popover] title SAW:www.gnu.org shim=true'
   expect "the page hears from its popup" 'active title="PAGE:www.gnu.org"'
   if grep -q 'tabs=2' "$log"; then bad "the popup became a tab"; else ok "no extra tab for the popup"; fi
-  # Pinned to the page card's top-right corner, 10 pt in, and it follows the page when the sidebar hides.
+  # Opened from its icon in the sidebar, it is in the page card's top-right corner, 10 pt in, and it follows the page when the sidebar hides.
   place=$(grep -o 'popup-place Some(([0-9]*, \[[0-9.]*, [0-9.]*, [0-9.]*, [0-9.]*\])) page Some(\[[0-9., ]*\])' "$log")
   if printf '%s\n' "$place" | python3 -c '
   import re, sys

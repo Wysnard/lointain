@@ -24,6 +24,7 @@
 #  11. a click on a tab gives its page the keys, and the row under the still pointer stays lit (moves
 #      the cursor)
 #  12. the bar opened and closed again and again ends open, over the page, with the keys
+#  13. in macOS Full Screen the bar's window covers the whole browser window
 # Needs LOINTAIN_E2E=1 from an agent's shell (see AGENTS.md). Stops a running Lointain first.
 # Usage: scripts/bundle.sh && LOINTAIN_E2E=1 scripts/check-live-focus.sh [run ...]   (e.g. 7 8)
 set -uo pipefail
@@ -237,6 +238,20 @@ expect "it is up, over the page, and takes the mouse" 'overlay open Bar shown=tr
 expect "what is typed is in it" 'bar open=true query="hi"'
 expect "closed, it is gone" 'overlay shut Bar shown=false'
 expect "and the page has the keys back" 'page_is_key=true'
+quit
+fi
+
+if want 13; then
+echo "run 13: in macOS Full Screen the bar's window covers the whole browser window"
+rm -rf "$home"
+LOINTAIN_EXTENSIONS="" launch 14 "1:front,3:toggle-fs,6:fs?,6.5:toggle-bar,7.5:overlays?=full,8:esc,9:toggle-fs,12:toggle-bar,13:overlays?=back" "$keys_url?m=plain"
+expect "it is in full screen" 'fs parent_fs=true'
+bar() { grep -F "[poke] overlay $1 Bar" "$log" | grep -o 'at=([^)]*)'; }
+# A window made at its first size, or pushed under the menu bar, is not at 0,0 or not this wide.
+screen=$(swift -e 'import AppKit; for s in NSScreen.screens { print("\(Int(s.frame.width))") }' 2>/dev/null | tr '\n' ' ')
+at=$(bar full); wide=$(echo "$at" | sed -E 's/.* ([0-9]+)x.*/\1/')
+case "$at" in "at=(0,0 "*) case " $screen" in *" $wide "*) ok "from corner to corner: $at";; *) bad "not as wide as a screen ($screen): $at";; esac;; *) bad "not at the window's corner: $at";; esac
+case "$(bar back)" in "at=(0,0 "*) ok "and back in the window: $(bar back)";; *) bad "back in the window: $(bar back)";; esac
 quit
 fi
 

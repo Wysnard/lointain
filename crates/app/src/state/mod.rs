@@ -386,7 +386,6 @@ pub struct State {
     /// Decoded extension PNG icons seen in this session, preserved if the on-disk folder is
     /// removed while Chromium still runs the extension.
     pub(crate) known_extension_icons: HashMap<String, rune::Pixels>,
-    pub(crate) extension_buttons: HashMap<String, [f32; 4]>,
     /// The sidebar's bottom extension dock: first visible icon and unspent wheel travel.
     pub ext_dock: crate::extensions::Dock,
     /// The window's place from the last run, until it has been put back.
@@ -687,7 +686,6 @@ impl State {
             downloads_drawer: Default::default(),
             extension_icons: HashMap::new(),
             known_extension_icons: HashMap::new(),
-            extension_buttons: HashMap::new(),
             ext_dock: crate::extensions::Dock::default(),
             saved_window: None,
             window_seen: None,

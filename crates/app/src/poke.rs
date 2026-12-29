@@ -316,9 +316,9 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             }
             eprintln!("[poke] frame {:?} screens {:?}", engine::window_frame().map(|r| r.map(f64::round)), engine::screen_areas().iter().map(|r| r.map(f64::round)).collect::<Vec<_>>());
         }
-        "popup-dock" | "popup-tile" => {
+        "popup-dock" => {
             if let Some(id) = crate::extensions::dock_extensions(s).get(crate::extensions::dock_window(s).offset).map(|e| e.id.clone()) {
-                crate::extensions::open_from_dock(s, &id);
+                crate::extensions::open(s, &id);
                 tx.animated();
             }
         }

@@ -601,14 +601,27 @@ pub fn open(s: &mut State, id: &str) {
 /// with the Space's logins. An extension with only an options or side-panel page opens or
 /// focuses its page's tab instead.
 pub fn toggle_popup(s: &mut State, id: &str) {
-    toggle_popup_at(s, id, None);
-}
-
-pub(crate) fn open_from_dock(s: &mut State, id: &str) {
-    if s.config().sidebar.extension_open.eq_ignore_ascii_case("popover") {
-        toggle_popup_at(s, id, s.extension_buttons.get(id).copied());
-    } else {
-        open(s, id);
+    let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
+    let Some(url) = url_for(&e) else { return };
+    if !e.popup {
+        open_or_focus_tab(s, &e.id, &e.name, &url);
+        return;
+    }
+    if s.popover.as_deref() == Some(id) {
+        s.engine.send(lointain_engine::Command::ClosePopover);
+        s.popover = None;
+        return;
+    }
+    match popup_place(s) {
+        Some(over) if s.engine.open_popover(over, &url) => { // sweep: allow, its answer is used; an_extension_popup_opens_over_the_page and extension_buttons_options_and_a_refused_popup check both answers
+            match over {
+                PopoverOver::Page(tab) => eprintln!("lointain: popup of {} over tab {tab}", e.name),
+                PopoverOver::Space(jar) => eprintln!("lointain: popup of {} over no page, jar {jar}", e.name),
+            }
+            s.popover_from = matches!(over, PopoverOver::Space(_)).then(|| (s.b.active_space, s.b.current().active));
+            s.popover = Some(id.to_string());
+        }
+        _ => open_or_focus_tab(s, &e.id, &e.name, &url),
     }
 }
 
@@ -642,40 +655,6 @@ pub fn close_left_popup(s: &mut State) -> bool {
     }
     s.engine.send(lointain_engine::Command::ClosePopover);
     true
-}
-
-fn toggle_popup_at(s: &mut State, id: &str, button: Option<[f32; 4]>) {
-    let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
-    let Some(url) = url_for(&e) else { return };
-    if !e.popup {
-        open_or_focus_tab(s, &e.id, &e.name, &url);
-        return;
-    }
-    if s.popover.as_deref() == Some(id) {
-        s.engine.send(lointain_engine::Command::ClosePopover);
-        s.popover = None;
-        return;
-    }
-    let over = popup_place(s);
-    if over.is_some() && let Some(rect) = button {
-        let anchor = lointain_engine::PopoverTile {
-            rect: rect.map(f64::from),
-            on_right: crate::view::sidebar_on_right(s),
-            reduced_motion: s.peek.reduced_motion.get(),
-        };
-        s.engine.host(lointain_engine::seam::Host::PopoverTile(anchor));
-    }
-    match over {
-        Some(over) if s.engine.open_popover(over, &url) => { // sweep: allow, its answer is used; an_extension_popup_opens_over_the_page and extension_buttons_options_and_a_refused_popup check both answers
-            match over {
-                PopoverOver::Page(tab) => eprintln!("lointain: popup of {} over tab {tab}", e.name),
-                PopoverOver::Space(jar) => eprintln!("lointain: popup of {} over no page, jar {jar}", e.name),
-            }
-            s.popover_from = matches!(over, PopoverOver::Space(_)).then(|| (s.b.active_space, s.b.current().active));
-            s.popover = Some(id.to_string());
-        }
-        _ => open_or_focus_tab(s, &e.id, &e.name, &url),
-    }
 }
 
 // ---- Monogram glyphs ----------------------------------------------------------------------------
@@ -1128,7 +1107,6 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
         let open_tab = existing_tab_in_space(s, &e.id);
         let open_bg = !active && open_tab.is_some();
         let id = e.id.clone();
-        let button_id = e.id.clone();
         let focus_id = e.id.clone();
         let mut b = row()
             .key(format!("ext-{}", e.id))
@@ -1150,7 +1128,7 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
                 on_dock_move(s, Move::Press(down), reduced_motion, tx);
             })
             .on_press(move |s: &mut State, tx: &mut Tx| {
-                open_from_dock(s, &id);
+                open(s, &id);
                 tx.animated();
             });
         if shown {
@@ -1159,10 +1137,6 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
                 .focusable(true)
                 .tab_index(if i == stop { 0 } else { -1 })
                 .press_on_return()
-                .on_drawn_layout(move |s: &mut State, rect| {
-                    let rect = crate::sidebar_peek::to_main_rect(s, rect);
-                    s.extension_buttons.insert(button_id.clone(), rect);
-                })
                 .on_focus_change(move |s: &mut State, focused: bool, _tx: &mut Tx| {
                     if focused {
                         s.ext_dock.focused = Some(focus_id.clone());

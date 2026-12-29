@@ -439,6 +439,13 @@ fn step_bar(s: &mut State, refocus: bool) -> overlay::BarOverlayEffects {
                 s.engine.host(Host::Overlay(n, false)); // sweep: allow, needs the bar overlay window, which a headless run has none of
             }
         }
+        // The window went to full screen, or changed its size, under an open bar.
+        None if s.bar_overlay.up && s.bar_overlay.at != Some(whole_window(s)) => {
+            let whole = whole_window(s);
+            if s.bar_window.as_ref().is_some_and(|w| overlay::place(w, Some(whole), false)) {
+                s.bar_overlay.at = Some(whole);
+            }
+        }
         None => {}
     }
     fx
@@ -451,6 +458,7 @@ fn bar_on_top(s: &mut State) {
         && overlay::place(w, Some(whole), true)
         && let Some(n) = w.window_number()
     {
+        s.bar_overlay.at = Some(whole);
         s.engine.host(Host::Overlay(n, true)); // sweep: allow, needs the bar overlay window, which a headless run has none of
     }
 }
@@ -1012,7 +1020,7 @@ fn place_link_preview(s: &mut State, tx: &mut Tx) {
         let laid = s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1]);
         let card = card_rect(s, laid);
         let area = [card[0] as f64, card[1] as f64, card[2] as f64, card[3] as f64];
-        let win_w = s.engine.window_frame().map(|f| f[2]).unwrap_or(WINDOW.0 as f64);
+        let win_w = whole_window(s)[2];
         let cef = link_preview::cef_rect_in_overlay(area, win_w);
         (p.key, area, cef)
     });
@@ -1352,8 +1360,12 @@ fn place_nav_history_overlay(s: &mut State, tx: &mut Tx) {
 }
 
 /// The browser window from corner to corner: where an overlay that floats anywhere over it goes.
+/// In full screen the window has no frame to tell (`window_frame` is the place to come back to), so
+/// its size is the one it was last drawn at. Any smaller, and macOS also moves the overlay down
+/// under the menu bar.
 pub(crate) fn whole_window(s: &State) -> [f64; 4] {
-    let [w, h] = s.engine.window_frame().map_or([f64::from(WINDOW.0), f64::from(WINDOW.1)], |f| [f[2], f[3]]);
+    let drawn = s.nav_history.win_size.get();
+    let [w, h] = s.engine.window_frame().map_or([f64::from(drawn.0), f64::from(drawn.1)], |f| [f[2], f[3]]);
     [0.0, 0.0, w, h]
 }
 
@@ -1829,6 +1841,17 @@ mod sidebar_slide_tests {
         }
         out.push(page_card_rect_with(s, laid, live));
         out
+    }
+
+    /// ⌘T, ⌘F and the menus share an overlay over the whole window: in full screen, where the window
+    /// has no frame, it was the size of a new window, with the bar and Find far from their place.
+    #[test]
+    fn an_overlay_covers_the_whole_window_in_full_screen_too() {
+        let (mut s, _) = in_window("left");
+        s.nav_history.win_size.set((2560.0, 1080.0));
+        assert_eq!(whole_window(&s), [0.0, 0.0, 1260.0, 846.0], "its frame, before it is drawn at it");
+        s.engine = Box::new(lointain_engine::seam::Replay::new(vec![]));
+        assert_eq!(whole_window(&s), [0.0, 0.0, 2560.0, 1080.0]);
     }
 
     #[test]
