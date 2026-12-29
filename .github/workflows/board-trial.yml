@@ -28,6 +28,13 @@ jobs:
             libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 \
             webp imagemagick
 
+      # The titles' serif is Georgia, which a Mac has and this machine has not: Gelasio is as wide.
+      - name: Install the titles' serif
+        run: |
+          mkdir -p ~/.local/share/fonts
+          cp crates/docs/assets/Gelasio-Titles.ttf ~/.local/share/fonts/
+          fc-cache -f
+
       - name: Install Rust toolchain
         run: rustup show
 
