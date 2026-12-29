@@ -604,9 +604,9 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
 
     let (emblem_bg, emblem_fg) = if info.secure { (l.good_fill, l.good_ink) } else { (l.warn_fill, l.warn_ink) };
     let danger_fg = l.danger_ink;
-    let subtle_bg = if l.dark { l.wash(0.08) } else { l.row_hover };
-    let hover_bg = if l.dark { l.wash(0.09) } else { l.ink.alpha(0.06) };
-    let icon_muted = l.muted;
+    let subtle_bg = l.accent;
+    let hover_bg = l.accent;
+    let icon_muted = l.muted_foreground;
 
     // Header: 25×25 circular emblem + domain + connection state + Close (×)
     let emblem = row()
@@ -627,14 +627,14 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
             text(info.host.clone())
                 .key("site-info-domain")
                 .font(l.font(13.0, 600.0))
-                .color(l.ink)
+                .color(l.foreground)
                 .truncate(),
         )
         .child(
             text(status_text)
                 .key("site-info-status")
                 .font(l.font(11.0, 450.0))
-                .color(l.muted)
+                .color(l.muted_foreground)
                 .truncate(),
         );
 
@@ -665,7 +665,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                     text("Avoid entering passwords or payment details.")
                         .key("site-info-warning")
                         .font(l.font(12.0, 450.0).lh(17.5))
-                        .color(l.muted)
+                        .color(l.muted_foreground)
                         .wrap()
                         .w_full()
                         .px(4.0)
@@ -674,7 +674,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
             }
 
             // Hairline + PERMISSIONS / Reset header
-            inner = inner.child(el().w_full().h(1.0).fill(l.line));
+            inner = inner.child(el().w_full().h(1.0).fill(l.border));
 
             let can_reset = info.secure && info.permissions.is_some_and(|p| !p.all_ask());
             let reset_btn = Button::new(l, "Reset")
@@ -692,7 +692,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                 .pb(3.0)
                 .px(4.0)
                 .center_y()
-                .child(text("PERMISSIONS").font(l.font(10.0, 650.0).tracking(0.8)).color(l.muted))
+                .child(text("PERMISSIONS").font(l.font(10.0, 650.0).tracking(0.8)).color(l.muted_foreground))
                 .child(spacer())
                 .child(reset_btn);
             inner = inner.child(perm_head);
@@ -714,7 +714,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                         .center_y()
                         .radius(6.0)
                         .opacity(0.45)
-                        .child(text("Blocked").font(l.font(12.0, 450.0)).color(l.muted))
+                        .child(text("Blocked").font(l.font(12.0, 450.0)).color(l.muted_foreground))
                 } else if let Some(perms) = info.permissions {
                     let cur = perms.get(p);
                     let mut btn = row()
@@ -752,9 +752,9 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                         .child(
                             text(cur.label())
                                 .font(l.font(12.0, if is_open { 550.0 } else { 450.0 }))
-                                .color(if is_open { l.ink } else { l.muted }),
+                                .color(if is_open { l.foreground } else { l.muted_foreground }),
                         )
-                        .child(icon(&icons::CHEVRONS_UP_DOWN, 11.0).color(l.muted.alpha(0.85)));
+                        .child(icon(&icons::CHEVRONS_UP_DOWN, 11.0).color(l.quiet));
                     if !is_open {
                         btn = btn.press_on_return();
                     }
@@ -773,7 +773,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                         .px(6.0)
                         .center_y()
                         .opacity(0.5)
-                        .child(text(lbl).font(l.font(11.5, 450.0)).color(l.muted))
+                        .child(text(lbl).font(l.font(11.5, 450.0)).color(l.muted_foreground))
                 };
 
                 let perm_row = row()
@@ -784,7 +784,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                     .gap(8.0)
                     .center_y()
                     .child(icon(perm_icon(p), 15.0).color(icon_muted).shrink_by(0.0))
-                    .child(text(p.label()).font(l.font(12.0, 450.0)).color(l.ink).truncate().grow(1.0).min_w(0.0))
+                    .child(text(p.label()).font(l.font(12.0, 450.0)).color(l.foreground).truncate().grow(1.0).min_w(0.0))
                     .child(selector);
                 inner = inner.child(perm_row);
 
@@ -800,7 +800,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                         .gap(1.0)
                         .radius(8.0)
                         .fill(subtle_bg)
-                        .border(1.0, l.line);
+                        .border(1.0, l.border);
                     for (idx, opt) in PermissionSetting::ALL.into_iter().enumerate() {
                         let selected = cur == opt;
                         let highlighted = info.options.held() == Some(idx);
@@ -838,7 +838,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
             }
 
             // Hairline + Site data row
-            inner = inner.child(el().w_full().h(1.0).fill(l.line).mt(4.0).mb(2.0));
+            inner = inner.child(el().w_full().h(1.0).fill(l.border).mt(4.0).mb(2.0));
 
             let summary = data_row_summary(info);
             let data_row = row()
@@ -865,20 +865,20 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                     tx.animated();
                 })
                 .child(icon(&icons::COOKIE, 15.0).color(icon_muted).shrink_by(0.0))
-                .child(text(data_heading(info)).key("site-data-label").font(l.font(12.0, 450.0)).color(l.ink).truncate().grow(1.0).min_w(0.0))
+                .child(text(data_heading(info)).key("site-data-label").font(l.font(12.0, 450.0)).color(l.foreground).truncate().grow(1.0).min_w(0.0))
                 .child(
                     text(summary)
                         .key("site-data-summary")
                         .font(l.font(11.5, 450.0))
-                        .color(l.muted)
+                        .color(l.muted_foreground)
                         .shrink_by(0.0),
                 )
-                .child(icon(&icons::CHEVRON_RIGHT, 12.0).color(l.muted.alpha(0.85)).shrink_by(0.0));
+                .child(icon(&icons::CHEVRON_RIGHT, 12.0).color(l.quiet).shrink_by(0.0));
 
             inner = inner.child(data_row);
         }
         Step::SiteData => {
-            inner = inner.child(el().w_full().h(1.0).fill(l.line));
+            inner = inner.child(el().w_full().h(1.0).fill(l.border));
 
             let back_btn = Button::new(l, "Back").small().icon(&icons::CHEVRON_LEFT).press(|s: &mut State, tx: &mut rune::Tx| {
                 if let Some(st) = &mut s.site_info {
@@ -895,14 +895,14 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                     text(data_heading(info))
                         .key("site-data-heading")
                         .font(l.font(13.0, 600.0))
-                        .color(l.ink)
+                        .color(l.foreground)
                         .px(3.0),
                 )
                 .child(
                     text(data_detail_copy(info))
                         .key("site-data-detail")
                         .font(l.font(12.0, 450.0).lh(18.0))
-                        .color(l.muted)
+                        .color(l.muted_foreground)
                         .wrap()
                         .w_full()
                         .px(3.0)

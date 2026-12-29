@@ -69,7 +69,6 @@ use lointain_core::{Folder, FolderId, SpaceId, TabId, url};
 use lointain_engine::Command;
 use lointain_engine::seam::Host;
 use lointain_ui::agent_pill::{self as ui_pill, AgentCard, AgentPill, CARD_W, HEAD_H, MIN_H as PILL_H, PILL_W};
-use lointain_ui::bar as ui_bar;
 use lointain_ui::button::{Button, IconButton};
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Transition, Tx, col, el, icon, row, text};
 
@@ -1734,7 +1733,7 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     let reduced_motion = cx.system_reduced_motion();
     cx.reduced_motion(reduced_motion);
     let l = crate::view::look(s);
-    cx.focus_ring(2.0, 1.0, l.accent);
+    cx.focus_ring(2.0, 1.0, l.primary);
     let root = el().w_full().h_full();
     let on = page(s);
     // The page, from the window's own corner: laid out in all of it, not in the window, which
@@ -1846,7 +1845,7 @@ fn card_row(s: &State, l: &Look, card: AgentCard, fid: FolderId, list: &[CardRow
             // Until a press counts, they look it.
             let armed = q.armed(s.agent_rows.now_ms);
             let glyph = if yes { &icons::CHECK } else { &icons::CLOSE };
-            let r = line(&label, "", icon(glyph, 14.0).color(ui_bar::icon_ink(l))).label(label).opacity(if armed { 1.0 } else { 0.45 });
+            let r = line(&label, "", icon(glyph, 14.0).color(l.muted_foreground)).label(label).opacity(if armed { 1.0 } else { 0.45 });
             if yes { r } else {
                 // Another question is another pair of answers: it comes into view as new, so its own
                 // wait starts.

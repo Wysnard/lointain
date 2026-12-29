@@ -92,10 +92,10 @@ fn card(rt: &Runtime<State>, key: &str) -> Color {
 #[test]
 fn a_website_lies_on_white_and_the_start_screen_on_the_hint() {
     let l = Look::new(&Theme::default_theme(), "#E7A3B1");
-    assert_ne!(l.page, Color::WHITE);
+    assert_ne!(l.background, Color::WHITE);
     assert_eq!(card(&in_colour("demo", "#E7A3B1"), "page"), Color::WHITE, "it would flash before a white site");
-    assert_eq!(card(&in_colour("start", "#E7A3B1"), "page"), l.page);
-    assert_eq!(card(&in_colour("settings", "#E7A3B1"), "settings-root"), l.page);
+    assert_eq!(card(&in_colour("start", "#E7A3B1"), "page"), l.background);
+    assert_eq!(card(&in_colour("settings", "#E7A3B1"), "settings-root"), l.background);
 }
 
 #[test]
@@ -107,6 +107,6 @@ fn another_space_or_colour_reaches_the_page() {
     for (i, hex) in ["#E7A3B1", "#1BA39C", "#C8C8C8"].into_iter().enumerate() {
         rt.update(|s, _| s.b.spaces.iter_mut().for_each(|sp| sp.color = Some(hex.into())));
         settle(&mut rt, 1.0 + i as f64 * 2.0);
-        assert_eq!(card(&rt, "settings-root").hex(), Look::new(&Theme::default_theme(), hex).page.hex(), "{hex}");
+        assert_eq!(card(&rt, "settings-root").hex(), Look::new(&Theme::default_theme(), hex).background.hex(), "{hex}");
     }
 }

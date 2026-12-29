@@ -461,19 +461,19 @@ struct Palette {
 
 fn palette(l: &Look) -> Palette {
     Palette {
-        panel_bg: l.surface.alpha(0.96),
+        panel_bg: l.glass(l.card),
         panel_border: l.border_float.1,
         panel_shadow: l.shadow_dialog,
-        card_sel_bg: if l.deep { l.lift(0.11) } else { l.accent.alpha(if l.dark { 0.14 } else { 0.055 }) },
-        card_hover_bg: l.ink.alpha(if l.deep { 0.03 } else if l.dark { 0.06 } else { 0.035 }),
-        card_sel_border: l.accent,
-        thumb_bg: if l.dark { l.page } else { l.sheet },
-        thumb_border: l.line,
-        thumb_heading: l.ink,
-        thumb_bar: l.ink.alpha(if l.dark { 0.10 } else { 0.08 }),
-        foot_bg: l.ink.alpha(if l.deep { 0.015 } else { 0.04 }),
-        ink: l.ink,
-        muted: l.muted,
+        card_sel_bg: l.selected,
+        card_hover_bg: l.accent,
+        card_sel_border: l.primary,
+        thumb_bg: if l.dark { l.background } else { l.sheet },
+        thumb_border: l.border,
+        thumb_heading: l.foreground,
+        thumb_bar: l.accent,
+        foot_bg: l.muted,
+        ink: l.foreground,
+        muted: l.muted_foreground,
     }
 }
 
@@ -481,15 +481,15 @@ fn palette(l: &Look) -> Palette {
 /// terracotta / sage / slate document bars without reading any private page pixels).
 fn placeholder_bar_color(l: &Look, idx: usize) -> Color {
     if l.dark {
-        return (if l.deep { l.space } else { l.private }).alpha(0.52);
+        return l.tint_edge(if l.deep { l.space } else { l.private });
     }
-    l.badge(idx).alpha(0.68)
+    l.tint_edge(l.badge(idx))
 }
 
 /// Renders the lightweight Ctrl+Tab switcher overlay.
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let l = look(s);
-    cx.focus_ring(2.0, 2.0, l.accent);
+    cx.focus_ring(2.0, 2.0, l.primary);
     if !s.switcher.is_visible() || s.switcher.tabs.is_empty() {
         return col().w_full().h_full().key("switcher-empty");
     }
@@ -581,7 +581,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .edge(l.border_bar)
         .on_press(|_: &mut State| {})
         .child(cards_container)
-        .child(el().w_full().h(1.0).fill(l.line))
+        .child(el().w_full().h(1.0).fill(l.border))
         .child(footer);
 
     let left_x = ((win_w - panel_w) * 0.5).max(0.0);

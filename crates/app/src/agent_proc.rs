@@ -704,8 +704,11 @@ impl Plan {
 #[allow(clippy::too_many_arguments)]
 fn run_codex(job: &Job, program: &Path, token: &Path, dir: &RunDir, marker: &str, handle: &Handle, tell: &impl Fn(Msg), alive: &mut Vec<u32>) -> Result<(), (Outcome, Option<String>)> {
     let cwd = dir.0.join("work");
-    let env = [("HOME", std::env::var("HOME").unwrap_or_default()), ("TMPDIR", dir.0.join("tmp").display().to_string()), ("LOINTAIN_HOME", job.home.display().to_string()), (MARKER, marker.to_string())];
-    let tools = command(&job.lointain, &["mcp".into(), "--token-file".into(), token.display().to_string()], &env.map(|(k, v)| (k.to_string(), v)), &cwd);
+    let env = vec![("HOME", std::env::var("HOME").unwrap_or_default()), ("TMPDIR", dir.0.join("tmp").display().to_string()), ("LOINTAIN_HOME", job.home.display().to_string()), (MARKER, marker.to_string())];
+    // Where this process found Chromium's library, which `lointain` cannot start without on Linux.
+    #[cfg(target_os = "linux")]
+    let env: Vec<_> = env.into_iter().chain(std::env::var("LD_LIBRARY_PATH").ok().map(|dirs| ("LD_LIBRARY_PATH", dirs))).collect();
+    let tools = command(&job.lointain, &["mcp".into(), "--token-file".into(), token.display().to_string()], &env.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<Vec<_>>(), &cwd);
     let plan = job.plan.as_ref().map(|server| Plan::new(server, &job.home, dir)).transpose()?;
     let session = Session::task(&job.task, &cwd, env!("CARGO_PKG_VERSION"));
     let session = match &plan {

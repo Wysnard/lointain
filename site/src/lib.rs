@@ -195,7 +195,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let look = &s.look;
     let gutter = bp.gutter();
     let framed = |e: El| e.w_full().max_w(CONTENT + 2.0 * gutter).px(gutter);
-    col().key("page").w_full().fill(look.bg).items_center()
+    col().key("page").w_full().fill(look.background).items_center()
         .child(framed(sections::topbar(look, bp)))
         .child(framed(col().key("main").role("main").w_full()
             .child(hero::hero(s, cx, look, bp))

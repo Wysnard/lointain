@@ -9,7 +9,6 @@ use rune::{Color, El, Span, TextStyle, Tx, col, el, rich, row, text};
 
 use crate::button::{Button, IconButton};
 use crate::card::hairline;
-use crate::inputs::{active_accent, muted_fg};
 use crate::{Look, icons, mix_oklab};
 
 const LINE: f32 = 22.0;
@@ -126,27 +125,27 @@ impl<'a> CodeBlock<'a> {
         let mut body = row().key(format!("{key}-body")).w_full().min_w(0.0).pl(PAD_X).pr(if beside { PAD_X } else { 0.0 }).py(PAD_Y).gap(12.0).items_start();
         for n in self.lit.iter().filter(|n| (1..=lines).contains(*n)) {
             let band = row().key(format!("{key}-lit-{n}")).absolute(0.0, PAD_Y + LINE * (n - 1) as f32).w_full().h(LINE).fill(lit(l)).a11y_hidden();
-            body = body.child(band.child(el().w(2.0).h_full().fill(active_accent(l))));
+            body = body.child(band.child(el().w(2.0).h_full().fill(l.ring)));
         }
         if self.numbers {
             // As wide folded as open, so the code stays where it is.
             let wide = rows(head(&code, usize::MAX)).to_string().len();
             let all = (1..=lines).map(|n| format!("{n:>wide$}")).collect::<Vec<_>>().join("\n");
-            body = body.child(text(all).key(format!("{key}-numbers")).font(font).color(muted_fg(l).alpha(0.75)).shrink_by(0.0).mr(4.0).a11y_hidden());
+            body = body.child(text(all).key(format!("{key}-numbers")).font(font).color(l.quiet).shrink_by(0.0).mr(4.0).a11y_hidden());
         }
-        let words = rich(shown.to_string(), spans).key(format!("{key}-code")).font(font).color(l.ink).selectable(true);
+        let words = rich(shown.to_string(), spans).key(format!("{key}-code")).font(font).color(l.foreground).selectable(true);
         body = body.child(row().key(format!("{key}-scroll")).grow(1.0).w(0.0).min_w(0.0).scroll_x().scroll_edge_fade(FADE).child(words).child(el().w(if beside { 0.0 } else { PAD_X }).h(1.0).shrink_by(0.0)));
 
         let mut block = col().key(format!("{key}-block")).w_full().min_w(0.0);
         if !self.bare {
             let r = l.t.radius.control + 4.0;
-            block = block.radius(r).clip_rounded(r).border(1.0, l.wash(0.12));
+            block = block.radius(r).clip_rounded(r).border(1.0, l.border);
         }
         match (self.title, self.copy) {
             (Some(title), copy) => {
                 // Several on one page: a screen reader says which.
                 let copy = copy.map(|(copied, b)| b.label(format!("{} {title}", if copied { "Copied" } else { "Copy" })));
-                let name = text(title).font(l.font(12.5, 500.0)).color(muted_fg(l)).truncate().min_w(0.0).grow(1.0);
+                let name = text(title).font(l.font(12.5, 500.0)).color(l.muted_foreground).truncate().min_w(0.0).grow(1.0);
                 let bar = row().w_full().min_w(0.0).h(40.0).pl(PAD_X).pr(12.0).gap(12.0).center_y().child(name);
                 block = block.child(if let Some(b) = copy { bar.child(b) } else { bar }).child(hairline(l));
             }
@@ -164,15 +163,15 @@ impl<'a> CodeBlock<'a> {
 
 /// Behind a lit line. A dark page needs a little more of it to be seen.
 fn lit(l: &Look) -> Color {
-    l.wash(if l.dark { 0.09 } else { 0.07 })
+    l.muted
 }
 
 fn ink(l: &Look, mark: Mark) -> Color {
     // Pulled towards the ink, so that code stays quieter than the page's own colours, and the names,
     // which are gold at night, quieter than the lit line.
-    let pull = |c: Color, night: f32| mix_oklab(c, l.ink, if l.dark { night } else { 0.12 });
+    let pull = |c: Color, night: f32| mix_oklab(c, l.foreground, if l.dark { night } else { 0.12 });
     match mark {
-        Mark::Comment => muted_fg(l),
+        Mark::Comment => l.muted_foreground,
         // A number is a value as a text is. Red would say that it destroys something.
         Mark::Text | Mark::Number => pull(l.query_tone().ink, 0.10),
         Mark::Name => pull(l.command_tone().ink, 0.35),
@@ -513,7 +512,7 @@ mod tests {
         let air = Theme::default_theme();
         for t in [air.clone(), theme::night(&air)] {
             let l = Look::new(&t, t.space_color(0));
-            for behind in [l.surface, l.page, crate::wcag::blend(lit(&l), l.surface)] {
+            for behind in [l.card, l.background, crate::wcag::blend(lit(&l), l.card)] {
                 for mark in [Comment, Text, Name, Number] {
                     let ratio = wcag_contrast(ink(&l, mark), behind);
                     assert!(ratio >= 4.5, "{mark:?}, dark {}: {ratio:.2}", l.dark);

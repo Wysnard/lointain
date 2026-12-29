@@ -185,29 +185,29 @@ fn palette(s: &State, l: &Look, private: bool) -> Palette {
         let l = Look::new(&night, night.space_color(0));
         Palette {
             scrim: l.scrim,
-            card_bg: l.page,
-            header_bg: l.surface,
-            border: l.accent.alpha(0.45),
+            card_bg: l.background,
+            header_bg: l.card,
+            border: l.tint_edge(l.private),
             border_w: 1.5,
-            header_line: l.accent.alpha(0.18),
-            ink: l.ink,
-            muted: l.muted,
-            accent: l.accent,
-            divider: l.accent.alpha(0.20),
+            header_line: l.border,
+            ink: l.foreground,
+            muted: l.muted_foreground,
+            accent: l.primary,
+            divider: l.border,
             shadow: l.shadow_dialog,
         }
     } else {
         Palette {
             scrim: l.scrim,
             card_bg: l.sheet,
-            header_bg: l.surface,
+            header_bg: l.card,
             border: l.border_float.1,
             border_w: 1.0,
-            header_line: l.line,
-            ink: l.ink,
-            muted: l.muted,
-            accent: l.ink,
-            divider: l.line,
+            header_line: l.border,
+            ink: l.foreground,
+            muted: l.muted_foreground,
+            accent: l.foreground,
+            divider: l.border,
             shadow: l.shadow_dialog,
         }
     }
@@ -289,7 +289,7 @@ fn demo_body(l: &Look, p: &Palette, demo: &DemoPreviewContent, private: bool) ->
     // The page of a site that has a dark look of its own, as a dark Lointain asks for.
     let night = private || l.deep;
     let hero_bg = if private { color("#241F38") } else if night { color("#24332D") } else { color("#DFE8E4") };
-    let hero_accent = if private { p.accent.alpha(0.22) } else if night { color("#A9CDBF26") } else { color("#415F5426") };
+    let hero_accent = if private { l.tint_lit(p.accent) } else if night { color("#A9CDBF26") } else { color("#415F5426") };
     body = body.child(
         col()
             .w_full()

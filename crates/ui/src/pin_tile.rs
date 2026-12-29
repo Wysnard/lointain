@@ -3,7 +3,7 @@
 
 use rune::{El, el, icon, row};
 
-use crate::sidebar::{PAD, active_fill, hover, pin_fill};
+use crate::sidebar::PAD;
 use crate::tab_row::{keys_on, number_text, tray};
 use crate::{Edges, Look, icons};
 
@@ -103,7 +103,7 @@ impl<'a> PinTile<'a> {
     /// under it.
     pub fn number(&self, keys: &str) -> Option<El> {
         let l = self.l;
-        Some(row().pin(None, None, Some(2.0), Some(2.0)).h(15.0).px(3.0).center().radius(4.0).fill(l.surface).child(number_text(l, keys)))
+        Some(row().pin(None, None, Some(2.0), Some(2.0)).h(15.0).px(3.0).center().radius(4.0).fill(l.card).child(number_text(l, keys)))
     }
 
     /// The button in the top corner that closes the page, while it has one and the mouse or the
@@ -113,8 +113,8 @@ impl<'a> PinTile<'a> {
             return None;
         }
         let l = self.l;
-        let on = l.surface;
-        Some(row().pin(None, Some(2.0), Some(2.0), None).size(17.0, 17.0).center().radius(5.0).fill(on.alpha(0.92)).hover_fill(on).child(icon(&icons::MINUS, 12.0).color(l.muted)))
+        let on = l.card;
+        Some(row().pin(None, Some(2.0), Some(2.0), None).size(17.0, 17.0).center().radius(5.0).fill(on).hover_fill(on).child(icon(&icons::MINUS, 12.0).color(l.muted_foreground)))
     }
 
     /// The tile, with `parts` in it. One that is `None` is left out.
@@ -125,23 +125,23 @@ impl<'a> PinTile<'a> {
             t.w(0.0).grow(1.0).h_full().radius((l.t.radius.control - 1.0).max(2.0))
         } else {
             t.h(PIN_H).w_full().radius(l.t.radius.control).fill(match (self.asleep || !self.open, l.dark) {
-                (true, true) => l.wash(0.03),
-                (true, false) => pin_fill(l).alpha(pin_fill(l).a * 0.45),
-                (false, true) => l.wash(0.06),
-                (false, false) => pin_fill(l),
+                (true, true) => l.muted,
+                (true, false) => l.muted,
+                (false, true) => l.muted,
+                (false, false) => l.muted,
             })
         };
         let t = match (self.active, self.chosen) {
             (true, _) if l.dark || self.private => {
                 let m = if self.private { l.private } else { l.space };
-                t.fill(m.alpha(0.22)).border(1.5, m.alpha(0.7))
+                t.fill(l.tint_lit(m)).border(1.5, l.tint_edge(m))
             }
-            (true, _) => t.fill(active_fill(l)).shade(l.shadow_tab).edge(l.border_tab),
-            (_, true) => t.fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) }).border(1.0, if l.dark { l.accent.alpha(0.55) } else { l.ink.alpha(0.14) }),
+            (true, _) => t.fill(l.raised).shade(l.shadow_tab).edge(l.border_tab),
+            (_, true) => t.fill(l.secondary).border(1.0, l.border),
             _ => t.hover_fill(match (l.dark, self.half) {
-                (true, _) => l.wash(0.10),
-                (false, true) => l.gloss.alpha(0.52),
-                (false, false) => hover(l),
+                (true, _) => l.accent,
+                (false, true) => l.raised_quiet,
+                (false, false) => l.accent,
             }),
         };
         if self.keys { keys_on(t, l, self.active) } else { t }
@@ -151,7 +151,7 @@ impl<'a> PinTile<'a> {
 /// The two halves of a pair that is on screen together, on their tray, as wide as one tile.
 /// `current`: one of them is on screen, so no line is needed between them.
 pub fn pair(l: &Look, private: bool, current: bool, halves: [El; 2]) -> El {
-    tray(l, private, current, halves, [PIN_H, 18.0], [0.06, 0.45, 0.40])
+    tray(l, private, current, halves, [PIN_H, 18.0])
 }
 
 /// The grid of pinned tiles in a sidebar `width` wide; each goes in as a `pin_cell`.

@@ -27,24 +27,16 @@ use crate::state::State;
 
 // ---- Visual helpers ----------------------------------------------------------------------------
 
-fn quiet_line(l: &Look) -> Color {
-    l.row_line
-}
-
 fn control_border(l: &Look) -> Color {
-    l.line
+    l.border
 }
 
 fn muted_ink(l: &Look) -> Color {
     l.quiet
 }
 
-fn row_hover_bg(l: &Look) -> Color {
-    l.row_hover
-}
-
 fn row_selected_bg(l: &Look) -> Color {
-    if l.dark { l.space.alpha(if l.deep { 0.065 } else { 0.14 }) } else { l.row_lit }
+    l.selected
 }
 
 fn danger_hover_ink(l: &Look) -> Color {
@@ -98,7 +90,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
     let short = card_h < 280.0;
 
 
-    let divider = quiet_line(l);
+    let divider = l.border;
     let header = header_bar(s, l, compact, narrow, stacked_toolbar, short);
     let toolbar = toolbar_bar(s, l, compact, stacked_toolbar, short);
     let range_bar = (s.history_ui.date == DateFilter::Custom).then(|| custom_range_bar(s, l, compact, stacked_toolbar, short));
@@ -176,7 +168,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
         .h_full()
         .radius(s.theme.radius.page)
         .clip_rounded(s.theme.radius.page)
-        .fill(l.page)
+        .fill(l.background)
         .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
         .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
         .on_layout(move |_s: &mut State, r: [f32; 4]| size_cell.set([r[2], r[3]]))
@@ -197,7 +189,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
 // ---- Header, toolbar & custom range bars --------------------------------------------------------
 
 fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, short: bool) -> El {
-    let (badge_bg, badge_fg) = if l.dark { l.tile(l.space) } else { (l.row_lit, l.ink) };
+    let (badge_bg, badge_fg) = if l.dark { l.tile(l.space) } else { (l.secondary, l.muted_foreground) };
     let badge_sz = if short { 23.0 } else { 25.0 };
     let badge = row()
         .key("history-header-badge")
@@ -266,7 +258,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
 
     let title = text("History")
         .font(l.font(if compact { 14.0 } else { 15.0 }, 640.0).tracking(-0.25))
-        .color(l.ink)
+        .color(l.foreground)
         .shrink_by(0.0);
 
     if stacked {
@@ -331,9 +323,9 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
             + usize::from(s.history_ui.sort != HistorySort::MostRecent)
             + usize::from(s.history_ui.group != HistoryGroup::ByDate);
         let bg = if open {
-            l.row_lit
+            l.selected
         } else {
-            l.surface
+            l.card
         };
         let aria = format!(
             "Filters: {}, {}, {}",
@@ -355,7 +347,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
             .radius(7.0)
             .fill(bg)
             .border(1.0, control_border(l))
-            .hover_fill(l.row_hover)
+            .hover_fill(l.accent)
             .cursor(Cursor::Pointer)
             .shrink_by(0.0)
             .on_press(|s: &mut State, tx: &mut rune::Tx| {
@@ -371,7 +363,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
                 };
                 tx.animated();
             })
-            .child(text("Filters").font(l.font(11.5, 500.0)).color(l.ink));
+            .child(text("Filters").font(l.font(11.5, 500.0)).color(l.foreground));
         if active_count > 0 {
             filters_btn = filters_btn.child(Badge::new(l, active_count.to_string()).view().key("history-filters-count").shrink_by(0.0));
         }
@@ -505,7 +497,7 @@ fn private_notice(l: &Look, compact: bool) -> El {
                     text("History from regular browsing")
                         .key("history-private-heading")
                         .font(l.font(12.0, 600.0))
-                        .color(l.ink)
+                        .color(l.foreground)
                         .wrap(),
                 )
                 .child(
@@ -527,7 +519,7 @@ fn list_item(s: &State, l: &Look, i: usize, fit: Fit) -> El {
     // it: left to itself the list keeps the place of what left until it has faded, then closes.
     let whole = |line: El| col().w_full().min_w(0.0).fold_glide(FOLD).child(line);
     match shown.line(i) {
-        Some(TimelineItem::Heading(g)) => whole(group_heading(s, l, &shown.timeline.groups[g], g, fit.compact, fit.stacked)).fill(l.page).sticky_top(0.0),
+        Some(TimelineItem::Heading(g)) => whole(group_heading(s, l, &shown.timeline.groups[g], g, fit.compact, fit.stacked)).fill(l.background).sticky_top(0.0),
         Some(TimelineItem::Row { row, folded, .. }) => {
             let item = &shown.rows[row];
             let line = whole(history_row(s, l, item, shown.row_key(item), shown.query.group == HistoryGroup::ByDate, folded, fit));
@@ -570,7 +562,7 @@ fn group_heading(s: &State, l: &Look, sec: &TimelineGroup, group: usize, compact
                     .child(
                         text(sec.label.clone())
                             .font(l.font(12.0, 620.0).tracking(-0.2))
-                            .color(l.ink)
+                            .color(l.foreground)
                             .truncate()
                             .grow(1.0)
                             .min_w(0.0),
@@ -592,7 +584,7 @@ fn group_heading(s: &State, l: &Look, sec: &TimelineGroup, group: usize, compact
             .child(
                 text(sec.label.clone())
                     .font(l.font(if compact { 12.0 } else { 13.0 }, 620.0).tracking(-0.2))
-                    .color(l.ink)
+                    .color(l.foreground)
                     .truncate()
                     .min_w(0.0)
                     .shrink(),
@@ -607,7 +599,7 @@ fn group_heading(s: &State, l: &Look, sec: &TimelineGroup, group: usize, compact
 
 /// The quiet ink of a row and its fill under the pointer, for the Shelf view's rows (`shelf.rs`).
 pub(super) fn row_colours(l: &Look) -> (Color, Color) {
-    (muted_ink(l), row_hover_bg(l))
+    (muted_ink(l), l.accent)
 }
 
 /// How much of a line a pane has room for.
@@ -743,7 +735,7 @@ fn fold_line(s: &State, l: &Look, shown: &Shown, fold: usize, open: bool, fit: F
             s.history_ui.open_menu(&on_menu, pos, tx.by_keys());
             tx.animated();
         });
-    r = if s.history_ui.context.as_ref().is_some_and(|c| c.on == key) { r.fill(row_selected_bg(l)) } else { r.hover_fill(row_hover_bg(l)) };
+    r = if s.history_ui.context.as_ref().is_some_and(|c| c.on == key) { r.fill(row_selected_bg(l)) } else { r.hover_fill(l.accent) };
     if !fit.narrow {
         // Open, its first row says when.
         r = r.child(if open { el().w(41.0).shrink_by(0.0) } else { time_of(l, &rows[0]) });
@@ -756,10 +748,10 @@ fn fold_line(s: &State, l: &Look, shown: &Shown, fold: usize, open: bool, fit: F
         .pr(9.0)
         .center_y()
         .child(icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 12.0).color(muted_ink(l)).shrink_by(0.0))
-        .child(text(count).font(l.font(size, 560.0)).color(l.ink).shrink_by(0.0));
+        .child(text(count).font(l.font(size, 560.0)).color(l.foreground).shrink_by(0.0));
     if fit.site == 0.0 {
         // It has no column to stand in.
-        link = link.child(text(rows[0].host.clone()).font(l.font(size, 480.0)).color(l.ink).truncate().shrink_by(0.2).ml(3.0));
+        link = link.child(text(rows[0].host.clone()).font(l.font(size, 480.0)).color(l.foreground).truncate().shrink_by(0.2).ml(3.0));
     }
     if !open {
         link = link.child(text(titles).key("fold-titles").font(l.font(size, 420.0)).color(muted_ink(l)).truncate().shrink().ml(3.0));
@@ -863,9 +855,9 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
     if checked || targeted {
         r = r.fill(row_selected_bg(l));
     } else if hovered {
-        r = r.fill(row_hover_bg(l));
+        r = r.fill(l.accent);
     } else {
-        r = r.hover_fill(row_hover_bg(l));
+        r = r.hover_fill(l.accent);
     }
 
     // 1. Multi-select checkbox (only in Select mode).
@@ -893,7 +885,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         .child(
             text(item.title.clone())
                 .font(l.font(if compact { 12.0 } else { 12.5 }, 480.0))
-                .color(l.ink)
+                .color(l.foreground)
                 .truncate()
                 .shrink(),
         );
@@ -1018,7 +1010,7 @@ fn bulk_footer(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
             .px(10.0)
             .py(if short { 5.0 } else { 7.0 })
             .gap(if short { 4.0 } else { 6.0 })
-            .fill(l.page)
+            .fill(l.background)
             .shrink_by(0.0)
             .child(
                 row()
@@ -1043,7 +1035,7 @@ fn bulk_footer(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
             .py(if short { 4.0 } else { 6.0 })
             .gap(8.0)
             .center_y()
-            .fill(l.page)
+            .fill(l.background)
             .shrink_by(0.0)
             .child(select_all_btn)
             .child(count_lbl)
@@ -1205,7 +1197,7 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short
             .gap(10.0)
             .center_y()
             .radius(7.0)
-            .hover_fill(l.wash(0.06))
+            .hover_fill(l.accent)
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 s.keep_history_entries(&batch, sp_id, None, None);
@@ -1215,10 +1207,10 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short
                 el().size(11.0, 11.0)
                     .radius(5.5)
                     .fill(dot_c)
-                    .border(1.0, l.ink.alpha(0.12))
+                    .border(1.0, l.border)
                     .shrink_by(0.0),
             )
-            .child(text(sp.name.clone()).font(l.font(if short_modal { 12.5 } else { 13.0 }, 480.0)).color(l.ink).truncate().grow(1.0));
+            .child(text(sp.name.clone()).font(l.font(if short_modal { 12.5 } else { 13.0 }, 480.0)).color(l.foreground).truncate().grow(1.0));
         if all_kept {
             r = r.child(text("Kept").font(l.font(11.5, 450.0)).color(muted_ink(l)).shrink_by(0.0));
         }
@@ -1240,7 +1232,7 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short
                 .gap(10.0)
                 .center_y()
                 .radius(7.0)
-                .hover_fill(l.wash(0.06))
+                .hover_fill(l.accent)
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     let mut name = TextEdit::new("");
@@ -1254,7 +1246,7 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short
                     tx.animated();
                 })
                 .child(icon(&icons::PLUS, 14.0).color(muted_ink(l)))
-                .child(text("New Space…").font(l.font(if short_modal { 12.5 } else { 13.0 }, 480.0)).color(l.ink)),
+                .child(text("New Space…").font(l.font(if short_modal { 12.5 } else { 13.0 }, 480.0)).color(l.foreground)),
         );
     }
 

@@ -18,13 +18,13 @@ pub struct Look {
     /// Air in the dark, which takes the Space's colour everywhere. `dark` is true for it and for
     /// Private Night, which keeps a violet of its own.
     pub deep: bool,
-    pub frame: Color,
-    pub surface: Color,
-    pub ink: Color,
-    pub muted: Color,
-    pub line: Color,
-    pub accent: Color,
-    pub page: Color,
+    pub sidebar: Color,
+    pub card: Color,
+    pub foreground: Color,
+    pub muted_foreground: Color,
+    pub border: Color,
+    pub primary: Color,
+    pub background: Color,
     /// The card a website lies on: the theme's own page colour, never the Space's. A site is white
     /// until it says otherwise, so a tinted card would flash behind one that loads. In the dark, a
     /// grey between the two a site can be.
@@ -34,18 +34,24 @@ pub struct Look {
     pub quiet: Color,
     pub scrim: Color,
     // What each of these is for is said once, in `Colors` (crates/core/src/theme.rs).
-    pub card: Color,
-    pub card_high: Color,
-    pub card_lit: Color,
+    pub popover: Color,
+    pub popover_high: Color,
     pub rim: Color,
-    pub row_line: Color,
-    pub row_hover: Color,
-    pub row_lit: Color,
-    pub picked: Color,
+    pub muted: Color,
+    pub accent: Color,
+    pub secondary: Color,
+    pub selected: Color,
+    pub input: Color,
+    pub raised: Color,
+    pub raised_quiet: Color,
+    pub primary_foreground: Color,
+    /// The colour of what is on, and of the ring around what has the keys: the Space's, deep enough to be
+    /// seen, or a calm blue in a Space with no colour.
+    pub ring: Color,
     pub danger_ink: Color,
     pub danger_fill: Color,
-    pub danger_solid: Color,
-    pub danger_solid_hover: Color,
+    pub destructive: Color,
+    pub destructive_hover: Color,
     pub failed: Color,
     pub warn_ink: Color,
     pub warn_fill: Color,
@@ -62,10 +68,7 @@ pub struct Look {
     pub sky_low: Color,
     pub on_dark: Color,
     pub on_light: Color,
-    pub gloss: Color,
     pub frost: Color,
-    /// A control that is on, in a Space with no colour of its own.
-    pub calm: Color,
     /// The active space's colour. In the dark a colour too deep to be seen there is lifted.
     pub space: Color,
     /// Normalized light pastel wash colour for the active space (clamped lightness and chroma on
@@ -156,6 +159,8 @@ impl Look {
     pub(crate) fn build(t: &Theme, space: &str) -> Look {
         let Palette { colors: c, borders: b, shadows: s, space, wash } = t.palette(derive::read(space));
         let (dark, deep) = (t.dark(), t.mode == Mode::Dark);
+        let bare = Color::TRANSPARENT;
+        let plain = ModeTone { ink: bare, fill: bare, border: bare, row_fill: bare };
         let mut look = Look {
             border_page: edge(b.page),
             border_bar: edge(b.bar),
@@ -174,28 +179,32 @@ impl Look {
             shadow_dialog: shade(s.dialog),
             dark,
             deep,
-            frame: paint(c.frame),
-            line: paint(c.line),
-            surface: paint(c.surface),
-            ink: paint(c.ink),
-            muted: paint(c.muted),
-            accent: paint(c.accent),
-            page: paint(c.page),
+            sidebar: paint(c.sidebar),
+            border: paint(c.border),
+            card: paint(c.card),
+            foreground: paint(c.foreground),
+            muted_foreground: paint(c.muted_foreground),
+            primary: paint(c.primary),
+            background: paint(c.background),
             sheet: paint(c.sheet),
             quiet: paint(c.quiet),
             scrim: paint(c.scrim),
-            card: paint(c.card),
-            card_high: paint(c.card_high),
-            card_lit: paint(c.card_lit),
+            popover: paint(c.popover),
+            popover_high: paint(c.popover_high),
             rim: paint(c.rim),
-            row_line: paint(c.row_line),
-            row_hover: paint(c.row_hover),
-            row_lit: paint(c.row_lit),
-            picked: paint(c.picked),
+            muted: paint(c.muted),
+            accent: paint(c.accent),
+            secondary: paint(c.secondary),
+            selected: paint(c.selected),
+            input: paint(c.input),
+            raised: paint(c.raised),
+            raised_quiet: paint(c.raised_quiet),
+            primary_foreground: paint(c.primary_foreground),
+            ring: ring(dark, paint(space), paint(c.foreground), paint(c.calm)),
             danger_ink: paint(c.danger_ink),
             danger_fill: paint(c.danger_fill),
-            danger_solid: paint(c.danger_solid),
-            danger_solid_hover: paint(c.danger_solid_hover),
+            destructive: paint(c.destructive),
+            destructive_hover: paint(c.destructive_hover),
             failed: paint(c.failed),
             warn_ink: paint(c.warn_ink),
             warn_fill: paint(c.warn_fill),
@@ -212,26 +221,19 @@ impl Look {
             sky_low: paint(c.sky_low),
             on_dark: paint(c.on_dark),
             on_light: paint(c.on_light),
-            gloss: paint(c.gloss),
             frost: paint(c.frost),
-            calm: paint(c.calm),
             space: paint(space),
             wash: paint(wash),
             size: t.font.size,
             family: family(&t.font.family),
             fp: 0,
-            query_tone: tone_of(dark, paint(c.query)),
-            command_tone: tone_of(dark, paint(c.command)),
-            danger_tone: tone_of(dark, paint(c.danger)),
+            query_tone: plain,
+            command_tone: plain,
+            danger_tone: plain,
             t: Rc::new(t.clone()),
         };
-        if dark {
-            // As for a wash: what is a tint on a nearly black ground is a pale block on a lighter one.
-            for tone in [&mut look.query_tone, &mut look.command_tone, &mut look.danger_tone] {
-                tone.fill.a = look.t.lift(tone.fill.a);
-                tone.row_fill.a *= look.t.scheme().overlay;
-            }
-        }
+        let tone = |ink: Color| ModeTone { ink, fill: look.tint(ink), border: look.tint_edge(ink), row_fill: look.tint(ink) };
+        (look.query_tone, look.command_tone, look.danger_tone) = (tone(paint(c.query)), tone(paint(c.command)), tone(paint(c.danger)));
         look.fp = look.compute_fingerprint();
         look
     }
@@ -250,13 +252,14 @@ impl Look {
         (&self.t.name, &self.t.font.family).hash(&mut h);
         (self.dark, self.deep).hash(&mut h);
         self.size.to_bits().hash(&mut h);
-        let colors = [self.frame, self.surface, self.ink, self.muted, self.line, self.accent, self.page, self.sheet, self.quiet, self.scrim, self.space, self.wash];
+        let colors = [self.sidebar, self.card, self.foreground, self.muted_foreground, self.border, self.primary, self.background, self.sheet, self.quiet, self.scrim, self.space, self.wash];
         let meant = [
-            self.card, self.card_high, self.card_lit, self.rim, self.row_line, self.row_hover,
-            self.row_lit, self.picked, self.danger_ink, self.danger_fill, self.danger_solid, self.danger_solid_hover,
+            self.muted, self.accent, self.secondary, self.selected, self.input, self.raised, self.raised_quiet, self.primary_foreground,
+            self.popover, self.popover_high, self.rim, 
+            self.danger_ink, self.danger_fill, self.destructive, self.destructive_hover,
             self.failed, self.warn_ink, self.warn_fill, self.good_ink, self.good_fill, self.private,
             self.private_ink, self.file_archive, self.file_pdf, self.file_text, self.file_data, self.file_image,
-            self.sky, self.sky_low, self.on_dark, self.on_light, self.gloss, self.frost, self.calm,
+            self.sky, self.sky_low, self.on_dark, self.on_light, self.frost, self.ring,
         ];
         let edges = [self.border_page, self.border_bar, self.border_notice, self.border_float, self.border_tab];
         let shades = [self.shadow_page, self.shadow_bar, self.shadow_tab, self.shadow_notice, self.shadow_control, self.shadow_chip, self.shadow_near, self.shadow_lifted, self.shadow_float, self.shadow_dialog];
@@ -279,12 +282,6 @@ impl Look {
         h.finish()
     }
 
-    /// The quiet grey, in place of a `faint` ink too pale to read on a hinted page. A dark look
-    /// keeps the faint one.
-    pub fn quiet_for(&self, faint: Color) -> Color {
-        if self.dark { faint } else { self.quiet }
-    }
-
     /// A space's colour: the one it picked, else its palette colour.
     pub fn space_of(&self, sp: &lointain_core::Space) -> Color {
         self.seen(color(sp.color(&self.t)))
@@ -296,27 +293,59 @@ impl Look {
         if self.deep { paint(derive::seen_in_the_dark([colour.r, colour.g, colour.b, colour.a])) } else { colour }
     }
 
-    /// The tile and the glyph of an icon in `colour`, in a dark look.
+    // ---- The one place that mixes a colour ------------------------------------------------------
+    // A view takes a role, and these where the colour itself is somebody's: a Space's, a sign's,
+    // private browsing's. `views_mix_no_colour_of_their_own` (lib.rs) holds it.
+
+    /// Behind something in the colour `c`, as `muted` is behind plain things.
+    pub fn tint(&self, c: Color) -> Color {
+        c.alpha(0.14 * self.t.scheme().overlay)
+    }
+
+    /// The same, for what is on or pointed at.
+    pub fn tint_lit(&self, c: Color) -> Color {
+        c.alpha(0.27 * self.t.scheme().overlay)
+    }
+
+    /// The edge of what is filled with [`Look::tint`].
+    pub fn tint_edge(&self, c: Color) -> Color {
+        c.alpha(0.5 * self.t.scheme().overlay)
+    }
+
+    /// A pale colour as a sign or a ring: deep enough in the light to be seen. In the dark it is.
+    pub fn deeper(&self, c: Color) -> Color {
+        if self.dark { c } else { mix_oklab(c, self.foreground, 0.28) }
+    }
+
+    /// `c` as the fill of a card that floats, with the system's blur behind it.
+    pub fn glass(&self, c: Color) -> Color {
+        c.alpha(0.95)
+    }
+
+    /// The trail a moving caret leaves.
+    pub fn caret_trail(&self) -> Color {
+        self.primary.alpha(0.3)
+    }
+
+    /// The tile and the glyph of an icon in `colour`.
     pub fn tile(&self, colour: Color) -> (Color, Color) {
+        if !self.dark {
+            return (mix_oklab(self.card, colour, 0.27), mix_oklab(colour, self.foreground, 0.55));
+        }
         if !self.deep {
-            return (colour.alpha(0.18), colour);
+            return (self.tint_lit(colour), colour);
         }
         let mut lab = colour.to_oklab();
         lab[0] = lab[0].max(0.82);
         let k = (0.11 / lab[1].hypot(lab[2]).max(1e-4)).min(1.0);
-        (mix_oklab(self.surface, colour, 0.18), Color::from_oklab([lab[0], lab[1] * k, lab[2] * k, 1.0]).alpha(colour.a))
+        (mix_oklab(self.card, colour, 0.18), Color::from_oklab([lab[0], lab[1] * k, lab[2] * k, 1.0]).alpha(colour.a))
     }
 
     /// The tile and the glyph of a page with no icon of its own, on Air in the dark.
     pub fn no_icon(&self) -> (Color, Color) {
         // A clear wash would show the Space through it: a grey of its own does not.
-        let [light, a, b, ..] = mix_oklab(self.frame, self.ink, 0.12).to_oklab();
-        (Color::from_oklab([light, a * 0.25, b * 0.25, 1.0]), self.ink.alpha(0.86))
-    }
-
-    /// Private Night's `violet`, and `deep` on Air in the dark.
-    pub fn night_or(&self, violet: Color, deep: Color) -> Color {
-        if self.deep { deep } else { violet }
+        let [light, a, b, ..] = mix_oklab(self.sidebar, self.foreground, 0.12).to_oklab();
+        (Color::from_oklab([light, a * 0.25, b * 0.25, 1.0]), self.foreground.alpha(0.86))
     }
 
     /// Text at `size` and `weight` in the theme's `[font] family` (the system font when empty).
@@ -349,28 +378,12 @@ impl Look {
     /// 57% at Medium and 38% at High, so the desktop shows through while each Space keeps its
     /// own colour and dark ink reads even over a vivid or dark wallpaper.
     pub fn frame_at(&self, transparency: f32) -> Color {
-        let tint = mix_oklab(self.frame, self.wash, (transparency * 0.90).min(0.60));
+        let tint = mix_oklab(self.sidebar, self.wash, (transparency * 0.90).min(0.60));
         if self.deep {
             // Pale words over the desktop: a white wallpaper takes more covering than a dark one.
             return tint.alpha((1.0 - transparency * 0.50).clamp(0.67, 1.0));
         }
         tint.alpha((1.0 - transparency * 0.95).clamp(0.38, 1.0))
-    }
-
-    /// A soft wash of ink for hover and selection.
-    pub fn wash(&self, strength: f32) -> Color {
-        self.ink.alpha(strength * self.t.scheme().overlay)
-    }
-
-    /// The fill of the one that is on, in a dark look: ink at `strength`. Air's dark frame and
-    /// pages are lighter than Private Night's, so less of it does the same there.
-    pub fn lift(&self, strength: f32) -> Color {
-        self.ink.alpha(self.t.lift(strength))
-    }
-
-    /// Text that sits on a filled space colour.
-    pub fn on_space(&self) -> Color {
-        if self.space.luminance() > 0.45 { self.on_light } else { self.on_dark }
     }
 
     /// Near-black or white, whichever reads better on `fill` (a theme may pick any accent), and pure
@@ -410,7 +423,7 @@ impl Look {
     /// The bar's quiet tone: plain ink on a soft ink wash, for everything that is not
     /// destructive (the bar keeps colour for Delete space and End private only).
     pub fn quiet_tone(&self) -> ModeTone {
-        ModeTone { ink: if self.dark { self.accent } else { self.ink }, fill: self.wash(0.06), border: self.line, row_fill: self.wash(0.075) }
+        ModeTone { ink: self.primary, fill: self.muted, border: self.border, row_fill: self.accent }
     }
 
     /// Semantic rose tone for destructive confirmations (Delete space) in the command bar.
@@ -419,11 +432,16 @@ impl Look {
     }
 }
 
-fn tone_of(dark: bool, ink: Color) -> ModeTone {
-    let fill = ink.alpha(if dark { 0.13 } else { 0.10 });
-    let border = ink.alpha(if dark { 0.36 } else { 0.26 });
-    let row_fill = ink.alpha(if dark { 0.10 } else { 0.095 });
-    ModeTone { ink, fill, border, row_fill }
+/// [`Look::ring`]. A Space with next to no colour has the theme's own calm blue.
+fn ring(dark: bool, space: Color, ink: Color, calm: Color) -> Color {
+    let lab = space.to_oklab();
+    if dark {
+        space
+    } else if lab[1].hypot(lab[2]) < 0.04 {
+        calm
+    } else {
+        mix_oklab(space, ink, 0.35)
+    }
 }
 
 /// The theme's font family; none when it names none. Rune keeps each distinct name once, so editing
@@ -453,14 +471,14 @@ mod tests {
         }
         for hex in &samples {
             let l = Look::new(&theme, hex);
-            let ink_cr = wcag_contrast(l.ink, l.frame);
-            let muted_cr = wcag_contrast(l.muted, l.frame);
+            let ink_cr = wcag_contrast(l.foreground, l.sidebar);
+            let muted_cr = wcag_contrast(l.muted_foreground, l.sidebar);
             assert!(ink_cr >= 7.0, "{hex}: ink contrast {ink_cr:.2} < 7.0");
             assert!(muted_cr >= 4.5, "{hex}: muted contrast {muted_cr:.2} < 4.5");
             // Also verify the glass tint colour itself keeps >= 4.5:1 at every transparency level.
             for (_, g) in lointain_core::config::TRANSPARENCY {
-                let tint = mix_oklab(l.frame, l.wash, (g * 1.15).min(0.85));
-                let cr = wcag_contrast(l.muted, tint);
+                let tint = mix_oklab(l.sidebar, l.wash, (g * 1.15).min(0.85));
+                let cr = wcag_contrast(l.muted_foreground, tint);
                 assert!(cr >= 4.5, "{hex} @ glass={g}: muted contrast {cr:.2} < 4.5");
             }
         }
@@ -481,8 +499,8 @@ mod tests {
         for hex in spaces(&air) {
             let l = Look::new(&air, &hex);
             // The deepest a row of a list gets on each: the one that is picked.
-            for (on, bg) in [("page", l.page), ("card", l.surface), ("lit row", crate::wcag::blend(l.row_lit, l.page)), ("lit row of a card", crate::wcag::blend(l.card_lit, l.card))] {
-                for (what, ink, least) in [("ink", l.ink, 7.0), ("muted", l.muted, 4.5), ("quiet", l.quiet, 4.5)] {
+            for (on, bg) in [("page", l.background), ("card", l.card), ("picked row", crate::wcag::blend(l.selected, l.background)), ("picked row of a menu", crate::wcag::blend(l.selected, l.popover)), ("picked row of the sidebar", crate::wcag::blend(l.selected, l.sidebar))] {
+                for (what, ink, least) in [("ink", l.foreground, 7.0), ("muted", l.muted_foreground, 4.5), ("quiet", l.quiet, 4.5)] {
                     let got = wcag_contrast(ink, bg);
                     assert!(got >= least, "{hex}: {what} on the {on} is {got:.2}");
                 }
@@ -499,27 +517,72 @@ mod tests {
         };
         for grey in ["#C8C8C8", "#000000", "#FFFFFF", "#808080"] {
             let l = Look::new(&air, grey);
-            assert_eq!((l.page, l.surface), (Color::WHITE, Color::WHITE), "{grey}");
+            assert_eq!(l.card, Color::WHITE, "{grey}");
+            assert!(chroma(l.background) < 0.0005, "{grey}: the page has a hue");
         }
         for hex in spaces(&air) {
             let l = Look::new(&air, &hex);
             assert_eq!(l.sheet, Color::WHITE, "{hex}: a website's sheet");
+            assert!(l.background.to_oklab()[0] > l.sidebar.to_oklab()[0], "{hex}: the frame is lighter than the page on it");
             if chroma(l.space) < 0.06 {
                 continue;
             }
             // Seen, the same hue as the Space, and still lighter than the frame around it.
-            let (page, space) = (l.page.to_oklab(), l.space.to_oklab());
-            let along = (page[1] * space[1] + page[2] * space[2]) / (chroma(l.page) * chroma(l.space));
-            assert!(chroma(l.page) > 0.005 && along > 0.95, "{hex}: chroma {:.4}, hue {along:.2}", chroma(l.page));
-            let frame = l.frame.to_oklab();
+            let (page, space) = (l.background.to_oklab(), l.space.to_oklab());
+            let along = (page[1] * space[1] + page[2] * space[2]) / (chroma(l.background) * chroma(l.space));
+            assert!(chroma(l.background) > 0.005 && along > 0.95, "{hex}: chroma {:.4}, hue {along:.2}", chroma(l.background));
+            let frame = l.sidebar.to_oklab();
             let apart = (0..3).map(|c| (page[c] - frame[c]).powi(2)).sum::<f32>().sqrt();
             assert!(page[0] > frame[0] && apart > 0.02, "{hex}: the page merges with the sidebar");
         }
         let stone = Look::new(&air, air.space_color(5));
-        assert!(chroma(stone.page) > 0.0005 && chroma(stone.page) < chroma(Look::new(&air, air.space_color(0)).page) * 0.5, "Stone gives less than Blue");
+        assert!(chroma(stone.background) > 0.0005 && chroma(stone.background) < chroma(Look::new(&air, air.space_color(0)).background) * 0.5, "Stone gives less than Blue");
         let night = lointain_core::theme::night(&air);
         let l = Look::new(&night, night.space_color(0));
-        assert_eq!((l.page, l.surface), (paint(night.colors.page), paint(night.colors.surface)), "a dark look keeps its own");
+        assert_eq!((l.background, l.card), (paint(night.colors.background), paint(night.colors.card)), "a dark look keeps its own");
+    }
+
+    /// A card the colour of its page is only a thin line, and looks like nothing.
+    #[test]
+    fn a_card_stands_off_the_page_in_every_look() {
+        let (air, dark) = (Theme::default_theme(), Theme::dark_theme());
+        let night = lointain_core::theme::night(&air);
+        for (name, t) in [("light", &air), ("dark", &dark), ("night", &night)] {
+            for hex in spaces(t) {
+                let l = Look::new(t, &hex);
+                let step = l.card.to_oklab()[0] - l.background.to_oklab()[0];
+                assert!(step > 0.015, "{name}, {hex}: a card is {step:.4} lighter than its page");
+            }
+        }
+    }
+
+    /// Two greys a hair apart, side by side, look like a mistake: each step of ink is seen from the next,
+    /// on a page and on a card.
+    #[test]
+    fn each_step_of_ink_is_seen_from_the_next() {
+        // As the screen mixes them, in sRGB.
+        let drawn = |ink: Color, on: Color| {
+            let mix = |i: f32, o: f32| rune::color::srgb_decode(rune::color::srgb_encode(i) * ink.a + rune::color::srgb_encode(o) * (1.0 - ink.a));
+            Color { r: mix(ink.r, on.r), g: mix(ink.g, on.g), b: mix(ink.b, on.b), a: 1.0 }
+        };
+        let (air, dark) = (Theme::default_theme(), Theme::dark_theme());
+        let night = lointain_core::theme::night(&air);
+        for (name, t) in [("light", &air), ("dark", &dark), ("night", &night)] {
+            // Private browsing has one colour, whatever the Space.
+            for hex in if name == "night" { vec![t.space_color(0).to_string()] } else { spaces(t) } {
+                let l = Look::new(t, &hex);
+                assert_eq!(l.accent, l.secondary, "one grey, by two names");
+                for (on, ground) in [("the page", l.background), ("a card", l.card)] {
+                    let mut last = ("nothing", ground);
+                    for (what, ink) in [("muted", l.muted), ("accent", l.accent), ("selected", l.selected), ("border", l.border), ("input", l.input)] {
+                        let (a, b) = (drawn(ink, ground), last.1);
+                        let step = (a.to_oklab()[0] - b.to_oklab()[0]).abs();
+                        assert!(step > 0.012, "{name}, {hex}: {what} on {on} is {step:.4} from {}", last.0);
+                        last = (what, a);
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -530,7 +593,7 @@ mod tests {
             let (a, b) = (color(from), color(to));
             let mut last: Option<[f32; 3]> = None;
             for i in 0..=100 {
-                let page = Look::new(&air, &mix_oklab(a, b, i as f32 / 100.0).hex()).page.to_oklab();
+                let page = Look::new(&air, &mix_oklab(a, b, i as f32 / 100.0).hex()).background.to_oklab();
                 let page = [page[0], page[1], page[2]];
                 if let Some(last) = last {
                     let step = (0..3).map(|c| (page[c] - last[c]).powi(2)).sum::<f32>().sqrt();
@@ -568,13 +631,13 @@ mod tests {
             let l = Look::new(&dark, &hex);
             assert!(l.dark && l.deep);
             let light = |c: Color| c.to_oklab()[0];
-            assert!((light(l.frame) - 0.316).abs() < 0.01 && (light(l.page) - 0.235).abs() < 0.01 && (light(l.surface) - 0.29).abs() < 0.01, "{hex}");
-            let mut grounds = vec![("frame", l.frame), ("page", l.page), ("card", l.surface)];
+            assert!((light(l.sidebar) - 0.316).abs() < 0.01 && (light(l.background) - 0.235).abs() < 0.01 && (light(l.card) - 0.29).abs() < 0.01, "{hex}");
+            let mut grounds = vec![("frame", l.sidebar), ("page", l.background), ("card", l.card)];
             for (_, t) in lointain_core::config::TRANSPARENCY {
                 grounds.extend(glass.map(|g| ("glass", crate::wcag::blend(l.frame_at(t), g))));
             }
             for (on, bg) in grounds {
-                for (what, ink, least) in [("ink", l.ink, 7.0), ("muted", l.muted, 4.5), ("quiet", l.quiet, 4.5), ("a dot", l.space, 3.0), ("the agent", l.command_tone().ink, 4.5)] {
+                for (what, ink, least) in [("ink", l.foreground, 7.0), ("muted", l.muted_foreground, 4.5), ("quiet", l.quiet, 4.5), ("a dot", l.space, 3.0), ("the agent", l.command_tone().ink, 4.5)] {
                     let got = wcag_contrast(ink, bg);
                     assert!(got >= least, "{hex}: {what} on the {on} is {got:.2}");
                 }
@@ -590,21 +653,21 @@ mod tests {
         let of = |hex: &str| Look::new(&dark, hex);
         let [blue, pink, green, sand, lilac, stone, grey] = std::array::from_fn(|i| of(dark.space_color(i)));
         for (hex, l) in [("Sand", &sand), ("yellow", &of("#FFFF00"))] {
-            assert!((55.0..92.0).contains(&hue(l.frame)), "{hex}: {}", hue(l.frame));
+            assert!((55.0..92.0).contains(&hue(l.sidebar)), "{hex}: {}", hue(l.sidebar));
         }
         for l in [&grey, &of("#000000"), &of("#FFFFFF")] {
-            assert!([l.frame, l.page, l.surface].iter().all(|c| chroma(*c) < 0.002));
+            assert!([l.sidebar, l.background, l.card].iter().all(|c| chroma(*c) < 0.002));
         }
-        assert!(chroma(stone.frame) > 0.016 && apart(stone.frame, grey.frame) > 0.016, "{}", chroma(stone.frame));
+        assert!(chroma(stone.sidebar) > 0.016 && apart(stone.sidebar, grey.sidebar) > 0.016, "{}", chroma(stone.sidebar));
         assert!(apart(stone.seen(color("#B8B3A8")), grey.space) > 0.03, "a Stone folder beside a Grey one");
         // The others keep the hue that was picked.
         for (l, i) in [(&blue, 0), (&pink, 1), (&green, 2)] {
-            assert!((hue(l.frame) - hue(color(dark.space_color(i)))).abs() < 6.0, "{i}");
+            assert!((hue(l.sidebar) - hue(color(dark.space_color(i)))).abs() < 6.0, "{i}");
         }
         let all = [&blue, &pink, &green, &sand, &lilac, &stone, &grey];
         for (i, a) in all.iter().enumerate() {
             for b in &all[i + 1..] {
-                assert!(apart(a.frame, b.frame) > 0.016, "{} and {} look alike", a.space.hex(), b.space.hex());
+                assert!(apart(a.sidebar, b.sidebar) > 0.016, "{} and {} look alike", a.space.hex(), b.space.hex());
             }
         }
     }
@@ -619,10 +682,10 @@ mod tests {
         assert!(!private.deep);
         for hex in spaces(&dark).iter().map(String::as_str).chain([night.space_color(0)]) {
             let l = Look::new(&dark, hex);
-            assert!(apart(l.frame, private.frame) > 0.12 && apart(l.page, private.page) > 0.05, "{hex}");
+            assert!(apart(l.sidebar, private.sidebar) > 0.12 && apart(l.background, private.background) > 0.05, "{hex}");
         }
         let lilac = Look::new(&dark, dark.space_color(4));
-        assert!(hue(lilac.frame) - hue(private.accent) > 15.0, "{} beside {}", hue(lilac.frame), hue(private.accent));
+        assert!(hue(lilac.sidebar) - hue(private.primary) > 15.0, "{} beside {}", hue(lilac.sidebar), hue(private.primary));
     }
 
     /// As in the light, a swipe or a drag in the colour picker draws a look per colour on the way.
@@ -635,7 +698,7 @@ mod tests {
             for i in 0..=100 {
                 let l = Look::new(&dark, &mix_oklab(a, b, i as f32 / 100.0).hex());
                 if let Some(last) = last.replace(l.clone()) {
-                    for (what, step) in [("frame", apart(l.frame, last.frame)), ("page", apart(l.page, last.page)), ("card", apart(l.surface, last.surface))] {
+                    for (what, step) in [("frame", apart(l.sidebar, last.sidebar)), ("page", apart(l.background, last.background)), ("card", apart(l.card, last.card))] {
                         assert!(step < 0.012, "{from} to {to}: the {what} jumps {step:.4} at {i}%");
                     }
                 }
@@ -652,7 +715,7 @@ mod tests {
             let l = Look::new(&dark, &hex);
             let sheet = l.sheet;
             assert!(chroma(sheet) < 0.008, "{hex}");
-            assert!(apart(sheet, color("#121212")) < 0.10 && apart(sheet, l.frame) > 0.04, "{hex}: {}", apart(sheet, l.frame));
+            assert!(apart(sheet, color("#121212")) < 0.10 && apart(sheet, l.sidebar) > 0.04, "{hex}: {}", apart(sheet, l.sidebar));
         }
     }
 
@@ -680,13 +743,13 @@ mod tests {
             let cached = Look::new(theme, hex);
             let fresh = Look::build(theme, hex);
             assert_eq!((cached.dark, cached.deep), (fresh.dark, fresh.deep));
-            assert_eq!(cached.frame, fresh.frame);
-            assert_eq!(cached.surface, fresh.surface);
-            assert_eq!(cached.ink, fresh.ink);
-            assert_eq!(cached.muted, fresh.muted);
-            assert_eq!(cached.line, fresh.line);
-            assert_eq!(cached.accent, fresh.accent);
-            assert_eq!(cached.page, fresh.page);
+            assert_eq!(cached.sidebar, fresh.sidebar);
+            assert_eq!(cached.card, fresh.card);
+            assert_eq!(cached.foreground, fresh.foreground);
+            assert_eq!(cached.muted_foreground, fresh.muted_foreground);
+            assert_eq!(cached.border, fresh.border);
+            assert_eq!(cached.primary, fresh.primary);
+            assert_eq!(cached.background, fresh.background);
             assert_eq!(cached.quiet, fresh.quiet);
             assert_eq!(cached.space, fresh.space);
             assert_eq!(cached.wash, fresh.wash);

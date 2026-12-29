@@ -300,7 +300,7 @@ fn view_with_horizon<'a>(
         card = card.child(landscape_of(l, "start-horizon", h, s.theme.radius.page, pixels()));
     }
 
-    let quiet = l.muted;
+    let quiet = l.muted_foreground;
     // Native foreground controls: Space dot, Space title, "Go anywhere" command bar pill, recents.
     let hint = row()
         .key("start-go")
@@ -309,14 +309,14 @@ fn view_with_horizon<'a>(
         .px(16.0)
         .h(44.0)
         .radius(s.theme.radius.control + 4.0)
-        .fill(l.wash(0.06))
-        .hover_fill(l.wash(0.10))
+        .fill(l.muted)
+        .hover_fill(l.accent)
         .cursor(Cursor::Pointer)
         .role("button")
         .label("Go anywhere")
         .focusable(true).press_on_return()
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
-        .child(icon(&icons::SEARCH, 17.0).color(l.muted))
+        .child(icon(&icons::SEARCH, 17.0).color(l.muted_foreground))
         .child(text("Go anywhere").font(l.body()).color(quiet))
         .child(el().w(40.0))
         .child(lointain_ui::sidebar::chord(l, &s.keymap.hint("bar.open")));
@@ -335,7 +335,7 @@ fn view_with_horizon<'a>(
             .gap(22.0)
             .child(Dot::new(l, l.space).size(10.0).view())
             .child({
-                let name = text(s.b.current().name.clone()).font(l.font(34.0, 300.0).tracking(-0.6)).color(l.ink).max_w(480.0).truncate();
+                let name = text(s.b.current().name.clone()).font(l.font(34.0, 300.0).tracking(-0.6)).color(l.foreground).max_w(480.0).truncate();
                 // Each Space is its own cookie jar: say so where a Space is met, quietly.
                 if s.b.in_private() {
                     name
@@ -403,7 +403,7 @@ fn recents(s: &State, l: &Look) -> Option<El> {
             .shortcut_hint(n.to_string())
             .focusable(true)
             .press_on_return()
-            .hover_fill(l.wash(0.05))
+            .hover_fill(l.accent)
             .on_press(move |s: &mut State| go(s, &to))
     };
     let rows: Vec<El> = (1..).zip(s.recents()).map(line).collect();
@@ -536,7 +536,7 @@ mod tests {
             .w_full()
             .h_full()
             .radius(s.app.theme.radius.page)
-            .fill(l.page);
+            .fill(l.background);
         if s.app.b.current().active.is_some() {
             return card;
         }

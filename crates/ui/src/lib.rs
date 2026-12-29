@@ -252,11 +252,16 @@ mod colour_guard {
         hex || ["Color::WHITE", "Color::BLACK", "Color { r", "Color::rgb", "Color::hex(", "color::hex("].iter().any(|c| line.contains(c))
     }
 
-    /// The lines of `src` that name a colour, its comments and its tests left out.
+    /// The lines of `src` that name a colour.
     fn colours(src: &str) -> Vec<(usize, &str)> {
+        lines_that(src, names_a_colour)
+    }
+
+    /// The lines of `src` that `are`, its comments and its tests left out.
+    fn lines_that(src: &str, are: fn(&str) -> bool) -> Vec<(usize, &str)> {
         let lines: Vec<&str> = src.lines().collect();
         let end = lines.windows(2).position(|w| w[0].starts_with("#[cfg(") && w[0].contains("test") && w[1].starts_with("mod ") && w[1].ends_with('{')).unwrap_or(lines.len());
-        lines[..end].iter().enumerate().filter(|(_, l)| !l.trim_start().starts_with("//") && names_a_colour(l)).map(|(i, l)| (i + 1, l.trim())).collect()
+        lines[..end].iter().enumerate().filter(|(_, l)| !l.trim_start().starts_with("//") && are(l)).map(|(i, l)| (i + 1, l.trim())).collect()
     }
 
     /// The website, the docs' HTML and the board take the theme's custom properties (`theme::CSS`).
@@ -278,6 +283,64 @@ mod colour_guard {
                 assert!(!hex && !named, "{file}:{}: take it from the theme, var(--…): {}", i + 1, line.trim());
             }
         }
+    }
+
+    /// Files that mix a colour by hand, how many lines do, and why the look has no role for it.
+    const MIXES: &[(&str, usize, &str)] = &[
+        ("crates/ui/src/lib.rs", 2, "`mix_oklab` itself"),
+        ("crates/ui/src/inputs.rs", 2, "the Space's colour, deep enough for words and for the switch's white knob"),
+        ("crates/ui/src/button.rs", 1, "the main button, pointed at"),
+        ("crates/ui/src/code.rs", 1, "code's colours, pulled to the ink"),
+        ("crates/ui/src/menu.rs", 5, "a menu in the window's own glass, and words that read on it"),
+        ("crates/ui/src/notice.rs", 4, "a notice in the Space's colour, over any page, as clear as the window"),
+        ("crates/ui/src/agent_pill.rs", 1, "the light that passes over the pill"),
+        ("crates/ui/src/tab_row.rs", 1, "a fill nobody sees, which puts half a row on whole pixels"),
+        ("crates/ui/src/window_buttons.rs", 1, "macOS's own window buttons"),
+        ("crates/app/src/answer.rs", 1, "a glass card made solid"),
+        ("crates/app/src/bar.rs", 1, "a lighter scrim, while the bar shows a colour on the window"),
+        ("crates/app/src/settings/view.rs", 6, "the small window that shows the transparency"),
+        ("crates/app/src/sidebar_peek.rs", 3, "the sidebar's glass, over a page"),
+        ("crates/app/src/space_swipe.rs", 1, "one Space's colour on its way to the next"),
+        ("crates/app/src/start.rs", 1, "the Space's colour over the landscape"),
+        ("crates/app/src/welcome/mod.rs", 2, "the Space's colour over the landscape"),
+        ("crates/app/src/welcome/view.rs", 4, "the welcome's landscape and its haze"),
+        ("crates/docs/src/foundations.rs", 1, "a drawn hill"),
+        ("crates/docs/src/live_wizard.rs", 2, "a drawn landscape"),
+        ("site/src/hero.rs", 9, "drawn icons"),
+        ("site/src/lib.rs", 1, "the window's glass"),
+        ("site/src/sections.rs", 5, "a drawn desktop, and the glass over it"),
+    ];
+
+    /// Whether `line` makes a colour of its own from the look's: thinner, or mixed with another.
+    fn mixes_a_colour(line: &str) -> bool {
+        [".alpha(", "mix_oklab(", "from_oklab("].iter().any(|c| line.contains(c)) && !line.trim_start().starts_with("use ")
+    }
+
+    /// A view takes the role (`l.muted`, `l.accent`, `l.border`) or, for somebody's own colour, `l.tint` and
+    /// its kin. One that thins the ink itself makes one more grey, nearly like the others.
+    #[test]
+    fn views_mix_no_colour_of_their_own() {
+        assert!(mixes_a_colour("b.fill(l.foreground.alpha(0.05))") && !mixes_a_colour("b.fill(l.muted)"));
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut files = Vec::new();
+        for dir in ["crates/ui/src", "crates/app/src", "crates/docs/src", "site/src"] {
+            sources(&root.join(dir), &mut files);
+        }
+        let mut wrong = Vec::new();
+        for path in files {
+            let name = path.strip_prefix(&root).unwrap().to_str().unwrap().to_string();
+            // Where the look is made, and the scenes' made-up content.
+            if name == "crates/ui/src/look.rs" || name == "crates/app/src/scenes.rs" {
+                continue;
+            }
+            let src = std::fs::read_to_string(&path).unwrap();
+            let found = lines_that(&src, mixes_a_colour);
+            let allowed = MIXES.iter().find(|m| m.0 == name).map_or(0, |m| m.1);
+            if found.len() != allowed {
+                wrong.push(format!("{name}: {} lines mix a colour, {allowed} allowed:\n{}", found.len(), found.iter().map(|(n, l)| format!("    {n}: {l}")).collect::<Vec<_>>().join("\n")));
+            }
+        }
+        assert!(wrong.is_empty(), "take a role from the look, or `l.tint(..)` (crates/ui/AGENTS.md):\n  {}", wrong.join("\n  "));
     }
 
     #[test]

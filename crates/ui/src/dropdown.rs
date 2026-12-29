@@ -7,7 +7,6 @@ use rune::{Color, Cursor, El, Key, KeyEvent, Tx, el, icon, text};
 use crate::behaviour::{Hit, Item, List, ListKeys, Popup};
 use crate::button::Size;
 use crate::field::frame;
-use crate::inputs::muted_fg;
 use crate::menu::{self, MenuItem};
 use crate::{Look, icons};
 
@@ -165,8 +164,8 @@ impl<'a> Dropdown<'a> {
             b = b.child(mark().shrink_by(0.0));
         }
         b = b
-            .child(text(words.clone()).font(l.font(size.text(), 500.0)).color(if now.is_some() { l.ink } else { muted_fg(l) }).truncate().min_w(0.0).grow(1.0))
-            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(muted_fg(l)).shrink_by(0.0));
+            .child(text(words.clone()).font(l.font(size.text(), 500.0)).color(if now.is_some() { l.foreground } else { l.muted_foreground }).truncate().min_w(0.0).grow(1.0))
+            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(l.muted_foreground).shrink_by(0.0));
         if self.disabled {
             return b.opacity(0.45);
         }
@@ -183,7 +182,7 @@ impl<'a> Dropdown<'a> {
             }
         };
         let show_by_key = show.clone();
-        b = b.press_on_return().hover_fill(l.wash(0.09)).cursor(Cursor::Pointer).on_press(show).on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+        b = b.press_on_return().hover_fill(l.accent).cursor(Cursor::Pointer).on_press(show).on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
             let opens = matches!(ev.key, Key::Down | Key::Up);
             if opens {
                 show_by_key(s, tx);

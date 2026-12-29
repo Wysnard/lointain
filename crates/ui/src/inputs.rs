@@ -2,47 +2,22 @@
 
 use rune::{Color, Cursor, El, Icon, Transition, Tx, el, icon, row, text};
 
-use crate::{Edges, Look, icons, mix_oklab};
+use crate::{Edges, Look, icons};
 
 // ---- Inks ---------------------------------------------------------------------------------------
 
-/// Quiet structural hairline used for chrome dividers and inner row separators.
-pub fn quiet_line(l: &Look) -> Color {
-    if l.dark { l.line } else { l.ink.alpha(0.07) }
-}
-
-/// Accent ink for selected controls and active status labels: harmonizes with coloured spaces and
-/// falls back to Air's calm slate-blue on neutral (Grey/Stone) spaces.
-pub fn active_accent(l: &Look) -> Color {
-    if l.dark {
-        return l.space;
-    }
-    let lab = l.space.to_oklab();
-    let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
-    if chroma < 0.04 {
-        l.calm
-    } else {
-        mix_oklab(l.space, l.ink, 0.35)
-    }
-}
-
-/// [`active_accent`] for words, dark enough to read (>= 4.5:1) on the page and on a faint fill of it.
+/// [`Look::ring`] for words, dark enough to read (>= 4.5:1) on the page and on a faint fill of it.
 pub fn accent_words(l: &Look) -> Color {
     if l.deep {
         return l.command_tone().ink;
     }
-    let accent = active_accent(l);
+    let accent = l.ring;
     let mut lab = accent.to_oklab();
     if l.dark || lab[0] <= 0.48 {
         return accent;
     }
     lab[0] = 0.48;
     Color::from_oklab(lab)
-}
-
-/// The ink of unselected labels.
-pub fn muted_fg(l: &Look) -> Color {
-    l.muted
 }
 
 // ---- Switch -------------------------------------------------------------------------------------
@@ -76,7 +51,7 @@ impl<'a> Switch<'a> {
 
     /// The switch, which runs `f` when it is flipped: a click, Return or Space.
     pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
-        let track = if self.on { on_track(self.l) } else if self.l.deep { self.l.lift(0.32) } else { self.l.wash(0.18) };
+        let track = if self.on { on_track(self.l) } else if self.l.deep { self.l.selected } else { self.l.selected };
         let thumb = el().size(18.0, 18.0).radius(9.0).fill(self.l.on_dark).shade(self.l.shadow_control);
         let face = el()
             .size(38.0, 22.0)
@@ -92,7 +67,7 @@ impl<'a> Switch<'a> {
 /// The track of a switch that is on: the Space's colour, deep enough in the dark for its white knob
 /// to be seen on it (3:1), whichever colour that is.
 fn on_track(l: &Look) -> Color {
-    let accent = active_accent(l);
+    let accent = l.ring;
     if !l.deep {
         return accent;
     }
@@ -134,9 +109,9 @@ impl<'a> Checkbox<'a> {
         let l = self.l;
         let b = row().size(17.0, 17.0).center().shrink_by(0.0).radius(5.0);
         let b = if self.on {
-            b.fill(l.ink).child(icon(&icons::CHECK, 11.5).color(l.surface))
+            b.fill(l.foreground).child(icon(&icons::CHECK, 11.5).color(l.card))
         } else {
-            b.fill(l.surface).border(1.25, l.ink.alpha(if l.dark { 0.45 } else { 0.32 }))
+            b.fill(l.card).border(1.25, l.input)
         };
         if self.disabled { b.opacity(0.45) } else { b }
     }
@@ -210,7 +185,7 @@ impl<'a> Segmented<'a> {
     pub fn pick<S: 'static>(self, f: impl Fn(&mut S, &'static str, &mut Tx) + Copy + 'static) -> El {
         let Segmented { l, key, options, icons, current, stretch, disabled } = self;
         let r = l.t.radius.control;
-        let mut bar = row().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.055)).border(1.0, quiet_line(l));
+        let mut bar = row().padding(2.0).gap(2.0).radius(r).fill(l.muted).border(1.0, l.border);
         if stretch {
             bar = bar.w_full().min_w(0.0);
         }
@@ -224,7 +199,7 @@ impl<'a> Segmented<'a> {
         let items = options.into_iter().enumerate().map(|(i, (val, label))| {
             let on = current.eq_ignore_ascii_case(val) && !disabled;
             let weight = if crowded { (label.chars().count() as f32 / 3.0).clamp(0.75, 1.5) } else { segment_weight(&label) };
-            let ink = if on { l.ink } else { muted_fg(l) };
+            let ink = if on { l.foreground } else { l.muted_foreground };
             let glyph = icons.get(i);
             let words = match glyph {
                 Some(glyph) => icon(glyph, 15.0).color(ink).shrink_by(0.0),
@@ -250,10 +225,10 @@ impl<'a> Segmented<'a> {
             }
             if on {
                 b = b
-                    .fill(if l.dark { l.lift(0.16) } else { l.page })
+                    .fill(l.raised)
                     .shade(l.shadow_control);
             } else if !disabled {
-                b = b.hover_fill(l.wash(0.05));
+                b = b.hover_fill(l.accent);
             }
             rune_headless::SegmentedItem::new(val, label).selected(on).visual(b)
         }).collect::<Vec<_>>();
@@ -278,7 +253,7 @@ mod tests {
         let dark = Theme::dark_theme();
         for hex in dark.spaces.iter().map(String::as_str).chain(["#FF0000", "#FFFF00", "#000000", "#FFFFFF", "#1BA39C"]) {
             let l = Look::new(&dark, hex);
-            let (knob, page) = (wcag_contrast(Color::WHITE, on_track(&l)), wcag_contrast(on_track(&l), l.page));
+            let (knob, page) = (wcag_contrast(Color::WHITE, on_track(&l)), wcag_contrast(on_track(&l), l.background));
             assert!(knob >= 3.0 && page >= 3.0, "{hex}: the knob {knob:.2}, the track {page:.2}");
         }
     }

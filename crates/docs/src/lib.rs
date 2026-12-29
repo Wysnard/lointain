@@ -222,8 +222,8 @@ fn look_for(mode: Mode, colour: &str) -> Look {
 fn tint(colour: &str) -> String {
     let rule = |selector: &str, mode| {
         let c = theme_for(mode).palette(derive::read(colour)).colors;
-        let [frame, surface, card] = [c.frame, c.surface, c.card].map(derive::hex);
-        format!("{selector}{{--frame:{frame};--surface:{surface};--card:{card}}}")
+        let [frame, page, card, popover] = [c.sidebar, c.background, c.card, c.popover].map(derive::hex);
+        format!("{selector}{{--sidebar:{frame};--background:{page};--card:{card};--popover:{popover}}}")
     };
     rule(":root", Mode::Light) + &rule("html.dark", Mode::Dark)
 }
@@ -1094,7 +1094,7 @@ mod tests {
                 rt.frame(1.0);
             };
             let ground = |rt: &Runtime<Docs>| rt.elements().into_iter().find(|e| e.key.as_deref() == Some("page")).unwrap().fill;
-            let of = |mode, colour: &str| look_for(mode, colour).frame;
+            let of = |mode, colour: &str| look_for(mode, colour).sidebar;
             let air = |dark| if dark { Mode::Dark } else { Mode::Light };
             let (grey, blue) = (theme::DEFAULT_SPACE_COLOR, theme_for(Mode::Light).space_color(0).to_string());
             assert_eq!(rt.state.scheme, Appearance::System, "a first visit follows the system");

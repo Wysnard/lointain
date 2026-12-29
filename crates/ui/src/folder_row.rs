@@ -3,9 +3,8 @@
 
 use rune::{Color, Cursor, El, col, el, icon, row, text};
 
-use crate::sidebar::{button_hover, glyph_ink, icon_ink, ink};
-use crate::tab_row::{held_over, highlight, keys_on, page_colours, rest, shell};
-use crate::{Look, icons, mix_oklab};
+use crate::tab_row::{held_over, keys_on, page_colours, rest, shell};
+use crate::{Look, icons};
 
 /// The middle of the folder's icon, which the line under it hangs from.
 const LINE_X: f32 = 18.0;
@@ -98,19 +97,14 @@ impl<'a> FolderRow<'a> {
     /// The icon, open or closed. Its colour is pulled toward the ink so a pastel still reads.
     fn icon(&self) -> El {
         let l = self.l;
-        let rest = if l.dark { l.ink } else { ink(l) };
-        let tint = self.colour.map_or(glyph_ink(l), |c| mix_oklab(c, rest, if l.dark { 0.10 } else { 0.22 }));
+        let tint = self.colour.map_or(l.muted_foreground, |c| l.deeper(c));
         icon(if self.open { &icons::FOLDER_OPEN } else { &icons::FOLDER_CLOSED }, 18.0).color(tint).shrink_by(0.0)
     }
 
     /// The icon and the name, in the room that is left.
     pub fn name(&self, words: impl Into<String>) -> Option<El> {
         let l = self.l;
-        let ink = match self.pointed || self.chosen {
-            true => l.ink,
-            false if l.dark => l.ink.alpha(0.86),
-            false => ink(l),
-        };
+        let ink = l.foreground;
         // The icon and the name stand on the columns of New tab's plus and words.
         Some(row()
             .grow(1.0)
@@ -126,7 +120,7 @@ impl<'a> FolderRow<'a> {
     /// closed one.
     pub fn more(&self) -> Option<El> {
         let l = self.l;
-        (self.lit() && !self.busy).then(|| row().size(22.0, 23.0).center().radius(6.0).hover_fill(button_hover(l)).cursor(Cursor::Pointer).shrink_by(0.0).child(icon(&icons::MORE_HORIZONTAL, 14.0).color(l.muted)))
+        (self.lit() && !self.busy).then(|| row().size(22.0, 23.0).center().radius(6.0).hover_fill(l.accent).cursor(Cursor::Pointer).shrink_by(0.0).child(icon(&icons::MORE_HORIZONTAL, 14.0).color(l.muted_foreground)))
     }
 
     /// What a closed one holds: the icons of its first `pages`, `PEEK_ICON` large, and how many
@@ -136,7 +130,7 @@ impl<'a> FolderRow<'a> {
             return None;
         }
         let l = self.l;
-        let (fill, edge) = if l.dark { (mix_oklab(l.frame, l.ink, if l.deep { 0.09 } else { 0.14 }), l.ink.alpha(if l.deep { 0.08 } else { 0.12 })) } else { (l.surface, l.ink.alpha(0.09)) };
+        let (fill, edge) = (l.popover, l.border);
         let chip = |(i, page): (usize, El)| {
             let c = row().size(20.0, 20.0).center().radius(6.0).fill(fill).border(1.0, edge).shrink_by(0.0).child(page);
             // Over the one before by its margin only, so no icon is cut.
@@ -145,7 +139,7 @@ impl<'a> FolderRow<'a> {
         let chips: Vec<El> = pages.into_iter().enumerate().map(chip).collect();
         let alone = chips.is_empty();
         let r = row().center_y().shrink_by(0.0).mr(4.0).children(chips);
-        let count = |words: String| text(words).font(l.font(11.0, 500.0).features("'tnum' 1")).color(l.muted).shrink_by(0.0);
+        let count = |words: String| text(words).font(l.font(11.0, 500.0).features("'tnum' 1")).color(l.muted_foreground).shrink_by(0.0);
         match more {
             0 if alone => None,
             0 => Some(r),
@@ -159,9 +153,9 @@ impl<'a> FolderRow<'a> {
         let l = self.l;
         let c = match self.colour {
             // On the dark the whole colour outshines the tabs beside it.
-            Some(c) if l.deep => c.alpha(DEEP_LINE),
+            Some(c) if l.deep => l.tint_edge(c),
             Some(c) => c,
-            None => l.ink.alpha(if l.deep { 0.14 } else if l.dark { 0.20 } else { 0.15 }),
+            None => l.selected,
         };
         let line = el().key("folder-line").inert().w(2.0).radius(1.0).fill(c).pin(Some(LINE_X - 1.0), Some(1.0), None, Some(5.0));
         col().w_full().child(line).children(rows)
@@ -170,12 +164,7 @@ impl<'a> FolderRow<'a> {
     /// What an open one with no tabs says, in their place.
     pub fn empty(&self) -> El {
         let l = self.l;
-        let ink = match (self.over, l.dark) {
-            (true, true) => l.ink.alpha(0.86),
-            (true, false) => ink(l),
-            (false, true) => if l.deep { l.muted } else { l.muted.alpha(0.75) },
-            (false, false) => icon_ink(l).alpha(0.78),
-        };
+        let ink = if self.over { l.foreground } else { l.quiet };
         row().w_full().h(28.0).pl(36.0).center_y().radius(6.0).child(text("Drag tabs here").font(l.font(11.5, 440.0)).color(ink))
     }
 
@@ -185,11 +174,11 @@ impl<'a> FolderRow<'a> {
         let l = self.l;
         let border = match (wrong, self.private, l.dark) {
             (true, ..) => l.danger_tone().ink,
-            (_, true, _) => l.private.alpha(0.75),
-            (_, _, true) => l.accent.alpha(0.6),
+            (_, true, _) => l.private,
+            (_, _, true) => l.ring,
             _ => l.quiet,
         };
-        row().w_full().h(l.t.layout.row_height).pl(9.0).pr(5.0).gap(9.0).center_y().radius(l.t.radius.control).fill(l.surface).border(1.0, border).child(self.icon())
+        row().w_full().h(l.t.layout.row_height).pl(9.0).pr(5.0).gap(9.0).center_y().radius(l.t.radius.control).fill(l.card).border(1.0, border).child(self.icon())
     }
 
     /// The row, with `parts` in it from the start to the end. One that is `None` is left out.
@@ -197,9 +186,9 @@ impl<'a> FolderRow<'a> {
         let l = self.l;
         let r = shell(l).children(parts.into_iter().flatten().collect::<Vec<_>>());
         let r = if self.over {
-            held_over(l, r, if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) }, self.private)
+            held_over(l, r, l.accent, self.private)
         } else if self.chosen {
-            r.fill(highlight(l))
+            r.fill(l.accent)
         } else {
             rest(l, r)
         };
@@ -222,9 +211,6 @@ pub fn peek_shown(name: &str, tabs: usize, room: f32) -> usize {
     };
     (1..=most).rev().find(|&n| fits(n)).unwrap_or(0)
 }
-
-/// How strong the line of an open folder with a colour is on Air in the dark.
-const DEEP_LINE: f32 = 0.80;
 
 /// The icon of a page that has none of its own where only icons stand, with no title beside them:
 /// the first letter of its `site` on the Space's colour, so two of them can be told apart.

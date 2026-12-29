@@ -1042,7 +1042,7 @@ fn collapsed_strip_nav_controls_and_find_toggle() {
 #[test]
 fn the_window_turns_with_the_mac() {
     let (mut rt, replay) = after_open_page(&[], |_| {});
-    let frame = |rt: &Runtime<State>| lointain::view::look(&rt.state).frame.to_oklab()[0];
+    let frame = |rt: &Runtime<State>| lointain::view::look(&rt.state).sidebar.to_oklab()[0];
     let light = frame(&rt);
     // What is on screen, not what was asked for: the colour the words are drawn in right now.
     let words = |rt: &Runtime<State>| {

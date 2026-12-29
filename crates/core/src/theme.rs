@@ -238,12 +238,6 @@ impl Theme {
         }
     }
 
-    /// How solid the fill of what is on is, for the strength a view asks for: a little more than a wash,
-    /// because its words are in the ink itself.
-    pub fn lift(&self, strength: f32) -> f32 {
-        strength * (self.scheme().overlay * 1.25).min(1.0)
-    }
-
     /// Everything a Space of this colour is drawn with.
     pub fn palette(&self, space: Rgba) -> Palette {
         let mut p = derive::derive(&self.inputs, self.mode, space);
@@ -335,8 +329,8 @@ mod tests {
                 let t = parse(&src, mode).unwrap();
                 for space in &t.spaces {
                     let c = t.palette(read(space)).colors;
-                    for (name, sign) in [("ink", c.ink), ("muted", c.muted), ("quiet", c.quiet), ("danger_ink", c.danger_ink), ("good_ink", c.good_ink), ("warn_ink", c.warn_ink)] {
-                        for (on, ground) in [("page", c.page), ("card", c.card), ("surface", c.surface)] {
+                    for (name, sign) in [("ink", c.foreground), ("muted", c.muted_foreground), ("quiet", c.quiet), ("danger_ink", c.danger_ink), ("good_ink", c.good_ink), ("warn_ink", c.warn_ink)] {
+                        for (on, ground) in [("page", c.background), ("card", c.card), ("popover", c.popover)] {
                             assert!(contrast(sign, ground) >= 4.5, "{what}, {mode:?}, {space}: {name} on the {on} is {:.2}", contrast(sign, ground));
                         }
                     }
@@ -357,18 +351,19 @@ mod tests {
             assert!((0..4).all(|i| (a[i] - b[i]).abs() < 0.035), "{} is not {want}", hex(c));
         };
         let (light, dark) = (Theme::default_theme(), Theme::dark_theme());
-        assert_eq!((hex(light.colors.page), hex(light.colors.sheet), hex(light.colors.card)), ("#FFFFFF".into(), "#FFFFFF".into(), "#FFFFFF".into()));
-        near(light.colors.ink, "#171717");
-        near(light.colors.muted, "#525257");
+        assert_eq!([light.colors.sheet, light.colors.card, light.colors.popover].map(hex), ["#FFFFFF"; 3]);
+        near(light.colors.background, "#F9F9F9");
+        near(light.colors.foreground, "#171717");
+        near(light.colors.muted_foreground, "#525257");
         near(light.colors.danger_ink, "#A6372A");
-        near(dark.colors.page, "#1E1E1E");
-        near(dark.colors.surface, "#2B2B2B");
-        near(dark.colors.ink, "#EDEDEF");
+        near(dark.colors.background, "#1E1E1E");
+        near(dark.colors.card, "#2B2B2B");
+        near(dark.colors.foreground, "#EDEDEF");
         let night = night(&light);
-        near(night.colors.page, "#08060F");
-        near(night.colors.surface, "#1A1628");
-        near(night.colors.ink, "#ECE8F6");
-        near(night.colors.accent, "#B8A6FF");
+        near(night.colors.background, "#08060F");
+        near(night.colors.card, "#1A1628");
+        near(night.colors.foreground, "#ECE8F6");
+        near(night.colors.primary, "#B8A6FF");
     }
 
     /// A rule for a colour nothing draws would be changed one day with no effect, and nobody would know.
@@ -391,9 +386,10 @@ mod tests {
         let word = |after: &str| !after.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '-');
         let used = |what: &str| drawn.match_indices(what).any(|(i, w)| word(&drawn[i + w.len()..]));
         for (name, _) in Theme::default_theme().colors.named() {
-            // The shadows' own colour and the bar's three modes are read under other names.
+            // The shadows' own colour, the calm blue and the bar's three modes are read under other names.
             let by = match name {
                 "shade" => ".shadow_float".to_string(),
+                "calm" => ".ring".to_string(),
                 "query" | "command" | "danger" => format!(".{name}_tone()"),
                 _ => format!(".{name}"),
             };

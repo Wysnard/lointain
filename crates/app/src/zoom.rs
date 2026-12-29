@@ -319,14 +319,8 @@ pub fn badge(s: &State, l: &Look) -> Option<El> {
     }
     let open = s.zoom_popover.as_ref().is_some_and(|p| p.tab == id);
     let label = format!("{}%", z.percent);
-    let bg = if l.dark {
-        if open { l.wash(0.18) } else { l.wash(0.11) }
-    } else if open {
-        l.ink.alpha(0.11)
-    } else {
-        l.ink.alpha(0.055)
-    };
-    let hover_bg = if l.dark { l.wash(0.18) } else { l.ink.alpha(0.10) };
+    let bg = if open { l.selected } else { l.muted };
+    let hover_bg = l.accent;
 
     Some(
         row()
@@ -350,7 +344,7 @@ pub fn badge(s: &State, l: &Look) -> Option<El> {
                 text(label)
                     .key("zoom-badge-text")
                     .font(l.font(11.0, 550.0).features("'tnum' 1"))
-                    .color(l.ink),
+                    .color(l.foreground),
             ),
     )
 }
@@ -364,14 +358,8 @@ pub fn strip_badge(s: &State, l: &Look) -> Option<El> {
     }
     let open = s.zoom_popover.as_ref().is_some_and(|p| p.tab == id);
     let label = format!("{}%", z.percent);
-    let bg = if l.dark {
-        if open { l.wash(0.18) } else { l.wash(0.10) }
-    } else if open {
-        l.ink.alpha(0.11)
-    } else {
-        l.ink.alpha(0.055)
-    };
-    let hover_bg = if l.dark { l.wash(0.16) } else { l.ink.alpha(0.09) };
+    let bg = if open { l.selected } else { l.muted };
+    let hover_bg = l.accent;
 
     Some(
         row()
@@ -394,7 +382,7 @@ pub fn strip_badge(s: &State, l: &Look) -> Option<El> {
             .child(
                 text(label)
                     .font(l.font(11.0, 550.0).features("'tnum' 1"))
-                    .color(l.ink),
+                    .color(l.foreground),
             ),
     )
 }
@@ -425,7 +413,7 @@ pub fn panel(s: &State, l: &Look, peeking: bool) -> Option<El> {
             text(pct_text)
                 .key("zoom-percent-text")
                 .font(l.font(13.0, 550.0).features("'tnum' 1"))
-                .color(l.ink),
+                .color(l.foreground),
         );
 
     let more_btn = IconButton::new(l, &icons::PLUS, "Zoom in").disabled(!z.can_in).press(|s: &mut State, tx: &mut rune::Tx| s.step_zoom(1, false, tx)).key("zoom-in");
@@ -474,7 +462,6 @@ pub fn panel(s: &State, l: &Look, peeking: bool) -> Option<El> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rune::Color;
     use lointain_core::theme::Theme;
     use crate::look::wcag::{blend, wcag_contrast};
 
@@ -484,12 +471,12 @@ mod tests {
         let night = crate::private::night(&air);
         for (name, theme) in [("air", &air), ("private-night", &night)] {
             let l = Look::new(theme, theme.space_color(0));
-            assert!(wcag_contrast(l.ink, l.surface) >= 7.0, "{name}: popover ink vs surface");
-            let reset_bg = blend(if l.dark { l.wash(0.08) } else { Color::BLACK.alpha(0.036) }, l.surface);
-            assert!(wcag_contrast(l.ink, reset_bg) >= 4.5, "{name}: Reset button ink vs fill");
-            let addr_bg = blend(if l.dark { l.wash(0.065) } else { Color::WHITE.alpha(0.68) }, l.frame);
-            let badge_bg = blend(if l.dark { l.wash(0.11) } else { l.ink.alpha(0.055) }, addr_bg);
-            assert!(wcag_contrast(l.ink, badge_bg) >= 4.5, "{name}: badge ink vs fill");
+            assert!(wcag_contrast(l.foreground, l.card) >= 7.0, "{name}: popover ink vs surface");
+            let reset_bg = blend(l.muted, l.card);
+            assert!(wcag_contrast(l.foreground, reset_bg) >= 4.5, "{name}: Reset button ink vs fill");
+            let addr_bg = blend(l.raised_quiet, l.sidebar);
+            let badge_bg = blend(l.muted, addr_bg);
+            assert!(wcag_contrast(l.foreground, badge_bg) >= 4.5, "{name}: badge ink vs fill");
         }
     }
 }

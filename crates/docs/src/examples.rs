@@ -259,7 +259,7 @@ examples! {
     /// The switch goes at the end of the row, after the words that say what is on.
     fn switch_row(l, s) {
         row().w_full().max_w(420.0).gap(16.0).center_y()
-            .child(text("Swipe between Spaces").font(l.font(13.5, 500.0)).color(l.ink).grow(1.0))
+            .child(text("Swipe between Spaces").font(l.font(13.5, 500.0)).color(l.foreground).grow(1.0))
             .child(Switch::new(l, "Swipe between Spaces").on(s.swipe).press(|s: &mut State, _| s.swipe = !s.swipe))
     }
 
@@ -274,14 +274,14 @@ examples! {
     /// Named for what is on
     fn do_name_what_is_on(l, s) {
         row().gap(16.0).center_y()
-            .child(text("Show downloads in the sidebar").font(l.font(13.5, 500.0)).color(l.ink))
+            .child(text("Show downloads in the sidebar").font(l.font(13.5, 500.0)).color(l.foreground))
             .child(Switch::new(l, "Show downloads in the sidebar").on(s.pdfs).press(|s: &mut State, _| s.pdfs = !s.pdfs))
     }
 
     /// Named for what is off
     fn dont_name_a_negative(l, s) {
         row().gap(16.0).center_y()
-            .child(text("Don’t hide downloads").font(l.font(13.5, 500.0)).color(l.ink))
+            .child(text("Don’t hide downloads").font(l.font(13.5, 500.0)).color(l.foreground))
             .child(Switch::new(l, "Don't hide downloads").on(s.pdfs).press(|s: &mut State, _| s.pdfs = !s.pdfs))
     }
 
@@ -438,7 +438,7 @@ examples! {
     fn field_error(l, s) {
         col().gap(6.0)
             .child(Field::new(l, "hex", "Colour", &s.hex).mono(true).error(s.hex.text.len() != 7).edit(|s: &mut State| &mut s.hex).w(160.0))
-            .child(text("Use six letters or digits, like #A1B2C3").font(l.font(12.0, 450.0)).color(l.muted))
+            .child(text("Use six letters or digits, like #A1B2C3").font(l.font(12.0, 450.0)).color(l.muted_foreground))
     }
 
     /// Size
@@ -474,7 +474,7 @@ examples! {
     fn text_area_error(l, s) {
         col().gap(6.0)
             .child(TextArea::new(l, "note-err", "Your words", &s.bad_note).placeholder("What happened?").error(s.bad_note.text.trim().is_empty()).edit(|s: &mut State| &mut s.bad_note).w(300.0))
-            .child(text("Write a few words first.").font(l.font(12.0, 450.0)).color(l.muted))
+            .child(text("Write a few words first.").font(l.font(12.0, 450.0)).color(l.muted_foreground))
     }
 
     /// Disabled
@@ -490,7 +490,7 @@ examples! {
     /// A label that stays
     fn do_label_the_field(l, s) {
         col().gap(6.0)
-            .child(text("Home page").font(l.font(13.0, 550.0)).color(l.ink))
+            .child(text("Home page").font(l.font(13.0, 550.0)).color(l.foreground))
             .child(Field::new(l, "home", "Home page", &s.home).placeholder("https://example.com").edit(|s: &mut State| &mut s.home).w(220.0))
     }
 
@@ -511,7 +511,7 @@ examples! {
             row().gap(12.0).h(34.0).center_y()
                 .role("checkbox").checked(on).label(name).focusable(true).press_on_return()
                 .child(Checkbox::new(l, name).on(on).face())
-                .child(text(name).font(l.font(13.5, 500.0)).color(l.ink))
+                .child(text(name).font(l.font(13.5, 500.0)).color(l.foreground))
         };
         col()
             .child(line("Hiking routes", s.swipe).on_press(|s: &mut State| s.swipe = !s.swipe))
@@ -541,7 +541,7 @@ examples! {
                 .edit(|s: &mut State| &mut s.tried))
             .child(row().gap(8.0).center_y()
                 .child(Dot::new(l, color(&s.kept)).size(12.0).view())
-                .child(text("Italy trip").font(l.font(13.5, 500.0)).color(l.ink)))
+                .child(text("Italy trip").font(l.font(13.5, 500.0)).color(l.foreground)))
     }
 
     /// Under swatches
@@ -711,7 +711,7 @@ examples! {
             .width(260.0)
             .compact(true)
             .actions([Button::new(l, "Cancel").small().press(cancel), Button::new(l, "Remove").small().primary().danger().press(delete)]);
-        row().w_full().max_w(460.0).h(240.0).radius(10.0).clip_rounded(10.0).border(1.0, l.wash(0.12)).child(ask.over(cancel))
+        row().w_full().max_w(460.0).h(240.0).radius(10.0).clip_rounded(10.0).border(1.0, l.border).child(ask.over(cancel))
     }
 
     /// Destructive
@@ -848,7 +848,7 @@ examples! {
         let line = |(name, hue): (&str, &str)| {
             row().w_full().px(14.0).py(11.0).gap(10.0).center_y()
                 .child(Dot::new(l, color(hue)).view())
-                .child(text(name.to_string()).font(l.body()).color(l.ink))
+                .child(text(name.to_string()).font(l.body()).color(l.foreground))
         };
         Card::new(l).rows([("Personal", "#8FB3E6"), ("Work", "#E7A3B1"), ("Italy trip", "#8CCB9B")].map(line)).view().max_w(420.0)
     }
@@ -865,11 +865,10 @@ examples! {
     }
 
     /// A card in a card
-    /// The outer one is soft, the inner one inset.
-    fn card_soft(l, _) {
-        let line = |name: &str| row().w_full().px(14.0).py(10.0).child(text(name.to_string()).font(l.body()).color(l.ink));
+    /// The inner one is `inset`: the page shows again inside the card.
+    fn card_inset(l, _) {
+        let line = |name: &str| row().w_full().px(14.0).py(10.0).child(text(name.to_string()).font(l.body()).color(l.foreground));
         Card::new(l)
-            .soft(true)
             .padding(16.0)
             .gap(12.0)
             .title("Mods")
@@ -884,7 +883,7 @@ examples! {
         Card::new(l)
             .error(true)
             .gap(10.0)
-            .child(text("This file holds no bookmarks.").font(l.body()).color(l.ink).wrap())
+            .child(text("This file holds no bookmarks.").font(l.body()).color(l.foreground).wrap())
             .child(row().child(Button::new(l, "Choose another file…").press(open)))
             .view()
             .max_w(420.0)
@@ -940,7 +939,7 @@ examples! {
     /// Between rows
     /// `divided` puts one between each two, and none at the ends.
     fn divider_rows(l, _) {
-        let line = |name: &str| text(name.to_string()).font(l.body()).color(l.ink);
+        let line = |name: &str| text(name.to_string()).font(l.body()).color(l.foreground);
         col().w_full().max_w(420.0).gap(12.0).children(card::divided(l, ["Personal", "Work", "Italy trip"].map(line)))
     }
 
@@ -1058,7 +1057,7 @@ examples! {
     fn plain_popover(l, _) {
         let zoom = row().padding(8.0).gap(2.0).center_y()
             .child(IconButton::new(l, &icons::MINUS, "Zoom out").press(open))
-            .child(row().w(52.0).center().child(text("125%").font(l.font(13.0, 550.0)).color(l.ink)))
+            .child(row().w(52.0).center().child(text("125%").font(l.font(13.0, 550.0)).color(l.foreground)))
             .child(IconButton::new(l, &icons::PLUS, "Zoom in").press(open))
             .child(Button::new(l, "Reset").small().press(open));
         Popover::new(l, "Page zoom").body(zoom).view()
@@ -1067,7 +1066,7 @@ examples! {
     /// With facts and controls
     /// Its body is any layout. A line sets its parts apart.
     fn popover_parts(l, s) {
-        let site = text("example.com").font(l.strong()).color(l.ink);
+        let site = text("example.com").font(l.strong()).color(l.foreground);
         let sound = ControlRow::new(l, "Sound").control(Switch::new(l, "Sound").on(s.pdfs).press(|s: &mut State, _| s.pdfs = !s.pdfs));
         Popover::new(l, "Site information")
             .body(col().w_full().padding(14.0).gap(12.0).children(card::divided(l, [site, sound])))
@@ -1131,7 +1130,7 @@ examples! {
             .view()
             .h(300.0)
             // The window's own colour, which the sidebar is drawn on.
-            .fill(l.frame).pt(10.0).radius(10.0)
+            .fill(l.sidebar).pt(10.0).radius(10.0)
     }
 
     /// The address
@@ -1144,7 +1143,7 @@ examples! {
             .child(sidebar::address_icon(l, &icons::SEARCH))
             .child(sidebar::address_words(l, "Search or type a URL", false));
         // On the window's own colour, as the sidebar is.
-        col().w(252.0).padding(10.0).gap(8.0).radius(10.0).fill(l.frame).child(page).child(none)
+        col().w(252.0).padding(10.0).gap(8.0).radius(10.0).fill(l.sidebar).child(page).child(none)
     }
 
     /// Folder
@@ -1245,7 +1244,7 @@ examples! {
     /// Tab row
     fn plain_tab_row(l, _) {
         let row = TabRow::new(l).active(true);
-        let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+        let icon = icon(&icons::GLOBE, 16.0).color(l.muted_foreground);
         row.view([row.title(icon, "Rust async book"), row.close()]).w(232.0)
     }
 
@@ -1253,7 +1252,7 @@ examples! {
     /// At rest, on screen, and with its menu open. The state is said once, and every part follows it.
     fn tab_row_states(l, _) {
         let line = |title: &str, row: TabRow| {
-            let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+            let icon = icon(&icons::GLOBE, 16.0).color(l.muted_foreground);
             row.view([row.title(icon, title)])
         };
         col().w(232.0).gap(3.0)
@@ -1266,7 +1265,7 @@ examples! {
     /// Its page closes with a line, not a cross: the row stays. Once the page has gone to another address, an arrow by that line goes back.
     fn tab_row_kept(l, _) {
         let line = |title: &str, row: TabRow| {
-            let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+            let icon = icon(&icons::GLOBE, 16.0).color(l.muted_foreground);
             row.view([row.title(icon, title), row.mark(), row.close()])
         };
         let kept = TabRow::new(l).kept(true).pointed(true);
@@ -1279,7 +1278,7 @@ examples! {
     /// The key that goes to the tab, where the close button was.
     fn tab_row_number(l, _) {
         let row = TabRow::new(l).active(true);
-        let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+        let icon = icon(&icons::GLOBE, 16.0).color(l.muted_foreground);
         row.view([row.title(icon, "Rust async book"), row.number("⌘3")]).w(232.0)
     }
 
@@ -1287,14 +1286,14 @@ examples! {
     /// Its page let go of its memory. The title and the icon fade; it wakes when it is pressed.
     fn tab_row_asleep(l, _) {
         let row = TabRow::new(l).asleep(true);
-        let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+        let icon = icon(&icons::GLOBE, 16.0).color(l.muted_foreground);
         row.view([row.title(icon, "Night drive playlist")]).w(232.0)
     }
 
     /// Tile
     fn plain_tile(l, _) {
         let tile = PinTile::new(l);
-        let glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l));
+        let glyph = icon(&icons::GLOBE, 20.0).color(l.muted_foreground);
         tile.view([tile.icon(glyph)]).w(72.0)
     }
 
@@ -1304,7 +1303,7 @@ examples! {
         let rest = PinTile::new(l);
         let states = [rest, rest.active(true), rest.chosen(true), rest.asleep(true)];
         row().gap(8.0).children(states.map(|tile| {
-            let glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l));
+            let glyph = icon(&icons::GLOBE, 20.0).color(l.muted_foreground);
             tile.view([tile.icon(glyph)]).w(60.0)
         }))
     }
@@ -1313,14 +1312,14 @@ examples! {
     /// The key that goes to the tab, in the corner.
     fn tile_number(l, _) {
         let tile = PinTile::new(l);
-        let glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l));
+        let glyph = icon(&icons::GLOBE, 20.0).color(l.muted_foreground);
         tile.view([tile.icon(glyph), tile.number("⌘1")]).w(72.0)
     }
 
     /// Result row
     fn plain_result_row(l, _) {
         let row = ResultRow::new(l, "Rust async book").selected(true);
-        let globe = icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l));
+        let globe = icon(&icons::GLOBE, 16.0).color(l.muted_foreground);
         row.view([row.lead(globe), row.words("rust-lang.github.io"), row.action("Switch", None)]).max_w(560.0)
     }
 
@@ -1329,7 +1328,7 @@ examples! {
     /// row is selected: each part knows when it shows.
     fn result_row_rest(l, _) {
         let row = ResultRow::new(l, "Rust async book").number(Some(3));
-        let globe = icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l));
+        let globe = icon(&icons::GLOBE, 16.0).color(l.muted_foreground);
         row.view([row.lead(globe), row.words("rust-lang.github.io"), row.digit(), row.action("Switch", None)]).max_w(560.0)
     }
 
@@ -1337,7 +1336,7 @@ examples! {
     /// The detail goes under the title. The rows of a scope look like this.
     fn result_row_two_lines(l, _) {
         let row = ResultRow::new(l, "Let go of Italy trip").two_lines(true).selected(true);
-        let shelf = icon(&icons::ARCHIVE, 16.0).color(bar::icon_ink(l));
+        let shelf = icon(&icons::ARCHIVE, 16.0).color(l.muted_foreground);
         row.view([row.lead(shelf), row.words("Its tabs wait on the shelf"), row.action("Let go", None)]).max_w(560.0)
     }
 
@@ -1345,7 +1344,7 @@ examples! {
     /// Return has nothing to change, so the row says so instead.
     fn result_row_current(l, _) {
         let line = |row: ResultRow| {
-            let palette = icon(&icons::PALETTE, 16.0).color(bar::icon_ink(l));
+            let palette = icon(&icons::PALETTE, 16.0).color(l.muted_foreground);
             row.view([row.lead(palette), row.words(""), row.now(), row.action("Apply", None)])
         };
         col().gap(2.0).w_full().max_w(560.0)
@@ -1357,7 +1356,7 @@ examples! {
     /// The selected row says what ⌘↵ does, and the numbers of the others light up.
     fn result_row_held(l, _) {
         let line = |row: ResultRow| {
-            let glass = icon(&icons::SEARCH, 16.0).color(bar::icon_ink(l));
+            let glass = icon(&icons::SEARCH, 16.0).color(l.muted_foreground);
             row.view([row.lead(glass), row.words(""), row.digit(), row.action("New tab", Some("⌘↵"))])
         };
         col().gap(2.0).w_full().max_w(560.0)
@@ -1369,7 +1368,7 @@ examples! {
     /// Anything can go in, wherever it belongs: here a button at the very end.
     fn result_row_button(l, _) {
         let row = ResultRow::new(l, "Italy trip").two_lines(true).selected(true);
-        let shelf = icon(&icons::ARCHIVE, 16.0).color(bar::icon_ink(l));
+        let shelf = icon(&icons::ARCHIVE, 16.0).color(l.muted_foreground);
         let bin = IconButton::new(l, &icons::TRASH, "Delete Italy trip permanently").danger().press(delete);
         row.view([row.lead(shelf), row.words("4 tabs"), row.action("Restore", None), Some(bin)]).max_w(560.0)
     }
@@ -1393,7 +1392,7 @@ examples! {
             .child(bar::field_slot(field, None))
             .child(bar::count(l, "2 results"));
         let row = |row: ResultRow, detail, glyph, verb| {
-            let mark = icon(glyph, 16.0).color(bar::icon_ink(l));
+            let mark = icon(glyph, 16.0).color(l.muted_foreground);
             row.view([row.lead(mark), row.words(detail), row.digit(), row.action(verb, None)])
         };
         let search = ResultRow::new(l, "rust").selected(true);
@@ -1441,7 +1440,7 @@ examples! {
         }
         let rows = PAGES.iter().enumerate().map(|(i, title)| {
             let row = ResultRow::new(l, *title).selected(i == s.pick);
-            let globe = icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l));
+            let globe = icon(&icons::GLOBE, 16.0).color(l.muted_foreground);
             row.view([row.lead(globe), row.words(""), row.action("Open", None)])
                 .key(format!("page-{i}"))
                 .on_press(move |s: &mut State, tx: &mut Tx| {
@@ -1458,7 +1457,7 @@ examples! {
     fn command_bar_groups(l, _) {
         let parts = BarParts::new(l);
         let row = |row: ResultRow, detail, glyph, keys| {
-            let mark = icon(glyph, 16.0).color(bar::icon_ink(l));
+            let mark = icon(glyph, 16.0).color(l.muted_foreground);
             row.view([row.lead(mark), row.words(detail), row.keys(keys), row.digit(), row.action("Search", None)])
         };
         let search = ResultRow::new(l, "zoom").selected(true);
@@ -1483,7 +1482,7 @@ examples! {
         let parts = BarParts::new(l);
         let todo = |words: &str, glyph| Button::new(l, words).icon(glyph).press(open);
         let recent = |row: ResultRow, site| {
-            let globe = icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l));
+            let globe = icon(&icons::GLOBE, 16.0).color(l.muted_foreground);
             row.view([row.lead(globe), row.words(site), row.digit(), row.action("Switch", None)])
         };
         let list = parts.list()
@@ -1515,7 +1514,7 @@ examples! {
             .child(IconButton::new(l, &icons::BACKSPACE, "Back").press(open));
         let row = |row: ResultRow, detail, glyph| {
             let row = row.two_lines(true);
-            let mark = icon(glyph, 16.0).color(bar::icon_ink(l));
+            let mark = icon(glyph, 16.0).color(l.muted_foreground);
             row.view([row.lead(mark), row.words(detail), row.action("Switch", None)])
         };
         let list = parts.list()
@@ -1538,7 +1537,7 @@ examples! {
         let reset = ResultRow::new(l, "Reset all settings to defaults").two_lines(true).selected(true).danger(true);
         let bin = icon(&icons::TRASH, 17.0).color(l.danger_tone().ink);
         let cancel = ResultRow::new(l, "Cancel").two_lines(true);
-        let back = icon(&icons::BACK, 16.0).color(l.muted);
+        let back = icon(&icons::BACK, 16.0).color(l.muted_foreground);
         let list = parts.list()
             .child(reset.view([reset.lead(bin), reset.words("Your extensions stay"), reset.action("Reset", None)]))
             .child(cancel.view([cancel.lead(back), cancel.words("Keep your current settings")]));
@@ -1549,7 +1548,7 @@ examples! {
     /// A line under the rows hands the words to the person’s own agent. While ⌥ is held the rows
     /// fade and the line has the selection, so it is clear what Return does.
     fn command_bar_agent(l, _) {
-        let mark = |glyph| icon(glyph, 16.0).color(bar::icon_ink(l));
+        let mark = |glyph| icon(glyph, 16.0).color(l.muted_foreground);
         let row = ResultRow::new(l, "Tre Cime huts");
         let list = BarParts::new(l).list().opacity(0.45).child(row.view([row.lead(mark(&icons::GLOBE)), row.words("")]));
         let words = Some("find a hut near Tre Cime");
@@ -1582,7 +1581,7 @@ examples! {
         let mark = agent_pill::spark(l, 18.0);
         let smaller = agent_pill::shrink(l, cancel);
         let answer = |words, glyph| {
-            let lead = icon(glyph, 14.0).color(bar::icon_ink(l));
+            let lead = icon(glyph, 14.0).color(l.muted_foreground);
             card.choice(words, "", lead, false).label(words)
         };
         let yes = answer("Book it", &icons::CHECK).on_press(save);
@@ -1690,7 +1689,7 @@ examples! {
             .w_full()
             .h(360.0)
             .radius(12.0)
-            .fill(l.frame)
+            .fill(l.sidebar)
             .on_layout(|s: &mut State, r: [f32; 4]| s.wizard_w.set(r[2]))
             .child(steps)
     }
@@ -1701,12 +1700,12 @@ examples! {
     fn wizard_picture(l, s) {
         let fit = wizard::Fit::new(s.wizard_w.get(), 420.0, false);
         let (w, h) = fit.figure;
-        let line = |of: f32| el().w(w * of).h(6.0).radius(3.0).fill(l.wash(0.14));
+        let line = |of: f32| el().w(w * of).h(6.0).radius(3.0).fill(l.selected);
         let lines = [0.2, 0.16, 0.18].map(line);
         let side = col().w(w * 0.3).h_full().padding(10.0).gap(8.0).children(lines);
-        let page = el().w(0.0).grow(1.0).h_full().radius(7.0).fill(l.page);
+        let page = el().w(0.0).grow(1.0).h_full().radius(7.0).fill(l.background);
         let parts = if s.side == "left" { [side, page] } else { [page, side] };
-        let window = row().size(w, h).padding(6.0).radius(11.0).fill(l.frame);
+        let window = row().size(w, h).padding(6.0).radius(11.0).fill(l.sidebar);
         let window = window.edge(l.border_float).shade(l.shadow_dialog).children(parts);
 
         let (title, about) = match s.side_step {
@@ -1726,7 +1725,7 @@ examples! {
                 Move::To(step) => s.side_step = step,
                 _ => s.side_step = 0,
             });
-        col().w_full().h(420.0).radius(12.0).fill(l.frame).child(steps)
+        col().w_full().h(420.0).radius(12.0).fill(l.sidebar).child(steps)
     }
 
     /// With its keys
@@ -1789,7 +1788,7 @@ examples! {
             .w_full()
             .h(360.0)
             .radius(12.0)
-            .fill(l.frame)
+            .fill(l.sidebar)
             .focusable(true)
             .role("group")
             .label("Setting up")

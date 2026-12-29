@@ -169,7 +169,7 @@ pub fn tray(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
     let compact = s.theme.layout.sidebar_width < 220.0;
     let btn_w = if compact { 26.0 } else { 30.0 };
 
-    let (bg, border, shadow) = (l.card.alpha(0.96), l.border_float, l.shadow_chip);
+    let (bg, border, shadow) = (l.glass(l.popover), l.border_float, l.shadow_chip);
 
     let folder_tip = if can_folder {
         "New folder"
@@ -231,7 +231,7 @@ pub fn tray(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
     let count_text = text(format!("{count} selected"))
         .key("selection-count")
         .font(l.font(12.0, 520.0))
-        .color(l.ink)
+        .color(l.foreground)
         .truncate()
         .min_w(0.0);
 

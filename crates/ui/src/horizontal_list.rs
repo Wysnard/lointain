@@ -7,7 +7,6 @@
 
 use rune::{Color, Curve, Cursor, El, GesturePhase, Icon, Key, KeyEvent, Spring, Tx, WheelEvent, el, icon, row};
 
-use crate::sidebar::{glyph_ink, hover};
 use crate::{Look, icons};
 
 /// Room left around the items inside the cut edge, for a focus ring: it is drawn this far out.
@@ -418,20 +417,19 @@ pub fn arrow(l: &Look, dir: isize, label: &str, look: ArrowLook) -> El {
     let ready = look != ArrowLook::Spent;
     let glyph: &'static Icon = if dir < 0 { &icons::CHEVRON_LEFT } else { &icons::CHEVRON_RIGHT };
     let ink = match look {
-        ArrowLook::Spent => l.muted.alpha(if l.dark { 0.28 } else { 0.26 }),
-        ArrowLook::Held => l.ink,
-        ArrowLook::Ready if l.dark => l.ink.alpha(0.76),
-        ArrowLook::Ready => glyph_ink(l),
+        ArrowLook::Spent => l.input,
+        ArrowLook::Held => l.foreground,
+        ArrowLook::Ready => l.muted_foreground,
     };
     let mut g = icon(glyph, 13.5).color(ink);
     if ready && !l.dark {
-        g = g.group_color(l.ink);
+        g = g.group_color(l.foreground);
     }
     let face = row().size(ARROW, 28.0).center().radius(6.0).shrink_by(0.0).child(g);
     let face = match look {
         ArrowLook::Spent => face,
-        ArrowLook::Held => face.fill(if l.dark { l.wash(0.12) } else { l.ink.alpha(0.08) }),
-        ArrowLook::Ready => face.hover_group().hover_fill(if l.dark { l.wash(0.08) } else { hover(l) }).cursor(Cursor::Pointer),
+        ArrowLook::Held => face.fill(l.secondary),
+        ArrowLook::Ready => face.hover_group().hover_fill(l.accent).cursor(Cursor::Pointer),
     };
     rune_headless::Button::new(face).label(label).aria_disabled(!ready).build().tab_index(if ready { 0 } else { -1 })
 }

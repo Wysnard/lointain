@@ -3,8 +3,7 @@
 use rune::{Color, El, el, icon, row};
 
 use crate::labels::Dot;
-use crate::sidebar::hover;
-use crate::{Edges, Look, icons, mix_oklab};
+use crate::{Edges, Look, icons};
 
 /// A Space's button, across.
 pub const SPACE_SIDE: f32 = 28.0;
@@ -72,19 +71,19 @@ impl<'a> SpaceDot<'a> {
             let disc = row().size(18.0, 18.0).center().radius(9.0);
             // Away from it, the session is still open: a filled disc and a ring say so.
             return if self.current {
-                self.ring(m, 25.0).child(disc.fill(m.alpha(0.22)).child(icon(&icons::MASK, 13.0).color(m)))
+                self.ring(m, 25.0).child(disc.fill(l.tint_lit(m)).child(icon(&icons::MASK, 13.0).color(m)))
             } else {
-                disc.fill(m.alpha(if l.dark { 0.16 } else { 0.30 })).border(1.4, ink.alpha(0.8)).child(icon(&icons::MASK, 12.0).color(ink))
+                disc.fill(l.tint_lit(m)).border(1.4, ink).child(icon(&icons::MASK, 12.0).color(ink))
             };
         }
         if self.current {
             return self.ring(ring_ink(l, colour), 20.0).child(self.named("dot", Dot::new(l, colour).size(12.0).view()));
         }
-        let edge = if l.dark { colour.alpha(0.8) } else { mix_oklab(colour, l.ink, 0.34) };
+        let edge = l.deeper(colour);
         let dot = el()
             .size(10.0, 10.0)
             .radius(5.0)
-            .fill(if self.over { colour } else { colour.alpha(if l.dark { 0.0 } else { 0.45 }) })
+            .fill(if self.over { colour } else if l.dark { Color::TRANSPARENT } else { l.tint_edge(colour) })
             .edge(if self.over { (1.0, edge) } else { (1.5, edge) });
         self.named("dot", dot)
     }
@@ -101,7 +100,7 @@ impl<'a> SpaceDot<'a> {
             let sign = el()
                 .size(16.0, 16.0)
                 .child(row().size(16.0, 16.0).center().child(mark).absolute(0.0, 0.0))
-                .child(el().size(7.0, 7.0).radius(3.5).fill(l.command_tone().ink).border(1.5, l.page).absolute(10.0, 0.0));
+                .child(el().size(7.0, 7.0).radius(3.5).fill(l.command_tone().ink).border(1.5, l.background).absolute(10.0, 0.0));
             self.named("asks", sign)
         } else {
             mark
@@ -110,8 +109,8 @@ impl<'a> SpaceDot<'a> {
         if !self.over {
             return b;
         }
-        let edge = if l.dark { self.colour.alpha(0.78) } else { mix_oklab(self.colour, l.ink, 0.20).alpha(0.74) };
-        b.fill(self.colour.alpha(if l.dark { 0.26 } else { 0.25 })).border(1.0, edge)
+        let edge = l.deeper(self.colour);
+        b.fill(l.tint_lit(self.colour)).border(1.0, edge)
     }
 
     /// The whole button, with its dot.
@@ -122,10 +121,10 @@ impl<'a> SpaceDot<'a> {
 
 /// The ring's colour: a shade deeper than the Space's.
 pub fn ring_ink(l: &Look, colour: Color) -> Color {
-    mix_oklab(colour, l.ink, 0.48)
+    l.deeper(colour)
 }
 
 /// The hover wash of a Space's button.
 pub fn space_hover(l: &Look) -> Color {
-    if l.dark { l.wash(0.08) } else { hover(l) }
+    l.accent
 }

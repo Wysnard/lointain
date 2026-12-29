@@ -8,7 +8,8 @@
 //!   stops at white, so they are all white there; in the dark each stands off the one under it.
 //! - **Words and signs** are as light as they must be to be read: each has a contrast, on the ground
 //!   where it is hardest, and its lightness comes from that. So a dark one turns pale by itself.
-//! - **A wash** (a lit row, a line) is the ink, thin.
+//! - **A wash** (a lit row, a line) is the ink, thin. There are few of them, each a step you can see from
+//!   the next: two greys a hair apart, side by side, look like a mistake.
 
 use serde::Deserialize;
 
@@ -47,7 +48,6 @@ pub struct Inputs {
 #[serde(deny_unknown_fields)]
 pub struct Hues {
     pub red: f32,
-    pub orange: f32,
     pub amber: f32,
     pub green: f32,
     pub blue: f32,
@@ -185,21 +185,19 @@ tokens! {
     /// Every colour Lointain draws with, by what it is for.
     Colors: Rgba;
     /// The window around the page.
-    frame,
+    sidebar,
     /// What the frame lies over where the desktop shows through, in a picture of the window.
     frost,
     /// The sheet one of Lointain's own pages is on.
-    page,
+    background,
     /// The card a website lies on. It never takes the Space's colour.
     sheet,
-    /// Dialogs, fields and cards.
-    surface,
-    /// What floats: menus, popovers, tooltips.
+    /// Cards, dialogs and the command bar: what lies on a page or over it.
     card,
-    /// What stands off a card, or is held over the window.
-    card_high,
-    /// The row of a menu that is pointed at.
-    card_lit,
+    /// What floats: menus, popovers, tooltips.
+    popover,
+    /// What stands off a popover, or is held over the window.
+    popover_high,
     /// Over the page while a dialog is open.
     scrim,
     /// The lighter hairline just inside the edge of a floating card.
@@ -207,23 +205,31 @@ tokens! {
     /// What shadows are made of.
     shade,
     /// Words.
-    ink,
-    /// Quieter words.
-    muted,
+    foreground,
+    /// Quieter words, and the icons beside them.
+    muted_foreground,
     /// Times, hosts and counts. Reads on a lit row too.
     quiet,
-    /// Hairlines between things.
-    line,
-    /// The one main action.
+    /// The first step of ink on a ground: a field, a chip, the track of a segmented control, a quiet box.
+    muted,
+    /// The next step: what is pointed at, and the row a list's keys are on.
     accent,
-    /// The line between the rows of a list on a page.
-    row_line,
-    /// A row that is pointed at.
-    row_hover,
-    /// A row that is on, and a badge.
-    row_lit,
-    /// A tab picked with others.
-    picked,
+    /// The same step at rest: a button that is not the main one.
+    secondary,
+    /// The deepest step: what is on or picked.
+    selected,
+    /// Every line: around a card or a field, and between two rows.
+    border,
+    /// The edge of a control that is all edge, a checkbox, and the track of a switch that is off.
+    input,
+    /// What is raised off the window: the open tab, the picked half of a segmented control.
+    raised,
+    /// The same, less so: the address, a key's cap.
+    raised_quiet,
+    /// The one main action.
+    primary,
+    /// The words on it.
+    primary_foreground,
     /// Searching the web, in the command bar.
     query,
     /// Running a command.
@@ -237,9 +243,9 @@ tokens! {
     /// Behind red words.
     danger_fill,
     /// The button that destroys something.
-    danger_solid,
+    destructive,
     /// The same, pointed at.
-    danger_solid_hover,
+    destructive_hover,
     /// The sign of a thing that failed.
     failed,
     /// The words of a warning.
@@ -276,14 +282,15 @@ tokens! {
     on_dark,
     /// Words and signs on a pale colour.
     on_light,
-    /// White laid thinly on the light frame, for what is raised off it.
-    gloss,
 }
 
 // ---- The Space's colour -------------------------------------------------------------------------
 
 /// A colour this strong gives its whole hue; a duller one less, so Stone gives less than Blue.
 const CLEAR: f32 = 0.06;
+/// The palest wash the light frame takes. A paler one, from a white or a yellow, would make the frame
+/// lighter than the page on it.
+const PALEST: f32 = 0.953;
 /// A dot or an icon in the dark is at least this light.
 const DOT: f32 = 0.68;
 /// How the hues turn in the dark, from one to the other, straight from each pair to the next. A deep
@@ -308,9 +315,9 @@ impl Seed {
         if light {
             // Any typed colour becomes a pastel, its hue kept. A pale grey goes nearly white.
             let k = if chroma < 0.004 { 0.0 } else { (chroma / CLEAR).min(1.0) / chroma };
-            let to = if chroma < 0.004 && l >= 0.80 { 0.953 } else { s.wash };
+            let to = if chroma < 0.004 && l >= 0.80 { PALEST } else { s.wash };
             let c = (s.most / chroma.max(1e-4)).min(1.0);
-            return Seed { way: [a * k, b * k], wash: [l.max(to), a * c, b * c] };
+            return Seed { way: [a * k, b * k], wash: [l.max(to).min(PALEST), a * c, b * c] };
         }
         // A colour with next to none, or nearly black, has no hue to go by: it comes in from nothing.
         let some = ((chroma - 0.002) / 0.006).clamp(0.0, 1.0) * ((l - 0.06) / 0.12).clamp(0.0, 1.0);
@@ -376,7 +383,7 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
     };
     let under = if light { 0.0 } else { hue * s.frame };
     let frame = mix([s.frame, under * seed.way[0], under * seed.way[1]], seed.wash, s.tint);
-    let (page, surface, card) = (ground(0.0), ground(0.23), ground(0.37));
+    let (page, card, popover) = (ground(0.0), ground(0.23), ground(0.37));
 
     // ---- Words and signs
     // Where they are hardest to read: the darkest ground in the light, the lightest in the dark. It is
@@ -406,42 +413,49 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
     };
     let private_ink = sign(private_hue, 6.0, 0.19);
     let danger_ink = sign(h.red, 5.4, RED);
-    let warn_ink = sign(h.orange, 5.4, RED);
+    // Amber, and not an orange: a warning is not an error.
+    let warn_ink = sign(h.amber, 5.4, RED);
     let good_ink = sign(h.green, 5.4, RED);
 
     // ---- Washes
     let wash = |strength: f32| with_alpha(ink, strength * s.overlay);
     // Behind a sign: the card with a little of it.
-    let behind = |sign: Rgba| from_oklab(mix(surface, to_oklab(sign), 0.12));
-    let sky = |sign: Rgba| from_oklab(mix(page, to_oklab(sign), 0.10 * s.overlay));
+    let behind = |sign: Rgba| from_oklab(mix(card, to_oklab(sign), 0.12));
+    let sky = |sign: Rgba| from_oklab(mix(page, to_oklab(sign), 0.075 * s.overlay));
     let shade = from_oklab([(s.page - 0.75).max(0.0), 0.0, if light { -0.043 } else { 0.0 }]);
-    let line = with_alpha(accent, if night { 0.12 } else { 0.10 });
+    let (muted, lit, selected) = (wash(0.06), wash(0.10), wash(0.145));
+    // Violet in private browsing's night, and darker than the ink: it takes more of it to be as clear.
+    let line = with_alpha(accent, if night { 0.27 } else { 0.19 } * s.overlay);
     let dawn = read(if light { &inputs.dawn } else { &inputs.dusk });
 
     let colors = Colors {
-        frame: from_oklab(frame),
+        sidebar: from_oklab(frame),
         frost: from_oklab([s.page * 0.97, 0.0, 0.0]),
-        page: from_oklab(page),
+        background: from_oklab(page),
         // Lighter than the dark page a site is asked for, and darker than the frame, so that the card's
         // edge still shows. Private browsing's is its own page.
         sheet: from_oklab(if night { page } else { [(s.page * 1.13).min(1.0), 0.0, 0.0] }),
-        surface: from_oklab(surface),
         card: from_oklab(card),
-        card_high: from_oklab(ground(0.515)),
-        // On white there is nothing lighter to go to, so there it is ink.
-        card_lit: if light { wash(0.085) } else { from_oklab(ground(0.76)) },
+        popover: from_oklab(popover),
+        popover_high: from_oklab(ground(0.515)),
         scrim: with_alpha(shade, 0.12 * s.shadow),
         rim: if light { with_alpha(on_dark, 0.55) } else { with_alpha(ink, 0.06) },
         shade,
-        ink,
-        muted: words(5.8 * s.read, 1.0),
-        quiet: words(5.2 * s.read, 1.0),
-        line,
-        accent,
-        row_line: wash(0.18),
-        row_hover: wash(0.09),
-        row_lit: wash(0.12),
-        picked: wash(0.12),
+        foreground: ink,
+        muted_foreground: words(6.1 * s.read, 1.0),
+        quiet: words(5.5 * s.read, 1.0),
+        muted,
+        accent: lit,
+        secondary: lit,
+        selected,
+        border: line,
+        input: wash(0.27),
+        // On the frame, which has the Space's colour, white stands out. A dark one has no lighter ground
+        // to give: there it is a step of ink.
+        raised: if light { with_alpha(on_dark, 0.94) } else { selected },
+        raised_quiet: if light { with_alpha(on_dark, 0.62) } else { muted },
+        primary: accent,
+        primary_foreground: if light { on_dark } else { on_light },
         query: sign(h.blue, 6.2, 0.18),
         command: match mode {
             Mode::Light => sign(h.lilac, 6.2, 0.18),
@@ -456,8 +470,8 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
         calm: sign(h.blue, 5.4, 0.04),
         danger_ink,
         danger_fill: behind(danger_ink),
-        danger_solid: solid(h.red, 5.6, 0.16),
-        danger_solid_hover: solid(h.red, 7.0, 0.16),
+        destructive: solid(h.red, 5.6, 0.16),
+        destructive_hover: solid(h.red, 7.0, 0.16),
         failed: sign(h.red, 5.0, 0.17),
         warn_ink,
         warn_fill: behind(warn_ink),
@@ -478,7 +492,6 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
         haze: if light { with_alpha(from_oklab(mix(to_oklab(dawn), [1.0, 0.0, 0.0], 0.6)), 0.6) } else { with_alpha(dawn, 0.33) },
         on_dark,
         on_light,
-        gloss: on_dark,
     };
     let edge = |width: f32, color: Rgba| Line { width, color };
     let float = edge(1.0, with_alpha(accent, s.edge));

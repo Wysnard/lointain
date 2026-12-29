@@ -2,8 +2,8 @@
 
 use rune::{Color, El, Icon, el, icon, row, text};
 
-use crate::inputs::{accent_words, active_accent, muted_fg};
-use crate::{Look, icons, mix_oklab};
+use crate::inputs::accent_words;
+use crate::{Look, icons};
 
 /// A word or a number beside a name: how many, which Space, or what state it is in.
 pub struct Badge<'a> {
@@ -42,10 +42,10 @@ impl<'a> Badge<'a> {
     pub fn view(self) -> El {
         let Badge { l, large, .. } = self;
         let (h, px, size) = if large { (24.0, 9.0, 11.5) } else { (18.0, 6.0, 10.5) };
-        let (ink, fill) = if self.strong { (accent_words(l), active_accent(l).alpha(if l.deep { 0.06 } else { 0.14 })) } else { (muted_fg(l), l.wash(0.06)) };
+        let (ink, fill) = if self.strong { (accent_words(l), l.tint(l.ring)) } else { (l.muted_foreground, l.muted) };
         let mut b = row().h(h).px(px).gap(6.0).center_y().radius(if large { 12.0 } else { 5.0 }).fill(fill).min_w(0.0);
         if let Some(c) = self.dot {
-            b = b.child(el().size(8.0, 8.0).radius(4.0).fill(c).border(1.0, l.ink.alpha(0.12)).shrink_by(0.0));
+            b = b.child(el().size(8.0, 8.0).radius(4.0).fill(c).border(1.0, l.border).shrink_by(0.0));
         }
         b.child(text(self.words).font(l.font(size, 540.0)).color(ink).truncate().min_w(0.0))
     }
@@ -89,9 +89,9 @@ impl<'a> Message<'a> {
         let l = self.l;
         let (ink, fill, edge) = if self.error {
             let red = l.danger_ink;
-            (red, red.alpha(if l.deep { 0.08 } else if l.dark { 0.14 } else { 0.08 }), red.alpha(if l.dark { 0.45 } else { 0.35 }))
+            (red, l.tint(red), l.tint_edge(red))
         } else {
-            (l.ink, l.wash(0.05), if l.dark { l.line } else { l.ink.alpha(0.10) })
+            (l.foreground, l.muted, l.border)
         };
         let glyph = self.icon.or(self.error.then_some(&icons::ALERT));
         let mut m = row()
@@ -107,7 +107,7 @@ impl<'a> Message<'a> {
             .fill(fill)
             .border(1.0, edge);
         if let Some(g) = glyph {
-            m = m.child(icon(g, 14.5).color(if self.error { ink } else { active_accent(l) }).shrink_by(0.0));
+            m = m.child(icon(g, 14.5).color(if self.error { ink } else { l.ring }).shrink_by(0.0));
         }
         m = m.child(text(self.words).font(l.font(12.5, 480.0)).color(ink).wrap().grow(1.0).w(0.0).min_w(120.0));
         if let Some(a) = self.action { m.child(a) } else { m }
@@ -135,7 +135,7 @@ impl<'a> Dot<'a> {
 
     /// The dot. On a light look a darker ring keeps a pale colour in sight.
     pub fn view(self) -> El {
-        let ring = if self.l.dark { self.colour.alpha(0.0) } else { mix_oklab(self.colour, self.l.ink, 0.34) };
+        let ring = self.l.deeper(self.colour);
         el().size(self.size, self.size).radius(self.size * 0.5).fill(self.colour).border(1.0, ring).shrink_by(0.0)
     }
 }

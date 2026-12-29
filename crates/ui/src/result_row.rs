@@ -4,7 +4,7 @@
 
 use rune::{Color, Cursor, El, Span, col, el, icon, rich, row, text};
 
-use crate::bar::{RESULT_ROW, SCOPED_ROW, key_cap, line, marker, meta, return_cap, row_number, row_radius, selected_wash};
+use crate::bar::{RESULT_ROW, SCOPED_ROW, key_cap, marker, return_cap, row_number, row_radius};
 use crate::{Look, icons};
 
 /// A button beside a field that has the keys: no Tab stops there, and a press leaves the caret in the
@@ -117,14 +117,14 @@ impl<'a> ResultRow<'a> {
     /// The title, and more about it, fainter: a site's address. It gives way first.
     pub fn words(&self, detail: &str) -> Option<El> {
         let l = self.l;
-        let ink = if self.danger && self.selected { l.danger_tone().ink } else { self.ink.unwrap_or(l.ink) };
+        let ink = if self.danger && self.selected { l.danger_tone().ink } else { self.ink.unwrap_or(l.foreground) };
         let font = l.font(14.0, if self.selected { 600.0 } else { 450.0 });
         let title = match self.hits {
-            Some(at) => rich(self.title.clone(), spans(&self.title, at, l.ink)).font(font).color(l.muted),
+            Some(at) => rich(self.title.clone(), spans(&self.title, at, l.foreground)).font(font).color(l.muted_foreground),
             None => text(self.title.clone()).font(font).color(ink),
         };
         let title = title.truncate();
-        let detail = (!detail.is_empty()).then(|| text(detail.to_string()).font(l.font(12.0, 400.0)).color(meta(l, self.selected)).truncate());
+        let detail = (!detail.is_empty()).then(|| text(detail.to_string()).font(l.font(12.0, 400.0)).color(l.quiet).truncate());
         Some(if self.two_lines { col().grow(1.0).min_w(0.0).gap(1.0).child(title).children(detail) } else { one_line(title.min_w(0.0).shrink_by(1.0), detail) })
     }
 
@@ -132,7 +132,7 @@ impl<'a> ResultRow<'a> {
     pub fn note(&self, words: Option<&str>) -> Option<El> {
         let l = self.l;
         let font = if self.two_lines { l.font(11.0, 500.0) } else { l.font(11.5, 480.0) };
-        words.filter(|_| !self.selected).map(|w| text(w.to_string()).font(font).color(l.muted).shrink_by(0.0))
+        words.filter(|_| !self.selected).map(|w| text(w.to_string()).font(font).color(l.muted_foreground).shrink_by(0.0))
     }
 
     /// Says that it is what is set now, when it is. The selected row of one line has a check where
@@ -162,14 +162,14 @@ impl<'a> ResultRow<'a> {
                 .center_y()
                 .cursor(Cursor::Pointer)
                 .child(key_cap(l, "→"))
-                .child(text("Options").font(l.font(11.5, 450.0)).color(l.muted));
+                .child(text("Options").font(l.font(11.5, 450.0)).color(l.muted_foreground));
             beside_field(cue).label(label).build()
         })
     }
 
     /// The line between what Right does and what Return does, on a row that says both.
     pub fn rule(&self) -> Option<El> {
-        (self.selected && self.leads_on && !self.current).then(|| el().w(1.0).h(12.0).fill(line(self.l)).shrink_by(0.0))
+        (self.selected && self.leads_on && !self.current).then(|| el().w(1.0).h(12.0).fill(self.l.border).shrink_by(0.0))
     }
 
     /// What Return does, on the selected row: the verb, and its key. `chord` is what is held with
@@ -180,11 +180,11 @@ impl<'a> ResultRow<'a> {
             return None;
         }
         if self.current {
-            return (!self.two_lines).then(|| icon(&icons::CHECK, 14.0).color(if l.dark { l.accent } else { l.ink.alpha(0.72) }));
+            return (!self.two_lines).then(|| icon(&icons::CHECK, 14.0).color(l.primary));
         }
         let mut cue = row().key("row-action").shrink_by(0.0).gap(8.0).center_y();
         if !verb.is_empty() {
-            let (weight, ink) = if self.danger { (600.0, l.danger_tone().ink) } else { (450.0, l.muted) };
+            let (weight, ink) = if self.danger { (600.0, l.danger_tone().ink) } else { (450.0, l.muted_foreground) };
             cue = cue.child(text(verb.to_string()).font(l.font(12.0, weight)).color(ink));
         }
         Some(cue.child(return_cap(l, self.danger, chord)))
@@ -203,7 +203,7 @@ impl<'a> ResultRow<'a> {
         r = r.children(parts.into_iter().flatten().collect::<Vec<_>>());
         if self.selected && !self.slides {
             let red = (self.danger || self.warned).then(|| l.danger_tone());
-            r = r.fill(red.map_or_else(|| selected_wash(l), |t| t.row_fill)).child(marker(l, red.map_or(l.accent, |t| t.ink), h));
+            r = r.fill(red.map_or_else(|| l.accent, |t| t.row_fill)).child(marker(red.map_or(l.primary, |t| t.ink), h));
         }
         r
     }
@@ -248,9 +248,9 @@ fn current_pill(l: &Look) -> El {
         .gap(4.0)
         .center_y()
         .radius(10.0)
-        .fill(l.wash(0.06))
-        .child(icon(&icons::CHECK, 11.0).color(l.muted))
-        .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted))
+        .fill(l.muted)
+        .child(icon(&icons::CHECK, 11.0).color(l.muted_foreground))
+        .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted_foreground))
 }
 
 #[cfg(test)]

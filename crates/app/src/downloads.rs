@@ -555,13 +555,13 @@ struct Palette {
 
 fn palette(l: &Look) -> Palette {
     Palette {
-        paper: if l.dark { l.card } else { l.surface },
+        paper: l.card,
         // Thin in the dark, so that the letters on a tile keep >= 4.5:1.
-        wash: l.ink.alpha(if l.deep { 0.012 } else if l.dark { 0.035 } else { 0.055 }),
-        line: l.line,
+        wash: l.muted,
+        line: l.border,
         bar: file_mark(l),
         coral: l.failed,
-        soft: l.muted,
+        soft: l.muted_foreground,
         panel_edge: if l.dark { (1.0, l.rim) } else { (0.0, Color::TRANSPARENT) },
     }
 }
@@ -574,7 +574,7 @@ pub(crate) fn file_mark(l: &Look) -> Color {
     } else if l.dark {
         l.private
     } else {
-        l.muted
+        l.muted_foreground
     }
 }
 
@@ -643,7 +643,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
                 .child(
                     text(short_name(&lead.name, 16))
                         .font(l.font(11.5, 560.0))
-                        .color(l.ink)
+                        .color(l.foreground)
                         .truncate()
                         .grow(1.0)
                         .min_w(0.0),
@@ -676,7 +676,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
                 let bar = if lead.total > 0 {
                     el().h_full().w_frac(frac).radius(1.5).fill(pal.bar)
                 } else {
-                    el().h_full().w(20.0).radius(1.5).fill(pal.bar.alpha(0.6))
+                    el().h_full().w(20.0).radius(1.5).fill(pal.bar).opacity(0.6)
                 };
                 body = body.child(
                     el().key(format!("download-track-{}", lead.id))
@@ -822,7 +822,7 @@ fn meta_button(
         .hover_fill(pal.wash)
         .cursor(Cursor::Pointer)
         .on_press(on_press)
-        .child(text(text_label).font(l.font(11.0, 540.0)).color(l.ink))
+        .child(text(text_label).font(l.font(11.0, 540.0)).color(l.foreground))
 }
 
 fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bool) -> El {
@@ -853,7 +853,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
         .fill(pal.wash)
         .shrink_by(0.0)
         .child(tile_icon)
-        .child(text(kind(&i.name)).font(l.font(8.0, 650.0).tracking(0.2)).color(l.night_or(pal.bar, l.command_tone().ink)));
+        .child(text(kind(&i.name)).font(l.font(8.0, 650.0).tracking(0.2)).color(if l.deep { l.command_tone().ink } else { pal.bar }));
 
     let path = i.path.clone();
     let close = IconButton::new(l, if going { &icons::CANCEL_CIRCLE } else { &icons::CLOSE }, if going { "Cancel download" } else { "Dismiss" }).small().press(move |s: &mut State, tx: &mut rune::Tx| {
@@ -873,7 +873,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
         .child(
             text(short_name(&i.name, 22))
                 .font(l.font(12.5, 560.0))
-                .color(l.ink)
+                .color(l.foreground)
                 .truncate()
                 .grow(1.0)
                 .min_w(0.0),
@@ -963,7 +963,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
         let bar = if i.total > 0 {
             el().h_full().w_frac(frac).radius(2.0).fill(pal.bar)
         } else {
-            el().h_full().w(24.0).radius(2.0).fill(pal.bar.alpha(0.6))
+            el().h_full().w(24.0).radius(2.0).fill(pal.bar).opacity(0.6)
         };
         body = body.child(el().key(format!("download-track-{id}")).w_full().h(3.0).mt(5.0).radius(2.0).fill(pal.wash).child(bar));
     }
@@ -1165,7 +1165,7 @@ mod tests {
             let l = Look::new(theme, theme.space_color(0));
             let pal = palette(&l);
             let tile_bg = blend(pal.wash, pal.paper);
-            assert!(contrast(l.ink, pal.paper) >= 7.0, "{name}: filename ink contrast < 7.0");
+            assert!(contrast(l.foreground, pal.paper) >= 7.0, "{name}: filename ink contrast < 7.0");
             assert!(contrast(pal.soft, pal.paper) >= 4.5, "{name}: status soft contrast < 4.5");
             assert!(contrast(pal.bar, tile_bg) >= 4.5, "{name}: tile ext contrast < 4.5");
             assert!(contrast(pal.coral, tile_bg) >= 3.0, "{name}: coral failure icon contrast < 3.0");

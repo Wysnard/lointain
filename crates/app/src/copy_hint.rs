@@ -390,7 +390,7 @@ fn keycap_el(l: &Look, idx: usize, cap: String, cap_bg: Color) -> El {
         .center()
         .radius(5.0)
         .fill(cap_bg)
-        .child(text(cap).font(l.font(11.0, 550.0)).color(l.ink))
+        .child(text(cap).font(l.font(11.0, 550.0)).color(l.foreground))
 }
 
 /// Renders the inline `Copy` + keycaps hint pinned to the trailing edge of `address-domain`
@@ -414,7 +414,7 @@ pub fn inline_el(
     if keycaps.is_empty() {
         return None;
     }
-    let cap_bg = l.ink.alpha(if l.deep { 0.05 } else if l.dark { 0.12 } else { 0.075 });
+    let cap_bg = l.accent;
     let aria_shortcut = keycaps.concat();
     let mut cluster = row()
         .key(TOOLTIP_KEY)
@@ -429,7 +429,7 @@ pub fn inline_el(
             text("Copy")
                 .key("copy-hint-label")
                 .font(l.font(11.0, 450.0))
-                .color(l.muted)
+                .color(l.muted_foreground)
                 .mr(2.0),
         );
     for (idx, cap) in keycaps.into_iter().enumerate() {
@@ -464,7 +464,7 @@ pub fn panel(
     }
 
     let panel_top = if peeking { PANEL_TOP_PEEK } else { PANEL_TOP_ABOVE };
-    let cap_bg = l.ink.alpha(if l.deep { 0.05 } else if l.dark { 0.11 } else { 0.075 });
+    let cap_bg = l.accent;
 
     let aria_shortcut = keycaps.concat();
     let mut card = row()
@@ -478,7 +478,7 @@ pub fn panel(
         .gap(2.0)
         .center_y()
         .radius(8.0)
-        .fill(if l.dark { l.card } else { l.surface })
+        .fill(l.card)
         .edge(l.border_float)
         .shade(l.shadow_chip)
         .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
@@ -486,7 +486,7 @@ pub fn panel(
             text("Copy link")
                 .key("copy-hint-label")
                 .font(l.font(11.5, 450.0))
-                .color(l.muted)
+                .color(l.muted_foreground)
                 .mr(5.0),
         );
 

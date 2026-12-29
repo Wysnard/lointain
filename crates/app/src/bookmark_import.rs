@@ -21,7 +21,7 @@ use lointain_core::import::{
 use lointain_ui::button::Button;
 use lointain_ui::card::{self, Card};
 use lointain_ui::dropdown::{Choice, Dropdown};
-use lointain_ui::inputs::{Checkbox, muted_fg};
+use lointain_ui::inputs::Checkbox;
 use lointain_ui::labels::Message;
 use rune::{Color, Cursor, El, Key, KeyEvent, Tx, col, icon, row, text};
 
@@ -619,16 +619,8 @@ pub fn seed_demo_done(s: &mut State) {
 
 // ---- view helpers (matching Settings Air / Private Night tokens) --------------------------------
 
-fn card_border(l: &Look) -> Color {
-    if l.dark { l.ink.alpha(0.11) } else { l.ink.alpha(0.085) }
-}
-
 fn card_fill(l: &Look) -> Color {
-    if l.dark { l.surface } else { l.page }
-}
-
-fn err_fg(l: &Look) -> Color {
-    l.danger_ink
+    l.card
 }
 
 fn tile_icon(l: &Look, ic: &'static rune::Icon) -> El {
@@ -636,8 +628,8 @@ fn tile_icon(l: &Look, ic: &'static rune::Icon) -> El {
         .size(34.0, 34.0)
         .center()
         .radius(9.0)
-        .fill(l.wash(0.065))
-        .child(icon(ic, 17.0).color(l.ink.alpha(0.78)))
+        .fill(l.muted)
+        .child(icon(ic, 17.0).color(l.muted_foreground))
 }
 
 fn links_label(n: usize) -> String {
@@ -679,11 +671,11 @@ pub fn entry_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool) ->
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text("Import bookmarks").font(l.font(13.0, 600.0)).color(l.ink))
+                .child(text("Import bookmarks").font(l.font(13.0, 600.0)).color(l.foreground))
                 .child(
                     text("Bring folders into a Space")
                         .font(l.font(12.0, 450.0))
-                        .color(muted_fg(l))
+                        .color(l.muted_foreground)
                         .wrap(),
                 ),
         );
@@ -747,11 +739,11 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .w_full()
                 .min_w(0.0)
                 .gap(4.0)
-                .child(text("Import bookmarks").font(l.font(21.0, 650.0).tracking(-0.5)).color(l.ink))
+                .child(text("Import bookmarks").font(l.font(21.0, 650.0).tracking(-0.5)).color(l.foreground))
                 .child(
                     text("Each folder becomes a kept folder in the Space you choose.")
                         .font(l.font(13.0, 450.0))
-                        .color(muted_fg(l))
+                        .color(l.muted_foreground)
                         .wrap(),
                 ),
         );
@@ -814,8 +806,8 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text("Import from").font(l.font(13.0, 600.0)).color(l.ink))
-                .child(text(source_sub).font(l.font(11.5, 450.0)).color(muted_fg(l)).truncate()),
+                .child(text("Import from").font(l.font(13.0, 600.0)).color(l.foreground))
+                .child(text(source_sub).font(l.font(11.5, 450.0)).color(l.muted_foreground).truncate()),
         );
     let source_row = if narrow {
         col().w_full().min_w(0.0).gap(10.0).child(source_left).child(source_controls.flex_wrap())
@@ -848,8 +840,8 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text("Destination").font(l.font(13.0, 600.0)).color(l.ink))
-                .child(text("Kept links").font(l.font(11.5, 450.0)).color(muted_fg(l))),
+                .child(text("Destination").font(l.font(13.0, 600.0)).color(l.foreground))
+                .child(text("Kept links").font(l.font(11.5, 450.0)).color(l.muted_foreground)),
         );
     let dest_row = if narrow {
         col().w_full().min_w(0.0).gap(10.0).child(dest_left).child(dest_btn)
@@ -873,7 +865,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .child(
             text(st.source.section_heading().to_uppercase())
                 .font(l.font(10.5, 650.0).tracking(0.8))
-                .color(muted_fg(l))
+                .color(l.muted_foreground)
                 .grow(1.0)
                 .min_w(0.0),
         );
@@ -890,7 +882,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .px(8.0)
                 .py(3.0)
                 .radius(6.0)
-                .hover_fill(l.wash(0.08))
+                .hover_fill(l.accent)
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     if all_selected {
@@ -900,7 +892,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                     }
                     tx.animated();
                 })
-                .child(text(toggle_label).font(l.font(11.5, 550.0)).color(muted_fg(l))),
+                .child(text(toggle_label).font(l.font(11.5, 550.0)).color(l.muted_foreground)),
         );
     }
 
@@ -910,7 +902,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         out = out.child(
             Card::new(l).padding(pad).view()
                 .key("settings-import-loading")
-                .child(text("Reading bookmark folders…").font(l.body()).color(muted_fg(l))),
+                .child(text("Reading bookmark folders…").font(l.body()).color(l.muted_foreground)),
         );
     } else if let Some(err) = &st.error {
         out = out.child(
@@ -922,8 +914,8 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                         .min_w(0.0)
                         .gap(8.0)
                         .center_y()
-                        .child(icon(&icons::ALERT, 15.0).color(err_fg(l)))
-                        .child(text(err.clone()).font(l.small()).color(err_fg(l)).wrap().grow(1.0).min_w(0.0)),
+                        .child(icon(&icons::ALERT, 15.0).color(l.danger_ink))
+                        .child(text(err.clone()).font(l.small()).color(l.danger_ink).wrap().grow(1.0).min_w(0.0)),
                 )
                 .child(row().child(Button::new(l, "Choose bookmarks file…").press(|s: &mut State, tx| {
                     pick_file(s);
@@ -934,7 +926,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         out = out.child(
             Card::new(l).padding(pad).gap(10.0).view()
                 .key("settings-import-empty")
-                .child(text("No bookmark folders found.").font(l.body()).color(muted_fg(l)))
+                .child(text("No bookmark folders found.").font(l.body()).color(l.muted_foreground))
                 .child(row().child(Button::new(l, "Choose bookmarks file…").press(|s: &mut State, tx| {
                     pick_file(s);
                     tx.animated();
@@ -994,24 +986,24 @@ fn folder_choice_row(l: &Look, r: f32, idx: usize, folder: &FolderPreview) -> El
         .center_y()
         .radius(r + 2.0)
         .fill(card_fill(l))
-        .hover_fill(l.wash(0.045))
-        .border(1.0, card_border(l))
+        .hover_fill(l.accent)
+        .border(1.0, l.border)
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             s.bookmark_import.preview.toggle_folder(idx);
             tx.animated();
         })
         .child(checkbox)
-        .child(icon(&icons::FOLDER, 16.0).color(muted_fg(l)))
+        .child(icon(&icons::FOLDER, 16.0).color(l.muted_foreground))
         .child(
             text(folder.name.clone())
                 .font(l.font(13.0, if checked { 550.0 } else { 450.0 }))
-                .color(if checked { l.ink } else { muted_fg(l) })
+                .color(if checked { l.foreground } else { l.muted_foreground })
                 .grow(1.0)
                 .min_w(0.0)
                 .truncate(),
         )
-        .child(text(links_label(folder.len())).font(l.font(12.0, 450.0)).color(muted_fg(l)))
+        .child(text(links_label(folder.len())).font(l.font(12.0, 450.0)).color(l.muted_foreground))
 }
 
 fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
@@ -1060,8 +1052,8 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(2.0)
-                        .child(text(f.name.clone()).font(l.font(13.0, 600.0)).color(l.ink).truncate())
-                        .child(text(detail).font(l.font(12.0, 450.0)).color(muted_fg(l))),
+                        .child(text(f.name.clone()).font(l.font(13.0, 600.0)).color(l.foreground).truncate())
+                        .child(text(detail).font(l.font(12.0, 450.0)).color(l.muted_foreground)),
                 ),
         );
     }
@@ -1079,9 +1071,9 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
                 .child(
                     text(format!("Kept in {}", outcome.space_name))
                         .font(l.font(21.0, 650.0).tracking(-0.5))
-                        .color(l.ink),
+                        .color(l.foreground),
                 )
-                .child(text(subtitle).font(l.font(13.0, 450.0)).color(muted_fg(l)).wrap()),
+                .child(text(subtitle).font(l.font(13.0, 450.0)).color(l.muted_foreground).wrap()),
         )
         .child(list_card)
         .child(

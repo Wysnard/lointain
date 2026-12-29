@@ -136,7 +136,7 @@ fn horizontal_list() -> Story<Shown> {
             let fit = fit(s);
             s.list.go(fit, what, false, tx)
         });
-        on(l.frame, 360.0, row().center().child(live))
+        on(l.sidebar, 360.0, row().center().child(live))
     })
     .variant("Everything fits", set(&ITEMS, 4))
     .variant("Private Night", set(&LOOK, 1))
@@ -149,9 +149,9 @@ fn tab_row() -> Story<Shown> {
         let state = s.pick(&FILL);
         let active = state == 1;
         let line = TabRow::new(l).active(active).chosen(state == 2).previewed(state == 3).asleep(s.on(&NO_PAGE) && !active).has_keys(s.on(&KEYS_ON));
-        let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+        let icon = icon(&icons::GLOBE, 16.0).color(l.muted_foreground);
         let r = line.view([line.title(icon, s.title), line.close()]);
-        on(l.frame, s.knobs.get(&WIDTH), r)
+        on(l.sidebar, s.knobs.get(&WIDTH), r)
     })
     .variant("At rest", |_| {})
     .variant("Active", set(&FILL, 1))
@@ -186,7 +186,7 @@ fn folder() -> Story<Shown> {
 
         let page = |title: &&str| {
             let tab = TabRow::new(l);
-            let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+            let icon = icon(&icons::GLOBE, 16.0).color(l.muted_foreground);
             tab_row::cell(tab.view([tab.title(icon, *title)]), false, true)
         };
         let block = col().w_full().child(tab_row::cell(header, false, false));
@@ -195,7 +195,7 @@ fn folder() -> Story<Shown> {
             (true, true) => block.child(line.empty()),
             (true, false) => block.child(line.tabs(pages.iter().map(page).collect())),
         };
-        on(l.frame, s.knobs.get(&WIDTH), block)
+        on(l.sidebar, s.knobs.get(&WIDTH), block)
     })
     .variant("Closed", |_| {})
     .variant("Open", set(&OPEN, 1))
@@ -224,8 +224,8 @@ fn tile() -> Story<Shown> {
     story("Lists/Tile", "", GROUPS, |s, l| {
         let state = s.pick(&TILE);
         let look = PinTile::new(l).active(state == 1).chosen(state == 2).asleep(state == 3).has_keys(s.on(&KEYS_ON)).private(l.dark && !l.deep);
-        let tile = look.view([look.icon(icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)))]);
-        on(l.frame, 72.0, tile)
+        let tile = look.view([look.icon(icon(&icons::GLOBE, 20.0).color(l.muted_foreground))]);
+        on(l.sidebar, 72.0, tile)
     })
     .variant("At rest", |_| {})
     .variant("Active", set(&TILE, 1))
@@ -243,11 +243,11 @@ fn result_row() -> Story<Shown> {
     const GROUPS: &[Group] = &[Group::new("Result row", "result-row", &[SELECTED, DANGER, BAR_W]), AROUND];
     story("Lists/Result row", "Rust async book", GROUPS, |s, l| {
         let (selected, danger) = (s.on(&SELECTED), s.on(&DANGER));
-        let tint = if danger { l.danger_tone().ink } else { bar::icon_ink(l) };
+        let tint = if danger { l.danger_tone().ink } else { l.muted_foreground };
         let (glyph, title, detail, verb) = if danger { (&icons::TRASH, "Delete space", "", "Run command") } else { (&icons::GLOBE, s.title, "rust-lang.github.io", "Switch") };
         let r = ResultRow::new(l, title).selected(selected).danger(danger).number(Some(3));
         let r = r.view([r.lead(icon(glyph, 16.0).color(tint)), r.words(detail), r.digit(), r.action(verb, None)]);
-        on(l.surface, s.knobs.get(&BAR_W), r)
+        on(l.card, s.knobs.get(&BAR_W), r)
     })
     .variant("Unselected", |_| {})
     .variant("Selected", set(&SELECTED, 1))
@@ -262,7 +262,7 @@ fn key_caps() -> Story<Shown> {
     const GROUPS: &[Group] = &[AROUND];
     story("Labels/Key cap", "", GROUPS, |_, l| {
         let caps = row().gap(8.0).center_y().child(bar::key_cap(l, "esc")).child(bar::key_cap(l, "⌘T")).child(bar::return_cap(l, false, None)).child(bar::return_cap(l, true, None));
-        on(l.surface, 240.0, col().gap(18.0).child(caps).child(bar::hint(l, "⌥↵", "Ask your agent")).child(sidebar::key_hint(l, "↑↓", "Move")))
+        on(l.card, 240.0, col().gap(18.0).child(caps).child(bar::hint(l, "⌥↵", "Ask your agent")).child(sidebar::key_hint(l, "↑↓", "Move")))
     })
 }
 
@@ -274,7 +274,7 @@ fn switch() -> Story<Shown> {
     story("Inputs/Switch", "", GROUPS, |s, l| {
         let is_on = s.on(&ON);
         let flip = move |s: &mut Shown, _: &mut Tx| s.knobs.set(&ON, if is_on { 0.0 } else { 1.0 });
-        on(l.page, 80.0, row().center().child(Switch::new(l, "A setting").on(is_on).press(flip).key("switch")))
+        on(l.background, 80.0, row().center().child(Switch::new(l, "A setting").on(is_on).press(flip).key("switch")))
     })
     .variant("Off", |_| {})
     .variant("On", set(&ON, 1))
@@ -303,7 +303,7 @@ fn button() -> Story<Shown> {
         if s.on(&KEYS) {
             b = b.keys("⇧⌘C");
         }
-        on(l.surface, 220.0, row().center().child(b.press(|_: &mut Shown, _| {}).key("button")))
+        on(l.card, 220.0, row().center().child(b.press(|_: &mut Shown, _| {}).key("button")))
     })
     .variant("Primary", set(&VARIANT, 0))
     .variant("Secondary", |_| {})
@@ -357,7 +357,7 @@ fn icon_button() -> Story<Shown> {
         } else {
             row().gap(6.0).child(one(&icons::BACK, "Back")).child(one(&icons::RELOAD, "Reload")).child(one(&icons::SETTINGS, "Settings")).child(one(&icons::CLOSE, "Close"))
         };
-        on(l.surface, 160.0, all.center())
+        on(l.card, 160.0, all.center())
     })
     .variant("Quiet", |_| {})
     .variant("Secondary", set(&VARIANT, 1))
@@ -379,7 +379,7 @@ fn segmented() -> Story<Shown> {
         let options = [("none", "None"), ("low", "Low"), ("medium", "Medium"), ("high", "High")].map(|(v, n)| (v, n.to_string()));
         let current = if s.picked.is_empty() { "medium" } else { s.picked };
         let pick = |s: &mut Shown, v: &'static str, _: &mut Tx| s.picked = v;
-        on(l.page, 300.0, row().center().child(Segmented::new(l, "level").options(options.clone()).current(current).disabled(s.on(&OFF)).pick(pick)))
+        on(l.background, 300.0, row().center().child(Segmented::new(l, "level").options(options.clone()).current(current).disabled(s.on(&OFF)).pick(pick)))
     })
     .variant("In use", |_| {})
     .variant("Disabled", set(&OFF, 1))
@@ -399,7 +399,7 @@ fn dropdown() -> Story<Shown> {
             .disabled(s.on(&OFF))
             .open(&s.menu)
             .pick(|s: &mut Shown| &mut s.menu, |s: &mut Shown, v, _| s.picked = SPACES.iter().find(|x| x.0 == v).map_or("", |x| x.0));
-        on(l.page, 300.0, row().center().child(live)).overlay_target(MENUS)
+        on(l.background, 300.0, row().center().child(live)).overlay_target(MENUS)
     })
     .variant("Small", set(&SIZE, 0))
     .variant("Disabled", set(&OFF, 1))
@@ -417,7 +417,7 @@ fn field() -> Story<Shown> {
         if s.on(&ICON) {
             f = f.icon(&icons::SEARCH);
         }
-        on(l.page, 300.0, row().center().child(f.edit(|s: &mut Shown| &mut s.typed).w(220.0)))
+        on(l.background, 300.0, row().center().child(f.edit(|s: &mut Shown| &mut s.typed).w(220.0)))
     })
     .variant("With an icon", set(&ICON, 1))
     .variant("Error", set(&ERROR, 1))
@@ -436,7 +436,7 @@ fn text_area() -> Story<Shown> {
             .lines(lines)
             .error(s.on(&ERROR))
             .disabled(s.on(&OFF));
-        on(l.page, 320.0, row().center().child(a.edit(|s: &mut Shown| &mut s.typed).w(280.0)))
+        on(l.background, 320.0, row().center().child(a.edit(|s: &mut Shown| &mut s.typed).w(280.0)))
     })
     .variant("Five lines", set(&LINES, 1))
     .variant("Error", set(&ERROR, 1))
@@ -453,7 +453,7 @@ fn color_picker() -> Story<Shown> {
         if s.on(&APPLY) {
             c = c.apply("Apply", |_: &mut Shown, _, _| {});
         }
-        on(l.surface, s.knobs.get(&PICKER_W), c.edit(|s: &mut Shown| &mut s.colour))
+        on(l.card, s.knobs.get(&PICKER_W), c.edit(|s: &mut Shown| &mut s.colour))
     })
     .variant("Grey", |_| {})
     .variant("Blue", |s| _ = s.colour.set("#3B82F6"))
@@ -479,7 +479,7 @@ fn swatch() -> Story<Shown> {
     story("Inputs/Swatch", "", GROUPS, |s, l| {
         let picked = s.on(&PICKED);
         let flip = move |s: &mut Shown, _: &mut Tx| s.knobs.set(&PICKED, if picked { 0.0 } else { 1.0 });
-        on(l.surface, 120.0, row().center().child(Swatch::new(l, "Colour", l.space).large(s.on(&LARGE)).named(s.on(&NAMED)).on(picked).any(s.on(&ANY)).open(s.on(&OPEN)).press(flip).key("swatch")))
+        on(l.card, 120.0, row().center().child(Swatch::new(l, "Colour", l.space).large(s.on(&LARGE)).named(s.on(&NAMED)).on(picked).any(s.on(&ANY)).open(s.on(&OPEN)).press(flip).key("swatch")))
     })
     .variant("At rest", set(&SPACE, 0))
     .variant("Picked", |s| {
@@ -532,9 +532,9 @@ fn glyphs() -> Story<Shown> {
     story("Foundations/Icons", "", GROUPS, |s, l| {
         let size = s.knobs.get(&SIZE);
         let cell = |&(name, glyph): &(&str, &'static Icon)| {
-            col().w(72.0).gap(8.0).center().child(icon(glyph, size).color(l.ink)).child(text(name.to_string()).font(l.font(11.0, 450.0)).color(l.muted))
+            col().w(72.0).gap(8.0).center().child(icon(glyph, size).color(l.foreground)).child(text(name.to_string()).font(l.font(11.0, 450.0)).color(l.muted_foreground))
         };
-        on(l.frame, 360.0, SHOWN.chunks(5).fold(col().gap(20.0), |c, five| c.child(five.iter().fold(row(), |r, g| r.child(cell(g))))))
+        on(l.sidebar, 360.0, SHOWN.chunks(5).fold(col().gap(20.0), |c, five| c.child(five.iter().fold(row(), |r, g| r.child(cell(g))))))
     })
 }
 

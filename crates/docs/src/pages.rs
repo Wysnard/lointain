@@ -391,7 +391,7 @@ pub const ALL: &[Page] = &[
         when: &[
             "Use a card for a few settings or facts about one thing, with that thing as its title.",
             "Leave out the card when the page is about one thing only: a heading and lines between the rows are enough.",
-            "One card inside another is the most: make the outer one `soft` and the inner one `inset`.",
+            "One card inside another is the most: make the inner one `inset`.",
             "A card lies in the page. What floats over it is a popover, a menu or a dialog.",
         ],
         pairs: &[[

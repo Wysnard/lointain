@@ -65,14 +65,8 @@ pub(super) fn insert_line_color(s: &State, l: &Look) -> Color {
 /// Subtle dashed pin slot fill and border colour (matching `horizontal.html`'s `#17171704` fill
 /// and `#999a9c` dashed border on Air, adapted for dark themes and Private Night).
 pub(super) fn pin_slot_style(s: &State, l: &Look, over: bool) -> (Color, Color) {
-    if s.b.in_private() {
-        let m = l.private;
-        (m.alpha(if over { 0.12 } else { 0.06 }), m.alpha(if over { 0.72 } else { 0.45 }))
-    } else if l.dark {
-        (l.lift(if l.deep { if over { 0.05 } else { 0.015 } } else if over { 0.08 } else { 0.04 }), l.muted.alpha(if over { 0.75 } else { 0.50 }))
-    } else {
-        (l.ink.alpha(if over { 0.045 } else { 0.025 }), l.ink.alpha(if over { 0.50 } else { 0.34 }))
-    }
+    let edge = if s.b.in_private() { l.private } else { l.muted_foreground };
+    if over { (l.accent, edge) } else { (l.muted, l.tint_edge(edge)) }
 }
 
 /// While a tab is dragged in a space with nothing pinned, a subtle dashed pin slot (no visible
@@ -270,7 +264,7 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
             .on_press(move |s: &mut State| s.close(id))
     });
     let tile = look.view([center_el, number, close]);
-    let tile = if half { tile.focus_ring(2.0, 0.0, crate::split::focus_ring_color(l)) } else { tile };
+    let tile = if half { tile.focus_ring(2.0, 0.0, l.ring) } else { tile };
     let mut tile = tile
         .key(format!("pin-{}", id.0))
         .role("tab")
@@ -573,28 +567,28 @@ pub(super) fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>, win_size: (
         drag::DragItem::Tabs { .. } => unreachable!(),
         drag::DragItem::Folder(fid) => {
             let f = s.b.current().folder(fid)?;
-            (f.name.clone(), icon(&icons::FOLDER, 16.0).color(l.ink), false)
+            (f.name.clone(), icon(&icons::FOLDER, 16.0).color(l.foreground), false)
         }
         drag::DragItem::History(count) => {
             let n = count.max(s.history_drag.len()).max(1);
             if n > 1 {
                 (
                     format!("{n} history pages"),
-                    text(n.to_string()).font(l.font(12.0, 700.0)).color(l.ink),
+                    text(n.to_string()).font(l.font(12.0, 700.0)).color(l.foreground),
                     false,
                 )
             } else if let Some((u, title)) = s.history_drag.first() {
                 let host = lointain_core::history::host_label(u);
                 (title.clone(), crate::history::site_glyph(s, l, &host, 18.0), false)
             } else {
-                ("History page".into(), icon(&icons::HISTORY, 16.0).color(l.ink), false)
+                ("History page".into(), icon(&icons::HISTORY, 16.0).color(l.foreground), false)
             }
         }
     };
     let border = if already_open {
-        l.line
+        l.border
     } else if s.b.in_private() {
-        l.private.alpha(0.32)
+        l.tint_edge(l.private)
     } else {
         l.border_float.1
     };
@@ -609,7 +603,7 @@ pub(super) fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>, win_size: (
         .size(sz, sz)
         .center()
         .radius(s.theme.radius.control)
-        .fill(l.surface)
+        .fill(l.card)
         .border(1.0, border)
         .shade(l.shadow_near)
         .shade(l.shadow_lifted)

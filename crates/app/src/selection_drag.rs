@@ -220,16 +220,16 @@ pub fn stacked_lifted_badge(
     let sz = BADGE_SIZE;
     let radius = s.theme.radius.control;
     let border = if s.b.in_private() {
-        l.private.alpha(0.36)
+        l.tint_edge(l.private)
     } else {
         l.border_float.1
     };
     let (pill_bg, pill_fg) = if s.b.in_private() {
         (l.private, l.on_fill(l.private))
     } else if l.dark {
-        (l.ink, l.surface)
+        (l.foreground, l.card)
     } else {
-        (l.ink, l.on_dark)
+        (l.foreground, l.on_dark)
     };
 
     // Tilted back card (`transform: rotate(-11deg) translate(-4px, -2px)` in `drag.html`).
@@ -237,7 +237,7 @@ pub fn stacked_lifted_badge(
         .key("lifted-stack-back")
         .size(sz, sz)
         .radius(radius)
-        .fill(l.surface)
+        .fill(l.card)
         .border(1.0, border)
         .shade(l.shadow_near)
         .offset(-4.0, -2.0)
@@ -252,7 +252,7 @@ pub fn stacked_lifted_badge(
         .size(sz, sz)
         .center()
         .radius(radius)
-        .fill(l.surface)
+        .fill(l.card)
         .border(1.0, border)
         .shade(l.shadow_near)
         .shade(l.shadow_lifted)
@@ -270,7 +270,7 @@ pub fn stacked_lifted_badge(
         .center()
         .radius(8.0)
         .fill(pill_bg)
-        .border(1.5, l.surface)
+        .border(1.5, l.card)
         .pin(None, Some(-6.0), Some(-6.0), None)
         .instant_changes()
         .transition(Transition::none())

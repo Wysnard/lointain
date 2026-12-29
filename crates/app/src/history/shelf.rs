@@ -121,7 +121,7 @@ pub(super) fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// A Space's dot in its colour, or a folder in its own.
 fn mark(s: &State, l: &Look, id: ShelfId) -> El {
     let of = match id {
-        ShelfId::Space(a) => Dot::new(l, s.b.archived_space(a).map_or(l.muted, |x| color(x.color(&s.theme)))).size(11.0).view(),
+        ShelfId::Space(a) => Dot::new(l, s.b.archived_space(a).map_or(l.muted_foreground, |x| color(x.color(&s.theme)))).size(11.0).view(),
         _ => {
             use lointain_core::SpaceColor::{Own, Palette};
             let entry = s.b.archived_folders.iter().find(|x| ShelfId::Folder(x.id) == id);
@@ -190,7 +190,7 @@ fn line(s: &State, l: &Look, it: &Shelved, when: Option<String>, fit: Fit) -> El
         let when = text(when.unwrap_or_default()).font(l.font(11.0, 450.0)).color(row_colours(l).0);
         r = r.child(row().key("time").w(41.0).pr(5.0).center_y().justify_end().shrink_by(0.0).child(when));
     }
-    let name = text(it.name.clone()).font(l.font(if fit.compact { 12.0 } else { 12.5 }, 520.0)).color(l.ink).truncate().shrink_by(0.01);
+    let name = text(it.name.clone()).font(l.font(if fit.compact { 12.0 } else { 12.5 }, 520.0)).color(l.foreground).truncate().shrink_by(0.01);
     r = r.child(mark(s, l, id)).child(row().key("title").grow(1.0).min_w(0.0).gap(9.0).center_y().child(name).child(quiet(l, inside)));
     if fit.space > 0.0 {
         let mut from = row().key("space").w(fit.space).shrink_by(0.0).gap(7.0).center_y();
@@ -240,7 +240,7 @@ pub(super) fn view(s: &State, l: &Look, fit: Fit) -> El {
             let words = day.map_or("Earlier".into(), |d| d.day_heading(today));
             list = list.child(
                 row().w_full().h(38.0).pt(14.0).pb(8.0).px(4.0).center_y().child(
-                    text(words).font(l.font(if fit.compact { 12.0 } else { 13.0 }, 620.0).tracking(-0.2)).color(l.ink).truncate(),
+                    text(words).font(l.font(if fit.compact { 12.0 } else { 13.0 }, 620.0).tracking(-0.2)).color(l.foreground).truncate(),
                 ),
             );
         }

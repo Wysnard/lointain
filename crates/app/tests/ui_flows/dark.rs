@@ -117,9 +117,9 @@ fn no_screen_wears_private_browsings_violet() {
 /// The two tests above can fail: faint words and one violet card are both found.
 #[test]
 fn the_checks_find_a_planted_fault() {
-    let faint = Theme::dark_theme().with_own("muted", "#6A6A70");
+    let faint = Theme::dark_theme().with_own("muted_foreground", "#6A6A70");
     let (unread, violet) = faults(&dark("dark-bar", "#8CCB9B", Some(faint)).unwrap());
     assert!(!unread.is_empty() && violet.is_empty(), "{unread:?} {violet:?}");
-    let lilac = Theme::dark_theme().with_own("line", "#B8A6FF80").with_own("ink", "#ECE0FF");
+    let lilac = Theme::dark_theme().with_own("border", "#B8A6FF80").with_own("foreground", "#ECE0FF");
     assert!(!faults(&dark("dark-bar", "#8CCB9B", Some(lilac)).unwrap()).1.is_empty());
 }

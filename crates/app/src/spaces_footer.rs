@@ -673,7 +673,7 @@ pub fn reorder_tooltip(s: &State, l: &Look, reduced_motion: bool) -> Option<El> 
     let bottom_y = 10.0 + FOOTER_HEIGHT + 7.0;
 
     // Dark on the light window, and a raised card on a dark one.
-    let (bg, border, ink) = if l.dark { (l.card_high, Some(l.border_float), l.ink) } else { (l.ink, None, l.on_dark) };
+    let (bg, border, ink) = if l.dark { (l.popover_high, Some(l.border_float), l.foreground) } else { (l.foreground, None, l.on_dark) };
 
     let mut pill = row()
         .key("space-reorder-tooltip")
@@ -770,11 +770,11 @@ pub fn space_dot_near_item(s: &State, item: DragItem, wx: f32, wy: f32, win_w: f
 /// Lointain's tooltip look (`Cx::help_look`) matching Air and Private Night (`#tag` in `overflow.html`).
 pub fn help_look(l: &Look, reduced_motion: bool) -> HelpLook {
     let shadow = l.shadow_chip.map_or_else(Shadow::default, |(y, blur, color)| Shadow { x: 0.0, y, blur, color, ..Shadow::default() });
-    let ring_c = l.line;
+    let ring_c = l.border;
     let (fade_in, fade_out) = if reduced_motion { (0.0, 0.0) } else { (0.10, 0.08) };
     HelpLook::system(l.dark)
-        .fill(l.surface)
-        .ink(l.ink)
+        .fill(l.card)
+        .ink(l.foreground)
         .ring(1.0, ring_c)
         .radius(8.0)
         .padding(10.0, 6.0)
@@ -987,7 +987,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         let inner = if sp.private {
             face.mark()
         } else if is_lifted {
-            let ring = if l.dark { c.alpha(0.0) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
+            let ring = l.deeper(c);
             el().key(format!("space-dot-{}", id.0))
                 .size(13.0, 13.0)
                 .radius(6.5)
@@ -1022,7 +1022,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
             if is_lifted {
                 let offset_x = r.rail_x + (w.offset as f32 - sp_idx as f32) * stride;
                 dot = dot
-                    .fill(l.card_high)
+                    .fill(l.popover_high)
                     .edge(l.border_float)
                     .shade(l.shadow_chip)
                     .offset(offset_x, REORDER_LIFT_Y)

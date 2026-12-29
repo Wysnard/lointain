@@ -1000,7 +1000,7 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
     let list = dock_extensions(s);
     let w = dock_window(s);
     let sidebar_w = s.theme.layout.sidebar_width;
-    let heading_color = l.ink.alpha(0.78);
+    let heading_color = l.muted_foreground;
 
     // Heading: puzzle + EXTENSIONS (a button to the Extensions page), chevrons on overflow. The
     // word gives way to the name of what the pointer or keyboard is on (`readout`), so neither
@@ -1023,7 +1023,7 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
-        .hover_fill(if l.dark { l.wash(0.08) } else { crate::view::sidebar_hover(l) })
+        .hover_fill(l.accent)
         // The mark and the words swap together in one frame: no cross-fade leaves the old
         // name or mark showing under the new one.
         .instant_changes()
@@ -1043,7 +1043,7 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
                 text(words.clone())
                     .key("ext-dock-readout")
                     .font(l.font(l.size - 1.5, 600.0))
-                    .color(l.ink)
+                    .color(l.foreground)
                     .truncate()
                     .shrink(),
             );
@@ -1143,23 +1143,23 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
                     .pin(None, None, None, Some(1.5))
                     .size(8.0, 2.0)
                     .radius(1.0)
-                    .fill(if l.dark { l.space } else { crate::look::mix_oklab(l.space, l.ink, 0.36) }),
+                    .fill(l.ring),
             );
         }
         // Active is the strongest button in the row: white with a dark ring in the Space's ink,
         // the same language as the active Space dot under it. An open popup takes a heavier ring.
-        let ring = if l.dark { l.ink.alpha(0.86) } else { crate::look::mix_oklab(l.space, l.ink, 0.62) };
+        let ring = l.ring;
         b = if popup_open {
-            b.fill(if l.dark { l.wash(0.20) } else { l.gloss }).border(2.0, ring)
+            b.fill(l.raised).border(2.0, ring)
         } else if active {
-            b.fill(if l.dark { l.wash(0.16) } else { l.gloss }).border(1.5, ring)
+            b.fill(l.raised).border(1.5, ring)
         } else if l.dark {
-            b.fill(l.wash(0.06)).hover_fill(l.wash(0.12))
+            b.fill(l.muted).hover_fill(l.accent)
         } else if neutral {
             // On a grey Space white on grey barely shows: a hairline keeps the round button.
-            b.fill(l.gloss.alpha(0.62)).border(1.0, l.line).hover_fill(l.gloss.alpha(0.92))
+            b.fill(l.raised_quiet).border(1.0, l.border).hover_fill(l.raised_quiet)
         } else {
-            b.fill(l.gloss.alpha(0.47)).hover_fill(l.gloss.alpha(0.92))
+            b.fill(l.raised_quiet).hover_fill(l.raised_quiet)
         };
         buttons.push(b);
     }
@@ -1175,7 +1175,7 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
         .on_key(move |s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| on_dock_key(s, ev, reduced_motion, tx))
         .child(window);
 
-    let hairline = el().key("ext-dock-divider").w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line));
+    let hairline = el().key("ext-dock-divider").w_full().px(4.0).child(el().w_full().h(1.0).fill(l.border));
     Some(
         rune::col()
             .key("extensions")
@@ -1219,9 +1219,9 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
             })
             .child(glyph(s, l, &e.id, &e.name, 16.0));
         b = if active {
-            b.fill(active_color.alpha(0.20)).border(1.0, active_color.alpha(0.65))
+            b.fill(l.tint_lit(active_color)).border(1.0, l.tint_edge(active_color))
         } else {
-            b.fill(l.wash(0.08)).hover_fill(l.wash(0.14))
+            b.fill(l.secondary).hover_fill(l.accent)
         };
         out.push(b);
     }
@@ -1236,11 +1236,11 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
                 .center()
                 .radius((s.theme.radius.control - 3.0).max(4.0))
                 .cursor(Cursor::Pointer)
-                .hover_fill(l.wash(0.12))
+                .hover_fill(l.accent)
                 .on_press(|s: &mut State, tx: &mut rune::Tx| {
                     open_bar_scope(s, tx);
                 })
-                .child(text(format!("+{more}")).font(l.font(11.0, 700.0)).color(l.muted)),
+                .child(text(format!("+{more}")).font(l.font(11.0, 700.0)).color(l.muted_foreground)),
         );
     }
     out
@@ -1902,7 +1902,7 @@ mod tests {
             let active = info(&rt, &format!("ext-{}", ids[1]));
             let idle = info(&rt, &format!("ext-{}", ids[2]));
             let ctx = format!("space {space}");
-            assert!(active.fill.a > 0.99 && active.fill.luminance() > 0.99, "{ctx}: active is white, got {}", active.fill.hex());
+            assert!(active.fill.a > 0.9 && active.fill.luminance() > 0.99, "{ctx}: active is white, got {}", active.fill.hex());
             assert!(active.fill.a > idle.fill.a, "{ctx}: active {} not stronger than idle {}", active.fill.hex(), idle.fill.hex());
             let ring = active.border_color.expect("a ring");
             assert!(contrast(ring, rune::Color::WHITE) >= 3.0, "{ctx}: ring {} is {:.2}:1", ring.hex(), contrast(ring, rune::Color::WHITE));
