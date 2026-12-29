@@ -73,12 +73,14 @@ LOINTAIN_SCENE_DARK=1 LOINTAIN_SCENE_COLOUR=#1BA39C $L --scene bar --snap out.pn
 $L --scene bar --tree tree.json --settle            # elements, rects, styles, a11y tree as JSON
 $L --scene bar --script steps.json --frames 24 --every 3 --strip strip.png   # scripted taps and keys
 $L --scene settings --script crates/app/tests/steps/settings-swatch.json --frames 24 --every 3 --strip strip.png   # an example script
-scripts/snapshots.sh [dir]                          # every scene as a PNG (default target/snapshots)
-scripts/compare-scenes.sh <rev> [WxH]               # every scene here and at <rev>, PNGs compared byte for byte
+scripts/snapshots.sh [dir] [--filter GLOB,...]      # scenes in parallel as PNGs (default target/snapshots)
+scripts/compare-scenes.sh <rev> [WxH] [--filter G]  # parallel PNG byte compare + pixel/diff PNG + --tree element diff
+scripts/check-changed.sh [--fast|--scenes|--live]   # suggest or run tests, scenes, traces & live runs for changed files (falls back broad)
 scripts/code-size.sh [rev]                          # lines, comments, assertions, files over 1,500 lines in crates/
 ```
 
-- **A change meant to draw nothing new** (a refactor, a move, a perf change): `scripts/compare-scenes.sh origin/main` must print "N of N identical". It builds `<rev>` in a temporary worktree with its own target dir (`target/compare-base-target`), so it takes a few minutes the first time. The scenes draw the same on every checkout (the demo extension has a fixed fake id and folder).
+- **A change meant to draw nothing new** (a refactor, a move, a perf change): `scripts/compare-scenes.sh $(git merge-base origin/main HEAD)` must print "N of N identical". It builds `<rev>` in a temporary worktree with its own target dir (`target/compare-base-target`), so it takes a few minutes the first time. The scenes draw the same on every checkout (the demo extension has a fixed fake id and folder).
+- **Default edit loop:** run `scripts/check-changed.sh --fast` (builds selected targets once with `--features tooling` so dev snapshots and tests share artifacts, then runs only affected suites in parallel). When running `lointain` tests by hand, pass `--features tooling` (`cargo test -p lointain --features tooling --test ui_flows`) to reuse the same build; `scripts/ci-test.sh` and `scripts/bundle.sh` still cover the non-`tooling` build that ships. Avoid `cargo test --workspace` on this Mac while iterating.
 - **On a pull request, GitHub runs the test suite** (`.github/workflows/test.yml`, `scripts/ci-test.sh`) **on Linux**, because GitHub's Macs are often all taken, and `main` requires its `test` check. So `crates/engine` and `crates/app` must keep compiling on Linux: what needs AppKit or a Mac-only system call goes behind `#[cfg(target_os = "macos")]`, with a do-nothing side where the code around it needs one. Mac-only code is not compiled by that check: the same suite runs on a Mac after each merge that touches the code (`test-mac.yml`, which blocks nothing), and `gh workflow run test-mac.yml --ref <branch>` runs it on a branch, so check a change to Mac-only code here with `cargo check --workspace --tests` before opening the pull request. So there is no need to run `cargo test --workspace` on this Mac before opening one: run the tests of what you touched. `release.yml` records that check itself on the two commits it makes (the version bump, the Homebrew Cask).
 - **Logic:** `cargo test` (`crates/core` holds the model, ranking, themes and keys; the claims in `verify/ledger.tsv` name their tests).
 - **One claim, one home.** Test a behaviour at the lowest layer that can show it break: `crates/core` for rules, `ui_flows` for what is drawn and clicked, `engine_replay` for what is sent to Chromium, live checks only for what needs real Chromium or macOS. A higher layer tests that the pieces are connected (usually one case), not the rule's edge cases again. Before adding a test, search that feature's module and extend the test that is there. Name modules after the feature, not the audit that found the bug. Overlap across layers is fine when the tests can fail for different reasons, and so is a regression test that pins a specific past bug; the waste is the same claim proven twice at the same layer.
@@ -98,7 +100,7 @@ These need Chromium, CEF windows or real macOS behaviour, so a headless run can'
 
 - `scripts/check-live.sh`: the whole app in the background, checked from its log. A new live check that needs no focus goes here.
 - `scripts/check-page-tools.sh`: after a change to the page scripts in `crates/core/src/cli.rs` or to `crates/core/src/mcp.rs`.
-- `scripts/session.sh start|cli|stop`: your own Lointain to drive, for a live look no check covers. Never drive the dev or the installed profile for that, and always stop what you started.
+- `scripts/session.sh start|poke|inspect|shot|cli|stop`: your own background Lointain to drive and inspect interactively without restarting Chromium or taking focus. Never drive the dev or the installed profile for that, and always stop what you started.
 - `scripts/break-live.sh [scenario]`: the live break hunt.
 
 These rules always hold:

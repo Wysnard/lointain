@@ -61,9 +61,10 @@ fi
 
 [ $# -gt 0 ] || set -- crates/app/tests/traces/*.jsonl
 # The traces are independent (each run makes its own profile, named by its pid), so they play
-# side by side, LOINTAIN_CHECK_JOBS at a time (default 4; 1 plays them one after another).
+# side by side, LOINTAIN_CHECK_JOBS at a time (default 6; 1 plays them one after another).
 # Results are read and printed in the order given, as before.
-jobs=${LOINTAIN_CHECK_JOBS:-4}
+started=$(date +%s)
+jobs=${LOINTAIN_CHECK_JOBS:-6}
 work=$(mktemp -d)
 pids=()
 trap 'for p in ${pids[@]+"${pids[@]}"}; do pkill -P "$p" 2>/dev/null; done; kill $server 2>/dev/null; wait $server 2>/dev/null; rm -rf "$work"' EXIT
@@ -71,7 +72,7 @@ running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/de
 i=0
 for t in "$@"; do
   i=$((i + 1))
-  while [ "$(running)" -ge "$jobs" ]; do sleep 0.1; done
+  while [ "$(running)" -ge "$jobs" ]; do sleep 0.05; done
   ( "$bin" --check-trace "$t" >"$work/$i.out" 2>"$work/$i.err"; echo $? >"$work/$i.code" ) &
   pids+=($!)
 done
@@ -93,7 +94,9 @@ for t in "$@"; do
   esac
 done
 rm -rf "$work"
+elapsed=$(( $(date +%s) - started ))
 [ $((passed + changed + unread)) -eq $# ] || { echo "only $((passed + changed + unread)) of $# traces gave a result"; unread=$((unread + 1)); }
 [ $unread -eq 0 ] || echo "$unread trace(s) could not be checked: read the lines above (a stale bundle, a trace this build cannot read, a run that was killed)"
 [ $changed -eq 0 ] || echo "$changed trace(s) no longer match Chromium: the FAIL lines above name the event that did not come (Chromium's log: $log)"
+echo "$passed of $# trace(s) matched Chromium (${elapsed}s, $jobs workers)"
 [ $changed -eq 0 ] && [ $unread -eq 0 ]

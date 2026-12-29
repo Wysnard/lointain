@@ -1,11 +1,22 @@
 #!/usr/bin/env bash
 # Builds Lointain.app into dist/: the main binary, Chromium (CEF) and its helper apps.
-# Usage: scripts/bundle.sh [--release]
+# Debug rebuilds use a fast incremental path when the bundle skeleton (CEF, Info.plist, icon,
+# signing identity, Sparkle) is unchanged: only changed executables are swapped and re-signed,
+# skipping the ~300 MB CEF copy and deep re-sign. Pass --full to force a clean debug rebuild.
+# Usage: scripts/bundle.sh [--release] [--full]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 profile=debug
 flag=""
-if [[ "${1:-}" == "--release" ]]; then profile=release; flag="--release"; fi
+full=0
+for arg in "$@"; do
+  case "$arg" in
+    --release) profile=release; flag="--release"; full=1 ;;
+    --full) full=1 ;;
+    *) echo "usage: scripts/bundle.sh [--release] [--full]" >&2; exit 2 ;;
+  esac
+done
+
 cargo build $flag -p lointain -p lointain-engine --bins
 # The bundler runs outside cargo, so it gets CEF_PATH from .cargo/config.toml's [env] line here.
 CEF_PATH=$(sed -n 's/^CEF_PATH = "\(.*\)"$/\1/p' .cargo/config.toml)
@@ -29,7 +40,94 @@ fi
 export LOINTAIN_VERSION="$version"
 export LOINTAIN_BUNDLE_ID="$bundle_id"
 export LOINTAIN_BUNDLE_NAME="$bundle_name"
-rm -rf dist/.stage dist/Lointain.app
+want_sparkle="${LOINTAIN_SPARKLE:-$default_sparkle}"
+dev_home=${LOINTAIN_DEV_HOME:-$HOME/Library/Application Support/Lointain-Dev}
+
+# Sign with a stable identity when there is one (LOINTAIN_SIGN, else the first Apple Development
+# certificate in the keychain): macOS then sees the same app after every rebuild, so the keychain
+# remembers "Always Allow". Without one, an ad-hoc signature (CEF's helpers need at least that
+# on Apple Silicon), which changes each build. LOINTAIN_SIGN=- forces ad-hoc.
+id=${LOINTAIN_SIGN:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/ {print $2; exit}')}
+
+file_sig() { stat -f '%m:%z' "$1" 2>/dev/null || echo missing; }
+
+# Fast incremental path for debug builds: keep the existing CEF framework, Info.plist and icon
+# intact and only swap + re-sign the changed Mach-O executables.
+stamp_file="dist/.bundle-stamp"
+main_stat_file="dist/.main-stat"
+helper_stat_file="dist/.helper-stat"
+sign_mode_file="dist/.sign-mode"
+want_stamp=$(printf '%s\n' \
+  "profile=$profile" \
+  "version=$version" \
+  "bundle_id=$bundle_id" \
+  "bundle_name=$bundle_name" \
+  "cef=$CEF_PATH" \
+  "sparkle=$want_sparkle" \
+  "dev_home=$dev_home" \
+  "sign_id=${id:--}" \
+  "icon_swift=$(file_sig scripts/icon.swift)" \
+  "bundle_sh=$(file_sig scripts/bundle.sh)" \
+  "bundler=$(file_sig "target/$profile/lointain-bundle")")
+
+if [[ "$full" == "0" && "$profile" == "debug" \
+   && -d "dist/Lointain.app/Contents/Frameworks/Chromium Embedded Framework.framework" \
+   && -f "$stamp_file" && "$(cat "$stamp_file")" == "$want_stamp" ]]; then
+  main_sig=$(file_sig "target/$profile/lointain")
+  helper_sig=$(file_sig "target/$profile/lointain_helper")
+  prev_main=$(cat "$main_stat_file" 2>/dev/null || echo "")
+  prev_helper=$(cat "$helper_stat_file" 2>/dev/null || echo "")
+  sign_mode=$(cat "$sign_mode_file" 2>/dev/null || echo "-")
+  need_sign=0
+  helper_updated=0
+  main_updated=0
+
+  # Atomic replace (new inode via sibling temp file + mv) so a running copy is never overwritten in place.
+  atomic_install() {
+    local src=$1 dst=$2 tmp="${2}.tmp.$$"
+    cp -f "$src" "$tmp"
+    mv -f "$tmp" "$dst"
+  }
+
+  if [[ "$helper_sig" != "$prev_helper" ]]; then
+    for helper_app in dist/Lointain.app/Contents/Frameworks/*"Helper"*.app; do
+      [ -d "$helper_app" ] || continue
+      for bin_in_helper in "$helper_app"/Contents/MacOS/*; do
+        [ -f "$bin_in_helper" ] || continue
+        atomic_install "target/$profile/lointain_helper" "$bin_in_helper"
+      done
+      if ! codesign --force --sign "$sign_mode" "$helper_app" >/dev/null 2>&1; then
+        echo "bundle.sh: codesign failed for $helper_app (re-run with --full)" >&2
+        exit 1
+      fi
+    done
+    helper_updated=1
+    need_sign=1
+  fi
+
+  if [[ "$main_sig" != "$prev_main" || ! -f dist/Lointain.app/Contents/MacOS/lointain ]]; then
+    atomic_install "target/$profile/lointain" dist/Lointain.app/Contents/MacOS/lointain
+    main_updated=1
+    need_sign=1
+  fi
+
+  if [[ "$need_sign" == "1" ]]; then
+    if ! codesign --force --sign "$sign_mode" dist/Lointain.app >/dev/null 2>&1; then
+      echo "bundle.sh: codesign failed for dist/Lointain.app (re-run with --full)" >&2
+      exit 1
+    fi
+  fi
+
+  # Write stat stamps only after every codesign succeeded so a failed or interrupted sign is retried.
+  if [[ "$helper_updated" == "1" ]]; then echo "$helper_sig" > "$helper_stat_file"; fi
+  if [[ "$main_updated" == "1" ]]; then echo "$main_sig" > "$main_stat_file"; fi
+  echo "$profile" > dist/build-profile
+  git rev-parse --short HEAD > dist/build-sha 2>/dev/null || echo unknown > dist/build-sha
+  echo "$PWD/dist/Lointain.app"
+  exit 0
+fi
+
+rm -rf dist/.stage dist/Lointain.app "$stamp_file" "$main_stat_file" "$helper_stat_file" "$sign_mode_file"
 app=$(./target/$profile/lointain-bundle "target/$profile" dist/.stage | tail -1)
 # A friendlier bundle name than the binary's (the filesystem ignores case, so stage it first).
 mv "$app" dist/Lointain.app
@@ -84,7 +182,7 @@ pb "Set :NSWebBrowserPublicKeyCredentialUsageDescription 'A site in Lointain wan
 
 # Embed Sparkle.framework for in-app updates (on for --release, off for debug; override with LOINTAIN_SPARKLE=0|1).
 sparkle_embedded=0
-if [[ "${LOINTAIN_SPARKLE:-$default_sparkle}" != "0" ]]; then
+if [[ "$want_sparkle" != "0" ]]; then
   sparkle_dir=$(scripts/fetch-sparkle.sh)
   mkdir -p dist/Lointain.app/Contents/Frameworks
   rm -rf dist/Lointain.app/Contents/Frameworks/Sparkle.framework
@@ -116,19 +214,15 @@ sign_sparkle() {
 
 if [[ "$profile" == "debug" ]]; then
   # When launched via Finder or `open dist/Lointain.app`, keep dev data out of the installed app's profile.
-  dev_home=${LOINTAIN_DEV_HOME:-$HOME/Library/Application Support/Lointain-Dev}
   pb "Add :LSEnvironment dict"
   pb "Delete :LSEnvironment:LOINTAIN_HOME"
   pb "Add :LSEnvironment:LOINTAIN_HOME string '$dev_home'"
 fi
 
-# Sign with a stable identity when there is one (LOINTAIN_SIGN, else the first Apple Development
-# certificate in the keychain): macOS then sees the same app after every rebuild, so the keychain
-# remembers "Always Allow". Without one, an ad-hoc signature (CEF's helpers need at least that
-# on Apple Silicon), which changes each build. LOINTAIN_SIGN=- forces ad-hoc.
-id=${LOINTAIN_SIGN:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/ {print $2; exit}')}
+used_sign="-"
 if [[ -n "$id" && "$id" != "-" ]] && sign_sparkle "$id" && codesign --force --deep --sign "$id" dist/Lointain.app >/dev/null 2>&1; then
   echo "signed with a stable identity" >&2
+  used_sign="$id"
 else
   # An ad-hoc build changes signature every time, so the keychain would ask again after each
   # rebuild and pages would wait on it: the app itself (opened from Finder or /Applications too)
@@ -136,5 +230,12 @@ else
   pb "Add :LSEnvironment:LOINTAIN_MOCK_KEYCHAIN string 1"
   sign_sparkle "-"
   codesign --force --deep --sign - dist/Lointain.app >/dev/null 2>&1 || true
+fi
+
+if [[ "$profile" == "debug" ]]; then
+  printf '%s\n' "$want_stamp" > "$stamp_file"
+  file_sig "target/$profile/lointain" > "$main_stat_file"
+  file_sig "target/$profile/lointain_helper" > "$helper_stat_file"
+  echo "$used_sign" > "$sign_mode_file"
 fi
 echo "$PWD/dist/Lointain.app"

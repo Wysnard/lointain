@@ -56,12 +56,77 @@
 # reports print in run order. Launch K of run N logs to target/check-live/run-N-K.log, and every
 # FAIL line names its log. A check that was killed is taken over by the next one, which first
 # stops the killed check's runs and apps (their pids are in the lock folder and in check-live/apps).
-# Usage: scripts/bundle.sh && scripts/check-live.sh
+# Usage: scripts/bundle.sh && scripts/check-live.sh [--list | RUN_OR_TAG ...]
+#   Examples: scripts/check-live.sh --list
+#             scripts/check-live.sh ext split
+#             scripts/check-live.sh 2 6 8
 set -uo pipefail
 cd "$(dirname "$0")/.."
 bin=dist/Lointain.app/Contents/MacOS/lointain
 out="$PWD/target/check-live"
 ext="$PWD/defaults/extensions/lointain-hello"
+
+# Run metadata for --list and tag filtering (number|slug|summary).
+RUN_META=(
+  "1|ext-popup|extension content script and popup over page"
+  "2|page-rect|page window lands on card; no extension control"
+  "3|downloads|download in sidebar, no Chromium bubble"
+  "4|signin-popup|sign-in popup window reports back to opener"
+  "5|background-sleep|background tab throttle, prompts, sleep+wake"
+  "6|lock-crash-recovery|HTTPS lock, cert error, crash recovery and reload"
+  "7|session-restore|tabs and window frame restore across relaunch"
+  "8|split-view|split view side-by-side, stacked, restored"
+  "9|drag-overlay|native drag overlay attach and detach"
+  "10|space-jars|Space cookie jar isolation across relaunch"
+  "11|ext-jars|extension popup and opened tab stay in Space jar"
+  "12|space-swipe|sidebar swipe switches Spaces, late momentum swallowed"
+  "13|clear-history|clearing history clears Chromium copy in all profiles"
+  "14|history-persist|visit survives quit and SIGKILL with Space jar"
+  "15|clear-hour|clearing last hour preserves older visits"
+  "16|history-expiry|keep_days deletes old visits from DB and Chromium"
+  "17|agent-task|agent task downloads blocked, Stop kills tree"
+  "18|agent-pill|agent pill placement, confirmations, added words"
+  "19|crash-report|crash offered as report on next start, not force quit"
+  "20|signals|SIGTERM/SIGINT/SIGHUP quits whole app cleanly"
+  "21|overlays|floating overlays over page (deaf vs interactive)"
+  "22|ext-no-page|extension popup with no page on screen"
+  "23|ext-late-popup|extension popup shown once at final size"
+)
+
+if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
+  awk 'NR>1 && /^#/{sub(/^# ?/,""); print; next} NR>1{exit}' "$0"
+  exit 0
+fi
+
+if [ "${1:-}" = "--list" ] || [ "${1:-}" = "-l" ]; then
+  printf "%-4s %-20s %s\n" "RUN" "TAG" "CHECK"
+  for entry in "${RUN_META[@]}"; do
+    IFS='|' read -r num slug desc <<<"$entry"
+    printf "%-4s %-20s %s\n" "$num" "$slug" "$desc"
+  done
+  exit 0
+fi
+
+# Resolve optional CLI arguments (run numbers or tag segments) into a run list.
+cli_only=""
+if [ $# -gt 0 ]; then
+  matched_nums=()
+  for tok in "$@"; do
+    found_any=0
+    for entry in "${RUN_META[@]}"; do
+      IFS='|' read -r num slug _desc <<<"$entry"
+      if [ "$tok" = "$num" ] || [ "$slug" = "$tok" ] || [[ "-$slug-" == *"-$tok"* ]]; then
+        matched_nums+=("$num")
+        found_any=1
+      fi
+    done
+    if [ "$found_any" = 0 ]; then
+      echo "check-live.sh: no run matched '$tok' (use --list to see runs)" >&2
+      exit 2
+    fi
+  done
+  cli_only=$(printf '%s\n' "${matched_nums[@]}" | awk '!seen[$0]++' | tr '\n' ' ')
+fi
 [ -x "$bin" ] || { echo "build first: scripts/bundle.sh"; exit 2; }
 if [ -n "$(find crates -name '*.rs' -newer "$bin" -print -quit)" ]; then
   echo "warning: crates/ has changes newer than the bundle; run scripts/bundle.sh first, or this checks old code" >&2
@@ -92,19 +157,29 @@ echo $$ >"$lock/pid"; : >"$lock/pids"
 trap 'rm -rf "$lock"' EXIT
 
 ok() { echo "  ok    $1"; }
-bad() { echo "  FAIL  $1 (log: ${log#$PWD/})"; fails=$((fails + 1)); }
+bad() {
+  echo "  FAIL  $1 (log: ${log#$PWD/})"
+  if [ -n "$log" ] && [ -f "$log" ]; then
+    local ctx
+    ctx=$(grep -E 'panicked at|TIMEOUT' "$log" 2>/dev/null | head -3)
+    if [ -n "$ctx" ]; then printf '%s\n' "$ctx" | sed 's/^/          /'; fi
+    ctx=$(grep -F '[poke] ' "$log" 2>/dev/null | tail -5)
+    if [ -n "$ctx" ]; then printf '%s\n' "$ctx" | sed 's/^/          /'; fi
+  fi
+  fails=$((fails + 1))
+}
 expect() { if grep -qF -- "$2" "$log"; then ok "$1"; else bad "$1 (no \"$2\" in log)"; fi; }
 # Set by each run (in its own subshell): its profile, its log (a launch's own, kept as
 # run-N-K.log when it ends), how many launches it made.
 home=""; log=""; id=""; runs=0; fails=0
-# launch SECS POKE [URL]: runs the app in the background until the plan quits it at SECS.
-# Environment set before the call (LOINTAIN_EXTENSIONS, LOINTAIN_DEBUG, ...) reaches the app.
+# launch SECS POKE [URL]: runs the app in the background until the plan quits it at SECS (or earlier
+# when the plan uses `then:quit` / `+0.2:quit`). Environment set before the call reaches the app.
 launch() {
   local secs=$1 pid
   LOINTAIN_HOME="$home" LOINTAIN_MUTE=1 LOINTAIN_MOCK_KEYCHAIN=1 LOINTAIN_BACKGROUND=1 \
     LOINTAIN_POKE="$2,$secs:quit" LOINTAIN_OPEN="${3:-}" "$bin" >"$log" 2>&1 &
   pid=$!; echo "$pid" >>"$out/apps"
-  for _ in $(seq 1 $(((secs + 20) * 2))); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+  for _ in $(seq 1 $(((secs + 20) * 10))); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
   if kill -0 "$pid" 2>/dev/null; then
     # Where it was stuck, for the report: the main thread's stack.
     sample "$pid" 2 -file "$out/stuck-$id-$((runs + 1)).txt" >/dev/null 2>&1
@@ -116,6 +191,9 @@ launch() {
   elif grep -qF 'showed_window=true' "$log"; then bad "a window showed on screen (it must stay under the desktop picture)"
   elif grep -qF 'background: took_focus=true' "$log"; then bad "the app became the active app (it must stay in the background)"
   else bad "the run ended without its background line (crashed or killed?)"; fi
+  local poke_err
+  poke_err=$(grep -E '^\[poke\] .*(TIMEOUT|FAILED|deadline [0-9.]+s exceeded)|^\[poke\] (unknown (wait|step)|malformed step) ' "$log" | head -1)
+  if [ -n "$poke_err" ]; then bad "poke step failed: $poke_err"; fi
 }
 
 wiki="https://en.wikipedia.org/wiki/Arc_(web_browser)"
@@ -148,7 +226,7 @@ run_1() {
 run_2() {
   echo "run 2: the page window lands exactly on the card; no extension, no content script"
   rm -rf "$home"
-  LOINTAIN_EXTENSIONS="" launch 13 "8:place=253;9;1058;842,9:page-rect,10:place=9;39;1302;812,11:page-rect,11.5:probe,12:dump" "$wiki"
+  LOINTAIN_EXTENSIONS="" launch 15 "wait-loaded,wait-rect,then:place=253;9;1058;842,+0.3:page-rect,+0.2:place=9;39;1302;812,+0.3:page-rect,+0.2:probe,+0.5:dump,+0.2:quit" "$wiki"
   expect "page on the card, sidebar shown" 'page-rect Some([253.0, 9.0, 1058.0, 842.0])'
   expect "page on the card, sidebar collapsed" 'page-rect Some([9.0, 39.0, 1302.0, 812.0])'
   expect "no extension, no marker" 'EXTENSION-MARKER:absent'
@@ -162,7 +240,7 @@ run_3() {
   python3 -I "$PWD/scripts/download-server.py" "$port" >/dev/null 2>&1 &
   srv=$!; disown $srv
   dl="$PWD/target/check-downloads"; rm -rf "$dl"; mkdir -p "$dl"
-  LOINTAIN_DOWNLOADS="$dl" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 12 "4:go=http://127.0.0.1:$port/file.zip,5.5:downloads,10:downloads,10.5:windows=dl" "http://127.0.0.1:$port/"
+  LOINTAIN_DOWNLOADS="$dl" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 18 "wait-loaded,then:go=http://127.0.0.1:$port/file.zip,+0.8:downloads,wait-download-done,then:downloads,+0.2:windows=dl,+0.2:quit" "http://127.0.0.1:$port/"
   kill $srv 2>/dev/null
   expect "the download starts in the sidebar" 'download "Quarterly report.zip"'
   if grep -q 'download "Quarterly report.zip".* Going' "$log"; then ok "progress shows while it runs"; else bad "no running state seen"; fi
@@ -221,7 +299,7 @@ run_6() {
   srv=$!; disown $srv
   dl="$PWD/target/check-crash-downloads"; rm -rf "$dl"; mkdir -p "$dl"
   local page="http://127.0.0.1:$port/"
-  LOINTAIN_DOWNLOADS="$dl" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 33 "6:dump,7:go=https://expired.badssl.com/,13:dump,14:go=http://http.badssl.com/,20:dump,21:go=$page,23:go=chrome://crash,25:dump,25.5:go=${page}file.zip,27.5:dump,28:retry-recovery,31:dump" "$wiki"
+  LOINTAIN_DOWNLOADS="$dl" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 35 "wait-loaded,then:dump,then:go=https://expired.badssl.com/,wait-url=expired.badssl.com,+0.8:dump,then:go=http://http.badssl.com/,wait-loaded=http.badssl.com,+0.3:dump,then:go=$page,wait-loaded=127.0.0.1,then:go=chrome://crash,wait-recovery,+0.3:dump,then:go=${page}file.zip,+1.2:dump,then:retry-recovery,wait-loaded=127.0.0.1,+0.4:dump,+0.2:quit" "$wiki"
   kill $srv 2>/dev/null
   expect "a valid https page gets the lock" 'secure=Some(true) pending=None failed=false'
   expect "a certificate error gets no lock and is marked" 'url=https://expired.badssl.com/'
@@ -264,10 +342,10 @@ run_7() {
 run_8() {
   echo "run 8: split view: two pages on their cards (12 pt apart, split::gap), stacked, restored after relaunch (a click between them needs focus: check-live-focus.sh)"
   rm -rf "$home"
-  LOINTAIN_EXTENSIONS="" launch 13 "5:split-open=https://www.gnu.org/,9:split?,9.5:split-flip,10.5:split?,11:dump" "$wiki"
+  LOINTAIN_EXTENSIONS="" launch 18 "wait-loaded,wait-rect,then:split-open=https://www.gnu.org/,wait-tabs=2,wait-loaded=gnu.org,+0.6:split?,+0.2:split-flip,+0.5:split?,+0.2:dump,+0.2:quit" "$wiki"
   expect "side by side, each on its half of the card" 'split axis=Row a=3 Some([252.0, 8.0, 524.0, 844.0]) b=4 Some([788.0, 8.0, 524.0, 844.0]) active=Some(4)'
   expect "stacked after ⌥⌘\\" 'split axis=Column a=3 Some([252.0, 8.0, 1060.0, 416.0]) b=4 Some([252.0, 436.0, 1060.0, 416.0])'
-  LOINTAIN_EXTENSIONS="" launch 10 "8:split?"
+  LOINTAIN_EXTENSIONS="" launch 15 "wait-loaded,wait-rect,+0.8:split?,+0.2:quit"
   expect "the split comes back after a relaunch, both pages made and placed, the keys where they were" 'split axis=Column a=3 Some([252.0, 8.0, 1060.0, 416.0]) b=4 Some([252.0, 436.0, 1060.0, 416.0]) active=Some(4)'
 }
 
@@ -363,7 +441,7 @@ run_13() {
 run_9() {
   echo "run 9: drag overlay attaches over the page edge and detaches cleanly on drag end"
   rm -rf "$home"
-  LOINTAIN_EXTENSIONS="" launch 7 "3:drag-at=126;260,3.5:drag-status,4:drag-at=246;260,4.5:drag-status,5:drag-end,5.5:drag-status" "$wiki"
+  LOINTAIN_EXTENSIONS="" launch 12 "wait-loaded,wait-rect,then:drag-at=126;260,+0.3:drag-status,+0.2:drag-at=246;260,+0.3:drag-status,+0.2:drag-end,+0.3:drag-status,+0.2:quit" "$wiki"
   expect "overlay stays detached during a vertical sidebar drag" 'drag-overlay shown=false attached=false win=Some('
   expect "overlay attaches when the lifted card crosses the sidebar edge" 'drag-overlay shown=true attached=true win=Some('
   expect "overlay detaches cleanly when the drag ends" 'at=None'
@@ -652,7 +730,7 @@ run_23() {
   echo "run 23: an extension's popup is seen only at its own size"
   rm -rf "$home"
   # Its page is empty until its script draws it, as a password manager's is.
-  LOINTAIN_EXTENSIONS="$PWD/crates/app/tests/pages/ext-late-popup" LOINTAIN_DEBUG=1 launch 9 "1:keep-bar,5:popup,7:popup" "https://www.gnu.org/"
+  LOINTAIN_EXTENSIONS="$PWD/crates/app/tests/pages/ext-late-popup" LOINTAIN_DEBUG=1 launch 15 "0:keep-bar,wait-loaded,wait-rect,then:popup,wait-popover,+0.5:popup,wait-no-popover,+0.2:quit" "https://www.gnu.org/"
   expect "it is shown once its page is drawn" '[popover] show 480x600 after'
   n=$(grep -cF '[popover] show ' "$log"); if [ "$n" -eq 1 ]; then ok "never while it is empty"; else bad "shown $n times, not once"; fi
 }
@@ -660,8 +738,14 @@ run_23() {
 # Longest first, so the slow runs do not start last.
 order="18 19 20 21 22 17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9 23"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
-# LOINTAIN_CHECK_ONLY="17 18": those runs alone, while working on what they check.
-order=${LOINTAIN_CHECK_ONLY:-$order}
+# CLI args or LOINTAIN_CHECK_ONLY="17 18": those runs alone, while working on what they check.
+if [ -n "$cli_only" ]; then
+  order="$cli_only"
+elif [ -n "${LOINTAIN_CHECK_ONLY:-}" ]; then
+  order="$LOINTAIN_CHECK_ONLY"
+fi
+n_checks=$(wc -w <<<"$order" | tr -d ' ')
+started=$(date +%s)
 rm -rf "$out"; mkdir -p "$out"
 pids=()
 # On exit (a kill, a timeout): stop each run first, so it cannot make its next launch, then its
@@ -682,12 +766,12 @@ trap 'exit 143' TERM INT
 running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/dev/null && n=$((n + 1)); done; echo $n; }
 # The sites the runs visit are our own pages on this Mac.
 source scripts/test-sites.sh
-echo "23 checks, $jobs at a time (about 60 s); each prints its report when all are done"
+echo "$n_checks check(s), $jobs at a time; each prints its report when all are done"
 exec 3>&2
 for n in $order; do
-  while [ "$(running)" -ge "$jobs" ]; do sleep 0.2; done
+  while [ "$(running)" -ge "$jobs" ]; do sleep 0.1; done
   # $id, not $n, names the run inside: a run's own checks may use n.
-  ( id=$n; home="$out/home-$n"; log="$out/live-$n.log"; runs=0; fails=0; "run_$id"; echo "$runs" >"$out/$id.done"; echo "  run $id done" >&3 ) >"$out/$n.out" 2>&1 &
+  ( t0=$(date +%s); id=$n; home="$out/home-$n"; log="$out/live-$n.log"; runs=0; fails=0; "run_$id"; echo "$runs" >"$out/$id.done"; echo "  run $id done ($(( $(date +%s) - t0 ))s)" >&3 ) >"$out/$n.out" 2>&1 &
   pids+=($!); echo $! >>"$lock/pids"
 done
 wait ${pids[@]+"${pids[@]}"}
@@ -700,5 +784,6 @@ done
 fails=$(cat "$out"/[0-9]*.out | grep -c '^  FAIL')
 for n in $(tr " " "\n" <<<"$order" | sort -n); do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
 
+elapsed=$(( $(date +%s) - started ))
 echo
-if [ "$fails" -eq 0 ]; then echo "all live checks passed (23 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all live checks passed ($n_checks checks, $runs launches, ${elapsed}s, no focus taken, no window shown)"; else echo "$fails live check(s) failed (${elapsed}s)"; exit 1; fi

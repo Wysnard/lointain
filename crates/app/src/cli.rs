@@ -443,6 +443,62 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
             emit(json, &data, || println!("ran {id}"));
             Ok(0)
         }
+        Cmd::Poke { step } => {
+            if matches!(step.as_str(), "--list" | "-l" | "--help" | "-h" | "list" | "help") {
+                print!("{}", crate::poke::step_list_text());
+                return Ok(0);
+            }
+            if step.starts_with("wait-") {
+                let head = step.split_once('=').map_or(step.as_str(), |(h, _)| h);
+                let max_wait = match head.split_once('@') {
+                    Some((_, raw)) => {
+                        let secs = raw
+                            .parse::<f64>()
+                            .ok()
+                            .filter(|v| v.is_finite() && *v > 0.0)
+                            .and_then(|v| Duration::try_from_secs_f64(v).ok())
+                            .ok_or_else(|| format!("invalid wait timeout {raw:?} in {step:?} (must be > 0)"))?;
+                        secs
+                    }
+                    None => timeout,
+                };
+                let started = Instant::now();
+                loop {
+                    let data = call_target(dir, parsed, &IpcRequest::Poke { step: step.clone() }, timeout)?;
+                    if data.get("status").and_then(|v| v.as_str()) == Some("ready") {
+                        let secs = started.elapsed().as_secs_f64();
+                        emit(json, &serde_json::json!({ "step": step, "status": "ready", "elapsed_s": secs }), || {
+                            println!("{step} ok ({secs:.2}s)");
+                        });
+                        return Ok(0);
+                    }
+                    if started.elapsed() >= max_wait {
+                        let st = data.get("state").and_then(|v| v.as_str()).unwrap_or("");
+                        let hint = step
+                            .split_once('=')
+                            .and_then(|(h, a)| {
+                                let (prefix, raw) = a.rsplit_once('@')?;
+                                raw.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0)?;
+                                let wname = h.split_once('@').map_or(h, |(n, _)| n);
+                                Some(format!("; hint: put @SECS before '=', e.g. {wname}@{raw}={prefix}"))
+                            })
+                            .unwrap_or_default();
+                        return Err(format!("{step} TIMEOUT ({:.1}s; {st}{hint})", started.elapsed().as_secs_f64()));
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+            let data = call_target(dir, parsed, &IpcRequest::Poke { step: step.clone() }, timeout)?;
+            // `check?` defers stray-page checks by 500ms in plan mode; mirror that recheck in live IPC mode.
+            if step.trim() == "check?" && data.get("status").and_then(|v| v.as_str()) == Some("pending") {
+                std::thread::sleep(Duration::from_millis(500));
+                let recheck = call_target(dir, parsed, &IpcRequest::Poke { step: "check?again".into() }, timeout)?;
+                emit(json, &recheck, || println!("poked check?again"));
+                return Ok(0);
+            }
+            emit(json, &data, || println!("poked {step}"));
+            Ok(0)
+        }
         // ---- Page automation over socket (live app OR --session daemon) ----
         cmd @ (Cmd::Goto { .. }
         | Cmd::Snapshot { .. }

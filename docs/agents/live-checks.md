@@ -2,27 +2,56 @@
 
 When to run one, and the rules on focus and on the installed app, are in `AGENTS.md` ("Only when needed"): read those first.
 
-- **`scripts/check-live.sh` takes no focus: agents may run it** (no `LOINTAIN_E2E`, about 60 s: its 23 runs go 4 at a time, `LOINTAIN_CHECK_JOBS` to change, `LOINTAIN_CHECK_ONLY="17 18"` for some of them, after `scripts/bundle.sh`, needs an unlocked screen and no network: every site it names is our own page on this Mac, below). The whole app runs with `LOINTAIN_BACKGROUND=1` (`engine::Options::background`): a process that cannot become the active app (as the trace check), its windows kept under the desktop picture (`mac::keep_windows_under_desktop`: on no display to see, even one with a bare desktop) and deaf to the mouse, `activate` a no-op, App Nap held off, and the UI woken from Chromium's heartbeat (a covered window gets no frame callbacks). Each run quits itself and must log `background: took_focus=false showed_window=false`; each run's log is `target/check-live/run-N-K.log`, and a run that hangs is sampled into `target/check-live/stuck-N-K.txt`. A check that was killed leaves `target/check-live.lock` behind; the next one takes it over when the pid inside is gone. Its crash is made on a settled local page: Chromium keeps retrying a page whose load failed, and the page a retry brings after the crash rightly takes the crash screen's place. That screen goes only when another page arrives (`Event::Loaded`, or `Event::Url` with another address), never because one was asked for (`State::leave_failed_load`). It never stops another Lointain. Runs 10 and 11 are the space jars' (a cookie set just before quit comes back, a page in the original profile made after a jar's page keeps to its own; an extension's popup and the tab it opens stay in the Space of the page under it). A new live check goes here when it does not need focus: drive it with `LOINTAIN_POKE` steps that need no bar (`open=URL` opens a tab; for the jars, `space=NAME`, `move=NAME`, `accept`, `cancel`, `toast-action`, `clear-history=hour|today|week|all`, `remove-page=URL`, `type-page=TEXT` and `state?`, which prints the confirm, the focus, the pages kept behind Undo, each tab's jar and the toast).
-- **No check visits a real site.** A script that sources `scripts/test-sites.sh` (`check-traces.sh`, `check-live.sh`, `check-live-focus.sh`, `break-live.sh`) sends every http and https address Lointain opens to `scripts/test-sites.py` on this Mac, which answers with `crates/app/tests/pages/sites/<site>.html` and a 404 for any other site. So a check keeps a real address (`https://www.gnu.org/`, with the lock; `expired.badssl.com` has a certificate Chromium refuses) and needs no network. A new site is a new page there. Only debug builds listen to it (`LOINTAIN_TEST_SITES`). www.gnu.org stopped answering this Mac in December 2026, probably for being asked too often: do not point a check at someone's site, nor `curl` one in a loop.
-- **`scripts/check-page-tools.sh` takes no focus: what `lointain mcp`'s tools answer on real pages** (after `scripts/bundle.sh`, about 40 s, no network, no model). A hidden session opens the pages in `crates/app/tests/pages/tools` and `scripts/check-page-tools.py` asserts the answers: a field is never named by another's words, a click never opens a Mac menu or dialog, a password is never read out, what a click or typing did is what the page holds. Run it after a change to the page scripts in `crates/core/src/cli.rs` or to `crates/core/src/mcp.rs`, and add the page that shows a new fault there.
-- **`scripts/session.sh` takes no focus: your own Lointain to drive** (after `scripts/bundle.sh`). Each session is the whole app in the background, muted, with its own profile and control socket, so any number of agents can run one at once. Use it for a live look that no check script covers; never drive the dev or the installed profile for that.
-  ```sh
-  s=$(scripts/session.sh start)                    # temporary: a new profile in /tmp/lointain-<uid>, deleted by stop
-  scripts/session.sh cli "$s" open http://127.0.0.1:8000/  # any `lointain` CLI command (status, snapshot, click, screenshot, ...)
-  scripts/session.sh stop "$s"                     # always stop what you started (`stop --all`: this checkout's)
-  scripts/session.sh start login-test [URL]        # named: kept in target/sessions between starts; `rm login-test` deletes it
-  LOINTAIN_HOME=$(scripts/session.sh home) ...     # only the folder, for a script of your own
-  ```
-  - **Default to a temporary one.** Name a session only when its tabs or logins must survive a restart.
-  - Settings: `LOINTAIN_SESSIONS_DIR` (named ones, default `target/sessions`), `LOINTAIN_TMP_SESSIONS_DIR` (temporary ones), and any `LOINTAIN_*` the app reads (`LOINTAIN_POKE`, `LOINTAIN_EXTENSIONS`, `LOINTAIN_DEBUG`, ...) given to `start`. The app's log is `app.log` in the folder `list` prints.
-  - It touches only this checkout's sessions. Stop them before `scripts/bundle.sh`, which replaces the app they run from.
-  - Not the CLI's own `--session NAME`: that is Chromium alone, with no browser UI. After changing the script, run `scripts/check-session.sh`.
-- **macOS keeps 25 crash files for one program's name** (`~/Library/Logs/DiagnosticReports`), then writes no more, so a real crash's report has no stack. Run 19 crashes Lointain on purpose and deletes the file of that crash only. If it says macOS wrote no file, move old `lointain-*.ips` files out of that folder: some may be real crashes, so don't delete them.
-- **`scripts/break-live.sh` takes no focus: the live break hunt** (after `scripts/bundle.sh`, about 7 min for all, or name scenarios: `scripts/break-live.sh 34-leave-dialog-control`). Each `scripts/break-live/*.sh` is a hostile user-shaped sequence (shortcuts, the bar, real AppKit clicks into the sidebar with `click-ui`/`cmd-click-ui`, keys and clicks into pages, `click-dialog` on Chromium's dialogs, the CLI or file edits in a `HOOK`, `KILL_AT` for a crash, `RELAUNCH`); hostile pages are in `crates/app/tests/pages/break/`. A run fails on a panic, a crash, a hang, focus taken, a plan cut short, or a `check?` step finding a broken invariant (`Browser::check`, two overlay modals, a page on screen that is not the active tab or its partner); A scenario setting `KNOWN="#N"` reproduces an open finding of the report: its `KNOWN_EXPECT`/`KNOWN_EXPECT2`/`KNOWN_REJECT` state the right behaviour, so it reads KNOWN until fixed (anything else wrong in it is still a FAIL); every planned step must log its line; the exit status is 1 only on a FAIL. `scripts/break-live.sh planted/p1-stray-page planted/p2-crash` must both FAIL. Logs and window shots (`shot=NAME`, no focus) in `target/break-live/<name>/`. Its findings of 2026-12-20: `docs/reports/live-break-hunt-2026-12-20.md`. Synthetic drags and right-clicks do not reach Rune, and a background run shows no bar window.
+## Pick the right script
+
+| I want to… | Run this (after `scripts/bundle.sh`) | Focus? |
+|---|---|---|
+| Drive and inspect one live app without restarting Chromium | `scripts/session.sh start --test-sites …` | No (background) |
+| Run automated end-to-end Chromium/AppKit regression checks | `scripts/check-live.sh [RUN_OR_TAG ...]` (`--list` for tags) | No (background) |
+| Verify `lointain mcp` page scripts (`crates/core/src/cli.rs`, `mcp.rs`) | `scripts/check-page-tools.sh` | No (background) |
+| Run hostile user-shaped break-hunt scenarios | `scripts/break-live.sh [scenario ...]` | No (background) |
+| Test real keyboard focus into pages or foreground bar visuals | `LOINTAIN_E2E=1 scripts/check-live-focus.sh` (ask owner first) | **Yes** |
+
+## Interactive investigation: `scripts/session.sh`
+
+Each session is the whole app in the background, muted, with its own profile and control socket, so several agents can run one at once without touching each other's, the dev profile, or the installed app. Prefer this over `live.sh` / focus-taking runs for live investigation. Quote `?` steps in zsh so the shell does not try to glob them.
+
+```sh
+s=$(scripts/session.sh start --test-sites https://www.gnu.org/)     # temporary background session (--rebuild to bundle first; --foreground with LOINTAIN_E2E=1 restores focus on stop)
+scripts/session.sh poke --list                                      # print every supported poke step and wait-* gate
+scripts/session.sh poke "$s" wait-loaded wait-rect 'state?' windows # run poke/wait steps live over IPC without restarting Chromium
+scripts/session.sh inspect "$s"                                     # starts with a 1-line active-tab OK/FAILED status, then state?/focus?/split?/overlays?/windows/check? (exits non-zero on failed load or check BAD)
+scripts/session.sh shot "$s" before                                 # window-server PNG capture into session's shots/ dir (deduplicated)
+scripts/session.sh cli "$s" open http://127.0.0.1:8000/             # any `lointain` CLI command (status, snapshot, click, screenshot, ...)
+scripts/session.sh log "$s" 40                                      # tail of app.log
+scripts/session.sh stop "$s"                                        # always stop what you started (`stop --all`: this checkout's)
+scripts/session.sh start login-test [URL]                           # named: kept in target/sessions between starts; `rm login-test` deletes it
+LOINTAIN_HOME=$(scripts/session.sh home) ...                        # only the folder, for a script of your own
+```
+
+- **Default to a temporary session.** Name one only when tabs or logins must survive a restart.
+- **Truthful gates:** `wait-loaded` and `inspect` fail immediately (non-zero, with reason) on recovery/load-failed pages as well as Chromium certificate and security/policy errors (e.g. `https://expired.badssl.com/`, `http://127.0.0.1:1/`), and `inspect` checks both the active tab and its active split partner. HTTP 404/500 responses count as loaded because the server answered with a page.
+- **Background screenshot caveat:** in a background session macOS skips redrawing occluded Rune UI windows, so the command bar (`overlays?` reports `Bar none`), sidebar, address bar, and native recovery screens ("This page didn't load") can be stale or blank in `shot` PNGs. Use `session.sh inspect` for live UI/recovery state, `lointain --scene <name> --snap` for Rune UI pixels (including recovery screens), or `LOINTAIN_E2E=1 session.sh start --foreground` for live UI captures.
+- **Isolation & cleanup:** only touches this checkout's sessions (`LOINTAIN_SESSIONS_DIR` defaults to `target/sessions`; temp sessions live in `LOINTAIN_TMP_SESSIONS_DIR`). Stop sessions before `scripts/bundle.sh`. Not the CLI's own `--session NAME` (which is Chromium alone, with no browser UI). After changing `session.sh` or `test-sites.py`, run `scripts/check-session.sh`.
+
+## Automated suites (no focus)
+
+- **`scripts/check-live.sh`:** 23 independent runs, 4 at a time (`LOINTAIN_CHECK_JOBS` to change, `--list` to see tags, pass numbers or tags like `scripts/check-live.sh ext split` or `LOINTAIN_CHECK_ONLY="17 18"`). Needs an unlocked screen and no network. Debug bundles (`scripts/bundle.sh`) are incremental unless `--full` is passed.
+  - Each run logs to `target/check-live/run-N-K.log` (hangs sample into `stuck-N-K.txt`), quits itself, and must log `background: took_focus=false showed_window=false`. A stale `target/check-live.lock` from a killed run is taken over automatically.
+  - Prefer event-driven `wait-*` gates (`wait-loaded`, `wait-url=`, `wait-title=`, `wait-rect`, `wait-popover`, `wait-no-popover`, `wait-download-done`, `wait-recovery`, `wait-tabs=N`, `wait-space=NAME`) and relative `then:` / `+0.3:` steps over fixed timestamps. Run `scripts/session.sh poke --list` for all step names.
+  - Crash recovery (run 6) runs on a settled local page: the crash screen clears only when another page arrives (`Event::Loaded`, or `Event::Url` with another address), never because one was asked for (`State::leave_failed_load`). Runs 10–11 test Space cookie jars.
+  - **Crash report cap:** macOS keeps 25 `lointain-*.ips` files in `~/Library/Logs/DiagnosticReports` then stops writing new ones. Run 19 deletes only its own planted crash file; if it warns macOS wrote no file, move old files out (don't delete blindly).
+- **No check visits a real site.** Any script sourcing `scripts/test-sites.sh` (`check-traces.sh`, `check-live.sh`, `check-live-focus.sh`, `break-live.sh`, and `session.sh --test-sites`) routes all HTTP/HTTPS requests to `scripts/test-sites.py`, which serves `crates/app/tests/pages/sites/<site>.html` (and 404 for unknown hosts). `expired.badssl.com` serves an untrusted cert so Chromium refuses it. Only debug builds honor `LOINTAIN_TEST_SITES`. Do not point checks at live third-party sites.
+- **`scripts/check-page-tools.sh`:** verifies `lointain mcp` tool responses on `crates/app/tests/pages/tools` (~40 s, no network, no model) via `scripts/check-page-tools.py`. Run after changing page scripts in `crates/core/src/cli.rs` or `crates/core/src/mcp.rs`.
+- **`scripts/break-live.sh`:** live break hunt (~7 min for all scenarios, or name specific ones: `scripts/break-live.sh 34-leave-dialog-control`). Each `scripts/break-live/*.sh` runs hostile user-shaped steps (`click-ui`, `click-dialog`, `HOOK`, `KILL_AT`, `RELAUNCH`) against `crates/app/tests/pages/break/`. Fails on panic, crash, hang, focus taken, cut-short plan, step failure, or `check BAD`. Scenarios with `KNOWN="#N"` report `KNOWN` while the bug still reproduces. `scripts/break-live.sh planted/p1-stray-page planted/p2-crash` must both FAIL. Logs and shots go to `target/break-live/<name>/`.
+
+## How background mode works
+
+`LOINTAIN_BACKGROUND=1` (`engine::Options::background`) starts Lointain as a process that cannot become the active app, keeps its windows under the desktop picture (`mac::keep_windows_under_desktop`), ignores mouse events, makes `activate` a no-op, holds off App Nap, and wakes the UI from Chromium's heartbeat (because an occluded macOS window receives no display-link frame callbacks).
 
 ## After a Codex release, and before one of ours
 
-Lointain gives Codex a task only while Codex confirms its lock, and stops at anything it does not know. So a new Codex can end every task until Lointain knows it. These three run the Codex on this Mac against a stand-in model (no model is called, no focus taken, about 20 s):
+Lointain gives Codex a task only while Codex confirms its lock, and stops at anything it does not know. These three run the Codex on this Mac against a stand-in model (no model called, no focus taken, ~20 s):
 
 ```sh
 cargo test -p lointain --test whole_app -- --ignored the_real_codex --nocapture

@@ -62,10 +62,14 @@ mkdir -p "$work/src"
 git archive "$sha" | tar -x -C "$work/src"
 build() { (cd "$work/src" && CARGO_TARGET_DIR="$work/target" nice -n 10 cargo "$@" >>"$log" 2>&1); }
 # What agents and the hooks build: the headless app (snapshots, scenes), the bundle's binaries
-# (scripts/bundle.sh) and every test binary (the pre-commit hook, cargo test --workspace).
+# (scripts/bundle.sh), the shared `--features tooling` app test suites (pre-commit, check-changed),
+# every plain workspace test binary (cargo test --workspace), and standalone `lointain-ui` tests
+# (whose reduced `rune` feature set otherwise cold-compiles `rune-runtime` at opt-level 2).
 if ! build build -q -p lointain --features tooling \
+  || ! build test -q -p lointain --features tooling --test engine_replay --test ui_flows --test perf_gate --no-run \
   || ! build build -q -p lointain -p lointain-engine --bins \
-  || ! build test -q --workspace --no-run; then
+  || ! build test -q --workspace --no-run \
+  || ! build test -q -p lointain-ui --no-run; then
   say "FAILED: the seed did not build at ${sha:0:10} (see above); the old seed stays"
   exit 1
 fi

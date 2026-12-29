@@ -43,4 +43,21 @@ ok "rm deletes a named one" '[ ! -e "$root/named/keep" ]'
 $S stop --all
 ok "stop --all leaves nothing" '[ -z "$($S list)" ]'
 ok "a name that is a path is refused" '! $S start ../x 2>/dev/null'
+
+# Interactive --test-sites + live poke/inspect + failure signalling (stays alive past start, cleans up on stop).
+ts=$($S start --test-sites https://www.gnu.org/)
+ts_pid=$(cat "$root/tmp/$ts/test-sites.pid" 2>/dev/null || echo "")
+ok "--test-sites starts a watched server" '[ -n "$ts_pid" ] && kill -0 "$ts_pid" 2>/dev/null'
+sleep 2
+ok "test-sites stays alive after start returns" 'kill -0 "$ts_pid" 2>/dev/null'
+ok "live poke wait-loaded and inspect succeed on a served test site" '$S poke "$ts" wait-loaded wait-rect >/dev/null && $S inspect "$ts" >/dev/null'
+$S poke "$ts" "open=https://news.ycombinator.com/" "wait-tabs=2" "wait-loaded=news.ycombinator.com" >/dev/null
+ok "a second test site opened later loads its real title" '$S poke "$ts" "state?" | grep -qF "title=\"Hacker News\""'
+ok "wait-loaded fails on certificate error (expired.badssl.com)" '$S poke "$ts" "open=https://expired.badssl.com/" >/dev/null && ! $S poke "$ts" "wait-loaded@8" 2>/dev/null'
+ok "inspect reports FAILED and exits non-zero on certificate error" 'out=$($S inspect "$ts" 2>&1); rc=$?; [ "$rc" -ne 0 ] && printf "%s\n" "$out" | head -3 | grep -q "FAILED:"'
+ok "wait-loaded fails on unsafe port (127.0.0.1:1)" '$S poke "$ts" "open=http://127.0.0.1:1/" >/dev/null && ! $S poke "$ts" "wait-loaded@8" 2>/dev/null'
+ok "negative wait timeout and bad key are rejected without panicking" '! $S poke "$ts" "wait-popover@-1" 2>/dev/null && ! $S poke "$ts" "key=zzz+q" 2>/dev/null && ! $S poke "$ts" "press-window=€" 2>/dev/null'
+$S stop "$ts"
+sleep 0.7
+ok "test-sites exits after session stop" '! kill -0 "$ts_pid" 2>/dev/null'
 exit $fail

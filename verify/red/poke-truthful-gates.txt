@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --features tooling --lib poke::
+# defect: crates/app/src/poke.rs:335 edit: Fail wait-loaded while crash recovery retry is still in flight
+# exit: 101
+# digest: f4d6e4d3af9cfe65
+FAIL  poke-truthful-gates. a planted defect made the check fail at crates/app/src/poke.rs:335: edit: Fail wait-loaded while crash recovery retry is still in flight (exit 101)
+running 7 tests
+..... 5/7
+poke::tests::wait_loaded_reports_failed_only_after_retry_finishes_and_rejects_bad_args --- FAILED
+.
+failures:
+
+---- poke::tests::wait_loaded_reports_failed_only_after_retry_finishes_and_rejects_bad_args stdout ----
+
+thread 'poke::tests::wait_loaded_reports_failed_only_after_retry_finishes_and_rejects_bad_args' (23711727) panicked at crates/app/src/poke.rs:1393:9:
+assertion `left == right` failed
+  left: Failed("recovery kind=Unavailable heading=\"This page didn’t load\"")
+ right: Pending
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    poke::tests::wait_loaded_reports_failed_only_after_retry_finishes_and_rejects_bad_args
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 299 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `-p lointain --lib`

@@ -3,42 +3,121 @@
 # runs the headless replay tests, the headless UI flows (ui_flows, which the event sweep rests on)
 # and the headless perf gate (crates/app/tests/perf_gate.rs: idle frames do nothing, repeated page
 # news costs no redraw; it counts work and never times it, so a busy Mac refuses no commit)
-# when the commit touches Rust code or the board's paths (design/journeys.toml, which the UI flows
-# check), and the seam's and the pump's unit tests when it touches the
-# engine. No window, no Chromium, no focus taken. The live perf audit (real Chromium) runs before
-# a push: pre-push. Installed by scripts/install-hooks.sh. Skip once with `git commit --no-verify`.
+# when the commit touches browser Rust code or the board's paths (design/journeys.toml, which the
+# UI flows check), and the seam's and the pump's unit tests when it touches the engine. If only
+# crates/docs/ changed, runs lointain-docs tests instead of rebuilding the browser.
+# No window, no Chromium, no focus taken. The live perf audit (real Chromium) runs before a push:
+# pre-push. Installed by scripts/install-hooks.sh. Skip once with `git commit --no-verify`.
 #
-# How it runs: cargo builds the three app suites once (a build error shows as cargo prints it),
-# then they run side by side, with the environment `cargo test` gives them (.cargo/config.toml's
-# [env]). Every suite runs even when one fails, so one commit
-# shows every failure. Most of what a commit waits after an edit is compiling the app crate.
+# How it runs: cargo builds every needed test binary in one invocation, then runs them side by side
+# with the environment `cargo test` gives them (.cargo/config.toml's [env]). Every suite runs even
+# when one fails, so one commit shows every failure with exact test names, assertion diffs, and
+# copy-paste rerun commands.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 staged=$(git diff --cached --name-only)
-if ! printf '%s\n' "$staged" | grep -qE '^(crates/|Cargo\.(toml|lock)$|design/journeys\.toml$)'; then
+
+touches_browser=0
+touches_engine=0
+touches_docs=0
+touches_cli=0
+if printf '%s\n' "$staged" | grep -qE '^(crates/(core|ui|engine|app)/|Cargo\.(toml|lock)$|design/journeys\.toml$)'; then
+  touches_browser=1
+fi
+if printf '%s\n' "$staged" | grep -qE '^(crates/(engine|core)/|Cargo\.(toml|lock)$)'; then
+  touches_engine=1
+fi
+if printf '%s\n' "$staged" | grep -qE '^(crates/app/src/(cli|ipc)\.rs|crates/core/src/cli\.rs|crates/app/tests/whole_app/cli_ipc\.rs)$'; then
+  touches_cli=1
+fi
+if printf '%s\n' "$staged" | grep -qE '^crates/docs/'; then
+  touches_docs=1
+fi
+
+if [ "$touches_browser" = 0 ] && [ "$touches_docs" = 0 ]; then
   exit 0
 fi
-started=$(date +%s)
-echo "pre-commit: building, then the replay tests, UI flows and perf gate (the seam's unit tests when the engine changed)"
+
+now_ms() { python3 -I -c 'import time; print(int(time.monotonic()*1000))'; }
+fmt_s() { awk -v ms="$1" 'BEGIN { printf "%.1fs", ms/1000 }'; }
+
+started_ms=$(now_ms)
 mkdir -p target  # a fresh clone has none yet
 log=target/pre-commit.log
 : >"$log"
-failed=()
-say_failed() {
-  grep -E -A2 'panicked at|error(\[|:)' "$log" | head -30 >&2 || true
+
+# Docs-only change: test lointain-docs without rebuilding the browser.
+if [ "$touches_browser" = 0 ] && [ "$touches_docs" = 1 ]; then
+  echo "pre-commit: crates/docs only — running lointain-docs tests"
+  if ! cargo test -q -p lointain-docs >>"$log" 2>&1; then
+    tail -40 "$log" >&2
+    echo "pre-commit: lointain-docs failed (full output: $log). Fix it, or commit with --no-verify to skip." >&2
+    exit 1
+  fi
+  echo "pre-commit: ok (docs $(fmt_s $(( $(now_ms) - started_ms ))))"
+  exit 0
+fi
+
+echo "pre-commit: building, then the replay tests, UI flows and perf gate$([ "$touches_engine" = 1 ] && echo ' + engine seam tests')$([ "$touches_cli" = 1 ] && echo ' + cli_ipc')"
+
+say_compile_failed() {
+  python3 -I - "$log" >&2 <<'PY'
+import pathlib, re, sys
+lines = pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines()
+shown = 0
+i = 0
+while i < len(lines) and shown < 45:
+    if re.match(r"^error(\[|:)", lines[i]):
+        end = min(len(lines), i + 8)
+        for j in range(i, end):
+            print(lines[j])
+            shown += 1
+            if j > i and not lines[j].strip():
+                break
+        i = end
+    else:
+        i += 1
+if shown == 0:
+    for l in lines[-25:]:
+        print(l)
+PY
   echo "pre-commit: $1 (full output: $log). Fix it, or commit with --no-verify to skip." >&2
   exit 1
 }
 
-if ! cargo test --no-run -p lointain --test engine_replay --test ui_flows --test perf_gate >>"$log" 2>&1; then
-  say_failed "the tests did not build"
+# Build lointain-engine --lib separately when needed so `--lib` never also links lointain's
+# unused lib test binary.
+if [ "$touches_engine" = 1 ]; then
+  if ! cargo test --no-run -p lointain-engine --lib >>"$log" 2>&1; then
+    say_compile_failed "the engine tests did not build"
+  fi
 fi
+app_test_args=(--test engine_replay --test ui_flows --test perf_gate)
+if [ "$touches_cli" = 1 ]; then
+  app_test_args+=(--test whole_app)
+fi
+if ! cargo test --no-run -p lointain --features tooling "${app_test_args[@]}" >>"$log" 2>&1; then
+  say_compile_failed "the tests did not build"
+fi
+build_ms=$(( $(now_ms) - started_ms ))
+
 exe() { # cargo prints the path relative to here, or absolute when CARGO_TARGET_DIR is outside
-  local p; p=$(sed -n "s|.*Executable tests/$1\.rs (\(.*\))|\1|p" "$log" | tail -1)
+  local p; p=$(sed -n "s|.*Executable $1 (\(.*\))|\1|p" "$log" | tail -1)
   case "$p" in /*|"") echo "$p" ;; *) echo "$PWD/$p" ;; esac
 }
-replay=$(exe engine_replay); flows=$(exe ui_flows); gate=$(exe perf_gate)
-[ -n "$replay" ] && [ -n "$flows" ] && [ -n "$gate" ] || say_failed "cargo did not say where the test binaries are"
+replay=$(exe 'tests/engine_replay\.rs')
+flows=$(exe 'tests/ui_flows\.rs')
+gate=$(exe 'tests/perf_gate\.rs')
+cli_ipc=""
+if [ "$touches_cli" = 1 ]; then
+  cli_ipc=$(exe 'tests/whole_app\.rs')
+fi
+seam=""
+if [ "$touches_engine" = 1 ]; then
+  seam=$(sed -n "s|.*Executable unittests src/lib\.rs (\(.*lointain_engine.*\))|\1|p" "$log" | tail -1)
+  case "$seam" in /*|"") ;; *) seam="$PWD/$seam" ;; esac
+fi
+[ -n "$replay" ] && [ -n "$flows" ] && [ -n "$gate" ] || say_compile_failed "cargo did not say where the test binaries are"
 
 # What `cargo test` sets for a test it runs: [env] from .cargo/config.toml (bundled fonts only,
 # the CEF folder), and the package folder as the working folder.
@@ -57,31 +136,101 @@ for k, v in env.items():
     else:
         val = v
     print(f"export {k}={shlex.quote(str(val))}")
-' 2>>"$log") || say_failed "could not read [env] from .cargo/config.toml"
+' 2>>"$log") || say_compile_failed "could not read [env] from .cargo/config.toml"
 eval "$envs"
+
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 pids=()
-suite() { # name dir binary args...: runs one suite, its output and exit code kept apart
+suite() { # name dir binary args...: runs one suite, its output, exit code, and duration kept apart
   local name=$1 dir=$2; shift 2
-  # `|| code=$?`: with `set -e`, a failing suite would end the subshell before its code is written.
-  (code=0; cd "$dir" && "$@" >"$work/$name" 2>&1 || code=$?; echo $code >"$work/$name.code")
+  (
+    t0=$(now_ms)
+    code=0
+    cd "$dir" && "$@" >"$work/$name" 2>&1 || code=$?
+    echo $code >"$work/$name.code"
+    echo $(( $(now_ms) - t0 )) >"$work/$name.ms"
+  )
 }
 run() { suite "$@" & pids+=($!); }  # the same, in the background
 run replay crates/app "$replay" -q
 run flows crates/app "$flows" -q
-if printf '%s\n' "$staged" | grep -qE '^(crates/engine/|crates/core/|Cargo\.(toml|lock)$)'; then
-  run seam . cargo test -q -p lointain-engine --lib -- seam:: pump:: pointer::
+if [ "$touches_engine" = 1 ]; then
+  if [ -n "$seam" ] && [ -x "$seam" ]; then
+    run seam crates/engine "$seam" -q seam:: pump:: pointer::
+  else
+    run seam . cargo test -q -p lointain-engine --lib -- seam:: pump:: pointer::
+  fi
 fi
 run gate crates/app "$gate" -q
+if [ "$touches_cli" = 1 ] && [ -n "$cli_ipc" ] && [ -x "$cli_ipc" ]; then
+  run cli_ipc crates/app "$cli_ipc" -q cli_ipc::
+fi
+
 # Each pid by name: bash 3.2's bare `wait` can return before its jobs end.
-for p in "${pids[@]}"; do wait "$p" || true; done  # each suite's result is in its .code file
-for t in replay flows seam gate; do
-  if [ "$t" = seam ] && [ ! -f "$work/seam" ]; then continue; fi  # the engine was not staged
+for p in "${pids[@]}"; do wait "$p" || true; done
+
+failed=()
+timings=()
+for t in replay flows seam gate cli_ipc; do
+  if [ "$t" = seam ] && [ ! -f "$work/seam" ]; then continue; fi
+  if [ "$t" = cli_ipc ] && [ ! -f "$work/cli_ipc" ]; then continue; fi
   [ -f "$work/$t.code" ] || { failed+=("$t (no result)"); continue; }
   cat "$work/$t" >>"$log"
+  ms=$(cat "$work/$t.ms" 2>/dev/null || echo 0)
+  timings+=("$t $(fmt_s "$ms")")
   [ "$(cat "$work/$t.code")" = 0 ] || failed+=("$t")
 done
+
 if [ ${#failed[@]} -gt 0 ]; then
-  say_failed "failed: ${failed[*]} (replay = engine_replay, flows = ui_flows, seam = the engine's unit tests, gate = perf_gate)"
+  python3 -I - "$work" "${failed[@]}" >&2 <<'PY'
+import pathlib, re, sys
+
+work = pathlib.Path(sys.argv[1])
+suites = sys.argv[2:]
+rerun_map = {
+    "replay": "cargo test -p lointain --features tooling --test engine_replay",
+    "flows": "cargo test -p lointain --features tooling --test ui_flows",
+    "gate": "cargo test -p lointain --features tooling --test perf_gate",
+    "seam": "cargo test -p lointain-engine --lib",
+    "cli_ipc": "cargo test -p lointain --features tooling --test whole_app -- cli_ipc::",
+}
+reruns = []
+for s in suites:
+    f = work / s
+    if not f.exists():
+        print(f"pre-commit: {s} produced no output")
+        continue
+    text = f.read_text(errors="replace")
+    # Parse per-test failure blocks: "---- <test> stdout ----" ... up to next "---- " or "failures:"
+    blocks = re.findall(r"---- (\S+) stdout ----\n(.*?)(?=\n---- |\nfailures:\n|\Z)", text, re.S)
+    print(f"=== {s} failed ({len(blocks) or '?'} test(s)) ===")
+    if not blocks:
+        for line in text.splitlines()[-20:]:
+            print("  " + line)
+        if s in rerun_map:
+            reruns.append(rerun_map[s])
+        continue
+    for name, body in blocks[:5]:
+        print(f"  FAIL {name}")
+        body_lines = [l for l in body.splitlines() if l.strip()]
+        for l in body_lines[:10]:
+            print(f"    {l}")
+        if len(body_lines) > 10:
+            print(f"    ... ({len(body_lines) - 10} more lines)")
+        if s in rerun_map and len(reruns) < 4:
+            reruns.append(f"{rerun_map[s]} {name} -- --nocapture")
+    if len(blocks) > 5:
+        print(f"  ... and {len(blocks) - 5} more failing test(s)")
+if reruns:
+    print("rerun:")
+    for cmd in reruns:
+        print(f"  {cmd}")
+PY
+  echo "pre-commit: failed: ${failed[*]} (full output: $log). Fix it, or commit with --no-verify to skip." >&2
+  exit 1
 fi
-echo "pre-commit: ok ($(( $(date +%s) - started )) s)"
+
+total_ms=$(( $(now_ms) - started_ms ))
+printf -v joined '%s, ' "${timings[@]}"
+joined=${joined%, }
+echo "pre-commit: ok (build $(fmt_s "$build_ms") | $joined — total $(fmt_s "$total_ms"))"
