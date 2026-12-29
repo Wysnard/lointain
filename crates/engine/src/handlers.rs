@@ -973,7 +973,7 @@ wrap_life_span_handler! {
                     h.set_audio_muted(1);
                 }
                 subscribe_audio_events(&self.key, &h);
-                crate::loading::watch(&h);
+                crate::loading::watch(key, &h);
             }
         }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
@@ -1597,7 +1597,7 @@ wrap_dev_tools_message_observer! {
                 return;
             }
             let text = result.map(|b| String::from_utf8_lossy(b).into_owned()).unwrap_or_else(|| "{}".into());
-            if handle_site_cdp_result(message_id, success != 0, &text) {
+            if handle_site_cdp_result(message_id, success != 0, &text) || message_id >= SITE_CDP_BASE {
                 return;
             }
             emit(Event::CdpResult { id: message_id as u64, tab: key, ok: success != 0, result: text });
@@ -1608,10 +1608,11 @@ wrap_dev_tools_message_observer! {
                 return;
             }
             let Some(m) = method.map(|s| s.to_string()) else { return };
-            if let Some(b) = browser
-                && crate::loading::is_first_paint(&m, params.unwrap_or_default())
-            {
-                crate::loading::painted(key, b);
+            if let Some(b) = browser {
+                let main_id = b.main_frame().map(|f| CefString::from(&f.identifier()).to_string());
+                if crate::loading::is_first_paint(&m, params.unwrap_or_default(), main_id.as_deref()) {
+                    crate::loading::painted(key, b);
+                }
             }
             if !m.starts_with("Media.") && !m.starts_with("WebAudio.") {
                 return;

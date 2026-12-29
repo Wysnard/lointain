@@ -14,8 +14,11 @@ pub fn parse_nav_history_result(json_text: &str) -> Option<(usize, Vec<NavHistor
     if entries.is_empty() {
         return None;
     }
-    let idx = v.get("currentIndex")?.as_u64()? as usize;
-    Some((idx.min(entries.len() - 1), entries))
+    let idx = v.get("currentIndex")?.as_i64()?;
+    if idx < 0 {
+        return None;
+    }
+    Some(((idx as usize).min(entries.len() - 1), entries))
 }
 
 /// True when a Chromium `cef_errorcode_t` represents a certificate, TLS/SSL, or security/policy
@@ -33,8 +36,8 @@ pub fn is_protected_security_error(code: i32, error_text: &str) -> bool {
     ) {
         return true;
     }
-    // Security/policy blocks (HSTS/cleartext, unsafe port/redirect, CSP/ORB/admin blocks, insecure response).
-    if matches!(code, -22 | -27 | -29 | -30 | -32 | -34 | -35 | -311 | -312 | -385 | -501) {
+    // Security/policy blocks (client/extension block, HSTS/cleartext, unsafe port/redirect, CSP/ORB/admin blocks, insecure response).
+    if matches!(code, -20 | -22 | -27 | -29 | -30 | -32 | -34 | -35 | -311 | -312 | -385 | -501) {
         return true;
     }
     let upper = error_text.trim().to_ascii_uppercase();
@@ -134,10 +137,12 @@ mod recovery_tests {
 
     #[test]
     fn certificate_and_security_interstitials_are_protected() {
-        for code in [-200, -201, -202, -206, -207, -214, -107, -113, -150, -501, -29, -30, -312] {
+        for code in [-200, -201, -202, -206, -207, -214, -107, -113, -150, -501, -20, -29, -30, -312] {
             assert!(is_protected_security_error(code, ""), "code {code} must be protected");
             assert!(is_ignored_load_error(code, ""), "code {code} must not trigger Lointain recovery");
         }
+        assert!(is_protected_security_error(-20, "ERR_BLOCKED_BY_CLIENT"));
+        assert_eq!(parse_nav_history_result(r#"{"currentIndex":-1,"entries":[{"id":1,"url":"https://a.example","title":"A"}]}"#), None);
         assert!(is_protected_security_error(-999, "ERR_CERT_AUTHORITY_INVALID"));
         assert!(is_protected_security_error(-999, "ERR_SSL_PROTOCOL_ERROR"));
         assert!(is_ignored_load_error(-3, "ERR_ABORTED"), "ERR_ABORTED (cancel/download) must be ignored");

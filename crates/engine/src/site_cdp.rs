@@ -8,19 +8,50 @@ pub(crate) const SITE_CDP_BASE: i32 = 1_000_000_000;
 
 pub(crate) enum SiteCdpOp {
     Usage { tab: TabKey, origin: String, req: u64 },
-    ClearStorage { req: u64 },
+    ClearStorage { tab: TabKey, req: u64 },
     /// The page's answer to "is anything playing?" for [`ask_busy`].
     Busy { tab: TabKey, req: u64 },
     /// Fire-and-forget `Media.enable` / `WebAudio.enable` subscription acknowledgement.
-    AudioSubscribe,
+    AudioSubscribe { tab: TabKey },
     /// Fire-and-forget, to hear of a page's first paint ([`crate::loading`]).
-    FirstPaint,
+    FirstPaint { tab: TabKey },
     /// Fire-and-forget [`set_frozen`] acknowledgement.
-    Freeze,
+    Freeze { tab: TabKey },
     /// Per-tab `Page.getNavigationHistory` query for Back/Forward history popover.
     NavHistory { tab: TabKey, req: u64 },
     /// Fire-and-forget `Page.navigateToHistoryEntry` direct jump acknowledgement.
-    NavHistoryJump,
+    NavHistoryJump { tab: TabKey },
+}
+
+impl SiteCdpOp {
+    fn tab(&self) -> TabKey {
+        match *self {
+            SiteCdpOp::Usage { tab, .. }
+            | SiteCdpOp::ClearStorage { tab, .. }
+            | SiteCdpOp::Busy { tab, .. }
+            | SiteCdpOp::AudioSubscribe { tab }
+            | SiteCdpOp::FirstPaint { tab }
+            | SiteCdpOp::Freeze { tab }
+            | SiteCdpOp::NavHistory { tab, .. }
+            | SiteCdpOp::NavHistoryJump { tab } => tab,
+        }
+    }
+
+    fn rekey(&mut self, from: TabKey, to: TabKey) {
+        let slot = match self {
+            SiteCdpOp::Usage { tab, .. }
+            | SiteCdpOp::ClearStorage { tab, .. }
+            | SiteCdpOp::Busy { tab, .. }
+            | SiteCdpOp::AudioSubscribe { tab }
+            | SiteCdpOp::FirstPaint { tab }
+            | SiteCdpOp::Freeze { tab }
+            | SiteCdpOp::NavHistory { tab, .. }
+            | SiteCdpOp::NavHistoryJump { tab } => tab,
+        };
+        if *slot == from {
+            *slot = to;
+        }
+    }
 }
 
 struct PendingClearOp {
@@ -56,9 +87,31 @@ pub fn canonical_origin(url: &str) -> Option<String> {
     if scheme_l != "http" && scheme_l != "https" {
         return None;
     }
-    let authority = rest.split(['/', '?', '#']).next().filter(|h| !h.is_empty())?;
-    let host_port = authority.rsplit('@').next().filter(|h| !h.is_empty())?;
-    Some(format!("{scheme_l}://{}", host_port.to_ascii_lowercase()))
+    let authority = rest.split(['/', '\\', '?', '#']).next().filter(|h| !h.is_empty())?;
+    let host_port = authority.rsplit('@').next().filter(|h| !h.is_empty())?.to_ascii_lowercase();
+    let default_port = if scheme_l == "https" { "443" } else { "80" };
+    let normalized = if let Some(close) = host_port.strip_prefix('[').and_then(|s| s.find(']').map(|i| i + 1)) {
+        let host = &host_port[..=close];
+        let tail = &host_port[close + 1..];
+        if tail.is_empty() {
+            host.to_string()
+        } else if let Some(port) = tail.strip_prefix(':') {
+            if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) || port.parse::<u16>().is_err() {
+                return None;
+            }
+            if port == default_port { host.to_string() } else { format!("{host}:{port}") }
+        } else {
+            return None;
+        }
+    } else if let Some((host, port)) = host_port.rsplit_once(':') {
+        if host.is_empty() || port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) || port.parse::<u16>().is_err() {
+            return None;
+        }
+        if port == default_port { host.to_string() } else { format!("{host}:{port}") }
+    } else {
+        host_port
+    };
+    Some(format!("{scheme_l}://{normalized}"))
 }
 
 pub(crate) fn same_origin(a: &str, b: &str) -> bool {
@@ -167,10 +220,7 @@ pub(crate) fn send_internal_site_cdp(key: TabKey, method: &str, params: serde_js
         let Some(tab) = map.get_mut(&key) else { return false };
         let Some(browser) = tab.view.browser() else { return false };
         let Some(host) = browser.host() else { return false };
-        if tab.cdp_reg.is_none() {
-            let mut obs = LointainDevToolsObserver::new(tab.shared_key.clone());
-            tab.cdp_reg = host.add_dev_tools_message_observer(Some(&mut obs));
-        }
+        ensure_devtools_observer(&tab.shared_key, &host);
         host.send_dev_tools_message(Some(msg.as_bytes())) != 0
     });
     if !sent {
@@ -224,7 +274,7 @@ pub(crate) fn handle_site_cdp_result(message_id: i32, ok: bool, text: &str) -> b
             let bytes = if ok { parse_cdp_usage_bytes(text) } else { None };
             emit(Event::SiteStorage { tab, origin, req, bytes });
         }
-        SiteCdpOp::ClearStorage { req } => {
+        SiteCdpOp::ClearStorage { req, .. } => {
             if let Some(st) = PENDING_CLEAR_OPS.lock().unwrap().get_mut(&req) {
                 st.storage_done = true;
                 st.storage_cleared = ok;
@@ -250,7 +300,7 @@ pub(crate) fn handle_site_cdp_result(message_id: i32, ok: bool, text: &str) -> b
             }
             emit(Event::Busy { tab, req, busy });
         }
-        SiteCdpOp::AudioSubscribe | SiteCdpOp::FirstPaint | SiteCdpOp::Freeze => {}
+        SiteCdpOp::AudioSubscribe { .. } | SiteCdpOp::FirstPaint { .. } | SiteCdpOp::Freeze { .. } => {}
         SiteCdpOp::NavHistory { tab, req } => {
             let (current_index, entries) = if ok {
                 parse_nav_history_result(text).unwrap_or_default()
@@ -259,7 +309,7 @@ pub(crate) fn handle_site_cdp_result(message_id: i32, ok: bool, text: &str) -> b
             };
             emit(Event::NavHistory { tab, req, current_index, entries });
         }
-        SiteCdpOp::NavHistoryJump => {}
+        SiteCdpOp::NavHistoryJump { .. } => {}
     }
     true
 }
@@ -338,7 +388,7 @@ pub(crate) fn page_busy_reason(result_json: &str) -> Option<Option<&'static str>
 /// site, costs no processor time and asks for nothing. One with a download running is not frozen:
 /// the page may be making the file.
 pub(crate) fn set_frozen(key: TabKey, frozen: bool) {
-    send_internal_site_cdp(key, "Page.setWebLifecycleState", serde_json::json!({ "state": if frozen { "frozen" } else { "active" } }), SiteCdpOp::Freeze);
+    send_internal_site_cdp(key, "Page.setWebLifecycleState", serde_json::json!({ "state": if frozen { "frozen" } else { "active" } }), SiteCdpOp::Freeze { tab: key });
 }
 
 thread_local! {
@@ -366,18 +416,25 @@ pub(crate) fn forget_busy_questions(key: TabKey) {
     PENDING_SITE_CDP.lock().unwrap().retain(|_, op| !matches!(op, SiteCdpOp::Busy { tab, .. } if *tab == key));
 }
 
-/// Drops every in-flight per-tab site CDP operation (`Busy`, `Usage`, `NavHistory`) when `key`'s
-/// page closes so a late response never lands on a new page reusing `key`.
+/// Drops every in-flight per-tab site CDP operation and pending clear op when `key`'s page
+/// closes so neither `PENDING_SITE_CDP` nor `PENDING_CLEAR_OPS` leaks and a late response never
+/// lands on a new page reusing `key`.
 pub(crate) fn forget_site_cdp_for_tab(key: TabKey) {
-    PENDING_SITE_CDP.lock().unwrap().retain(|_, op| {
-        !matches!(
-            op,
-            SiteCdpOp::Busy { tab, .. }
-                | SiteCdpOp::Usage { tab, .. }
-                | SiteCdpOp::NavHistory { tab, .. }
-                if *tab == key
-        )
-    });
+    PENDING_SITE_CDP.lock().unwrap().retain(|_, op| op.tab() != key);
+    PENDING_CLEAR_OPS.lock().unwrap().retain(|_, op| op.tab != key);
+}
+
+/// Moves every in-flight per-tab site CDP and clear operation from `from` to `to` when a page
+/// is promoted without reloading ([`promote_tab`]).
+pub(crate) fn rekey_site_cdp(from: TabKey, to: TabKey) {
+    for op in PENDING_SITE_CDP.lock().unwrap().values_mut() {
+        op.rekey(from, to);
+    }
+    for op in PENDING_CLEAR_OPS.lock().unwrap().values_mut() {
+        if op.tab == from {
+            op.tab = to;
+        }
+    }
 }
 
 /// Answers [`seam::Command::AskBusy`] with an [`Event::Busy`]: is `key`'s page doing something
@@ -722,7 +779,7 @@ pub fn clear_site_data(key: TabKey, origin: &str, url: &str, req: u64) {
         key,
         "Storage.clearDataForOrigin",
         serde_json::json!({ "origin": canon, "storageTypes": "all" }),
-        SiteCdpOp::ClearStorage { req },
+        SiteCdpOp::ClearStorage { tab: key, req },
     );
     if !cdp_sent {
         if let Some(st) = PENDING_CLEAR_OPS.lock().unwrap().get_mut(&req) {
@@ -757,10 +814,7 @@ pub fn send_cdp(id: u64, key: TabKey, method: &str, params_json: &str) {
         let Some(host) = browser.host() else {
             return Err("tab host not ready".to_string());
         };
-        if tab.cdp_reg.is_none() {
-            let mut obs = LointainDevToolsObserver::new(tab.shared_key.clone());
-            tab.cdp_reg = host.add_dev_tools_message_observer(Some(&mut obs));
-        }
+        ensure_devtools_observer(&tab.shared_key, &host);
         if host.send_dev_tools_message(Some(msg.as_bytes())) != 0 {
             Ok(())
         } else {
@@ -846,4 +900,27 @@ pub fn cookies_elsewhere(tab: TabKey, url: &str, jars: &[u64], req: u64) {
     }
     // The question's own share: answers at once when no jar was looked at.
     answer.done_with(u64::MAX, false);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn canonical_origin_handles_backslash_authority_and_normalizes_default_ports() {
+        assert_eq!(canonical_origin(r"https://evil.com\@trusted.com/login").as_deref(), Some("https://evil.com"));
+        assert_eq!(canonical_origin(r"http://evil.com:80\@trusted.com/").as_deref(), Some("http://evil.com"));
+        assert_eq!(canonical_origin("https://Example.COM:443/path").as_deref(), Some("https://example.com"));
+        assert_eq!(canonical_origin("http://Example.COM:80/path").as_deref(), Some("http://example.com"));
+        assert_eq!(canonical_origin("https://example.com:8443/path").as_deref(), Some("https://example.com:8443"));
+        assert_eq!(canonical_origin("http://[::1]:80/a").as_deref(), Some("http://[::1]"));
+        assert_eq!(canonical_origin("https://[::1]:443/a").as_deref(), Some("https://[::1]"));
+        assert_eq!(canonical_origin("https://[::1]:8443/a").as_deref(), Some("https://[::1]:8443"));
+        assert_eq!(canonical_origin("https://example.com:99999/"), None);
+        assert_eq!(canonical_origin("https://example.com:abc/"), None);
+        assert_eq!(canonical_origin("https://:443/"), None);
+        assert!(same_origin("https://example.com:443/a", "https://example.com/b"));
+        assert!(same_origin("http://example.com:80/a", "http://example.com/b"));
+        assert!(!same_origin(r"https://evil.com\@trusted.com/", "https://trusted.com/"));
+    }
 }

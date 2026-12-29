@@ -2030,7 +2030,7 @@ fn forward_overlay_scroll(event: &NSEvent) -> bool {
         ScrollPhase::Discrete
     } else if phase.intersects(P::MayBegin | P::Began) {
         ScrollPhase::Began
-    } else if momentum.intersects(P::Ended | P::Cancelled) || phase.intersects(P::Cancelled) {
+    } else if momentum.intersects(P::Ended | P::Cancelled) || phase.intersects(P::Ended | P::Cancelled) {
         ScrollPhase::Ended
     } else {
         ScrollPhase::Active

@@ -1539,8 +1539,6 @@ struct TabWin {
     window: Window,
     ns: Option<NsWindow>,
     visible: bool,
-    #[allow(dead_code)]
-    cdp_reg: Option<Registration>,
     shared_key: SharedKey,
 }
 
@@ -1562,18 +1560,9 @@ thread_local! {
 static RADIUS: Mutex<f64> = Mutex::new(10.0);
 
 pub fn set_corner_radius(r: f64) {
-    // The hidden window below is made again only for another radius, not each time the theme is.
     if std::mem::replace(&mut *RADIUS.lock().unwrap(), r) == r {
         return;
     }
-    #[cfg(target_os = "macos")]
-    ANCHOR_WIN.with(|a| {
-        if let Some(a) = a.borrow_mut().take()
-            && let Some(h) = a.browser.host()
-        {
-            h.close_browser(1);
-        }
-    });
     #[cfg(target_os = "macos")]
     TABS.with(|t| {
         let fs_key = fullscreen_tab();
@@ -1978,7 +1967,7 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
             eprintln!("[shadow] bound Lointain tab {key} <-> shadow browser id={sid}");
         }
     }
-    TABS.with(|t| t.borrow_mut().insert(key, TabWin { view, window, ns, visible: false, cdp_reg: None, shared_key: sk }));
+    TABS.with(|t| t.borrow_mut().insert(key, TabWin { view, window, ns, visible: false, shared_key: sk }));
 }
 
 /// Updates the set of pinned tab keys so CEF's synchronous navigation handlers know which tabs
@@ -2041,6 +2030,14 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
     TAB_ZOOM.with(|z| rekey(&mut z.borrow_mut(), from, to));
     PENDING_MUTE.with(|m| rekey(&mut m.borrow_mut(), from, to));
     AUDIO_CDP_REG.with(|r| rekey(&mut r.borrow_mut(), from, to));
+    LAST_LINK_STATUS.with(|m| rekey(&mut m.borrow_mut(), from, to));
+    if let Some(err) = LAST_LOAD_ERROR.lock().unwrap().remove(&from) {
+        LAST_LOAD_ERROR.lock().unwrap().insert(to, err);
+    }
+    if let Some(acted) = LEFT_TABS.lock().unwrap().remove(&from) {
+        LEFT_TABS.lock().unwrap().insert(to, acted);
+    }
+    rekey_site_cdp(from, to);
     rekey_tab_audio(from, to);
     loading::rekey(from, to);
     // The hidden tab an extension sees for this page, and the page's running downloads.
@@ -2516,13 +2513,6 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
                 }
             });
         }
-        ANCHOR_WIN.with(|a| {
-            if let Some(a) = a.borrow_mut().take()
-                && let Some(h) = a.browser.host()
-            {
-                h.close_browser(1);
-            }
-        });
         // Collect visible page windows about to hide BEFORE taking a mutable borrow of `TABS`,
         // then flush held modifiers outside any `TABS` borrow so AppKit `sendEvent:` cannot hit
         // a reentrant `RefCell` borrow panic.
@@ -3283,14 +3273,7 @@ pub fn set_pages_ignore_mouse(ignore: bool) {
         {
             mac::page_left_screen(&p);
         }
-        ANCHOR_WIN.with(|a| {
-        if let Some(a) = a.borrow_mut().take()
-            && let Some(h) = a.browser.host()
-        {
-            h.close_browser(1);
-        }
-    });
-    TABS.with(|t| {
+        TABS.with(|t| {
             for tab in t.borrow().values() {
                 if tab.visible
                     && let Some(ns) = &tab.ns
@@ -3794,14 +3777,6 @@ fn place_popover_now() {
 /// Fades the visible page (0 = invisible, 1 = opaque), e.g. under the command bar.
 pub fn set_page_alpha(a: f64) {
     #[cfg(target_os = "macos")]
-    ANCHOR_WIN.with(|a| {
-        if let Some(a) = a.borrow_mut().take()
-            && let Some(h) = a.browser.host()
-        {
-            h.close_browser(1);
-        }
-    });
-    #[cfg(target_os = "macos")]
     TABS.with(|t| {
         for tab in t.borrow().values() {
             if tab.visible
@@ -3814,13 +3789,6 @@ pub fn set_page_alpha(a: f64) {
 }
 
 fn with_browser(key: TabKey, f: impl FnOnce(&Browser)) {
-    ANCHOR_WIN.with(|a| {
-        if let Some(a) = a.borrow_mut().take()
-            && let Some(h) = a.browser.host()
-        {
-            h.close_browser(1);
-        }
-    });
     TABS.with(|t| {
         if let Some(tab) = t.borrow().get(&key)
             && let Some(b) = tab.view.browser()
@@ -3864,7 +3832,7 @@ pub fn nav_history_jump(key: TabKey, entry_id: i32) {
         key,
         "Page.navigateToHistoryEntry",
         serde_json::json!({ "entryId": entry_id }),
-        SiteCdpOp::NavHistoryJump,
+        SiteCdpOp::NavHistoryJump { tab: key },
     );
 }
 pub fn reload(key: TabKey) {
