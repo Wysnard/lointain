@@ -1,0 +1,45 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib -- duplicate:: import::
+# defect: crates/core/src/duplicate.rs:75 edit: skip case-insensitive www stripping
+# exit: 101
+# digest: 8c7154dd434541f9
+FAIL  duplicate-and-import. a planted defect made the check fail at crates/core/src/duplicate.rs:75: edit: skip case-insensitive www stripping (exit 101)
+running 17 tests
+........ 8/17
+duplicate::tests::borrowed_exact_key_matches_the_owned_one --- FAILED
+duplicate::tests::exact_already_open_url_offers_open_another_copy_first_with_space_context --- FAILED
+.. 12/17
+duplicate::tests::exact_url_matching_normalizes_scheme_host_and_trailing_slash_only --- FAILED
+....
+failures:
+
+---- duplicate::tests::borrowed_exact_key_matches_the_owned_one stdout ----
+
+thread 'duplicate::tests::borrowed_exact_key_matches_the_owned_one' (24801328) panicked at crates/core/src/duplicate.rs:270:17:
+assertion `left == right` failed: "https://fieldnotes.co/dolomites" vs "https://www.fieldnotes.co/dolomites"
+  left: false
+ right: true
+
+---- duplicate::tests::exact_already_open_url_offers_open_another_copy_first_with_space_context stdout ----
+
+thread 'duplicate::tests::exact_already_open_url_offers_open_another_copy_first_with_space_context' (24801331) panicked at crates/core/src/duplicate.rs:332:9:
+assertion `left == right` failed
+  left: [TabId(2)]
+ right: [TabId(2), TabId(4)]
+
+---- duplicate::tests::exact_url_matching_normalizes_scheme_host_and_trailing_slash_only stdout ----
+
+thread 'duplicate::tests::exact_url_matching_normalizes_scheme_host_and_trailing_slash_only' (24801332) panicked at crates/core/src/duplicate.rs:291:9:
+assertion failed: same_exact_url("https://www.FieldNotes.co/dolomites",
+    "http://fieldnotes.co/dolomites")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    duplicate::tests::borrowed_exact_key_matches_the_owned_one
+    duplicate::tests::exact_already_open_url_offers_open_another_copy_first_with_space_context
+    duplicate::tests::exact_url_matching_normalizes_scheme_host_and_trailing_slash_only
+
+test result: FAILED. 14 passed; 3 failed; 0 ignored; 0 measured; 393 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

@@ -505,24 +505,6 @@
  },
  {
   "file": "crates/app/src/appearance.rs",
-  "find": "        let row = FollowupItem::command(format!(\"Colour: {hex}\"), format!(\"{} · custom hex colour\", f.name), \"Apply\", set(Some(SpaceColor::Own(hex)))).badge(\"Hex\");",
-  "replace": "        let row = FollowupItem::command(format!(\"Colour: {hex}\"), format!(\"{} · custom hex colour\", f.name), \"Apply\", { let _ = (&(Some(SpaceColor::Own(hex))),); }).badge(\"Hex\");",
-  "why": "crates/app/src/appearance.rs:396 set(Some(SpaceColor::Own(hex))) does nothing"
- },
- {
-  "file": "crates/app/src/appearance.rs",
-  "find": "            set(None),",
-  "replace": "            { let _ = (&(None),); },",
-  "why": "crates/app/src/appearance.rs:409 set(None) does nothing"
- },
- {
-  "file": "crates/app/src/appearance.rs",
-  "find": "            FollowupItem::command(SWATCHES[i].to_string(), String::new(), if here { \"Current\" } else { \"Apply\" }, set(Some(SpaceColor::Palette(i))))",
-  "replace": "            FollowupItem::command(SWATCHES[i].to_string(), String::new(), if here { \"Current\" } else { \"Apply\" }, { let _ = (&(Some(SpaceColor::Palette(i))),); })",
-  "why": "crates/app/src/appearance.rs:417 set(Some(SpaceColor::Palette(i))) does nothing"
- },
- {
-  "file": "crates/app/src/appearance.rs",
   "find": "        set_colour(s, SpaceColor::Palette(i));",
   "replace": "        { let _ = (&(s), &(SpaceColor::Palette(i)),); };",
   "why": "crates/app/src/appearance.rs:517 set_colour(s, SpaceColor::Palette(i)) does nothing"
@@ -3489,7 +3471,7 @@
   "file": "crates/app/src/sidebar_peek.rs",
   "find": "            s.close_appearance_picker();",
   "replace": "            {};",
-  "why": "crates/app/src/sidebar_peek.rs:702 s.close_appearance_picker() does nothing"
+  "why": "crates/app/src/sidebar_peek.rs:703 s.close_appearance_picker() does nothing"
  },
  {
   "file": "crates/app/src/site_info.rs",

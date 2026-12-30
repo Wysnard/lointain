@@ -1,0 +1,45 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib link_status::
+# defect: crates/core/src/link_status.rs:185 edit: ignore semicolon delimiter in data: URL meta
+# exit: 101
+# digest: 4e2a4cb1e39a6c2f
+FAIL  link-status-format. a planted defect made the check fail at crates/core/src/link_status.rs:185: edit: ignore semicolon delimiter in data: URL meta (exit 101)
+running 6 tests
+... 3/6
+link_status::tests::handles_non_web_destinations_cleanly --- FAILED
+link_status::tests::never_shows_credentials_or_misrepresents_host_on_spoofing_attempts --- FAILED
+link_status::tests::handles_empty_whitespace_and_extreme_lengths --- FAILED
+
+failures:
+
+---- link_status::tests::handles_non_web_destinations_cleanly stdout ----
+
+thread 'link_status::tests::handles_non_web_destinations_cleanly' (24804740) panicked at crates/core/src/link_status.rs:539:9:
+assertion `left == right` failed
+  left: ",…"
+ right: ";base64,…"
+
+---- link_status::tests::never_shows_credentials_or_misrepresents_host_on_spoofing_attempts stdout ----
+
+thread 'link_status::tests::never_shows_credentials_or_misrepresents_host_on_spoofing_attempts' (24804741) panicked at crates/core/src/link_status.rs:506:9:
+assertion `left == right` failed
+  left: ",…"
+ right: ";base64,…"
+
+---- link_status::tests::handles_empty_whitespace_and_extreme_lengths stdout ----
+
+thread 'link_status::tests::handles_empty_whitespace_and_extreme_lengths' (24804739) panicked at crates/core/src/link_status.rs:568:9:
+assertion `left == right` failed
+  left: ",…"
+ right: ";base64,…"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    link_status::tests::handles_empty_whitespace_and_extreme_lengths
+    link_status::tests::handles_non_web_destinations_cleanly
+    link_status::tests::never_shows_credentials_or_misrepresents_host_on_spoofing_attempts
+
+test result: FAILED. 3 passed; 3 failed; 0 ignored; 0 measured; 404 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

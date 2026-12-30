@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib bookmark_import::
+# defect: crates/core/src/bookmark_import.rs:143 edit: skip control/bidi stripping in normalize_folder_label
+# exit: 101
+# digest: bf68bdd4f1e8763c
+FAIL  bookmark-import. a planted defect made the check fail at crates/core/src/bookmark_import.rs:143: edit: skip control/bidi stripping in normalize_folder_label (exit 101)
+running 7 tests
+...... 6/7
+bookmark_import::tests::html_parser_handles_quoted_gt_close_tag_boundaries_quoted_attrs_and_bidi_folders --- FAILED
+
+failures:
+
+---- bookmark_import::tests::html_parser_handles_quoted_gt_close_tag_boundaries_quoted_attrs_and_bidi_folders stdout ----
+
+thread 'bookmark_import::tests::html_parser_handles_quoted_gt_close_tag_boundaries_quoted_attrs_and_bidi_folders' (24795888) panicked at crates/core/src/bookmark_import.rs:786:9:
+assertion `left == right` failed: control/bidi-only folder name falls back cleanly
+  left: "\u{202e}\u{7}"
+ right: "Bookmarks"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    bookmark_import::tests::html_parser_handles_quoted_gt_close_tag_boundaries_quoted_attrs_and_bidi_folders
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 403 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`
