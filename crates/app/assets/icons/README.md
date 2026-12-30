@@ -1,6 +1,6 @@
 # Official Brand Icons
 
-These 128×128 PNG icons are embedded for nominative identification of third-party browsers, search engines, reference sites, and AI providers in Lointain's onboarding, settings, command bar, and sidebar. All marks remain the property of their respective trademark owners.
+These 128×128 PNG icons are embedded for nominative identification of third-party browsers, search engines, reference sites, password managers, and AI providers in Lointain's onboarding, settings, command bar, and sidebar. All marks remain the property of their respective trademark owners.
 
 | File | Brand | Owner | Source (fetched 2026-12-11) |
 | :--- | :--- | :--- | :--- |
@@ -19,4 +19,6 @@ These 128×128 PNG icons are embedded for nominative identification of third-par
 | `openrouter.png` | OpenRouter | OpenRouter, Inc. | `https://www.google.com/s2/favicons?domain=openrouter.ai&sz=128` |
 | `openai.png` | ChatGPT / OpenAI | OpenAI, Inc. | `https://www.google.com/s2/favicons?domain=chatgpt.com&sz=128` |
 | `claude.png` | Claude | Anthropic PBC | Local macOS `Ollama.app/Contents/Resources/claude.svg` (2026-12-25) |
+| `bitwarden.png` | Bitwarden | Bitwarden, Inc. | Local macOS `Bitwarden.app/Contents/Resources/icon.icns`, its margin cut (2026-12-30) |
+| `1password.png` | 1Password | AgileBits, Inc. | `https://www.google.com/s2/favicons?domain=1password.com&sz=128` (2026-12-30) |
 | `ollama.png` | Ollama | Ollama | `https://www.google.com/s2/favicons?domain=ollama.com&sz=128` |
