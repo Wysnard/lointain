@@ -221,6 +221,10 @@ impl Start {
                 for sig in SIGNALS {
                     libc::signal(sig, libc::SIG_DFL);
                 }
+                // `std` hands on what the calling thread holds back.
+                let mut none = std::mem::zeroed();
+                libc::sigemptyset(&mut none);
+                libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
                 Ok(())
             });
         }

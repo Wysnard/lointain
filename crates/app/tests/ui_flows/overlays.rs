@@ -735,3 +735,30 @@ fn extended_overlay_collision_matrix_cleans_up_secondary_popovers_and_editors() 
         }
     }
 }
+
+/// The pill and its card say the same words. They stay under the eye as one becomes the other: they
+/// were taken away and written again a line lower, and the mark beside them jumped too.
+#[test]
+fn what_the_agents_pill_says_stays_in_sight_as_it_opens_and_closes() {
+    let mut rt = crate::common::run_scene("agent-pill", crate::common::STANDARD, |_| {});
+    rt.set_system_reduced_motion(false);
+    boxes(&mut rt, "agent-pill", 30);
+    let words = |rt: &rune::Runtime<lointain::state::State>| -> [f32; 2] {
+        let at = rt.elements().into_iter().filter(|e| !e.exiting && e.opacity > 0.99 && e.text.as_deref().is_some_and(|t| t.contains("Comparing four halls")) && !e.path.contains("agent-shine"));
+        let r = at.map(|e| e.rect).collect::<Vec<_>>();
+        assert_eq!(r.len(), 1, "said once: {r:?}");
+        [r[0][0], r[0][1] + r[0][3] / 2.0]
+    };
+    for (key, mods) in [(rune::Key::Enter, rune::Mods { alt: true, ..Default::default() }), (rune::Key::Escape, rune::Mods::default())] {
+        let mut at = vec![words(&rt)];
+        crate::common::send_key(&mut rt, key, mods);
+        at.push(words(&rt));
+        for _ in 0..40 {
+            rt.frame(1.0 / 60.0);
+            at.push(words(&rt));
+        }
+        for w in at.windows(2) {
+            assert!((w[1][0] - w[0][0]).abs() < 14.0 && (w[1][1] - w[0][1]).abs() < 12.0, "a jump: {at:?}");
+        }
+    }
+}

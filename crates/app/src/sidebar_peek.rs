@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use lointain_engine::seam::Host;
 use lointain_engine::{PeekSignal, PeekZone};
-use rune::{Color, Cx, El, KeyEvent, PointerEvent, Spring, SystemMaterial, Transition, Tx, col, el};
+use rune::{Color, Cx, El, KeyEvent, PointerEvent, SystemMaterial, Transition, Tx, col, el};
 
 use crate::look::{Look, Edges, mix_oklab};
 use crate::state::State;
@@ -35,8 +35,8 @@ pub const CARD_RADIUS: f32 = 13.0;
 pub const REVEAL_DELAY_SECS: f64 = 0.190;
 /// Delay after leaving the peek card / edge / strip toggle before hiding (`310ms`).
 pub const HIDE_DELAY_SECS: f64 = 0.310;
-/// Exit fade grace duration for the live native overlay panel (`140ms`).
-pub const EXIT_FADE_SECS: f64 = 0.140;
+/// How long the live panel stays up while the card slides out of it.
+pub const EXIT_SECS: f64 = crate::motion::FAR as f64 + 0.02;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Phase {
@@ -73,7 +73,7 @@ pub struct SidebarPeek {
     pub exit_until: Option<f64>,
     /// Last hit zone sent via `Host::PeekZone`, so idle frames send zero host calls.
     pub sent_zone: Option<PeekZone>,
-    /// Cached `system_reduced_motion` observed during view so exit fade skips cleanly under
+    /// Cached `system_reduced_motion` observed during view so the exit skips cleanly under
     /// reduced motion.
     pub reduced_motion: std::cell::Cell<bool>,
 }
@@ -501,7 +501,7 @@ pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
             if !s.peek.reduced_motion.get()
                 && let Some(prev_rect) = s.peek.overlay_rect
             {
-                let until = *s.peek.exit_until.get_or_insert(clock + EXIT_FADE_SECS);
+                let until = *s.peek.exit_until.get_or_insert(clock + EXIT_SECS);
                 if clock < until {
                     let rem_ms = ((until - clock) * 1000.0).ceil().max(16.0) as u64;
                     tx.wake_after(Duration::from_millis(rem_ms));
@@ -521,6 +521,9 @@ pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
         crate::ensure_overlay(s, crate::Overlay::Peek, tx);
     }
     let need_attach = want.is_some() && !s.peek.overlay_attached;
+    if want != s.peek.overlay_rect || need_attach || s.peek.exit_until.is_some() {
+        crate::shadow_follows(s, crate::Overlay::Peek, clock + EXIT_SECS);
+    }
     if want != s.peek.overlay_rect || need_attach {
         let attached = s.peek_window.as_ref().is_some_and(|w| crate::overlay::place(w, want, need_attach));
         let up = s.peek_window.as_ref().filter(|_| attached && want.is_some()).and_then(|w| w.window_number());
@@ -713,20 +716,9 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> El {
             .shade(pal.shadow_near);
     }
 
-    if reduced_motion {
-        card = card.transition(Transition::none());
-    } else if inline {
-        let dx = if on_right { card_w + SIDE_INSET } else { -(card_w + SIDE_INSET) };
-        let enter = Transition::offset(dx, 0.0).combined(Transition::opacity());
-        let exit = Transition::offset(dx * 0.5, 0.0).combined(Transition::opacity());
-        card = card
-            .transition(Transition::asymmetric(enter, exit))
-            .transition_motion(Spring::new(0.19, 0.0), Spring::new(0.14, 0.0));
-    } else {
-        card = card
-            .transition(Transition::opacity())
-            .transition_motion(Spring::new(0.14, 0.0), Spring::new(0.14, 0.0));
-    }
+    // Solid, over the window's edge and back; its own window is as large as it is and cuts it there.
+    let dx = card_w + SIDE_INSET;
+    card = card.transition(if reduced_motion { Transition::none() } else { crate::motion::slide(if on_right { dx } else { -dx }, 0.0) }).transition_motion(crate::motion::far(), crate::motion::far());
 
     if inline {
         card.absolute(x, y)
@@ -737,11 +729,12 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> El {
 
 /// View for the live non-activating `peek_window` panel (`overlay::PEEK_KEY`).
 pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
+    crate::motion::still(cx);
     let l = look(s);
     cx.focus_ring(2.0, 2.0, l.primary);
     let reduced_motion = cx.system_reduced_motion();
     cx.reduced_motion(reduced_motion);
-    cx.help_look(crate::spaces_footer::help_look(&l, reduced_motion));
+    cx.help_look(crate::spaces_footer::help_look(&l));
 
     let mut root = el().w_full().h_full();
     if s.peek.is_visible() && !s.sidebar && !s.welcome.open {

@@ -488,6 +488,7 @@ fn placeholder_bar_color(l: &Look, idx: usize) -> Color {
 
 /// Renders the lightweight Ctrl+Tab switcher overlay.
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+    crate::motion::still(cx);
     let l = look(s);
     cx.focus_ring(2.0, 2.0, l.primary);
     if !s.switcher.is_visible() || s.switcher.tabs.is_empty() {

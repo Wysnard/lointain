@@ -13,7 +13,7 @@ use lointain_engine::DownloadState;
 use lointain_ui::field::Field;
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::card::EmptyState;
-use rune::{Color, Cursor, El, Key, ScrollSpec, TextEdit, Transition, Tx, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, El, Key, ScrollSpec, TextEdit, Tx, col, el, icon, row, spacer, text};
 
 use crate::downloads::{self, Item};
 use crate::file_drag;
@@ -551,11 +551,6 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
         .focusable(true)
         .press_on_return()
         .hover_fill(pal.wash)
-        .transition(if reduced_motion {
-            Transition::none()
-        } else {
-            Transition::offset(0.0, 4.0).combined(Transition::opacity())
-        })
         .on_hover_change(move |s: &mut State, inside: bool, tx: &mut Tx| {
             if inside {
                 if s.downloads_drawer.hovered_id != Some(id) {

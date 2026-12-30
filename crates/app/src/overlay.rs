@@ -79,13 +79,20 @@ pub fn step_bar_overlay(st: &mut BarOverlayState, want: bool, has_window: bool, 
 /// over a page that was just shown. False while its native window is still being made: ask again.
 pub fn place(w: &rune::WindowHandle, rect: Option<[f64; 4]>, raise: bool) -> bool {
     if w.window_number().is_none() {
-        // Made hidden, it gets its native window the first time it is shown.
+        // Made hidden, it gets its native window the first time it is shown, wherever macOS puts it:
+        // nothing of it is seen until it has been put in its own place (the first ⌘T jumped there).
+        if rect.is_some() {
+            w.set_opacity(0.0, None);
+        }
         w.set_visible(rect.is_some());
         return false;
     }
     let placed = w.place_in_parent(rect.map(|r| r.map(|v| v as f32)));
     if placed && raise && rect.is_some() {
         w.raise();
+    }
+    if placed && rect.is_some() && w.opacity() < 1.0 {
+        w.set_opacity(1.0, None);
     }
     placed
 }

@@ -662,7 +662,7 @@ pub fn reorder_space_step(s: &mut State, id: SpaceId, dir: isize, reduced_motion
 
 /// Compact floating Space name tooltip anchored directly above the lifted Space dot while dragging.
 /// Matches `reorder.html` (`#rail .lift:after`), clamped cleanly within the sidebar bounds.
-pub fn reorder_tooltip(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
+pub fn reorder_tooltip(s: &State, l: &Look) -> Option<El> {
     let r = s.spaces_footer.reorder.filter(|r| r.active && !r.invalid)?;
     let sp = s.b.space(r.id)?;
     let sb_w = s.theme.layout.sidebar_width;
@@ -686,7 +686,6 @@ pub fn reorder_tooltip(s: &State, l: &Look, reduced_motion: bool) -> Option<El> 
         .radius(6.0)
         .fill(bg)
         .shade(l.shadow_chip)
-        .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
         .child(text(sp.name.clone()).font(l.font(11.5, 500.0)).color(ink));
     if let Some(edge) = border {
         pill = pill.edge(edge);
@@ -768,10 +767,9 @@ pub fn space_dot_near_item(s: &State, item: DragItem, wx: f32, wy: f32, win_w: f
 }
 
 /// Lointain's tooltip look (`Cx::help_look`) matching Air and Private Night (`#tag` in `overflow.html`).
-pub fn help_look(l: &Look, reduced_motion: bool) -> HelpLook {
+pub fn help_look(l: &Look) -> HelpLook {
     let shadow = l.shadow_chip.map_or_else(Shadow::default, |(y, blur, color)| Shadow { x: 0.0, y, blur, color, ..Shadow::default() });
     let ring_c = l.border;
-    let (fade_in, fade_out) = if reduced_motion { (0.0, 0.0) } else { (0.10, 0.08) };
     HelpLook::system(l.dark)
         .fill(l.card)
         .ink(l.foreground)
@@ -785,7 +783,7 @@ pub fn help_look(l: &Look, reduced_motion: bool) -> HelpLook {
         .skip_delay(0.15)
         .on_focus(true)
         .side(Side::Top)
-        .fade(fade_in, fade_out, if reduced_motion { 1.0 } else { 0.96 })
+        .fade(0.0, 0.0, 1.0)
         .shadows([shadow])
 }
 

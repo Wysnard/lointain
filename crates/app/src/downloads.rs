@@ -14,7 +14,7 @@ use lointain_core::toast::{Toast, ToastAction, ToastSource};
 use lointain_engine::{self as engine, Download, DownloadState};
 use lointain_ui::button::IconButton;
 use lointain_ui::button::Button;
-use rune::{Color, Cursor, El, Transition, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, El, col, el, icon, row, spacer, text};
 
 use crate::icons;
 use crate::look::{Edges, Look};
@@ -1043,11 +1043,6 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
         .py(10.0)
         .gap(9.0)
         .center_y()
-        .transition(if reduced_motion {
-            Transition::none()
-        } else {
-            Transition::offset(0.0, 6.0).combined(Transition::opacity())
-        })
         .child(tile)
         .child(body);
     if done {

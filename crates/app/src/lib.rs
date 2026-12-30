@@ -46,10 +46,12 @@ pub mod link_status;
 pub mod look;
 pub mod mcp;
 pub mod migrate;
+mod motion;
 pub mod moves;
 pub mod native_apps;
 pub mod nav_history;
 pub mod overlay;
+pub mod page_ground;
 pub mod page_menu;
 pub mod poke;
 pub mod private;
@@ -361,11 +363,16 @@ pub(crate) fn ensure_overlay(s: &mut State, o: Overlay, tx: &mut Tx) -> bool {
     }
     s.overlay_idle_since[o as usize] = f64::INFINITY;
     let scheme = s.scheme;
+    let whole = whole_window(s);
     let (slot, excluded) = o.slot(s);
     if slot.is_some() {
         return true;
     }
     let mut spec = o.spec();
+    if matches!(o, Overlay::Bar | Overlay::Drag | Overlay::Hover | Overlay::Status) {
+        // As large from the first as it will be: it is laid over the whole browser window.
+        spec = spec.size((whole[2] as f32, whole[3] as f32));
+    }
     if o.is_child()
         && let Some(main) = MAIN_WINDOW.with(|m| m.borrow().clone())
     {
@@ -681,7 +688,12 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         tx.instant();
         tx.wake_after(Duration::ZERO);
     }
-    if s.step_sidebar(clock) | s.step_drop_preview(clock) {
+    let sliding = s.step_sidebar(clock, s.peek.reduced_motion.get());
+    if sliding {
+        changed = true;
+        tx.wake_after(Duration::ZERO);
+    }
+    if s.step_drop_preview(clock) {
         changed = true;
         tx.wake_after(Duration::ZERO);
     }
@@ -767,6 +779,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= place_agent(s, tx);
     changed |= place_report(s, tx);
     place_toast(s, clock, tx);
+    step_shadows(s, clock, tx);
     reclaim_idle_overlays(s, clock, tx);
     // The file or a command changed it after the windows were told: told now, the glass turns in the
     // same frame as the words on it. One comparison when nothing did.
@@ -776,7 +789,10 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         // Rows that moved are stamped on the next frame (`bar_numbers::poll`).
         tx.wake_after(Duration::ZERO);
     }
-    if changed {
+    if sliding {
+        // Drawn where the clock says: eased again, it trailed its own edge and came to rest late.
+        tx.instant();
+    } else if changed {
         tx.animated();
     }
     changed
@@ -933,7 +949,7 @@ fn live_sidebar_resize() -> bool {
 /// more behind its window: the page flickers, trails the card and its edge ripples. So the page
 /// keeps one size for the whole slide, the smaller of where the slide started and where it
 /// ends, and only moves with the card's edge next to the sidebar: opening resizes it once at
-/// the start, closing once at the end. The card shows its own fill in the strip left over.
+/// the start, closing once at the end. The strip left over is the page's colour (`page_ground`).
 pub(crate) fn page_card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
     page_card_rect_with(s, laid, live_sidebar_resize())
 }
@@ -1152,7 +1168,11 @@ pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) -> bool {
     if want.is_some() {
         ensure_overlay(s, Overlay::Agent, tx);
     }
+    if let Some(until) = agent_pill::growing_until(s) {
+        shadow_follows(s, Overlay::Agent, until);
+    }
     if want != s.pills.overlay_rect || (want.is_some() && !s.pills.attached) {
+        shadow_follows(s, Overlay::Agent, tx.clock() + motion::LEAVES);
         let raise = !s.pills.attached;
         let shown = s.pills.window.as_ref().is_some_and(|w| overlay::place(w, want, raise));
         s.pills.attached = want.is_some() && shown;
@@ -1174,6 +1194,33 @@ pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) -> bool {
         s.engine.host(Host::AgentKeys(n)); // sweep: allow, needs the agent overlay window, which a headless run has none of
     }
     s.pills.overlay_rect != was
+}
+
+/// Something moves in the overlay window `o` until then, and its shadow with it. macOS draws the
+/// shadow of a transparent window from a picture it took of it when the window last changed size:
+/// the card's stayed around the pill it closed to, and went all at once.
+pub(crate) fn shadow_follows(s: &mut State, o: Overlay, until: f64) {
+    s.shadows.retain(|w| w.0 != o);
+    s.shadows.push((o, until));
+}
+
+/// Takes the shadows again on every frame of what moves, and for a few more: a frame is on screen a
+/// little after it is drawn.
+fn step_shadows(s: &mut State, clock: f64, tx: &mut Tx) {
+    const LATER: f64 = 0.1;
+    if s.shadows.is_empty() {
+        return;
+    }
+    let moving = std::mem::take(&mut s.shadows);
+    for &(o, _) in &moving {
+        if let Some(n) = o.window(s).and_then(|w| w.window_number()) {
+            s.engine.host(Host::Reshadow(n)); // sweep: allow, needs its overlay window, which a headless run has none of
+        }
+    }
+    s.shadows = moving.into_iter().filter(|w| clock < w.1 + LATER).collect();
+    if !s.shadows.is_empty() && !s.bar_inline {
+        tx.wake_after(Duration::ZERO);
+    }
 }
 
 /// The report's card, in the page's corner. True when its window changed: it is drawn again.
@@ -1226,10 +1273,10 @@ fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
             Some(r)
         }
         None => {
-            // Keep the live panel up for 220ms after the toast clears so its opacity fade-out
-            // finishes smoothly instead of blinking off on the same frame.
+            // Keep the live panel up for 220ms after the toast clears so it slides out
+            // instead of blinking off on the same frame.
             if let Some(prev_rect) = s.toast_overlay_rect {
-                let until = *s.toast_exit_until.get_or_insert(clock + 0.22);
+                let until = *s.toast_exit_until.get_or_insert(clock + motion::LEAVES);
                 if clock < until {
                     let rem_ms = ((until - clock) * 1000.0).ceil().max(16.0) as u64;
                     tx.wake_after(Duration::from_millis(rem_ms));
@@ -1248,6 +1295,9 @@ fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
         ensure_overlay(s, Overlay::Toast, tx);
     }
     let need_attach = want.is_some() && !s.toast_overlay_attached;
+    if want != s.toast_overlay_rect || need_attach || s.toast_exit_until.is_some() {
+        shadow_follows(s, Overlay::Toast, clock + motion::LEAVES);
+    }
     if want != s.toast_overlay_rect || need_attach {
         let attached = s.toast_window.as_ref().is_some_and(|w| overlay::place(w, want, need_attach));
         if want.is_some() {
@@ -1853,7 +1903,7 @@ mod sidebar_slide_tests {
         let mut out = vec![page_card_rect_with(s, laid, live)];
         s.sidebar = !s.sidebar;
         let mut clock = 0.0;
-        while s.step_sidebar(clock) && s.sidebar_anim.is_some() {
+        while s.step_sidebar(clock, false) && s.sidebar_anim.is_some() {
             out.push(page_card_rect_with(s, laid, live));
             clock += 1.0 / 60.0;
         }

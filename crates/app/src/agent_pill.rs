@@ -68,7 +68,7 @@ use lointain_core::keys::AgentKey;
 use lointain_core::{Folder, FolderId, SpaceId, TabId, url};
 use lointain_engine::Command;
 use lointain_engine::seam::Host;
-use lointain_ui::agent_pill::{self as ui_pill, AgentCard, AgentPill, CARD_W, HEAD_H, MIN_H as PILL_H, PILL_W};
+use lointain_ui::agent_pill::{self as ui_pill, AgentCard, AgentPill, CARD_W, HEAD_H, LINE_DOWN, MIN_H as PILL_H, PILL_W};
 use lointain_ui::button::{Button, IconButton};
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Transition, Tx, col, el, icon, row, text};
 
@@ -105,6 +105,10 @@ pub const GAP: f32 = 10.0;
 
 /// How long its window stays as large as what it shrinks from, in seconds: until `GROW` is over.
 const GROW_SECS: f64 = 0.30;
+
+/// How wide the pill of an agent at work is: the first of these its line has room in, and never less
+/// than it was. It says something else every few seconds, and each change of size is seen.
+const ROOM: [f32; 3] = [320.0, 390.0, PILL_W];
 
 impl Growing {
     /// How large the box is at `clock` on its way to `to`, as Rune draws `GROW`.
@@ -236,6 +240,11 @@ pub struct Pills {
     /// The shape it is growing or shrinking from, and until when: its window stays large enough
     /// for both, and what is cut away is still drawn.
     from: Option<Growing>,
+    /// The widest the pill has been for the run at work: it stays as wide until the run is over.
+    room: Option<(FolderId, f32)>,
+    /// The larger of two sizes of one shape, and until when it is on its way between them: its
+    /// window has room for both, as for two shapes (`from`).
+    between: Option<([f32; 2], f64)>,
 }
 
 impl Pills {
@@ -549,6 +558,11 @@ pub fn clearance_at(s: &State, clock: f64) -> f32 {
     };
     let ahead = if to[1] > g.start[1] { 2.0 / 60.0 } else { 0.0 };
     over(s, g.size(to, clock + ahead))
+}
+
+/// Until when the box is between two shapes.
+pub(crate) fn growing_until(s: &State) -> Option<f64> {
+    s.pills.from.map(|g| g.until).or(s.pills.between.map(|b| b.1))
 }
 
 /// The box between two shapes: something beside it has to follow.
@@ -1160,6 +1174,10 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         // The next shape starts from there.
         g.at = g.size(to, clock);
     }
+    if s.pills.between.is_some_and(|b| clock >= b.1) {
+        s.pills.between = None;
+        changed = true;
+    }
     if s.pills.from.is_some_and(|g| clock >= g.until) {
         s.pills.from = None;
         changed = true;
@@ -1214,7 +1232,8 @@ pub fn overlay_rect(s: &State, card: [f32; 4]) -> Option<[f64; 4]> {
     // Until it is laid out once, room enough for it to find its own size.
     let [x, y, w, h] = at(s.pills.measured.unwrap_or([width(shape, card[2]), if shape == Shape::Pill { PILL_H } else { 220.0 }]));
     // On its way from the other shape, room for both.
-    let Some([bx, by, bw, bh]) = before(s, fid, shape).map(|b| at(b.2)) else { return Some([x, y, w, h].map(f64::from)) };
+    let other = before(s, fid, shape).map(|b| b.2).or(s.pills.between.map(|b| b.0));
+    let Some([bx, by, bw, bh]) = other.map(at) else { return Some([x, y, w, h].map(f64::from)) };
     let (left, top) = (x.min(bx), y.min(by));
     Some([left, top, (x + w).max(bx + bw) - left, (y + h).max(by + bh) - top].map(f64::from))
 }
@@ -1392,18 +1411,26 @@ impl<'a> HeadInputs<'a> {
 fn head(l: &Look, card: AgentCard, inp: &HeadInputs<'_>) -> El {
     rune::memo("agent-head", inp, || {
         count_view_build();
-        let fid = inp.fid;
-        let time = inp.time_secs.map(|secs| lointain_core::agent_row::elapsed(secs * 1000));
-        let button = match inp.phase {
-            Phase::Works if inp.outside => Some(card.stop(stop_run(fid))),
-            Phase::Answered if inp.copyable => Some(card.copy(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)))),
-            _ => None,
-        };
-        let ends = [ui_pill::shrink(l, once_ready(shrink))].into_iter().chain(inp.phase.over().then(|| ui_pill::close(l, once_ready(close))));
-        let m = icons::agent_el(l, inp.agent_name, 18.0);
-        handle(card.head(m, inp.asked, time.as_deref(), others(l, inp.more_n).into_iter().chain(button).chain(ends)))
+        handle(head_of(l, card, inp))
             .cursor(if inp.grabbing { rune::Cursor::Grabbing } else { rune::Cursor::Grab })
     })
+}
+
+fn head_of(l: &Look, card: AgentCard, inp: &HeadInputs<'_>) -> El {
+    let fid = inp.fid;
+    let time = inp.time_secs.map(|secs| lointain_core::agent_row::elapsed(secs * 1000));
+    let button = match inp.phase {
+        Phase::Works if inp.outside => Some(card.stop(stop_run(fid))),
+        Phase::Answered if inp.copyable => Some(card.copy(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)))),
+        _ => None,
+    };
+    let ends = [ui_pill::shrink(l, once_ready(shrink))].into_iter().chain(inp.phase.over().then(|| ui_pill::close(l, once_ready(close))));
+    card.head(el().size(18.0, 18.0).shrink_by(0.0), inp.asked, time.as_deref(), others(l, inp.more_n).into_iter().chain(button).chain(ends))
+}
+
+/// The head as it goes up out of the box that closes.
+fn head_left(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32) -> El {
+    head_of(l, AgentCard::new(l, phase, w), &HeadInputs::of(s, l, f, phase, w))
 }
 
 /// The answer: its sentence, then the rest of it.
@@ -1440,6 +1467,13 @@ fn start_of(s: &State, was: Before) -> [f32; 2] {
     s.pills.from.map_or(was.2, |g| g.at)
 }
 
+/// How much of its way the box still has in front of it when it sets off in the place of `was`:
+/// all of it, or less when it turns back before `was` had come to its size.
+fn left_of(s: &State, was: Before) -> f32 {
+    let Some(g) = s.pills.from.filter(|g| (was.2[1] - g.was.2[1]).abs() > 1.0) else { return 1.0 };
+    ((g.at[1] - g.was.2[1]) / (was.2[1] - g.was.2[1])).clamp(0.0, 1.0)
+}
+
 /// What a press goes to while the pill closes over the card: the place it will rest, not its line
 /// that rides there. Beside that, the page is the page's again.
 fn resting(s: &State, fid: FolderId, shape: Shape, reduced_motion: bool) -> Option<El> {
@@ -1465,13 +1499,28 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, is: Shape, reduced_motio
             s.pills.from = Some(Growing { was, start, at: start, until: now(s, tx) + GROW_SECS });
             tx.wake_after(std::time::Duration::from_secs_f64(GROW_SECS));
         }
+        if let Some((.., old)) = s.pills.face.filter(|&(f, was, old)| f == fid && was == is && old != size) {
+            let until = now(s, tx) + GROW_SECS;
+            let most = s.pills.between.map_or(old, |b| [b.0[0].max(old[0]), b.0[1].max(old[1])]);
+            s.pills.between = Some(([most[0].max(size[0]), most[1].max(size[1])], until));
+            tx.wake_after(std::time::Duration::from_secs_f64(GROW_SECS));
+        }
         s.pills.face = Some((fid, is, size));
+        if is == Shape::Pill && phase(s, fid) == Some(Phase::Works) {
+            let was = s.pills.room.filter(|r| r.0 == fid).map_or(ROOM[0], |r| r.1);
+            let needs = ROOM.into_iter().find(|w| *w >= size[0]).unwrap_or(PILL_W);
+            s.pills.room = Some((fid, was.max(needs)));
+        }
         if size[1] >= PILL_H {
             s.pills.risen = Some(fid);
             s.pills.measured = Some(size);
         }
         tx.animated();
     });
+    // The card and the pill say the same words, a line apart: each comes with its own on the
+    // other's, and moves the rest of the way as the box does.
+    let down = takes_over(s, fid, is).filter(|_| start.is_some()).map_or(0.0, |was| LINE_DOWN * left_of(s, was));
+    let inside = inside.offset(0.0, if is == Shape::Card { -down } else { down }).offset_motion(GROW);
     let sized = |e: El| match start {
         Some([w, h]) => e.size(w, h),
         None => e,
@@ -1485,9 +1534,16 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, is: Shape, reduced_motio
             if let Some(rest) = rest_of(s, l, fid, w, start.is_none()) {
                 held = held.child(col().key("agent-cut").inert().absolute(0.0, HEAD_H).size(w, h).child(rest));
             }
+            if let Some((f, phase)) = folder(s, fid).zip(phase(s, fid)) {
+                let up = down - LINE_DOWN;
+                held = held.child(col().key("agent-cut-head").inert().absolute(0.0, 0.0).w(w).offset(0.0, up).offset_motion(GROW).child(head_left(s, l, f, phase, w)));
+            }
         }
     }
-    let held = held.child(inside);
+    let ([x, y], size) = if (is == Shape::Card) == start.is_none() { ui_pill::MARK_ON_CARD } else { ui_pill::MARK_ON_PILL };
+    let name = folder(s, fid).and_then(|f| f.owner.as_ref()).map_or(NAME, |o| o.agent.as_str());
+    let mark = el().key("agent-mark").inert().absolute(x - size / 2.0, y - size / 2.0).size(size, size).child(icons::agent_el(l, name, size));
+    let held = held.child(inside).child(mark);
     // In the hand it is where the pointer is, not on its way there.
     let motion = !s.pills.held.is_some_and(|h| h.moved);
     let e = sized(if motion { col().motion(GROW) } else { col() }).child(held);
@@ -1499,6 +1555,8 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, is: Shape, reduced_motio
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum First {
     Said,
+    /// At the size it has on the pill, whose place the card takes.
+    Small,
     /// Its place is kept, empty.
     Unsaid,
     /// Its place closes.
@@ -1509,6 +1567,7 @@ impl First {
     fn of(self, line: El) -> El {
         match self {
             First::Said => line,
+            First::Small => ui_pill::small(line),
             First::Unsaid => line.opacity(0.0),
             First::Closing => line.opacity(0.0).h(0.0),
         }
@@ -1600,8 +1659,19 @@ fn card_scroll_hash(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, room:
     h.finish()
 }
 
+/// Whether the pill's words and the card's are the same, on one line of either: they change size
+/// on the way. Longer ones are cut on the pill, and wrapped on the card.
+fn short(s: &State, f: &Folder, phase: Phase) -> bool {
+    let words = match phase {
+        Phase::Works => agent_rows::running(s, f).map(|r| step(s, f.id, &r)),
+        Phase::Answered => Some(ending(f).0),
+        _ => None,
+    };
+    words.is_some_and(|w| (1..=34).contains(&w.chars().count()))
+}
+
 /// Builds the one-line pill face.
-fn pill_face_el(s: &State, l: &Look, f: &Folder, fid: FolderId, phase: Phase, w: f32, reduced_motion: bool) -> Option<El> {
+fn pill_face_el(s: &State, l: &Look, f: &Folder, fid: FolderId, phase: Phase, w: f32, reduced_motion: bool, large: bool) -> Option<El> {
     let run = (phase == Phase::Works).then(|| agent_rows::running(s, f)).flatten();
     let line = match (phase, &run) {
         (Phase::Works, Some(run)) => step(s, fid, run),
@@ -1612,9 +1682,10 @@ fn pill_face_el(s: &State, l: &Look, f: &Folder, fid: FolderId, phase: Phase, w:
     let time = run.as_ref().filter(|_| phase == Phase::Works).map(|r| r.time.as_str());
     let more_n = others_count(s, phase);
     let hint = s.keymap().hint("agent.open");
+    let room = if phase == Phase::Works { s.pills.room.filter(|r| r.0 == fid).map_or(ROOM[0], |r| r.1) } else { 0.0 };
     let ends = others(l, more_n).into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
-    let m = icons::agent_el(l, f.owner.as_ref().map_or(NAME, |o| o.agent.as_str()), 17.0).cursor(rune::Cursor::Grab);
-    Some(handle(AgentPill::new(l, m, line.as_str()).time(time).keys(&hint).waits(matches!(phase, Phase::Asks(_))).shines(phase == Phase::Works && !reduced_motion).buttons(ends).width(w).face()).on_press(pressed))
+    let m = el().size(17.0, 17.0).shrink_by(0.0).cursor(rune::Cursor::Grab);
+    Some(handle(AgentPill::new(l, m, line.as_str()).time(time).keys(&hint).waits(matches!(phase, Phase::Asks(_))).shines(phase == Phase::Works && !reduced_motion).large(large).buttons(ends).width(w).room(room).face()).on_press(pressed))
 }
 
 /// Precomputed inner memo inputs passed from `layer` into `floating` so a miss hashes each part once.
@@ -1628,20 +1699,23 @@ fn floating(s: &State, l: &Look, on: [f32; 4], inline: bool, reduced_motion: boo
     let (fid, phase, shape) = here(s)?;
     let f = folder(s, fid)?;
     let w = width(shape, on[2]);
+    // The first frame in the place of the other shape.
+    let arrives = !reduced_motion && takes_over(s, fid, shape).is_some_and(|was| left_of(s, was) > 0.5);
+    let first = if arrives && short(s, f, phase) { First::Small } else { First::Said };
     let body = if shape == Shape::Pill {
-        pill_face_el(s, l, f, fid, phase, w, reduced_motion)?
+        pill_face_el(s, l, f, fid, phase, w, reduced_motion, first == First::Small)?
     } else {
         match pre {
             Some(CardInputs { head: h_inp, scroll_hash }) => col()
                 .w(w)
                 .child(head(l, AgentCard::new(l, phase, w), h_inp))
-                .child(card_rest(s, l, f, phase, w, on[3], First::Said, Some(*scroll_hash))?),
+                .child(card_rest(s, l, f, phase, w, on[3], first, Some(*scroll_hash))?),
             None => {
                 let h_inp = HeadInputs::of(s, l, f, phase, w);
                 col()
                     .w(w)
                     .child(head(l, AgentCard::new(l, phase, w), &h_inp))
-                    .child(card_rest(s, l, f, phase, w, on[3], First::Said, None)?)
+                    .child(card_rest(s, l, f, phase, w, on[3], first, None)?)
             }
         }
     };
@@ -1670,7 +1744,8 @@ fn laid(s: &State, inside: El, size: [f32; 2], on: [f32; 4], at: [f32; 2]) -> El
     let [x, y, w, h] = to.rect(size, on);
     let (left, top) = (x - on[0], y - on[1]);
     let (right, bottom) = (on[2] - left - w, on[3] - top - h);
-    let c = col().absolute(at[0], at[1]).size(on[2], on[3]).child_exit(Transition::none()).child(inside);
+    // The window's corner moves at once, so this does: eased, the box left its place and came back.
+    let c = col().absolute(0.0, 0.0).offset(at[0], at[1]).offset_motion(rune::Anim::INSTANT).size(on[2], on[3]).child_exit(Transition::none()).child(inside);
     let c = match to.across {
         Across::Left => c.items_start().pl(left),
         Across::Right => c.items_end().pr(right),
@@ -1730,6 +1805,7 @@ fn layer(s: &State, l: &Look, on: [f32; 4], at: [f32; 2], inline: bool, up: f32,
 
 /// Its own window, over the page.
 pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
+    crate::motion::still(cx);
     let reduced_motion = cx.system_reduced_motion();
     cx.reduced_motion(reduced_motion);
     let l = crate::view::look(s);
@@ -1759,8 +1835,8 @@ fn page_area(s: &State, (win_w, win_h): (f32, f32)) -> [f32; 4] {
 fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32, first: First, scroll_hash: Option<u64>) -> Option<El> {
     let (task, outside) = (f.task.as_deref(), from_outside(f));
     let (fid, pal) = (f.id, ui_pill::colors(l));
-    let live = first == First::Said;
-    let card = AgentCard::new(l, phase, w).typing(s.pills.keys);
+    let live = matches!(first, First::Said | First::Small);
+    let card = AgentCard::new(l, phase, w).typing(s.pills.keys).unsaid(!live);
 
     // What the head and the field leave: more than that scrolls.
     let room = card_room(page_h);
@@ -2065,6 +2141,57 @@ mod tests {
             rt.frame(1.0 / 60.0);
             let r_after = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(button_key)).expect(button_key).radius;
             assert!(r_after > r_before + 4.0, "{scene}/{button_key}: radius stayed stale ({r_before} -> {r_after})");
+        }
+    }
+
+    /// The agent says something else every few seconds. On screen, the pill was as wide as each line,
+    /// and its window took the new width while the pill was still on its way there and cut it.
+    #[test]
+    fn a_line_that_changes_leaves_the_pill_in_its_place() {
+        let mut s = State::demo();
+        let fid = agent_task::ask(&mut s, "Find a hall", 0.0).unwrap();
+        agent_rows::say(&mut s, fid, "comparing four halls");
+        s.bar_inline = false;
+        let mut rt = rune::Runtime::new(s, overlay_view, (700.0, 480.0), rune::Env::new(true, 1.0));
+        // On the page: where the pill's left edge is, how wide it is, and what its window cuts of it.
+        let frames = |rt: &mut rune::Runtime<State>, words: Option<&str>| -> Vec<[f32; 3]> {
+            if let Some(words) = words {
+                rt.update(|s, tx| {
+                    agent_rows::say(s, fid, words);
+                    tx.animated();
+                });
+            }
+            (0..40)
+                .map(|_| {
+                    rt.frame(1.0 / 60.0);
+                    // The window as it was when this was drawn in it.
+                    let w = rt.state.pills.overlay_rect;
+                    rt.update(|s, tx| {
+                        let clock = tx.clock();
+                        let changed = poll(s, clock, tx);
+                        let on = page(s);
+                        let want = overlay_rect(s, on);
+                        // As `place_agent` and the app's own `poll` do.
+                        if std::mem::replace(&mut s.pills.overlay_rect, want) != want || changed {
+                            tx.animated();
+                        } else {
+                            tx.live_only();
+                        }
+                    });
+                    let (b, w) = (drawn(rt), w.or(rt.state.pills.overlay_rect).unwrap().map(|v| v as f32));
+                    [w[0] + b[0], b[2], (-b[0]).max(b[0] + b[2] - w[2]).max(0.0)]
+                })
+                .collect()
+        };
+        let first = frames(&mut rt, None)[39];
+        let longer = frames(&mut rt, Some("comparing the prices of the four halls"));
+        let wide = longer[39];
+        assert!(wide[1] > first[1] + 40.0, "room for all of it: {first:?} {wide:?}");
+        assert!(longer.windows(2).all(|w| (w[1][0] - w[0][0]).abs() < 14.0), "in steps the eye follows: {longer:?}");
+        let shorter = frames(&mut rt, Some("reading"));
+        assert!(shorter.iter().all(|f| (f[0] - wide[0]).abs() < 0.6 && (f[1] - wide[1]).abs() < 0.6), "a shorter line moves nothing: {wide:?} {shorter:?}");
+        for f in longer.iter().chain(&shorter).skip(2) {
+            assert!(f[2] < 1.0, "its window cuts {f:?}");
         }
     }
 

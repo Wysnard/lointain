@@ -799,13 +799,14 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
 
 /// View for the live floating non-activating overlay window above CEF.
 pub fn overlay_view(s: &State, cx: &mut rune::Cx<State>) -> El {
+    crate::motion::still(cx);
     let mut root = el().w_full().h_full();
     if s.nav_history.is_visible() {
         let l = crate::view::look(s);
         if let Some(card) = panel(s, &l, s.nav_history.win_size.get(), false) {
             root = root.child(card);
         }
-    } else if let Some(rail) = crate::split::controls(s, &crate::view::look(s), false, cx.system_reduced_motion(), cx.system_reduced_transparency()) {
+    } else if let Some(rail) = crate::split::controls(s, &crate::view::look(s), false, cx.system_reduced_transparency()) {
         root = root.child(rail);
     }
     root

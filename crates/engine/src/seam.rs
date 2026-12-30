@@ -189,6 +189,9 @@ pub enum Host {
     StatusDodgeZone(Option<(TabKey, [f64; 4])>),
     /// Gives the keyboard to the agent's window: the person opened its card.
     AgentKeys(u32),
+    /// What is drawn in this overlay window has moved: macOS takes its shadow again. It takes one by
+    /// itself only when the window is shown or changes size.
+    Reshadow(u32),
     /// The sidebar peek's window while it is up over the pages, for where the pointer is.
     PeekWindow(Option<u32>),
     /// Active hidden-sidebar auto-reveal hit zones (`Some(zone)` while sidebar is hidden, `None`
@@ -402,6 +405,7 @@ impl Engine for Cef {
             Host::DressOverlay(n) => crate::dress_overlay(n),
             Host::StatusDodgeZone(zone) => crate::set_status_dodge_zone(zone),
             Host::AgentKeys(n) => crate::agent_keys(n),
+            Host::Reshadow(n) => crate::reshadow(n),
             Host::PeekWindow(n) => crate::set_peek_window(n),
             Host::PeekZone(zone) => crate::set_peek_zone(zone),
             Host::PagesIgnoreMouse(ignore) => crate::set_pages_ignore_mouse(ignore),

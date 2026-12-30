@@ -399,6 +399,7 @@ pub fn inline_layer(s: &State, cx: &mut Cx<State>) -> Option<El> {
 /// Click-through overlay window view (live app only): renders just the status pill over a
 /// transparent canvas above native Chromium page windows without stealing focus or mouse events.
 pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
+    crate::motion::still(cx);
     let mut root = el().w_full().h_full().inert();
     if s.link_status.overlay_shown
         && let Some(pill) = pill_in_pane(s, cx.window_size())

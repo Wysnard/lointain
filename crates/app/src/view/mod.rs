@@ -68,12 +68,13 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     cx.reduced_motion(reduced_motion);
     s.peek.reduced_motion.set(reduced_motion);
     s.nav_history.win_size.set(cx.window_size());
-    cx.help_look(crate::spaces_footer::help_look(&l, reduced_motion));
+    cx.help_look(crate::spaces_footer::help_look(&l));
     if s.welcome.open {
         let (win_w, win_h) = cx.window_size();
         let page = crate::welcome::view(s, &l, win_w, win_h, reduced_transparency, reduced_motion).overlay_target(lointain_ui::behaviour::MENUS);
         return page.children(window_buttons(s, &l, cx));
     }
+    crate::motion::still(cx);
     let g = s.theme.layout.gutter;
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let lerp = |a: f32, b: f32| a + (b - a) * v;
@@ -83,7 +84,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // carries the material stands in for it instead of tinting it.
     let raw_glass = crate::appearance::preview_glass(s).unwrap_or_else(|| s.glass());
     let glass = if reduced_transparency { 0.0 } else { raw_glass.clamp(0.0, 1.0) };
-    let mut root = row().w_full().h_full().overlay_target(lointain_ui::behaviour::MENUS);
+    let mut root = crate::motion::hover_at_once(row().w_full().h_full().overlay_target(lointain_ui::behaviour::MENUS));
     root = if glass > 0.0 {
         if rune::tooling::headless_run().is_some() {
             // Headless snaps have no AppKit glass view behind a transparent window; stand
@@ -117,7 +118,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         // out toward its window edge, so nothing in it reflows while it moves.
         let w = s.theme.layout.sidebar_width;
         let offset_x = if on_right { w * (1.0 - v) } else { -w * (1.0 - v) };
-        el().w(w * v).h_full().clip_rounded(0.0).child(sidebar(s, &l, win_h, reduced_motion).absolute(offset_x, 0.0).opacity(v.powf(2.0)))
+        el().key("sidebar-slot").w(w * v).h_full().clip_rounded(0.0).child(sidebar(s, &l, win_h, reduced_motion).absolute(offset_x, 0.0))
     });
     // Hidden (or when the sidebar is on the right, leaving top-left for macOS traffic lights),
     // the page drops below the traffic lights and takes the outer gutter on its free edge.
@@ -133,7 +134,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.child(row().key("right-drag-strip").absolute(0.0, 0.0).w_full().h(36.0).window_drag());
     }
     if v < 0.999 {
-        root = root.child(collapsed_strip(s, &l, v, win_w));
+        // Uncovered by the sidebar as it goes, and covered by it as it comes: never one through
+        // the other, though both have buttons here.
+        let (x, w) = (s.theme.layout.sidebar_width * v, win_w - s.theme.layout.sidebar_width * v);
+        let strip = collapsed_strip(s, &l, v, win_w).absolute(if on_right { 0.0 } else { -x }, 0.0).w(win_w);
+        root = root.child(el().key("strip-slot").absolute(if on_right { 0.0 } else { x }, 0.0).w(w).h(38.0).clip_rounded(0.0).child(strip));
     }
     let mut page_slot = page_card(s, &l, reduced_transparency, reduced_motion, win_w, win_h, card_h);
     let card_w = (win_w - s.theme.layout.sidebar_width * v - g - lerp(g, 0.0)).max(1.0);
@@ -157,7 +162,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .child(page_slot)
             .child(pop);
     }
-    page_area = page_area.child(page_slot);
+    let ground_x = if on_right { g } else { s.theme.layout.sidebar_width * v + lerp(g, 0.0) };
+    root = root.children(crate::page_ground::view(s, &l, [ground_x, top_pad, card_w, card_h]));
+    // Keyed, as the sidebar is: the strip and the drag strips come and go before them, and by its
+    // place alone the page was taken for a new one, which came in over the old one going out.
+    page_area = page_area.key("page-area").child(page_slot);
     if on_right {
         root = root.child(page_area);
         if let Some(sb) = sidebar_slot {
@@ -199,7 +208,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.cursor(if not_allowed { Cursor::NotAllowed } else { Cursor::Grabbing });
     }
     if s.nav_history.overlay_window.is_none()
-        && let Some(rail) = crate::split::controls(s, &l, true, reduced_motion, reduced_transparency)
+        && let Some(rail) = crate::split::controls(s, &l, true, reduced_transparency)
     {
         root = root.child(rail);
     }
@@ -249,6 +258,7 @@ fn window_buttons(s: &State, l: &Look, cx: &mut Cx<State>) -> Option<El> {
 /// a transparent canvas above the native CEF page windows, driven by `s.drag.at` written by the
 /// main window (this window ignores mouse events so its own `cx.active_app_drag()` has no pointer).
 pub fn drag_overlay(s: &State, cx: &mut Cx<State>) -> El {
+    crate::motion::still(cx);
     let mut root = el().w_full().h_full();
     if s.drag_overlay_shown && s.drag.is_some() {
         let l = look(s);
@@ -345,8 +355,7 @@ fn collapsed_strip(s: &State, l: &Look, v: f32, win_w: f32) -> El {
         .w_full()
         .h(38.0)
         .center_y()
-        .window_drag()
-        .opacity((1.0 - v).powf(2.0));
+        .window_drag();
 
     if symmetric {
         left_group = left_group.w(0.0).min_w(left_min).grow(1.0);

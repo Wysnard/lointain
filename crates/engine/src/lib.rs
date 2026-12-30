@@ -4432,6 +4432,19 @@ pub fn dress_overlay(window_number: u32) {
     let _ = window_number;
 }
 
+/// What an overlay window of the app's own shows has moved in it (see [`seam::Host::Reshadow`]).
+pub fn reshadow(window_number: u32) {
+    #[cfg(target_os = "macos")]
+    if let Some(w) = mac::window_numbered(window_number as isize) {
+        w.invalidateShadow();
+        if debug() {
+            eprintln!("[shadow] #{window_number}");
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window_number;
+}
+
 /// Updates the active bottom-left dodge zone for the hovered link status pill (`None` when hidden).
 pub fn set_status_dodge_zone(zone: Option<(TabKey, [f64; 4])>) {
     STATUS_DODGE_ZONE.with(|z| z.set(zone));

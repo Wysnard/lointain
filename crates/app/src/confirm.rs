@@ -609,6 +609,7 @@ pub fn palette(l: &Look) -> ConfirmPalette {
 
 /// Renders the compact centered confirmation popup over a soft backdrop scrim.
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+    crate::motion::still(cx);
     let Some(confirm) = s.confirm.as_ref() else {
         return el().w_full().h_full();
     };

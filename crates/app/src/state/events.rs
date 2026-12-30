@@ -389,6 +389,9 @@ impl State {
                 crate::downloads::on_event(self, d);
             }
             E::CdpResult { id, tab, ok, result } => {
+                if let Some(changed) = crate::page_ground::on_cdp_result(self, id, ok, &result) {
+                    return changed;
+                }
                 let snapshot = crate::hover_preview::on_cdp_result(self, id, TabId(tab), ok, &result);
                 // A tab on its way to sleep was waiting for this picture of its page.
                 let slept = crate::sleep::on_snapshot(self, id, ok, result.len(), tx.clock());

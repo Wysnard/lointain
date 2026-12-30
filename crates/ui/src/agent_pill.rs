@@ -16,12 +16,35 @@ pub const RADIUS: f32 = 14.0;
 pub const MIN_H: f32 = 42.0;
 /// The head of the card.
 pub const HEAD_H: f32 = 40.0;
+/// How far the card's first line is under the pill's line, from the upper edge of either: the card
+/// opens around those words, its head coming down over them by as much.
+pub const LINE_DOWN: f32 = 35.0;
 /// The widest the pill and the card get. The card stays open over a page that is being read, so it
 /// is a column of text wide and no more.
 pub const PILL_W: f32 = 460.0;
 pub const CARD_W: f32 = 460.0;
 /// How it grows into the card, and back.
 pub const GROW: Spring = Spring::new(0.24, 0.0);
+/// The size of the pill's words, and of the same words on the card.
+const LINE: f32 = 13.5;
+const SENTENCE: f32 = 18.0;
+
+/// The middle of the mark from the upper left corner, on the pill and on the card, and its size.
+/// One that grows takes its mark from here, over a face with an empty one, so that it stays with the
+/// corner while what is beside it moves.
+pub const MARK_ON_PILL: ([f32; 2], f32) = ([23.5, 21.0], 17.0);
+pub const MARK_ON_CARD: ([f32; 2], f32) = ([25.0, 26.0], 18.0);
+
+/// The words the pill and the card both say, `k` times their size: they grow and shrink with the box.
+fn scaled(words: El, k: f32) -> El {
+    words.origin(0.0, 0.5).scale(k).scale_motion(GROW)
+}
+
+/// As [`scaled`], the card's sentence at the size of the pill's line.
+pub fn small(sentence: El) -> El {
+    scaled(sentence, LINE / SENTENCE)
+}
+
 /// The light over the words of an agent at work: the seconds from one to the next, how much of
 /// their ink it leaves, and how often a second it moves. It is soft enough for less than a screen's
 /// rate, at less of the cost.
@@ -43,14 +66,16 @@ pub struct AgentPill<'a> {
     keys: &'a str,
     waits: bool,
     shines: bool,
+    large: bool,
     buttons: Vec<El>,
     width: f32,
+    room: f32,
 }
 
 impl<'a> AgentPill<'a> {
     /// The agent's mark, and what it is doing or the answer it gave.
     pub fn new(l: &'a Look, mark: El, words: impl Into<String>) -> Self {
-        AgentPill { l, mark, words: words.into(), time: None, keys: "", waits: false, shines: false, buttons: Vec::new(), width: PILL_W }
+        AgentPill { l, mark, words: words.into(), time: None, keys: "", waits: false, shines: false, large: false, buttons: Vec::new(), width: PILL_W, room: 0.0 }
     }
 
     /// How long it has worked. Leave it out once it is over.
@@ -77,6 +102,13 @@ impl<'a> AgentPill<'a> {
         self
     }
 
+    /// Its words at the size they have on the card, which it is about to take the place of: they
+    /// shrink to their own from there.
+    pub fn large(mut self, on: bool) -> Self {
+        self.large = on;
+        self
+    }
+
     /// What is at its end: `more`, or `close` once it is over.
     pub fn buttons(mut self, buttons: impl IntoIterator<Item = El>) -> Self {
         self.buttons.extend(buttons);
@@ -89,25 +121,36 @@ impl<'a> AgentPill<'a> {
         self
     }
 
+    /// The least it takes, whatever it says: a line that changes every few seconds moves nothing
+    /// while there is room for it. What is at its end stays there.
+    pub fn room(mut self, points: f32) -> Self {
+        self.room = points;
+        self
+    }
+
     /// Only the line, for a box that is on its way to another size.
     pub fn face(self) -> El {
         let (l, c) = (self.l, colors(self.l));
-        let font = l.font(13.5, if self.waits { 640.0 } else { 560.0 });
+        let font = l.font(LINE, if self.waits { 640.0 } else { 560.0 });
         let line = |ink| text(self.words.clone()).font(font.clone()).color(ink).min_w(0.0).truncate();
         let ink = if self.waits { l.command_tone().ink } else { c.ink };
         let words = row().min_w(0.0).shrink_by(1.0).clip_x().child(line(ink).key("agent-line").shrink_by(1.0))
             .children(self.shines.then(|| shine(line(mix_oklab(c.fill, c.ink, SHINE_INK)).w_full(), c.fill, self.words.chars().count())));
-        let mut r = row().min_h(MIN_H).py(5.0).max_w(self.width).pl(15.0).pr(8.0).gap(11.0).center_y().cursor(Cursor::Pointer).child(self.mark).child(words);
+        let words = if self.room > 0.0 { row().min_w(0.0).shrink_by(1.0).grow(1.0).child(words) } else { words };
+        let mut r = row().min_h(MIN_H).py(5.0).min_w(self.room.min(self.width)).max_w(self.width).pl(15.0).pr(8.0).gap(11.0).center_y().cursor(Cursor::Pointer).child(self.mark).child(scaled(words, if self.large { SENTENCE / LINE } else { 1.0 }));
+        // Out of the way of words that are larger.
+        let aside = if self.large { self.words.chars().count() as f32 * 2.5 } else { 0.0 };
+        let end = |e: El| e.offset(aside, 0.0).offset_motion(GROW);
         if let Some(t) = self.time {
-            r = r.child(clock(l, t, 12.0).key("agent-time").color(c.muted));
+            r = r.child(end(clock(l, t, 12.0).key("agent-time").color(c.muted)));
         }
         if !self.keys.is_empty() && self.width >= 300.0 {
-            r = r.child(bar::key_cap(l, self.keys));
+            r = r.child(end(bar::key_cap(l, self.keys)));
         }
         if self.buttons.is_empty() {
-            r = r.child(icon(&icons::CHEVRON_UP, 15.0).color(c.muted).shrink_by(0.0));
+            r = r.child(end(icon(&icons::CHEVRON_UP, 15.0).color(c.muted).shrink_by(0.0)));
         }
-        r.children(self.buttons)
+        r.children(self.buttons.into_iter().map(end))
     }
 
     /// The pill in its box. One that grows takes `face` instead.
@@ -176,12 +219,20 @@ pub struct AgentCard<'a> {
     phase: Phase,
     width: f32,
     typing: bool,
+    unsaid: bool,
 }
 
 impl<'a> AgentCard<'a> {
     /// The card of a task at `phase`, `width` points wide, without the keyboard.
     pub fn new(l: &'a Look, phase: Phase, width: f32) -> Self {
-        AgentCard { l, phase, width, typing: false }
+        AgentCard { l, phase, width, typing: false, unsaid: false }
+    }
+
+    /// The question keeps its place and is not written: the pill that closes over it says its own
+    /// words there.
+    pub fn unsaid(mut self, on: bool) -> Self {
+        self.unsaid = on;
+        self
     }
 
     /// Highlight the field while the card has the keyboard.
@@ -197,7 +248,8 @@ impl<'a> AgentCard<'a> {
 
     /// The question, or why there is no answer: the largest words on it.
     fn question(&self, said: impl Into<String>) -> El {
-        self.words(said, 19.0, 600.0)
+        let words = self.words(said, 19.0, 600.0);
+        if self.unsaid { words.opacity(0.0) } else { words }
     }
 
     /// The top of the card, which it is moved by: the mark, what was asked of the agent, how long it
@@ -214,7 +266,7 @@ impl<'a> AgentCard<'a> {
 
     /// The answer in a sentence, or what the agent is doing.
     pub fn sentence(&self, said: impl Into<String>) -> El {
-        self.words(said, 18.0, 600.0)
+        scaled(self.words(said, 18.0, 600.0), 1.0)
     }
 
     /// A quiet sentence under the others.

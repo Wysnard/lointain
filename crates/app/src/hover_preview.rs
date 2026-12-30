@@ -17,7 +17,7 @@ use std::time::Duration;
 use lointain_core::{Split, TabId};
 use lointain_engine::Command;
 use rune::{
-    Align, Color, Cx, El, ImageCache, ImageLimits, Pixels, Spring, SurfaceFit, Transition, Tx,
+    Align, Color, Cx, El, ImageCache, ImageLimits, Pixels, SurfaceFit, Tx,
     col, el, icon, row, text,
 };
 
@@ -1062,7 +1062,6 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
     let l = look(s);
     let (win_w, win_h) = cx.window_size();
     let reduced_transparency = cx.system_reduced_transparency();
-    let reduced_motion = cx.system_reduced_motion();
     let blur = s.theme.effects.bar_blur && !reduced_transparency;
     let pal = palette(&l, blur);
     let on_right = sidebar_on_right(s);
@@ -1299,7 +1298,8 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
         surface = surface.backdrop_blur(18.0);
     }
 
-    let mut card = col()
+    // There at once and gone at once: it answers the pointer.
+    let card = col()
         .key("hover-preview")
         .role("tooltip")
         .label(
@@ -1316,17 +1316,6 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
         .outline(1.0, 0.0, pal.border)
         .child(surface);
 
-    let dur = s.theme.motion.bar;
-    if dur > 0.0 && !reduced_motion {
-        let dx = if on_right { 3.0 } else { -3.0 };
-        let enter = Transition::offset(dx, 0.0).combined(Transition::opacity());
-        card = card
-            .transition(Transition::asymmetric(enter, Transition::opacity()))
-            .transition_motion(Spring::new(0.12, 0.0), Spring::new(0.08, 0.0));
-    } else {
-        card = card.transition(Transition::none());
-    }
-
     Some(card.absolute(left, top))
 }
 
@@ -1339,6 +1328,7 @@ pub fn inline_layer(s: &State, cx: &mut Cx<State>) -> Option<El> {
 /// Click-through overlay window view (live app only): renders just the preview card over a
 /// transparent canvas above native Chromium page windows without stealing focus or mouse events.
 pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
+    crate::motion::still(cx);
     let mut root = el().w_full().h_full().inert();
     if s.hover_overlay_shown
         && let Some(card) = card_view(s, cx, false)

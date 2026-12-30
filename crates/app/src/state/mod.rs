@@ -238,6 +238,9 @@ pub struct State {
     pub tab_selection: crate::tab_selection::TabSelection,
     /// Sidebar tab hover preview state and bounded memory-only thumbnail cache.
     pub hover_preview: crate::hover_preview::HoverPreview,
+    pub(crate) page_ground: crate::page_ground::PageGround,
+    /// The windows whose shadow follows what moves in them, and until when (`step_shadows`).
+    pub(crate) shadows: Vec<(crate::Overlay, f64)>,
     /// Subtle page-corner hovered link destination status pill state (`link_status.rs`).
     pub link_status: crate::link_status::LinkStatus,
     /// Element key in the main browser window to restore keyboard focus to on the next frame, and
@@ -288,11 +291,14 @@ pub struct State {
     /// When what has been on the shelf too long is looked for next (`shelf.rs`).
     pub(crate) shelf_time: crate::shelf::ShelfTime,
     pub sidebar: bool,
-    /// How far the sidebar is out, 0 (hidden) to 1 (shown). Eases toward `sidebar`.
+    /// How far the sidebar is out, 0 (hidden) to 1 (shown). Travels toward `sidebar`.
     pub sidebar_shown: f32,
     /// A running sidebar animation: (start clock, value at start). Start is NaN until the
     /// first poll of the animation stamps it.
     pub sidebar_anim: Option<(f64, f32)>,
+    /// How fast it is going, a second, now and when `sidebar_anim` set off: turned back on its
+    /// way, it slows down first instead of stopping dead.
+    pub(crate) sidebar_speed: (f32, f32),
     pub saver: Option<files::Saver>,
     /// `Profile/jars.json` as this start wrote it, kept up to date: every save of the session
     /// rewrites it, a drop or a forgotten jar at once (`jars.rs`).
@@ -539,6 +545,7 @@ impl State {
             sidebar: config.sidebar.visible,
             sidebar_shown: if config.sidebar.visible { 1.0 } else { 0.0 },
             sidebar_anim: None,
+            sidebar_speed: (0.0, 0.0),
             dir,
             config: settings::ConfigCell::new(config),
             setting_queue: Default::default(),
@@ -613,6 +620,8 @@ impl State {
             page_menu: None,
             switcher: Default::default(),
             hover_preview: Default::default(),
+            page_ground: Default::default(),
+            shadows: Vec::new(),
             link_status: Default::default(),
             restore_focus: None,
             drag: None,
@@ -1085,26 +1094,29 @@ mod origin_tests {
 }
 
 impl State {
-    /// Steps the sidebar animation from the frame clock. True while it moves.
-    pub fn step_sidebar(&mut self, clock: f64) -> bool {
+    /// Steps the sidebar animation from the frame clock. True while it moves. Under Reduce Motion
+    /// it is there, or gone, at once.
+    pub fn step_sidebar(&mut self, clock: f64, reduced_motion: bool) -> bool {
         let target = if self.sidebar { 1.0 } else { 0.0 };
         if self.sidebar_anim.is_none() {
             if (self.sidebar_shown - target).abs() < 1e-3 {
+                self.sidebar_speed.0 = 0.0;
                 return false;
             }
             self.sidebar_anim = Some((f64::NAN, self.sidebar_shown));
+            self.sidebar_speed.1 = self.sidebar_speed.0;
+            crate::page_ground::ask(self);
         }
         let (start, from) = self.sidebar_anim.as_mut().expect("set above");
         if start.is_nan() {
             *start = clock;
         }
-        let dur = (self.theme.motion.sidebar as f64).max(0.01);
-        let t = ((clock - *start) / dur).clamp(0.0, 1.0) as f32;
-        // Ease out cubic, from wherever the sidebar was (a toggle mid-way turns it smoothly).
-        let e = 1.0 - (1.0 - t).powi(3);
-        self.sidebar_shown = *from + (target - *from) * e;
-        if t >= 1.0 {
-            self.sidebar_shown = target;
+        let dur = f64::from(self.theme.motion.sidebar.max(0.01));
+        let at = ((clock - *start) / dur).clamp(0.0, 1.0) as f32;
+        (self.sidebar_shown, self.sidebar_speed.0) = crate::motion::travel(*from, target, self.sidebar_speed.1, dur as f32, at);
+        // Under a point from its place it is there: Rune does not report so small a last step.
+        if reduced_motion || at >= 1.0 || (at > 0.5 && (self.sidebar_shown - target).abs() < 0.003) {
+            (self.sidebar_shown, self.sidebar_speed.0) = (target, 0.0);
             self.sidebar_anim = None;
         }
         true
@@ -1116,22 +1128,47 @@ mod sidebar_tests {
     use super::State;
 
     #[test]
-    fn sidebar_eases_out_and_back_and_stops() {
+    fn the_sidebar_slides_out_turns_back_without_a_jolt_and_stops() {
         let mut s = State::demo();
         let d = s.theme.motion.sidebar as f64;
         assert_eq!(s.sidebar_shown, 1.0);
         s.sidebar = false;
-        assert!(s.step_sidebar(10.0)); // stamps the start
-        assert!(s.step_sidebar(10.0 + d * 0.5));
-        let mid = s.sidebar_shown;
-        assert!(mid > 0.0 && mid < 0.5, "ease-out is past half way at half time: {mid}");
-        // Turn back mid-way: it reverses from where it is, no jump.
+        assert!(s.step_sidebar(10.0, false)); // stamps the start
+        assert!(s.step_sidebar(10.0 + d * 0.3, false));
+        let (mid, going) = (s.sidebar_shown, s.sidebar_speed.0);
+        assert!(mid > 0.1 && mid < 0.9 && going < -1.0, "on its way: {mid} {going}");
+        // Turn back mid-way: from where it is, still going the way it went, and slowing.
         s.sidebar = true;
         s.sidebar_anim = None;
-        assert!(s.step_sidebar(20.0));
-        assert!((s.sidebar_shown - mid).abs() < 1e-6);
-        assert!(s.step_sidebar(20.0 + d));
-        assert_eq!(s.sidebar_shown, 1.0);
-        assert!(!s.step_sidebar(30.0), "settled: no more frames asked for");
+        assert!(s.step_sidebar(20.0, false));
+        assert!((s.sidebar_shown - mid).abs() < 1e-6 && (s.sidebar_speed.0 - going).abs() < 1e-3);
+        assert!(s.step_sidebar(20.004, false));
+        assert!(s.sidebar_speed.0 > going);
+        assert!(s.step_sidebar(20.0 + d, false));
+        assert_eq!(s.sidebar_shown, 1.0, "there on time, with nothing left to creep");
+        assert!(!s.step_sidebar(30.0, false), "settled: no more frames asked for");
+    }
+
+    /// At 60 frames a second a slide that went half its way in three of them was seen as a jump.
+    #[test]
+    fn no_frame_of_the_slide_takes_more_than_a_tenth_of_the_way() {
+        let mut s = State::demo();
+        s.sidebar = false;
+        let (mut at, mut was, mut most) = (10.0, 1.0_f32, 0.0_f32);
+        while s.step_sidebar(at, false) {
+            most = most.max(was - s.sidebar_shown);
+            assert!(s.sidebar_shown <= was, "one way");
+            (was, at) = (s.sidebar_shown, at + 1.0 / 60.0);
+        }
+        assert!(most < 0.1, "{most}");
+    }
+
+    #[test]
+    fn under_reduce_motion_the_sidebar_is_there_or_gone_at_once() {
+        let mut s = State::demo();
+        s.sidebar = false;
+        assert!(s.step_sidebar(10.0, true));
+        assert_eq!((s.sidebar_shown, s.sidebar_anim), (0.0, None));
+        assert!(!s.step_sidebar(10.1, true));
     }
 }
