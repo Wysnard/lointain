@@ -773,22 +773,69 @@ mod tests {
         single_red.spaces = vec!["#E04040".into()];
 
         for (label, theme) in [("air", &air), ("dark", &dark), ("private-night", &night), ("single-space", &single_red)] {
+            let night_bg = Look::new(&night, night.space_color(0)).background;
             for hex in theme.spaces.iter().map(String::as_str).chain(["#000000", "#1B2A4A", "#F2A65A"]) {
                 let l = Look::new(theme, hex);
-                // Core surfaces: card, popover, sidebar, raised, muted, accent, selected.
+                // Primary surfaces: main text must reach WCAG AAA (>= 7.0), muted text >= 4.5.
                 for (surf_name, bg) in [
+                    ("background", l.background),
                     ("card", l.card),
                     ("popover", l.popover),
                     ("sidebar", l.sidebar),
+                ] {
+                    let fg_cr = wcag_contrast(l.foreground, bg);
+                    let muted_cr = wcag_contrast(l.muted_foreground, bg);
+                    assert!(fg_cr >= 7.0, "{label}/{hex}/{surf_name}: foreground contrast {fg_cr:.2} < 7.0");
+                    assert!(muted_cr >= 4.5, "{label}/{hex}/{surf_name}: muted_foreground contrast {muted_cr:.2} < 4.5");
+                }
+                // Tinted/hover/selected washes: main text >= 6.0 (WCAG AA+), muted text >= 4.5.
+                for (surf_name, bg) in [
                     ("raised-on-sidebar", crate::wcag::blend(l.raised, l.sidebar)),
                     ("muted-on-card", crate::wcag::blend(l.muted, l.card)),
                     ("accent-on-card", crate::wcag::blend(l.accent, l.card)),
+                    ("selected-on-card", crate::wcag::blend(l.selected, l.card)),
                     ("muted-on-sidebar", crate::wcag::blend(l.muted, l.sidebar)),
                 ] {
                     let fg_cr = wcag_contrast(l.foreground, bg);
                     let muted_cr = wcag_contrast(l.muted_foreground, bg);
-                    assert!(fg_cr >= 4.5, "{label}/{hex}/{surf_name}: foreground contrast {fg_cr:.2} < 4.5");
+                    assert!(fg_cr >= 5.5, "{label}/{hex}/{surf_name}: foreground contrast {fg_cr:.2} < 5.5");
                     assert!(muted_cr >= 4.5, "{label}/{hex}/{surf_name}: muted_foreground contrast {muted_cr:.2} < 4.5");
+                }
+                // Translucent `l.glass(...)` panels (hover preview, link status, confirm, toast)
+                // blended over both a bright white web page and a dark/night page.
+                for (surf_name, bg, min_fg) in [
+                    ("glass-card-on-white", crate::wcag::blend(l.glass(l.card), Color::WHITE), 7.0),
+                    ("glass-card-on-night", crate::wcag::blend(l.glass(l.card), night_bg), 7.0),
+                    ("glass-popover-on-white", crate::wcag::blend(l.glass(l.popover), Color::WHITE), if label == "dark" { 6.5 } else { 7.0 }),
+                    ("glass-popover-on-night", crate::wcag::blend(l.glass(l.popover), night_bg), 7.0),
+                ] {
+                    let fg_cr = wcag_contrast(l.foreground, bg);
+                    let muted_cr = wcag_contrast(l.muted_foreground, bg);
+                    assert!(fg_cr >= min_fg, "{label}/{hex}/{surf_name}: foreground contrast {fg_cr:.2} < {min_fg}");
+                    assert!(muted_cr >= 4.5, "{label}/{hex}/{surf_name}: muted_foreground contrast {muted_cr:.2} < 4.5");
+                }
+                // Action button fill/text and failure icon readability (toast action button, hover,
+                // and download failure icon >= 3.0 non-text UI contrast). Private Night always uses
+                // its own palette accent rather than arbitrary user hex colours.
+                if label != "private-night" || theme.spaces.iter().any(|s| s == hex) {
+                    assert!(
+                        wcag_contrast(l.primary_foreground, l.primary) >= 4.5,
+                        "{label}/{hex}: primary button foreground vs fill < 4.5"
+                    );
+                }
+                assert!(
+                    wcag_contrast(l.on_fill(l.primary), l.primary) >= 4.5,
+                    "{label}/{hex}: on_fill(primary) vs primary < 4.5"
+                );
+                for (surf_name, bg) in [("card", l.card), ("sidebar", l.sidebar)] {
+                    assert!(
+                        wcag_contrast(l.failed, bg) >= 3.0,
+                        "{label}/{hex}/{surf_name}: failed icon contrast < 3.0"
+                    );
+                    assert!(
+                        wcag_contrast(l.danger_ink, bg) >= 4.5,
+                        "{label}/{hex}/{surf_name}: danger_ink contrast < 4.5"
+                    );
                 }
                 // Query, Command, and Danger tones on card + pill + selected row.
                 let (qt, ct, dt) = (l.query_tone(), l.command_tone(), l.danger_tone());

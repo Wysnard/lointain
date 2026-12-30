@@ -1211,7 +1211,7 @@ wrap_load_handler! {
             if is_loading == 0
                 && let Some(b) = browser
             {
-                crate::loading::painted(key, b);
+                crate::loading::painted(key, b, "load-end");
             }
             emit(Event::Loading { tab: key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0, secure: secure(key) });
         }
@@ -1608,11 +1608,10 @@ wrap_dev_tools_message_observer! {
                 return;
             }
             let Some(m) = method.map(|s| s.to_string()) else { return };
-            if let Some(b) = browser {
-                let main_id = b.main_frame().map(|f| CefString::from(&f.identifier()).to_string());
-                if crate::loading::is_first_paint(&m, params.unwrap_or_default(), main_id.as_deref()) {
-                    crate::loading::painted(key, b);
-                }
+            if let Some(b) = browser
+                && crate::loading::on_dev_tools_event(key, &m, params.unwrap_or_default())
+            {
+                crate::loading::painted(key, b, "first-paint");
             }
             if !m.starts_with("Media.") && !m.starts_with("WebAudio.") {
                 return;

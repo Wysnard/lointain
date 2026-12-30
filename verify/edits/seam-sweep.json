@@ -837,37 +837,37 @@
   "file": "crates/app/src/confirm.rs",
   "find": "    fn show_confirm_overlay(&mut self, tx: &mut Tx) {\n        self.engine.send(lointain_engine::Command::FocusUi);\n        crate::sync_bar_overlay(self, false, tx);",
   "replace": "    fn show_confirm_overlay(&mut self, tx: &mut Tx) {\n        { let _ = (&(lointain_engine::Command::FocusUi),); };\n        crate::sync_bar_overlay(self, false, tx);",
-  "why": "crates/app/src/confirm.rs:451 self.engine.send(lointain_engine::Command::FocusUi) does nothing"
+  "why": "crates/app/src/confirm.rs:453 self.engine.send(lointain_engine::Command::FocusUi) does nothing"
  },
  {
   "file": "crates/app/src/confirm.rs",
   "find": "            SpaceConfirm::DeleteShelved { return_filter: Some(filter), .. } if !self.b.in_private() => {\n                self.open_shelf(tx);\n                if !filter.is_empty() {",
   "replace": "            SpaceConfirm::DeleteShelved { return_filter: Some(filter), .. } if !self.b.in_private() => {\n                { let _ = (&(tx),); };\n                if !filter.is_empty() {",
-  "why": "crates/app/src/confirm.rs:464 self.open_shelf(tx) does nothing"
+  "why": "crates/app/src/confirm.rs:466 self.open_shelf(tx) does nothing"
  },
  {
   "file": "crates/app/src/confirm.rs",
   "find": "                self.archive_space(space);",
   "replace": "                { let _ = (&(space),); };",
-  "why": "crates/app/src/confirm.rs:509 self.archive_space(space) does nothing"
+  "why": "crates/app/src/confirm.rs:511 self.archive_space(space) does nothing"
  },
  {
   "file": "crates/app/src/confirm.rs",
   "find": "                    self.open_shelf(tx);",
   "replace": "                    { let _ = (&(tx),); };",
-  "why": "crates/app/src/confirm.rs:517 self.open_shelf(tx) does nothing"
+  "why": "crates/app/src/confirm.rs:519 self.open_shelf(tx) does nothing"
  },
  {
   "file": "crates/app/src/confirm.rs",
   "find": "            SpaceConfirm::DeleteSpace { space, .. } => self.delete_confirmed_space(space),",
   "replace": "            SpaceConfirm::DeleteSpace { space, .. } => { let _ = (&(space),); },",
-  "why": "crates/app/src/confirm.rs:539 self.delete_confirmed_space(space) does nothing"
+  "why": "crates/app/src/confirm.rs:541 self.delete_confirmed_space(space) does nothing"
  },
  {
   "file": "crates/app/src/confirm.rs",
   "find": "            SpaceConfirm::EndPrivate { .. } => self.end_private(),",
   "replace": "            SpaceConfirm::EndPrivate { .. } => {},",
-  "why": "crates/app/src/confirm.rs:540 self.end_private() does nothing"
+  "why": "crates/app/src/confirm.rs:542 self.end_private() does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
@@ -915,85 +915,85 @@
   "file": "crates/app/src/downloads.rs",
   "find": "        s.engine.send(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() });",
   "replace": "        { let _ = (&(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() }),); };",
-  "why": "crates/app/src/downloads.rs:350 s.engine.send(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() }) does nothing"
+  "why": "crates/app/src/downloads.rs:362 s.engine.send(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() }) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "        s.open_tab(&item.url);",
   "replace": "        { let _ = (&(&item.url),); };",
-  "why": "crates/app/src/downloads.rs:352 s.open_tab(&item.url) does nothing"
+  "why": "crates/app/src/downloads.rs:364 s.open_tab(&item.url) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "    s.toast.clear_source_for(item.private, ToastSource::Download(item.id));\n    clear_stale_failures(s, item.id, &item.url, item.private, false);\n    let toast = Toast::info(format!(\"Retrying {}…\", item.name))",
   "replace": "    s.toast.clear_source_for(item.private, ToastSource::Download(item.id));\n    { let _ = (&(s), &(item.id), &(&item.url), &(item.private), &(false),); };\n    let toast = Toast::info(format!(\"Retrying {}…\", item.name))",
-  "why": "crates/app/src/downloads.rs:357 clear_stale_failures(s, item.id, &item.url, item.private, false) does nothing"
+  "why": "crates/app/src/downloads.rs:369 clear_stale_failures(s, item.id, &item.url, item.private, false) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "        .with_private(item.private);\n    s.push_toast(toast);\n    true",
   "replace": "        .with_private(item.private);\n    { let _ = (&(toast),); };\n    true",
-  "why": "crates/app/src/downloads.rs:361 s.push_toast(toast) does nothing"
+  "why": "crates/app/src/downloads.rs:373 s.push_toast(toast) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "    s.engine.send(engine::Command::PauseDownload(id));",
   "replace": "    { let _ = (&(engine::Command::PauseDownload(id)),); };",
-  "why": "crates/app/src/downloads.rs:382 s.engine.send(engine::Command::PauseDownload(id)) does nothing"
+  "why": "crates/app/src/downloads.rs:394 s.engine.send(engine::Command::PauseDownload(id)) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "    s.engine.send(engine::Command::ResumeDownload(id));",
   "replace": "    { let _ = (&(engine::Command::ResumeDownload(id)),); };",
-  "why": "crates/app/src/downloads.rs:403 s.engine.send(engine::Command::ResumeDownload(id)) does nothing"
+  "why": "crates/app/src/downloads.rs:415 s.engine.send(engine::Command::ResumeDownload(id)) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "        s.engine.send(engine::Command::CancelDownload(id));",
   "replace": "        { let _ = (&(engine::Command::CancelDownload(id)),); };",
-  "why": "crates/app/src/downloads.rs:415 s.engine.send(engine::Command::CancelDownload(id)) does nothing"
+  "why": "crates/app/src/downloads.rs:427 s.engine.send(engine::Command::CancelDownload(id)) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "            s.select(id);",
   "replace": "            { let _ = (&(id),); };",
-  "why": "crates/app/src/downloads.rs:493 s.select(id) does nothing"
+  "why": "crates/app/src/downloads.rs:505 s.select(id) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "            s.open_tab(&url);",
   "replace": "            { let _ = (&(&url),); };",
-  "why": "crates/app/src/downloads.rs:495 s.open_tab(&url) does nothing"
+  "why": "crates/app/src/downloads.rs:507 s.open_tab(&url) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "                .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_downloads_drawer(tx))",
   "replace": "                .on_press(|s: &mut State, tx: &mut rune::Tx| { let _ = (&(tx),); })",
-  "why": "crates/app/src/downloads.rs:735 s.open_downloads_drawer(tx) does nothing"
+  "why": "crates/app/src/downloads.rs:747 s.open_downloads_drawer(tx) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "                .press(|s: &mut State, tx: &mut rune::Tx| s.open_downloads_drawer(tx))",
   "replace": "                .press(|s: &mut State, tx: &mut rune::Tx| { let _ = (&(tx),); })",
-  "why": "crates/app/src/downloads.rs:801 s.open_downloads_drawer(tx) does nothing"
+  "why": "crates/app/src/downloads.rs:813 s.open_downloads_drawer(tx) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "        dismiss(s, id);",
   "replace": "        { let _ = (&(s), &(id),); };",
-  "why": "crates/app/src/downloads.rs:880 dismiss(s, id) does nothing"
+  "why": "crates/app/src/downloads.rs:892 dismiss(s, id) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "                    move |s, _tx| open_download(s, &p_prev),",
   "replace": "                    move |s, _tx| { let _ = (&(s), &(&p_prev),); },",
-  "why": "crates/app/src/downloads.rs:951 open_download(s, &p_prev) does nothing"
+  "why": "crates/app/src/downloads.rs:963 open_download(s, &p_prev) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "        r = r.cursor(Cursor::Pointer).label(label).on_press(move |s: &mut State| open_download(s, &path));",
   "replace": "        r = r.cursor(Cursor::Pointer).label(label).on_press(move |s: &mut State| { let _ = (&(s), &(&path),); });",
-  "why": "crates/app/src/downloads.rs:1008 open_download(s, &path) does nothing"
+  "why": "crates/app/src/downloads.rs:1020 open_download(s, &path) does nothing"
  },
  {
   "file": "crates/app/src/downloads_drawer.rs",
@@ -4569,115 +4569,115 @@
   "file": "crates/app/src/state/bar.rs",
   "find": "        self.engine.send(Command::ClosePopover);",
   "replace": "        { let _ = (&(Command::ClosePopover),); };",
-  "why": "crates/app/src/state/bar.rs:859 self.engine.send(Command::ClosePopover) does nothing"
+  "why": "crates/app/src/state/bar.rs:860 self.engine.send(Command::ClosePopover) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "        self.close_bar_with_focus(tx, false);",
   "replace": "        { let _ = (&(tx), &(false),); };",
-  "why": "crates/app/src/state/bar.rs:895 self.close_bar_with_focus(tx, false) does nothing"
+  "why": "crates/app/src/state/bar.rs:896 self.close_bar_with_focus(tx, false) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "        self.close_bar_with_focus(tx, self.sidebar);",
   "replace": "        { let _ = (&(tx), &(self.sidebar),); };",
-  "why": "crates/app/src/state/bar.rs:899 self.close_bar_with_focus(tx, self.sidebar) does nothing"
+  "why": "crates/app/src/state/bar.rs:900 self.close_bar_with_focus(tx, self.sidebar) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "        crate::agent_pill::uncovered(self, tx);",
   "replace": "        { let _ = (&(self), &(tx),); };",
-  "why": "crates/app/src/state/bar.rs:907 crate::agent_pill::uncovered(self, tx) does nothing"
+  "why": "crates/app/src/state/bar.rs:908 crate::agent_pill::uncovered(self, tx) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "        if focus_header {\n            self.engine.send(Command::FocusUi);\n            tx.focus_when_shown(\"show-all-spaces\", false);",
   "replace": "        if focus_header {\n            { let _ = (&(Command::FocusUi),); };\n            tx.focus_when_shown(\"show-all-spaces\", false);",
-  "why": "crates/app/src/state/bar.rs:918 self.engine.send(Command::FocusUi) does nothing"
+  "why": "crates/app/src/state/bar.rs:919 self.engine.send(Command::FocusUi) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "            self.engine.send(Command::FocusPage(t.0));",
   "replace": "            { let _ = (&(Command::FocusPage(t.0)),); };",
-  "why": "crates/app/src/state/bar.rs:923 self.engine.send(Command::FocusPage(t.0)) does nothing"
+  "why": "crates/app/src/state/bar.rs:924 self.engine.send(Command::FocusPage(t.0)) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "        } else {\n            self.engine.send(Command::FocusUi);\n        }",
   "replace": "        } else {\n            { let _ = (&(Command::FocusUi),); };\n        }",
-  "why": "crates/app/src/state/bar.rs:925 self.engine.send(Command::FocusUi) does nothing"
+  "why": "crates/app/src/state/bar.rs:926 self.engine.send(Command::FocusUi) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "            self.enter_command_scope(CommandScope::SettingEdit(key));",
   "replace": "            { let _ = (&(CommandScope::SettingEdit(key)),); };",
-  "why": "crates/app/src/state/bar.rs:939 self.enter_command_scope(CommandScope::SettingEdit(key)) does nothing"
+  "why": "crates/app/src/state/bar.rs:940 self.enter_command_scope(CommandScope::SettingEdit(key)) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "            self.enter_command_scope(cs);",
   "replace": "            { let _ = (&(cs),); };",
-  "why": "crates/app/src/state/bar.rs:953 self.enter_command_scope(cs) does nothing"
+  "why": "crates/app/src/state/bar.rs:954 self.enter_command_scope(cs) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "            self.enter_command_scope(CommandScope::Shelf);",
   "replace": "            { let _ = (&(CommandScope::Shelf),); };",
-  "why": "crates/app/src/state/bar.rs:963 self.enter_command_scope(CommandScope::Shelf) does nothing"
+  "why": "crates/app/src/state/bar.rs:964 self.enter_command_scope(CommandScope::Shelf) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "            self.enter_command_scope(CommandScope::RenameSpace { space: Some(cur), from_space_scope: false });",
   "replace": "            { let _ = (&(CommandScope::RenameSpace { space: Some(cur), from_space_scope: false }),); };",
-  "why": "crates/app/src/state/bar.rs:974 self.enter_command_scope(CommandScope::RenameSpace { space: Some(cur), from_space_scope: false }) does nothing"
+  "why": "crates/app/src/state/bar.rs:975 self.enter_command_scope(CommandScope::RenameSpace { space: Some(cur), from_space_scope: false }) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "        let picked = item.as_ref().and_then(|it| self.picked_page(it));\n        self.close_bar(tx);\n        let Some(item) = item else { return };",
   "replace": "        let picked = item.as_ref().and_then(|it| self.picked_page(it));\n        { let _ = (&(tx),); };\n        let Some(item) = item else { return };",
-  "why": "crates/app/src/state/bar.rs:987 self.close_bar(tx) does nothing"
+  "why": "crates/app/src/state/bar.rs:988 self.close_bar(tx) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "            Target::Tab(id) => self.select(id),",
   "replace": "            Target::Tab(id) => { let _ = (&(id),); },",
-  "why": "crates/app/src/state/bar.rs:992 self.select(id) does nothing"
+  "why": "crates/app/src/state/bar.rs:993 self.select(id) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "                if mode == BarMode::Edit && !alt {\n                    self.navigate_active(&u)\n                } else {",
   "replace": "                if mode == BarMode::Edit && !alt {\n                    { let _ = (&(&u),); }\n                } else {",
-  "why": "crates/app/src/state/bar.rs:1005 self.navigate_active(&u) does nothing"
+  "why": "crates/app/src/state/bar.rs:1006 self.navigate_active(&u) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "                } else {\n                    self.open_tab(&u)\n                }",
   "replace": "                } else {\n                    { let _ = (&(&u),); }\n                }",
-  "why": "crates/app/src/state/bar.rs:1007 self.open_tab(&u) does nothing"
+  "why": "crates/app/src/state/bar.rs:1008 self.open_tab(&u) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "            Target::Action(a) => self.run(a, tx),",
   "replace": "            Target::Action(a) => { let _ = (&(a), &(tx),); },",
-  "why": "crates/app/src/state/bar.rs:1010 self.run(a, tx) does nothing"
+  "why": "crates/app/src/state/bar.rs:1011 self.run(a, tx) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "            Target::Space(id) => {\n                if self.b.space(id).is_some_and(|s| !s.private) {\n                    self.switch_space(id);\n                }\n            }",
   "replace": "            Target::Space(id) => {\n                if self.b.space(id).is_some_and(|s| !s.private) {\n                    { let _ = (&(id),); };\n                }\n            }",
-  "why": "crates/app/src/state/bar.rs:1023 self.switch_space(id) does nothing"
+  "why": "crates/app/src/state/bar.rs:1024 self.switch_space(id) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "            self.keep_tab(active_id);",
   "replace": "            { let _ = (&(active_id),); };",
-  "why": "crates/app/src/state/bar.rs:1067 self.keep_tab(active_id) does nothing"
+  "why": "crates/app/src/state/bar.rs:1068 self.keep_tab(active_id) does nothing"
  },
  {
   "file": "crates/app/src/state/bar.rs",
   "find": "            self.notify_undo(note);",
   "replace": "            { let _ = (&(note),); };",
-  "why": "crates/app/src/state/bar.rs:1074 self.notify_undo(note) does nothing"
+  "why": "crates/app/src/state/bar.rs:1075 self.notify_undo(note) does nothing"
  },
  {
   "file": "crates/app/src/state/events.rs",

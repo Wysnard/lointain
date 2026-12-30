@@ -28,7 +28,7 @@ It works on the Mac that set the inbox up: the key is in its keychain (`lointain
 - **What is shown is what is sent:** one string, made once.
 - **When a crash is claimed:** `last-run.json` is written once Chromium has started and removed at a quit. Found at a start, the last run did not quit. Only a crash file of that very process, or a note of a panic on the main thread, makes it a crash. A force quit leaves neither. macOS writes that file in seconds, or minutes on a busy Mac, so a thread looks for it for ten minutes and the card can come a little after the start.
 - Nothing is noted while there is private browsing, on screen or not.
-- **The inbox keeps** the report and when it came, for 90 days, in a database in the European Union. It keeps no network address: that is only counted, for a minute, to stop a flood (5 a minute from one address, 150 a day in all, 32 KB each). A full day refuses everyone: `scripts/reports.sh delete FROM-TO` clears the junk and opens it again.
+- **The inbox keeps** the report and when it came, for 90 days, in a database in the European Union. It never stores any network address in D1: the sender address (IPv4 full address, IPv6 `/64` prefix) is only counted in Cloudflare's burst limiter (5 a minute) and in Worker isolate memory for the current UTC day (15 a day per sender, 150 a day in all, 32 KB each). A full day refuses everyone: `scripts/reports.sh delete FROM-TO` clears the junk and opens it again.
 
 ## The inbox (`inbox/`)
 

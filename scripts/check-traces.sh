@@ -15,8 +15,15 @@ log=target/check-traces.log
 port=47183
 closed_port=47184
 [ -x "$bin" ] || { echo "build first: scripts/bundle.sh"; exit 2; }
-if [ -n "$(find crates -name '*.rs' -newer "$bin" -print -quit)" ]; then
-  echo "warning: crates/ has changes newer than the bundle; run scripts/bundle.sh first, or this checks old code" >&2
+if [ "${LOINTAIN_ALLOW_STALE_BUNDLE:-0}" != "1" ]; then
+  if [ -n "$(find crates -name '*.rs' -newer "$bin" -print -quit)" ]; then
+    echo "error: crates/ has changes newer than dist/Lointain.app; run scripts/bundle.sh first (or set LOINTAIN_ALLOW_STALE_BUNDLE=1)" >&2
+    exit 2
+  fi
+  if [ -f dist/build-sha ] && [ "$(cat dist/build-sha 2>/dev/null)" != "$(git rev-parse --short HEAD 2>/dev/null)" ]; then
+    echo "error: dist/build-sha ($(cat dist/build-sha 2>/dev/null)) does not match HEAD ($(git rev-parse --short HEAD 2>/dev/null)); run scripts/bundle.sh first (or set LOINTAIN_ALLOW_STALE_BUNDLE=1)" >&2
+    exit 2
+  fi
 fi
 mkdir -p target && : > "$log"
 if curl -s -o /dev/null "http://127.0.0.1:$port/"; then

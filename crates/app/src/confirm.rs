@@ -443,7 +443,9 @@ impl State {
         self.close_site_info();
         self.close_zoom_popover();
         self.close_nav_history();
+        self.open_menu.close();
         self.renaming = None;
+        self.clear_new_space();
         self.folder_editor = None;
     }
 

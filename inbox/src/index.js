@@ -61,11 +61,51 @@ async function read(request) {
   return new Blob(parts).text();
 }
 
+/**
+ * Normalizes a client IP into a rate-limit bucket key: IPv4 addresses keep their full address;
+ * IPv6 addresses collapse to their canonical `/64` prefix so rotating interface IDs inside a
+ * single `/64` home allocation cannot bypass `SENDER` or `PER_IP_DAY`.
+ */
+function senderKey(raw) {
+  const ip = (raw ?? "").trim().toLowerCase();
+  if (!ip) return "unknown";
+  if (!ip.includes(":")) return ip;
+  // IPv4-mapped IPv6 (e.g. `::ffff:192.0.2.1`) keeps its IPv4 host identity.
+  const mapped = ip.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (mapped) return mapped[1];
+  const zoneIdx = ip.indexOf("%");
+  const clean = zoneIdx >= 0 ? ip.slice(0, zoneIdx) : ip;
+  const halves = clean.split("::");
+  if (halves.length > 2) return clean;
+  const left = halves[0] ? halves[0].split(":") : [];
+  let right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  // Handle embedded IPv4 tail (e.g. `2001:db8::192.0.2.1`) by converting to two hextets.
+  const last = right[right.length - 1] ?? left[left.length - 1];
+  if (last && last.includes(".")) {
+    const octets = last.split(".").map(Number);
+    if (octets.length === 4 && octets.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) {
+      const hi = ((octets[0] << 8) | octets[1]).toString(16);
+      const lo = ((octets[2] << 8) | octets[3]).toString(16);
+      if (halves.length === 2 && right.length) {
+        right = [...right.slice(0, -1), hi, lo];
+      } else {
+        left.splice(left.length - 1, 1, hi, lo);
+      }
+    }
+  }
+  const missing = halves.length === 2 ? 8 - (left.length + right.length) : 0;
+  if (missing < 0) return clean;
+  const full = [...left, ...Array(missing).fill("0"), ...right];
+  if (full.length !== 8) return clean;
+  const prefix = full.slice(0, 4).map((h) => (parseInt(h, 16) || 0).toString(16)).join(":");
+  return `${prefix}::/64`;
+}
+
 async function take(request, env) {
   // Lointain names no origin, and a browser always does: no web page can have its visitors write here.
   if (request.headers.has("Origin")) return no(403, "not from a page");
-  // The address is only counted in memory and never stored in the database.
-  const from = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  // The address is only counted in memory (IPv6 by /64 prefix) and never stored in the database.
+  const from = senderKey(request.headers.get("CF-Connecting-IP") ?? "unknown");
   if (!(await env.SENDER.limit({ key: from })).success) return no(429, "too many reports");
   const counts = ipDayBucket(env);
   if ((counts.get(from) ?? 0) >= PER_IP_DAY) return no(429, "too many reports from this sender today");

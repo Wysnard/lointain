@@ -17,9 +17,19 @@ const WHITE: u32 = 0xFF_FF_FF_FF;
 /// The colour to wait on, or `None` for white.
 static COLOUR: Mutex<Option<[u8; 3]>> = Mutex::new(None);
 
+#[derive(Clone, Debug, Default)]
+struct WaitingPage {
+    arrived: bool,
+    colored: bool,
+    /// DevTools `frameId` of the main frame, learned from `Page.frameNavigated` (where `parentId`
+    /// is absent). Matching DevTools `frameId` against DevTools `frameId` avoids comparing against
+    /// CEF's incompatible `Frame::identifier()` format.
+    main_frame: Option<String>,
+}
+
 thread_local! {
-    /// The pages whose site has not drawn yet: `(arrived, colored)`.
-    static WAITING: RefCell<HashMap<TabKey, (bool, bool)>> = RefCell::new(HashMap::new());
+    /// The pages whose site has not drawn yet.
+    static WAITING: RefCell<HashMap<TabKey, WaitingPage>> = RefCell::new(HashMap::new());
 }
 
 /// For pages made from now on.
@@ -39,7 +49,7 @@ pub(crate) fn ground(key: TabKey) -> u32 {
 /// The page `key` was just made: nothing of its site is there yet.
 pub(crate) fn begin(key: TabKey, view: &BrowserView) {
     let colored = COLOUR.lock().unwrap().is_some();
-    WAITING.with(|w| w.borrow_mut().insert(key, (false, colored)));
+    WAITING.with(|w| w.borrow_mut().insert(key, WaitingPage { arrived: false, colored, main_frame: None }));
     let ground = ground(key);
     if ground != WHITE {
         view.set_background_color(ground);
@@ -67,11 +77,31 @@ fn send(key: TabKey, host: &BrowserHost, method: &str, params: serde_json::Value
 pub(crate) fn arrived(key: TabKey, url: &str) {
     if !url.is_empty() && url != "about:blank" {
         WAITING.with(|w| {
-            if let Some((here, _)) = w.borrow_mut().get_mut(&key) {
-                *here = true;
+            if let Some(p) = w.borrow_mut().get_mut(&key) {
+                p.arrived = true;
             }
         });
     }
+}
+
+/// Processes a DevTools `Page.*` event for `key`, recording the DevTools main-frame id from
+/// `Page.frameNavigated` and returning `true` when the main frame reports `firstPaint`.
+pub(crate) fn on_dev_tools_event(key: TabKey, method: &str, params: &[u8]) -> bool {
+    if method == "Page.frameNavigated" {
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(params)
+            && v["frame"].get("parentId").is_none_or(|p| p.is_null())
+            && let Some(id) = v["frame"]["id"].as_str()
+        {
+            WAITING.with(|w| {
+                if let Some(p) = w.borrow_mut().get_mut(&key) {
+                    p.main_frame = Some(id.to_string());
+                }
+            });
+        }
+        return false;
+    }
+    let main_id = WAITING.with(|w| w.borrow().get(&key).and_then(|p| p.main_frame.clone()));
+    is_first_paint(method, params, main_id.as_deref())
 }
 
 /// Whether a DevTools event says that the main frame painted for the first time.
@@ -97,12 +127,15 @@ fn should_reset(was: u32, was_colored: bool) -> bool {
 
 /// The page `key` painted, or its load ended with nothing to paint: if its site is there, its ground is
 /// white from now on, as the web expects (even if the window switched to light mode meanwhile).
-pub(crate) fn painted(key: TabKey, browser: &mut Browser) {
+pub(crate) fn painted(key: TabKey, browser: &mut Browser, reason: &str) {
     let was = ground(key);
     let Some(was_colored) = settle(key) else {
         return;
     };
     let reset = should_reset(was, was_colored);
+    if reset && crate::handlers::debug() {
+        eprintln!("[loading] reset tab={key} reason={reason}");
+    }
     if reset
         && let Some(view) = browser_view_get_for_browser(Some(browser))
     {
@@ -119,8 +152,8 @@ pub(crate) fn painted(key: TabKey, browser: &mut Browser) {
 fn settle(key: TabKey) -> Option<bool> {
     WAITING.with(|w| {
         let mut w = w.borrow_mut();
-        if w.get(&key).is_some_and(|(arrived, _)| *arrived) {
-            w.remove(&key).map(|(_, colored)| colored)
+        if w.get(&key).is_some_and(|p| p.arrived) {
+            w.remove(&key).map(|p| p.colored)
         } else {
             None
         }
@@ -149,7 +182,7 @@ mod tests {
     fn a_page_waits_on_the_colour_until_its_site_has_painted() {
         const GREY: u32 = 0xFF_25_25_28;
         assert_eq!(ground(7), WHITE);
-        WAITING.with(|w| w.borrow_mut().insert(7, (false, true)));
+        WAITING.with(|w| w.borrow_mut().insert(7, WaitingPage { arrived: false, colored: true, main_frame: None }));
         assert_eq!(ground(7), WHITE, "in the light");
         set_loading_colour(Some([0x25, 0x25, 0x28]));
         assert_eq!((ground(7), ground(8)), (GREY, WHITE), "only the page that waits");
@@ -180,5 +213,14 @@ mod tests {
         assert!(!is_first_paint("Page.lifecycleEvent", at("commit").as_bytes(), Some("F")));
         assert!(!is_first_paint("Page.loadEventFired", at("firstPaint").as_bytes(), Some("F")));
         assert!(!is_first_paint("Page.lifecycleEvent", b"{", None));
+
+        // DevTools Page.frameNavigated learns the real DevTools main-frame id (ignoring subframes
+        // that carry parentId), then filters firstPaint using that exact DevTools id.
+        WAITING.with(|w| w.borrow_mut().insert(42, WaitingPage { arrived: true, colored: true, main_frame: None }));
+        assert!(!on_dev_tools_event(42, "Page.frameNavigated", br#"{"frame":{"id":"DEVTOOLS_MAIN_HEX","url":"https://example.com"}}"#));
+        assert!(!on_dev_tools_event(42, "Page.frameNavigated", br#"{"frame":{"id":"SUBFRAME_HEX","parentId":"DEVTOOLS_MAIN_HEX","url":"https://ads.example"}}"#));
+        assert!(!on_dev_tools_event(42, "Page.lifecycleEvent", br#"{"frameId":"SUBFRAME_HEX","name":"firstPaint"}"#), "subframe paint ignored");
+        assert!(on_dev_tools_event(42, "Page.lifecycleEvent", br#"{"frameId":"DEVTOOLS_MAIN_HEX","name":"firstPaint"}"#), "main-frame paint accepted");
+        closed(42);
     }
 }

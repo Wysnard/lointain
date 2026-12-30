@@ -37,16 +37,26 @@ fn every_default_chord_maps_to_a_real_action_and_round_trips_page_events() {
 }
 
 #[test]
-fn the_default_map_never_takes_plain_or_shift_only_page_keys() {
-    // Unmodified and Shift-only keys must always reach the web page (text entry, arrows, Enter, Esc).
+fn the_default_map_never_takes_page_text_or_unexpected_ctrl_opt_keys() {
+    // Plain, Shift-only, Option-only (accents/dead keys on macOS), and Control-only chords belong
+    // to web pages and text editing except for an explicit short list of browser navigation chords.
+    let allowed_ctrl_or_opt: &[(&str, &str)] = &[
+        ("ctrl+d", "folder.keep"),
+        ("ctrl+w", "folder.let_go"),
+        ("ctrl+tab", "tab.next"),
+        ("ctrl+shift+tab", "tab.prev"),
+        ("alt+enter", "agent.open"),
+    ];
     let map = Keymap::default();
     for code in 0..=255 {
-        for flags in [0u32, 2u32] {
-            assert_eq!(
-                new_page(&map, code, flags),
-                None,
-                "default keymap must never hijack plain/shift key code={code:#x} flags={flags}"
-            );
+        for flags in [0u32, 2u32, 4u32, 4u32 | 2u32, 8u32, 8u32 | 2u32] {
+            if let Some(action) = new_page(&map, code, flags) {
+                let chord = Chord::from_event(code, flags).unwrap().text();
+                assert!(
+                    allowed_ctrl_or_opt.contains(&(chord.as_str(), action.as_str())),
+                    "default keymap must not hijack page/text chord {chord} (code={code:#x} flags={flags}) -> {action}"
+                );
+            }
         }
     }
 }

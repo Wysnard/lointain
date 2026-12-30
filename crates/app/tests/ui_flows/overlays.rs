@@ -721,11 +721,15 @@ fn extended_overlay_collision_matrix_cleans_up_secondary_popovers_and_editors() 
                 "confirm" => assert!(rt.state.confirm.is_some(), "{sec} -> {pri}"),
                 _ => unreachable!(),
             }
-            if sec == "nav_history" {
-                assert!(!rt.state.nav_history.is_open(), "{sec} -> {pri}: nav_history must close");
-            }
-            if sec == "link_preview" {
-                assert!(rt.state.link_preview.is_none(), "{sec} -> {pri}: link_preview must close");
+            match sec {
+                "nav_history" => assert!(!rt.state.nav_history.is_open(), "{sec} -> {pri}: nav_history must close"),
+                "link_preview" => assert!(rt.state.link_preview.is_none(), "{sec} -> {pri}: link_preview must close"),
+                "appearance" => assert!(!rt.state.appearance.open, "{sec} -> {pri}: appearance picker must close"),
+                "space_editor" => assert!(rt.state.creating_space.is_none(), "{sec} -> {pri}: inline space editor must close"),
+                "open_menu" => assert!(!rt.state.open_menu.is("demo-dropdown"), "{sec} -> {pri}: floating dropdown menu must close"),
+                "downloads_drawer" => assert!(rt.state.downloads_drawer.open, "{sec} -> {pri}: sidebar downloads drawer stays open by design"),
+                "reports_card" => assert!(rt.state.reports.card.is_some(), "{sec} -> {pri}: corner report draft stays open by design"),
+                _ => unreachable!(),
             }
             assert_state_invariants(&rt.state, &format!("extended {sec} -> {pri}"));
         }

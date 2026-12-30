@@ -2134,4 +2134,23 @@ mod section_banner_tests {
         }
         assert!(missing.is_empty(), "source files not named in docs/agents/code-map.md (add a clause for each):\n{}", missing.join("\n"));
     }
+
+    /// Both the workspace `Cargo.lock` and `crates/trial/Cargo.lock` (tested with `--locked` in
+    /// `scripts/ci-test.sh`) must list `lointain-core` at the current workspace version, and
+    /// `scripts/next-release.py` must update both when cutting a release.
+    #[test]
+    fn workspace_and_trial_lockfiles_match_workspace_version() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let ver = env!("CARGO_PKG_VERSION");
+        let needle = format!("[[package]]\nname = \"lointain-core\"\nversion = \"{ver}\"\n");
+        for lock in ["Cargo.lock", "crates/trial/Cargo.lock"] {
+            let text = std::fs::read_to_string(root.join(lock)).expect(lock);
+            assert!(text.contains(&needle), "{lock} must pin lointain-core at {ver} so --locked CI stays green");
+        }
+        let release_py = std::fs::read_to_string(root.join("scripts/next-release.py")).expect("next-release.py");
+        assert!(
+            release_py.contains("crates/trial/Cargo.lock"),
+            "scripts/next-release.py must bump crates/trial/Cargo.lock on release"
+        );
+    }
 }

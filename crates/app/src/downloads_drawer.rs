@@ -496,7 +496,7 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
                 },
             ));
     } else if bad {
-        if !item.url.is_empty() && (!item.private || in_private) {
+        if downloads::can_retry(s, item) {
             actions = actions.child(action_icon_button(
                 l,
                 format!("dl-retry-{id}"),

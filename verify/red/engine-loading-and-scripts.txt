@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-engine --lib -- loading:: site_scripts::
-# defect: crates/engine/src/loading.rs:87 edit: accept subframe firstPaint as main-frame paint
+# defect: crates/engine/src/loading.rs:92 edit: let subframe Page.frameNavigated overwrite main_frame
 # exit: 101
-# digest: dfa33add9d720f71
-FAIL  engine-loading-and-scripts. a planted defect made the check fail at crates/engine/src/loading.rs:87: edit: accept subframe firstPaint as main-frame paint (exit 101)
+# digest: 4433e663f10544bc
+FAIL  engine-loading-and-scripts. a planted defect made the check fail at crates/engine/src/loading.rs:92: edit: let subframe Page.frameNavigated overwrite main_frame (exit 101)
 running 8 tests
 ....... 7/8
 loading::tests::a_first_paint_is_told_from_the_rest --- FAILED
@@ -12,7 +12,7 @@ failures:
 
 ---- loading::tests::a_first_paint_is_told_from_the_rest stdout ----
 
-thread 'loading::tests::a_first_paint_is_told_from_the_rest' (25196515) panicked at crates/engine/src/loading.rs:179:9:
+thread 'loading::tests::a_first_paint_is_told_from_the_rest' (26099490) panicked at crates/engine/src/loading.rs:222:9:
 subframe paint ignored
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 

@@ -139,6 +139,25 @@ test("GET /reports paginates with before/cursor across more than 200 reports", a
   assert.deepEqual(p2Cursor.body.reports.map((r) => r.id), [5, 4, 3, 2, 1]);
 });
 
+test("IPv6 addresses in the same /64 share one per-sender daily and burst bucket", async () => {
+  const { call, env } = setup();
+  const seenKeys = new Set();
+  env.SENDER = {
+    async limit({ key }) {
+      seenKeys.add(key);
+      return { success: true };
+    },
+  };
+  for (let i = 1; i <= PER_IP_DAY; i++) {
+    const ip = i % 2 === 0 ? `2001:0db8:0001:0002::${i.toString(16)}` : `2001:db8:1:2:abcd::${i.toString(16)}`;
+    const r = await call("POST", "/reports", { body: good, ip });
+    assert.equal(r.status, 201, `request ${i} from ${ip}`);
+  }
+  assert.deepEqual([...seenKeys], ["2001:db8:1:2::/64"], "equivalent IPv6 /64 forms must normalize to one bucket key");
+  assert.equal((await call("POST", "/reports", { body: good, ip: "2001:db8:1:2:ffff::9999" })).status, 429);
+  assert.equal((await call("POST", "/reports", { body: good, ip: "2001:db8:1:3::1" })).status, 201, "a different /64 is unaffected");
+});
+
 test("old reports go at the retention boundary while recent ones stay", async () => {
   const { call, db, env } = setup();
   await call("POST", "/reports", { body: good });

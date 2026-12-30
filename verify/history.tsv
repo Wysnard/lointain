@@ -8194,3 +8194,57 @@ ts	id	event	commit	hash	note	result
 2026-12-30T02:11:22Z	seam-check	sync	45a3a22e	ba2730f1be906147	Added named section banners to crates/engine/src/seam.rs	holds
 2026-12-30T02:11:22Z	private-jars	run	45a3a22e	cbe3e721b443d6be	exit 0, 4.4 s	holds
 2026-12-30T02:11:27Z	private-jars	sync	45a3a22e	cbe3e721b443d6be	Added named section banners to crates/engine/src/seam.rs	holds
+2026-12-30T02:32:14Z	engine-loading-and-scripts	mutate	8ebb4a5b	42b2ea0cd4908612	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/engine-loading-and-scripts.txt	killed 4 of 4
+2026-12-30T02:32:15Z	downloads-text	run	8ebb4a5b	0f53b9749468e916	exit 0, 14.2 s	holds
+2026-12-30T02:32:29Z	downloads-text	sync	8ebb4a5b	0f53b9749468e916	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:32:29Z	seam-open-page	run	8ebb4a5b	6fe1b65b801b858d	exit 0, 0.3 s	holds
+2026-12-30T02:32:29Z	seam-open-page	sync	8ebb4a5b	6fe1b65b801b858d	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:32:29Z	seam-app-side	run	8ebb4a5b	d69f8b3e3480a6f5	exit 0, 0.3 s	holds
+2026-12-30T02:32:30Z	seam-app-side	sync	8ebb4a5b	d69f8b3e3480a6f5	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:32:30Z	seam-host	run	8ebb4a5b	5be010fcc4af9f73	exit 0, 0.3 s	holds
+2026-12-30T02:32:30Z	seam-host	sync	8ebb4a5b	5be010fcc4af9f73	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:32:30Z	seam-sweep	run	8ebb4a5b	6f20905ce35de5f3	exit 101, 0.9 s	broken
+2026-12-30T02:33:03Z	downloads-text	run	8ebb4a5b	60333897d6f01b6f	exit 0, 11.2 s	holds
+2026-12-30T02:33:14Z	downloads-text	sync	8ebb4a5b	60333897d6f01b6f	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:14Z	seam-app-side	run	8ebb4a5b	79d673b4a5d65bcd	exit 0, 0.4 s	holds
+2026-12-30T02:33:14Z	seam-app-side	sync	8ebb4a5b	79d673b4a5d65bcd	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:15Z	seam-sweep	run	8ebb4a5b	ed7f351fed42fafe	exit 0, 7.5 s	holds
+2026-12-30T02:33:22Z	seam-sweep	sync	8ebb4a5b	ed7f351fed42fafe	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:22Z	seam-events-sweep	run	8ebb4a5b	4e604c65b5b4ab97	exit 0, 7.3 s	holds
+2026-12-30T02:33:30Z	seam-events-sweep	sync	8ebb4a5b	4e604c65b5b4ab97	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:30Z	ui-idle-no-work	run	8ebb4a5b	bc8f8c88a5ed510f	exit 0, 0.5 s	holds
+2026-12-30T02:33:30Z	ui-idle-no-work	sync	8ebb4a5b	bc8f8c88a5ed510f	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:30Z	split-flows	run	8ebb4a5b	00294a18e96afdd1	exit 0, 0.3 s	holds
+2026-12-30T02:33:31Z	split-flows	sync	8ebb4a5b	00294a18e96afdd1	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:31Z	private-no-leak	run	8ebb4a5b	5269e52dc1ffb83f	exit 0, 3.5 s	holds
+2026-12-30T02:33:34Z	private-no-leak	sync	8ebb4a5b	5269e52dc1ffb83f	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:34Z	private-jars	run	8ebb4a5b	c4deccfba8c57cdb	exit 0, 4.5 s	holds
+2026-12-30T02:33:39Z	private-jars	sync	8ebb4a5b	c4deccfba8c57cdb	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:39Z	bar-scope	run	8ebb4a5b	77ff4d7bbdb672de	exit 0, 1.1 s	holds
+2026-12-30T02:33:40Z	bar-scope	sync	8ebb4a5b	77ff4d7bbdb672de	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:40Z	pdf-preview	run	8ebb4a5b	867ac16abced2b5c	exit 0, 0.6 s	holds
+2026-12-30T02:33:41Z	pdf-preview	sync	8ebb4a5b	867ac16abced2b5c	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:41Z	tab-row-memo	run	8ebb4a5b	c185a52f3397f75f	exit 0, 0.3 s	holds
+2026-12-30T02:33:41Z	tab-row-memo	sync	8ebb4a5b	c185a52f3397f75f	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:41Z	look-cache	run	8ebb4a5b	fa693de8bdd78dd0	exit 0, 2.4 s	holds
+2026-12-30T02:33:44Z	look-cache	sync	8ebb4a5b	fa693de8bdd78dd0	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:44Z	jar-move-hint	run	8ebb4a5b	db57f6e3693ca52e	exit 0, 4.4 s	holds
+2026-12-30T02:33:48Z	jar-move-hint	sync	8ebb4a5b	db57f6e3693ca52e	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:48Z	folder-app-flows	run	8ebb4a5b	207a61c34f429a6d	exit 0, 0.8 s	holds
+2026-12-30T02:33:49Z	folder-app-flows	sync	8ebb4a5b	207a61c34f429a6d	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:49Z	cmd-t-bar-overlay-and-battle-invariants	run	8ebb4a5b	a79808bda098f183	exit 0, 1.2 s	holds
+2026-12-30T02:33:51Z	cmd-t-bar-overlay-and-battle-invariants	sync	8ebb4a5b	a79808bda098f183	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:51Z	leave-site-dialogs	run	8ebb4a5b	21d4479f2e2a4ae5	exit 0, 0.4 s	holds
+2026-12-30T02:33:51Z	leave-site-dialogs	sync	8ebb4a5b	21d4479f2e2a4ae5	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:51Z	trial-ends-clean	run	8ebb4a5b	6e041ba4d3e2a24a	exit 0, 22.5 s	holds
+2026-12-30T02:34:14Z	trial-ends-clean	sync	8ebb4a5b	6e041ba4d3e2a24a	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:34:14Z	reports-inbox-private	run	8ebb4a5b	5bebe17ebfd266c1	exit 0, 0.1 s	holds
+2026-12-30T02:34:14Z	reports-inbox-private	sync	8ebb4a5b	5bebe17ebfd266c1	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:34:14Z	dark-look	run	8ebb4a5b	fa693de8bdd78dd0	exit 0, 0.2 s	holds
+2026-12-30T02:34:14Z	dark-look	sync	8ebb4a5b	fa693de8bdd78dd0	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:34:15Z	dark-screens	run	8ebb4a5b	cfa635fb9ce7eea8	exit 0, 3.5 s	holds
+2026-12-30T02:34:18Z	dark-screens	sync	8ebb4a5b	cfa635fb9ce7eea8	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:34:18Z	dark-follows-the-mac	run	8ebb4a5b	fb239686068f63b0	exit 0, 0.3 s	holds
+2026-12-30T02:34:18Z	dark-follows-the-mac	sync	8ebb4a5b	fb239686068f63b0	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:34:19Z	engine-loading-and-scripts	run	8ebb4a5b	42b2ea0cd4908612	exit 0, 0.2 s	holds
+2026-12-30T02:34:19Z	engine-loading-and-scripts	sync	8ebb4a5b	42b2ea0cd4908612	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds

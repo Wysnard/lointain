@@ -286,7 +286,7 @@ pub fn on_event(s: &mut State, d: Download) {
             let mut toast = Toast::error(msg)
                 .with_source(ToastSource::Download(item.id))
                 .with_private(item.private);
-            if !item.url.is_empty() && (item.private || s.download_jars.contains_key(&item.id)) {
+            if can_retry(s, &item) {
                 toast = toast.with_action(ToastAction::RetryDownload(item.id));
             }
             s.push_toast(toast);
@@ -311,6 +311,15 @@ pub fn on_event(s: &mut State, d: Download) {
             s.toast_measured_size = None;
         }
     }
+}
+
+/// Whether `item` can be retried without guessing a Space's cookie jar.
+/// Used identically by the toast action, sidebar download panel, and downloads drawer so no
+/// surface shows a dead Retry button that [`retry`] would refuse. Private downloads are only shown
+/// inside Private browsing, so they remain eligible whenever they have a URL (even if the failure
+/// event arrived while a normal Space was active).
+pub fn can_retry(s: &State, item: &Item) -> bool {
+    !item.url.is_empty() && (item.private || s.download_jars.contains_key(&item.id))
 }
 
 /// Retries a failed or canceled download directly through CEF's `StartDownload` on a live Chromium
@@ -916,7 +925,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
                 .min_w(0.0),
         );
 
-    if bad && !i.url.is_empty() {
+    if bad && can_retry(s, i) {
         let dl_id = i.id;
         meta = meta.child(
             meta_button(
@@ -1214,6 +1223,9 @@ mod tests {
                 mk(2, "Trail guide.pdf", 8_100_000, 8_100_000, 0, DownloadState::Done),
                 mk(3, "Dolomites.zip", 48_500_000, 131_000_000, 11_800_000, DownloadState::Going),
             ];
+            if !private && let Some(jar) = s.b.space_jar(s.b.active_space) {
+                s.download_jars.insert(1, jar);
+            }
             for k in 0..extra {
                 s.downloads.insert(0, mk(10 + k as u32, &format!("archive-{k}.zip"), 1_000_000, 1_000_000, 0, DownloadState::Done));
             }
@@ -1390,6 +1402,8 @@ mod tests {
                 },
             );
             assert!(!s.download_jars.contains_key(&dl_id), "{label}: must record no jar");
+            let item = s.downloads.iter().find(|i| i.id == dl_id).unwrap().clone();
+            assert!(!can_retry(&s, &item), "{label}: can_retry must hide dead Retry button");
             assert!(!retry(&mut s, dl_id), "{label}: retry must fail closed");
         }
         assert!(
