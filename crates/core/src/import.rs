@@ -1,4 +1,4 @@
-//! Pure browser migration parsers and merge logic (Chrome, Brave, Arc, Firefox, Safari).
+//! Pure browser migration parsers and merge logic (Chrome, Brave, Arc, Firefox, Safari, Search).
 //! Finding the browsers and reading their files is `crates/app/src/migrate.rs`; everything
 //! here is deterministic and unit-tested.
 
@@ -15,15 +15,17 @@ pub enum BrowserKind {
     Arc,
     Firefox,
     Safari,
+    Search,
 }
 
 impl BrowserKind {
-    pub const ALL: [BrowserKind; 5] = [
+    pub const ALL: [BrowserKind; 6] = [
         BrowserKind::Chrome,
         BrowserKind::Arc,
         BrowserKind::Safari,
         BrowserKind::Brave,
         BrowserKind::Firefox,
+        BrowserKind::Search,
     ];
 
     pub fn id(self) -> &'static str {
@@ -33,6 +35,7 @@ impl BrowserKind {
             BrowserKind::Arc => "arc",
             BrowserKind::Firefox => "firefox",
             BrowserKind::Safari => "safari",
+            BrowserKind::Search => "search",
         }
     }
 
@@ -43,6 +46,7 @@ impl BrowserKind {
             BrowserKind::Arc => "Arc",
             BrowserKind::Firefox => "Firefox",
             BrowserKind::Safari => "Safari",
+            BrowserKind::Search => "Search",
         }
     }
 
@@ -53,6 +57,7 @@ impl BrowserKind {
             BrowserKind::Arc => "Arc",
             BrowserKind::Firefox => "Firefox",
             BrowserKind::Safari => "Safari",
+            BrowserKind::Search => "Search",
         }
     }
 
@@ -63,6 +68,7 @@ impl BrowserKind {
             BrowserKind::Arc => "A",
             BrowserKind::Firefox => "F",
             BrowserKind::Safari => "S",
+            BrowserKind::Search => "S",
         }
     }
 
@@ -74,6 +80,7 @@ impl BrowserKind {
             BrowserKind::Safari => 2,
             BrowserKind::Brave => 3,
             BrowserKind::Firefox => 1,
+            BrowserKind::Search => 5,
         }
     }
 }
@@ -202,6 +209,129 @@ fn walk_safari_node(node: &Value, folder: Option<&str>, out: &mut Vec<ImportedBo
             walk_safari_node(child, next_folder, out);
         }
     }
+}
+
+/// Seconds between the Unix epoch (1970-01-01) and Apple's Core Foundation reference date
+/// (2001-01-01), used by SearchBrowser (`Date.timeIntervalSinceReferenceDate`) and Safari.
+const APPLE_EPOCH_OFFSET: f64 = 978_307_200.0;
+
+/// Maximum history entries kept from a SearchBrowser import, matching Chrome/Firefox/Safari.
+pub const SEARCH_HISTORY_LIMIT: usize = 300;
+
+/// Parses SearchBrowser's `bookmarks.json` (an array of bookmark leaves and recursive folders).
+pub fn parse_search_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>, String> {
+    let root: Value = serde_json::from_str(src).map_err(|e| format!("Invalid Search bookmarks JSON: {e}"))?;
+    let Some(items) = root.as_array() else {
+        return Err("Invalid Search bookmarks JSON: expected an array".into());
+    };
+    let mut out = Vec::new();
+    for item in items {
+        walk_search_bookmark(item, None, &mut out);
+    }
+    Ok(out)
+}
+
+fn walk_search_bookmark(node: &Value, folder: Option<&str>, out: &mut Vec<ImportedBookmark>) {
+    if let Some(url) = node.get("url").and_then(Value::as_str)
+        && is_importable_url(url)
+    {
+        let title = node.get("title").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        out.push(ImportedBookmark {
+            title,
+            url: url.trim().to_string(),
+            folder: folder.map(str::to_string),
+        });
+    }
+    if let Some(children) = node.get("children").and_then(Value::as_array) {
+        let next_folder = node
+            .get("title")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .or(folder);
+        for child in children {
+            walk_search_bookmark(child, next_folder, out);
+        }
+    }
+}
+
+/// Parses SearchBrowser's `pins.json` (`{ "<space-id>": [{ "home": "...", "title": "..." }] }`).
+/// Returned bookmarks are placed in the `"Pinned"` folder and deduplicated by URL in deterministic
+/// space-key order.
+pub fn parse_search_pins(src: &str) -> Result<Vec<ImportedBookmark>, String> {
+    let root: Value = serde_json::from_str(src).map_err(|e| format!("Invalid Search pins JSON: {e}"))?;
+    let Some(spaces) = root.as_object() else {
+        return Err("Invalid Search pins JSON: expected an object".into());
+    };
+    let mut keys: Vec<&String> = spaces.keys().collect();
+    keys.sort();
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for key in keys {
+        let Some(pins) = spaces.get(key).and_then(Value::as_array) else {
+            continue;
+        };
+        for pin in pins {
+            let url = pin.get("home").and_then(Value::as_str).or_else(|| pin.get("url").and_then(Value::as_str));
+            if let Some(url) = url
+                && is_importable_url(url)
+            {
+                let trimmed = url.trim().to_string();
+                if seen.insert(trimmed.clone()) {
+                    let title = pin.get("title").and_then(Value::as_str).unwrap_or("").trim().to_string();
+                    out.push(ImportedBookmark {
+                        title,
+                        url: trimmed,
+                        folder: Some("Pinned".to_string()),
+                    });
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Parses SearchBrowser's `history.json` (`[{ "url": "...", "title": "...", "count": 3, "last": 820338481.0 }]`).
+/// Converts Apple `CFAbsoluteTime` timestamps (`+ 978_307_200`) to Unix seconds, sorts newest-first,
+/// and caps the result at `limit` entries (use `SEARCH_HISTORY_LIMIT` for standard migration).
+pub fn parse_search_history(src: &str, limit: usize) -> Result<Vec<ImportedHistory>, String> {
+    let root: Value = serde_json::from_str(src).map_err(|e| format!("Invalid Search history JSON: {e}"))?;
+    let Some(items) = root.as_array() else {
+        return Err("Invalid Search history JSON: expected an array".into());
+    };
+    let mut out = Vec::new();
+    for item in items {
+        let Some(url) = item.get("url").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_importable_url(url) {
+            continue;
+        }
+        let title = item.get("title").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        let visits = item
+            .get("count")
+            .and_then(Value::as_u64)
+            .map(|c| c.clamp(1, u32::MAX as u64) as u32)
+            .unwrap_or(1);
+        let last = item
+            .get("last")
+            .and_then(Value::as_f64)
+            .filter(|v| v.is_finite())
+            .map(|v| {
+                let unix = (v + APPLE_EPOCH_OFFSET).floor();
+                if unix > 0.0 && unix < u64::MAX as f64 { unix as u64 } else { 0 }
+            })
+            .unwrap_or(0);
+        out.push(ImportedHistory {
+            url: url.trim().to_string(),
+            title,
+            visits,
+            last,
+        });
+    }
+    out.sort_by(|a, b| b.last.cmp(&a.last).then_with(|| b.visits.cmp(&a.visits)).then_with(|| a.url.cmp(&b.url)));
+    out.truncate(limit);
+    Ok(out)
 }
 
 /// When a page was last visited, for one with no visit to date (as old saves' small counters).
@@ -392,5 +522,76 @@ mod tests {
             let now = h.iter().find(|x| x.url == u).unwrap();
             assert_eq!((now.last, now.visits), (was.last, was.visits), "{u}: an import does not make a visit newer, older or more frequent");
         }
+    }
+
+    #[test]
+    fn parses_search_bookmarks_recursively_and_skips_non_web_urls() {
+        let json = r#"[
+            { "id": "1", "title": "Root Link", "url": "https://root.example/" },
+            { "id": "2", "title": "Bad", "url": "javascript:alert(1)" },
+            {
+                "id": "3",
+                "title": "Work",
+                "children": [
+                    { "id": "4", "title": "Docs", "url": "https://docs.example/" },
+                    {
+                        "id": "5",
+                        "title": "Deep",
+                        "children": [
+                            {
+                                "id": "6",
+                                "title": "Nested",
+                                "children": [
+                                    { "id": "7", "title": "Leaf", "url": "https://leaf.example/a" }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]"#;
+        let bms = parse_search_bookmarks(json).unwrap();
+        assert_eq!(bms.len(), 3);
+        assert_eq!((bms[0].title.as_str(), bms[0].folder.as_deref()), ("Root Link", None));
+        assert_eq!((bms[1].title.as_str(), bms[1].folder.as_deref()), ("Docs", Some("Work")));
+        assert_eq!((bms[2].title.as_str(), bms[2].folder.as_deref()), ("Leaf", Some("Nested")));
+        assert!(parse_search_bookmarks(r#"{"not":"an array"}"#).is_err());
+    }
+
+    #[test]
+    fn parses_search_pins_across_spaces_and_deduplicates() {
+        let json = r#"{
+            "space-b": [
+                { "id": "p2", "home": "https://dup.example/", "title": "Dup B", "letter": "D", "titled": true },
+                { "id": "p3", "home": "https://b.example/", "title": "Beta", "letter": "B", "titled": true }
+            ],
+            "space-a": [
+                { "id": "p1", "home": "https://dup.example/", "title": "Dup A", "letter": "D", "titled": true },
+                { "id": "p4", "home": "about:blank", "title": "Blank" }
+            ]
+        }"#;
+        let pins = parse_search_pins(json).unwrap();
+        assert_eq!(pins.len(), 2);
+        assert_eq!((pins[0].title.as_str(), pins[0].url.as_str(), pins[0].folder.as_deref()), ("Dup A", "https://dup.example/", Some("Pinned")));
+        assert_eq!((pins[1].title.as_str(), pins[1].url.as_str(), pins[1].folder.as_deref()), ("Beta", "https://b.example/", Some("Pinned")));
+        assert!(parse_search_pins("[]").is_err());
+    }
+
+    #[test]
+    fn parses_search_history_converts_apple_epoch_sorts_and_caps() {
+        let json = r#"[
+            { "key": "a", "url": "https://older.example/", "title": "Older", "count": 2, "last": 800000000.9 },
+            { "key": "b", "url": "https://newest.example/", "title": "Newest", "count": 0, "last": 820338481.5 },
+            { "key": "c", "url": "chrome://settings", "title": "Internal", "count": 9, "last": 900000000.0 },
+            { "key": "d", "url": "https://mid.example/", "title": "Mid", "count": 7, "last": 810000000.0 }
+        ]"#;
+        let h = parse_search_history(json, 2).unwrap();
+        assert_eq!(h.len(), 2);
+        assert_eq!(h[0].url, "https://newest.example/");
+        assert_eq!(h[0].visits, 1, "zero count clamps to 1");
+        assert_eq!(h[0].last, 820_338_481 + 978_307_200, "Apple CFAbsoluteTime + 978307200 = Unix seconds");
+        assert_eq!(h[1].url, "https://mid.example/");
+        assert_eq!(h[1].visits, 7);
+        assert!(parse_search_history("{}", 300).is_err());
     }
 }

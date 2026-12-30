@@ -9,6 +9,7 @@ use std::collections::HashSet;
 
 use crate::import::{
     ImportedBookmark, is_importable_url, parse_chromium_bookmarks, parse_safari_bookmarks_json,
+    parse_search_bookmarks,
 };
 use crate::model::{Browser, FolderId, MAX_FOLDER_NAME, Section, SpaceId};
 
@@ -222,10 +223,19 @@ pub fn parse_bookmarks_file_str(filename: &str, src: &str) -> Result<Vec<Importe
                 return parse_safari_bookmarks_json(trimmed);
             }
         }
-        return Err("Unsupported JSON bookmark format. Expected Chrome/Arc/Brave Bookmarks or Safari JSON.".into());
+        return Err("Unsupported JSON bookmark format. Expected Chrome/Arc/Brave Bookmarks, Search bookmarks.json, or Safari JSON.".into());
     }
 
-    Err("Unsupported bookmark file. Choose an exported HTML, Chromium Bookmarks JSON, or Safari .plist file.".into())
+    if trimmed.starts_with('[') {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed)
+            && val.as_array().is_some_and(|arr| arr.iter().all(|v| v.is_object()))
+        {
+            return parse_search_bookmarks(trimmed);
+        }
+        return Err("Unsupported JSON bookmark format. Expected Chrome/Arc/Brave Bookmarks, Search bookmarks.json, or Safari JSON.".into());
+    }
+
+    Err("Unsupported bookmark file. Choose an exported HTML, Chromium/Search Bookmarks JSON, or Safari .plist file.".into())
 }
 
 /// Parses a standard Netscape Bookmark HTML file (`<!DOCTYPE NETSCAPE-Bookmark-file-1>`)
@@ -663,8 +673,13 @@ mod tests {
     fn parse_bookmarks_file_str_sniffs_chromium_safari_and_html() {
         let chromium = r#"{"roots":{"bookmark_bar":{"name":"Bookmarks Bar","type":"folder","children":[{"type":"url","name":"Rust","url":"https://rust-lang.org"}]}}}"#;
         let safari = r#"{"WebBookmarkType":"WebBookmarkTypeList","Children":[{"WebBookmarkType":"WebBookmarkTypeList","Title":"Travel","Children":[{"WebBookmarkType":"WebBookmarkTypeLeaf","URLString":"https://dolomites.org","URIDictionary":{"title":"Dolomites"}}]}]}"#;
+        let search = r#"[{"id":"1","title":"Reading","children":[{"id":"2","title":"Rust","url":"https://rust-lang.org"}]}]"#;
         assert_eq!(parse_bookmarks_file_str("Bookmarks", chromium).unwrap().len(), 1);
         assert_eq!(parse_bookmarks_file_str("Bookmarks.json", safari).unwrap().len(), 1);
+        let search_bms = parse_bookmarks_file_str("bookmarks.json", search).unwrap();
+        assert_eq!(search_bms.len(), 1);
+        assert_eq!(search_bms[0].folder.as_deref(), Some("Reading"));
+        assert!(parse_bookmarks_file_str("bad.json", "[1, 2, 3]").is_err());
         assert!(parse_bookmarks_file_str("bad.txt", "just plain text").is_err());
     }
 

@@ -60,6 +60,7 @@ brand_png!(px_arc, "../assets/icons/arc.png");
 brand_png!(px_safari, "../assets/icons/safari.png");
 brand_png!(px_brave, "../assets/icons/brave.png");
 brand_png!(px_firefox, "../assets/icons/firefox.png");
+brand_png!(px_search, "../assets/icons/search.png");
 brand_png!(px_duckduckgo, "../assets/icons/duckduckgo.png");
 brand_png!(px_kagi, "../assets/icons/kagi.png");
 brand_png!(px_google, "../assets/icons/google.png");
@@ -135,12 +136,13 @@ pub fn browser_pixels(kind: BrowserKind) -> &'static Pixels {
         BrowserKind::Safari => px_safari(),
         BrowserKind::Brave => px_brave(),
         BrowserKind::Firefox => px_firefox(),
+        BrowserKind::Search => px_search(),
     }
 }
 
 /// Best-effort official browser icon from a macOS application name (e.g. `"Safari"`).
 pub fn browser_name_pixels(name: &str) -> Option<&'static Pixels> {
-    let lower = name.to_ascii_lowercase();
+    let lower = name.trim().to_ascii_lowercase();
     if lower.contains("chrome") {
         Some(px_chrome())
     } else if lower.contains("arc") {
@@ -151,6 +153,8 @@ pub fn browser_name_pixels(name: &str) -> Option<&'static Pixels> {
         Some(px_brave())
     } else if lower.contains("firefox") {
         Some(px_firefox())
+    } else if lower == "search" || lower == "search.app" || lower.contains("searchbrowser") {
+        Some(px_search())
     } else {
         None
     }

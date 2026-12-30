@@ -61,12 +61,13 @@ const FAR_COAST_JPG: &[u8] = include_bytes!("../../assets/welcome/far-coast.jpg"
 const FAR_NIGHT_JPG: &[u8] = include_bytes!("../../assets/welcome/far-night.jpg");
 
 /// Display order for import browser choices matching `design.html`.
-const IMPORT_BROWSER_ORDER: [BrowserKind; 5] = [
+const IMPORT_BROWSER_ORDER: [BrowserKind; 6] = [
     BrowserKind::Chrome,
     BrowserKind::Safari,
     BrowserKind::Arc,
     BrowserKind::Brave,
     BrowserKind::Firefox,
+    BrowserKind::Search,
 ];
 
 // ---- Steps, interactive demo views & one-shot motion --------------------------------------------
@@ -394,6 +395,13 @@ impl WelcomeState {
                 profile_path: None,
                 needs_permission: false,
                 note: "Not found on this Mac".into(),
+            },
+            DetectedBrowser {
+                kind: BrowserKind::Search,
+                installed: true,
+                profile_path: None,
+                needs_permission: false,
+                note: "Bookmarks and history ready".into(),
             },
         ];
         self.checked_default_browser = true;
@@ -1650,6 +1658,13 @@ mod tests {
                 profile_path: None,
                 needs_permission: false,
                 note: "Not found on this Mac".into(),
+            },
+            DetectedBrowser {
+                kind: BrowserKind::Search,
+                installed: true,
+                profile_path: None,
+                needs_permission: false,
+                note: "Bookmarks and history ready".into(),
             },
         ];
         s.welcome.selected_source = BrowserKind::Chrome;

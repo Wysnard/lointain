@@ -1,11 +1,12 @@
-//! Off-thread macOS browser discovery and migration (Chrome, Arc, Safari, Brave, Firefox).
+//! Off-thread macOS browser discovery and migration (Chrome, Arc, Safari, Brave, Firefox, Search).
 //! Reads bookmarks and recent history without blocking the UI thread or locking live browser DBs.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use lointain_core::import::{
-    BrowserKind, ImportBundle, parse_chromium_bookmarks, parse_safari_bookmarks_json,
+    BrowserKind, ImportBundle, SEARCH_HISTORY_LIMIT, parse_chromium_bookmarks,
+    parse_safari_bookmarks_json, parse_search_bookmarks, parse_search_history, parse_search_pins,
 };
 
 use crate::browser_db::BrowserDb;
@@ -36,6 +37,7 @@ pub fn detect_browsers() -> Vec<DetectedBrowser> {
             BrowserKind::Brave => detect_chromium(kind, app_support.join("BraveSoftware/Brave-Browser/Default")),
             BrowserKind::Firefox => detect_firefox(&app_support.join("Firefox/Profiles")),
             BrowserKind::Safari => detect_safari(&home.join("Library/Safari")),
+            BrowserKind::Search => detect_search(app_support.join("Search")),
         })
         .collect()
 }
@@ -129,6 +131,34 @@ fn detect_safari(safari_dir: &Path) -> DetectedBrowser {
     }
 }
 
+pub(crate) fn detect_search(profile_dir: PathBuf) -> DetectedBrowser {
+    let has_bookmarks = profile_dir.join("bookmarks.json").is_file() || profile_dir.join("pins.json").is_file();
+    let has_history = profile_dir.join("history.json").is_file();
+    if has_bookmarks || has_history {
+        let note = match (has_bookmarks, has_history) {
+            (true, true) => "Bookmarks and history ready".into(),
+            (true, false) => "Bookmarks ready".into(),
+            (false, true) => "History ready".into(),
+            (false, false) => unreachable!(),
+        };
+        DetectedBrowser {
+            kind: BrowserKind::Search,
+            installed: true,
+            profile_path: Some(profile_dir),
+            needs_permission: false,
+            note,
+        }
+    } else {
+        DetectedBrowser {
+            kind: BrowserKind::Search,
+            installed: false,
+            profile_path: None,
+            needs_permission: false,
+            note: "Not found on this Mac".into(),
+        }
+    }
+}
+
 /// Imports bookmarks and recent history from a detected browser profile. When only one of the two
 /// can be read, it comes alone and `ImportBundle::unread` names the other.
 pub fn import_browser(kind: BrowserKind, profile: &Path) -> Result<ImportBundle, String> {
@@ -136,7 +166,69 @@ pub fn import_browser(kind: BrowserKind, profile: &Path) -> Result<ImportBundle,
         BrowserKind::Chrome | BrowserKind::Arc | BrowserKind::Brave => import_chromium(profile),
         BrowserKind::Firefox => import_firefox(profile),
         BrowserKind::Safari => import_safari(profile),
+        BrowserKind::Search => import_search(profile),
     }
+}
+
+fn import_search(profile: &Path) -> Result<ImportBundle, String> {
+    let mut bundle = ImportBundle::default();
+    let mut bookmarks_unread = false;
+    let mut seen_urls = std::collections::HashSet::new();
+
+    // Pins come first so Welcome migration pins them in Lointain's target Space.
+    let pins_path = profile.join("pins.json");
+    if pins_path.is_file() {
+        match std::fs::read_to_string(&pins_path)
+            .map_err(|e| format!("Could not read pins.json: {e}"))
+            .and_then(|raw| parse_search_pins(&raw))
+        {
+            Ok(pins) => {
+                for pin in pins {
+                    if seen_urls.insert(pin.url.clone()) {
+                        bundle.bookmarks.push(pin);
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("lointain: import: could not read Search pins: {e}");
+                bookmarks_unread = true;
+            }
+        }
+    }
+
+    let bm_path = profile.join("bookmarks.json");
+    if bm_path.is_file() {
+        match std::fs::read_to_string(&bm_path)
+            .map_err(|e| format!("Could not read bookmarks.json: {e}"))
+            .and_then(|raw| parse_search_bookmarks(&raw))
+        {
+            Ok(bookmarks) => {
+                for bm in bookmarks {
+                    if seen_urls.insert(bm.url.clone()) {
+                        bundle.bookmarks.push(bm);
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("lointain: import: could not read Search bookmarks: {e}");
+                bookmarks_unread = true;
+            }
+        }
+    }
+
+    if bookmarks_unread {
+        bundle.unread.push("bookmarks");
+    }
+
+    let hist_path = profile.join("history.json");
+    if hist_path.is_file() {
+        let history = std::fs::read_to_string(&hist_path)
+            .map_err(|e| format!("Could not read history.json: {e}"))
+            .and_then(|raw| parse_search_history(&raw, SEARCH_HISTORY_LIMIT));
+        bundle.history = or_unread(history, "history", &mut bundle.unread);
+    }
+
+    unless_empty(bundle, "No bookmarks or history found in Search.")
 }
 
 fn import_chromium(profile: &Path) -> Result<ImportBundle, String> {
@@ -254,7 +346,11 @@ pub fn pick_bookmarks_file() -> Result<Option<ImportBundle>, String> {
         return Ok(Some(ImportBundle { bookmarks, ..Default::default() }));
     }
     let raw = std::fs::read_to_string(&path).map_err(|e| format!("Could not read file: {e}"))?;
-    let bookmarks = parse_chromium_bookmarks(&raw)?;
+    let bookmarks = if raw.trim_start_matches('\u{feff}').trim_start().starts_with('[') {
+        parse_search_bookmarks(&raw)?
+    } else {
+        parse_chromium_bookmarks(&raw)?
+    };
     Ok(Some(ImportBundle { bookmarks, ..Default::default() }))
 }
 
@@ -345,6 +441,83 @@ mod tests {
         places.execute_batch("INSERT INTO moz_places VALUES (1, 'https://a.example/', 'A', 1, 1); DROP TABLE moz_bookmarks;").unwrap();
         let got = import_browser(BrowserKind::Firefox, &dir).unwrap();
         assert_eq!((got.history.len(), got.unread), (1, vec!["bookmarks"]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn search_migration_imports_pins_nested_bookmarks_history_and_reports_unread_without_mutating() {
+        // Control: empty or missing directory reports not installed and returns Err.
+        let empty = profile("search-empty");
+        let det_empty = detect_search(empty.clone());
+        assert!(!det_empty.installed);
+        assert!(import_browser(BrowserKind::Search, &empty).is_err());
+        let _ = std::fs::remove_dir_all(&empty);
+
+        // Full profile: pins prioritized first, nested bookmarks preserved, Apple-epoch history converted.
+        let dir = profile("search-full");
+        std::fs::write(
+            dir.join("pins.json"),
+            r#"{"00000000-0000-0000-0000-000000000001":[{"id":"p1","home":"https://pin.example/","title":"Pinned Site","letter":"P","titled":true}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("bookmarks.json"),
+            r#"[
+                {"id":"b1","title":"Pinned Dup","url":"https://pin.example/"},
+                {"id":"f1","title":"Work","children":[
+                    {"id":"f2","title":"Specs","children":[
+                        {"id":"b2","title":"RFC","url":"https://rfc.example/1"}
+                    ]}
+                ]},
+                {"id":"b3","title":"Unsafe","url":"javascript:alert(1)"}
+            ]"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("history.json"),
+            r#"[
+                {"key":"h1","url":"https://recent.example/","title":"Recent","count":4,"last":820338481.25},
+                {"key":"h2","url":"chrome://settings","title":"Internal","count":9,"last":820338999.0}
+            ]"#,
+        )
+        .unwrap();
+
+        let snap = || {
+            let mut all: Vec<_> = std::fs::read_dir(&dir)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .map(|p| (std::fs::read(&p).unwrap(), p))
+                .collect();
+            all.sort_by(|a, b| a.1.cmp(&b.1));
+            all
+        };
+        let before = snap();
+
+        let det = detect_search(dir.clone());
+        assert!(det.installed);
+        assert_eq!(det.note, "Bookmarks and history ready");
+
+        let got = import_browser(BrowserKind::Search, &dir).unwrap();
+        assert!(got.unread.is_empty());
+        assert_eq!(got.bookmarks.len(), 2);
+        assert_eq!((got.bookmarks[0].url.as_str(), got.bookmarks[0].folder.as_deref()), ("https://pin.example/", Some("Pinned")));
+        assert_eq!((got.bookmarks[1].url.as_str(), got.bookmarks[1].folder.as_deref()), ("https://rfc.example/1", Some("Specs")));
+        assert_eq!(got.history.len(), 1);
+        assert_eq!((got.history[0].url.as_str(), got.history[0].visits, got.history[0].last), ("https://recent.example/", 4, 820_338_481 + 978_307_200));
+        assert_eq!(snap(), before, "SearchBrowser files must never be modified");
+
+        // Planted partial failure: corrupt history.json still imports bookmarks and names history as unread.
+        std::fs::write(dir.join("history.json"), "{broken json").unwrap();
+        let partial = import_browser(BrowserKind::Search, &dir).unwrap();
+        assert_eq!((partial.bookmarks.len(), partial.history.len(), partial.unread), (2, 0, vec!["history"]));
+
+        // Planted partial failure: corrupt bookmarks.json with valid history still imports history and names bookmarks as unread.
+        std::fs::remove_file(dir.join("pins.json")).unwrap();
+        std::fs::write(dir.join("bookmarks.json"), "not json").unwrap();
+        std::fs::write(dir.join("history.json"), r#"[{"url":"https://ok.example/","title":"Ok","count":2,"last":820000000.0}]"#).unwrap();
+        let partial2 = import_browser(BrowserKind::Search, &dir).unwrap();
+        assert_eq!((partial2.bookmarks.len(), partial2.history.len(), partial2.unread), (0, 1, vec!["bookmarks"]));
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

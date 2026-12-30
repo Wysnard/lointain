@@ -17,6 +17,7 @@ use lointain_core::bookmark_import::{
 };
 use lointain_core::import::{
     BrowserKind, ImportedBookmark, parse_chromium_bookmarks, parse_safari_bookmarks_json,
+    parse_search_bookmarks, parse_search_pins,
 };
 use lointain_ui::button::Button;
 use lointain_ui::card::{self, Card};
@@ -151,6 +152,43 @@ pub fn read_browser_bookmarks(kind: BrowserKind, profile: &Path) -> Result<Bookm
             BrowserDb::open(&places)
                 .and_then(|db| db.bookmarks(sql))
                 .map_err(|e| format!("Could not read Firefox bookmarks: {e}"))?
+        }
+        BrowserKind::Search => {
+            let pins_path = profile.join("pins.json");
+            let bm_path = profile.join("bookmarks.json");
+            if !pins_path.is_file() && !bm_path.is_file() {
+                return Err("No bookmarks file found in Search.".into());
+            }
+            let mut out = Vec::new();
+            let mut first_err: Option<String> = None;
+            if pins_path.is_file() {
+                match std::fs::read_to_string(&pins_path)
+                    .map_err(|e| format!("Could not read pins.json: {e}"))
+                    .and_then(|raw| parse_search_pins(&raw))
+                {
+                    Ok(pins) => out.extend(pins),
+                    Err(e) => first_err = Some(e),
+                }
+            }
+            if bm_path.is_file() {
+                match std::fs::read_to_string(&bm_path)
+                    .map_err(|e| format!("Could not read bookmarks.json: {e}"))
+                    .and_then(|raw| parse_search_bookmarks(&raw))
+                {
+                    Ok(bms) => out.extend(bms),
+                    Err(e) => {
+                        if first_err.is_none() {
+                            first_err = Some(e);
+                        }
+                    }
+                }
+            }
+            if out.is_empty()
+                && let Some(err) = first_err
+            {
+                return Err(err);
+            }
+            out
         }
     };
     let preview = group_bookmarks(raw);
