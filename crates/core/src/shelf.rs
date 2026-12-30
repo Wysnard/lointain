@@ -62,8 +62,8 @@ pub fn ago(at: u64, now: u64) -> Option<Cow<'static, str>> {
         0..60 => Cow::Borrowed("just now"),
         60..3_600 => some(s / 60, "min", "min"),
         3_600..DAY => some(s / 3_600, "h", "h"),
-        _ if s < 60 * DAY => some(s / DAY, "day", "days"),
-        _ if s < 730 * DAY => some(s / (30 * DAY), "month", "months"),
+        _ if s < 30 * DAY => some(s / DAY, "day", "days"),
+        _ if s < 365 * DAY => some(s / (30 * DAY), "month", "months"),
         _ => some(s / (365 * DAY), "year", "years"),
     })
 }
@@ -189,7 +189,11 @@ pub fn list(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Opti
     // The tab inside that matched best, when the name itself did not.
     let hit = |e: &Entry| -> Option<(i64, Option<usize>)> {
         let by = |text: &str| commands::score(q, text).map(|(s, _)| s);
-        let name = by(&e.name).or_else(|| (e.kind == Kind::Tab).then(|| by(&e.holds)).flatten()).filter(|s| *s >= commands::WORD || e.kind != Kind::Tab);
+        let name = if e.kind == Kind::Tab {
+            by(&e.name).max(by(&e.holds)).filter(|s| *s >= commands::WORD)
+        } else {
+            by(&e.name)
+        };
         // Letters scattered over a long title or address are no match.
         let tab = e.tabs.iter().enumerate().filter_map(|(i, (t, u))| by(t).max(by(u)).filter(|s| *s >= commands::WORD).map(|s| (s, i))).max_by_key(|(s, i)| (*s, std::cmp::Reverse(*i)));
         match (name, tab) {
@@ -240,4 +244,106 @@ pub fn rows(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Opti
             FollowupItem::new(e.kind, e.name, sub.join(" · "), "Restore", FollowupTarget::Restore(e.id))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn closed(id: u64, space: SpaceId, title: &str, url: &str, at: u64, order: u64) -> ClosedTab {
+        ClosedTab {
+            id,
+            tab: Tab {
+                id: crate::model::TabId(id),
+                url: url.into(),
+                title: title.into(),
+                space,
+                loading: false,
+                last_active: at,
+                open: false,
+                saved_url: None,
+                saved_title: None,
+            },
+            space_name: "Personal".into(),
+            kind: TabKind::Regular,
+            row_stays: false,
+            closed_at: at,
+            order,
+            offer: 0,
+            page: None,
+            with_space: None,
+        }
+    }
+
+    #[test]
+    fn ago_covers_every_unit_including_singular_month_and_year() {
+        let now = 10_000 * DAY;
+        assert_eq!(ago(0, now), None);
+        assert_eq!(ago(now - 5, now).as_deref(), Some("just now"));
+        assert_eq!(ago(now - 60, now).as_deref(), Some("1 min ago"));
+        assert_eq!(ago(now - 300, now).as_deref(), Some("5 min ago"));
+        assert_eq!(ago(now - 3_600, now).as_deref(), Some("1 h ago"));
+        assert_eq!(ago(now - DAY, now).as_deref(), Some("1 day ago"));
+        assert_eq!(ago(now - 29 * DAY, now).as_deref(), Some("29 days ago"));
+        assert_eq!(ago(now - 30 * DAY, now).as_deref(), Some("1 month ago"));
+        assert_eq!(ago(now - 60 * DAY, now).as_deref(), Some("2 months ago"));
+        assert_eq!(ago(now - 365 * DAY, now).as_deref(), Some("1 year ago"));
+        assert_eq!(ago(now - 730 * DAY, now).as_deref(), Some("2 years ago"));
+    }
+
+    #[test]
+    fn last_respects_recency_tie_breaking_and_private_isolation() {
+        let mut b = Browser::new("Personal");
+        let p = b.active_space;
+        let work = b.new_space("Work");
+        let t = b.new_tab(work, "https://work.example").unwrap();
+        let fid = b.create_folder(work, "Sprint", Section::Regular, &[t]).unwrap();
+        let (folder_aid, _) = b.archive_folder(work, fid, 100).unwrap();
+        // Closed tab in the same second with same `order` as folder_aid loses to folder_aid (usize::MAX).
+        let c1 = closed(1, p, "Doc", "https://doc.example", 100, folder_aid.0);
+        assert_eq!(last(&b, std::slice::from_ref(&c1)), Some(ShelfId::Folder(folder_aid)));
+        // A newer closed tab wins.
+        let c2 = closed(2, p, "Newer", "https://newer.example", 101, 1);
+        assert_eq!(last(&b, &[c1.clone(), c2.clone()]), Some(ShelfId::Tab(2)));
+        // A tab attached to a shelved space is hidden until the space comes back.
+        let mut c3 = closed(3, p, "WithSpace", "https://ws.example", 999, 999);
+        c3.with_space = Some(folder_aid);
+        assert_eq!(last(&b, &[c2.clone(), c3]), Some(ShelfId::Tab(2)));
+
+        // Private browsing sees only private closed tabs, never normal tabs/folders/spaces.
+        let (priv_sp, _) = b.open_private("Private");
+        assert_eq!(last(&b, std::slice::from_ref(&c2)), None);
+        let cp = closed(4, priv_sp, "Secret", "https://secret.example", 50, 1);
+        assert_eq!(last(&b, &[c2.clone(), cp.clone()]), Some(ShelfId::Tab(4)));
+        assert!(list(&b, &[c2.clone(), cp.clone()], &|_| None, "").is_empty());
+        // Outside private browsing, private closed tabs are invisible.
+        b.switch_space(p).unwrap();
+        assert_eq!(last(&b, &[c2, cp]), Some(ShelfId::Tab(2)));
+    }
+
+    #[test]
+    fn list_scores_both_title_and_url_for_closed_tabs_and_rows_formats_empty() {
+        let b = Browser::new("Personal");
+        let p = b.active_space;
+        // Empty shelf yields the back-row message.
+        let empty = rows(&b, &[], &|_| None, 1_000, "");
+        assert_eq!(empty.len(), 1);
+        assert_eq!(empty[0].title, "The shelf is empty");
+
+        // Title has a weak scattered match for "rust" ("R...u...s...t"), while URL has an exact match.
+        let c = closed(10, p, "Reading unusual short tales", "https://rust-lang.org/learn", 500, 1);
+        let found = list(&b, std::slice::from_ref(&c), &|_| None, "rust");
+        assert_eq!(found.len(), 1, "strong URL match must not be dropped when title had a weak match");
+        assert_eq!(found[0].id, ShelfId::Tab(10));
+
+        // Kept tab whose row stays is hidden unless `waiting` reports a held page.
+        let mut kept = closed(11, p, "Kept", "https://kept.example", 600, 2);
+        kept.row_stays = true;
+        assert!(list(&b, std::slice::from_ref(&kept), &|_| None, "").is_empty());
+        assert_eq!(list(&b, std::slice::from_ref(&kept), &|_| Some("Text kept"), "").len(), 1);
+
+        let r = rows(&b, &[c], &|_| Some("Text kept"), 560, "");
+        assert_eq!(r.len(), 1);
+        assert!(r[0].subtitle.contains("Text kept") && r[0].subtitle.contains("1 min ago"), "{}", r[0].subtitle);
+    }
 }

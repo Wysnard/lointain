@@ -390,4 +390,103 @@ mod command_hold_tests {
         assert_eq!(h.flags(true, true), Some(false), "⇧ joins it");
         assert_eq!(h.flags(false, false), None);
     }
+
+    #[test]
+    fn switcher_key_down_classification_intercepts_before_cef_suppresses_keyup() {
+        assert_eq!(classify_switcher_key_down(false, MAC_VK_TAB, true, false, false, true), SwitcherKeyAction::StartAndStep { reverse: false });
+        assert_eq!(classify_switcher_key_down(false, MAC_VK_TAB, true, true, false, true), SwitcherKeyAction::StartAndStep { reverse: true });
+        assert_eq!(classify_switcher_key_down(false, MAC_VK_TAB, true, false, false, false), SwitcherKeyAction::Pass);
+        assert_eq!(classify_switcher_key_down(false, MAC_VK_TAB, false, false, false, true), SwitcherKeyAction::Pass);
+        assert_eq!(classify_switcher_key_down(true, MAC_VK_TAB, true, true, false, false), SwitcherKeyAction::Step { reverse: true });
+        assert_eq!(classify_switcher_key_down(true, MAC_VK_ESCAPE, true, false, false, false), SwitcherKeyAction::Cancel);
+        assert_eq!(classify_switcher_key_down(true, MAC_VK_RETURN, true, false, false, false), SwitcherKeyAction::Commit);
+        assert_eq!(classify_switcher_key_down(true, MAC_VK_LEFT, true, false, false, false), SwitcherKeyAction::Step { reverse: true });
+        assert_eq!(classify_switcher_key_down(true, MAC_VK_RIGHT, true, false, false, false), SwitcherKeyAction::Step { reverse: false });
+        assert_eq!(classify_switcher_key_down(true, MAC_VK_TAB, true, false, true, true), SwitcherKeyAction::Pass);
+    }
+
+    #[test]
+    fn modifier_ledger_balances_ctrl_and_shift_across_all_switcher_and_focus_sequences() {
+        const P1: isize = 101;
+        const P2: isize = 102;
+        const OVERLAY: isize = 200;
+
+        // T5: Ctrl+Shift+Tab on P1, release Ctrl BEFORE Shift, switch to P2, then release Shift.
+        let mut m = ModifierLedger::default();
+        assert_eq!(m.on_flags_changed(P1, true, MAC_VK_CONTROL, true, false), FlagsDecision { synthesize: vec![], suppress_incoming: false });
+        assert_eq!(m.on_flags_changed(P1, true, MAC_VK_SHIFT, true, true), FlagsDecision { synthesize: vec![], suppress_incoming: false });
+        assert_eq!(m.on_flags_changed(P1, true, MAC_VK_CONTROL, false, true), FlagsDecision { synthesize: vec![], suppress_incoming: false });
+        assert_eq!(m.flush_window(P1), vec![SyntheticFlags { target_window: P1, key_code: MAC_VK_SHIFT, ctrl: false, shift: false }]);
+        assert_eq!(m.on_flags_changed(P2, true, MAC_VK_SHIFT, false, false), FlagsDecision { synthesize: vec![], suppress_incoming: true });
+        assert_eq!(m, ModifierLedger::default());
+
+        // Split view variant: P1 not hidden when Shift releases on P2.
+        let mut m = ModifierLedger::default();
+        m.on_flags_changed(P1, true, MAC_VK_CONTROL, true, false);
+        m.on_flags_changed(P1, true, MAC_VK_SHIFT, true, true);
+        m.on_flags_changed(P1, true, MAC_VK_CONTROL, false, true);
+        assert_eq!(
+            m.on_flags_changed(P2, true, MAC_VK_SHIFT, false, false),
+            FlagsDecision {
+                synthesize: vec![SyntheticFlags { target_window: P1, key_code: MAC_VK_SHIFT, ctrl: false, shift: false }],
+                suppress_incoming: true,
+            }
+        );
+
+        // T6: Ctrl on P2 -> Shift on overlay -> Ctrl released on overlay -> Shift released on P2.
+        let mut m = ModifierLedger::default();
+        m.on_flags_changed(P2, true, MAC_VK_CONTROL, true, false);
+        m.on_flags_changed(OVERLAY, false, MAC_VK_SHIFT, true, true);
+        assert_eq!(
+            m.on_flags_changed(OVERLAY, false, MAC_VK_CONTROL, false, true),
+            FlagsDecision {
+                synthesize: vec![SyntheticFlags { target_window: P2, key_code: MAC_VK_CONTROL, ctrl: false, shift: false }],
+                suppress_incoming: false,
+            }
+        );
+        assert_eq!(m.on_flags_changed(P2, true, MAC_VK_SHIFT, false, false), FlagsDecision { synthesize: vec![], suppress_incoming: true });
+
+        // T7 & Cancel & KeyUp guard & T14 resign-active + stale reconciliation.
+        let mut m = ModifierLedger::default();
+        m.on_flags_changed(P2, true, MAC_VK_CONTROL, true, false);
+        assert_eq!(m.flush_window(P2), vec![SyntheticFlags { target_window: P2, key_code: MAC_VK_CONTROL, ctrl: false, shift: false }]);
+        assert_eq!(m.on_flags_changed(P1, true, MAC_VK_CONTROL, false, false), FlagsDecision { synthesize: vec![], suppress_incoming: true });
+
+        let mut guard = SwitcherKeyupGuard::default();
+        guard.record_down(MAC_VK_TAB);
+        guard.record_down(MAC_VK_RETURN);
+        assert!(guard.take_up(MAC_VK_TAB, true));
+        assert!(guard.take_up(MAC_VK_RETURN, true));
+        assert!(!guard.take_up(MAC_VK_TAB, true));
+
+        let mut m = ModifierLedger::default();
+        m.on_flags_changed(P1, true, MAC_VK_CONTROL, true, false);
+        assert_eq!(m.flush_all(), vec![SyntheticFlags { target_window: P1, key_code: MAC_VK_CONTROL, ctrl: false, shift: false }]);
+        assert_eq!(m, ModifierLedger::default());
+
+        // Never-invent-flags property.
+        for &(ctrl_owner, shift_owner) in &[(None, None), (Some(P1), None), (None, Some(P1)), (Some(P1), Some(P1)), (Some(P1), Some(P2))] {
+            for &(target, is_page) in &[(P1, true), (P2, true), (OVERLAY, false)] {
+                for &vk in &[MAC_VK_CONTROL, MAC_VK_RIGHT_CONTROL, MAC_VK_SHIFT, MAC_VK_RIGHT_SHIFT, 55] {
+                    for &cf in &[false, true] {
+                        for &sf in &[false, true] {
+                            let mut ledger = ModifierLedger {
+                                ctrl: ctrl_owner.map(|window| HeldMod { window, key_code: MAC_VK_CONTROL }),
+                                shift: shift_owner.map(|window| HeldMod { window, key_code: MAC_VK_SHIFT }),
+                            };
+                            let dec = ledger.on_flags_changed(target, is_page, vk, cf, sf);
+                            for syn in &dec.synthesize {
+                                if !cf {
+                                    assert!(!syn.ctrl, "must never invent ctrl=true: {syn:?}");
+                                }
+                                if !sf {
+                                    assert!(!syn.shift, "must never invent shift=true: {syn:?}");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

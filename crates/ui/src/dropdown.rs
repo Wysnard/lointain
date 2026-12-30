@@ -170,9 +170,13 @@ impl<'a> Dropdown<'a> {
             return b.opacity(0.45);
         }
 
+        let empty = self.options.is_empty();
         let show = {
             let (key, keys) = (key.clone(), keys.clone());
             move |s: &mut S, tx: &mut Tx| {
+                if empty {
+                    return;
+                }
                 open(s).open(key.clone());
                 if let Some(to) = keys.get(first) {
                     tx.focus_when_shown(to.clone(), tx.focus_visible());
@@ -183,13 +187,13 @@ impl<'a> Dropdown<'a> {
         };
         let show_by_key = show.clone();
         b = b.press_on_return().hover_fill(l.accent).cursor(Cursor::Pointer).on_press(show).on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
-            let opens = matches!(ev.key, Key::Down | Key::Up);
+            let opens = !empty && matches!(ev.key, Key::Down | Key::Up);
             if opens {
                 show_by_key(s, tx);
             }
             opens
         });
-        if !self.open {
+        if !self.open || empty {
             return b;
         }
 

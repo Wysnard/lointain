@@ -85,11 +85,19 @@ fn modal_collision_matrix_enforces_exclusivity_and_cleanup() {
                 "find" => s.bar.open && s.bar.mode == BarMode::Find,
                 "confirm" => s.confirm.is_some(),
                 "switcher" => s.switcher.is_visible(),
-                // A real right-click: with one of these open it lands on that overlay, not on the row.
-                "tab_menu" => s.tab_menu.is_some() || matches!(a, "bar" | "find" | "switcher" | "tab_menu"),
+                // Real right-click on a sidebar row: when a full-window overlay backdrop (`bar`,
+                // `find`, `switcher`) is up, the right-click lands on that overlay and dismisses it;
+                // when `tab_menu` is already open, right-clicking re-opens or dismisses cleanly;
+                // otherwise `tab_menu` MUST open.
+                "tab_menu" => match a {
+                    "bar" | "find" => s.tab_menu.is_some() || !s.bar.open,
+                    "switcher" => s.tab_menu.is_some() || !s.switcher.is_visible(),
+                    "tab_menu" => s.tab_menu.is_some() || !s.bar.open,
+                    _ => s.tab_menu.is_some(),
+                },
                 _ => s.page_menu.is_some(),
             };
-            assert!(opened, "{a} -> {b}: {b} must open");
+            assert!(opened, "{a} -> {b}: unexpected collision outcome");
             assert_state_invariants(&rt.state, &format!("{a} -> {b}"));
 
             // If a was page_menu and b replaced it, CEF callback req=1 MUST have been cancelled.
@@ -566,6 +574,7 @@ fn a_notice_rides_on_the_agents_box_as_it_grows_and_shrinks() {
         }
         for grows in [true, false] {
             if grows { option_return(&mut rt) } else { press(&mut rt, Key::Escape) }
+            let mut checked = 0usize;
             for n in 0..40 {
                 if late && n == 2 {
                     say(&mut rt);
@@ -575,10 +584,12 @@ fn a_notice_rides_on_the_agents_box_as_it_grows_and_shrinks() {
                 let at = |key: &str| els.iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect);
                 let Some(held) = at("agent-held") else { continue };
                 let (Some(notice), Some(cut)) = (at("notice"), at("notices")) else { continue };
+                checked += 1;
                 // What shows of it ends where it does, or where it is cut.
                 let bottom = (notice[1] + notice[3]).min(cut[1] + cut[3]);
                 assert!(bottom <= held[1] + 1.0, "late {late}, grows {grows}, frame {n}: {notice:?} cut at {} over {held:?}", cut[1] + cut[3]);
             }
+            assert!(checked > 0, "late {late}, grows {grows}: notice & agent-held overlap check never ran");
             if late {
                 rt.update(|s, tx| {
                     s.dismiss_toast();
@@ -652,4 +663,75 @@ fn the_sidebars_foot_stays_as_a_drag_starts() {
     rt.frame(1.0 / 60.0);
     let now = held(&rt, "spaces-zone");
     assert!(!was.is_empty() && was.iter().all(|e| now.contains(e)), "it moved or faded");
+}
+
+#[test]
+fn extended_overlay_collision_matrix_cleans_up_secondary_popovers_and_editors() {
+    let secondaries = ["nav_history", "downloads_drawer", "appearance", "reports_card", "space_editor", "open_menu", "link_preview"];
+    let primaries = ["bar", "find", "confirm"];
+
+    for sec in secondaries {
+        for pri in primaries {
+            let (engine, _replay) = Replay::shared(vec![]);
+            let mut rt = main_runtime(|s| s.engine = engine, (1320.0, 860.0));
+            let active_tab = rt.state.b.current().active.unwrap();
+            let active_space = rt.state.b.active_space;
+            let mut tx = Tx::default();
+
+            match sec {
+                "nav_history" => {
+                    rt.state.nav.entry(active_tab).or_default().back = true;
+                    lointain::nav_history::open(&mut rt.state, lointain::nav_history::NavDirection::Back, [280.0, 40.0, 28.0, 28.0], false, false, &mut tx);
+                }
+                "downloads_drawer" => {
+                    rt.state.open_downloads_drawer(&mut tx);
+                }
+                "appearance" => {
+                    rt.state.appearance.open = true;
+                }
+                "reports_card" => {
+                    lointain::report::open_feedback(&mut rt.state, &mut tx);
+                }
+                "space_editor" => {
+                    rt.state.start_new_space(&mut tx);
+                }
+                "open_menu" => {
+                    rt.state.open_menu.open("demo-dropdown");
+                }
+                "link_preview" => {
+                    rt.state.open_link_preview(Some(active_tab), "https://example.org/preview", false, &mut tx);
+                }
+                _ => unreachable!(),
+            }
+            rt.frame(1.0 / 60.0);
+
+            match pri {
+                "bar" => rt.state.open_bar(BarMode::NewTab, &mut tx),
+                "find" => lointain::find::open(&mut rt.state, &mut tx),
+                "confirm" => {
+                    let _ = rt.state.open_archive_space_popup(active_space, None, &mut tx);
+                }
+                _ => unreachable!(),
+            }
+            rt.frame(1.0 / 60.0);
+
+            match pri {
+                "bar" => assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::NewTab, "{sec} -> {pri}"),
+                "find" => assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find, "{sec} -> {pri}"),
+                "confirm" => assert!(rt.state.confirm.is_some(), "{sec} -> {pri}"),
+                _ => unreachable!(),
+            }
+            match sec {
+                "nav_history" => assert!(!rt.state.nav_history.is_open(), "{sec} -> {pri}: nav_history must close"),
+                "link_preview" => assert!(rt.state.link_preview.is_none(), "{sec} -> {pri}: link_preview must close"),
+                "appearance" => assert!(!rt.state.appearance.open, "{sec} -> {pri}: appearance picker must close"),
+                "space_editor" => assert!(rt.state.creating_space.is_none(), "{sec} -> {pri}: inline space editor must close"),
+                "open_menu" => assert!(!rt.state.open_menu.is("demo-dropdown"), "{sec} -> {pri}: floating dropdown menu must close"),
+                "downloads_drawer" => assert!(rt.state.downloads_drawer.open, "{sec} -> {pri}: sidebar downloads drawer stays open by design"),
+                "reports_card" => assert!(rt.state.reports.card.is_some(), "{sec} -> {pri}: corner report draft stays open by design"),
+                _ => unreachable!(),
+            }
+            assert_state_invariants(&rt.state, &format!("extended {sec} -> {pri}"));
+        }
+    }
 }

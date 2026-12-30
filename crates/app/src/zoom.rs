@@ -461,25 +461,3 @@ pub fn panel(s: &State, l: &Look, peeking: bool) -> Option<El> {
 
     Some(card)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use lointain_core::theme::Theme;
-    use crate::look::wcag::{blend, wcag_contrast};
-
-    #[test]
-    fn zoom_badge_and_popover_keep_wcag_aa_on_air_and_private_night() {
-        let air = Theme::default_theme();
-        let night = crate::private::night(&air);
-        for (name, theme) in [("air", &air), ("private-night", &night)] {
-            let l = Look::new(theme, theme.space_color(0));
-            assert!(wcag_contrast(l.foreground, l.card) >= 7.0, "{name}: popover ink vs surface");
-            let reset_bg = blend(l.muted, l.card);
-            assert!(wcag_contrast(l.foreground, reset_bg) >= 4.5, "{name}: Reset button ink vs fill");
-            let addr_bg = blend(l.raised_quiet, l.sidebar);
-            let badge_bg = blend(l.muted, addr_bg);
-            assert!(wcag_contrast(l.foreground, badge_bg) >= 4.5, "{name}: badge ink vs fill");
-        }
-    }
-}

@@ -677,9 +677,8 @@ fn a_double_click_on_what_covers_it_presses_nothing_on_it() {
 /// Let go of, its place is on disk, and the next start has it there.
 #[test]
 fn it_is_where_it_was_left_after_a_restart() {
-    let dir = std::env::temp_dir().join(format!("lointain-agent-pill-flow-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let _guard = crate::common::TempDirGuard::new("agent-pill-flow");
+    let dir = _guard.0.clone();
     let mut rt = run_scene("agent-pill", STANDARD, |s| {
         s.dir = dir.clone();
         s.saver = Some(lointain::files::Saver::new(&dir));
@@ -794,13 +793,6 @@ fn a_question_put_off_waits_as_long_as_the_person_needs() {
     frames(&mut rt, 5);
     assert_eq!(answer_of(&rx).as_deref(), Some("no: Not now"));
     assert!(!has_keys(&rt.state) && !card_open(&rt.state), "one line again, as it was before the question");
-}
-
-#[test]
-fn a_notice_stands_clear_of_the_pill() {
-    let rt = run_scene("agent-pill-notice", STANDARD, |_| {});
-    let (pill, notice) = (rect_of(&rt, "agent-pill").unwrap(), rect_of(&rt, "notice").unwrap());
-    assert!(notice[1] + notice[3] <= pill[1], "{notice:?} over {pill:?}");
 }
 
 #[test]

@@ -29,9 +29,7 @@ struct Demo {
 /// on screen with its page holding the keys.
 fn demo() -> Demo {
     let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
-    let name = std::thread::current().name().unwrap_or("keys").replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("lointain-sidebar-keys-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::new_profile(), vec![], engine);
     s.set_keymap(Default::default());
     s.bar_inline = true;

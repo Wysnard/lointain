@@ -1,0 +1,54 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib derive::
+# defect: crates/core/src/derive.rs:560 edit: break luminance calculation
+# exit: 101
+# digest: e392ede76fa023f7
+FAIL  derive-palette. a planted defect made the check fail at crates/core/src/derive.rs:560: edit: break luminance calculation (exit 101)
+warning: unused variable: `r`
+   --> crates/core/src/derive.rs:559:19
+    |
+559 | pub fn luminance([r, g, b, _]: Rgba) -> f32 {
+    |                   ^ help: if this is intentional, prefix it with an underscore: `_r`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `g`
+   --> crates/core/src/derive.rs:559:22
+    |
+559 | pub fn luminance([r, g, b, _]: Rgba) -> f32 {
+    |                      ^ help: if this is intentional, prefix it with an underscore: `_g`
+
+warning: unused variable: `b`
+   --> crates/core/src/derive.rs:559:25
+    |
+559 | pub fn luminance([r, g, b, _]: Rgba) -> f32 {
+    |                         ^ help: if this is intentional, prefix it with an underscore: `_b`
+
+
+running 6 tests
+. 1/6
+derive::tests::seen_in_the_dark_lifts_dark_colors_and_badge_stays_high_contrast --- FAILED
+.. 4/6
+derive::tests::on_light_and_on_dark_cover_all_srgb_colors_at_wcag_aa --- FAILED
+.
+failures:
+
+---- derive::tests::seen_in_the_dark_lifts_dark_colors_and_badge_stays_high_contrast stdout ----
+
+thread 'derive::tests::seen_in_the_dark_lifts_dark_colors_and_badge_stays_high_contrast' (25170501) panicked at crates/core/src/derive.rs:724:9:
+dark seed must be lifted for dark frames
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- derive::tests::on_light_and_on_dark_cover_all_srgb_colors_at_wcag_aa stdout ----
+
+thread 'derive::tests::on_light_and_on_dark_cover_all_srgb_colors_at_wcag_aa' (25170499) panicked at crates/core/src/derive.rs:703:9:
+on_light must be deeply dark ink
+
+
+failures:
+    derive::tests::on_light_and_on_dark_cover_all_srgb_colors_at_wcag_aa
+    derive::tests::seen_in_the_dark_lifts_dark_colors_and_badge_stays_high_contrast
+
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 406 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

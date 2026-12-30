@@ -404,7 +404,7 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
     let solid = |hue: f32, contrast: f32, strength: f32| at_luminance(1.05 / contrast - 0.05, hue, strength);
 
     let ink = words(s.ink, if light { 0.0 } else { 0.3 });
-    let (on_dark, on_light) = ([1.0; 4], from_oklab([0.178, 0.004, -0.012]));
+    let (on_dark, on_light) = ([1.0; 4], from_oklab([0.115, 0.002, -0.006]));
     let accent = if night { picked } else { ink };
     let private_seed = read(if night { &inputs.night_private } else { &inputs.private });
     let private_hue = {
@@ -461,7 +461,7 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
             Mode::Light => sign(h.lilac, 6.2, 0.18),
             // The Space's own colour: lilac would say private browsing, and there it would say nothing.
             Mode::Dark => {
-                let l = on_ground(6.2 * s.read).cbrt();
+                let l = on_ground(6.2 * s.read).clamp(0.0, 1.0).cbrt();
                 from_oklab([l, 0.085 * seed.way[0], 0.085 * seed.way[1]])
             }
             Mode::Night => sign(h.amber, 6.2, 0.18),
@@ -613,4 +613,131 @@ pub fn srgb([r, g, b, a]: Rgba) -> [f32; 4] {
 pub fn hex(c: Rgba) -> String {
     let [r, g, b, a] = srgb(c).map(|v| (v * 255.0).round() as u8);
     if a == 255 { format!("#{r:02X}{g:02X}{b:02X}") } else { format!("#{r:02X}{g:02X}{b:02X}{a:02X}") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::Theme;
+
+    fn assert_valid_rgba(c: Rgba, label: &str) {
+        for (i, ch) in c.into_iter().enumerate() {
+            assert!(ch.is_finite(), "{label}[{i}] is not finite: {ch}");
+            assert!((0.0..=1.0).contains(&ch), "{label}[{i}] out of [0, 1]: {ch}");
+        }
+    }
+
+    #[test]
+    fn read_srgb_hex_roundtrip_and_invalid_fallback() {
+        for sample in ["#000000", "#FFFFFF", "#3B7BE8", "#1BA39C", "#D6455080"] {
+            let linear = read(sample);
+            assert_valid_rgba(linear, sample);
+            assert_eq!(hex(linear), sample);
+        }
+        // Invalid hex falls back to opaque magenta without panicking.
+        assert_eq!(hex(read("not-a-hex")), "#FF00FF");
+    }
+
+    #[test]
+    fn derive_produces_finite_in_range_tokens_for_all_modes_and_extreme_seeds() {
+        let air = Theme::default_theme();
+        let inputs = &air.inputs;
+        let seeds = [
+            read("#000000"),
+            read("#FFFFFF"),
+            read("#808080"),
+            read("#FF0000"),
+            read("#00FF00"),
+            read("#0000FF"),
+            read("#FFCC00"),
+            read("#8B5CF6"),
+            read("#6C6E74"),
+        ];
+        for mode in [Mode::Light, Mode::Dark, Mode::Night] {
+            for (idx, seed) in seeds.into_iter().enumerate() {
+                let p = derive(inputs, mode, seed);
+                assert_valid_rgba(p.space, &format!("{mode:?}/{idx}/space"));
+                assert_valid_rgba(p.wash, &format!("{mode:?}/{idx}/wash"));
+                for (name, c) in p.colors.named() {
+                    assert_valid_rgba(*c, &format!("{mode:?}/{idx}/color/{name}"));
+                    assert!(!Colors::about(name).is_empty(), "color {name} has doc");
+                }
+                for (name, line) in p.borders.named() {
+                    assert!(line.width.is_finite() && line.width >= 0.0, "{name} width");
+                    assert_valid_rgba(line.color, &format!("{mode:?}/{idx}/border/{name}"));
+                    assert!(!Borders::about(name).is_empty(), "border {name} has doc");
+                }
+                for (name, shade) in p.shadows.named() {
+                    assert!(shade.y.is_finite() && shade.blur.is_finite() && shade.blur >= 0.0, "{name}");
+                    assert_valid_rgba(shade.color, &format!("{mode:?}/{idx}/shadow/{name}"));
+                    assert!(!Shadows::about(name).is_empty(), "shadow {name} has doc");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn dark_mode_command_color_clamps_negative_luminance_without_nan() {
+        let mut inputs = Theme::default_theme().inputs;
+        // Negative `on_ground(6.2 * read)` must clamp to L=0 (keeping seed chroma), not take
+        // a negative cube root that zeroes out the blue channel to pure black.
+        inputs.dark.read = -2.0;
+        let p = derive(&inputs, Mode::Dark, read("#3B7BE8"));
+        assert_valid_rgba(p.colors.command, "dark command negative read");
+        assert_ne!(p.colors.command, [0.0, 0.0, 0.0, 1.0], "clamped L=0 keeps chroma instead of collapsing to black");
+
+        // Excessively large `on_ground` must clamp to L=1 (keeping chroma tint), not blow out to pure white.
+        inputs.dark.read = 10.0;
+        let p2 = derive(&inputs, Mode::Dark, read("#3B7BE8"));
+        assert_valid_rgba(p2.colors.command, "dark command huge read");
+        assert_ne!(p2.colors.command, [1.0, 1.0, 1.0, 1.0], "clamped L=1 keeps chroma tint instead of blowing out to white");
+    }
+
+    #[test]
+    fn on_light_and_on_dark_cover_all_srgb_colors_at_wcag_aa() {
+        let contrast = |a: Rgba, b: Rgba| {
+            let (la, lb) = (luminance(a), luminance(b));
+            (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+        };
+        let p = derive(&Theme::default_theme().inputs, Mode::Light, read("#3B7BE8"));
+        assert!(contrast(p.colors.on_light, [1.0, 1.0, 1.0, 1.0]) >= 15.0, "on_light must be deeply dark ink");
+        assert!(contrast(p.colors.on_dark, [0.0, 0.0, 0.0, 1.0]) >= 15.0, "on_dark must be bright ink");
+        let mid_magenta = read("#C841AF");
+        let best_mid = contrast(p.colors.on_light, mid_magenta).max(contrast(p.colors.on_dark, mid_magenta));
+        assert!(best_mid >= 4.5, "worst-case mid-luminance #C841AF must reach WCAG AA: {best_mid:.3}");
+        for r in (0..=255).step_by(51) {
+            for g in (0..=255).step_by(51) {
+                for b in (0..=255).step_by(51) {
+                    let c = read(&format!("#{r:02X}{g:02X}{b:02X}"));
+                    let best = contrast(p.colors.on_light, c).max(contrast(p.colors.on_dark, c));
+                    assert!(best >= 4.5, "rgb({r},{g},{b}) best contrast {best:.3} < 4.5");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn seen_in_the_dark_lifts_dark_colors_and_badge_stays_high_contrast() {
+        let deep_blue = read("#102050");
+        let lifted = seen_in_the_dark(deep_blue);
+        assert_valid_rgba(lifted, "lifted");
+        assert!(luminance(lifted) > luminance(deep_blue), "dark seed must be lifted for dark frames");
+
+        for step in 0..16 {
+            let b = badge(step as f32 / 16.0);
+            assert_valid_rgba(b, &format!("badge/{step}"));
+            let white_contrast = (1.0 + 0.05) / (luminance(b) + 0.05);
+            assert!(white_contrast >= 4.5, "badge {step} contrast with white is {white_contrast:.2}");
+        }
+    }
+
+    #[test]
+    fn tokens_get_mut_updates_named_slot_and_ignores_unknown() {
+        let air = Theme::default_theme();
+        let mut p = derive(&air.inputs, Mode::Light, read("#3B7BE8"));
+        let custom = [0.2, 0.4, 0.6, 1.0];
+        *p.colors.get_mut("sidebar").unwrap() = custom;
+        assert_eq!(p.colors.sidebar, custom);
+        assert!(p.colors.get_mut("nonexistent_color").is_none());
+    }
 }

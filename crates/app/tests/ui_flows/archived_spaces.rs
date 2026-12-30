@@ -40,9 +40,7 @@ fn runtime_with(setup: impl FnOnce(&mut State), size: (f32, f32)) -> Runtime<Sta
 fn replay_app(steps: Vec<Step>, setup: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
     replay.borrow_mut().world = World::default();
-    let name = std::thread::current().name().unwrap_or("arch").replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("lointain-archived-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut s = State::with(
         dir,
         Config::default(),

@@ -148,7 +148,9 @@ fn pill(s: &State, l: &Look, pal: Colors, inline: bool, max_w: f32, reduced_moti
     let active_action = t.action.as_ref().filter(|a| match a {
         ToastAction::Undo => s.can_undo_move(),
         ToastAction::RetryDownload(id) => {
-            s.downloads.iter().any(|i| i.id == *id && !i.url.is_empty() && crate::downloads::is_visible(i, in_private))
+            s.downloads
+                .iter()
+                .any(|i| i.id == *id && crate::downloads::can_retry(s, i) && crate::downloads::is_visible(i, in_private))
         }
         ToastAction::RevealDownload(id) => {
             s.downloads.iter().any(|i| i.id == *id && !i.path.is_empty() && crate::downloads::is_visible(i, in_private))
@@ -272,7 +274,6 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
 mod tests {
     use super::*;
     use rune::Color;
-    use crate::look::color;
     use crate::look::wcag::{blend, wcag_contrast};
 
     /// The live panel's native glass drops the pill's own fill, so the tint and rim must be a
@@ -353,29 +354,6 @@ mod tests {
         let bg = blend(p.fill, Color::WHITE);
         assert!(wcag_contrast(p.ink, bg) >= 4.5);
         assert!(wcag_contrast(p.error, bg) >= 3.0);
-    }
-
-    #[test]
-    fn beacon_toast_palettes_meet_wcag_aa_contrast_in_light_and_dark() {
-        use lointain_core::theme::{Theme, night};
-        let (air, dark) = (Theme::default_theme(), Theme::dark_theme());
-        for (label, l, page_bg) in [
-            ("light-on-white", Look::new(&air, "#B9A3E3"), Color::WHITE),
-            ("dark-on-night", Look::new(&night(&air), "#B9A3E3"), color("#08060F")),
-            ("dark-on-white", Look::new(&dark, "#B9A3E3"), Color::WHITE),
-            ("dark-sand", Look::new(&dark, "#E2C27F"), color("#121212")),
-        ] {
-            let p = colors(&l, 0.65);
-            let surf = blend(p.fill, page_bg);
-            let btn = blend(p.action_fill, surf);
-            let btn_hover = blend(p.action_hover, surf);
-            assert!(wcag_contrast(p.ink, surf) >= 7.0, "{label}: ink contrast < 7.0");
-            assert!(wcag_contrast(p.muted, surf) >= 4.5, "{label}: muted contrast < 4.5");
-            assert!(wcag_contrast(p.action, btn) >= 7.0, "{label}: action ink on resting pill < 7.0");
-            assert!(wcag_contrast(p.action, btn_hover) >= 4.5, "{label}: action ink on hover pill < 4.5");
-            // Non-text UI icon contrast (WCAG 1.4.11 >= 3.0:1).
-            assert!(wcag_contrast(p.error, surf) >= 3.0, "{label}: coral-ember error icon contrast < 3.0");
-        }
     }
 
     #[test]

@@ -37,9 +37,7 @@ const MIN: f64 = 60.0;
 fn app_with(steps: Vec<Step>, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
     replay.borrow_mut().world = World::default();
-    let name = std::thread::current().name().unwrap_or("sleep").replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("lointain-sleeping-tabs-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::new_profile(), vec![], engine);
     s.set_keymap(Default::default());
     s.bar_inline = true;
@@ -698,6 +696,8 @@ fn the_setting_changes_deadlines_live_and_zero_is_never() {
 
     // Never: nothing falls due, nothing is asked, however long. An answer still out puts
     // nothing to sleep either.
+    let _cfg_guard = crate::common::TempDirGuard::new("sleep-deadlines");
+    rt.state.dir = _cfg_guard.0.clone();
     set(&mut rt, "never");
     assert_eq!(rt.state.config().tabs.sleep_after, 0);
     assert_eq!(rt.state.sleep.next_deadline(), None);
@@ -733,6 +733,8 @@ fn the_setting_changes_deadlines_live_and_zero_is_never() {
 fn the_command_bar_offers_sleep_tabs_after_with_the_same_choices() {
     use lointain_core::scope::{BarScope, CommandScope, FollowupTarget};
     let (mut rt, _replay) = awake(&[HOME, NEXT]);
+    let _cfg_guard = crate::common::TempDirGuard::new("sleep-bar-choices");
+    rt.state.dir = _cfg_guard.0.clone();
     rt.update(|s, tx| {
         s.open_bar(BarMode::NewTab, tx);
         s.bar.query = rune::TextEdit::new("sleep tabs");
@@ -763,6 +765,8 @@ fn the_command_bar_offers_sleep_tabs_after_with_the_same_choices() {
 #[test]
 fn settings_offers_the_choices_and_shows_a_custom_value_truthfully() {
     let (mut rt, _replay) = awake(&[HOME]);
+    let _cfg_guard = crate::common::TempDirGuard::new("sleep-settings-choices");
+    rt.state.dir = _cfg_guard.0.clone();
     rt.update(|s, tx| {
         s.run(Action::Settings, tx);
         s.settings.search = rune::TextEdit::new("sleep tabs");

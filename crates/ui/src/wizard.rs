@@ -285,7 +285,7 @@ impl<'a> Wizard<'a> {
 
     fn header<S: 'static>(&self, name: Option<El>, f: impl Fn(&mut S, Move, &mut Tx) + Clone + 'static) -> El {
         let (l, wide, tight) = (self.l, self.fit.w > 550.0, self.fit.w < 340.0);
-        let mut steps = row().key(self.part("stepper")).gap(if tight { 2.0 } else { 10.0 }).center_y();
+        let mut steps = row().key(self.part("stepper")).role("tablist").gap(if tight { 2.0 } else { 10.0 }).center_y();
         let all = self.names_fit(wide);
         for (i, name) in self.steps.iter().enumerate() {
             let (on, go) = (i == self.at, f.clone());
@@ -295,24 +295,30 @@ impl<'a> Wizard<'a> {
             if i > 0 && wide && all {
                 steps = steps.child(el().w(26.0).h(1.0).fill(l.border));
             }
+            let blocked = self.waits && i > self.at;
             // Not `rune_headless::Tabs`: its arrow keys pick as they move, and here Left and Right
             // belong to the step on screen. The names are pressed, or reached with Tab.
-            steps = steps.child(
-                row()
-                    .key(self.part(&format!("step-{i}")))
-                    .h(28.0)
-                    .px(6.0)
-                    .center_y()
-                    .radius(7.0)
+            let mut tab = row()
+                .key(self.part(&format!("step-{i}")))
+                .h(28.0)
+                .px(6.0)
+                .center_y()
+                .radius(7.0)
+                .role("tab")
+                .focusable(!blocked)
+                .aria_disabled(blocked)
+                .focus_selected(on)
+                .label(name.clone())
+                .child(text(name.clone()).font(l.font(12.0, if on { 620.0 } else { 450.0 })).color(if on { l.foreground } else { l.muted_foreground }));
+            if blocked {
+                tab = tab.opacity(0.45);
+            } else {
+                tab = tab
                     .hover_fill(l.accent)
                     .cursor(Cursor::Pointer)
-                    .role("tab")
-                    .focusable(true)
-                    .focus_selected(on)
-                    .label(name.clone())
-                    .on_press(move |s: &mut S, tx: &mut Tx| go(s, Move::To(i), tx))
-                    .child(text(name.clone()).font(l.font(12.0, if on { 620.0 } else { 450.0 })).color(if on { l.foreground } else { l.muted_foreground })),
-            );
+                    .on_press(move |s: &mut S, tx: &mut Tx| go(s, Move::To(i), tx));
+            }
+            steps = steps.child(tab);
         }
         if !all {
             steps = steps.child(text(format!("{} of {}", self.at + 1, self.steps.len())).key(self.part("place")).font(l.font(12.0, 450.0)).color(l.muted_foreground));

@@ -895,9 +895,10 @@ fn a_long_history_is_read_as_it_is_scrolled() {
 #[test]
 fn keep_history_for_is_chosen_in_settings_and_deletes_nothing_then() {
     let mut t = 1.0;
+    let _keep_guard = crate::common::TempDirGuard::new("keep-history");
+    let keep_dir = _keep_guard.0.clone();
     let mut rt = demo_rt((1320.0, 860.0), |s| {
-        s.dir = std::env::temp_dir().join(format!("lointain-keep-history-{}", std::process::id()));
-        std::fs::create_dir_all(&s.dir).unwrap();
+        s.dir = keep_dir;
         s.history_expiry = lointain::history_expiry::HistoryExpiry::start(Some(s.config().history.keep_days));
         s.open_settings();
         s.settings.search = TextEdit::new("keep history");
@@ -1164,17 +1165,24 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
             find_el(&els, "history-bulk-remove").rect,
             find_el(&els, "history-bulk-keep").rect
         ));
-        if let Some(gh) = els.iter().find(|e| {
-            !e.exiting && e.path.contains("history-group-") && e.text.as_deref() == Some("github.com")
-        }) {
-            if let Some(ts) = gh.text_size {
-                assert!(
-                    gh.rect[2] + 1.0 >= ts[0],
-                    "{size:?}: by-website heading 'github.com' truncated to {}pt (needs {}pt)",
-                    gh.rect[2],
-                    ts[0]
-                );
-            }
+        let group_headings: Vec<_> = els
+            .iter()
+            .filter(|e| {
+                !e.exiting
+                    && e.path.contains("history-group-")
+                    && e.text.as_deref().is_some_and(|t| t.contains('.'))
+            })
+            .collect();
+        assert!(!group_headings.is_empty(), "{size:?}: expected at least one rendered by-website group heading");
+        for gh in group_headings {
+            let label = gh.text.as_deref().unwrap_or("");
+            let ts = gh.text_size.unwrap_or_else(|| panic!("{size:?}: missing text_size for '{label}'"));
+            assert!(
+                gh.rect[2] + 1.0 >= ts[0],
+                "{size:?}: by-website heading '{label}' truncated to {}pt (needs {}pt)",
+                gh.rect[2],
+                ts[0]
+            );
         }
 
         // Test ALL 4 dialogs inside the narrow pane on BOTH X and Y axes.

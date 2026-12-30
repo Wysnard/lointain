@@ -13,9 +13,7 @@ use std::rc::Rc;
 
 fn app(tweak: impl FnOnce(&mut Browser)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
-    let name = std::thread::current().name().unwrap_or("tab-events").replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("lointain-tab-events-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut b = Browser::new("Personal");
     let sp = b.active_space;
     let t = b.new_tab(sp, "https://fieldnotes.travel/dolomites").unwrap();

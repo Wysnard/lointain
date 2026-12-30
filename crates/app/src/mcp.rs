@@ -163,11 +163,14 @@ pub fn serve(dir: &Path, token: RunToken) -> Result<(), String> {
             }
             Message::Call { id, call } => {
                 let key = id.to_string();
-                if running.lock().unwrap().len() >= MAX_CALLS {
-                    write(&out, &mcp::reply(id, Out::Error("too many tools are waiting: wait for one to finish".into()).result()));
+                let mut map = running.lock().unwrap();
+                if let Err(msg) = reserve_call(&mut map, &key) {
+                    drop(map);
+                    write(&out, &mcp::reply(id, Out::Error(msg.into()).result()));
                     continue;
                 }
-                running.lock().unwrap().insert(key.clone(), None);
+                asks.retain(|a| map.contains_key(&a.to_string()));
+                drop(map);
                 if call.waits_for_a_person() {
                     let answer = answer.clone();
                     asks.push(id.clone());
@@ -197,13 +200,55 @@ pub fn serve(dir: &Path, token: RunToken) -> Result<(), String> {
     while !queued.is_finished() && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(20));
     }
-    let left: Vec<String> = running.lock().unwrap().drain().map(|(key, _)| key).collect();
-    for id in left.iter().filter_map(|key| serde_json::from_str(key).ok()) {
-        closed(id);
-        unfinished += 1;
+    let left: Vec<(String, Option<UnixStream>)> = running.lock().unwrap().drain().collect();
+    for (key, stream) in left {
+        if let Some(stream) = stream {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
+        if let Ok(id) = serde_json::from_str(&key) {
+            closed(id);
+            unfinished += 1;
+        }
     }
     if unfinished > 0 {
         return Err(format!("{unfinished} call(s) were not finished before the input closed"));
     }
     Ok(())
+}
+
+fn reserve_call(running: &mut HashMap<String, Option<UnixStream>>, key: &str) -> Result<(), &'static str> {
+    if running.contains_key(key) {
+        return Err("a call with this request id is already in flight");
+    }
+    if running.len() >= MAX_CALLS {
+        return Err("too many tools are waiting: wait for one to finish");
+    }
+    running.insert(key.to_string(), None);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reserve_call_rejects_duplicate_in_flight_ids_and_enforces_cap() {
+        let mut map: HashMap<String, Option<UnixStream>> = HashMap::new();
+        assert_eq!(reserve_call(&mut map, "1"), Ok(()));
+        assert_eq!(
+            reserve_call(&mut map, "1"),
+            Err("a call with this request id is already in flight"),
+            "duplicate in-flight request id must be rejected"
+        );
+        for i in 2..=MAX_CALLS {
+            assert_eq!(reserve_call(&mut map, &i.to_string()), Ok(()));
+        }
+        assert_eq!(
+            reserve_call(&mut map, "overflow"),
+            Err("too many tools are waiting: wait for one to finish"),
+            "in-flight cap must be enforced"
+        );
+        map.remove("1");
+        assert_eq!(reserve_call(&mut map, "1"), Ok(()), "completed id can be reused");
+    }
 }

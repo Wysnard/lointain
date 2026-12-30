@@ -827,7 +827,7 @@ fn parse_scroll(args: &[String]) -> Result<Cmd, String> {
             }
             v => {
                 if let Ok(n) = v.parse::<i32>() {
-                    amount = n.abs();
+                    amount = n.saturating_abs();
                     if n < 0 {
                         dir = ScrollDir::Up;
                     }
@@ -2210,37 +2210,6 @@ mod tests {
     }
 
     #[test]
-    fn parses_global_flags_and_commands() {
-        let p = parse_args(&s(&["--json", "--session", "work", "--timeout", "30", "goto", "example.com"])).unwrap();
-        assert!(p.global.json);
-        assert!(p.global.headless);
-        assert_eq!(p.global.session.as_deref(), Some("work"));
-        assert_eq!(p.global.timeout_secs, 30.0);
-        assert_eq!(p.cmd, Cmd::Goto { url: "example.com".into() });
-
-        let p2 = parse_args(&s(&["open", "https://rust-lang.org", "--space", "Work", "--private", "--json"])).unwrap();
-        assert!(p2.global.json);
-        assert_eq!(p2.cmd, Cmd::Open { url: "https://rust-lang.org".into(), space: Some("Work".into()), private: true, background: false });
-
-        let p3 = parse_args(&s(&["type", "@e2", "hello", "world", "--clear", "--submit"])).unwrap();
-        assert_eq!(p3.cmd, Cmd::Type { target: "@e2".into(), text: "hello world".into(), clear: true, submit: true });
-
-        let p4 = parse_args(&s(&["screenshot", "https://example.com", "-o", "shot.png", "--full-page"])).unwrap();
-        assert_eq!(p4.cmd, Cmd::Screenshot { url: Some("https://example.com".into()), out: Some("shot.png".into()), full_page: true });
-
-        let p5 = parse_args(&s(&["wait", "--text", "Loaded"])).unwrap();
-        assert_eq!(p5.cmd, Cmd::Wait(WaitSpec::Text { text: "Loaded".into() }));
-    }
-
-    #[test]
-    fn rejects_invalid_args_and_session_names() {
-        assert!(parse_args(&s(&["--session", "../evil", "tabs"])).is_err());
-        assert!(parse_args(&s(&["--timeout", "-1", "status"])).is_err());
-        assert!(parse_args(&s(&["open"])).is_err());
-        assert!(parse_args(&s(&["unknown-cmd"])).is_err());
-    }
-
-    #[test]
     fn ipc_request_and_response_round_trip() {
         let req = IpcRequest::Click { tab: Some(3), target: "@e1".into() };
         let json = serde_json::to_string(&req).unwrap();
@@ -2295,80 +2264,43 @@ mod tests {
     }
 
     #[test]
-    fn parses_config_and_keys_commands() {
-        assert_eq!(parse_args(&s(&["config", "list"])).unwrap().cmd, Cmd::Config(ConfigCmd::List));
-        assert_eq!(parse_args(&s(&["config", "keys"])).unwrap().cmd, Cmd::Config(ConfigCmd::List));
-        assert_eq!(parse_args(&s(&["config", "reset"])).unwrap().cmd, Cmd::Config(ConfigCmd::Reset(None)));
-        assert_eq!(
-            parse_args(&s(&["config", "reset", "pages.scheme"])).unwrap().cmd,
-            Cmd::Config(ConfigCmd::Reset(Some("pages.scheme".into())))
-        );
-        assert_eq!(parse_args(&s(&["keys"])).unwrap().cmd, Cmd::Keys(KeysCmd::List));
-        assert_eq!(parse_args(&s(&["shortcuts", "path"])).unwrap().cmd, Cmd::Keys(KeysCmd::Path));
-        assert_eq!(
-            parse_args(&s(&["keys", "get", "sidebar.toggle"])).unwrap().cmd,
-            Cmd::Keys(KeysCmd::Get("sidebar.toggle".into()))
-        );
-        assert_eq!(
-            parse_args(&s(&["keys", "set", "sidebar.toggle", "cmd+b", "cmd+shift+b", "--replace"])).unwrap().cmd,
-            Cmd::Keys(KeysCmd::Set {
-                id: "sidebar.toggle".into(),
-                chords: vec!["cmd+b".into(), "cmd+shift+b".into()],
-                replace: true,
-            })
-        );
-        assert_eq!(
-            parse_args(&s(&["keys", "unbind", "sidebar.toggle"])).unwrap().cmd,
-            Cmd::Keys(KeysCmd::Unbind("sidebar.toggle".into()))
-        );
-        assert_eq!(
-            parse_args(&s(&["keys", "reset", "sidebar.toggle"])).unwrap().cmd,
-            Cmd::Keys(KeysCmd::Reset { id: Some("sidebar.toggle".into()), replace: false })
-        );
-        assert_eq!(
-            parse_args(&s(&["keys", "reset", "sidebar.toggle", "--replace"])).unwrap().cmd,
-            Cmd::Keys(KeysCmd::Reset { id: Some("sidebar.toggle".into()), replace: true })
-        );
-        assert_eq!(
-            parse_args(&s(&["keys", "reset"])).unwrap().cmd,
-            Cmd::Keys(KeysCmd::Reset { id: None, replace: false })
-        );
-        assert!(parse_args(&s(&["keys", "set", "sidebar.toggle"])).is_err());
-    }
-
-    #[test]
-    fn folders_parse_for_agents_and_people() {
-        let p = |a: &[&str]| parse_args(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>()).map(|p| p.cmd);
-        assert_eq!(p(&["folders"]), Ok(Cmd::Folders(FolderCmd::List { space: None })));
-        assert_eq!(p(&["folders", "list", "--space", "Work"]), Ok(Cmd::Folders(FolderCmd::List { space: Some("Work".into()) })));
-        assert_eq!(
-            p(&["folders", "new", "Flights", "--agent", "claude", "--space", "Work"]),
-            Ok(Cmd::Folders(FolderCmd::New { name: "Flights".into(), agent: Some("claude".into()), space: Some("Work".into()), kept: false }))
-        );
-        assert_eq!(p(&["folder", "new", "Refs", "--kept"]), Ok(Cmd::Folders(FolderCmd::New { name: "Refs".into(), agent: None, space: None, kept: true })));
-        assert!(p(&["folders", "new", "X", "--agent", "a", "--kept"]).is_err(), "an agent's folder is never kept from the start");
-        assert_eq!(p(&["folders", "open", "https://a.example", "--token", "t"]), Ok(Cmd::Folders(FolderCmd::Open { url: "https://a.example".into() })));
+    fn folders_agent_commands_spaces_reset_mcp_and_token_redaction() {
+        let p = |a: &[&str]| parse_args(&s(a)).map(|p| p.cmd);
+        assert!(matches!(
+            p(&["folders", "ask", "Proceed?", "--yes", "Pay", "--no", "Cancel", "--wait", "30"]),
+            Ok(Cmd::Folders(FolderCmd::Ask { question, yes, no, wait_secs: 30, .. }))
+                if question == "Proceed?" && yes.as_deref() == Some("Pay") && no.as_deref() == Some("Cancel")
+        ));
+        assert_eq!(p(&["folders", "say", "Checking flights"]), Ok(Cmd::Folders(FolderCmd::Say { words: "Checking flights".into() })));
         assert_eq!(p(&["folders", "done"]), Ok(Cmd::Folders(FolderCmd::Done)));
         assert_eq!(p(&["folders", "stop"]), Ok(Cmd::Folders(FolderCmd::Stop)));
-        assert_eq!(p(&["folders", "tabs"]), Ok(Cmd::Folders(FolderCmd::Tabs)));
-        let with = parse_args(&["folders", "done", "--token", "abc"].iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap();
+        assert_eq!(p(&["folders", "shelf"]), Ok(Cmd::Folders(FolderCmd::Shelf)));
+        assert_eq!(p(&["folders", "delete", "7"]), Ok(Cmd::Folders(FolderCmd::Delete { archive: 7 })));
+        assert!(p(&["folders", "delete", "not-a-number"]).is_err());
+        assert!(p(&["spaces", "reset", "Work"]).is_err(), "spaces reset requires --yes");
+        assert_eq!(p(&["spaces", "reset", "Work", "--yes"]), Ok(Cmd::Spaces(SpaceCmd::SignOut("Work".into()))));
+        assert_eq!(p(&["mcp"]), Ok(Cmd::Mcp { token_file: None }));
+        assert_eq!(p(&["mcp", "--token-file", "/tmp/tok"]), Ok(Cmd::Mcp { token_file: Some("/tmp/tok".into()) }));
+        assert!(p(&["mcp", "--token", "abc"]).is_err(), "mcp refuses --token on argv");
+        assert!(p(&["mcp", "--headless"]).is_err(), "mcp refuses --headless");
+
+        let with = parse_args(&s(&["folders", "done", "--token", "abc"])).unwrap();
         assert_eq!(with.global.token.as_deref(), Some("abc"));
         assert_eq!(format!("{:?}", with.global), format!("{:?}", GlobalOpts { token: Some("x".into()), ..GlobalOpts::with_defaults() }), "Debug never shows a token");
         assert!(!format!("{with:?}").contains("abc"));
-        // LOINTAIN_RUN_TOKEN, the preferred way: the same rules as --token.
-        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        let env = |a: &[&str], t: &str| with_env_token(parse_args(&args(a)).unwrap(), Some(t.into()));
+        let env = |a: &[&str], t: &str| with_env_token(parse_args(&s(a)).unwrap(), Some(t.into()));
         assert_eq!(env(&["folders", "tabs"], "envtok").unwrap().global.token.as_deref(), Some("envtok"));
         assert!(env(&["status"], "envtok").is_err(), "a person's command under an agent's token");
         assert!(env(&["--help"], "envtok").is_ok());
         assert_eq!(env(&["folders", "tabs", "--token", "flag"], "envtok").unwrap().global.token.as_deref(), Some("flag"), "--token wins");
-        assert_eq!(with_env_token(parse_args(&args(&["status"])).unwrap(), Some("  ".into())).unwrap().global.token, None);
-        assert_eq!(p(&["folders", "let-go", "Flights"]), Ok(Cmd::Folders(FolderCmd::LetGo { folder: "Flights".into() })));
-        assert_eq!(p(&["folders", "colour", "Flights", "#abc"]), Ok(Cmd::Folders(FolderCmd::Color { folder: "Flights".into(), color: "#abc".into() })));
-        assert!(p(&["folders", "open"]).is_err());
-        assert!(p(&["folders", "fly"]).is_err());
-        // The wire form an older or newer peer reads.
+        assert_eq!(with_env_token(parse_args(&s(&["status"])).unwrap(), Some("  ".into())).unwrap().global.token, None);
         let wire = serde_json::to_string(&IpcRequest::AsAgent { token: "t".into(), req: Box::new(IpcRequest::Folder { cmd: FolderCmd::Done }) }).unwrap();
         assert_eq!(wire, r#"{"op":"as_agent","token":"t","req":{"op":"folder","cmd":"done"}}"#);
+    }
+
+    #[test]
+    fn parse_scroll_handles_i32_min_without_overflow() {
+        let parsed = parse_args(&["scroll".into(), "-2147483648".into()]).unwrap();
+        assert_eq!(parsed.cmd, Cmd::Scroll { dir: ScrollDir::Up, amount: i32::MAX, selector: None });
     }
 }

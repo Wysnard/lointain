@@ -50,7 +50,7 @@
   --horizon: #f7ddc7;
   --haze: #fcf1e999;
   --on-dark: #ffffff;
-  --on-light: #111016;
+  --on-light: #050507;
   --border-page: 0px solid #17171727;
   --border-bar: 1px solid #17171717;
   --border-notice: 1px solid #17171727;
@@ -96,7 +96,7 @@
   --raised: #ededef12;
   --raised-quiet: #ededef08;
   --primary: #ededef;
-  --primary-foreground: #111016;
+  --primary-foreground: #050507;
   --query: #b5d5fe;
   --command: #d2d2d2;
   --danger: #fdc2d0;
@@ -122,7 +122,7 @@
   --horizon: #101324;
   --haze: #10132454;
   --on-dark: #ffffff;
-  --on-light: #111016;
+  --on-light: #050507;
   --border-page: 0px solid #ededef18;
   --border-bar: 1px solid #ededef21;
   --border-notice: 1px solid #ededef18;
@@ -163,7 +163,7 @@
   --raised: #edebf51f;
   --raised-quiet: #edebf50d;
   --primary: #b8a6ff;
-  --primary-foreground: #111016;
+  --primary-foreground: #050507;
   --query: #c6defd;
   --command: #fed692;
   --danger: #fdd0db;
@@ -189,7 +189,7 @@
   --horizon: #101324;
   --haze: #10132454;
   --on-dark: #ffffff;
-  --on-light: #111016;
+  --on-light: #050507;
   --border-page: 1px solid #b8a6ff40;
   --border-bar: 1px solid #b8a6ff33;
   --border-notice: 1px solid #b8a6ff33;

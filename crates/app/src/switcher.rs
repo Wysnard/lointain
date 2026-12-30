@@ -595,6 +595,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .h(win_h)
         .fill(l.scrim)
         .on_press(|s: &mut State, tx: &mut rune::Tx| cancel(s, tx))
+        .on_secondary_press(|s: &mut State, _, tx: &mut rune::Tx| cancel(s, tx))
         .child(panel.absolute(left_x, top_y))
 }
 

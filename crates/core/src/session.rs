@@ -145,14 +145,17 @@ fn keep_newest(history: &mut Vec<HistoryEntry>, cap: usize) {
 pub fn merge(history: &mut Vec<HistoryEntry>, pages: Vec<HistoryEntry>) {
     let mut at = places(history);
     for page in pages {
+        if !recordable(&page.url) {
+            continue;
+        }
         match at.get(page_key(&page.url)) {
             Some(&i) => {
                 let h = &mut history[i];
-                h.last = h.last.max(page.last);
-                h.visits = h.visits.max(page.visits);
                 if h.title.is_empty() {
                     h.title = page.title;
                 }
+                h.last = h.last.max(page.last);
+                h.visits = h.visits.max(page.visits);
             }
             None => {
                 at.insert(page_key(&page.url).to_string(), history.len());
@@ -761,54 +764,128 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
                 }
             }
         };
-        // Whether the tab at each place is open: `active` and `splits` name open ones only.
-        let open = |tabs: &[SavedTab], preserved: bool| -> Vec<bool> { tabs.iter().map(|t| !preserved || t.open).collect() };
-        let in_folders: Vec<_> = sa
-            .folders
-            .iter()
-            .map(|f| (if f.regular { Section::Regular } else { Section::Kept }, f.folder_owner().is_some(), open(&f.tabs, !f.regular)))
-            .collect();
-        let in_folders = in_folders.iter().map(|(section, agents, tabs)| (*section, *agents, &tabs[..]));
-        let ordered_open: Vec<bool> = sidebar_order(&open(&sa.pinned, true), &open(&sa.kept, true), in_folders, &open(&sa.tabs, false)).copied().collect();
-        let pinned = sa.pinned.iter().map(|t| to_tab(t, true)).collect();
-        let mut kept: Vec<ArchivedTab> = sa.kept.iter().map(|t| to_tab(t, true)).collect();
-        let mut folders = Vec::new();
-        let mut seen_names = std::collections::BTreeSet::new();
-        let mut orphan_regular = Vec::new();
-        for (want_regular, section) in [(false, Section::Kept), (true, Section::Regular)] {
-            for sf in sa.folders.iter().filter(|f| f.regular == want_regular) {
-                let preserved = section == Section::Kept;
-                let f_tabs: Vec<ArchivedTab> = sf.tabs.iter().map(|t| to_tab(t, preserved)).collect();
-                let clean: String = sf.name.trim().chars().take(crate::model::MAX_FOLDER_NAME).collect();
-                if !clean.is_empty() && seen_names.insert(clean.to_ascii_lowercase()) {
-                    folders.push(ArchivedFolder { name: clean, section, open: sf.open, tabs: f_tabs, color: sf.folder_color(), owner: sf.folder_owner(), task: sf.folder_task() });
-                } else if preserved {
-                    kept.extend(f_tabs);
-                } else {
-                    orphan_regular.extend(f_tabs);
+        // Tag each tab with its original sidebar_order index before orphan/duplicate folder folding,
+        // so `active` and `splits` remap cleanly to the post-folding sidebar_order indices.
+        let mut orig_idx = 0usize;
+        let pinned_tagged: Vec<(usize, ArchivedTab)> = sa.pinned.iter().map(|t| { let i = orig_idx; orig_idx += 1; (i, to_tab(t, true)) }).collect();
+        let mut kept_tagged: Vec<(usize, ArchivedTab)> = sa.kept.iter().map(|t| { let i = orig_idx; orig_idx += 1; (i, to_tab(t, true)) }).collect();
+        // Assign original indices to folders in sidebar_order (kept folders, regular non-agent, regular agent)
+        // matching `sidebar_order`.
+        let mut folder_orig: Vec<Vec<usize>> = vec![Vec::new(); sa.folders.len()];
+        let folder_groups = [
+            (false, false), // Kept non-agent
+            (false, true),  // Kept agent (should not occur, kept for completeness)
+        ];
+        for &(want_regular, want_agent) in &folder_groups {
+            for (fi, sf) in sa.folders.iter().enumerate() {
+                if sf.regular == want_regular && sf.folder_owner().is_some() == want_agent {
+                    for _ in &sf.tabs {
+                        folder_orig[fi].push(orig_idx);
+                        orig_idx += 1;
+                    }
                 }
             }
         }
-        let mut tabs = orphan_regular;
-        tabs.extend(sa.tabs.iter().map(|t| to_tab(t, false)));
-        let active_idx = sa.active.filter(|&i| ordered_open.get(i).copied() == Some(true));
+        // Regular non-agent folders come before loose tabs; regular agent folders come after loose tabs.
+        for (fi, sf) in sa.folders.iter().enumerate() {
+            if sf.regular && sf.folder_owner().is_none() {
+                for _ in &sf.tabs {
+                    folder_orig[fi].push(orig_idx);
+                    orig_idx += 1;
+                }
+            }
+        }
+        let loose_tagged: Vec<(usize, ArchivedTab)> = sa.tabs.iter().map(|t| { let i = orig_idx; orig_idx += 1; (i, to_tab(t, false)) }).collect();
+        for (fi, sf) in sa.folders.iter().enumerate() {
+            if sf.regular && sf.folder_owner().is_some() {
+                for _ in &sf.tabs {
+                    folder_orig[fi].push(orig_idx);
+                    orig_idx += 1;
+                }
+            }
+        }
+
+        let mut folders_tagged: Vec<(ArchivedFolder, Vec<usize>)> = Vec::new();
+        let mut seen_names = std::collections::BTreeSet::new();
+        let mut orphan_regular: Vec<(usize, ArchivedTab)> = Vec::new();
+        for (want_regular, section) in [(false, Section::Kept), (true, Section::Regular)] {
+            for (fi, sf) in sa.folders.iter().enumerate().filter(|(_, f)| f.regular == want_regular) {
+                let preserved = section == Section::Kept;
+                let f_tabs: Vec<ArchivedTab> = sf.tabs.iter().map(|t| to_tab(t, preserved)).collect();
+                let origs = &folder_orig[fi];
+                let clean: String = sf.name.trim().chars().take(crate::model::MAX_FOLDER_NAME).collect();
+                if !clean.is_empty() && seen_names.insert(clean.to_ascii_lowercase()) {
+                    folders_tagged.push((
+                        ArchivedFolder { name: clean, section, open: sf.open, tabs: f_tabs, color: sf.folder_color(), owner: sf.folder_owner(), task: sf.folder_task() },
+                        origs.clone(),
+                    ));
+                } else if preserved {
+                    kept_tagged.extend(origs.iter().copied().zip(f_tabs));
+                } else {
+                    orphan_regular.extend(origs.iter().copied().zip(f_tabs));
+                }
+            }
+        }
+        let mut tabs_tagged = orphan_regular;
+        tabs_tagged.extend(loose_tagged);
+
+        // Compute final sidebar_order mapping: old index -> (new index, open).
+        let mut remap: HashMap<usize, (usize, bool)> = HashMap::new();
+        let mut new_idx = 0usize;
+        for (oi, t) in &pinned_tagged {
+            remap.insert(*oi, (new_idx, t.open));
+            new_idx += 1;
+        }
+        for (oi, t) in &kept_tagged {
+            remap.insert(*oi, (new_idx, t.open));
+            new_idx += 1;
+        }
+        let kept_f_slice: Vec<_> = folders_tagged.iter().filter(|(f, _)| f.section == Section::Kept).collect();
+        let reg_f_slice: Vec<_> = folders_tagged.iter().filter(|(f, _)| f.section == Section::Regular && f.owner.is_none()).collect();
+        let agent_f_slice: Vec<_> = folders_tagged.iter().filter(|(f, _)| f.section == Section::Regular && f.owner.is_some()).collect();
+        for (f, origs) in kept_f_slice {
+            for (oi, t) in origs.iter().zip(&f.tabs) {
+                remap.insert(*oi, (new_idx, t.open));
+                new_idx += 1;
+            }
+        }
+        for (f, origs) in reg_f_slice {
+            for (oi, t) in origs.iter().zip(&f.tabs) {
+                remap.insert(*oi, (new_idx, t.open));
+                new_idx += 1;
+            }
+        }
+        for (oi, t) in &tabs_tagged {
+            remap.insert(*oi, (new_idx, t.open));
+            new_idx += 1;
+        }
+        for (f, origs) in agent_f_slice {
+            for (oi, t) in origs.iter().zip(&f.tabs) {
+                remap.insert(*oi, (new_idx, t.open));
+                new_idx += 1;
+            }
+        }
+
+        let pinned: Vec<ArchivedTab> = pinned_tagged.into_iter().map(|(_, t)| t).collect();
+        let kept: Vec<ArchivedTab> = kept_tagged.into_iter().map(|(_, t)| t).collect();
+        let folders: Vec<ArchivedFolder> = folders_tagged.into_iter().map(|(f, _)| f).collect();
+        let tabs: Vec<ArchivedTab> = tabs_tagged.into_iter().map(|(_, t)| t).collect();
+
+        let active_idx = sa.active.and_then(|i| remap.get(&i).copied()).filter(|&(_, open)| open).map(|(ni, _)| ni);
         let mut seen_splits = std::collections::BTreeSet::new();
         let splits: Vec<ArchivedSplit> = sa
             .splits
             .iter()
             .filter_map(|sp| {
-                if sp.a == sp.b
-                    || ordered_open.get(sp.a).copied() != Some(true)
-                    || ordered_open.get(sp.b).copied() != Some(true)
-                    || !seen_splits.insert(sp.a)
-                    || !seen_splits.insert(sp.b)
-                {
+                let (a, a_open) = remap.get(&sp.a).copied()?;
+                let (b, b_open) = remap.get(&sp.b).copied()?;
+                if a == b || !a_open || !b_open || !seen_splits.insert(a) || !seen_splits.insert(b) {
                     return None;
                 }
                 let share = if sp.share == 0 { Split::EVEN } else { sp.share.clamp(Split::MIN, Split::MAX) };
                 Some(ArchivedSplit {
-                    a: sp.a,
-                    b: sp.b,
+                    a,
+                    b,
                     axis: if sp.stacked { Axis::Column } else { Axis::Row },
                     share,
                 })

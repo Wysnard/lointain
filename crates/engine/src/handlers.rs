@@ -370,8 +370,7 @@ extern "C" fn keep_install_windows_hidden(_: *mut c_void) {
     }
 }
 
-fn item_is_extension(item: &DownloadItem) -> bool {
-    let id = item.id();
+fn item_is_extension(item: &DownloadItem, id: u32) -> bool {
     if EXTENSION_DOWNLOADS.with(|d| d.borrow().contains(&id)) {
         return true;
     }
@@ -443,6 +442,21 @@ pub fn resume_download(id: u32) {
     }
 }
 
+/// Maps `(is_private, scope_id, cef_download_id)` to a globally unique monotonic engine download
+/// id so separate Chromium profiles (Personal jar 0, Work jar 1, Private sessions) can never
+/// collide on bare `DownloadItem::id() == 1`.
+fn engine_download_id(scope: (bool, u64), cef_id: u32) -> u32 {
+    thread_local! {
+        static MAP: RefCell<std::collections::HashMap<(bool, u64, u32), u32>> = RefCell::new(std::collections::HashMap::new());
+    }
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+    MAP.with(|m| {
+        *m.borrow_mut()
+            .entry((scope.0, scope.1, cef_id))
+            .or_insert_with(|| NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    })
+}
+
 wrap_download_handler! {
     struct LointainDownloads {
         key: SharedKey,
@@ -459,13 +473,16 @@ wrap_download_handler! {
         }
         fn on_before_download(&self, browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, suggested_name: Option<&CefString>, callback: Option<&mut BeforeDownloadCallback>) -> i32 {
             let (Some(item), Some(cb)) = (item, callback) else { return 0 };
+            let mut browser = browser;
+            let scope = browser.as_deref_mut().map(crate::settled_download_scope).unwrap_or((false, 0));
+            let id = engine_download_id(scope, item.id());
             // An agent's page saves nothing: handled, with the callback never run, cancels it.
             // An extension's package too: a run installs nothing.
             if saves_nothing(key_of(&self.key)) {
-                refuse_download(key_of(&self.key), item.id());
+                refuse_download(key_of(&self.key), id);
                 return 1;
             }
-            if item_is_extension(item) {
+            if item_is_extension(item, id) {
                 // Chrome's installer installs the package once it is saved. Saved out of sight,
                 // not in Downloads, and never through Chrome's default handling: that hands the
                 // finished `.crx` to macOS, which opens it in Google Chrome.
@@ -476,13 +493,13 @@ wrap_download_handler! {
                 cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
                 return 1;
             }
-            if browser.is_some_and(|b| in_private(b)) {
-                PRIVATE_DOWNLOADS.with(|d| d.borrow_mut().insert(item.id()));
+            if scope.0 {
+                PRIVATE_DOWNLOADS.with(|d| d.borrow_mut().insert(id));
             }
             let name = suggested_name.map(|n| n.to_string()).unwrap_or_default();
             let path = unique_path(&downloads_dir(), &name);
             if debug() {
-                eprintln!("[download] start id={} -> {}", item.id(), path.display());
+                eprintln!("[download] start id={id} cef_id={} tab={} private={} scope={} -> {}", item.id(), key_of(&self.key), scope.0, scope.1, path.display());
             }
             // Straight to the folder, no dialog: the sidebar shows it, not Chromium's bubble.
             cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
@@ -491,7 +508,9 @@ wrap_download_handler! {
         }
         fn on_download_updated(&self, browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, callback: Option<&mut DownloadItemCallback>) {
             let Some(item) = item else { return };
-            let id = item.id();
+            let mut browser = browser;
+            let scope = browser.as_deref_mut().map(crate::settled_download_scope).unwrap_or((false, 0));
+            let id = engine_download_id(scope, item.id());
             // Refused, or about to be: it never reaches the Downloads list. One that was running
             // before its page became a run's is the person's and is left alone.
             let key = key_of(&self.key);
@@ -504,7 +523,7 @@ wrap_download_handler! {
                 }
                 return;
             }
-            if item_is_extension(item) {
+            if item_is_extension(item, id) {
                 if item.is_in_progress() == 0 {
                     EXTENSION_DOWNLOADS.with(|d| d.borrow_mut().remove(&id));
                 }
@@ -541,9 +560,9 @@ wrap_download_handler! {
             let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| CefString::from(&item.suggested_file_name()).to_string());
             // A private page's download never tells the app where it came from: the file is the
             // person's, the address is not kept ("Retry" is not offered for it).
-            let private = PRIVATE_DOWNLOADS.with(|d| d.borrow().contains(&id));
+            let private = scope.0 || PRIVATE_DOWNLOADS.with(|d| d.borrow().contains(&id));
             let url = if private { String::new() } else { CefString::from(&item.original_url()).to_string() };
-            emit(Event::Download(Download { id, name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state, url, private }));
+            emit(Event::Download(Download { id, tab: key_of(&self.key), name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state, url, private }));
             // Chrome opens its download bubble over the page as a download starts and ends; the
             // sidebar shows it instead. No setting turns the bubble off in this CEF, so it is
             // ordered out as it appears.
@@ -905,6 +924,12 @@ wrap_life_span_handler! {
             1
         }
         fn on_after_created(&self, browser: Option<&mut Browser>) {
+            let mut browser = browser;
+            if let Some(b) = browser.as_deref_mut() {
+                // Settle this browser's profile scope eagerly while its RequestContext is live so
+                // an in-flight private download stays private even after `end_private()` runs.
+                let _ = crate::settled_download_scope(b);
+            }
             let key = key_of(&self.key);
             if key == ANCHOR {
                 ANCHOR_PENDING.with(|p| p.set(false));
@@ -973,10 +998,13 @@ wrap_life_span_handler! {
                     h.set_audio_muted(1);
                 }
                 subscribe_audio_events(&self.key, &h);
-                crate::loading::watch(&h);
+                crate::loading::watch(key, &h);
             }
         }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
+            if let Some(id) = _browser.as_deref().map(|b| b.identifier()) {
+                crate::forget_download_scope(id);
+            }
             let key = key_of(&self.key);
             if key == POPUP
                 && let Some(id) = _browser.as_deref().map(|b| b.identifier())
@@ -1211,7 +1239,7 @@ wrap_load_handler! {
             if is_loading == 0
                 && let Some(b) = browser
             {
-                crate::loading::painted(key, b);
+                crate::loading::painted(key, b, "load-end");
             }
             emit(Event::Loading { tab: key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0, secure: secure(key) });
         }
@@ -1597,7 +1625,7 @@ wrap_dev_tools_message_observer! {
                 return;
             }
             let text = result.map(|b| String::from_utf8_lossy(b).into_owned()).unwrap_or_else(|| "{}".into());
-            if handle_site_cdp_result(message_id, success != 0, &text) {
+            if handle_site_cdp_result(message_id, success != 0, &text) || message_id >= SITE_CDP_BASE {
                 return;
             }
             emit(Event::CdpResult { id: message_id as u64, tab: key, ok: success != 0, result: text });
@@ -1609,9 +1637,9 @@ wrap_dev_tools_message_observer! {
             }
             let Some(m) = method.map(|s| s.to_string()) else { return };
             if let Some(b) = browser
-                && crate::loading::is_first_paint(&m, params.unwrap_or_default())
+                && crate::loading::on_dev_tools_event(key, &m, params.unwrap_or_default())
             {
-                crate::loading::painted(key, b);
+                crate::loading::painted(key, b, "first-paint");
             }
             if !m.starts_with("Media.") && !m.starts_with("WebAudio.") {
                 return;
@@ -1626,7 +1654,23 @@ wrap_dev_tools_message_observer! {
 
 #[cfg(test)]
 mod tests {
-    use super::is_extension_package;
+    use super::{engine_download_id, is_extension_package};
+
+    #[test]
+    fn engine_download_id_separates_profiles_with_same_cef_id() {
+        let personal = engine_download_id((false, 0), 1);
+        let work = engine_download_id((false, 1), 1);
+        let priv1 = engine_download_id((true, 1), 1);
+        let priv2 = engine_download_id((true, 2), 1);
+        assert_ne!(personal, work);
+        assert_ne!(personal, priv1);
+        assert_ne!(work, priv1);
+        assert_ne!(priv1, priv2);
+        // Same scope + cef_id stays stable across on_before_download and on_download_updated.
+        assert_eq!(engine_download_id((false, 0), 1), personal);
+        assert_eq!(engine_download_id((false, 1), 1), work);
+        assert_eq!(engine_download_id((true, 1), 1), priv1);
+    }
 
     #[test]
     fn extension_packages_are_not_downloads() {
@@ -1649,5 +1693,36 @@ mod tests {
         for u in ["https://accounts.google.com/", "chrome-extension://abc/welcome.html", "chrome://extensions/"] {
             assert!(!is_chrome_start_page(u), "{u}");
         }
+    }
+
+    #[test]
+    fn unique_path_sanitizes_and_numbers_collisions() {
+        use super::unique_path;
+        let dir = std::env::temp_dir().join(format!("lointain-unique-path-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // Clean path when free.
+        let p0 = unique_path(&dir, "report.pdf");
+        assert_eq!(p0, dir.join("report.pdf"));
+        std::fs::write(&p0, b"0").unwrap();
+
+        // Collision increments (1), (2) while preserving extension.
+        let p1 = unique_path(&dir, "report.pdf");
+        assert_eq!(p1, dir.join("report (1).pdf"));
+        std::fs::write(&p1, b"1").unwrap();
+        assert_eq!(unique_path(&dir, "report.pdf"), dir.join("report (2).pdf"));
+
+        // Extensionless file collisions append (1).
+        let bare = dir.join("README");
+        std::fs::write(&bare, b"x").unwrap();
+        assert_eq!(unique_path(&dir, "README"), dir.join("README (1)"));
+
+        // Path separators and colons are neutralized; leading-dot and blank names get a prefix.
+        assert_eq!(unique_path(&dir, "../evil:file/name.txt"), dir.join("download.._evil_file_name.txt"));
+        assert_eq!(unique_path(&dir, ".env"), dir.join("download.env"));
+        assert_eq!(unique_path(&dir, "   "), dir.join("download   "));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -201,6 +201,7 @@ fn toast_completed_failed_and_system_scheme_flows() {
     // 3. Download failure shows a persistent Error toast with Retry button.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 9,
+        tab: TAB,
         name: "report.pdf".into(),
         path: "/tmp/report.pdf".into(),
         received: 100,
@@ -241,6 +242,7 @@ fn toast_completed_failed_and_system_scheme_flows() {
     //     old failed error are cleared, and "Downloaded report.pdf" offers Show in Finder.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 10,
+        tab: TAB,
         name: "report.pdf".into(),
         path: "/tmp/report.pdf".into(),
         received: 100,
@@ -252,6 +254,7 @@ fn toast_completed_failed_and_system_scheme_flows() {
     }));
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 10,
+        tab: TAB,
         name: "report.pdf".into(),
         path: "/tmp/report.pdf".into(),
         received: 1000,
@@ -318,6 +321,7 @@ fn toast_private_download_error_never_leaks_after_end_private() {
 
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 42,
+        tab: 0,
         name: "private-report.pdf".into(),
         path: "/tmp/private-report.pdf".into(),
         received: 0,
@@ -338,6 +342,7 @@ fn toast_private_download_error_never_leaks_after_end_private() {
     // A late Chromium callback must not repopulate a closed private session.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 42,
+        tab: 0,
         name: "private-report.pdf".into(),
         path: "/tmp/private-report.pdf".into(),
         received: 500,
@@ -406,6 +411,7 @@ fn toast_retry_from_settings_and_after_card_dismiss() {
 
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 21,
+        tab: TAB,
         name: "archive.zip".into(),
         path: "/tmp/archive.zip".into(),
         received: 0,
@@ -427,6 +433,7 @@ fn toast_retry_from_settings_and_after_card_dismiss() {
     // A second failed download dismissed from the sidebar also clears its toast.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 22,
+        tab: TAB,
         name: "other.zip".into(),
         path: "/tmp/other.zip".into(),
         received: 0,
@@ -444,6 +451,7 @@ fn toast_retry_from_settings_and_after_card_dismiss() {
     // "Clear finished" in the downloads sidebar also clears failed download toasts.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 23,
+        tab: TAB,
         name: "clearme.zip".into(),
         path: "/tmp/clearme.zip".into(),
         received: 0,
@@ -491,6 +499,7 @@ fn toast_private_retry_from_settings_and_page_dismiss_chord() {
 
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 51,
+        tab: 0,
         name: "secret.pdf".into(),
         path: "/tmp/secret.pdf".into(),
         received: 0,
@@ -558,6 +567,7 @@ fn toast_private_download_isolation_and_active_tab_retry_parity() {
     //    tagged private, hidden in Personal (both toast and sidebar card), and `⌃⌘.` in Personal must not destroy it.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 77,
+        tab: 0,
         name: "secret.pdf".into(),
         path: "/tmp/secret.pdf".into(),
         received: 0,
@@ -580,6 +590,7 @@ fn toast_private_download_isolation_and_active_tab_retry_parity() {
     assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("secret.pdf")));
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 88,
+        tab: TAB,
         name: "normal.zip".into(),
         path: "/tmp/normal.zip".into(),
         received: 0,
@@ -649,6 +660,7 @@ fn download_clear_finished_and_retry_completion_respect_private_boundary() {
 
     let mk = |id, name: &str, state, url: &str, private| lointain_engine::Download {
         id,
+        tab: if private { 5 } else { TAB },
         name: name.into(),
         path: format!("/tmp/{name}"),
         received: if state == lointain_engine::DownloadState::Done { 1000 } else { 200 },
@@ -785,6 +797,7 @@ fn clicking_finished_pdf_download_previews_in_tab() {
     settle(&mut rt);
     replay.borrow_mut().deliver(E::Download(Download {
         id: 1,
+        tab: 0,
         name: "Quarterly Report.pdf".into(),
         path: "/tmp/Quarterly Report.pdf".into(),
         received: 4200,
@@ -818,6 +831,7 @@ fn clicking_finished_pdf_download_previews_in_tab() {
     settle(&mut rt_off);
     replay_off.borrow_mut().deliver(E::Download(Download {
         id: 2,
+        tab: 0,
         name: "Quarterly Report.pdf".into(),
         path: "/nonexistent-lointain-test/Quarterly Report.pdf".into(),
         received: 4200,
@@ -1043,6 +1057,7 @@ fn collapsed_strip_nav_controls_and_find_toggle() {
 #[test]
 fn the_window_turns_with_the_mac() {
     let (mut rt, replay) = after_open_page(&[], |_| {});
+    played_to_the_end(&replay, "window-turns-with-mac-open");
     let frame = |rt: &Runtime<State>| lointain::view::look(&rt.state).sidebar.to_oklab()[0];
     let light = frame(&rt);
     // What is on screen, not what was asked for: the colour the words are drawn in right now.
@@ -1078,4 +1093,69 @@ fn the_window_turns_with_the_mac() {
     rt.state.reload_files = true;
     rt.frame(1.0 / 60.0);
     assert_eq!((rt.state.theme.dark(), rt.state.scheme), (false, Some((false, false))), "the words and the glass turn together");
+}
+
+/// A `target="_blank"` tab opened by a page closes itself once a download arrives if it never
+/// received a real title or loaded a page (even if Chromium emitted an empty title first),
+/// while a tab that showed a real titled page stays open when a download starts from it.
+#[test]
+fn transient_download_tab_closes_only_if_no_page_titled_or_loaded() {
+    use lointain_engine::{Command as C, Download, DownloadState, Event as E};
+    let dl_tab = TAB + 1;
+    let real_tab = TAB + 2;
+    let (mut rt, replay) = after_open_page(
+        &[
+            C::CreateTab { tab: dl_tab, url: "https://example.com/archive.zip".into(), jar: 0 },
+            C::CloseTab(dl_tab),
+            C::CreateTab { tab: real_tab, url: "https://example.com/docs".into(), jar: 0 },
+        ],
+        |_| {},
+    );
+    // 1. OpenTab + empty Title + Download: tab never had a real title, so it auto-closes.
+    deliver(&mut rt, &replay, E::OpenTab { from: TAB, url: "https://example.com/archive.zip".into(), foreground: true, private: false });
+    assert_eq!(rt.state.b.active_tab().map(|t| t.id), Some(lointain_core::TabId(dl_tab)));
+    deliver(&mut rt, &replay, E::Title(dl_tab, String::new()));
+    deliver(
+        &mut rt,
+        &replay,
+        E::Download(Download {
+            id: 501,
+            tab: dl_tab,
+            name: "archive.zip".into(),
+            path: "/tmp/archive.zip".into(),
+            received: 100,
+            total: 1000,
+            speed: 50,
+            state: DownloadState::Going,
+            url: "https://example.com/archive.zip".into(),
+            private: false,
+        }),
+    );
+    assert!(rt.state.b.tab(lointain_core::TabId(dl_tab)).is_none(), "empty-titled transient download tab must close");
+    assert_eq!(rt.state.b.active_tab().map(|t| t.id), Some(lointain_core::TabId(TAB)), "focus returns to the opener tab");
+    assert_eq!(rt.state.download_jars.get(&501).copied(), Some(lointain_core::JarId(0)), "jar recorded before closing transient tab");
+
+    // 2. OpenTab + non-empty Title + Download: tab showed a real page, so it must stay open.
+    deliver(&mut rt, &replay, E::OpenTab { from: TAB, url: "https://example.com/docs".into(), foreground: true, private: false });
+    assert_eq!(rt.state.b.active_tab().map(|t| t.id), Some(lointain_core::TabId(real_tab)));
+    deliver(&mut rt, &replay, E::Title(real_tab, "Docs".into()));
+    deliver(
+        &mut rt,
+        &replay,
+        E::Download(Download {
+            id: 502,
+            tab: real_tab,
+            name: "manual.pdf".into(),
+            path: "/tmp/manual.pdf".into(),
+            received: 100,
+            total: 1000,
+            speed: 50,
+            state: DownloadState::Going,
+            url: "https://example.com/manual.pdf".into(),
+            private: false,
+        }),
+    );
+    assert!(rt.state.b.tab(lointain_core::TabId(real_tab)).is_some(), "titled tab must stay open when a download starts from it");
+    assert_eq!(rt.state.b.active_tab().map(|t| t.id), Some(lointain_core::TabId(real_tab)));
+    played_to_the_end(&replay, "transient-download-tab-title-guard");
 }

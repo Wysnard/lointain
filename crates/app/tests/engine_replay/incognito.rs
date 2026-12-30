@@ -565,3 +565,76 @@ fn tab_followups_for_query_and_commands() {
 
     played_to_the_end(&replay, "tab-followups");
 }
+
+/// Closing the last private tabs via folder deletion or multi-select bulk close ends private
+/// browsing and emits `Command::EndPrivate` after closing the tabs.
+#[test]
+fn closing_last_private_tabs_via_folder_or_multi_select_ends_private_browsing() {
+    // 1. Folder close of the only tabs in Private ends private browsing.
+    let (mut rt, replay) = app_with(
+        vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::SetColorScheme(None)),
+            Step::Sent(Command::FocusUi),
+            Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
+            Step::Sent(Command::FocusPage(4)),
+            Step::Sent(Command::CreatePrivateTab { tab: 5, url: format!("http://{NEXT}") }),
+            Step::Sent(Command::FocusPage(5)),
+            Step::Sent(Command::CloseTab(4)),
+            Step::Sent(Command::CloseTab(5)),
+            Step::Sent(Command::EndPrivate),
+            Step::Sent(Command::FocusUi),
+        ],
+        World::default(),
+        |_| {},
+    );
+    settle(&mut rt);
+    rt.state.open_private();
+    settle(&mut rt);
+    let t1 = rt.state.open_new_tab(&format!("http://{HOME}")).unwrap();
+    let t2 = rt.state.open_new_tab(&format!("http://{NEXT}")).unwrap();
+    let psp = rt.state.b.active_space;
+    let fid = rt.state.b.create_folder(psp, "Temp", lointain_core::Section::Regular, &[t1, t2]).unwrap();
+    settle(&mut rt);
+    rt.state.let_go_folder(fid);
+    settle(&mut rt);
+    assert!(rt.state.b.private_space().is_none(), "closing last private folder ends private browsing");
+    assert!(rt.state.b.archived_folders.is_empty(), "private folders never land on the shelf");
+    played_to_the_end(&replay, "private-folder-close");
+
+    // 2. Multi-select bulk close of all private tabs ends private browsing.
+    let (mut rt2, replay2) = app_with(
+        vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::SetColorScheme(None)),
+            Step::Sent(Command::FocusUi),
+            Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
+            Step::Sent(Command::FocusPage(4)),
+            Step::Sent(Command::CreatePrivateTab { tab: 5, url: format!("http://{NEXT}") }),
+            Step::Sent(Command::FocusPage(5)),
+            Step::Sent(Command::HoldTab { tab: 4, hold: lointain_engine::HELD_BASE + 1, req: 1 }),
+            Step::Sent(Command::CloseTab(5)),
+            Step::Sent(Command::CloseTab(lointain_engine::HELD_BASE + 1)),
+            Step::Sent(Command::EndPrivate),
+            Step::Sent(Command::FocusUi),
+        ],
+        World::default(),
+        |_| {},
+    );
+    settle(&mut rt2);
+    rt2.state.open_private();
+    settle(&mut rt2);
+    let p1 = rt2.state.open_new_tab(&format!("http://{HOME}")).unwrap();
+    let p2 = rt2.state.open_new_tab(&format!("http://{NEXT}")).unwrap();
+    settle(&mut rt2);
+    rt2.update(move |s, tx| {
+        s.click_sidebar_tab(p1, Mods { cmd: true, ..Mods::default() }, tx);
+        s.click_sidebar_tab(p2, Mods { cmd: true, ..Mods::default() }, tx);
+    });
+    assert_eq!(rt2.state.tab_selection.len(), 2);
+    rt2.state.close_selected_tabs();
+    settle(&mut rt2);
+    assert!(rt2.state.b.private_space().is_none(), "bulk closing all private tabs ends private browsing");
+    assert!(rt2.state.tab_selection.is_empty());
+    played_to_the_end(&replay2, "private-multiselect-close");
+}

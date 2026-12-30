@@ -33,6 +33,25 @@ fn info_string(bundle: &NSBundle, key: &str) -> Option<String> {
     (!out.trim().is_empty()).then_some(out)
 }
 
+unsafe fn alloc_and_init_controller(ctrl_cls: &AnyClass) -> Option<Retained<AnyObject>> {
+    unsafe {
+        let alloc: *mut AnyObject = msg_send![ctrl_cls, alloc];
+        let ctrl_ptr: *mut AnyObject = msg_send![
+            alloc,
+            initWithStartingUpdater: Bool::YES,
+            updaterDelegate: ptr::null::<AnyObject>(),
+            userDriverDelegate: ptr::null::<AnyObject>(),
+        ];
+        Retained::from_raw(ctrl_ptr)
+    }
+}
+
+unsafe fn trigger_check_for_updates(ctrl: &AnyObject) {
+    unsafe {
+        let _: () = msg_send![ctrl, checkForUpdates: ptr::null::<AnyObject>()];
+    }
+}
+
 fn init_updater() -> InitState {
     if MainThreadMarker::new().is_none() {
         return InitState::Unavailable("Update checks must run on the main thread.");
@@ -65,14 +84,7 @@ fn init_updater() -> InitState {
         let Some(ctrl_cls) = AnyClass::get(c"SPUStandardUpdaterController") else {
             return InitState::Unavailable("Sparkle controller class not found.");
         };
-        let alloc: *mut AnyObject = msg_send![ctrl_cls, alloc];
-        let ctrl_ptr: *mut AnyObject = msg_send![
-            alloc,
-            initWithStartingUpdater: Bool::YES,
-            updaterDelegate: ptr::null::<AnyObject>(),
-            userDriverDelegate: ptr::null::<AnyObject>(),
-        ];
-        match Retained::from_raw(ctrl_ptr) {
+        match alloc_and_init_controller(ctrl_cls) {
             Some(c) => InitState::Ready(Controller(c)),
             None => InitState::Unavailable("Could not start Sparkle updater."),
         }
@@ -94,7 +106,7 @@ pub fn check_for_updates() -> Result<(), String> {
                 return Err("Update checks must run on the main thread.".into());
             }
             unsafe {
-                let _: () = msg_send![&*ctrl.0, checkForUpdates: ptr::null::<AnyObject>()];
+                trigger_check_for_updates(&ctrl.0);
             }
             Ok(())
         }
@@ -105,15 +117,14 @@ pub fn check_for_updates() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use objc2::ClassType;
+    use objc2::define_class;
+    use objc2::runtime::{Bool, NSObject};
     use std::sync::atomic::{AtomicBool, Ordering};
-    use objc2::{ClassType, define_class};
-    use objc2_foundation::NSObject;
 
     static CHECK_CALLED: AtomicBool = AtomicBool::new(false);
 
     define_class!(
-        /// Matches `SPUStandardUpdaterController`'s exact Objective-C selector signatures so
-        /// debug `objc2` encoding checks verify our dynamic `msg_send!` calls without Sparkle.
         #[unsafe(super(NSObject))]
         #[name = "LointainMockSparkleController"]
         struct MockSparkleController;
@@ -140,22 +151,20 @@ mod tests {
     #[test]
     fn bundle_and_sparkle_msg_send_encodings_match() {
         let main = NSBundle::mainBundle();
-        // Should return None or Some without encoding issues on the test binary's bundle.
-        let _ = info_string(&main, "SUFeedURL");
+        assert_eq!(info_string(&main, "SUFeedURL"), None, "test binary has no Sparkle feed URL");
+        assert!(
+            check_for_updates().is_err(),
+            "unbundled test process must return Unavailable error cleanly"
+        );
 
         let ctrl_cls = MockSparkleController::class();
         unsafe {
-            let alloc: *mut AnyObject = msg_send![ctrl_cls, alloc];
-            let ctrl_ptr: *mut AnyObject = msg_send![
-                alloc,
-                initWithStartingUpdater: Bool::YES,
-                updaterDelegate: ptr::null::<AnyObject>(),
-                userDriverDelegate: ptr::null::<AnyObject>(),
-            ];
-            let ctrl = Retained::from_raw(ctrl_ptr).expect("mock controller init");
+            let ctrl = alloc_and_init_controller(ctrl_cls).expect("production alloc_and_init_controller");
             CHECK_CALLED.store(false, Ordering::SeqCst);
-            let _: () = msg_send![&*ctrl, checkForUpdates: ptr::null::<AnyObject>()];
-            assert!(CHECK_CALLED.load(Ordering::SeqCst));
+            trigger_check_for_updates(&ctrl);
+            assert!(CHECK_CALLED.load(Ordering::SeqCst), "production trigger_check_for_updates must invoke selector");
         }
     }
 }
+
+

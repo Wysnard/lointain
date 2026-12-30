@@ -33,27 +33,38 @@ pub fn set_audio_muted(key: TabKey, muted: bool) {
     }
 }
 
-/// Attaches the DevTools observer and subscribes to `Media.enable` and `WebAudio.enable` so
-/// Chromium pushes real audio-playback transitions without any polling.
-pub(crate) fn subscribe_audio_events(shared: &SharedKey, host: &BrowserHost) {
+/// Registers the single shared [`LointainDevToolsObserver`] on `host` for `shared`'s tab,
+/// ensuring at most one observer exists per tab (preventing duplicate `CdpResult`s and leaked
+/// internal `SITE_CDP_BASE` responses). Returns `true` if the observer was newly attached.
+pub(crate) fn ensure_devtools_observer(shared: &SharedKey, host: &BrowserHost) -> bool {
     let key = key_of(shared);
     AUDIO_CDP_REG.with(|regs| {
         if regs.borrow().contains_key(&key) {
-            return;
+            return false;
         }
         let mut obs = LointainDevToolsObserver::new(shared.clone());
         if let Some(reg) = host.add_dev_tools_message_observer(Some(&mut obs)) {
             regs.borrow_mut().insert(key, reg);
-            for method in ["Media.enable", "WebAudio.enable"] {
-                let id = next_site_cdp_id();
-                PENDING_SITE_CDP.lock().unwrap().insert(id, SiteCdpOp::AudioSubscribe);
-                let msg = serde_json::json!({ "id": id, "method": method, "params": {} }).to_string();
-                if host.send_dev_tools_message(Some(msg.as_bytes())) == 0 {
-                    PENDING_SITE_CDP.lock().unwrap().remove(&id);
-                }
+            return true;
+        }
+        false
+    })
+}
+
+/// Attaches the DevTools observer and subscribes to `Media.enable` and `WebAudio.enable` so
+/// Chromium pushes real audio-playback transitions without any polling.
+pub(crate) fn subscribe_audio_events(shared: &SharedKey, host: &BrowserHost) {
+    let key = key_of(shared);
+    if ensure_devtools_observer(shared, host) {
+        for method in ["Media.enable", "WebAudio.enable"] {
+            let id = next_site_cdp_id();
+            PENDING_SITE_CDP.lock().unwrap().insert(id, SiteCdpOp::AudioSubscribe { tab: key });
+            let msg = serde_json::json!({ "id": id, "method": method, "params": {} }).to_string();
+            if host.send_dev_tools_message(Some(msg.as_bytes())) == 0 {
+                PENDING_SITE_CDP.lock().unwrap().remove(&id);
             }
         }
-    });
+    }
 }
 
 /// Clears tracked audio state for `key` (navigation, crash, or close). When `emit_stop` is true
@@ -144,7 +155,8 @@ impl TabAudioTracker {
                             entry.has_audio = Some(!empty);
                         }
                         "kAudioCodecName" | "kAudioDecoderName" => {
-                            if !val.is_empty() && val != "unknown" && val != "\"\"" {
+                            let clean = val.trim_matches('"');
+                            if !clean.is_empty() && !clean.eq_ignore_ascii_case("unknown") {
                                 entry.has_audio = Some(true);
                             }
                         }
@@ -267,6 +279,26 @@ mod audio_tracker_tests {
         assert_eq!(
             t.handle_event("WebAudio.contextWillBeDestroyed", r#"{"contextId":"c1"}"#),
             Some(false)
+        );
+    }
+
+    #[test]
+    fn quoted_unknown_audio_codec_is_not_treated_as_valid_audio() {
+        let mut t = TabAudioTracker::default();
+        assert_eq!(
+            t.handle_event(
+                "Media.playerPropertiesChanged",
+                r#"{"playerId":"v2","properties":[{"name":"kAudioTracks","value":"[]"},{"name":"kAudioCodecName","value":"\"unknown\""}]}"#,
+            ),
+            None
+        );
+        assert_eq!(
+            t.handle_event(
+                "Media.playerEventsAdded",
+                r#"{"playerId":"v2","events":[{"value":"\"kPlay\""}]}"#,
+            ),
+            None,
+            "quoted \"unknown\" codec must not flip video-only player to audible"
         );
     }
 }

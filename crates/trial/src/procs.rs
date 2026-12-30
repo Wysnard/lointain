@@ -51,10 +51,36 @@ fn table() -> Vec<(u32, u32, u32)> {
         .collect()
 }
 
-/// The processes whose environment holds this run's marker.
+/// The processes whose environment holds this run's exact marker entry (`LOINTAIN_AGENT_TRIAL=<marker>`).
+#[cfg(target_os = "macos")]
 fn marked(marker: &str) -> Vec<u32> {
     let needle = format!("{MARKER}={marker}");
-    ps(&["-axwwE", "-o", "pid=,command="]).lines().filter(|l| l.contains(&needle)).filter_map(|l| l.split_whitespace().next()?.parse().ok()).collect()
+    ps(&["-axwwE", "-o", "pid=,command="])
+        .lines()
+        .filter(|l| l.split_whitespace().any(|tok| tok == needle))
+        .filter_map(|l| l.split_whitespace().next()?.parse().ok())
+        .collect()
+}
+
+/// On Linux, `/bin/ps` does not support BSD `-E`; read `/proc/<pid>/environ` directly (NUL-separated).
+#[cfg(target_os = "linux")]
+fn marked(marker: &str) -> Vec<u32> {
+    let needle = format!("{MARKER}={marker}").into_bytes();
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir("/proc") else { return out };
+    for entry in entries.flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
+        let Ok(env) = std::fs::read(entry.path().join("environ")) else { continue };
+        if env.split(|&b| b == 0).any(|kv| kv == needle.as_slice()) {
+            out.push(pid);
+        }
+    }
+    out
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn marked(_marker: &str) -> Vec<u32> {
+    Vec::new()
 }
 
 /// Follows one agent's processes from the moment it starts.

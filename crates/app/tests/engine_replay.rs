@@ -18,8 +18,6 @@ mod history_sweep;
 mod incognito;
 #[path = "engine_replay/prefs_notices_pdfs.rs"]
 mod prefs_notices_pdfs;
-#[path = "engine_replay/sidebar_dnd_sleep.rs"]
-mod sidebar_dnd_sleep;
 #[path = "engine_replay/sidebar_moves.rs"]
 mod sidebar_moves;
 #[path = "engine_replay/space_jars.rs"]

@@ -26,9 +26,7 @@ const SITE: &str = "https://fieldnotes.travel/dolomites";
 fn make_app(size: (f32, f32), steps: Vec<Step>, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
     replay.borrow_mut().world = World::default();
-    let name = std::thread::current().name().unwrap_or("recovery").replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("lointain-recovery-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut browser = Browser::new_profile();
     let sp = browser.active_space;
     let id = browser.new_tab(sp, SITE).unwrap();

@@ -22,14 +22,18 @@ def check(ok, what):
     fails += not ok
     print(("PASS " if ok else "FAIL ") + what)
 
-head = page[: page.find("</head>")]
+head_end = page.find("</head>")
+check(head_end != -1, "</head> closing tag present")
+head = page[:head_end] if head_end != -1 else ""
 check(f"<title>{html.escape(title, quote=False)}</title>" in head, "title")
 check(re.search(r'<meta name="description" content="[^"]{80,}"', head) is not None and html.escape(description) in head, "meta description is the one in lib.rs")
 check(re.search(r'<link rel="canonical" href="https://[^"]+/"', head) is not None, "canonical URL")
 for p in ["og:type", "og:title", "og:description", "og:url", "og:site_name"]:
     check(f'property="{p}"' in head, p)
 
-body = page[page.find("<body"):]
+body_start = page.find("<body")
+check(body_start != -1, "<body> tag present")
+body = page[body_start:] if body_start != -1 else ""
 h1 = text_of("h1")
 check(h1 == ["A little further away."], f"one Horizon heading: {h1}")
 h2 = text_of("h2")

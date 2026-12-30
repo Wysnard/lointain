@@ -168,10 +168,11 @@ impl Toast {
         }
     }
 
-    /// Attaches an action button, extending transient toasts to [`ACTION_MS`].
+    /// Attaches an action button, extending transient toasts to [`ACTION_MS`] while preserving
+    /// persistent (`remaining_ms: None`) info and error toasts.
     pub fn with_action(mut self, action: ToastAction) -> Toast {
         self.action = Some(action);
-        if self.kind != ToastKind::Error {
+        if self.kind != ToastKind::Error && self.remaining_ms.is_some() {
             self.remaining_ms = Some(ACTION_MS);
         }
         self

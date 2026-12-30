@@ -654,6 +654,9 @@ fn dialog() {
     rt.pointer_up(5.0, 5.0);
     rt.frame(1.0);
     assert_eq!((rt.state.closed, rt.state.answered), (1, 1), "a press on the page closes it");
+    rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+    rt.frame(1.0);
+    assert_eq!((rt.state.closed, rt.state.answered), (2, 1), "Escape closes a modal Dialog::over");
 
     // Asked for, it is whole on its first frame and gone on the one that closes it.
     let away = |rt: &mut Runtime<Asked>, on: bool| {
@@ -928,6 +931,7 @@ fn wizard() {
     let (first, asks, last) = ("Where are you going?", "Add your calendar", "Ready to go");
     let next = at(&rt, "trip-next").rect;
     let primary = at(&rt, "trip-next").fill;
+    assert_eq!(at(&rt, "trip-stepper").role, "tablist", "wizard stepper carries tablist role for step tabs");
     assert!(title(&rt) == first && !has(&rt, "trip-back"), "nowhere to go back to");
     click(&mut rt, "trip-next");
     assert_eq!((title(&rt).as_str(), at(&rt, "trip-next").rect), (asks, next), "Continue stays where it is");

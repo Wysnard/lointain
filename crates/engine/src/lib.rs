@@ -275,7 +275,9 @@ fn adopt_stray(browser: &mut Browser, url: &str) {
     }
     let private = in_private(browser);
     if debug() {
-        eprintln!("[stray] adopt id={id} private={private} url={url}");
+        use std::io::Write;
+        let line = format!("[stray] adopt id={id} private={private} url={url}\n");
+        let _ = std::io::stderr().lock().write_all(line.as_bytes());
     }
     emit(Event::OpenTab { from: STRAY, url: url.to_string(), foreground: true, private });
     if let Some(h) = browser.host() {
@@ -643,10 +645,17 @@ impl SitePermissions {
     }
 }
 
+fn is_zero_tab(tab: &TabKey) -> bool {
+    *tab == 0
+}
+
 /// A download, as the sidebar shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Download {
     pub id: u32,
+    /// The tab that initiated this download (0 when unknown, e.g. legacy recorded traces).
+    #[serde(default, skip_serializing_if = "is_zero_tab")]
+    pub tab: TabKey,
     /// The file's name (the path's last part once Chromium picked it).
     pub name: String,
     pub path: String,
@@ -1544,8 +1553,6 @@ struct TabWin {
     window: Window,
     ns: Option<NsWindow>,
     visible: bool,
-    #[allow(dead_code)]
-    cdp_reg: Option<Registration>,
     shared_key: SharedKey,
 }
 
@@ -1567,18 +1574,9 @@ thread_local! {
 static RADIUS: Mutex<f64> = Mutex::new(10.0);
 
 pub fn set_corner_radius(r: f64) {
-    // The hidden window below is made again only for another radius, not each time the theme is.
     if std::mem::replace(&mut *RADIUS.lock().unwrap(), r) == r {
         return;
     }
-    #[cfg(target_os = "macos")]
-    ANCHOR_WIN.with(|a| {
-        if let Some(a) = a.borrow_mut().take()
-            && let Some(h) = a.browser.host()
-        {
-            h.close_browser(1);
-        }
-    });
     #[cfg(target_os = "macos")]
     TABS.with(|t| {
         let fs_key = fullscreen_tab();
@@ -1882,9 +1880,54 @@ thread_local! {
     static PRIVATE_POPUPS: RefCell<Vec<Browser>> = const { RefCell::new(Vec::new()) };
 }
 
+static PRIVATE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+thread_local! {
+    /// Settled `(is_private, scope_id)` per CEF browser identifier, recorded once when a browser
+    /// is created (or first starts a download) so ending private browsing while a download is
+    /// still running NEVER reclassifies subsequent `on_download_updated` events as normal.
+    static BROWSER_DOWNLOAD_SCOPES: RefCell<HashMap<i32, (bool, u64)>> = RefCell::new(HashMap::new());
+}
+
+/// Identifies which Chromium `RequestContext` owns `browser`, as `(is_private, scope_id)`.
+fn compute_download_scope(browser: &mut Browser) -> (bool, u64) {
+    if in_private(browser) {
+        return (true, PRIVATE_GEN.load(std::sync::atomic::Ordering::Acquire));
+    }
+    let Some(ctx) = browser.host().and_then(|h| h.request_context()) else {
+        return (false, 0);
+    };
+    JARS.with(|j| {
+        for (&jar, jctx) in j.borrow_mut().iter_mut() {
+            if ctx.is_same(Some(jctx)) != 0 || ctx.is_sharing_with(Some(jctx)) != 0 {
+                return (false, jar);
+            }
+        }
+        (false, 0)
+    })
+}
+
+/// Settles and caches the `(is_private, scope_id)` for `browser`'s identifier once, returning the
+/// settled scope on every subsequent download callback even after `end_private()` drops `PRIVATE`.
+pub(crate) fn settled_download_scope(browser: &mut Browser) -> (bool, u64) {
+    let bid = browser.identifier();
+    if let Some(scope) = BROWSER_DOWNLOAD_SCOPES.with(|m| m.borrow().get(&bid).copied()) {
+        return scope;
+    }
+    let scope = compute_download_scope(browser);
+    BROWSER_DOWNLOAD_SCOPES.with(|m| m.borrow_mut().insert(bid, scope));
+    scope
+}
+
+/// Drops the cached download scope when CEF closes a browser.
+pub(crate) fn forget_download_scope(browser_id: i32) {
+    BROWSER_DOWNLOAD_SCOPES.with(|m| m.borrow_mut().remove(&browser_id));
+}
+
 /// Lets the private session's context go (its tabs are closed first), so the next private tab
 /// gets a fresh, empty one. Its popup windows close too.
 pub fn end_private() {
+    PRIVATE_GEN.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     for b in PRIVATE_POPUPS.with(|p| std::mem::take(&mut *p.borrow_mut())) {
         if let Some(h) = b.host() {
             h.close_browser(1);
@@ -1983,7 +2026,7 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
             eprintln!("[shadow] bound Lointain tab {key} <-> shadow browser id={sid}");
         }
     }
-    TABS.with(|t| t.borrow_mut().insert(key, TabWin { view, window, ns, visible: false, cdp_reg: None, shared_key: sk }));
+    TABS.with(|t| t.borrow_mut().insert(key, TabWin { view, window, ns, visible: false, shared_key: sk }));
 }
 
 /// Updates the set of pinned tab keys so CEF's synchronous navigation handlers know which tabs
@@ -2046,6 +2089,20 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
     TAB_ZOOM.with(|z| rekey(&mut z.borrow_mut(), from, to));
     PENDING_MUTE.with(|m| rekey(&mut m.borrow_mut(), from, to));
     AUDIO_CDP_REG.with(|r| rekey(&mut r.borrow_mut(), from, to));
+    LAST_LINK_STATUS.with(|m| rekey(&mut m.borrow_mut(), from, to));
+    {
+        let mut errs = LAST_LOAD_ERROR.lock().unwrap();
+        if let Some(err) = errs.remove(&from) {
+            errs.insert(to, err);
+        }
+    }
+    {
+        let mut left = LEFT_TABS.lock().unwrap();
+        if let Some(acted) = left.remove(&from) {
+            left.insert(to, acted);
+        }
+    }
+    rekey_site_cdp(from, to);
     rekey_tab_audio(from, to);
     loading::rekey(from, to);
     // The hidden tab an extension sees for this page, and the page's running downloads.
@@ -2521,13 +2578,6 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
                 }
             });
         }
-        ANCHOR_WIN.with(|a| {
-            if let Some(a) = a.borrow_mut().take()
-                && let Some(h) = a.browser.host()
-            {
-                h.close_browser(1);
-            }
-        });
         // Collect visible page windows about to hide BEFORE taking a mutable borrow of `TABS`,
         // then flush held modifiers outside any `TABS` borrow so AppKit `sendEvent:` cannot hit
         // a reentrant `RefCell` borrow panic.
@@ -3288,14 +3338,7 @@ pub fn set_pages_ignore_mouse(ignore: bool) {
         {
             mac::page_left_screen(&p);
         }
-        ANCHOR_WIN.with(|a| {
-        if let Some(a) = a.borrow_mut().take()
-            && let Some(h) = a.browser.host()
-        {
-            h.close_browser(1);
-        }
-    });
-    TABS.with(|t| {
+        TABS.with(|t| {
             for tab in t.borrow().values() {
                 if tab.visible
                     && let Some(ns) = &tab.ns
@@ -3799,14 +3842,6 @@ fn place_popover_now() {
 /// Fades the visible page (0 = invisible, 1 = opaque), e.g. under the command bar.
 pub fn set_page_alpha(a: f64) {
     #[cfg(target_os = "macos")]
-    ANCHOR_WIN.with(|a| {
-        if let Some(a) = a.borrow_mut().take()
-            && let Some(h) = a.browser.host()
-        {
-            h.close_browser(1);
-        }
-    });
-    #[cfg(target_os = "macos")]
     TABS.with(|t| {
         for tab in t.borrow().values() {
             if tab.visible
@@ -3819,13 +3854,6 @@ pub fn set_page_alpha(a: f64) {
 }
 
 fn with_browser(key: TabKey, f: impl FnOnce(&Browser)) {
-    ANCHOR_WIN.with(|a| {
-        if let Some(a) = a.borrow_mut().take()
-            && let Some(h) = a.browser.host()
-        {
-            h.close_browser(1);
-        }
-    });
     TABS.with(|t| {
         if let Some(tab) = t.borrow().get(&key)
             && let Some(b) = tab.view.browser()
@@ -3869,7 +3897,7 @@ pub fn nav_history_jump(key: TabKey, entry_id: i32) {
         key,
         "Page.navigateToHistoryEntry",
         serde_json::json!({ "entryId": entry_id }),
-        SiteCdpOp::NavHistoryJump,
+        SiteCdpOp::NavHistoryJump { tab: key },
     );
 }
 pub fn reload(key: TabKey) {
@@ -4195,18 +4223,29 @@ mod tests {
         assert_eq!(answer(b, true, r#"{"result":{"type":"boolean","value":false}}"#), Event::Busy { tab: 74, req: 6, busy: false });
     }
 
-    /// The camera or the microphone in use, and a running download, are remembered per tab and
-    /// forgotten when the page closes or the download ends.
+    /// Per-tab engine metadata (media access, zoom, mute, load error, left-page flag, pending site
+    /// CDP) is cleared on `close_tab` and transferred cleanly across `promote_tab`.
     #[test]
-    fn calls_and_downloads_are_kept_per_tab() {
+    fn calls_and_per_tab_maps_follow_close_and_promote() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         MEDIA_ACCESS.lock().unwrap().insert(81);
-        assert!(MEDIA_ACCESS.lock().unwrap().contains(&81));
         close_tab(81);
         assert!(!MEDIA_ACCESS.lock().unwrap().contains(&81), "a closed page holds no camera");
-        DOWNLOAD_TABS.lock().unwrap().insert(5, 82);
-        assert!(DOWNLOAD_TABS.lock().unwrap().values().any(|t| *t == 82));
-        DOWNLOAD_TABS.lock().unwrap().remove(&5);
+
+        // Promote tab 82 -> 83 and confirm all per-tab maps rekey cleanly.
+        MEDIA_ACCESS.lock().unwrap().insert(82);
+        PENDING_MUTE.with(|m| m.borrow_mut().insert(82, true));
+        TAB_ZOOM.with(|z| z.borrow_mut().insert(82, (125, true, true)));
+        record_load_error(82, "ERR_TEST".into());
+        LEFT_TABS.lock().unwrap().insert(82, false);
+        promote_tab(82, 83);
+        assert!(!MEDIA_ACCESS.lock().unwrap().contains(&82) && MEDIA_ACCESS.lock().unwrap().contains(&83));
+        assert!(PENDING_MUTE.with(|m| !m.borrow().contains_key(&82) && m.borrow().get(&83) == Some(&true)));
+        assert!(TAB_ZOOM.with(|z| !z.borrow().contains_key(&82) && z.borrow().get(&83) == Some(&(125, true, true))));
+        assert_eq!(last_load_error(82), None);
+        assert_eq!(last_load_error(83).as_deref(), Some("ERR_TEST"));
+        assert!(!LEFT_TABS.lock().unwrap().contains_key(&82) && LEFT_TABS.lock().unwrap().get(&83) == Some(&false));
+        close_tab(83);
     }
 
     /// Closing a tab purges events already queued for that tab while keeping other tabs' events
@@ -4224,6 +4263,7 @@ mod tests {
         emit(Event::Title(92, "Keep me".into()));
         emit(Event::Download(Download {
             id: 7,
+            tab: 91,
             name: "file.pdf".into(),
             path: "/tmp/file.pdf".into(),
             received: 10,

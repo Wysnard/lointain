@@ -182,7 +182,8 @@ fn format_data(after_colon: &str) -> Option<FormattedLink> {
     };
     let rest = match payload {
         Some(_) if meta.contains(';') => {
-            let params = &meta[media.len()..];
+            let semi = meta.find(';').unwrap_or(meta.len());
+            let params = &meta[semi..];
             format!("{params},…")
         }
         Some(p) if !p.is_empty() => {
@@ -221,7 +222,7 @@ fn format_opaque(prefix: &str, after_colon: &str) -> Option<FormattedLink> {
 
 fn format_other_scheme(scheme: &str, after_colon: &str) -> Option<FormattedLink> {
     if let Some(rest) = after_colon.strip_prefix("//") {
-        let auth_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        let auth_end = rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len());
         let authority = &rest[..auth_end];
         let tail = &rest[auth_end..];
         let host_port = authority.rsplit_once('@').map(|(_, hp)| hp).unwrap_or(authority);
@@ -493,6 +494,19 @@ mod tests {
         let backslash = format_link_url(r"https://evil.com\@bank.com/login").unwrap();
         assert_eq!(backslash.host, "evil.com");
         assert_eq!(backslash.rest, "/@bank.com/login");
+
+        // Same backslash authority boundary for custom schemes (`format_other_scheme`).
+        let other_backslash = format_link_url(r"custom://evil.com\@trusted.com/path").unwrap();
+        assert_eq!(other_backslash.host, "custom://evil.com");
+        assert_eq!(other_backslash.rest, r"\@trusted.com/path");
+
+        // Leading ASCII and multi-byte Unicode whitespace in `data:` URLs must never panic or slice inside a char.
+        let data_ws = format_link_url("data:  text/plain;base64,SGVsbG8=").unwrap();
+        assert_eq!(data_ws.host, "data:text/plain");
+        assert_eq!(data_ws.rest, ";base64,…");
+        let data_uni = format_link_url("data:\u{2003}a;base64,x").unwrap();
+        assert_eq!(data_uni.host, "data:a");
+        assert_eq!(data_uni.rest, ";base64,…");
 
         // Bidi RLO/LRO spoofing stripped.
         let bidi = format_link_url("https://example.com/\u{202E}fdp.exe").unwrap();

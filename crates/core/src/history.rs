@@ -174,7 +174,12 @@ pub fn day_start(date: LocalDate, resolve: impl Fn(u64) -> Option<LocalStamp>) -
     // No clock is more than 26 hours from UTC: outside at the first, inside at the last.
     let utc = date.days_since_epoch().saturating_mul(86_400);
     let at = |t: i64| u64::try_from(t).unwrap_or(0);
-    let (mut outside, mut inside) = (at(utc - 26 * 3600), at(utc + 26 * 3600));
+    let (mut outside, mut inside) = (at(utc.saturating_sub(26 * 3600)), at(utc.saturating_add(26 * 3600)));
+    // Pre-2001 dates fall below `EPOCH_TIMESTAMP_MIN`, where `resolve` returns `None`:
+    // return the clamped UTC midnight instead of drifting +26 hours or panicking.
+    if inside < EPOCH_TIMESTAMP_MIN || resolve(inside).is_none() {
+        return at(utc);
+    }
     while inside - outside > 1 {
         let mid = outside + (inside - outside) / 2;
         if resolve(mid).is_some_and(|s| s.date >= date) { inside = mid } else { outside = mid }
@@ -832,5 +837,11 @@ mod tests {
             assert_eq!(ClearRange::Last7Days.span(end - 1, day, local), (day_start(day.sub_days(6), local), end));
             assert_eq!(ClearRange::LastHour.span(end - 1, day, local), (end - 3601, end));
         }
+        // Pre-2001 dates do not panic or drift +26h when resolve returns None below EPOCH_TIMESTAMP_MIN.
+        let utc = |ts: u64| LocalStamp::from_epoch_offset(ts, 0);
+        let d1999 = LocalDate::new(1999, 5, 1).unwrap();
+        assert_eq!(day_start(d1999, utc), (d1999.days_since_epoch() * 86_400) as u64);
+        assert_eq!(day_start(LocalDate::new(1970, 1, 1).unwrap(), utc), 0);
+        assert_eq!(day_start(LocalDate::new(1960, 1, 1).unwrap(), utc), 0);
     }
 }

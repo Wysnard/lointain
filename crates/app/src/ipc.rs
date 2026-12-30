@@ -750,7 +750,9 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
     step_ops(|op, next_ops| {
         match op {
             ActiveOp::Weigh { cdp_id, fid, req, yes, caller, reply, .. } if cdp_id == id => {
-                next_ops.push(weighed(s, fid, req, resolved_target(ok, result), yes, caller, reply));
+                if let Some(next) = weighed(s, fid, req, resolved_target(ok, result), yes, caller, reply) {
+                    next_ops.push(next);
+                }
             }
             ActiveOp::CdpEval { cdp_id, kind, read_run, reply, .. } if cdp_id == id => {
                 let is_snap = matches!(kind, EvalKind::Snapshot);
@@ -897,11 +899,28 @@ fn weigh_op(s: &mut State, fid: lointain_core::FolderId, req: Box<IpcRequest>, y
 
 /// What the page says an agent's press is: made at once when it only looks, held for the person's
 /// yes when it pays, sends or deletes. After a yes the page is asked again, and the press is made
-/// only if it is still the one they were shown. A page that cannot say what is there is let the
-/// press answer for itself: it finds no element either.
-fn weighed(s: &mut State, fid: lointain_core::FolderId, req: Box<IpcRequest>, said: Result<serde_json::Value, String>, yes: Option<Held>, caller: Arc<AtomicBool>, reply: mpsc::Sender<IpcResponse>) -> ActiveOp {
+/// only if it is still the one they were shown. If the element cannot be found or weighing fails
+/// (JS/CDP error or malformed target JSON), fail closed and never execute `press_op`.
+fn weighed(s: &mut State, fid: lointain_core::FolderId, req: Box<IpcRequest>, said: Result<serde_json::Value, String>, yes: Option<Held>, caller: Arc<AtomicBool>, reply: mpsc::Sender<IpcResponse>) -> Option<ActiveOp> {
     use lointain_core::agent_risk;
-    let target: agent_risk::Target = said.ok().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+    let target: agent_risk::Target = match said {
+        Ok(v) => match agent_risk::parse_target_strict(v) {
+            Ok(t) => t,
+            Err(e) => {
+                let _ = reply.send(IpcResponse::err(format!("not pressed: could not inspect element ({e})")));
+                return None;
+            }
+        },
+        Err(e) => {
+            let msg = if e.starts_with("element not found") {
+                e
+            } else {
+                format!("not pressed: could not check element safety ({e})")
+            };
+            let _ = reply.send(IpcResponse::err(msg));
+            return None;
+        }
+    };
     let tab = match &*req {
         IpcRequest::Click { tab, .. } | IpcRequest::Type { tab, .. } => *tab,
         _ => None,
@@ -913,7 +932,7 @@ fn weighed(s: &mut State, fid: lointain_core::FolderId, req: Box<IpcRequest>, sa
     if what.target.link && !what.target.href.is_empty() {
         let action = lointain_core::agent_egress::EgressAction::LinkClick { href: what.target.href.clone() };
         if let Some(egress) = s.runs.egress(fid).and_then(|g| g.check(&action)) {
-            return hold_egress_op(s, fid, egress, None, req, caller, reply);
+            return Some(hold_egress_op(s, fid, egress, None, req, caller, reply));
         }
         // Consume any one-shot confirmation that let this exact link click through.
         let key_tail = lointain_core::agent_egress::parse_web_url(&what.target.href).map(|p| p.normalized).unwrap_or_else(|| what.target.href.trim().to_string());
@@ -921,9 +940,15 @@ fn weighed(s: &mut State, fid: lointain_core::FolderId, req: Box<IpcRequest>, sa
             g.consume_confirmation(&format!("link|{key_tail}"));
         }
     }
-    let Some(risk) = agent_risk::risk(&what.target) else { return press_op(s, *req, reply) };
+    let Some(risk) = agent_risk::risk(&what.target) else {
+        if yes.as_ref().is_some_and(|prev| prev != &what) {
+            let _ = reply.send(IpcResponse::err("not pressed: the element changed while waiting for your answer"));
+            return None;
+        }
+        return Some(press_op(s, *req, reply));
+    };
     if yes.as_ref() == Some(&what) || (yes.is_none() && crate::agent_task::take_grant(s, fid, risk, &host, &what.target)) {
-        return press_op(s, *req, reply);
+        return Some(press_op(s, *req, reply));
     }
     let on = if host.is_empty() { "this page".to_string() } else { lointain_core::agent_row::agent_text(&host, 32) };
     let words = lointain_core::agent_row::agent_text(&what.target.words, 40);
@@ -944,7 +969,7 @@ fn weighed(s: &mut State, fid: lointain_core::FolderId, req: Box<IpcRequest>, sa
     } else if let (Some(price), Some(id)) = (what.target.price(), s.agent_rows.desk.on(fid).map(|q| q.id)) {
         s.agent_rows.desk.explain(fid, id, &price);
     }
-    ActiveOp::Held { answer, fid, what, asked, req, caller, deadline: Instant::now() + Duration::from_secs(lointain_core::agent_row::MAX_WAIT_SECS + 5), reply }
+    Some(ActiveOp::Held { answer, fid, what, asked, req, caller, deadline: Instant::now() + Duration::from_secs(lointain_core::agent_row::MAX_WAIT_SECS + 5), reply })
 }
 
 /// Holds a cross-origin outbound data transfer for the person's confirmation.
@@ -1279,6 +1304,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                     let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
                     let op = weigh_op(s, fid, Box::new(page), None, caller, reply);
                     push_op(op);
+                    tx.wake_after(Duration::from_millis(50));
                     false
                 }
                 page => {
@@ -1330,18 +1356,22 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
         }
         IpcRequest::Snapshot { tab, interactive_only } => {
             push_eval(s, tab, &snapshot_js(interactive_only), EvalKind::Snapshot, reply);
+            tx.wake_after(Duration::from_millis(50));
             false
         }
         IpcRequest::Eval { tab, expr } => {
             push_eval(s, tab, &expr, EvalKind::Raw, reply);
+            tx.wake_after(Duration::from_millis(50));
             false
         }
         IpcRequest::Text { tab, selector } => {
             push_eval(s, tab, &text_js(selector.as_deref()), EvalKind::Text("text extraction failed"), reply);
+            tx.wake_after(Duration::from_millis(50));
             false
         }
         IpcRequest::Scroll { tab, dir, amount, selector } => {
             push_eval(s, tab, &scroll_js(&dir, amount, selector.as_deref()), EvalKind::Scroll, reply);
+            tx.wake_after(Duration::from_millis(50));
             false
         }
         IpcRequest::Screenshot { tab, full_page } => {
@@ -1350,18 +1380,21 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
             let params = serde_json::json!({ "format": "png", "captureBeyondViewport": full_page }).to_string();
             s.engine.send(Command::Cdp { id: cid, tab: tid, method: "Page.captureScreenshot".into(), params });
             push_op(ActiveOp::Screenshot { cdp_id: cid, deadline: Instant::now() + Duration::from_secs(15), reply });
+            tx.wake_after(Duration::from_millis(50));
             false
         }
         IpcRequest::Click { tab, target } => {
             let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
             let cid = send_eval_cdp(s.engine.as_mut(), tid, &resolve_target_js(&target));
             push_op(ActiveOp::ClickResolve { cdp_id: cid, tab: tid, target, deadline: Instant::now() + Duration::from_secs(15), reply });
+            tx.wake_after(Duration::from_millis(50));
             false
         }
         IpcRequest::Type { tab, target, text, clear, submit } => {
             let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
             let cid = send_eval_cdp(s.engine.as_mut(), tid, &focus_target_js(&target, clear));
             push_op(ActiveOp::TypeFocus { cdp_id: cid, tab: tid, target, text, submit, deadline: Instant::now() + Duration::from_secs(15), reply });
+            tx.wake_after(Duration::from_millis(50));
             false
         }
         IpcRequest::Press { tab, key } => {
@@ -1375,6 +1408,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
             };
             let cid = send_press_cdp(s.engine.as_mut(), tid, &spec);
             push_op(ActiveOp::PressFinish { cdp_id: cid, key, deadline: Instant::now() + Duration::from_secs(10), reply });
+            tx.wake_after(Duration::from_millis(50));
             false
         }
         IpcRequest::Wait { tab, spec, timeout_ms } => {

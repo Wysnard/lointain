@@ -706,7 +706,7 @@ fn rank_history_rows_match_the_plain_full_sort() {
     fn key(raw: &str) -> (&str, String, &str) {
         let (scheme, rest) = raw.split_once("://").unwrap_or(("", raw));
         let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-        let host = rest[..end].trim_start_matches("www.").to_ascii_lowercase();
+        let host = url::strip_www_ci(&rest[..end]).to_ascii_lowercase();
         let path = &rest[end..];
         (scheme, host, if path.contains(['?', '#']) { path } else { path.trim_end_matches('/') })
     }

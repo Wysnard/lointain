@@ -512,7 +512,7 @@ pub fn settle_private(items: &mut Vec<Item>, b: &Browser, query: &str) {
         // Inside, "Private browsing" would only step back out.
         items.retain(|it| it.target != Target::Action(Action::NewPrivate));
     } else if let Some(p) = b.space(p) {
-        let n = p.pinned.len() + p.tabs.len();
+        let n = p.pinned.len() + p.kept.len() + p.tabs.len() + p.folders.iter().map(|f| f.tabs.len()).sum::<usize>();
         for it in items.iter_mut().filter(|it| it.target == Target::Action(Action::NewPrivate)) {
             it.title = "Back to private browsing".into();
             it.subtitle = it.subtitle.replacen("Command", &format!("{n} private tab{}", if n == 1 { "" } else { "s" }), 1);
@@ -1269,7 +1269,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         fn page_key(raw: &str) -> PageKey<'_> {
             let (scheme, rest) = raw.split_once("://").unwrap_or(("", raw));
             let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-            let host = rest[..end].trim_start_matches("www.");
+            let host = url::strip_www_ci(&rest[..end]);
             let path = &rest[end..];
             PageKey(scheme, host, if path.contains(['?', '#']) { path } else { path.trim_end_matches('/') })
         }

@@ -260,3 +260,10 @@ fn a_held_press_is_lointain_s_question_and_words_answer_any() {
     assert!(d.on(g).is_none());
     assert_eq!(d.say(f, id, MAX_WAIT_SECS * 1000), None, "past its time");
 }
+
+#[test]
+fn agent_text_handles_zero_and_one_caps() {
+    assert_eq!(agent_text("hello world", 0), "");
+    assert_eq!(agent_text("hello world", 1), "…");
+    assert_eq!(agent_text("a", 1), "a");
+}

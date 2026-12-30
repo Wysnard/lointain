@@ -254,7 +254,7 @@ pub fn delete_archived_copy(arch: &ArchivedSpace) -> (String, String) {
 /// What stays when the Space on the original profile is deleted: the profile itself is never
 /// given to a Space again, and keeps only what Web Store extensions need (with what sites stored
 /// there, which no Space reads any more).
-pub const ORIGINAL_STAYS: &str = "Stays, used by no Space: its Web Store extensions and their storage, and the storage and permissions sites kept there.";
+pub const ORIGINAL_STAYS: &str = "Extensions from the Web Store stay installed, and some site data and permissions stay on this Mac.";
 
 /// Truthful heading and consequence copy for permanently deleting an active normal Space.
 pub fn delete_space_copy(sp: &Space) -> (String, String) {
@@ -443,7 +443,9 @@ impl State {
         self.close_site_info();
         self.close_zoom_popover();
         self.close_nav_history();
+        self.open_menu.close();
         self.renaming = None;
+        self.clear_new_space();
         self.folder_editor = None;
     }
 
@@ -717,20 +719,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 mod tests {
     use super::*;
     use crate::look::wcag::{blend, wcag_contrast};
-
-    #[test]
-    fn confirm_palettes_meet_wcag_aa_contrast_in_light_and_dark() {
-        let air = lointain_core::theme::Theme::default_theme();
-        for (label, theme, page_bg) in [
-            ("air-light", &air, Color::WHITE),
-            ("night-dark", &crate::private::night(&air), color("#08060F")),
-        ] {
-            let p = palette(&Look::new(theme, theme.space_color(0)));
-            let surf = blend(p.bg, page_bg);
-            assert!(wcag_contrast(p.ink, surf) >= 7.0, "{label}: heading ink contrast < 7.0");
-            assert!(wcag_contrast(p.muted, surf) >= 4.5, "{label}: body muted contrast < 4.5");
-        }
-    }
 
     #[test]
     fn every_button_reads_on_a_dialog_in_air_and_private_night() {

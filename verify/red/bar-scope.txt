@@ -1,42 +1,27 @@
 # made by 100x verify mutate
-# command: sh verify/cargo-test.sh -q -p lointain-core scope::tests && sh verify/cargo-test.sh -q -p lointain --lib -- bar::tests::right_on_ bar::tests::tab_cycles_ bar::tests::long_input_ bar::tests::round2_regressions look::tests::query_command_and_danger && sh verify/cargo-test.sh -q -p lointain --test engine_replay tab_followups_for_query_and_commands
-# defect: crates/core/src/scope.rs:360 edit: entering search picker on a typed search query violates empty-bar-only precondition
+# command: sh verify/cargo-test.sh -q -p lointain-core scope::tests && sh verify/cargo-test.sh -q -p lointain --lib -- bar::tests::right_on_ bar::tests::tab_cycles_ bar::tests::long_input_ bar::tests::round2_regressions && sh verify/cargo-test.sh -q -p lointain-ui --lib look::tests::all_looks_and_mode_tones_meet_wcag_aa_in_light_dark_and_private_night && sh verify/cargo-test.sh -q -p lointain --test engine_replay tab_followups_for_query_and_commands
+# defect: crates/core/src/scope.rs:1090 edit: corrupt Rename Space followup label
 # exit: 101
-# digest: 36172f4284c29329
-FAIL  bar-scope. a planted defect made the check fail at crates/core/src/scope.rs:360: edit: entering search picker on a typed search query violates empty-bar-only precondition (exit 101)
+# digest: 8e5fe11dee417a9f
+FAIL  bar-scope. a planted defect made the check fail at crates/core/src/scope.rs:1090: edit: corrupt Rename Space followup label (exit 101)
 running 8 tests
-..... 5/8
-scope::tests::enter_scope_acts_on_selected_followup_command_or_empty_bar --- FAILED
-scope::tests::scope_state_machine_properties --- FAILED
-.
+....... 7/8
+scope::tests::followup_rows_match_the_snapshot --- FAILED
+
 failures:
 
----- scope::tests::enter_scope_acts_on_selected_followup_command_or_empty_bar stdout ----
+---- scope::tests::followup_rows_match_the_snapshot stdout ----
 
-thread 'scope::tests::enter_scope_acts_on_selected_followup_command_or_empty_bar' (5498927) panicked at crates/core/src/scope.rs:1742:9:
-assertion `left == right` failed
-  left: Some((SearchPicker, ""))
- right: None
+thread 'scope::tests::followup_rows_match_the_snapshot' (24847438) panicked at crates/core/src/scope.rs:2180:13:
+follow-up rows changed at line 808:
+ got: Some("Command | Broken Space | Rename Personal | Rename | EnterScope(RenameSpace { space: Some(SpaceId(1)), from_space_scope: true }) | None | Some(\"ACTIONS\") | false")
+want: Some("Command | Rename Space | Rename Personal | Rename | EnterScope(RenameSpace { space: Some(SpaceId(1)), from_space_scope: true }) | None | Some(\"ACTIONS\") | false")
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
----- scope::tests::scope_state_machine_properties stdout ----
-proptest: Saving this and future failures in <project>/crates/core/proptest-regressions/scope.txt
-proptest: If this test was run on a CI system, you may wish to add the following line to your copy of the file. (You may need to create it.)
-cc dc63ed7eba71e1087bc60e81f4a6a16edfdb47ff7c985f0844a6728bd8954e92
-
-thread 'scope::tests::scope_state_machine_properties' (5498929) panicked at crates/core/src/scope.rs:2158:5:
-Test failed: assertion failed: entered.is_none() at crates/core/src/scope.rs:2188.
-minimal failing input: query = "0", filter = "", has_completion = false, in_private = false, has_active_tab = false, engine_idx = 0
-	successes: 6
-	local rejects: 0
-	global rejects: 0
-
-
 
 failures:
-    scope::tests::enter_scope_acts_on_selected_followup_command_or_empty_bar
-    scope::tests::scope_state_machine_properties
+    scope::tests::followup_rows_match_the_snapshot
 
-test result: FAILED. 6 passed; 2 failed; 0 ignored; 0 measured; 240 filtered out; finished in 0.01s
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 402 filtered out; finished in 0.02s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

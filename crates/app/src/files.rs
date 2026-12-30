@@ -40,7 +40,8 @@ pub fn load_keys(dir: &Path) -> Result<lointain_core::keys::Keymap, String> {
     let actions: Vec<&str> = lointain_core::commands::Action::ALL.iter().map(|a| a.id()).collect();
     match std::fs::read_to_string(dir.join("keys.toml")) {
         Ok(src) => lointain_core::keys::Keymap::parse(&src, &actions),
-        Err(_) => Ok(Default::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+        Err(e) => Err(format!("Could not read keys.toml: {e}")),
     }
 }
 
@@ -824,7 +825,11 @@ fn write_burst(file: &Path, burst: Vec<Save>) {
 /// only copy of someone's tabs.
 pub fn read_session(dir: &Path) -> Result<Option<Saved>, String> {
     let file = dir.join("session.json");
-    let Ok(bytes) = std::fs::read(&file) else { return Ok(None) };
+    let bytes = match std::fs::read(&file) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("Your last session could not be read ({e}).")),
+    };
     match serde_json::from_slice(&bytes) {
         Ok(s) => Ok(Some(s)),
         Err(e) => {
@@ -1434,7 +1439,9 @@ mod agent_place_tests {
 
     #[test]
     fn on_quit_flushes_pending_small_writes_and_final_window_frame() {
-        let dir = std::env::temp_dir().join(format!("lointain-quit-flush-{}", std::process::id()));
+        static LAST_FRAME_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = LAST_FRAME_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("lointain-quit-flush-{}-{}", std::process::id(), std::thread::current().name().unwrap_or("t")));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 

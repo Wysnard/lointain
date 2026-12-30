@@ -233,11 +233,10 @@ pub fn site_pattern(input: &str) -> Option<String> {
     if !matches!(scheme.as_str(), "http" | "https" | "*") {
         return None;
     }
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let authority = rest.split(['/', '\\', '?', '#']).next().unwrap_or("");
     let authority = authority.rsplit('@').next().unwrap_or(authority).to_ascii_lowercase();
     let (host, port) = match authority.rsplit_once(':') {
-        Some((h, p)) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => (h.to_string(), Some(p.to_string())),
-        Some((_, p)) if p.is_empty() || p == "*" => return None,
+        Some((h, p)) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok_and(|n| n > 0) => (h.to_string(), Some(p.to_string())),
         Some(_) => return None,
         None => (authority.clone(), None),
     };
@@ -911,7 +910,8 @@ mod tests {
         assert_eq!(site_pattern("*.wikipedia.org").as_deref(), Some("*://*.wikipedia.org/*"));
         assert_eq!(site_pattern("http://localhost:3000").as_deref(), Some("http://localhost:3000/*"));
         assert_eq!(site_pattern("*://example.com/*").as_deref(), Some("*://example.com/*"));
-        for bad in ["", "file:///etc", "chrome://settings", "exa mple.com", "..com", "example.com:", "a.com:x"] {
+        assert_eq!(site_pattern(r"https://evil.com\@trusted.com/").as_deref(), Some("https://evil.com/*"));
+        for bad in ["", "file:///etc", "chrome://settings", "exa mple.com", "..com", "example.com:", "a.com:x", "a.com:99999", "a.com:0"] {
             assert_eq!(site_pattern(bad), None, "{bad}");
         }
         assert_eq!(site_label("*://*.wikipedia.org/*"), "*.wikipedia.org");

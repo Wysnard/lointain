@@ -622,3 +622,91 @@ fn dropping_a_pin_on_the_page_keeps_both_tabs_in_the_sidebar() {
     assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("pin-4") && !e.exiting), "pinned tab appears in pin pair");
     played_to_the_end(&replay, "pin-drop-split");
 }
+
+/// Split View cross-feature interactions: Find in page, NavHistory popover, sleeping + waking a
+/// split pair, moving one pane to another Space, and opening a native Settings tab alongside.
+#[test]
+fn split_view_cross_feature_find_nav_history_sleeping_move_and_native_tab() {
+    use Command as C;
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(
+        vec![
+            Step::Got(Event::Ready),
+            Step::Sent(C::SetColorScheme(None)),
+            Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
+            Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        ],
+        world,
+        |s| {
+            two_restored(s);
+            s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+        },
+    );
+    settle(&mut rt);
+    let sp0 = rt.state.b.active_space;
+    let sp1 = rt.state.b.spaces.iter().find(|s| s.id != sp0).unwrap().id;
+
+    // 1. Find in page targets the active split pane (TabId(4)) and Escape sends StopFinding(4).
+    key(&mut rt, Key::Command('f'), true);
+    for c in "hi".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    settle(&mut rt);
+    assert!(
+        replay.borrow().sent.iter().any(|c| matches!(c, C::Find { tab: 4, text, .. } if text == "hi")),
+        "Find in split must search active pane"
+    );
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(
+        replay.borrow().sent.iter().any(|c| matches!(c, C::StopFinding(4))),
+        "Escape must StopFinding on the active split pane"
+    );
+
+    // 2. NavHistory popover on a split pane closes cleanly when switching to the partner pane.
+    rt.state.nav.entry(TabId(4)).or_default().back = true;
+    rt.update(|s, tx| {
+        lointain::nav_history::open(s, lointain::nav_history::NavDirection::Back, [280.0, 40.0, 28.0, 28.0], false, false, tx);
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.nav_history.is_open());
+    rt.state.select(TabId(3));
+    settle(&mut rt);
+    assert!(!rt.state.nav_history.is_open(), "switching split panes must close NavHistory popover");
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+
+    // 3. Putting a background split to sleep and returning wakes both panes cleanly.
+    rt.state.switch_space(sp1);
+    settle(&mut rt);
+    assert!(rt.state.sleep_tab(TabId(3), 100.0));
+    assert!(rt.state.sleep_tab(TabId(4), 100.0));
+    rt.update(|s, tx| {
+        let _ = lointain::sleep::poll(s, 105.0, tx);
+    });
+    assert!(!rt.state.created.contains(&TabId(3)) && !rt.state.created.contains(&TabId(4)));
+    rt.state.switch_space(sp0);
+    settle(&mut rt);
+    assert!(rt.state.created.contains(&TabId(3)) && rt.state.created.contains(&TabId(4)), "returning to a sleeping split wakes both panes");
+
+    // 4. Opening a native Settings tab alongside a split keeps invariants valid; switching back restores split.
+    rt.state.open_settings();
+    settle(&mut rt);
+    assert!(rt.state.b.check().is_empty());
+    rt.state.select(TabId(4));
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_some());
+
+    // 5. Moving one pane to another Space asks Chromium if busy; once not busy, it cleanly
+    // dissolves the split and rehomes the moved pane into the destination Space.
+    rt.state.move_tab_to_space_by_id(TabId(4), sp1);
+    let busy_req = replay.borrow().sent.iter().rev().find_map(|c| {
+        if let C::AskBusy { tab: 4, req } = c { Some(*req) } else { None }
+    });
+    if let Some(req) = busy_req {
+        replay.borrow_mut().deliver(Event::Busy { tab: 4, req, busy: false });
+    }
+    settle(&mut rt);
+    assert!(rt.state.b.space(sp0).unwrap().splits.is_empty(), "moving a split pane to another Space dissolves the split");
+    assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, sp1);
+    assert!(rt.state.b.check().is_empty());
+}

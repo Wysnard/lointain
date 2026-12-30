@@ -21,9 +21,7 @@ use crate::common::{click_point, cmd, cmd_shift, hold, rect_of, texts_in};
 fn harness(tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(vec![Step::Got(lointain_engine::Event::Ready)]);
     replay.borrow_mut().world = World::default();
-    let name = std::thread::current().name().unwrap_or("folders").replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("lointain-folders-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::new_profile(), vec![], engine);
     s.set_keymap(Default::default());
     s.bar_inline = true;
@@ -903,4 +901,89 @@ fn the_menus_show_the_keep_and_let_go_keys_where_they_act() {
     frames(&mut rt);
     let kept = shown(&mut rt, &format!("folder-{}", trip.0));
     assert!(has(&kept, "⌃D"), "{kept:?}");
+}
+
+#[test]
+fn tab_menu_kept_link_and_folder_actions_update_state_and_invariants() {
+    let (mut rt, trip, _notes, loose) = two_folders();
+    let sp = rt.state.b.active_space;
+    let work = rt.state.b.spaces.iter().find(|s| s.id != sp).unwrap().id;
+
+    // 1. Keep loose tab, navigate it elsewhere, then test Return to Original URL & Release via menu.
+    rt.state.b.keep_tab(loose).unwrap();
+    rt.state.b.tab_mut(loose).unwrap().url = "https://loose.example/subpage".into();
+    frames(&mut rt);
+
+    right_click(&mut rt, &format!("tab-{}", loose.0));
+    click_text(&mut rt, "Return to original");
+    frames(&mut rt);
+    assert_eq!(rt.state.b.tab(loose).unwrap().url, "https://loose.example");
+    assert!(rt.state.b.check().is_empty());
+
+    right_click(&mut rt, &format!("tab-{}", loose.0));
+    click_text(&mut rt, "Keep");
+    frames(&mut rt);
+    assert_eq!(rt.state.b.current().tab_kind(loose), Some(TabKind::Regular));
+    assert!(rt.state.b.check().is_empty());
+
+    // 2. Folder context menu actions: Keep folder, Move folder to another Space, then Let go.
+    right_click(&mut rt, &format!("folder-{}", trip.0));
+    click_text(&mut rt, "Keep");
+    frames(&mut rt);
+    assert_eq!(rt.state.b.current().folder(trip).unwrap().section, Section::Kept);
+
+    let dest_name = rt.state.b.space(work).unwrap().name.clone();
+    right_click(&mut rt, &format!("folder-{}", trip.0));
+    click_text(&mut rt, "Move to Space");
+    click_text(&mut rt, &dest_name);
+    frames(&mut rt);
+    assert_eq!(rt.state.b.folder_space(trip), Some(work));
+    assert!(rt.state.b.check().is_empty());
+
+    rt.update(move |s, tx| {
+        s.switch_space(work);
+        tx.instant();
+    });
+    rt.frame(1.0);
+    right_click(&mut rt, &format!("folder-{}", trip.0));
+    click_text(&mut rt, "Let go");
+    frames(&mut rt);
+    assert!(rt.state.b.folder_space(trip).is_none());
+    assert!(rt.state.b.archived_folders.iter().any(|a| a.folder.name == "Trip"));
+    assert!(rt.state.b.check().is_empty());
+}
+
+#[test]
+fn archiving_folder_or_space_retires_agent_run_and_settle_runs_hands_back() {
+    let (mut rt, _, _, _) = two_folders();
+    let sp = rt.state.b.active_space;
+    let work = rt.state.b.spaces.iter().find(|s| s.id != sp).unwrap().id;
+    const SECRET_A: &[u8; 32] = b"0123456789abcdef0123456789abcdef";
+    const SECRET_B: &[u8; 32] = b"fedcba9876543210fedcba9876543210";
+
+    // 1. Archiving an agent-owned folder retires its run token and hands it back waiting.
+    let af = rt.state.b.create_agent_folder(sp, "Agent Trip", "claude").unwrap();
+    let token = rt.state.runs.start(af, SECRET_A);
+    assert_eq!(rt.state.runs.folder(&token, &rt.state.b), Some(af));
+
+    rt.state.let_go_folder(af);
+    frames(&mut rt);
+    assert_eq!(rt.state.runs.folder(&token, &rt.state.b), None, "archiving folder must retire its run token");
+    let archived = rt.state.b.archived_folders.last().expect("archived folder");
+    assert!(archived.folder.owner.as_ref().is_some_and(|o| o.done), "archived folder must be handed back");
+    let aid = archived.id;
+    rt.state.restore_archived_folder(aid);
+    frames(&mut rt);
+    rt.state.settle_runs();
+    let restored = rt.state.b.current().folders.iter().find(|f| f.name == "Agent Trip").expect("restored folder");
+    assert!(restored.owner.as_ref().is_some_and(|o| o.done), "restored folder stays waiting, never running without token");
+
+    // 2. Archiving a Space containing an active agent folder retires its run token too.
+    let wf = rt.state.b.create_agent_folder(work, "Agent Work", "claude").unwrap();
+    let wtoken = rt.state.runs.start(wf, SECRET_B);
+    assert_eq!(rt.state.runs.folder(&wtoken, &rt.state.b), Some(wf));
+    rt.state.archive_space(work);
+    frames(&mut rt);
+    assert_eq!(rt.state.runs.folder(&wtoken, &rt.state.b), None, "archiving Space must retire its agent run token");
+    assert!(rt.state.b.check().is_empty());
 }

@@ -620,3 +620,44 @@ fn the_folder_keys_a_page_left_keep_and_let_go_of_the_folder_on_screen() {
     settle(&mut rt);
     assert!(rt.state.b.current().folders.iter().any(|f| f.name == "Trip") && rt.state.b.archived_folders.is_empty());
 }
+
+/// Auto-expiring a shelved Space past `[shelf] keep_days` releases its held pages BEFORE sending
+/// `Command::DropJar(jar)`, removing the expired Space cleanly from `b.archived`.
+#[test]
+fn shelf_auto_expiry_releases_held_pages_and_drops_jar() {
+    let (mut rt, replay) = live();
+    let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
+    let jar = rt.state.b.space_jar(work).unwrap();
+    rt.state.switch_space(work);
+    let _t = open(&mut rt, "https://work.example/draft");
+
+    // Archive Work at T0 with a live page kept as a held page.
+    let t0 = lointain_core::session::unix_now_secs();
+    rt.state.history_ui.fixed_clock = Some((t0, 0));
+    rt.state.archive_space(work);
+    answer(&mut rt, &replay, 1, "typing");
+    assert_eq!(rt.state.b.archived.len(), 1);
+    assert!(!rt.state.held.tabs().is_empty(), "archived Space holds its live page");
+
+    // Clear Undo toast so shelf auto-expiry isn't deferred by BUSY, configure keep_days = 7,
+    // and let the 600s `SETTLE` debounce after changing keep_days pass before advancing the clock.
+    rt.state.dismiss_toast();
+    rt.state.undo = None;
+    let _ = rt.state.set_setting("shelf.keep_days", lointain_core::config_edit::TomlValue::Int(7));
+    rt.update(|s, tx| lointain::shelf::poll(s, 10_000.0, tx));
+    rt.update(|s, tx| lointain::shelf::poll(s, 11_000.0, tx));
+    assert_eq!(rt.state.b.archived.len(), 1, "not expired at T0");
+
+    // Advance clock past keep_days (10 days later) and poll after CHECK_EVERY.
+    rt.state.history_ui.fixed_clock = Some((t0 + 10 * 86_400, 0));
+    let sent = sent_by(&mut rt, &replay, |rt| {
+        rt.update(|s, tx| lointain::shelf::poll(s, 20_000.0, tx));
+    });
+    assert!(rt.state.b.archived.is_empty(), "expired Space removed from shelf");
+    assert!(rt.state.held.tabs().is_empty(), "held page released on expiry");
+    let at = |c: &Command| sent.iter().position(|s| s == c).unwrap_or_else(|| panic!("{c:?} missing in {sent:?}"));
+    assert!(
+        at(&let_go(1)) < at(&Command::DropJar(jar.0)),
+        "held page must be closed before DropJar: {sent:?}"
+    );
+}

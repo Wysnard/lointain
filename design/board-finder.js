@@ -198,10 +198,20 @@ export function initBoardFinder({ steps, go, focusReturn }) {
       e.stopPropagation();
       close(true);
     } else if (e.key === 'Tab') {
-      // Keep focus trapped inside the modal dialog so Tab / Shift+Tab cannot escape to background controls.
+      // Keep focus trapped inside the modal dialog while allowing Tab / Shift+Tab to cycle
+      // between the search input and the close button.
       e.preventDefault();
       e.stopPropagation();
-      input.focus();
+      const focusables = [input, closeBtn].filter(el => el && !el.hidden && !el.disabled);
+      if (focusables.length <= 1) {
+        input.focus();
+      } else {
+        const idx = focusables.indexOf(document.activeElement);
+        const next = idx === -1
+          ? (e.shiftKey ? focusables.length - 1 : 0)
+          : (idx + (e.shiftKey ? -1 : 1) + focusables.length) % focusables.length;
+        focusables[next].focus();
+      }
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       e.stopPropagation();

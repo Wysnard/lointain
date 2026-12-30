@@ -209,4 +209,5 @@ fn expected_pages_come_first() {
     eprintln!("hosts     first {hosts} of {}", HOSTS.len());
     assert_eq!(hosts, HOSTS.len());
     eprintln!("all: {tuned} of {}, held out {held} of {}", TUNING.len(), HELD_OUT.len());
+    assert!(held >= 12, "held-out ranking regressed: {held} of {} came first (floor 12)", HELD_OUT.len());
 }

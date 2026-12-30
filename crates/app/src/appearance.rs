@@ -391,9 +391,9 @@ pub fn folder_colour_items(s: &State, fid: Option<lointain_core::FolderId>) -> V
         return vec![FollowupItem::command("No folder here", "Select a tab inside a folder first", "Back", FollowupTarget::Cancel)];
     };
     let q = s.bar.query.text.trim();
-    let set = |color: Option<SpaceColor>| FollowupTarget::SetFolderColour { folder: f.id, color };
+    let target = |color: Option<SpaceColor>| FollowupTarget::SetFolderColour { folder: f.id, color };
     if let Some(hex) = typed_colour(q) {
-        let row = FollowupItem::command(format!("Colour: {hex}"), format!("{} · custom hex colour", f.name), "Apply", set(Some(SpaceColor::Own(hex)))).badge("Hex");
+        let row = FollowupItem::command(format!("Colour: {hex}"), format!("{} · custom hex colour", f.name), "Apply", target(Some(SpaceColor::Own(hex)))).badge("Hex");
         return vec![row.group("FOLDER COLOUR")];
     }
     if has_hash_token(q) {
@@ -406,7 +406,7 @@ pub fn folder_colour_items(s: &State, fid: Option<lointain_core::FolderId>) -> V
             if sp.private || sp.color.is_some() { "Space colour".to_string() } else { format!("Space colour ({})", SWATCHES[sp.hue.min(SWATCHES.len() - 1)]) },
             format!("{}’s colour, as every folder starts", sp.name),
             if cur.is_none() { "Current" } else { "Apply" },
-            set(None),
+            target(None),
         )
             .badge(cur.is_none().then_some("Current"))
             .group("FOLDER COLOUR"),
@@ -414,7 +414,7 @@ pub fn folder_colour_items(s: &State, fid: Option<lointain_core::FolderId>) -> V
     for &i in &SWATCH_ORDER {
         let here = cur == Some(SpaceColor::Palette(i));
         rows.push(
-            FollowupItem::command(SWATCHES[i].to_string(), String::new(), if here { "Current" } else { "Apply" }, set(Some(SpaceColor::Palette(i))))
+            FollowupItem::command(SWATCHES[i].to_string(), String::new(), if here { "Current" } else { "Apply" }, target(Some(SpaceColor::Palette(i))))
                 .badge(here.then_some("Current"))
                 .group("FOLDER COLOUR"),
         );

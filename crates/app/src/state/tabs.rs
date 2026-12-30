@@ -661,6 +661,7 @@ impl State {
         self.downloads.retain(|i| !i.private);
         self.download_confirmed.retain(|id, _| self.downloads.iter().any(|i| i.id == *id));
         self.download_pending.retain(|id, _| self.downloads.iter().any(|i| i.id == *id));
+        self.download_jars.retain(|id, _| self.downloads.iter().any(|i| i.id == *id));
         self.downloads_drawer.reset_transient();
         self.toast.clear_private();
         let ended = lointain_core::toast::Toast::success(match n {

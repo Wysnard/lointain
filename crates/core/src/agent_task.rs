@@ -205,6 +205,9 @@ fn one_line(words: &str) -> String {
 /// An agent's words of several lines as Lointain draws them: each line cleaned as one line is,
 /// at most one empty line in a row, at most `max` characters in all (the last one `…` when cut).
 pub fn agent_block(raw: &str, max: usize) -> String {
+    if max == 0 {
+        return String::new();
+    }
     let mut out = String::new();
     let mut len = 0usize;
     let mut blank = false;
@@ -326,6 +329,7 @@ mod tests {
 
     #[test]
     fn a_full_answer_is_never_longer_than_its_cap_and_says_it_was_cut() {
+        assert_eq!(agent_block("hello\nworld", 0), "");
         for raw in ["word ".repeat(2000), "a\n".repeat(3000), "x".repeat(9000), "ab\n\ncd\n\nef".into()] {
             for max in [1, 2, 3, 5, 9, 40, MAX_FULL_ANSWER] {
                 let out = agent_block(&raw, max);

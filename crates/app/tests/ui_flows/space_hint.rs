@@ -101,12 +101,14 @@ fn a_website_lies_on_white_and_the_start_screen_on_the_hint() {
 #[test]
 fn another_space_or_colour_reaches_the_page() {
     let mut rt = in_colour("settings", "#8FB3E6");
-    let settle = |rt: &mut Runtime<State>, from: f64| (0..60).for_each(|i| {
-        rt.frame(from + f64::from(i) / 60.0);
-    });
-    for (i, hex) in ["#E7A3B1", "#1BA39C", "#C8C8C8"].into_iter().enumerate() {
+    let settle = |rt: &mut Runtime<State>| {
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+    };
+    for hex in ["#E7A3B1", "#1BA39C", "#C8C8C8"] {
         rt.update(|s, _| s.b.spaces.iter_mut().for_each(|sp| sp.color = Some(hex.into())));
-        settle(&mut rt, 1.0 + i as f64 * 2.0);
+        settle(&mut rt);
         assert_eq!(card(&rt, "settings-root").hex(), Look::new(&Theme::default_theme(), hex).background.hex(), "{hex}");
     }
 }

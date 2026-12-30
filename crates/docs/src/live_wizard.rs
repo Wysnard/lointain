@@ -241,3 +241,46 @@ pub fn view(v: &LiveWizard, l: &Look, w: Width) -> El {
     let window = if narrow { window.max_w(NARROW) } else { window };
     row().w_full().justify_center().child(window)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn live_wizard_state_transitions_and_asks_gating() {
+        let mut w = LiveWizard::default();
+        assert_eq!(w.at, 0);
+        assert_eq!(w.shown(), Some(Show::First));
+        assert!(!w.asks());
+        assert!(w.over.is_none());
+
+        // Step 1 asks until connected.
+        w.show(Show::Asks);
+        assert_eq!(w.at, 1);
+        assert_eq!(w.shown(), Some(Show::Asks));
+        assert!(w.asks());
+        assert!(!w.connected());
+
+        w.connect();
+        assert!(w.connected());
+        assert!(!w.asks());
+        assert_eq!(w.shown(), None);
+
+        // Moving with Stay/To/Finish/Skip updates `at`, `over`, and clears `shown`.
+        w.show(Show::Last);
+        assert_eq!(w.at, 2);
+        w.go(Move::Stay);
+        assert_eq!(w.at, 2);
+        assert_eq!(w.shown(), None);
+        w.go(Move::To(1));
+        assert_eq!(w.at, 1);
+        w.go(Move::Finish);
+        assert_eq!(w.over, Some(Move::Finish));
+
+        w.show(Show::Narrow);
+        assert_eq!(w.at, 0);
+        assert_eq!(w.window, Show::Narrow);
+        w.go(Move::Skip);
+        assert_eq!(w.over, Some(Move::Skip));
+    }
+}

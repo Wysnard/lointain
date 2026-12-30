@@ -1,15 +1,17 @@
-# seeded defect in crates/core/src/config.rs: "eq_ignore_ascii_case("theme") {" -> "eq_ignore_ascii_case("themes") {"
+# made by 100x verify mutate
 # command: cargo test -q -p lointain-core --lib the_scheme_of_an_older_config_carries_over
-FAIL dark-scheme-carries-over: the check caught the defect above
-
+# defect: crates/core/src/config.rs:151 edit: break legacy theme->system carryover
+# exit: 101
+# digest: f55121397fd40966
+FAIL  dark-scheme-carries-over. a planted defect made the check fail at crates/core/src/config.rs:151: edit: break legacy theme->system carryover (exit 101)
 running 1 test
-test config::tests::the_scheme_of_an_older_config_carries_over ... FAILED
+config::tests::the_scheme_of_an_older_config_carries_over --- FAILED
 
 failures:
 
 ---- config::tests::the_scheme_of_an_older_config_carries_over stdout ----
 
-thread 'config::tests::the_scheme_of_an_older_config_carries_over' (10093477) panicked at crates/core/src/config.rs:358:13:
+thread 'config::tests::the_scheme_of_an_older_config_carries_over' (24816976) panicked at crates/core/src/config.rs:356:13:
 assertion `left == right` failed: theme
   left: ("theme", System)
  right: ("system", System)
@@ -19,5 +21,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     config::tests::the_scheme_of_an_older_config_carries_over
 
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 343 filtered out; finished in 0.00s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 409 filtered out; finished in 0.00s
 
+error: test failed, to rerun pass `-p lointain-core --lib`

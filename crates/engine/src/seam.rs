@@ -27,6 +27,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Event, PermissionSetting, SitePermission, TabKey};
 
+// ---- Commands, host calls and the Engine trait -------------------------------------------------
+
 /// What an extension's popup opens over: it runs with that page's or that Space's logins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PopoverOver {
@@ -492,6 +494,8 @@ impl Engine for Cef {
     }
 }
 
+// ---- Trace format and Replay -------------------------------------------------------------------
+
 /// One line of a trace.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -798,7 +802,13 @@ impl Engine for Replay {
     fn system_dark(&self) -> bool {
         self.world.system_dark
     }
+
+    fn button_held(&self) -> bool {
+        self.world.button_held
+    }
 }
+
+// ---- Live recorder and trace checker -----------------------------------------------------------
 
 /// Wraps an engine and writes every command and event to a trace, as they pass.
 pub struct Recorder<E> {
@@ -997,6 +1007,7 @@ impl Command {
                 | Command::HasSessionCookies { .. }
                 | Command::NavHistory { .. }
                 | Command::NavHistoryJump { .. }
+                | Command::Zoom { .. }
         )
     }
 }
@@ -1037,6 +1048,18 @@ pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), ti
     while i < steps.len() {
         match &steps[i] {
             Step::Sent(c) => {
+                // Only commands that elicit an answer create a causality boundary. Fire-and-forget
+                // commands (`has_no_answer()`, e.g. `SetColorScheme` before `Ready` or `FocusPage`
+                // right after `CreateTab` in `open-page-live.jsonl`) must not discard queued events
+                // such as startup `Ready` or an already-arrived `Loading` from the preceding command.
+                if !c.has_no_answer() {
+                    report.received.extend(engine.take_events().into_iter().filter(|e| !matches!(e, Event::FaviconRgba(..))));
+                    if let Some(bad) = report.received[seen..].iter().find(|e| matches!(e, Event::LoadFailed(..) | Event::Crashed(_))) {
+                        report.trouble = Some(bad.clone());
+                        return report;
+                    }
+                    seen = report.received.len();
+                }
                 engine.send(c.clone());
                 after = Some(c.clone());
             }
@@ -1047,6 +1070,15 @@ pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), ti
             Step::Got(Event::Closed(k))
                 if matches!(after, Some(Command::CloseTab(t)) if t == *k)
                     && !crate::is_hidden_helper(*k) => {}
+            // Non-final Find progress (`last: false`) is timing-dependent in Chromium's PDFium
+            // plugin (under load it can skip `count: 0, last: false` and emit the final match
+            // directly). When the trace checks the final `last: true` result for the same tab
+            // before the next command, don't fail on a skipped intermediate progress frame.
+            Step::Got(Event::Found { tab, last: false, .. })
+                if steps[i + 1..]
+                    .iter()
+                    .take_while(|s| matches!(s, Step::Got(_)))
+                    .any(|s| matches!(s, Step::Got(Event::Found { tab: t, last: true, .. }) if t == tab)) => {}
             Step::Got(want) => {
                 let start = std::time::Instant::now();
                 loop {
@@ -1152,6 +1184,8 @@ pub fn record_expecting(commands: &[Command], engine: &mut dyn Engine, mut turn:
     }
     rec
 }
+
+// ---- Tests -------------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -1351,17 +1385,69 @@ mod tests {
     }
 
     /// Commands Chromium answers with no event are named by kind, wherever they sit (before a
-    /// load too); commands with an answer are not.
+    /// load too); commands with an answer (including `Zoom`, which emits `Event::Zoom`) are not.
     #[test]
     fn unanswered_commands_are_named() {
         let steps = parse_trace(TRACE).unwrap();
         assert!(unanswered(&steps).is_empty(), "{:?}", unanswered(&steps));
-        let mut more = vec![steps[0].clone(), Step::Sent(Command::Zoom { tab: 1, dir: 1 })];
-        more.extend(steps[1..].iter().cloned()); // a zoom right before CreateTab and its load
-        more.push(Step::Sent(Command::Zoom { tab: 1, dir: 0 }));
+        assert!(!Command::Zoom { tab: 1, dir: 1 }.has_no_answer());
+        let mut more = vec![steps[0].clone(), Step::Sent(Command::FocusPage(1)), Step::Sent(Command::Zoom { tab: 1, dir: 1 })];
+        more.extend(steps[1..].iter().cloned()); // a FocusPage right before CreateTab and its load
+        more.push(Step::Sent(Command::FocusPage(1)));
         more.push(Step::Sent(Command::FocusUi));
         more.push(Step::Got(Event::PageFocused(1)));
-        assert_eq!(unanswered(&more), vec![("Zoom".to_string(), 2), ("FocusUi".to_string(), 1)]);
+        assert_eq!(unanswered(&more), vec![("FocusPage".to_string(), 2), ("FocusUi".to_string(), 1)]);
+    }
+
+    /// Causality: an event delivered BEFORE `Step::Sent(c)` must never satisfy a `Step::Got`
+    /// expected AFTER `c`.
+    #[test]
+    fn check_does_not_match_pre_command_events_after_command() {
+        let want = vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::Reload(1)),
+            Step::Got(Event::Title(1, "After".into())),
+        ];
+        // Engine emits Title("After") BEFORE Reload is even sent, and emits nothing after Reload.
+        let premature = vec![
+            Step::Got(Event::Ready),
+            Step::Got(Event::Title(1, "After".into())),
+            Step::Sent(Command::Reload(1)),
+        ];
+        let mut engine = Replay::new(premature);
+        let r = check(&want, &mut engine, || {}, ms(20));
+        assert_eq!(
+            r.missing.as_ref().map(|m| &m.expected),
+            Some(&Event::Title(1, "After".into())),
+            "pre-command Title must not satisfy post-command expectation"
+        );
+    }
+
+    /// Fire-and-forget (`has_no_answer`) commands such as `SetColorScheme` before `Ready` or
+    /// `FocusPage` right after `CreateTab` (the exact order recorded in `open-page-live.jsonl`)
+    /// must not discard queued `Ready` or in-flight events from the preceding answering command.
+    #[test]
+    fn check_preserves_ready_and_in_flight_events_across_no_answer_commands() {
+        let want = vec![
+            Step::Sent(Command::SetColorScheme(None)),
+            Step::Got(Event::Ready),
+            Step::Sent(Command::CreateTab { tab: 3, url: "https://www.gnu.org".into(), jar: 0 }),
+            Step::Sent(Command::FocusPage(3)),
+            Step::Got(Event::Title(3, "GNU".into())),
+        ];
+        // Engine queues Ready before SetColorScheme, and queues Title right after CreateTab
+        // before FocusPage is sent — matching real Chromium timing on `open-page-live.jsonl`.
+        let actual = vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::SetColorScheme(None)),
+            Step::Sent(Command::CreateTab { tab: 3, url: "https://www.gnu.org".into(), jar: 0 }),
+            Step::Got(Event::Title(3, "GNU".into())),
+            Step::Sent(Command::FocusPage(3)),
+        ];
+        let mut engine = Replay::new(actual);
+        let r = check(&want, &mut engine, || {}, ms(50));
+        assert_eq!(r.missing, None, "no-answer commands must not drop Ready or in-flight events");
+        assert_eq!(r.trouble, None);
     }
 
     /// In a trace from the real app, CreateTab is followed at once by FocusPage, then the page's
@@ -1439,5 +1525,36 @@ mod tests {
         // Only that address may fail: another failed load is still a problem.
         let rec = record_expecting(&commands, &mut Replay::new(parse_trace(failing).unwrap()), || {}, ms(1), ms(100), Some("http://127.0.0.1:2/"));
         assert_eq!(rec.problems.len(), 1, "{:?}", rec.problems);
+    }
+
+    #[test]
+    fn check_allows_skipped_non_final_find_progress_when_final_matches() {
+        let trace = vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::Find { tab: 3, text: "ALPHA".into(), forward: true, next: false }),
+            Step::Got(Event::Found { tab: 3, count: 0, active: 0, last: false }),
+            Step::Got(Event::Found { tab: 3, count: 1, active: 0, last: false }),
+            Step::Got(Event::Found { tab: 3, count: 1, active: 0, last: true }),
+        ];
+        // Engine skips the intermediate count:0 progress frame and emits only the final match.
+        let mut ok_engine = Replay::new(vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::Find { tab: 3, text: "ALPHA".into(), forward: true, next: false }),
+            Step::Got(Event::Found { tab: 3, count: 1, active: 0, last: true }),
+        ]);
+        let r = check(&trace, &mut ok_engine, || {}, ms(50));
+        assert!(r.missing.is_none() && r.trouble.is_none(), "skipped non-final Find must still pass when final matches: {r:?}");
+
+        // Wrong final count still fails.
+        let mut wrong_engine = Replay::new(vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::Find { tab: 3, text: "ALPHA".into(), forward: true, next: false }),
+            Step::Got(Event::Found { tab: 3, count: 2, active: 0, last: true }),
+        ]);
+        let r = check(&trace, &mut wrong_engine, || {}, ms(20));
+        assert!(
+            matches!(r.missing, Some(Missing { expected: Event::Found { tab: 3, count: 1, active: 0, last: true }, .. })),
+            "mismatched final Find result must fail: {r:?}"
+        );
     }
 }

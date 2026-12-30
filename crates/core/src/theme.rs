@@ -164,8 +164,18 @@ pub fn parse(src: &str, mode: Mode) -> Result<Theme, ThemeError> {
             ranges.push((format!("[inputs.{name}] {k}"), v, lo, hi));
         }
     }
+    for (k, v) in [
+        ("red", i.hues.red),
+        ("amber", i.hues.amber),
+        ("green", i.hues.green),
+        ("blue", i.hues.blue),
+        ("lilac", i.hues.lilac),
+        ("rose", i.hues.rose),
+    ] {
+        ranges.push((format!("[inputs.hues] {k}"), v, -360.0, 360.0));
+    }
     for (k, v, lo, hi) in ranges {
-        if !(lo..=hi).contains(&v) {
+        if !v.is_finite() || !(lo..=hi).contains(&v) {
             return Err(ThemeError::OutOfRange(k, v, lo, hi));
         }
     }
@@ -409,6 +419,11 @@ mod tests {
         assert_eq!(with("sidebar_width = 252.0", "sidebar_width = -50.0"), "[layout] sidebar_width = -50 is outside 160 to 480");
         assert!(with("red = 29.0", "").contains("missing field `red`"));
         assert!(with("red = 29.0", "red = 29.0\nred_dark = 27.0").contains("unknown field `red_dark`"), "nothing is said that nothing reads");
+        // NaN and Inf are refused everywhere (including hues).
+        assert!(with("red = 29.0", "red = nan").contains("[inputs.hues] red"));
+        assert!(with("red = 29.0", "red = inf").contains("[inputs.hues] red"));
+        assert!(with("page = 0.235", "page = nan").contains("[inputs.dark] page"));
+        assert!(with("sidebar_width = 252.0", "sidebar_width = inf").contains("[layout] sidebar_width"));
     }
 
     #[test]

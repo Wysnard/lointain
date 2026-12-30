@@ -4542,6 +4542,9 @@ fn demo_downloads(s: &mut State) {
         item(2, "Quarterly report.zip", 6_000_000, 6_000_000, 0, D::Done),
         item(3, "Lointain-0.2.dmg", 48_200_000, 131_000_000, 9_400_000, D::Going),
     ];
+    if let Some(jar) = s.b.spaces.iter().find(|sp| !sp.private).map(|sp| sp.jar) {
+        s.download_jars.insert(1, jar);
+    }
 }
 
 fn demo_downloads_drawer(s: &mut State, private: bool, paused: bool) {
@@ -4579,6 +4582,9 @@ fn demo_downloads_drawer(s: &mut State, private: bool, paused: bool) {
             private,
         ),
     ];
+    if !private && let Some(jar) = s.b.spaces.iter().find(|sp| !sp.private).map(|sp| sp.jar) {
+        s.download_jars.insert(1, jar);
+    }
     s.downloads_drawer.open = true;
 }
 
@@ -4605,6 +4611,9 @@ fn demo_downloads_showcase(s: &mut State, private: bool) {
         item(2, "Trail guide.pdf", 8_100_000, 8_100_000, 0, D::Done),
         item(3, "Dolomites.zip", 48_500_000, 131_000_000, 11_800_000, D::Going),
     ];
+    if !private && let Some(jar) = s.b.spaces.iter().find(|sp| !sp.private).map(|sp| sp.jar) {
+        s.download_jars.insert(1, jar);
+    }
 }
 
 /// The start after a crash.

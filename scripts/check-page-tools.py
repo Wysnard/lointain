@@ -27,9 +27,12 @@ def check(what, ok, got=""):
         failed.append(what)
 
 
-def cli(*args):
+def cli(*args, allow_fail=False):
     r = subprocess.run([LOINTAIN, *args], env=env, capture_output=True, text=True, timeout=60)
-    return r.stdout + r.stderr
+    out = r.stdout + r.stderr
+    if not allow_fail and r.returncode != 0:
+        check(f"cli {' '.join(args)} exited 0", False, f"rc={r.returncode}: {out}")
+    return out
 
 
 made = json.loads(cli("--json", "folders", "new", "Check", "--agent", "check"))
@@ -59,7 +62,8 @@ def ref(page, words):
 
 
 tab = open_page("form.html")
-page, _ = call("read", tab=tab)
+page, ok = call("read", tab=tab)
+check("read form.html succeeds", ok, page)
 click = lambda target: call("click", tab=tab, target=target)
 typed = lambda target, text: call("type", tab=tab, target=target, text=text)
 
@@ -68,14 +72,14 @@ for words in ['radio "Standard, free"', 'radio "Express, 25 euros"', 'radio "Cou
     check(f"read names {words}", words in page, page)
 check("read says a password is there and not what it is", "(password, filled)" in page and "hunter2" not in page, page)
 check("read lists a box drawn by its label", 'checkbox "I agree to the' in page and 'checkbox "I accept the' in page, page)
-said, _ = click(ref(page, '"Standard, free"'))
-now, _ = call("read", tab=tab)
-check("the radio clicked is the one ticked", re.search(r'radio "Standard, free" value="true"', now) and not re.search(r'radio "Express, 25 euros" value="true"', now), now)
+said, ok = click(ref(page, '"Standard, free"'))
+now, now_ok = call("read", tab=tab)
+check("the radio clicked is the one ticked", ok and now_ok and re.search(r'radio "Standard, free" value="true"', now) and not re.search(r'radio "Express, 25 euros" value="true"', now), said + "\n" + now)
 
 for target, what in [(ref(page, 'checkbox "I agree'), "a hidden box with a link in its label"), (ref(page, 'checkbox "I accept'), "an invisible box with a drawn one and a link")]:
     said, ok = click(target)
-    where, _ = call("tabs")
-    check(f"ticking {what} ticks it and stays on the page", ok and "it is now ticked" in said and "form.html" in where, said + where)
+    where, tabs_ok = call("tabs")
+    check(f"ticking {what} ticks it and stays on the page", ok and tabs_ok and "it is now ticked" in said and "form.html" in where, said + where)
 said, ok = click("#words")
 check("words in a label tick its box, and say so", ok and "now ticked" in said, said)
 said, ok = click('input[aria-label="Which other"]')
@@ -99,8 +103,8 @@ said, ok = click("#marked")
 check("a link marked disabled is clicked and said so", ok and "marks it as disabled" in said, said)
 said, ok = click("#inside")
 check("what a closed section holds is hidden", not ok and "hidden" in said, said)
-said, _ = click(ref(page, 'switch "Late switch"'))
-check("a switch that answers late is not called off for good", "has not changed" in said, said)
+said, ok = click(ref(page, 'switch "Late switch"'))
+check("a switch that answers late is not called off for good", ok and "has not changed" in said, said)
 
 said, ok = typed(ref(page, '"When"'), "2026-12-23")
 check("a date field that took nothing is an error", not ok and "still empty" in said, said)
@@ -118,8 +122,8 @@ for target, what in [("#sizelabel", "a drop-down's label"), ("#colourwords", "th
     said, ok = click(target)
     check(f"{what} is refused before it is clicked", not ok and "drop-down" in said, said)
 said, ok = click("#role")
-where, _ = call("tabs")
-check("a drawn checkbox with a link in its words is ticked, not followed", ok and "now ticked" in said and "labels.html" in where, said + where)
+where, tabs_ok = call("tabs")
+check("a drawn checkbox with a link in its words is ticked, not followed", ok and tabs_ok and "now ticked" in said and "labels.html" in where, said + where)
 said, ok = click("#in-button")
 check("a hidden box labelled inside a button is ticked", ok and "now ticked" in said, said)
 
@@ -127,14 +131,14 @@ check("a hidden box labelled inside a button is ticked", ok and "now ticked" in 
 cli("open", f"{BASE}/labels.html")
 time.sleep(1)
 for target in ["#sizelabel", "#holder"]:
-    cli("click", target)
+    cli("click", target, allow_fail=True)
     after = cli("text")
     check(f"lointain click on {target} leaves the tab answering", "Size" in after, after)
 
 tab = open_page("widgets.html", tab)
 said, ok = click("#custom")
-now, _ = call("read", tab=tab)
-check("a menu of the page's own inside a label opens", ok and "menu open" in now, said)
+now, now_ok = call("read", tab=tab)
+check("a menu of the page's own inside a label opens", ok and now_ok and "menu open" in now, said)
 for target, what in [("#over", "a drawn box with a see-through input over it"), ("#card", "a drawn radio holding a button")]:
     said, ok = click(target)
     check(f"{what} is ticked", ok and "now ticked" in said, said)
@@ -152,7 +156,8 @@ said, ok = click("#upload")
 check("an upload button in a file label opens no dialog", not ok and "dialog" in said, said)
 
 tab = open_page("popup.html", tab)
-said, _ = call("scroll", tab=tab, direction="down")
+said, ok = call("scroll", tab=tab, direction="down")
+check("scroll popup.html succeeds", ok, said)
 cli("open", f"{BASE}/popup.html")
 time.sleep(1)
 cli("scroll", "down")
@@ -166,33 +171,35 @@ moved = cli("eval", "window.scrollY")
 check("the window of a slightly tall page is moved with its panel", re.search(r"\b[1-9]\d*", moved), moved)
 
 tab = open_page("covered.html", tab)
-said, _ = call("scroll", tab=tab, direction="down")
-check("a banner over the middle of a panel does not hide the panel", "a panel of the page" in said and "to 600 of" in said, said)
+said, ok = call("scroll", tab=tab, direction="down")
+check("a banner over the middle of a panel does not hide the panel", ok and "a panel of the page" in said and "to 600 of" in said, said)
 tab = open_page("tall.html", tab)
-said, _ = call("scroll", tab=tab, direction="bottom")
-check("a slightly tall page's panel reaches its end", "this is its end" in said, said)
+said, ok = call("scroll", tab=tab, direction="bottom")
+check("a slightly tall page's panel reaches its end", ok and "this is its end" in said, said)
 
 tab = open_page("component.html", tab)
-text, _ = call("read", tab=tab)
-check("a component's words are read", "the ferry leaves at 9" in text and "shown through contents" in text, text)
-check("and its hidden ones are not", "Payment failed" not in text and "Hidden menu" not in text, text)
+text, ok = call("read", tab=tab)
+check("a component's words are read", ok and "the ferry leaves at 9" in text and "shown through contents" in text, text)
+check("and its hidden ones are not", ok and "Payment failed" not in text and "Hidden menu" not in text, text)
 
 tab = open_page("panel.html", tab)
-said, _ = call("scroll", tab=tab, direction="down")
-check("a page that scrolls in a panel scrolls it", "a panel of the page" in said and "to 600 of" in said, said)
-said, _ = call("scroll", tab=tab, direction="bottom")
-check("and says its end", "this is its end" in said, said)
+said, ok = call("scroll", tab=tab, direction="down")
+check("a page that scrolls in a panel scrolls it", ok and "a panel of the page" in said and "to 600 of" in said, said)
+said, ok = call("scroll", tab=tab, direction="bottom")
+check("and says its end", ok and "this is its end" in said, said)
 tab = open_page("chat.html", tab)
-said, _ = call("scroll", tab=tab, direction="top")
-check("a chat scrolls to its top", "to 0 of" in said and "end" not in said, said)
-said, _ = call("scroll", tab=tab, direction="bottom")
-check("and back to its end", "this is its end" in said, said)
+said, ok = call("scroll", tab=tab, direction="top")
+check("a chat scrolls to its top", ok and "to 0 of" in said and "end" not in said, said)
+said, ok = call("scroll", tab=tab, direction="bottom")
+check("and back to its end", ok and "this is its end" in said, said)
 
 tab = open_page("long.html", tab)
-page, _ = call("read", tab=tab)
+page, ok = call("read", tab=tab)
+check("read long.html succeeds", ok, page)
 seen = page
 while found := re.search(r"elements_from=(\d+)", page):
-    page, _ = call("read", tab=tab, elements_from=int(found.group(1)))
+    page, page_ok = call("read", tab=tab, elements_from=int(found.group(1)))
+    check(f"read long.html page from {found.group(1)} succeeds", page_ok, page)
     seen += page
 check("every element of a long page can be listed", all(f"[@e{n}]" in seen for n in range(1, 403)), seen[-600:])
 

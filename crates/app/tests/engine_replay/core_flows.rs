@@ -47,6 +47,7 @@ fn a_different_title_in_the_trace_shows_that_title() {
     assert!(!texts(&rt).iter().any(|t| t == TITLE), "a title the trace never sent is on screen");
     let row = tab_row_texts(&rt, TAB);
     assert!(row.iter().any(|t| t == "Something Else"), "{row:?}");
+    played_to_the_end(&replay, "different-title");
 }
 
 /// Proof the test can fail: when the app sends a command the trace does not expect next (here
@@ -194,7 +195,7 @@ fn the_window_comes_back_where_it_was() {
     let screen = [0.0, 25.0, 1440.0, 875.0];
     for (saved, on_screen) in [([140.0, 120.0, 1100.0, 720.0], true), ([-6000.0, 200.0, 1400.0, 870.0], false)] {
         let world = World { window_frame: Some([0.0, 25.0, 1320.0, 860.0]), screens: vec![screen], ..World::default() };
-        let (_rt, replay) = app_with(trace("open-page.jsonl"), world, |s| s.saved_window = Some(Saved::from_rect(saved)));
+        let (_rt, replay) = app_with(vec![Step::Got(Event::Ready)], world, |s| s.saved_window = Some(Saved::from_rect(saved)));
         let placed = replay.borrow().host.iter().find_map(|h| if let Host::SetWindowFrame(r) = h { Some(*r) } else { None }).expect("the saved place is applied");
         if on_screen {
             assert_eq!(placed, saved);
@@ -250,7 +251,7 @@ fn a_download_shows_and_cancels() {
     use lointain_engine::{Download, DownloadState};
     let (mut rt, replay) = app(then_sent("open-page.jsonl", &[Command::CancelDownload(7)]));
     open_from_bar(&mut rt, "www.gnu.org");
-    let d = Download { id: 7, name: "Quarterly report.zip".into(), path: "/tmp/Quarterly report.zip".into(), received: 1_500_000, total: 6_000_000, speed: 500_000, state: DownloadState::Going, url: "https://www.gnu.org/report.zip".into(), private: false };
+    let d = Download { id: 7, tab: 0, name: "Quarterly report.zip".into(), path: "/tmp/Quarterly report.zip".into(), received: 1_500_000, total: 6_000_000, speed: 500_000, state: DownloadState::Going, url: "https://www.gnu.org/report.zip".into(), private: false };
     replay.borrow_mut().deliver(Event::Download(d));
     settle(&mut rt);
     let card = texts_in(&rt, "downloads");

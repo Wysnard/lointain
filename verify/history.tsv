@@ -7875,6 +7875,455 @@ ts	id	event	commit	hash	note	result
 2026-12-29T22:11:34Z	settings-events-core	sync	a15cb1af	de91e5f02b2f7ace	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
 2026-12-29T22:11:34Z	settings-event-routes	run	a15cb1af	93af022cfde4d856	exit 0, 0.3 s	holds
 2026-12-29T22:11:34Z	settings-event-routes	sync	a15cb1af	93af022cfde4d856	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-30T00:27:36Z	bar-scope	amend	9d120a50	9d8f3ddc2b4cbd61	was {"property":"Right at the end of the input opens SearchPicker on an empty bar with no button for this tab selected (never on a typed search query) and the scope of any selected follow-up command, never while an inline completion shows (Right takes that); Tab and Shift-Tab only step through the rows, wrapping, and never open a scope. pop_scope unwinds SearchQuery->SearchPicker->None keeping the typed words, and restores saved_query verbatim for a Command; SearchPicker omits the default engine, routes Split, Private and Shift+Cmd+Enter accurately, and respects the private and split boundaries; ending private browsing from the bar keeps a Cancel row, first on any word but its own, in the Danger tone; Query, Command and Danger tones and muted subtitles keep >= 4.5:1 contrast on light and dark","covers":"crates/core/src/scope.rs,crates/app/src/bar.rs,crates/app/src/state/bar.rs,crates/ui/src/look.rs","command":"sh verify/cargo-test.sh -q -p lointain-core scope::tests && sh verify/cargo-test.sh -q -p lointain --lib -- bar::tests::right_on_ bar::tests::tab_cycles_ bar::tests::long_input_ bar::tests::round2_regressions look::tests::query_command_and_danger && sh verify/cargo-test.sh -q -p lointain --test engine_replay tab_followups_for_query_and_commands","level":"sampled"} evidence: Consolidated Look WCAG tests into lointain-ui in 9d120a50	unchecked
+2026-12-30T00:27:36Z	waived-crates-core-src-chatgpt-tests-rs	waive	9d120a50		Test code: unit tests covering chatgpt.rs	waived
+2026-12-30T00:27:36Z	waived-crates-core-src-commands-ranking-cases-rs	waive	9d120a50		Test cases for command ranking in commands.rs	waived
+2026-12-30T00:27:36Z	waived-crates-docs-src-main-rs	waive	9d120a50		Desktop docs entry point wiring only; no logic	waived
+2026-12-30T00:27:36Z	waived-crates-engine-src-bin-bundle-rs	waive	9d120a50		macOS debug/release app bundle CLI wrapper; no browser runtime logic	waived
+2026-12-30T00:27:36Z	waived-crates-engine-src-mac-hosted-rs	waive	9d120a50		AppKit hosted NSView FFI glue; verified on macOS via live checks	waived
+2026-12-30T00:27:36Z	waived-crates-engine-src-mac-updater-rs	waive	9d120a50		Sparkle updater AppKit FFI wrapper; verified in release builds	waived
+2026-12-30T00:27:37Z	waived-crates-ui-src-card-rs	waive	9d120a50		Stateless UI layout and drawing primitives; verified by crates/docs behaviour tests and compare-scenes.sh	waived
+2026-12-30T00:27:37Z	waived-crates-ui-src-labels-rs	waive	9d120a50		Stateless UI layout and drawing primitives; verified by crates/docs behaviour tests and compare-scenes.sh	waived
+2026-12-30T00:27:37Z	waived-crates-ui-src-notice-rs	waive	9d120a50		Stateless UI layout and drawing primitives; verified by crates/docs behaviour tests and compare-scenes.sh	waived
+2026-12-30T00:27:37Z	waived-crates-ui-src-popover-rs	waive	9d120a50		Stateless UI layout and drawing primitives; verified by crates/docs behaviour tests and compare-scenes.sh	waived
+2026-12-30T00:27:37Z	bookmark-import	add	9d120a50	3e0e4f2a051fbfe7	Bookmark import sniffs Chromium/Safari/Netscape HTML formats, parses quote-aware tags and attributes without panicking on control/bidi folder names, skips unsafe URLs, refuses private spaces, and deduplicates without opening live pages	unchecked
+2026-12-30T00:27:37Z	chatgpt-oauth	add	9d120a50	a83e77ec8e12a533	ChatGPT OAuth state/PKCE/JWT expiry parsing uses saturating arithmetic, rejects refusals or mismatched state, and never leaks tokens	unchecked
+2026-12-30T00:27:37Z	derive-palette	add	9d120a50	1d381388aac80f09	derive produces finite in-range RGBA tokens, borders, and shadows across Light, Dark, and Night modes for palette, neutral, and extreme seeds without NaN, and badge hues stay >= 4.5:1 against white	unchecked
+2026-12-30T00:27:37Z	duplicate-and-import	add	9d120a50	43534723f33e23a7	Duplicate-tab URL canonicalization lowercases and strips a single www. prefix cleanly without corrupting www.com, and profile import filters unsafe or non-web URLs	unchecked
+2026-12-30T00:27:37Z	history-sweep-rules	add	9d120a50	8e84a4822c3fda32	History sweep range calculation covers exact clear and expiry bounds without spilling outside the requested window	unchecked
+2026-12-30T00:27:37Z	link-status-format	add	9d120a50	c66911352476b1c9	Link status formatting handles data: URLs with leading ASCII or multi-byte Unicode whitespace without panicking and strips backslash-delimited userinfo authority spoofs	unchecked
+2026-12-30T00:27:37Z	shelf-rules	add	9d120a50	bdda4dd9ccd462be	Shelf recency ordering, private isolation, closed-tab title+URL search scoring, and singular/plural relative time labels all hold	unchecked
+2026-12-30T00:27:37Z	docs-wizard-and-looks	add	9d120a50	448bd14df5bd16bb	Docs LiveWizard step/asks gating and multi-look diffing preserve element structure and apply only colour overrides	unchecked
+2026-12-30T00:27:37Z	engine-loading-and-scripts	add	9d120a50	8fb084f0e8e1a4a2	Engine first-paint lifecycle detection gates on main-frame events and light/dark scheme, and site script helpers encode safe JSON/JS payloads	unchecked
+2026-12-30T00:27:37Z	ui-interactive-controls	add	9d120a50	21e302f9fe03a18c	Shared UI interactive controls enforce WCAG contrast on Swatch/Button/Switch, modal Escape+outside-click dismissal on Dialog::over, tablist+waits gating on Wizard, and horizon volume caps	unchecked
+2026-12-30T00:28:38Z	bookmark-import	run	9d120a50	3e0e4f2a051fbfe7	exit 0, 7.5 s	holds
+2026-12-30T00:29:14Z	bookmark-import	mutate	9d120a50	3e0e4f2a051fbfe7	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/bookmark-import.txt	killed 1 of 1
+2026-12-30T00:29:14Z	chatgpt-oauth	run	9d120a50	a83e77ec8e12a533	exit 0, 0.2 s	holds
+2026-12-30T00:29:30Z	chatgpt-oauth	mutate	9d120a50	a83e77ec8e12a533	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/chatgpt-oauth.txt	killed 1 of 1
+2026-12-30T00:29:30Z	derive-palette	run	9d120a50	1d381388aac80f09	exit 0, 0.2 s	holds
+2026-12-30T00:29:45Z	derive-palette	mutate	9d120a50	1d381388aac80f09	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/derive-palette.txt	killed 1 of 1
+2026-12-30T00:29:45Z	duplicate-and-import	run	9d120a50	43534723f33e23a7	exit 0, 0.2 s	holds
+2026-12-30T00:29:59Z	duplicate-and-import	mutate	9d120a50	43534723f33e23a7	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/duplicate-and-import.txt	killed 1 of 1
+2026-12-30T00:29:59Z	history-sweep-rules	run	9d120a50	8e84a4822c3fda32	exit 0, 0.2 s	holds
+2026-12-30T00:30:14Z	history-sweep-rules	mutate	9d120a50	8e84a4822c3fda32	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/history-sweep-rules.txt	killed 1 of 1
+2026-12-30T00:30:14Z	link-status-format	run	9d120a50	c66911352476b1c9	exit 0, 0.2 s	holds
+2026-12-30T00:30:29Z	link-status-format	mutate	9d120a50	c66911352476b1c9	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/link-status-format.txt	killed 1 of 1
+2026-12-30T00:30:29Z	shelf-rules	run	9d120a50	bdda4dd9ccd462be	exit 0, 0.2 s	holds
+2026-12-30T00:30:45Z	shelf-rules	mutate	9d120a50	bdda4dd9ccd462be	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/shelf-rules.txt	killed 1 of 1
+2026-12-30T00:30:45Z	docs-wizard-and-looks	run	9d120a50	448bd14df5bd16bb	exit 0, 15.3 s	holds
+2026-12-30T00:31:22Z	docs-wizard-and-looks	mutate	9d120a50	448bd14df5bd16bb	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/docs-wizard-and-looks.txt	killed 1 of 1
+2026-12-30T00:31:22Z	engine-loading-and-scripts	run	9d120a50	8fb084f0e8e1a4a2	exit 0, 0.3 s	holds
+2026-12-30T00:31:35Z	engine-loading-and-scripts	mutate	9d120a50	8fb084f0e8e1a4a2	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/engine-loading-and-scripts.txt	killed 1 of 1
+2026-12-30T00:31:35Z	ui-interactive-controls	run	9d120a50	21e302f9fe03a18c	exit 0, 1.8 s	holds
+2026-12-30T00:31:54Z	ui-interactive-controls	mutate	9d120a50	21e302f9fe03a18c	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/ui-interactive-controls.txt	killed 1 of 1
+2026-12-30T00:31:54Z	dark-scheme-carries-over	run	9d120a50	f9d0955096df3fb8	exit 0, 0.2 s	holds
+2026-12-30T00:32:15Z	dark-scheme-carries-over	mutate	9d120a50	f9d0955096df3fb8	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/dark-scheme-carries-over.txt	killed 1 of 1
+2026-12-30T00:32:15Z	model-invariants	run	9d120a50	c1e62d2a289f7000	exit 0, 0.7 s	holds
+2026-12-30T00:32:16Z	model-invariants	sync	9d120a50	c1e62d2a289f7000	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:16Z	model-close-neighbour	run	9d120a50	de7a5872b43b7bcf	exit 0, 0.2 s	holds
+2026-12-30T00:32:16Z	model-close-neighbour	sync	9d120a50	de7a5872b43b7bcf	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:16Z	model-liveness	run	9d120a50	de7a5872b43b7bcf	exit 0, 0.1 s	holds
+2026-12-30T00:32:16Z	model-liveness	sync	9d120a50	de7a5872b43b7bcf	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:16Z	rank-prefix	run	9d120a50	fcd9f6c9d93060b6	exit 0, 0.4 s	holds
+2026-12-30T00:32:17Z	rank-prefix	sync	9d120a50	fcd9f6c9d93060b6	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:17Z	theme-tokens	run	9d120a50	001d5867cf0571ab	exit 0, 0.2 s	holds
+2026-12-30T00:32:17Z	theme-tokens	sync	9d120a50	001d5867cf0571ab	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:17Z	downloads-text	run	9d120a50	4766723676636eb9	exit 0, 17.8 s	holds
+2026-12-30T00:32:35Z	downloads-text	sync	9d120a50	4766723676636eb9	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:35Z	seam-replay	run	9d120a50	765a9e73f15e93d2	exit 0, 0.3 s	holds
+2026-12-30T00:32:36Z	seam-replay	sync	9d120a50	765a9e73f15e93d2	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:36Z	seam-open-page	run	9d120a50	343f301589129c4f	exit 0, 0.3 s	holds
+2026-12-30T00:32:36Z	seam-open-page	sync	9d120a50	343f301589129c4f	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:36Z	seam-check	run	9d120a50	765a9e73f15e93d2	exit 0, 0.3 s	holds
+2026-12-30T00:32:36Z	seam-check	sync	9d120a50	765a9e73f15e93d2	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:37Z	seam-flows	run	9d120a50	576c8cb34212f4ba	exit 0, 0.3 s	holds
+2026-12-30T00:32:37Z	seam-flows	sync	9d120a50	576c8cb34212f4ba	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:37Z	seam-app-side	run	9d120a50	9a040745b4d851f6	exit 0, 0.3 s	holds
+2026-12-30T00:32:37Z	seam-app-side	sync	9d120a50	9a040745b4d851f6	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:37Z	seam-host	run	9d120a50	02b64cb183f1d249	exit 0, 0.3 s	holds
+2026-12-30T00:32:38Z	seam-host	sync	9d120a50	02b64cb183f1d249	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:38Z	seam-events	run	9d120a50	23661b6f5e89a346	exit 0, 0.3 s	holds
+2026-12-30T00:32:38Z	seam-events	sync	9d120a50	23661b6f5e89a346	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:38Z	seam-sweep	run	9d120a50	7d7a91984d4eb788	exit 0, 7.3 s	holds
+2026-12-30T00:32:46Z	seam-sweep	sync	9d120a50	7d7a91984d4eb788	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:46Z	seam-events-sweep	run	9d120a50	19b00dd54a7a9bb6	exit 0, 7.3 s	holds
+2026-12-30T00:32:53Z	seam-events-sweep	sync	9d120a50	19b00dd54a7a9bb6	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:53Z	ui-idle-no-work	run	9d120a50	805c1da5ce7557eb	exit 0, 0.5 s	holds
+2026-12-30T00:32:54Z	ui-idle-no-work	sync	9d120a50	805c1da5ce7557eb	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:54Z	session-titled	run	9d120a50	6c39fe4d4cc20759	exit 0, 0.2 s	holds
+2026-12-30T00:32:54Z	session-titled	sync	9d120a50	6c39fe4d4cc20759	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:54Z	split-invariants	run	9d120a50	c1e62d2a289f7000	exit 0, 0.2 s	holds
+2026-12-30T00:32:54Z	split-invariants	sync	9d120a50	c1e62d2a289f7000	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:55Z	split-session	run	9d120a50	6c39fe4d4cc20759	exit 0, 0.1 s	holds
+2026-12-30T00:32:55Z	split-session	sync	9d120a50	6c39fe4d4cc20759	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:55Z	split-layout	run	9d120a50	01dda0d4727f99ca	exit 0, 0.2 s	holds
+2026-12-30T00:32:55Z	split-layout	sync	9d120a50	01dda0d4727f99ca	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:55Z	split-flows	run	9d120a50	3667ee2678e5c13e	exit 0, 0.3 s	holds
+2026-12-30T00:32:56Z	split-flows	sync	9d120a50	3667ee2678e5c13e	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:56Z	model-place-tab	run	9d120a50	de7a5872b43b7bcf	exit 0, 0.2 s	holds
+2026-12-30T00:32:56Z	model-place-tab	sync	9d120a50	de7a5872b43b7bcf	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:56Z	model-drop-undo	run	9d120a50	de7a5872b43b7bcf	exit 0, 0.2 s	holds
+2026-12-30T00:32:56Z	model-drop-undo	sync	9d120a50	de7a5872b43b7bcf	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:56Z	drag-flows	run	9d120a50	f277f83e43c9e572	exit 0, 0.6 s	holds
+2026-12-30T00:32:57Z	drag-flows	sync	9d120a50	f277f83e43c9e572	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:57Z	private-model	run	9d120a50	ef462dde63b8c682	exit 0, 0.2 s	holds
+2026-12-30T00:32:57Z	private-model	sync	9d120a50	ef462dde63b8c682	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:32:57Z	private-no-leak	run	9d120a50	c6914f7ee6f6f186	exit 0, 3.5 s	holds
+2026-12-30T00:33:01Z	private-no-leak	sync	9d120a50	c6914f7ee6f6f186	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:01Z	private-flow	run	9d120a50	2d0ec76aac8fd515	exit 0, 0.3 s	holds
+2026-12-30T00:33:01Z	private-flow	sync	9d120a50	2d0ec76aac8fd515	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:01Z	private-jars	run	9d120a50	5a1143523b7b163d	exit 0, 7.7 s	holds
+2026-12-30T00:33:09Z	private-jars	sync	9d120a50	5a1143523b7b163d	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:09Z	appearance-controls	run	9d120a50	9f4b86c35250c13b	exit 0, 1.2 s	holds
+2026-12-30T00:33:11Z	appearance-controls	sync	9d120a50	9f4b86c35250c13b	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:11Z	bar-scope	run	9d120a50	9d8f3ddc2b4cbd61	exit 0, 0.9 s	holds
+2026-12-30T00:33:12Z	search-suggest	run	9d120a50	b2871903e47f554e	exit 0, 0.5 s	holds
+2026-12-30T00:33:12Z	search-suggest	sync	9d120a50	b2871903e47f554e	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:12Z	pdf-preview	run	9d120a50	d09619772dc71821	exit 0, 0.6 s	holds
+2026-12-30T00:33:13Z	pdf-preview	sync	9d120a50	d09619772dc71821	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:13Z	toast-notifications	run	9d120a50	c048784cce7c90c7	exit 0, 1.1 s	holds
+2026-12-30T00:33:14Z	toast-notifications	sync	9d120a50	c048784cce7c90c7	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:14Z	settings-parity	run	9d120a50	cd3c59abea3978b5	exit 0, 0.7 s	holds
+2026-12-30T00:33:15Z	settings-parity	sync	9d120a50	cd3c59abea3978b5	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:15Z	score-early-reject	run	9d120a50	fcd9f6c9d93060b6	exit 0, 0.2 s	holds
+2026-12-30T00:33:15Z	score-early-reject	sync	9d120a50	fcd9f6c9d93060b6	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:16Z	tab-row-memo	run	9d120a50	854579061812c824	exit 0, 0.2 s	holds
+2026-12-30T00:33:16Z	tab-row-memo	sync	9d120a50	854579061812c824	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:16Z	look-cache	run	9d120a50	61e4e550f0b6bf0b	exit 0, 2.9 s	holds
+2026-12-30T00:33:19Z	look-cache	sync	9d120a50	61e4e550f0b6bf0b	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:19Z	rank-equivalence	run	9d120a50	0b63d12e8389485e	exit 0, 0.4 s	holds
+2026-12-30T00:33:19Z	rank-equivalence	sync	9d120a50	0b63d12e8389485e	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:20Z	ext-manage-core	run	9d120a50	b97e9be9af43222b	exit 0, 0.1 s	holds
+2026-12-30T00:33:20Z	ext-manage-core	sync	9d120a50	b97e9be9af43222b	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:20Z	ext-settings-sole-manager	run	9d120a50	5e8cf5fc6fbec121	exit 0, 0.4 s	holds
+2026-12-30T00:33:20Z	ext-settings-sole-manager	sync	9d120a50	5e8cf5fc6fbec121	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:20Z	space-jars-apart	run	9d120a50	6972c39f6e1d8c2e	exit 0, 0.2 s	holds
+2026-12-30T00:33:21Z	space-jars-apart	sync	9d120a50	6972c39f6e1d8c2e	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:21Z	space-jar-folders	run	9d120a50	94ca4b120b154f60	exit 0, 0.2 s	holds
+2026-12-30T00:33:21Z	space-jar-folders	sync	9d120a50	94ca4b120b154f60	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:21Z	jar-move-hint	run	9d120a50	2483cd0ff8fbf3bb	exit 0, 4.1 s	holds
+2026-12-30T00:33:25Z	jar-move-hint	sync	9d120a50	2483cd0ff8fbf3bb	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:25Z	folder-whole-steps	run	9d120a50	2577568a666eb5f5	exit 0, 0.2 s	holds
+2026-12-30T00:33:26Z	folder-whole-steps	sync	9d120a50	2577568a666eb5f5	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:26Z	folder-app-flows	run	9d120a50	a554df3ee423c6c0	exit 0, 0.8 s	holds
+2026-12-30T00:33:26Z	folder-app-flows	sync	9d120a50	a554df3ee423c6c0	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:27Z	agent-run-tokens	run	9d120a50	e30845e153c2f2aa	exit 0, 6.3 s	holds
+2026-12-30T00:33:33Z	agent-run-tokens	sync	9d120a50	e30845e153c2f2aa	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:33Z	horizon-tour	run	9d120a50	6eedeed6db3492a1	exit 0, 0 s	holds
+2026-12-30T00:33:33Z	horizon-tour	sync	9d120a50	6eedeed6db3492a1	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:33Z	cmd-t-bar-overlay-and-battle-invariants	run	9d120a50	1ee0f75be68d5cd8	exit 0, 1.2 s	holds
+2026-12-30T00:33:34Z	cmd-t-bar-overlay-and-battle-invariants	sync	9d120a50	1ee0f75be68d5cd8	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:35Z	browser-break-scenarios	run	9d120a50	df7a2651937f0363	exit 0, 0.9 s	holds
+2026-12-30T00:33:35Z	browser-break-scenarios	sync	9d120a50	df7a2651937f0363	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:36Z	leave-site-dialogs	run	9d120a50	1c08588034d0cf90	exit 0, 0.3 s	holds
+2026-12-30T00:33:36Z	leave-site-dialogs	sync	9d120a50	1c08588034d0cf90	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:36Z	cli-space-name-cap	run	9d120a50	ce6ba0dea5a80800	exit 0, 0.2 s	holds
+2026-12-30T00:33:36Z	cli-space-name-cap	sync	9d120a50	ce6ba0dea5a80800	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:36Z	history-timeline	run	9d120a50	a23ecf559a7aa7f2	exit 0, 0.2 s	holds
+2026-12-30T00:33:37Z	history-timeline	sync	9d120a50	a23ecf559a7aa7f2	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:37Z	history-expiry	run	9d120a50	2dc0330812eb2179	exit 0, 0.4 s	holds
+2026-12-30T00:33:37Z	history-expiry	sync	9d120a50	2dc0330812eb2179	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:37Z	agent-question-ends	run	9d120a50	05f8e4e99b0566b6	exit 0, 0.5 s	holds
+2026-12-30T00:33:38Z	agent-question-ends	sync	9d120a50	05f8e4e99b0566b6	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:38Z	agent-ask-never-hangs	run	9d120a50	242ce0c658f1fdca	exit 0, 6.5 s	holds
+2026-12-30T00:33:44Z	agent-ask-never-hangs	sync	9d120a50	242ce0c658f1fdca	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:44Z	mcp-run-token	run	9d120a50	33dd104c867f07b5	exit 0, 0.2 s	holds
+2026-12-30T00:33:45Z	mcp-run-token	sync	9d120a50	33dd104c867f07b5	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:45Z	mcp-no-token-out	run	9d120a50	33dd104c867f07b5	exit 0, 0.2 s	holds
+2026-12-30T00:33:45Z	mcp-no-token-out	sync	9d120a50	33dd104c867f07b5	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:45Z	mcp-bounded	run	9d120a50	33dd104c867f07b5	exit 0, 0.1 s	holds
+2026-12-30T00:33:45Z	mcp-bounded	sync	9d120a50	33dd104c867f07b5	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:33:45Z	trial-ends-clean	run	9d120a50	e17dcc9cd9867210	exit 0, 31.3 s	holds
+2026-12-30T00:34:17Z	trial-ends-clean	sync	9d120a50	e17dcc9cd9867210	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:17Z	trial-fails-closed	run	9d120a50	731d95aec607a115	exit 0, 1.7 s	holds
+2026-12-30T00:34:19Z	trial-fails-closed	sync	9d120a50	731d95aec607a115	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:19Z	trial-verdict-honest	run	9d120a50	a4a847a0b371c753	exit 0, 0.1 s	holds
+2026-12-30T00:34:19Z	trial-verdict-honest	sync	9d120a50	a4a847a0b371c753	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:19Z	task-words	run	9d120a50	3817a3bb31f1306f	exit 0, 0.2 s	holds
+2026-12-30T00:34:19Z	task-words	sync	9d120a50	3817a3bb31f1306f	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:19Z	task-process	run	9d120a50	fe28942e5e47f493	exit 0, 6 s	holds
+2026-12-30T00:34:25Z	task-process	sync	9d120a50	fe28942e5e47f493	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:25Z	task-run-tabs	run	9d120a50	11ec456616f1b8d2	exit 0, 0.3 s	holds
+2026-12-30T00:34:26Z	task-run-tabs	sync	9d120a50	11ec456616f1b8d2	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:26Z	board-finder-rank	run	9d120a50	505881745a271cbc	exit 0, 0 s	holds
+2026-12-30T00:34:26Z	board-finder-rank	sync	9d120a50	505881745a271cbc	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:26Z	agent-risk-words	run	9d120a50	8b880828d90e71a2	exit 0, 0.2 s	holds
+2026-12-30T00:34:26Z	agent-risk-words	sync	9d120a50	8b880828d90e71a2	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:26Z	agent-held-press	run	9d120a50	ce6ba0dea5a80800	exit 0, 0.3 s	holds
+2026-12-30T00:34:27Z	agent-held-press	sync	9d120a50	ce6ba0dea5a80800	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:27Z	agent-words-kept	run	9d120a50	57bb43b3f88f3b20	exit 0, 6 s	holds
+2026-12-30T00:34:33Z	agent-words-kept	sync	9d120a50	57bb43b3f88f3b20	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:33Z	floating-lists	run	9d120a50	a51a3d42f15ff05d	exit 0, 0.3 s	holds
+2026-12-30T00:34:33Z	floating-lists	sync	9d120a50	a51a3d42f15ff05d	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:33Z	list-wiring	run	9d120a50	6b53380f3de082bc	exit 0, 1.2 s	holds
+2026-12-30T00:34:35Z	list-wiring	sync	9d120a50	6b53380f3de082bc	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:35Z	report-says-nothing-private	run	9d120a50	949ad1fa9342ff09	exit 0, 0.4 s	holds
+2026-12-30T00:34:35Z	report-says-nothing-private	sync	9d120a50	949ad1fa9342ff09	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:35Z	report-only-a-real-crash	run	9d120a50	0564b0ec6544a54f	exit 0, 1.5 s	holds
+2026-12-30T00:34:37Z	report-only-a-real-crash	sync	9d120a50	0564b0ec6544a54f	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:37Z	report-sent-as-shown	run	9d120a50	2eb8c57b8d0d0443	exit 0, 0.7 s	holds
+2026-12-30T00:34:38Z	report-sent-as-shown	sync	9d120a50	2eb8c57b8d0d0443	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:38Z	report-send-ends	run	9d120a50	2eb8c57b8d0d0443	exit 0, 0.3 s	holds
+2026-12-30T00:34:38Z	report-send-ends	sync	9d120a50	2eb8c57b8d0d0443	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:38Z	reports-inbox-private	run	9d120a50	36f2e49dec7540a5	exit 0, 0.1 s	holds
+2026-12-30T00:34:38Z	reports-inbox-private	sync	9d120a50	36f2e49dec7540a5	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:38Z	dark-look	run	9d120a50	61e4e550f0b6bf0b	exit 0, 0.2 s	holds
+2026-12-30T00:34:38Z	dark-look	sync	9d120a50	61e4e550f0b6bf0b	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:39Z	dark-screens	run	9d120a50	33668fecbbbd7d10	exit 0, 3.5 s	holds
+2026-12-30T00:34:42Z	dark-screens	sync	9d120a50	33668fecbbbd7d10	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:42Z	dark-follows-the-mac	run	9d120a50	e2f541fcf4e2eca8	exit 0, 0.2 s	holds
+2026-12-30T00:34:42Z	dark-follows-the-mac	sync	9d120a50	e2f541fcf4e2eca8	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:43Z	settings-events-core	run	9d120a50	59c4dcde823a7e86	exit 0, 0.2 s	holds
+2026-12-30T00:34:43Z	settings-events-core	sync	9d120a50	59c4dcde823a7e86	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:43Z	settings-event-routes	run	9d120a50	263ac63eb63cc3a1	exit 0, 0.3 s	holds
+2026-12-30T00:34:43Z	settings-event-routes	sync	9d120a50	263ac63eb63cc3a1	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:34:43Z	ext-mirror	run	9d120a50	f22cc82f2419b20a	exit 0, 0.2 s	holds
+2026-12-30T00:34:44Z	ext-mirror	sync	9d120a50	f22cc82f2419b20a	Verified after test-suite audit fixes (Buckets 1-4)	holds
+2026-12-30T00:36:04Z	bar-scope	mutate	9d120a50	9d8f3ddc2b4cbd61	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/bar-scope.txt	killed 1 of 1
+2026-12-30T00:36:47Z	jar-move-hint	mutate	9d120a50	2483cd0ff8fbf3bb	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/jar-move-hint.txt	killed 1 of 1
+2026-12-30T00:58:13Z	waived-crates-engine-src-mac-updater-rs	retire	aed20c80		Restored real objc2 msg_send! FFI selector-encoding test in updater.rs	retired
+2026-12-30T00:58:13Z	updater-objc-msg-send	add	aed20c80	7dc0f9f1db378819	Sparkle updater Objective-C msg_send! selector encodings match NSBundle and SPUStandardUpdaterController signatures	unchecked
+2026-12-30T00:58:14Z	chatgpt-oauth	amend	aed20c80	a83e77ec8e12a533	was {"property":"ChatGPT OAuth state/PKCE/JWT expiry parsing uses saturating arithmetic, rejects refusals or mismatched state, and never leaks tokens","covers":"crates/core/src/chatgpt.rs","command":"sh verify/cargo-test.sh -q -p lointain-core --lib chatgpt::","level":"bounded"} evidence: Tightened wording to match tested OAuth state/nonce/PKCE/JWT expiry & refusal clauses (Pass 1 F6)	unchecked
+2026-12-30T00:58:14Z	bookmark-import	run	aed20c80	3e0e4f2a051fbfe7	exit 0, 2.4 s	holds
+2026-12-30T00:58:33Z	bookmark-import	mutate	aed20c80	3e0e4f2a051fbfe7	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/bookmark-import.txt	killed 1 of 1
+2026-12-30T00:58:33Z	chatgpt-oauth	run	aed20c80	a83e77ec8e12a533	exit 0, 0.2 s	holds
+2026-12-30T00:58:49Z	chatgpt-oauth	mutate	aed20c80	a83e77ec8e12a533	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/chatgpt-oauth.txt	killed 1 of 1
+2026-12-30T00:58:49Z	derive-palette	run	aed20c80	830a73648778a672	exit 0, 0.2 s	holds
+2026-12-30T00:59:08Z	derive-palette	mutate	aed20c80	830a73648778a672	killed 1, survived 2, invalid 0. 3 planted. Report in verify/mutation/derive-palette.txt	killed 1 of 3
+2026-12-30T00:59:08Z	duplicate-and-import	run	aed20c80	43534723f33e23a7	exit 0, 0.2 s	holds
+2026-12-30T00:59:25Z	duplicate-and-import	mutate	aed20c80	43534723f33e23a7	killed 1, survived 1, invalid 0. 2 planted. Report in verify/mutation/duplicate-and-import.txt	killed 1 of 2
+2026-12-30T00:59:25Z	history-sweep-rules	run	aed20c80	8e84a4822c3fda32	exit 0, 0.2 s	holds
+2026-12-30T00:59:42Z	history-sweep-rules	mutate	aed20c80	8e84a4822c3fda32	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/history-sweep-rules.txt	killed 2 of 2
+2026-12-30T00:59:42Z	link-status-format	run	aed20c80	c66911352476b1c9	exit 0, 0.2 s	holds
+2026-12-30T00:59:56Z	link-status-format	mutate	aed20c80	c66911352476b1c9	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/link-status-format.txt	killed 1 of 1
+2026-12-30T00:59:56Z	shelf-rules	run	aed20c80	bdda4dd9ccd462be	exit 0, 0.2 s	holds
+2026-12-30T01:00:16Z	shelf-rules	mutate	aed20c80	bdda4dd9ccd462be	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/shelf-rules.txt	killed 2 of 2
+2026-12-30T01:00:16Z	docs-wizard-and-looks	run	aed20c80	448bd14df5bd16bb	exit 0, 16.1 s	holds
+2026-12-30T01:00:51Z	docs-wizard-and-looks	mutate	aed20c80	448bd14df5bd16bb	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/docs-wizard-and-looks.txt	killed 2 of 2
+2026-12-30T01:00:51Z	engine-loading-and-scripts	run	aed20c80	8fb084f0e8e1a4a2	exit 0, 3.2 s	holds
+2026-12-30T01:01:05Z	engine-loading-and-scripts	mutate	aed20c80	8fb084f0e8e1a4a2	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/engine-loading-and-scripts.txt	killed 1 of 1
+2026-12-30T01:01:06Z	ui-interactive-controls	run	aed20c80	bb8a05ae80245c84	exit 0, 3.4 s	holds
+2026-12-30T01:01:40Z	ui-interactive-controls	mutate	aed20c80	bb8a05ae80245c84	killed 4, survived 1, invalid 0. 5 planted. Report in verify/mutation/ui-interactive-controls.txt	killed 4 of 5
+2026-12-30T01:01:40Z	updater-objc-msg-send	run	aed20c80	7dc0f9f1db378819	exit 0, 0.4 s	holds
+2026-12-30T01:01:52Z	updater-objc-msg-send	mutate	aed20c80	7dc0f9f1db378819	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/updater-objc-msg-send.txt	killed 1 of 1
+2026-12-30T01:01:53Z	downloads-text	run	aed20c80	4f962baf77d2b296	exit 0, 13.8 s	holds
+2026-12-30T01:02:07Z	downloads-text	sync	aed20c80	4f962baf77d2b296	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:07Z	seam-app-side	run	aed20c80	c4e5028525c1f44b	exit 0, 0.3 s	holds
+2026-12-30T01:02:07Z	seam-app-side	sync	aed20c80	c4e5028525c1f44b	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:07Z	seam-sweep	run	aed20c80	53dd709b6898bc13	exit 0, 7.3 s	holds
+2026-12-30T01:02:15Z	seam-sweep	sync	aed20c80	53dd709b6898bc13	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:15Z	seam-events-sweep	run	aed20c80	cb3ea6a07dbdd01a	exit 0, 7.4 s	holds
+2026-12-30T01:02:22Z	seam-events-sweep	sync	aed20c80	cb3ea6a07dbdd01a	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:22Z	private-jars	run	aed20c80	3de2165e12aabd51	exit 0, 3.4 s	holds
+2026-12-30T01:02:26Z	private-jars	sync	aed20c80	3de2165e12aabd51	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:26Z	pdf-preview	run	aed20c80	4835c27d689f7767	exit 0, 1.3 s	holds
+2026-12-30T01:02:27Z	pdf-preview	sync	aed20c80	4835c27d689f7767	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:27Z	ext-settings-sole-manager	run	aed20c80	e476087df0e467cf	exit 0, 0.4 s	holds
+2026-12-30T01:02:28Z	ext-settings-sole-manager	sync	aed20c80	e476087df0e467cf	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:28Z	folder-app-flows	run	aed20c80	452507dd2577ad5f	exit 0, 0.8 s	holds
+2026-12-30T01:02:29Z	folder-app-flows	sync	aed20c80	452507dd2577ad5f	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:29Z	agent-run-tokens	run	aed20c80	aa9b7525f36c8de0	exit 0, 6.7 s	holds
+2026-12-30T01:02:35Z	agent-run-tokens	sync	aed20c80	aa9b7525f36c8de0	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:35Z	leave-site-dialogs	run	aed20c80	264d9effd8477292	exit 0, 0.3 s	holds
+2026-12-30T01:02:36Z	leave-site-dialogs	sync	aed20c80	264d9effd8477292	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:36Z	cli-space-name-cap	run	aed20c80	9eb11b3a3c9834b9	exit 0, 0.2 s	holds
+2026-12-30T01:02:36Z	cli-space-name-cap	sync	aed20c80	9eb11b3a3c9834b9	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:36Z	history-expiry	run	aed20c80	d5ca9ec805bbfd31	exit 0, 0.4 s	holds
+2026-12-30T01:02:37Z	history-expiry	sync	aed20c80	d5ca9ec805bbfd31	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:37Z	agent-ask-never-hangs	run	aed20c80	e26272d8031399c2	exit 0, 5.9 s	holds
+2026-12-30T01:02:43Z	agent-ask-never-hangs	sync	aed20c80	e26272d8031399c2	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:43Z	agent-risk-words	run	aed20c80	f46b34bd60450185	exit 0, 0.2 s	holds
+2026-12-30T01:02:43Z	agent-risk-words	sync	aed20c80	f46b34bd60450185	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:43Z	agent-held-press	run	aed20c80	9eb11b3a3c9834b9	exit 0, 0.3 s	holds
+2026-12-30T01:02:44Z	agent-held-press	sync	aed20c80	9eb11b3a3c9834b9	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:44Z	reports-inbox-private	run	aed20c80	581c37fc5f060bb8	exit 0, 0.1 s	holds
+2026-12-30T01:02:44Z	reports-inbox-private	sync	aed20c80	581c37fc5f060bb8	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:44Z	ext-mirror	run	aed20c80	cf017615a7ca7e6b	exit 0, 0.2 s	holds
+2026-12-30T01:02:44Z	ext-mirror	sync	aed20c80	cf017615a7ca7e6b	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:44Z	derive-palette	run	aed20c80	830a73648778a672	exit 0, 0.2 s	holds
+2026-12-30T01:02:45Z	derive-palette	sync	aed20c80	830a73648778a672	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:02:45Z	ui-interactive-controls	run	aed20c80	bb8a05ae80245c84	exit 0, 1.6 s	holds
+2026-12-30T01:02:46Z	ui-interactive-controls	sync	aed20c80	bb8a05ae80245c84	Verified after Pass 1 judge fixes (F1-F14)	holds
+2026-12-30T01:21:56Z	derive-palette	amend	ac06b747	7f76e8feccffa82b	was {"property":"derive produces finite in-range RGBA tokens, borders, and shadows across Light, Dark, and Night modes for palette, neutral, and extreme seeds without NaN, and badge hues stay >= 4.5:1 against white","covers":"crates/core/src/derive.rs","command":"sh verify/cargo-test.sh -q -p lointain-core --lib derive::","level":"sampled"} evidence: Clarify clamped dark command lightness and add direct on_light/on_dark WCAG AA assertion in derive::tests (G4)	unchecked
+2026-12-30T01:21:56Z	engine-loading-and-scripts	amend	ac06b747	8fb084f0e8e1a4a2	was {"property":"Engine first-paint lifecycle detection gates on main-frame events and light/dark scheme, and site script helpers encode safe JSON/JS payloads","covers":"crates/engine/src/loading.rs,crates/engine/src/site_scripts.rs","command":"sh verify/cargo-test.sh -q -p lointain-engine --lib -- loading:: site_scripts::","level":"bounded"} evidence: Align wording with actual site_scripts host/path matching logic	unchecked
+2026-12-30T01:21:56Z	updater-objc-msg-send	amend	ac06b747	2f63dcee7cf1ce79	was {"property":"Sparkle updater Objective-C msg_send! selector encodings match NSBundle and SPUStandardUpdaterController signatures","covers":"crates/engine/src/mac/updater.rs","command":"sh verify/cargo-test.sh -q -p lointain-engine --lib mac::updater::tests","level":"bounded"} evidence: Extracted production alloc_and_init_controller and trigger_check_for_updates helpers tested directly against mock receiver (G3)	unchecked
+2026-12-30T01:22:14Z	updater-objc-msg-send	mutate	ac06b747	2f63dcee7cf1ce79	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/updater-objc-msg-send.txt	killed 3 of 3
+2026-12-30T01:22:33Z	derive-palette	mutate	ac06b747	7f76e8feccffa82b	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/derive-palette.txt	killed 3 of 3
+2026-12-30T01:23:29Z	ui-interactive-controls	mutate	ac06b747	bb8a05ae80245c84	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/ui-interactive-controls.txt	killed 5 of 5
+2026-12-30T01:23:56Z	duplicate-and-import	mutate	ac06b747	e6f3097c07c1a752	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/duplicate-and-import.txt	killed 3 of 3
+2026-12-30T01:24:26Z	bookmark-import	mutate	ac06b747	3e0e4f2a051fbfe7	killed 2, survived 1, invalid 0. 3 planted. Report in verify/mutation/bookmark-import.txt	killed 2 of 3
+2026-12-30T01:25:19Z	bookmark-import	mutate	ac06b747	59d354f0733fcc94	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/bookmark-import.txt	killed 3 of 3
+2026-12-30T01:25:42Z	chatgpt-oauth	mutate	ac06b747	a83e77ec8e12a533	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/chatgpt-oauth.txt	killed 3 of 3
+2026-12-30T01:26:14Z	link-status-format	mutate	ac06b747	c66911352476b1c9	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/link-status-format.txt	killed 3 of 3
+2026-12-30T01:26:29Z	engine-loading-and-scripts	mutate	ac06b747	8fb084f0e8e1a4a2	killed 2, survived 1, invalid 0. 3 planted. Report in verify/mutation/engine-loading-and-scripts.txt	killed 2 of 3
+2026-12-30T01:27:03Z	engine-loading-and-scripts	mutate	ac06b747	e5106bcd343b023e	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/engine-loading-and-scripts.txt	killed 3 of 3
+2026-12-30T01:38:26Z	seam-events-sweep	mutate	ac06b747	7161f945827d3491	killed 128, survived 0, invalid 0. 128 planted. Report in verify/mutation/seam-events-sweep.txt	killed 128 of 128
+2026-12-30T02:06:51Z	seam-sweep	mutate	ac06b747	f2d92da9bffd7513	killed 64, survived 36, invalid 0. 100 planted. Report in verify/mutation/seam-sweep.txt	killed 64 of 100
+2026-12-30T02:07:02Z	seam-sweep	amend	ac06b747	f2d92da9bffd7513	was {"property":"Of the 798 action calls in crates/app/src generated by verify/sweep.py from the code (engine send/host/open_popover, every &mut self method of State, every function of find, downloads, extensions, appearance and overlay; not notices, not the Mac opening files, not queries or views; sites marked // sweep: allow, <reason> left out), each planted to do nothing, the app suites that drive them (engine_replay and ui_flows) catch at least 50% by a failing test (459 of 798, 57.5%, counting any that timed out: 793 calls in the full run of 2026-12-23, then the 8 that #122 added; run mutate with --min 57); the 339 survivors listed in verify/mutation/seam-sweep.txt are known gaps, not checked behaviour. It plants whole calls only, never a wrong argument, condition or event","covers":"crates/app/src","command":"sh verify/cargo-test.sh -q -p lointain --test engine_replay --test ui_flows","level":"sampled"} evidence: Expanded verify/sweep.py to 1,139 calls and ran deterministic 100-edit seeded sample (seed=1, 64/100 caught = 64%, 0 invalid); full 128-edit seam-events-sweep caught 128/128 (100%)	unchecked
+2026-12-30T02:07:11Z	downloads-text	run	ac06b747	a9f17ba30b115185	exit 0, 16.5 s	holds
+2026-12-30T02:07:28Z	downloads-text	sync	ac06b747	a9f17ba30b115185	Verified after Pass 2 judge fixes (G1-G9)	holds
+2026-12-30T02:07:28Z	seam-replay	run	ac06b747	9fd98a7adeabe60f	exit 0, 2 s	holds
+2026-12-30T02:07:30Z	seam-replay	sync	ac06b747	9fd98a7adeabe60f	Verified after Pass 2 judge fixes (G1-G9)	holds
+2026-12-30T02:07:30Z	seam-check	run	ac06b747	9fd98a7adeabe60f	exit 0, 0.3 s	holds
+2026-12-30T02:07:31Z	seam-check	sync	ac06b747	9fd98a7adeabe60f	Verified after Pass 2 judge fixes (G1-G9)	holds
+2026-12-30T02:07:31Z	seam-app-side	run	ac06b747	79e345f8c26a2302	exit 0, 0.3 s	holds
+2026-12-30T02:07:31Z	seam-app-side	sync	ac06b747	79e345f8c26a2302	Verified after Pass 2 judge fixes (G1-G9)	holds
+2026-12-30T02:07:31Z	seam-sweep	run	ac06b747	f2d92da9bffd7513	exit 0, 8.3 s	holds
+2026-12-30T02:07:40Z	seam-sweep	sync	ac06b747	f2d92da9bffd7513	Verified after Pass 2 judge fixes (G1-G9)	holds
+2026-12-30T02:07:40Z	seam-events-sweep	run	ac06b747	7161f945827d3491	exit 0, 8.5 s	holds
+2026-12-30T02:07:48Z	seam-events-sweep	sync	ac06b747	7161f945827d3491	Verified after Pass 2 judge fixes (G1-G9)	holds
+2026-12-30T02:07:48Z	private-jars	run	ac06b747	2a5249092fceef48	exit 0, 4.4 s	holds
+2026-12-30T02:07:53Z	private-jars	sync	ac06b747	2a5249092fceef48	Verified after Pass 2 judge fixes (G1-G9)	holds
+2026-12-30T02:07:53Z	pdf-preview	run	ac06b747	f1c79ff64325f74a	exit 0, 4.1 s	holds
+2026-12-30T02:07:57Z	pdf-preview	sync	ac06b747	f1c79ff64325f74a	Verified after Pass 2 judge fixes (G1-G9)	holds
+2026-12-30T02:07:57Z	leave-site-dialogs	run	ac06b747	2329eea8724216d9	exit 0, 0.3 s	holds
+2026-12-30T02:07:57Z	leave-site-dialogs	sync	ac06b747	2329eea8724216d9	Verified after Pass 2 judge fixes (G1-G9)	holds
+2026-12-30T02:07:58Z	bookmark-import	run	ac06b747	59d354f0733fcc94	exit 0, 0.2 s	holds
+2026-12-30T02:07:58Z	bookmark-import	sync	ac06b747	59d354f0733fcc94	Verified after Pass 2 judge fixes (G1-G9)	holds
+2026-12-30T02:07:58Z	derive-palette	run	ac06b747	7f76e8feccffa82b	exit 0, 0.1 s	holds
+2026-12-30T02:07:58Z	derive-palette	sync	ac06b747	7f76e8feccffa82b	Verified after Pass 2 judge fixes (G1-G9)	holds
+2026-12-30T02:07:58Z	duplicate-and-import	run	ac06b747	e6f3097c07c1a752	exit 0, 0.1 s	holds
+2026-12-30T02:07:58Z	duplicate-and-import	sync	ac06b747	e6f3097c07c1a752	Verified after Pass 2 judge fixes (G1-G9)	holds
+2026-12-30T02:07:58Z	engine-loading-and-scripts	run	ac06b747	e5106bcd343b023e	exit 0, 0.2 s	holds
+2026-12-30T02:07:59Z	engine-loading-and-scripts	sync	ac06b747	e5106bcd343b023e	Verified after Pass 2 judge fixes (G1-G9)	holds
+2026-12-30T02:07:59Z	updater-objc-msg-send	run	ac06b747	2f63dcee7cf1ce79	exit 0, 0.5 s	holds
+2026-12-30T02:07:59Z	updater-objc-msg-send	sync	ac06b747	2f63dcee7cf1ce79	Verified after Pass 2 judge fixes (G1-G9)	holds
+2026-12-30T02:11:20Z	seam-replay	run	45a3a22e	ba2730f1be906147	exit 0, 1.9 s	holds
+2026-12-30T02:11:22Z	seam-replay	sync	45a3a22e	ba2730f1be906147	Added named section banners to crates/engine/src/seam.rs	holds
+2026-12-30T02:11:22Z	seam-check	run	45a3a22e	ba2730f1be906147	exit 0, 0.3 s	holds
+2026-12-30T02:11:22Z	seam-check	sync	45a3a22e	ba2730f1be906147	Added named section banners to crates/engine/src/seam.rs	holds
+2026-12-30T02:11:22Z	private-jars	run	45a3a22e	cbe3e721b443d6be	exit 0, 4.4 s	holds
+2026-12-30T02:11:27Z	private-jars	sync	45a3a22e	cbe3e721b443d6be	Added named section banners to crates/engine/src/seam.rs	holds
+2026-12-30T02:32:14Z	engine-loading-and-scripts	mutate	8ebb4a5b	42b2ea0cd4908612	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/engine-loading-and-scripts.txt	killed 4 of 4
+2026-12-30T02:32:15Z	downloads-text	run	8ebb4a5b	0f53b9749468e916	exit 0, 14.2 s	holds
+2026-12-30T02:32:29Z	downloads-text	sync	8ebb4a5b	0f53b9749468e916	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:32:29Z	seam-open-page	run	8ebb4a5b	6fe1b65b801b858d	exit 0, 0.3 s	holds
+2026-12-30T02:32:29Z	seam-open-page	sync	8ebb4a5b	6fe1b65b801b858d	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:32:29Z	seam-app-side	run	8ebb4a5b	d69f8b3e3480a6f5	exit 0, 0.3 s	holds
+2026-12-30T02:32:30Z	seam-app-side	sync	8ebb4a5b	d69f8b3e3480a6f5	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:32:30Z	seam-host	run	8ebb4a5b	5be010fcc4af9f73	exit 0, 0.3 s	holds
+2026-12-30T02:32:30Z	seam-host	sync	8ebb4a5b	5be010fcc4af9f73	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:32:30Z	seam-sweep	run	8ebb4a5b	6f20905ce35de5f3	exit 101, 0.9 s	broken
+2026-12-30T02:33:03Z	downloads-text	run	8ebb4a5b	60333897d6f01b6f	exit 0, 11.2 s	holds
+2026-12-30T02:33:14Z	downloads-text	sync	8ebb4a5b	60333897d6f01b6f	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:14Z	seam-app-side	run	8ebb4a5b	79d673b4a5d65bcd	exit 0, 0.4 s	holds
+2026-12-30T02:33:14Z	seam-app-side	sync	8ebb4a5b	79d673b4a5d65bcd	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:15Z	seam-sweep	run	8ebb4a5b	ed7f351fed42fafe	exit 0, 7.5 s	holds
+2026-12-30T02:33:22Z	seam-sweep	sync	8ebb4a5b	ed7f351fed42fafe	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:22Z	seam-events-sweep	run	8ebb4a5b	4e604c65b5b4ab97	exit 0, 7.3 s	holds
+2026-12-30T02:33:30Z	seam-events-sweep	sync	8ebb4a5b	4e604c65b5b4ab97	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:30Z	ui-idle-no-work	run	8ebb4a5b	bc8f8c88a5ed510f	exit 0, 0.5 s	holds
+2026-12-30T02:33:30Z	ui-idle-no-work	sync	8ebb4a5b	bc8f8c88a5ed510f	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:30Z	split-flows	run	8ebb4a5b	00294a18e96afdd1	exit 0, 0.3 s	holds
+2026-12-30T02:33:31Z	split-flows	sync	8ebb4a5b	00294a18e96afdd1	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:31Z	private-no-leak	run	8ebb4a5b	5269e52dc1ffb83f	exit 0, 3.5 s	holds
+2026-12-30T02:33:34Z	private-no-leak	sync	8ebb4a5b	5269e52dc1ffb83f	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:34Z	private-jars	run	8ebb4a5b	c4deccfba8c57cdb	exit 0, 4.5 s	holds
+2026-12-30T02:33:39Z	private-jars	sync	8ebb4a5b	c4deccfba8c57cdb	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:39Z	bar-scope	run	8ebb4a5b	77ff4d7bbdb672de	exit 0, 1.1 s	holds
+2026-12-30T02:33:40Z	bar-scope	sync	8ebb4a5b	77ff4d7bbdb672de	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:40Z	pdf-preview	run	8ebb4a5b	867ac16abced2b5c	exit 0, 0.6 s	holds
+2026-12-30T02:33:41Z	pdf-preview	sync	8ebb4a5b	867ac16abced2b5c	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:41Z	tab-row-memo	run	8ebb4a5b	c185a52f3397f75f	exit 0, 0.3 s	holds
+2026-12-30T02:33:41Z	tab-row-memo	sync	8ebb4a5b	c185a52f3397f75f	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:41Z	look-cache	run	8ebb4a5b	fa693de8bdd78dd0	exit 0, 2.4 s	holds
+2026-12-30T02:33:44Z	look-cache	sync	8ebb4a5b	fa693de8bdd78dd0	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:44Z	jar-move-hint	run	8ebb4a5b	db57f6e3693ca52e	exit 0, 4.4 s	holds
+2026-12-30T02:33:48Z	jar-move-hint	sync	8ebb4a5b	db57f6e3693ca52e	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:48Z	folder-app-flows	run	8ebb4a5b	207a61c34f429a6d	exit 0, 0.8 s	holds
+2026-12-30T02:33:49Z	folder-app-flows	sync	8ebb4a5b	207a61c34f429a6d	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:49Z	cmd-t-bar-overlay-and-battle-invariants	run	8ebb4a5b	a79808bda098f183	exit 0, 1.2 s	holds
+2026-12-30T02:33:51Z	cmd-t-bar-overlay-and-battle-invariants	sync	8ebb4a5b	a79808bda098f183	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:51Z	leave-site-dialogs	run	8ebb4a5b	21d4479f2e2a4ae5	exit 0, 0.4 s	holds
+2026-12-30T02:33:51Z	leave-site-dialogs	sync	8ebb4a5b	21d4479f2e2a4ae5	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:33:51Z	trial-ends-clean	run	8ebb4a5b	6e041ba4d3e2a24a	exit 0, 22.5 s	holds
+2026-12-30T02:34:14Z	trial-ends-clean	sync	8ebb4a5b	6e041ba4d3e2a24a	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:34:14Z	reports-inbox-private	run	8ebb4a5b	5bebe17ebfd266c1	exit 0, 0.1 s	holds
+2026-12-30T02:34:14Z	reports-inbox-private	sync	8ebb4a5b	5bebe17ebfd266c1	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:34:14Z	dark-look	run	8ebb4a5b	fa693de8bdd78dd0	exit 0, 0.2 s	holds
+2026-12-30T02:34:14Z	dark-look	sync	8ebb4a5b	fa693de8bdd78dd0	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:34:15Z	dark-screens	run	8ebb4a5b	cfa635fb9ce7eea8	exit 0, 3.5 s	holds
+2026-12-30T02:34:18Z	dark-screens	sync	8ebb4a5b	cfa635fb9ce7eea8	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:34:18Z	dark-follows-the-mac	run	8ebb4a5b	fb239686068f63b0	exit 0, 0.3 s	holds
+2026-12-30T02:34:18Z	dark-follows-the-mac	sync	8ebb4a5b	fb239686068f63b0	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:34:19Z	engine-loading-and-scripts	run	8ebb4a5b	42b2ea0cd4908612	exit 0, 0.2 s	holds
+2026-12-30T02:34:19Z	engine-loading-and-scripts	sync	8ebb4a5b	42b2ea0cd4908612	Verified after Stage 6 Round 1 review fixes (F1-F10)	holds
+2026-12-30T02:58:04Z	downloads-text	run	dc2aab82	0a3d0f8f584771bf	exit 0, 14.9 s	holds
+2026-12-30T02:58:19Z	downloads-text	sync	dc2aab82	0a3d0f8f584771bf	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T02:58:19Z	seam-app-side	run	dc2aab82	0d3a74015a1a398f	exit 0, 0.4 s	holds
+2026-12-30T02:58:20Z	seam-app-side	sync	dc2aab82	0d3a74015a1a398f	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T02:58:20Z	seam-sweep	run	dc2aab82	b6077f7b69923ed4	exit 0, 7.4 s	holds
+2026-12-30T02:58:27Z	seam-sweep	sync	dc2aab82	b6077f7b69923ed4	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T02:58:27Z	seam-events-sweep	run	dc2aab82	ead21a2e3f9828f0	exit 0, 7.3 s	holds
+2026-12-30T02:58:35Z	seam-events-sweep	sync	dc2aab82	ead21a2e3f9828f0	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T02:58:35Z	private-jars	run	dc2aab82	c365de76c9692c1e	exit 0, 3.4 s	holds
+2026-12-30T02:58:38Z	private-jars	sync	dc2aab82	c365de76c9692c1e	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T02:58:38Z	bar-scope	run	dc2aab82	3919fe2af46d1717	exit 0, 1.7 s	holds
+2026-12-30T02:58:40Z	bar-scope	sync	dc2aab82	3919fe2af46d1717	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T02:58:40Z	pdf-preview	run	dc2aab82	cc85dfc6c0b66020	exit 0, 0.6 s	holds
+2026-12-30T02:58:41Z	pdf-preview	sync	dc2aab82	cc85dfc6c0b66020	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T02:58:41Z	toast-notifications	run	dc2aab82	c582772cda43fe70	exit 0, 1.1 s	holds
+2026-12-30T02:58:42Z	toast-notifications	sync	dc2aab82	c582772cda43fe70	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T02:58:42Z	tab-row-memo	run	dc2aab82	8abc837442b5bced	exit 0, 0.3 s	holds
+2026-12-30T02:58:42Z	tab-row-memo	sync	dc2aab82	8abc837442b5bced	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T02:58:42Z	look-cache	run	dc2aab82	39d5d44d44178ddc	exit 0, 2 s	holds
+2026-12-30T02:58:45Z	look-cache	sync	dc2aab82	39d5d44d44178ddc	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T02:58:45Z	jar-move-hint	run	dc2aab82	29d97f8f735afecf	exit 0, 4.5 s	holds
+2026-12-30T02:58:49Z	jar-move-hint	sync	dc2aab82	29d97f8f735afecf	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T02:58:49Z	cmd-t-bar-overlay-and-battle-invariants	run	dc2aab82	c67edb07408fe414	exit 0, 1.2 s	holds
+2026-12-30T02:58:50Z	cmd-t-bar-overlay-and-battle-invariants	sync	dc2aab82	c67edb07408fe414	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T02:58:51Z	leave-site-dialogs	run	dc2aab82	a8a608a311ff4af5	exit 0, 0.4 s	holds
+2026-12-30T02:58:51Z	leave-site-dialogs	sync	dc2aab82	a8a608a311ff4af5	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T02:58:51Z	dark-look	run	dc2aab82	39d5d44d44178ddc	exit 0, 0.2 s	holds
+2026-12-30T02:58:51Z	dark-look	sync	dc2aab82	39d5d44d44178ddc	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T02:58:51Z	dark-screens	run	dc2aab82	084ee5ccc9f00308	exit 0, 3.5 s	holds
+2026-12-30T02:58:55Z	dark-screens	sync	dc2aab82	084ee5ccc9f00308	Verified after Stage 6 Round 2 review fixes (F1-F8, F10)	holds
+2026-12-30T03:29:32Z	seam-events-sweep	mutate	7cf91422	c671ab33db63d405	killed 130, survived 1, invalid 0. 131 planted. Report in verify/mutation/seam-events-sweep.txt	killed 130 of 131
+2026-12-30T03:43:33Z	seam-events-sweep	mutate	7cf91422	c671ab33db63d405	killed 131, survived 0, invalid 0. 131 planted. Report in verify/mutation/seam-events-sweep.txt	killed 131 of 131
+2026-12-30T03:44:08Z	downloads-text	run	7cf91422	983f7175ba561ba2	exit 0, 19.7 s	holds
+2026-12-30T03:44:28Z	downloads-text	sync	7cf91422	983f7175ba561ba2	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:44:28Z	seam-open-page	run	7cf91422	08d469fe6bad10f2	exit 0, 0.5 s	holds
+2026-12-30T03:44:29Z	seam-open-page	sync	7cf91422	08d469fe6bad10f2	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:44:29Z	seam-flows	run	7cf91422	adb61463cfbc4b77	exit 0, 0.3 s	holds
+2026-12-30T03:44:29Z	seam-flows	sync	7cf91422	adb61463cfbc4b77	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:44:29Z	seam-app-side	run	7cf91422	5db3239b9ac28fc3	exit 0, 0.3 s	holds
+2026-12-30T03:44:30Z	seam-app-side	sync	7cf91422	5db3239b9ac28fc3	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:44:30Z	seam-events	run	7cf91422	70baddf5b81b7cc5	exit 0, 0.3 s	holds
+2026-12-30T03:44:30Z	seam-events	sync	7cf91422	70baddf5b81b7cc5	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:44:30Z	seam-sweep	run	7cf91422	a93d073dca326341	exit 0, 7.8 s	holds
+2026-12-30T03:44:38Z	seam-sweep	sync	7cf91422	a93d073dca326341	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:44:38Z	seam-events-sweep	run	7cf91422	c671ab33db63d405	exit 0, 7.8 s	holds
+2026-12-30T03:44:46Z	seam-events-sweep	sync	7cf91422	c671ab33db63d405	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:44:46Z	ui-idle-no-work	run	7cf91422	e98258c4dce9c8d3	exit 0, 0.8 s	holds
+2026-12-30T03:44:47Z	ui-idle-no-work	sync	7cf91422	e98258c4dce9c8d3	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:44:47Z	private-no-leak	run	7cf91422	786a3b00a25d368d	exit 0, 3.9 s	holds
+2026-12-30T03:44:51Z	private-no-leak	sync	7cf91422	786a3b00a25d368d	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:44:51Z	private-flow	run	7cf91422	de50969b32274bc9	exit 0, 0.4 s	holds
+2026-12-30T03:44:51Z	private-flow	sync	7cf91422	de50969b32274bc9	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:44:52Z	private-jars	run	7cf91422	0b624d6a2d5cc258	exit 2, 0 s	broken
+2026-12-30T03:44:57Z	private-jars	run	7cf91422	0b624d6a2d5cc258	exit 2, 0 s	broken
+2026-12-30T03:45:21Z	private-jars	run	7cf91422	0b624d6a2d5cc258	exit 0, 4.6 s	holds
+2026-12-30T03:45:26Z	private-jars	sync	7cf91422	0b624d6a2d5cc258	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:45:26Z	pdf-preview	run	7cf91422	c082248bc297272c	exit 0, 1.2 s	holds
+2026-12-30T03:45:27Z	pdf-preview	sync	7cf91422	c082248bc297272c	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:45:27Z	folder-app-flows	run	7cf91422	7eef4dfee108915b	exit 0, 0.8 s	holds
+2026-12-30T03:45:28Z	folder-app-flows	sync	7cf91422	7eef4dfee108915b	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:45:28Z	agent-run-tokens	run	7cf91422	3c612c98af700390	exit 0, 7.1 s	holds
+2026-12-30T03:45:35Z	agent-run-tokens	sync	7cf91422	3c612c98af700390	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:45:35Z	browser-break-scenarios	run	7cf91422	5ebe37015a92b265	exit 0, 0.9 s	holds
+2026-12-30T03:45:36Z	browser-break-scenarios	sync	7cf91422	5ebe37015a92b265	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:45:37Z	leave-site-dialogs	run	7cf91422	d04c4a2dddfb02a3	exit 0, 0.7 s	holds
+2026-12-30T03:45:37Z	leave-site-dialogs	sync	7cf91422	d04c4a2dddfb02a3	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:50:55Z	seam-replay	run	2f318ed9	534609820987aa19	exit 0, 0.3 s	holds
+2026-12-30T03:50:55Z	seam-replay	sync	2f318ed9	534609820987aa19	Skip non-final Found(last:false) progress frames in seam::check when final Found(last:true) is checked for the same tab; prevents PDFium streaming flake while preserving final Find verification.	holds
+2026-12-30T03:50:55Z	seam-check	run	2f318ed9	534609820987aa19	exit 0, 0.3 s	holds
+2026-12-30T03:50:56Z	seam-check	sync	2f318ed9	534609820987aa19	Skip non-final Found(last:false) progress frames in seam::check when final Found(last:true) is checked for the same tab; prevents PDFium streaming flake while preserving final Find verification.	holds
+2026-12-30T03:50:56Z	private-jars	run	2f318ed9	eb36c09e2a135c8f	exit 0, 5.4 s	holds
+2026-12-30T03:51:01Z	private-jars	sync	2f318ed9	eb36c09e2a135c8f	Skip non-final Found(last:false) progress frames in seam::check when final Found(last:true) is checked for the same tab; prevents PDFium streaming flake while preserving final Find verification.	holds
+2026-12-30T03:58:35Z	release-lockfile-parity	add	3f979391	99c237887b241e95	Both Cargo.lock and crates/trial/Cargo.lock pin lointain-core at the workspace version, and scripts/next-release.py bumps crates/trial/Cargo.lock alongside Cargo.lock on release	unchecked
+2026-12-30T04:01:03Z	release-lockfile-parity	amend	3f979391	99c237887b241e95	was {"property":"Both Cargo.lock and crates/trial/Cargo.lock pin lointain-core at the workspace version, and scripts/next-release.py bumps crates/trial/Cargo.lock alongside Cargo.lock on release","covers":"scripts/next-release.py","command":"cargo test -q -p lointain workspace_and_trial_lockfiles_match_workspace_version","level":"bounded"} evidence: Use sh verify/cargo-test.sh --lib so mutation copies reuse CARGO_TARGET_DIR	unchecked
+2026-12-30T04:01:26Z	release-lockfile-parity	mutate	3f979391	99c237887b241e95	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/release-lockfile-parity.txt	killed 1 of 1
+2026-12-30T04:01:26Z	release-lockfile-parity	run	3f979391	99c237887b241e95	exit 0, 9.2 s	holds
 2026-12-30T07:34:09Z	agent-egress-gate	add	683720be	62c22bbd86173993	Once an agent run reads a sensitive origin, any cross-origin outbound data transfer (open/goto with query or payload path, type, or cross-origin link click with payload) is held for confirmation with exact destination and data, while bare navigations, public-only reads, and sole-sensitive-origin same-origin actions are never held, and confirming one payload never approves a different payload	unchecked
 2026-12-30T07:34:09Z	agent-egress-gate	run	683720be	62c22bbd86173993	exit 0, 1.3 s	holds
 2026-12-30T07:35:16Z	agent-egress-gate	mutate	683720be	62c22bbd86173993	killed 7, survived 1, invalid 0. 8 planted of 217 possible, seed 1. Report in verify/mutation/agent-egress-gate.txt	killed 7 of 8

@@ -26,7 +26,5 @@
 {"sent":{"AskBusy":{"tab":3,"req":1}}}
 {"got":{"BusyReason":{"tab":3,"req":1,"why":"typing"}}}
 {"got":{"Busy":{"tab":3,"req":1,"busy":true}}}
-{"got":{"CdpResult":{"id":1000000005,"tab":3,"ok":true,"result":"{\"result\":{\"type\":\"string\",\"value\":\"typing\"}}"}}}
 {"sent":{"AskBusy":{"tab":4,"req":2}}}
 {"got":{"Busy":{"tab":4,"req":2,"busy":false}}}
-{"got":{"CdpResult":{"id":1000000006,"tab":4,"ok":true,"result":"{\"result\":{\"type\":\"boolean\",\"value\":false}}"}}}
