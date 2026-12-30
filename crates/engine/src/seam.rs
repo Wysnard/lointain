@@ -27,6 +27,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Event, PermissionSetting, SitePermission, TabKey};
 
+// ---- Commands, host calls and the Engine trait -------------------------------------------------
+
 /// What an extension's popup opens over: it runs with that page's or that Space's logins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PopoverOver {
@@ -488,6 +490,8 @@ impl Engine for Cef {
     }
 }
 
+// ---- Trace format and Replay -------------------------------------------------------------------
+
 /// One line of a trace.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -799,6 +803,8 @@ impl Engine for Replay {
         self.world.button_held
     }
 }
+
+// ---- Live recorder and trace checker -----------------------------------------------------------
 
 /// Wraps an engine and writes every command and event to a trace, as they pass.
 pub struct Recorder<E> {
@@ -1164,6 +1170,8 @@ pub fn record_expecting(commands: &[Command], engine: &mut dyn Engine, mut turn:
     }
     rec
 }
+
+// ---- Tests -------------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
