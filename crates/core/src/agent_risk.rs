@@ -29,6 +29,40 @@ pub struct Target {
     pub totals: Vec<String>,
 }
 
+/// Strict wire payload returned by `weigh_target_js`: every field is required and unknown fields
+/// are rejected so an incomplete or misspelt JSON object fails closed instead of defaulting to a
+/// harmless `Target`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StrictTarget {
+    #[serde(default)]
+    ok: Option<bool>,
+    words: String,
+    link: bool,
+    card: bool,
+    search: bool,
+    message: bool,
+    prices: Vec<String>,
+    totals: Vec<String>,
+}
+
+/// Parses a `weigh_target_js` JSON payload strictly, refusing missing or unknown fields.
+pub fn parse_target_strict(value: serde_json::Value) -> Result<Target, String> {
+    let raw: StrictTarget = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    if raw.ok == Some(false) {
+        return Err("weigh script reported ok=false".into());
+    }
+    Ok(Target {
+        words: raw.words,
+        link: raw.link,
+        card: raw.card,
+        search: raw.search,
+        message: raw.message,
+        prices: raw.prices,
+        totals: raw.totals,
+    })
+}
+
 impl Target {
     /// What the page says it costs, the surest first: on the button, as a total, or beside it.
     fn costs(&self) -> Vec<u64> {
@@ -82,12 +116,27 @@ pub fn amounts(text: &str) -> Vec<u64> {
         let value = match last_sep {
             Some(sep) => {
                 let frac = &number[sep + 1..];
-                if (frac.len() == 1 || frac.len() == 2) && frac.iter().all(char::is_ascii_digit) {
-                    let whole_digits: String = number[..sep].iter().filter(|ch| ch.is_ascii_digit()).take(15).collect();
+                let whole_digits: String = number[..sep].iter().filter(|ch| ch.is_ascii_digit()).take(15).collect();
+                let all_frac_digits = !frac.is_empty() && frac.iter().all(char::is_ascii_digit);
+                let is_zero_whole = whole_digits.is_empty() || whole_digits.bytes().all(|b| b == b'0');
+                let thousands_group = frac.len() == 3 && !is_zero_whole && all_frac_digits;
+                if all_frac_digits && !thousands_group {
                     let whole: u64 = if whole_digits.is_empty() { 0 } else { whole_digits.parse().unwrap_or_default() };
-                    let frac_str: String = frac.iter().collect();
-                    let cents: u64 = frac_str.parse().unwrap_or_default();
-                    let cents = if frac.len() == 1 { cents * 10 } else { cents };
+                    let cents: u64 = match frac.len() {
+                        1 => frac[0].to_digit(10).unwrap_or(0) as u64 * 10,
+                        2 => {
+                            let d0 = frac[0].to_digit(10).unwrap_or(0) as u64;
+                            let d1 = frac[1].to_digit(10).unwrap_or(0) as u64;
+                            d0 * 10 + d1
+                        }
+                        _ => {
+                            // 3+ decimal places (e.g. "$0.999" or "$0.125"): round half-up to cents.
+                            let d0 = frac[0].to_digit(10).unwrap_or(0) as u64;
+                            let d1 = frac[1].to_digit(10).unwrap_or(0) as u64;
+                            let d2 = frac[2].to_digit(10).unwrap_or(0) as u64;
+                            d0 * 10 + d1 + u64::from(d2 >= 5)
+                        }
+                    };
                     whole.saturating_mul(100).saturating_add(cents)
                 } else {
                     let digits: String = number.iter().filter(|ch| ch.is_ascii_digit()).take(15).collect();
@@ -351,6 +400,9 @@ mod tests {
             ("€9,5", vec![950]),
             ("$.50", vec![50]),
             ("$.5", vec![50]),
+            ("$0.999", vec![100]),
+            ("$0.124 and $0.125 and $.500", vec![12, 13, 50]),
+            ("$1.000", vec![100_000]),
             ("$1.50 vs $1.5 vs $15.00", vec![150, 150, 1_500]),
             ("14 March at 17:45", vec![]),
             ("2 adults, £9.99", vec![999]),
@@ -369,6 +421,15 @@ mod tests {
         let told_one_fifty = amounts("Pay $1.5?");
         assert!(page(&["$1.50"], &[]).agreed(&told_one_fifty));
         assert!(!page(&["$15.00"], &[]).agreed(&told_one_fifty), "$1.5 must not agree to $15.00");
+
+        // Strict target parsing must reject incomplete or misspelt JSON payloads (fail closed).
+        assert!(parse_target_strict(serde_json::json!({ "ok": true })).is_err());
+        assert!(parse_target_strict(serde_json::json!({
+            "ok": true, "word": "Pay", "link": false, "card": false, "search": false, "message": false, "prices": [], "totals": []
+        })).is_err());
+        assert!(parse_target_strict(serde_json::json!({
+            "ok": true, "words": "Pay", "link": false, "card": false, "search": false, "message": false, "prices": [], "totals": []
+        })).is_ok());
         assert!(page(&["$.50"], &[]).agreed(&amounts("Pay $0.50?")));
     }
 

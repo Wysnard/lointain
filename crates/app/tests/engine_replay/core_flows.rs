@@ -251,7 +251,7 @@ fn a_download_shows_and_cancels() {
     use lointain_engine::{Download, DownloadState};
     let (mut rt, replay) = app(then_sent("open-page.jsonl", &[Command::CancelDownload(7)]));
     open_from_bar(&mut rt, "www.gnu.org");
-    let d = Download { id: 7, name: "Quarterly report.zip".into(), path: "/tmp/Quarterly report.zip".into(), received: 1_500_000, total: 6_000_000, speed: 500_000, state: DownloadState::Going, url: "https://www.gnu.org/report.zip".into(), private: false };
+    let d = Download { id: 7, tab: 0, name: "Quarterly report.zip".into(), path: "/tmp/Quarterly report.zip".into(), received: 1_500_000, total: 6_000_000, speed: 500_000, state: DownloadState::Going, url: "https://www.gnu.org/report.zip".into(), private: false };
     replay.borrow_mut().deliver(Event::Download(d));
     settle(&mut rt);
     let card = texts_in(&rt, "downloads");

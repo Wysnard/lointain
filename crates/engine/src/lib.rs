@@ -639,10 +639,17 @@ impl SitePermissions {
     }
 }
 
+fn is_zero_tab(tab: &TabKey) -> bool {
+    *tab == 0
+}
+
 /// A download, as the sidebar shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Download {
     pub id: u32,
+    /// The tab that initiated this download (0 when unknown, e.g. legacy recorded traces).
+    #[serde(default, skip_serializing_if = "is_zero_tab")]
+    pub tab: TabKey,
     /// The file's name (the path's last part once Chromium picked it).
     pub name: String,
     pub path: String,
@@ -4204,6 +4211,7 @@ mod tests {
         emit(Event::Title(92, "Keep me".into()));
         emit(Event::Download(Download {
             id: 7,
+            tab: 91,
             name: "file.pdf".into(),
             path: "/tmp/file.pdf".into(),
             received: 10,

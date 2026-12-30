@@ -370,3 +370,29 @@ pub fn on_event(s: &mut State, e: &Event) -> bool {
     }
     s.history_sweeps.failed
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wake_in_tracks_active_history_sweep_run_only() {
+        let mut s = State::demo();
+        assert_eq!(wake_in(&s), None, "idle history sweep schedules no wake");
+
+        s.history_sweeps.due.push(Sweep::pages(&["https://example.com".into()]));
+        s.history_sweeps.run = Some(Run {
+            jars: vec![0],
+            count: 1,
+            step: Step::Loading,
+            since: Instant::now(),
+            early: 0,
+            ok: true,
+        });
+        let w = wake_in(&s).expect("active sweep schedules timeout wake");
+        assert!(w <= TIMEOUT + PER_URL * 2, "sweep wake bounded: {w:?}");
+
+        s.history_sweeps.run = None;
+        assert_eq!(wake_in(&s), None, "finished sweep schedules no wake");
+    }
+}

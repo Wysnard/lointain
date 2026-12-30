@@ -846,7 +846,7 @@ fn weigh_op(s: &mut State, fid: lointain_core::FolderId, req: Box<IpcRequest>, y
 fn weighed(s: &mut State, fid: lointain_core::FolderId, req: Box<IpcRequest>, said: Result<serde_json::Value, String>, yes: Option<Held>, caller: Arc<AtomicBool>, reply: mpsc::Sender<IpcResponse>) -> Option<ActiveOp> {
     use lointain_core::agent_risk;
     let target: agent_risk::Target = match said {
-        Ok(v) => match serde_json::from_value(v) {
+        Ok(v) => match agent_risk::parse_target_strict(v) {
             Ok(t) => t,
             Err(e) => {
                 let _ = reply.send(IpcResponse::err(format!("not pressed: could not inspect element ({e})")));

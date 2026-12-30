@@ -423,7 +423,7 @@ run_12() {
   expect "the late coasting was swallowed, not taken for a swipe" 'momentum=true gesture=Coasting'
   expect "a page left on screen behind the engine's back is put away when a swipe lands" 'was on screen though hidden: hidden again'
   last_space=$(grep '\[poke\] space ' "$log" | tail -1)
-  if printf '%s\n' "$last_space" | grep -qE '^\[poke\] space Work .*on_screen=\[[0-9]+\]$'; then ok "only the active Space's page is on screen after it"
+  if printf '%s\n' "$last_space" | grep -qE '^\[poke\] space Work .*active=None on_screen=\[\]$'; then ok "only the active Space's page is on screen after it (none for empty Work)"
   else bad "only the active Space's page is on screen after it (got: $last_space)"; fi
 }
 

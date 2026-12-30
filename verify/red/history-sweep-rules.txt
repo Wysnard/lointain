@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib history_sweep::
 # defect: crates/core/src/history_sweep.rs:63 edit: drop expiry range in Sweep::expired
 # exit: 101
-# digest: 281bc0d838011ede
+# digest: 3cfde090c2f7764e
 FAIL  history-sweep-rules. a planted defect made the check fail at crates/core/src/history_sweep.rs:63: edit: drop expiry range in Sweep::expired (exit 101)
 warning: unused variable: `cutoff`
   --> crates/core/src/history_sweep.rs:62:20
@@ -14,14 +14,14 @@ warning: unused variable: `cutoff`
 
 
 running 5 tests
-... 3/5
+.. 2/5
 history_sweep::tests::a_later_expiry_takes_over_from_an_earlier_one_only --- FAILED
-.
+..
 failures:
 
 ---- history_sweep::tests::a_later_expiry_takes_over_from_an_earlier_one_only stdout ----
 
-thread 'history_sweep::tests::a_later_expiry_takes_over_from_an_earlier_one_only' (24802862) panicked at crates/core/src/history_sweep.rs:134:9:
+thread 'history_sweep::tests::a_later_expiry_takes_over_from_an_earlier_one_only' (24995232) panicked at crates/core/src/history_sweep.rs:134:9:
 assertion failed: expiry.within(&Sweep::expired(600)) && !Sweep::expired(600).within(&expiry)
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 

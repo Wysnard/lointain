@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib derive::
 # defect: crates/core/src/derive.rs:560 edit: break luminance calculation
 # exit: 101
-# digest: 78290ad517382f7a
+# digest: fd34af8a0237f246
 FAIL  derive-palette. a planted defect made the check fail at crates/core/src/derive.rs:560: edit: break luminance calculation (exit 101)
 warning: unused variable: `r`
    --> crates/core/src/derive.rs:559:19
@@ -33,7 +33,7 @@ failures:
 
 ---- derive::tests::seen_in_the_dark_lifts_dark_colors_and_badge_stays_high_contrast stdout ----
 
-thread 'derive::tests::seen_in_the_dark_lifts_dark_colors_and_badge_stays_high_contrast' (24799438) panicked at crates/core/src/derive.rs:697:9:
+thread 'derive::tests::seen_in_the_dark_lifts_dark_colors_and_badge_stays_high_contrast' (24990893) panicked at crates/core/src/derive.rs:697:9:
 dark seed must be lifted for dark frames
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 

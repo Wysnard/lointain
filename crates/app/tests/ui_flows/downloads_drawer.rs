@@ -200,6 +200,7 @@ fn grouped_searchable_downloads_and_pause_resume_retry_cancel_clear() {
     // CEF confirms Paused -> row and controls reflect Paused.
     replay.borrow_mut().deliver(Event::Download(Download {
         id: 10,
+        tab: 0,
         name: "Trail maps.zip".into(),
         path: "/tmp/Trail maps.zip".into(),
         received: 12_000_000,
@@ -226,6 +227,7 @@ fn grouped_searchable_downloads_and_pause_resume_retry_cancel_clear() {
     // CEF confirms Going -> row and controls reflect Going.
     replay.borrow_mut().deliver(Event::Download(Download {
         id: 10,
+        tab: 0,
         name: "Trail maps.zip".into(),
         path: "/tmp/Trail maps.zip".into(),
         received: 13_000_000,
@@ -389,6 +391,7 @@ fn download_events_with_paused_state_round_trip() {
     });
     replay.borrow_mut().deliver(Event::Download(Download {
         id: 50,
+        tab: 0,
         name: "dataset.tar.gz".into(),
         path: "/tmp/dataset.tar.gz".into(),
         received: 5_000_000,
@@ -417,6 +420,7 @@ fn pause_and_resume_update_download_toast_only_on_cef_confirmation_in_matching_l
     });
     let mk = |id: u32, name: &str, state: DownloadState, private: bool| Download {
         id,
+        tab: 0,
         name: name.into(),
         path: format!("/tmp/{name}"),
         received: 1_000_000,
@@ -568,6 +572,7 @@ fn refined_row_alignment_stable_pause_resume_and_separated_footer() {
     let pause_pending = rect_of(&rt, "dl-pause-10");
     replay.borrow_mut().deliver(Event::Download(Download {
         id: 10,
+        tab: 0,
         name: "Trail maps.zip".into(),
         path: "/tmp/Trail maps.zip".into(),
         received: 12_000_000,
@@ -605,6 +610,7 @@ fn scenario_05_a_finished_download_whose_file_is_gone_shows_its_name_not_its_pat
     rt.state.on_engine(
         Event::Download(Download {
             id: 77,
+            tab: 0,
             name: "cafe\u{0301} #1.pdf".into(),
             url: "https://example.com/cafe%CC%81%20%231.pdf".into(),
             path: "/tmp/lointain-nonexistent-file-for-break-test.pdf".into(),

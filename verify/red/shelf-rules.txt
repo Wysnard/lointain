@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib shelf::
-# defect: crates/core/src/shelf.rs:56 edit: return non-None for zero timestamp in ago
+# defect: crates/core/src/shelf.rs:56 edit: return non-None for zero timestamp
 # exit: 101
-# digest: 14698bbcabe3598e
-FAIL  shelf-rules. a planted defect made the check fail at crates/core/src/shelf.rs:56: edit: return non-None for zero timestamp in ago (exit 101)
+# digest: 2bee068e02757f3b
+FAIL  shelf-rules. a planted defect made the check fail at crates/core/src/shelf.rs:56: edit: return non-None for zero timestamp (exit 101)
 running 3 tests
 . 1/3
 shelf::tests::ago_covers_every_unit_including_singular_month_and_year --- FAILED
@@ -12,7 +12,7 @@ failures:
 
 ---- shelf::tests::ago_covers_every_unit_including_singular_month_and_year stdout ----
 
-thread 'shelf::tests::ago_covers_every_unit_including_singular_month_and_year' (24806179) panicked at crates/core/src/shelf.rs:281:9:
+thread 'shelf::tests::ago_covers_every_unit_including_singular_month_and_year' (24998816) panicked at crates/core/src/shelf.rs:281:9:
 assertion `left == right` failed
   left: Some("0")
  right: None

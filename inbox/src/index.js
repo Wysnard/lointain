@@ -15,7 +15,11 @@ const KINDS = ["crash", "page", "bug", "idea"];
 const MAX = { note: 8000, email: 200, text: 16000 };
 const MAX_TRACKED_IPS = 4096;
 
-/** Ephemeral per-UTC-day IP counts, scoped per DB instance in tests and per isolate in production. */
+/**
+ * Ephemeral per-UTC-day IP counts, scoped per DB instance in tests and per Worker isolate in
+ * production. Intentionally kept in memory (never written to D1) so the inbox persists zero
+ * network addresses; Cloudflare's distributed `SENDER` rate limiter enforces cross-isolate bursts.
+ */
 const ipDayStores = new WeakMap();
 
 function ipDayBucket(env) {

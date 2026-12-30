@@ -580,3 +580,23 @@ impl Probe<'_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wake_in_returns_bounded_timeout_only_while_active() {
+        let mut s = State::demo();
+        assert_eq!(wake_in(&s), None, "idle bridge schedules no wake");
+
+        s.ext_bridge.page = Page::Loading;
+        s.ext_bridge.since = Some(Instant::now());
+        let w = wake_in(&s).expect("loading page schedules timeout wake");
+        assert!(w <= TIMEOUT, "loading timeout within TIMEOUT: {w:?}");
+
+        s.ext_bridge.page = Page::Closed;
+        s.ext_bridge.since = None;
+        assert_eq!(wake_in(&s), None, "closed idle bridge schedules no wake");
+    }
+}

@@ -320,7 +320,7 @@ pub fn poll(s: &mut State) {
     s.engine.send(Command::CreateTab { tab: MIRROR, url: MANAGER_URL.into(), jar });
 }
 
-/// Time until the current extension-mirror run times out or a failed jar retries, if any.
+/// Time until the current extension-mirror run times out or an open failed jar retries, if any.
 pub fn wake_in(s: &State) -> Option<Duration> {
     if let Some(run) = &s.ext_mirror.run {
         return Some(TIMEOUT.saturating_sub(run.since.elapsed()).max(Duration::from_millis(50)));
@@ -328,11 +328,12 @@ pub fn wake_in(s: &State) -> Option<Duration> {
     if !s.ext_mirror.look || !s.engine_live {
         return None;
     }
+    let open: BTreeSet<u64> = s.page_jars.values().flatten().map(|j| j.0).filter(|j| *j != 0).collect();
     s.ext_mirror
         .failed
-        .values()
-        .filter(|(n, _)| *n <= AGAIN.len())
-        .map(|(n, at)| AGAIN[n - 1].saturating_sub(at.elapsed()).max(Duration::from_millis(50)))
+        .iter()
+        .filter(|(jar, (n, _))| open.contains(jar) && !s.ext_mirror.done.contains(jar) && *n <= AGAIN.len())
+        .map(|(_, (n, at))| AGAIN[n - 1].saturating_sub(at.elapsed()).max(Duration::from_millis(50)))
         .min()
 }
 
@@ -526,5 +527,24 @@ mod tests {
             }
         }
         std::fs::remove_dir_all(&profile).unwrap();
+    }
+
+    #[test]
+    fn wake_in_tracks_open_failed_jars_and_ignores_closed_spaces() {
+        let mut s = State::demo();
+        s.engine_live = true;
+        s.ext_mirror.look = true;
+        assert_eq!(wake_in(&s), None, "idle mirror asks for no wake");
+
+        // Failed jar 99 whose Space has no open pages must NOT wake the UI (prevents 50ms spin).
+        s.ext_mirror.failed.insert(99, (1, Instant::now() - Duration::from_secs(60)));
+        assert_eq!(wake_in(&s), None, "closed Space failed jar must not schedule a wake");
+
+        // Failed jar 1 that IS open in page_jars schedules a bounded retry wake.
+        let t = s.b.current().active.unwrap();
+        s.page_jars.insert(t, Some(lointain_core::JarId(1)));
+        s.ext_mirror.failed.insert(1, (1, Instant::now()));
+        let w = wake_in(&s).expect("open failed jar must schedule a retry wake");
+        assert!(w <= AGAIN[0], "retry wake within backoff window: {w:?}");
     }
 }

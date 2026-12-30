@@ -268,7 +268,9 @@ fn wait_for_oauth_code(listener: TcpListener, expected_state: &str, timeout: Dur
                     );
                     let _ = stream.write_all(resp.as_bytes());
                     let _ = stream.flush();
-                    return Err("OAuth state mismatch; sign-in rejected.".into());
+                    // Ignore stray/forged requests and keep waiting until the matching state
+                    // arrives or the deadline expires (so a local process cannot DoS sign-in).
+                    continue;
                 }
                 let code = extract_query_param(&req, "code");
                 let html = if code.is_some() {
@@ -358,10 +360,14 @@ fn security_quote(s: &str) -> Option<String> {
 }
 
 fn save_keychain_via_stdin(account: &str, secret: &str) -> bool {
+    save_keychain_with_bin("security", account, secret)
+}
+
+fn save_keychain_with_bin(bin: &str, account: &str, secret: &str) -> bool {
     let (Some(a), Some(w)) = (security_quote(account), security_quote(secret)) else {
         return false;
     };
-    let Ok(mut child) = Command::new("security")
+    let Ok(mut child) = Command::new(bin)
         .arg("-i")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
@@ -464,7 +470,13 @@ mod tests {
             let mut resp1 = String::new();
             let _ = s1.read_to_string(&mut resp1);
             assert!(resp1.starts_with("HTTP/1.1 404"), "{resp1}");
-            // 2. Valid /callback with chunked headers and percent-encoded code succeeds.
+            // 2. Forged/wrong-state /callback gets 400 and does NOT abort the legitimate flow.
+            let mut s_bad = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            s_bad.write_all(b"GET /callback?state=wrong&code=stolen HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+            let mut resp_bad = String::new();
+            let _ = s_bad.read_to_string(&mut resp_bad);
+            assert!(resp_bad.starts_with("HTTP/1.1 400"), "{resp_bad}");
+            // 3. Valid /callback with chunked headers and percent-encoded code succeeds.
             let mut s2 = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
             s2.write_all(b"GET /callback?flag&state=state-token-123&code=ok%2Fcode HTTP/1.1\r\n").unwrap();
             std::thread::sleep(Duration::from_millis(20));
@@ -477,7 +489,7 @@ mod tests {
         t.join().unwrap();
         assert_eq!(code, "ok/code");
 
-        // 3. Mismatched state is rejected with 400 and Err.
+        // 4. If only a wrong-state request arrives before the deadline, it times out cleanly.
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let t = std::thread::spawn(move || {
@@ -487,9 +499,9 @@ mod tests {
             let _ = s.read_to_string(&mut resp);
             assert!(resp.starts_with("HTTP/1.1 400"), "{resp}");
         });
-        let err = wait_for_oauth_code(listener, "expected-state", Duration::from_secs(5)).unwrap_err();
+        let err = wait_for_oauth_code(listener, "expected-state", Duration::from_millis(200)).unwrap_err();
         t.join().unwrap();
-        assert!(err.contains("state"), "{err}");
+        assert!(err.contains("Timed out"), "{err}");
     }
 
     #[test]
@@ -509,6 +521,28 @@ mod tests {
         // Control chars rejected for security -i quoting.
         assert!(security_quote("bad\nsecret").is_none());
         assert_eq!(security_quote("a\"b\\c").as_deref(), Some("\"a\\\"b\\\\c\""));
+
+        // Verify `save_keychain_with_bin` pipes the secret over stdin and never passes it on argv.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let fake_bin = dir.join("fake-security.sh");
+            let argv_out = dir.join("argv.txt");
+            let stdin_out = dir.join("stdin.txt");
+            let script = format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\ncat > '{}'\n",
+                argv_out.display(),
+                stdin_out.display()
+            );
+            std::fs::write(&fake_bin, script).unwrap();
+            std::fs::set_permissions(&fake_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(save_keychain_with_bin(fake_bin.to_str().unwrap(), "openrouter", "sk-secret\"123"));
+            let argv = std::fs::read_to_string(&argv_out).unwrap();
+            let stdin = std::fs::read_to_string(&stdin_out).unwrap();
+            assert_eq!(argv.trim(), "-i", "only -i on argv, never the secret");
+            assert!(!argv.contains("sk-secret"));
+            assert_eq!(stdin.trim(), "add-generic-password -U -s lointain.ai -a \"openrouter\" -w \"sk-secret\\\"123\"");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

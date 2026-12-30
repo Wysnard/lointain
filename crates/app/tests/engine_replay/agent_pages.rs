@@ -165,11 +165,17 @@ impl Task {
         self.scripts().iter().any(|(_, p)| p.contains("elementFromPoint"))
     }
 
-    /// The agent asks `question` itself, and the person says yes.
-    fn ask_and_yes(&mut self, question: &str) {
+    /// The agent asks `question` itself without answering yet.
+    fn ask_only(&mut self, question: &str) -> std::sync::mpsc::Receiver<lointain_core::cli::IpcResponse> {
         let (reply, rx) = std::sync::mpsc::channel();
         let (fid, reply) = (self.fid, RefCell::new(Some(reply)));
         self.rt.update(|s, tx| lointain::agent_rows::ask(s, fid, question, None, None, 60, tx.clock(), reply.take().unwrap(), Default::default()));
+        rx
+    }
+
+    /// The agent asks `question` itself, and the person says yes.
+    fn ask_and_yes(&mut self, question: &str) {
+        let rx = self.ask_only(question);
         self.answer(true);
         assert!(rx.try_recv().unwrap().ok);
     }
@@ -185,7 +191,7 @@ impl Task {
 }
 
 fn button(words: &str) -> serde_json::Value {
-    serde_json::json!({ "ok": true, "words": words, "link": false, "card": false, "search": false })
+    serde_json::json!({ "ok": true, "words": words, "link": false, "card": false, "search": false, "message": false, "prices": [], "totals": [] })
 }
 
 #[test]
@@ -335,6 +341,17 @@ fn a_yes_the_agent_asked_for_covers_the_one_press_it_was_about() {
     t.page_says(button("Confirm booking"));
     assert!(!t.pressed());
 
+    // Host is bound at ASK time, not when Yes is clicked: navigating away before clicking Yes
+    // must NOT grant approval for the new site.
+    let mut t = task();
+    let _ask_rx = t.ask_only("Book Mill Street Hall for £280?");
+    let tab = TabId(t.tab);
+    t.rt.update(|s, _| s.b.tab_mut(tab).unwrap().url = "https://elsewhere.example/".into());
+    t.answer(true);
+    let _rx = t.press();
+    t.page_says(button("Confirm booking"));
+    assert!(!t.pressed(), "approval must stay bound to the host at ask time, not Yes-click time");
+
     // A yes to something else covers nothing.
     let mut t = task();
     ask_and_yes(&mut t, "Check the return ferry too?");
@@ -355,13 +372,19 @@ fn weighing_errors_and_parse_failures_fail_closed_never_pressing() {
     let resp = rx.try_recv().unwrap();
     assert!(!resp.ok && resp.error.as_deref().unwrap_or("").contains("could not check element safety"), "{resp:?}");
 
-    // 2. Malformed Target JSON (wrong field type) -> fails closed, never defaults to harmless Target.
-    let mut t = task();
-    let rx = t.press();
-    t.page_says(serde_json::json!({ "ok": true, "words": 12345 }));
-    assert!(!t.pressed(), "must never fail open on malformed target JSON");
-    let resp = rx.try_recv().unwrap();
-    assert!(!resp.ok && resp.error.as_deref().unwrap_or("").contains("could not inspect element"), "{resp:?}");
+    // 2. Malformed, incomplete, or misspelt Target JSON -> fails closed, never defaults to harmless Target.
+    for bad in [
+        serde_json::json!({ "ok": true, "words": 12345 }),
+        serde_json::json!({ "ok": true }),
+        serde_json::json!({ "ok": true, "word": "Pay", "link": false, "card": false, "search": false, "message": false, "prices": [], "totals": [] }),
+    ] {
+        let mut t = task();
+        let rx = t.press();
+        t.page_says(bad.clone());
+        assert!(!t.pressed(), "must never fail open on bad target JSON: {bad}");
+        let resp = rx.try_recv().unwrap();
+        assert!(!resp.ok && resp.error.as_deref().unwrap_or("").contains("could not inspect element"), "{bad}: {resp:?}");
+    }
 
     // 3. Missing element returns element not found directly without executing press_op.
     let mut t = task();

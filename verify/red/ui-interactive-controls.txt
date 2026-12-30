@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-ui --lib -- behaviour::wizard color_picker:: wizard:: button:: inputs:: horizon:: && sh verify/cargo-test.sh -q -p lointain-docs --lib -- behaviour::dialog behaviour::wizard behaviour::color_picker
 # defect: crates/ui/src/color_picker.rs:481 edit: invert Swatch contrast choice
 # exit: 101
-# digest: 87b218a0e67d27a2
+# digest: 6685c0e507b6339c
 FAIL  ui-interactive-controls. a planted defect made the check fail at crates/ui/src/color_picker.rs:481: edit: invert Swatch contrast choice (exit 101)
 running 16 tests
 ............ 12/16
@@ -12,10 +12,10 @@ failures:
 
 ---- color_picker::tests::swatch_hash_ink_meets_wcag_aa_across_air_palette_and_rgb_cube stdout ----
 
-thread 'color_picker::tests::swatch_hash_ink_meets_wcag_aa_across_air_palette_and_rgb_cube' (24813637) panicked at crates/ui/src/color_picker.rs:691:13:
+thread 'color_picker::tests::swatch_hash_ink_meets_wcag_aa_across_air_palette_and_rgb_cube' (25008602) panicked at crates/ui/src/color_picker.rs:695:13:
 assertion `left == right` failed: medium-light custom swatch must use dark ink on_light
   left: Some(Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 })
- right: Some(Color { r: 0.0055058664, g: 0.0053115087, b: 0.008289434, a: 1.0 })
+ right: Some(Color { r: 0.0014914387, g: 0.0014544651, b: 0.0020635119, a: 1.0 })
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 

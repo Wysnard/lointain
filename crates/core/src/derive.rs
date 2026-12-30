@@ -404,7 +404,7 @@ pub fn derive(inputs: &Inputs, mode: Mode, picked: Rgba) -> Palette {
     let solid = |hue: f32, contrast: f32, strength: f32| at_luminance(1.05 / contrast - 0.05, hue, strength);
 
     let ink = words(s.ink, if light { 0.0 } else { 0.3 });
-    let (on_dark, on_light) = ([1.0; 4], from_oklab([0.178, 0.004, -0.012]));
+    let (on_dark, on_light) = ([1.0; 4], from_oklab([0.115, 0.002, -0.006]));
     let accent = if night { picked } else { ink };
     let private_seed = read(if night { &inputs.night_private } else { &inputs.private });
     let private_hue = {

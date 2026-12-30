@@ -187,8 +187,8 @@ if ! out2=$(LOINTAIN_DEBUG=1 LOINTAIN_TEST_POPUPS=1 "$bin" --headless eval \
   exit 1
 fi
 
-if ! printf '%s\n' "$out2" | grep -q 'NAMED:OPENED'; then
-  echo "FAIL spa-pdf: named blank target 'pay' did not return a window (got: $out2)" >&2
+if ! printf '%s\n' "$out2" | grep -q 'NAMED:CANCELLED'; then
+  echo "FAIL spa-pdf: named blank target 'pay' was expected to be cancelled (not adopted via STRAY), got: $out2" >&2
   tail -20 "$log" >&2
   exit 1
 fi

@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-docs --lib -- live_wizard:: looks:: behaviour::wizard
 # defect: crates/docs/src/live_wizard.rs:82 edit: disable LiveWizard::asks gating
 # exit: 101
-# digest: fde5b2b5e375dffa
+# digest: 39254e25df403861
 FAIL  docs-wizard-and-looks. a planted defect made the check fail at crates/docs/src/live_wizard.rs:82: edit: disable LiveWizard::asks gating (exit 101)
 running 6 tests
 live_wizard::tests::live_wizard_state_transitions_and_asks_gating --- FAILED
@@ -13,13 +13,13 @@ failures:
 
 ---- live_wizard::tests::live_wizard_state_transitions_and_asks_gating stdout ----
 
-thread 'live_wizard::tests::live_wizard_state_transitions_and_asks_gating' (24809515) panicked at crates/docs/src/live_wizard.rs:261:9:
+thread 'live_wizard::tests::live_wizard_state_transitions_and_asks_gating' (25002892) panicked at crates/docs/src/live_wizard.rs:261:9:
 assertion failed: w.asks()
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- behaviour::wizard stdout ----
 
-thread 'behaviour::wizard' (24809514) panicked at crates/docs/src/behaviour.rs:979:5:
+thread 'behaviour::wizard' (25002891) panicked at crates/docs/src/behaviour.rs:979:5:
 on a name Return is the primary button, as in the welcome: here the step's own
 
 

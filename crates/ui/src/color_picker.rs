@@ -678,8 +678,12 @@ mod tests {
                 let c_light = l.on_light.contrast(colour);
                 let c_dark = l.on_dark.contrast(colour);
                 let best = c_light.max(c_dark);
-                assert!(best >= 4.0, "best of on_light/on_dark against {colour:?} should be high contrast (got {best:.2})");
+                assert!(best >= 4.5, "best of on_light/on_dark against {colour:?} must meet WCAG AA >= 4.5 (got {best:.3})");
             }
+            // Worst-case mid-luminance magenta rgb(200, 65, 175) must also meet >= 4.5:1.
+            let worst = Color::srgb_u8(200, 65, 175);
+            let worst_best = l.on_light.contrast(worst).max(l.on_dark.contrast(worst));
+            assert!(worst_best >= 4.5, "worst-case rgb(200, 65, 175) contrast must be >= 4.5 (got {worst_best:.3})");
             // Also verify rendered Swatch picks the higher-contrast ink for a medium-light colour (lum ~0.30).
             let mid = Color::srgb_u8(140, 155, 165);
             assert!(mid.luminance() > 0.179 && mid.luminance() < 0.45);

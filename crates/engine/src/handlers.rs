@@ -543,7 +543,7 @@ wrap_download_handler! {
             // person's, the address is not kept ("Retry" is not offered for it).
             let private = PRIVATE_DOWNLOADS.with(|d| d.borrow().contains(&id));
             let url = if private { String::new() } else { CefString::from(&item.original_url()).to_string() };
-            emit(Event::Download(Download { id, name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state, url, private }));
+            emit(Event::Download(Download { id, tab: key_of(&self.key), name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state, url, private }));
             // Chrome opens its download bubble over the page as a download starts and ends; the
             // sidebar shows it instead. No setting turns the bubble off in this CEF, so it is
             // ordered out as it appears.

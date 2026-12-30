@@ -1,0 +1,24 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-engine --lib mac::updater::tests
+# defect: crates/engine/src/mac/updater.rs:134 edit: suppress MockSparkleController checkForUpdates callback
+# exit: 101
+# digest: 419e66111d91ccf2
+FAIL  updater-objc-msg-send. a planted defect made the check fail at crates/engine/src/mac/updater.rs:134: edit: suppress MockSparkleController checkForUpdates callback (exit 101)
+running 1 test
+mac::updater::tests::bundle_and_sparkle_msg_send_encodings_match --- FAILED
+
+failures:
+
+---- mac::updater::tests::bundle_and_sparkle_msg_send_encodings_match stdout ----
+
+thread 'mac::updater::tests::bundle_and_sparkle_msg_send_encodings_match' (25012833) panicked at crates/engine/src/mac/updater.rs:156:13:
+assertion failed: CHECK_CALLED.load(Ordering::SeqCst)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    mac::updater::tests::bundle_and_sparkle_msg_send_encodings_match
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 113 filtered out; finished in 0.61s
+
+error: test failed, to rerun pass `-p lointain-engine --lib`

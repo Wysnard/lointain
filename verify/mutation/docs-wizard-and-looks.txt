@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-docs --lib -- live_wizard:: looks:: behaviour::wizard
 mutate docs-wizard-and-looks
-files crates/docs/src/live_wizard.rs
-planted 1 edits from the list you wrote.
-killed    1. The check failed on a planted defect.
+files crates/docs/src/live_wizard.rs, crates/docs/src/looks.rs
+planted 2 edits from the list you wrote.
+killed    2. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     1 of 1 caught of the defects that ran, 100%.
+score     2 of 2 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -14,3 +14,4 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 
 every defect
   killed    crates/docs/src/live_wizard.rs:82  edit: disable LiveWizard::asks gating. exit 101
+  killed    crates/docs/src/looks.rs:111  edit: fail look level verification. exit 101

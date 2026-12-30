@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib chatgpt::
 # defect: crates/core/src/chatgpt.rs:258 edit: always treat JWT exp as fresh
 # exit: 101
-# digest: 20102d001b23861b
+# digest: 65e841c92f1bd187
 FAIL  chatgpt-oauth. a planted defect made the check fail at crates/core/src/chatgpt.rs:258: edit: always treat JWT exp as fresh (exit 101)
 warning: unused variable: `exp`
    --> crates/core/src/chatgpt.rs:258:57
@@ -35,7 +35,7 @@ failures:
 
 ---- chatgpt::tests::an_identity_is_believed_only_when_every_claim_fits stdout ----
 
-thread 'chatgpt::tests::an_identity_is_believed_only_when_every_claim_fits' (24797895) panicked at crates/core/src/chatgpt/tests.rs:92:9:
+thread 'chatgpt::tests::an_identity_is_believed_only_when_every_claim_fits' (24989672) panicked at crates/core/src/chatgpt/tests.rs:92:9:
 assertion `left == right` failed: exp 1799999939
   left: Ok(Registration { client_id: "oaiapp_1", subject: "user-1", email: Some("a@example.com") })
  right: Err(Unverified)

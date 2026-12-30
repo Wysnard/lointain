@@ -210,9 +210,10 @@ pub fn on_event(s: &mut State, d: Download) {
                 eprintln!("lointain: download started: {}", d.name);
             }
             if !d.private
-                && let Some(jar) = s
-                    .b
-                    .space_jar(s.b.active_space)
+                && let Some(jar) = (d.tab != 0)
+                    .then(|| s.b.tab_jar(lointain_core::TabId(d.tab)))
+                    .flatten()
+                    .or_else(|| s.b.space_jar(s.b.active_space))
                     .or_else(|| s.b.private_return.and_then(|sp| s.b.space_jar(sp)))
             {
                 s.download_jars.insert(d.id, jar);
@@ -1066,6 +1067,7 @@ mod tests {
             &mut s,
             Download {
                 id: 1,
+                tab: 0,
                 name: "public-done.zip".into(),
                 path: "/tmp/public-done.zip".into(),
                 received: 100,
@@ -1080,6 +1082,7 @@ mod tests {
             &mut s,
             Download {
                 id: 2,
+                tab: 0,
                 name: "public-going.zip".into(),
                 path: "/tmp/public-going.zip".into(),
                 received: 50,
@@ -1094,6 +1097,7 @@ mod tests {
             &mut s,
             Download {
                 id: 3,
+                tab: 0,
                 name: "secret-failed.pdf".into(),
                 path: "/tmp/secret-failed.pdf".into(),
                 received: 0,
@@ -1123,6 +1127,7 @@ mod tests {
             &mut s,
             Download {
                 id: 4,
+                tab: 0,
                 name: "shared.pdf".into(),
                 path: "/tmp/shared.pdf".into(),
                 received: 100,
@@ -1144,6 +1149,7 @@ mod tests {
             &mut s,
             Download {
                 id: 5,
+                tab: 0,
                 name: "normal-failed.pdf".into(),
                 path: "/tmp/normal-failed.pdf".into(),
                 received: 0,
@@ -1158,6 +1164,7 @@ mod tests {
             &mut s,
             Download {
                 id: 6,
+                tab: 0,
                 name: "shared.pdf".into(),
                 path: "/tmp/shared.pdf".into(),
                 received: 100,
@@ -1289,6 +1296,7 @@ mod tests {
             &mut s,
             Download {
                 id: 77,
+                tab: 0,
                 name: "statement.pdf".into(),
                 path: "/tmp/statement.pdf".into(),
                 received: 0,
@@ -1311,5 +1319,43 @@ mod tests {
         s.created.retain(|t| s.b.tab(*t).is_some());
         s.b.switch_space(work).unwrap();
         assert!(!retry(&mut s, 77), "must not retry a Personal download through Work's jar");
+
+        // Cross-Space late first event (F3 & F4): a download initiated in Work's tab whose first
+        // Download event arrives after the user switched to Personal must STILL record Work's jar!
+        let personal_tab = s.b.new_tab(personal, "https://personal.example/").unwrap();
+        s.created.insert(personal_tab);
+        s.b.switch_space(personal).unwrap();
+        let (engine, replay) = engine::seam::Replay::shared(vec![]);
+        s.engine = engine;
+        on_event(
+            &mut s,
+            Download {
+                id: 88,
+                tab: work_tab.0,
+                name: "payslip.pdf".into(),
+                path: "/tmp/payslip.pdf".into(),
+                received: 0,
+                total: 100,
+                speed: 0,
+                state: DownloadState::Failed,
+                url: "https://work.example/payslip.pdf".into(),
+                private: false,
+            },
+        );
+        assert_eq!(s.download_jars.get(&88).copied(), s.b.space_jar(work), "must bind to originating Work tab's jar");
+        // Retrying while on Personal MUST use Work's live tab (Work's jar), NEVER Personal's tab/jar.
+        assert!(retry(&mut s, 88));
+        assert!(
+            replay.borrow().sent.iter().any(|c| matches!(c, engine::Command::StartDownload { tab, url } if *tab == work_tab.0 && url == "https://work.example/payslip.pdf")),
+            "retry must target Work's live tab, sent: {:?}",
+            replay.borrow().sent
+        );
+        assert!(
+            !replay.borrow().sent.iter().any(|c| matches!(c, engine::Command::StartDownload { tab, .. } if *tab == personal_tab.0)),
+            "retry must never target Personal's tab"
+        );
+        // Back in Work with Work's live tab, retry also succeeds via Work's live tab (no F4 regression).
+        s.b.switch_space(work).unwrap();
+        assert!(retry(&mut s, 88));
     }
 }

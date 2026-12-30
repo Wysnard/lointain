@@ -1,11 +1,17 @@
 $ sh verify/cargo-test.sh -q -p lointain-core --lib derive::
 mutate derive-palette
 files crates/core/src/derive.rs
-planted 1 edits from the list you wrote.
+planted 3 edits from the list you wrote.
 killed    1. The check failed on a planted defect.
-survived  0. The check passed with the defect in place.
+survived  2. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     1 of 1 caught of the defects that ran, 100%.
+score     1 of 3 caught of the defects that ran, 33.3%.
+
+survivors. Each is a defect the check did not notice.
+  crates/core/src/derive.rs:407  edit: make on_light white so contrast breaks
+  crates/core/src/derive.rs:464  edit: allow NaN on negative dark command luminance
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -14,3 +20,5 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 
 every defect
   killed    crates/core/src/derive.rs:560  edit: break luminance calculation. exit 101
+  survived  crates/core/src/derive.rs:407  edit: make on_light white so contrast breaks
+  survived  crates/core/src/derive.rs:464  edit: allow NaN on negative dark command luminance

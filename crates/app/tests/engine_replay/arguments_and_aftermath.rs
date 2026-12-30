@@ -110,7 +110,7 @@ fn find_previous_no_matches_close_and_reopen() {
 fn dismissing_a_finished_download_cancels_nothing() {
     use lointain_engine::{Download, DownloadState};
     let (mut rt, replay) = after_open_page(&[], |_| {});
-    let d = |state| Download { id: 9, name: "done.zip".into(), path: "/tmp/done.zip".into(), received: 5, total: 10, speed: 1, state, url: "https://www.gnu.org/done.zip".into(), private: false };
+    let d = |state| Download { id: 9, tab: 0, name: "done.zip".into(), path: "/tmp/done.zip".into(), received: 5, total: 10, speed: 1, state, url: "https://www.gnu.org/done.zip".into(), private: false };
     deliver(&mut rt, &replay, Event::Download(d(DownloadState::Going)));
     deliver(&mut rt, &replay, Event::Download(d(DownloadState::Done)));
     assert_eq!(rt.state.downloads[0].state, DownloadState::Done, "the card follows Chromium's state");
@@ -468,13 +468,13 @@ fn an_opened_page_is_saved_for_next_time() {
 fn a_download_from_start_to_finish() {
     use lointain_engine::{Download, DownloadState as D};
     let (mut rt, replay) = after_open_page(&[], |_| {});
-    let ev = |id: u32, name: &str, received: i64, total: i64, state| Event::Download(Download { id, name: name.into(), path: if name.is_empty() { String::new() } else { format!("/tmp/{name}") }, received, total, speed: 100, state, url: format!("https://www.gnu.org/{id}"), private: false });
+    let ev = |id: u32, name: &str, received: i64, total: i64, state| Event::Download(Download { id, tab: 0, name: name.into(), path: if name.is_empty() { String::new() } else { format!("/tmp/{name}") }, received, total, speed: 100, state, url: format!("https://www.gnu.org/{id}"), private: false });
     deliver(&mut rt, &replay, ev(1, "", 0, 0, D::Going));
     assert!(rt.state.downloads.is_empty(), "a nameless first event makes no card");
     deliver(&mut rt, &replay, ev(1, "a.zip", 100, 1000, D::Going));
     let first = lointain::downloads::status(&rt.state.downloads[0]);
     // Chromium picks the final path once the name is settled: the card takes it.
-    replay.borrow_mut().deliver(Event::Download(Download { id: 1, name: "a.zip".into(), path: "/tmp/a (1).zip".into(), received: 300, total: 1000, speed: 100, state: D::Going, url: String::new(), private: false }));
+    replay.borrow_mut().deliver(Event::Download(Download { id: 1, tab: 0, name: "a.zip".into(), path: "/tmp/a (1).zip".into(), received: 300, total: 1000, speed: 100, state: D::Going, url: String::new(), private: false }));
     settle(&mut rt);
     assert_eq!(rt.state.downloads[0].path, "/tmp/a (1).zip", "a new path replaces the old");
     deliver(&mut rt, &replay, ev(1, "a.zip", 600, 2000, D::Going));
@@ -503,7 +503,7 @@ fn a_download_from_start_to_finish() {
 fn downloads_can_stay_out_of_the_sidebar() {
     use lointain_engine::{Download, DownloadState};
     let (mut rt, replay) = after_open_page(&[], |s| { let _ = s.set_setting("downloads.sidebar", lointain_core::config_edit::TomlValue::Bool(false)); });
-    deliver(&mut rt, &replay, Event::Download(Download { id: 1, name: "a.zip".into(), path: "/tmp/a.zip".into(), received: 1, total: 2, speed: 1, state: DownloadState::Going, url: String::new(), private: false }));
+    deliver(&mut rt, &replay, Event::Download(Download { id: 1, tab: 0, name: "a.zip".into(), path: "/tmp/a.zip".into(), received: 1, total: 2, speed: 1, state: DownloadState::Going, url: String::new(), private: false }));
     assert!(texts_in(&rt, "downloads").is_empty() && !texts(&rt).iter().any(|t| t == "a.zip"));
     played_to_the_end(&replay, "downloads-off");
 }
