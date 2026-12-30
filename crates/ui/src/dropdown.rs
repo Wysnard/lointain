@@ -85,13 +85,20 @@ pub struct Dropdown<'a> {
     open: bool,
     within: String,
     disabled: bool,
+    menu_min_w: f32,
 }
 
 impl<'a> Dropdown<'a> {
     /// A medium dropdown with no options yet. `key` names it on the page (its options are keyed
     /// `key-value`) and `label` is its name for a screen reader.
     pub fn new(l: &'a Look, key: impl Into<String>, label: impl Into<String>) -> Self {
-        Dropdown { l, key: key.into(), label: label.into(), options: Vec::new(), current: String::new(), placeholder: "Choose…".into(), size: Size::Medium, open: false, within: String::new(), disabled: false }
+        Dropdown { l, key: key.into(), label: label.into(), options: Vec::new(), current: String::new(), placeholder: "Choose…".into(), size: Size::Medium, open: false, within: String::new(), disabled: false, menu_min_w: 200.0 }
+    }
+
+    /// Minimum width of the floating menu card, when options carry longer names and notes.
+    pub fn menu_min_w(mut self, w: f32) -> Self {
+        self.menu_min_w = w;
+        self
     }
 
     /// The options, each a value and the word shown for it. A `Choice` can add a dot and a note.
@@ -239,7 +246,7 @@ impl<'a> Dropdown<'a> {
                 }
             })
         });
-        let card = menu::card(l, rows.collect(), None).role("listbox").label(self.label).min_w(200.0).max_w(320.0).max_h(320.0);
+        let card = menu::card(l, rows.collect(), None).role("listbox").label(self.label).min_w(self.menu_min_w).max_w(320.0).max_h(320.0);
         Popup::under(key).within(self.within).mount(b, card, shut)
     }
 }

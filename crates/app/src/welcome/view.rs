@@ -370,6 +370,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
     let source_trigger = Dropdown::new(l, "welcome-browser", "Import from")
         .options(browsers)
         .current(source.id())
+        .menu_min_w(248.0)
         .open(&s.open_menu)
         .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, id, _| {
             if let Some(&kind) = IMPORT_BROWSER_ORDER.iter().find(|k| k.id() == id) {

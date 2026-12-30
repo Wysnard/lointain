@@ -833,6 +833,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .options(browsers)
         .current(picked)
         .placeholder(st.source.label())
+        .menu_min_w(248.0)
         .open(&s.open_menu)
         .within("settings-root")
         .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, id, _| {
