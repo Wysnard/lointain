@@ -6,8 +6,10 @@ use std::process::Command;
 
 use lointain_core::bookmark_import::parse_bookmarks_file_str;
 use lointain_core::import::{
-    BrowserKind, ImportBundle, ImportedBookmark, SEARCH_HISTORY_LIMIT, parse_chromium_bookmarks,
-    parse_safari_bookmarks_json, parse_search_bookmarks, parse_search_history, parse_search_pins,
+    BrowserKind, ImportBundle, ImportedBookmark, ImportedSpace, SEARCH_HISTORY_LIMIT,
+    parse_chromium_bookmarks, parse_safari_bookmarks_json, parse_search_archive,
+    parse_search_bookmarks, parse_search_history, parse_search_pins_by_space,
+    parse_search_session_tabs, parse_search_spaces,
 };
 
 use crate::browser_db::BrowserDb;
@@ -135,12 +137,17 @@ fn detect_safari(safari_dir: &Path) -> DetectedBrowser {
 pub(crate) fn detect_search(profile_dir: PathBuf) -> DetectedBrowser {
     let has_bookmarks = profile_dir.join("bookmarks.json").is_file() || profile_dir.join("pins.json").is_file();
     let has_history = profile_dir.join("history.json").is_file();
-    if has_bookmarks || has_history {
-        let note = match (has_bookmarks, has_history) {
-            (true, true) => "Bookmarks and history ready".into(),
-            (true, false) => "Bookmarks ready".into(),
-            (false, true) => "History ready".into(),
-            (false, false) => unreachable!(),
+    let has_tabs = profile_dir.join("session.json").is_file() || profile_dir.join("archive.json").is_file();
+    if has_bookmarks || has_history || has_tabs {
+        let note = match (has_bookmarks, has_tabs, has_history) {
+            (true, true, true) => "Bookmarks, tabs and history ready".into(),
+            (true, false, true) => "Bookmarks and history ready".into(),
+            (true, true, false) => "Bookmarks and tabs ready".into(),
+            (true, false, false) => "Bookmarks ready".into(),
+            (false, true, true) => "Tabs and history ready".into(),
+            (false, true, false) => "Tabs ready".into(),
+            (false, false, true) => "History ready".into(),
+            (false, false, false) => unreachable!(),
         };
         DetectedBrowser {
             kind: BrowserKind::Search,
@@ -177,16 +184,32 @@ pub fn import_browser(kind: BrowserKind, profile: &Path) -> Result<ImportBundle,
 pub(crate) fn read_search_pins_and_bookmarks(
     profile: &Path,
 ) -> (Vec<ImportedBookmark>, Vec<ImportedBookmark>, Vec<&'static str>) {
-    let mut unread = Vec::new();
+    let (groups, bookmarks, unread) = read_search_pins_by_space_and_bookmarks(profile);
+    let mut seen = std::collections::HashSet::new();
     let mut pins = Vec::new();
+    for (_, group) in groups {
+        for pin in group {
+            if seen.insert(pin.url.clone()) {
+                pins.push(pin);
+            }
+        }
+    }
+    (pins, bookmarks, unread)
+}
+
+fn read_search_pins_by_space_and_bookmarks(
+    profile: &Path,
+) -> (Vec<(String, Vec<ImportedBookmark>)>, Vec<ImportedBookmark>, Vec<&'static str>) {
+    let mut unread = Vec::new();
+    let mut pin_groups = Vec::new();
     let mut bookmarks = Vec::new();
 
     let pins_path = profile.join("pins.json");
     if pins_path.is_file() {
         let parsed = std::fs::read_to_string(&pins_path)
             .map_err(|e| format!("Could not read pins.json: {e}"))
-            .and_then(|raw| parse_search_pins(&raw));
-        pins = or_unread(parsed, "pins", &mut unread);
+            .and_then(|raw| parse_search_pins_by_space(&raw));
+        pin_groups = or_unread(parsed, "pins", &mut unread);
     }
 
     let bm_path = profile.join("bookmarks.json");
@@ -197,20 +220,70 @@ pub(crate) fn read_search_pins_and_bookmarks(
         bookmarks = or_unread(parsed, "bookmarks", &mut unread);
     }
 
-    (pins, bookmarks, unread)
+    (pin_groups, bookmarks, unread)
 }
 
 fn import_search(profile: &Path) -> Result<ImportBundle, String> {
-    let (pins, raw_bookmarks, unread) = read_search_pins_and_bookmarks(profile);
-    let pin_urls: std::collections::HashSet<&str> = pins.iter().map(|p| p.url.as_str()).collect();
+    let (pin_groups, raw_bookmarks, unread) = read_search_pins_by_space_and_bookmarks(profile);
+
+    // Optional space metadata from `icloud.json` (best-effort; missing or unreadable falls back to
+    // numbered Space names when multiple space UUIDs exist in `pins.json`).
+    let space_meta: std::collections::HashMap<String, (String, Option<usize>)> = {
+        let icloud_path = profile.join("icloud.json");
+        if icloud_path.is_file() {
+            std::fs::read_to_string(&icloud_path)
+                .ok()
+                .and_then(|raw| parse_search_spaces(&raw).ok())
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(id, name, colour)| (id, (name, colour)))
+                .collect()
+        } else {
+            std::collections::HashMap::new()
+        }
+    };
+
+    // Primary space's pins go into `bundle.pins` (target Space); additional spaces go into `extra_spaces`.
+    let primary_idx = pin_groups
+        .iter()
+        .position(|(id, _)| id == "00000000-0000-0000-0000-000000000001")
+        .unwrap_or(0);
+    let mut pins = Vec::new();
+    let mut extra_spaces = Vec::new();
+    for (idx, (space_id, group_pins)) in pin_groups.into_iter().enumerate() {
+        if idx == primary_idx {
+            pins = group_pins;
+        } else if !group_pins.is_empty() {
+            let (meta_name, colour) = space_meta
+                .get(&space_id)
+                .cloned()
+                .unwrap_or_else(|| (String::new(), None));
+            let name = if meta_name.is_empty() {
+                format!("Search Space {}", extra_spaces.len() + 2)
+            } else {
+                meta_name
+            };
+            extra_spaces.push(ImportedSpace { name, colour, pins: group_pins });
+        }
+    }
+
+    let pin_urls: std::collections::HashSet<&str> = pins
+        .iter()
+        .chain(extra_spaces.iter().flat_map(|s| s.pins.iter()))
+        .map(|p| p.url.as_str())
+        .collect();
     let bookmarks = raw_bookmarks
         .into_iter()
         .filter(|bm| !pin_urls.contains(bm.url.as_str()))
         .collect();
+
     let mut bundle = ImportBundle {
         pins,
         bookmarks,
         history: Vec::new(),
+        tabs: Vec::new(),
+        archive: Vec::new(),
+        extra_spaces,
         unread,
     };
 
@@ -222,7 +295,23 @@ fn import_search(profile: &Path) -> Result<ImportBundle, String> {
         bundle.history = or_unread(history, "history", &mut bundle.unread);
     }
 
-    unless_empty(bundle, "No bookmarks or history found in Search Browser.")
+    let session_path = profile.join("session.json");
+    if session_path.is_file() {
+        let tabs = std::fs::read_to_string(&session_path)
+            .map_err(|e| format!("Could not read session.json: {e}"))
+            .and_then(|raw| parse_search_session_tabs(&raw));
+        bundle.tabs = or_unread(tabs, "tabs", &mut bundle.unread);
+    }
+
+    let archive_path = profile.join("archive.json");
+    if archive_path.is_file() {
+        let archive = std::fs::read_to_string(&archive_path)
+            .map_err(|e| format!("Could not read archive.json: {e}"))
+            .and_then(|raw| parse_search_archive(&raw));
+        bundle.archive = or_unread(archive, "archive", &mut bundle.unread);
+    }
+
+    unless_empty(bundle, "No bookmarks, tabs or history found in Search Browser.")
 }
 
 fn import_chromium(profile: &Path) -> Result<ImportBundle, String> {
@@ -301,7 +390,13 @@ fn or_unread<T>(read: Result<Vec<T>, String>, what: &'static str, unread: &mut V
 }
 
 fn unless_empty(bundle: ImportBundle, nothing: &str) -> Result<ImportBundle, String> {
-    if !bundle.pins.is_empty() || !bundle.bookmarks.is_empty() || !bundle.history.is_empty() {
+    if !bundle.pins.is_empty()
+        || !bundle.bookmarks.is_empty()
+        || !bundle.history.is_empty()
+        || !bundle.tabs.is_empty()
+        || !bundle.archive.is_empty()
+        || !bundle.extra_spaces.is_empty()
+    {
         Ok(bundle)
     } else if bundle.unread.is_empty() {
         Err(nothing.into())
@@ -514,6 +609,43 @@ mod tests {
         std::fs::write(dir.join("bookmarks.json"), "not json").unwrap();
         let partial2 = import_browser(BrowserKind::Search, &dir).unwrap();
         assert_eq!((partial2.pins.len(), partial2.bookmarks.len(), partial2.history.len(), partial2.unread), (0, 0, 1, vec!["bookmarks"]));
+
+        // Full multi-space + session.json + archive.json profile:
+        let full = profile("search-all");
+        std::fs::write(
+            full.join("pins.json"),
+            r#"{
+                "00000000-0000-0000-0000-000000000001":[{"id":"p1","home":"https://home.example/","title":"Home"}],
+                "00000000-0000-0000-0000-000000000002":[{"id":"p2","home":"https://work.example/","title":"Work"}]
+            }"#,
+        )
+        .unwrap();
+        std::fs::write(
+            full.join("icloud.json"),
+            r#"{"values":{"spaces":"W3siaWQiOiIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDEiLCJuYW1lIjoiUGVyc29uYWwiLCJjb2xvdXIiOjB9LHsiaWQiOiIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDIiLCJuYW1lIjoiV29yayIsImNvbG91ciI6Mn1d"}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            full.join("session.json"),
+            r#"{"tabs":[{"url":"https://home.example/","pinID":"p1","title":"Home"},{"url":"https://tab1.example/","title":"Tab 1"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            full.join("archive.json"),
+            r#"[{"id":"a1","url":"https://closed.example/","title":"Closed","closed":"2026-12-26T22:29:25Z"}]"#,
+        )
+        .unwrap();
+        let det_all = detect_search(full.clone());
+        assert!(det_all.installed);
+        assert_eq!(det_all.note, "Bookmarks and tabs ready");
+        let got_all = import_browser(BrowserKind::Search, &full).unwrap();
+        assert!(got_all.unread.is_empty());
+        assert_eq!(got_all.pins.len(), 1);
+        assert_eq!(got_all.extra_spaces.len(), 1);
+        assert_eq!(got_all.extra_spaces[0].name, "Work");
+        assert_eq!(got_all.tabs.len(), 1);
+        assert_eq!(got_all.archive.len(), 1);
+        let _ = std::fs::remove_dir_all(&full);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

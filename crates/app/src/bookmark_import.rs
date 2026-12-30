@@ -276,10 +276,31 @@ fn start_initial_scan(s: &mut State) {
     s.bookmark_import.rx = Some(rx);
     std::thread::spawn(move || {
         let browsers = migrate::detect_browsers();
-        let has_bookmarks = |b: &DetectedBrowser| b.installed && b.note != "History ready";
-        let initial = browsers
-            .iter()
-            .find(|b| has_bookmarks(b) && !b.needs_permission)
+        let has_bookmarks = |b: &DetectedBrowser| b.installed && b.note.contains("Bookmarks");
+        let default_kind = match crate::default_browser::check_status() {
+            crate::default_browser::DefaultBrowserStatus::Other { current_name: Some(name) } => {
+                let lower = name.trim().to_ascii_lowercase();
+                if lower.contains("chrome") {
+                    Some(BrowserKind::Chrome)
+                } else if lower == "search" || lower == "search.app" || lower.contains("search browser") || lower.contains("searchbrowser") {
+                    Some(BrowserKind::Search)
+                } else if lower.contains("arc") {
+                    Some(BrowserKind::Arc)
+                } else if lower.contains("safari") {
+                    Some(BrowserKind::Safari)
+                } else if lower.contains("brave") {
+                    Some(BrowserKind::Brave)
+                } else if lower.contains("firefox") {
+                    Some(BrowserKind::Firefox)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+        let initial = default_kind
+            .and_then(|dk| browsers.iter().find(|b| b.kind == dk && has_bookmarks(b) && !b.needs_permission))
+            .or_else(|| browsers.iter().find(|b| has_bookmarks(b) && !b.needs_permission))
             .or_else(|| browsers.iter().find(|b| has_bookmarks(b)))
             .map(|b| b.kind)
             .unwrap_or(BrowserKind::Safari);
@@ -795,15 +816,15 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
             !st.browsers
                 .iter()
                 .find(|b| b.kind == kind)
-                .is_some_and(|b| b.installed && b.note != "History ready")
+                .is_some_and(|b| b.installed && b.note.contains("Bookmarks"))
         });
     }
     let browsers = ordered_browsers.into_iter().map(|kind| {
         let det = st.browsers.iter().find(|b| b.kind == kind);
-        let ready = det.is_some_and(|b| b.installed && b.note != "History ready");
+        let ready = det.is_some_and(|b| b.installed && b.note.contains("Bookmarks"));
         let missing = st.scanned && !ready;
         let note = match det {
-            Some(b) if b.installed && b.note == "History ready" => "No bookmarks",
+            Some(b) if b.installed && !b.note.contains("Bookmarks") => "No bookmarks",
             Some(b) if b.installed && !b.needs_permission => "Ready",
             Some(b) if b.needs_permission => "Needs access",
             Some(_) => "Not found",

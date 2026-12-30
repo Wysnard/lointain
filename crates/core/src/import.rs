@@ -77,6 +77,19 @@ pub struct ImportedHistory {
     pub last: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportedTab {
+    pub title: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportedSpace {
+    pub name: String,
+    pub colour: Option<usize>,
+    pub pins: Vec<ImportedBookmark>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ImportBundle {
     /// Explicit pinned sites from browsers that distinguish pins (e.g. Search Browser `pins.json`).
@@ -84,7 +97,13 @@ pub struct ImportBundle {
     pub pins: Vec<ImportedBookmark>,
     pub bookmarks: Vec<ImportedBookmark>,
     pub history: Vec<ImportedHistory>,
-    /// What the browser has but could not be read: "pins", "bookmarks", "history".
+    /// Open non-pinned tabs (e.g. Search Browser `session.json`).
+    pub tabs: Vec<ImportedTab>,
+    /// Recently closed/archived tabs (e.g. Search Browser `archive.json`), placed on Lointain's Shelf.
+    pub archive: Vec<ImportedTab>,
+    /// Additional Spaces from multi-space browsers (e.g. Search Browser `icloud.json` + `pins.json`).
+    pub extra_spaces: Vec<ImportedSpace>,
+    /// What the browser has but could not be read: "pins", "bookmarks", "history", "tabs", "archive".
     pub unread: Vec<&'static str>,
 }
 
@@ -94,6 +113,9 @@ pub struct ImportSummary {
     pub bookmarks_added: usize,
     pub pinned_added: usize,
     pub history_added: usize,
+    pub tabs_added: usize,
+    pub archived_added: usize,
+    pub spaces_added: usize,
 }
 
 /// True for normal web URLs worth importing (skips internal browser pages, javascript: links,
@@ -211,34 +233,72 @@ pub fn parse_search_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>, String
     for item in items {
         walk_search_bookmark(item, &mut path, &mut raw);
     }
-    // Count how many distinct full paths end with each leaf folder name (case-insensitive).
-    let mut leaf_paths: std::collections::HashMap<String, std::collections::HashSet<Vec<String>>> =
-        std::collections::HashMap::new();
-    for (_, _, p) in &raw {
-        if let Some(leaf) = p.last() {
-            leaf_paths.entry(leaf.to_ascii_lowercase()).or_default().insert(p.clone());
+    // Build a unique display label for each distinct folder path, climbing ancestors when
+    // leaf names collide and preserving the leaf's own name within `MAX_FOLDER_NAME`.
+    let distinct_paths: std::collections::BTreeSet<Vec<String>> = raw
+        .iter()
+        .filter(|(_, _, p)| !p.is_empty())
+        .map(|(_, _, p)| p.clone())
+        .collect();
+    let mut path_labels: std::collections::HashMap<Vec<String>, String> = std::collections::HashMap::new();
+    let mut depth_for: std::collections::HashMap<Vec<String>, usize> =
+        distinct_paths.iter().map(|p| (p.clone(), 1usize)).collect();
+    // Increase suffix depth until all distinct paths have distinct case-insensitive labels (or reach full depth).
+    loop {
+        let mut by_label: std::collections::HashMap<String, Vec<Vec<String>>> = std::collections::HashMap::new();
+        for p in &distinct_paths {
+            let d = depth_for[p].min(p.len());
+            let label = format_disambiguated_folder(&p[p.len() - d..]);
+            by_label.entry(label.to_ascii_lowercase()).or_default().push(p.clone());
+        }
+        let mut grew = false;
+        for group in by_label.values() {
+            if group.len() > 1 {
+                for p in group {
+                    let cur = depth_for[p];
+                    if cur < p.len() {
+                        depth_for.insert(p.clone(), cur + 1);
+                        grew = true;
+                    }
+                }
+            }
+        }
+        if !grew {
+            for p in &distinct_paths {
+                let d = depth_for[p].min(p.len());
+                path_labels.insert(p.clone(), format_disambiguated_folder(&p[p.len() - d..]));
+            }
+            break;
         }
     }
     let out = raw
         .into_iter()
         .map(|(title, url, p)| {
-            let folder = match p.last() {
-                None => None,
-                Some(leaf) => {
-                    let ambiguous = leaf_paths
-                        .get(&leaf.to_ascii_lowercase())
-                        .is_some_and(|set| set.len() > 1);
-                    if ambiguous && p.len() >= 2 {
-                        Some(format!("{} / {}", p[p.len() - 2], leaf))
-                    } else {
-                        Some(leaf.clone())
-                    }
-                }
-            };
+            let folder = if p.is_empty() { None } else { path_labels.get(&p).cloned() };
             ImportedBookmark { title, url, folder }
         })
         .collect();
     Ok(out)
+}
+
+/// Joins path segments as `"Parent / Leaf"`, shortening ancestor prefixes first if needed so the
+/// leaf folder's own name is preserved within `MAX_FOLDER_NAME`.
+fn format_disambiguated_folder(segs: &[String]) -> String {
+    let joined = segs.join(" / ");
+    let max = crate::model::MAX_FOLDER_NAME;
+    if joined.chars().count() <= max || segs.len() <= 1 {
+        return joined;
+    }
+    let leaf = segs.last().unwrap();
+    let leaf_len = leaf.chars().count();
+    let sep = " / ";
+    if leaf_len + sep.len() + 2 >= max {
+        return leaf.chars().take(max).collect();
+    }
+    let budget = max - leaf_len - sep.len();
+    let parent_joined = segs[..segs.len() - 1].join(" / ");
+    let prefix: String = parent_joined.chars().take(budget.saturating_sub(1)).collect();
+    format!("{}…{sep}{leaf}", prefix.trim_end())
 }
 
 fn walk_search_bookmark(
@@ -270,22 +330,22 @@ fn walk_search_bookmark(
     }
 }
 
-/// Parses SearchBrowser's `pins.json` (`{ "<space-id>": [{ "home": "...", "title": "..." }] }`).
-/// Returned bookmarks are placed in the `"Pinned"` folder and deduplicated by URL in deterministic
-/// space-key order.
-pub fn parse_search_pins(src: &str) -> Result<Vec<ImportedBookmark>, String> {
+/// Parses SearchBrowser's `pins.json` (`{ "<space-id>": [{ "home": "...", "title": "..." }] }`),
+/// preserving per-space grouping in deterministic space-key order.
+pub fn parse_search_pins_by_space(src: &str) -> Result<Vec<(String, Vec<ImportedBookmark>)>, String> {
     let root: Value = serde_json::from_str(src).map_err(|e| format!("Invalid Search pins JSON: {e}"))?;
     let Some(spaces) = root.as_object() else {
         return Err("Invalid Search pins JSON: expected an object".into());
     };
     let mut keys: Vec<&String> = spaces.keys().collect();
     keys.sort();
-    let mut seen = std::collections::HashSet::new();
-    let mut out = Vec::new();
+    let mut groups = Vec::new();
     for key in keys {
         let Some(pins) = spaces.get(key).and_then(Value::as_array) else {
             continue;
         };
+        let mut seen = std::collections::HashSet::new();
+        let mut out = Vec::new();
         for pin in pins {
             let url = pin.get("home").and_then(Value::as_str).or_else(|| pin.get("url").and_then(Value::as_str));
             if let Some(url) = url
@@ -302,8 +362,141 @@ pub fn parse_search_pins(src: &str) -> Result<Vec<ImportedBookmark>, String> {
                 }
             }
         }
+        groups.push((key.clone(), out));
+    }
+    Ok(groups)
+}
+
+/// Parses SearchBrowser's `pins.json` (`{ "<space-id>": [{ "home": "...", "title": "..." }] }`).
+/// Returned bookmarks are placed in the `"Pinned"` folder and deduplicated by URL in deterministic
+/// space-key order.
+pub fn parse_search_pins(src: &str) -> Result<Vec<ImportedBookmark>, String> {
+    let groups = parse_search_pins_by_space(src)?;
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for (_, pins) in groups {
+        for pin in pins {
+            if seen.insert(pin.url.clone()) {
+                out.push(pin);
+            }
+        }
     }
     Ok(out)
+}
+
+/// Parses SearchBrowser's `session.json` (`{ "tabs": [{ "url": "...", "title": "...", "pinID": "..." }] }`).
+/// Skips pinned tabs (which come from `pins.json`), filters to valid web URLs, and deduplicates by URL.
+pub fn parse_search_session_tabs(src: &str) -> Result<Vec<ImportedTab>, String> {
+    let root: Value = serde_json::from_str(src).map_err(|e| format!("Invalid Search session JSON: {e}"))?;
+    let Some(tabs) = root.get("tabs").and_then(Value::as_array) else {
+        return Err("Invalid Search session JSON: expected a tabs array".into());
+    };
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for tab in tabs {
+        let is_pinned = tab
+            .get("pinID")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+            || tab
+                .get("pin")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.trim().is_empty());
+        if is_pinned {
+            continue;
+        }
+        let Some(url) = tab.get("url").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_importable_url(url) {
+            continue;
+        }
+        let trimmed = url.trim().to_string();
+        if seen.insert(trimmed.clone()) {
+            let title = tab.get("title").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            out.push(ImportedTab { title, url: trimmed });
+        }
+    }
+    Ok(out)
+}
+
+/// Parses SearchBrowser's `archive.json` (`[{ "url": "...", "title": "...", "closed": "..." }]`).
+/// Filters to valid web URLs and deduplicates by URL.
+pub fn parse_search_archive(src: &str) -> Result<Vec<ImportedTab>, String> {
+    let root: Value = serde_json::from_str(src).map_err(|e| format!("Invalid Search archive JSON: {e}"))?;
+    let Some(items) = root.as_array() else {
+        return Err("Invalid Search archive JSON: expected an array".into());
+    };
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for item in items {
+        let Some(url) = item.get("url").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_importable_url(url) {
+            continue;
+        }
+        let trimmed = url.trim().to_string();
+        if seen.insert(trimmed.clone()) {
+            let title = item.get("title").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            out.push(ImportedTab { title, url: trimmed });
+        }
+    }
+    Ok(out)
+}
+
+/// Parses SearchBrowser's `icloud.json` `values.spaces` (base64-encoded JSON array of
+/// `{ "id": "...", "name": "...", "colour": 0 }`). Returns `(id, name, colour)` tuples.
+pub fn parse_search_spaces(icloud_src: &str) -> Result<Vec<(String, String, Option<usize>)>, String> {
+    let root: Value = serde_json::from_str(icloud_src).map_err(|e| format!("Invalid Search icloud JSON: {e}"))?;
+    let Some(raw) = root.get("values").and_then(|v| v.get("spaces")).and_then(Value::as_str) else {
+        return Ok(Vec::new());
+    };
+    let decoded = decode_base64(raw).ok_or_else(|| "Invalid base64 in Search icloud spaces".to_string())?;
+    let text = String::from_utf8(decoded).map_err(|_| "Non-UTF-8 Search icloud spaces".to_string())?;
+    let arr: Value = serde_json::from_str(&text).map_err(|e| format!("Invalid Search spaces JSON: {e}"))?;
+    let Some(items) = arr.as_array() else {
+        return Err("Invalid Search spaces JSON: expected an array".into());
+    };
+    let mut out = Vec::new();
+    for item in items {
+        let Some(id) = item.get("id").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let name = item.get("name").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        let colour = item.get("colour").and_then(Value::as_u64).map(|c| c as usize);
+        out.push((id.to_string(), name, colour));
+    }
+    Ok(out)
+}
+
+fn decode_base64(input: &str) -> Option<Vec<u8>> {
+    let mut buf = Vec::with_capacity(input.len() * 3 / 4);
+    let mut val = 0u32;
+    let mut bits = 0u32;
+    for b in input.bytes() {
+        if b.is_ascii_whitespace() {
+            continue;
+        }
+        if b == b'=' {
+            break;
+        }
+        let d = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            _ => return None,
+        };
+        val = (val << 6) | d as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            buf.push(((val >> bits) & 0xFF) as u8);
+        }
+    }
+    Some(buf)
 }
 
 /// Parses SearchBrowser's `history.json` (`[{ "url": "...", "title": "...", "count": 3, "last": 820338481.0 }]`).
@@ -427,11 +620,97 @@ pub fn apply_import(
         let preview = crate::bookmark_import::group_bookmarks(folder_bookmarks);
         let _ = crate::bookmark_import::apply_bookmark_import(b, space, "Import", &preview);
     }
+    // 2. Open non-pinned tabs (resting, not stealing focus).
+    for tab in &bundle.tabs {
+        if !is_importable_url(&tab.url) {
+            continue;
+        }
+        pages.push(HistoryEntry { url: tab.url.clone(), title: tab.title.clone(), visits: 1, last: UNDATED });
+        if seen_pin.insert(tab.url.clone())
+            && let Ok(id) = b.new_tab(space, &tab.url)
+        {
+            if let Some(t) = b.tab_mut(id) {
+                t.title = tab.title.clone();
+                t.loading = false;
+            }
+            summary.tabs_added += 1;
+        }
+    }
+
+    // 3. Archived/closed tabs -> placed on Lointain's persistent Shelf as an archived folder.
+    if !bundle.archive.is_empty() {
+        let archive_bms: Vec<ImportedBookmark> = bundle
+            .archive
+            .iter()
+            .filter(|t| is_importable_url(&t.url))
+            .map(|t| ImportedBookmark {
+                title: t.title.clone(),
+                url: t.url.clone(),
+                folder: Some("Search Browser Archive".to_string()),
+            })
+            .collect();
+        if !archive_bms.is_empty() {
+            let preview = crate::bookmark_import::group_bookmarks(archive_bms);
+            if let Ok(outcome) = crate::bookmark_import::apply_bookmark_import(b, space, "Import", &preview) {
+                summary.archived_added += outcome.links_added;
+                if let Some(fid) = outcome.folders.first().and_then(|f| f.folder_id) {
+                    let at = b.shelf_clock().max(1);
+                    let _ = b.archive_folder(space, fid, at);
+                }
+            }
+        }
+    }
+
+    // 4. Extra Spaces (from multi-space profiles) with their own pins, preserving active space.
+    let active_space_before = b.active_space;
+    for extra in &bundle.extra_spaces {
+        let name = extra.name.trim();
+        if name.is_empty() {
+            continue;
+        }
+        let target_sp = if let Some(existing) = b
+            .spaces
+            .iter()
+            .find(|sp| !sp.private && sp.name.eq_ignore_ascii_case(name))
+            .map(|sp| sp.id)
+        {
+            existing
+        } else {
+            let id = b.new_space(name);
+            if let Some(c) = extra.colour {
+                let _ = b.set_color(id, crate::model::SpaceColor::Palette(c));
+            }
+            summary.spaces_added += 1;
+            id
+        };
+        let mut seen_extra: std::collections::HashSet<String> = b
+            .space(target_sp)
+            .map(|sp| sp.ordered().filter_map(|id| b.tab(id)).map(|t| t.url.clone()).collect())
+            .unwrap_or_default();
+        for pin in &extra.pins {
+            if !is_importable_url(&pin.url) {
+                continue;
+            }
+            pages.push(HistoryEntry { url: pin.url.clone(), title: pin.title.clone(), visits: 1, last: UNDATED });
+            if seen_extra.insert(pin.url.clone())
+                && let Ok(id) = b.new_tab(target_sp, &pin.url)
+            {
+                if let Some(t) = b.tab_mut(id) {
+                    t.title = pin.title.clone();
+                    t.loading = false;
+                }
+                if b.pin(id).is_ok() {
+                    summary.pinned_added += 1;
+                }
+            }
+        }
+    }
+    b.active_space = active_space_before;
     if let Some(sp) = b.spaces.iter_mut().find(|sp| sp.id == space) {
         sp.active = active_before;
     }
 
-    // 2. History entries (preserving visit counts and timestamps).
+    // 5. History entries (preserving visit counts and timestamps).
     for item in &bundle.history {
         if !is_importable_url(&item.url) {
             continue;
@@ -622,6 +901,86 @@ mod tests {
         let dups = parse_search_bookmarks(dup_json).unwrap();
         assert_eq!(dups[0].folder.as_deref(), Some("Work / Docs"));
         assert_eq!(dups[1].folder.as_deref(), Some("Personal / Docs"));
+
+        // 3-level collisions climb ancestors until distinct, and long parents preserve the leaf name.
+        let deep_dup = r#"[
+            { "id": "c", "title": "Clients", "children": [
+                { "id": "a1", "title": "Acme", "children": [
+                    { "id": "d1", "title": "Docs", "children": [{ "id": "1", "title": "C", "url": "https://c.example/" }] }
+                ]}
+            ]},
+            { "id": "ar", "title": "Archive", "children": [
+                { "id": "a2", "title": "Acme", "children": [
+                    { "id": "d2", "title": "Docs", "children": [{ "id": "2", "title": "A", "url": "https://ar.example/" }] }
+                ]}
+            ]},
+            { "id": "l1", "title": "International partnerships team alpha", "children": [
+                { "id": "k1", "title": "Contracts", "children": [{ "id": "3", "title": "K1", "url": "https://k1.example/" }] }
+            ]},
+            { "id": "l2", "title": "International partnerships office beta", "children": [
+                { "id": "k2", "title": "Contracts", "children": [{ "id": "4", "title": "K2", "url": "https://k2.example/" }] }
+            ]}
+        ]"#;
+        let deep_bms = parse_search_bookmarks(deep_dup).unwrap();
+        assert_ne!(deep_bms[0].folder, deep_bms[1].folder, "3-level colliding folders must stay distinct");
+        assert!(deep_bms[0].folder.as_deref().unwrap().ends_with("Docs"));
+        assert!(deep_bms[1].folder.as_deref().unwrap().ends_with("Docs"));
+        assert!(deep_bms[2].folder.as_deref().unwrap().ends_with("Contracts"), "leaf folder name must be preserved");
+        assert!(deep_bms[3].folder.as_deref().unwrap().ends_with("Contracts"), "leaf folder name must be preserved");
+    }
+
+    #[test]
+    fn parses_search_session_tabs_archive_and_icloud_spaces_and_applies_them() {
+        let session_json = r#"{
+            "tabs": [
+                { "url": "https://pin.example/", "title": "Pin", "pinID": "p1", "pin": "P" },
+                { "url": "https://open1.example/", "title": "Open 1", "pinID": "" },
+                { "url": "https://open1.example/", "title": "Open 1 Dup" },
+                { "url": "chrome://settings", "title": "Internal" },
+                { "url": "https://open2.example/", "title": "Open 2" }
+            ],
+            "active": 1
+        }"#;
+        let tabs = parse_search_session_tabs(session_json).unwrap();
+        assert_eq!(tabs.len(), 2);
+        assert_eq!(tabs[0].url, "https://open1.example/");
+        assert_eq!(tabs[1].url, "https://open2.example/");
+
+        let archive_json = r#"[
+            { "id": "1", "url": "https://closed1.example/", "title": "Closed 1", "closed": "2026-12-26T22:29:25Z" },
+            { "id": "2", "url": "javascript:void(0)", "title": "Bad", "closed": "2026-12-26T22:29:25Z" }
+        ]"#;
+        let archive = parse_search_archive(archive_json).unwrap();
+        assert_eq!(archive.len(), 1);
+        assert_eq!(archive[0].url, "https://closed1.example/");
+
+        // Base64 of `[{"id":"s1","name":"Personal","colour":0},{"id":"s2","name":"Work","colour":2}]`
+        let icloud_json = r#"{"values":{"spaces":"W3siaWQiOiJzMSIsIm5hbWUiOiJQZXJzb25hbCIsImNvbG91ciI6MH0seyJpZCI6InMyIiwibmFtZSI6IldvcmsiLCJjb2xvdXIiOjJ9XQ=="}}"#;
+        let spaces = parse_search_spaces(icloud_json).unwrap();
+        assert_eq!(spaces.len(), 2);
+        assert_eq!(spaces[1], ("s2".into(), "Work".into(), Some(2)));
+
+        let mut b = Browser::new("Personal");
+        let sp = b.active_space;
+        let active_before = b.current().active;
+        let bundle = ImportBundle {
+            pins: vec![ImportedBookmark { title: "Pin".into(), url: "https://pin.example/".into(), folder: Some("Pinned".into()) }],
+            tabs,
+            archive,
+            extra_spaces: vec![ImportedSpace {
+                name: "Work".into(),
+                colour: Some(2),
+                pins: vec![ImportedBookmark { title: "Work Pin".into(), url: "https://work.example/".into(), folder: Some("Pinned".into()) }],
+            }],
+            ..Default::default()
+        };
+        let (sum, _) = apply_import(&mut b, sp, &bundle, 0);
+        assert_eq!((sum.pinned_added, sum.tabs_added, sum.archived_added, sum.spaces_added), (2, 2, 1, 1));
+        assert_eq!(b.active_space, sp, "active space stays on target space");
+        assert_eq!(b.current().active, active_before, "active tab stays unchanged");
+        assert_eq!(b.archived_folders.len(), 1, "archive.json lands on the persistent Shelf");
+        let work_sp = b.spaces.iter().find(|s| s.name == "Work").expect("Work space created");
+        assert_eq!(work_sp.pinned.len(), 1);
     }
 
     #[test]

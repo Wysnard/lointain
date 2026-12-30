@@ -8358,3 +8358,9 @@ ts	id	event	commit	hash	note	result
 2026-12-30T16:43:12Z	duplicate-and-import	sync	e686d4a0	d8813224750ecd6f	Round 3 fixes: loose bookmarks land in Bookmarks folder, batch-deduped bookmarks_added count, zero invented pins for Search Browser	holds
 2026-12-30T16:43:12Z	minimal-icons	run	e686d4a0	cb69d8a566e7ed0c	exit 0, 21.8 s	holds
 2026-12-30T16:43:34Z	minimal-icons	sync	e686d4a0	cb69d8a566e7ed0c	Round 3 fixes: start default-browser check on MakeItYours, never invent pins for Search Browser or retries	holds
+2026-12-30T16:50:34Z	duplicate-and-import	run	7e852673	7e6e9ce824d12e2d	exit 0, 0.2 s	holds
+2026-12-30T16:50:35Z	duplicate-and-import	sync	7e852673	7e6e9ce824d12e2d	Added Search Browser session.json tabs, archive.json shelf archive, icloud.json spaces, and multi-level folder disambiguation	holds
+2026-12-30T16:50:35Z	bookmark-import	run	7e852673	c9db1110790a0fa7	exit 0, 0.2 s	holds
+2026-12-30T16:50:35Z	bookmark-import	sync	7e852673	c9db1110790a0fa7	Unified Search Browser bookmarks.json error wording	holds
+2026-12-30T16:50:35Z	minimal-icons	run	7e852673	c23ab1e6ae7cfb96	exit 0, 27 s	holds
+2026-12-30T16:51:02Z	minimal-icons	sync	7e852673	c23ab1e6ae7cfb96	Updated Welcome import_note_for with full Search Browser counts and detected note	holds

@@ -444,42 +444,14 @@ fn import_note_for(
     match state {
         ImportState::Running => (format!("Importing from {}…", source.short()), l.foreground),
         ImportState::Done { summary, unread, .. } if !unread.is_empty() => {
-            let mut parts = Vec::new();
-            if summary.pinned_added > 0 && summary.bookmarks_added == 0 {
-                parts.push(format!("{} {}", summary.pinned_added, if summary.pinned_added == 1 { "pin" } else { "pins" }));
-            } else {
-                if summary.pinned_added > 0 && summary.bookmarks_added > 0 && source == BrowserKind::Search {
-                    parts.push(format!("{} {}", summary.pinned_added, if summary.pinned_added == 1 { "pin" } else { "pins" }));
-                }
-                if summary.bookmarks_added > 0 {
-                    parts.push(format!("{} bookmarks", summary.bookmarks_added));
-                }
-            }
-            if summary.history_added > 0 {
-                parts.push(format!("{} history", summary.history_added));
-            }
-            let got = if parts.is_empty() {
-                "nothing".to_string()
-            } else {
-                parts.join(" · ")
-            };
+            let got = format_import_counts(source, *summary);
             (format!("Imported {got} · {} could not be read", unread.join(" and ")), l.danger_tone().ink)
         }
         ImportState::Done { summary, bookmarks_only, .. } => {
             let text = if *bookmarks_only {
                 format!("Imported {} bookmarks from {}", summary.bookmarks_added, source.short())
-            } else if source == BrowserKind::Search && summary.pinned_added > 0 {
-                let pin_word = if summary.pinned_added == 1 { "pin" } else { "pins" };
-                if summary.bookmarks_added > 0 {
-                    format!("Imported {} {pin_word} · {} bookmarks · {} history", summary.pinned_added, summary.bookmarks_added, summary.history_added)
-                } else {
-                    format!("Imported {} {pin_word} · {} history", summary.pinned_added, summary.history_added)
-                }
             } else {
-                format!(
-                    "Imported {} bookmarks · {} history",
-                    summary.bookmarks_added, summary.history_added
-                )
+                format!("Imported {}", format_import_counts(source, *summary))
             };
             (text, l.good_ink)
         }
@@ -491,7 +463,7 @@ fn import_note_for(
                 } else if d.needs_permission {
                     ("Choose a bookmarks file".into(), l.muted_foreground)
                 } else {
-                    ("Optional import".into(), l.muted_foreground)
+                    (d.note.clone(), l.muted_foreground)
                 }
             } else if !scanned {
                 ("Optional import".into(), l.muted_foreground)
@@ -499,6 +471,42 @@ fn import_note_for(
                 ("Not found on this Mac".into(), l.muted_foreground)
             }
         }
+    }
+}
+
+fn format_import_counts(source: BrowserKind, summary: ImportSummary) -> String {
+    let mut parts = Vec::new();
+    if source == BrowserKind::Search {
+        if summary.pinned_added > 0 {
+            parts.push(format!("{} {}", summary.pinned_added, if summary.pinned_added == 1 { "pin" } else { "pins" }));
+        }
+        if summary.bookmarks_added > 0 {
+            parts.push(format!("{} {}", summary.bookmarks_added, if summary.bookmarks_added == 1 { "bookmark" } else { "bookmarks" }));
+        }
+        if summary.tabs_added > 0 {
+            parts.push(format!("{} {}", summary.tabs_added, if summary.tabs_added == 1 { "tab" } else { "tabs" }));
+        }
+        if summary.archived_added > 0 {
+            parts.push(format!("{} archived", summary.archived_added));
+        }
+        if summary.spaces_added > 0 {
+            parts.push(format!("{} {}", summary.spaces_added, if summary.spaces_added == 1 { "space" } else { "spaces" }));
+        }
+        if summary.history_added > 0 {
+            parts.push(format!("{} history", summary.history_added));
+        }
+    } else {
+        if summary.bookmarks_added > 0 {
+            parts.push(format!("{} bookmarks", summary.bookmarks_added));
+        }
+        if summary.history_added > 0 {
+            parts.push(format!("{} history", summary.history_added));
+        }
+    }
+    if parts.is_empty() {
+        "nothing".to_string()
+    } else {
+        parts.join(" · ")
     }
 }
 

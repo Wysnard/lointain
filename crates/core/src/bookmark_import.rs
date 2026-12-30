@@ -226,7 +226,7 @@ pub fn parse_bookmarks_file_str(filename: &str, src: &str) -> Result<Vec<Importe
                 return parse_safari_bookmarks_json(trimmed);
             }
         }
-        return Err("Unsupported JSON bookmark format. Expected Chrome/Arc/Brave Bookmarks, Search bookmarks.json, or Safari JSON.".into());
+        return Err("Unsupported JSON bookmark format. Expected Chrome/Arc/Brave Bookmarks, Search Browser bookmarks.json, or Safari JSON.".into());
     }
 
     if trimmed.starts_with('[') {
@@ -235,10 +235,10 @@ pub fn parse_bookmarks_file_str(filename: &str, src: &str) -> Result<Vec<Importe
         {
             return parse_search_bookmarks(trimmed);
         }
-        return Err("Unsupported JSON bookmark format. Expected Chrome/Arc/Brave Bookmarks, Search bookmarks.json, or Safari JSON.".into());
+        return Err("Unsupported JSON bookmark format. Expected Chrome/Arc/Brave Bookmarks, Search Browser bookmarks.json, or Safari JSON.".into());
     }
 
-    Err("Unsupported bookmark file. Choose an exported HTML, Chromium/Search Bookmarks JSON, or Safari .plist file.".into())
+    Err("Unsupported bookmark file. Choose an exported HTML, Chromium/Search Browser Bookmarks JSON, or Safari .plist file.".into())
 }
 
 /// Parses a standard Netscape Bookmark HTML file (`<!DOCTYPE NETSCAPE-Bookmark-file-1>`)
