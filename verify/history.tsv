@@ -8370,3 +8370,7 @@ ts	id	event	commit	hash	note	result
 2026-12-30T17:00:15Z	bookmark-import	sync	2452a50e	da35c93fd08a2f51	Round 4 fixes: exposed pub(crate) canonical_url_key for apply_import	holds
 2026-12-30T17:00:15Z	minimal-icons	run	2452a50e	c5cdd9f8893b57b4	exit 0, 20.7 s	holds
 2026-12-30T17:00:36Z	minimal-icons	sync	2452a50e	c5cdd9f8893b57b4	Round 4 fixes: updated Welcome Search Browser title/note/vocabulary	holds
+2026-12-30T17:15:18Z	duplicate-and-import	run	d999c75e	149f185fc4eca4cc	exit 0, 0.2 s	holds
+2026-12-30T17:15:18Z	duplicate-and-import	sync	d999c75e	149f185fc4eca4cc	Round 5 fixes: route every Space by name (never mix pins), preserve empty Spaces, count only newly added bookmarks, preserve active tab in extra Spaces	holds
+2026-12-30T17:15:19Z	minimal-icons	run	d999c75e	3482e7547c0e431d	exit 0, 21.3 s	holds
+2026-12-30T17:15:40Z	minimal-icons	sync	d999c75e	3482e7547c0e431d	Round 5 fixes: skip Safari without Full Disk Access in Welcome default preselect, list all Search Browser items in Idle note, exact Archive folder wording	holds

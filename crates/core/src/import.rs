@@ -99,7 +99,8 @@ pub struct ImportBundle {
     pub history: Vec<ImportedHistory>,
     /// Open non-pinned tabs (e.g. Search Browser `session.json`).
     pub tabs: Vec<ImportedTab>,
-    /// Recently closed/archived tabs (e.g. Search Browser `archive.json`), placed on Lointain's Shelf.
+    /// Recently closed/archived tabs (e.g. Search Browser `archive.json`), saved in a permanent
+    /// kept folder (`"Search Browser Archive"`).
     pub archive: Vec<ImportedTab>,
     /// Additional Spaces from multi-space browsers (e.g. Search Browser `icloud.json` + `pins.json`).
     pub extra_spaces: Vec<ImportedSpace>,
@@ -655,7 +656,6 @@ pub fn apply_import(
         if !seen_batch_bm.insert(key.clone()) {
             continue;
         }
-        summary.bookmarks_added += 1;
         if !has_explicit_pins && summary.pinned_added < max_pins && seen_pin.insert(key.clone()) {
             seen_tab.insert(key);
             if let Ok(id) = b.new_tab(space, &bm.url) {
@@ -665,6 +665,7 @@ pub fn apply_import(
                 }
                 if b.pin(id).is_ok() {
                     summary.pinned_added += 1;
+                    summary.bookmarks_added += 1;
                 }
             }
         } else {
@@ -673,10 +674,12 @@ pub fn apply_import(
     }
     // Create kept folders (with resting links, no pages opened) for every unpinned bookmark
     // (including loose bookmarks, which land in "Bookmarks") so every counted bookmark is visible
-    // in the sidebar after Welcome migration.
+    // in the sidebar after Welcome migration. Count only links actually added.
     if !folder_bookmarks.is_empty() {
         let preview = crate::bookmark_import::group_bookmarks(folder_bookmarks);
-        let _ = crate::bookmark_import::apply_bookmark_import(b, space, "Import", &preview);
+        if let Ok(outcome) = crate::bookmark_import::apply_bookmark_import(b, space, "Import", &preview) {
+            summary.bookmarks_added += outcome.links_added;
+        }
     }
     // 2. Open non-pinned tabs (resting, not stealing focus, deduplicated against open tabs & pins).
     for tab in &bundle.tabs {
@@ -739,16 +742,24 @@ pub fn apply_import(
             summary.spaces_added += 1;
             id
         };
+        let extra_active_before = b.space(target_sp).and_then(|sp| sp.active);
         let mut seen_extra: std::collections::HashSet<String> = b
             .space(target_sp)
-            .map(|sp| sp.ordered().filter_map(|id| b.tab(id)).map(|t| t.url.clone()).collect())
+            .map(|sp| {
+                sp.pinned
+                    .iter()
+                    .filter_map(|&id| b.tab(id))
+                    .map(|t| crate::bookmark_import::canonical_url_key(&t.url))
+                    .collect()
+            })
             .unwrap_or_default();
         for pin in &extra.pins {
             if !is_importable_url(&pin.url) {
                 continue;
             }
             pages.push(HistoryEntry { url: pin.url.clone(), title: pin.title.clone(), visits: 1, last: UNDATED });
-            if seen_extra.insert(pin.url.clone())
+            let key = crate::bookmark_import::canonical_url_key(&pin.url);
+            if seen_extra.insert(key)
                 && let Ok(id) = b.new_tab(target_sp, &pin.url)
             {
                 if let Some(t) = b.tab_mut(id) {
@@ -759,6 +770,9 @@ pub fn apply_import(
                     summary.pinned_added += 1;
                 }
             }
+        }
+        if let Some(sp) = b.spaces.iter_mut().find(|sp| sp.id == target_sp) {
+            sp.active = extra_active_before;
         }
     }
     b.active_space = active_space_before;
@@ -1039,10 +1053,14 @@ mod tests {
         assert!(b.archived_folders.is_empty(), "archived tabs are not put on the auto-expiring 30-day Shelf");
         let work_sp = b.spaces.iter().find(|s| s.name == "Work").expect("Work space created");
         assert_eq!(work_sp.pinned.len(), 1);
+        assert_eq!(work_sp.active, None, "extra Space active tab stays unset rather than jumping to last pin");
 
-        // Retrying the exact same import must be idempotent (zero duplicate pins, tabs, archived links, or Spaces).
+        // Retrying the exact same import must be idempotent (zero duplicate pins, bookmarks, tabs, archived links, or Spaces).
         let (sum_retry, _) = apply_import(&mut b, sp, &bundle, 0);
-        assert_eq!((sum_retry.pinned_added, sum_retry.tabs_added, sum_retry.archived_added, sum_retry.spaces_added), (0, 0, 0, 0));
+        assert_eq!(
+            (sum_retry.pinned_added, sum_retry.bookmarks_added, sum_retry.tabs_added, sum_retry.archived_added, sum_retry.spaces_added),
+            (0, 0, 0, 0, 0)
+        );
         assert_eq!(b.current().folders.iter().filter(|f| f.name == "Search Browser Archive").count(), 1);
     }
 

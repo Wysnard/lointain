@@ -227,46 +227,60 @@ fn import_search(profile: &Path) -> Result<ImportBundle, String> {
     let (pin_groups, raw_bookmarks, mut unread) = read_search_pins_by_space_and_bookmarks(profile);
 
     // Optional space metadata from `icloud.json`; when multiple pin spaces exist and `icloud.json`
-    // is present but unreadable, report `"Space names"` in `unread` instead of hiding it.
-    let space_meta: std::collections::HashMap<String, (String, Option<usize>)> = {
-        let icloud_path = profile.join("icloud.json");
-        if icloud_path.is_file() {
-            match std::fs::read_to_string(&icloud_path)
-                .map_err(|e| format!("Could not read icloud.json: {e}"))
-                .and_then(|raw| parse_search_spaces(&raw))
-            {
-                Ok(spaces) => spaces
-                    .into_iter()
-                    .map(|(id, name, colour)| (id, (name, colour)))
-                    .collect(),
-                Err(e) => {
-                    eprintln!("lointain: import: could not read Search Space names: {e}");
-                    if pin_groups.len() > 1 {
-                        unread.push("Space names");
-                    }
-                    std::collections::HashMap::new()
+    // is missing or unreadable, report `"Space names"` in `unread` instead of silently falling back.
+    let mut icloud_spaces: Vec<(String, String, Option<usize>)> = Vec::new();
+    let icloud_path = profile.join("icloud.json");
+    if icloud_path.is_file() {
+        match std::fs::read_to_string(&icloud_path)
+            .map_err(|e| format!("Could not read icloud.json: {e}"))
+            .and_then(|raw| parse_search_spaces(&raw))
+        {
+            Ok(spaces) => icloud_spaces = spaces,
+            Err(e) => {
+                eprintln!("lointain: import: could not read Search Space names: {e}");
+                if pin_groups.len() > 1 {
+                    unread.push("Space names");
                 }
             }
-        } else {
-            std::collections::HashMap::new()
         }
-    };
+    } else if pin_groups.len() > 1 {
+        unread.push("Space names");
+    }
 
-    // Primary space's pins go into `bundle.pins` (target Space); additional spaces go into `extra_spaces`.
-    let primary_idx = pin_groups
-        .iter()
-        .position(|(id, _)| id == "00000000-0000-0000-0000-000000000001")
-        .unwrap_or(0);
+    let mut pins_by_id: std::collections::HashMap<String, Vec<ImportedBookmark>> =
+        pin_groups.into_iter().collect();
+    let mut ordered_space_ids: Vec<(String, String, Option<usize>)> = Vec::new();
+    let mut seen_space_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for (id, name, colour) in icloud_spaces {
+        if seen_space_ids.insert(id.clone()) {
+            ordered_space_ids.push((id, name, colour));
+        }
+    }
+    let mut remaining_pin_ids: Vec<String> = pins_by_id
+        .keys()
+        .filter(|id| !seen_space_ids.contains(*id))
+        .cloned()
+        .collect();
+    remaining_pin_ids.sort();
+    for id in remaining_pin_ids {
+        ordered_space_ids.push((id, String::new(), None));
+    }
+
+    // Route each Search Browser Space by its own name so pins from two Spaces never mix:
+    // - A Space named "Personal" (or the sole unnamed default Space) routes its pins to the target
+    //   Personal Space (`bundle.pins`).
+    // - Every other Space (including named Spaces with 0 pins, like "Travel", or a first Space
+    //   named "Work") becomes its own `ImportedSpace` in `bundle.extra_spaces`.
+    let sole_space = ordered_space_ids.len() == 1;
     let mut pins = Vec::new();
     let mut extra_spaces = Vec::new();
-    for (idx, (space_id, group_pins)) in pin_groups.into_iter().enumerate() {
-        if idx == primary_idx {
-            pins = group_pins;
-        } else if !group_pins.is_empty() {
-            let (meta_name, colour) = space_meta
-                .get(&space_id)
-                .cloned()
-                .unwrap_or_else(|| (String::new(), None));
+    for (space_id, meta_name, colour) in ordered_space_ids {
+        let group_pins = pins_by_id.remove(&space_id).unwrap_or_default();
+        let is_personal = meta_name.eq_ignore_ascii_case("personal")
+            || (meta_name.is_empty() && (sole_space || space_id == "00000000-0000-0000-0000-000000000001"));
+        if is_personal {
+            pins.extend(group_pins);
+        } else {
             let name = if meta_name.is_empty() {
                 format!("Search Space {}", extra_spaces.len() + 2)
             } else {
@@ -276,8 +290,8 @@ fn import_search(profile: &Path) -> Result<ImportBundle, String> {
         }
     }
 
-    // Only exclude bookmarks already pinned in the primary space so bookmarks pinned in another
-    // Space stay in their Personal folder.
+    // Only exclude bookmarks already pinned in the primary Personal space so bookmarks pinned in
+    // another Space stay in their Personal folder.
     let pin_urls: std::collections::HashSet<&str> = pins.iter().map(|p| p.url.as_str()).collect();
     let bookmarks = raw_bookmarks
         .into_iter()
@@ -652,6 +666,34 @@ mod tests {
         assert_eq!(got_all.extra_spaces[0].name, "Work");
         assert_eq!(got_all.tabs.len(), 1);
         assert_eq!(got_all.archive.len(), 1);
+
+        // Non-Personal first Space ("Work"), second Space ("Personal"), plus empty Space ("Travel"):
+        // Work and Personal pins must never mix, and empty Travel Space must be preserved.
+        let multi = profile("search-spaces-order");
+        std::fs::write(
+            multi.join("pins.json"),
+            r#"{
+                "sp-work":[{"id":"p1","home":"https://work.example/","title":"Work"}],
+                "sp-personal":[{"id":"p2","home":"https://home.example/","title":"Home"}]
+            }"#,
+        )
+        .unwrap();
+        // Base64 of [{"id":"sp-work","name":"Work","colour":1},{"id":"sp-personal","name":"Personal","colour":0},{"id":"sp-travel","name":"Travel","colour":2}]
+        std::fs::write(
+            multi.join("icloud.json"),
+            r#"{"values":{"spaces":"W3siaWQiOiJzcC13b3JrIiwibmFtZSI6IldvcmsiLCJjb2xvdXIiOjF9LHsiaWQiOiJzcC1wZXJzb25hbCIsIm5hbWUiOiJQZXJzb25hbCIsImNvbG91ciI6MH0seyJpZCI6InNwLXRyYXZlbCIsIm5hbWUiOiJUcmF2ZWwiLCJjb2xvdXIiOjJ9XQ=="}}"#,
+        )
+        .unwrap();
+        let got_multi = import_browser(BrowserKind::Search, &multi).unwrap();
+        assert_eq!(got_multi.pins.len(), 1);
+        assert_eq!(got_multi.pins[0].url, "https://home.example/", "Personal pins route to Personal");
+        assert_eq!(got_multi.extra_spaces.len(), 2, "Work and empty Travel both preserved");
+        assert_eq!(got_multi.extra_spaces[0].name, "Work");
+        assert_eq!(got_multi.extra_spaces[0].pins[0].url, "https://work.example/");
+        assert_eq!(got_multi.extra_spaces[1].name, "Travel");
+        assert!(got_multi.extra_spaces[1].pins.is_empty());
+        let _ = std::fs::remove_dir_all(&multi);
+
         let _ = std::fs::remove_dir_all(&full);
 
         let _ = std::fs::remove_dir_all(&dir);

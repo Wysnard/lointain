@@ -467,6 +467,8 @@ fn import_note_for(
                     ("Not found on this Mac".into(), l.muted_foreground)
                 } else if d.needs_permission {
                     ("Choose a bookmarks file".into(), l.muted_foreground)
+                } else if source == BrowserKind::Search {
+                    ("Pins, folders, open and closed tabs, Spaces, history".into(), l.muted_foreground)
                 } else {
                     ("Ready to import".into(), l.muted_foreground)
                 }
@@ -492,7 +494,8 @@ fn format_import_counts(source: BrowserKind, summary: ImportSummary) -> String {
             parts.push(format!("{} {}", summary.tabs_added, if summary.tabs_added == 1 { "tab" } else { "tabs" }));
         }
         if summary.archived_added > 0 {
-            parts.push(format!("{} saved in Archive", summary.archived_added));
+            let tab_word = if summary.archived_added == 1 { "closed tab" } else { "closed tabs" };
+            parts.push(format!("{} {tab_word} in Search Browser Archive", summary.archived_added));
         }
         if summary.spaces_added > 0 {
             parts.push(format!("{} {}", summary.spaces_added, if summary.spaces_added == 1 { "Space" } else { "Spaces" }));

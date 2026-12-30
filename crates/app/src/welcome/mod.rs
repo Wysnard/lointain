@@ -864,7 +864,7 @@ fn pick_default_import_source(s: &mut State) {
         return;
     }
     if let Some(def) = default_browser_kind(&s.welcome.default_browser)
-        && s.welcome.browsers.iter().any(|b| b.kind == def && b.installed)
+        && s.welcome.browsers.iter().any(|b| b.kind == def && b.installed && !b.needs_permission)
     {
         s.welcome.selected_source = def;
         return;
@@ -1729,7 +1729,15 @@ mod tests {
         }
         assert!(rt.state.history.iter().any(|h| h.url == "https://www.rust-lang.org/"));
 
-        // History that is there but cannot be read is said, beside what did come.
+        // History that is there but cannot be read is said, beside what did come (using two fresh bookmarks).
+        std::fs::write(
+            profile.join("Bookmarks"),
+            r#"{"roots":{"bookmark_bar":{"name":"Bookmarks Bar","type":"folder","children":[
+                {"type":"url","name":"Crate","url":"https://crates.io/"},
+                {"type":"url","name":"Cargo","url":"https://doc.rust-lang.org/cargo/"}
+            ]}}}"#,
+        )
+        .unwrap();
         std::fs::write(profile.join("History"), "not a database ".repeat(100)).unwrap();
         let sender = rt.state.welcome.add_job();
         sender.send(BgMessage::Imported { kind, bookmarks_only: false, result: migrate::import_browser(kind, &profile) }).unwrap();
