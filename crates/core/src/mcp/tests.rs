@@ -431,3 +431,26 @@ fn a_press_is_waited_for_as_long_as_the_person_may_take() {
     let day = Duration::from_secs(crate::agent_row::MAX_WAIT_SECS);
     assert_eq!(r.browser.0.iter().map(|(_, w)| *w >= day).collect::<Vec<_>>(), [true, true, false], "{:?}", r.browser.0);
 }
+
+#[test]
+fn open_rejects_backslash_authority_confusion_bad_ports_and_control_chars() {
+    assert!(parse_call("open", &json!({ "url": "https://example.com:443/path" })).is_ok());
+    assert!(parse_call("open", &json!({ "url": "http://[::1]:8080/status" })).is_ok());
+    assert!(parse_call("open", &json!({ "url": r"https://evil.com\@trusted.com/" })).is_ok()); // host is evil.com (valid), not trusted.com
+    // Backslash before an invalid host must NOT bypass host validation via `@trusted.com`!
+    assert!(parse_call("open", &json!({ "url": r"https://bad host\@trusted.com/" })).is_err());
+    assert!(parse_call("open", &json!({ "url": r"https://bad!host\@trusted.com/" })).is_err());
+    // Out-of-range, non-numeric, zero, and empty ports are rejected.
+    for bad in [
+        "https://example.com:99999/",
+        "https://example.com:0/",
+        "https://example.com:abc/",
+        "https://example.com:/",
+        "http://[::1]:99999/",
+        "http://[::1]extra/",
+        "https://example.com/\x00evil",
+        "https://example.com/\r\nX-Test: 1",
+    ] {
+        assert!(parse_call("open", &json!({ "url": bad })).is_err(), "{bad} should be rejected");
+    }
+}

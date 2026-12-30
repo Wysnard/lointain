@@ -190,7 +190,12 @@ pub fn decode_parent_dir(url: &str) -> Option<String> {
     if !scheme.eq_ignore_ascii_case("file") {
         return None;
     }
-    let trimmed = rest.trim_end_matches('/');
+    let path = if rest.len() >= 9 && rest.as_bytes()[..9].eq_ignore_ascii_case(b"localhost") && rest.as_bytes().get(9) == Some(&b'/') {
+        &rest[9..]
+    } else {
+        rest
+    };
+    let trimmed = path.trim_end_matches('/');
     let (parent_path, _) = trimmed.rsplit_once('/')?;
     let dir = parent_path.rsplit('/').next()?;
     if dir.is_empty() {
@@ -269,8 +274,15 @@ pub fn interpret_with_home(input: &str, home: Option<&str>) -> Option<Typed> {
     let lower_full = s.to_lowercase();
     let host = lower_full.split(['/', '?', '#']).next().unwrap_or("");
     // A bracketed IPv6 address, with or without a port: [::1]:8080.
-    if host.starts_with('[') && host.contains(']') {
-        return Some(Typed::Url(format!("http://{s}")));
+    if host.starts_with('[')
+        && let Some(close) = host.find(']')
+    {
+        let inner = &host[1..close];
+        let after = &host[close + 1..];
+        let port_ok = after.is_empty() || after.strip_prefix(':').is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok_and(|n| n > 0));
+        if port_ok && inner.contains(':') && inner.bytes().all(|b| b.is_ascii_hexdigit() || b == b':' || b == b'.') {
+            return Some(Typed::Url(format!("http://{s}")));
+        }
     }
     let host_no_port = host.split(':').next().unwrap_or("");
     if host_no_port == "localhost" || is_ipv4(host_no_port) {
@@ -375,6 +387,20 @@ pub fn is_bidi_control(c: char) -> bool {
     matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
+/// Strips at most one leading ASCII case-insensitive `"www."` prefix when the remaining host still
+/// contains a dot (so `"www.com"` is preserved intact, `"WWW.example.com"` becomes `"example.com"`,
+/// and `"www.www.example.com"` becomes `"www.example.com"`).
+pub fn strip_www_ci(s: &str) -> &str {
+    if s.len() > 4 && s.as_bytes()[..4].eq_ignore_ascii_case(b"www.") {
+        let rest = &s[4..];
+        let host_end = rest.find(['/', '\\', '?', '#', ':']).unwrap_or(rest.len());
+        if rest[..host_end].contains('.') {
+            return rest;
+        }
+    }
+    s
+}
+
 /// [`host`], borrowed from `url`.
 pub fn host_str(url: &str) -> Option<&str> {
     let rest = url.split_once("://").map(|(_, r)| r)?;
@@ -390,7 +416,7 @@ pub fn host_str(url: &str) -> Option<&str> {
     if host.is_empty() {
         return None;
     }
-    Some(host.trim_start_matches("www."))
+    Some(strip_www_ci(host))
 }
 
 /// A page that asks you to sign in, by its address: a sign-in host (`accounts.`, `login.`,
@@ -398,7 +424,13 @@ pub fn host_str(url: &str) -> Option<&str> {
 /// `/sign-in`, `/log-in`, `/auth`, `/oauth`, `/authorize`, `/session/new`, `/sso`). Only http
 /// and https pages. The sign-in hint (`jars.rs`) starts from it.
 pub fn is_sign_in_page(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) else { return false };
+    let rest = if starts_with_ci(url, "https://") {
+        &url[8..]
+    } else if starts_with_ci(url, "http://") {
+        &url[7..]
+    } else {
+        return false;
+    };
     let lower = rest.to_ascii_lowercase();
     let auth_end = lower.find(['/', '\\', '?', '#']).unwrap_or(lower.len());
     let auth = &lower[..auth_end];
@@ -414,8 +446,7 @@ pub fn is_sign_in_page(url: &str) -> bool {
         matches!(*w, "login" | "signin" | "sign-in" | "sign_in" | "log-in" | "logon" | "auth" | "oauth" | "oauth2" | "authorize" | "sso")
             || w.starts_with("login.")
             || w.starts_with("signin.")
-    }) || path.starts_with("session/new")
-        || path.contains("/session/new")
+    }) || words.windows(2).any(|w| w == ["session", "new"])
 }
 
 /// [`display`], borrowed from `url`.
@@ -432,7 +463,7 @@ pub fn display_str(url: &str) -> &str {
         }
         None => url,
     };
-    rest.trim_start_matches("www.").trim_end_matches('/')
+    strip_www_ci(rest).trim_end_matches('/')
 }
 
 /// A short form for display: host plus path, no scheme, no trailing slash, with userinfo,
@@ -459,6 +490,7 @@ mod sign_in_tests {
             "https://app.example.com/users/sign-in",
             "https://gitlab.com/users/sign_in",
             "https://example.com/session/new",
+            "HTTPS://example.com/login",
             "https://example.com/login.php",
         ] {
             assert!(is_sign_in_page(yes), "{yes}");
@@ -467,6 +499,7 @@ mod sign_in_tests {
             "https://github.com/",
             "https://github.com/anomalyco/rune",
             "https://example.com/blog/how-to-login-faster",
+            "https://example.com/session/newsletter",
             "https://authors.example.com/",
             "lointain://settings",
             "file:///Users/me/login",
@@ -525,6 +558,13 @@ mod tests {
     #[test]
     fn hosts_and_search() {
         assert_eq!(host("https://www.example.com:8080/a?b").as_deref(), Some("example.com"));
+        assert_eq!(host("https://WWW.example.com/a").as_deref(), Some("example.com"));
+        assert_eq!(host("https://www.com/a").as_deref(), Some("www.com"));
+        assert_eq!(display("https://WWW.example.com/"), "example.com");
+        assert_eq!(display("https://www.com/"), "www.com");
+        assert_eq!(interpret("[hello]"), Some(Typed::Search("[hello]".into())));
+        assert_eq!(decode_parent_dir("file://localhost/Users/me/Docs/a.pdf"), Some("Docs".into()));
+        assert_eq!(decode_parent_dir("file://localhost/a.pdf"), None);
         assert_eq!(search_url("https://duckduckgo.com/?q={}", "a b&c"), "https://duckduckgo.com/?q=a+b%26c");
         assert_eq!(display("https://www.example.com/"), "example.com");
         // Backslash authority confusion, userinfo spoofing, IPv6, non-authority schemes, and bidi overrides.

@@ -1,0 +1,8 @@
+[
+  {
+    "file": "scripts/next-release.py",
+    "find": "    replace(\"crates/trial/Cargo.lock\", rf'(^\\[\\[package\\]\\]\\nname = \"lointain-[^\"]+\"\\nversion = \"){was}(?=\"\\n(?!source))', version)",
+    "replace": "    # planted defect: omitted trial lockfile version bump",
+    "why": "omit crates/trial/Cargo.lock version bump in scripts/next-release.py"
+  }
+]

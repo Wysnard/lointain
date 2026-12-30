@@ -4,7 +4,7 @@
 
 use std::ffi::OsString;
 use std::io::ErrorKind;
-use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
@@ -82,6 +82,7 @@ fn words(r: &Row, i: usize) -> rusqlite::Result<String> {
 fn number(r: &Row, i: usize) -> rusqlite::Result<Option<i64>> {
     Ok(match r.get_ref(i)? {
         ValueRef::Integer(n) => Some(n),
+        ValueRef::Real(f) if f.is_finite() => Some(f as i64),
         _ => None,
     })
 }
@@ -89,11 +90,20 @@ fn number(r: &Row, i: usize) -> rusqlite::Result<Option<i64>> {
 /// Copies the database with what belongs to it: `-wal` holds the newest changes, `-journal` how to
 /// undo a change that is half written. (`-shm` is only an index of the log; SQLite makes it anew.)
 ///
-/// The copy is whole when the main file did not change meanwhile. A log that grows or starts over
-/// does no harm: SQLite ignores an unfinished end, and a log starts over only once all of it is in
-/// the main file.
+/// The copy is whole when neither the main file nor its `-wal` changed meanwhile.
 fn copy(db: &Path) -> Result<(CopyDir, PathBuf), String> {
-    let stamp = || std::fs::metadata(db).and_then(|m| Ok((m.len(), m.modified()?))).map_err(|e| e.to_string());
+    let wal = beside(db, "-wal");
+    let meta = |p: &Path| std::fs::metadata(p).and_then(|m| Ok((m.len(), m.modified()?)));
+    let stamp = || {
+        let main = meta(db).map_err(|e| e.to_string())?;
+        let wal_meta = match meta(&wal) {
+            Ok(m) => Some(m),
+            Err(e) if e.kind() == ErrorKind::NotFound => None,
+            Err(e) => return Err(e.to_string()),
+        };
+        Ok::<_, String>((main, wal_meta))
+    };
+    let make_writable = |p: &Path| std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string());
     for attempt in 0..TRIES {
         if attempt > 0 {
             std::thread::sleep(PAUSE);
@@ -102,8 +112,11 @@ fn copy(db: &Path) -> Result<(CopyDir, PathBuf), String> {
         let dir = CopyDir::new().map_err(|e| e.to_string())?;
         let to = dir.0.join("copy.sqlite");
         std::fs::copy(db, &to).map_err(|e| e.to_string())?;
+        make_writable(&to)?;
         for part in ["-wal", "-journal"] {
-            match std::fs::copy(beside(db, part), beside(&to, part)) {
+            let dst = beside(&to, part);
+            match std::fs::copy(beside(db, part), &dst) {
+                Ok(_) => make_writable(&dst)?,
                 Err(e) if e.kind() != ErrorKind::NotFound => return Err(e.to_string()),
                 _ => {}
             }
@@ -144,9 +157,14 @@ impl Drop for CopyDir {
 /// Removes copies whose Lointain quit or died before it could.
 pub fn sweep_leftovers(tmp: &Path) {
     for entry in std::fs::read_dir(tmp).into_iter().flatten().flatten() {
-        let old = || entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age > ABANDONED));
-        if entry.file_name().to_string_lossy().starts_with(DIR_PREFIX) && old() {
-            let _ = std::fs::remove_dir_all(entry.path());
+        let path = entry.path();
+        let old_dir = std::fs::symlink_metadata(&path)
+            .ok()
+            .filter(|m| m.file_type().is_dir())
+            .and_then(|m| m.modified().ok())
+            .is_some_and(|t| t.elapsed().is_ok_and(|age| age > ABANDONED));
+        if entry.file_name().to_string_lossy().starts_with(DIR_PREFIX) && old_dir {
+            let _ = std::fs::remove_dir_all(path);
         }
     }
 }

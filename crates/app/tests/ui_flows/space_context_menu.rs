@@ -16,7 +16,7 @@ use lointain_core::{SpaceColor, SpaceId};
 use lointain_core::scope::{BarScope, CommandScope};
 use rune::{Key, Runtime};
 
-use crate::common::{a_while_later, cmd_shift, main_runtime, press_key, right_click_key};
+use crate::common::{a_while_later, cmd_shift, main_runtime, press, right_click_key};
 
 fn rect_of_text(rt: &Runtime<State>, label: &str) -> Option<[f32; 4]> {
     rt.elements()
@@ -94,7 +94,7 @@ fn a_click_on_the_name_opens_everything_to_do_with_the_space() {
     let tops: Vec<f32> = rows.iter().map(|r| rect_of_text(&rt, r).unwrap_or_else(|| panic!("no {r}"))[1]).collect();
     assert!(tops.is_sorted(), "in this order: {tops:?}");
     assert!(rect_of(&rt, "tab-menu").unwrap()[1] >= rect_of(&rt, "space-name").unwrap()[1] + 22.0, "under the name, which stays in sight");
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
 
     // A right click on the name or on the dot opens the same.
     let dot = format!("space-{}", personal.0);
@@ -103,7 +103,7 @@ fn a_click_on_the_name_opens_everything_to_do_with_the_space() {
         assert_eq!(menu_space(&rt), Some(personal), "{key}");
         let labels = visible_texts(&rt);
         assert!(rows.iter().all(|r| labels.iter().any(|l| l == r)), "{key}: {labels:?}");
-        press_key(&mut rt, Key::Escape);
+        press(&mut rt, Key::Escape);
         assert!(rt.state.tab_menu.is_none());
     }
 
@@ -114,7 +114,7 @@ fn a_click_on_the_name_opens_everything_to_do_with_the_space() {
     click(&mut rt, "space-logins-reset");
     assert!(rt.state.tab_menu.is_none());
     assert!(matches!(rt.state.confirm, Some(SpaceConfirm::SignOut { space, .. }) if space == personal));
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
     assert_eq!((rt.state.b.active_space, rt.state.b.current().active), (personal, page));
 }
 
@@ -132,11 +132,11 @@ fn a_double_click_on_the_name_still_renames() {
     assert_eq!(rt.state.renaming.as_ref().map(|(id, _)| *id), Some(personal));
     // The field keeps the keys: what is typed takes the old name's place.
     for c in ["H", "o", "m", "e"] {
-        press_key(&mut rt, Key::Text(c.into()));
+        press(&mut rt, Key::Text(c.into()));
         a_while_later(&mut rt);
     }
     assert_eq!(rt.state.renaming.as_ref().map(|(_, ed)| ed.text.as_str()), Some("Home"));
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
 
     // A second click after a while only closes it.
     click(&mut rt, "space-name");
@@ -153,52 +153,52 @@ fn the_keys_reach_all_of_the_menu() {
     let open = |rt: &mut Runtime<State>, key: Key| {
         rt.update(|_, tx| tx.focus("space-name", true));
         rt.frame(1.0 / 60.0);
-        press_key(rt, key);
+        press(rt, key);
         assert_eq!(menu_space(rt), Some(personal));
     };
     // Return twice renames, as Return alone used to; F2 still does at once.
     open(&mut rt, Key::Enter);
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert!(rt.state.renaming.is_some());
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
     rt.update(|_, tx| tx.focus("space-name", true));
     rt.frame(1.0 / 60.0);
-    press_key(&mut rt, Key::Function(2));
+    press(&mut rt, Key::Function(2));
     assert!(rt.state.renaming.is_some());
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
 
     // Down to the colours, along them from the one it has, and Return picks. Grey is first, then Blue.
     open(&mut rt, Key::Text(" ".into()));
     assert_eq!(hue(&rt), 6);
-    press_key(&mut rt, Key::Down);
-    press_key(&mut rt, Key::Right);
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Right);
     assert_eq!(hue(&rt), 6, "going along them changes nothing");
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert_eq!((hue(&rt), menu_space(&rt)), (0, Some(personal)));
     // Left past the first is the last, which opens the picker. The keys are the picker's until Escape.
-    press_key(&mut rt, Key::Left);
-    press_key(&mut rt, Key::Left);
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Left);
+    press(&mut rt, Key::Left);
+    press(&mut rt, Key::Enter);
     assert!(rt.state.appearance.open);
     let was = rt.state.appearance.picked.hex().to_string();
     for _ in 0..5 {
-        press_key(&mut rt, Key::Left);
+        press(&mut rt, Key::Left);
     }
     assert_ne!(rt.state.appearance.picked.hex(), was, "its square has them");
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
     assert!(!rt.state.appearance.open && menu_space(&rt).is_some());
     assert_eq!((hue(&rt), rt.state.b.current().color.clone()), (0, None), "what was tried is forgotten");
     // On to the logins, whose Return asks.
-    press_key(&mut rt, Key::Down);
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Enter);
     assert!(matches!(rt.state.confirm, Some(SpaceConfirm::SignOut { space, .. }) if space == personal));
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
 
     // Escape gives the keys back to the name.
     open(&mut rt, Key::Enter);
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
     assert!(rt.state.tab_menu.is_none());
-    press_key(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
     assert_eq!(menu_space(&rt), Some(personal), "Return opens it again");
 }
 
@@ -229,7 +229,7 @@ fn the_strip_says_the_space_and_opens_its_menu() {
             }
             assert_eq!(menu_space(&rt), Some(work), "{size:?}: it stays open");
             assert!(!rt.state.sidebar && !rt.state.peek.is_visible());
-            press_key(&mut rt, Key::Escape);
+            press(&mut rt, Key::Escape);
             assert!(rt.state.tab_menu.is_none());
         }
     }
@@ -282,7 +282,7 @@ fn a_dots_menu_changes_its_space_without_switching_to_it() {
 
     right_click_key(&mut rt, &format!("space-{}", personal.0));
     assert!(!visible_texts(&rt).iter().any(|l| l.starts_with("Switch to ")), "it is here already");
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
 
     right_click_key(&mut rt, &dot);
     assert_eq!(menu_space(&rt), Some(work));
@@ -307,7 +307,7 @@ fn a_dots_menu_changes_its_space_without_switching_to_it() {
     let row = rect_of_text(&rt, "Let go of Space…").unwrap();
     click_rect(&mut rt, row);
     assert!(matches!(rt.state.confirm, Some(SpaceConfirm::Archive { space, .. }) if space == work));
-    press_key(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
     assert_eq!((rt.state.b.active_space, rt.state.b.current().active), (personal, page));
 
     right_click_key(&mut rt, &dot);
@@ -332,7 +332,7 @@ fn delete_confirms_the_right_clicked_space_and_keeps_the_current_page() {
         assert_eq!(rt.state.b.active_space, personal);
         assert!(rt.state.b.space(target).is_some());
         if target == personal {
-            press_key(&mut rt, Key::Escape);
+            press(&mut rt, Key::Escape);
             assert!(rt.state.confirm.is_none());
         }
     }
@@ -364,7 +364,7 @@ fn last_normal_space_hides_archive_and_delete_and_private_stays_isolated() {
         for (row, there) in [("Rename Space", true), ("Colour", true), ("Logins", true), ("Shelf", true), ("Let go of Space…", false), ("Delete Space…", false)] {
             assert_eq!(labels.iter().any(|l| l == row), there, "{key}: {row}");
         }
-        press_key(&mut rt, Key::Escape);
+        press(&mut rt, Key::Escape);
     }
 
     // Private mode: another Space's dot only offers the way to it.
@@ -426,7 +426,7 @@ fn the_private_space_is_let_go_like_any_other() {
             assert!(matches!(rt.state.confirm, Some(SpaceConfirm::EndPrivate { .. })), "{from}: it asks");
         };
         ask(&mut rt);
-        press_key(&mut rt, Key::Escape);
+        press(&mut rt, Key::Escape);
         assert!(rt.state.confirm.is_none() && rt.state.b.private_space() == Some(private), "{from}: Escape keeps it");
         assert_eq!(rt.state.b.active_space, here);
         ask(&mut rt);

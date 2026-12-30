@@ -26,9 +26,7 @@ use crate::common::{click_point, info_of, rect_of, texts_in};
 fn harness(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
     replay.borrow_mut().world = World::default();
-    let name = std::thread::current().name().unwrap_or("site_info").replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("lointain-site-info-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::new_profile(), vec![], engine);
     s.set_keymap(Default::default());
     s.bar_inline = true;

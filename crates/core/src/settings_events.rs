@@ -765,4 +765,36 @@ mod tests {
         );
         assert!(offered().any(|s| s.key == "search.suggest") && find("search.suggest").is_some());
     }
+
+    #[test]
+    fn validate_loaded_config_canonicalizes_valid_keys_and_falls_back_only_rejected_ones() {
+        let mut fallback = Config::default();
+        fallback.transparency = "medium".into();
+        fallback.tabs.max_awake = 12;
+        fallback.search.url = "https://fallback.example/?q={}".into();
+
+        let mut loaded = Config::default();
+        loaded.pages.scheme = "DARK".into(); // valid, canonicalizes to "dark"
+        loaded.agents.program = "Codex".into(); // valid, canonicalizes to "codex"
+        loaded.transparency = "blinding".into(); // invalid -> reverts to fallback
+        loaded.tabs.max_awake = MAX_AWAKE_CEILING + 50; // invalid -> reverts to fallback
+        loaded.search.url = "not-a-url".into(); // invalid -> reverts to fallback
+        loaded.icon_labels = true; // valid, kept
+
+        let mut problems = Vec::new();
+        let mut rejected = Vec::new();
+        let out = validate_loaded_config(loaded, &fallback, &mut problems, &mut rejected);
+
+        assert_eq!(out.pages.scheme, "dark", "canonicalizes case");
+        assert_eq!(out.agents.program, "codex", "canonicalizes agent name");
+        assert!(out.icon_labels, "valid sibling key survives alongside invalid keys");
+        assert_eq!(out.transparency, "medium", "invalid transparency falls back");
+        assert_eq!(out.tabs.max_awake, 12, "out-of-range max_awake falls back");
+        assert_eq!(out.search.url, "https://fallback.example/?q={}", "invalid search URL falls back");
+        assert_eq!(rejected.len(), 3);
+        assert!(rejected.contains(&"transparency"));
+        assert!(rejected.contains(&"tabs.max_awake"));
+        assert!(rejected.contains(&"search.url"));
+        assert_eq!(problems.len(), 3);
+    }
 }

@@ -21,6 +21,8 @@ touches_browser=0
 touches_engine=0
 touches_docs=0
 touches_cli=0
+touches_trial=0
+touches_inbox=0
 if printf '%s\n' "$staged" | grep -qE '^(crates/(core|ui|engine|app)/|Cargo\.(toml|lock)$|design/journeys\.toml$)'; then
   touches_browser=1
 fi
@@ -33,8 +35,14 @@ fi
 if printf '%s\n' "$staged" | grep -qE '^crates/docs/'; then
   touches_docs=1
 fi
+if printf '%s\n' "$staged" | grep -qE '^crates/trial/'; then
+  touches_trial=1
+fi
+if printf '%s\n' "$staged" | grep -qE '^inbox/'; then
+  touches_inbox=1
+fi
 
-if [ "$touches_browser" = 0 ] && [ "$touches_docs" = 0 ]; then
+if [ "$touches_browser" = 0 ] && [ "$touches_docs" = 0 ] && [ "$touches_trial" = 0 ] && [ "$touches_inbox" = 0 ]; then
   exit 0
 fi
 
@@ -46,19 +54,41 @@ mkdir -p target  # a fresh clone has none yet
 log=target/pre-commit.log
 : >"$log"
 
-# Docs-only change: test lointain-docs without rebuilding the browser.
-if [ "$touches_browser" = 0 ] && [ "$touches_docs" = 1 ]; then
-  echo "pre-commit: crates/docs only — running lointain-docs tests"
-  if ! cargo test -q -p lointain-docs >>"$log" 2>&1; then
-    tail -40 "$log" >&2
-    echo "pre-commit: lointain-docs failed (full output: $log). Fix it, or commit with --no-verify to skip." >&2
-    exit 1
+# Non-browser-only changes (docs, trial, inbox): run their suites without rebuilding the browser.
+if [ "$touches_browser" = 0 ]; then
+  ran=()
+  if [ "$touches_docs" = 1 ]; then
+    echo "pre-commit: running lointain-docs tests"
+    if ! cargo test -q -p lointain-docs >>"$log" 2>&1; then
+      tail -40 "$log" >&2
+      echo "pre-commit: lointain-docs failed (full output: $log). Fix it, or commit with --no-verify to skip." >&2
+      exit 1
+    fi
+    ran+=("docs")
   fi
-  echo "pre-commit: ok (docs $(fmt_s $(( $(now_ms) - started_ms ))))"
+  if [ "$touches_trial" = 1 ]; then
+    echo "pre-commit: running crates/trial tests"
+    if ! cargo test -q --manifest-path crates/trial/Cargo.toml --target-dir target/agent-trial/build >>"$log" 2>&1; then
+      tail -40 "$log" >&2
+      echo "pre-commit: crates/trial failed (full output: $log). Fix it, or commit with --no-verify to skip." >&2
+      exit 1
+    fi
+    ran+=("trial")
+  fi
+  if [ "$touches_inbox" = 1 ]; then
+    echo "pre-commit: running inbox tests"
+    if ! node --test inbox/test/inbox.test.mjs >>"$log" 2>&1; then
+      tail -40 "$log" >&2
+      echo "pre-commit: inbox tests failed (full output: $log). Fix it, or commit with --no-verify to skip." >&2
+      exit 1
+    fi
+    ran+=("inbox")
+  fi
+  echo "pre-commit: ok (${ran[*]} $(fmt_s $(( $(now_ms) - started_ms ))))"
   exit 0
 fi
 
-echo "pre-commit: building, then the replay tests, UI flows and perf gate$([ "$touches_engine" = 1 ] && echo ' + engine seam tests')$([ "$touches_cli" = 1 ] && echo ' + cli_ipc')"
+echo "pre-commit: building, then the replay tests, UI flows and perf gate$([ "$touches_engine" = 1 ] && echo ' + all engine unit tests')$([ "$touches_cli" = 1 ] && echo ' + cli_ipc')$([ "$touches_docs" = 1 ] && echo ' + docs')$([ "$touches_trial" = 1 ] && echo ' + trial')$([ "$touches_inbox" = 1 ] && echo ' + inbox')"
 
 say_compile_failed() {
   python3 -I - "$log" >&2 <<'PY'
@@ -156,14 +186,23 @@ run replay crates/app "$replay" -q
 run flows crates/app "$flows" -q
 if [ "$touches_engine" = 1 ]; then
   if [ -n "$seam" ] && [ -x "$seam" ]; then
-    run seam crates/engine "$seam" -q seam:: pump:: pointer::
+    run seam crates/engine "$seam" -q
   else
-    run seam . cargo test -q -p lointain-engine --lib -- seam:: pump:: pointer::
+    run seam . cargo test -q -p lointain-engine --lib
   fi
 fi
 run gate crates/app "$gate" -q
 if [ "$touches_cli" = 1 ] && [ -n "$cli_ipc" ] && [ -x "$cli_ipc" ]; then
   run cli_ipc crates/app "$cli_ipc" -q cli_ipc::
+fi
+if [ "$touches_docs" = 1 ]; then
+  run docs . cargo test -q -p lointain-docs
+fi
+if [ "$touches_trial" = 1 ]; then
+  run trial . cargo test -q --manifest-path crates/trial/Cargo.toml --target-dir target/agent-trial/build
+fi
+if [ "$touches_inbox" = 1 ]; then
+  run inbox . node --test inbox/test/inbox.test.mjs
 fi
 
 # Each pid by name: bash 3.2's bare `wait` can return before its jobs end.
@@ -171,9 +210,8 @@ for p in "${pids[@]}"; do wait "$p" || true; done
 
 failed=()
 timings=()
-for t in replay flows seam gate cli_ipc; do
-  if [ "$t" = seam ] && [ ! -f "$work/seam" ]; then continue; fi
-  if [ "$t" = cli_ipc ] && [ ! -f "$work/cli_ipc" ]; then continue; fi
+for t in replay flows seam gate cli_ipc docs trial inbox; do
+  if [ ! -f "$work/$t" ] && [[ "$t" =~ ^(seam|cli_ipc|docs|trial|inbox)$ ]]; then continue; fi
   [ -f "$work/$t.code" ] || { failed+=("$t (no result)"); continue; }
   cat "$work/$t" >>"$log"
   ms=$(cat "$work/$t.ms" 2>/dev/null || echo 0)
@@ -193,6 +231,9 @@ rerun_map = {
     "gate": "cargo test -p lointain --features tooling --test perf_gate",
     "seam": "cargo test -p lointain-engine --lib",
     "cli_ipc": "cargo test -p lointain --features tooling --test whole_app -- cli_ipc::",
+    "docs": "cargo test -p lointain-docs",
+    "trial": "cargo test --manifest-path crates/trial/Cargo.toml --target-dir target/agent-trial/build",
+    "inbox": "node --test inbox/test/inbox.test.mjs",
 }
 reruns = []
 for s in suites:

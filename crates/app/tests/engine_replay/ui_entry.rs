@@ -306,7 +306,7 @@ fn download_try_again_and_show_all() {
     use lointain_engine::{Download, DownloadState};
     let url = "https://www.gnu.org/report.zip".to_string();
     let (mut rt, replay) = after_open_page(&[Command::StartDownload { tab: TAB, url: url.clone() }], |_| {});
-    let d = |id: u32, state| Download { id, name: format!("file {id}.zip"), path: format!("/tmp/file {id}.zip"), received: 10, total: 10, speed: 0, state, url: url.clone(), private: false };
+    let d = |id: u32, state| Download { id, tab: TAB, name: format!("file {id}.zip"), path: format!("/tmp/file {id}.zip"), received: 10, total: 10, speed: 0, state, url: url.clone(), private: false };
     deliver(&mut rt, &replay, Event::Download(d(1, DownloadState::Failed)));
     click_text(&mut rt, "Retry");
     for i in 2..12 {
@@ -342,6 +342,7 @@ fn compact_downloads_card_opens_drawer() {
     settle(&mut rt);
     let d = |id: u32, received: i64, state| Download {
         id,
+        tab: TAB,
         name: format!("bundle-{id}.zip"),
         path: format!("/tmp/bundle-{id}.zip"),
         received,

@@ -23,9 +23,7 @@ struct Rows {
 fn rows(reduced_motion: bool) -> Rows {
     let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
     replay.borrow_mut().world = World::default();
-    let name = std::thread::current().name().unwrap_or("rows").replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("lointain-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::new_profile(), vec![], engine);
     s.bar_inline = true;
     let sp = s.b.active_space;

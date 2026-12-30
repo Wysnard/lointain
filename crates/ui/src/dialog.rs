@@ -15,6 +15,7 @@ pub struct Dialog<'a> {
     tag: Option<El>,
     width: f32,
     compact: bool,
+    scope: Option<String>,
     actions: Vec<El>,
 }
 
@@ -22,7 +23,7 @@ impl<'a> Dialog<'a> {
     /// A dialog that asks `title`. `key` names it on the page: its card is `key-dialog`, the faded
     /// page `key-scrim`.
     pub fn new(l: &'a Look, key: impl Into<String>, title: impl Into<String>) -> Self {
-        Dialog { l, key: key.into(), title: title.into(), about: None, icon: None, danger: false, tag: None, width: 398.0, compact: false, actions: Vec::new() }
+        Dialog { l, key: key.into(), title: title.into(), about: None, icon: None, danger: false, tag: None, width: 398.0, compact: false, scope: None, actions: Vec::new() }
     }
 
     /// What will happen, in a sentence or two.
@@ -67,6 +68,12 @@ impl<'a> Dialog<'a> {
         self
     }
 
+    /// Limits modal focus isolation to the container keyed `host` (e.g. a docs preview box).
+    pub fn scope(mut self, host: impl Into<String>) -> Self {
+        self.scope = Some(host.into());
+        self
+    }
+
     /// The buttons, the safe one first.
     pub fn actions(mut self, buttons: impl IntoIterator<Item = El>) -> Self {
         self.actions = buttons.into_iter().collect();
@@ -104,11 +111,25 @@ impl<'a> Dialog<'a> {
         panel.content(c).build_panel()
     }
 
-    /// The dialog over the faded page. A press on the page runs `close`. It is asked for, so it is
-    /// there at once, whole, and gone at once.
+    /// The dialog over the faded page. A press on the page or pressing Escape runs `close`,
+    /// while focus stays trapped inside the modal card.
     pub fn over<S: 'static>(self, close: impl Fn(&mut S, &mut Tx) + 'static) -> El {
-        let (l, key) = (self.l, format!("{}-scrim", self.key));
-        let card = self.card().on_press(|_: &mut S| {});
-        col().key(key).w_full().h_full().center().fill(l.scrim).transition(Transition::none()).instant_entrances().on_press(close).child(card)
+        let (l, key, scope) = (self.l, format!("{}-scrim", self.key), self.scope.clone());
+        let mut card = self
+            .card()
+            .modal_handler(true, rune::TxHandler::new(close))
+            .on_press(|_: &mut S| {});
+        if let Some(host) = scope {
+            card = card.modal_scope(host);
+        }
+        col()
+            .key(key)
+            .w_full()
+            .h_full()
+            .center()
+            .fill(l.scrim)
+            .transition(Transition::none())
+            .instant_entrances()
+            .child(card)
     }
 }

@@ -845,22 +845,6 @@ mod tests {
     }
 
     #[test]
-    fn air_refined_sidebar_tokens_keep_wcag_aa_contrast_across_spaces() {
-        use crate::look::wcag::{blend, wcag_contrast as contrast};
-        let theme = lointain_core::theme::Theme::default_theme();
-        for hex in theme.spaces.iter().map(String::as_str).chain(["#000000", "#1B2A4A", "#F2A65A"]) {
-            let l = Look::new(&theme, hex);
-            let row_fg = blend(l.foreground, l.sidebar);
-            assert!(contrast(row_fg, l.sidebar) >= 4.5, "{hex}: inactive tab label contrast < 4.5");
-            let addr_bg = blend(Color::WHITE.alpha(0.68), l.sidebar);
-            let addr_fg = blend(l.foreground, addr_bg);
-            assert!(contrast(addr_fg, addr_bg) >= 4.5, "{hex}: address label contrast < 4.5");
-            let active_bg = blend(l.raised, l.sidebar);
-            assert!(contrast(l.foreground, active_bg) >= 7.0, "{hex}: active tab label contrast < 7.0");
-        }
-    }
-
-    #[test]
     fn collapsed_strip_desktop_small_narrow_and_private_layout() {
         use rune::{Env, Runtime};
 

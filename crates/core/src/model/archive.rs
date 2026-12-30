@@ -195,7 +195,10 @@ impl Browser {
         insert_archive_at: Option<usize>,
     ) -> Result<Vec<TabId>, Refused> {
         self.check_archivable(id)?;
-        let aid = if archive_id.0 == 0 || self.archived.iter().any(|a| a.id == archive_id) {
+        let aid = if archive_id.0 == 0
+            || self.archived.iter().any(|a| a.id == archive_id)
+            || self.archived_folders.iter().any(|a| a.id == archive_id)
+        {
             ArchiveId(self.fresh())
         } else {
             if archive_id.0 >= self.next_id {

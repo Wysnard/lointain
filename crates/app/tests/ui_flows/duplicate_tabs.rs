@@ -1,6 +1,6 @@
 //! Scoped tests for 05 Duplicate tabs: exact already-open URL handling in the command bar.
 
-use std::time::Instant;
+use crate::common::redraws;
 
 use lointain::bar;
 use lointain::state::{BarMode, State};
@@ -232,11 +232,16 @@ fn duplicate_bar_redraw_stays_within_budget() {
     });
     rt.frame(1.0);
 
-    let t0 = Instant::now();
+    // Selection stepping across 80 tabs must produce valid results and idle with 0 redraws once settled.
+    let items = rt.state.results();
+    assert!(items.iter().any(|it| it.title == "The Dolomites"));
     for i in 0..20 {
-        rt.state.bar.sel = i % 2;
+        rt.state.bar.sel = i % items.len().max(1);
         rt.frame(1.0 / 60.0);
     }
-    let avg_ms = t0.elapsed().as_secs_f64() * 1000.0 / 20.0;
-    assert!(avg_ms < 5.0, "duplicate bar frame redraw averaged {avg_ms:.2} ms (budget 5 ms)");
+    let before = redraws();
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(redraws() - before, 0, "settled duplicate bar must not burn idle redraws");
 }

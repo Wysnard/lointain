@@ -62,25 +62,16 @@ pub enum AiResult {
     Failed { provider: AiProvider, error: String },
 }
 
-/// Generates a RFC 7636 PKCE `(code_verifier, code_challenge)` pair using S256.
+/// Generates a RFC 7636 PKCE `(code_verifier, code_challenge)` pair using S256 and OS CSPRNG.
 pub fn pkce_pair() -> (String, String) {
-    let mut seed = Vec::with_capacity(48);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    seed.extend_from_slice(&nanos.to_le_bytes());
-    seed.extend_from_slice(&std::process::id().to_le_bytes());
-    let addr = &seed as *const Vec<u8> as usize;
-    seed.extend_from_slice(&addr.to_le_bytes());
-    let hash1 = Sha256::digest(&seed);
-    seed.extend_from_slice(&hash1);
-    let hash2 = Sha256::digest(&seed);
-    let mut raw = [0u8; 32];
-    raw.copy_from_slice(&hash2[..32]);
+    let raw = csprng_32().expect("OS CSPRNG unavailable for PKCE");
     let verifier = base64url(&raw);
     let challenge = base64url(&Sha256::digest(verifier.as_bytes()));
     (verifier, challenge)
+}
+
+fn csprng_32() -> Option<[u8; 32]> {
+    crate::ipc::run_secret()
 }
 
 fn base64url(bytes: &[u8]) -> String {
@@ -179,16 +170,17 @@ pub fn validate_and_save_key(
 /// Runs OpenRouter's 1-click OAuth PKCE flow over an ephemeral `127.0.0.1` loopback listener.
 pub fn run_openrouter_oauth(dir: &Path, real_keychain: bool) -> Result<String, String> {
     let (verifier, challenge) = pkce_pair();
+    let state = base64url(&csprng_32().ok_or_else(|| "OS CSPRNG unavailable for OAuth state".to_string())?);
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Loopback listener failed: {e}"))?;
     let port = listener.local_addr().map_err(|e| format!("Loopback port failed: {e}"))?.port();
-    let callback = format!("http://127.0.0.1:{port}/callback");
+    let callback = format!("http://127.0.0.1:{port}/callback?state={}", url_encode(&state));
     let auth_url = format!(
         "https://openrouter.ai/auth?callback_url={}&code_challenge={}&code_challenge_method=S256",
         url_encode(&callback),
         url_encode(&challenge),
     );
     open_external_url(&auth_url)?;
-    let code = wait_for_oauth_code(listener, Duration::from_secs(180))?;
+    let code = wait_for_oauth_code(listener, &state, Duration::from_secs(180))?;
 
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(12)))
@@ -225,16 +217,61 @@ fn open_external_url(url: &str) -> Result<(), String> {
         .ok_or_else(|| "Could not open sign-in URL.".into())
 }
 
-fn wait_for_oauth_code(listener: TcpListener, timeout: Duration) -> Result<String, String> {
+fn read_http_head(stream: &mut std::net::TcpStream) -> Option<String> {
+    let _ = stream.set_nonblocking(false);
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    let mut head = Vec::new();
+    let mut buf = [0u8; 4096];
+    while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+        if std::time::Instant::now() >= until || head.len() >= 32 * 1024 {
+            return None;
+        }
+        match stream.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => head.extend_from_slice(&buf[..n]),
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                if std::time::Instant::now() >= until {
+                    return None;
+                }
+            }
+            Err(_) => return None,
+        }
+    }
+    (!head.is_empty()).then(|| String::from_utf8_lossy(&head).into_owned())
+}
+
+fn wait_for_oauth_code(listener: TcpListener, expected_state: &str, timeout: Duration) -> Result<String, String> {
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let deadline = std::time::Instant::now() + timeout;
     loop {
         match listener.accept() {
             Ok((mut stream, _)) => {
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                let mut buf = [0u8; 4096];
-                let n = stream.read(&mut buf).unwrap_or(0);
-                let req = String::from_utf8_lossy(&buf[..n]);
+                let Some(req) = read_http_head(&mut stream) else {
+                    continue;
+                };
+                let target = req.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("");
+                let path = target.split('?').next().unwrap_or("");
+                if path != "/callback" {
+                    let resp = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                    let _ = stream.write_all(resp.as_bytes());
+                    let _ = stream.flush();
+                    continue;
+                }
+                let got_state = extract_query_param(&req, "state");
+                if got_state.as_deref() != Some(expected_state) {
+                    let html = "<html><body style='font-family:-apple-system,sans-serif;padding:48px;text-align:center;color:#171717;background:#F7F7F5'><h2>Invalid sign-in state</h2><p>You can close this tab and try again in Lointain.</p></body></html>";
+                    let resp = format!(
+                        "HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        html.len(),
+                        html
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                    let _ = stream.flush();
+                    // Ignore stray/forged requests and keep waiting until the matching state
+                    // arrives or the deadline expires (so a local process cannot DoS sign-in).
+                    continue;
+                }
                 let code = extract_query_param(&req, "code");
                 let html = if code.is_some() {
                     "<html><body style='font-family:-apple-system,sans-serif;padding:48px;text-align:center;color:#171717;background:#F7F7F5'><h2>Connected to Lointain</h2><p>You can close this tab and return to Lointain.</p></body></html>"
@@ -261,14 +298,45 @@ fn wait_for_oauth_code(listener: TcpListener, timeout: Duration) -> Result<Strin
     }
 }
 
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    let hex = |b: u8| match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    };
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        } else if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn extract_query_param(http_req: &str, key: &str) -> Option<String> {
     let first_line = http_req.lines().next()?;
     let target = first_line.split_whitespace().nth(1)?;
     let query = target.split_once('?')?.1;
+    let query = query.split('#').next().unwrap_or(query);
     for pair in query.split('&') {
-        let (k, v) = pair.split_once('=')?;
+        let Some((k, v)) = pair.split_once('=') else {
+            continue;
+        };
         if k == key && !v.is_empty() {
-            return Some(v.to_string());
+            return Some(percent_decode(v));
         }
     }
     None
@@ -282,20 +350,53 @@ struct AuthFile {
     keys: std::collections::BTreeMap<String, String>,
 }
 
+/// Escapes a value for `security -i` interactive stdin so secrets never appear in process argv.
+fn security_quote(s: &str) -> Option<String> {
+    if s.chars().any(|c| c.is_control()) {
+        return None;
+    }
+    let escaped = s.replace('\\', "\\\\").replace('"', "\\\"");
+    Some(format!("\"{escaped}\""))
+}
+
+fn save_keychain_via_stdin(account: &str, secret: &str) -> bool {
+    save_keychain_with_bin("security", account, secret)
+}
+
+fn save_keychain_with_bin(bin: &str, account: &str, secret: &str) -> bool {
+    let (Some(a), Some(w)) = (security_quote(account), security_quote(secret)) else {
+        return false;
+    };
+    let Ok(mut child) = Command::new(bin)
+        .arg("-i")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let line = format!("add-generic-password -U -s lointain.ai -a {a} -w {w}\n");
+        if stdin.write_all(line.as_bytes()).is_err() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return false;
+        }
+    }
+    child.wait().is_ok_and(|s| s.success())
+}
+
 /// Saves a provider secret to macOS Keychain when `real_keychain` is true, else to `0600`
 /// `auth.json` inside `dir`. Never writes secrets into `config.toml`.
 pub fn save_secret(dir: &Path, real_keychain: bool, account: &str, secret: &str) -> Result<(), String> {
     if dir.as_os_str() == "/nonexistent" {
         return Ok(());
     }
-    if real_keychain {
-        let status = Command::new("security")
-            .args(["add-generic-password", "-U", "-s", "lointain.ai", "-a", account, "-w", secret])
-            .status();
-        if status.is_ok_and(|s| s.success()) {
-            return Ok(());
-        }
+    if real_keychain && save_keychain_via_stdin(account, secret) {
+        return Ok(());
     }
+    static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let path = dir.join("auth.json");
     let mut file: AuthFile = std::fs::read_to_string(&path)
         .ok()
@@ -303,14 +404,29 @@ pub fn save_secret(dir: &Path, real_keychain: bool, account: &str, secret: &str)
         .unwrap_or_default();
     file.keys.insert(account.to_string(), secret.to_string());
     let json = serde_json::to_vec_pretty(&file).map_err(|e| e.to_string())?;
-    let tmp = dir.join("auth.json.tmp");
-    std::fs::write(&tmp, &json).map_err(|e| format!("write auth.json: {e}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = dir.join(format!("auth.json.tmp.{}.{seq}", std::process::id()));
+    let write_res = (|| -> std::io::Result<()> {
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts.open(&tmp)?;
+        f.write_all(&json)?;
+        f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = write_res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("write auth.json: {e}"));
     }
-    std::fs::rename(&tmp, &path).map_err(|e| format!("rename auth.json: {e}"))?;
+    if let Err(e) = std::fs::rename(&tmp, &path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("rename auth.json: {e}"));
+    }
     Ok(())
 }
 
@@ -319,13 +435,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pkce_pair_is_valid_base64url_and_s256() {
-        let (v, c) = pkce_pair();
-        assert!(v.len() >= 43);
-        assert!(c.len() >= 43);
-        assert!(!v.contains(['+', '/', '=']));
-        assert!(!c.contains(['+', '/', '=']));
-        assert_eq!(c, base64url(&Sha256::digest(v.as_bytes())));
+    fn pkce_pair_is_valid_base64url_and_s256_and_unique() {
+        let (v1, c1) = pkce_pair();
+        let (v2, c2) = pkce_pair();
+        assert!(v1.len() >= 43);
+        assert!(c1.len() >= 43);
+        assert!(!v1.contains(['+', '/', '=']));
+        assert!(!c1.contains(['+', '/', '=']));
+        assert_eq!(c1, base64url(&Sha256::digest(v1.as_bytes())));
+        assert_ne!(v1, v2, "CSPRNG must produce distinct verifiers");
+        assert_ne!(c1, c2);
     }
 
     #[test]
@@ -333,6 +452,56 @@ mod tests {
         let req = "GET /callback?code=abc_123&state=xyz HTTP/1.1\r\nHost: 127.0.0.1:4321\r\n\r\n";
         assert_eq!(extract_query_param(req, "code").as_deref(), Some("abc_123"));
         assert_eq!(extract_query_param("GET /callback?error=denied HTTP/1.1\r\n", "code"), None);
+        // Valueless params before the key must not abort parsing, and values are percent-decoded.
+        let valueless = "GET /callback?foo&bar&code=abc%2F123%2B4&state=s1 HTTP/1.1\r\n\r\n";
+        assert_eq!(extract_query_param(valueless, "code").as_deref(), Some("abc/123+4"));
+        assert_eq!(extract_query_param(valueless, "state").as_deref(), Some("s1"));
+    }
+
+    #[test]
+    fn wait_for_oauth_code_ignores_favicon_verifies_state_and_reads_chunked_headers() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let expected = "state-token-123";
+        let t = std::thread::spawn(move || {
+            // 1. Unrelated /favicon.ico request must be ignored (404), not abort the flow.
+            let mut s1 = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            s1.write_all(b"GET /favicon.ico HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+            let mut resp1 = String::new();
+            let _ = s1.read_to_string(&mut resp1);
+            assert!(resp1.starts_with("HTTP/1.1 404"), "{resp1}");
+            // 2. Forged/wrong-state /callback gets 400 and does NOT abort the legitimate flow.
+            let mut s_bad = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            s_bad.write_all(b"GET /callback?state=wrong&code=stolen HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+            let mut resp_bad = String::new();
+            let _ = s_bad.read_to_string(&mut resp_bad);
+            assert!(resp_bad.starts_with("HTTP/1.1 400"), "{resp_bad}");
+            // 3. Valid /callback with chunked headers and percent-encoded code succeeds.
+            let mut s2 = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            s2.write_all(b"GET /callback?flag&state=state-token-123&code=ok%2Fcode HTTP/1.1\r\n").unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+            s2.write_all(b"Host: 127.0.0.1\r\n\r\n").unwrap();
+            let mut resp2 = String::new();
+            let _ = s2.read_to_string(&mut resp2);
+            assert!(resp2.starts_with("HTTP/1.1 200"), "{resp2}");
+        });
+        let code = wait_for_oauth_code(listener, expected, Duration::from_secs(5)).unwrap();
+        t.join().unwrap();
+        assert_eq!(code, "ok/code");
+
+        // 4. If only a wrong-state request arrives before the deadline, it times out cleanly.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let t = std::thread::spawn(move || {
+            let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            s.write_all(b"GET /callback?state=wrong&code=stolen HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+            let mut resp = String::new();
+            let _ = s.read_to_string(&mut resp);
+            assert!(resp.starts_with("HTTP/1.1 400"), "{resp}");
+        });
+        let err = wait_for_oauth_code(listener, "expected-state", Duration::from_millis(200)).unwrap_err();
+        t.join().unwrap();
+        assert!(err.contains("Timed out"), "{err}");
     }
 
     #[test]
@@ -348,6 +517,31 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             let mode = std::fs::metadata(dir.join("auth.json")).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o600);
+        }
+        // Control chars rejected for security -i quoting.
+        assert!(security_quote("bad\nsecret").is_none());
+        assert_eq!(security_quote("a\"b\\c").as_deref(), Some("\"a\\\"b\\\\c\""));
+
+        // Verify `save_keychain_with_bin` pipes the secret over stdin and never passes it on argv.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let fake_bin = dir.join("fake-security.sh");
+            let argv_out = dir.join("argv.txt");
+            let stdin_out = dir.join("stdin.txt");
+            let script = format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\ncat > '{}'\n",
+                argv_out.display(),
+                stdin_out.display()
+            );
+            std::fs::write(&fake_bin, script).unwrap();
+            std::fs::set_permissions(&fake_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(save_keychain_with_bin(fake_bin.to_str().unwrap(), "openrouter", "sk-secret\"123"));
+            let argv = std::fs::read_to_string(&argv_out).unwrap();
+            let stdin = std::fs::read_to_string(&stdin_out).unwrap();
+            assert_eq!(argv.trim(), "-i", "only -i on argv, never the secret");
+            assert!(!argv.contains("sk-secret"));
+            assert_eq!(stdin.trim(), "add-generic-password -U -s lointain.ai -a \"openrouter\" -w \"sk-secret\\\"123\"");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

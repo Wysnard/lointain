@@ -17,9 +17,7 @@ use crate::common::{assert_state_invariants, replay_state, runtime_for};
 
 fn app(steps: Vec<Step>) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
-    let name = std::thread::current().name().unwrap_or("lp").replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("lointain-link-preview-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut s = State::with(
         dir,
         Config::default(),

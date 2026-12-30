@@ -163,7 +163,7 @@ impl Handle {
 }
 
 fn signal(pid: u32, sig: i32) {
-    if pid > 1 {
+    if pid > 1 && pid <= i32::MAX as u32 {
         // SAFETY: a plain signal to a process this task started or marked.
         #[allow(unsafe_code)]
         unsafe {
@@ -173,7 +173,7 @@ fn signal(pid: u32, sig: i32) {
 }
 
 fn signal_group(leader: u32, sig: i32) {
-    if leader > 1 {
+    if leader > 1 && leader <= i32::MAX as u32 {
         // SAFETY: a plain signal to the group of a child this task started.
         #[allow(unsafe_code)]
         unsafe {
@@ -187,7 +187,7 @@ fn group_alive(leader: u32) -> bool {
     // SAFETY: signal 0 only asks.
     #[allow(unsafe_code)]
     unsafe {
-        leader > 1 && libc::kill(-(leader as i32), 0) == 0
+        leader > 1 && leader <= i32::MAX as u32 && libc::kill(-(leader as i32), 0) == 0
     }
 }
 
@@ -201,7 +201,7 @@ pub fn marked(marker: &str) -> Vec<u32> {
     let Ok(out) = out else { return vec![] };
     String::from_utf8_lossy(&out.stdout)
         .lines()
-        .filter(|l| l.contains(&needle))
+        .filter(|l| l.split_whitespace().any(|tok| tok == needle))
         .filter_map(|l| {
             let mut f = l.split_whitespace();
             let pid = f.next()?.parse().ok()?;
@@ -223,8 +223,11 @@ pub fn sweep_leftovers(tmp: &Path) {
     for entry in std::fs::read_dir(tmp).into_iter().flatten().filter_map(Result::ok) {
         let Some(marker) = entry.file_name().to_str().and_then(|n| n.strip_prefix(DIR_PREFIX)).map(str::to_string) else { continue };
         let dir = entry.path();
+        if !std::fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_dir()) {
+            continue;
+        }
         let owner = std::fs::read_to_string(dir.join("owner")).ok().and_then(|t| t.trim().parse::<u32>().ok());
-        let Some(owner) = owner else { continue };
+        let Some(owner) = owner.filter(|&o| o > 1 && o <= i32::MAX as u32) else { continue };
         // SAFETY: signal 0 only asks.
         #[allow(unsafe_code)]
         let alive = owner == std::process::id() || unsafe { libc::kill(owner as i32, 0) == 0 };

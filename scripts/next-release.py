@@ -99,8 +99,9 @@ def write(last, version, notes):
     replace(MANIFEST, rf'("\.": "){was}(?=")', version)
     replace("Cargo.toml", rf'(^\[workspace\.package\]\n(?:[^\[].*\n|\n)*?version = "){was}(?=")', version)
     # The workspace's own crates are the ones with no `source`. Left behind, every build with
-    # --locked fails, the pull requests' `test` check first.
+    # --locked fails, the pull requests' `test` check first (both workspace and crates/trial).
     replace("Cargo.lock", rf'(^\[\[package\]\]\nname = "[^"]+"\nversion = "){was}(?="\n(?!source))', version)
+    replace("crates/trial/Cargo.lock", rf'(^\[\[package\]\]\nname = "lointain-[^"]+"\nversion = "){was}(?="\n(?!source))', version)
     replace("CHANGELOG.md", r"(\A# Changelog\n\n)", notes + "\n")
 
 

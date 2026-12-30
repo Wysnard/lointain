@@ -1351,24 +1351,6 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::look::wcag::{blend, wcag_contrast};
-
-    #[test]
-    fn hover_preview_palettes_meet_wcag_aa_in_air_and_private_night() {
-        let air = lointain_core::theme::Theme::default_theme();
-        let night = crate::private::night(&air);
-        for (name, theme, page_bg) in [
-            ("air", &air, Color::WHITE),
-            ("private-night", &night, lointain_ui::paint(night.colors.background)),
-        ] {
-            let l = Look::new(theme, theme.space_color(0));
-            let p = palette(&l, true);
-            let surf = blend(p.bg, page_bg);
-            assert!(wcag_contrast(p.ink, surf) >= 7.0, "{name}: title ink contrast < 7.0");
-            assert!(wcag_contrast(p.muted, surf) >= 4.5, "{name}: domain muted contrast < 4.5");
-        }
-    }
-
     #[test]
     fn card_rect_anchors_both_sidebar_sides_and_clamps_compact_and_narrow() {
         // Left sidebar (252pt) on 1280×1024: opens at x = 258, width 306, top = anchor_y - 6.

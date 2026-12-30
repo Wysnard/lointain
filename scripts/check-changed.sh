@@ -190,7 +190,7 @@ RULES = [
     (r"^crates/app/src/(drag|selection_drag|file_drag|held|sleep|shelf|switcher|tab_menu|tab_numbers|tab_selection|sidebar_keys|sidebar_peek|space_swipe|spaces_footer)\.rs$|^crates/app/src/view/",
      ["model::"],
      ["close_and_undo", "folders", "pins", "selection_drag", "sidebar_keys", "sidebar_peek", "sidebar_scroll", "sleeping_tabs", "shelf", "space_swipe", "spaces_bar", "spaces_footer", "switcher", "tab_events", "tab_numbers", "tab_selection", "row_motion"],
-     ["held_pages", "sidebar_dnd_sleep", "sidebar_moves"],
+     ["held_pages", "sidebar_moves"],
      ["demo", "sidebar*", "space*", "folder*", "pin*", "shelf*"],
      [5, 9, 12], [], []),
 
@@ -310,6 +310,19 @@ for f in files:
     if f.startswith("crates/docs/"):
         need_docs = True
         continue
+    if f.startswith("crates/trial/"):
+        extra_cmds.add("cargo test --manifest-path crates/trial/Cargo.toml --target-dir target/agent-trial/build")
+        continue
+    if f == "design/board-math.js":
+        extra_cmds.add("node verify/board-math-check.mjs")
+        continue
+    if f == "design/board-finder.js":
+        extra_cmds.add("node verify/board-finder-check.mjs")
+        continue
+    if f == "site/horizon/tour.js":
+        need_site = True
+        extra_cmds.add("node site/check-tour.cjs")
+        continue
     if f.startswith("site/"):
         need_site = True
         if f == "site/Cargo.toml":
@@ -317,6 +330,9 @@ for f in files:
         continue
     if f.startswith("inbox/"):
         extra_cmds.add("node --test inbox/test/inbox.test.mjs")
+        continue
+    if f in ("scripts/copy-profile.sh", "scripts/check-copy-profile.sh"):
+        extra_cmds.add("bash scripts/check-copy-profile.sh")
         continue
     if f == "scripts/test-sites.py":
         extra_cmds.add("python3 -I verify/check-test-sites.py")

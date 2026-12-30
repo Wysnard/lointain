@@ -218,6 +218,14 @@ pub fn poll(s: &mut State) {
     }
 }
 
+/// Time until the current history-sweep run times out, if one is active.
+pub fn wake_in(s: &State) -> Option<Duration> {
+    let run = s.history_sweeps.run.as_ref()?;
+    let urls: usize = s.history_sweeps.due[..run.count].iter().map(|x| x.urls.len()).sum();
+    let limit = TIMEOUT + PER_URL * urls as u32;
+    Some(limit.saturating_sub(run.since.elapsed()).max(Duration::from_millis(50)))
+}
+
 /// Has the damaged databases deleted for a removal of everything, and notes once they are.
 fn drop_set_aside(s: &mut State) {
     if !s.history_sweeps.due.iter().any(|x| x.set_aside) {
@@ -361,4 +369,30 @@ pub fn on_event(s: &mut State, e: &Event) -> bool {
         _ => return false,
     }
     s.history_sweeps.failed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wake_in_tracks_active_history_sweep_run_only() {
+        let mut s = State::demo();
+        assert_eq!(wake_in(&s), None, "idle history sweep schedules no wake");
+
+        s.history_sweeps.due.push(Sweep::pages(&["https://example.com".into()]));
+        s.history_sweeps.run = Some(Run {
+            jars: vec![0],
+            count: 1,
+            step: Step::Loading,
+            since: Instant::now(),
+            early: 0,
+            ok: true,
+        });
+        let w = wake_in(&s).expect("active sweep schedules timeout wake");
+        assert!(w <= TIMEOUT + PER_URL * 2, "sweep wake bounded: {w:?}");
+
+        s.history_sweeps.run = None;
+        assert_eq!(wake_in(&s), None, "finished sweep schedules no wake");
+    }
 }

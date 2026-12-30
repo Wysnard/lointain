@@ -30,7 +30,8 @@ fn looks_like(name: &str) -> String {
 /// its name opens would read as the browser's or the person's.
 pub(crate) fn agent_name(raw: &str) -> String {
     let agent = crate::agent_row::agent_text(&without_controls(raw), MAX_AGENT_NAME);
-    let ours = looks_like(&agent).contains("lointain") || ["you", "answered"].iter().any(|w| agent.eq_ignore_ascii_case(w));
+    let look = looks_like(&agent);
+    let ours = look.contains("lointain") || look == "you" || look == "answered" || ["you", "answered"].iter().any(|w| agent.eq_ignore_ascii_case(w));
     if agent.is_empty() || ours { "agent".to_string() } else { agent }
 }
 
@@ -474,10 +475,10 @@ impl Browser {
     pub fn follow_task(&mut self, fid: FolderId, words: &str) -> Option<()> {
         let space = self.folder_space(fid)?;
         let f = self.space_mut(space)?.folder_mut(fid)?;
-        let owner = f.owner.get_or_insert_with(|| FolderOwner { agent: crate::claude_code::NAME.into(), done: true, result: None });
-        if !owner.done {
+        if f.task.is_none() || f.owner.as_ref().is_some_and(|o| !o.done) {
             return None;
         }
+        let owner = f.owner.get_or_insert_with(|| FolderOwner { agent: crate::claude_code::NAME.into(), done: true, result: None });
         let task = f.task.as_mut()?;
         let was = std::mem::take(&mut **task);
         let mut turns = was.turns.clone();

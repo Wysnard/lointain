@@ -814,8 +814,6 @@ pub fn overlay_view(s: &State, cx: &mut rune::Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lointain_core::theme::Theme;
-    use crate::look::wcag::wcag_contrast;
 
     #[test]
     fn direction_entries_are_nearest_first_with_accurate_title_and_host() {
@@ -854,21 +852,5 @@ mod tests {
         let r_short = compute_panel_rect([105.0, 5.0, 27.0, 27.0], 14, (720.0, 480.0));
         assert!(r_short[1] + r_short[3] <= 480.0 - 8.0);
         assert!(r_short[3] >= PANEL_PAD * 2.0 + CAPTION_HEIGHT + ROW_HEIGHT);
-    }
-
-    #[test]
-    fn popover_keeps_wcag_aa_on_air_and_private_night_and_badges() {
-        let air = Theme::default_theme();
-        let night = crate::private::night(&air);
-        for (name, theme) in [("air", &air), ("private-night", &night)] {
-            let l = Look::new(theme, theme.space_color(0));
-            let surface = l.card;
-            assert!(wcag_contrast(l.foreground, surface) >= 7.0, "{name}: title ink vs surface");
-            assert!(wcag_contrast(l.muted_foreground, surface) >= 4.5, "{name}: caption/host muted vs surface");
-        }
-        for n in 0..360 {
-            let tile = Look::new(&air, air.space_color(0)).badge(n);
-            assert!(wcag_contrast(rune::Color::WHITE, tile) >= 4.5, "tile {n} vs white text");
-        }
     }
 }

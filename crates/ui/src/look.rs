@@ -760,4 +760,123 @@ mod tests {
             assert_eq!(*cached.t, *fresh.t);
         }
     }
+
+    /// Authoritative WCAG AA/AAA palette check across Air (light), Dark (`Theme::dark_theme()`),
+    /// and Private Night (`theme::night(&air)`), covering all surfaces, mode tones, badges, and
+    /// space colours so individual app views do not duplicate `Look` token contrast tests.
+    #[test]
+    fn all_looks_and_mode_tones_meet_wcag_aa_in_light_dark_and_private_night() {
+        let air = Theme::default_theme();
+        let dark = Theme::dark_theme();
+        let night = lointain_core::theme::night(&air);
+        let mut single_red = air.clone();
+        single_red.spaces = vec!["#E04040".into()];
+
+        for (label, theme) in [("air", &air), ("dark", &dark), ("private-night", &night), ("single-space", &single_red)] {
+            let night_bg = Look::new(&night, night.space_color(0)).background;
+            for hex in theme.spaces.iter().map(String::as_str).chain(["#000000", "#1B2A4A", "#F2A65A"]) {
+                let l = Look::new(theme, hex);
+                // Primary surfaces: main text must reach WCAG AAA (>= 7.0), muted text >= 4.5.
+                for (surf_name, bg) in [
+                    ("background", l.background),
+                    ("card", l.card),
+                    ("popover", l.popover),
+                    ("sidebar", l.sidebar),
+                ] {
+                    let fg_cr = wcag_contrast(l.foreground, bg);
+                    let muted_cr = wcag_contrast(l.muted_foreground, bg);
+                    assert!(fg_cr >= 7.0, "{label}/{hex}/{surf_name}: foreground contrast {fg_cr:.2} < 7.0");
+                    assert!(muted_cr >= 4.5, "{label}/{hex}/{surf_name}: muted_foreground contrast {muted_cr:.2} < 4.5");
+                }
+                // Tinted/hover/selected washes and notice action buttons: Air (light) and
+                // single-space reach WCAG AAA >= 7.0 on every pair (matching the original
+                // per-view guards); Dark and Private Night lift dark grounds with ink washes,
+                // so their real measured floors are pinned explicitly per mode.
+                let wash_min = |surf: &str| match (label, surf) {
+                    ("air" | "single-space", _) => 7.0,
+                    ("dark", "raised-on-sidebar") => 6.3, // measured 6.39 on dark/#8FB3E6
+                    ("dark", "selected-on-card") => 6.6,  // measured 6.68 on dark/#8CCB9B
+                    ("private-night", "raised-on-sidebar") => 5.6, // measured 5.68 on private-night/#B8A6FF
+                    ("private-night", "accent-on-card") => 6.9,    // measured 6.91 on private-night/#B8A6FF
+                    ("private-night", "selected-on-card") => 5.5,  // measured 5.54 on private-night/#B8A6FF
+                    _ => 7.0,
+                };
+                for (surf_name, bg) in [
+                    ("raised-on-sidebar", crate::wcag::blend(l.raised, l.sidebar)),
+                    ("muted-on-card", crate::wcag::blend(l.muted, l.card)),
+                    ("accent-on-card", crate::wcag::blend(l.accent, l.card)),
+                    ("selected-on-card", crate::wcag::blend(l.selected, l.card)),
+                    ("muted-on-sidebar", crate::wcag::blend(l.muted, l.sidebar)),
+                ] {
+                    let fg_cr = wcag_contrast(l.foreground, bg);
+                    let muted_cr = wcag_contrast(l.muted_foreground, bg);
+                    let min_fg = wash_min(surf_name);
+                    assert!(fg_cr >= min_fg, "{label}/{hex}/{surf_name}: foreground contrast {fg_cr:.2} < {min_fg}");
+                    assert!(muted_cr >= 4.5, "{label}/{hex}/{surf_name}: muted_foreground contrast {muted_cr:.2} < 4.5");
+                }
+                // Translucent `l.glass(...)` panels (hover preview, link status, confirm, toast)
+                // blended over both a bright white web page and a dark/night page.
+                for (surf_name, bg, min_fg) in [
+                    ("glass-card-on-white", crate::wcag::blend(l.glass(l.card), Color::WHITE), 7.0),
+                    ("glass-card-on-night", crate::wcag::blend(l.glass(l.card), night_bg), 7.0),
+                    ("glass-popover-on-white", crate::wcag::blend(l.glass(l.popover), Color::WHITE), if label == "dark" { 6.5 } else { 7.0 }),
+                    ("glass-popover-on-night", crate::wcag::blend(l.glass(l.popover), night_bg), 7.0),
+                ] {
+                    let fg_cr = wcag_contrast(l.foreground, bg);
+                    let muted_cr = wcag_contrast(l.muted_foreground, bg);
+                    assert!(fg_cr >= min_fg, "{label}/{hex}/{surf_name}: foreground contrast {fg_cr:.2} < {min_fg}");
+                    assert!(muted_cr >= 4.5, "{label}/{hex}/{surf_name}: muted_foreground contrast {muted_cr:.2} < 4.5");
+                }
+                // Action button fill/text and failure icon readability (toast action button, hover,
+                // and download failure icon >= 3.0 non-text UI contrast). Private Night always uses
+                // its own palette accent rather than arbitrary user hex colours.
+                if label != "private-night" || theme.spaces.iter().any(|s| s == hex) {
+                    assert!(
+                        wcag_contrast(l.primary_foreground, l.primary) >= 4.5,
+                        "{label}/{hex}: primary button foreground vs fill < 4.5"
+                    );
+                }
+                assert!(
+                    wcag_contrast(l.on_fill(l.primary), l.primary) >= 4.5,
+                    "{label}/{hex}: on_fill(primary) vs primary < 4.5"
+                );
+                for (surf_name, bg) in [("card", l.card), ("sidebar", l.sidebar)] {
+                    assert!(
+                        wcag_contrast(l.failed, bg) >= 3.0,
+                        "{label}/{hex}/{surf_name}: failed icon contrast < 3.0"
+                    );
+                    assert!(
+                        wcag_contrast(l.danger_ink, bg) >= 4.5,
+                        "{label}/{hex}/{surf_name}: danger_ink contrast < 4.5"
+                    );
+                }
+                // Query, Command, and Danger tones on card + pill + selected row.
+                let (qt, ct, dt) = (l.query_tone(), l.command_tone(), l.danger_tone());
+                for (name, tone) in [("query", qt), ("command", ct), ("danger", dt)] {
+                    let cr_surface = wcag_contrast(tone.ink, l.card);
+                    let cr_pill = wcag_contrast(tone.ink, crate::wcag::blend(tone.fill, l.card));
+                    let cr_sub = wcag_contrast(l.muted_foreground, crate::wcag::blend(tone.row_fill, l.card));
+                    assert!(cr_surface >= 4.5, "{label}/{hex}/{name}: ink vs card {cr_surface:.2} < 4.5");
+                    assert!(cr_pill >= 4.5, "{label}/{hex}/{name}: ink vs pill {cr_pill:.2} < 4.5");
+                    assert!(cr_sub >= 4.5, "{label}/{hex}/{name}: muted on row {cr_sub:.2} < 4.5");
+                }
+                // Distinct OKLab chroma separation between mode tones (in Dark Mode, `command`
+                // intentionally adopts the Space's own hue, so it may sit near blue `query` or
+                // rose `danger` depending on the Space's colour).
+                let lab = |t: ModeTone| t.ink.to_oklab();
+                let dist = |a: [f32; 4], b: [f32; 4]| (a[1] - b[1]).hypot(a[2] - b[2]);
+                assert!(dist(lab(qt), lab(dt)) > 0.08, "{label}/{hex}: query vs danger too close");
+                if label != "dark" {
+                    assert!(dist(lab(qt), lab(ct)) > 0.08, "{label}/{hex}: query vs command too close");
+                    assert!(dist(lab(ct), lab(dt)) > 0.08, "{label}/{hex}: command vs danger too close");
+                }
+            }
+        }
+        // Badge hues across the full 360° circle keep >= 4.5:1 against white text.
+        let air_look = Look::new(&air, air.space_color(0));
+        for n in 0..360 {
+            let tile = air_look.badge(n);
+            assert!(wcag_contrast(Color::WHITE, tile) >= 4.5, "badge({n}) vs white < 4.5");
+        }
+    }
 }

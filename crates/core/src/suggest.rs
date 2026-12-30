@@ -21,15 +21,33 @@ pub fn known_url(search_url: &str) -> Option<&'static str> {
     }
 }
 
+/// Known Google search domain TLDs (single-label ccTLDs and two-label ccSLDs).
+const GOOGLE_TLDS: &[&str] = &[
+    "com", "ad", "ae", "al", "am", "as", "at", "az", "ba", "be", "bf", "bg", "bi", "bj", "bs", "bt",
+    "by", "ca", "cat", "cd", "cf", "cg", "ch", "ci", "cl", "cm", "cn", "cv", "cz", "de", "dj", "dk",
+    "dm", "dz", "ee", "es", "fi", "fm", "fr", "ga", "ge", "gg", "gl", "gm", "gr", "gy", "hn", "hr",
+    "ht", "hu", "ie", "im", "iq", "is", "it", "je", "jo", "kg", "ki", "kz", "la", "li", "lk", "lt",
+    "lu", "lv", "md", "me", "mg", "mk", "ml", "mn", "ms", "mu", "mv", "mw", "ne", "nl", "no", "nr",
+    "nu", "pl", "pn", "ps", "pt", "ro", "rs", "ru", "rw", "sc", "se", "sh", "si", "sk", "sm", "sn",
+    "so", "sr", "st", "td", "tg", "tl", "tm", "tn", "to", "tt", "vg", "vu", "ws",
+    "co.ao", "co.bw", "co.ck", "co.cr", "co.id", "co.il", "co.in", "co.jp", "co.ke", "co.kr",
+    "co.ls", "co.ma", "co.mz", "co.nz", "co.th", "co.tz", "co.ug", "co.uk", "co.uz", "co.ve",
+    "co.vi", "co.za", "co.zm", "co.zw",
+    "com.af", "com.ag", "com.ai", "com.ar", "com.au", "com.bd", "com.bh", "com.bn", "com.bo",
+    "com.br", "com.bz", "com.co", "com.cu", "com.cy", "com.do", "com.ec", "com.eg", "com.et",
+    "com.fj", "com.gh", "com.gi", "com.gt", "com.hk", "com.jm", "com.kh", "com.kw", "com.lb",
+    "com.ly", "com.mm", "com.mt", "com.mx", "com.my", "com.na", "com.ng", "com.ni", "com.np",
+    "com.om", "com.pa", "com.pe", "com.pg", "com.ph", "com.pk", "com.pr", "com.py", "com.qa",
+    "com.sa", "com.sb", "com.sg", "com.sl", "com.sv", "com.tj", "com.tr", "com.tw", "com.ua",
+    "com.uy", "com.vc", "com.vn",
+];
+
 fn is_google_host(host: &str) -> bool {
     let base = host.strip_prefix("www.").unwrap_or(host);
     // google.com, google.fr, google.co.uk, encrypted.google.com, etc.
     base == "google.com"
         || base.ends_with(".google.com")
-        || base.strip_prefix("google.").is_some_and(|tld| {
-            !tld.is_empty()
-                && tld.split('.').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphabetic()))
-        })
+        || base.strip_prefix("google.").is_some_and(|tld| GOOGLE_TLDS.contains(&tld))
 }
 
 /// Decides whether `query` should fetch search suggestions, returning `(request_url, trimmed_query)`.
@@ -108,6 +126,9 @@ mod tests {
         assert_eq!(known_url("https://kagi.com/search?q={}"), Some("https://kagi.com/api/autosuggest?q={}"));
         assert_eq!(known_url("https://searx.example.org/search?q={}"), None);
         assert_eq!(known_url("https://notgoogle.com/?q={}"), None);
+        assert_eq!(known_url("https://google.evil.com/?q={}"), None);
+        assert_eq!(known_url("https://google.localhost/?q={}"), None);
+        assert_eq!(known_url("https://www.google.evil.com/?q={}"), None);
         assert_eq!(known_url("not a url"), None);
     }
 

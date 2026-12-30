@@ -268,18 +268,42 @@ pub fn parse_call(name: &str, args: &Value) -> Result<Call, String> {
 /// take words for a search and send them to a search engine.
 fn web_address(url: &str) -> Result<String, String> {
     let url = url.trim();
+    if url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(format!("`open` needs a full web address, such as https://example.com/page, not {:?}", cut(url, 80)));
+    }
     let low = url.to_ascii_lowercase();
-    let host = low.strip_prefix("http://").or_else(|| low.strip_prefix("https://")).map(|rest| {
-        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-        let host = authority.rsplit('@').next().unwrap_or_default();
-        // Without its port; an IPv6 address keeps its brackets.
-        match host.rfind(':') {
-            Some(at) if !host[at..].contains(']') => &host[..at],
-            _ => host,
-        }
+    if low == "about:blank" {
+        return Ok(url.to_string());
+    }
+    let host_ok = low.strip_prefix("http://").or_else(|| low.strip_prefix("https://")).is_some_and(|rest| {
+        let authority = rest.split(['/', '\\', '?', '#']).next().unwrap_or_default();
+        let host_port = authority.rsplit('@').next().unwrap_or_default();
+        let (host, port) = if host_port.starts_with('[') {
+            match host_port.find(']') {
+                Some(close) => {
+                    let h = &host_port[..=close];
+                    let tail = &host_port[close + 1..];
+                    if tail.is_empty() {
+                        (h, None)
+                    } else if let Some(p) = tail.strip_prefix(':') {
+                        (h, Some(p))
+                    } else {
+                        return false;
+                    }
+                }
+                None => return false,
+            }
+        } else {
+            match host_port.rfind(':') {
+                Some(at) => (&host_port[..at], Some(&host_port[at + 1..])),
+                None => (host_port, None),
+            }
+        };
+        let port_ok = port.is_none_or(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok_and(|n| n > 0));
+        let can_be_a_host = !host.is_empty() && host.chars().all(|c| c.is_alphanumeric() || ".-_[]:".contains(c));
+        port_ok && can_be_a_host
     });
-    let can_be_a_host = |h: &str| !h.is_empty() && h.chars().all(|c| c.is_alphanumeric() || ".-_[]:".contains(c));
-    if low == "about:blank" || (host.is_some_and(can_be_a_host) && !url.contains(char::is_whitespace)) {
+    if host_ok {
         Ok(url.to_string())
     } else {
         Err(format!("`open` needs a full web address, such as https://example.com/page, not {:?}", cut(url, 80)))

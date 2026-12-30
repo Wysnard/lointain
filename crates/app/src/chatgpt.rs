@@ -226,7 +226,7 @@ pub fn sign_in(dir: &Path, server: &Server, another: bool, left: &AtomicBool, op
     open(attempt.url(&server.issuer, &rules::base64url(&Sha256::digest(attempt.verifier.as_bytes()))));
     let until = Instant::now() + SIGN_IN_WAIT;
     let (tab, target) = knock(&listener, until, left, |t| attempt.is_ours(t))?;
-    let done = finish(dir, server, &attempt, &target);
+    let done = finish(dir, server, &attempt, &target, left);
     // Its tab is sent on, so that history has no address with the answer in it.
     answer(tab, &format!("HTTP/1.1 302 Found\r\nlocation: {LAST_PAGE}\r\ncache-control: no-store\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"));
     if let Ok((tab, _)) = knock(&listener, Instant::now() + Duration::from_secs(5), left, |t| t == LAST_PAGE) {
@@ -240,13 +240,16 @@ pub fn sign_in(dir: &Path, server: &Server, another: bool, left: &AtomicBool, op
 }
 
 /// Checks the answer in `target` and keeps what it brings.
-fn finish(dir: &Path, server: &Server, attempt: &Attempt, target: &str) -> Result<(), Trouble> {
+fn finish(dir: &Path, server: &Server, attempt: &Attempt, target: &str, left: &AtomicBool) -> Result<(), Trouble> {
     let (code, client) = attempt.answer(target, &server.issuer)?;
     let asked = now();
     let answer = token_answer(server, &attempt.exchange(&code, &client), false)?;
     let who: Registration = attempt.who(&claims(server, answer["id_token"].as_str().ok_or(Trouble::Unverified)?)?, &client, &server.issuer, now())?;
     let tokens = rules::tokens(&answer, asked);
     let _alone = alone();
+    if left.load(Ordering::Acquire) {
+        return Err(Trouble::TookTooLong);
+    }
     let mut saved = read(dir);
     // Known from here on, also when the plan was not allowed: the next sign-in asks for that alone.
     saved.registration = Some(who);

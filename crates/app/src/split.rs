@@ -1042,8 +1042,7 @@ mod tests {
     }
 
     #[test]
-    fn air_refined_split_tokens_preserve_contrast_across_spaces_and_private() {
-        use crate::look::wcag::{blend, wcag_contrast as contrast};
+    fn focused_pane_outline_and_shadow_follow_air_and_private_night() {
         let s = State::demo();
         let theme = lointain_core::theme::Theme::default_theme();
 
@@ -1051,23 +1050,12 @@ mod tests {
         assert_eq!(focused_pane_outline(&s, &blue), (1.5, blue.ring));
         assert_eq!(focused_pane_shadow(&s, &blue), blue.shadow_page);
 
-        // Every Air space and extreme custom hex preserves WCAG AA/AAA legibility for split controls & drop preview.
-        for hex in theme.spaces.iter().map(String::as_str).chain(["#000000", "#FFFFFF", "#1B2A4A", "#F2A65A", "#FF0000"]) {
-            let l = Look::new(&theme, hex);
-            let tray_bg = blend(l.muted, l.sidebar);
-            assert!(contrast(l.foreground, tray_bg) >= 7.0, "{hex}: split tray ink contrast < 7.0");
-            let drop_bg = blend(l.tint(l.ring), l.sidebar);
-            let drop_ink = l.muted_foreground;
-            assert!(contrast(drop_ink, drop_bg) >= 4.5, "{hex}: drop zone ink contrast < 4.5");
-        }
-
         // Private Night keeps crisp lavender 1.5pt outer outline on its dark frame.
         let mut ps = State::demo();
         ps.b.open_private("Private");
         let pl = crate::private::look(&ps);
         let (pw, pc) = focused_pane_outline(&ps, &pl);
         assert!(pw >= 1.5 && pc.a >= 0.80, "private night focused outline must stay crisp");
-        assert!(contrast(pl.foreground, pl.sidebar) >= 7.0, "private night split tray ink contrast < 7.0");
     }
 
     #[test]

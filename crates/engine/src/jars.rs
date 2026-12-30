@@ -75,25 +75,36 @@ fn move_to_trash(root: &Path, path: &Path, trash: &mut Vec<PathBuf>) -> bool {
 }
 
 /// Spawns a background thread to delete `paths` (or deletes them synchronously if spawning fails,
-/// so dropped logins are never left behind on disk).
+/// so dropped logins are never left behind on disk). Under `cfg(test)`, deletes synchronously so
+/// parallel tests tearing down temp directories never race with a background deletion thread.
 fn delete_in_background(paths: Vec<PathBuf>) {
     if paths.is_empty() {
         return;
     }
-    let fallback = paths.clone();
-    match std::thread::Builder::new().name("lointain-jar-trash".into()).spawn(move || {
+    #[cfg(test)]
+    {
         for p in paths {
             let _ = remove_path(&p);
         }
-    }) {
-        Ok(handle) => {
-            let mut threads = TRASH_THREADS.lock().unwrap_or_else(|e| e.into_inner());
-            threads.retain(|h| !h.is_finished());
-            threads.push(handle);
-        }
-        Err(_) => {
-            for p in fallback {
+        return;
+    }
+    #[cfg(not(test))]
+    {
+        let fallback = paths.clone();
+        match std::thread::Builder::new().name("lointain-jar-trash".into()).spawn(move || {
+            for p in paths {
                 let _ = remove_path(&p);
+            }
+        }) {
+            Ok(handle) => {
+                let mut threads = TRASH_THREADS.lock().unwrap_or_else(|e| e.into_inner());
+                threads.retain(|h| !h.is_finished());
+                threads.push(handle);
+            }
+            Err(_) => {
+                for p in fallback {
+                    let _ = remove_path(&p);
+                }
             }
         }
     }

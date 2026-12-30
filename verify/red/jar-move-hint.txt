@@ -1,49 +1,28 @@
 # made by 100x verify mutate
-# command: sh verify/cargo-test.sh -q -p lointain --test engine_replay -- space_jars:: sidebar_moves:: sidebar_dnd_sleep:: && sh verify/cargo-test.sh -q -p lointain --lib jars:: && sh verify/cargo-test.sh -q -p lointain --lib session_file_tests && sh verify/cargo-test.sh -q -p lointain-engine --lib jars::
-# defect: crates/app/src/jars.rs:135 edit: a busy page moves without asking
+# command: sh verify/cargo-test.sh -q -p lointain --test engine_replay -- space_jars:: sidebar_moves:: && sh verify/cargo-test.sh -q -p lointain --lib jars:: && sh verify/cargo-test.sh -q -p lointain --lib session_file_tests && sh verify/cargo-test.sh -q -p lointain-engine --lib jars::
+# defect: crates/app/src/jars.rs:355 edit: skip recording dropped jar in jars.json
 # exit: 101
-# digest: 6ffcb714b1249778
-FAIL  jar-move-hint. a planted defect made the check fail at crates/app/src/jars.rs:135: edit: a busy page moves without asking (exit 101)
-running 69 tests
-........................................ 40/69
-space_jars::a_move_made_while_the_busy_question_is_open_waits_behind_it --- FAILED
-......... 50/69
-space_jars::a_busy_page_asks_before_a_move_reloads_it --- FAILED
-....... 58/69
-space_jars::a_page_that_does_not_answer_is_asked_about --- FAILED
-. 60/69
-space_jars::enter_on_the_busy_question_cancels --- FAILED
-........
+# digest: 569aab1fd82b54cd
+FAIL  jar-move-hint. a planted defect made the check fail at crates/app/src/jars.rs:355: edit: skip recording dropped jar in jars.json (exit 101)
+running 63 tests
+......rune: unkeyed sibling shift under "inline-root/main-layer" (3 -> 2 unkeyed children; reused "inline-root/main-layer/#2"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+..................................... 43/63
+space_jars::deleting_an_archived_space_drops_its_jar --- FAILED
+...................
 failures:
 
----- space_jars::a_move_made_while_the_busy_question_is_open_waits_behind_it stdout ----
+---- space_jars::deleting_an_archived_space_drops_its_jar stdout ----
 
-thread 'space_jars::a_move_made_while_the_busy_question_is_open_waits_behind_it' (5358452) panicked at crates/app/tests/engine_replay/space_jars.rs:665:5:
-busy: it asks
+thread 'space_jars::deleting_an_archived_space_drops_its_jar' (24852172) panicked at crates/app/tests/engine_replay/space_jars.rs:108:5:
+assertion `left == right` failed: JarMap { spaces: [("Personal", 0)], archived: [], dropped: [], kept: [], wipe_original: false, original_gone: false }
+  left: []
+ right: [1]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
----- space_jars::a_busy_page_asks_before_a_move_reloads_it stdout ----
-
-thread 'space_jars::a_busy_page_asks_before_a_move_reloads_it' (5358446) panicked at crates/app/tests/engine_replay/space_jars.rs:239:9:
-it asks first
-
----- space_jars::a_page_that_does_not_answer_is_asked_about stdout ----
-
-thread 'space_jars::a_page_that_does_not_answer_is_asked_about' (5358453) panicked at crates/app/tests/engine_replay/space_jars.rs:270:5:
-["127.0.0.1", "PERSONAL", "New tab", "⌘T", "127.0.0.1", "127.0.0.1", "Moved to Work · reloaded with Work’s logins", "Undo"]
-
----- space_jars::enter_on_the_busy_question_cancels stdout ----
-
-thread 'space_jars::enter_on_the_busy_question_cancels' (5358460) panicked at crates/app/tests/engine_replay/space_jars.rs:460:5:
-["127.0.0.1", "PERSONAL", "New tab", "⌘T", "127.0.0.1", "127.0.0.1", "Moved to Work · reloaded with Work’s logins", "Undo", "move tab to work", "2 results", "Move tab to Work", "→", "Options", "Run command", "SEARCH", "move tab to work", "Search DuckDuckGo", "⌘2", "↑↓", "Move", "↵", "Run", "→", "Options", "esc", "Close"]
-
 
 failures:
-    space_jars::a_busy_page_asks_before_a_move_reloads_it
-    space_jars::a_move_made_while_the_busy_question_is_open_waits_behind_it
-    space_jars::a_page_that_does_not_answer_is_asked_about
-    space_jars::enter_on_the_busy_question_cancels
+    space_jars::deleting_an_archived_space_drops_its_jar
 
-test result: FAILED. 65 passed; 4 failed; 0 ignored; 0 measured; 161 filtered out; finished in 0.48s
+test result: FAILED. 62 passed; 1 failed; 0 ignored; 0 measured; 176 filtered out; finished in 0.22s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

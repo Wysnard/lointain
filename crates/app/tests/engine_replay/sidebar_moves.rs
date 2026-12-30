@@ -1051,14 +1051,16 @@ fn nudging_tab_up_one_row_and_back_keeps_open_slot() {
 /// matches the slot's width, and opening a slot at row 0 leaves no extra top-padding gap.
 #[test]
 fn dragging_in_small_steps_never_hides_a_neighbour_row() {
-    let check_step = |rt: &Runtime<State>, y: f32, dragged_key: &str, neighbour_keys: &[&str], label: &str| {
+    let check_step = |rt: &Runtime<State>, y: f32, dragged_key: &str, neighbour_keys: &[&str], label: &str| -> bool {
         let card = rect_of(rt, "lifted");
         let card_top = card[1];
         let card_bot = card[1] + card[3];
         assert_eq!(card[2], lointain::view::LIFTED_SIZE, "{label} y={y}: floating favicon width must be 30pt");
         assert_eq!(card[3], lointain::view::LIFTED_SIZE, "{label} y={y}: floating favicon height must be 30pt");
         assert!(texts_in(rt, "lifted").is_empty(), "{label} y={y}: floating favicon must have no visible overlay text");
+        let mut saw_slot = false;
         if let Some(slot_el) = rt.elements().iter().find(|e| e.key.as_deref() == Some("slot") && !e.exiting) {
+            saw_slot = true;
             let slot = slot_el.rect;
             assert!(
                 card[0] >= slot[0] + 6.5,
@@ -1081,6 +1083,7 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
                 "{label} y={y}: lifted card [{card_top:.1}..{card_bot:.1}] covers {nk}'s midpoint {mid:.1} (rect {r:?})"
             );
         }
+        saw_slot
     };
 
     // 1. Drag DOWN in 3pt steps across 3 tabs.
@@ -1092,12 +1095,16 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
     lift(&mut rt, "tab-3");
     let mut y = r3[1] + r3[3] / 2.0;
     let end_y = r5[1] + r5[3] / 2.0;
+    let mut down_slots = 0usize;
     while y <= end_y {
         rt.pointer_move(120.0, y);
         settle_held(&mut rt);
-        check_step(&rt, y, "tab-3", &["tab-4", "tab-5"], "drag-down");
+        if check_step(&rt, y, "tab-3", &["tab-4", "tab-5"], "drag-down") {
+            down_slots += 1;
+        }
         y += 3.0;
     }
+    assert!(down_slots > 0, "drag-down must have opened and checked slot placement");
     rt.pointer_up(120.0, end_y);
     settle(&mut rt);
     assert_eq!(rt.state.b.current().tabs, vec![TabId(4), TabId(5), TabId(3)]);
@@ -1108,12 +1115,16 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
     lift(&mut rt, "tab-3");
     let mut y = r3_now[1] + r3_now[3] / 2.0;
     let top_y = r4[1] + r4[3] / 2.0;
+    let mut up_slots = 0usize;
     while y >= top_y {
         rt.pointer_move(120.0, y);
         settle_held(&mut rt);
-        check_step(&rt, y, "tab-3", &["tab-4", "tab-5"], "drag-up");
+        if check_step(&rt, y, "tab-3", &["tab-4", "tab-5"], "drag-up") {
+            up_slots += 1;
+        }
         y -= 3.0;
     }
+    assert!(up_slots > 0, "drag-up must have opened and checked slot placement");
     // At visual index 0, the gap between `slot` bottom and `tab-4` top is normal 2pt (not 7pt).
     let slot_top = rect_of(&rt, "slot");
     let moved_r4 = rect_of(&rt, "tab-4");
@@ -1251,4 +1262,83 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
     settle(&mut rt);
     assert!(rt.state.b.active_split().is_none(), "dragging unpinned half into today's list unsplits");
     assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4), TabId(5)], "unpinned half lands cleanly between tab-3 and tab-5");
+}
+
+/// Losing window focus mid-drag (tab drag, folder drag, or split-divider drag) tears down drag
+/// state cleanly and restores `Host::PagesIgnoreMouse(false)` so Chromium pages never stay deaf.
+#[test]
+fn window_focus_loss_mid_drag_cleans_up_tab_folder_and_split_divider() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(
+        vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::SetColorScheme(None)),
+            Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
+            Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        ],
+        world,
+        |s| {
+            two_restored(s);
+            let sp = s.b.active_space;
+            let t5 = s.b.new_tab(sp, &format!("http://{THIRD}")).unwrap();
+            s.b.tab_mut(t5).unwrap().loading = false;
+            let _ = s.b.create_folder(sp, "Folder", lointain_core::Section::Regular, &[t5]).unwrap();
+            s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+        },
+    );
+    settle(&mut rt);
+
+    // 1. Tab drag + window_focus(false)
+    lift(&mut rt, "tab-3");
+    assert!(rt.state.drag.is_some());
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(true)),
+    );
+    rt.window_focus(false);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.drag.is_none(), "window blur must cancel tab drag");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+    );
+    rt.window_focus(true);
+    rt.frame(1.0 / 60.0);
+
+    // 2. Folder drag + window_focus(false)
+    let fid = rt.state.b.current().folders[0].id;
+    lift(&mut rt, &format!("folder-{}", fid.0));
+    assert!(rt.state.drag.is_some());
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(true)),
+    );
+    rt.window_focus(false);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.drag.is_none(), "window blur must cancel folder drag");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+    );
+    rt.window_focus(true);
+    rt.frame(1.0 / 60.0);
+
+    // 3. Split divider drag + window_focus(false)
+    let div = at(&rt, lointain::split::DIVIDER, 0.5, 0.5);
+    rt.pointer_move(div.0, div.1);
+    rt.pointer_down(div.0, div.1);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.divider_held);
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(true)),
+    );
+    rt.window_focus(false);
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.divider_held, "window blur must cancel split divider drag");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+    );
+    rt.pointer_up(div.0, div.1);
 }

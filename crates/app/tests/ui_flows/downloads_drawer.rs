@@ -24,9 +24,7 @@ fn build_app(
     tweak: impl FnOnce(&mut State),
 ) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
-    let name = std::thread::current().name().unwrap_or("dl-drawer").replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("lointain-dl-drawer-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut s = State::with(
         dir,
         Config::default(),
@@ -181,6 +179,11 @@ fn grouped_searchable_downloads_and_pause_resume_retry_cancel_clear() {
             make_item(2, "Hotel booking.pdf", "/tmp/Hotel booking.pdf", DownloadState::Done, now, false),
             make_item(10, "Trail maps.zip", "/tmp/Trail maps.zip", DownloadState::Going, now, false),
         ];
+        if let Some(jar) = s.b.tab_jar(TabId(TAB)) {
+            s.download_jars.insert(1, jar);
+            s.download_jars.insert(2, jar);
+            s.download_jars.insert(10, jar);
+        }
         s.downloads_drawer.open = true;
     });
 
@@ -202,6 +205,7 @@ fn grouped_searchable_downloads_and_pause_resume_retry_cancel_clear() {
     // CEF confirms Paused -> row and controls reflect Paused.
     replay.borrow_mut().deliver(Event::Download(Download {
         id: 10,
+        tab: TAB,
         name: "Trail maps.zip".into(),
         path: "/tmp/Trail maps.zip".into(),
         received: 12_000_000,
@@ -228,6 +232,7 @@ fn grouped_searchable_downloads_and_pause_resume_retry_cancel_clear() {
     // CEF confirms Going -> row and controls reflect Going.
     replay.borrow_mut().deliver(Event::Download(Download {
         id: 10,
+        tab: TAB,
         name: "Trail maps.zip".into(),
         path: "/tmp/Trail maps.zip".into(),
         received: 13_000_000,
@@ -279,8 +284,8 @@ fn grouped_searchable_downloads_and_pause_resume_retry_cancel_clear() {
 
 #[test]
 fn real_completed_local_file_is_draggable_without_blocking_page_input_and_incomplete_is_not() {
-    let dir = std::env::temp_dir().join(format!("lointain-dl-drag-test-{}", std::process::id()));
-    let _ = std::fs::create_dir_all(&dir);
+    let _guard = crate::common::TempDirGuard::new("dl-drag");
+    let dir = _guard.0.clone();
     let real_file = dir.join("Hotel booking.pdf");
     std::fs::write(&real_file, b"%PDF-1.4\nhello\n").expect("write real local file");
     let real_path = real_file.to_string_lossy().to_string();
@@ -336,8 +341,8 @@ fn real_completed_local_file_is_draggable_without_blocking_page_input_and_incomp
 
 #[test]
 fn private_downloads_are_strictly_isolated_from_normal_drawer_and_purged_on_end_private() {
-    let dir = std::env::temp_dir().join(format!("lointain-dl-priv-test-{}", std::process::id()));
-    let _ = std::fs::create_dir_all(&dir);
+    let _guard = crate::common::TempDirGuard::new("dl-priv");
+    let dir = _guard.0.clone();
     let secret_file = dir.join("secret-dossier.pdf");
     std::fs::write(&secret_file, b"%PDF-1.4\nsecret\n").expect("write secret temp file");
     let secret_path = secret_file.to_string_lossy().to_string();
@@ -391,6 +396,7 @@ fn download_events_with_paused_state_round_trip() {
     });
     replay.borrow_mut().deliver(Event::Download(Download {
         id: 50,
+        tab: 0,
         name: "dataset.tar.gz".into(),
         path: "/tmp/dataset.tar.gz".into(),
         received: 5_000_000,
@@ -419,6 +425,7 @@ fn pause_and_resume_update_download_toast_only_on_cef_confirmation_in_matching_l
     });
     let mk = |id: u32, name: &str, state: DownloadState, private: bool| Download {
         id,
+        tab: 0,
         name: name.into(),
         path: format!("/tmp/{name}"),
         received: 1_000_000,
@@ -570,6 +577,7 @@ fn refined_row_alignment_stable_pause_resume_and_separated_footer() {
     let pause_pending = rect_of(&rt, "dl-pause-10");
     replay.borrow_mut().deliver(Event::Download(Download {
         id: 10,
+        tab: TAB,
         name: "Trail maps.zip".into(),
         path: "/tmp/Trail maps.zip".into(),
         received: 12_000_000,
@@ -607,6 +615,7 @@ fn scenario_05_a_finished_download_whose_file_is_gone_shows_its_name_not_its_pat
     rt.state.on_engine(
         Event::Download(Download {
             id: 77,
+            tab: 0,
             name: "cafe\u{0301} #1.pdf".into(),
             url: "https://example.com/cafe%CC%81%20%231.pdf".into(),
             path: "/tmp/lointain-nonexistent-file-for-break-test.pdf".into(),

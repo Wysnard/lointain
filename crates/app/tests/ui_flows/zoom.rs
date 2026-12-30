@@ -19,9 +19,7 @@ fn app_with(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>
     let steps = vec![Step::Got(Event::Ready)];
     let (engine, replay) = Replay::shared(steps);
     replay.borrow_mut().world = World::default();
-    let name = std::thread::current().name().unwrap_or("zoom").replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("lointain-zoom-test-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut b = Browser::new("Personal");
     let s = b.active_space;
     let t1 = b.new_tab(s, "https://fieldnotes.travel/dolomites").unwrap();

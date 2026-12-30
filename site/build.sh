@@ -75,7 +75,8 @@ title=$(sed -n 's/^pub const TITLE: &str = "\(.*\)";/\1/p' site/src/lib.rs)
 description=$(sed -n 's/^pub const DESCRIPTION: &str = "\(.*\)";/\1/p' site/src/lib.rs)
 template=$(mktemp "${TMPDIR:-/tmp}/lointain-site.XXXXXX")
 trap 'rm -f "$template"' EXIT
-HAS_WASM=$([[ -f "$out/app.js" ]] && echo 1 || echo 0) TITLE=$title DESCRIPTION=$description URL=$url BG=$(get page) THEME=$theme python3 -c '
+BG=$(get background)
+HAS_WASM=$([[ -f "$out/app.js" ]] && echo 1 || echo 0) TITLE=$title DESCRIPTION=$description URL=$url BG=$BG THEME=$theme python3 -c '
 import os, sys, html
 s = open(sys.argv[1]).read()
 for k in ["TITLE", "DESCRIPTION", "URL", "BG"]:

@@ -1,0 +1,24 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --lib workspace_and_trial_lockfiles_match_workspace_version
+# defect: scripts/next-release.py:104 edit: omit crates/trial/Cargo.lock version bump in scripts/next-release.py
+# exit: 101
+# digest: 1420f14561af92c2
+FAIL  release-lockfile-parity. a planted defect made the check fail at scripts/next-release.py:104: edit: omit crates/trial/Cargo.lock version bump in scripts/next-release.py (exit 101)
+running 1 test
+section_banner_tests::workspace_and_trial_lockfiles_match_workspace_version --- FAILED
+
+failures:
+
+---- section_banner_tests::workspace_and_trial_lockfiles_match_workspace_version stdout ----
+
+thread 'section_banner_tests::workspace_and_trial_lockfiles_match_workspace_version' (27078887) panicked at crates/app/src/lib.rs:2151:9:
+scripts/next-release.py must bump crates/trial/Cargo.lock on release
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    section_banner_tests::workspace_and_trial_lockfiles_match_workspace_version
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 307 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain --lib`

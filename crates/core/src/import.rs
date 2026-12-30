@@ -109,10 +109,16 @@ pub struct ImportSummary {
     pub history_added: usize,
 }
 
-/// True for normal web URLs worth importing (skips internal browser pages and javascript: links).
+/// True for normal web URLs worth importing (skips internal browser pages, javascript: links,
+/// empty hosts, and control/whitespace characters).
 pub fn is_importable_url(url: &str) -> bool {
     let u = url.trim();
-    u.starts_with("https://") || u.starts_with("http://")
+    if u.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    let has_http = u.len() > 8 && u.as_bytes()[..8].eq_ignore_ascii_case(b"https://")
+        || u.len() > 7 && u.as_bytes()[..7].eq_ignore_ascii_case(b"http://");
+    has_http && crate::url::host_str(u).is_some()
 }
 
 /// Parses a Chromium `Bookmarks` JSON file (Chrome, Brave, Arc).
@@ -286,6 +292,19 @@ mod tests {
         assert_eq!(bms[0].folder.as_deref(), Some("Bookmarks Bar"));
         assert_eq!(bms[1].title, "HN");
         assert_eq!(bms[1].folder.as_deref(), Some("Reading"));
+    }
+
+    #[test]
+    fn is_importable_url_rejects_control_whitespace_and_non_web_schemes() {
+        assert!(is_importable_url("https://example.com/path?a=1"));
+        assert!(is_importable_url("  HTTP://EXAMPLE.COM/  "));
+        assert!(!is_importable_url("https://example.com/\nfoo"), "newline must be rejected");
+        assert!(!is_importable_url("https://example.com/a\tb"), "tab must be rejected");
+        assert!(!is_importable_url("https://example.com/a b"), "embedded space must be rejected");
+        assert!(!is_importable_url("https://example.com/\u{0007}"), "control char must be rejected");
+        assert!(!is_importable_url("javascript:alert(1)"));
+        assert!(!is_importable_url("chrome://settings"));
+        assert!(!is_importable_url("https://"));
     }
 
     #[test]

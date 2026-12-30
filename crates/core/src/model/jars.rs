@@ -181,6 +181,8 @@ impl Browser {
     ///   nothing is deleted for not being named (only `dropped` jars go), and a kept jar is never
     ///   given to a space by itself, not even one of the same name made later.
     pub fn settle_jars(&mut self, prev: &JarMap, on_disk: &[u64]) -> JarMap {
+        self.reserve_jars(on_disk);
+        self.reserve_jars(&prev.dropped);
         let present = |j: u64| j == 0 || on_disk.contains(&j);
         let dropped: Vec<u64> = prev.dropped.clone();
         // Where each jar was last seen, newest first: the last start's spaces, then what it kept.
@@ -199,20 +201,24 @@ impl Browser {
             self.spaces[first].jar = JarId::ORIGINAL;
             self.jar_seeds.retain(|j| *j != replaced);
         }
-        // A space that still names the let-go original profile (a session saved before a crash)
-        // starts empty instead of reading what is left there.
-        if gone {
-            for &i in &normal {
-                if self.spaces[i].jar == JarId::ORIGINAL {
-                    let j = self.fresh_jar();
-                    self.spaces[i].jar = j;
-                }
+        // Any space or archived space that still names a dropped jar (or the let-go original
+        // profile) from a session saved before a crash starts empty instead of reading what is
+        // left there.
+        let is_dropped = |j: JarId| (gone && j == JarId::ORIGINAL) || dropped.contains(&j.0);
+        for &i in &normal {
+            if is_dropped(self.spaces[i].jar) {
+                let replaced = self.spaces[i].jar;
+                let j = self.fresh_jar();
+                self.spaces[i].jar = j;
+                self.jar_seeds.retain(|s| *s != replaced);
             }
-            for a in &mut self.archived {
-                if a.jar == JarId::ORIGINAL {
-                    a.jar = JarId(self.next_jar);
-                    self.next_jar += 1;
-                }
+        }
+        for i in 0..self.archived.len() {
+            if is_dropped(self.archived[i].jar) {
+                let replaced = self.archived[i].jar;
+                let j = self.fresh_jar();
+                self.archived[i].jar = j;
+                self.jar_seeds.retain(|s| *s != replaced);
             }
         }
         let used = in_use(self);
@@ -244,6 +250,7 @@ impl Browser {
     /// fresh, empty jar. Nothing is copied. Returns the spaces and archives that start empty.
     pub fn adopt_jar_map(&mut self, map: &JarMap, on_disk: &[u64]) -> Vec<String> {
         self.reserve_jars(on_disk);
+        self.reserve_jars(&map.dropped);
         self.jar_seeds.clear();
         let mut used: std::collections::BTreeSet<JarId> = self.spaces.iter().filter(|s| !s.private && s.jar == JarId::ORIGINAL).map(|s| s.jar).collect();
         let mut empty = vec![];
@@ -252,7 +259,7 @@ impl Browser {
                 continue;
             }
             let name = self.spaces[i].name.trim().to_lowercase();
-            let found = map.spaces.iter().find(|(n, j)| n.trim().to_lowercase() == name && *j != 0 && on_disk.contains(j) && !used.contains(&JarId(*j)));
+            let found = map.spaces.iter().find(|(n, j)| n.trim().to_lowercase() == name && *j != 0 && on_disk.contains(j) && !map.dropped.contains(j) && !used.contains(&JarId(*j)));
             self.spaces[i].jar = match found {
                 Some((_, j)) => JarId(*j),
                 None => {
@@ -264,7 +271,7 @@ impl Browser {
         }
         for i in 0..self.archived.len() {
             let id = self.archived[i].id.0;
-            let found = map.archived.iter().find(|(a, j)| *a == id && *j != 0 && on_disk.contains(j) && !used.contains(&JarId(*j)));
+            let found = map.archived.iter().find(|(a, j)| *a == id && *j != 0 && on_disk.contains(j) && !map.dropped.contains(j) && !used.contains(&JarId(*j)));
             self.archived[i].jar = match found {
                 Some((_, j)) => JarId(*j),
                 None => {
@@ -648,11 +655,40 @@ mod tests {
         let mut map = b.jar_map();
         b.renew_jar(w).unwrap();
         map.drop_jar(1);
-        // Crash: the session on disk still gives Work jar 1.
+        // Crash: the session on disk still gives Work jar 1, and another space's Jar-2 is on disk.
         let mut back = crate::session::restore(&saved).unwrap();
-        let next = back.settle_jars(&map, &[1]);
+        let next = back.settle_jars(&map, &[1, 2]);
         assert_eq!(next.dropped, vec![1], "jar 1 goes at this start, whoever names it");
-        assert!(next.kept.is_empty());
+        assert!(back.jars_in_use().iter().all(|j| !next.dropped.contains(&j.0)), "no space stays on a dropped jar: {:?}", back.jars_in_use());
+        assert!(next.spaces.iter().all(|(_, j)| !next.dropped.contains(j) && *j != 2), "replacement never collides with dropped or on-disk jar: {:?}", next.spaces);
+        assert!(next.archived.iter().all(|(_, j)| !next.dropped.contains(j) && *j != 2));
+        assert_eq!(back.spaces[1].jar, JarId(3), "replacement jar advances past on_disk Jar-2");
+        assert_eq!(next.kept, vec![(String::new(), 2)], "unrelated on-disk Jar-2 stays kept");
+        assert!(back.check().is_empty(), "{:?}", back.check());
+
+        // Archived space still referencing a dropped non-zero jar is also reassigned past on_disk.
+        let (mut b2, _, w2) = two();
+        let (aid, _, _) = b2.archive_space(w2, 1).unwrap();
+        let saved2 = crate::session::save(&b2);
+        let mut map2 = b2.jar_map();
+        map2.drop_jar(1);
+        let mut back2 = crate::session::restore(&saved2).unwrap();
+        let next2 = back2.settle_jars(&map2, &[1, 4]);
+        assert!(back2.jars_in_use().iter().all(|j| !next2.dropped.contains(&j.0)));
+        assert_eq!(back2.archived.iter().find(|a| a.id == aid).unwrap().jar, JarId(5));
+        assert!(next2.archived.iter().all(|(_, j)| !next2.dropped.contains(j) && *j != 4));
+        assert!(back2.check().is_empty(), "{:?}", back2.check());
+    }
+
+    #[test]
+    fn settle_jars_never_hijacks_existing_on_disk_jar_when_reassigning_original() {
+        let mut b = Browser::first_run(&["Personal".into(), "Work".into()]);
+        // Session counter is 2, while Jar-2 and Jar-3 already exist on disk.
+        let after = b.settle_jars(&JarMap { original_gone: true, dropped: vec![0], ..JarMap::default() }, &[1, 2, 3]);
+        assert_eq!(b.spaces[0].jar, JarId(4), "must skip on-disk Jar-2 and Jar-3");
+        assert!(b.jars_in_use().iter().all(|j| !after.dropped.contains(&j.0)));
+        assert!(after.kept.iter().any(|(_, j)| *j == 2) && after.kept.iter().any(|(_, j)| *j == 3));
+        assert!(b.check().is_empty(), "{:?}", b.check());
     }
 
     /// Over random sequences of everything that touches jars (new space, delete, archive,
@@ -701,6 +737,18 @@ mod tests {
                         let json = serde_json::to_string(&saved).unwrap();
                         b = crate::session::restore(&serde_json::from_str(&json).unwrap()).unwrap();
                         assert!(b.jar_seeds.is_empty(), "a save with jars seeds nothing");
+                        // Also exercise settle_jars with a dropped jar and an extra on-disk jar.
+                        let extra_disk = b.next_jar() + 1;
+                        let mut on_disk: Vec<u64> = b.jars_in_use().into_iter().filter(|j| j.0 != 0).map(|j| j.0).collect();
+                        on_disk.push(extra_disk);
+                        let mut prev = b.jar_map();
+                        for g in &gone {
+                            prev.drop_jar(g.0);
+                        }
+                        let settled = b.settle_jars(&prev, &on_disk);
+                        assert!(b.jars_in_use().iter().all(|j| !settled.dropped.contains(&j.0) && j.0 != extra_disk));
+                        assert!(settled.spaces.iter().all(|(_, j)| !settled.dropped.contains(j) && *j != extra_disk));
+                        assert!(settled.archived.iter().all(|(_, j)| !settled.dropped.contains(j) && *j != extra_disk));
                         // A restart: no undo reaches back past it (space ids are new).
                         snapshot = None;
                     }

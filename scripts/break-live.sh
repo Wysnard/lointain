@@ -86,9 +86,24 @@ launch() {
   # Each planned step logs "[poke] <step>" as it runs: one missing was cut short or never ran,
   # and a step poke does not know is a fault of the scenario, not a pass.
   POKE_PLAN="$poke,$secs:quit" python3 -I - "$log" >>"$dir/verdict" <<'PY'
-import os, sys, collections
-plan = [p.split(":", 1)[1].strip() for p in os.environ["POKE_PLAN"].split(",") if ":" in p]
-logged = collections.Counter(l[len("[poke] "):].rstrip("\n") for l in open(sys.argv[1], errors="replace") if l.startswith("[poke] "))
+import os, re, sys, collections
+plan = []
+for raw in os.environ["POKE_PLAN"].split(","):
+    p = raw.strip()
+    if not p:
+        continue
+    step = p.split(":", 1)[1].strip() if ":" in p else p
+    if step:
+        plan.append(step)
+logged = collections.Counter()
+for l in open(sys.argv[1], errors="replace"):
+    if not l.startswith("[poke] "):
+        continue
+    body = l[len("[poke] "):].rstrip("\n")
+    logged[body] += 1
+    m = re.match(r"^(wait-[^\s]+)\s+ok\s+\(", body)
+    if m:
+        logged[m.group(1)] += 1
 missing = collections.Counter(plan) - logged
 if missing:
     print("SHORT: %d planned step(s) never logged: %s" % (sum(missing.values()), ", ".join(list(missing)[:4])))

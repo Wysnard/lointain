@@ -1006,6 +1006,29 @@ pub fn zoom_followups(filter: &str) -> Vec<FollowupItem> {
     filter_followups(rows, filter)
 }
 
+/// Builds a truthful open-vs-kept summary subtitle for a Space, matching `space_scope_followups`.
+fn space_counts_subtitle(browser: &Browser, sp: &crate::model::Space) -> String {
+    let open = sp
+        .folders_in(Section::Regular)
+        .flat_map(|f| f.tabs.iter())
+        .chain(sp.tabs.iter())
+        .filter_map(|id| browser.tab(*id))
+        .filter(|t| t.open)
+        .count();
+    let kept = sp
+        .pinned
+        .iter()
+        .chain(sp.kept.iter())
+        .chain(sp.folders_in(Section::Kept).flat_map(|f| f.tabs.iter()))
+        .count();
+    match (open, kept) {
+        (0, 0) => "Empty Space".to_string(),
+        (o, 0) => format!("{o} open tab{}", if o == 1 { "" } else { "s" }),
+        (0, k) => format!("{k} kept link{}", if k == 1 { "" } else { "s" }),
+        (o, k) => format!("{o} open · {k} kept"),
+    }
+}
+
 /// Builds follow-up rows for `CommandScope::Spaces`.
 pub fn space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
     let mut rows: Vec<FollowupItem> = browser
@@ -1013,9 +1036,8 @@ pub fn space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
         .iter()
         .filter(|s| !s.private)
         .map(|s| {
-            let n = s.pinned.len() + s.tabs.len();
             let here = s.id == browser.active_space;
-            let subtitle = format!("{n} tab{}", if n == 1 { "" } else { "s" });
+            let subtitle = space_counts_subtitle(browser, s);
             FollowupItem::new(Kind::Space, s.name.clone(), subtitle, if here { "Current" } else { "Switch" }, FollowupTarget::Space(s.id))
         })
         .collect();
@@ -1112,9 +1134,6 @@ pub fn space_scope_followups(browser: &Browser, target: SpaceId, filter: &str) -
         }
     } else {
         rows.extend(keep);
-        if same_side {
-            rows.push(rename_row());
-        }
         rows.push(action_row(Action::Appearance, format!("Change {}’s colour or glass", sp.name), "Customize").group("ACTIONS"));
         rows.push(action_row(Action::NewKeptFolder, format!("Organize kept links in {}", sp.name), "Create").group("ACTIONS"));
     }
@@ -2023,6 +2042,11 @@ mod tests {
     /// Every follow-up row as one line: kind, title, subtitle, action, target, badge, group, danger.
     fn render_rows(out: &mut String, call: &str, rows: &[FollowupItem]) {
         use std::fmt::Write;
+        let mut seen = std::collections::BTreeSet::new();
+        for r in rows {
+            let key = format!("{:?}|{}|{:?}", r.kind, r.title, r.target);
+            assert!(seen.insert(key.clone()), "duplicate follow-up row in `{call}`: {key}");
+        }
         let _ = writeln!(out, "## {call}");
         for r in rows {
             let _ = writeln!(

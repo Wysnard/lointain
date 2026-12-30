@@ -28,9 +28,7 @@ use crate::common::{click_point, hold, info_of, rect_of, texts_in};
 fn harness(steps: Vec<Step>, size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
     replay.borrow_mut().world = World::default();
-    let name = std::thread::current().name().unwrap_or("markers").replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("lointain-markers-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::new_profile(), vec![], engine);
     s.set_keymap(Default::default());
     s.bar_inline = true;
@@ -211,8 +209,7 @@ fn stage1_restored_closed_links_stay_lazy_until_selected() {
         Step::Sent(Command::CreateTab { tab: reg.0, url: "https://trains.example/bolzano".into(), jar: 0 }),
     ];
     let (engine, replay) = Replay::shared(steps);
-    let dir = std::env::temp_dir().join("lointain-markers-lazy-restore");
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::path::PathBuf::from("/nonexistent");
     let mut s = State::with(dir, Config::default(), Theme::default_theme(), restored, vec![], engine);
     s.set_keymap(Default::default());
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));

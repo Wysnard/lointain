@@ -311,10 +311,9 @@ pub fn heard(s: &State, fid: FolderId) -> bool {
 }
 
 /// The person answered the agent's own question: a yes to `step` covers the press that makes it, on
-/// the site the agent is on and at the amounts the question named (`told`), so they are asked once.
-/// Any other answer ends an older yes.
-pub fn grant(s: &mut State, fid: FolderId, step: Option<Risk>, told: Vec<u64>, now_ms: u64) {
-    let host = s.runs.log(fid).and_then(|l| l.last).and_then(|(_, tab, _)| s.b.tab(tab)).and_then(|t| lointain_core::url::host(&t.url));
+/// the site the agent was on when it asked (`host`) and at the amounts the question named (`told`),
+/// so they are asked once. Any other answer ends an older yes.
+pub fn grant(s: &mut State, fid: FolderId, step: Option<Risk>, told: Vec<u64>, host: Option<String>, now_ms: u64) {
     if let Some(l) = s.tasks.live.get_mut(&fid) {
         l.granted = step.zip(host).map(|(step, host)| Granted { step, host, told, until_ms: now_ms + GRANT_MS });
     }

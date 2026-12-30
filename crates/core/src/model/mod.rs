@@ -1794,6 +1794,20 @@ impl Browser {
                 }
             }
         }
+        for af in &self.archived_folders {
+            if af.id.0 == 0 {
+                bad.push("archived folder has zero id".into());
+            }
+            if !archive_ids.insert(af.id) {
+                bad.push(format!("archived folder {:?} collides with another archive id", af.id));
+            }
+            if af.folder.name.trim().is_empty() {
+                bad.push(format!("archived folder {:?} has empty folder name", af.id));
+            }
+            if af.folder.section == Section::Regular && af.folder.tabs.iter().any(|t| !t.open || t.saved_url.is_some()) {
+                bad.push(format!("archived folder {:?} has invalid regular folder tab", af.id));
+            }
+        }
         bad
     }
 }

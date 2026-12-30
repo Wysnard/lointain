@@ -295,6 +295,7 @@ fn opening_a_new_tab_is_cheap() {
     eprintln!("new tab: {cmds} commands, {hosts} host calls, {redraws} redraws; {sample:?}");
     assert!(cmds <= 6.0, "opening a tab sends {cmds} commands to Chromium (budget 6); {sample:?}");
     assert!(hosts <= 6.0, "opening a tab makes {hosts} window calls (budget 6); {sample:?}");
+    assert!(redraws <= 4.0, "opening a tab redraws the UI {redraws} times (budget 4); {sample:?}");
 }
 
 /// The database is another thread's work: with its file locked by another program, so that no
@@ -458,9 +459,8 @@ fn a_working_pills_light_asks_for_no_redraw() {
 /// Planted regression: `LOINTAIN_PERF_GATE_PLANT=pill-memo` busts the memo keys and fails this test.
 #[test]
 fn agent_pill_memo_and_poll_skip_unchanged_work() {
-    // 1. Open card view memos survive 100 unrelated redraws with 0 rebuilds.
-    {
-        let open_card = true;
+    // 1. Both closed pill and open card view memos survive 100 unrelated redraws with 0 rebuilds.
+    for open_card in [false, true] {
         let mut s = State::demo();
         let sp = s.b.active_space;
         let fid = s.b.create_agent_folder(sp, "Hut availability", "claude").expect("a folder");
@@ -471,7 +471,9 @@ fn agent_pill_memo_and_poll_skip_unchanged_work() {
         let mut rt = Runtime::new(s, lointain::agent_pill::overlay_view, (700.0, 480.0), Env::new(true, 1.0));
         rt.set_paint_keep_copies(true);
         rt.frame(0.0);
-        rt.update(|s, tx| lointain::agent_pill::open(s, tx));
+        if open_card {
+            rt.update(|s, tx| lointain::agent_pill::open(s, tx));
+        }
         for _ in 0..24 {
             rt.update(|s, tx| {
                 let clock = tx.clock();

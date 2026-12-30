@@ -44,6 +44,5 @@
 {"got":{"Title":[3,"Lointain test home"]}}
 {"sent":{"HoldTab":{"tab":3,"hold":1729382256910270465,"req":1}}}
 {"got":{"Busy":{"tab":1729382256910270465,"req":1,"busy":false}}}
-{"got":{"CdpResult":{"id":1000000005,"tab":1729382256910270465,"ok":true,"result":"{\"result\":{\"type\":\"boolean\",\"value\":false}}"}}}
 {"sent":{"CloseTab":1729382256910270465}}
 {"got":{"Closed":1729382256910270465}}

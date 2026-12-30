@@ -110,7 +110,7 @@ fn find_previous_no_matches_close_and_reopen() {
 fn dismissing_a_finished_download_cancels_nothing() {
     use lointain_engine::{Download, DownloadState};
     let (mut rt, replay) = after_open_page(&[], |_| {});
-    let d = |state| Download { id: 9, name: "done.zip".into(), path: "/tmp/done.zip".into(), received: 5, total: 10, speed: 1, state, url: "https://www.gnu.org/done.zip".into(), private: false };
+    let d = |state| Download { id: 9, tab: 0, name: "done.zip".into(), path: "/tmp/done.zip".into(), received: 5, total: 10, speed: 1, state, url: "https://www.gnu.org/done.zip".into(), private: false };
     deliver(&mut rt, &replay, Event::Download(d(DownloadState::Going)));
     deliver(&mut rt, &replay, Event::Download(d(DownloadState::Done)));
     assert_eq!(rt.state.downloads[0].state, DownloadState::Done, "the card follows Chromium's state");
@@ -468,13 +468,13 @@ fn an_opened_page_is_saved_for_next_time() {
 fn a_download_from_start_to_finish() {
     use lointain_engine::{Download, DownloadState as D};
     let (mut rt, replay) = after_open_page(&[], |_| {});
-    let ev = |id: u32, name: &str, received: i64, total: i64, state| Event::Download(Download { id, name: name.into(), path: if name.is_empty() { String::new() } else { format!("/tmp/{name}") }, received, total, speed: 100, state, url: format!("https://www.gnu.org/{id}"), private: false });
+    let ev = |id: u32, name: &str, received: i64, total: i64, state| Event::Download(Download { id, tab: TAB, name: name.into(), path: if name.is_empty() { String::new() } else { format!("/tmp/{name}") }, received, total, speed: 100, state, url: format!("https://www.gnu.org/{id}"), private: false });
     deliver(&mut rt, &replay, ev(1, "", 0, 0, D::Going));
     assert!(rt.state.downloads.is_empty(), "a nameless first event makes no card");
     deliver(&mut rt, &replay, ev(1, "a.zip", 100, 1000, D::Going));
     let first = lointain::downloads::status(&rt.state.downloads[0]);
     // Chromium picks the final path once the name is settled: the card takes it.
-    replay.borrow_mut().deliver(Event::Download(Download { id: 1, name: "a.zip".into(), path: "/tmp/a (1).zip".into(), received: 300, total: 1000, speed: 100, state: D::Going, url: String::new(), private: false }));
+    replay.borrow_mut().deliver(Event::Download(Download { id: 1, tab: 0, name: "a.zip".into(), path: "/tmp/a (1).zip".into(), received: 300, total: 1000, speed: 100, state: D::Going, url: String::new(), private: false }));
     settle(&mut rt);
     assert_eq!(rt.state.downloads[0].path, "/tmp/a (1).zip", "a new path replaces the old");
     deliver(&mut rt, &replay, ev(1, "a.zip", 600, 2000, D::Going));
@@ -503,7 +503,7 @@ fn a_download_from_start_to_finish() {
 fn downloads_can_stay_out_of_the_sidebar() {
     use lointain_engine::{Download, DownloadState};
     let (mut rt, replay) = after_open_page(&[], |s| { let _ = s.set_setting("downloads.sidebar", lointain_core::config_edit::TomlValue::Bool(false)); });
-    deliver(&mut rt, &replay, Event::Download(Download { id: 1, name: "a.zip".into(), path: "/tmp/a.zip".into(), received: 1, total: 2, speed: 1, state: DownloadState::Going, url: String::new(), private: false }));
+    deliver(&mut rt, &replay, Event::Download(Download { id: 1, tab: 0, name: "a.zip".into(), path: "/tmp/a.zip".into(), received: 1, total: 2, speed: 1, state: DownloadState::Going, url: String::new(), private: false }));
     assert!(texts_in(&rt, "downloads").is_empty() && !texts(&rt).iter().any(|t| t == "a.zip"));
     played_to_the_end(&replay, "downloads-off");
 }
@@ -754,18 +754,19 @@ fn no_page_window_is_placed_before_ready() {
 fn extension_buttons_can_be_turned_off() {
     // `[sidebar] extensions = false`: no extension buttons by the address.
     let ext = lointain::extensions::Extension { id: "c".repeat(32), name: "Opts".into(), page: Some("o.html".into()), popup: false, icon: None };
-    let (rt, _) = after_open_page(&[], move |s| {
+    let (rt, replay) = after_open_page(&[], move |s| {
         s.extensions = vec![ext];
         let _ = s.set_setting("sidebar.extensions", lointain_core::config_edit::TomlValue::Bool(false));
     });
     assert!(!rt.elements().iter().any(|e| e.label.as_deref() == Some("Opts options")), "buttons hidden");
+    played_to_the_end(&replay, "extension-buttons-off");
 }
 
 /// The keychain hint: a first load that starts is timed, any finished load ends the wait, and a
 /// first load still running after 8 s says why the page may be blank.
 #[test]
 fn the_keychain_hint_waits_for_the_first_load() {
-    let (mut rt, replay) = app_with(trace("open-page.jsonl"), World::default(), |s| {
+    let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), |s| {
         s.real_keychain = true;
         let sp = s.b.active_space;
         let id = s.b.new_tab(sp, "https://www.gnu.org/").unwrap();
@@ -779,7 +780,7 @@ fn the_keychain_hint_waits_for_the_first_load() {
     rt.frame(1.0 / 60.0);
     assert!(rt.state.first_load.is_none() && !rt.state.nothing_loaded, "a finished load ends the wait");
 
-    let (mut rt, replay2) = app_with(trace("open-page.jsonl"), World::default(), |s| {
+    let (mut rt, replay2) = app_with(vec![Step::Got(Event::Ready)], World::default(), |s| {
         s.real_keychain = true;
         let sp = s.b.active_space;
         let id = s.b.new_tab(sp, "https://www.gnu.org/").unwrap();

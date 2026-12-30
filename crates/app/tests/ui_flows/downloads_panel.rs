@@ -70,16 +70,13 @@ fn assert_footer_inset(label: &str, els: &[ElementInfo], peeking: bool) {
         "new-space-button",
         "settings-button",
     ] {
-        if let Some(el) = maybe_el(els, key) {
-            assert!(
-                el.rect[1] + el.rect[3] <= sb[1] + sb[3] - pb + 0.5,
-                "{label}: {key} rect {:?} clips or loses {pb}pt bottom inset inside {:?}",
-                el.rect,
-                sb
-            );
-        } else if key == "spaces" {
-            panic!("{label}: missing spaces footer");
-        }
+        let el = find_el(els, key);
+        assert!(
+            el.rect[1] + el.rect[3] <= sb[1] + sb[3] - pb + 0.5,
+            "{label}: {key} rect {:?} clips or loses {pb}pt bottom inset inside {:?}",
+            el.rect,
+            sb
+        );
     }
 }
 
@@ -138,10 +135,11 @@ fn sidebar_footer_and_downloads_stay_inside_window_at_720x480_with_and_without_t
                     "{scene}: expected +N badge on compact card"
                 );
             }
-            if let Some(track) = els
-                .iter()
-                .find(|e| e.key.as_deref().is_some_and(|k| k.starts_with("download-track-")) && !e.exiting)
-            {
+            if matches!(scene, "downloads" | "downloads-overflow" | "small-downloads") {
+                let track = els
+                    .iter()
+                    .find(|e| e.key.as_deref().is_some_and(|k| k.starts_with("download-track-")) && !e.exiting)
+                    .unwrap_or_else(|| panic!("{scene}: active download scene must render a progress track"));
                 assert!(
                     (track.rect[3] - 3.0).abs() <= 0.25,
                     "{scene}: compact card progress track height {} must align with 3pt design guidance",

@@ -50,6 +50,9 @@ fn combining(c: char) -> bool {
 /// when cut), no control, invisible or direction characters, no tall stacks of accents. Plain
 /// text: nothing here is ever read as a link or markup.
 pub fn agent_text(raw: &str, max: usize) -> String {
+    if max == 0 {
+        return String::new();
+    }
     let mut out = String::new();
     let (mut len, mut marks, mut space) = (0usize, 0usize, false);
     // A wall of text is cut long before the end of it is looked at.

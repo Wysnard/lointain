@@ -1173,6 +1173,7 @@ fn run_session_cmd(dir: &Path, sc: &SessionCmd, json: bool) -> Result<i32, Strin
             Ok(0)
         }
         SessionCmd::Stop(name) => {
+            lointain_core::cli::validate_session_name(name)?;
             let sock = ipc::session_socket_path(dir, name);
             if !sock.exists() {
                 return Err(format!("session '{name}' is not running"));
@@ -1493,7 +1494,9 @@ impl HeadlessWorld {
                 Ok(ipc::finished(ok, &r, "press", serde_json::json!({ "pressed": key })))
             }
             IpcRequest::Wait { tab, spec, timeout_ms } => {
+                const MAX_WAIT_MS: u64 = 60_000;
                 if let WaitSpec::Ms { ms } = spec {
+                    let ms = ms.min(MAX_WAIT_MS);
                     let until = Instant::now() + Duration::from_millis(ms);
                     while Instant::now() < until {
                         turn();
@@ -1503,7 +1506,7 @@ impl HeadlessWorld {
                 }
                 let id = self.page_tab(tab)?;
                 let expr = wait_condition_js(&spec);
-                let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(500));
+                let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(500, MAX_WAIT_MS));
                 while Instant::now() < deadline {
                     let cid = ipc::send_eval_cdp(engine, id, &expr);
                     if let Ok((ok, r)) = self.wait_cdp(engine, turn, cid, Duration::from_secs(3))
@@ -1852,6 +1855,16 @@ mod tests {
         assert_eq!(run_keys(&dir, &KeysCmd::Reset { id: None, replace: false }, true).unwrap(), 0);
         assert_eq!(load_keymap(&dir, &actions).unwrap().hint("sidebar.toggle"), "⌘S");
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn session_stop_rejects_path_traversal_names() {
+        let dir = temp_dir("session-stop");
+        for bad in ["../escape", "a/b", "", ".", "..", "/tmp/evil"] {
+            let err = run_session_cmd(&dir, &SessionCmd::Stop(bad.into()), false).unwrap_err();
+            assert!(!err.contains("is not running"), "bad session name {bad:?} must fail validation before probing disk: {err}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
