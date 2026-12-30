@@ -1873,9 +1873,33 @@ thread_local! {
     static PRIVATE_POPUPS: RefCell<Vec<Browser>> = const { RefCell::new(Vec::new()) };
 }
 
+static PRIVATE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Identifies which Chromium `RequestContext` owns `browser`, as `(is_private, scope_id)`.
+/// Separate profiles (each Space's jar and each Private browsing session) number their
+/// `DownloadItem::id()` values independently starting from 1, so we pair Chromium's id with
+/// this scope to mint a globally unique engine download id.
+pub(crate) fn download_scope(browser: &mut Browser) -> (bool, u64) {
+    if in_private(browser) {
+        return (true, PRIVATE_GEN.load(std::sync::atomic::Ordering::Acquire));
+    }
+    let Some(ctx) = browser.host().and_then(|h| h.request_context()) else {
+        return (false, 0);
+    };
+    JARS.with(|j| {
+        for (&jar, jctx) in j.borrow_mut().iter_mut() {
+            if ctx.is_same(Some(jctx)) != 0 || ctx.is_sharing_with(Some(jctx)) != 0 {
+                return (false, jar);
+            }
+        }
+        (false, 0)
+    })
+}
+
 /// Lets the private session's context go (its tabs are closed first), so the next private tab
 /// gets a fresh, empty one. Its popup windows close too.
 pub fn end_private() {
+    PRIVATE_GEN.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     for b in PRIVATE_POPUPS.with(|p| std::mem::take(&mut *p.borrow_mut())) {
         if let Some(h) = b.host() {
             h.close_browser(1);

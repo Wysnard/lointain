@@ -148,7 +148,9 @@ fn pill(s: &State, l: &Look, pal: Colors, inline: bool, max_w: f32, reduced_moti
     let active_action = t.action.as_ref().filter(|a| match a {
         ToastAction::Undo => s.can_undo_move(),
         ToastAction::RetryDownload(id) => {
-            s.downloads.iter().any(|i| i.id == *id && !i.url.is_empty() && crate::downloads::is_visible(i, in_private))
+            s.downloads
+                .iter()
+                .any(|i| i.id == *id && crate::downloads::can_retry(s, i) && crate::downloads::is_visible(i, in_private))
         }
         ToastAction::RevealDownload(id) => {
             s.downloads.iter().any(|i| i.id == *id && !i.path.is_empty() && crate::downloads::is_visible(i, in_private))

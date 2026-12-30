@@ -254,7 +254,7 @@ pub fn delete_archived_copy(arch: &ArchivedSpace) -> (String, String) {
 /// What stays when the Space on the original profile is deleted: the profile itself is never
 /// given to a Space again, and keeps only what Web Store extensions need (with what sites stored
 /// there, which no Space reads any more).
-pub const ORIGINAL_STAYS: &str = "Stays, used by no Space: its Web Store extensions and their storage, and the storage and permissions sites kept there.";
+pub const ORIGINAL_STAYS: &str = "Extensions from the Web Store stay installed, and some site data and permissions stay on this Mac.";
 
 /// Truthful heading and consequence copy for permanently deleting an active normal Space.
 pub fn delete_space_copy(sp: &Space) -> (String, String) {

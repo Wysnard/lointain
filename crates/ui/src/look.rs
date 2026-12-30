@@ -788,7 +788,19 @@ mod tests {
                     assert!(fg_cr >= 7.0, "{label}/{hex}/{surf_name}: foreground contrast {fg_cr:.2} < 7.0");
                     assert!(muted_cr >= 4.5, "{label}/{hex}/{surf_name}: muted_foreground contrast {muted_cr:.2} < 4.5");
                 }
-                // Tinted/hover/selected washes: main text >= 6.0 (WCAG AA+), muted text >= 4.5.
+                // Tinted/hover/selected washes and notice action buttons: Air (light) and
+                // single-space reach WCAG AAA >= 7.0 on every pair (matching the original
+                // per-view guards); Dark and Private Night lift dark grounds with ink washes,
+                // so their real measured floors are pinned explicitly per mode.
+                let wash_min = |surf: &str| match (label, surf) {
+                    ("air" | "single-space", _) => 7.0,
+                    ("dark", "raised-on-sidebar") => 6.3, // measured 6.39 on dark/#8FB3E6
+                    ("dark", "selected-on-card") => 6.6,  // measured 6.68 on dark/#8CCB9B
+                    ("private-night", "raised-on-sidebar") => 5.6, // measured 5.68 on private-night/#B8A6FF
+                    ("private-night", "accent-on-card") => 6.9,    // measured 6.91 on private-night/#B8A6FF
+                    ("private-night", "selected-on-card") => 5.5,  // measured 5.54 on private-night/#B8A6FF
+                    _ => 7.0,
+                };
                 for (surf_name, bg) in [
                     ("raised-on-sidebar", crate::wcag::blend(l.raised, l.sidebar)),
                     ("muted-on-card", crate::wcag::blend(l.muted, l.card)),
@@ -798,7 +810,8 @@ mod tests {
                 ] {
                     let fg_cr = wcag_contrast(l.foreground, bg);
                     let muted_cr = wcag_contrast(l.muted_foreground, bg);
-                    assert!(fg_cr >= 5.5, "{label}/{hex}/{surf_name}: foreground contrast {fg_cr:.2} < 5.5");
+                    let min_fg = wash_min(surf_name);
+                    assert!(fg_cr >= min_fg, "{label}/{hex}/{surf_name}: foreground contrast {fg_cr:.2} < {min_fg}");
                     assert!(muted_cr >= 4.5, "{label}/{hex}/{surf_name}: muted_foreground contrast {muted_cr:.2} < 4.5");
                 }
                 // Translucent `l.glass(...)` panels (hover preview, link status, confirm, toast)

@@ -92,6 +92,7 @@ RUN_META=(
   "22|ext-no-page|extension popup with no page on screen"
   "23|ext-late-popup|extension popup shown once at final size"
   "24|dark-first-paint|dark-mode slow page resets ground on main-frame firstPaint before load end"
+  "25|download-profiles|downloads across Personal, Work, and Private keep distinct IDs with zero private leak"
 )
 
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
@@ -260,7 +261,7 @@ run_3() {
   LOINTAIN_DOWNLOADS="$dl" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 18 "wait-loaded,then:go=http://127.0.0.1:$port/file.zip,+0.8:downloads,wait-download-done,then:downloads,+0.2:windows=dl,+0.2:quit" "http://127.0.0.1:$port/"
   kill $srv 2>/dev/null
   expect "the download starts in the sidebar" 'download "Quarterly report.zip"'
-  if grep -Eq '^\[download\] start id=[0-9]+ tab=[1-9][0-9]* ' "$log"; then ok "engine tags the download with its live tab"; else bad "missing live tab id on [download] start"; fi
+  if grep -Eq '^\[download\] start id=[0-9]+ (cef_id=[0-9]+ )?tab=[1-9][0-9]* ' "$log"; then ok "engine tags the download with its live tab"; else bad "missing live tab id on [download] start"; fi
   if grep -q 'download "Quarterly report.zip".* Going' "$log"; then ok "progress shows while it runs"; else bad "no running state seen"; fi
   expect "it finishes" '6000000/6000000 Done'
   if [ "$(stat -f %z "$dl/Quarterly report.zip" 2>/dev/null)" = 6000000 ]; then ok "the file is in the folder, whole"; else bad "file: $(ls -la "$dl")"; fi
@@ -815,8 +816,51 @@ S(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
   if grep -qF 'reason=load-end' "$log"; then bad "waited for load-end instead of first-paint"; else ok "did not wait for load-end"; fi
 }
 
+run_25() {
+  echo "run 25: downloads across Personal, Work, and Private keep distinct IDs and never leak private filenames"
+  rm -rf "$home"
+  dl="$PWD/target/check-downloads-25"; rm -rf "$dl"; mkdir -p "$dl"
+  port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+  python3 -IB -c '
+import http.server, socketserver, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.endswith(".zip"):
+            name = self.path.lstrip("/")
+            body = b"PK\x05\x06" + b"\x00" * 18
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f"attachment; filename=\"{name}\"")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        body = b"<!doctype html><title>DL</title>ok"
+        self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(body))); self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *a): pass
+class S(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+S(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+' "$port" >/dev/null 2>&1 &
+  srv=$!; disown $srv
+  for _ in $(seq 1 30); do curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 0.1; done
+  LOINTAIN_DOWNLOADS="$dl" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 22 \
+    "wait-loaded,then:go=http://127.0.0.1:$port/personal.zip,wait-download-done,+0.2:space=Work,+0.3:open=http://127.0.0.1:$port/,wait-loaded,then:go=http://127.0.0.1:$port/work.zip,wait-download-done,+0.2:key=cmd+shift+n,+0.3:open=http://127.0.0.1:$port/,wait-loaded,then:go=http://127.0.0.1:$port/secret-gift.zip,wait-download-done,+0.2:key=cmd+w,+0.4:downloads,+0.2:quit" \
+    "http://127.0.0.1:$port/"
+  kill $srv 2>/dev/null || true
+  rm -rf "$dl"
+  expect "Personal download stays in normal Downloads list" 'download "personal.zip"'
+  expect "Work download stays in normal Downloads list (not overwritten)" 'download "work.zip"'
+  expect "private download ran in private scope" 'private=true'
+  if grep -qF '[poke] download "secret-gift.zip"' "$log"; then bad "private download leaked into normal Downloads list"; else ok "private download never appears in normal Downloads list"; fi
+  n_ids=$(grep -E '^\[download\] start id=[0-9]+ ' "$log" | sed -E 's/^\[download\] start id=([0-9]+) .*/\1/' | sort -u | wc -l | tr -d ' ')
+  if [ "$n_ids" -ge 3 ]; then ok "all three profiles got distinct engine download IDs ($n_ids)"; else bad "expected 3 distinct download IDs across Personal, Work, and Private, got $n_ids"; fi
+}
+
 # Longest first, so the slow runs do not start last.
-order="18 19 20 21 22 17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9 23 24"
+order="18 19 20 21 22 17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9 23 24 25"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
 # CLI args or LOINTAIN_CHECK_ONLY="17 18": those runs alone, while working on what they check.
 if [ -n "$cli_only" ]; then

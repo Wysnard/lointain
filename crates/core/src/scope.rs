@@ -1006,6 +1006,29 @@ pub fn zoom_followups(filter: &str) -> Vec<FollowupItem> {
     filter_followups(rows, filter)
 }
 
+/// Builds a truthful open-vs-kept summary subtitle for a Space, matching `space_scope_followups`.
+fn space_counts_subtitle(browser: &Browser, sp: &crate::model::Space) -> String {
+    let open = sp
+        .folders_in(Section::Regular)
+        .flat_map(|f| f.tabs.iter())
+        .chain(sp.tabs.iter())
+        .filter_map(|id| browser.tab(*id))
+        .filter(|t| t.open)
+        .count();
+    let kept = sp
+        .pinned
+        .iter()
+        .chain(sp.kept.iter())
+        .chain(sp.folders_in(Section::Kept).flat_map(|f| f.tabs.iter()))
+        .count();
+    match (open, kept) {
+        (0, 0) => "Empty Space".to_string(),
+        (o, 0) => format!("{o} open tab{}", if o == 1 { "" } else { "s" }),
+        (0, k) => format!("{k} kept link{}", if k == 1 { "" } else { "s" }),
+        (o, k) => format!("{o} open · {k} kept"),
+    }
+}
+
 /// Builds follow-up rows for `CommandScope::Spaces`.
 pub fn space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
     let mut rows: Vec<FollowupItem> = browser
@@ -1013,9 +1036,8 @@ pub fn space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
         .iter()
         .filter(|s| !s.private)
         .map(|s| {
-            let n = s.pinned.len() + s.kept.len() + s.tabs.len() + s.folders.iter().map(|f| f.tabs.len()).sum::<usize>();
             let here = s.id == browser.active_space;
-            let subtitle = format!("{n} tab{}", if n == 1 { "" } else { "s" });
+            let subtitle = space_counts_subtitle(browser, s);
             FollowupItem::new(Kind::Space, s.name.clone(), subtitle, if here { "Current" } else { "Switch" }, FollowupTarget::Space(s.id))
         })
         .collect();

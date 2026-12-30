@@ -29,7 +29,7 @@ wrap_client! {
             Some(LointainFocus::new(self.key.clone()))
         }
         fn download_handler(&self) -> Option<DownloadHandler> {
-            Some(LointainDownloads::new(self.key.clone()))
+            Some(LointainDownloads::new(self.key.clone(), std::cell::Cell::new(None)))
         }
         fn dialog_handler(&self) -> Option<DialogHandler> {
             // Only the hidden extension manager page, a closed tab's kept page and an agent's page
@@ -370,8 +370,7 @@ extern "C" fn keep_install_windows_hidden(_: *mut c_void) {
     }
 }
 
-fn item_is_extension(item: &DownloadItem) -> bool {
-    let id = item.id();
+fn item_is_extension(item: &DownloadItem, id: u32) -> bool {
     if EXTENSION_DOWNLOADS.with(|d| d.borrow().contains(&id)) {
         return true;
     }
@@ -443,9 +442,25 @@ pub fn resume_download(id: u32) {
     }
 }
 
+/// Maps `(is_private, scope_id, cef_download_id)` to a globally unique monotonic engine download
+/// id so separate Chromium profiles (Personal jar 0, Work jar 1, Private sessions) can never
+/// collide on bare `DownloadItem::id() == 1`.
+fn engine_download_id(scope: (bool, u64), cef_id: u32) -> u32 {
+    thread_local! {
+        static MAP: RefCell<std::collections::HashMap<(bool, u64, u32), u32>> = RefCell::new(std::collections::HashMap::new());
+    }
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+    MAP.with(|m| {
+        *m.borrow_mut()
+            .entry((scope.0, scope.1, cef_id))
+            .or_insert_with(|| NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    })
+}
+
 wrap_download_handler! {
     struct LointainDownloads {
         key: SharedKey,
+        scope: std::cell::Cell<Option<(bool, u64)>>,
     }
     impl DownloadHandler {
         fn can_download(&self, _browser: Option<&mut Browser>, _url: Option<&CefString>, _request_method: Option<&CefString>) -> i32 {
@@ -459,13 +474,23 @@ wrap_download_handler! {
         }
         fn on_before_download(&self, browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, suggested_name: Option<&CefString>, callback: Option<&mut BeforeDownloadCallback>) -> i32 {
             let (Some(item), Some(cb)) = (item, callback) else { return 0 };
+            let mut browser = browser;
+            let scope = match browser.as_deref_mut() {
+                Some(b) => {
+                    let s = crate::download_scope(b);
+                    self.scope.set(Some(s));
+                    s
+                }
+                None => self.scope.get().unwrap_or((false, 0)),
+            };
+            let id = engine_download_id(scope, item.id());
             // An agent's page saves nothing: handled, with the callback never run, cancels it.
             // An extension's package too: a run installs nothing.
             if saves_nothing(key_of(&self.key)) {
-                refuse_download(key_of(&self.key), item.id());
+                refuse_download(key_of(&self.key), id);
                 return 1;
             }
-            if item_is_extension(item) {
+            if item_is_extension(item, id) {
                 // Chrome's installer installs the package once it is saved. Saved out of sight,
                 // not in Downloads, and never through Chrome's default handling: that hands the
                 // finished `.crx` to macOS, which opens it in Google Chrome.
@@ -476,13 +501,13 @@ wrap_download_handler! {
                 cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
                 return 1;
             }
-            if browser.is_some_and(|b| in_private(b)) {
-                PRIVATE_DOWNLOADS.with(|d| d.borrow_mut().insert(item.id()));
+            if scope.0 {
+                PRIVATE_DOWNLOADS.with(|d| d.borrow_mut().insert(id));
             }
             let name = suggested_name.map(|n| n.to_string()).unwrap_or_default();
             let path = unique_path(&downloads_dir(), &name);
             if debug() {
-                eprintln!("[download] start id={} tab={} -> {}", item.id(), key_of(&self.key), path.display());
+                eprintln!("[download] start id={id} cef_id={} tab={} private={} scope={} -> {}", item.id(), key_of(&self.key), scope.0, scope.1, path.display());
             }
             // Straight to the folder, no dialog: the sidebar shows it, not Chromium's bubble.
             cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
@@ -491,7 +516,16 @@ wrap_download_handler! {
         }
         fn on_download_updated(&self, browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, callback: Option<&mut DownloadItemCallback>) {
             let Some(item) = item else { return };
-            let id = item.id();
+            let mut browser = browser;
+            let scope = match browser.as_deref_mut() {
+                Some(b) => {
+                    let s = crate::download_scope(b);
+                    self.scope.set(Some(s));
+                    s
+                }
+                None => self.scope.get().unwrap_or((false, 0)),
+            };
+            let id = engine_download_id(scope, item.id());
             // Refused, or about to be: it never reaches the Downloads list. One that was running
             // before its page became a run's is the person's and is left alone.
             let key = key_of(&self.key);
@@ -504,7 +538,7 @@ wrap_download_handler! {
                 }
                 return;
             }
-            if item_is_extension(item) {
+            if item_is_extension(item, id) {
                 if item.is_in_progress() == 0 {
                     EXTENSION_DOWNLOADS.with(|d| d.borrow_mut().remove(&id));
                 }
@@ -541,7 +575,7 @@ wrap_download_handler! {
             let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| CefString::from(&item.suggested_file_name()).to_string());
             // A private page's download never tells the app where it came from: the file is the
             // person's, the address is not kept ("Retry" is not offered for it).
-            let private = PRIVATE_DOWNLOADS.with(|d| d.borrow().contains(&id));
+            let private = scope.0 || PRIVATE_DOWNLOADS.with(|d| d.borrow().contains(&id));
             let url = if private { String::new() } else { CefString::from(&item.original_url()).to_string() };
             emit(Event::Download(Download { id, tab: key_of(&self.key), name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state, url, private }));
             // Chrome opens its download bubble over the page as a download starts and ends; the
@@ -1626,7 +1660,23 @@ wrap_dev_tools_message_observer! {
 
 #[cfg(test)]
 mod tests {
-    use super::is_extension_package;
+    use super::{engine_download_id, is_extension_package};
+
+    #[test]
+    fn engine_download_id_separates_profiles_with_same_cef_id() {
+        let personal = engine_download_id((false, 0), 1);
+        let work = engine_download_id((false, 1), 1);
+        let priv1 = engine_download_id((true, 1), 1);
+        let priv2 = engine_download_id((true, 2), 1);
+        assert_ne!(personal, work);
+        assert_ne!(personal, priv1);
+        assert_ne!(work, priv1);
+        assert_ne!(priv1, priv2);
+        // Same scope + cef_id stays stable across on_before_download and on_download_updated.
+        assert_eq!(engine_download_id((false, 0), 1), personal);
+        assert_eq!(engine_download_id((false, 1), 1), work);
+        assert_eq!(engine_download_id((true, 1), 1), priv1);
+    }
 
     #[test]
     fn extension_packages_are_not_downloads() {

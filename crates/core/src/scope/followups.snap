@@ -797,9 +797,9 @@ Command | Move tab up | One slot up | Move | Action(MoveTabUp) | None | Some("TH
 Command | Move tab down | One slot down | Move | Action(MoveTabDown) | None | Some("THIS SPACE") | false
 Command | Pin or unpin tab | Pin to top of sidebar | Toggle | Action(PinTab) | None | Some("THIS SPACE") | false
 ## spaces demo ""
-Space | Personal | 7 tabs | Current | Space(SpaceId(1)) | None | None | false
-Space | Work | 1 tab | Switch | Space(SpaceId(2)) | None | None | false
-Space | Empty | 0 tabs | Switch | Space(SpaceId(13)) | None | None | false
+Space | Personal | 3 open · 4 kept | Current | Space(SpaceId(1)) | None | None | false
+Space | Work | 1 open tab | Switch | Space(SpaceId(2)) | None | None | false
+Space | Empty | Empty Space | Switch | Space(SpaceId(13)) | None | None | false
 Command | New Space | Create a new Space | Create | Action(NewSpace) | None | None | false
 ## space_scope demo SpaceId(1) ""
 Command | Keep this page in Personal | docs.rs | Keep | KeepCurrentInSpace(SpaceId(1)) | None | Some("ACTIONS") | false
@@ -848,7 +848,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## move_tab demo "work"
 Space | Work |  | Move here | Mod("move-tab:2") | None | Some("MOVE TO SPACE") | false
 ## spaces demo "work"
-Space | Work | 1 tab | Switch | Space(SpaceId(2)) | None | None | false
+Space | Work | 1 open tab | Switch | Space(SpaceId(2)) | None | None | false
 ## space_scope demo SpaceId(1) "work"
 Command | New kept folder | Organize kept links in Personal | Create | Action(NewKeptFolder) | None | Some("ACTIONS") | false
 ## space_scope demo SpaceId(2) "work"
@@ -867,6 +867,7 @@ Tab | Kept A | kept.example/a | Open beside | SplitWithTab(TabId(6)) | None | No
 Tab | kept.example | kept.example/c | Open beside | SplitWithTab(TabId(8)) | None | None | false
 ## move_tab demo "kept"
 ## spaces demo "kept"
+Space | Personal | 3 open · 4 kept | Current | Space(SpaceId(1)) | None | None | false
 ## space_scope demo SpaceId(1) "kept"
 Tab | Kept A | kept.example/a | Switch to tab | SelectTab(TabId(6)) | None | Some("KEPT LINKS") | false
 Tab | Kept B | kept.example/b | Open | SelectTab(TabId(7)) | Some("Closed") | Some("KEPT LINKS") | false
@@ -1057,7 +1058,7 @@ Command | No private browsing to end | Return to the command bar | Back | Cancel
 Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab solo ""
 ## spaces solo ""
-Space | Solo | 0 tabs | Current | Space(SpaceId(1)) | None | None | false
+Space | Solo | Empty Space | Current | Space(SpaceId(1)) | None | None | false
 Command | New Space | Create a new Space | Create | Action(NewSpace) | None | None | false
 ## space_scope solo SpaceId(1) ""
 Command | Colour and transparency | Change Solo’s colour or glass | Customize | Action(Appearance) | None | Some("ACTIONS") | false
@@ -1261,8 +1262,8 @@ Command | Move tab up | One slot up | Move | Action(MoveTabUp) | None | Some("TH
 Command | Move tab down | One slot down | Move | Action(MoveTabDown) | None | Some("THIS SPACE") | false
 Command | Pin or unpin tab | Pin to top of sidebar | Toggle | Action(PinTab) | None | Some("THIS SPACE") | false
 ## spaces private ""
-Space | Personal | 2 tabs | Switch | Space(SpaceId(1)) | None | None | false
-Space | Work | 0 tabs | Switch | Space(SpaceId(2)) | None | None | false
+Space | Personal | 2 open tabs | Switch | Space(SpaceId(1)) | None | None | false
+Space | Work | Empty Space | Switch | Space(SpaceId(2)) | None | None | false
 Command | New Space | Create a new Space | Create | Action(NewSpace) | None | None | false
 ## space_scope private SpaceId(1) ""
 Space | Switch to Personal | Leave private browsing and switch Space | Switch | Space(SpaceId(1)) | None | Some("ACTIONS") | false
@@ -1286,7 +1287,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab private "work"
 ## spaces private "work"
-Space | Work | 0 tabs | Switch | Space(SpaceId(2)) | None | None | false
+Space | Work | Empty Space | Switch | Space(SpaceId(2)) | None | None | false
 ## space_scope private SpaceId(1) "work"
 ## space_scope private SpaceId(2) "work"
 Space | Switch to Work | Leave private browsing and switch Space | Switch | Space(SpaceId(2)) | None | Some("ACTIONS") | false
@@ -1298,6 +1299,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 Command | New tab in split | No other tabs in this Space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab private "kept"
 ## spaces private "kept"
+Space | Work | Empty Space | Switch | Space(SpaceId(2)) | None | None | false
 ## space_scope private SpaceId(1) "kept"
 ## space_scope private SpaceId(2) "kept"
 Space | Switch to Work | Leave private browsing and switch Space | Switch | Space(SpaceId(2)) | None | Some("ACTIONS") | false
@@ -1451,7 +1453,7 @@ Command | Move tab up | One slot up | Move | Action(MoveTabUp) | None | Some("TH
 Command | Move tab down | One slot down | Move | Action(MoveTabDown) | None | Some("THIS SPACE") | false
 Command | Pin or unpin tab | Pin to top of sidebar | Toggle | Action(PinTab) | None | Some("THIS SPACE") | false
 ## spaces lone ""
-Space | Lone | 1 tab | Current | Space(SpaceId(1)) | None | None | false
+Space | Lone | 1 open tab | Current | Space(SpaceId(1)) | None | None | false
 Command | New Space | Create a new Space | Create | Action(NewSpace) | None | None | false
 ## space_scope lone SpaceId(1) ""
 Command | Keep this page in Lone | lone.example | Keep | KeepCurrentInSpace(SpaceId(1)) | None | Some("ACTIONS") | false

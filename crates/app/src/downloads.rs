@@ -180,15 +180,31 @@ fn is_terminal(state: DownloadState) -> bool {
 }
 
 pub fn on_event(s: &mut State, d: Download) {
-    let prev_state = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.state);
+    let prev_state = s.downloads.iter().find(|i| i.id == d.id && i.private == d.private).map(|i| i.state);
     // Ignore stale non-terminal progress/pause ticks arriving after a terminal state for the same id.
     if prev_state.is_some_and(is_terminal) && !is_terminal(d.state) {
         return;
     }
+    // Defense-in-depth against colliding download IDs across privacy lanes or Space jars:
+    // never let a private download overwrite a normal row (or vice versa), and never let a
+    // download from one Space's jar overwrite a row bound to another Space's jar.
+    let incoming_jar = if !d.private && d.tab != 0 { s.b.tab_jar(lointain_core::TabId(d.tab)) } else { None };
+    let mut d = d;
+    let collides_foreign = s.downloads.iter().any(|i| {
+        i.id == d.id
+            && (i.private != d.private
+                || (!d.private
+                    && incoming_jar.is_some()
+                    && s.download_jars.get(&i.id).is_some_and(|jar| Some(*jar) != incoming_jar)))
+    });
+    if collides_foreign {
+        let fresh = s.downloads.iter().map(|i| i.id).max().unwrap_or(0).saturating_add(1);
+        d.id = fresh;
+    }
     let prev_confirmed = s.download_confirmed.get(&d.id).copied();
     let prev_effective = prev_confirmed.or(prev_state);
     let was_going = prev_effective.map(|st| matches!(st, DownloadState::Going | DownloadState::Paused));
-    match s.downloads.iter_mut().find(|i| i.id == d.id) {
+    match s.downloads.iter_mut().find(|i| i.id == d.id && i.private == d.private) {
         Some(i) => {
             // A failed download's last update can come with no name or path: keep the ones it had.
             if !d.name.is_empty() {
@@ -317,16 +333,26 @@ pub fn on_event(s: &mut State, d: Download) {
 /// Used identically by the toast action, sidebar download panel, and downloads drawer so no
 /// surface shows a dead Retry button that [`retry`] would refuse. Private downloads are only shown
 /// inside Private browsing, so they remain eligible whenever they have a URL (even if the failure
-/// event arrived while a normal Space was active).
+/// event arrived while a normal Space was active). Normal downloads require a known cookie jar
+/// belonging to a live Space (either a live tab or a Space we can switch to).
 pub fn can_retry(s: &State, item: &Item) -> bool {
-    !item.url.is_empty() && (item.private || s.download_jars.contains_key(&item.id))
+    if item.url.is_empty() {
+        return false;
+    }
+    if item.private {
+        return true;
+    }
+    let Some(&jar) = s.download_jars.get(&item.id) else {
+        return false;
+    };
+    s.b.spaces.iter().any(|sp| !sp.private && sp.jar == jar)
 }
 
 /// Retries a failed or canceled download directly through CEF's `StartDownload` on a live Chromium
 /// tab in the same Space/cookie jar (skipping native `lointain://settings` tabs which have no
-/// Chromium host, and falling back to `open_tab` only when the current Space matches both privacy
-/// and cookie jar), never crossing private or Space cookie-jar boundaries. Clears the old failure
-/// toast in the matching lane only after the retry is actually dispatched.
+/// Chromium host). If that Space has no live tab, switches to the download's own Space and opens
+/// the URL there so Retry always runs in the originating cookie jar and never silently fails.
+/// Never crosses private or Space cookie-jar boundaries.
 pub fn retry(s: &mut State, id: u32) -> bool {
     let Some(item) = s.downloads.iter().find(|i| i.id == id).cloned() else { return false };
     if item.url.is_empty() || (item.private && !s.b.in_private()) {
@@ -358,6 +384,14 @@ pub fn retry(s: &mut State, id: u32) -> bool {
     if let Some(tab) = host_tab {
         s.engine.send(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() });
     } else if s.b.in_private() == item.private && (item.private || s.b.space_jar(s.b.active_space) == want_jar) {
+        s.open_tab(&item.url);
+    } else if !item.private
+        && let Some(jar) = want_jar
+        && let Some(target_space) = s.b.spaces.iter().find(|sp| !sp.private && sp.jar == jar).map(|sp| sp.id)
+    {
+        // The download's Space has no live tab and is not on screen: switch to its own Space and
+        // start the download there so Retry always succeeds in the right cookie jar.
+        s.switch_space(target_space);
         s.open_tab(&item.url);
     } else {
         return false;
@@ -1333,7 +1367,46 @@ mod tests {
         }
         s.created.retain(|t| s.b.tab(*t).is_some());
         s.b.switch_space(work).unwrap();
-        assert!(!retry(&mut s, 77), "must not retry a Personal download through Work's jar");
+        // From Work with Personal's tabs closed, Retry switches back to Personal and opens in
+        // Personal's jar (never Work's jar, and never silently fails).
+        assert!(can_retry(&s, s.downloads.iter().find(|i| i.id == 77).unwrap()));
+        assert!(retry(&mut s, 77), "Retry from Work switches to Personal and retries in Personal's jar");
+        assert_eq!(s.b.active_space, personal, "must switch to Personal rather than retrying in Work");
+        assert_eq!(s.b.tab_jar(s.b.current().active.unwrap()), s.b.space_jar(personal));
+
+        // If the download's Space is archived/gone, can_retry hides Retry and retry refuses.
+        let temp_sp = s.b.new_space("Temp");
+        let temp_tab = s.b.new_tab(temp_sp, "https://temp.example/").unwrap();
+        on_event(
+            &mut s,
+            Download {
+                id: 78,
+                tab: temp_tab.0,
+                name: "temp.pdf".into(),
+                path: "/tmp/temp.pdf".into(),
+                received: 0,
+                total: 100,
+                speed: 0,
+                state: DownloadState::Failed,
+                url: "https://temp.example/temp.pdf".into(),
+                private: false,
+            },
+        );
+        let _ = s.b.archive_space(temp_sp, 1_700_000_000);
+        assert!(!can_retry(&s, s.downloads.iter().find(|i| i.id == 78).unwrap()));
+        assert!(!retry(&mut s, 78), "archived Space download must refuse Retry");
+
+        // Defense-in-depth (Round 2 F1 & F2): colliding bare id=1 across Personal, Work, and Private
+        // must never overwrite another Space's row or leak a private filename into normal browsing.
+        let p_tab = s.b.new_tab(personal, "https://personal.example/").unwrap();
+        let w_tab = s.b.new_tab(work, "https://work.example/").unwrap();
+        on_event(&mut s, Download { id: 1, tab: p_tab.0, name: "personal.zip".into(), path: "/tmp/personal.zip".into(), received: 10, total: 10, speed: 0, state: DownloadState::Done, url: "https://personal.example/p.zip".into(), private: false });
+        on_event(&mut s, Download { id: 1, tab: w_tab.0, name: "work.zip".into(), path: "/tmp/work.zip".into(), received: 10, total: 10, speed: 0, state: DownloadState::Done, url: "https://work.example/w.zip".into(), private: false });
+        on_event(&mut s, Download { id: 1, tab: 999, name: "secret-gift.zip".into(), path: "/tmp/secret-gift.zip".into(), received: 10, total: 10, speed: 0, state: DownloadState::Done, url: String::new(), private: true });
+        assert!(s.downloads.iter().any(|i| i.name == "personal.zip" && !i.private), "personal.zip preserved");
+        assert!(s.downloads.iter().any(|i| i.name == "work.zip" && !i.private), "work.zip preserved");
+        assert!(s.downloads.iter().any(|i| i.name == "secret-gift.zip" && i.private), "secret-gift.zip kept private");
+        assert!(!s.downloads.iter().any(|i| i.name == "secret-gift.zip" && !i.private), "private filename never leaks to normal row");
 
         // Cross-Space late first event (F3 & F4): a download initiated in Work's tab whose first
         // Download event arrives after the user switched to Personal must STILL record Work's jar!
