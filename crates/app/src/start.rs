@@ -65,6 +65,32 @@ pub fn apply_saturation(rgba: &mut [u8], saturation: f32) {
     }
 }
 
+/// Where the mountains of `alps.jpg` meet its sky, from left to right, in its own pixels. Traced by
+/// hand: its clouds are the peach of the lit rock and its shadows the blue of the sky, so no colour
+/// tells them apart. Another picture needs its own.
+const RIDGE: [(f32, f32); 45] = [
+    (0.0, 234.0), (40.0, 232.0), (80.0, 215.0), (110.0, 202.0), (150.0, 202.0), (190.0, 204.0), (230.0, 197.0), (270.0, 192.0), (320.0, 198.0),
+    (370.0, 206.0), (385.0, 170.0), (400.0, 142.0), (420.0, 111.0), (445.0, 97.0), (470.0, 79.0), (500.0, 82.0), (522.0, 92.0), (545.0, 126.0),
+    (575.0, 124.0), (605.0, 140.0), (620.0, 168.0), (632.0, 190.0), (650.0, 168.0), (672.0, 146.0), (697.0, 162.0), (714.0, 133.0), (735.0, 121.0),
+    (760.0, 120.0), (790.0, 135.0), (806.0, 148.0), (829.0, 126.0), (836.0, 112.0), (850.0, 101.0), (880.0, 117.0), (920.0, 140.0), (960.0, 161.0),
+    (1000.0, 185.0), (1040.0, 196.0), (1061.0, 191.0), (1090.0, 203.0), (1130.0, 222.0), (1170.0, 222.0), (1210.0, 235.0), (1250.0, 222.0), (1376.0, 214.0),
+];
+/// How wide the picture is that `RIDGE` was traced on.
+const RIDGE_WIDTH: f32 = 1376.0;
+
+/// The height of the ridge at each column of the picture, `width` pixels wide.
+fn ridge(width: usize) -> Vec<f32> {
+    let scale = width as f32 / RIDGE_WIDTH;
+    (0..width)
+        .map(|x| {
+            let x = x as f32 / scale;
+            let i = RIDGE.partition_point(|p| p.0 <= x).clamp(1, RIDGE.len() - 1);
+            let ((x0, y0), (x1, y1)) = (RIDGE[i - 1], RIDGE[i]);
+            (y0 + (y1 - y0) * (x - x0) / (x1 - x0)) * scale
+        })
+        .collect()
+}
+
 /// The same landscape at night, in place: white, as opaque as the moon would light it, so it takes
 /// the hue of the page it lies on and every Space has its own. The sky, brighter than the rock by
 /// day, goes dark, with a few stars in it.
@@ -74,16 +100,16 @@ pub fn moonlight(rgba: &mut [u8], width: usize) {
         t * t * (3.0 - 2.0 * t)
     };
     let height = rgba.len() / 4 / width.max(1);
+    let ridge = ridge(width);
     for (i, px) in rgba.chunks_exact_mut(4).enumerate() {
         let y = (i / width) as f32 / height as f32;
         let [r, g, b] = [px[0], px[1], px[2]].map(|v| f32::from(v) / 255.0);
         let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        // The sky is what is blue or pale in the upper part; the mist below it is pale too, and stays.
-        let up = 1.0 - smooth(y, 0.36, 0.45);
-        let sky = up * smooth(b - r + (lum - 0.62).max(0.0) * 0.6, -0.02, 0.10);
+        // The sky is what stands over the ridge, with an edge a brush wide.
+        let sky = 1.0 - smooth((i / width) as f32 - ridge[i % width], -1.0, 3.0);
         // Grass and flowers near the eye are flat by moonlight.
         let near = smooth(y, 0.60, 0.95);
-        let lit = smooth(lum, 0.10, 0.82) * (1.0 - 0.55 * near);
+        let lit = smooth(lum, 0.30, 0.90) * (1.0 - 0.55 * near);
         let alpha = lit * (1.0 - sky) + 0.04 * sky;
         px[0] = 255;
         px[1] = 255;
@@ -798,6 +824,9 @@ mod tests {
         };
         let (sky, peak, mist) = (mean(1100..1300, 150..210), mean(420..580, 140..240), mean(480..900, 370..390));
         assert!(sky < 30.0 && peak > sky * 2.5 && mist > sky * 2.5, "sky {sky:.0}, peak {peak:.0}, mist {mist:.0}");
+        // Its brightest clouds go dark with the rest, and the rock right under them does not.
+        let (clouds, shoulder) = (mean(880..1000, 30..90), mean(860..960, 170..200));
+        assert!(clouds < 30.0 && shoulder > clouds * 2.5, "clouds {clouds:.0}, rock {shoulder:.0}");
     }
 
     #[test]
