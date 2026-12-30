@@ -224,20 +224,29 @@ fn read_search_pins_by_space_and_bookmarks(
 }
 
 fn import_search(profile: &Path) -> Result<ImportBundle, String> {
-    let (pin_groups, raw_bookmarks, unread) = read_search_pins_by_space_and_bookmarks(profile);
+    let (pin_groups, raw_bookmarks, mut unread) = read_search_pins_by_space_and_bookmarks(profile);
 
-    // Optional space metadata from `icloud.json` (best-effort; missing or unreadable falls back to
-    // numbered Space names when multiple space UUIDs exist in `pins.json`).
+    // Optional space metadata from `icloud.json`; when multiple pin spaces exist and `icloud.json`
+    // is present but unreadable, report `"Space names"` in `unread` instead of hiding it.
     let space_meta: std::collections::HashMap<String, (String, Option<usize>)> = {
         let icloud_path = profile.join("icloud.json");
         if icloud_path.is_file() {
-            std::fs::read_to_string(&icloud_path)
-                .ok()
-                .and_then(|raw| parse_search_spaces(&raw).ok())
-                .unwrap_or_default()
-                .into_iter()
-                .map(|(id, name, colour)| (id, (name, colour)))
-                .collect()
+            match std::fs::read_to_string(&icloud_path)
+                .map_err(|e| format!("Could not read icloud.json: {e}"))
+                .and_then(|raw| parse_search_spaces(&raw))
+            {
+                Ok(spaces) => spaces
+                    .into_iter()
+                    .map(|(id, name, colour)| (id, (name, colour)))
+                    .collect(),
+                Err(e) => {
+                    eprintln!("lointain: import: could not read Search Space names: {e}");
+                    if pin_groups.len() > 1 {
+                        unread.push("Space names");
+                    }
+                    std::collections::HashMap::new()
+                }
+            }
         } else {
             std::collections::HashMap::new()
         }
@@ -267,11 +276,9 @@ fn import_search(profile: &Path) -> Result<ImportBundle, String> {
         }
     }
 
-    let pin_urls: std::collections::HashSet<&str> = pins
-        .iter()
-        .chain(extra_spaces.iter().flat_map(|s| s.pins.iter()))
-        .map(|p| p.url.as_str())
-        .collect();
+    // Only exclude bookmarks already pinned in the primary space so bookmarks pinned in another
+    // Space stay in their Personal folder.
+    let pin_urls: std::collections::HashSet<&str> = pins.iter().map(|p| p.url.as_str()).collect();
     let bookmarks = raw_bookmarks
         .into_iter()
         .filter(|bm| !pin_urls.contains(bm.url.as_str()))

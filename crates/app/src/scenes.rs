@@ -3576,6 +3576,27 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.welcome.seed_demo(welcome::Step::Ready);
         s.welcome.password_manager = Some(welcome::PasswordManager::Bitwarden);
     }),
+    // Welcome Make it yours with a finished Search Browser migration (pins, bookmarks, tabs, archive, Spaces, history).
+    ("welcome-look-search-done", |s| {
+        s.welcome.seed_demo(welcome::Step::MakeItYours);
+        s.welcome.selected_source = lointain_core::import::BrowserKind::Search;
+        s.welcome.last_imported = Some(lointain_core::import::BrowserKind::Search);
+        s.welcome.import_state.insert(
+            lointain_core::import::BrowserKind::Search,
+            welcome::ImportState::Done {
+                summary: lointain_core::import::ImportSummary {
+                    bookmarks_added: 67,
+                    pinned_added: 4,
+                    history_added: 300,
+                    tabs_added: 4,
+                    archived_added: 9,
+                    spaces_added: 1,
+                },
+                bookmarks_only: false,
+                unread: Vec::new(),
+            },
+        );
+    }),
 ];
 
 // ---- Fixtures: tab selection --------------------------------------------------------------------

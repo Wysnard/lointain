@@ -122,7 +122,7 @@ impl BookmarkImportError {
 }
 
 /// Normalizes a URL for deduplication within a preview batch.
-fn canonical_url_key(url: &str) -> String {
+pub(crate) fn canonical_url_key(url: &str) -> String {
     let trimmed = url.trim();
     let without_slash = trimmed.strip_suffix('/').unwrap_or(trimmed);
     // Lowercase scheme and host while preserving path/query case.

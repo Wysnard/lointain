@@ -264,9 +264,21 @@ pub fn parse_search_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>, String
             }
         }
         if !grew {
+            // Final collision pass: if two shortened labels still collide (e.g. long shared prefixes),
+            // append a numeric disambiguator to the parent prefix so the leaf folder name stays intact.
+            let mut used: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
             for p in &distinct_paths {
                 let d = depth_for[p].min(p.len());
-                path_labels.insert(p.clone(), format_disambiguated_folder(&p[p.len() - d..]));
+                let base = format_disambiguated_folder(&p[p.len() - d..]);
+                let key = base.to_ascii_lowercase();
+                let count = used.entry(key).or_insert(0);
+                *count += 1;
+                let final_label = if *count == 1 {
+                    base
+                } else {
+                    disambiguate_colliding_label(&p[p.len() - d..], *count)
+                };
+                path_labels.insert(p.clone(), final_label);
             }
             break;
         }
@@ -279,6 +291,29 @@ pub fn parse_search_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>, String
         })
         .collect();
     Ok(out)
+}
+
+fn disambiguate_colliding_label(segs: &[String], index: usize) -> String {
+    let max = crate::model::MAX_FOLDER_NAME;
+    let leaf = segs.last().map(String::as_str).unwrap_or("");
+    let suffix = format!(" ({index})");
+    if segs.len() <= 1 {
+        let keep = max.saturating_sub(suffix.chars().count());
+        let head: String = leaf.chars().take(keep).collect();
+        return format!("{head}{suffix}");
+    }
+    let sep = " / ";
+    let leaf_len = leaf.chars().count();
+    let needed = leaf_len + sep.len() + suffix.chars().count() + 2;
+    if needed >= max {
+        let keep = max.saturating_sub(suffix.chars().count());
+        let head: String = leaf.chars().take(keep).collect();
+        return format!("{head}{suffix}");
+    }
+    let budget = max - leaf_len - sep.len() - suffix.chars().count();
+    let parent_joined = segs[..segs.len() - 1].join(" / ");
+    let prefix: String = parent_joined.chars().take(budget.saturating_sub(1)).collect();
+    format!("{}…{suffix}{sep}{leaf}", prefix.trim_end())
 }
 
 /// Joins path segments as `"Parent / Leaf"`, shortening ancestor prefixes first if needed so the
@@ -388,8 +423,11 @@ pub fn parse_search_pins(src: &str) -> Result<Vec<ImportedBookmark>, String> {
 /// Skips pinned tabs (which come from `pins.json`), filters to valid web URLs, and deduplicates by URL.
 pub fn parse_search_session_tabs(src: &str) -> Result<Vec<ImportedTab>, String> {
     let root: Value = serde_json::from_str(src).map_err(|e| format!("Invalid Search session JSON: {e}"))?;
-    let Some(tabs) = root.get("tabs").and_then(Value::as_array) else {
-        return Err("Invalid Search session JSON: expected a tabs array".into());
+    let Some(obj) = root.as_object() else {
+        return Err("Invalid Search session JSON: expected an object".into());
+    };
+    let Some(tabs) = obj.get("tabs").and_then(Value::as_array) else {
+        return Ok(Vec::new());
     };
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
@@ -561,14 +599,30 @@ pub fn apply_import(
     let mut summary = ImportSummary::default();
 
     // 1. Pin explicit pins (all of them) if the source has pins; otherwise pin up to `max_pins`
-    //    unique bookmarks in the target space. Preserve the active tab so the user lands where they
-    //    started (e.g. the start page) with their pins beside it.
+    //    unique bookmarks in the target space. Compare pins only against existing pinned tabs so
+    //    a page already kept in a folder can still become a pin. Preserve the active tab.
     let active_before = b.space(space).and_then(|sp| sp.active);
-    let existing_urls: std::collections::HashSet<String> = b
+    let existing_pins: std::collections::HashSet<String> = b
         .space(space)
-        .map(|sp| sp.ordered().filter_map(|id| b.tab(id)).map(|t| t.url.clone()).collect())
+        .map(|sp| {
+            sp.pinned
+                .iter()
+                .filter_map(|&id| b.tab(id))
+                .map(|t| crate::bookmark_import::canonical_url_key(&t.url))
+                .collect()
+        })
         .unwrap_or_default();
-    let mut seen_pin = existing_urls;
+    let existing_open: std::collections::HashSet<String> = b
+        .space(space)
+        .map(|sp| {
+            sp.ordered()
+                .filter_map(|id| b.tab(id))
+                .map(|t| crate::bookmark_import::canonical_url_key(&t.url))
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut seen_pin = existing_pins;
+    let mut seen_tab = existing_open;
     let mut pages = Vec::new();
     let has_explicit_pins = !bundle.pins.is_empty();
     for pin in &bundle.pins {
@@ -576,7 +630,9 @@ pub fn apply_import(
             continue;
         }
         pages.push(HistoryEntry { url: pin.url.clone(), title: pin.title.clone(), visits: 1, last: UNDATED });
-        if seen_pin.insert(pin.url.clone()) {
+        let key = crate::bookmark_import::canonical_url_key(&pin.url);
+        if seen_pin.insert(key.clone()) {
+            seen_tab.insert(key);
             if let Ok(id) = b.new_tab(space, &pin.url) {
                 if let Some(tab) = b.tab_mut(id) {
                     tab.title = pin.title.clone();
@@ -595,11 +651,13 @@ pub fn apply_import(
             continue;
         }
         pages.push(HistoryEntry { url: bm.url.clone(), title: bm.title.clone(), visits: 1, last: UNDATED });
-        if !seen_batch_bm.insert(bm.url.trim().trim_end_matches('/').to_ascii_lowercase()) {
+        let key = crate::bookmark_import::canonical_url_key(&bm.url);
+        if !seen_batch_bm.insert(key.clone()) {
             continue;
         }
         summary.bookmarks_added += 1;
-        if !has_explicit_pins && summary.pinned_added < max_pins && seen_pin.insert(bm.url.clone()) {
+        if !has_explicit_pins && summary.pinned_added < max_pins && seen_pin.insert(key.clone()) {
+            seen_tab.insert(key);
             if let Ok(id) = b.new_tab(space, &bm.url) {
                 if let Some(tab) = b.tab_mut(id) {
                     tab.title = bm.title.clone();
@@ -620,13 +678,14 @@ pub fn apply_import(
         let preview = crate::bookmark_import::group_bookmarks(folder_bookmarks);
         let _ = crate::bookmark_import::apply_bookmark_import(b, space, "Import", &preview);
     }
-    // 2. Open non-pinned tabs (resting, not stealing focus).
+    // 2. Open non-pinned tabs (resting, not stealing focus, deduplicated against open tabs & pins).
     for tab in &bundle.tabs {
         if !is_importable_url(&tab.url) {
             continue;
         }
         pages.push(HistoryEntry { url: tab.url.clone(), title: tab.title.clone(), visits: 1, last: UNDATED });
-        if seen_pin.insert(tab.url.clone())
+        let key = crate::bookmark_import::canonical_url_key(&tab.url);
+        if seen_tab.insert(key)
             && let Ok(id) = b.new_tab(space, &tab.url)
         {
             if let Some(t) = b.tab_mut(id) {
@@ -637,7 +696,8 @@ pub fn apply_import(
         }
     }
 
-    // 3. Archived/closed tabs -> placed on Lointain's persistent Shelf as an archived folder.
+    // 3. Archived/closed tabs -> saved in a permanent kept folder ("Search Browser Archive") so
+    //    they are never silently deleted by the 30-day Shelf expiry and retries are idempotent.
     if !bundle.archive.is_empty() {
         let archive_bms: Vec<ImportedBookmark> = bundle
             .archive
@@ -653,10 +713,6 @@ pub fn apply_import(
             let preview = crate::bookmark_import::group_bookmarks(archive_bms);
             if let Ok(outcome) = crate::bookmark_import::apply_bookmark_import(b, space, "Import", &preview) {
                 summary.archived_added += outcome.links_added;
-                if let Some(fid) = outcome.folders.first().and_then(|f| f.folder_id) {
-                    let at = b.shelf_clock().max(1);
-                    let _ = b.archive_folder(space, fid, at);
-                }
             }
         }
     }
@@ -927,6 +983,7 @@ mod tests {
         assert!(deep_bms[1].folder.as_deref().unwrap().ends_with("Docs"));
         assert!(deep_bms[2].folder.as_deref().unwrap().ends_with("Contracts"), "leaf folder name must be preserved");
         assert!(deep_bms[3].folder.as_deref().unwrap().ends_with("Contracts"), "leaf folder name must be preserved");
+        assert_ne!(deep_bms[2].folder, deep_bms[3].folder, "long colliding parent names must still produce distinct folder names");
     }
 
     #[test]
@@ -978,9 +1035,15 @@ mod tests {
         assert_eq!((sum.pinned_added, sum.tabs_added, sum.archived_added, sum.spaces_added), (2, 2, 1, 1));
         assert_eq!(b.active_space, sp, "active space stays on target space");
         assert_eq!(b.current().active, active_before, "active tab stays unchanged");
-        assert_eq!(b.archived_folders.len(), 1, "archive.json lands on the persistent Shelf");
+        assert!(b.current().folders.iter().any(|f| f.name == "Search Browser Archive"), "archive.json lands in a permanent kept folder");
+        assert!(b.archived_folders.is_empty(), "archived tabs are not put on the auto-expiring 30-day Shelf");
         let work_sp = b.spaces.iter().find(|s| s.name == "Work").expect("Work space created");
         assert_eq!(work_sp.pinned.len(), 1);
+
+        // Retrying the exact same import must be idempotent (zero duplicate pins, tabs, archived links, or Spaces).
+        let (sum_retry, _) = apply_import(&mut b, sp, &bundle, 0);
+        assert_eq!((sum_retry.pinned_added, sum_retry.tabs_added, sum_retry.archived_added, sum_retry.spaces_added), (0, 0, 0, 0));
+        assert_eq!(b.current().folders.iter().filter(|f| f.name == "Search Browser Archive").count(), 1);
     }
 
     #[test]

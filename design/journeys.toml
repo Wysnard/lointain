@@ -1236,7 +1236,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 # Another look of a step: the step's scene, then the scenes that show the same moment in another
 # theme, size, place or detail.
 [scenes_without_a_step.looks_of]
-"welcome-look" = ["welcome-sidebar", "welcome-split"]
+"welcome-look" = ["welcome-sidebar", "welcome-split", "welcome-look-search-done"]
 "welcome-ready" = ["welcome-ready-passwords"]
 "welcome-setup" = ["welcome-setup-looking", "welcome-setup-sign-in", "welcome-setup-unsure", "welcome-setup-trouble", "welcome-setup-codex"]
 "settings-general-import-preview" = ["settings-general-import-search"]

@@ -402,11 +402,16 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
         .label(format!("Import from {}", source.name()))
         .key("welcome-import-btn");
 
+    let row_title = if source == BrowserKind::Search {
+        "Bookmarks, tabs and history"
+    } else {
+        "Bookmarks and history"
+    };
     let import_text = col()
         .grow(1.0)
         .min_w(0.0)
         .gap(4.0)
-        .child(text("Bookmarks and history").font(label_font).color(l.foreground))
+        .child(text(row_title).font(label_font).color(l.foreground))
         .child(
             text(note_text)
                 .key("welcome-import-note")
@@ -463,7 +468,7 @@ fn import_note_for(
                 } else if d.needs_permission {
                     ("Choose a bookmarks file".into(), l.muted_foreground)
                 } else {
-                    (d.note.clone(), l.muted_foreground)
+                    ("Ready to import".into(), l.muted_foreground)
                 }
             } else if !scanned {
                 ("Optional import".into(), l.muted_foreground)
@@ -487,10 +492,10 @@ fn format_import_counts(source: BrowserKind, summary: ImportSummary) -> String {
             parts.push(format!("{} {}", summary.tabs_added, if summary.tabs_added == 1 { "tab" } else { "tabs" }));
         }
         if summary.archived_added > 0 {
-            parts.push(format!("{} archived", summary.archived_added));
+            parts.push(format!("{} saved in Archive", summary.archived_added));
         }
         if summary.spaces_added > 0 {
-            parts.push(format!("{} {}", summary.spaces_added, if summary.spaces_added == 1 { "space" } else { "spaces" }));
+            parts.push(format!("{} {}", summary.spaces_added, if summary.spaces_added == 1 { "Space" } else { "Spaces" }));
         }
         if summary.history_added > 0 {
             parts.push(format!("{} history", summary.history_added));

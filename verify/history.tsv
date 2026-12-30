@@ -8364,3 +8364,9 @@ ts	id	event	commit	hash	note	result
 2026-12-30T16:50:35Z	bookmark-import	sync	7e852673	c9db1110790a0fa7	Unified Search Browser bookmarks.json error wording	holds
 2026-12-30T16:50:35Z	minimal-icons	run	7e852673	c23ab1e6ae7cfb96	exit 0, 27 s	holds
 2026-12-30T16:51:02Z	minimal-icons	sync	7e852673	c23ab1e6ae7cfb96	Updated Welcome import_note_for with full Search Browser counts and detected note	holds
+2026-12-30T17:00:14Z	duplicate-and-import	run	2452a50e	7f1a48a8b535cf29	exit 0, 0.2 s	holds
+2026-12-30T17:00:14Z	duplicate-and-import	sync	2452a50e	7f1a48a8b535cf29	Round 4 fixes: archive.json kept folder (no 30d deletion), idempotent retries, case-preserving canonical URLs, unique long-prefix folder disambiguation, pin-vs-pin dedup	holds
+2026-12-30T17:00:15Z	bookmark-import	run	2452a50e	da35c93fd08a2f51	exit 0, 0.2 s	holds
+2026-12-30T17:00:15Z	bookmark-import	sync	2452a50e	da35c93fd08a2f51	Round 4 fixes: exposed pub(crate) canonical_url_key for apply_import	holds
+2026-12-30T17:00:15Z	minimal-icons	run	2452a50e	c5cdd9f8893b57b4	exit 0, 20.7 s	holds
+2026-12-30T17:00:36Z	minimal-icons	sync	2452a50e	c5cdd9f8893b57b4	Round 4 fixes: updated Welcome Search Browser title/note/vocabulary	holds
