@@ -1,9 +1,9 @@
 [
   {
     "file": "crates/core/src/history.rs",
-    "find": "            Some(row) if same && row.day == day => row.at = at,",
-    "replace": "            Some(row) if same => row.at = at,",
-    "why": "a page is on its last day only"
+    "find": "if same && self.rows.last().is_some_and(|row| row.at == at) {",
+    "replace": "if same {",
+    "why": "a page has a row for its first visit only"
   },
   {
     "file": "crates/core/src/history.rs",
@@ -37,8 +37,8 @@
   },
   {
     "file": "crates/core/src/history.rs",
-    "find": "rows + self.groups.partition_point(|g| g.start < rows)",
-    "replace": "rows + self.groups.len()",
+    "find": "self.groups.iter().enumerate().take_while(|(_, g)| g.start < read)",
+    "replace": "self.groups.iter().enumerate()",
     "why": "headings of rows not read yet are in the list"
   }
 ]

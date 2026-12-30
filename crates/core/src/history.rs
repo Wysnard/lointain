@@ -1,8 +1,8 @@
 //! Pure history timeline logic: local dates, filtering, sorting, grouping, and clear ranges.
 //!
-//! The timeline is built from pages and their visits ([`TimelineBuilder`]): by date, a page is one
-//! row on each day it was visited; by website, one row. A page with no visit to date (an imported
-//! bookmark, `last < EPOCH_TIMESTAMP_MIN`) stays under "All dates" in an "Earlier" group.
+//! The timeline is built from pages and their visits ([`TimelineBuilder`]): each visit is one row,
+//! however the list is grouped. A page with no visit to date (an imported bookmark,
+//! `last < EPOCH_TIMESTAMP_MIN`) is one row, under "All dates" only, in an "Earlier" group.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
@@ -343,15 +343,7 @@ pub struct HistoryQuery {
     pub group: HistoryGroup,
 }
 
-/// The key of the group of pages with no visit to date.
-const EARLIER: &str = "day-earlier";
-
 impl HistoryQuery {
-    /// Whether rows next to each other were visited one after the other.
-    fn folds(&self) -> bool {
-        self.group == HistoryGroup::ByDate && self.sort == HistorySort::MostRecent && self.search.is_empty()
-    }
-
     pub fn searching(typed: &str) -> String {
         typed.trim().to_lowercase()
     }
@@ -380,22 +372,11 @@ pub struct HistoryRow {
     pub url: String,
     pub title: String,
     pub host: String,
-    /// The last visit this row stands for: that day's, or the page's.
+    /// When the visit was. Below [`EPOCH_TIMESTAMP_MIN`] for a page with none to date.
     pub at: u64,
     pub stamp: Option<LocalStamp>,
-    /// The login jar of the Space that visit was made in. An imported one has none.
+    /// The login jar of the Space the visit was made in. An imported one has none.
     pub jar: Option<JarId>,
-}
-
-impl HistoryRow {
-    /// The key of the group the row is in, in a list grouped by `group`.
-    pub fn group_key(&self, group: HistoryGroup) -> String {
-        match (group, self.stamp) {
-            (HistoryGroup::ByWebsite, _) => format!("site-{}", self.host),
-            (HistoryGroup::ByDate, Some(st)) => format!("day-{}", st.date.format_iso()),
-            (HistoryGroup::ByDate, None) => EARLIER.into(),
-        }
-    }
 }
 
 /// A group of the Timeline list (either a calendar day or a website host).
@@ -406,6 +387,8 @@ pub struct TimelineGroup {
     /// Its first row in [`Timeline::rows`], and how many it has.
     pub start: usize,
     pub count: usize,
+    /// Whether any of its rows is a visit: imported bookmarks are only pages.
+    pub visited: bool,
 }
 
 /// Every row that answers a query, in order, by page id and visit time: what the rows say is read
@@ -416,57 +399,23 @@ pub struct Timeline {
     pub rows: Vec<(i64, u64)>,
     /// How many different pages those are.
     pub pages: usize,
-    /// Back-to-back rows of one site, each in one group, in order. Only by date, the most recent
-    /// first and with no search: anywhere else neighbours were not visited one after the other.
-    pub folds: Vec<Fold>,
 }
 
-/// Rows of a [`Timeline`] the list can show as one line: two or more, one after the other.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Fold {
-    /// What the list calls it: its day, its site, and which of that site's folds that day it is,
-    /// from the oldest. The same whichever of its rows go, and when newer ones come.
-    pub key: String,
-    pub group: usize,
-    pub start: usize,
-    pub count: usize,
-}
-
-/// What the list shows at one place: a group's heading, a row of it, or the one line of a fold,
-/// which its rows follow while it is open.
+/// What the list shows at one place: a group's heading, or a row of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TimelineItem {
     Heading(usize),
-    Row { group: usize, row: usize, folded: bool },
-    Fold { fold: usize, open: bool },
+    Row { group: usize, row: usize },
 }
 
 impl Timeline {
     /// What the list shows, in order, while its first `read` rows are read: the lines about one of
-    /// those. `open` says of each fold whether its rows show; with `folds` off there are none, only
-    /// rows. Takes as long as `read`, however long the timeline is.
-    pub fn lines(&self, read: usize, folds: bool, open: impl Fn(&Fold) -> bool) -> Vec<TimelineItem> {
+    /// those. Takes as long as `read`, however long the timeline is.
+    pub fn lines(&self, read: usize) -> Vec<TimelineItem> {
         let mut out = Vec::with_capacity(read + read / 8);
-        let mut next = if folds { self.folds.iter().enumerate().peekable() } else { [].iter().enumerate().peekable() };
         for (group, g) in self.groups.iter().enumerate().take_while(|(_, g)| g.start < read) {
             out.push(TimelineItem::Heading(group));
-            let mut row = g.start;
-            while row < (g.start + g.count).min(read) {
-                match next.next_if(|(_, f)| f.start == row) {
-                    Some((fold, f)) => {
-                        let open = open(f);
-                        out.push(TimelineItem::Fold { fold, open });
-                        if open {
-                            out.extend((row..(row + f.count).min(read)).map(|row| TimelineItem::Row { group, row, folded: true }));
-                        }
-                        row += f.count;
-                    }
-                    None => {
-                        out.push(TimelineItem::Row { group, row, folded: false });
-                        row += 1;
-                    }
-                }
-            }
+            out.extend((g.start..(g.start + g.count).min(read)).map(|row| TimelineItem::Row { group, row }));
         }
         out
     }
@@ -476,7 +425,6 @@ impl Timeline {
         match item {
             TimelineItem::Heading(g) => self.groups[g].start,
             TimelineItem::Row { row, .. } => row,
-            TimelineItem::Fold { fold, .. } => self.folds[fold].start,
         }
     }
 }
@@ -528,7 +476,7 @@ struct PageFacts {
     visits: u32,
     /// In lower case, for A–Z only.
     title: String,
-    /// Its place in `hosts`, by website or for the folds only.
+    /// Its place in `hosts`, by website only.
     host: usize,
 }
 
@@ -557,8 +505,7 @@ impl<'q, R: Fn(u64) -> Option<LocalStamp>> TimelineBuilder<'q, R> {
 
     pub fn page(&mut self, id: i64, raw_url: &str, title: &str, visits: u32, last: u64) {
         let q = self.query;
-        // By date the sites are for the folds.
-        let by_site = q.group == HistoryGroup::ByWebsite || q.folds();
+        let by_site = q.group == HistoryGroup::ByWebsite;
         let searching = !q.search.is_empty();
         let title = if searching || q.sort == HistorySort::AZ { display_title(title, raw_url).to_lowercase() } else { String::new() };
         let host = if searching || by_site { host_label(raw_url) } else { String::new() };
@@ -590,11 +537,12 @@ impl<'q, R: Fn(u64) -> Option<LocalStamp>> TimelineBuilder<'q, R> {
             self.at_page = Some((page, self.place.get(&page).copied()));
         }
         let Some((_, Some(place))) = self.at_page else { return };
-        let day = if self.query.group == HistoryGroup::ByDate { self.days.of(at) } else { None };
-        match self.rows.last_mut() {
-            Some(row) if same && row.day == day => row.at = at,
-            _ => self.rows.push(RawRow { page: place, at, day }),
+        // A row is known by its page and second: two visits in one are one row, removed together.
+        if same && self.rows.last().is_some_and(|row| row.at == at) {
+            return;
         }
+        let day = if self.query.group == HistoryGroup::ByDate { self.days.of(at) } else { None };
+        self.rows.push(RawRow { page: place, at, day });
         self.distinct += usize::from(!same);
     }
 
@@ -610,7 +558,10 @@ impl<'q, R: Fn(u64) -> Option<LocalStamp>> TimelineBuilder<'q, R> {
             }
         };
         let mut groups: Vec<TimelineGroup> = vec![];
-        let mut group = |start: usize, count: usize, key: String, label: String| groups.push(TimelineGroup { key, label, start, count });
+        let mut group = |start: usize, of: &[RawRow], key: String, label: String| {
+            let visited = of.iter().any(|r| r.at >= EPOCH_TIMESTAMP_MIN);
+            groups.push(TimelineGroup { key, label, start, count: of.len(), visited });
+        };
         match query.group {
             HistoryGroup::ByDate => {
                 // The newest day first; no day at all comes last.
@@ -618,8 +569,8 @@ impl<'q, R: Fn(u64) -> Option<LocalStamp>> TimelineBuilder<'q, R> {
                 let mut start = 0;
                 for day in rows.chunk_by(|a, b| a.day == b.day) {
                     match day[0].day {
-                        Some(d) => group(start, day.len(), format!("day-{}", d.format_iso()), d.day_heading(today)),
-                        None => group(start, day.len(), EARLIER.into(), "Earlier".into()),
+                        Some(d) => group(start, day, format!("day-{}", d.format_iso()), d.day_heading(today)),
+                        None => group(start, day, "day-earlier".into(), "Earlier".into()),
                     }
                     start += day.len();
                 }
@@ -627,11 +578,13 @@ impl<'q, R: Fn(u64) -> Option<LocalStamp>> TimelineBuilder<'q, R> {
             HistoryGroup::ByWebsite => {
                 // Each site by its latest visit or its visits in all; its name settles a tie.
                 let mut weight = vec![0u64; hosts.len()];
-                for r in &rows {
-                    let w = &mut weight[pages[r.page].host];
+                // A page's rows are still one after the other: its count is added once.
+                for of_page in rows.chunk_by(|a, b| a.page == b.page) {
+                    let page = &pages[of_page[0].page];
+                    let w = &mut weight[page.host];
                     match query.sort {
-                        HistorySort::MostRecent => *w = (*w).max(r.at),
-                        HistorySort::MostVisited => *w += u64::from(pages[r.page].visits),
+                        HistorySort::MostRecent => *w = of_page.iter().map(|r| r.at).fold(*w, u64::max),
+                        HistorySort::MostVisited => *w += u64::from(page.visits),
                         HistorySort::AZ => {}
                     }
                 }
@@ -644,30 +597,12 @@ impl<'q, R: Fn(u64) -> Option<LocalStamp>> TimelineBuilder<'q, R> {
                 let mut start = 0;
                 for of_site in rows.chunk_by(|a, b| site(a) == site(b)) {
                     let host = &hosts[site(&of_site[0])];
-                    group(start, of_site.len(), format!("site-{host}"), host.clone());
+                    group(start, of_site, format!("site-{host}"), host.clone());
                     start += of_site.len();
                 }
             }
         }
-        let mut folds: Vec<Fold> = vec![];
-        if query.folds() {
-            for (group, g) in groups.iter().enumerate().filter(|(_, g)| g.key != EARLIER) {
-                let (mut start, first) = (g.start, folds.len());
-                for run in rows[g.start..g.start + g.count].chunk_by(|a, b| pages[a.page].host == pages[b.page].host) {
-                    if run.len() > 1 {
-                        folds.push(Fold { key: hosts[pages[run[0].page].host].clone(), group, start, count: run.len() });
-                    }
-                    start += run.len();
-                }
-                let mut of_site: HashMap<String, usize> = HashMap::new();
-                for f in folds[first..].iter_mut().rev() {
-                    let nth = of_site.entry(f.key.clone()).or_default();
-                    *nth += 1;
-                    f.key = format!("fold-{}-{}-{nth}", g.key, f.key);
-                }
-            }
-        }
-        Timeline { groups, folds, rows: rows.iter().map(|r| (pages[r.page].id, r.at)).collect(), pages: distinct }
+        Timeline { groups, rows: rows.iter().map(|r| (pages[r.page].id, r.at)).collect(), pages: distinct }
     }
 }
 
@@ -743,11 +678,11 @@ mod tests {
     }
 
     #[test]
-    fn a_page_is_on_each_day_it_was_visited_and_once_a_day() {
+    fn each_visit_is_a_row_in_its_day_or_under_its_site() {
         let today = LocalDate::new(2026, 12, 13).unwrap();
         let on = |d, hh, mm| epoch_utc(2026, 12, d, hh, mm);
         let pages: Pages = &[
-            ("https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", 4, &[on(5, 9, 0), on(12, 8, 0), on(13, 9, 0), on(13, 15, 42)]),
+            ("https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", 5, &[on(5, 9, 0), on(12, 8, 0), on(13, 9, 0), on(13, 15, 42), on(13, 15, 42)]),
             ("https://figma.com/air", "Air · Component library", 17, &[on(13, 10, 24)]),
             ("https://forestis.it/rooms", "Forestis — Rooms and suites", 3, &[on(12, 18, 54)]),
             ("https://figma.com/", "", 1, &[on(10, 13, 5)]),
@@ -756,65 +691,39 @@ mod tests {
         let utc = |ts: u64| LocalStamp::from_epoch_offset(ts, 0);
         let q = HistoryQuery::default();
         let all = timeline(pages, &q, today, utc);
-        assert_eq!(told(&all), ["Today: 1 2", "Yesterday: 3 1", "Thursday, 10 December: 4", "Saturday, 5 December: 1", "Earlier: 5"]);
-        assert_eq!((all.rows[0], all.pages), ((1, on(13, 15, 42)), 5), "that day's last visit");
+        assert_eq!(told(&all), ["Today: 1 2 1", "Yesterday: 3 1", "Thursday, 10 December: 4", "Saturday, 5 December: 1", "Earlier: 5"]);
+        assert_eq!(all.rows[..3], [(1, on(13, 15, 42)), (2, on(13, 10, 24)), (1, on(13, 9, 0))], "two visits in one second are one row");
+        assert_eq!(all.pages, 5);
+        assert_eq!(all.groups.iter().map(|g| g.visited).collect::<Vec<_>>(), [true, true, true, true, false]);
+        // The lines of the rows read so far, each under its heading.
+        use TimelineItem::{Heading, Row};
+        let row = |group, row| Row { group, row };
+        assert_eq!(all.lines(4), [Heading(0), row(0, 0), row(0, 1), row(0, 2), Heading(1), row(1, 3)]);
+        assert_eq!(all.lines(0), []);
+        assert_eq!(all.lines(all.rows.len()).len(), all.rows.len() + all.groups.len());
 
         let told_by = |q: HistoryQuery| told(&timeline(pages, &q, today, utc));
         assert_eq!(told_by(HistoryQuery { date: DateFilter::Yesterday, ..q.clone() }), ["Yesterday: 3 1"]);
-        assert_eq!(told_by(HistoryQuery { date: DateFilter::Last7Days, ..q.clone() }), ["Today: 1 2", "Yesterday: 3 1", "Thursday, 10 December: 4"]);
+        assert_eq!(told_by(HistoryQuery { date: DateFilter::Last7Days, ..q.clone() }), ["Today: 1 2 1", "Yesterday: 3 1", "Thursday, 10 December: 4"]);
         // A custom range works either way round, and open at one end; a page with no date is in none.
         let custom = HistoryQuery { date: DateFilter::Custom, from: LocalDate::new(2026, 12, 12), to: LocalDate::new(2026, 12, 10), ..q.clone() };
         assert_eq!(told_by(custom.clone()), ["Yesterday: 3 1", "Thursday, 10 December: 4"]);
         assert_eq!(told_by(HistoryQuery { from: None, ..custom.clone() }), ["Thursday, 10 December: 4", "Saturday, 5 December: 1"]);
-        assert_eq!(told_by(HistoryQuery { to: None, ..custom.clone() }), ["Today: 1 2", "Yesterday: 3 1"]);
+        assert_eq!(told_by(HistoryQuery { to: None, ..custom.clone() }), ["Today: 1 2 1", "Yesterday: 3 1"]);
         assert_eq!(told_by(HistoryQuery { from: None, to: None, ..custom }).len(), 4);
 
-        // By website a page is one row, whatever days it was visited on.
+        // By website too, whatever days they were on.
         let sites = HistoryQuery { group: HistoryGroup::ByWebsite, ..q.clone() };
-        assert_eq!(told_by(sites.clone()), ["fieldwork.press: 1", "figma.com: 2 4", "forestis.it: 3", "bookmark.example: 5"]);
-        assert_eq!(told_by(HistoryQuery { sort: HistorySort::MostVisited, ..sites.clone() })[0], "figma.com: 2 4");
+        assert_eq!(told_by(sites.clone()), ["fieldwork.press: 1 1 1 1", "figma.com: 2 4", "forestis.it: 3", "bookmark.example: 5"]);
+        // A page's count weighs once, not once a row: 18 for figma.com, 5 for fieldwork.press.
+        assert_eq!(told_by(HistoryQuery { sort: HistorySort::MostVisited, ..sites.clone() })[..2], ["figma.com: 2 4", "fieldwork.press: 1 1 1 1"]);
         assert_eq!(told_by(HistoryQuery { sort: HistorySort::AZ, ..sites })[0], "bookmark.example: 5");
         // Sorting stays within each day.
-        assert_eq!(told_by(HistoryQuery { sort: HistorySort::MostVisited, ..q.clone() })[..2], ["Today: 2 1", "Yesterday: 1 3"]);
-        assert_eq!(told_by(HistoryQuery { sort: HistorySort::AZ, ..q.clone() })[..2], ["Today: 2 1", "Yesterday: 3 1"]);
+        assert_eq!(told_by(HistoryQuery { sort: HistorySort::MostVisited, ..q.clone() })[..2], ["Today: 2 1 1", "Yesterday: 1 3"]);
+        assert_eq!(told_by(HistoryQuery { sort: HistorySort::AZ, ..q.clone() })[..2], ["Today: 2 1 1", "Yesterday: 3 1"]);
         // Search: the title, the address and the site, in any case.
-        for (typed, want) in [(" DOLOMITES ", "Today: 1"), ("com/AIR", "Today: 2"), ("forestis.it", "Yesterday: 3")] {
+        for (typed, want) in [(" DOLOMITES ", "Today: 1 1"), ("com/AIR", "Today: 2"), ("forestis.it", "Yesterday: 3")] {
             assert_eq!(told_by(HistoryQuery { search: HistoryQuery::searching(typed), ..q.clone() })[0], want);
-        }
-    }
-
-    /// Neighbours of one site in one day fold; the rows stay in order, each there once.
-    #[test]
-    fn back_to_back_visits_to_a_site_fold_into_one_line() {
-        use TimelineItem::{Fold as Folded, Heading, Row};
-        let today = LocalDate::new(2026, 12, 13).unwrap();
-        let on = |d, hh| epoch_utc(2026, 12, d, hh, 0);
-        let pages: Pages = &[
-            ("https://a.example/1", "A one", 1, &[on(13, 9)]),
-            ("https://a.example/2", "A two", 1, &[on(12, 23), on(13, 8)]),
-            ("https://b.example/", "B", 1, &[on(12, 20)]),
-            ("https://a.example/3", "A three", 1, &[on(12, 19)]),
-            ("https://a.example/old", "A bookmark", 1, &[]),
-            ("https://a.example/older", "Another", 1, &[]),
-        ];
-        let utc = |ts: u64| LocalStamp::from_epoch_offset(ts, 0);
-        let q = HistoryQuery::default();
-        let t = timeline(pages, &q, today, utc);
-        assert_eq!(told(&t), ["Today: 1 2", "Yesterday: 2 3 4", "Earlier: 6 5"]);
-        assert_eq!(t.folds, [Fold { key: "fold-day-2026-12-13-a.example-1".into(), group: 0, start: 0, count: 2 }], "not over midnight, not past another site, not with no date");
-        let row = |group, row, folded| Row { group, row, folded };
-        let rest = [Heading(1), row(1, 2, false), row(1, 3, false), row(1, 4, false), Heading(2), row(2, 5, false), row(2, 6, false)];
-        let with = |first: &[TimelineItem]| [first, &rest].concat();
-        assert_eq!(t.lines(7, true, |_| false), with(&[Heading(0), Folded { fold: 0, open: false }]));
-        assert_eq!(t.lines(7, true, |_| true), with(&[Heading(0), Folded { fold: 0, open: true }, row(0, 0, true), row(0, 1, true)]));
-        assert_eq!(t.lines(7, false, |_| true), with(&[Heading(0), row(0, 0, false), row(0, 1, false)]));
-
-        assert_eq!(t.lines(1, true, |_| true), [Heading(0), Folded { fold: 0, open: true }, row(0, 0, true)], "only what is read");
-        assert_eq!(t.lines(3, true, |_| false), [Heading(0), Folded { fold: 0, open: false }, Heading(1), row(1, 2, false)]);
-        assert_eq!(t.lines(0, true, |_| true), []);
-
-        for q in [HistoryQuery { search: "a".into(), ..q.clone() }, HistoryQuery { sort: HistorySort::AZ, ..q.clone() }, HistoryQuery { group: HistoryGroup::ByWebsite, ..q }] {
-            assert_eq!(timeline(pages, &q, today, utc).folds, [], "{q:?}");
         }
     }
 

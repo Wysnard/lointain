@@ -920,7 +920,7 @@ from = "Kept links"
 name = "History"
 scene = "history"
 mark = "history-root"
-note = "Every page visited, day by day, with the time, the site and the Space."
+note = "Every visit is a row, day by day, with the time, the site and the Space."
 
 [[journey.row.step]]
 name = "The shelf, beside the pages"
@@ -929,16 +929,10 @@ mark = "history-root"
 note = "The folders and Spaces let go, by the day they left. A click brings one back whole. The bin deletes it for good, after asking."
 
 [[journey.row.step]]
-name = "Open a run of pages"
-scene = "history-folds"
-mark = "fold-day-2026-12-13-komoot.com-1"
-note = "Pages of one site seen one after the other are one line. A click shows them."
-
-[[journey.row.step]]
 name = "By website"
 scene = "history-by-site"
 mark = "history-root"
-note = "The same pages, grouped by where they are."
+note = "The same visits, grouped by where they were."
 
 [[journey.row.step]]
 name = "Between two dates"
@@ -950,7 +944,7 @@ note = "For the page seen some time last week."
 name = "Pick several"
 scene = "history-select"
 mark = "history-root"
-note = "Ticked rows can be kept or removed together. The same page on another day stays."
+note = "Ticked rows can be kept or removed together. Other visits to the same page stay."
 
 [[journey.row.step]]
 name = "Keep from the history"
