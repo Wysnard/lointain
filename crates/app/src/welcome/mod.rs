@@ -871,7 +871,13 @@ fn pick_default_import_source(s: &mut State) {
     if let Some(first) = IMPORT_BROWSER_ORDER
         .iter()
         .copied()
-        .find(|k| s.welcome.browsers.iter().any(|b| b.kind == *k && b.installed))
+        .find(|k| s.welcome.browsers.iter().any(|b| b.kind == *k && b.installed && !b.needs_permission))
+        .or_else(|| {
+            IMPORT_BROWSER_ORDER
+                .iter()
+                .copied()
+                .find(|k| s.welcome.browsers.iter().any(|b| b.kind == *k && b.installed))
+        })
     {
         s.welcome.selected_source = first;
     }

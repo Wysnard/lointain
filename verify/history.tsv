@@ -8378,3 +8378,5 @@ ts	id	event	commit	hash	note	result
 2026-12-30T17:24:41Z	duplicate-and-import	sync	24db5681	616d88d226db0b91	Round 6 fixes: single-Space always routes to Personal, read spaces.json before icloud.json, disambiguate duplicate Space names, let Lointain pick Space colours	holds
 2026-12-30T17:24:42Z	minimal-icons	run	24db5681	fd86619378c2a185	exit 0, 25.6 s	holds
 2026-12-30T17:25:07Z	minimal-icons	sync	24db5681	fd86619378c2a185	Round 6 fixes: merged origin/main one-page Welcome, added open-tabs-in-Personal note when multi-space	holds
+2026-12-30T17:31:41Z	minimal-icons	run	a9cd2b2b	4f9c7b1340547105	exit 0, 19.4 s	holds
+2026-12-30T17:32:00Z	minimal-icons	sync	a9cd2b2b	4f9c7b1340547105	Round 7 polish: prefer readable browser (!needs_permission) in Welcome fallback and say Nothing new on empty partial retry	holds

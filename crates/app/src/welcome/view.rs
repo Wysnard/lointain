@@ -445,7 +445,8 @@ fn import_note_for(
         ImportState::Running => (format!("Importing from {}…", source.short()), l.foreground),
         ImportState::Done { summary, unread, .. } if !unread.is_empty() => {
             let got = format_import_counts(source, *summary);
-            (format!("Imported {got} · {} could not be read", unread.join(" and ")), l.danger_tone().ink)
+            let prefix = if got == "nothing" { "Nothing new".to_string() } else { format!("Imported {got}") };
+            (format!("{prefix} · {} could not be read", unread.join(" and ")), l.danger_tone().ink)
         }
         ImportState::Done { summary, bookmarks_only, .. } => {
             let text = if *bookmarks_only {
