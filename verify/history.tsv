@@ -8336,3 +8336,47 @@ ts	id	event	commit	hash	note	result
 2026-12-30T14:31:28Z	history-timeline	run	c89e9618	beb4c9595ea0ac24	exit 0, 0.2 s	holds
 2026-12-30T14:32:19Z	history-rows	mutate	c89e9618	298734562e608c9a	killed 5, survived 1, invalid 0. 6 planted of 425 possible, seed 1. Report in verify/mutation/history-rows.txt	killed 5 of 6
 2026-12-30T14:32:19Z	history-rows	run	c89e9618	298734562e608c9a	exit 0, 16.3 s	holds
+2026-12-30T16:15:53Z	duplicate-and-import	run	5f2bc8fa	775cd93553aeb373	exit 0, 0.2 s	holds
+2026-12-30T16:15:53Z	duplicate-and-import	sync	5f2bc8fa	775cd93553aeb373	Added BrowserKind::Search and pure SearchBrowser parsers (bookmarks, pins, CFAbsoluteTime history) with unit tests	holds
+2026-12-30T16:15:53Z	bookmark-import	run	5f2bc8fa	ea517f85ccdd46f5	exit 0, 0.2 s	holds
+2026-12-30T16:15:53Z	bookmark-import	sync	5f2bc8fa	ea517f85ccdd46f5	Added SearchBrowser bookmarks.json array sniffing in parse_bookmarks_file_str with unit test	holds
+2026-12-30T16:15:53Z	minimal-icons	run	5f2bc8fa	73d6154a2ceeda04	exit 0, 27 s	holds
+2026-12-30T16:16:20Z	minimal-icons	sync	5f2bc8fa	73d6154a2ceeda04	Added official Search Browser 128x128 icon and browser_pixels/browser_name_pixels support	holds
+2026-12-30T16:24:08Z	duplicate-and-import	run	9ecf4ddb	4a7ab48238f05e08	exit 0, 0.4 s	holds
+2026-12-30T16:24:09Z	duplicate-and-import	sync	9ecf4ddb	4a7ab48238f05e08	Round 1 fixes: explicit ImportBundle::pins, removed unused swatch/badge, added pin tests	holds
+2026-12-30T16:24:09Z	bookmark-import	run	9ecf4ddb	ebab72ba2852725c	exit 0, 0.3 s	holds
+2026-12-30T16:24:10Z	bookmark-import	sync	9ecf4ddb	ebab72ba2852725c	Round 1 fixes: added BookmarkPreview::unread for partial-read notices	holds
+2026-12-30T16:24:10Z	minimal-icons	run	9ecf4ddb	56c845a604cac839	exit 0, 15.8 s	holds
+2026-12-30T16:24:26Z	minimal-icons	sync	9ecf4ddb	56c845a604cac839	Round 1 fixes: fixed browser_name_pixels Search-before-Arc ordering with exact pointer equality test	holds
+2026-12-30T16:34:21Z	duplicate-and-import	run	e1632cc4	3815052d03666e98	exit 0, 0.2 s	holds
+2026-12-30T16:34:21Z	duplicate-and-import	sync	e1632cc4	3815052d03666e98	Round 2 fixes: apply_import creates kept folders for bookmarks, preserves active tab, and disambiguates duplicate nested folder names	holds
+2026-12-30T16:34:21Z	bookmark-import	run	e1632cc4	ca8640655cb75295	exit 0, 0.2 s	holds
+2026-12-30T16:34:22Z	bookmark-import	sync	e1632cc4	ca8640655cb75295	Round 2 fixes: BookmarkImportOutcome carries unread for post-import partial notice	holds
+2026-12-30T16:34:22Z	minimal-icons	run	e1632cc4	195407d494470ecc	exit 0, 22.1 s	holds
+2026-12-30T16:34:44Z	minimal-icons	sync	e1632cc4	195407d494470ecc	Round 2 fixes: preselect default browser when importable in welcome	holds
+2026-12-30T16:43:12Z	duplicate-and-import	run	e686d4a0	d8813224750ecd6f	exit 0, 0.2 s	holds
+2026-12-30T16:43:12Z	duplicate-and-import	sync	e686d4a0	d8813224750ecd6f	Round 3 fixes: loose bookmarks land in Bookmarks folder, batch-deduped bookmarks_added count, zero invented pins for Search Browser	holds
+2026-12-30T16:43:12Z	minimal-icons	run	e686d4a0	cb69d8a566e7ed0c	exit 0, 21.8 s	holds
+2026-12-30T16:43:34Z	minimal-icons	sync	e686d4a0	cb69d8a566e7ed0c	Round 3 fixes: start default-browser check on MakeItYours, never invent pins for Search Browser or retries	holds
+2026-12-30T16:50:34Z	duplicate-and-import	run	7e852673	7e6e9ce824d12e2d	exit 0, 0.2 s	holds
+2026-12-30T16:50:35Z	duplicate-and-import	sync	7e852673	7e6e9ce824d12e2d	Added Search Browser session.json tabs, archive.json shelf archive, icloud.json spaces, and multi-level folder disambiguation	holds
+2026-12-30T16:50:35Z	bookmark-import	run	7e852673	c9db1110790a0fa7	exit 0, 0.2 s	holds
+2026-12-30T16:50:35Z	bookmark-import	sync	7e852673	c9db1110790a0fa7	Unified Search Browser bookmarks.json error wording	holds
+2026-12-30T16:50:35Z	minimal-icons	run	7e852673	c23ab1e6ae7cfb96	exit 0, 27 s	holds
+2026-12-30T16:51:02Z	minimal-icons	sync	7e852673	c23ab1e6ae7cfb96	Updated Welcome import_note_for with full Search Browser counts and detected note	holds
+2026-12-30T17:00:14Z	duplicate-and-import	run	2452a50e	7f1a48a8b535cf29	exit 0, 0.2 s	holds
+2026-12-30T17:00:14Z	duplicate-and-import	sync	2452a50e	7f1a48a8b535cf29	Round 4 fixes: archive.json kept folder (no 30d deletion), idempotent retries, case-preserving canonical URLs, unique long-prefix folder disambiguation, pin-vs-pin dedup	holds
+2026-12-30T17:00:15Z	bookmark-import	run	2452a50e	da35c93fd08a2f51	exit 0, 0.2 s	holds
+2026-12-30T17:00:15Z	bookmark-import	sync	2452a50e	da35c93fd08a2f51	Round 4 fixes: exposed pub(crate) canonical_url_key for apply_import	holds
+2026-12-30T17:00:15Z	minimal-icons	run	2452a50e	c5cdd9f8893b57b4	exit 0, 20.7 s	holds
+2026-12-30T17:00:36Z	minimal-icons	sync	2452a50e	c5cdd9f8893b57b4	Round 4 fixes: updated Welcome Search Browser title/note/vocabulary	holds
+2026-12-30T17:15:18Z	duplicate-and-import	run	d999c75e	149f185fc4eca4cc	exit 0, 0.2 s	holds
+2026-12-30T17:15:18Z	duplicate-and-import	sync	d999c75e	149f185fc4eca4cc	Round 5 fixes: route every Space by name (never mix pins), preserve empty Spaces, count only newly added bookmarks, preserve active tab in extra Spaces	holds
+2026-12-30T17:15:19Z	minimal-icons	run	d999c75e	3482e7547c0e431d	exit 0, 21.3 s	holds
+2026-12-30T17:15:40Z	minimal-icons	sync	d999c75e	3482e7547c0e431d	Round 5 fixes: skip Safari without Full Disk Access in Welcome default preselect, list all Search Browser items in Idle note, exact Archive folder wording	holds
+2026-12-30T17:24:41Z	duplicate-and-import	run	24db5681	616d88d226db0b91	exit 0, 0.2 s	holds
+2026-12-30T17:24:41Z	duplicate-and-import	sync	24db5681	616d88d226db0b91	Round 6 fixes: single-Space always routes to Personal, read spaces.json before icloud.json, disambiguate duplicate Space names, let Lointain pick Space colours	holds
+2026-12-30T17:24:42Z	minimal-icons	run	24db5681	fd86619378c2a185	exit 0, 25.6 s	holds
+2026-12-30T17:25:07Z	minimal-icons	sync	24db5681	fd86619378c2a185	Round 6 fixes: merged origin/main one-page Welcome, added open-tabs-in-Personal note when multi-space	holds
+2026-12-30T17:31:41Z	minimal-icons	run	a9cd2b2b	4f9c7b1340547105	exit 0, 19.4 s	holds
+2026-12-30T17:32:00Z	minimal-icons	sync	a9cd2b2b	4f9c7b1340547105	Round 7 polish: prefer readable browser (!needs_permission) in Welcome fallback and say Nothing new on empty partial retry	holds

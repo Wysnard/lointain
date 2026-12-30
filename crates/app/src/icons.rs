@@ -60,6 +60,7 @@ brand_png!(px_arc, "../assets/icons/arc.png");
 brand_png!(px_safari, "../assets/icons/safari.png");
 brand_png!(px_brave, "../assets/icons/brave.png");
 brand_png!(px_firefox, "../assets/icons/firefox.png");
+brand_png!(px_search, "../assets/icons/search.png");
 brand_png!(px_duckduckgo, "../assets/icons/duckduckgo.png");
 brand_png!(px_kagi, "../assets/icons/kagi.png");
 brand_png!(px_google, "../assets/icons/google.png");
@@ -137,14 +138,17 @@ pub fn browser_pixels(kind: BrowserKind) -> &'static Pixels {
         BrowserKind::Safari => px_safari(),
         BrowserKind::Brave => px_brave(),
         BrowserKind::Firefox => px_firefox(),
+        BrowserKind::Search => px_search(),
     }
 }
 
 /// Best-effort official browser icon from a macOS application name (e.g. `"Safari"`).
 pub fn browser_name_pixels(name: &str) -> Option<&'static Pixels> {
-    let lower = name.to_ascii_lowercase();
+    let lower = name.trim().to_ascii_lowercase();
     if lower.contains("chrome") {
         Some(px_chrome())
+    } else if lower == "search" || lower == "search.app" || lower.contains("search browser") || lower.contains("searchbrowser") {
+        Some(px_search())
     } else if lower.contains("arc") {
         Some(px_arc())
     } else if lower.contains("safari") {
@@ -358,9 +362,11 @@ mod tests {
         assert_valid_svg(&PLAY, "play");
         // Official full-colour embedded PNG favicons decode cleanly for every browser, preset, site, and AI.
         for kind in BrowserKind::ALL {
-            let _ = browser_pixels(kind);
-            assert!(browser_name_pixels(kind.name()).is_some());
+            let expected = browser_pixels(kind);
+            let got = browser_name_pixels(kind.name()).expect("missing browser_name_pixels");
+            assert!(std::ptr::eq(got, expected), "browser_name_pixels({}) returned wrong browser icon", kind.name());
         }
+        assert!(std::ptr::eq(browser_name_pixels("Search").unwrap(), browser_pixels(BrowserKind::Search)), "\"Search\" must match Search Browser, not Arc");
         for preset in SEARCH_PRESETS {
             assert!(site_pixels(preset.name).is_some(), "missing official PNG for {}", preset.name);
         }

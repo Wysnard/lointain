@@ -330,7 +330,11 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
     let source_state = s.welcome.import_state.get(&source).cloned().unwrap_or(ImportState::Idle);
     let (note_text, note_color) = import_note_for(source, source_det, &source_state, s.welcome.scanned_browsers, l);
 
-    let browsers = IMPORT_BROWSER_ORDER.iter().map(|&kind| {
+    let mut ordered_browsers = IMPORT_BROWSER_ORDER.to_vec();
+    if s.welcome.scanned_browsers {
+        ordered_browsers.sort_by_key(|&kind| !s.welcome.detected(kind).is_none_or(|d| d.installed));
+    }
+    let browsers = ordered_browsers.into_iter().map(|kind| {
         let missing = s.welcome.scanned_browsers && !s.welcome.detected(kind).is_none_or(|d| d.installed);
         Choice::new(kind.id(), kind.short())
             .note(if missing { "Not found" } else { "" })
@@ -339,6 +343,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
     let source_trigger = Dropdown::new(l, "welcome-browser", "Import from")
         .options(browsers)
         .current(source.id())
+        .menu_min_w(248.0)
         .open(&s.open_menu)
         .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, id, _| {
             if let Some(&kind) = IMPORT_BROWSER_ORDER.iter().find(|k| k.id() == id) {
@@ -349,16 +354,19 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
 
     let is_running = matches!(source_state, ImportState::Running);
     let is_done = matches!(source_state, ImportState::Done { .. });
-    let can_import = !is_running && !is_done;
+    let has_unread = matches!(&source_state, ImportState::Done { unread, .. } if !unread.is_empty());
+    let can_import = !is_running && (!is_done || has_unread);
     let import_label = if is_running {
         "Importing…"
+    } else if has_unread {
+        "Try again"
     } else if is_done {
         "Imported"
     } else {
         "Import"
     };
     let import = Button::new(l, import_label).disabled(!can_import);
-    let import_btn = if is_done { import.icon(&icons::CHECK) } else { import }
+    let import_btn = if is_done && !has_unread { import.icon(&icons::CHECK) } else { import }
         .press(move |s: &mut State, tx: &mut rune::Tx| {
             s.open_menu.close();
             start_import(s, source);
@@ -367,8 +375,32 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
         .label(format!("Import from {}", source.name()))
         .key("welcome-import-btn");
 
+    let row_title = if source == BrowserKind::Search {
+        "Bookmarks, tabs and history"
+    } else {
+        "Bookmarks and history"
+    };
     let note = text(note_text).key("welcome-import-note").font(l.font(13.0, 420.0)).color(note_color).wrap().w_full();
-    let import_row = choice_row(l, fit, row_py, "Bookmarks and history", note, row().gap(8.0).center_y().child(source_trigger).child(import_btn));
+    let import_controls = row().gap(8.0).center_y().child(source_trigger).child(import_btn);
+    let import_row = if fit.narrow || source == BrowserKind::Search {
+        col().w_full().child(el().w_full().h(1.0).fill(l.border)).child(
+            col()
+                .w_full()
+                .py(row_py)
+                .gap(10.0)
+                .child(
+                    col()
+                        .w_full()
+                        .min_w(0.0)
+                        .gap(4.0)
+                        .child(text(row_title).font(label_font).color(l.foreground))
+                        .child(note),
+                )
+                .child(import_controls),
+        )
+    } else {
+        choice_row(l, fit, row_py, row_title, note, import_controls)
+    };
 
     col()
         .key("welcome-yours")
@@ -412,21 +444,15 @@ fn import_note_for(
     match state {
         ImportState::Running => (format!("Importing from {}…", source.short()), l.foreground),
         ImportState::Done { summary, unread, .. } if !unread.is_empty() => {
-            let got = if unread.contains(&"history") {
-                format!("{} bookmarks", summary.bookmarks_added)
-            } else {
-                format!("{} history", summary.history_added)
-            };
-            (format!("Imported {got} · {} could not be read", unread.join(" and ")), l.danger_tone().ink)
+            let got = format_import_counts(source, *summary);
+            let prefix = if got == "nothing" { "Nothing new".to_string() } else { format!("Imported {got}") };
+            (format!("{prefix} · {} could not be read", unread.join(" and ")), l.danger_tone().ink)
         }
         ImportState::Done { summary, bookmarks_only, .. } => {
             let text = if *bookmarks_only {
                 format!("Imported {} bookmarks from {}", summary.bookmarks_added, source.short())
             } else {
-                format!(
-                    "Imported {} bookmarks · {} history",
-                    summary.bookmarks_added, summary.history_added
-                )
+                format!("Imported {}", format_import_counts(source, *summary))
             };
             (text, l.good_ink)
         }
@@ -437,8 +463,10 @@ fn import_note_for(
                     ("Not found on this Mac".into(), l.muted_foreground)
                 } else if d.needs_permission {
                     ("Choose a bookmarks file".into(), l.muted_foreground)
+                } else if source == BrowserKind::Search {
+                    ("Pins, folders, open and closed tabs, Spaces, history".into(), l.muted_foreground)
                 } else {
-                    ("Optional import".into(), l.muted_foreground)
+                    ("Ready to import".into(), l.muted_foreground)
                 }
             } else if !scanned {
                 ("Optional import".into(), l.muted_foreground)
@@ -446,6 +474,46 @@ fn import_note_for(
                 ("Not found on this Mac".into(), l.muted_foreground)
             }
         }
+    }
+}
+
+fn format_import_counts(source: BrowserKind, summary: ImportSummary) -> String {
+    let mut parts = Vec::new();
+    if source == BrowserKind::Search {
+        if summary.pinned_added > 0 {
+            parts.push(format!("{} {}", summary.pinned_added, if summary.pinned_added == 1 { "pin" } else { "pins" }));
+        }
+        if summary.bookmarks_added > 0 {
+            parts.push(format!("{} {}", summary.bookmarks_added, if summary.bookmarks_added == 1 { "bookmark" } else { "bookmarks" }));
+        }
+        if summary.tabs_added > 0 {
+            parts.push(format!("{} {}", summary.tabs_added, if summary.tabs_added == 1 { "tab" } else { "tabs" }));
+        }
+        if summary.archived_added > 0 {
+            let tab_word = if summary.archived_added == 1 { "closed tab" } else { "closed tabs" };
+            parts.push(format!("{} {tab_word} in Search Browser Archive", summary.archived_added));
+        }
+        if summary.spaces_added > 0 {
+            parts.push(format!("{} {}", summary.spaces_added, if summary.spaces_added == 1 { "Space" } else { "Spaces" }));
+        }
+        if summary.history_added > 0 {
+            parts.push(format!("{} history", summary.history_added));
+        }
+        if summary.spaces_added > 0 && summary.tabs_added > 0 {
+            parts.push("open tabs are in Personal".to_string());
+        }
+    } else {
+        if summary.bookmarks_added > 0 {
+            parts.push(format!("{} bookmarks", summary.bookmarks_added));
+        }
+        if summary.history_added > 0 {
+            parts.push(format!("{} history", summary.history_added));
+        }
+    }
+    if parts.is_empty() {
+        "nothing".to_string()
+    } else {
+        parts.join(" · ")
     }
 }
 

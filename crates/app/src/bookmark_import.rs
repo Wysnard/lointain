@@ -27,7 +27,7 @@ use rune::{Color, Cursor, El, Key, KeyEvent, Tx, col, icon, row, text};
 
 use crate::browser_db::BrowserDb;
 use crate::icons;
-use crate::look::{Look, color};
+use crate::look::Look;
 use crate::migrate::{self, DetectedBrowser};
 use crate::state::State;
 
@@ -152,6 +152,24 @@ pub fn read_browser_bookmarks(kind: BrowserKind, profile: &Path) -> Result<Bookm
                 .and_then(|db| db.bookmarks(sql))
                 .map_err(|e| format!("Could not read Firefox bookmarks: {e}"))?
         }
+        BrowserKind::Search => {
+            let pins_path = profile.join("pins.json");
+            let bm_path = profile.join("bookmarks.json");
+            if !pins_path.is_file() && !bm_path.is_file() {
+                return Err(format!("No bookmarks file found in {}.", kind.short()));
+            }
+            let (mut pins, bookmarks, unread) = migrate::read_search_pins_and_bookmarks(profile);
+            pins.extend(bookmarks);
+            let mut preview = group_bookmarks(pins);
+            if preview.is_empty() {
+                if !unread.is_empty() {
+                    return Err(format!("Could not read {} from {}.", unread.join(" and "), kind.short()));
+                }
+                return Err(format!("No web bookmarks found in {}.", kind.short()));
+            }
+            preview.unread = unread;
+            return Ok(preview);
+        }
     };
     let preview = group_bookmarks(raw);
     if preview.is_empty() {
@@ -195,7 +213,7 @@ fn pick_bookmarks_file_dialog() -> Result<Option<(String, PathBuf, BookmarkPrevi
     let out = Command::new("osascript")
         .args([
             "-e",
-            "POSIX path of (choose file with prompt \"Choose an exported bookmarks HTML, Chrome Bookmarks, or Safari .plist file\")",
+            "POSIX path of (choose file with prompt \"Choose a bookmarks file from Chrome, Safari, Firefox or Search Browser.\")",
         ])
         .output()
         .map_err(|e| format!("Could not open file picker: {e}"))?;
@@ -258,10 +276,32 @@ fn start_initial_scan(s: &mut State) {
     s.bookmark_import.rx = Some(rx);
     std::thread::spawn(move || {
         let browsers = migrate::detect_browsers();
-        let initial = browsers
-            .iter()
-            .find(|b| b.installed && !b.needs_permission)
-            .or_else(|| browsers.iter().find(|b| b.installed))
+        let has_bookmarks = |b: &DetectedBrowser| b.installed && b.note.contains("Bookmarks");
+        let default_kind = match crate::default_browser::check_status() {
+            crate::default_browser::DefaultBrowserStatus::Other { current_name: Some(name) } => {
+                let lower = name.trim().to_ascii_lowercase();
+                if lower.contains("chrome") {
+                    Some(BrowserKind::Chrome)
+                } else if lower == "search" || lower == "search.app" || lower.contains("search browser") || lower.contains("searchbrowser") {
+                    Some(BrowserKind::Search)
+                } else if lower.contains("arc") {
+                    Some(BrowserKind::Arc)
+                } else if lower.contains("safari") {
+                    Some(BrowserKind::Safari)
+                } else if lower.contains("brave") {
+                    Some(BrowserKind::Brave)
+                } else if lower.contains("firefox") {
+                    Some(BrowserKind::Firefox)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+        let initial = default_kind
+            .and_then(|dk| browsers.iter().find(|b| b.kind == dk && has_bookmarks(b) && !b.needs_permission))
+            .or_else(|| browsers.iter().find(|b| has_bookmarks(b) && !b.needs_permission))
+            .or_else(|| browsers.iter().find(|b| has_bookmarks(b)))
             .map(|b| b.kind)
             .unwrap_or(BrowserKind::Safari);
         let preview = match browsers.iter().find(|b| b.kind == initial) {
@@ -568,10 +608,10 @@ pub fn seed_demo_preview(s: &mut State) {
         .into_iter()
         .map(|kind| DetectedBrowser {
             kind,
-            installed: matches!(kind, BrowserKind::Safari | BrowserKind::Chrome | BrowserKind::Arc),
+            installed: matches!(kind, BrowserKind::Safari | BrowserKind::Chrome | BrowserKind::Arc | BrowserKind::Search),
             profile_path: None,
             needs_permission: false,
-            note: if matches!(kind, BrowserKind::Safari | BrowserKind::Chrome | BrowserKind::Arc) {
+            note: if matches!(kind, BrowserKind::Safari | BrowserKind::Chrome | BrowserKind::Arc | BrowserKind::Search) {
                 "Bookmarks ready".into()
             } else {
                 "Not found on this Mac".into()
@@ -614,6 +654,7 @@ pub fn seed_demo_preview(s: &mut State) {
                 selected: true,
             },
         ],
+        unread: Vec::new(),
     };
 }
 
@@ -769,14 +810,29 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         ImportSource::File { .. } => "Exported bookmarks file".to_string(),
     };
 
-    let browsers = BrowserKind::ALL.into_iter().map(|kind| {
-        let note = match st.browsers.iter().find(|b| b.kind == kind) {
+    let mut ordered_browsers = BrowserKind::ALL.to_vec();
+    if st.scanned {
+        ordered_browsers.sort_by_key(|&kind| {
+            !st.browsers
+                .iter()
+                .find(|b| b.kind == kind)
+                .is_some_and(|b| b.installed && b.note.contains("Bookmarks"))
+        });
+    }
+    let browsers = ordered_browsers.into_iter().map(|kind| {
+        let det = st.browsers.iter().find(|b| b.kind == kind);
+        let ready = det.is_some_and(|b| b.installed && b.note.contains("Bookmarks"));
+        let missing = st.scanned && !ready;
+        let note = match det {
+            Some(b) if b.installed && !b.note.contains("Bookmarks") => "No bookmarks",
             Some(b) if b.installed && !b.needs_permission => "Ready",
             Some(b) if b.needs_permission => "Needs access",
             Some(_) => "Not found",
             None => "",
         };
-        Choice::new(kind.id(), kind.short()).dot(color(s.theme.space_color(kind.swatch()))).note(note)
+        Choice::new(kind.id(), kind.short())
+            .note(note)
+            .mark(move || icons::brand_el(icons::browser_pixels(kind), 16.0, 4.0).opacity(if missing { 0.5 } else { 1.0 }))
     });
     let picked = match &st.source {
         ImportSource::Browser(kind) => kind.id(),
@@ -787,6 +843,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .options(browsers)
         .current(picked)
         .placeholder(st.source.label())
+        .menu_min_w(248.0)
         .open(&s.open_menu)
         .within("settings-root")
         .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, id, _| {
@@ -813,9 +870,9 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .min_w(0.0)
                 .gap(2.0)
                 .child(text("Import from").font(l.font(13.0, 600.0)).color(l.foreground))
-                .child(text(source_sub).font(l.font(11.5, 450.0)).color(l.muted_foreground).truncate()),
+                .child(text(source_sub).font(l.font(11.5, 450.0)).color(l.muted_foreground).wrap()),
         );
-    let source_row = if narrow {
+    let source_row = if narrow || compact {
         col().w_full().min_w(0.0).gap(10.0).child(source_left).child(source_controls.flex_wrap())
     } else {
         row().w_full().min_w(0.0).gap(12.0).center_y().child(source_left).child(source_controls)
@@ -903,6 +960,22 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     }
 
     out = out.child(section_hdr);
+
+    if !st.loading && st.error.is_none() && !st.preview.unread.is_empty() {
+        let notice = partial_unread_message(st.source.label(), &st.preview.unread);
+        let mut msg = Message::new(l, notice).error(true).icon(&icons::ALERT);
+        if let ImportSource::Browser(kind) = st.source {
+            msg = msg.action(
+                Button::new(l, "Try again")
+                    .press(move |s: &mut State, tx| {
+                        select_browser(s, kind);
+                        tx.animated();
+                    })
+                    .key("settings-import-retry-btn"),
+            );
+        }
+        out = out.child(msg.view().key("settings-import-partial-note"));
+    }
 
     if st.loading {
         out = out.child(
@@ -1064,7 +1137,7 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
         );
     }
 
-    col()
+    let mut done_col = col()
         .key("settings-import-done")
         .w_full()
         .min_w(0.0)
@@ -1080,7 +1153,17 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
                         .color(l.foreground),
                 )
                 .child(text(subtitle).font(l.font(13.0, 450.0)).color(l.muted_foreground).wrap()),
-        )
+        );
+    if !outcome.unread.is_empty() {
+        done_col = done_col.child(
+            Message::new(l, partial_unread_message(&outcome.source_label, &outcome.unread))
+                .error(true)
+                .icon(&icons::ALERT)
+                .view()
+                .key("settings-import-done-partial-note"),
+        );
+    }
+    done_col
         .child(list_card)
         .child(
             row()
@@ -1097,4 +1180,12 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
                     tx.animated();
                 }).key("settings-import-done-btn")),
         )
+}
+
+fn partial_unread_message(source: &str, unread: &[&'static str]) -> String {
+    match unread {
+        ["bookmarks"] => format!("Your {source} bookmarks could not be read. Only your pins are listed."),
+        ["pins"] => format!("Your {source} pins could not be read. Only your bookmarks are listed."),
+        _ => format!("Your {source} {} could not be read.", unread.join(" and ")),
+    }
 }

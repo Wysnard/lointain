@@ -9,6 +9,7 @@ use std::collections::HashSet;
 
 use crate::import::{
     ImportedBookmark, is_importable_url, parse_chromium_bookmarks, parse_safari_bookmarks_json,
+    parse_search_bookmarks,
 };
 use crate::model::{Browser, FolderId, MAX_FOLDER_NAME, Section, SpaceId};
 
@@ -34,6 +35,8 @@ impl FolderPreview {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BookmarkPreview {
     pub folders: Vec<FolderPreview>,
+    /// Sources that could not be read alongside the folders shown (e.g. `"pins"`, `"bookmarks"`).
+    pub unread: Vec<&'static str>,
 }
 
 impl BookmarkPreview {
@@ -97,6 +100,7 @@ pub struct BookmarkImportOutcome {
     pub duplicates_skipped: usize,
     pub folders_created: usize,
     pub folders_reused: usize,
+    pub unread: Vec<&'static str>,
 }
 
 /// Refusal reasons when applying a bookmark-folder import.
@@ -118,7 +122,7 @@ impl BookmarkImportError {
 }
 
 /// Normalizes a URL for deduplication within a preview batch.
-fn canonical_url_key(url: &str) -> String {
+pub(crate) fn canonical_url_key(url: &str) -> String {
     let trimmed = url.trim();
     let without_slash = trimmed.strip_suffix('/').unwrap_or(trimmed);
     // Lowercase scheme and host while preserving path/query case.
@@ -192,7 +196,7 @@ pub fn group_bookmarks(bookmarks: Vec<ImportedBookmark>) -> BookmarkPreview {
     }
 
     folders.retain(|f| !f.is_empty());
-    BookmarkPreview { folders }
+    BookmarkPreview { folders, unread: Vec::new() }
 }
 
 /// Parses an exported bookmark file from its text contents (Chromium JSON, Safari JSON,
@@ -222,10 +226,19 @@ pub fn parse_bookmarks_file_str(filename: &str, src: &str) -> Result<Vec<Importe
                 return parse_safari_bookmarks_json(trimmed);
             }
         }
-        return Err("Unsupported JSON bookmark format. Expected Chrome/Arc/Brave Bookmarks or Safari JSON.".into());
+        return Err("Unsupported JSON bookmark format. Expected Chrome/Arc/Brave Bookmarks, Search Browser bookmarks.json, or Safari JSON.".into());
     }
 
-    Err("Unsupported bookmark file. Choose an exported HTML, Chromium Bookmarks JSON, or Safari .plist file.".into())
+    if trimmed.starts_with('[') {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed)
+            && val.as_array().is_some_and(|arr| arr.iter().all(|v| v.is_object()))
+        {
+            return parse_search_bookmarks(trimmed);
+        }
+        return Err("Unsupported JSON bookmark format. Expected Chrome/Arc/Brave Bookmarks, Search Browser bookmarks.json, or Safari JSON.".into());
+    }
+
+    Err("Unsupported bookmark file. Choose an exported HTML, Chromium/Search Browser Bookmarks JSON, or Safari .plist file.".into())
 }
 
 /// Parses a standard Netscape Bookmark HTML file (`<!DOCTYPE NETSCAPE-Bookmark-file-1>`)
@@ -545,6 +558,7 @@ pub fn apply_bookmark_import(
         duplicates_skipped: 0,
         folders_created: 0,
         folders_reused: 0,
+        unread: preview.unread.clone(),
     };
 
     let mut seen_batch: HashSet<String> = HashSet::new();
@@ -663,8 +677,13 @@ mod tests {
     fn parse_bookmarks_file_str_sniffs_chromium_safari_and_html() {
         let chromium = r#"{"roots":{"bookmark_bar":{"name":"Bookmarks Bar","type":"folder","children":[{"type":"url","name":"Rust","url":"https://rust-lang.org"}]}}}"#;
         let safari = r#"{"WebBookmarkType":"WebBookmarkTypeList","Children":[{"WebBookmarkType":"WebBookmarkTypeList","Title":"Travel","Children":[{"WebBookmarkType":"WebBookmarkTypeLeaf","URLString":"https://dolomites.org","URIDictionary":{"title":"Dolomites"}}]}]}"#;
+        let search = r#"[{"id":"1","title":"Reading","children":[{"id":"2","title":"Rust","url":"https://rust-lang.org"}]}]"#;
         assert_eq!(parse_bookmarks_file_str("Bookmarks", chromium).unwrap().len(), 1);
         assert_eq!(parse_bookmarks_file_str("Bookmarks.json", safari).unwrap().len(), 1);
+        let search_bms = parse_bookmarks_file_str("bookmarks.json", search).unwrap();
+        assert_eq!(search_bms.len(), 1);
+        assert_eq!(search_bms[0].folder.as_deref(), Some("Reading"));
+        assert!(parse_bookmarks_file_str("bad.json", "[1, 2, 3]").is_err());
         assert!(parse_bookmarks_file_str("bad.txt", "just plain text").is_err());
     }
 
@@ -798,6 +817,7 @@ mod tests {
                 bookmarks: vec![ImportedBookmark { title: "X".into(), url: "https://x.example".into(), folder: None }],
                 selected: true,
             }],
+            unread: Vec::new(),
         };
         let out_bad = apply_bookmark_import(&mut b, sp, "HTML", &direct_bad).unwrap();
         assert_eq!(out_bad.folders_created, 0, "invalid direct folder name fails gracefully without panicking");

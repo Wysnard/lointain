@@ -60,12 +60,13 @@ const FAR_ALPS_JPG: &[u8] = include_bytes!("../../assets/welcome/far-alps.jpg");
 const FAR_NIGHT_JPG: &[u8] = include_bytes!("../../assets/welcome/far-night.jpg");
 
 /// Display order for import browser choices matching `design.html`.
-const IMPORT_BROWSER_ORDER: [BrowserKind; 5] = [
+const IMPORT_BROWSER_ORDER: [BrowserKind; 6] = [
     BrowserKind::Chrome,
     BrowserKind::Safari,
     BrowserKind::Arc,
     BrowserKind::Brave,
     BrowserKind::Firefox,
+    BrowserKind::Search,
 ];
 
 // ---- Steps, interactive demo views & one-shot motion --------------------------------------------
@@ -394,6 +395,13 @@ impl WelcomeState {
                 profile_path: None,
                 needs_permission: false,
                 note: "Not found on this Mac".into(),
+            },
+            DetectedBrowser {
+                kind: BrowserKind::Search,
+                installed: true,
+                profile_path: None,
+                needs_permission: false,
+                note: "Bookmarks and history ready".into(),
             },
         ];
         self.checked_default_browser = true;
@@ -827,6 +835,54 @@ fn poll_agent(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     tick.changed
 }
 
+/// Maps the macOS default browser display name to a supported `BrowserKind` when importable.
+fn default_browser_kind(status: &DefaultBrowserStatus) -> Option<BrowserKind> {
+    let DefaultBrowserStatus::Other { current_name: Some(name) } = status else {
+        return None;
+    };
+    let lower = name.trim().to_ascii_lowercase();
+    if lower.contains("chrome") {
+        Some(BrowserKind::Chrome)
+    } else if lower == "search" || lower == "search.app" || lower.contains("search browser") || lower.contains("searchbrowser") {
+        Some(BrowserKind::Search)
+    } else if lower.contains("arc") {
+        Some(BrowserKind::Arc)
+    } else if lower.contains("safari") {
+        Some(BrowserKind::Safari)
+    } else if lower.contains("brave") {
+        Some(BrowserKind::Brave)
+    } else if lower.contains("firefox") {
+        Some(BrowserKind::Firefox)
+    } else {
+        None
+    }
+}
+
+fn pick_default_import_source(s: &mut State) {
+    if s.welcome.source_picked_by_user || !s.welcome.scanned_browsers {
+        return;
+    }
+    if let Some(def) = default_browser_kind(&s.welcome.default_browser)
+        && s.welcome.browsers.iter().any(|b| b.kind == def && b.installed && !b.needs_permission)
+    {
+        s.welcome.selected_source = def;
+        return;
+    }
+    if let Some(first) = IMPORT_BROWSER_ORDER
+        .iter()
+        .copied()
+        .find(|k| s.welcome.browsers.iter().any(|b| b.kind == *k && b.installed && !b.needs_permission))
+        .or_else(|| {
+            IMPORT_BROWSER_ORDER
+                .iter()
+                .copied()
+                .find(|k| s.welcome.browsers.iter().any(|b| b.kind == *k && b.installed))
+        })
+    {
+        s.welcome.selected_source = first;
+    }
+}
+
 /// Returns whether anything on screen changed.
 fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
     match msg {
@@ -851,20 +907,16 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
         BgMessage::Detected(list) => {
             s.welcome.browsers = list;
             s.welcome.scanned_browsers = true;
-            if !s.welcome.source_picked_by_user {
-                if let Some(first) = IMPORT_BROWSER_ORDER
-                    .iter()
-                    .copied()
-                    .find(|k| s.welcome.browsers.iter().any(|b| b.kind == *k && b.installed))
-                {
-                    s.welcome.selected_source = first;
-                }
-            }
+            pick_default_import_source(s);
         }
         BgMessage::Imported { kind, bookmarks_only, result } => match result {
             Ok(bundle) => {
                 let space = personal_space_id(s);
-                let (summary, pages) = apply_import(&mut s.b, space, &bundle, 4);
+                // Search Browser carries explicit pins in `pins.json`, so never invent pins from
+                // ordinary bookmarks; for other browsers, don't invent extra pins on retry.
+                let has_pins_already = s.b.space(space).is_some_and(|sp| !sp.pinned.is_empty());
+                let max_pins = if kind == BrowserKind::Search || has_pins_already { 0 } else { 4 };
+                let (summary, pages) = apply_import(&mut s.b, space, &bundle, max_pins);
                 s.import_history(pages);
                 s.dirty = true;
                 s.welcome.last_imported = Some(kind);
@@ -880,6 +932,7 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.welcome.default_busy = false;
             s.welcome.default_browser = status;
             s.welcome.checked_default_browser = true;
+            pick_default_import_source(s);
             if feedback.is_some() {
                 s.welcome.default_feedback = feedback;
             }
@@ -1598,6 +1651,13 @@ mod tests {
                 needs_permission: false,
                 note: "Not found on this Mac".into(),
             },
+            DetectedBrowser {
+                kind: BrowserKind::Search,
+                installed: true,
+                profile_path: None,
+                needs_permission: false,
+                note: "Bookmarks and history ready".into(),
+            },
         ];
         s.welcome.selected_source = BrowserKind::Chrome;
         s.welcome.reveal = None;
@@ -1622,7 +1682,15 @@ mod tests {
         }
         assert!(rt.state.history.iter().any(|h| h.url == "https://www.rust-lang.org/"));
 
-        // History that is there but cannot be read is said, beside what did come.
+        // History that is there but cannot be read is said, beside what did come (using two fresh bookmarks).
+        std::fs::write(
+            profile.join("Bookmarks"),
+            r#"{"roots":{"bookmark_bar":{"name":"Bookmarks Bar","type":"folder","children":[
+                {"type":"url","name":"Crate","url":"https://crates.io/"},
+                {"type":"url","name":"Cargo","url":"https://doc.rust-lang.org/cargo/"}
+            ]}}}"#,
+        )
+        .unwrap();
         std::fs::write(profile.join("History"), "not a database ".repeat(100)).unwrap();
         let sender = rt.state.welcome.add_job();
         sender.send(BgMessage::Imported { kind, bookmarks_only: false, result: migrate::import_browser(kind, &profile) }).unwrap();

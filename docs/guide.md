@@ -89,7 +89,7 @@ Lointain draws its own chrome pages in Rune instead of burying you in Chromium's
 
 - **Flexible sidebar.** Hide the sidebar with **⌘S** and pause at the window edge to peek. Place it left or right, hover inactive tabs for snapshots, and **⌘-click / ⇧-click** to multi-select tabs.
 - **Downloads and PDFs.** Drag finished files straight out of the Downloads drawer, and preview web or local PDFs inside a tab with find, zoom, and print.
-- **Page controls and import.** Mute tabs or entire sites, control zoom and site permissions from the address bar, and cycle tabs with **⌃Tab**. Import bookmarks and recent history from **Chrome, Arc, Brave, Safari, and Firefox** in the welcome flow (or bookmark folders later in **Settings → General**; Safari needs Full Disk Access or a bookmarks file).
+- **Page controls and import.** Mute tabs or entire sites, control zoom and site permissions from the address bar, and cycle tabs with **⌃Tab**. Import bookmarks and recent history from **Chrome, Arc, Brave, Safari, Firefox, and Search Browser** (plus Search Browser's pins, open tabs, archive, and Spaces; Search Browser pin folders import as loose pins) in the welcome flow (or bookmark folders later in **Settings → General**; Safari needs Full Disk Access or a bookmarks file).
 
 ## When something goes wrong
 

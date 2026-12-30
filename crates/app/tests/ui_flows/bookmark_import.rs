@@ -187,6 +187,32 @@ INSERT INTO moz_bookmarks VALUES (11, 1, 1, 10, 0, 'Alpenverein Huts');";
     assert_eq!(s.bookmark_import.preview.folders[0].name, "Mountain Huts");
     assert_eq!(s.bookmark_import.preview.folders[0].len(), 1);
 
+    // 4. SearchBrowser pins.json + nested bookmarks.json fixture
+    let search_dir = dir.join("search");
+    std::fs::create_dir_all(&search_dir).unwrap();
+    std::fs::write(
+        search_dir.join("pins.json"),
+        r#"{"00000000-0000-0000-0000-000000000001":[{"id":"p1","home":"https://maps.example/","title":"Maps","letter":"M","titled":true}]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        search_dir.join("bookmarks.json"),
+        r#"[{"id":"f1","title":"Guides","children":[{"id":"b1","title":"Alta Via","url":"https://altavia.example/1"}]}]"#,
+    )
+    .unwrap();
+    bookmark_import::load_browser_profile_sync(&mut s, BrowserKind::Search, &search_dir).unwrap();
+    assert_eq!(s.bookmark_import.preview.folders.len(), 2);
+    assert_eq!(s.bookmark_import.preview.folders[0].name, "Pinned");
+    assert_eq!(s.bookmark_import.preview.folders[1].name, "Guides");
+    assert!(s.bookmark_import.preview.unread.is_empty());
+
+    // Partial failure in Search Browser: corrupt bookmarks.json still previews Pinned and flags unread.
+    std::fs::write(search_dir.join("bookmarks.json"), "{corrupt").unwrap();
+    bookmark_import::load_browser_profile_sync(&mut s, BrowserKind::Search, &search_dir).unwrap();
+    assert_eq!(s.bookmark_import.preview.folders.len(), 1);
+    assert_eq!(s.bookmark_import.preview.folders[0].name, "Pinned");
+    assert_eq!(s.bookmark_import.preview.unread, vec!["bookmarks"]);
+
     let _ = std::fs::remove_dir_all(&dir);
 }
 
