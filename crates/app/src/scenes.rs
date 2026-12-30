@@ -1218,7 +1218,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.welcome.agent_trouble = Some(crate::agent_task::no_terminal_install(Provider::Claude));
     }),
     ("welcome-setup-ready", |s| demo_agent_setup(s, Found::Ready, false)),
-    // Nothing chosen yet: the first time, the page asks and Continue waits.
+    // Nothing chosen yet: the first time, the page asks and Start browsing waits.
     ("welcome-setup-choose", |s| {
         demo_agent_setup(s, Found::Ready, false);
         s.welcome.agent_chosen = false;
@@ -1233,8 +1233,9 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_agent_setup(s, Found::SignedOut, false);
         demo_codex(s, Found::SignedOut, false);
     }),
-    ("welcome-ready", |s| {
-        s.welcome.seed_demo(welcome::Step::Ready);
+    ("welcome-passwords-menu", |s| {
+        s.welcome.seed_demo(welcome::Step::MakeItYours);
+        s.open_menu.open("welcome-passwords");
     }),
     // ---- Toasts ---------------------------------------------------------------------------------
     // Space-tinted feedback in Air, Private Night and focused mode.
@@ -3528,13 +3529,9 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.dismiss_toast();
         settings::reset_key(s, "sidebar.toggle");
     }),
-    ("welcome-passwords-menu", |s| {
-        s.welcome.seed_demo(welcome::Step::MakeItYours);
-        s.open_menu.open("welcome-passwords");
-    }),
     // A password manager picked: its store page opens as the setup ends.
-    ("welcome-ready-passwords", |s| {
-        s.welcome.seed_demo(welcome::Step::Ready);
+    ("welcome-passwords", |s| {
+        s.welcome.seed_demo(welcome::Step::MakeItYours);
         s.welcome.password_manager = Some(welcome::PasswordManager::Bitwarden);
     }),
 ];
