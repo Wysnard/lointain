@@ -411,8 +411,28 @@ pub fn is_task(s: &State, fid: FolderId) -> bool {
 /// Lointain's own question on the run over `fid`, about a press it holds; its answer goes to
 /// `reply`. False while the agent has a question of its own open.
 pub fn hold(s: &mut State, fid: FolderId, question: &str, clock: f64, reply: mpsc::Sender<IpcResponse>, gone: Arc<AtomicBool>) -> bool {
+    hold_with(s, fid, question, "Yes, press it", "Not now", None, clock, reply, gone)
+}
+
+/// Lointain's own confirmation question on the run over `fid` with custom button labels and
+/// optional details (used by both the press gate and the cross-origin data-leak gate).
+#[allow(clippy::too_many_arguments)]
+pub fn hold_with(
+    s: &mut State,
+    fid: FolderId,
+    question: &str,
+    yes: &str,
+    no: &str,
+    details: Option<&str>,
+    clock: f64,
+    reply: mpsc::Sender<IpcResponse>,
+    gone: Arc<AtomicBool>,
+) -> bool {
     settle(s);
-    let Some(id) = s.agent_rows.desk.hold(fid, question, "Yes, press it", "Not now", ms(clock)) else { return false };
+    let Some(id) = s.agent_rows.desk.hold(fid, question, yes, no, ms(clock)) else { return false };
+    if let Some(d) = details {
+        s.agent_rows.desk.explain(fid, id, d);
+    }
     s.agent_rows.now_ms = s.agent_rows.now_ms.max(ms(clock));
     s.agent_rows.waiting.insert(id, Waiting { reply, gone });
     s.agent_rows.asked_in.insert(id, fid);

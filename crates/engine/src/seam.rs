@@ -130,6 +130,9 @@ pub enum Command {
     /// profile no page has opened this session are not looked at. Added without raising
     /// [`TRACE_FORMAT`].
     CookiesElsewhere { tab: TabKey, url: String, jars: Vec<u64>, req: u64 },
+    /// Whether `jar` holds at least one `HttpOnly` cookie for `url`'s origin: answered by
+    /// [`Event::SessionCookies`] with the same `req`. Used by the agent egress gate.
+    HasSessionCookies { tab: TabKey, url: String, jar: u64, req: u64 },
     /// Mutes (`true`) or unmutes (`false`) `tab`'s audio output in Chromium
     /// (`CefBrowserHost::SetAudioMuted`). Answered with no event.
     SetAudioMuted { tab: TabKey, muted: bool },
@@ -373,6 +376,7 @@ impl Engine for Cef {
             Command::ClearSiteData { tab, origin, url, req } => crate::clear_site_data(tab, &origin, &url, req),
             Command::AskBusy { tab, req } => crate::ask_busy(tab, req),
             Command::CookiesElsewhere { tab, url, jars, req } => crate::site_cdp::cookies_elsewhere(tab, &url, &jars, req),
+            Command::HasSessionCookies { tab, url, jar, req } => crate::site_cdp::has_session_cookies(tab, &url, jar, req),
             Command::SetAudioMuted { tab, muted } => crate::set_audio_muted(tab, muted),
             Command::HoldTab { tab, hold, req } => crate::hold_tab(tab, hold, req),
             Command::PromoteTab { from, to } => crate::promote_tab(from, to),
@@ -990,6 +994,7 @@ impl Command {
                 | Command::AskBusy { .. }
                 | Command::HoldTab { .. }
                 | Command::CookiesElsewhere { .. }
+                | Command::HasSessionCookies { .. }
                 | Command::NavHistory { .. }
                 | Command::NavHistoryJump { .. }
         )

@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::agent_egress::EgressGuard;
 use crate::agent_row::Verb;
 use crate::model::{Browser, FolderId, TabId};
 
@@ -46,6 +47,8 @@ pub struct Runs {
     opened: BTreeMap<FolderId, BTreeSet<TabId>>,
     /// What each run's row says about it.
     logs: BTreeMap<FolderId, RunLog>,
+    /// Cross-origin data-leak taint state per live run.
+    egress: BTreeMap<FolderId, EgressGuard>,
 }
 
 /// What a live run's row is drawn from, besides its tabs: when it started, what it last said it
@@ -108,6 +111,7 @@ impl Runs {
         self.tokens.insert(token.clone(), fid);
         self.opened.insert(fid, BTreeSet::new());
         self.logs.insert(fid, RunLog::default());
+        self.egress.insert(fid, EgressGuard::default());
         token
     }
 
@@ -125,6 +129,20 @@ impl Runs {
 
     pub fn log_mut(&mut self, fid: FolderId) -> Option<&mut RunLog> {
         self.logs.get_mut(&fid)
+    }
+
+    /// Cross-origin egress guard for the live run over `fid`.
+    pub fn egress(&self, fid: FolderId) -> Option<&EgressGuard> {
+        self.egress.get(&fid)
+    }
+
+    pub fn egress_mut(&mut self, fid: FolderId) -> Option<&mut EgressGuard> {
+        self.egress.get_mut(&fid)
+    }
+
+    /// True when `tab` was opened by the run itself (not one of the person's pre-existing tabs).
+    pub fn is_own_tab(&self, fid: FolderId, tab: TabId) -> bool {
+        self.opened.get(&fid).is_some_and(|tabs| tabs.contains(&tab))
     }
 
     /// The tabs the run over `fid` opened itself.
@@ -183,6 +201,7 @@ impl Runs {
         self.spaces.remove(&fid);
         self.opened.remove(&fid);
         self.logs.remove(&fid);
+        self.egress.remove(&fid);
     }
 
     /// Forgets every token whose run is over in `b` (the folder is gone, handed back or kept).
@@ -192,6 +211,7 @@ impl Runs {
         self.spaces.retain(|fid, _| live.contains(fid));
         self.opened.retain(|fid, _| live.contains(fid));
         self.logs.retain(|fid, _| live.contains(fid));
+        self.egress.retain(|fid, _| live.contains(fid));
     }
 
     /// Whether a live token runs folder `fid`.

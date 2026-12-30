@@ -1270,8 +1270,12 @@ impl IpcRequest {
     pub fn waits_for_a_person(&self) -> Option<std::time::Duration> {
         match self {
             IpcRequest::AsAgent { req, .. } => req.waits_for_a_person(),
-            // Lointain may hold it until the person says yes; any other is answered at once.
-            IpcRequest::Click { .. } | IpcRequest::Type { submit: true, .. } => Some(std::time::Duration::from_secs(crate::agent_row::MAX_WAIT_SECS)),
+            // Lointain may hold clicks, typing, or cross-origin opens until the person says yes;
+            // any other is answered at once.
+            IpcRequest::Click { .. }
+            | IpcRequest::Type { .. }
+            | IpcRequest::Goto { .. }
+            | IpcRequest::Folder { cmd: FolderCmd::Open { .. } } => Some(std::time::Duration::from_secs(crate::agent_row::MAX_WAIT_SECS)),
             IpcRequest::Folder { cmd: FolderCmd::Ask { wait_secs, .. } } => Some(std::time::Duration::from_secs((*wait_secs).min(crate::agent_row::MAX_WAIT_SECS))),
             _ => None,
         }
@@ -1422,9 +1426,20 @@ pub fn snapshot_js(interactive_only: bool) -> String {
   function isVisible(el) {{
     if (!el || el.nodeType !== 1) return false;
     const style = window.getComputedStyle(el);
-    if (!style || style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) return false;
+    if (!style || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || parseFloat(style.opacity) < 0.05 || style.contentVisibility === 'hidden') return false;
+    if (style.display === 'contents') return true;
     const rect = el.getBoundingClientRect();
-    return rect.width > 0 || rect.height > 0;
+    if (rect.width <= 0 && rect.height <= 0) return false;
+    const clipped = style.overflow === 'hidden' || style.overflow === 'clip' || style.overflowX === 'hidden' || style.overflowY === 'hidden' || style.overflowX === 'clip' || style.overflowY === 'clip';
+    if (clipped && ((rect.width <= 1 && rect.height <= 1) || rect.width === 0 || rect.height === 0)) return false;
+    if (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clip === 'rect(1px, 1px, 1px, 1px)') return false;
+    if (style.clipPath && /^(?:inset\((?:50|100)%|circle\(0(?:px)?\b|polygon\(0(?:px)? 0(?:px)?\))/.test(style.clipPath)) return false;
+    const fixed = style.position === 'fixed';
+    const docRight = fixed ? rect.right : rect.right + window.scrollX;
+    const docBottom = fixed ? rect.bottom : rect.bottom + window.scrollY;
+    if (docRight <= -10 || docBottom <= -10) return false;
+    if (/^H[1-6]$/.test(el.tagName) && parseFloat(style.fontSize) < 1) return false;
+    return true;
   }}
 
   // A checkbox or radio drawn by its label: the box itself is hidden, the label is not.
@@ -1647,7 +1662,11 @@ const WEIGH_JS: &str = r#"  const near = el.closest('button,a,input,summary,labe
     const own = ['submit', 'button', 'reset', 'image'].includes(n.type) ? n.value || n.alt : '';
     return (n.getAttribute('aria-label') || by || n.innerText || own || n.title || n.querySelector('img[alt]')?.alt || n.querySelector('svg title')?.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 200);
   };
-  const href = named.tagName === 'A' ? named.getAttribute('href') || '' : '';
+  const rawHref = named.tagName === 'A' ? (named.href || named.getAttribute('href') || '').trim() : '';
+  let resolvedHref = '';
+  if (rawHref && /^https?:\/\//i.test(rawHref)) {
+    try { resolvedHref = new URL(rawHref, location.href).href; } catch (_) {}
+  }
   const card = '[autocomplete^="cc-"],input[name*="cardnumber" i],input[name*="card-number" i],input[name*="card_number" i],input[name*="cvc" i],input[name*="cvv" i]';
   const quest = (n) => !!n && (n.type === 'search' || n.getAttribute('role') === 'searchbox' || !!n.closest('[role=search],search') || /^(q|query|search|s)$/i.test(n.name || ''));
   const text = 'textarea,[contenteditable]:not([contenteditable=false]),[role=textbox]';
@@ -1675,7 +1694,8 @@ const WEIGH_JS: &str = r#"  const near = el.closest('button,a,input,summary,labe
     words: says(button),
     prices,
     totals,
-    link: !SUBMIT && /^(https?:|\/|\.|\?|[\w-]+[\/.])/i.test(href),
+    link: !SUBMIT && !!resolvedHref,
+    href: !SUBMIT ? resolvedHref : '',
     card: (SUBMIT || sends) && !!form && [...form.querySelectorAll(card)].some((n) => n.type !== 'hidden'),
     // Its own button or field, not one that shares a form with a search.
     search: SUBMIT ? quest(el) : !!named.closest('[role=search],search') || (sends && !!form && [...form.elements].filter((n) => n.matches('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea')).every(quest) && [...form.elements].some(quest)),
@@ -1804,42 +1824,119 @@ pub fn state_js(target: &str) -> String {
     target_js(target, &[BOX_JS, body].concat())
 }
 
-/// Extracts `innerText` from the document body or a CSS selector.
+/// Shared JS visibility-aware text walker for `text_js`. Strips visually hidden DOM text
+/// (`opacity: 0`, `font-size: 0`, tiny clipped `.sr-only` boxes, off-screen elements,
+/// `text-indent: -9999px`, transparent or same-color-as-background text) while preserving open
+/// shadow roots, `display: contents`, and block newlines.
+const VISIBLE_TEXT_WALK_JS: &str = r#"  const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD']);
+  const BLOCK_DISPLAY = new Set(['block', 'flex', 'grid', 'table', 'table-row', 'table-caption', 'list-item', 'flow-root']);
+  const parseRgba = (s) => {
+    const m = s && s.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?\s*\)/);
+    return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null;
+  };
+  const bgOf = (el) => {
+    const layers = [];
+    for (let n = el; n; n = n.parentElement || n.getRootNode().host) {
+      const st = getComputedStyle(n);
+      if (st.backgroundImage && st.backgroundImage !== 'none') return null;
+      const c = parseRgba(st.backgroundColor);
+      if (c && c[3] > 0) {
+        layers.push(c);
+        if (c[3] >= 0.99) break;
+      }
+    }
+    let r = 255, g = 255, b = 255;
+    for (let i = layers.length - 1; i >= 0; i--) {
+      const [lr, lg, lb, la] = layers[i];
+      r = lr * la + r * (1 - la);
+      g = lg * la + g * (1 - la);
+      b = lb * la + b * (1 - la);
+    }
+    return [r, g, b];
+  };
+  const subtreeHidden = (el, st) => {
+    if (st.display === 'none' || parseFloat(st.opacity) < 0.05 || st.contentVisibility === 'hidden') return true;
+    if (st.display === 'contents') return false;
+    if (el.checkVisibility && !el.checkVisibility({ checkVisibilityCSS: false, checkOpacity: true })) return true;
+    const r = el.getBoundingClientRect();
+    const clipped = st.overflow === 'hidden' || st.overflow === 'clip' || st.overflowX === 'hidden' || st.overflowY === 'hidden' || st.overflowX === 'clip' || st.overflowY === 'clip';
+    if (clipped && ((r.width <= 1 && r.height <= 1) || r.width === 0 || r.height === 0)) return true;
+    if (st.clip === 'rect(0px, 0px, 0px, 0px)' || st.clip === 'rect(1px, 1px, 1px, 1px)') return true;
+    if (st.clipPath && /^(?:inset\((?:50|100)%|circle\(0(?:px)?\b|polygon\(0(?:px)? 0(?:px)?\))/.test(st.clipPath)) return true;
+    const fixed = st.position === 'fixed';
+    const docRight = fixed ? r.right : r.right + window.scrollX;
+    const docBottom = fixed ? r.bottom : r.bottom + window.scrollY;
+    if ((r.width > 0 || r.height > 0) && (docRight <= -10 || docBottom <= -10)) return true;
+    return false;
+  };
+  const textHidden = (el, st) => {
+    if (st.visibility === 'hidden' || st.visibility === 'collapse') return true;
+    if (parseFloat(st.fontSize) < 1) return true;
+    if (parseFloat(st.textIndent) < -500) return true;
+    const clipText = st.backgroundClip === 'text' || st.webkitBackgroundClip === 'text';
+    if (!clipText) {
+      const fg = parseRgba(st.webkitTextFillColor || st.color) || parseRgba(st.color);
+      if (fg) {
+        if (fg[3] < 0.05) return true;
+        if (st.textShadow === 'none') {
+          const bg = bgOf(el);
+          if (bg) {
+            const a = fg[3];
+            const er = fg[0] * a + bg[0] * (1 - a);
+            const eg = fg[1] * a + bg[1] * (1 - a);
+            const eb = fg[2] * a + bg[2] * (1 - a);
+            if (Math.max(Math.abs(er - bg[0]), Math.abs(eg - bg[1]), Math.abs(eb - bg[2])) < 12) return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
+  const chunks = [];
+  const walk = (node, hostEl, hostSt) => {
+    if (!node) return;
+    if (node.nodeType === 3) {
+      const s = node.nodeValue;
+      if (!s || !s.trim()) {
+        if (s && s.length && chunks.length && !chunks[chunks.length - 1].endsWith('\n') && !chunks[chunks.length - 1].endsWith(' ')) chunks.push(' ');
+        return;
+      }
+      if (hostEl && hostSt && textHidden(hostEl, hostSt)) return;
+      chunks.push(s.replace(/\s+/g, ' '));
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const tag = node.tagName;
+    if (SKIP_TAGS.has(tag)) return;
+    if (tag === 'BR') { chunks.push('\n'); return; }
+    const st = getComputedStyle(node);
+    if (subtreeHidden(node, st)) return;
+    const block = BLOCK_DISPLAY.has(st.display);
+    if (block && chunks.length && !chunks[chunks.length - 1].endsWith('\n')) chunks.push('\n');
+    const kids = tag === 'SLOT' ? node.assignedNodes({ flatten: true }) : (node.shadowRoot ? node.shadowRoot.childNodes : node.childNodes);
+    for (const child of kids) walk(child, node, st);
+    if (block && chunks.length && !chunks[chunks.length - 1].endsWith('\n')) chunks.push('\n');
+    else if (tag === 'TD' || tag === 'TH') chunks.push(' ');
+  };
+  const extract = (root) => {
+    if (!root) return '';
+    walk(root, root, getComputedStyle(root));
+    return chunks.join('').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  };"#;
+
+/// Extracts visually rendered text from the document body or a CSS selector, filtering out
+/// CSS-hidden text (opacity 0, font-size 0, clipped, off-screen, same-color-as-background).
 pub fn text_js(selector: Option<&str>) -> String {
     match selector {
         Some(sel) => {
             let sel_json = js_string(sel);
             format!(
-                r#"(() => {{
-  const el = document.querySelector({sel_json});
-  if (!el) return {{ ok: false, error: 'selector not found: ' + {sel_json} }};
-  return {{ ok: true, text: (el.innerText || el.textContent || '').trim() }};
-}})()"#
+                "(() => {{\n  const el = document.querySelector({sel_json});\n  if (!el) return {{ ok: false, error: 'selector not found: ' + {sel_json} }};\n{VISIBLE_TEXT_WALK_JS}\n  return {{ ok: true, text: extract(el) }};\n}})()"
             )
         }
-        // The page's words, then those each web component keeps in an open shadow root of its own.
-        None => r#"(() => {
-  const parts = [(document.body ? document.body.innerText : '').trim()];
-  // Whether an element is drawn. One with `display: contents` has no box of its own and is as
-  // drawn as what holds it.
-  const drawn = (n) => {
-    if (getComputedStyle(n).display !== 'contents') return n.checkVisibility({ checkVisibilityCSS: true });
-    const holder = n.parentElement || n.getRootNode().host;
-    return !holder || drawn(holder);
-  };
-  const walk = (root) => {
-    for (const e of root.querySelectorAll('*')) {
-      if (!e.shadowRoot || !drawn(e)) continue;
-      // (`innerText` of an element that is not drawn is all its text: those are left out.)
-      const words = [...e.shadowRoot.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 && !['STYLE', 'SCRIPT', 'TEMPLATE', 'SLOT'].includes(n.tagName) && drawn(n) ? n.innerText : '')).join('\n').trim();
-      if (words) parts.push(words);
-      walk(e.shadowRoot);
-    }
-  };
-  if (document.body) walk(document.body);
-  return { ok: true, text: parts.filter(Boolean).join('\n') };
-})()"#
-        .into(),
+        None => format!(
+            "(() => {{\n{VISIBLE_TEXT_WALK_JS}\n  return {{ ok: true, text: extract(document.body) }};\n}})()"
+        ),
     }
 }
 

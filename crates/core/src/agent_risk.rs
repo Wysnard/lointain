@@ -17,6 +17,8 @@ pub struct Target {
     pub words: String,
     /// A link to another address: following one is reading.
     pub link: bool,
+    /// Resolved absolute destination URL when `link` is true (used by the cross-origin egress gate).
+    pub href: String,
     /// Its form asks for a card.
     pub card: bool,
     /// It is a search: it asks the site for a page, and changes nothing.

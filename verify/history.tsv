@@ -7875,3 +7875,9 @@ ts	id	event	commit	hash	note	result
 2026-12-29T22:11:34Z	settings-events-core	sync	a15cb1af	de91e5f02b2f7ace	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
 2026-12-29T22:11:34Z	settings-event-routes	run	a15cb1af	93af022cfde4d856	exit 0, 0.3 s	holds
 2026-12-29T22:11:34Z	settings-event-routes	sync	a15cb1af	93af022cfde4d856	Verified passing after merging origin/main (#254) into chore/faster-feedback-loop	holds
+2026-12-30T07:34:09Z	agent-egress-gate	add	683720be	62c22bbd86173993	Once an agent run reads a sensitive origin, any cross-origin outbound data transfer (open/goto with query or payload path, type, or cross-origin link click with payload) is held for confirmation with exact destination and data, while bare navigations, public-only reads, and sole-sensitive-origin same-origin actions are never held, and confirming one payload never approves a different payload	unchecked
+2026-12-30T07:34:09Z	agent-egress-gate	run	683720be	62c22bbd86173993	exit 0, 1.3 s	holds
+2026-12-30T07:35:16Z	agent-egress-gate	mutate	683720be	62c22bbd86173993	killed 7, survived 1, invalid 0. 8 planted of 217 possible, seed 1. Report in verify/mutation/agent-egress-gate.txt	killed 7 of 8
+2026-12-30T07:41:28Z	agent-egress-gate	run	683720be	1a89f97271d7dbcc	exit 0, 0.2 s	holds
+2026-12-30T07:42:06Z	agent-egress-gate	mutate	683720be	1a89f97271d7dbcc	killed 5, survived 3, invalid 0. 8 planted of 253 possible, seed 1. Report in verify/mutation/agent-egress-gate.txt	killed 5 of 8
+2026-12-30T07:42:06Z	agent-egress-gate	sync	683720be	1a89f97271d7dbcc	Hardened WHATWG URL parsing, fail-closed cookie probes, full-URL one-shot keys, and IPv6 coverage after review	holds

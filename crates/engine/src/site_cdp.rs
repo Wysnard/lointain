@@ -847,3 +847,64 @@ pub fn cookies_elsewhere(tab: TabKey, url: &str, jars: &[u64], req: u64) {
     // The question's own share: answers at once when no jar was looked at.
     answer.done_with(u64::MAX, false);
 }
+
+/// Checks whether a single jar holds at least one `HttpOnly` cookie for `origin`, reporting on drop.
+/// `completed` is set only when `visit_all_cookies` actually accepted the visitor; otherwise the
+/// answer is `None` (fail-closed).
+struct SessionCookieProbe {
+    req: u64,
+    origin: String,
+    found: std::sync::atomic::AtomicBool,
+    completed: std::sync::atomic::AtomicBool,
+}
+
+impl Drop for SessionCookieProbe {
+    fn drop(&mut self) {
+        let has_httponly = self.completed.load(Ordering::SeqCst).then(|| self.found.load(Ordering::SeqCst));
+        emit(Event::SessionCookies {
+            req: self.req,
+            origin: self.origin.clone(),
+            has_httponly,
+        });
+    }
+}
+
+wrap_cookie_visitor! {
+    struct SessionCookieVisitor {
+        probe: std::sync::Arc<SessionCookieProbe>,
+    }
+    impl CookieVisitor {
+        fn visit(&self, cookie: Option<&Cookie>, _count: i32, _total: i32, _delete_cookie: Option<&mut i32>) -> i32 {
+            if let Some(c) = cookie
+                && c.httponly != 0
+                && cookie_matches_origin(&c.domain.to_string(), c.secure != 0, &self.probe.origin)
+            {
+                self.probe.found.store(true, Ordering::SeqCst);
+                return 0;
+            }
+            1
+        }
+    }
+}
+
+/// Answers [`seam::Command::HasSessionCookies`]: whether `jar` holds at least one `HttpOnly`
+/// cookie for `url`'s origin (`None` when the jar or cookie manager cannot be inspected).
+/// Nothing is read out; only presence is reported.
+pub fn has_session_cookies(_tab: TabKey, url: &str, jar: u64, req: u64) {
+    let Some(origin) = canonical_origin(url) else {
+        emit(Event::SessionCookies { req, origin: String::new(), has_httponly: None });
+        return;
+    };
+    let probe = std::sync::Arc::new(SessionCookieProbe {
+        req,
+        origin,
+        found: std::sync::atomic::AtomicBool::new(false),
+        completed: std::sync::atomic::AtomicBool::new(false),
+    });
+    if let Some(cm) = crate::live_jar_context(jar).and_then(|ctx| ctx.cookie_manager(None)) {
+        let mut visitor = SessionCookieVisitor::new(probe.clone());
+        if cm.visit_all_cookies(Some(&mut visitor)) != 0 {
+            probe.completed.store(true, Ordering::SeqCst);
+        }
+    }
+}

@@ -395,6 +395,10 @@ pub enum Event {
     /// The answer to [`seam::Command::CookiesElsewhere`]: the jars among those asked that hold
     /// a cookie for the page's origin (only presence; nothing is read out or copied).
     CookiesElsewhere { tab: TabKey, req: u64, jars: Vec<u64> },
+    /// The answer to [`seam::Command::HasSessionCookies`]: whether the Space's cookie jar holds
+    /// at least one `HttpOnly` session cookie for `origin` (`None` if the store could not be read).
+    /// Not tied to a tab so closing the tab never drops the answer.
+    SessionCookies { req: u64, origin: String, has_httponly: Option<bool> },
     /// Chromium reports that `tab` started (`playing: true`) or stopped (`playing: false`)
     /// producing audio. Emitted only on state transitions.
     Audio { tab: TabKey, playing: bool },
@@ -718,6 +722,7 @@ pub(crate) fn event_tab_key(e: &Event) -> Option<TabKey> {
         | E::LinkStatusDodge { tab, .. } => Some(*tab),
         E::PageContextMenu(ctx) => Some(ctx.tab),
         E::Ready
+        | E::SessionCookies { .. }
         | E::Shortcut(_)
         | E::OpenUrl(_)
         | E::PopoverClosed
