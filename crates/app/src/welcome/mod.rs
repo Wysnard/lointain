@@ -836,6 +836,48 @@ fn poll_agent(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     tick.changed
 }
 
+/// Maps the macOS default browser display name to a supported `BrowserKind` when importable.
+fn default_browser_kind(status: &DefaultBrowserStatus) -> Option<BrowserKind> {
+    let DefaultBrowserStatus::Other { current_name: Some(name) } = status else {
+        return None;
+    };
+    let lower = name.trim().to_ascii_lowercase();
+    if lower.contains("chrome") {
+        Some(BrowserKind::Chrome)
+    } else if lower == "search" || lower == "search.app" || lower.contains("search browser") || lower.contains("searchbrowser") {
+        Some(BrowserKind::Search)
+    } else if lower.contains("arc") {
+        Some(BrowserKind::Arc)
+    } else if lower.contains("safari") {
+        Some(BrowserKind::Safari)
+    } else if lower.contains("brave") {
+        Some(BrowserKind::Brave)
+    } else if lower.contains("firefox") {
+        Some(BrowserKind::Firefox)
+    } else {
+        None
+    }
+}
+
+fn pick_default_import_source(s: &mut State) {
+    if s.welcome.source_picked_by_user || !s.welcome.scanned_browsers {
+        return;
+    }
+    if let Some(def) = default_browser_kind(&s.welcome.default_browser)
+        && s.welcome.browsers.iter().any(|b| b.kind == def && b.installed)
+    {
+        s.welcome.selected_source = def;
+        return;
+    }
+    if let Some(first) = IMPORT_BROWSER_ORDER
+        .iter()
+        .copied()
+        .find(|k| s.welcome.browsers.iter().any(|b| b.kind == *k && b.installed))
+    {
+        s.welcome.selected_source = first;
+    }
+}
+
 /// Returns whether anything on screen changed.
 fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
     match msg {
@@ -865,15 +907,7 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
         BgMessage::Detected(list) => {
             s.welcome.browsers = list;
             s.welcome.scanned_browsers = true;
-            if !s.welcome.source_picked_by_user {
-                if let Some(first) = IMPORT_BROWSER_ORDER
-                    .iter()
-                    .copied()
-                    .find(|k| s.welcome.browsers.iter().any(|b| b.kind == *k && b.installed))
-                {
-                    s.welcome.selected_source = first;
-                }
-            }
+            pick_default_import_source(s);
         }
         BgMessage::Imported { kind, bookmarks_only, result } => match result {
             Ok(bundle) => {
@@ -894,6 +928,7 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.welcome.default_busy = false;
             s.welcome.default_browser = status;
             s.welcome.checked_default_browser = true;
+            pick_default_import_source(s);
             if feedback.is_some() {
                 s.welcome.default_feedback = feedback;
             }

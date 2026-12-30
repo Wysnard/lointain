@@ -316,7 +316,7 @@ pub fn pick_bookmarks_file() -> Result<Option<ImportBundle>, String> {
     let out = Command::new("osascript")
         .args([
             "-e",
-            "POSIX path of (choose file with prompt \"Choose a bookmarks HTML, Chromium/Search Browser JSON, or Safari .plist file\")",
+            "POSIX path of (choose file with prompt \"Choose a bookmarks file from Chrome, Safari, Firefox or Search Browser.\")",
         ])
         .output()
         .map_err(|e| format!("Could not open file picker: {e}"))?;

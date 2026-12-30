@@ -381,16 +381,19 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
 
     let is_running = matches!(source_state, ImportState::Running);
     let is_done = matches!(source_state, ImportState::Done { .. });
-    let can_import = !is_running && !is_done;
+    let has_unread = matches!(&source_state, ImportState::Done { unread, .. } if !unread.is_empty());
+    let can_import = !is_running && (!is_done || has_unread);
     let import_label = if is_running {
         "Importing…"
+    } else if has_unread {
+        "Try again"
     } else if is_done {
         "Imported"
     } else {
         "Import"
     };
     let import = Button::new(l, import_label).disabled(!can_import);
-    let import_btn = if is_done { import.icon(&icons::CHECK) } else { import }
+    let import_btn = if is_done && !has_unread { import.icon(&icons::CHECK) } else { import }
         .press(move |s: &mut State, tx: &mut rune::Tx| {
             s.open_menu.close();
             start_import(s, source);
@@ -399,32 +402,29 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
         .label(format!("Import from {}", source.name()))
         .key("welcome-import-btn");
 
+    let import_text = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(4.0)
+        .child(text("Bookmarks and history").font(label_font).color(l.foreground))
+        .child(
+            text(note_text)
+                .key("welcome-import-note")
+                .font(l.font(13.0, 420.0))
+                .color(note_color)
+                .wrap()
+                .w_full(),
+        );
+    let import_controls = row().gap(8.0).center_y().child(source_trigger).child(import_btn);
+    let import_body = if fit.narrow {
+        col().w_full().py(row_py).gap(10.0).child(import_text).child(import_controls)
+    } else {
+        row().w_full().py(row_py).gap(12.0).center_y().child(import_text).child(import_controls)
+    };
     let import_row = col()
         .w_full()
         .child(el().w_full().h(1.0).fill(l.border))
-        .child(
-            row()
-                .w_full()
-                .py(row_py)
-                .gap(8.0)
-                .center_y()
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(4.0)
-                        .child(text("Bookmarks and history").font(label_font).color(l.foreground))
-                        .child(
-                            text(note_text)
-                                .key("welcome-import-note")
-                                .font(l.font(13.0, 420.0))
-                                .color(note_color)
-                                .wrap()
-                                .w_full(),
-                        ),
-                )
-                .child(row().gap(8.0).center_y().child(source_trigger).child(import_btn)),
-        );
+        .child(import_body);
 
     col()
         .w_full()
@@ -445,8 +445,15 @@ fn import_note_for(
         ImportState::Running => (format!("Importing from {}…", source.short()), l.foreground),
         ImportState::Done { summary, unread, .. } if !unread.is_empty() => {
             let mut parts = Vec::new();
-            if summary.bookmarks_added > 0 {
-                parts.push(format!("{} bookmarks", summary.bookmarks_added));
+            if summary.pinned_added > 0 && summary.bookmarks_added == 0 {
+                parts.push(format!("{} {}", summary.pinned_added, if summary.pinned_added == 1 { "pin" } else { "pins" }));
+            } else {
+                if summary.pinned_added > 0 && summary.bookmarks_added > 0 && source == BrowserKind::Search {
+                    parts.push(format!("{} {}", summary.pinned_added, if summary.pinned_added == 1 { "pin" } else { "pins" }));
+                }
+                if summary.bookmarks_added > 0 {
+                    parts.push(format!("{} bookmarks", summary.bookmarks_added));
+                }
             }
             if summary.history_added > 0 {
                 parts.push(format!("{} history", summary.history_added));
@@ -461,6 +468,13 @@ fn import_note_for(
         ImportState::Done { summary, bookmarks_only, .. } => {
             let text = if *bookmarks_only {
                 format!("Imported {} bookmarks from {}", summary.bookmarks_added, source.short())
+            } else if source == BrowserKind::Search && summary.pinned_added > 0 {
+                let pin_word = if summary.pinned_added == 1 { "pin" } else { "pins" };
+                if summary.bookmarks_added > 0 {
+                    format!("Imported {} {pin_word} · {} bookmarks · {} history", summary.pinned_added, summary.bookmarks_added, summary.history_added)
+                } else {
+                    format!("Imported {} {pin_word} · {} history", summary.pinned_added, summary.history_added)
+                }
             } else {
                 format!(
                     "Imported {} bookmarks · {} history",

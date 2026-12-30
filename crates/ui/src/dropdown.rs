@@ -212,6 +212,7 @@ impl<'a> Dropdown<'a> {
         let rows = self.options.into_iter().enumerate().map(|(i, o)| {
             let picked = o.value == self.current;
             let (keys, words, row_key, trigger, back, value) = (keys.clone(), words.clone(), keys[i].clone(), key.clone(), key.clone(), o.value);
+            let spoken = if o.note.is_empty() { o.words.clone() } else { format!("{}, {}", o.words, o.note) };
             let mut r = MenuItem::new(l, o.words).keys(o.note).checked(picked);
             if let Some(mark) = o.mark {
                 r = r.lead(mark().shrink_by(0.0));
@@ -224,6 +225,7 @@ impl<'a> Dropdown<'a> {
             })
             .key(row_key)
             .role("option")
+            .label(spoken)
             .checked(picked)
             .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
                 let list = List::options(words.iter().map(|w| Item { words: w, ..Item::default() }));

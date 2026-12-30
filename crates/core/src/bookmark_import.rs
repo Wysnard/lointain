@@ -100,6 +100,7 @@ pub struct BookmarkImportOutcome {
     pub duplicates_skipped: usize,
     pub folders_created: usize,
     pub folders_reused: usize,
+    pub unread: Vec<&'static str>,
 }
 
 /// Refusal reasons when applying a bookmark-folder import.
@@ -557,6 +558,7 @@ pub fn apply_bookmark_import(
         duplicates_skipped: 0,
         folders_created: 0,
         folders_reused: 0,
+        unread: preview.unread.clone(),
     };
 
     let mut seen_batch: HashSet<String> = HashSet::new();

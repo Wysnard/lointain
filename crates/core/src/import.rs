@@ -199,38 +199,73 @@ const APPLE_EPOCH_OFFSET: f64 = 978_307_200.0;
 pub const SEARCH_HISTORY_LIMIT: usize = 300;
 
 /// Parses SearchBrowser's `bookmarks.json` (an array of bookmark leaves and recursive folders).
+/// When two distinct nested folders share the same leaf name (e.g. `Work > Docs` and
+/// `Personal > Docs`), both are disambiguated as `"Work / Docs"` and `"Personal / Docs"`.
 pub fn parse_search_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>, String> {
     let root: Value = serde_json::from_str(src).map_err(|e| format!("Invalid Search bookmarks JSON: {e}"))?;
     let Some(items) = root.as_array() else {
         return Err("Invalid Search bookmarks JSON: expected an array".into());
     };
-    let mut out = Vec::new();
+    let mut raw: Vec<(String, String, Vec<String>)> = Vec::new();
+    let mut path = Vec::new();
     for item in items {
-        walk_search_bookmark(item, None, &mut out);
+        walk_search_bookmark(item, &mut path, &mut raw);
     }
+    // Count how many distinct full paths end with each leaf folder name (case-insensitive).
+    let mut leaf_paths: std::collections::HashMap<String, std::collections::HashSet<Vec<String>>> =
+        std::collections::HashMap::new();
+    for (_, _, p) in &raw {
+        if let Some(leaf) = p.last() {
+            leaf_paths.entry(leaf.to_ascii_lowercase()).or_default().insert(p.clone());
+        }
+    }
+    let out = raw
+        .into_iter()
+        .map(|(title, url, p)| {
+            let folder = match p.last() {
+                None => None,
+                Some(leaf) => {
+                    let ambiguous = leaf_paths
+                        .get(&leaf.to_ascii_lowercase())
+                        .is_some_and(|set| set.len() > 1);
+                    if ambiguous && p.len() >= 2 {
+                        Some(format!("{} / {}", p[p.len() - 2], leaf))
+                    } else {
+                        Some(leaf.clone())
+                    }
+                }
+            };
+            ImportedBookmark { title, url, folder }
+        })
+        .collect();
     Ok(out)
 }
 
-fn walk_search_bookmark(node: &Value, folder: Option<&str>, out: &mut Vec<ImportedBookmark>) {
+fn walk_search_bookmark(
+    node: &Value,
+    path: &mut Vec<String>,
+    out: &mut Vec<(String, String, Vec<String>)>,
+) {
     if let Some(url) = node.get("url").and_then(Value::as_str)
         && is_importable_url(url)
     {
         let title = node.get("title").and_then(Value::as_str).unwrap_or("").trim().to_string();
-        out.push(ImportedBookmark {
-            title,
-            url: url.trim().to_string(),
-            folder: folder.map(str::to_string),
-        });
+        out.push((title, url.trim().to_string(), path.clone()));
     }
     if let Some(children) = node.get("children").and_then(Value::as_array) {
-        let next_folder = node
+        let name = node
             .get("title")
             .and_then(Value::as_str)
             .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .or(folder);
+            .filter(|s| !s.is_empty());
+        if let Some(n) = name {
+            path.push(n.to_string());
+        }
         for child in children {
-            walk_search_bookmark(child, next_folder, out);
+            walk_search_bookmark(child, path, out);
+        }
+        if name.is_some() {
+            path.pop();
         }
     }
 }
@@ -333,7 +368,9 @@ pub fn apply_import(
     let mut summary = ImportSummary::default();
 
     // 1. Pin explicit pins (all of them) if the source has pins; otherwise pin up to `max_pins`
-    //    unique bookmarks in the target space.
+    //    unique bookmarks in the target space. Preserve the active tab so the user lands where they
+    //    started (e.g. the start page) with their pins beside it.
+    let active_before = b.space(space).and_then(|sp| sp.active);
     let existing_urls: std::collections::HashSet<String> = b
         .space(space)
         .map(|sp| sp.ordered().filter_map(|id| b.tab(id)).map(|t| t.url.clone()).collect())
@@ -345,7 +382,6 @@ pub fn apply_import(
         if !is_importable_url(&pin.url) {
             continue;
         }
-        summary.bookmarks_added += 1;
         pages.push(HistoryEntry { url: pin.url.clone(), title: pin.title.clone(), visits: 1, last: UNDATED });
         if seen_pin.insert(pin.url.clone()) {
             if let Ok(id) = b.new_tab(space, &pin.url) {
@@ -359,6 +395,7 @@ pub fn apply_import(
             }
         }
     }
+    let mut folder_bookmarks = Vec::new();
     for bm in &bundle.bookmarks {
         if !is_importable_url(&bm.url) {
             continue;
@@ -375,7 +412,18 @@ pub fn apply_import(
                     summary.pinned_added += 1;
                 }
             }
+        } else if has_explicit_pins || bm.folder.is_some() {
+            folder_bookmarks.push(bm.clone());
         }
+    }
+    // Create kept folders (with resting links, no pages opened) for unpinned bookmarks so they
+    // are immediately visible in the sidebar after Welcome migration.
+    if !folder_bookmarks.is_empty() {
+        let preview = crate::bookmark_import::group_bookmarks(folder_bookmarks);
+        let _ = crate::bookmark_import::apply_bookmark_import(b, space, "Import", &preview);
+    }
+    if let Some(sp) = b.spaces.iter_mut().find(|sp| sp.id == space) {
+        sp.active = active_before;
     }
 
     // 2. History entries (preserving visit counts and timestamps).
@@ -556,6 +604,19 @@ mod tests {
         assert_eq!((bms[1].title.as_str(), bms[1].folder.as_deref()), ("Docs", Some("Work")));
         assert_eq!((bms[2].title.as_str(), bms[2].folder.as_deref()), ("Leaf", Some("Nested")));
         assert!(parse_search_bookmarks(r#"{"not":"an array"}"#).is_err());
+
+        // Duplicate nested folder names are disambiguated with their parent folder.
+        let dup_json = r#"[
+            { "id": "w", "title": "Work", "children": [
+                { "id": "wd", "title": "Docs", "children": [{ "id": "1", "title": "A", "url": "https://a.example/" }] }
+            ]},
+            { "id": "p", "title": "Personal", "children": [
+                { "id": "pd", "title": "Docs", "children": [{ "id": "2", "title": "B", "url": "https://b.example/" }] }
+            ]}
+        ]"#;
+        let dups = parse_search_bookmarks(dup_json).unwrap();
+        assert_eq!(dups[0].folder.as_deref(), Some("Work / Docs"));
+        assert_eq!(dups[1].folder.as_deref(), Some("Personal / Docs"));
     }
 
     #[test]
@@ -596,21 +657,26 @@ mod tests {
     }
 
     #[test]
-    fn apply_import_pins_all_explicit_pins_without_guessing_from_bookmarks() {
-        // 1 explicit pin + 5 bookmarks -> only the 1 explicit pin is pinned.
+    fn apply_import_pins_all_explicit_pins_creates_kept_folders_and_preserves_active_tab() {
+        // 1 explicit pin + 5 bookmarks -> only the 1 explicit pin is pinned, all 5 bookmarks land in kept folders,
+        // and the active tab stays as it was before import.
         let mut b = Browser::new("Personal");
         let sp = b.active_space;
+        let active_before = b.current().active;
         let bundle_one = ImportBundle {
             pins: vec![ImportedBookmark { title: "Only Pin".into(), url: "https://pin.example/1".into(), folder: Some("Pinned".into()) }],
             bookmarks: (1..=5)
-                .map(|i| ImportedBookmark { title: format!("BM {i}"), url: format!("https://bm.example/{i}"), folder: None })
+                .map(|i| ImportedBookmark { title: format!("BM {i}"), url: format!("https://bm.example/{i}"), folder: Some("Reading".into()) })
                 .collect(),
             ..Default::default()
         };
         let (sum1, _) = apply_import(&mut b, sp, &bundle_one, 4);
         assert_eq!(sum1.pinned_added, 1);
+        assert_eq!(sum1.bookmarks_added, 5);
         assert_eq!(b.current().pinned.len(), 1);
-        assert_eq!(sum1.bookmarks_added, 6);
+        assert_eq!(b.current().folders.len(), 1, "bookmarks become kept folders in the sidebar");
+        assert_eq!(b.current().folders[0].name, "Reading");
+        assert_eq!(b.current().active, active_before, "active tab is preserved after import");
 
         // 9 explicit pins -> all 9 are pinned (not capped at max_pins = 4).
         let mut b9 = Browser::new("Personal");
@@ -623,6 +689,7 @@ mod tests {
         };
         let (sum9, _) = apply_import(&mut b9, sp9, &bundle_nine, 4);
         assert_eq!(sum9.pinned_added, 9);
+        assert_eq!(sum9.bookmarks_added, 0);
         assert_eq!(b9.current().pinned.len(), 9);
     }
 }

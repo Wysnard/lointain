@@ -8348,3 +8348,9 @@ ts	id	event	commit	hash	note	result
 2026-12-30T16:24:10Z	bookmark-import	sync	9ecf4ddb	ebab72ba2852725c	Round 1 fixes: added BookmarkPreview::unread for partial-read notices	holds
 2026-12-30T16:24:10Z	minimal-icons	run	9ecf4ddb	56c845a604cac839	exit 0, 15.8 s	holds
 2026-12-30T16:24:26Z	minimal-icons	sync	9ecf4ddb	56c845a604cac839	Round 1 fixes: fixed browser_name_pixels Search-before-Arc ordering with exact pointer equality test	holds
+2026-12-30T16:34:21Z	duplicate-and-import	run	e1632cc4	3815052d03666e98	exit 0, 0.2 s	holds
+2026-12-30T16:34:21Z	duplicate-and-import	sync	e1632cc4	3815052d03666e98	Round 2 fixes: apply_import creates kept folders for bookmarks, preserves active tab, and disambiguates duplicate nested folder names	holds
+2026-12-30T16:34:21Z	bookmark-import	run	e1632cc4	ca8640655cb75295	exit 0, 0.2 s	holds
+2026-12-30T16:34:22Z	bookmark-import	sync	e1632cc4	ca8640655cb75295	Round 2 fixes: BookmarkImportOutcome carries unread for post-import partial notice	holds
+2026-12-30T16:34:22Z	minimal-icons	run	e1632cc4	195407d494470ecc	exit 0, 22.1 s	holds
+2026-12-30T16:34:44Z	minimal-icons	sync	e1632cc4	195407d494470ecc	Round 2 fixes: preselect default browser when importable in welcome	holds

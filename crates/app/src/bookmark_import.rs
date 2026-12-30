@@ -213,7 +213,7 @@ fn pick_bookmarks_file_dialog() -> Result<Option<(String, PathBuf, BookmarkPrevi
     let out = Command::new("osascript")
         .args([
             "-e",
-            "POSIX path of (choose file with prompt \"Choose an exported bookmarks HTML, Chrome/Search Browser Bookmarks JSON, or Safari .plist file\")",
+            "POSIX path of (choose file with prompt \"Choose a bookmarks file from Chrome, Safari, Firefox or Search Browser.\")",
         ])
         .output()
         .map_err(|e| format!("Could not open file picker: {e}"))?;
@@ -276,10 +276,11 @@ fn start_initial_scan(s: &mut State) {
     s.bookmark_import.rx = Some(rx);
     std::thread::spawn(move || {
         let browsers = migrate::detect_browsers();
+        let has_bookmarks = |b: &DetectedBrowser| b.installed && b.note != "History ready";
         let initial = browsers
             .iter()
-            .find(|b| b.installed && !b.needs_permission)
-            .or_else(|| browsers.iter().find(|b| b.installed))
+            .find(|b| has_bookmarks(b) && !b.needs_permission)
+            .or_else(|| browsers.iter().find(|b| has_bookmarks(b)))
             .map(|b| b.kind)
             .unwrap_or(BrowserKind::Safari);
         let preview = match browsers.iter().find(|b| b.kind == initial) {
@@ -790,12 +791,19 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
 
     let mut ordered_browsers = BrowserKind::ALL.to_vec();
     if st.scanned {
-        ordered_browsers.sort_by_key(|&kind| !st.browsers.iter().find(|b| b.kind == kind).is_some_and(|b| b.installed));
+        ordered_browsers.sort_by_key(|&kind| {
+            !st.browsers
+                .iter()
+                .find(|b| b.kind == kind)
+                .is_some_and(|b| b.installed && b.note != "History ready")
+        });
     }
     let browsers = ordered_browsers.into_iter().map(|kind| {
         let det = st.browsers.iter().find(|b| b.kind == kind);
-        let missing = st.scanned && !det.is_some_and(|b| b.installed);
+        let ready = det.is_some_and(|b| b.installed && b.note != "History ready");
+        let missing = st.scanned && !ready;
         let note = match det {
+            Some(b) if b.installed && b.note == "History ready" => "No bookmarks",
             Some(b) if b.installed && !b.needs_permission => "Ready",
             Some(b) if b.needs_permission => "Needs access",
             Some(_) => "Not found",
@@ -841,9 +849,9 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .min_w(0.0)
                 .gap(2.0)
                 .child(text("Import from").font(l.font(13.0, 600.0)).color(l.foreground))
-                .child(text(source_sub).font(l.font(11.5, 450.0)).color(l.muted_foreground).truncate()),
+                .child(text(source_sub).font(l.font(11.5, 450.0)).color(l.muted_foreground).wrap()),
         );
-    let source_row = if narrow {
+    let source_row = if narrow || compact {
         col().w_full().min_w(0.0).gap(10.0).child(source_left).child(source_controls.flex_wrap())
     } else {
         row().w_full().min_w(0.0).gap(12.0).center_y().child(source_left).child(source_controls)
@@ -933,12 +941,19 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     out = out.child(section_hdr);
 
     if !st.loading && st.error.is_none() && !st.preview.unread.is_empty() {
-        out = out.child(
-            Message::new(l, format!("Some {} could not be read.", st.preview.unread.join(" and ")))
-                .icon(&icons::ALERT)
-                .view()
-                .key("settings-import-partial-note"),
-        );
+        let notice = partial_unread_message(st.source.label(), &st.preview.unread);
+        let mut msg = Message::new(l, notice).error(true).icon(&icons::ALERT);
+        if let ImportSource::Browser(kind) = st.source {
+            msg = msg.action(
+                Button::new(l, "Try again")
+                    .press(move |s: &mut State, tx| {
+                        select_browser(s, kind);
+                        tx.animated();
+                    })
+                    .key("settings-import-retry-btn"),
+            );
+        }
+        out = out.child(msg.view().key("settings-import-partial-note"));
     }
 
     if st.loading {
@@ -1101,7 +1116,7 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
         );
     }
 
-    col()
+    let mut done_col = col()
         .key("settings-import-done")
         .w_full()
         .min_w(0.0)
@@ -1117,7 +1132,17 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
                         .color(l.foreground),
                 )
                 .child(text(subtitle).font(l.font(13.0, 450.0)).color(l.muted_foreground).wrap()),
-        )
+        );
+    if !outcome.unread.is_empty() {
+        done_col = done_col.child(
+            Message::new(l, partial_unread_message(&outcome.source_label, &outcome.unread))
+                .error(true)
+                .icon(&icons::ALERT)
+                .view()
+                .key("settings-import-done-partial-note"),
+        );
+    }
+    done_col
         .child(list_card)
         .child(
             row()
@@ -1134,4 +1159,12 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
                     tx.animated();
                 }).key("settings-import-done-btn")),
         )
+}
+
+fn partial_unread_message(source: &str, unread: &[&'static str]) -> String {
+    match unread {
+        ["bookmarks"] => format!("Your {source} bookmarks could not be read. Only your pins are listed."),
+        ["pins"] => format!("Your {source} pins could not be read. Only your bookmarks are listed."),
+        _ => format!("Your {source} {} could not be read.", unread.join(" and ")),
+    }
 }
