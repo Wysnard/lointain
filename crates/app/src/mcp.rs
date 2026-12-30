@@ -95,6 +95,16 @@ impl mcp::Browser for Socket {
     fn now_stuck(&mut self, page: &str) {
         self.stuck.lock().unwrap().insert(page.to_string());
     }
+
+    fn boundary_nonce(&mut self) -> String {
+        if let Some(secret) = ipc::run_secret() {
+            let mut bytes = [0u8; 8];
+            bytes.copy_from_slice(&secret[..8]);
+            lointain_core::page_sanitize::format_nonce(bytes)
+        } else {
+            lointain_core::page_sanitize::fallback_nonce()
+        }
+    }
 }
 
 fn write(out: &Mutex<std::io::Stdout>, line: &serde_json::Value) -> bool {

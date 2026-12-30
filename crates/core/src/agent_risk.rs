@@ -17,6 +17,8 @@ pub struct Target {
     pub words: String,
     /// A link to another address: following one is reading.
     pub link: bool,
+    /// Resolved absolute destination URL when `link` is true (used by the cross-origin egress gate).
+    pub href: String,
     /// Its form asks for a card.
     pub card: bool,
     /// It is a search: it asks the site for a page, and changes nothing.
@@ -39,6 +41,8 @@ struct StrictTarget {
     ok: Option<bool>,
     words: String,
     link: bool,
+    #[serde(default)]
+    href: String,
     card: bool,
     search: bool,
     message: bool,
@@ -55,6 +59,7 @@ pub fn parse_target_strict(value: serde_json::Value) -> Result<Target, String> {
     Ok(Target {
         words: raw.words,
         link: raw.link,
+        href: raw.href,
         card: raw.card,
         search: raw.search,
         message: raw.message,

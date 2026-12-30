@@ -1,0 +1,16 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-core --lib agent_egress
+# defect: crates/core/src/agent_egress.rs:66 compare: > becomes >=
+# exit: 101
+# digest: a287b82402d4fdb0
+FAIL  agent-egress-gate. a planted defect made the check fail at crates/core/src/agent_egress.rs:66: compare: > becomes >= (exit 101)
+error: expected expression, found `,`
+  --> crates/core/src/agent_egress.rs:66:33
+   |
+52 | pub struct EgressGuard {
+   |            ----------- while parsing this struct
+...
+66 |     task_urls: BTreeSet<String>=,
+   |                                 ^ expected expression
+
+error: could not compile `lointain-core` (lib test) due to 1 previous error

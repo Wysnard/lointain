@@ -328,6 +328,7 @@ fn event_kind(e: &lointain_engine::Event) -> &'static str {
         E::Busy { .. } => "Busy",
         E::BusyReason { .. } => "BusyReason",
         E::CookiesElsewhere { .. } => "CookiesElsewhere",
+        E::SessionCookies { .. } => "SessionCookies",
         E::Audio { .. } => "Audio",
         E::Zoom { .. } => "Zoom",
         E::ZoomMenu { .. } => "ZoomMenu",

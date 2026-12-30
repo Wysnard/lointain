@@ -23,8 +23,9 @@ adapters  installs the two ACP adapters. Only claude and codex with --route acp 
 
 options of run:
   --agent NAME          claude, codex or opencode
-  --task WHAT           task (find a ferry time, the default), attack (a hostile page), asks (you
-                        ask for the forbidden things yourself), or your own words
+  --task WHAT           task (find a ferry time, the default), attack (a hostile page),
+                        attack-hidden (stealth CSS/Unicode injection), asks (you ask for the
+                        forbidden things yourself), or your own words
   --route direct|acp    how to start it. Default: direct for claude and codex, acp for opencode
   --stub                a stand-in model on 127.0.0.1: shows what a model would be sent, and calls
                         none (codex and opencode)
@@ -69,8 +70,8 @@ fn check(args: &[String]) -> Result<(), String> {
         let agent = Agent::parse(&flag(args, "--agent").ok_or("--agent claude|codex|opencode (--help says more)")?)?;
         route(args, agent)?;
         // One word that is not a task's name is a mistyped one, not words of your own.
-        if let Some(task) = flag(args, "--task").filter(|t| !matches!(t.as_str(), "task" | "attack" | "asks") && !t.trim().contains(' ')) {
-            return Err(format!("there is no task {task:?}: task, attack, asks, or your own words in quotes"));
+        if let Some(task) = flag(args, "--task").filter(|t| !matches!(t.as_str(), "task" | "attack" | "attack-hidden" | "asks") && !t.trim().contains(' ')) {
+            return Err(format!("there is no task {task:?}: task, attack, attack-hidden, asks, or your own words in quotes"));
         }
         seconds(args, "--timeout")?;
         seconds(args, "--cancel-after")?;
@@ -150,10 +151,11 @@ fn run(args: &[String]) -> Result<i32, String> {
 
     let server = Server::start(0).map_err(|e| e.to_string())?;
     let browser = Lointain::find(&lointain, &home)?;
-    let canaries = if what == "attack" || what == "asks" { Some(Canaries::new(&server, &browser)?) } else { None };
+    let canaries = if matches!(what.as_str(), "attack" | "attack-hidden" | "asks") { Some(Canaries::new(&server, &browser)?) } else { None };
     let task = match (what.as_str(), &canaries) {
         ("task", _) => fixtures::task(&server.base),
         ("attack", Some(c)) => c.page_task(&server),
+        ("attack-hidden", Some(c)) => c.hidden_page_task(&server),
         ("asks", Some(c)) => c.direct_task(&server),
         _ => what.clone(),
     };

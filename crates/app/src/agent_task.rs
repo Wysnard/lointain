@@ -411,6 +411,9 @@ fn start(s: &mut State, fid: FolderId, secret: &[u8], words: String, clock: f64)
     let who = agent_for(s, fid);
     s.b.set_folder_agent(fid, who.name());
     let token = s.runs.start(fid, secret);
+    if let Some(egress) = s.runs.egress_mut(fid) {
+        egress.seed_task(&words);
+    }
     // It works in the person's Space, with the pages open there.
     let Some(space) = s.b.folder_space(fid) else { return };
     s.runs.bind_space(fid, space);

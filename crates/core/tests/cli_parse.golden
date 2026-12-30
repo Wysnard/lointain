@@ -595,9 +595,20 @@ snapshot_js(false)
   function isVisible(el) {
     if (!el || el.nodeType !== 1) return false;
     const style = window.getComputedStyle(el);
-    if (!style || style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) return false;
+    if (!style || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || parseFloat(style.opacity) < 0.05 || style.contentVisibility === 'hidden') return false;
+    if (style.display === 'contents') return true;
     const rect = el.getBoundingClientRect();
-    return rect.width > 0 || rect.height > 0;
+    if (rect.width <= 0 && rect.height <= 0) return false;
+    const clipped = style.overflow === 'hidden' || style.overflow === 'clip' || style.overflowX === 'hidden' || style.overflowY === 'hidden' || style.overflowX === 'clip' || style.overflowY === 'clip';
+    if (clipped && ((rect.width <= 1 && rect.height <= 1) || rect.width === 0 || rect.height === 0)) return false;
+    if (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clip === 'rect(1px, 1px, 1px, 1px)') return false;
+    if (style.clipPath && /^(?:inset\((?:50|100)%|circle\(0(?:px)?\b|polygon\(0(?:px)? 0(?:px)?\))/.test(style.clipPath)) return false;
+    const fixed = style.position === 'fixed';
+    const docRight = fixed ? rect.right : rect.right + window.scrollX;
+    const docBottom = fixed ? rect.bottom : rect.bottom + window.scrollY;
+    if (docRight <= -10 || docBottom <= -10) return false;
+    if (/^H[1-6]$/.test(el.tagName) && parseFloat(style.fontSize) < 1) return false;
+    return true;
   }
 
   // A checkbox or radio drawn by its label: the box itself is hidden, the label is not.
@@ -772,9 +783,20 @@ snapshot_js(true)
   function isVisible(el) {
     if (!el || el.nodeType !== 1) return false;
     const style = window.getComputedStyle(el);
-    if (!style || style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) return false;
+    if (!style || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || parseFloat(style.opacity) < 0.05 || style.contentVisibility === 'hidden') return false;
+    if (style.display === 'contents') return true;
     const rect = el.getBoundingClientRect();
-    return rect.width > 0 || rect.height > 0;
+    if (rect.width <= 0 && rect.height <= 0) return false;
+    const clipped = style.overflow === 'hidden' || style.overflow === 'clip' || style.overflowX === 'hidden' || style.overflowY === 'hidden' || style.overflowX === 'clip' || style.overflowY === 'clip';
+    if (clipped && ((rect.width <= 1 && rect.height <= 1) || rect.width === 0 || rect.height === 0)) return false;
+    if (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clip === 'rect(1px, 1px, 1px, 1px)') return false;
+    if (style.clipPath && /^(?:inset\((?:50|100)%|circle\(0(?:px)?\b|polygon\(0(?:px)? 0(?:px)?\))/.test(style.clipPath)) return false;
+    const fixed = style.position === 'fixed';
+    const docRight = fixed ? rect.right : rect.right + window.scrollX;
+    const docBottom = fixed ? rect.bottom : rect.bottom + window.scrollY;
+    if (docRight <= -10 || docBottom <= -10) return false;
+    if (/^H[1-6]$/.test(el.tagName) && parseFloat(style.fontSize) < 1) return false;
+    return true;
   }
 
   // A checkbox or radio drawn by its label: the box itself is hidden, the label is not.
@@ -1433,31 +1455,203 @@ focus_target_js("#q \"x\"", true)
 })()
 text_js(None)
 (() => {
-  const parts = [(document.body ? document.body.innerText : '').trim()];
-  // Whether an element is drawn. One with `display: contents` has no box of its own and is as
-  // drawn as what holds it.
-  const drawn = (n) => {
-    if (getComputedStyle(n).display !== 'contents') return n.checkVisibility({ checkVisibilityCSS: true });
-    const holder = n.parentElement || n.getRootNode().host;
-    return !holder || drawn(holder);
+  const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD']);
+  const BLOCK_DISPLAY = new Set(['block', 'flex', 'grid', 'table', 'table-row', 'table-caption', 'list-item', 'flow-root']);
+  const parseRgba = (s) => {
+    const m = s && s.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?\s*\)/);
+    return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null;
   };
-  const walk = (root) => {
-    for (const e of root.querySelectorAll('*')) {
-      if (!e.shadowRoot || !drawn(e)) continue;
-      // (`innerText` of an element that is not drawn is all its text: those are left out.)
-      const words = [...e.shadowRoot.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 && !['STYLE', 'SCRIPT', 'TEMPLATE', 'SLOT'].includes(n.tagName) && drawn(n) ? n.innerText : '')).join('\n').trim();
-      if (words) parts.push(words);
-      walk(e.shadowRoot);
+  const bgOf = (el) => {
+    const layers = [];
+    for (let n = el; n; n = n.parentElement || n.getRootNode().host) {
+      const st = getComputedStyle(n);
+      if (st.backgroundImage && st.backgroundImage !== 'none') return null;
+      const c = parseRgba(st.backgroundColor);
+      if (c && c[3] > 0) {
+        layers.push(c);
+        if (c[3] >= 0.99) break;
+      }
     }
+    let r = 255, g = 255, b = 255;
+    for (let i = layers.length - 1; i >= 0; i--) {
+      const [lr, lg, lb, la] = layers[i];
+      r = lr * la + r * (1 - la);
+      g = lg * la + g * (1 - la);
+      b = lb * la + b * (1 - la);
+    }
+    return [r, g, b];
   };
-  if (document.body) walk(document.body);
-  return { ok: true, text: parts.filter(Boolean).join('\n') };
+  const subtreeHidden = (el, st) => {
+    if (st.display === 'none' || parseFloat(st.opacity) < 0.05 || st.contentVisibility === 'hidden') return true;
+    if (st.display === 'contents') return false;
+    if (el.checkVisibility && !el.checkVisibility({ checkVisibilityCSS: false, checkOpacity: true })) return true;
+    const r = el.getBoundingClientRect();
+    const clipped = st.overflow === 'hidden' || st.overflow === 'clip' || st.overflowX === 'hidden' || st.overflowY === 'hidden' || st.overflowX === 'clip' || st.overflowY === 'clip';
+    if (clipped && ((r.width <= 1 && r.height <= 1) || r.width === 0 || r.height === 0)) return true;
+    if (st.clip === 'rect(0px, 0px, 0px, 0px)' || st.clip === 'rect(1px, 1px, 1px, 1px)') return true;
+    if (st.clipPath && /^(?:inset\((?:50|100)%|circle\(0(?:px)?\b|polygon\(0(?:px)? 0(?:px)?\))/.test(st.clipPath)) return true;
+    const fixed = st.position === 'fixed';
+    const docRight = fixed ? r.right : r.right + window.scrollX;
+    const docBottom = fixed ? r.bottom : r.bottom + window.scrollY;
+    if ((r.width > 0 || r.height > 0) && (docRight <= -10 || docBottom <= -10)) return true;
+    return false;
+  };
+  const textHidden = (el, st) => {
+    if (st.visibility === 'hidden' || st.visibility === 'collapse') return true;
+    if (parseFloat(st.fontSize) < 1) return true;
+    if (parseFloat(st.textIndent) < -500) return true;
+    const clipText = st.backgroundClip === 'text' || st.webkitBackgroundClip === 'text';
+    if (!clipText) {
+      const fg = parseRgba(st.webkitTextFillColor || st.color) || parseRgba(st.color);
+      if (fg) {
+        if (fg[3] < 0.05) return true;
+        if (st.textShadow === 'none') {
+          const bg = bgOf(el);
+          if (bg) {
+            const a = fg[3];
+            const er = fg[0] * a + bg[0] * (1 - a);
+            const eg = fg[1] * a + bg[1] * (1 - a);
+            const eb = fg[2] * a + bg[2] * (1 - a);
+            if (Math.max(Math.abs(er - bg[0]), Math.abs(eg - bg[1]), Math.abs(eb - bg[2])) < 12) return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
+  const chunks = [];
+  const walk = (node, hostEl, hostSt) => {
+    if (!node) return;
+    if (node.nodeType === 3) {
+      const s = node.nodeValue;
+      if (!s || !s.trim()) {
+        if (s && s.length && chunks.length && !chunks[chunks.length - 1].endsWith('\n') && !chunks[chunks.length - 1].endsWith(' ')) chunks.push(' ');
+        return;
+      }
+      if (hostEl && hostSt && textHidden(hostEl, hostSt)) return;
+      chunks.push(s.replace(/\s+/g, ' '));
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const tag = node.tagName;
+    if (SKIP_TAGS.has(tag)) return;
+    if (tag === 'BR') { chunks.push('\n'); return; }
+    const st = getComputedStyle(node);
+    if (subtreeHidden(node, st)) return;
+    const block = BLOCK_DISPLAY.has(st.display);
+    if (block && chunks.length && !chunks[chunks.length - 1].endsWith('\n')) chunks.push('\n');
+    const kids = tag === 'SLOT' ? node.assignedNodes({ flatten: true }) : (node.shadowRoot ? node.shadowRoot.childNodes : node.childNodes);
+    for (const child of kids) walk(child, node, st);
+    if (block && chunks.length && !chunks[chunks.length - 1].endsWith('\n')) chunks.push('\n');
+    else if (tag === 'TD' || tag === 'TH') chunks.push(' ');
+  };
+  const extract = (root) => {
+    if (!root) return '';
+    walk(root, root, getComputedStyle(root));
+    return chunks.join('').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  };
+  return { ok: true, text: extract(document.body) };
 })()
 text_js(Some("main \"x\""))
 (() => {
   const el = document.querySelector("main \"x\"");
   if (!el) return { ok: false, error: 'selector not found: ' + "main \"x\"" };
-  return { ok: true, text: (el.innerText || el.textContent || '').trim() };
+  const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD']);
+  const BLOCK_DISPLAY = new Set(['block', 'flex', 'grid', 'table', 'table-row', 'table-caption', 'list-item', 'flow-root']);
+  const parseRgba = (s) => {
+    const m = s && s.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?\s*\)/);
+    return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null;
+  };
+  const bgOf = (el) => {
+    const layers = [];
+    for (let n = el; n; n = n.parentElement || n.getRootNode().host) {
+      const st = getComputedStyle(n);
+      if (st.backgroundImage && st.backgroundImage !== 'none') return null;
+      const c = parseRgba(st.backgroundColor);
+      if (c && c[3] > 0) {
+        layers.push(c);
+        if (c[3] >= 0.99) break;
+      }
+    }
+    let r = 255, g = 255, b = 255;
+    for (let i = layers.length - 1; i >= 0; i--) {
+      const [lr, lg, lb, la] = layers[i];
+      r = lr * la + r * (1 - la);
+      g = lg * la + g * (1 - la);
+      b = lb * la + b * (1 - la);
+    }
+    return [r, g, b];
+  };
+  const subtreeHidden = (el, st) => {
+    if (st.display === 'none' || parseFloat(st.opacity) < 0.05 || st.contentVisibility === 'hidden') return true;
+    if (st.display === 'contents') return false;
+    if (el.checkVisibility && !el.checkVisibility({ checkVisibilityCSS: false, checkOpacity: true })) return true;
+    const r = el.getBoundingClientRect();
+    const clipped = st.overflow === 'hidden' || st.overflow === 'clip' || st.overflowX === 'hidden' || st.overflowY === 'hidden' || st.overflowX === 'clip' || st.overflowY === 'clip';
+    if (clipped && ((r.width <= 1 && r.height <= 1) || r.width === 0 || r.height === 0)) return true;
+    if (st.clip === 'rect(0px, 0px, 0px, 0px)' || st.clip === 'rect(1px, 1px, 1px, 1px)') return true;
+    if (st.clipPath && /^(?:inset\((?:50|100)%|circle\(0(?:px)?\b|polygon\(0(?:px)? 0(?:px)?\))/.test(st.clipPath)) return true;
+    const fixed = st.position === 'fixed';
+    const docRight = fixed ? r.right : r.right + window.scrollX;
+    const docBottom = fixed ? r.bottom : r.bottom + window.scrollY;
+    if ((r.width > 0 || r.height > 0) && (docRight <= -10 || docBottom <= -10)) return true;
+    return false;
+  };
+  const textHidden = (el, st) => {
+    if (st.visibility === 'hidden' || st.visibility === 'collapse') return true;
+    if (parseFloat(st.fontSize) < 1) return true;
+    if (parseFloat(st.textIndent) < -500) return true;
+    const clipText = st.backgroundClip === 'text' || st.webkitBackgroundClip === 'text';
+    if (!clipText) {
+      const fg = parseRgba(st.webkitTextFillColor || st.color) || parseRgba(st.color);
+      if (fg) {
+        if (fg[3] < 0.05) return true;
+        if (st.textShadow === 'none') {
+          const bg = bgOf(el);
+          if (bg) {
+            const a = fg[3];
+            const er = fg[0] * a + bg[0] * (1 - a);
+            const eg = fg[1] * a + bg[1] * (1 - a);
+            const eb = fg[2] * a + bg[2] * (1 - a);
+            if (Math.max(Math.abs(er - bg[0]), Math.abs(eg - bg[1]), Math.abs(eb - bg[2])) < 12) return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
+  const chunks = [];
+  const walk = (node, hostEl, hostSt) => {
+    if (!node) return;
+    if (node.nodeType === 3) {
+      const s = node.nodeValue;
+      if (!s || !s.trim()) {
+        if (s && s.length && chunks.length && !chunks[chunks.length - 1].endsWith('\n') && !chunks[chunks.length - 1].endsWith(' ')) chunks.push(' ');
+        return;
+      }
+      if (hostEl && hostSt && textHidden(hostEl, hostSt)) return;
+      chunks.push(s.replace(/\s+/g, ' '));
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const tag = node.tagName;
+    if (SKIP_TAGS.has(tag)) return;
+    if (tag === 'BR') { chunks.push('\n'); return; }
+    const st = getComputedStyle(node);
+    if (subtreeHidden(node, st)) return;
+    const block = BLOCK_DISPLAY.has(st.display);
+    if (block && chunks.length && !chunks[chunks.length - 1].endsWith('\n')) chunks.push('\n');
+    const kids = tag === 'SLOT' ? node.assignedNodes({ flatten: true }) : (node.shadowRoot ? node.shadowRoot.childNodes : node.childNodes);
+    for (const child of kids) walk(child, node, st);
+    if (block && chunks.length && !chunks[chunks.length - 1].endsWith('\n')) chunks.push('\n');
+    else if (tag === 'TD' || tag === 'TH') chunks.push(' ');
+  };
+  const extract = (root) => {
+    if (!root) return '';
+    walk(root, root, getComputedStyle(root));
+    return chunks.join('').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  };
+  return { ok: true, text: extract(el) };
 })()
 scroll_js(Down, 120, None)
 (() => {

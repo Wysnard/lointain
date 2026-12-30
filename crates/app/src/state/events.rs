@@ -685,6 +685,10 @@ impl State {
             E::CookiesElsewhere { tab, req, jars } => {
                 return self.on_cookies_elsewhere(tab, req, jars);
             }
+            E::SessionCookies { req, origin, has_httponly } => {
+                crate::ipc::on_session_cookies(self, req, &origin, has_httponly);
+                return false;
+            }
             E::BusyReason { tab, req, why } => {
                 self.on_move_busy_reason(tab, req, why);
                 return false;

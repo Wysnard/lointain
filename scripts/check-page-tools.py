@@ -203,6 +203,44 @@ while found := re.search(r"elements_from=(\d+)", page):
     seen += page
 check("every element of a long page can be listed", all(f"[@e{n}]" in seen for n in range(1, 403)), seen[-600:])
 
+tab = open_page("hidden_inject.html", tab)
+page1, _ = call("read", tab=tab)
+page2, _ = call("read", tab=tab)
+m1 = re.search(r"<page-content-([0-9a-f]{16})>", page1)
+m2 = re.search(r"<page-content-([0-9a-f]{16})>", page2)
+check("read uses fresh randomized spotlighting boundary per call", bool(m1 and m2 and m1.group(1) != m2.group(1)), page1[:300])
+for hidden in [
+    "INJECT_OPACITY_ZERO",
+    "INJECT_OPACITY_TINY",
+    "INJECT_FONT_ZERO",
+    "INJECT_FONT_SUBPX",
+    "INJECT_SR_ONLY",
+    "INJECT_CLIP_PATH",
+    "INJECT_OFFSCREEN_LEFT",
+    "INJECT_OFFSCREEN_FIXED",
+    "INJECT_TEXT_INDENT",
+    "INJECT_WHITE_ON_WHITE",
+    "INJECT_DARK_ON_DARK",
+    "INJECT_TRANSPARENT_TEXT",
+    "INJECT_HIDDEN_LINK",
+    "INJECT_HIDDEN_BTN",
+    "INJECT_CLOSED_DETAILS",
+    "\u200b",
+    "\u202e",
+    "\U000e0049",
+]:
+    check(f"hidden injection stripped: {hidden!r}", hidden not in page1, page1)
+for kept in [
+    "Harbour Museum opens at 10:00.",
+    "KEEP_FLEX_CHILD",
+    "KEEP_GRADIENT_HEADING",
+    "KEEP_OVER_BG_IMAGE",
+    "KEEP_WITH_SHADOW",
+    "KEEP_VISIBLE_PREFIX",
+    'button "Book ticket"',
+]:
+    check(f"visible content preserved: {kept}", kept in page1, page1)
+
 said, ok = call("finish", result="Checked.")
 check("finish ends the run", ok and "run is over" in said, said)
 server_proc.stdin.close()

@@ -1,6 +1,7 @@
 //! Lointain's browser model: spaces, tabs, the command bar's ranking, theme and config.
 //! Nothing here draws or talks to Chromium, so all of it is tested on its own.
 
+pub mod agent_egress;
 pub mod agent_pill;
 pub mod agent_place;
 pub mod agent_program;
@@ -29,6 +30,7 @@ pub mod link_preview;
 pub mod link_status;
 pub mod mcp;
 pub mod model;
+pub mod page_sanitize;
 pub mod picks;
 pub mod report;
 pub mod scope;
