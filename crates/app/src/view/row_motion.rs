@@ -1,30 +1,23 @@
-//! How the sidebar's rows move when one opens, closes or folds: the row that changed goes first
-//! and the rows under it follow a beat apart, or together when they are pushed down by more than
-//! one row, where the first to go would run into the ones still waiting. Nothing fades: a row that leaves is cut by the row
-//! closing over it, one that arrives is uncovered as the rows under it make way.
+//! How the sidebar's rows move when one opens, closes or folds: all that move, move together.
+//! Nothing fades: a row that leaves is cut by the row closing over it, a tab that opens slides down
+//! from behind the row above it as the rows under it make way.
 //!
 //! The order drawn last is kept here and compared with the order about to be drawn, so every way
 //! a row comes or goes (a click, a key, Undo, an agent) moves the same without saying so. The view
 //! compares them itself (`look`, before it draws a row): worked out in `poll`, the first frame of a
-//! change would be drawn without its delays. `poll` forgets them once the rows are in place, so
-//! what moves the rows for another reason later does not play them again.
+//! change would be drawn without it. `poll` forgets it once the rows are in place.
 
 use std::collections::HashMap;
 
 use lointain_core::{FolderId, Section, Space, SpaceId, TabId};
-use rune::{Anim, AnimExt, Curve, Edge, El, Effect, Reveal, Spring, SpringPair, Transition};
+use rune::{Anim, Curve, Edge, El, Effect, Reveal, Transition};
 
+pub(super) use crate::motion::MOVE as ROW;
+use crate::motion::{cut, from_behind};
 use crate::state::State;
 
-/// A row's own movement: quick, and it stops where it lands.
-pub(super) const ROW: Spring = Spring::new(0.2, 0.0);
-/// How long after the row above it each row sets off, in seconds.
-const BEAT: f32 = 0.024;
-/// Rows further down than this go together, so a long list is as quick as a short one.
-const MAX_BEATS: u8 = 5;
-
-/// When the last row has landed, in seconds after the change: its beats, then its own movement.
-const SETTLED: f64 = 0.45;
+/// When every row has landed, in seconds after the change.
+const SETTLED: f64 = 0.35;
 
 /// A row of the list, or a folder's header with whether it is open.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -43,10 +36,8 @@ pub(super) enum Arrival {
     /// It is simply there: a Space switch, a folder's rows (their folder uncovers them), a drop.
     #[default]
     Whole,
-    /// Uncovered from its top edge.
-    Uncovered,
-    /// Slid in from the page, which a link opened behind it comes from.
-    FromPage,
+    /// Slid down from behind the row above it: a tab that opens.
+    FromAbove,
 }
 
 /// The order last drawn, and what the last change to it asks of the rows.
@@ -54,8 +45,8 @@ pub(super) enum Arrival {
 pub struct RowMotion {
     space: Option<SpaceId>,
     order: Vec<(Item, Home)>,
-    beats: HashMap<Item, u8>,
-    arrived: Option<(TabId, Arrival)>,
+    /// The one tab the change opened.
+    arrived: Option<TabId>,
     /// The last change was within one Space, with motion on: what left is cut, not just gone.
     cut: bool,
     /// Rows are on their way: since the clock said, once `poll` has seen it.
@@ -100,7 +91,6 @@ impl RowMotion {
         }
         let was = std::mem::replace(&mut self.order, order);
         let same_space = self.space.replace(sp.id) == Some(sp.id);
-        self.beats.clear();
         self.arrived = None;
         self.cut = same_space && !reduced_motion;
         self.moving = self.cut.then_some(None);
@@ -109,27 +99,6 @@ impl RowMotion {
             return;
         }
         let old: HashMap<Item, Home> = was.iter().copied().collect();
-        let place: HashMap<Item, usize> = was.iter().enumerate().map(|(n, (i, _))| (*i, n)).collect();
-        let first = was.iter().zip(&self.order).take_while(|(a, b)| a == b).count();
-        // One that changed its part of the list is what moved: it leads, and does not follow.
-        let followers = self.order.iter().enumerate().skip(first).filter(|(_, (i, home))| old.get(i) == Some(home));
-        let mut beat = 0;
-        let mut carried = None;
-        for (n, &(i, (_, folder))) in followers {
-            // A folder that follows carries its rows: they take no beat of their own, or the
-            // folder under it would wait for each and be run into.
-            if folder.is_some() && folder == carried {
-                continue;
-            }
-            if let Item::Folder(f, _) = i {
-                carried = Some(f);
-            }
-            if n > place[&i] + 1 {
-                continue;
-            }
-            self.beats.insert(i, beat);
-            beat = (beat + 1).min(MAX_BEATS);
-        }
         self.opened = self.order.iter().find_map(|(i, _)| match *i {
             Item::Folder(f, true) if old.contains_key(&Item::Folder(f, false)) => Some(f),
             _ => None,
@@ -143,7 +112,7 @@ impl RowMotion {
             _ => None,
         });
         if let (Some(t), None) = (new.next(), new.next()) {
-            self.arrived = Some((t, if sp.active == Some(t) { Arrival::Uncovered } else { Arrival::FromPage }));
+            self.arrived = Some(t);
         }
     }
 
@@ -158,7 +127,6 @@ impl RowMotion {
         }
         self.moving = None;
         self.arrived = None;
-        self.beats.clear();
         self.opened.take().is_some()
     }
 
@@ -177,31 +145,14 @@ impl RowMotion {
         !self.cut
     }
 
-    pub(super) fn beat_of_tab(&self, id: TabId) -> u8 {
-        self.beats.get(&Item::Tab(id)).copied().unwrap_or(0)
-    }
-
     pub(super) fn arrival_of(&self, id: TabId) -> Arrival {
-        self.arrived.filter(|a| a.0 == id).map(|a| a.1).unwrap_or_default()
+        if self.arrived == Some(id) { Arrival::FromAbove } else { Arrival::Whole }
     }
 
-    /// When a folder with its rows sets off, and a section of folders with its first.
-    pub(super) fn folder(&self, id: FolderId, open: bool) -> Anim {
-        self.part(self.beats.get(&Item::Folder(id, open)))
-    }
-
-    pub(super) fn new_tab(&self) -> Anim {
-        self.part(self.beats.get(&Item::NewTab))
-    }
-
-    /// When the loose tabs set off: with their first row.
-    pub(super) fn loose(&self, first: Option<TabId>) -> Anim {
-        self.part(first.and_then(|t| self.beats.get(&Item::Tab(t))))
-    }
-
-    /// Every Space draws the same parts, so on a switch they land where the new one has them.
-    fn part(&self, beat: Option<&u8>) -> Anim {
-        if self.cut { after(beat.copied().unwrap_or(0)) } else { Anim::INSTANT }
+    /// How a part of the list moves (New tab, a folder with its rows, the loose tabs). Every Space
+    /// draws the same parts, so on a switch they land where the new one has them.
+    pub(super) fn part(&self) -> Anim {
+        if self.cut { ROW.into() } else { Anim::INSTANT }
     }
 
     /// `part` of the list, with how rows leave it: closed over by the next one, or just gone with
@@ -226,32 +177,15 @@ pub(super) fn look(s: &State, reduced_motion: bool) {
     s.row_motion.borrow_mut().update(s.b.current(), reduced_motion);
 }
 
-pub(super) fn after(beats: u8) -> Anim {
-    ROW.delay(f32::from(beats) * BEAT)
-}
-
-/// The row's place closes and what is left of it is cut at the seam. Rune ends every exit with a
-/// fade: it is held to the last hundredth, when nothing of the row shows.
-fn cut() -> Transition {
-    Transition::identity().hold_layout().fade_last(0.01).springs(SpringPair::new(ROW, ROW))
-}
-
 /// Shown from its top edge down, as the rows under it make way.
 fn uncover() -> Transition {
-    Transition {
-        insertion: Effect { reveal: Some(Reveal { edge: Edge::Top, feather: 1.0 }), ..Effect::IDENTITY },
-        ..cut()
-    }
+    Transition { insertion: Effect { reveal: Some(Reveal { edge: Edge::Top, feather: 1.0 }), ..Effect::IDENTITY }, ..cut() }
 }
 
-/// How a row arrives, in a sidebar `width` wide.
-pub(super) fn arrive(a: Arrival, width: f32, on_right: bool) -> Transition {
+/// How a row arrives.
+pub(super) fn arrive(a: Arrival) -> Transition {
     match a {
         Arrival::Whole => Transition::none(),
-        Arrival::Uncovered => uncover(),
-        Arrival::FromPage => Transition {
-            insertion: Effect { offset: rune::Vec2 { x: if on_right { -width } else { width }, y: 0.0 }, ..Effect::IDENTITY },
-            ..cut()
-        },
+        Arrival::FromAbove => Transition { insertion: from_behind(Edge::Top), ..cut() },
     }
 }

@@ -1146,6 +1146,7 @@ pub fn beside(s: &State, page_w: f32) -> f32 {
 
 /// In its own window, which is as large as it is.
 pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
+    crate::motion::still(cx);
     let reduced = cx.system_reduced_motion();
     cx.reduced_motion(reduced);
     let l = crate::view::look(s);

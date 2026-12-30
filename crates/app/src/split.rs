@@ -807,7 +807,7 @@ pub(crate) fn controls_rect(s: &State) -> Option<[f32; 4]> {
     })
 }
 
-pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, opaque: bool) -> Option<El> {
+pub(crate) fn controls(s: &State, l: &Look, inline: bool, opaque: bool) -> Option<El> {
     let [x, y, w, h] = controls_rect(s)?;
     let sp = s.b.active_split()?;
     let in_private = s.b.in_private();
@@ -886,7 +886,6 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
         rail.key(CONTROLS)
             .role("toolbar")
             .label("Split view")
-            .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
             .size(w, h)
             .padding(4.0)
             .gap(2.0)

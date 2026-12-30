@@ -9,7 +9,7 @@ use crate::state::State;
 
 use super::pins::insert_line_color;
 use super::row_motion::{self, Arrival};
-use super::{audio_button, favicon, hand, sidebar_on_right};
+use super::{audio_button, favicon, hand};
 
 /// A split's two tabs as one row, like the pair on screen: left (or top) page first, each half
 /// its own tab (click to give it the keys, drag it out, close it). The half with the keys is lit.
@@ -186,7 +186,6 @@ pub(super) fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active
         | (u32::from(s.sidebar_keys.on_tab(id)) << 21)
         | (u32::from(crate::agent_task::working(s, id).is_some()) << 22)
         | (u32::from(crate::agent_task::working(s, id) == Some(lointain_core::agent_row::Provider::Codex)) << 29)
-        | (u32::from(s.row_motion.borrow().beat_of_tab(id)) << 23)
         | ((s.row_motion.borrow().arrival_of(id) as u32) << 26)
         | (u32::from(s.row_motion.borrow().went_out(id)) << 28);
     let version = (
@@ -261,13 +260,13 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
     }
     let cell = tab_row::cell(r, is_first, nested);
     let cell = if s.drag.is_some() { cell.instant_changes() } else { cell };
-    // A row sets off a beat after the one above it, and a new one arrives in its own way: a drop,
-    // a space switch and a split merge are simply there (`row_motion.rs`).
+    // A tab that opens slides out from behind the row above it: a drop, a space switch and a split
+    // merge are simply there (`row_motion.rs`).
     let motion = s.row_motion.borrow();
     let arrival = if s.drag.is_some() { Arrival::Whole } else { motion.arrival_of(id) };
     let cell = cell
-        .frame_motion(row_motion::after(motion.beat_of_tab(id)))
-        .transition(row_motion::arrive(arrival, s.theme.layout.sidebar_width, sidebar_on_right(s)));
+        .frame_motion(row_motion::ROW)
+        .transition(row_motion::arrive(arrival));
     // Moved to a folder or another section without the mouse, it travels there from its old
     // place. A dragged row does not: the hand has already brought it.
     if s.drag.is_some() { cell } else { cell.matched(format!("row-{}", id.0)).matched_motion(row_motion::ROW) }

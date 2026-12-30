@@ -9,10 +9,11 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
 
-use rune::{Color, Cursor, El, ImageCache, Pixels, SurfaceFit, Transition, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, Edge, El, ImageCache, Pixels, SurfaceFit, Transition, col, el, icon, row, spacer, text};
 
 use crate::icons;
 use crate::look::{Edges, Look};
+use crate::motion::{cut, from_behind, slide};
 use crate::state::{BarMode, State};
 
 /// Desktop alpine dusk horizon height as a fraction of window width (`min(38vw, 47%)`).
@@ -384,7 +385,6 @@ fn start_with_horizon<'a>(
     let badge_icon = if compact { 26.0 } else { 36.0 };
     let badge = row()
         .key("private-badge")
-        .transition(if reduced_motion { Transition::none() } else { Transition::scale(0.82).combined(Transition::opacity()) })
         .size(badge_size, badge_size)
         .center()
         .radius(badge_size * 0.5)
@@ -503,7 +503,6 @@ fn start_with_horizon<'a>(
             .fill(l.background)
             .border(1.0, l.tint_edge(m))
             .shade(l.shadow_lifted)
-            .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
             .child(
                 text("Sites you visit can still identify you. Your network provider or employer may also see which sites you visit.")
                     .font(l.font(12.0, 450.0).lh(if short { 17.0 } else { 19.2 }))
@@ -635,7 +634,7 @@ pub fn ended_notice(s: &State, l: &Look, msg: &str) -> Option<El> {
             .fill(l.card)
             .border(1.0, l.tint_edge(m))
             .shadow(0.0, 24.0, l.tint_lit(l.private))
-            .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
+            .transition(Transition { insertion: from_behind(Edge::Top), ..cut() })
             .child(row().size(30.0, 30.0).center().radius(15.0).fill(l.tint(m)).child(icon(&icons::MASK, 16.0).color(m)))
             .child(
                 col()
@@ -670,7 +669,7 @@ pub fn ended_strip(l: &Look, msg: &str) -> Option<El> {
             .radius(14.0)
             .fill(l.card)
             .border(1.0, l.tint_edge(m))
-            .transition(Transition::offset(0.0, -6.0).combined(Transition::opacity()))
+            .transition(slide(0.0, -38.0))
             .child(row().size(20.0, 20.0).center().radius(10.0).fill(l.tint(m)).child(icon(&icons::MASK, 12.0).color(m)))
             .child(text("Private browsing ended").font(l.font(l.size - 1.0, 650.0)).color(l.foreground))
             .child(if detail.is_empty() { el() } else { text(format!("· {detail}")).font(l.small()).color(l.muted_foreground) }),

@@ -150,7 +150,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
                 s.copy_hint.record_domain_width(r[2]);
             });
         }
-        if let Some(inline_hint) = crate::copy_hint::inline_el(s, l, &addr, has_site_trigger, unsafe_page, has_trailing, reduced_motion) {
+        if let Some(inline_hint) = crate::copy_hint::inline_el(s, l, &addr, has_site_trigger, unsafe_page, has_trailing) {
             domain_hit = domain_hit.child(inline_hint);
         }
         if s.copy_hint.is_visible() {
@@ -291,7 +291,6 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
     } else {
         None
     };
-    let first_row = rendered_rows.first().map(|r| r.1);
     let mut row_els: Vec<El> = Vec::with_capacity(rendered_rows.len() + 1);
     for (vis, &(raw, id)) in rendered_rows.iter().enumerate() {
         if own_row == Some(vis) && slot_vis.is_some() {
@@ -346,7 +345,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Section::Regular, p, tx))
         .child({
             let motion = s.row_motion.borrow();
-            motion.leaving(col().w_full().frame_motion(motion.loose(first_row))).children(row_els)
+            motion.leaving(col().w_full().frame_motion(motion.part())).children(row_els)
         });
     let rest = drag::item_target(
         s,
@@ -476,20 +475,21 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
         }
         list = list.child(kept);
     }
-    let above = s.row_motion.borrow().new_tab();
-    list = list.child(divider.frame_motion(above)).child(new_tab.frame_motion(above));
+    let part = s.row_motion.borrow().part();
+    list = list.child(divider.frame_motion(part)).child(new_tab.frame_motion(part));
     if let Some(rf) = reg_folders_el {
-        let first = sp.own_folders().next().map(|f| s.row_motion.borrow().folder(f.id, f.open));
-        list = list.child(rf.frame_motion(first.unwrap_or(above)));
+        list = list.child(rf.frame_motion(part));
     }
-    list = list.child(rest.frame_motion(s.row_motion.borrow().loose(first_row)));
+    list = list.child(rest.frame_motion(part));
     if let Some(agents) = agent_folders_section(s, l, active, reduced_motion) {
-        let first = sp.agent_folders().next().map(|f| s.row_motion.borrow().folder(f.id, f.open));
-        list = list.child(agents.frame_motion(first.unwrap_or(above)));
+        list = list.child(agents.frame_motion(part));
     }
     pane = pane.child(list);
     c = c.space(crate::space_swipe::pane(s, l, pane));
-    c = c.under(crate::downloads::view(s, l, win_h, downloads_budget, reduced_motion).map(|d| drag::nowhere(s, d)));
+    c = c.under(crate::downloads::view(s, l, win_h, downloads_budget, reduced_motion).map(|d| {
+        // It comes up from behind what is under it, and goes back there.
+        drag::nowhere(s, d).transition(if reduced_motion { Transition::none() } else { crate::motion::up_from_behind() })
+    }));
     c = c.under(tray_el.map(|tray| drag::nowhere(s, tray)));
     // The extension dock sits directly above the Spaces footer (profile-wide across spaces).
     c = c.under(ext_dock.map(|dock| drag::nowhere(s, dock)));
@@ -513,8 +513,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
         .foot(dots)
         .over(crate::site_info::panel(s, l, win_h, peeking).map(|p| drag::nowhere(s, p)))
         .over(crate::zoom::panel(s, l, peeking).map(|p| drag::nowhere(s, p)))
-        .over(crate::copy_hint::panel(s, l, &addr, has_site_trigger, unsafe_page, has_trailing, reduced_motion, peeking))
-        .over(crate::spaces_footer::reorder_tooltip(s, l, reduced_motion))
+        .over(crate::copy_hint::panel(s, l, &addr, has_site_trigger, unsafe_page, has_trailing, peeking))
+        .over(crate::spaces_footer::reorder_tooltip(s, l))
         .view()
         .key("sidebar")
         .on_wheel(move |s: &mut State, ev: rune::WheelEvent, tx: &mut Tx| {
@@ -1268,7 +1268,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
     let mut block = col()
         .key(format!("folder-block-{}", fid.0))
         .w_full()
-        .frame_motion(motion.folder(fid, is_open))
+        .frame_motion(motion.part())
         .transition(if dragging { Transition::none() } else { motion.open() })
         .child(header);
     block = motion.leaving(block);

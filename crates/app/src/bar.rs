@@ -273,6 +273,7 @@ pub fn group_heading_keys(g: &str, occ: usize) -> (String, String) {
 // ---- The bar view -------------------------------------------------------------------------------
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+    crate::motion::still(cx);
     let l = look(s);
     cx.focus_ring(2.0, 2.0, l.primary);
     // Opened with a key, whatever is here is there at once, whole, and gone at once.

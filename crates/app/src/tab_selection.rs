@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use lointain_core::{Browser, CloseOutcome, Placement, Section, Space, SpaceId, Split, TabId, TabKind};
 use lointain_ui::button::IconButton;
-use rune::{El, Mods, Transition, Tx, row, spacer, text};
+use rune::{El, Mods, Tx, row, spacer, text};
 
 use crate::drag::{ClosedTabRestore, MovedTabOrigin, Undo, UndoKind};
 use crate::icons;
@@ -250,7 +250,6 @@ pub fn tray(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
         .edge(border)
         .shade(shadow)
         .shrink_by(0.0)
-        .transition(if reduced_motion || s.is_multi_tab_drag() { Transition::none() } else { Transition::opacity() })
         .child(count_text)
         .child(spacer())
         .child(folder_btn)

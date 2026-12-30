@@ -1654,9 +1654,10 @@ pub(crate) fn glass_behind(s: &State, blur: bool) -> Option<fn(El) -> El> {
 
 /// Renders the tab context menu inside the full-window overlay (live) or inline layer (headless).
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+    crate::motion::still(cx);
     let l = look(s);
     cx.focus_ring(2.0, 2.0, l.primary);
-    let root = el().w_full().h_full().key("tab-menu-root").transition(Transition::none());
+    let root = crate::motion::hover_at_once(el().w_full().h_full().key("tab-menu-root").transition(Transition::none()));
     let Some(menu) = &s.tab_menu else {
         return root;
     };

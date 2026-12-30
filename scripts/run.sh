@@ -3,7 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/e2e-guard.sh
-app=$(scripts/bundle.sh "${1:-}" | tail -1)
+# bundle.sh refuses what it does not know, an empty argument included: it gets --release or nothing.
+release=""
+if [ "${1:-}" = --release ]; then release=--release; shift; fi
+if [ "${1:-}" = -- ]; then shift; elif [ $# -gt 0 ]; then echo "usage: scripts/run.sh [--release] [-- app args]" >&2; exit 2; fi
+app=$(scripts/bundle.sh ${release:+"$release"} | tail -1)
 # A stable signature lets the real keychain remember "Always Allow". An ad-hoc one changes every
 # rebuild, so the keychain would ask each time and no page loads until it's answered: those
 # builds use a fixed key instead (LOINTAIN_MOCK_KEYCHAIN=0 or 1 overrides either way).
@@ -20,4 +24,4 @@ fi
 # without colliding on Chromium's profile lock or mutating your daily-driver session.
 # Set LOINTAIN_HOME explicitly to target another folder.
 export LOINTAIN_HOME="${LOINTAIN_HOME:-$HOME/Library/Application Support/Lointain-Dev}"
-exec "$app/Contents/MacOS/lointain" "${@:2}"
+exec "$app/Contents/MacOS/lointain" "$@"

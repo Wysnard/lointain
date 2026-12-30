@@ -117,11 +117,9 @@ fn on_control_focus_change(control: u8) -> impl Fn(&mut State, bool, &mut Tx) + 
 
 /// How what comes by itself over the page arrives: it rises from the page's bottom edge, `by`
 /// points, so it is seen to, and goes back down the same way; `still`, it is just there, then
-/// gone. It is solid all the way: Rune ends every exit with a fade, held here to the last
-/// hundredth, out of sight. For the layer that holds it, which leaves with it.
+/// gone. For the layer that holds it, which leaves with it.
 pub(crate) fn rise(by: f32, still: bool) -> Transition {
-    let spring = rune::Spring::new(0.2, 0.0);
-    if still { Transition::none() } else { Transition::offset(0.0, by).fade_last(0.01).springs(rune::SpringPair::new(spring, spring)) }
+    if still { Transition::none() } else { crate::motion::slide(0.0, by) }
 }
 
 /// How much further than out of sight it goes: the last points of a spring are its slowest.
@@ -249,6 +247,7 @@ pub fn inline_layer(s: &State, l: &Look, cx: &Cx<State>) -> Option<El> {
 
 /// View for the live non-activating toast overlay panel (`overlay::TOAST_KEY`).
 pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
+    crate::motion::still(cx);
     if s.welcome.open {
         return el().w_full().h_full();
     }

@@ -83,7 +83,7 @@ bar_width = 680.0
 
 [motion]
 bar = 0.26
-sidebar = 0.32
+sidebar = 0.24
 
 [effects]
 bar_blur = true

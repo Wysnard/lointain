@@ -1,5 +1,5 @@
-//! How the sidebar's rows move (`view/row_motion.rs`): the row that changed goes first, the rows
-//! under it follow a beat apart, and none of them fades.
+//! How the sidebar's rows move (`view/row_motion.rs`): those that move, move together, a tab that
+//! opens comes out from behind the row above it, and none of them fades.
 
 use lointain::state::State;
 use lointain_core::config::Config;
@@ -71,22 +71,22 @@ fn watch(rt: &mut Runtime<State>, change: impl FnOnce(&mut State), n: usize, mut
 }
 
 #[test]
-fn closing_a_tab_moves_the_rows_under_it_one_after_the_other_and_nothing_fades() {
+fn closing_a_tab_moves_the_rows_under_it_together_and_nothing_fades() {
     let Rows { mut rt, loose, .. } = rows(false);
     let [a, b, c, d] = loose[..] else { unreachable!() };
     let (above, from) = (y(&rt, a), [y(&rt, c), y(&rt, d)]);
-    let (mut led, mut cut) = (false, false);
+    let (mut moved, mut cut) = (0, false);
     watch(&mut rt, |s| s.close(b), 40, |rt| {
         let gone = [from[0] - y(rt, c), from[1] - y(rt, d)];
-        assert!(gone[0] >= gone[1] - 0.01, "the nearer row is never behind: {gone:?}");
-        led |= gone[0] > gone[1] + 1.0;
+        assert!((gone[0] - gone[1]).abs() < 0.01, "they move as one: {gone:?}");
+        moved += usize::from(gone[0] > 1.0 && gone[0] < 35.0);
         assert_eq!(y(rt, a), above, "a row above stays put");
         if let Some(e) = leaving(rt, &format!("tab-cell-{}", b.0)).filter(|e| e.rect[3] > 1.0) {
             cut |= e.rect[3] < 30.0;
             assert!(e.opacity > 0.99, "the closed row is cut, not faded: {}", e.opacity);
         }
     });
-    assert!(led, "the nearer row sets off first");
+    assert!(moved > 3, "and are seen to");
     assert!(cut, "the closed row's place closes over it");
     assert_eq!([y(&rt, c), y(&rt, d)], [from[0] - 36.0, from[1] - 36.0]);
 }
@@ -109,25 +109,57 @@ fn folding_a_folder_closes_over_its_rows_without_a_fade() {
 }
 
 #[test]
-fn a_link_opened_behind_slides_in_from_the_page() {
-    let Rows { mut rt, loose, .. } = rows(false);
-    let mut xs = vec![];
-    watch(
-        &mut rt,
-        |s| {
-            let e = Event::OpenTab { from: loose[0].0, url: "https://behind.example/".into(), foreground: false, private: false };
-            s.on_engine(e, &mut rune::Tx::default());
-        },
-        40,
-        |rt| {
-            let cell = rt.elements().into_iter().find(|e| e.text.as_deref().is_some_and(|t| t.contains("behind")));
-            xs.extend(cell.map(|e| (e.rect[0], e.opacity)));
-        },
-    );
-    let rest = xs.last().expect("the new row is drawn").0;
-    assert!(xs[0].0 > rest + 60.0, "it starts on the page's side: {xs:?}");
-    assert!(xs.windows(2).all(|w| w[1].0 <= w[0].0 + 0.01), "and never turns back: {xs:?}");
-    assert!(xs.iter().all(|x| x.1 > 0.99), "whole all the way: {xs:?}");
+fn a_tab_that_opens_slides_down_from_behind_the_row_above_it() {
+    for foreground in [false, true] {
+        let Rows { mut rt, loose, .. } = rows(false);
+        let mut seen = vec![];
+        watch(
+            &mut rt,
+            |s| {
+                let e = Event::OpenTab { from: loose[0].0, url: "https://behind.example/".into(), foreground, private: false };
+                s.on_engine(e, &mut rune::Tx::default());
+            },
+            40,
+            |rt| {
+                let new = rt.state.b.current().tabs.iter().copied().find(|t| !loose.contains(t));
+                let Some(cell) = new.and_then(|t| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(&format!("tab-cell-{}", t.0)))) else { return };
+                let above = rt.elements().into_iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("tab-cell-")) && e.rect[1] < cell.rect[1] - 0.5);
+                let edge = above.map(|e| e.rect[1] + e.rect[3]).fold(0.0, f32::max);
+                seen.push((cell.rect, cell.visible, cell.opacity, edge));
+            },
+        );
+        let rest = seen.last().expect("the new row is drawn").0;
+        assert!(seen[0].0[1] < rest[1] - 15.0, "it starts higher: {seen:?}");
+        assert!(seen.iter().all(|s| s.0[0] == rest[0]), "straight down: {seen:?}");
+        assert!(seen.windows(2).all(|w| w[1].0[1] >= w[0].0[1] - 0.01), "and never turns back: {seen:?}");
+        assert!(seen.iter().all(|s| s.2 > 0.99), "whole all the way: {seen:?}");
+    }
+}
+
+/// ⌘S: the page and the sidebar's edge are one line all the way, both solid, and at rest in 0.3 s.
+/// The page was once taken for a new one, which came in over the old one going out.
+#[test]
+fn hiding_the_sidebar_slides_it_out_solid_with_one_page_beside_it() {
+    let Rows { mut rt, .. } = rows(false);
+    let mut edges = vec![];
+    for shown in [false, true] {
+        edges.clear();
+        watch(&mut rt, |s| s.run(lointain_core::commands::Action::ToggleSidebar, &mut rune::Tx::default()), 40, |rt| {
+            let els = rt.elements();
+            let part = |key: &str| els.iter().filter(|e| e.key.as_deref() == Some(key)).collect::<Vec<_>>();
+            let (page, side, strip) = (part("page-area"), part("sidebar-slot"), part("strip-slot"));
+            assert_eq!(page.len(), 1, "one page");
+            assert!(page.iter().chain(&side).chain(&strip).all(|e| e.opacity > 0.99 && !e.exiting), "solid");
+            let edge = page[0].rect[0];
+            for (x, what) in [(side.first().map(|e| e.rect[2]), "the sidebar ends"), (strip.first().map(|e| e.rect[0]), "the strip begins")] {
+                assert!(x.is_none_or(|x| (x - edge).abs() < 1.0), "{what} where the page begins: {x:?} {edge}");
+            }
+            edges.push(edge);
+        });
+        assert!(edges.windows(2).filter(|w| (w[0] - w[1]).abs() > 1.0).count() > 5, "it is seen to move: {edges:?}");
+        assert!((edges[18] - edges[39]).abs() < 1.0, "at rest in 0.3 s: {edges:?}");
+        assert_eq!(edges[39] > 100.0, shown);
+    }
 }
 
 #[test]
@@ -266,7 +298,7 @@ fn a_row_still_closing_does_not_follow_into_the_next_space() {
     });
 }
 
-/// The delays of one change are not played again by the next thing that moves the rows (F8).
+/// What one change asked of the rows is not played again by the next thing that moves them (F8).
 #[test]
 fn once_the_rows_are_in_place_the_change_is_forgotten() {
     let Rows { mut rt, loose, .. } = rows(false);
@@ -347,4 +379,33 @@ fn the_last_sliver_of_a_closed_row_does_not_linger() {
     watch(&mut rt, |s| s.close(loose[3]), 30, |rt| left.extend(leaving(rt, &cell).filter(|e| e.opacity > 0.0).map(|e| (e.rect[3], e.opacity))));
     assert!(left.len() > 4, "it is seen to close: {left:?}");
     assert!(left.iter().filter(|e| e.0 < 4.0).count() <= 1, "{left:?}");
+}
+
+/// The downloads panel comes up from behind what is under it as the first one starts, and the
+/// sidebar comes over the window's edge: solid, both, and one way.
+#[test]
+fn the_downloads_panel_and_the_peeking_sidebar_slide_in_solid() {
+    let Rows { mut rt, .. } = rows(false);
+    let track = |rt: &mut Runtime<State>, key: &str, axis: usize, change: &dyn Fn(&mut State)| -> Vec<f32> {
+        let mut at = vec![];
+        watch(rt, change, 40, |rt| {
+            let Some(e) = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting) else { return };
+            assert!(e.opacity > 0.99, "{key} fades: {}", e.opacity);
+            at.push(e.rect[axis]);
+        });
+        at
+    };
+    let ys = track(&mut rt, "downloads", 1, &|s| {
+        let state = lointain_engine::DownloadState::Going;
+        let (name, path) = ("map.pdf".into(), "/tmp/map.pdf".into());
+        let d = lointain_engine::Download { id: 1, tab: 0, name, path, received: 1, total: 9, speed: 1, state, url: "https://a.example/map.pdf".into(), private: false };
+        s.on_engine(Event::Download(d), &mut rune::Tx::default());
+    });
+    let rest = *ys.last().expect("the panel is drawn");
+    assert!(ys[0] > rest + 60.0 && ys.windows(2).all(|w| w[1] <= w[0] + 0.01), "up: {ys:?}");
+
+    watch(&mut rt, |s| s.run(lointain_core::commands::Action::ToggleSidebar, &mut rune::Tx::default()), 40, |_| ());
+    let xs = track(&mut rt, "sidebar-peek", 0, &|s| s.peek.show_sticky());
+    let rest = *xs.last().expect("the sidebar peeks");
+    assert!(xs[0] < rest - 150.0 && xs.windows(2).all(|w| w[1] >= w[0] - 0.01), "from the edge: {xs:?}");
 }

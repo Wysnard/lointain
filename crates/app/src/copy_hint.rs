@@ -20,7 +20,7 @@ use std::cell::Cell;
 use std::time::Duration;
 
 use lointain_core::TabId;
-use rune::{Color, El, Transition, Tx, row, text};
+use rune::{Color, El, Tx, row, text};
 
 use crate::look::{Edges, Look};
 use crate::state::State;
@@ -402,7 +402,6 @@ pub fn inline_el(
     has_site_trigger: bool,
     unsafe_page: bool,
     has_zoom_badge: bool,
-    reduced_motion: bool,
 ) -> Option<El> {
     if !s.copy_hint.is_visible() || !can_show(s) {
         return None;
@@ -424,7 +423,6 @@ pub fn inline_el(
         .pin(None, Some(0.0), Some(0.0), Some(0.0))
         .gap(2.0)
         .center_y()
-        .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
         .child(
             text("Copy")
                 .key("copy-hint-label")
@@ -449,7 +447,6 @@ pub fn panel(
     has_site_trigger: bool,
     unsafe_page: bool,
     has_zoom_badge: bool,
-    reduced_motion: bool,
     peeking: bool,
 ) -> Option<El> {
     if !s.copy_hint.is_visible() || !can_show(s) {
@@ -481,7 +478,6 @@ pub fn panel(
         .fill(l.card)
         .edge(l.border_float)
         .shade(l.shadow_chip)
-        .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
         .child(
             text("Copy link")
                 .key("copy-hint-label")

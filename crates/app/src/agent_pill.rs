@@ -68,7 +68,7 @@ use lointain_core::keys::AgentKey;
 use lointain_core::{Folder, FolderId, SpaceId, TabId, url};
 use lointain_engine::Command;
 use lointain_engine::seam::Host;
-use lointain_ui::agent_pill::{self as ui_pill, AgentCard, AgentPill, CARD_W, HEAD_H, MIN_H as PILL_H, PILL_W};
+use lointain_ui::agent_pill::{self as ui_pill, AgentCard, AgentPill, CARD_W, HEAD_H, LINE_DOWN, MIN_H as PILL_H, PILL_W};
 use lointain_ui::button::{Button, IconButton};
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Transition, Tx, col, el, icon, row, text};
 
@@ -549,6 +549,11 @@ pub fn clearance_at(s: &State, clock: f64) -> f32 {
     };
     let ahead = if to[1] > g.start[1] { 2.0 / 60.0 } else { 0.0 };
     over(s, g.size(to, clock + ahead))
+}
+
+/// Until when the box is between two shapes.
+pub(crate) fn growing_until(s: &State) -> Option<f64> {
+    s.pills.from.map(|g| g.until)
 }
 
 /// The box between two shapes: something beside it has to follow.
@@ -1392,18 +1397,26 @@ impl<'a> HeadInputs<'a> {
 fn head(l: &Look, card: AgentCard, inp: &HeadInputs<'_>) -> El {
     rune::memo("agent-head", inp, || {
         count_view_build();
-        let fid = inp.fid;
-        let time = inp.time_secs.map(|secs| lointain_core::agent_row::elapsed(secs * 1000));
-        let button = match inp.phase {
-            Phase::Works if inp.outside => Some(card.stop(stop_run(fid))),
-            Phase::Answered if inp.copyable => Some(card.copy(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)))),
-            _ => None,
-        };
-        let ends = [ui_pill::shrink(l, once_ready(shrink))].into_iter().chain(inp.phase.over().then(|| ui_pill::close(l, once_ready(close))));
-        let m = icons::agent_el(l, inp.agent_name, 18.0);
-        handle(card.head(m, inp.asked, time.as_deref(), others(l, inp.more_n).into_iter().chain(button).chain(ends)))
+        handle(head_of(l, card, inp, icons::agent_el(l, inp.agent_name, 18.0)))
             .cursor(if inp.grabbing { rune::Cursor::Grabbing } else { rune::Cursor::Grab })
     })
+}
+
+fn head_of(l: &Look, card: AgentCard, inp: &HeadInputs<'_>, mark: El) -> El {
+    let fid = inp.fid;
+    let time = inp.time_secs.map(|secs| lointain_core::agent_row::elapsed(secs * 1000));
+    let button = match inp.phase {
+        Phase::Works if inp.outside => Some(card.stop(stop_run(fid))),
+        Phase::Answered if inp.copyable => Some(card.copy(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)))),
+        _ => None,
+    };
+    let ends = [ui_pill::shrink(l, once_ready(shrink))].into_iter().chain(inp.phase.over().then(|| ui_pill::close(l, once_ready(close))));
+    card.head(mark, inp.asked, time.as_deref(), others(l, inp.more_n).into_iter().chain(button).chain(ends))
+}
+
+/// The head as it goes up out of the box that closes. The mark is not in it: it is the pill's now.
+fn head_left(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32) -> El {
+    head_of(l, AgentCard::new(l, phase, w), &HeadInputs::of(s, l, f, phase, w), el().size(18.0, 18.0))
 }
 
 /// The answer: its sentence, then the rest of it.
@@ -1440,6 +1453,13 @@ fn start_of(s: &State, was: Before) -> [f32; 2] {
     s.pills.from.map_or(was.2, |g| g.at)
 }
 
+/// How much of its way the box still has in front of it when it sets off in the place of `was`:
+/// all of it, or less when it turns back before `was` had come to its size.
+fn left_of(s: &State, was: Before) -> f32 {
+    let Some(g) = s.pills.from.filter(|g| (was.2[1] - g.was.2[1]).abs() > 1.0) else { return 1.0 };
+    ((g.at[1] - g.was.2[1]) / (was.2[1] - g.was.2[1])).clamp(0.0, 1.0)
+}
+
 /// What a press goes to while the pill closes over the card: the place it will rest, not its line
 /// that rides there. Beside that, the page is the page's again.
 fn resting(s: &State, fid: FolderId, shape: Shape, reduced_motion: bool) -> Option<El> {
@@ -1472,6 +1492,10 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, is: Shape, reduced_motio
         }
         tx.animated();
     });
+    // The card and the pill say the same words, a line apart: each comes with its own on the
+    // other's, and moves the rest of the way as the box does.
+    let down = takes_over(s, fid, is).filter(|_| start.is_some()).map_or(0.0, |was| LINE_DOWN * left_of(s, was));
+    let inside = inside.offset(0.0, if is == Shape::Card { -down } else { down }).offset_motion(GROW);
     let sized = |e: El| match start {
         Some([w, h]) => e.size(w, h),
         None => e,
@@ -1484,6 +1508,10 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, is: Shape, reduced_motio
             held = held.inert();
             if let Some(rest) = rest_of(s, l, fid, w, start.is_none()) {
                 held = held.child(col().key("agent-cut").inert().absolute(0.0, HEAD_H).size(w, h).child(rest));
+            }
+            if let Some((f, phase)) = folder(s, fid).zip(phase(s, fid)) {
+                let up = down - LINE_DOWN;
+                held = held.child(col().key("agent-cut-head").inert().absolute(0.0, 0.0).w(w).offset(0.0, up).offset_motion(GROW).child(head_left(s, l, f, phase, w)));
             }
         }
     }
@@ -1499,6 +1527,8 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, is: Shape, reduced_motio
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum First {
     Said,
+    /// At the size it has on the pill, whose place the card takes.
+    Small,
     /// Its place is kept, empty.
     Unsaid,
     /// Its place closes.
@@ -1509,6 +1539,7 @@ impl First {
     fn of(self, line: El) -> El {
         match self {
             First::Said => line,
+            First::Small => ui_pill::small(line),
             First::Unsaid => line.opacity(0.0),
             First::Closing => line.opacity(0.0).h(0.0),
         }
@@ -1600,8 +1631,19 @@ fn card_scroll_hash(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, room:
     h.finish()
 }
 
+/// Whether the pill's words and the card's are the same, on one line of either: they change size
+/// on the way. Longer ones are cut on the pill, and wrapped on the card.
+fn short(s: &State, f: &Folder, phase: Phase) -> bool {
+    let words = match phase {
+        Phase::Works => agent_rows::running(s, f).map(|r| step(s, f.id, &r)),
+        Phase::Answered => Some(ending(f).0),
+        _ => None,
+    };
+    words.is_some_and(|w| (1..=34).contains(&w.chars().count()))
+}
+
 /// Builds the one-line pill face.
-fn pill_face_el(s: &State, l: &Look, f: &Folder, fid: FolderId, phase: Phase, w: f32, reduced_motion: bool) -> Option<El> {
+fn pill_face_el(s: &State, l: &Look, f: &Folder, fid: FolderId, phase: Phase, w: f32, reduced_motion: bool, large: bool) -> Option<El> {
     let run = (phase == Phase::Works).then(|| agent_rows::running(s, f)).flatten();
     let line = match (phase, &run) {
         (Phase::Works, Some(run)) => step(s, fid, run),
@@ -1614,7 +1656,7 @@ fn pill_face_el(s: &State, l: &Look, f: &Folder, fid: FolderId, phase: Phase, w:
     let hint = s.keymap().hint("agent.open");
     let ends = others(l, more_n).into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
     let m = icons::agent_el(l, f.owner.as_ref().map_or(NAME, |o| o.agent.as_str()), 17.0).cursor(rune::Cursor::Grab);
-    Some(handle(AgentPill::new(l, m, line.as_str()).time(time).keys(&hint).waits(matches!(phase, Phase::Asks(_))).shines(phase == Phase::Works && !reduced_motion).buttons(ends).width(w).face()).on_press(pressed))
+    Some(handle(AgentPill::new(l, m, line.as_str()).time(time).keys(&hint).waits(matches!(phase, Phase::Asks(_))).shines(phase == Phase::Works && !reduced_motion).large(large).buttons(ends).width(w).face()).on_press(pressed))
 }
 
 /// Precomputed inner memo inputs passed from `layer` into `floating` so a miss hashes each part once.
@@ -1628,20 +1670,23 @@ fn floating(s: &State, l: &Look, on: [f32; 4], inline: bool, reduced_motion: boo
     let (fid, phase, shape) = here(s)?;
     let f = folder(s, fid)?;
     let w = width(shape, on[2]);
+    // The first frame in the place of the other shape.
+    let arrives = !reduced_motion && takes_over(s, fid, shape).is_some_and(|was| left_of(s, was) > 0.5);
+    let first = if arrives && short(s, f, phase) { First::Small } else { First::Said };
     let body = if shape == Shape::Pill {
-        pill_face_el(s, l, f, fid, phase, w, reduced_motion)?
+        pill_face_el(s, l, f, fid, phase, w, reduced_motion, first == First::Small)?
     } else {
         match pre {
             Some(CardInputs { head: h_inp, scroll_hash }) => col()
                 .w(w)
                 .child(head(l, AgentCard::new(l, phase, w), h_inp))
-                .child(card_rest(s, l, f, phase, w, on[3], First::Said, Some(*scroll_hash))?),
+                .child(card_rest(s, l, f, phase, w, on[3], first, Some(*scroll_hash))?),
             None => {
                 let h_inp = HeadInputs::of(s, l, f, phase, w);
                 col()
                     .w(w)
                     .child(head(l, AgentCard::new(l, phase, w), &h_inp))
-                    .child(card_rest(s, l, f, phase, w, on[3], First::Said, None)?)
+                    .child(card_rest(s, l, f, phase, w, on[3], first, None)?)
             }
         }
     };
@@ -1730,6 +1775,7 @@ fn layer(s: &State, l: &Look, on: [f32; 4], at: [f32; 2], inline: bool, up: f32,
 
 /// Its own window, over the page.
 pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
+    crate::motion::still(cx);
     let reduced_motion = cx.system_reduced_motion();
     cx.reduced_motion(reduced_motion);
     let l = crate::view::look(s);
@@ -1759,8 +1805,8 @@ fn page_area(s: &State, (win_w, win_h): (f32, f32)) -> [f32; 4] {
 fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32, first: First, scroll_hash: Option<u64>) -> Option<El> {
     let (task, outside) = (f.task.as_deref(), from_outside(f));
     let (fid, pal) = (f.id, ui_pill::colors(l));
-    let live = first == First::Said;
-    let card = AgentCard::new(l, phase, w).typing(s.pills.keys);
+    let live = matches!(first, First::Said | First::Small);
+    let card = AgentCard::new(l, phase, w).typing(s.pills.keys).unsaid(!live);
 
     // What the head and the field leave: more than that scrolls.
     let room = card_room(page_h);
