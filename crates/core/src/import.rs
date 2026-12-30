@@ -395,13 +395,17 @@ pub fn apply_import(
             }
         }
     }
+    let mut seen_batch_bm = std::collections::HashSet::new();
     let mut folder_bookmarks = Vec::new();
     for bm in &bundle.bookmarks {
         if !is_importable_url(&bm.url) {
             continue;
         }
-        summary.bookmarks_added += 1;
         pages.push(HistoryEntry { url: bm.url.clone(), title: bm.title.clone(), visits: 1, last: UNDATED });
+        if !seen_batch_bm.insert(bm.url.trim().trim_end_matches('/').to_ascii_lowercase()) {
+            continue;
+        }
+        summary.bookmarks_added += 1;
         if !has_explicit_pins && summary.pinned_added < max_pins && seen_pin.insert(bm.url.clone()) {
             if let Ok(id) = b.new_tab(space, &bm.url) {
                 if let Some(tab) = b.tab_mut(id) {
@@ -412,12 +416,13 @@ pub fn apply_import(
                     summary.pinned_added += 1;
                 }
             }
-        } else if has_explicit_pins || bm.folder.is_some() {
+        } else {
             folder_bookmarks.push(bm.clone());
         }
     }
-    // Create kept folders (with resting links, no pages opened) for unpinned bookmarks so they
-    // are immediately visible in the sidebar after Welcome migration.
+    // Create kept folders (with resting links, no pages opened) for every unpinned bookmark
+    // (including loose bookmarks, which land in "Bookmarks") so every counted bookmark is visible
+    // in the sidebar after Welcome migration.
     if !folder_bookmarks.is_empty() {
         let preview = crate::bookmark_import::group_bookmarks(folder_bookmarks);
         let _ = crate::bookmark_import::apply_bookmark_import(b, space, "Import", &preview);
@@ -691,5 +696,25 @@ mod tests {
         assert_eq!(sum9.pinned_added, 9);
         assert_eq!(sum9.bookmarks_added, 0);
         assert_eq!(b9.current().pinned.len(), 9);
+
+        // No pins (max_pins = 0, as for Search Browser) + loose bookmarks + duplicate URLs across folders:
+        // zero invented pins, loose bookmarks land in "Bookmarks" folder, and bookmarks_added counts only
+        // actually added unique links.
+        let mut b0 = Browser::new("Personal");
+        let sp0 = b0.active_space;
+        let bundle_nopins = ImportBundle {
+            bookmarks: vec![
+                ImportedBookmark { title: "Loose 1".into(), url: "https://loose.example/1".into(), folder: None },
+                ImportedBookmark { title: "Loose 2".into(), url: "https://loose.example/2".into(), folder: None },
+                ImportedBookmark { title: "Dup A".into(), url: "https://dup.example/".into(), folder: Some("A".into()) },
+                ImportedBookmark { title: "Dup B".into(), url: "https://dup.example/".into(), folder: Some("B".into()) },
+            ],
+            ..Default::default()
+        };
+        let (sum0, _) = apply_import(&mut b0, sp0, &bundle_nopins, 0);
+        assert_eq!(sum0.pinned_added, 0, "never invent pins when max_pins = 0");
+        assert_eq!(sum0.bookmarks_added, 3, "only unique links added to sidebar are counted");
+        assert!(b0.current().pinned.is_empty());
+        assert!(b0.current().folders.iter().any(|f| f.name == "Bookmarks"), "loose bookmarks land in Bookmarks folder");
     }
 }

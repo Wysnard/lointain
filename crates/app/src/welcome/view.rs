@@ -416,7 +416,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
                 .w_full(),
         );
     let import_controls = row().gap(8.0).center_y().child(source_trigger).child(import_btn);
-    let import_body = if fit.narrow {
+    let import_body = if fit.narrow || source == BrowserKind::Search {
         col().w_full().py(row_py).gap(10.0).child(import_text).child(import_controls)
     } else {
         row().w_full().py(row_py).gap(12.0).center_y().child(import_text).child(import_controls)

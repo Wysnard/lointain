@@ -8354,3 +8354,7 @@ ts	id	event	commit	hash	note	result
 2026-12-30T16:34:22Z	bookmark-import	sync	e1632cc4	ca8640655cb75295	Round 2 fixes: BookmarkImportOutcome carries unread for post-import partial notice	holds
 2026-12-30T16:34:22Z	minimal-icons	run	e1632cc4	195407d494470ecc	exit 0, 22.1 s	holds
 2026-12-30T16:34:44Z	minimal-icons	sync	e1632cc4	195407d494470ecc	Round 2 fixes: preselect default browser when importable in welcome	holds
+2026-12-30T16:43:12Z	duplicate-and-import	run	e686d4a0	d8813224750ecd6f	exit 0, 0.2 s	holds
+2026-12-30T16:43:12Z	duplicate-and-import	sync	e686d4a0	d8813224750ecd6f	Round 3 fixes: loose bookmarks land in Bookmarks folder, batch-deduped bookmarks_added count, zero invented pins for Search Browser	holds
+2026-12-30T16:43:12Z	minimal-icons	run	e686d4a0	cb69d8a566e7ed0c	exit 0, 21.8 s	holds
+2026-12-30T16:43:34Z	minimal-icons	sync	e686d4a0	cb69d8a566e7ed0c	Round 3 fixes: start default-browser check on MakeItYours, never invent pins for Search Browser or retries	holds

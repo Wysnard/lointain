@@ -912,7 +912,11 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
         BgMessage::Imported { kind, bookmarks_only, result } => match result {
             Ok(bundle) => {
                 let space = personal_space_id(s);
-                let (summary, pages) = apply_import(&mut s.b, space, &bundle, 4);
+                // Search Browser carries explicit pins in `pins.json`, so never invent pins from
+                // ordinary bookmarks; for other browsers, don't invent extra pins on retry.
+                let has_pins_already = s.b.space(space).is_some_and(|sp| !sp.pinned.is_empty());
+                let max_pins = if kind == BrowserKind::Search || has_pins_already { 0 } else { 4 };
+                let (summary, pages) = apply_import(&mut s.b, space, &bundle, max_pins);
                 s.import_history(pages);
                 s.dirty = true;
                 s.welcome.last_imported = Some(kind);
@@ -961,7 +965,7 @@ fn go_step(s: &mut State, step: Step, tx: &mut Tx) {
     if step == Step::MakeItYours && !s.welcome.scanned_browsers && s.dir.as_os_str() != "/nonexistent" {
         start_browser_scan(s);
     }
-    if step == Step::Ready && !s.welcome.checked_default_browser && s.dir.as_os_str() != "/nonexistent" {
+    if matches!(step, Step::MakeItYours | Step::Ready) && !s.welcome.checked_default_browser && s.dir.as_os_str() != "/nonexistent" {
         start_default_browser_check(s);
     }
     // From a step early, so the agent's own step opens with the answer; and each time, because a
