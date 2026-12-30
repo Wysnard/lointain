@@ -16,7 +16,7 @@ port=47183
 closed_port=47184
 [ -x "$bin" ] || { echo "build first: scripts/bundle.sh"; exit 2; }
 if [ "${LOINTAIN_ALLOW_STALE_BUNDLE:-0}" != "1" ]; then
-  if [ -n "$(find crates -name '*.rs' -newer "$bin" -print -quit)" ]; then
+  if [ -n "$(find crates -name '*.rs' -not -path '*/tests/*' -newer "$bin" -print -quit)" ]; then
     echo "error: crates/ has changes newer than dist/Lointain.app; run scripts/bundle.sh first (or set LOINTAIN_ALLOW_STALE_BUNDLE=1)" >&2
     exit 2
   fi

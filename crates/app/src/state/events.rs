@@ -115,6 +115,9 @@ impl State {
                 self.sync_site_info_on_navigation(id, &u);
             }
             E::Title(k, title) => {
+                if !title.is_empty() {
+                    self.transient_download_tabs.remove(&TabId(k));
+                }
                 if let Some(p) = &mut self.link_preview
                     && p.key == k
                 {
@@ -361,6 +364,7 @@ impl State {
                 // nothing while the run goes.
                 let run = crate::agent_task::run_of(self, TabId(from));
                 if let Ok(id) = self.b.new_tab(space, &clean) {
+                    self.transient_download_tabs.insert(id);
                     if let Some(fid) = run {
                         crate::agent_task::block(self, id, fid);
                     }
@@ -516,6 +520,7 @@ impl State {
                 return false;
             }
             E::Loaded(k) => {
+                self.transient_download_tabs.remove(&TabId(k));
                 if let Some(p) = &mut self.link_preview
                     && p.key == k
                 {

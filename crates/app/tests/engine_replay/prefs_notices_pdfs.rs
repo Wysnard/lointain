@@ -1094,3 +1094,68 @@ fn the_window_turns_with_the_mac() {
     rt.frame(1.0 / 60.0);
     assert_eq!((rt.state.theme.dark(), rt.state.scheme), (false, Some((false, false))), "the words and the glass turn together");
 }
+
+/// A `target="_blank"` tab opened by a page closes itself once a download arrives if it never
+/// received a real title or loaded a page (even if Chromium emitted an empty title first),
+/// while a tab that showed a real titled page stays open when a download starts from it.
+#[test]
+fn transient_download_tab_closes_only_if_no_page_titled_or_loaded() {
+    use lointain_engine::{Command as C, Download, DownloadState, Event as E};
+    let dl_tab = TAB + 1;
+    let real_tab = TAB + 2;
+    let (mut rt, replay) = after_open_page(
+        &[
+            C::CreateTab { tab: dl_tab, url: "https://example.com/archive.zip".into(), jar: 0 },
+            C::CloseTab(dl_tab),
+            C::CreateTab { tab: real_tab, url: "https://example.com/docs".into(), jar: 0 },
+        ],
+        |_| {},
+    );
+    // 1. OpenTab + empty Title + Download: tab never had a real title, so it auto-closes.
+    deliver(&mut rt, &replay, E::OpenTab { from: TAB, url: "https://example.com/archive.zip".into(), foreground: true, private: false });
+    assert_eq!(rt.state.b.active_tab().map(|t| t.id), Some(lointain_core::TabId(dl_tab)));
+    deliver(&mut rt, &replay, E::Title(dl_tab, String::new()));
+    deliver(
+        &mut rt,
+        &replay,
+        E::Download(Download {
+            id: 501,
+            tab: dl_tab,
+            name: "archive.zip".into(),
+            path: "/tmp/archive.zip".into(),
+            received: 100,
+            total: 1000,
+            speed: 50,
+            state: DownloadState::Going,
+            url: "https://example.com/archive.zip".into(),
+            private: false,
+        }),
+    );
+    assert!(rt.state.b.tab(lointain_core::TabId(dl_tab)).is_none(), "empty-titled transient download tab must close");
+    assert_eq!(rt.state.b.active_tab().map(|t| t.id), Some(lointain_core::TabId(TAB)), "focus returns to the opener tab");
+    assert_eq!(rt.state.download_jars.get(&501).copied(), Some(lointain_core::JarId(0)), "jar recorded before closing transient tab");
+
+    // 2. OpenTab + non-empty Title + Download: tab showed a real page, so it must stay open.
+    deliver(&mut rt, &replay, E::OpenTab { from: TAB, url: "https://example.com/docs".into(), foreground: true, private: false });
+    assert_eq!(rt.state.b.active_tab().map(|t| t.id), Some(lointain_core::TabId(real_tab)));
+    deliver(&mut rt, &replay, E::Title(real_tab, "Docs".into()));
+    deliver(
+        &mut rt,
+        &replay,
+        E::Download(Download {
+            id: 502,
+            tab: real_tab,
+            name: "manual.pdf".into(),
+            path: "/tmp/manual.pdf".into(),
+            received: 100,
+            total: 1000,
+            speed: 50,
+            state: DownloadState::Going,
+            url: "https://example.com/manual.pdf".into(),
+            private: false,
+        }),
+    );
+    assert!(rt.state.b.tab(lointain_core::TabId(real_tab)).is_some(), "titled tab must stay open when a download starts from it");
+    assert_eq!(rt.state.b.active_tab().map(|t| t.id), Some(lointain_core::TabId(real_tab)));
+    played_to_the_end(&replay, "transient-download-tab-title-guard");
+}

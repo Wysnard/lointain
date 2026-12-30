@@ -2,9 +2,8 @@
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay --test ui_flows
 # defect: crates/app/src/state/events.rs:15 edit: crates/app/src/state/events.rs:15 if page == engine::MANAGER turned round
 # exit: 101
-# digest: 81a778dda7c21511
+# digest: dab48da7e6f7ab62
 FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state/events.rs:15: edit: crates/app/src/state/events.rs:15 if page == engine::MANAGER turned round (exit 101)
-    arguments_and_aftermath::a_deleted_spaces_pages_can_be_reopened
     arguments_and_aftermath::a_download_from_start_to_finish
     arguments_and_aftermath::a_failed_load_takes_only_its_own_visit
     arguments_and_aftermath::a_focus_event_from_a_page_without_the_keys_leaves_the_bar
@@ -117,6 +116,7 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     prefs_notices_pdfs::toast_private_download_isolation_and_active_tab_retry_parity
     prefs_notices_pdfs::toast_private_retry_from_settings_and_page_dismiss_chord
     prefs_notices_pdfs::toast_retry_from_settings_and_after_card_dismiss
+    prefs_notices_pdfs::transient_download_tab_closes_only_if_no_page_titled_or_loaded
     prefs_notices_pdfs::typing_local_pdf_path_in_bar_opens_file_url_tab
     prefs_notices_pdfs::typing_local_pdf_path_with_preview_off_does_not_open_tab
     sidebar_moves::a_drop_after_switching_space_by_key_gives_the_page_the_keys
@@ -201,6 +201,6 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     ui_entry::the_new_space_button
     ui_entry::the_toolbar_buttons_in_both_layouts
 
-test result: FAILED. 32 passed; 207 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
+test result: FAILED. 32 passed; 208 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.42s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

@@ -384,6 +384,10 @@ pub struct State {
     /// Cookie jar of the Space where each non-private download originated, so retries stay
     /// inside that Space's jar instead of borrowing another Space's live tab.
     pub download_jars: HashMap<u32, lointain_core::JarId>,
+    /// Tabs opened automatically by a `target="_blank"` link or a download Retry that have not yet
+    /// loaded a real page; if they immediately start a download, they close automatically so no
+    /// empty untitled tab is left behind.
+    pub transient_download_tabs: HashSet<TabId>,
     /// In-place Downloads sidebar view state.
     pub downloads_drawer: crate::downloads_drawer::DownloadsDrawerState,
     /// Extension icons, by extension id.
@@ -691,6 +695,7 @@ impl State {
             download_confirmed: HashMap::new(),
             download_pending: HashMap::new(),
             download_jars: HashMap::new(),
+            transient_download_tabs: HashSet::new(),
             downloads_drawer: Default::default(),
             extension_icons: HashMap::new(),
             known_extension_icons: HashMap::new(),

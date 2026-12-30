@@ -131,7 +131,7 @@ if [ $# -gt 0 ]; then
 fi
 [ -x "$bin" ] || { echo "build first: scripts/bundle.sh"; exit 2; }
 if [ "${LOINTAIN_ALLOW_STALE_BUNDLE:-0}" != "1" ]; then
-  if [ -n "$(find crates -name '*.rs' -newer "$bin" -print -quit)" ]; then
+  if [ -n "$(find crates -name '*.rs' -not -path '*/tests/*' -newer "$bin" -print -quit)" ]; then
     echo "error: crates/ has changes newer than dist/Lointain.app; run scripts/bundle.sh first (or set LOINTAIN_ALLOW_STALE_BUNDLE=1)" >&2
     exit 2
   fi
@@ -817,17 +817,31 @@ S(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
 }
 
 run_25() {
-  echo "run 25: downloads across Personal, Work, and Private keep distinct IDs and never leak private filenames"
+  echo "run 25: downloads across Personal, Work, and Private (including in-flight when Private ends) keep distinct IDs and never leak"
   rm -rf "$home"
   dl="$PWD/target/check-downloads-25"; rm -rf "$dl"; mkdir -p "$dl"
   port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
   python3 -IB -c '
-import http.server, socketserver, sys
+import http.server, socketserver, sys, time
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.endswith(".zip"):
             name = self.path.lstrip("/")
             body = b"PK\x05\x06" + b"\x00" * 18
+            if name.startswith("slow-"):
+                chunk = b"0" * 1024
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", f"attachment; filename=\"{name}\"")
+                self.send_header("Content-Length", str(len(chunk) * 6))
+                self.end_headers()
+                for _ in range(6):
+                    try:
+                        self.wfile.write(chunk); self.wfile.flush()
+                    except OSError:
+                        return
+                    time.sleep(0.35)
+                return
             self.send_response(200)
             self.send_header("Content-Type", "application/zip")
             self.send_header("Content-Disposition", f"attachment; filename=\"{name}\"")
@@ -846,15 +860,16 @@ S(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
 ' "$port" >/dev/null 2>&1 &
   srv=$!; disown $srv
   for _ in $(seq 1 30); do curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 0.1; done
-  LOINTAIN_DOWNLOADS="$dl" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 22 \
-    "wait-loaded,then:go=http://127.0.0.1:$port/personal.zip,wait-download-done,+0.2:space=Work,+0.3:open=http://127.0.0.1:$port/,wait-loaded,then:go=http://127.0.0.1:$port/work.zip,wait-download-done,+0.2:key=cmd+shift+n,+0.3:open=http://127.0.0.1:$port/,wait-loaded,then:go=http://127.0.0.1:$port/secret-gift.zip,wait-download-done,+0.2:key=cmd+w,+0.4:downloads,+0.2:quit" \
+  LOINTAIN_DOWNLOADS="$dl" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 26 \
+    "wait-loaded,then:go=http://127.0.0.1:$port/personal.zip,wait-download-done,+0.2:space=Work,+0.3:open=http://127.0.0.1:$port/,wait-loaded,then:go=http://127.0.0.1:$port/work.zip,wait-download-done,+0.2:key=cmd+shift+n,+0.3:open=http://127.0.0.1:$port/,wait-loaded,then:go=http://127.0.0.1:$port/slow-secret.zip,+0.5:key=cmd+w,+2.5:downloads,+0.2:quit" \
     "http://127.0.0.1:$port/"
   kill $srv 2>/dev/null || true
   rm -rf "$dl"
   expect "Personal download stays in normal Downloads list" 'download "personal.zip"'
   expect "Work download stays in normal Downloads list (not overwritten)" 'download "work.zip"'
-  expect "private download ran in private scope" 'private=true'
-  if grep -qF '[poke] download "secret-gift.zip"' "$log"; then bad "private download leaked into normal Downloads list"; else ok "private download never appears in normal Downloads list"; fi
+  expect "slow private download ran in private scope" 'private=true'
+  if grep -qF '[poke] download "slow-secret.zip"' "$log"; then bad "in-flight private download leaked into normal Downloads list after end_private"; else ok "in-flight private download never appears in normal Downloads list"; fi
+  if grep -qF 'lointain: download started: slow-secret.zip' "$log"; then bad "in-flight private download logged as normal download"; else ok "in-flight private download never logged as normal"; fi
   n_ids=$(grep -E '^\[download\] start id=[0-9]+ ' "$log" | sed -E 's/^\[download\] start id=([0-9]+) .*/\1/' | sort -u | wc -l | tr -d ' ')
   if [ "$n_ids" -ge 3 ]; then ok "all three profiles got distinct engine download IDs ($n_ids)"; else bad "expected 3 distinct download IDs across Personal, Work, and Private, got $n_ids"; fi
 }

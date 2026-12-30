@@ -275,7 +275,9 @@ fn adopt_stray(browser: &mut Browser, url: &str) {
     }
     let private = in_private(browser);
     if debug() {
-        eprintln!("[stray] adopt id={id} private={private} url={url}");
+        use std::io::Write;
+        let line = format!("[stray] adopt id={id} private={private} url={url}\n");
+        let _ = std::io::stderr().lock().write_all(line.as_bytes());
     }
     emit(Event::OpenTab { from: STRAY, url: url.to_string(), foreground: true, private });
     if let Some(h) = browser.host() {
@@ -1875,11 +1877,15 @@ thread_local! {
 
 static PRIVATE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
+thread_local! {
+    /// Settled `(is_private, scope_id)` per CEF browser identifier, recorded once when a browser
+    /// is created (or first starts a download) so ending private browsing while a download is
+    /// still running NEVER reclassifies subsequent `on_download_updated` events as normal.
+    static BROWSER_DOWNLOAD_SCOPES: RefCell<HashMap<i32, (bool, u64)>> = RefCell::new(HashMap::new());
+}
+
 /// Identifies which Chromium `RequestContext` owns `browser`, as `(is_private, scope_id)`.
-/// Separate profiles (each Space's jar and each Private browsing session) number their
-/// `DownloadItem::id()` values independently starting from 1, so we pair Chromium's id with
-/// this scope to mint a globally unique engine download id.
-pub(crate) fn download_scope(browser: &mut Browser) -> (bool, u64) {
+fn compute_download_scope(browser: &mut Browser) -> (bool, u64) {
     if in_private(browser) {
         return (true, PRIVATE_GEN.load(std::sync::atomic::Ordering::Acquire));
     }
@@ -1894,6 +1900,23 @@ pub(crate) fn download_scope(browser: &mut Browser) -> (bool, u64) {
         }
         (false, 0)
     })
+}
+
+/// Settles and caches the `(is_private, scope_id)` for `browser`'s identifier once, returning the
+/// settled scope on every subsequent download callback even after `end_private()` drops `PRIVATE`.
+pub(crate) fn settled_download_scope(browser: &mut Browser) -> (bool, u64) {
+    let bid = browser.identifier();
+    if let Some(scope) = BROWSER_DOWNLOAD_SCOPES.with(|m| m.borrow().get(&bid).copied()) {
+        return scope;
+    }
+    let scope = compute_download_scope(browser);
+    BROWSER_DOWNLOAD_SCOPES.with(|m| m.borrow_mut().insert(bid, scope));
+    scope
+}
+
+/// Drops the cached download scope when CEF closes a browser.
+pub(crate) fn forget_download_scope(browser_id: i32) {
+    BROWSER_DOWNLOAD_SCOPES.with(|m| m.borrow_mut().remove(&browser_id));
 }
 
 /// Lets the private session's context go (its tabs are closed first), so the next private tab

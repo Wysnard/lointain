@@ -782,6 +782,7 @@ impl State {
     pub(crate) fn forget_tab(&mut self, id: TabId, keep_icon: bool) {
         self.created.remove(&id);
         self.page_jars.remove(&id);
+        self.transient_download_tabs.remove(&id);
         self.nav.remove(&id);
         if !keep_icon {
             self.favicons.remove(&id);

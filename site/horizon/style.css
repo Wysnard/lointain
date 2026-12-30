@@ -126,7 +126,7 @@ small { font-size: max(12px, 1.5cqw) }
   align-items: center;
   justify-content: flex-start;
   gap: clamp(10px, 2svh, 24px);
-  padding-top: clamp(64px, 8.5svh, 108px);
+  padding-top: clamp(72px, 8.5svh, 108px);
   padding-bottom: clamp(16px, 3svh, 32px);
   box-sizing: border-box;
 }
@@ -178,6 +178,7 @@ header a, footer a {
   .brand { font-size: 22px }
   .source { font-size: 12px; padding: 9px 10px }
   .copy { top: 18% }
+  .agent { padding-top: 100px }
   .tour .command figure { aspect-ratio: 1.35 }
   .command img { transform: scale(1.43); transform-origin: 50% 15% }
   figure { width: min(96vw, 65svh); top: 55% }

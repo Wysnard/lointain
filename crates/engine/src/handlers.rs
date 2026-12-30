@@ -29,7 +29,7 @@ wrap_client! {
             Some(LointainFocus::new(self.key.clone()))
         }
         fn download_handler(&self) -> Option<DownloadHandler> {
-            Some(LointainDownloads::new(self.key.clone(), std::cell::Cell::new(None)))
+            Some(LointainDownloads::new(self.key.clone()))
         }
         fn dialog_handler(&self) -> Option<DialogHandler> {
             // Only the hidden extension manager page, a closed tab's kept page and an agent's page
@@ -460,7 +460,6 @@ fn engine_download_id(scope: (bool, u64), cef_id: u32) -> u32 {
 wrap_download_handler! {
     struct LointainDownloads {
         key: SharedKey,
-        scope: std::cell::Cell<Option<(bool, u64)>>,
     }
     impl DownloadHandler {
         fn can_download(&self, _browser: Option<&mut Browser>, _url: Option<&CefString>, _request_method: Option<&CefString>) -> i32 {
@@ -475,14 +474,7 @@ wrap_download_handler! {
         fn on_before_download(&self, browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, suggested_name: Option<&CefString>, callback: Option<&mut BeforeDownloadCallback>) -> i32 {
             let (Some(item), Some(cb)) = (item, callback) else { return 0 };
             let mut browser = browser;
-            let scope = match browser.as_deref_mut() {
-                Some(b) => {
-                    let s = crate::download_scope(b);
-                    self.scope.set(Some(s));
-                    s
-                }
-                None => self.scope.get().unwrap_or((false, 0)),
-            };
+            let scope = browser.as_deref_mut().map(crate::settled_download_scope).unwrap_or((false, 0));
             let id = engine_download_id(scope, item.id());
             // An agent's page saves nothing: handled, with the callback never run, cancels it.
             // An extension's package too: a run installs nothing.
@@ -517,14 +509,7 @@ wrap_download_handler! {
         fn on_download_updated(&self, browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, callback: Option<&mut DownloadItemCallback>) {
             let Some(item) = item else { return };
             let mut browser = browser;
-            let scope = match browser.as_deref_mut() {
-                Some(b) => {
-                    let s = crate::download_scope(b);
-                    self.scope.set(Some(s));
-                    s
-                }
-                None => self.scope.get().unwrap_or((false, 0)),
-            };
+            let scope = browser.as_deref_mut().map(crate::settled_download_scope).unwrap_or((false, 0));
             let id = engine_download_id(scope, item.id());
             // Refused, or about to be: it never reaches the Downloads list. One that was running
             // before its page became a run's is the person's and is left alone.
@@ -939,6 +924,12 @@ wrap_life_span_handler! {
             1
         }
         fn on_after_created(&self, browser: Option<&mut Browser>) {
+            let mut browser = browser;
+            if let Some(b) = browser.as_deref_mut() {
+                // Settle this browser's profile scope eagerly while its RequestContext is live so
+                // an in-flight private download stays private even after `end_private()` runs.
+                let _ = crate::settled_download_scope(b);
+            }
             let key = key_of(&self.key);
             if key == ANCHOR {
                 ANCHOR_PENDING.with(|p| p.set(false));
@@ -1011,6 +1002,9 @@ wrap_life_span_handler! {
             }
         }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
+            if let Some(id) = _browser.as_deref().map(|b| b.identifier()) {
+                crate::forget_download_scope(id);
+            }
             let key = key_of(&self.key);
             if key == POPUP
                 && let Some(id) = _browser.as_deref().map(|b| b.identifier())
