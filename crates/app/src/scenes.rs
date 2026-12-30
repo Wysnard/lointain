@@ -1204,15 +1204,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.welcome.seed_demo(welcome::Step::MakeItYours);
         s.open_menu.open("welcome-search");
     }),
-    // The agent's step: what is missing, the wait while the person is in Terminal, and done.
+    // The agent's row: what is missing, the wait while the person is in Terminal, and done.
     ("welcome-setup", |s| demo_agent_setup(s, Found::NotInstalled, false)),
     ("welcome-setup-waiting", |s| demo_agent_setup(s, Found::NotInstalled, true)),
     ("welcome-setup-sign-in", |s| demo_agent_setup(s, Found::SignedOut, false)),
-    // The turn from waiting to ready, as it moves.
-    ("welcome-setup-turn", |s| {
-        demo_agent_setup(s, Found::Ready, false);
-        s.welcome.trigger_reveal(welcome::RevealKind::Sidebar);
-    }),
     ("welcome-setup-looking", |s| {
         demo_agent_setup(s, Found::Ready, false);
         s.welcome.agent = Setup::default();
@@ -1223,8 +1218,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.welcome.agent_trouble = Some(crate::agent_task::no_terminal_install(Provider::Claude));
     }),
     ("welcome-setup-ready", |s| demo_agent_setup(s, Found::Ready, false)),
-    // Nothing chosen yet: the first time, the step asks and Continue waits.
+    // Nothing chosen yet: the first time, the page asks and Continue waits.
     ("welcome-setup-choose", |s| {
+        demo_agent_setup(s, Found::Ready, false);
+        s.welcome.agent_chosen = false;
+        s.welcome.agents_said[Provider::Codex as usize] = Some(Found::NotInstalled);
+        s.open_menu.open("welcome-agent");
+    }),
+    ("welcome-setup-unchosen", |s| {
         demo_agent_setup(s, Found::Ready, false);
         s.welcome.agent_chosen = false;
     }),
@@ -3527,6 +3528,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.dismiss_toast();
         settings::reset_key(s, "sidebar.toggle");
     }),
+    ("welcome-passwords-menu", |s| {
+        s.welcome.seed_demo(welcome::Step::MakeItYours);
+        s.open_menu.open("welcome-passwords");
+    }),
     // A password manager picked: its store page opens as the setup ends.
     ("welcome-ready-passwords", |s| {
         s.welcome.seed_demo(welcome::Step::Ready);
@@ -4111,7 +4116,7 @@ fn demo_card(s: &mut State) {
 }
 
 fn demo_agent_setup(s: &mut State, found: Found, waiting: bool) {
-    s.welcome.seed_demo(welcome::Step::Agent);
+    s.welcome.seed_demo(welcome::Step::MakeItYours);
     s.welcome.agent = Setup::seeded(Some(found), waiting);
 }
 

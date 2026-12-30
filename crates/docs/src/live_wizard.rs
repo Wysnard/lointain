@@ -1,6 +1,6 @@
 //! The wizard to use, on its own page: `lointain_ui::wizard` over a made-up trip to plan. One of its
-//! steps has something to do first, as the agent's step has in the browser's welcome
-//! (`crates/app/src/welcome`), which is where the rules of its Return key come from.
+//! steps has something to do first, and Return does that. The browser's welcome
+//! (`crates/app/src/welcome`) is the same wizard.
 
 use lointain_ui::button::Button;
 use lointain_ui::card::{self, ControlRow, EmptyState};

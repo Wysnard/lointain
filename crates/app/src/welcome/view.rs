@@ -1,6 +1,5 @@
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::button::Button;
-use lointain_ui::inputs::Segmented;
 use lointain_ui::wizard::{self, Fit, Wizard};
 
 use super::*;
@@ -27,23 +26,14 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
     let body = match s.welcome.step {
         Step::Welcome => step_welcome(s, l, fit),
         Step::MakeItYours => step_make_it_yours(s, l, fit),
-        Step::Agent => step_agent(s, l, fit),
         Step::Ready => step_ready(s, l, fit),
     };
-    let steps = steps(s).map(Step::label);
-    // While the agent's step has something to do, that is the page's black button, not going on.
-    let waiting = s.welcome.step == Step::Agent && s.welcome.agent.waiting();
-    let next = match s.welcome.step {
-        Step::Ready => "Start browsing",
-        _ if agent_first(s) => "Set up later",
-        _ => "Continue",
-    };
-    let wizard = Wizard::new(l, "welcome", fit, steps, step_at(s).0)
+    let next = if s.welcome.step == Step::Ready { "Start browsing" } else { "Continue" };
+    let wizard = Wizard::new(l, "welcome", fit, Step::ALL.map(Step::label), step_at(s))
         .body(body)
         .picture(if fit.single { vec![] } else { preview_layers(s, l, fit, reduced_motion) })
         .next(next)
-        .step_first(agent_first(s) || waiting)
-        .waits(s.welcome.step == Step::Agent && !s.welcome.agent_chosen)
+        .waits(s.welcome.step == Step::MakeItYours && asks_which_agent(s))
         .skip("Skip setup")
         .name(if win_w >= 900.0 { horizon::wordmark(l, 15.0) } else { horizon::mark(l.foreground, 14.0) })
         .buttons_in(&buttons(l))
@@ -75,13 +65,6 @@ fn around(l: &Look) -> Color {
 /// The line that is picked, on the page.
 fn picked(l: &Look) -> Color {
     l.selected
-}
-
-/// Whether setting the agent up is what the page asks for: its button is the black one, and Return's.
-/// One that is here and says nothing of its sign-in may well work.
-pub(super) fn agent_first(s: &State) -> bool {
-    let setup = &s.welcome.agent;
-    s.welcome.step == Step::Agent && s.welcome.agent_chosen && !setup.waiting() && matches!(setup.found(), Some(Found::NotInstalled | Found::SignedOut))
 }
 
 // ---- Step 1: Welcome (interactive Command / Sidebar / Split demos) ------------------------------
@@ -231,15 +214,15 @@ fn format_kbd_spaced(hint: &str) -> String {
     }
 }
 
-// ---- Step 2: Make it yours (real search, 7 swatches incl neutral Grey, optional real import) ----
+// ---- Step 2: Make it yours (real search, 7 swatches, agent, passwords, real import) -------
 
 fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
-    let row_py = fit.pick(18.0, 10.0, 8.0);
+    let row_py = fit.pick(12.0, 9.0, 7.0);
     let label_font = l.font(if fit.narrow { 14.0 } else { 15.0 }, 560.0);
 
     let heading = title(l, fit, "Make it yours");
 
-    let subtitle = wizard::lead(l, fit, "Choose how you search and give your Personal Space a colour. You can change both in Settings.");
+    let subtitle = wizard::lead(l, fit, "Choose what Lointain starts with. You can change all of it later in Settings.");
 
     // 1. Real Search Engine selector
     let cur_engine = s.config().search.name.clone();
@@ -351,7 +334,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
                 .mb(row_py),
         );
 
-    // 3. Optional real Bookmarks and history import
+    // 5. Optional real Bookmarks and history import
     let source = s.welcome.selected_source;
     let source_det = s.welcome.detected(source);
     let source_state = s.welcome.import_state.get(&source).cloned().unwrap_or(ImportState::Idle);
@@ -394,39 +377,137 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
         .label(format!("Import from {}", source.name()))
         .key("welcome-import-btn");
 
-    let import_row = col()
-        .w_full()
-        .child(el().w_full().h(1.0).fill(l.border))
-        .child(
-            row()
-                .w_full()
-                .py(row_py)
-                .gap(8.0)
-                .center_y()
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(4.0)
-                        .child(text("Bookmarks and history").font(label_font).color(l.foreground))
-                        .child(
-                            text(note_text)
-                                .key("welcome-import-note")
-                                .font(l.font(13.0, 420.0))
-                                .color(note_color)
-                                .wrap()
-                                .w_full(),
-                        ),
-                )
-                .child(row().gap(8.0).center_y().child(source_trigger).child(import_btn)),
-        );
+    let note = text(note_text).key("welcome-import-note").font(l.font(13.0, 420.0)).color(note_color).wrap().w_full();
+    let import_row = choice_row(l, fit, row_py, "Bookmarks and history", note, row().gap(8.0).center_y().child(source_trigger).child(import_btn));
 
     col()
+        .key("welcome-setup")
         .w_full()
         .children(wizard::intro(fit, heading, subtitle))
         .child(search_row)
         .child(space_row)
+        .children(s.config().agents.ask.then(|| agent_row(s, l, fit, row_py)))
+        .child(password_row(s, l, fit, row_py))
         .child(import_row)
+}
+
+/// A choice of the page: its name, a line of what is known of it, and its controls.
+fn choice_row(l: &Look, fit: Fit, py: f32, name: &'static str, note: El, controls: El) -> El {
+    col().w_full().child(el().w_full().h(1.0).fill(l.border)).child(
+        row()
+            .w_full()
+            .py(py)
+            .gap(8.0)
+            .center_y()
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(4.0)
+                    .child(text(name).font(l.font(if fit.narrow { 14.0 } else { 15.0 }, 560.0)).color(l.foreground))
+                    .child(note),
+            )
+            .child(controls.shrink_by(0.0)),
+    )
+}
+
+// 3. The agent: which one, what was found of it, and the button for what is left to do.
+fn agent_row(s: &State, l: &Look, fit: Fit, py: f32) -> El {
+    let setup = &s.welcome.agent;
+    let chosen = s.welcome.agent_chosen;
+    // Of an agent nobody chose nothing is left to do.
+    let need = setup.need().filter(|_| chosen);
+    let ready = chosen && setup.ready();
+    let note_font = l.font(13.0, 420.0).lh(13.0 * 1.45);
+
+    let look = l.clone();
+    let options = Provider::ALL.map(|p| {
+        let known = if p == s.welcome.agent_is { setup.found() } else { s.welcome.agents_said[p as usize] };
+        let (look, note) = (look.clone(), match known {
+            Some(Found::Ready) => "Signed in",
+            Some(Found::SignedOut | Found::Unsure) => "Installed",
+            Some(Found::NotInstalled) => "Not on this Mac",
+            None => "",
+        });
+        Choice::new(p.key(), p.name()).note(note).mark(move || crate::icons::agent_el(&look, p.name(), 16.0))
+    });
+    let which = Dropdown::new(l, "welcome-agent", "Your agent")
+        .options(options)
+        .current(if chosen { s.welcome.agent_is.key() } else { "" })
+        .open(&s.open_menu)
+        .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, program, _| choose_agent(s, program));
+    let set_up = need.map(|_| {
+        Button::new(l, agent_button(setup))
+            .press(|s: &mut State, tx: &mut rune::Tx| {
+                s.open_menu.close();
+                set_up_agent(s, tx.clock());
+                tx.animated();
+            })
+            .key("welcome-setup-btn")
+    });
+
+    let note = if chosen { agent_note(setup) } else { "Does tasks for you. Choose one to continue." };
+    let note = row()
+        .w_full()
+        .gap(5.0)
+        .center_y()
+        .children(ready.then(|| icon(&icons::CHECK, 13.0).color(l.good_ink).shrink_by(0.0).label("Done")))
+        .child(text(note).key("welcome-agent-note").role("status").font(note_font.clone()).color(if ready { l.good_ink } else { l.muted_foreground }).wrap().grow(1.0).w(0.0).min_w(0.0));
+    let line = choice_row(l, fit, py, "Your agent", note, row().gap(8.0).center_y().child(which).children(set_up)).key("welcome-agent-row");
+
+    // What it takes and what the button does, before it is pressed; what is awaited; or what went wrong.
+    let trouble = chosen && s.welcome.agent_trouble.is_some();
+    if need.is_none() && !trouble {
+        return line;
+    }
+    let takes = match s.welcome.agent_is {
+        _ if trouble || setup.waiting() || setup.found() != Some(Found::NotInstalled) => "",
+        Provider::Claude => "Needs a paid Claude account. ",
+        Provider::Codex => "Uses your ChatGPT account. ",
+    };
+    // Terminal would not open: the page that says how, in a tab of the browser itself.
+    let by_hand = (trouble && setup.found() == Some(Found::NotInstalled)).then(|| {
+        Button::new(l, "Read how")
+            .press(|s: &mut State, tx: &mut rune::Tx| {
+                s.finish_welcome();
+                crate::agent_task::read_how(s, s.welcome.agent_is);
+                tx.animated();
+            })
+            .key("welcome-setup-read")
+            .shrink_by(0.0)
+    });
+    let say = text(format!("{takes}{}", agent_say(s)))
+        .key("welcome-setup-say")
+        .role("status")
+        .font(note_font)
+        .color(if trouble { l.danger_tone().ink } else if setup.waiting() { l.foreground } else { l.muted_foreground })
+        .wrap()
+        .grow(1.0)
+        .min_w(0.0);
+    line.child(row().key("welcome-agent-more").w_full().pb(py).gap(12.0).center_y().child(say).children(by_hand))
+}
+
+// 4. Lointain saves no passwords by itself: which password manager to get, if any.
+fn password_row(s: &State, l: &Look, fit: Fit, py: f32) -> El {
+    let picked = s.welcome.password_manager;
+    let ink = l.muted_foreground;
+    let options = PasswordManager::ALL
+        .map(|m| Choice::new(m.id(), m.name()).mark(move || icons::brand_el(m.pixels(), 16.0, 4.0)))
+        .into_iter()
+        .chain([Choice::new("none", "Not now").mark(move || icon(&icons::LOCK, 16.0).color(ink))]);
+    let pick = Dropdown::new(l, "welcome-passwords", "Password manager")
+        .options(options)
+        .current(picked.map_or("none", |m| m.id()))
+        .open(&s.open_menu)
+        .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, id, _| {
+            s.welcome.password_manager = PasswordManager::ALL.into_iter().find(|m| m.id() == id);
+        });
+    let note = match picked {
+        Some(_) => "Opens in the Web Store after setup",
+        None => "Lointain saves no passwords itself",
+    };
+    let note = text(note).key("welcome-passwords-note").font(l.font(13.0, 420.0)).color(l.muted_foreground).wrap().w_full();
+    choice_row(l, fit, py, "Password manager", note, pick)
 }
 
 fn import_note_for(
@@ -476,145 +557,7 @@ fn import_note_for(
     }
 }
 
-// ---- Step 3: Your agent (is it here, is it signed in, and the one thing left to do) --------------
-
-fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
-    let row_py = fit.pick(18.0, 10.0, 8.0);
-    let label_font = l.font(if fit.narrow { 14.0 } else { 15.0 }, 560.0);
-    let note_font = l.font(13.0, 420.0).lh(13.0 * 1.45);
-    let grey = l.muted_foreground;
-    let setup = &s.welcome.agent;
-    let chosen = s.welcome.agent_chosen;
-    // Of an agent nobody chose nothing is left to do.
-    let (found, ready, waiting) = if chosen { (setup.found(), setup.ready(), setup.waiting()) } else { (None, false, false) };
-
-    let heading = title(l, fit, if !chosen { "Choose your agent" } else if ready { "Your agent is ready" } else if found.is_none() { "Your agent" } else { "Set up your agent" }).key("welcome-setup-title").role("status");
-    let subtitle = wizard::lead(l, fit, if !chosen {
-        "It does the tasks you hand over from the command bar, with an account of yours. You can change it later in Settings."
-    } else if ready {
-        "It works beside you in your Space while you browse, and is told to ask before it pays, books or sends."
-    } else {
-        agent_needs(s.welcome.agent_is)
-    });
-
-    let name = |label: &'static str| text(label).font(label_font.clone()).color(l.foreground);
-    let line = |key: &'static str, label: El, note: &str, end: Option<El>| {
-        col().key(key).w_full().child(el().w_full().h(1.0).fill(l.border)).child(
-            row()
-                .w_full()
-                .py(row_py)
-                .gap(12.0)
-                .center_y()
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(4.0)
-                        .child(label)
-                        .child(
-                            row().w_full().gap(6.0).center_y()
-                                .child(text(note.to_string()).key(format!("{key}-note")).font(note_font.clone()).color(grey).wrap().grow(1.0).w(0.0).min_w(0.0)),
-                        ),
-                )
-                .children(end),
-        )
-    };
-    // One button in one place: it does whatever is left, and the words under it say what.
-    let end = match found {
-        None => None,
-        // Its check stands by the words it belongs to.
-        Some(Found::Ready) => None,
-        Some(_) => Some(
-            Button::new(&buttons(l), agent_button(setup))
-                .primary_if(agent_first(s))
-                .press(|s: &mut State, tx: &mut rune::Tx| {
-                    set_up_agent(s, tx.clock());
-                    tx.animated();
-                })
-                .key("welcome-setup-btn"),
-        ),
-    };
-    // Both, side by side: a press on one chooses it. Under each name, what was found of it, or what it
-    // takes; at the end of the chosen one, the button for what is left.
-    let mut end = end;
-    let mut options = col().key("welcome-agent-program").role("radiogroup").label("Your agent").w_full().gap(fit.pick(8.0, 6.0, 4.0));
-    for p in Provider::ALL {
-        let on = chosen && p == s.welcome.agent_is;
-        let known = if p == s.welcome.agent_is { setup.found() } else { s.welcome.agents_said[p as usize] };
-        let note = match known {
-            _ if on => agent_note(setup),
-            Some(Found::Ready) => "Installed and signed in",
-            Some(Found::SignedOut | Found::Unsure) => "Installed",
-            _ if p == Provider::Claude => "By Anthropic. Needs a paid Claude account.",
-            _ => "By OpenAI. Uses your ChatGPT account.",
-        };
-        let mark = (on && ready).then(|| icon(&icons::CHECK, 15.0).color(l.good_ink).shrink_by(0.0).label("Done"));
-        let pick = row().key(format!("welcome-agent-program-{}", p.key())).grow(1.0).min_w(0.0).px(12.0).py(fit.pick(12.0, 8.0, 6.0)).gap(12.0).center_y().radius(9.0)
-            .cursor(Cursor::Pointer).role("radio").checked(on).focusable(true).focus_selected(on).label(p.name())
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                // Pressed again, the chosen one stays as it is.
-                if !s.welcome.agent_chosen || s.welcome.agent_is != p {
-                    choose_agent(s, p.key());
-                    tx.animated();
-                }
-            })
-            .child(crate::icons::agent_el(l, p.name(), 24.0))
-            .child(col().grow(1.0).min_w(0.0).gap(2.0).child(name(p.name())).child(
-                row().w_full().gap(6.0).center_y().children(mark)
-                    .child(text(note).key(format!("welcome-agent-note-{}", p.key())).font(note_font.clone()).color(grey).wrap().grow(1.0).w(0.0).min_w(0.0)),
-            ));
-        let pick = if on { pick } else { pick.hover_fill(l.accent) };
-        let card = row().w_full().center_y().radius(9.0).border(1.0, if on { l.foreground } else { l.border }).fill(if on { picked(l) } else { Color::TRANSPARENT });
-        options = options.child(card.child(pick).children(if on { end.take().map(|b| el().pr(12.0).shrink_by(0.0).child(b)) } else { None }));
-    }
-    let program = el().w_full().pb(row_py).child(options);
-
-    // What happens now, in one place whatever the state.
-    let mut say = if chosen { agent_say(s).to_string() } else { "No agent for now? Skip setup, and choose one later in Settings.".into() };
-    if chosen && s.welcome.agent_trouble.is_none() && !waiting && matches!(found, Some(Found::NotInstalled | Found::SignedOut)) {
-        say.push_str(" To do it later, type “Welcome” in ⌘T.");
-    }
-    let trouble = chosen && s.welcome.agent_trouble.is_some();
-    // Terminal would not open: the page that says how, in a tab of the browser itself.
-    let by_hand = (trouble && found == Some(Found::NotInstalled)).then(|| {
-        Button::new(&buttons(l), "Read how")
-            .press(|s: &mut State, tx: &mut rune::Tx| {
-                s.finish_welcome();
-                crate::agent_task::read_how(s, s.welcome.agent_is);
-                tx.animated();
-            })
-            .key("welcome-setup-read")
-            .shrink_by(0.0)
-    });
-    let foot = row().w_full().py(row_py).gap(12.0).center_y().child(
-        text(say)
-            .key("welcome-setup-say")
-            .role("status")
-            .font(note_font.clone())
-            .color(if trouble { l.danger_tone().ink } else if waiting { l.foreground } else { grey })
-            .wrap()
-            .grow(1.0)
-            .min_w(0.0),
-    )
-    .children(by_hand);
-
-    // Ready, the last row is what to do with it.
-    let last = if ready {
-        let bar = s.keymap().hint("bar.open");
-        let bar = format_kbd_spaced(if bar.is_empty() { "⌘T" } else { &bar });
-        let keys = row().gap(6.0).center_y().shrink_by(0.0).child(key_chip(l, &bar)).child(key_chip(l, "⌥↵"));
-        line("welcome-setup-try", name("Give it a task"), "Open the bar, type it, then hand it over", Some(keys))
-    } else {
-        col().w_full().child(el().w_full().h(1.0).fill(l.border)).child(foot)
-    };
-
-    col()
-        .key("welcome-setup")
-        .w_full()
-        .children(wizard::intro(fit, heading, subtitle))
-        .child(program)
-        .child(last)
-}
+// ---- The agent, in words -------------------------------------------------------------------------
 
 /// What the agent is, said wherever it can be set up: before anything is installed.
 pub(crate) fn agent_needs(agent: Provider) -> &'static str {
@@ -678,7 +621,7 @@ pub(super) fn agent_summary(setup: &Setup) -> &'static str {
     }
 }
 
-// ---- Step 4: Ready to browse (real setup summary + explicit native default browser action) ------
+// ---- Step 3: Ready to browse (real setup summary + explicit native default browser action) ------
 
 fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
     let line_py = fit.pick(15.0, 10.0, 8.0);
@@ -746,7 +689,10 @@ fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
         let mark = crate::icons::agent_el(l, s.welcome.agent_is.name(), 18.0).opacity(if s.welcome.agent.ready() { 1.0 } else { 0.4 });
         list = list.child(summary_line(l, "welcome-summary-agent", "Your agent", agent_summary(&s.welcome.agent).into(), mark, line_py, true));
     }
-    list = list.child(password_line(s, l, fit, line_py));
+    if let Some(manager) = s.welcome.password_manager {
+        let mark = icons::brand_el(manager.pixels(), 18.0, 4.0);
+        list = list.child(summary_line(l, "welcome-summary-passwords", "Password manager", manager.name().into(), mark, line_py, true));
+    }
     list = list.child(summary_line(
         l,
         "welcome-summary-default",
@@ -818,35 +764,6 @@ fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
     content
 }
 
-/// Lointain saves no passwords by itself: which password manager to get, if any.
-fn password_line(s: &State, l: &Look, fit: Fit, py: f32) -> El {
-    let picked = s.welcome.password_manager;
-    let options = PasswordManager::ALL.map(|m| (m.id(), m.name())).into_iter().chain([("none", "Not now")]);
-    let pick = Segmented::new(l, "welcome-passwords").options(options).current(picked.map_or("none", |m| m.id())).pick(|s: &mut State, val, tx| {
-        s.welcome.password_manager = PasswordManager::ALL.into_iter().find(|m| m.id() == val);
-        tx.animated();
-    });
-    let note = match picked {
-        Some(_) => "Opens in the Web Store next.",
-        None => "Lointain leaves your passwords to one.",
-    };
-    col().key("welcome-summary-passwords").w_full().child(
-        row()
-            .w_full()
-            // The control is taller than a line of words: the row stays the height of the others.
-            .py((py - 5.0).max(3.0))
-            .gap(10.0)
-            .center_y()
-            .child(
-                col().grow(1.0).min_w(0.0).gap(1.0)
-                    .child(text("Password manager").font(l.font(14.0, 450.0)).color(l.foreground))
-                    .children((!fit.short).then(|| text(note).key("welcome-passwords-note").font(l.small()).color(l.muted_foreground).wrap())),
-            )
-            .child(pick),
-    )
-    .child(el().w_full().h(1.0).fill(l.border))
-}
-
 fn summary_line(l: &Look, key: &'static str, left: &str, right: String, badge: El, py: f32, divider: bool) -> El {
     let mut c = col().key(key).w_full().child(
         row()
@@ -886,7 +803,7 @@ fn preview_layers(s: &State, l: &Look, fit: Fit, reduced_motion: bool) -> Vec<El
         .inert()
         .pixels_fit(asset_far(s.welcome.step, l.deep), SurfaceFit::Fill);
     // The next step's is ready before it is asked for.
-    if let Some(next) = steps(s).nth(step_at(s).0 + 1) {
+    if let Some(&next) = Step::ALL.get(step_at(s) + 1) {
         asset_far(next, l.deep);
     }
 
@@ -912,9 +829,6 @@ fn preview_figure(s: &State, l: &Look, fit: Fit, reveal_kind: Option<RevealKind>
             DemoView::Agent => asset_agent(crate::agent_task::agent(s), l.deep),
         },
         Step::MakeItYours => asset_personal(l.deep),
-        // Where a task is typed; and, once there is an agent, its answer.
-        Step::Agent if s.welcome.agent_chosen && s.welcome.agent.ready() => asset_agent(crate::agent_task::agent(s), l.deep),
-        Step::Agent => asset_command(l.deep),
         Step::Ready => asset_active(l.deep),
     };
 
@@ -984,7 +898,7 @@ fn preview_figure(s: &State, l: &Look, fit: Fit, reveal_kind: Option<RevealKind>
                     ));
             }
             RevealKind::Sidebar => {
-                let base = if s.welcome.demo == DemoView::Agent || s.welcome.step == Step::Agent { asset_agent(crate::agent_task::agent(s), l.deep) } else { asset_active(l.deep) };
+                let base = if s.welcome.demo == DemoView::Agent { asset_agent(crate::agent_task::agent(s), l.deep) } else { asset_active(l.deep) };
                 // Sidebar slides out from left edge while page area glides into place.
                 stage = stage
                     .child(clipped_layer(
