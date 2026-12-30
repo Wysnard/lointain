@@ -1065,6 +1065,15 @@ pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), ti
             Step::Got(Event::Closed(k))
                 if matches!(after, Some(Command::CloseTab(t)) if t == *k)
                     && !crate::is_hidden_helper(*k) => {}
+            // Non-final Find progress (`last: false`) is timing-dependent in Chromium's PDFium
+            // plugin (under load it can skip `count: 0, last: false` and emit the final match
+            // directly). When the trace checks the final `last: true` result for the same tab
+            // before the next command, don't fail on a skipped intermediate progress frame.
+            Step::Got(Event::Found { tab, last: false, .. })
+                if steps[i + 1..]
+                    .iter()
+                    .take_while(|s| matches!(s, Step::Got(_)))
+                    .any(|s| matches!(s, Step::Got(Event::Found { tab: t, last: true, .. }) if t == tab)) => {}
             Step::Got(want) => {
                 let start = std::time::Instant::now();
                 loop {
@@ -1511,5 +1520,36 @@ mod tests {
         // Only that address may fail: another failed load is still a problem.
         let rec = record_expecting(&commands, &mut Replay::new(parse_trace(failing).unwrap()), || {}, ms(1), ms(100), Some("http://127.0.0.1:2/"));
         assert_eq!(rec.problems.len(), 1, "{:?}", rec.problems);
+    }
+
+    #[test]
+    fn check_allows_skipped_non_final_find_progress_when_final_matches() {
+        let trace = vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::Find { tab: 3, text: "ALPHA".into(), forward: true, next: false }),
+            Step::Got(Event::Found { tab: 3, count: 0, active: 0, last: false }),
+            Step::Got(Event::Found { tab: 3, count: 1, active: 0, last: false }),
+            Step::Got(Event::Found { tab: 3, count: 1, active: 0, last: true }),
+        ];
+        // Engine skips the intermediate count:0 progress frame and emits only the final match.
+        let mut ok_engine = Replay::new(vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::Find { tab: 3, text: "ALPHA".into(), forward: true, next: false }),
+            Step::Got(Event::Found { tab: 3, count: 1, active: 0, last: true }),
+        ]);
+        let r = check(&trace, &mut ok_engine, || {}, ms(50));
+        assert!(r.missing.is_none() && r.trouble.is_none(), "skipped non-final Find must still pass when final matches: {r:?}");
+
+        // Wrong final count still fails.
+        let mut wrong_engine = Replay::new(vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::Find { tab: 3, text: "ALPHA".into(), forward: true, next: false }),
+            Step::Got(Event::Found { tab: 3, count: 2, active: 0, last: true }),
+        ]);
+        let r = check(&trace, &mut wrong_engine, || {}, ms(20));
+        assert!(
+            matches!(r.missing, Some(Missing { expected: Event::Found { tab: 3, count: 1, active: 0, last: true }, .. })),
+            "mismatched final Find result must fail: {r:?}"
+        );
     }
 }

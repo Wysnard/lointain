@@ -8314,3 +8314,9 @@ ts	id	event	commit	hash	note	result
 2026-12-30T03:45:36Z	browser-break-scenarios	sync	7cf91422	5ebe37015a92b265	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
 2026-12-30T03:45:37Z	leave-site-dialogs	run	7cf91422	d04c4a2dddfb02a3	exit 0, 0.7 s	holds
 2026-12-30T03:45:37Z	leave-site-dialogs	sync	7cf91422	d04c4a2dddfb02a3	Reviewed Round 3 fixes: settled per-browser download scope in engine, removed downloads.rs renumbering fallback, added transient_download_tabs auto-close in state/{mod,events,folders}.rs and downloads.rs with replay test; re-ran full 131-edit seam-events-sweep (131/131 = 100%) and check passes.	holds
+2026-12-30T03:50:55Z	seam-replay	run	2f318ed9	534609820987aa19	exit 0, 0.3 s	holds
+2026-12-30T03:50:55Z	seam-replay	sync	2f318ed9	534609820987aa19	Skip non-final Found(last:false) progress frames in seam::check when final Found(last:true) is checked for the same tab; prevents PDFium streaming flake while preserving final Find verification.	holds
+2026-12-30T03:50:55Z	seam-check	run	2f318ed9	534609820987aa19	exit 0, 0.3 s	holds
+2026-12-30T03:50:56Z	seam-check	sync	2f318ed9	534609820987aa19	Skip non-final Found(last:false) progress frames in seam::check when final Found(last:true) is checked for the same tab; prevents PDFium streaming flake while preserving final Find verification.	holds
+2026-12-30T03:50:56Z	private-jars	run	2f318ed9	eb36c09e2a135c8f	exit 0, 5.4 s	holds
+2026-12-30T03:51:01Z	private-jars	sync	2f318ed9	eb36c09e2a135c8f	Skip non-final Found(last:false) progress frames in seam::check when final Found(last:true) is checked for the same tab; prevents PDFium streaming flake while preserving final Find verification.	holds
