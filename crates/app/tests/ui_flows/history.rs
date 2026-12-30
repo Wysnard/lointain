@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use lointain::drag::{Drag, Spot};
-use lointain::history::{BUSY_FOLD, HistoryModal, RowContextMenu, seed_busy_scene, seed_demo_scene};
+use lointain::history::{HistoryModal, RowContextMenu, seed_busy_scene, seed_demo_scene};
 use lointain::history_store::HistoryStore;
 use lointain::state::State;
 use lointain::{INITIAL, SCENES, spec};
@@ -412,7 +412,7 @@ fn bulk_selection_select_group_select_all_and_bulk_remove_modal() {
     assert_eq!(rt.state.history_ui.selected.len(), 2);
     click_key(&mut rt, "history-bulk-remove", &mut t);
     assert!(matches!(rt.state.history_ui.modal, Some(HistoryModal::ConfirmRemove { .. })));
-    assert!(all_texts(&rt).iter().any(|x| x == "Remove 2 pages?"));
+    assert!(all_texts(&rt).iter().any(|x| x == "Remove 2 visits?"));
 
     // Confirm removal, then Undo restores both entries.
     click_key(&mut rt, "history-confirm-remove", &mut t);
@@ -508,8 +508,8 @@ fn clear_history_counts_across_all_websites_ignores_filters_and_keeps_space_link
 }
 
 /// A page visited on two days is on both; clearing one leaves the other, says so first, and Undo
-/// brings it back beside what was visited meanwhile. A row is the page on that day only: ticking it,
-/// its × and Undo leave the other day alone, until the menu is asked for every visit.
+/// brings it back beside what was visited meanwhile. A row is one visit: ticking it, its × and Undo
+/// leave the page's others alone, on that day too, until the menu is asked for every visit.
 #[test]
 fn a_page_is_on_each_day_and_clearing_one_day_leaves_the_others() {
     let day = 86_400;
@@ -522,7 +522,7 @@ fn a_page_is_on_each_day_and_clearing_one_day_leaves_the_others() {
         s.use_history(store);
     });
     let mut t = 1.0;
-    let everything = ["Today: today, both", "Friday, 11 December: both", "Earlier: bookmark"];
+    let everything = ["Today: today, today, both", "Friday, 11 December: both", "Earlier: bookmark"];
     assert_eq!(listed(&rt), everything);
 
     // Picked on one day, it is picked on that day only.
@@ -547,7 +547,7 @@ fn a_page_is_on_each_day_and_clearing_one_day_leaves_the_others() {
         s.undo_move();
     });
     settle(&mut rt, &mut t);
-    assert_eq!(listed(&rt)[0], "Today: since, today, both");
+    assert_eq!(listed(&rt)[0], "Today: since, today, today, both");
     assert_eq!(rt.state.check_history(), Vec::<String>::new());
 
     // Its × shows while the pointer is on the row.
@@ -555,12 +555,24 @@ fn a_page_is_on_each_day_and_clearing_one_day_leaves_the_others() {
     rt.update(|s, _| s.history_ui.hovered_row = Some(older.clone()));
     settle(&mut rt, &mut t);
     click_key(&mut rt, &format!("history-remove-{older}"), &mut t);
-    let one_day = ["Today: since, today, both", "Earlier: bookmark"];
+    let one_day = ["Today: since, today, today, both", "Earlier: bookmark"];
     assert_eq!(listed(&rt), one_day, "removed from that day only");
     assert_eq!(rt.state.check_history(), Vec::<String>::new());
     rt.update(|s, _| s.undo_move());
     settle(&mut rt, &mut t);
-    let all = ["Today: since, today, both", "Friday, 11 December: both", "Earlier: bookmark"];
+    let all = ["Today: since, today, today, both", "Friday, 11 December: both", "Earlier: bookmark"];
+    assert_eq!(listed(&rt), all);
+
+    // Of two visits on one day, the one clicked goes and the other keeps its row.
+    let (later, earlier) = (nth_row(&rt, "today", 0), nth_row(&rt, "today", 1));
+    rt.update(|s, _| s.history_ui.hovered_row = Some(earlier.clone()));
+    settle(&mut rt, &mut t);
+    click_key(&mut rt, &format!("history-remove-{earlier}"), &mut t);
+    assert_eq!(listed(&rt)[0], "Today: since, today, both");
+    assert_eq!(row(&rt, "today"), later);
+    assert_eq!(rt.state.check_history(), Vec::<String>::new());
+    rt.update(|s, _| s.undo_move());
+    settle(&mut rt, &mut t);
     assert_eq!(listed(&rt), all);
 
     // Ticked and removed with another: again its other day stays.
@@ -569,41 +581,42 @@ fn a_page_is_on_each_day_and_clearing_one_day_leaves_the_others() {
         click_key(&mut rt, &key, &mut t);
     }
     click_key(&mut rt, "history-bulk-remove", &mut t);
+    assert!(all_texts(&rt).iter().any(|x| x == "Remove 2 visits?"));
     click_key(&mut rt, "history-confirm-remove", &mut t);
-    assert_eq!(listed(&rt), ["Today: since, today", "Friday, 11 December: both"]);
+    assert_eq!(listed(&rt), ["Today: since, today, today", "Friday, 11 December: both"]);
     assert_eq!(rt.state.check_history(), Vec::<String>::new());
     rt.update(|s, _| s.undo_move());
     settle(&mut rt, &mut t);
     assert_eq!(listed(&rt), all);
 
-    // The menu's last line is for every day of it.
+    // The menu's last line is for every visit to it.
     rt.state.history_ui.focused_row = Some(nth_row(&rt, "both", 1));
     press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Default::default() }, &mut t);
     assert!(all_texts(&rt).iter().any(|x| x == "Remove all visits to this page"));
     click_key(&mut rt, "history-menu-item-3", &mut t);
-    assert_eq!(listed(&rt), ["Today: since, today", "Earlier: bookmark"]);
+    assert_eq!(listed(&rt), ["Today: since, today, today", "Earlier: bookmark"]);
     rt.update(|s, _| s.undo_move());
     settle(&mut rt, &mut t);
     assert_eq!(listed(&rt), all);
 
-    // Seen on one day only, it has one line to remove it by.
-    rt.state.history_ui.focused_row = Some(row(&rt, "today"));
+    // Visited once, it has one line to remove it by.
+    rt.state.history_ui.focused_row = Some(row(&rt, "since"));
     press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Default::default() }, &mut t);
     assert!(rt.presented("history-menu-item-2").is_some() && rt.presented("history-menu-item-3").is_none());
     press_key(&mut rt, Key::Escape, Mods::default(), &mut t);
 
-    // By website a row is the page: removing it takes every day, and its line says so.
+    // By website a row is one visit too, and the menu says so.
     rt.update(|s, _| s.history_ui.group = HistoryGroup::ByWebsite);
     settle(&mut rt, &mut t);
+    assert!(listed(&rt).contains(&"both.example: both, both".to_string()), "{:?}", listed(&rt));
     rt.state.history_ui.focused_row = Some(row(&rt, "both"));
     press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Default::default() }, &mut t);
-    assert!(rt.presented("history-menu-item-2").is_some() && rt.presented("history-menu-item-3").is_none());
-    assert!(all_texts(&rt).iter().any(|x| x == "Remove all visits to this page"));
+    assert!(all_texts(&rt).iter().any(|x| x == "Remove this visit"));
     click_key(&mut rt, "history-menu-item-2", &mut t);
-    assert!(!listed(&rt).join(" ").contains("both"));
+    assert!(listed(&rt).contains(&"both.example: both".to_string()), "{:?}", listed(&rt));
 }
 
-/// By website under a date filter, a row stands for the visits the filter lets through.
+/// Under a date filter too, removing a row leaves the visits the filter hides.
 #[test]
 fn removing_a_row_of_a_filtered_list_leaves_the_visits_it_does_not_show() {
     let now = 1_797_177_600;
@@ -626,106 +639,67 @@ fn removing_a_row_of_a_filtered_list_leaves_the_visits_it_does_not_show() {
     assert_eq!(listed(&rt), ["Friday, 11 December: both"]);
 }
 
-// ---- Folds, columns & scrolling -----------------------------------------------------------------
+// ---- Rows, columns & scrolling ------------------------------------------------------------------
 
 fn busy_rt(size: (f32, f32)) -> Runtime<State> {
     demo_rt(size, seed_busy_scene)
 }
 
-/// The keys of the rows and folds on screen, from the top.
+/// The keys of the rows on screen, from the top.
 fn lines(rt: &Runtime<State>) -> Vec<String> {
-    let is_line = |k: &String| k.starts_with("history-row-") || k.starts_with("fold-");
+    let is_line = |k: &String| k.starts_with("history-row-");
     let mut all: Vec<_> = rt.elements().iter().filter(|e| e.focusable).filter_map(|e| Some((e.rect[1], e.key.clone().filter(is_line)?))).collect();
     all.sort_by(|a, b| a.0.total_cmp(&b.0));
     all.into_iter().map(|(_, k)| k).collect()
 }
 
-/// Visits to one site one after the other are one line, which opens in place and closes. Search
-/// and Select show every row, and what is done to the line is done to all of it.
+/// Every visit has a row in the order of time: runs on one site and a page seen twice in a day too.
+/// The heading counts visits, and bookmarks as the pages they are.
 #[test]
-fn a_fold_opens_closes_and_acts_on_all_of_its_rows() {
+fn every_visit_is_a_row_of_its_own() {
     let mut rt = busy_rt(lointain::WINDOW);
     let mut t = 1.0;
-    let closed = lines(&rt);
-    let seceda = row(&rt, "Seceda ridgeline");
-    let at = closed.iter().position(|k| k == BUSY_FOLD).expect("the fold is on screen");
-    assert!(!closed.contains(&seceda));
-    assert!(all_texts(&rt).iter().any(|x| x == "4 pages") && all_texts(&rt).iter().any(|x| x.starts_with("Lago di Braies loop, Tre Cime di Lavaredo")), "it says how many and names them");
+    let shown = rt.state.history_ui.listing.shown.as_ref().unwrap();
+    let today: Vec<_> = shown.rows.iter().take(shown.timeline.groups[0].count).map(|r| (r.title.as_str(), r.stamp.unwrap().time_hhmm())).collect();
+    assert_eq!(today[1..8].iter().map(|(title, at)| format!("{at} {title}")).collect::<Vec<_>>(), [
+        "15:35 Zürich HB to Bolzano",
+        "15:28 Lago di Braies loop",
+        "15:24 Tre Cime di Lavaredo",
+        "15:21 Alta Via 1",
+        "15:16 Seceda ridgeline",
+        "15:09 Trip notes · December",
+        "14:50 Zürich HB to Bolzano",
+    ]);
+    let keys: Vec<_> = shown.rows.iter().map(|r| shown.row_key(r)).collect();
+    let on_screen = lines(&rt);
+    assert!(on_screen.len() > 12 && on_screen[..] == keys[..on_screen.len()], "each is drawn: {on_screen:?}");
+    assert!(all_texts(&rt).iter().any(|x| x == "12 visits"));
 
-    let place = find_el(&rt.elements(), BUSY_FOLD).rect[1];
-    click_key(&mut rt, BUSY_FOLD, &mut t);
-    let open = lines(&rt);
-    assert_eq!(open[at + 4], seceda, "its four rows follow it");
-    assert_eq!(find_el(&rt.elements(), BUSY_FOLD).rect[1], place, "it stays where it was");
-    click_key(&mut rt, BUSY_FOLD, &mut t);
-    assert_eq!(lines(&rt), closed);
-
-    click_key(&mut rt, "history-select-btn", &mut t);
-    assert!(lines(&rt).contains(&seceda) && !lines(&rt).iter().any(|k| k.starts_with("fold-")), "every row can be ticked");
-    click_key(&mut rt, "history-select-btn", &mut t);
-    assert_eq!(lines(&rt), closed);
-    rt.update(|s, _| s.history_ui.search = TextEdit::new("seceda"));
+    rt.update(|s, _| s.history_store.add(vec![HistoryEntry { url: "https://bookmark.example/".into(), title: "Bookmark".into(), visits: 1, last: 1 }]));
+    rt.update(|s, _| s.history_ui.search = TextEdit::new("bookmark"));
     settle(&mut rt, &mut t);
-    assert_eq!(lines(&rt), [seceda.clone()]);
-    rt.update(|s, _| s.history_ui.search = TextEdit::new(""));
-    settle(&mut rt, &mut t);
-
-    // Open, it stays open and in place when any of its rows goes, the oldest too: what is under the
-    // pointer is not another page's ×.
-    click_key(&mut rt, BUSY_FOLD, &mut t);
-    let (order, line) = (lines(&rt), find_el(&rt.elements(), BUSY_FOLD).rect);
-    for gone in [seceda.clone(), row(&rt, "Lago di Braies loop")] {
-        rt.update(|s, _| s.history_ui.hovered_row = Some(gone.clone()));
-        settle(&mut rt, &mut t);
-        click_key(&mut rt, &format!("history-remove-{gone}"), &mut t);
-        assert_eq!(lines(&rt).iter().take(order.len() - 1).collect::<Vec<_>>(), order.iter().filter(|k| **k != gone).collect::<Vec<_>>());
-        assert_eq!(find_el(&rt.elements(), BUSY_FOLD).rect, line);
-        rt.update(|s, _| s.undo_move());
-        settle(&mut rt, &mut t);
-        assert_eq!(lines(&rt), order);
-    }
-    click_key(&mut rt, BUSY_FOLD, &mut t);
-    assert_eq!(lines(&rt), closed);
-
-    // The menu of the line: all four, asked first, and Undo brings them back.
-    let before = listed(&rt);
-    rt.state.history_ui.focused_row = Some(BUSY_FOLD.into());
-    press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Default::default() }, &mut t);
-    assert!(all_texts(&rt).iter().any(|x| x == "Remove 4 pages from history"));
-    click_key(&mut rt, "history-menu-item-1", &mut t);
-    assert!(all_texts(&rt).iter().any(|x| x == "Remove 4 pages?"));
-    click_key(&mut rt, "history-confirm-remove", &mut t);
-    assert!(!listed(&rt)[0].contains("Seceda") && listed(&rt).join(" ").contains("Alta Via 1"), "Thursday's visits to the same pages stay");
-    rt.update(|s, _| s.undo_move());
-    settle(&mut rt, &mut t);
-    assert_eq!(listed(&rt), before);
+    assert!(all_texts(&rt).iter().any(|x| x == "1 page"));
 }
 
-/// The lines have the keys: Up and Down past the headings, Right and Left for a fold, Delete for a
-/// row. A line is one Tab stop.
+/// The rows have the keys: Up and Down past the headings, Delete to remove one. A row is one Tab stop.
 #[test]
-fn the_lines_are_walked_opened_and_removed_with_the_keys() {
+fn the_rows_are_walked_and_removed_with_the_keys() {
     let mut rt = busy_rt(lointain::WINDOW);
     let mut t = 1.0;
     let on = |rt: &Runtime<State>| rt.state.history_ui.focused_row.clone().unwrap_or_default();
     let mut press = |rt: &mut Runtime<State>, key: Key| press_key(rt, key, Mods::default(), &mut t);
-    let closed = lines(&rt);
-    let first = closed[0].clone();
+    let rows = lines(&rt);
+    let first = rows[0].clone();
     rt.update(move |_, tx| tx.focus(first.clone(), true));
     rt.frame(1.1);
-    for want in &closed[1..9] {
+    for want in &rows[1..14] {
         press(&mut rt, Key::Down);
         assert_eq!(on(&rt), *want, "over the next day's heading too");
     }
-    for _ in 0..6 {
+    for _ in 0..11 {
         press(&mut rt, Key::Up);
     }
-    assert_eq!(on(&rt), BUSY_FOLD);
-    press(&mut rt, Key::Left);
-    assert_eq!(lines(&rt), closed, "it is closed already");
-    press(&mut rt, Key::Right);
-    assert_eq!(lines(&rt)[3], row(&rt, "Lago di Braies loop"));
-    press(&mut rt, Key::Down);
+    assert_eq!(on(&rt), row(&rt, "Lago di Braies loop"));
     press(&mut rt, Key::Delete);
     assert_eq!(on(&rt), row(&rt, "Tre Cime di Lavaredo"));
     assert!(!listed(&rt)[0].contains("Lago di Braies"));
@@ -758,22 +732,17 @@ fn a_key_after_a_dialog_removes_no_row() {
     assert_eq!(listed(&rt), before, "Undo is still for the removal that was asked for");
 }
 
-/// The site and the Space stand in line on every row, folds and their open rows too; a narrower
+/// The site and the Space stand in line on every row; a narrower
 /// pane drops the Space first, then the site. The Space is the one the visit was made in.
 #[test]
 fn the_columns_line_up_and_give_way_in_a_narrow_pane() {
     for (width, columns) in [(1320.0, vec!["site", "space"]), (960.0, vec!["site", "space"]), (760.0, vec!["site", "space"]), (680.0, vec![])] {
-        let mut rt = busy_rt((width, 860.0));
-        let mut t = 1.0;
-        click_key(&mut rt, BUSY_FOLD, &mut t);
+        let rt = busy_rt((width, 860.0));
         for name in ["site", "space"] {
             let at: Vec<_> = rt.elements().iter().filter(|e| e.key.as_deref() == Some(name)).map(|e| (e.rect[0], e.rect[2])).collect();
             assert_eq!(!at.is_empty(), columns.contains(&name), "{name} at {width}");
             assert!(at.windows(2).all(|w| w[0] == w[1]), "{name} at {width}: {at:?}");
         }
-        // However long the titles after it are, how many there are is never cut.
-        let counts: Vec<_> = rt.elements().iter().filter(|e| e.text.as_deref().is_some_and(|x| x.ends_with(" pages"))).filter(|e| e.path.contains("fold-")).map(|e| e.rect[2].round()).collect();
-        assert!(counts.iter().all(|w| *w >= 40.0), "{counts:?} at {width}");
         let root = find_el(&rt.elements(), "history-root").rect;
         for e in rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("history-row-"))) {
             assert!(e.rect[0] >= root[0] && e.rect[0] + e.rect[2] <= root[0] + root[2], "{:?} at {width}", e.key);
@@ -782,8 +751,6 @@ fn the_columns_line_up_and_give_way_in_a_narrow_pane() {
     // Imported visits were made in no Space: no empty column for them.
     let rt = demo_rt(lointain::WINDOW, |s| s.use_history(HistoryStore::in_memory(&[HistoryEntry { url: "https://a.example/".into(), title: "A".into(), visits: 1, last: 1_797_177_000 }])));
     assert!(maybe_el(&rt.elements(), "site").is_some() && maybe_el(&rt.elements(), "space").is_none());
-    // Where it has no column, a fold's line names the site.
-    assert!(all_texts(&busy_rt((680.0, 860.0))).iter().any(|x| x == "komoot.com"));
     let rt = busy_rt(lointain::WINDOW);
     let (row, name) = (row(&rt, "Air · Component library"), rt.state.b.spaces[1].name.clone());
     assert!(rt.elements().iter().any(|e| e.path.contains(&row) && e.text.as_deref() == Some(name.as_str())));
@@ -813,10 +780,9 @@ fn the_list_fills_the_pane_as_the_window_grows() {
     }
 }
 
-/// Select, and a fold, move the lines under them in one glide: none jumps to its place or past it,
-/// going or coming back, and the pieces of a row keep to themselves while a tick box comes in.
+/// Rows that are removed close in one glide: none of the rows under them jumps to its place or past it.
 #[test]
-fn select_and_folds_glide_the_lines_to_their_place() {
+fn the_rows_under_removed_ones_glide_to_their_place() {
     let mut s = State::demo();
     seed_demo_scene(&mut s);
     s.open_history();
@@ -829,24 +795,24 @@ fn select_and_folds_glide_the_lines_to_their_place() {
     }
     let under = row(&rt, "Trip notes · December");
     let y = |rt: &Runtime<State>| rt.presented(&under).unwrap().0[1];
-    for press in ["history-select-btn", "history-select-btn", BUSY_FOLD, BUSY_FOLD] {
-        let from = y(&rt);
-        rt.click(press);
-        let mut at = vec![from];
-        for _ in 0..60 {
-            rt.frame(1.0 / 60.0);
-            at.push(y(&rt));
-        }
-        let to = at[60];
-        assert!((to - from).abs() > 100.0, "{press} moved it from {from} to {to}");
-        let way = (to - from).signum();
-        for w in at.windows(2) {
-            let step = (w[1] - w[0]) * way;
-            assert!((-8.0..0.3 * (to - from).abs()).contains(&step), "{press}: a step of {step} on the way from {from} to {to}: {at:?}");
-        }
-        let twenty = at[20];
-        assert!((twenty - to).abs() < 6.0, "{press}: there in a third of a second, not {twenty} of {to}");
+    let gone: Vec<_> = ["Lago di Braies loop", "Tre Cime di Lavaredo", "Alta Via 1", "Seceda ridgeline"].iter().flat_map(|title| rt.state.history_ui.batch(&row(&rt, title))).collect();
+    let from = y(&rt);
+    rt.update(|s, tx| {
+        s.remove_history_rows(&gone);
+        tx.animated();
+    });
+    let mut at = vec![from];
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+        at.push(y(&rt));
     }
+    let to = at[60];
+    assert!(from - to > 100.0, "it moved from {from} to {to}");
+    for w in at.windows(2) {
+        let step = w[0] - w[1];
+        assert!((-8.0..0.3 * (from - to)).contains(&step), "a step of {step} on the way from {from} to {to}: {at:?}");
+    }
+    assert!((at[20] - to).abs() < 6.0, "there in a third of a second, not {} of {to}", at[20]);
 }
 
 /// The heading of the day on screen stays at the top while its rows pass under it, and the next
@@ -861,11 +827,11 @@ fn the_day_stays_at_the_top_while_its_rows_pass() {
     rt.wheel(list[0] + 200.0, list[1] + 100.0, -120.0);
     settle(&mut rt, &mut t);
     assert_eq!(top(&rt, "13"), Some(0.0), "today's rows passed, its heading did not");
-    rt.wheel(list[0] + 200.0, list[1] + 100.0, -300.0);
+    rt.wheel(list[0] + 200.0, list[1] + 100.0, -420.0);
     settle(&mut rt, &mut t);
     assert_eq!(top(&rt, "12"), Some(0.0), "yesterday took its place");
 
-    // Select shows the rows of the folds above: what was on screen stays there.
+    // Select moves no row.
     let first = row(&rt, "Hotel Schgaguler");
     let at = |rt: &Runtime<State>| find_el(&rt.elements(), &first).rect[1];
     let before = at(&rt);

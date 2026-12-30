@@ -1816,11 +1816,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("history", |s| {
         demo_history(s);
     }),
-    // Back-to-back visits to one site are one line each; one of those lines is open.
-    ("history-folds", |s| {
-        demo_history(s);
-        s.history_ui.toggle_fold(history::BUSY_FOLD);
-    }),
     ("history-private", |s| {
         demo_markers_private(s);
         history::seed_demo_scene(s);

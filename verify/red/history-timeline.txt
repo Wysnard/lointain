@@ -1,27 +1,27 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core history::tests
-# defect: crates/core/src/history.rs:519 edit: a page is on its last day only
+# defect: crates/core/src/history.rs:541 edit: a page has a row for its first visit only
 # exit: 101
-# digest: 6bdd905eff737ec9
-FAIL  history-timeline. a planted defect made the check fail at crates/core/src/history.rs:519: edit: a page is on its last day only (exit 101)
+# digest: 717c6dbb09a3a81d
+FAIL  history-timeline. a planted defect made the check fail at crates/core/src/history.rs:541: edit: a page has a row for its first visit only (exit 101)
 running 3 tests
 .. 2/3
-history::tests::a_page_is_on_each_day_it_was_visited_and_once_a_day --- FAILED
+history::tests::each_visit_is_a_row_in_its_day_or_under_its_site --- FAILED
 
 failures:
 
----- history::tests::a_page_is_on_each_day_it_was_visited_and_once_a_day stdout ----
+---- history::tests::each_visit_is_a_row_in_its_day_or_under_its_site stdout ----
 
-thread 'history::tests::a_page_is_on_each_day_it_was_visited_and_once_a_day' (3322849) panicked at crates/core/src/history.rs:670:9:
+thread 'history::tests::each_visit_is_a_row_in_its_day_or_under_its_site' (28972435) panicked at crates/core/src/history.rs:694:9:
 assertion `left == right` failed
   left: ["Today: 2", "Yesterday: 3", "Thursday, 10 December: 4", "Saturday, 5 December: 1", "Earlier: 5"]
- right: ["Today: 1 2", "Yesterday: 3 1", "Thursday, 10 December: 4", "Saturday, 5 December: 1", "Earlier: 5"]
+ right: ["Today: 1 2 1", "Yesterday: 3 1", "Thursday, 10 December: 4", "Saturday, 5 December: 1", "Earlier: 5"]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    history::tests::a_page_is_on_each_day_it_was_visited_and_once_a_day
+    history::tests::each_visit_is_a_row_in_its_day_or_under_its_site
 
-test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 233 filtered out; finished in 0.00s
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 421 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

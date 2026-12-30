@@ -13,10 +13,10 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/history.rs:519  edit: a page is on its last day only. exit 101
-  killed    crates/core/src/history.rs:194  edit: a day the clocks change on is taken for 24 hours. exit 101
-  killed    crates/core/src/history.rs:166  edit: a day starts a day late. exit 101
-  killed    crates/core/src/history.rs:522  edit: a page on two days counts twice. exit 101
-  killed    crates/core/src/history.rs:340  edit: a range typed the wrong way round is empty. exit 101
-  killed    crates/core/src/history.rs:505  edit: a page with no date is in every range. exit 101
-  killed    crates/core/src/history.rs:391  edit: headings of rows not read yet are in the list. exit 101
+  killed    crates/core/src/history.rs:541  edit: a page has a row for its first visit only. exit 101
+  killed    crates/core/src/history.rs:213  edit: a day the clocks change on is taken for 24 hours. exit 101
+  killed    crates/core/src/history.rs:185  edit: a day starts a day late. exit 101
+  killed    crates/core/src/history.rs:546  edit: a page on two days counts twice. exit 101
+  killed    crates/core/src/history.rs:359  edit: a range typed the wrong way round is empty. exit 101
+  killed    crates/core/src/history.rs:528  edit: a page with no date is in every range. exit 101
+  killed    crates/core/src/history.rs:416  edit: headings of rows not read yet are in the list. exit 101

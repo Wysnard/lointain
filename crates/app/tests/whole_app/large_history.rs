@@ -85,20 +85,9 @@ fn a_large_history_never_holds_up_the_browser_ui() {
     }
     let first = until(&mut rt, &mut |rt| { frame(rt, "rows arriving", &mut |_| {}); }, &|sh| sh.query.search.is_empty());
     let shown = |rt: &Runtime<State>| rt.state.history_ui.listing.shown.as_ref().map(|sh| (sh.timeline.rows.len() as i64, sh.timeline.pages as i64, sh.rows.len())).unwrap();
-    assert_eq!((shown(&rt).0, shown(&rt).1), (VISITS + 1, PAGES + 1), "every page on every day of it, and the one just visited");
-    // Folds, a quarter as many as visits: one opens and closes, and Select opens them all.
-    let folds = rt.state.history_ui.listing.shown.as_ref().unwrap().timeline.folds.clone();
-    assert!(folds.len() as i64 > VISITS / 5, "{} folds", folds.len());
-    let lines = |rt: &Runtime<State>| rt.state.history_ui.listing.shown.as_ref().unwrap().len();
-    let closed = lines(&rt);
-    let mut folding = 0.0_f64;
-    for (what, more) in [("opening a fold", true), ("closing a fold", false)] {
-        folding = folding.max(frame(&mut rt, what, &mut |rt| rt.update(|s, _| s.history_ui.toggle_fold(&folds[1].key))));
-        assert_eq!(lines(&rt) > closed, more, "{what}");
-    }
+    assert_eq!((shown(&rt).0, shown(&rt).1), (VISITS + 1, PAGES + 1), "every visit, and the one just made");
     for on in [true, false] {
-        folding = folding.max(frame(&mut rt, "Select over folds", &mut |rt| rt.update(|s, _| s.history_ui.select_mode(on))));
-        // Rows that come in from no height never fill the window: only those on screen may.
+        frame(&mut rt, "Select", &mut |rt| rt.update(|s, _| s.history_ui.select_mode(on)));
         let drawn = rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("history-row-"))).count();
         assert!(drawn < 150, "Select {on} drew {drawn} rows");
     }
@@ -126,7 +115,7 @@ fn a_large_history_never_holds_up_the_browser_ui() {
         frame(&mut rt, "scrolling", &mut |rt| rt.wheel(list[0] + 200.0, list[1] + 200.0, -900.0));
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
-    eprintln!("large history: folding {folding:.1} ms, opening {opening:.1} ms, worst frame {:.1} ms ({}), longest {:.1} ms ({}); rows after {first:.0} ms, a search {searched:.0} ms, sorted by site {sorted:.0} ms; {} rows read", worst.0, worst.1, longest.0, longest.1, shown(&rt).2);
+    eprintln!("large history: opening {opening:.1} ms, worst frame {:.1} ms ({}), longest {:.1} ms ({}); rows after {first:.0} ms, a search {searched:.0} ms, sorted by site {sorted:.0} ms; {} rows read", worst.0, worst.1, longest.0, longest.1, shown(&rt).2);
     assert!(shown(&rt).2 > 1000, "scrolling reads on");
     // About 15 ms of work in this debug build. A wait is no work, so it has a limit of its own, which
     // a busy machine stays under: the held-up database makes one of seconds (`LOCKED`).

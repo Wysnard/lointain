@@ -17,7 +17,7 @@ use rune::{
 };
 
 use super::{
-    ContextAct, HistoryModal, LIST_KEY, MenuEntry, Picked, RowContextMenu, SEARCH_KEY, Shown, apply_menu_entry, context_lines, ensure_history_active, filter_entries, on_context_key,
+    ContextAct, HistoryModal, LIST_KEY, MenuEntry, Picked, RowContextMenu, SEARCH_KEY, Shown, apply_menu_entry, context_lines, counted, ensure_history_active, filter_entries, on_context_key,
     pick_filter, run_context,
 };
 use crate::drag::{Drag, DragItem};
@@ -510,32 +510,25 @@ fn private_notice(l: &Look, compact: bool) -> El {
         )
 }
 
-/// The list's line `i`: a group's heading, which stays at the top while its rows pass, a row, or
-/// a fold's one line.
+/// The list's line `i`: a group's heading, which stays at the top while its rows pass, or a row.
 fn list_item(s: &State, l: &Look, i: usize, fit: Fit) -> El {
     let Some(shown) = &s.history_ui.listing.shown else { return el() };
     // The list names what it is given after the line: a line keeps its own key inside.
-    // One that comes or goes (a fold, Select) opens or shuts on one spring, the lines under it with
-    // it: left to itself the list keeps the place of what left until it has faded, then closes.
-    let whole = |line: El| col().w_full().min_w(0.0).fold_glide(FOLD).child(line);
+    // One that is removed shuts on one spring, the lines under it with it: left to itself the list
+    // keeps the place of what left until it has faded, then closes.
+    let whole = |line: El| col().w_full().min_w(0.0).fold_glide(CLOSING).child(line);
     match shown.line(i) {
         Some(TimelineItem::Heading(g)) => whole(group_heading(s, l, &shown.timeline.groups[g], g, fit.compact, fit.stacked)).fill(l.background).sticky_top(0.0),
-        Some(TimelineItem::Row { row, folded, .. }) => {
+        Some(TimelineItem::Row { row, .. }) => {
             let item = &shown.rows[row];
-            let line = whole(history_row(s, l, item, shown.row_key(item), shown.query.group == HistoryGroup::ByDate, folded, fit));
-            match &s.history_ui.unfolding {
-                Some(u) if shown.is_unfolding(row, u) => line.live_height(u.height.smooth(FOLD)).live_opacity(u.seen.smooth(FOLD)).clip_rounded(0.0),
-                _ => line,
-            }
+            whole(history_row(s, l, item, shown.row_key(item), shown.query.group == HistoryGroup::ByDate, fit))
         }
-        Some(TimelineItem::Fold { fold, open }) => whole(fold_line(s, l, shown, fold, open, fit)),
         None => el(),
     }
 }
 
 fn group_heading(s: &State, l: &Look, sec: &TimelineGroup, group: usize, compact: bool, stacked: bool) -> El {
-    let count = sec.count;
-    let count_text = if count == 1 { "1 page".to_string() } else { format!("{count} pages") };
+    let count_text = counted(sec.count, sec.visited);
 
     let make_select_group = || {
         Button::new(l, "Select group").small().quiet().press(move |s: &mut State, tx: &mut rune::Tx| {
@@ -628,33 +621,24 @@ impl Fit {
 }
 
 pub(super) const ROW_H: f32 = 38.0;
-/// How lines make room for others, and close over them.
-const FOLD: rune::Spring = rune::Spring::new(0.24, 0.0);
+/// How lines close over one that was removed.
+const CLOSING: rune::Spring = rune::Spring::new(0.24, 0.0);
 /// The least the Space's column takes with room for its name.
 pub(super) const SPACE_W: f32 = 128.0;
-/// The room of the × at the end of a row, which a fold's line leaves empty.
-const END_W: f32 = 28.0;
 
-/// The Spaces these visits were made in, that are still there: name and colour, each once.
-fn spaces_of(s: &State, items: &[HistoryRow]) -> Vec<(String, Color)> {
-    let of = |jar| s.b.spaces.iter().find(|sp| !sp.private && Some(sp.jar) == jar);
-    let mut jars: Vec<_> = items.iter().filter_map(|r| r.jar).collect();
-    jars.dedup();
-    let mut out: Vec<(String, Color)> = vec![];
-    for sp in jars.into_iter().filter_map(|j| of(Some(j))) {
-        if !out.iter().any(|(name, _)| *name == sp.name) {
-            out.push((sp.name.clone(), color(sp.color(&s.theme))));
-        }
-    }
-    out
+/// The Space the visit was made in, if it is still there: its name and colour.
+fn space_of(s: &State, item: &HistoryRow) -> Option<(String, Color)> {
+    let jar = item.jar?;
+    let sp = s.b.spaces.iter().find(|sp| !sp.private && sp.jar == jar)?;
+    Some((sp.name.clone(), color(sp.color(&s.theme))))
 }
 
-/// The columns at the right of a line: the site (By website, when it was), and the Space, as its
+/// The columns at the right of a row: the site (By website, when it was), and the Space, as its
 /// dot alone where there is no room for the name.
-fn columns(s: &State, l: &Look, items: &[HistoryRow], by_date: bool, fit: Fit) -> El {
+fn columns(s: &State, l: &Look, item: &HistoryRow, by_date: bool, fit: Fit) -> El {
     let quiet = |words: String| text(words).font(l.font(11.5, 400.0)).color(muted_ink(l)).truncate().shrink();
-    let first = match items[0].stamp {
-        _ if by_date => items[0].host.clone(),
+    let first = match item.stamp {
+        _ if by_date => item.host.clone(),
         Some(st) => {
             let (_, today) = super::now_and_today(s.history_ui.fixed_clock);
             format!("{}, {}", st.date.day_short(today), st.time_hhmm())
@@ -663,17 +647,11 @@ fn columns(s: &State, l: &Look, items: &[HistoryRow], by_date: bool, fit: Fit) -
     };
     let mut out = row().key("columns").shrink_by(0.0).gap(16.0).center_y().child(row().key("site").w(fit.site).shrink_by(0.0).child(quiet(first)));
     if fit.space > 0.0 {
-        let spaces = spaces_of(s, items);
-        let mut space = row().key("space").w(fit.space).shrink_by(0.0).gap(7.0).center_y();
-        for (_, ink) in spaces.iter().take(3) {
-            space = space.child(Dot::new(l, *ink).view());
-        }
-        out = out.child(match &spaces[..] {
+        let space = row().key("space").w(fit.space).shrink_by(0.0).gap(7.0).center_y();
+        out = out.child(match space_of(s, item) {
             // Imported, or its Space is gone.
-            [] => space.child(quiet("—".into())),
-            _ if fit.space < SPACE_W => space,
-            [(name, _)] => space.child(quiet(name.clone())),
-            many => space.child(quiet(format!("{} Spaces", many.len()))),
+            None => space.child(quiet("—".into())),
+            Some((name, ink)) => space.child(Dot::new(l, ink).view()).children((fit.space >= SPACE_W).then(|| quiet(name))),
         });
     }
     out
@@ -691,78 +669,6 @@ fn in_card(s: &State, p: &PointerEvent) -> [f32; 2] {
     [(p.window_x - origin[0]).max(8.0), (p.window_y - origin[1]).max(8.0)]
 }
 
-/// Back-to-back visits to one site, as one line: how many, then their titles, quieter than a
-/// page's own. A press shows them under it, or puts them away.
-fn fold_line(s: &State, l: &Look, shown: &Shown, fold: usize, open: bool, fit: Fit) -> El {
-    let f = &shown.timeline.folds[fold];
-    let key = f.key.clone();
-    let rows = shown.of_fold(f);
-    let count = format!("{} pages", f.count);
-    let titles = rows.iter().take(8).map(|r| r.title.as_str()).collect::<Vec<_>>().join(", ");
-    let (on_press, on_menu, on_focus) = (key.clone(), key.clone(), key.clone());
-    let mut r = row()
-        .key(key.clone())
-        .role("button")
-        .label(format!("{} pages on {}", f.count, rows[0].host))
-        .expanded(open)
-        .focusable(true)
-        .press_on_return()
-        .w_full()
-        .min_w(0.0)
-        .h(ROW_H)
-        .px(5.0)
-        .gap(if fit.compact { 5.0 } else { 7.0 })
-        .center_y()
-        .radius(8.0)
-        .cursor(if s.drag.is_some() { Cursor::Grabbing } else { Cursor::Pointer })
-        .on_focus_within_change(move |s: &mut State, inside: bool, _tx: &mut Tx| {
-            if inside {
-                s.history_ui.focused_row = Some(on_focus.clone());
-            } else if s.history_ui.focused_row.as_deref() == Some(on_focus.as_str()) {
-                s.history_ui.focused_row = None;
-            }
-        })
-        .on_press(move |s: &mut State, tx: &mut Tx| {
-            ensure_history_active(s);
-            s.history_ui.filters = None;
-            s.history_ui.context = None;
-            s.history_ui.toggle_fold(&on_press);
-            tx.animated();
-        })
-        .on_secondary_press_local(move |s: &mut State, p: PointerEvent, tx: &mut Tx| {
-            ensure_history_active(s);
-            let pos = in_card(s, &p);
-            s.history_ui.open_menu(&on_menu, pos, tx.by_keys());
-            tx.animated();
-        });
-    r = if s.history_ui.context.as_ref().is_some_and(|c| c.on == key) { r.fill(row_selected_bg(l)) } else { r.hover_fill(l.accent) };
-    if !fit.narrow {
-        // Open, its first row says when.
-        r = r.child(if open { el().w(41.0).shrink_by(0.0) } else { time_of(l, &rows[0]) });
-    }
-    let size = if fit.compact { 12.0 } else { 12.5 };
-    let mut link = row()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(6.0)
-        .pr(9.0)
-        .center_y()
-        .child(icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 12.0).color(muted_ink(l)).shrink_by(0.0))
-        .child(text(count).font(l.font(size, 560.0)).color(l.foreground).shrink_by(0.0));
-    if fit.site == 0.0 {
-        // It has no column to stand in.
-        link = link.child(text(rows[0].host.clone()).font(l.font(size, 480.0)).color(l.foreground).truncate().shrink_by(0.2).ml(3.0));
-    }
-    if !open {
-        link = link.child(text(titles).key("fold-titles").font(l.font(size, 420.0)).color(muted_ink(l)).truncate().shrink().ml(3.0));
-    }
-    r = r.child(site_glyph(s, l, &rows[0].host, if fit.compact { 18.0 } else { 20.0 })).child(link);
-    if fit.site > 0.0 {
-        r = r.child(columns(s, l, rows, true, fit));
-    }
-    r.child(el().w(END_W).shrink_by(0.0))
-}
-
 /// What a screen reader says of a row: all that stands on it.
 fn said(s: &State, item: &HistoryRow, by_date: bool) -> String {
     let mut out = format!("{} — {}", item.title, item.host);
@@ -773,14 +679,14 @@ fn said(s: &State, item: &HistoryRow, by_date: bool) -> String {
         }
         out += &format!(", {}", st.time_hhmm());
     }
-    for (space, _) in spaces_of(s, std::slice::from_ref(item)) {
+    if let Some((space, _)) = space_of(s, item) {
         out += &format!(", {space}");
     }
     out
 }
 
-/// A row. One of an open fold stands in from the fold's line.
-fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: bool, folded: bool, fit: Fit) -> El {
+/// A row: one visit.
+fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: bool, fit: Fit) -> El {
     let Fit { compact, narrow, .. } = fit;
     let multi = s.history_ui.multi;
     let checked = multi && s.history_ui.selected.contains_key(&key);
@@ -891,14 +797,14 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         );
     r = r.child(link);
     if fit.site > 0.0 {
-        r = r.child(columns(s, l, std::slice::from_ref(item), by_date, fit));
+        r = r.child(columns(s, l, item, by_date, fit));
     }
 
     // 5. Direct remove `×` action (hidden at rest, revealed on hover/focus/context-target like prototype).
     let show_remove = hovered || targeted || focused;
-    let remove_btn = IconButton::new(l, &icons::CLOSE, if by_date { "Remove from history" } else { "Remove this page from history" }).danger().press(move |s: &mut State, tx: &mut rune::Tx| {
+    let remove_btn = IconButton::new(l, &icons::CLOSE, "Remove from history").danger().press(move |s: &mut State, tx: &mut rune::Tx| {
         ensure_history_active(s);
-        let rows = s.history_ui.listing.shown.as_ref().map(|sh| sh.rows_of(&key_remove)).unwrap_or_default();
+        let rows: Vec<Picked> = s.history_ui.listing.shown.as_ref().and_then(|sh| sh.picked(&key_remove)).into_iter().collect();
         s.remove_history_rows(&rows);
         tx.animated();
     }).key(format!("history-remove-{key}")).focusable(false).opacity(if show_remove { 1.0 } else { 0.0 });
@@ -906,10 +812,6 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
 
     if dragging_this {
         r = r.opacity(0.45);
-    }
-    if folded {
-        // In from the fold's line.
-        r = r.pl(if narrow { 23.0 } else { 32.0 });
     }
 
     // Drag source: drag history entry (or selected batch) onto horizontal Space dots, Kept section,
@@ -1325,10 +1227,9 @@ fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, err
 }
 
 fn confirm_remove_dialog(l: &Look, rows: &[Picked], btn: Size) -> Asked {
-    let n = rows.len();
-    let title = if n == 1 { "Remove 1 page?".to_string() } else { format!("Remove {n} pages?") };
-    let by_day = rows.iter().any(|r| r.day.is_some());
-    let words = if by_day { "Their visits on other days stay. Kept links stay in their Spaces." } else { "Kept links stay in their Spaces." };
+    let visits = rows.iter().any(Picked::is_visit);
+    let title = format!("Remove {}?", counted(rows.len(), visits));
+    let words = if visits { "Other visits to the same pages stay. Kept links stay in their Spaces." } else { "Kept links stay in their Spaces." };
     let to_remove = rows.to_vec();
     let remove = Button::new(l, "Remove")
         .size(btn)
@@ -1458,10 +1359,7 @@ pub fn seed_demo_scene(s: &mut State) {
     s.use_history(store);
 }
 
-/// The first fold of [`seed_busy_scene`]: four pages of one site.
-pub const BUSY_FOLD: &str = "fold-day-2026-12-13-komoot.com-1";
-
-/// A busier history over three Spaces, with runs of visits to one site.
+/// A busier history over three Spaces, with runs of visits to one site and a page seen twice today.
 pub fn seed_busy_scene(s: &mut State) {
     let jar = |s: &State, i: usize| s.b.spaces.iter().filter(|sp| !sp.private).nth(i).map(|sp| sp.jar).unwrap_or_default();
     let (a, b, c) = (jar(s, 0), jar(s, 1), jar(s, 2));
@@ -1474,6 +1372,7 @@ pub fn seed_busy_scene(s: &mut State) {
         ("https://komoot.com/alta-via", "Alta Via 1", at(0, 15, 21), a),
         ("https://komoot.com/seceda", "Seceda ridgeline", at(0, 15, 16), a),
         ("https://notion.so/trip", "Trip notes · December", at(0, 15, 9), a),
+        ("https://sbb.ch/bolzano", "Zürich HB to Bolzano", at(0, 14, 50), a),
         ("https://figma.com/air", "Air · Component library", at(0, 10, 24), b),
         ("https://developer.apple.com/hig", "Human Interface Guidelines", at(0, 10, 10), b),
         ("https://developer.apple.com/lists", "Lists and tables", at(0, 10, 4), b),
