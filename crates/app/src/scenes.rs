@@ -231,6 +231,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                     selected: true,
                 },
             ],
+            unread: Vec::new(),
         };
     }),
     // The same page with its dropdown of browsers open.

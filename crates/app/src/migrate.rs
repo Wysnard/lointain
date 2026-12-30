@@ -4,8 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use lointain_core::bookmark_import::parse_bookmarks_file_str;
 use lointain_core::import::{
-    BrowserKind, ImportBundle, SEARCH_HISTORY_LIMIT, parse_chromium_bookmarks,
+    BrowserKind, ImportBundle, ImportedBookmark, SEARCH_HISTORY_LIMIT, parse_chromium_bookmarks,
     parse_safari_bookmarks_json, parse_search_bookmarks, parse_search_history, parse_search_pins,
 };
 
@@ -170,55 +171,48 @@ pub fn import_browser(kind: BrowserKind, profile: &Path) -> Result<ImportBundle,
     }
 }
 
-fn import_search(profile: &Path) -> Result<ImportBundle, String> {
-    let mut bundle = ImportBundle::default();
-    let mut bookmarks_unread = false;
-    let mut seen_urls = std::collections::HashSet::new();
+/// Shared read-only loader for Search Browser's `pins.json` and `bookmarks.json`.
+/// Returns `(pins, bookmarks, unread)` where `unread` names `"pins"` and/or `"bookmarks"` if a
+/// present file could not be read or parsed.
+pub(crate) fn read_search_pins_and_bookmarks(
+    profile: &Path,
+) -> (Vec<ImportedBookmark>, Vec<ImportedBookmark>, Vec<&'static str>) {
+    let mut unread = Vec::new();
+    let mut pins = Vec::new();
+    let mut bookmarks = Vec::new();
 
-    // Pins come first so Welcome migration pins them in Lointain's target Space.
     let pins_path = profile.join("pins.json");
     if pins_path.is_file() {
-        match std::fs::read_to_string(&pins_path)
+        let parsed = std::fs::read_to_string(&pins_path)
             .map_err(|e| format!("Could not read pins.json: {e}"))
-            .and_then(|raw| parse_search_pins(&raw))
-        {
-            Ok(pins) => {
-                for pin in pins {
-                    if seen_urls.insert(pin.url.clone()) {
-                        bundle.bookmarks.push(pin);
-                    }
-                }
-            }
-            Err(e) => {
-                eprintln!("lointain: import: could not read Search pins: {e}");
-                bookmarks_unread = true;
-            }
-        }
+            .and_then(|raw| parse_search_pins(&raw));
+        pins = or_unread(parsed, "pins", &mut unread);
     }
 
     let bm_path = profile.join("bookmarks.json");
     if bm_path.is_file() {
-        match std::fs::read_to_string(&bm_path)
+        let parsed = std::fs::read_to_string(&bm_path)
             .map_err(|e| format!("Could not read bookmarks.json: {e}"))
-            .and_then(|raw| parse_search_bookmarks(&raw))
-        {
-            Ok(bookmarks) => {
-                for bm in bookmarks {
-                    if seen_urls.insert(bm.url.clone()) {
-                        bundle.bookmarks.push(bm);
-                    }
-                }
-            }
-            Err(e) => {
-                eprintln!("lointain: import: could not read Search bookmarks: {e}");
-                bookmarks_unread = true;
-            }
-        }
+            .and_then(|raw| parse_search_bookmarks(&raw));
+        bookmarks = or_unread(parsed, "bookmarks", &mut unread);
     }
 
-    if bookmarks_unread {
-        bundle.unread.push("bookmarks");
-    }
+    (pins, bookmarks, unread)
+}
+
+fn import_search(profile: &Path) -> Result<ImportBundle, String> {
+    let (pins, raw_bookmarks, unread) = read_search_pins_and_bookmarks(profile);
+    let pin_urls: std::collections::HashSet<&str> = pins.iter().map(|p| p.url.as_str()).collect();
+    let bookmarks = raw_bookmarks
+        .into_iter()
+        .filter(|bm| !pin_urls.contains(bm.url.as_str()))
+        .collect();
+    let mut bundle = ImportBundle {
+        pins,
+        bookmarks,
+        history: Vec::new(),
+        unread,
+    };
 
     let hist_path = profile.join("history.json");
     if hist_path.is_file() {
@@ -228,7 +222,7 @@ fn import_search(profile: &Path) -> Result<ImportBundle, String> {
         bundle.history = or_unread(history, "history", &mut bundle.unread);
     }
 
-    unless_empty(bundle, "No bookmarks or history found in Search.")
+    unless_empty(bundle, "No bookmarks or history found in Search Browser.")
 }
 
 fn import_chromium(profile: &Path) -> Result<ImportBundle, String> {
@@ -307,7 +301,7 @@ fn or_unread<T>(read: Result<Vec<T>, String>, what: &'static str, unread: &mut V
 }
 
 fn unless_empty(bundle: ImportBundle, nothing: &str) -> Result<ImportBundle, String> {
-    if !bundle.bookmarks.is_empty() || !bundle.history.is_empty() {
+    if !bundle.pins.is_empty() || !bundle.bookmarks.is_empty() || !bundle.history.is_empty() {
         Ok(bundle)
     } else if bundle.unread.is_empty() {
         Err(nothing.into())
@@ -316,13 +310,13 @@ fn unless_empty(bundle: ImportBundle, nothing: &str) -> Result<ImportBundle, Str
     }
 }
 
-/// Opens a native macOS file picker (via osascript) to choose an exported Chromium JSON or Safari
-/// `.plist` bookmarks file when Safari's directory is protected.
+/// Opens a native macOS file picker (via osascript) to choose an exported HTML, Chromium/Search
+/// Browser JSON, or Safari `.plist` bookmarks file.
 pub fn pick_bookmarks_file() -> Result<Option<ImportBundle>, String> {
     let out = Command::new("osascript")
         .args([
             "-e",
-            "POSIX path of (choose file with prompt \"Choose a Bookmarks.plist or Chromium Bookmarks file\")",
+            "POSIX path of (choose file with prompt \"Choose a bookmarks HTML, Chromium/Search Browser JSON, or Safari .plist file\")",
         ])
         .output()
         .map_err(|e| format!("Could not open file picker: {e}"))?;
@@ -333,7 +327,7 @@ pub fn pick_bookmarks_file() -> Result<Option<ImportBundle>, String> {
     if !path.is_file() {
         return Ok(None);
     }
-    if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("plist")) {
+    let bookmarks = if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("plist")) {
         let converted = Command::new("plutil")
             .args(["-convert", "json", "-o", "-"])
             .arg(&path)
@@ -342,16 +336,13 @@ pub fn pick_bookmarks_file() -> Result<Option<ImportBundle>, String> {
         if !converted.status.success() {
             return Err("Could not decode plist file.".into());
         }
-        let bookmarks = parse_safari_bookmarks_json(&String::from_utf8_lossy(&converted.stdout))?;
-        return Ok(Some(ImportBundle { bookmarks, ..Default::default() }));
-    }
-    let raw = std::fs::read_to_string(&path).map_err(|e| format!("Could not read file: {e}"))?;
-    let bookmarks = if raw.trim_start_matches('\u{feff}').trim_start().starts_with('[') {
-        parse_search_bookmarks(&raw)?
+        parse_safari_bookmarks_json(&String::from_utf8_lossy(&converted.stdout))?
     } else {
-        parse_chromium_bookmarks(&raw)?
+        let filename = path.file_name().and_then(|n| n.to_str()).unwrap_or("bookmarks");
+        let raw = std::fs::read_to_string(&path).map_err(|e| format!("Could not read file: {e}"))?;
+        parse_bookmarks_file_str(filename, &raw)?
     };
-    Ok(Some(ImportBundle { bookmarks, ..Default::default() }))
+    unless_empty(ImportBundle { bookmarks, ..Default::default() }, "No web bookmarks found in this file.").map(Some)
 }
 
 #[cfg(test)]
@@ -499,24 +490,30 @@ mod tests {
 
         let got = import_browser(BrowserKind::Search, &dir).unwrap();
         assert!(got.unread.is_empty());
-        assert_eq!(got.bookmarks.len(), 2);
-        assert_eq!((got.bookmarks[0].url.as_str(), got.bookmarks[0].folder.as_deref()), ("https://pin.example/", Some("Pinned")));
-        assert_eq!((got.bookmarks[1].url.as_str(), got.bookmarks[1].folder.as_deref()), ("https://rfc.example/1", Some("Specs")));
+        assert_eq!(got.pins.len(), 1);
+        assert_eq!((got.pins[0].url.as_str(), got.pins[0].folder.as_deref()), ("https://pin.example/", Some("Pinned")));
+        assert_eq!(got.bookmarks.len(), 1);
+        assert_eq!((got.bookmarks[0].url.as_str(), got.bookmarks[0].folder.as_deref()), ("https://rfc.example/1", Some("Specs")));
         assert_eq!(got.history.len(), 1);
         assert_eq!((got.history[0].url.as_str(), got.history[0].visits, got.history[0].last), ("https://recent.example/", 4, 820_338_481 + 978_307_200));
         assert_eq!(snap(), before, "SearchBrowser files must never be modified");
 
-        // Planted partial failure: corrupt history.json still imports bookmarks and names history as unread.
+        // Planted partial failure: corrupt history.json still imports pins & bookmarks and names history as unread.
         std::fs::write(dir.join("history.json"), "{broken json").unwrap();
         let partial = import_browser(BrowserKind::Search, &dir).unwrap();
-        assert_eq!((partial.bookmarks.len(), partial.history.len(), partial.unread), (2, 0, vec!["history"]));
+        assert_eq!((partial.pins.len(), partial.bookmarks.len(), partial.history.len(), partial.unread), (1, 1, 0, vec!["history"]));
+
+        // Planted partial failure: corrupt pins.json with valid bookmarks and history names only pins as unread.
+        std::fs::write(dir.join("pins.json"), "bad json").unwrap();
+        std::fs::write(dir.join("history.json"), r#"[{"url":"https://ok.example/","title":"Ok","count":2,"last":820000000.0}]"#).unwrap();
+        let partial_pins = import_browser(BrowserKind::Search, &dir).unwrap();
+        assert_eq!((partial_pins.pins.len(), partial_pins.bookmarks.len(), partial_pins.history.len(), partial_pins.unread), (0, 2, 1, vec!["pins"]));
 
         // Planted partial failure: corrupt bookmarks.json with valid history still imports history and names bookmarks as unread.
         std::fs::remove_file(dir.join("pins.json")).unwrap();
         std::fs::write(dir.join("bookmarks.json"), "not json").unwrap();
-        std::fs::write(dir.join("history.json"), r#"[{"url":"https://ok.example/","title":"Ok","count":2,"last":820000000.0}]"#).unwrap();
         let partial2 = import_browser(BrowserKind::Search, &dir).unwrap();
-        assert_eq!((partial2.bookmarks.len(), partial2.history.len(), partial2.unread), (0, 1, vec!["bookmarks"]));
+        assert_eq!((partial2.pins.len(), partial2.bookmarks.len(), partial2.history.len(), partial2.unread), (0, 0, 1, vec!["bookmarks"]));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -35,6 +35,8 @@ impl FolderPreview {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BookmarkPreview {
     pub folders: Vec<FolderPreview>,
+    /// Sources that could not be read alongside the folders shown (e.g. `"pins"`, `"bookmarks"`).
+    pub unread: Vec<&'static str>,
 }
 
 impl BookmarkPreview {
@@ -193,7 +195,7 @@ pub fn group_bookmarks(bookmarks: Vec<ImportedBookmark>) -> BookmarkPreview {
     }
 
     folders.retain(|f| !f.is_empty());
-    BookmarkPreview { folders }
+    BookmarkPreview { folders, unread: Vec::new() }
 }
 
 /// Parses an exported bookmark file from its text contents (Chromium JSON, Safari JSON,
@@ -813,6 +815,7 @@ mod tests {
                 bookmarks: vec![ImportedBookmark { title: "X".into(), url: "https://x.example".into(), folder: None }],
                 selected: true,
             }],
+            unread: Vec::new(),
         };
         let out_bad = apply_bookmark_import(&mut b, sp, "HTML", &direct_bad).unwrap();
         assert_eq!(out_bad.folders_created, 0, "invalid direct folder name fails gracefully without panicking");

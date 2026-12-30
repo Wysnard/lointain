@@ -60,29 +60,6 @@ impl BrowserKind {
             BrowserKind::Search => "Search Browser",
         }
     }
-
-    pub fn badge(self) -> &'static str {
-        match self {
-            BrowserKind::Chrome => "C",
-            BrowserKind::Brave => "B",
-            BrowserKind::Arc => "A",
-            BrowserKind::Firefox => "F",
-            BrowserKind::Safari => "S",
-            BrowserKind::Search => "S",
-        }
-    }
-
-    /// Which colour of the palette (`Theme::spaces`) its dot has.
-    pub fn swatch(self) -> usize {
-        match self {
-            BrowserKind::Chrome => 0,
-            BrowserKind::Arc => 4,
-            BrowserKind::Safari => 2,
-            BrowserKind::Brave => 3,
-            BrowserKind::Firefox => 1,
-            BrowserKind::Search => 5,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -102,9 +79,12 @@ pub struct ImportedHistory {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ImportBundle {
+    /// Explicit pinned sites from browsers that distinguish pins (e.g. Search Browser `pins.json`).
+    /// When non-empty, `apply_import` pins all of them and does not guess pins from `bookmarks`.
+    pub pins: Vec<ImportedBookmark>,
     pub bookmarks: Vec<ImportedBookmark>,
     pub history: Vec<ImportedHistory>,
-    /// What the browser has but could not be read: "bookmarks", "history".
+    /// What the browser has but could not be read: "pins", "bookmarks", "history".
     pub unread: Vec<&'static str>,
 }
 
@@ -352,20 +332,40 @@ pub fn apply_import(
 ) -> (ImportSummary, Vec<HistoryEntry>) {
     let mut summary = ImportSummary::default();
 
-    // 1. Pin up to `max_pins` unique bookmarks in the target space.
+    // 1. Pin explicit pins (all of them) if the source has pins; otherwise pin up to `max_pins`
+    //    unique bookmarks in the target space.
     let existing_urls: std::collections::HashSet<String> = b
         .space(space)
         .map(|sp| sp.ordered().filter_map(|id| b.tab(id)).map(|t| t.url.clone()).collect())
         .unwrap_or_default();
     let mut seen_pin = existing_urls;
     let mut pages = Vec::new();
+    let has_explicit_pins = !bundle.pins.is_empty();
+    for pin in &bundle.pins {
+        if !is_importable_url(&pin.url) {
+            continue;
+        }
+        summary.bookmarks_added += 1;
+        pages.push(HistoryEntry { url: pin.url.clone(), title: pin.title.clone(), visits: 1, last: UNDATED });
+        if seen_pin.insert(pin.url.clone()) {
+            if let Ok(id) = b.new_tab(space, &pin.url) {
+                if let Some(tab) = b.tab_mut(id) {
+                    tab.title = pin.title.clone();
+                    tab.loading = false;
+                }
+                if b.pin(id).is_ok() {
+                    summary.pinned_added += 1;
+                }
+            }
+        }
+    }
     for bm in &bundle.bookmarks {
         if !is_importable_url(&bm.url) {
             continue;
         }
         summary.bookmarks_added += 1;
         pages.push(HistoryEntry { url: bm.url.clone(), title: bm.title.clone(), visits: 1, last: UNDATED });
-        if summary.pinned_added < max_pins && seen_pin.insert(bm.url.clone()) {
+        if !has_explicit_pins && summary.pinned_added < max_pins && seen_pin.insert(bm.url.clone()) {
             if let Ok(id) = b.new_tab(space, &bm.url) {
                 if let Some(tab) = b.tab_mut(id) {
                     tab.title = bm.title.clone();
@@ -477,7 +477,7 @@ mod tests {
                 ImportedBookmark { title: "Docs".into(), url: "https://docs.rs/".into(), folder: None },
             ],
             history: vec![ImportedHistory { url: "https://github.com/".into(), title: "GitHub".into(), visits: 12, last: 1_700_000_000 }],
-            unread: vec![],
+            ..Default::default()
         };
         let (summary, pages) = apply_import(&mut b, sp, &bundle, 4);
         session::merge(&mut h, pages);
@@ -506,7 +506,7 @@ mod tests {
                 ImportedHistory { url: "https://older.example/".into(), title: "Older".into(), visits: 9, last: 1_600_000_000 },
                 ImportedHistory { url: "https://visited.example/9".into(), title: "Seen elsewhere".into(), visits: 1, last: 1_600_000_000 },
             ],
-            unread: vec![],
+            ..Default::default()
         };
         let mut b = Browser::new("Personal");
         let sp = b.active_space;
@@ -593,5 +593,36 @@ mod tests {
         assert_eq!(h[1].url, "https://mid.example/");
         assert_eq!(h[1].visits, 7);
         assert!(parse_search_history("{}", 300).is_err());
+    }
+
+    #[test]
+    fn apply_import_pins_all_explicit_pins_without_guessing_from_bookmarks() {
+        // 1 explicit pin + 5 bookmarks -> only the 1 explicit pin is pinned.
+        let mut b = Browser::new("Personal");
+        let sp = b.active_space;
+        let bundle_one = ImportBundle {
+            pins: vec![ImportedBookmark { title: "Only Pin".into(), url: "https://pin.example/1".into(), folder: Some("Pinned".into()) }],
+            bookmarks: (1..=5)
+                .map(|i| ImportedBookmark { title: format!("BM {i}"), url: format!("https://bm.example/{i}"), folder: None })
+                .collect(),
+            ..Default::default()
+        };
+        let (sum1, _) = apply_import(&mut b, sp, &bundle_one, 4);
+        assert_eq!(sum1.pinned_added, 1);
+        assert_eq!(b.current().pinned.len(), 1);
+        assert_eq!(sum1.bookmarks_added, 6);
+
+        // 9 explicit pins -> all 9 are pinned (not capped at max_pins = 4).
+        let mut b9 = Browser::new("Personal");
+        let sp9 = b9.active_space;
+        let bundle_nine = ImportBundle {
+            pins: (1..=9)
+                .map(|i| ImportedBookmark { title: format!("Pin {i}"), url: format!("https://pin.example/{i}"), folder: Some("Pinned".into()) })
+                .collect(),
+            ..Default::default()
+        };
+        let (sum9, _) = apply_import(&mut b9, sp9, &bundle_nine, 4);
+        assert_eq!(sum9.pinned_added, 9);
+        assert_eq!(b9.current().pinned.len(), 9);
     }
 }

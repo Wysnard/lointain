@@ -204,6 +204,14 @@ INSERT INTO moz_bookmarks VALUES (11, 1, 1, 10, 0, 'Alpenverein Huts');";
     assert_eq!(s.bookmark_import.preview.folders.len(), 2);
     assert_eq!(s.bookmark_import.preview.folders[0].name, "Pinned");
     assert_eq!(s.bookmark_import.preview.folders[1].name, "Guides");
+    assert!(s.bookmark_import.preview.unread.is_empty());
+
+    // Partial failure in Search Browser: corrupt bookmarks.json still previews Pinned and flags unread.
+    std::fs::write(search_dir.join("bookmarks.json"), "{corrupt").unwrap();
+    bookmark_import::load_browser_profile_sync(&mut s, BrowserKind::Search, &search_dir).unwrap();
+    assert_eq!(s.bookmark_import.preview.folders.len(), 1);
+    assert_eq!(s.bookmark_import.preview.folders[0].name, "Pinned");
+    assert_eq!(s.bookmark_import.preview.unread, vec!["bookmarks"]);
 
     let _ = std::fs::remove_dir_all(&dir);
 }

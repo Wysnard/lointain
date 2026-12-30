@@ -36,6 +36,7 @@ pub fn friendly_bundle_name(bundle_id: &str) -> String {
         "com.operasoftware.opera" => "Opera".into(),
         "com.vivaldi.vivaldi" => "Vivaldi".into(),
         "app.zen-browser.zen" => "Zen Browser".into(),
+        "com.officecommun.search" => "Search Browser".into(),
         other => other
             .rsplit('.')
             .next()
@@ -181,6 +182,7 @@ mod tests {
         assert_eq!(friendly_bundle_name("com.google.Chrome"), "Google Chrome");
         assert_eq!(friendly_bundle_name("company.thebrowser.Browser"), "Arc");
         assert_eq!(friendly_bundle_name("org.mozilla.firefox"), "Firefox");
+        assert_eq!(friendly_bundle_name("com.officecommun.search"), "Search Browser");
         // Fallback branch: unknown reverse-DNS extracts last segment; single-segment/trailing-dot/empty stay safe.
         assert_eq!(friendly_bundle_name("com.kagi.kagimacOS.Orion"), "orion");
         assert_eq!(friendly_bundle_name("custombrowser"), "custombrowser");

@@ -17,7 +17,6 @@ use lointain_core::bookmark_import::{
 };
 use lointain_core::import::{
     BrowserKind, ImportedBookmark, parse_chromium_bookmarks, parse_safari_bookmarks_json,
-    parse_search_bookmarks, parse_search_pins,
 };
 use lointain_ui::button::Button;
 use lointain_ui::card::{self, Card};
@@ -157,38 +156,19 @@ pub fn read_browser_bookmarks(kind: BrowserKind, profile: &Path) -> Result<Bookm
             let pins_path = profile.join("pins.json");
             let bm_path = profile.join("bookmarks.json");
             if !pins_path.is_file() && !bm_path.is_file() {
-                return Err("No bookmarks file found in Search.".into());
+                return Err(format!("No bookmarks file found in {}.", kind.short()));
             }
-            let mut out = Vec::new();
-            let mut first_err: Option<String> = None;
-            if pins_path.is_file() {
-                match std::fs::read_to_string(&pins_path)
-                    .map_err(|e| format!("Could not read pins.json: {e}"))
-                    .and_then(|raw| parse_search_pins(&raw))
-                {
-                    Ok(pins) => out.extend(pins),
-                    Err(e) => first_err = Some(e),
+            let (mut pins, bookmarks, unread) = migrate::read_search_pins_and_bookmarks(profile);
+            pins.extend(bookmarks);
+            let mut preview = group_bookmarks(pins);
+            if preview.is_empty() {
+                if !unread.is_empty() {
+                    return Err(format!("Could not read {} from {}.", unread.join(" and "), kind.short()));
                 }
+                return Err(format!("No web bookmarks found in {}.", kind.short()));
             }
-            if bm_path.is_file() {
-                match std::fs::read_to_string(&bm_path)
-                    .map_err(|e| format!("Could not read bookmarks.json: {e}"))
-                    .and_then(|raw| parse_search_bookmarks(&raw))
-                {
-                    Ok(bms) => out.extend(bms),
-                    Err(e) => {
-                        if first_err.is_none() {
-                            first_err = Some(e);
-                        }
-                    }
-                }
-            }
-            if out.is_empty()
-                && let Some(err) = first_err
-            {
-                return Err(err);
-            }
-            out
+            preview.unread = unread;
+            return Ok(preview);
         }
     };
     let preview = group_bookmarks(raw);
@@ -233,7 +213,7 @@ fn pick_bookmarks_file_dialog() -> Result<Option<(String, PathBuf, BookmarkPrevi
     let out = Command::new("osascript")
         .args([
             "-e",
-            "POSIX path of (choose file with prompt \"Choose an exported bookmarks HTML, Chrome Bookmarks, or Safari .plist file\")",
+            "POSIX path of (choose file with prompt \"Choose an exported bookmarks HTML, Chrome/Search Browser Bookmarks JSON, or Safari .plist file\")",
         ])
         .output()
         .map_err(|e| format!("Could not open file picker: {e}"))?;
@@ -652,6 +632,7 @@ pub fn seed_demo_preview(s: &mut State) {
                 selected: true,
             },
         ],
+        unread: Vec::new(),
     };
 }
 
@@ -950,6 +931,15 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     }
 
     out = out.child(section_hdr);
+
+    if !st.loading && st.error.is_none() && !st.preview.unread.is_empty() {
+        out = out.child(
+            Message::new(l, format!("Some {} could not be read.", st.preview.unread.join(" and ")))
+                .icon(&icons::ALERT)
+                .view()
+                .key("settings-import-partial-note"),
+        );
+    }
 
     if st.loading {
         out = out.child(

@@ -8342,3 +8342,9 @@ ts	id	event	commit	hash	note	result
 2026-12-30T16:15:53Z	bookmark-import	sync	5f2bc8fa	ea517f85ccdd46f5	Added SearchBrowser bookmarks.json array sniffing in parse_bookmarks_file_str with unit test	holds
 2026-12-30T16:15:53Z	minimal-icons	run	5f2bc8fa	73d6154a2ceeda04	exit 0, 27 s	holds
 2026-12-30T16:16:20Z	minimal-icons	sync	5f2bc8fa	73d6154a2ceeda04	Added official Search Browser 128x128 icon and browser_pixels/browser_name_pixels support	holds
+2026-12-30T16:24:08Z	duplicate-and-import	run	9ecf4ddb	4a7ab48238f05e08	exit 0, 0.4 s	holds
+2026-12-30T16:24:09Z	duplicate-and-import	sync	9ecf4ddb	4a7ab48238f05e08	Round 1 fixes: explicit ImportBundle::pins, removed unused swatch/badge, added pin tests	holds
+2026-12-30T16:24:09Z	bookmark-import	run	9ecf4ddb	ebab72ba2852725c	exit 0, 0.3 s	holds
+2026-12-30T16:24:10Z	bookmark-import	sync	9ecf4ddb	ebab72ba2852725c	Round 1 fixes: added BookmarkPreview::unread for partial-read notices	holds
+2026-12-30T16:24:10Z	minimal-icons	run	9ecf4ddb	56c845a604cac839	exit 0, 15.8 s	holds
+2026-12-30T16:24:26Z	minimal-icons	sync	9ecf4ddb	56c845a604cac839	Round 1 fixes: fixed browser_name_pixels Search-before-Arc ordering with exact pointer equality test	holds

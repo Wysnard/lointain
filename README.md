@@ -33,7 +33,7 @@ git clone https://github.com/Wysnard/lointain.git
 cd lointain && scripts/install.sh
 ```
 
-On first launch, Lointain can import your bookmarks and recent history from Chrome, Arc, Brave, Safari or Firefox.
+On first launch, Lointain can import your bookmarks and recent history from Chrome, Arc, Brave, Safari, Firefox or Search Browser.
 
 ## One bar for everything
 

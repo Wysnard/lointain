@@ -444,10 +444,17 @@ fn import_note_for(
     match state {
         ImportState::Running => (format!("Importing from {}…", source.short()), l.foreground),
         ImportState::Done { summary, unread, .. } if !unread.is_empty() => {
-            let got = if unread.contains(&"history") {
-                format!("{} bookmarks", summary.bookmarks_added)
+            let mut parts = Vec::new();
+            if summary.bookmarks_added > 0 {
+                parts.push(format!("{} bookmarks", summary.bookmarks_added));
+            }
+            if summary.history_added > 0 {
+                parts.push(format!("{} history", summary.history_added));
+            }
+            let got = if parts.is_empty() {
+                "nothing".to_string()
             } else {
-                format!("{} history", summary.history_added)
+                parts.join(" · ")
             };
             (format!("Imported {got} · {} could not be read", unread.join(" and ")), l.danger_tone().ink)
         }
