@@ -29,10 +29,11 @@ pub const GROW: Spring = Spring::new(0.24, 0.0);
 const LINE: f32 = 13.5;
 const SENTENCE: f32 = 18.0;
 
-/// The mark is on the pill and on the card: it goes from its place on the one to that on the other.
-fn shared(mark: El) -> El {
-    mark.matched("agent-mark").matched_motion(GROW).matched_in_place()
-}
+/// The middle of the mark from the upper left corner, on the pill and on the card, and its size.
+/// One that grows takes its mark from here, over a face with an empty one, so that it stays with the
+/// corner while what is beside it moves.
+pub const MARK_ON_PILL: ([f32; 2], f32) = ([23.5, 21.0], 17.0);
+pub const MARK_ON_CARD: ([f32; 2], f32) = ([25.0, 26.0], 18.0);
 
 /// The words the pill and the card both say, `k` times their size: they grow and shrink with the box.
 fn scaled(words: El, k: f32) -> El {
@@ -68,12 +69,13 @@ pub struct AgentPill<'a> {
     large: bool,
     buttons: Vec<El>,
     width: f32,
+    room: f32,
 }
 
 impl<'a> AgentPill<'a> {
     /// The agent's mark, and what it is doing or the answer it gave.
     pub fn new(l: &'a Look, mark: El, words: impl Into<String>) -> Self {
-        AgentPill { l, mark, words: words.into(), time: None, keys: "", waits: false, shines: false, large: false, buttons: Vec::new(), width: PILL_W }
+        AgentPill { l, mark, words: words.into(), time: None, keys: "", waits: false, shines: false, large: false, buttons: Vec::new(), width: PILL_W, room: 0.0 }
     }
 
     /// How long it has worked. Leave it out once it is over.
@@ -119,6 +121,13 @@ impl<'a> AgentPill<'a> {
         self
     }
 
+    /// The least it takes, whatever it says: a line that changes every few seconds moves nothing
+    /// while there is room for it. What is at its end stays there.
+    pub fn room(mut self, points: f32) -> Self {
+        self.room = points;
+        self
+    }
+
     /// Only the line, for a box that is on its way to another size.
     pub fn face(self) -> El {
         let (l, c) = (self.l, colors(self.l));
@@ -127,7 +136,8 @@ impl<'a> AgentPill<'a> {
         let ink = if self.waits { l.command_tone().ink } else { c.ink };
         let words = row().min_w(0.0).shrink_by(1.0).clip_x().child(line(ink).key("agent-line").shrink_by(1.0))
             .children(self.shines.then(|| shine(line(mix_oklab(c.fill, c.ink, SHINE_INK)).w_full(), c.fill, self.words.chars().count())));
-        let mut r = row().min_h(MIN_H).py(5.0).max_w(self.width).pl(15.0).pr(8.0).gap(11.0).center_y().cursor(Cursor::Pointer).child(shared(self.mark)).child(scaled(words, if self.large { SENTENCE / LINE } else { 1.0 }));
+        let words = if self.room > 0.0 { row().min_w(0.0).shrink_by(1.0).grow(1.0).child(words) } else { words };
+        let mut r = row().min_h(MIN_H).py(5.0).min_w(self.room.min(self.width)).max_w(self.width).pl(15.0).pr(8.0).gap(11.0).center_y().cursor(Cursor::Pointer).child(self.mark).child(scaled(words, if self.large { SENTENCE / LINE } else { 1.0 }));
         // Out of the way of words that are larger.
         let aside = if self.large { self.words.chars().count() as f32 * 2.5 } else { 0.0 };
         let end = |e: El| e.offset(aside, 0.0).offset_motion(GROW);
@@ -246,7 +256,7 @@ impl<'a> AgentCard<'a> {
     /// has worked, and the buttons.
     pub fn head(&self, mark: El, asked: impl Into<String>, time: Option<&str>, buttons: impl IntoIterator<Item = El>) -> El {
         let (l, c) = (self.l, colors(self.l));
-        let mut r = row().w_full().pl(16.0).pr(10.0).pt(12.0).gap(8.0).center_y().child(shared(mark));
+        let mut r = row().w_full().pl(16.0).pr(10.0).pt(12.0).gap(8.0).center_y().child(mark);
         r = r.child(text(asked.into()).key("agent-asked").font(l.font(13.0, 450.0)).color(c.muted).truncate().grow(1.0).min_w(0.0));
         if let Some(t) = time {
             r = r.child(clock(l, t, 12.0).color(c.muted));

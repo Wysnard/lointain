@@ -363,11 +363,16 @@ pub(crate) fn ensure_overlay(s: &mut State, o: Overlay, tx: &mut Tx) -> bool {
     }
     s.overlay_idle_since[o as usize] = f64::INFINITY;
     let scheme = s.scheme;
+    let whole = whole_window(s);
     let (slot, excluded) = o.slot(s);
     if slot.is_some() {
         return true;
     }
     let mut spec = o.spec();
+    if matches!(o, Overlay::Bar | Overlay::Drag | Overlay::Hover | Overlay::Status) {
+        // As large from the first as it will be: it is laid over the whole browser window.
+        spec = spec.size((whole[2] as f32, whole[3] as f32));
+    }
     if o.is_child()
         && let Some(main) = MAIN_WINDOW.with(|m| m.borrow().clone())
     {

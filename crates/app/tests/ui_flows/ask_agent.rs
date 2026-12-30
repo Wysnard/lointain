@@ -467,7 +467,11 @@ fn the_pill_goes_where_the_hand_puts_it_and_the_card_opens_from_there() {
     });
     frames(&mut rt, 10);
     let other = rect_of(&rt, "agent-pill").unwrap();
-    assert!((other[1] + other[3] - there[1] - there[3]).abs() < 1.5 && (other[0] - there[0]).abs() < 1.5 && rt.state.pills.place == place, "in the outer corner of the card: {there:?} {other:?}");
+    // The side of the page it is nearer to.
+    let page = rt.state.slot.unwrap();
+    let right = there[0] + there[2] / 2.0 > page[0] + page[2] / 2.0;
+    let side = |r: [f32; 4]| if right { r[0] + r[2] } else { r[0] };
+    assert!((other[1] + other[3] - there[1] - there[3]).abs() < 1.5 && (side(other) - side(there)).abs() < 1.5 && rt.state.pills.place == place, "in the outer corner of the card: {there:?} {other:?}");
     assert!(rt.state.b.folder_space(fid).is_some());
 }
 

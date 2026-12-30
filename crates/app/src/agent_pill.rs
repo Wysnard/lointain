@@ -106,6 +106,10 @@ pub const GAP: f32 = 10.0;
 /// How long its window stays as large as what it shrinks from, in seconds: until `GROW` is over.
 const GROW_SECS: f64 = 0.30;
 
+/// How wide the pill of an agent at work is: the first of these its line has room in, and never less
+/// than it was. It says something else every few seconds, and each change of size is seen.
+const ROOM: [f32; 3] = [320.0, 390.0, PILL_W];
+
 impl Growing {
     /// How large the box is at `clock` on its way to `to`, as Rune draws `GROW`.
     fn size(&self, to: [f32; 2], clock: f64) -> [f32; 2] {
@@ -236,6 +240,11 @@ pub struct Pills {
     /// The shape it is growing or shrinking from, and until when: its window stays large enough
     /// for both, and what is cut away is still drawn.
     from: Option<Growing>,
+    /// The widest the pill has been for the run at work: it stays as wide until the run is over.
+    room: Option<(FolderId, f32)>,
+    /// The larger of two sizes of one shape, and until when it is on its way between them: its
+    /// window has room for both, as for two shapes (`from`).
+    between: Option<([f32; 2], f64)>,
 }
 
 impl Pills {
@@ -553,7 +562,7 @@ pub fn clearance_at(s: &State, clock: f64) -> f32 {
 
 /// Until when the box is between two shapes.
 pub(crate) fn growing_until(s: &State) -> Option<f64> {
-    s.pills.from.map(|g| g.until)
+    s.pills.from.map(|g| g.until).or(s.pills.between.map(|b| b.1))
 }
 
 /// The box between two shapes: something beside it has to follow.
@@ -1165,6 +1174,10 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         // The next shape starts from there.
         g.at = g.size(to, clock);
     }
+    if s.pills.between.is_some_and(|b| clock >= b.1) {
+        s.pills.between = None;
+        changed = true;
+    }
     if s.pills.from.is_some_and(|g| clock >= g.until) {
         s.pills.from = None;
         changed = true;
@@ -1219,7 +1232,8 @@ pub fn overlay_rect(s: &State, card: [f32; 4]) -> Option<[f64; 4]> {
     // Until it is laid out once, room enough for it to find its own size.
     let [x, y, w, h] = at(s.pills.measured.unwrap_or([width(shape, card[2]), if shape == Shape::Pill { PILL_H } else { 220.0 }]));
     // On its way from the other shape, room for both.
-    let Some([bx, by, bw, bh]) = before(s, fid, shape).map(|b| at(b.2)) else { return Some([x, y, w, h].map(f64::from)) };
+    let other = before(s, fid, shape).map(|b| b.2).or(s.pills.between.map(|b| b.0));
+    let Some([bx, by, bw, bh]) = other.map(at) else { return Some([x, y, w, h].map(f64::from)) };
     let (left, top) = (x.min(bx), y.min(by));
     Some([left, top, (x + w).max(bx + bw) - left, (y + h).max(by + bh) - top].map(f64::from))
 }
@@ -1397,12 +1411,12 @@ impl<'a> HeadInputs<'a> {
 fn head(l: &Look, card: AgentCard, inp: &HeadInputs<'_>) -> El {
     rune::memo("agent-head", inp, || {
         count_view_build();
-        handle(head_of(l, card, inp, icons::agent_el(l, inp.agent_name, 18.0)))
+        handle(head_of(l, card, inp))
             .cursor(if inp.grabbing { rune::Cursor::Grabbing } else { rune::Cursor::Grab })
     })
 }
 
-fn head_of(l: &Look, card: AgentCard, inp: &HeadInputs<'_>, mark: El) -> El {
+fn head_of(l: &Look, card: AgentCard, inp: &HeadInputs<'_>) -> El {
     let fid = inp.fid;
     let time = inp.time_secs.map(|secs| lointain_core::agent_row::elapsed(secs * 1000));
     let button = match inp.phase {
@@ -1411,12 +1425,12 @@ fn head_of(l: &Look, card: AgentCard, inp: &HeadInputs<'_>, mark: El) -> El {
         _ => None,
     };
     let ends = [ui_pill::shrink(l, once_ready(shrink))].into_iter().chain(inp.phase.over().then(|| ui_pill::close(l, once_ready(close))));
-    card.head(mark, inp.asked, time.as_deref(), others(l, inp.more_n).into_iter().chain(button).chain(ends))
+    card.head(el().size(18.0, 18.0).shrink_by(0.0), inp.asked, time.as_deref(), others(l, inp.more_n).into_iter().chain(button).chain(ends))
 }
 
-/// The head as it goes up out of the box that closes. The mark is not in it: it is the pill's now.
+/// The head as it goes up out of the box that closes.
 fn head_left(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32) -> El {
-    head_of(l, AgentCard::new(l, phase, w), &HeadInputs::of(s, l, f, phase, w), el().size(18.0, 18.0))
+    head_of(l, AgentCard::new(l, phase, w), &HeadInputs::of(s, l, f, phase, w))
 }
 
 /// The answer: its sentence, then the rest of it.
@@ -1485,7 +1499,18 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, is: Shape, reduced_motio
             s.pills.from = Some(Growing { was, start, at: start, until: now(s, tx) + GROW_SECS });
             tx.wake_after(std::time::Duration::from_secs_f64(GROW_SECS));
         }
+        if let Some((.., old)) = s.pills.face.filter(|&(f, was, old)| f == fid && was == is && old != size) {
+            let until = now(s, tx) + GROW_SECS;
+            let most = s.pills.between.map_or(old, |b| [b.0[0].max(old[0]), b.0[1].max(old[1])]);
+            s.pills.between = Some(([most[0].max(size[0]), most[1].max(size[1])], until));
+            tx.wake_after(std::time::Duration::from_secs_f64(GROW_SECS));
+        }
         s.pills.face = Some((fid, is, size));
+        if is == Shape::Pill && phase(s, fid) == Some(Phase::Works) {
+            let was = s.pills.room.filter(|r| r.0 == fid).map_or(ROOM[0], |r| r.1);
+            let needs = ROOM.into_iter().find(|w| *w >= size[0]).unwrap_or(PILL_W);
+            s.pills.room = Some((fid, was.max(needs)));
+        }
         if size[1] >= PILL_H {
             s.pills.risen = Some(fid);
             s.pills.measured = Some(size);
@@ -1515,7 +1540,10 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, is: Shape, reduced_motio
             }
         }
     }
-    let held = held.child(inside);
+    let ([x, y], size) = if (is == Shape::Card) == start.is_none() { ui_pill::MARK_ON_CARD } else { ui_pill::MARK_ON_PILL };
+    let name = folder(s, fid).and_then(|f| f.owner.as_ref()).map_or(NAME, |o| o.agent.as_str());
+    let mark = el().key("agent-mark").inert().absolute(x - size / 2.0, y - size / 2.0).size(size, size).child(icons::agent_el(l, name, size));
+    let held = held.child(inside).child(mark);
     // In the hand it is where the pointer is, not on its way there.
     let motion = !s.pills.held.is_some_and(|h| h.moved);
     let e = sized(if motion { col().motion(GROW) } else { col() }).child(held);
@@ -1654,9 +1682,10 @@ fn pill_face_el(s: &State, l: &Look, f: &Folder, fid: FolderId, phase: Phase, w:
     let time = run.as_ref().filter(|_| phase == Phase::Works).map(|r| r.time.as_str());
     let more_n = others_count(s, phase);
     let hint = s.keymap().hint("agent.open");
+    let room = if phase == Phase::Works { s.pills.room.filter(|r| r.0 == fid).map_or(ROOM[0], |r| r.1) } else { 0.0 };
     let ends = others(l, more_n).into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
-    let m = icons::agent_el(l, f.owner.as_ref().map_or(NAME, |o| o.agent.as_str()), 17.0).cursor(rune::Cursor::Grab);
-    Some(handle(AgentPill::new(l, m, line.as_str()).time(time).keys(&hint).waits(matches!(phase, Phase::Asks(_))).shines(phase == Phase::Works && !reduced_motion).large(large).buttons(ends).width(w).face()).on_press(pressed))
+    let m = el().size(17.0, 17.0).shrink_by(0.0).cursor(rune::Cursor::Grab);
+    Some(handle(AgentPill::new(l, m, line.as_str()).time(time).keys(&hint).waits(matches!(phase, Phase::Asks(_))).shines(phase == Phase::Works && !reduced_motion).large(large).buttons(ends).width(w).room(room).face()).on_press(pressed))
 }
 
 /// Precomputed inner memo inputs passed from `layer` into `floating` so a miss hashes each part once.
@@ -1715,7 +1744,8 @@ fn laid(s: &State, inside: El, size: [f32; 2], on: [f32; 4], at: [f32; 2]) -> El
     let [x, y, w, h] = to.rect(size, on);
     let (left, top) = (x - on[0], y - on[1]);
     let (right, bottom) = (on[2] - left - w, on[3] - top - h);
-    let c = col().absolute(at[0], at[1]).size(on[2], on[3]).child_exit(Transition::none()).child(inside);
+    // The window's corner moves at once, so this does: eased, the box left its place and came back.
+    let c = col().absolute(0.0, 0.0).offset(at[0], at[1]).offset_motion(rune::Anim::INSTANT).size(on[2], on[3]).child_exit(Transition::none()).child(inside);
     let c = match to.across {
         Across::Left => c.items_start().pl(left),
         Across::Right => c.items_end().pr(right),
@@ -2111,6 +2141,57 @@ mod tests {
             rt.frame(1.0 / 60.0);
             let r_after = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(button_key)).expect(button_key).radius;
             assert!(r_after > r_before + 4.0, "{scene}/{button_key}: radius stayed stale ({r_before} -> {r_after})");
+        }
+    }
+
+    /// The agent says something else every few seconds. On screen, the pill was as wide as each line,
+    /// and its window took the new width while the pill was still on its way there and cut it.
+    #[test]
+    fn a_line_that_changes_leaves_the_pill_in_its_place() {
+        let mut s = State::demo();
+        let fid = agent_task::ask(&mut s, "Find a hall", 0.0).unwrap();
+        agent_rows::say(&mut s, fid, "comparing four halls");
+        s.bar_inline = false;
+        let mut rt = rune::Runtime::new(s, overlay_view, (700.0, 480.0), rune::Env::new(true, 1.0));
+        // On the page: where the pill's left edge is, how wide it is, and what its window cuts of it.
+        let frames = |rt: &mut rune::Runtime<State>, words: Option<&str>| -> Vec<[f32; 3]> {
+            if let Some(words) = words {
+                rt.update(|s, tx| {
+                    agent_rows::say(s, fid, words);
+                    tx.animated();
+                });
+            }
+            (0..40)
+                .map(|_| {
+                    rt.frame(1.0 / 60.0);
+                    // The window as it was when this was drawn in it.
+                    let w = rt.state.pills.overlay_rect;
+                    rt.update(|s, tx| {
+                        let clock = tx.clock();
+                        let changed = poll(s, clock, tx);
+                        let on = page(s);
+                        let want = overlay_rect(s, on);
+                        // As `place_agent` and the app's own `poll` do.
+                        if std::mem::replace(&mut s.pills.overlay_rect, want) != want || changed {
+                            tx.animated();
+                        } else {
+                            tx.live_only();
+                        }
+                    });
+                    let (b, w) = (drawn(rt), w.or(rt.state.pills.overlay_rect).unwrap().map(|v| v as f32));
+                    [w[0] + b[0], b[2], (-b[0]).max(b[0] + b[2] - w[2]).max(0.0)]
+                })
+                .collect()
+        };
+        let first = frames(&mut rt, None)[39];
+        let longer = frames(&mut rt, Some("comparing the prices of the four halls"));
+        let wide = longer[39];
+        assert!(wide[1] > first[1] + 40.0, "room for all of it: {first:?} {wide:?}");
+        assert!(longer.windows(2).all(|w| (w[1][0] - w[0][0]).abs() < 14.0), "in steps the eye follows: {longer:?}");
+        let shorter = frames(&mut rt, Some("reading"));
+        assert!(shorter.iter().all(|f| (f[0] - wide[0]).abs() < 0.6 && (f[1] - wide[1]).abs() < 0.6), "a shorter line moves nothing: {wide:?} {shorter:?}");
+        for f in longer.iter().chain(&shorter).skip(2) {
+            assert!(f[2] < 1.0, "its window cuts {f:?}");
         }
     }
 
