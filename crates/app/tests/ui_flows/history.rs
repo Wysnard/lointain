@@ -26,6 +26,8 @@ use crate::common::{
     COMPACT, STANDARD, all_texts, assert_inside, click_key_at, find_el, maybe_el, press_key_at, rects_overlap, run_scene, settled_scene,
 };
 
+// ---- Helpers ------------------------------------------------------------------------------------
+
 fn replay_state(steps: Vec<Step>, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
     let dir = std::path::PathBuf::from("/nonexistent");
@@ -107,6 +109,8 @@ fn listed(rt: &Runtime<State>) -> Vec<String> {
     let titles = |start: usize, count: usize| shown.rows[start..start + count].iter().map(|r| r.title.as_str()).collect::<Vec<_>>().join(", ");
     shown.timeline.groups.iter().map(|g| format!("{}: {}", g.label, titles(g.start, g.count))).collect()
 }
+
+// ---- Opening, rows, filters & clearing ----------------------------------------------------------
 
 #[test]
 fn history_opens_via_shortcut_command_bar_and_url_with_normal_tab_lifecycle() {
@@ -622,6 +626,8 @@ fn removing_a_row_of_a_filtered_list_leaves_the_visits_it_does_not_show() {
     assert_eq!(listed(&rt), ["Friday, 11 December: both"]);
 }
 
+// ---- Folds, columns & scrolling -----------------------------------------------------------------
+
 fn busy_rt(size: (f32, f32)) -> Runtime<State> {
     demo_rt(size, seed_busy_scene)
 }
@@ -783,6 +789,30 @@ fn the_columns_line_up_and_give_way_in_a_narrow_pane() {
     assert!(rt.elements().iter().any(|e| e.path.contains(&row) && e.text.as_deref() == Some(name.as_str())));
 }
 
+/// The list fills its pane, however wide the window is or becomes: Pages and the Shelf.
+#[test]
+fn the_list_fills_the_pane_as_the_window_grows() {
+    for (scene, prefix) in [("history", "history-row-"), ("history-shelf", "history-shelf-folder-")] {
+        let mut rt = run_scene(scene, (1000.0, 860.0), |_| {});
+        let mut t = 10.0;
+        let mut spaces = vec![];
+        for width in [1000.0, 1400.0, 2560.0, 1000.0] {
+            rt.set_viewport((width, 860.0), 1.0);
+            settle(&mut rt, &mut t);
+            let els = rt.elements();
+            let root = find_el(&els, "history-root").rect;
+            let rows: Vec<_> = els.iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with(prefix))).collect();
+            assert!(!rows.is_empty(), "{scene} at {width}");
+            for e in rows {
+                let (left, right) = (e.rect[0] - root[0], root[0] + root[2] - e.rect[0] - e.rect[2]);
+                assert!((left - right).abs() < 1.0 && right <= 20.5, "{scene} at {width}: {left} before the row, {right} after");
+            }
+            spaces.push(find_el(&els, "space").rect[2]);
+        }
+        assert!(spaces[2] > spaces[0] && (spaces[3] - spaces[0]).abs() < 1.0, "{scene}: the columns follow the pane: {spaces:?}");
+    }
+}
+
 /// Select, and a fold, move the lines under them in one glide: none jumps to its place or past it,
 /// going or coming back, and the pieces of a row keep to themselves while a tick box comes in.
 #[test]
@@ -928,6 +958,8 @@ fn a_visit_has_a_timestamp() {
     s.open_tab("https://example.org/guide");
     assert!(s.history[0].last >= EPOCH_TIMESTAMP_MIN, "live visits store Unix epoch seconds");
 }
+
+// ---- Private browsing, idle & pane widths -------------------------------------------------------
 
 #[test]
 fn private_browsing_isolation_for_visits_clicks_keep_modal_and_drag() {
@@ -1354,6 +1386,8 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
         "frame 0 single-card History at 640x480 (380pt card) must receive card_w from single_card"
     );
 }
+
+// ---- Dialogs, menus & keys ----------------------------------------------------------------------
 
 #[test]
 fn private_history_names_its_scope_and_the_dialog_does_too() {
