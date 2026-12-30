@@ -108,9 +108,11 @@ impl State {
                     if self.is_failed(id) {
                         self.visit_owed(id);
                     } else if !self.b.is_private(id) {
-                        self.record_visit(id, &u, "");
+                        self.visit_landed(id, &u);
                     }
                     self.dirty = true;
+                } else if !self.is_failed(id) {
+                    self.visit_arrived(id);
                 }
                 self.sync_site_info_on_navigation(id, &u);
             }

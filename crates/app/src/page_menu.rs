@@ -1183,7 +1183,7 @@ impl State {
             return;
         };
         if !self.b.is_private(id) {
-            self.record_visit(id, &clean, "");
+            self.record_opening(id, &clean);
         }
         // In the private session's jar, or the space's own.
         self.create_page(id, clean);

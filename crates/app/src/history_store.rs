@@ -135,6 +135,9 @@ struct Loading {
     url: String,
     at: u64,
     jar: JarId,
+    /// Chromium said the page is there. Until then the visit is of the address the tab was opened
+    /// on, which may redirect.
+    landed: bool,
 }
 
 enum Link {
@@ -434,6 +437,45 @@ impl State {
 
     /// Records a visit in tab `id`, now. Nothing for a private tab.
     pub(crate) fn record_visit(&mut self, id: TabId, url: &str, title: &str) {
+        self.record(id, url, title, true);
+    }
+
+    /// Records the visit of a tab just opened on `url`, before its page is there: when that turns
+    /// out to be another page, [`State::visit_landed`] moves the visit to it.
+    pub(crate) fn record_opening(&mut self, id: TabId, url: &str) {
+        self.record(id, url, "", false);
+    }
+
+    /// Tab `id` took the address `url`: a visit, unless it is the one made when the tab was opened.
+    /// An address that only redirected here was not visited.
+    pub(crate) fn visit_landed(&mut self, id: TabId, url: &str) {
+        let opening = self.history_store.loading.get_mut(&id).filter(|v| !v.landed && session::recordable(url));
+        let Some(v) = opening else { return self.record_visit(id, url, "") };
+        if session::page_key(&v.url) == session::page_key(url) {
+            v.landed = true;
+            return;
+        }
+        if let Some(v) = self.history_store.loading.remove(&id) {
+            self.forget_loading(v);
+        }
+        self.record_visit(id, url, "");
+        self.refill_history();
+    }
+
+    /// The page tab `id` was opened on is there, at that very address.
+    pub(crate) fn visit_arrived(&mut self, id: TabId) {
+        if let Some(v) = self.history_store.loading.get_mut(&id) {
+            v.landed = true;
+        }
+    }
+
+    /// Takes a visit back. The list is to be filled again after it.
+    fn forget_loading(&mut self, v: Loading) {
+        session::forget_visit(&mut self.history, &v.url);
+        self.change_history(Change::Forget { url: v.url, at: v.at, jar: v.jar });
+    }
+
+    fn record(&mut self, id: TabId, url: &str, title: &str, landed: bool) {
         let Some(jar) = self.b.tab_jar(id) else { return };
         if !session::recordable(url) {
             return;
@@ -444,7 +486,7 @@ impl State {
         let store = &mut self.history_store;
         store.owed.remove(&id);
         if self.b.tab(id).is_some_and(|t| t.loading) {
-            store.loading.insert(id, Loading { url: url.into(), at, jar });
+            store.loading.insert(id, Loading { url: url.into(), at, jar, landed });
         } else {
             store.loading.remove(&id);
         }
@@ -478,14 +520,14 @@ impl State {
     }
 
     /// The load of `url` in tab `id` failed: the visit it made goes. One that made none (a page
-    /// loaded again, or never reached) takes nothing with it.
+    /// loaded again, or never reached) takes nothing with it. A tab's first load may fail at an address
+    /// it was redirected to.
     pub(crate) fn visit_failed(&mut self, id: TabId, url: &str) {
         let Some(v) = self.history_store.loading.remove(&id) else { return };
-        if !url.is_empty() && !crate::recovery::urls_match(&url::strip_pdf_navpanes(url), &v.url) {
+        if v.landed && !url.is_empty() && !crate::recovery::urls_match(&url::strip_pdf_navpanes(url), &v.url) {
             return;
         }
-        session::forget_visit(&mut self.history, &v.url);
-        self.change_history(Change::Forget { url: v.url, at: v.at, jar: v.jar });
+        self.forget_loading(v);
         self.history_store.owed.insert(id);
         self.refill_history();
     }
@@ -1797,6 +1839,8 @@ mod tests {
         std::fs::remove_dir_all(d).unwrap();
     }
 
+    // ---- Through the browser: visits, failures, redirects ----------------------------------------
+
     /// Through the browser: each visit has its Space's jar, and nothing private gets in.
     #[test]
     fn a_visit_has_its_spaces_jar_and_a_private_one_is_not_kept() {
@@ -1846,6 +1890,45 @@ mod tests {
             assert_eq!(s.history.len(), usize::from(loads), "{url}");
         }
         assert!(s.check_history().is_empty());
+    }
+
+    /// A tab opened on an address that redirects makes one visit, of the page it ends on. What
+    /// comes after that page, still loading or not, is a visit more.
+    #[test]
+    fn a_redirect_in_a_new_tab_is_one_visit() {
+        use lointain_engine::Event as E;
+        let (old, new) = ("https://old.example/", "https://new.example/home");
+        let opened = |url: &str, before: &[HistoryEntry], then: &[E]| {
+            let mut s = State::demo();
+            s.use_history(HistoryStore::in_memory(before));
+            s.open_tab(url);
+            let tab = s.b.current().active.unwrap().0;
+            s.record_pick("typed", url);
+            let loading = |loading| E::Loading { tab, loading, back: false, forward: false, secure: true };
+            for e in std::iter::once(loading(true)).chain(then.iter().cloned().map(|e| match e {
+                E::Url(_, u) => E::Url(tab, u),
+                E::LoadFailed(_, u) => E::LoadFailed(tab, u),
+                other => other,
+            })) {
+                s.on_engine(e, &mut rune::Tx::default());
+            }
+            assert_eq!(s.check_history(), Vec::<String>::new());
+            let mut pages: Vec<_> = s.history.iter().map(|h| (h.url.clone(), h.visits)).collect();
+            pages.sort();
+            (pages, s.picks.len())
+        };
+        let url = |u: &str| E::Url(0, u.into());
+        let page = |u: &str, visits: u32| (u.to_string(), visits);
+        assert_eq!(opened(old, &[], &[url(new), url(new)]).0, [page(new, 1)]);
+        // Its earlier visits stay, and what was picked for it.
+        assert_eq!(opened(old, &[entry(old, "Old", 3, T)], &[url(new)]), (vec![page(new, 1), page(old, 3)], 1));
+        // Chromium's own spelling of the address is no redirect.
+        assert_eq!(opened("https://old.example", &[], &[url(old), url(old)]), (vec![page("https://old.example", 1)], 1));
+        // The page was there, then sent the tab on by itself.
+        assert_eq!(opened(old, &[], &[url(old), url(new)]).0, [page(new, 1), page(old, 1)]);
+        assert_eq!(opened(old, &[], &[url(new), url(old)]).0, [page(new, 1), page(old, 1)]);
+        // Redirected to an address that is dead.
+        assert_eq!(opened(old, &[], &[E::LoadFailed(0, new.into()), url(new)]).0, []);
     }
 
     /// The list holds the newest pages; the database all of them. Clearing reaches both, and older
