@@ -21,8 +21,8 @@ pub enum BrowserKind {
 impl BrowserKind {
     pub const ALL: [BrowserKind; 6] = [
         BrowserKind::Chrome,
-        BrowserKind::Arc,
         BrowserKind::Safari,
+        BrowserKind::Arc,
         BrowserKind::Brave,
         BrowserKind::Firefox,
         BrowserKind::Search,
@@ -46,7 +46,7 @@ impl BrowserKind {
             BrowserKind::Arc => "Arc",
             BrowserKind::Firefox => "Firefox",
             BrowserKind::Safari => "Safari",
-            BrowserKind::Search => "Search",
+            BrowserKind::Search => "Search Browser",
         }
     }
 
@@ -57,7 +57,7 @@ impl BrowserKind {
             BrowserKind::Arc => "Arc",
             BrowserKind::Firefox => "Firefox",
             BrowserKind::Safari => "Safari",
-            BrowserKind::Search => "Search",
+            BrowserKind::Search => "Search Browser",
         }
     }
 

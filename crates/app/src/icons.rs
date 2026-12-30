@@ -153,7 +153,7 @@ pub fn browser_name_pixels(name: &str) -> Option<&'static Pixels> {
         Some(px_brave())
     } else if lower.contains("firefox") {
         Some(px_firefox())
-    } else if lower == "search" || lower == "search.app" || lower.contains("searchbrowser") {
+    } else if lower == "search" || lower == "search.app" || lower.contains("search browser") || lower.contains("searchbrowser") {
         Some(px_search())
     } else {
         None

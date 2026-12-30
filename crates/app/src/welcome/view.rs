@@ -357,7 +357,11 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
     let source_state = s.welcome.import_state.get(&source).cloned().unwrap_or(ImportState::Idle);
     let (note_text, note_color) = import_note_for(source, source_det, &source_state, s.welcome.scanned_browsers, l);
 
-    let browsers = IMPORT_BROWSER_ORDER.iter().map(|&kind| {
+    let mut ordered_browsers = IMPORT_BROWSER_ORDER.to_vec();
+    if s.welcome.scanned_browsers {
+        ordered_browsers.sort_by_key(|&kind| !s.welcome.detected(kind).is_none_or(|d| d.installed));
+    }
+    let browsers = ordered_browsers.into_iter().map(|kind| {
         let missing = s.welcome.scanned_browsers && !s.welcome.detected(kind).is_none_or(|d| d.installed);
         Choice::new(kind.id(), kind.short())
             .note(if missing { "Not found" } else { "" })

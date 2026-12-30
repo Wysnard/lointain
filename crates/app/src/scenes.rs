@@ -190,6 +190,49 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.open_settings_section(settings::Section::General);
         bookmark_import::seed_demo_preview(s);
     }),
+    // Settings → General → Import with Search Browser selected, showing Pinned and bookmark folders.
+    ("settings-general-import-search", |s| {
+        s.open_settings_section(settings::Section::General);
+        bookmark_import::seed_demo_preview(s);
+        s.bookmark_import.source = bookmark_import::ImportSource::Browser(lointain_core::import::BrowserKind::Search);
+        s.bookmark_import.preview = lointain_core::bookmark_import::BookmarkPreview {
+            folders: vec![
+                lointain_core::bookmark_import::FolderPreview {
+                    name: "Pinned".into(),
+                    bookmarks: (1..=4)
+                        .map(|i| lointain_core::import::ImportedBookmark {
+                            title: format!("Pinned site {i}"),
+                            url: format!("https://pin.example/{i}"),
+                            folder: Some("Pinned".into()),
+                        })
+                        .collect(),
+                    selected: true,
+                },
+                lointain_core::bookmark_import::FolderPreview {
+                    name: "Reading".into(),
+                    bookmarks: (1..=7)
+                        .map(|i| lointain_core::import::ImportedBookmark {
+                            title: format!("Reading note {i}"),
+                            url: format!("https://reading.example/{i}"),
+                            folder: Some("Reading".into()),
+                        })
+                        .collect(),
+                    selected: true,
+                },
+                lointain_core::bookmark_import::FolderPreview {
+                    name: "Reference".into(),
+                    bookmarks: (1..=5)
+                        .map(|i| lointain_core::import::ImportedBookmark {
+                            title: format!("Reference doc {i}"),
+                            url: format!("https://ref.example/{i}"),
+                            folder: Some("Reference".into()),
+                        })
+                        .collect(),
+                    selected: true,
+                },
+            ],
+        };
+    }),
     // The same page with its dropdown of browsers open.
     ("settings-general-import-menu", |s| {
         s.open_settings_section(settings::Section::General);

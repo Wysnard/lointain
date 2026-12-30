@@ -9,7 +9,7 @@ These 128×128 PNG icons are embedded for nominative identification of third-par
 | `safari.png` | Safari | Apple Inc. | Local macOS `Safari.app/Contents/Resources/AppIcon.icns` |
 | `brave.png` | Brave / Brave Search | Brave Software, Inc. | `https://www.google.com/s2/favicons?domain=brave.com&sz=128` |
 | `firefox.png` | Firefox | Mozilla Foundation | `https://www.google.com/s2/favicons?domain=firefox.com&sz=128` |
-| `search.png` | Search | Office Commun | Local macOS `Search.app/Contents/Resources/AppIcon.icns` (2026-12-30) |
+| `search.png` | Search Browser | Office Commun | Local macOS `Search.app/Contents/Resources/AppIcon.icns`, optically cropped to 116×116 with subtle light-mode edge (2026-12-30) |
 | `duckduckgo.png` | DuckDuckGo | DuckDuckGo, Inc. | `https://www.google.com/s2/favicons?domain=duckduckgo.com&sz=128` |
 | `kagi.png` | Kagi | Kagi Inc. | `https://kagi.com/apple-touch-icon.png` |
 | `google.png` | Google | Google LLC | `https://www.google.com/s2/favicons?domain=google.com&sz=128` |

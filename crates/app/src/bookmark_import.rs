@@ -28,7 +28,7 @@ use rune::{Color, Cursor, El, Key, KeyEvent, Tx, col, icon, row, text};
 
 use crate::browser_db::BrowserDb;
 use crate::icons;
-use crate::look::{Look, color};
+use crate::look::Look;
 use crate::migrate::{self, DetectedBrowser};
 use crate::state::State;
 
@@ -606,10 +606,10 @@ pub fn seed_demo_preview(s: &mut State) {
         .into_iter()
         .map(|kind| DetectedBrowser {
             kind,
-            installed: matches!(kind, BrowserKind::Safari | BrowserKind::Chrome | BrowserKind::Arc),
+            installed: matches!(kind, BrowserKind::Safari | BrowserKind::Chrome | BrowserKind::Arc | BrowserKind::Search),
             profile_path: None,
             needs_permission: false,
-            note: if matches!(kind, BrowserKind::Safari | BrowserKind::Chrome | BrowserKind::Arc) {
+            note: if matches!(kind, BrowserKind::Safari | BrowserKind::Chrome | BrowserKind::Arc | BrowserKind::Search) {
                 "Bookmarks ready".into()
             } else {
                 "Not found on this Mac".into()
@@ -807,14 +807,22 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         ImportSource::File { .. } => "Exported bookmarks file".to_string(),
     };
 
-    let browsers = BrowserKind::ALL.into_iter().map(|kind| {
-        let note = match st.browsers.iter().find(|b| b.kind == kind) {
+    let mut ordered_browsers = BrowserKind::ALL.to_vec();
+    if st.scanned {
+        ordered_browsers.sort_by_key(|&kind| !st.browsers.iter().find(|b| b.kind == kind).is_some_and(|b| b.installed));
+    }
+    let browsers = ordered_browsers.into_iter().map(|kind| {
+        let det = st.browsers.iter().find(|b| b.kind == kind);
+        let missing = st.scanned && !det.is_some_and(|b| b.installed);
+        let note = match det {
             Some(b) if b.installed && !b.needs_permission => "Ready",
             Some(b) if b.needs_permission => "Needs access",
             Some(_) => "Not found",
             None => "",
         };
-        Choice::new(kind.id(), kind.short()).dot(color(s.theme.space_color(kind.swatch()))).note(note)
+        Choice::new(kind.id(), kind.short())
+            .note(note)
+            .mark(move || icons::brand_el(icons::browser_pixels(kind), 16.0, 4.0).opacity(if missing { 0.5 } else { 1.0 }))
     });
     let picked = match &st.source {
         ImportSource::Browser(kind) => kind.id(),
