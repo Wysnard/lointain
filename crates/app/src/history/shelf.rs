@@ -10,7 +10,7 @@ use lointain_ui::inputs::Segmented;
 use lointain_ui::labels::Dot;
 use rune::{Cursor, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
 
-use super::view::{Fit, LIST_MAX_W, ROW_H, SPACE_W, row_colours};
+use super::view::{Fit, ROW_H, SPACE_W, row_colours};
 use super::{SEARCH_KEY, ensure_history_active};
 use crate::icons;
 use crate::look::{Look, color};
@@ -226,7 +226,7 @@ fn nothing(s: &State, l: &Look) -> El {
 /// The view under the header.
 pub(super) fn view(s: &State, l: &Look, fit: Fit) -> El {
     let items = s.history_shelf();
-    let mut list = col().w_full().max_w(LIST_MAX_W).min_w(0.0).px(if fit.compact { 8.0 } else { 20.0 }).pb(16.0);
+    let mut list = col().w_full().min_w(0.0).px(if fit.compact { 8.0 } else { 20.0 }).pb(16.0);
     if items.is_empty() {
         list = nothing(s, l);
     }

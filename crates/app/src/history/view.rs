@@ -124,7 +124,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
                     s.history_ui.listing.seen = seen;
                     false
                 });
-            col().w_full().max_w(LIST_MAX_W).min_w(0.0).px(list_pad_x).pb(16.0).child(list)
+            col().w_full().min_w(0.0).px(list_pad_x).pb(16.0).child(list)
         }
     };
 
@@ -619,8 +619,10 @@ impl Fit {
             compact: card_w < 580.0,
             narrow: card_w < 440.0,
             stacked: card_w < 410.0,
-            site: if card_w >= 900.0 { 200.0 } else if card_w >= 580.0 { 150.0 } else if card_w >= 440.0 { 110.0 } else { 0.0 },
-            space: if card_w >= 740.0 { SPACE_W } else if card_w >= 440.0 { 26.0 } else { 0.0 },
+            // The list fills the pane. In a wide one the columns take a share of it, so they
+            // don't all crowd at the far edge from their titles.
+            site: if card_w >= 900.0 { (card_w * 0.22).max(200.0) } else if card_w >= 580.0 { 150.0 } else if card_w >= 440.0 { 110.0 } else { 0.0 },
+            space: if card_w >= 740.0 { (card_w * 0.12).max(SPACE_W) } else if card_w >= 440.0 { 26.0 } else { 0.0 },
         }
     }
 }
@@ -628,10 +630,8 @@ impl Fit {
 pub(super) const ROW_H: f32 = 38.0;
 /// How lines make room for others, and close over them.
 const FOLD: rune::Spring = rune::Spring::new(0.24, 0.0);
-/// The Space's column, with room for its name.
+/// The least the Space's column takes with room for its name.
 pub(super) const SPACE_W: f32 = 128.0;
-/// How wide the list gets: past it the columns would stand too far from their titles.
-pub(super) const LIST_MAX_W: f32 = 1060.0;
 /// The room of the × at the end of a row, which a fold's line leaves empty.
 const END_W: f32 = 28.0;
 
