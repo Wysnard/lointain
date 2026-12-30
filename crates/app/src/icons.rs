@@ -72,6 +72,8 @@ brand_png!(px_openrouter, "../assets/icons/openrouter.png");
 brand_png!(px_openai, "../assets/icons/openai.png");
 brand_png!(px_ollama, "../assets/icons/ollama.png");
 brand_png!(px_claude, "../assets/icons/claude.png");
+brand_png!(px_bitwarden, "../assets/icons/bitwarden.png");
+brand_png!(px_1password, "../assets/icons/1password.png");
 
 /// OpenAI's mark as Codex wears it: the knot alone, cut out of the white tile `openai.png` has it
 /// on, black in the light and white in the dark. On its tile it is half as big and a white square

@@ -9,7 +9,7 @@ use lointain_core::import::{
     BrowserKind, ImportBundle, ImportedBookmark, ImportedSpace, SEARCH_HISTORY_LIMIT,
     parse_chromium_bookmarks, parse_safari_bookmarks_json, parse_search_archive,
     parse_search_bookmarks, parse_search_history, parse_search_pins_by_space,
-    parse_search_session_tabs, parse_search_spaces,
+    parse_search_session_tabs, parse_search_spaces, parse_search_spaces_json,
 };
 
 use crate::browser_db::BrowserDb;
@@ -226,24 +226,30 @@ fn read_search_pins_by_space_and_bookmarks(
 fn import_search(profile: &Path) -> Result<ImportBundle, String> {
     let (pin_groups, raw_bookmarks, mut unread) = read_search_pins_by_space_and_bookmarks(profile);
 
-    // Optional space metadata from `icloud.json`; when multiple pin spaces exist and `icloud.json`
-    // is missing or unreadable, report `"Space names"` in `unread` instead of silently falling back.
-    let mut icloud_spaces: Vec<(String, String, Option<usize>)> = Vec::new();
+    // Space metadata: prefer `spaces.json` if present, otherwise fall back to `icloud.json`.
+    // When multiple pin spaces exist and neither yields Space names, report `"Space names"` in `unread`.
+    let mut loaded_spaces: Vec<(String, String, Option<usize>)> = Vec::new();
+    let spaces_path = profile.join("spaces.json");
     let icloud_path = profile.join("icloud.json");
-    if icloud_path.is_file() {
+    if spaces_path.is_file() {
+        match std::fs::read_to_string(&spaces_path)
+            .map_err(|e| format!("Could not read spaces.json: {e}"))
+            .and_then(|raw| parse_search_spaces_json(&raw))
+        {
+            Ok(spaces) => loaded_spaces = spaces,
+            Err(e) => eprintln!("lointain: import: could not read Search spaces.json: {e}"),
+        }
+    }
+    if loaded_spaces.is_empty() && icloud_path.is_file() {
         match std::fs::read_to_string(&icloud_path)
             .map_err(|e| format!("Could not read icloud.json: {e}"))
             .and_then(|raw| parse_search_spaces(&raw))
         {
-            Ok(spaces) => icloud_spaces = spaces,
-            Err(e) => {
-                eprintln!("lointain: import: could not read Search Space names: {e}");
-                if pin_groups.len() > 1 {
-                    unread.push("Space names");
-                }
-            }
+            Ok(spaces) => loaded_spaces = spaces,
+            Err(e) => eprintln!("lointain: import: could not read Search Space names: {e}"),
         }
-    } else if pin_groups.len() > 1 {
+    }
+    if pin_groups.len() > 1 && loaded_spaces.is_empty() {
         unread.push("Space names");
     }
 
@@ -251,7 +257,7 @@ fn import_search(profile: &Path) -> Result<ImportBundle, String> {
         pin_groups.into_iter().collect();
     let mut ordered_space_ids: Vec<(String, String, Option<usize>)> = Vec::new();
     let mut seen_space_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
-    for (id, name, colour) in icloud_spaces {
+    for (id, name, colour) in loaded_spaces {
         if seen_space_ids.insert(id.clone()) {
             ordered_space_ids.push((id, name, colour));
         }
@@ -266,18 +272,20 @@ fn import_search(profile: &Path) -> Result<ImportBundle, String> {
         ordered_space_ids.push((id, String::new(), None));
     }
 
-    // Route each Search Browser Space by its own name so pins from two Spaces never mix:
-    // - A Space named "Personal" (or the sole unnamed default Space) routes its pins to the target
-    //   Personal Space (`bundle.pins`).
-    // - Every other Space (including named Spaces with 0 pins, like "Travel", or a first Space
-    //   named "Work") becomes its own `ImportedSpace` in `bundle.extra_spaces`.
+    // Route each Search Browser Space cleanly:
+    // - When there is only one Space, its pins always go to Personal alongside bookmarks and tabs
+    //   regardless of its name.
+    // - With multiple Spaces, a Space named "Personal" (or the unnamed default Space) routes to
+    //   Personal; every other Space (including empty named Spaces like "Travel") becomes its own
+    //   `ImportedSpace` so pins from different Spaces never mix.
     let sole_space = ordered_space_ids.len() == 1;
     let mut pins = Vec::new();
     let mut extra_spaces = Vec::new();
     for (space_id, meta_name, colour) in ordered_space_ids {
         let group_pins = pins_by_id.remove(&space_id).unwrap_or_default();
-        let is_personal = meta_name.eq_ignore_ascii_case("personal")
-            || (meta_name.is_empty() && (sole_space || space_id == "00000000-0000-0000-0000-000000000001"));
+        let is_personal = sole_space
+            || meta_name.eq_ignore_ascii_case("personal")
+            || (meta_name.is_empty() && space_id == "00000000-0000-0000-0000-000000000001");
         if is_personal {
             pins.extend(group_pins);
         } else {
@@ -693,6 +701,24 @@ mod tests {
         assert_eq!(got_multi.extra_spaces[1].name, "Travel");
         assert!(got_multi.extra_spaces[1].pins.is_empty());
         let _ = std::fs::remove_dir_all(&multi);
+
+        // Single Space named "Home" (not "Personal") via spaces.json: its pins still route to Personal.
+        let single = profile("search-single-home");
+        std::fs::write(
+            single.join("pins.json"),
+            r#"{"sp-home":[{"id":"p1","home":"https://home.example/","title":"Home"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            single.join("spaces.json"),
+            r#"[{"id":"sp-home","name":"Home","colour":0}]"#,
+        )
+        .unwrap();
+        let got_single = import_browser(BrowserKind::Search, &single).unwrap();
+        assert_eq!(got_single.pins.len(), 1);
+        assert_eq!(got_single.pins[0].url, "https://home.example/");
+        assert!(got_single.extra_spaces.is_empty(), "single Space never splits pins from Personal");
+        let _ = std::fs::remove_dir_all(&single);
 
         let _ = std::fs::remove_dir_all(&full);
 

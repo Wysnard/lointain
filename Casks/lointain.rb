@@ -1,6 +1,6 @@
 cask "lointain" do
-  version "0.7.0"
-  sha256 "92759f51ea7b1554629acc1815f8f5da7dc3eace2cae2d12fab0102dae6ac5bd"
+  version "0.8.0"
+  sha256 "03b87a150ba40f39e32ecb38d114220144cc30f06462165c413abc66c95db437"
 
   url "https://github.com/Wysnard/lointain/releases/download/v#{version}/Lointain-#{version}-arm64.zip"
   name "Lointain"

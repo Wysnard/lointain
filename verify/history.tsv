@@ -8374,3 +8374,7 @@ ts	id	event	commit	hash	note	result
 2026-12-30T17:15:18Z	duplicate-and-import	sync	d999c75e	149f185fc4eca4cc	Round 5 fixes: route every Space by name (never mix pins), preserve empty Spaces, count only newly added bookmarks, preserve active tab in extra Spaces	holds
 2026-12-30T17:15:19Z	minimal-icons	run	d999c75e	3482e7547c0e431d	exit 0, 21.3 s	holds
 2026-12-30T17:15:40Z	minimal-icons	sync	d999c75e	3482e7547c0e431d	Round 5 fixes: skip Safari without Full Disk Access in Welcome default preselect, list all Search Browser items in Idle note, exact Archive folder wording	holds
+2026-12-30T17:24:41Z	duplicate-and-import	run	24db5681	616d88d226db0b91	exit 0, 0.2 s	holds
+2026-12-30T17:24:41Z	duplicate-and-import	sync	24db5681	616d88d226db0b91	Round 6 fixes: single-Space always routes to Personal, read spaces.json before icloud.json, disambiguate duplicate Space names, let Lointain pick Space colours	holds
+2026-12-30T17:24:42Z	minimal-icons	run	24db5681	fd86619378c2a185	exit 0, 25.6 s	holds
+2026-12-30T17:25:07Z	minimal-icons	sync	24db5681	fd86619378c2a185	Round 6 fixes: merged origin/main one-page Welcome, added open-tabs-in-Personal note when multi-space	holds

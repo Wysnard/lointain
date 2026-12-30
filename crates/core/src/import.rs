@@ -484,16 +484,10 @@ pub fn parse_search_archive(src: &str) -> Result<Vec<ImportedTab>, String> {
     Ok(out)
 }
 
-/// Parses SearchBrowser's `icloud.json` `values.spaces` (base64-encoded JSON array of
-/// `{ "id": "...", "name": "...", "colour": 0 }`). Returns `(id, name, colour)` tuples.
-pub fn parse_search_spaces(icloud_src: &str) -> Result<Vec<(String, String, Option<usize>)>, String> {
-    let root: Value = serde_json::from_str(icloud_src).map_err(|e| format!("Invalid Search icloud JSON: {e}"))?;
-    let Some(raw) = root.get("values").and_then(|v| v.get("spaces")).and_then(Value::as_str) else {
-        return Ok(Vec::new());
-    };
-    let decoded = decode_base64(raw).ok_or_else(|| "Invalid base64 in Search icloud spaces".to_string())?;
-    let text = String::from_utf8(decoded).map_err(|_| "Non-UTF-8 Search icloud spaces".to_string())?;
-    let arr: Value = serde_json::from_str(&text).map_err(|e| format!("Invalid Search spaces JSON: {e}"))?;
+/// Parses SearchBrowser's `spaces.json` (JSON array of `{ "id": "...", "name": "...", "colour": 0 }`).
+/// Returns `(id, name, colour)` tuples.
+pub fn parse_search_spaces_json(src: &str) -> Result<Vec<(String, String, Option<usize>)>, String> {
+    let arr: Value = serde_json::from_str(src).map_err(|e| format!("Invalid Search spaces JSON: {e}"))?;
     let Some(items) = arr.as_array() else {
         return Err("Invalid Search spaces JSON: expected an array".into());
     };
@@ -507,6 +501,18 @@ pub fn parse_search_spaces(icloud_src: &str) -> Result<Vec<(String, String, Opti
         out.push((id.to_string(), name, colour));
     }
     Ok(out)
+}
+
+/// Parses SearchBrowser's `icloud.json` `values.spaces` (base64-encoded JSON array of
+/// `{ "id": "...", "name": "...", "colour": 0 }`). Returns `(id, name, colour)` tuples.
+pub fn parse_search_spaces(icloud_src: &str) -> Result<Vec<(String, String, Option<usize>)>, String> {
+    let root: Value = serde_json::from_str(icloud_src).map_err(|e| format!("Invalid Search icloud JSON: {e}"))?;
+    let Some(raw) = root.get("values").and_then(|v| v.get("spaces")).and_then(Value::as_str) else {
+        return Ok(Vec::new());
+    };
+    let decoded = decode_base64(raw).ok_or_else(|| "Invalid base64 in Search icloud spaces".to_string())?;
+    let text = String::from_utf8(decoded).map_err(|_| "Non-UTF-8 Search icloud spaces".to_string())?;
+    parse_search_spaces_json(&text)
 }
 
 fn decode_base64(input: &str) -> Option<Vec<u8>> {
@@ -721,24 +727,34 @@ pub fn apply_import(
     }
 
     // 4. Extra Spaces (from multi-space profiles) with their own pins, preserving active space.
+    //    Match only Spaces that existed before this import so two imported Spaces with the same
+    //    name stay separate ("Work" and "Work 2"), and let Lointain choose the palette colour.
     let active_space_before = b.active_space;
+    let pre_existing: std::collections::HashMap<String, SpaceId> = b
+        .spaces
+        .iter()
+        .filter(|sp| !sp.private)
+        .map(|sp| (sp.name.to_ascii_lowercase(), sp.id))
+        .collect();
+    let mut claimed_this_import: std::collections::HashSet<SpaceId> = std::collections::HashSet::new();
     for extra in &bundle.extra_spaces {
         let name = extra.name.trim();
         if name.is_empty() {
             continue;
         }
-        let target_sp = if let Some(existing) = b
-            .spaces
-            .iter()
-            .find(|sp| !sp.private && sp.name.eq_ignore_ascii_case(name))
-            .map(|sp| sp.id)
+        let target_sp = if let Some(&existing) = pre_existing.get(&name.to_ascii_lowercase())
+            && claimed_this_import.insert(existing)
         {
             existing
         } else {
-            let id = b.new_space(name);
-            if let Some(c) = extra.colour {
-                let _ = b.set_color(id, crate::model::SpaceColor::Palette(c));
+            let mut cand = name.to_string();
+            let mut n = 2usize;
+            while b.spaces.iter().any(|sp| !sp.private && sp.name.eq_ignore_ascii_case(&cand)) {
+                cand = format!("{name} {n}");
+                n += 1;
             }
+            let id = b.new_space(&cand);
+            claimed_this_import.insert(id);
             summary.spaces_added += 1;
             id
         };

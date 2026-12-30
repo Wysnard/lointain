@@ -24,4 +24,8 @@ fi
 # without colliding on Chromium's profile lock or mutating your daily-driver session.
 # Set LOINTAIN_HOME explicitly to target another folder.
 export LOINTAIN_HOME="${LOINTAIN_HOME:-$HOME/Library/Application Support/Lointain-Dev}"
-exec "$app/Contents/MacOS/lointain" "$@"
+# Pages and extensions probing WebAuthn passkeys hit Chromium's macOS Touch ID check, which logs
+# an ERROR every time because CEF expects a `.org.chromium.Chromium.webauthn` keychain-access-group
+# entitlement (empty Team ID) that dev/ad-hoc builds cannot carry. Filter just that noise.
+exec "$app/Contents/MacOS/lointain" "$@" \
+  2> >(trap '' INT; exec grep --line-buffered -v 'FIDO: touch_id_context\.mm:' >&2)
