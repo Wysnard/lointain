@@ -35,7 +35,7 @@ fn shared(mark: El) -> El {
 }
 
 /// The words the pill and the card both say, `k` times their size: they grow and shrink with the box.
-pub fn scaled(words: El, k: f32) -> El {
+fn scaled(words: El, k: f32) -> El {
     words.origin(0.0, 0.5).scale(k).scale_motion(GROW)
 }
 

@@ -132,7 +132,7 @@ pub const ALL: &[Page] = &[
         ],
         live: Some(play::agent_pill),
         pieces: &[
-            "agent_pill::shell", "agent_pill::lifted", "agent_pill::spark", "agent_pill::more", "agent_pill::shrink", "agent_pill::close",
+            "agent_pill::shell", "agent_pill::lifted", "agent_pill::spark", "agent_pill::more", "agent_pill::shrink", "agent_pill::close", "agent_pill::small",
         ],
         ..NONE
     },
