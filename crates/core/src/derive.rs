@@ -679,14 +679,41 @@ mod tests {
     #[test]
     fn dark_mode_command_color_clamps_negative_luminance_without_nan() {
         let mut inputs = Theme::default_theme().inputs;
-        // Extreme scheme where on_ground(6.2 * read) would exceed [0, 1] or go negative if unclamped.
+        // Negative `on_ground(6.2 * read)` must clamp to L=0 (keeping seed chroma), not take
+        // a negative cube root that zeroes out the blue channel to pure black.
         inputs.dark.read = -2.0;
         let p = derive(&inputs, Mode::Dark, read("#3B7BE8"));
         assert_valid_rgba(p.colors.command, "dark command negative read");
+        assert_ne!(p.colors.command, [0.0, 0.0, 0.0, 1.0], "clamped L=0 keeps chroma instead of collapsing to black");
 
+        // Excessively large `on_ground` must clamp to L=1 (keeping chroma tint), not blow out to pure white.
         inputs.dark.read = 10.0;
         let p2 = derive(&inputs, Mode::Dark, read("#3B7BE8"));
         assert_valid_rgba(p2.colors.command, "dark command huge read");
+        assert_ne!(p2.colors.command, [1.0, 1.0, 1.0, 1.0], "clamped L=1 keeps chroma tint instead of blowing out to white");
+    }
+
+    #[test]
+    fn on_light_and_on_dark_cover_all_srgb_colors_at_wcag_aa() {
+        let contrast = |a: Rgba, b: Rgba| {
+            let (la, lb) = (luminance(a), luminance(b));
+            (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+        };
+        let p = derive(&Theme::default_theme().inputs, Mode::Light, read("#3B7BE8"));
+        assert!(contrast(p.colors.on_light, [1.0, 1.0, 1.0, 1.0]) >= 15.0, "on_light must be deeply dark ink");
+        assert!(contrast(p.colors.on_dark, [0.0, 0.0, 0.0, 1.0]) >= 15.0, "on_dark must be bright ink");
+        let mid_magenta = read("#C841AF");
+        let best_mid = contrast(p.colors.on_light, mid_magenta).max(contrast(p.colors.on_dark, mid_magenta));
+        assert!(best_mid >= 4.5, "worst-case mid-luminance #C841AF must reach WCAG AA: {best_mid:.3}");
+        for r in (0..=255).step_by(51) {
+            for g in (0..=255).step_by(51) {
+                for b in (0..=255).step_by(51) {
+                    let c = read(&format!("#{r:02X}{g:02X}{b:02X}"));
+                    let best = contrast(p.colors.on_light, c).max(contrast(p.colors.on_dark, c));
+                    assert!(best >= 4.5, "rgb({r},{g},{b}) best contrast {best:.3} < 4.5");
+                }
+            }
+        }
     }
 
     #[test]

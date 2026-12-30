@@ -1037,14 +1037,18 @@ pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), ti
     while i < steps.len() {
         match &steps[i] {
             Step::Sent(c) => {
-                // Drain events queued before this command so pre-command events can never satisfy
-                // post-command `Step::Got` expectations, while still surfacing prior errors.
-                report.received.extend(engine.take_events().into_iter().filter(|e| !matches!(e, Event::FaviconRgba(..))));
-                if let Some(bad) = report.received[seen..].iter().find(|e| matches!(e, Event::LoadFailed(..) | Event::Crashed(_))) {
-                    report.trouble = Some(bad.clone());
-                    return report;
+                // Only commands that elicit an answer create a causality boundary. Fire-and-forget
+                // commands (`has_no_answer()`, e.g. `SetColorScheme` before `Ready` or `FocusPage`
+                // right after `CreateTab` in `open-page-live.jsonl`) must not discard queued events
+                // such as startup `Ready` or an already-arrived `Loading` from the preceding command.
+                if !c.has_no_answer() {
+                    report.received.extend(engine.take_events().into_iter().filter(|e| !matches!(e, Event::FaviconRgba(..))));
+                    if let Some(bad) = report.received[seen..].iter().find(|e| matches!(e, Event::LoadFailed(..) | Event::Crashed(_))) {
+                        report.trouble = Some(bad.clone());
+                        return report;
+                    }
+                    seen = report.received.len();
                 }
-                seen = report.received.len();
                 engine.send(c.clone());
                 after = Some(c.clone());
             }
@@ -1395,6 +1399,33 @@ mod tests {
             Some(&Event::Title(1, "After".into())),
             "pre-command Title must not satisfy post-command expectation"
         );
+    }
+
+    /// Fire-and-forget (`has_no_answer`) commands such as `SetColorScheme` before `Ready` or
+    /// `FocusPage` right after `CreateTab` (the exact order recorded in `open-page-live.jsonl`)
+    /// must not discard queued `Ready` or in-flight events from the preceding answering command.
+    #[test]
+    fn check_preserves_ready_and_in_flight_events_across_no_answer_commands() {
+        let want = vec![
+            Step::Sent(Command::SetColorScheme(None)),
+            Step::Got(Event::Ready),
+            Step::Sent(Command::CreateTab { tab: 3, url: "https://www.gnu.org".into(), jar: 0 }),
+            Step::Sent(Command::FocusPage(3)),
+            Step::Got(Event::Title(3, "GNU".into())),
+        ];
+        // Engine queues Ready before SetColorScheme, and queues Title right after CreateTab
+        // before FocusPage is sent — matching real Chromium timing on `open-page-live.jsonl`.
+        let actual = vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::SetColorScheme(None)),
+            Step::Sent(Command::CreateTab { tab: 3, url: "https://www.gnu.org".into(), jar: 0 }),
+            Step::Got(Event::Title(3, "GNU".into())),
+            Step::Sent(Command::FocusPage(3)),
+        ];
+        let mut engine = Replay::new(actual);
+        let r = check(&want, &mut engine, || {}, ms(50));
+        assert_eq!(r.missing, None, "no-answer commands must not drop Ready or in-flight events");
+        assert_eq!(r.trouble, None);
     }
 
     /// In a trace from the real app, CreateTab is followed at once by FocusPage, then the page's

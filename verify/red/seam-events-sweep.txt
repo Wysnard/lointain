@@ -2,14 +2,13 @@
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay --test ui_flows
 # defect: crates/app/src/state/events.rs:15 edit: crates/app/src/state/events.rs:15 if page == engine::MANAGER turned round
 # exit: 101
-# digest: 6c42cedc752bfba7
+# digest: 81a778dda7c21511
 FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state/events.rs:15: edit: crates/app/src/state/events.rs:15 if page == engine::MANAGER turned round (exit 101)
     arguments_and_aftermath::a_deleted_spaces_pages_can_be_reopened
     arguments_and_aftermath::a_download_from_start_to_finish
     arguments_and_aftermath::a_failed_load_takes_only_its_own_visit
     arguments_and_aftermath::a_focus_event_from_a_page_without_the_keys_leaves_the_bar
     arguments_and_aftermath::a_link_opens_in_its_tabs_space
-    arguments_and_aftermath::a_mod_runs_a_command
     arguments_and_aftermath::a_new_site_gets_its_own_icon
     arguments_and_aftermath::a_page_reached_by_a_link_goes_into_history
     arguments_and_aftermath::a_page_that_loads_after_failing_is_no_longer_marked
@@ -19,10 +18,10 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     arguments_and_aftermath::arrow_keys_in_the_bar_pick_the_row
     arguments_and_aftermath::dismissing_a_finished_download_cancels_nothing
     arguments_and_aftermath::downloads_can_stay_out_of_the_sidebar
+    arguments_and_aftermath::extension_buttons_can_be_turned_off
     arguments_and_aftermath::find_enter_on_nothing_and_a_new_search_waits
     arguments_and_aftermath::find_ignores_counts_for_another_tab
     arguments_and_aftermath::find_previous_no_matches_close_and_reopen
-    arguments_and_aftermath::mods_and_extension_buttons_can_be_turned_off
     arguments_and_aftermath::new_tab_edit_and_cmd_enter
     arguments_and_aftermath::nothing_is_said_before_chromium_reports
     arguments_and_aftermath::picking_colour_and_transparency_from_the_bar_applies_and_saves
@@ -63,6 +62,9 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     core_flows::the_bar_closes_only_when_another_app_took_focus
     core_flows::the_page_window_sits_on_the_card
     core_flows::zoom_from_the_bar
+    ext_mirror::a_new_one_says_when_it_comes_and_a_crash_is_let_go
+    ext_mirror::a_space_gets_the_first_spaces_extensions_and_their_changes
+    ext_mirror::no_page_opens_in_a_space_whose_extensions_are_wider_than_they_should_be
     held_pages::a_dropped_jar_lets_its_kept_pages_go_first
     held_pages::a_folders_undo_brings_back_its_page_with_text
     held_pages::a_kept_page_outlives_its_toast
@@ -79,6 +81,7 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     held_pages::only_the_last_few_pages_wait_but_all_of_an_undo_on_offer_do
     held_pages::reopening_a_kept_tab_uses_its_row
     held_pages::reopening_a_tab_takes_its_kept_page
+    held_pages::shelf_auto_expiry_releases_held_pages_and_drops_jar
     held_pages::the_folder_keys_a_page_left_keep_and_let_go_of_the_folder_on_screen
     held_pages::the_shelf_says_when_text_is_still_there
     held_pages::undo_brings_back_the_page_with_its_text
@@ -88,6 +91,7 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     history_sweep::a_quit_leaves_the_rest_to_the_next_start_and_a_newer_removal_ends_the_wait
     history_sweep::below_90_days_chromiums_copy_goes_too_once_a_day
     incognito::a_private_pages_new_tab_is_private_and_ending_closes_all
+    incognito::closing_last_private_tabs_via_folder_or_multi_select_ends_private_browsing
     incognito::cmd_n_makes_a_new_space
     incognito::end_asks_with_several_tabs_and_an_empty_session_does_not_linger
     incognito::every_way_in_and_out_of_private_browsing
@@ -106,6 +110,7 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     prefs_notices_pdfs::settings_controls_apply_live_and_persist
     prefs_notices_pdfs::settings_opens_hides_and_restores_pages_every_way
     prefs_notices_pdfs::stray_popup_navigating_to_blob_pdf_opens_in_tab
+    prefs_notices_pdfs::the_window_turns_with_the_mac
     prefs_notices_pdfs::toast_completed_failed_and_system_scheme_flows
     prefs_notices_pdfs::toast_crash_reload_and_clear_on_load_or_close
     prefs_notices_pdfs::toast_private_download_error_never_leaks_after_end_private
@@ -114,9 +119,6 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     prefs_notices_pdfs::toast_retry_from_settings_and_after_card_dismiss
     prefs_notices_pdfs::typing_local_pdf_path_in_bar_opens_file_url_tab
     prefs_notices_pdfs::typing_local_pdf_path_with_preview_off_does_not_open_tab
-    sidebar_dnd_sleep::a_busy_page_stays_awake_and_sleep_other_tabs_says_how_many
-    sidebar_dnd_sleep::a_tab_out_of_view_for_two_hours_sleeps_and_keeps_its_row
-    sidebar_dnd_sleep::horizontal_space_dots_stay_invariant_and_target_adjacent_spaces_with_undo_and_cancel
     sidebar_moves::a_drop_after_switching_space_by_key_gives_the_page_the_keys
     sidebar_moves::a_drop_in_a_scrolled_list_lands_where_shown
     sidebar_moves::a_full_row_of_pins_does_not_push_the_list_down
@@ -165,7 +167,6 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     space_jars::quitting_writes_every_jars_cookies
     space_jars::resetting_a_space_reopens_its_page_in_a_fresh_jar
     space_jars::resetting_the_original_profiles_space_empties_it_in_place
-    space_jars::the_wait_for_a_silent_page_arms_a_wake
     two_pages::a_restored_split_makes_both_pages
     two_pages::a_split_from_the_keyboard
     two_pages::a_tab_dropped_on_a_split_replaces_the_page_under_it
@@ -175,15 +176,15 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     two_pages::dragging_a_split_tab_out_of_its_split_row_unsplits_it
     two_pages::dragging_outside_the_window_and_returning_still_completes_the_split
     two_pages::dropping_a_pin_on_the_page_keeps_both_tabs_in_the_sidebar
+    two_pages::split_view_cross_feature_find_nav_history_sleeping_move_and_native_tab
     two_pages::split_with_from_the_bar
     ui_entry::a_click_outside_closes_the_bar
     ui_entry::a_failed_load_from_chromium_is_marked
-    ui_entry::a_mod_opens_and_searches
     ui_entry::a_notice_with_the_sidebar_hidden_shows_and_dismisses_in_full
     ui_entry::a_pinned_tile_picks_its_tab
     ui_entry::a_recent_page_on_the_empty_page_opens
     ui_entry::a_tab_picked_from_the_bar
-    ui_entry::appearance_panel_closes_when_returning_to_browsing
+    ui_entry::an_extension_popup_opens_with_no_page_on_screen
     ui_entry::chromium_pages_from_the_bar
     ui_entry::clicking_a_tab_row_and_its_close_button
     ui_entry::compact_downloads_card_opens_drawer
@@ -198,9 +199,8 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     ui_entry::the_bar_opens_and_closes_every_way
     ui_entry::the_dock_scrolls_to_hidden_extensions
     ui_entry::the_new_space_button
-    ui_entry::the_palette_button_opens_appearance_panel_and_applies_choices
     ui_entry::the_toolbar_buttons_in_both_layouts
 
-test result: FAILED. 30 passed; 200 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
+test result: FAILED. 32 passed; 207 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

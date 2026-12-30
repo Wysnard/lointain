@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib bookmark_import::
-# defect: crates/core/src/bookmark_import.rs:143 edit: skip control/bidi stripping in folder label
+# defect: crates/core/src/bookmark_import.rs:143 edit: keep control and bidi chars in folder labels
 # exit: 101
-# digest: 345ac24f0673597b
-FAIL  bookmark-import. a planted defect made the check fail at crates/core/src/bookmark_import.rs:143: edit: skip control/bidi stripping in folder label (exit 101)
+# digest: e1190194f1917d1d
+FAIL  bookmark-import. a planted defect made the check fail at crates/core/src/bookmark_import.rs:143: edit: keep control and bidi chars in folder labels (exit 101)
 running 7 tests
 ...... 6/7
 bookmark_import::tests::html_parser_handles_quoted_gt_close_tag_boundaries_quoted_attrs_and_bidi_folders --- FAILED
@@ -12,7 +12,7 @@ failures:
 
 ---- bookmark_import::tests::html_parser_handles_quoted_gt_close_tag_boundaries_quoted_attrs_and_bidi_folders stdout ----
 
-thread 'bookmark_import::tests::html_parser_handles_quoted_gt_close_tag_boundaries_quoted_attrs_and_bidi_folders' (24987544) panicked at crates/core/src/bookmark_import.rs:786:9:
+thread 'bookmark_import::tests::html_parser_handles_quoted_gt_close_tag_boundaries_quoted_attrs_and_bidi_folders' (25185806) panicked at crates/core/src/bookmark_import.rs:786:9:
 assertion `left == right` failed: control/bidi-only folder name falls back cleanly
   left: "\u{202e}\u{7}"
  right: "Bookmarks"
@@ -22,6 +22,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     bookmark_import::tests::html_parser_handles_quoted_gt_close_tag_boundaries_quoted_attrs_and_bidi_folders
 
-test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 403 filtered out; finished in 0.00s
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 405 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

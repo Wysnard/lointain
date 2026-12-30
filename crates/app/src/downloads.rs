@@ -210,11 +210,8 @@ pub fn on_event(s: &mut State, d: Download) {
                 eprintln!("lointain: download started: {}", d.name);
             }
             if !d.private
-                && let Some(jar) = (d.tab != 0)
-                    .then(|| s.b.tab_jar(lointain_core::TabId(d.tab)))
-                    .flatten()
-                    .or_else(|| s.b.space_jar(s.b.active_space))
-                    .or_else(|| s.b.private_return.and_then(|sp| s.b.space_jar(sp)))
+                && d.tab != 0
+                && let Some(jar) = s.b.tab_jar(lointain_core::TabId(d.tab))
             {
                 s.download_jars.insert(d.id, jar);
             }
@@ -289,7 +286,7 @@ pub fn on_event(s: &mut State, d: Download) {
             let mut toast = Toast::error(msg)
                 .with_source(ToastSource::Download(item.id))
                 .with_private(item.private);
-            if !item.url.is_empty() {
+            if !item.url.is_empty() && (item.private || s.download_jars.contains_key(&item.id)) {
                 toast = toast.with_action(ToastAction::RetryDownload(item.id));
             }
             s.push_toast(toast);
@@ -329,11 +326,13 @@ pub fn retry(s: &mut State, id: u32) -> bool {
     let want_jar = if item.private {
         None
     } else {
-        s.download_jars
-            .get(&item.id)
-            .copied()
-            .or_else(|| s.b.space_jar(s.b.active_space))
-            .or_else(|| s.b.private_return.and_then(|sp| s.b.space_jar(sp)))
+        // Fail closed: if the originating tab's cookie jar was not known when the download started
+        // (e.g. tab closed before first event, popup window, or missing tab id), never guess the
+        // currently visible Space's jar.
+        let Some(&jar) = s.download_jars.get(&item.id) else {
+            return false;
+        };
+        Some(jar)
     };
     let same_lane = |t: lointain_core::TabId| {
         !s.is_native_tab(t)
@@ -1292,11 +1291,14 @@ mod tests {
         s.created.insert(work_tab);
         s.b.switch_space(personal).unwrap();
 
+        let personal_src = s.b.new_tab(personal, "https://bank.example/").unwrap();
+        // Close the source tab after recording the download so Personal has no live tab left when
+        // retrying, forcing the active-Space fallback (`open_tab`) rather than borrowing Work's tab.
         on_event(
             &mut s,
             Download {
                 id: 77,
-                tab: 0,
+                tab: personal_src.0,
                 name: "statement.pdf".into(),
                 path: "/tmp/statement.pdf".into(),
                 received: 0,
@@ -1307,6 +1309,7 @@ mod tests {
                 private: false,
             },
         );
+        let _ = s.b.close_tab(personal_src);
         let before_tabs = s.b.tabs.len();
         assert!(retry(&mut s, 77));
         assert_eq!(s.b.tabs.len(), before_tabs + 1, "must open a fresh tab in Personal's jar, not reuse Work's tab");
@@ -1357,5 +1360,42 @@ mod tests {
         // Back in Work with Work's live tab, retry also succeeds via Work's live tab (no F4 regression).
         s.b.switch_space(work).unwrap();
         assert!(retry(&mut s, 88));
+
+        // Fail-closed on closed/unknown/popup/zero tabs (G2): when a Work tab closes BEFORE the
+        // first Download event arrives (or the event comes from a POPUP/unknown/0 tab) while
+        // Personal is on screen, NO jar is guessed and retry MUST refuse (never leak to Personal).
+        let closed_work_tab = s.b.new_tab(work, "https://work.example/").unwrap();
+        let _ = s.b.close_tab(closed_work_tab);
+        s.b.switch_space(personal).unwrap();
+        let (engine2, replay2) = engine::seam::Replay::shared(vec![]);
+        s.engine = engine2;
+        for (dl_id, src_tab, label) in [
+            (89, closed_work_tab.0, "closed Work tab"),
+            (90, u64::MAX - 2, "popup/unknown tab"),
+            (91, 0, "missing tab id 0"),
+        ] {
+            on_event(
+                &mut s,
+                Download {
+                    id: dl_id,
+                    tab: src_tab,
+                    name: format!("{dl_id}.pdf"),
+                    path: format!("/tmp/{dl_id}.pdf"),
+                    received: 0,
+                    total: 100,
+                    speed: 0,
+                    state: DownloadState::Failed,
+                    url: format!("https://work.example/{dl_id}.pdf"),
+                    private: false,
+                },
+            );
+            assert!(!s.download_jars.contains_key(&dl_id), "{label}: must record no jar");
+            assert!(!retry(&mut s, dl_id), "{label}: retry must fail closed");
+        }
+        assert!(
+            replay2.borrow().sent.is_empty(),
+            "refused retries must send zero StartDownload commands, got: {:?}",
+            replay2.borrow().sent
+        );
     }
 }

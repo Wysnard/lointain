@@ -252,6 +252,7 @@ run_3() {
   LOINTAIN_DOWNLOADS="$dl" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 18 "wait-loaded,then:go=http://127.0.0.1:$port/file.zip,+0.8:downloads,wait-download-done,then:downloads,+0.2:windows=dl,+0.2:quit" "http://127.0.0.1:$port/"
   kill $srv 2>/dev/null
   expect "the download starts in the sidebar" 'download "Quarterly report.zip"'
+  if grep -Eq '^\[download\] start id=[0-9]+ tab=[1-9][0-9]* ' "$log"; then ok "engine tags the download with its live tab"; else bad "missing live tab id on [download] start"; fi
   if grep -q 'download "Quarterly report.zip".* Going' "$log"; then ok "progress shows while it runs"; else bad "no running state seen"; fi
   expect "it finishes" '6000000/6000000 Done'
   if [ "$(stat -f %z "$dl/Quarterly report.zip" 2>/dev/null)" = 6000000 ]; then ok "the file is in the folder, whole"; else bad "file: $(ls -la "$dl")"; fi

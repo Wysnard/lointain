@@ -201,7 +201,7 @@ fn toast_completed_failed_and_system_scheme_flows() {
     // 3. Download failure shows a persistent Error toast with Retry button.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 9,
-        tab: 0,
+        tab: TAB,
         name: "report.pdf".into(),
         path: "/tmp/report.pdf".into(),
         received: 100,
@@ -242,7 +242,7 @@ fn toast_completed_failed_and_system_scheme_flows() {
     //     old failed error are cleared, and "Downloaded report.pdf" offers Show in Finder.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 10,
-        tab: 0,
+        tab: TAB,
         name: "report.pdf".into(),
         path: "/tmp/report.pdf".into(),
         received: 100,
@@ -254,7 +254,7 @@ fn toast_completed_failed_and_system_scheme_flows() {
     }));
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 10,
-        tab: 0,
+        tab: TAB,
         name: "report.pdf".into(),
         path: "/tmp/report.pdf".into(),
         received: 1000,
@@ -411,7 +411,7 @@ fn toast_retry_from_settings_and_after_card_dismiss() {
 
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 21,
-        tab: 0,
+        tab: TAB,
         name: "archive.zip".into(),
         path: "/tmp/archive.zip".into(),
         received: 0,
@@ -433,7 +433,7 @@ fn toast_retry_from_settings_and_after_card_dismiss() {
     // A second failed download dismissed from the sidebar also clears its toast.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 22,
-        tab: 0,
+        tab: TAB,
         name: "other.zip".into(),
         path: "/tmp/other.zip".into(),
         received: 0,
@@ -451,7 +451,7 @@ fn toast_retry_from_settings_and_after_card_dismiss() {
     // "Clear finished" in the downloads sidebar also clears failed download toasts.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 23,
-        tab: 0,
+        tab: TAB,
         name: "clearme.zip".into(),
         path: "/tmp/clearme.zip".into(),
         received: 0,
@@ -590,7 +590,7 @@ fn toast_private_download_isolation_and_active_tab_retry_parity() {
     assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("secret.pdf")));
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 88,
-        tab: 0,
+        tab: TAB,
         name: "normal.zip".into(),
         path: "/tmp/normal.zip".into(),
         received: 0,
@@ -660,7 +660,7 @@ fn download_clear_finished_and_retry_completion_respect_private_boundary() {
 
     let mk = |id, name: &str, state, url: &str, private| lointain_engine::Download {
         id,
-        tab: 0,
+        tab: if private { 5 } else { TAB },
         name: name.into(),
         path: format!("/tmp/{name}"),
         received: if state == lointain_engine::DownloadState::Done { 1000 } else { 200 },

@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-engine --lib -- loading:: site_scripts::
-# defect: crates/engine/src/loading.rs:79 edit: invert lifecycle method check in is_first_paint
+# defect: crates/engine/src/loading.rs:87 edit: accept subframe firstPaint as main-frame paint
 # exit: 101
-# digest: 0163390818b66ab5
-FAIL  engine-loading-and-scripts. a planted defect made the check fail at crates/engine/src/loading.rs:79: edit: invert lifecycle method check in is_first_paint (exit 101)
+# digest: dfa33add9d720f71
+FAIL  engine-loading-and-scripts. a planted defect made the check fail at crates/engine/src/loading.rs:87: edit: accept subframe firstPaint as main-frame paint (exit 101)
 running 8 tests
 ....... 7/8
 loading::tests::a_first_paint_is_told_from_the_rest --- FAILED
@@ -12,14 +12,14 @@ failures:
 
 ---- loading::tests::a_first_paint_is_told_from_the_rest stdout ----
 
-thread 'loading::tests::a_first_paint_is_told_from_the_rest' (25005577) panicked at crates/engine/src/loading.rs:167:9:
-assertion failed: is_first_paint("Page.lifecycleEvent", at("firstPaint").as_bytes(), Some("F"))
+thread 'loading::tests::a_first_paint_is_told_from_the_rest' (25196515) panicked at crates/engine/src/loading.rs:179:9:
+subframe paint ignored
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
     loading::tests::a_first_paint_is_told_from_the_rest
 
-test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 106 filtered out; finished in 0.00s
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 107 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-engine --lib`

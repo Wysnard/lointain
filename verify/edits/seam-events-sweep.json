@@ -633,67 +633,67 @@
   "file": "crates/app/src/downloads.rs",
   "find": "                if s.download_pending.get(&d.id) == Some(&PendingOp::Pausing) {",
   "replace": "                if !(s.download_pending.get(&d.id) == Some(&PendingOp::Pausing)) {",
-  "why": "crates/app/src/downloads.rs:243 if s.download_pending.get(&d.id) == Some(&PendingOp::Pausing) turned round"
+  "why": "crates/app/src/downloads.rs:240 if s.download_pending.get(&d.id) == Some(&PendingOp::Pausing) turned round"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "                if s.download_pending.get(&d.id) == Some(&PendingOp::Resuming) {",
   "replace": "                if !(s.download_pending.get(&d.id) == Some(&PendingOp::Resuming)) {",
-  "why": "crates/app/src/downloads.rs:248 if s.download_pending.get(&d.id) == Some(&PendingOp::Resuming) turned round"
+  "why": "crates/app/src/downloads.rs:245 if s.download_pending.get(&d.id) == Some(&PendingOp::Resuming) turned round"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "    if prev_confirmed.is_none() && prev_state.is_none() && now == Some(DownloadState::Going) {",
   "replace": "    if !(prev_confirmed.is_none() && prev_state.is_none() && now == Some(DownloadState::Going)) {",
-  "why": "crates/app/src/downloads.rs:264 if prev_confirmed.is_none() && prev_state.is_none() && now == Some(DownloadState::Going) turned round"
+  "why": "crates/app/src/downloads.rs:261 if prev_confirmed.is_none() && prev_state.is_none() && now == Some(DownloadState::Going) turned round"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "    } else if prev_effective != Some(DownloadState::Paused) && now == Some(DownloadState::Paused) {",
   "replace": "    } else if !(prev_effective != Some(DownloadState::Paused) && now == Some(DownloadState::Paused)) {",
-  "why": "crates/app/src/downloads.rs:272 if prev_effective != Some(DownloadState::Paused) && now == Some(DownloadState::Paused) turned round"
+  "why": "crates/app/src/downloads.rs:269 if prev_effective != Some(DownloadState::Paused) && now == Some(DownloadState::Paused) turned round"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "    } else if prev_effective == Some(DownloadState::Paused) && now == Some(DownloadState::Going) {",
   "replace": "    } else if !(prev_effective == Some(DownloadState::Paused) && now == Some(DownloadState::Going)) {",
-  "why": "crates/app/src/downloads.rs:279 if prev_effective == Some(DownloadState::Paused) && now == Some(DownloadState::Going) turned round"
+  "why": "crates/app/src/downloads.rs:276 if prev_effective == Some(DownloadState::Paused) && now == Some(DownloadState::Going) turned round"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "    } else if was_going != Some(false) && now == Some(DownloadState::Failed) {",
   "replace": "    } else if !(was_going != Some(false) && now == Some(DownloadState::Failed)) {",
-  "why": "crates/app/src/downloads.rs:286 if was_going != Some(false) && now == Some(DownloadState::Failed) turned round"
+  "why": "crates/app/src/downloads.rs:283 if was_going != Some(false) && now == Some(DownloadState::Failed) turned round"
  },
  {
   "file": "crates/app/src/downloads.rs",
-  "find": "            if !item.url.is_empty() {",
-  "replace": "            if !(!item.url.is_empty()) {",
-  "why": "crates/app/src/downloads.rs:292 if !item.url.is_empty() turned round"
+  "find": "            if !item.url.is_empty() && (item.private || s.download_jars.contains_key(&item.id)) {",
+  "replace": "            if !(!item.url.is_empty() && (item.private || s.download_jars.contains_key(&item.id))) {",
+  "why": "crates/app/src/downloads.rs:289 if !item.url.is_empty() && (item.private || s.download_jars.contains_key(&item.id)) turned round"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "    } else if was_going != Some(false) && now == Some(DownloadState::Done) {",
   "replace": "    } else if !(was_going != Some(false) && now == Some(DownloadState::Done)) {",
-  "why": "crates/app/src/downloads.rs:297 if was_going != Some(false) && now == Some(DownloadState::Done) turned round"
+  "why": "crates/app/src/downloads.rs:294 if was_going != Some(false) && now == Some(DownloadState::Done) turned round"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "            if !item.path.is_empty() {",
   "replace": "            if !(!item.path.is_empty()) {",
-  "why": "crates/app/src/downloads.rs:304 if !item.path.is_empty() turned round"
+  "why": "crates/app/src/downloads.rs:301 if !item.path.is_empty() turned round"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "    } else if was_going == Some(true) && now == Some(DownloadState::Canceled) {",
   "replace": "    } else if !(was_going == Some(true) && now == Some(DownloadState::Canceled)) {",
-  "why": "crates/app/src/downloads.rs:309 if was_going == Some(true) && now == Some(DownloadState::Canceled) turned round"
+  "why": "crates/app/src/downloads.rs:306 if was_going == Some(true) && now == Some(DownloadState::Canceled) turned round"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "    if matches!(item.state, DownloadState::Going | DownloadState::Paused) {",
   "replace": "    if !(matches!(item.state, DownloadState::Going | DownloadState::Paused)) {",
-  "why": "crates/app/src/downloads.rs:415 if matches!(item.state, DownloadState::Going | DownloadState::Paused) turned round"
+  "why": "crates/app/src/downloads.rs:414 if matches!(item.state, DownloadState::Going | DownloadState::Paused) turned round"
  },
  {
   "file": "crates/app/src/find.rs",

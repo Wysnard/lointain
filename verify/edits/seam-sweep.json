@@ -873,127 +873,127 @@
   "file": "crates/app/src/downloads.rs",
   "find": "            clear_stale_failures(s, item.id, &item.url, item.private, false);",
   "replace": "            { let _ = (&(s), &(item.id), &(&item.url), &(item.private), &(false),); };",
-  "why": "crates/app/src/downloads.rs:266 clear_stale_failures(s, item.id, &item.url, item.private, false) does nothing"
+  "why": "crates/app/src/downloads.rs:263 clear_stale_failures(s, item.id, &item.url, item.private, false) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "                .with_source(ToastSource::Download(item.id))\n                .with_private(item.private);\n            s.push_toast(toast);\n        }\n    } else if prev_effective != Some(DownloadState::Paused) && now == Some(DownloadState::Paused) {",
   "replace": "                .with_source(ToastSource::Download(item.id))\n                .with_private(item.private);\n            { let _ = (&(toast),); };\n        }\n    } else if prev_effective != Some(DownloadState::Paused) && now == Some(DownloadState::Paused) {",
-  "why": "crates/app/src/downloads.rs:270 s.push_toast(toast) does nothing"
+  "why": "crates/app/src/downloads.rs:267 s.push_toast(toast) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "                .with_source(ToastSource::Download(item.id))\n                .with_private(item.private);\n            s.push_toast(toast);\n        }\n    } else if prev_effective == Some(DownloadState::Paused) && now == Some(DownloadState::Going) {",
   "replace": "                .with_source(ToastSource::Download(item.id))\n                .with_private(item.private);\n            { let _ = (&(toast),); };\n        }\n    } else if prev_effective == Some(DownloadState::Paused) && now == Some(DownloadState::Going) {",
-  "why": "crates/app/src/downloads.rs:277 s.push_toast(toast) does nothing"
+  "why": "crates/app/src/downloads.rs:274 s.push_toast(toast) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "                .with_source(ToastSource::Download(item.id))\n                .with_private(item.private);\n            s.push_toast(toast);\n        }\n    } else if was_going != Some(false) && now == Some(DownloadState::Failed) {",
   "replace": "                .with_source(ToastSource::Download(item.id))\n                .with_private(item.private);\n            { let _ = (&(toast),); };\n        }\n    } else if was_going != Some(false) && now == Some(DownloadState::Failed) {",
-  "why": "crates/app/src/downloads.rs:284 s.push_toast(toast) does nothing"
+  "why": "crates/app/src/downloads.rs:281 s.push_toast(toast) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "                toast = toast.with_action(ToastAction::RetryDownload(item.id));\n            }\n            s.push_toast(toast);\n        }\n    } else if was_going != Some(false) && now == Some(DownloadState::Done) {",
   "replace": "                toast = toast.with_action(ToastAction::RetryDownload(item.id));\n            }\n            { let _ = (&(toast),); };\n        }\n    } else if was_going != Some(false) && now == Some(DownloadState::Done) {",
-  "why": "crates/app/src/downloads.rs:295 s.push_toast(toast) does nothing"
+  "why": "crates/app/src/downloads.rs:292 s.push_toast(toast) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "            clear_stale_failures(s, item.id, &item.url, item.private, true);",
   "replace": "            { let _ = (&(s), &(item.id), &(&item.url), &(item.private), &(true),); };",
-  "why": "crates/app/src/downloads.rs:300 clear_stale_failures(s, item.id, &item.url, item.private, true) does nothing"
+  "why": "crates/app/src/downloads.rs:297 clear_stale_failures(s, item.id, &item.url, item.private, true) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "                toast = toast.with_action(ToastAction::RevealDownload(item.id));\n            }\n            s.push_toast(toast);\n        }\n    } else if was_going == Some(true) && now == Some(DownloadState::Canceled) {",
   "replace": "                toast = toast.with_action(ToastAction::RevealDownload(item.id));\n            }\n            { let _ = (&(toast),); };\n        }\n    } else if was_going == Some(true) && now == Some(DownloadState::Canceled) {",
-  "why": "crates/app/src/downloads.rs:307 s.push_toast(toast) does nothing"
+  "why": "crates/app/src/downloads.rs:304 s.push_toast(toast) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "        s.engine.send(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() });",
   "replace": "        { let _ = (&(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() }),); };",
-  "why": "crates/app/src/downloads.rs:351 s.engine.send(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() }) does nothing"
+  "why": "crates/app/src/downloads.rs:350 s.engine.send(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() }) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "        s.open_tab(&item.url);",
   "replace": "        { let _ = (&(&item.url),); };",
-  "why": "crates/app/src/downloads.rs:353 s.open_tab(&item.url) does nothing"
+  "why": "crates/app/src/downloads.rs:352 s.open_tab(&item.url) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "    s.toast.clear_source_for(item.private, ToastSource::Download(item.id));\n    clear_stale_failures(s, item.id, &item.url, item.private, false);\n    let toast = Toast::info(format!(\"Retrying {}…\", item.name))",
   "replace": "    s.toast.clear_source_for(item.private, ToastSource::Download(item.id));\n    { let _ = (&(s), &(item.id), &(&item.url), &(item.private), &(false),); };\n    let toast = Toast::info(format!(\"Retrying {}…\", item.name))",
-  "why": "crates/app/src/downloads.rs:358 clear_stale_failures(s, item.id, &item.url, item.private, false) does nothing"
+  "why": "crates/app/src/downloads.rs:357 clear_stale_failures(s, item.id, &item.url, item.private, false) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "        .with_private(item.private);\n    s.push_toast(toast);\n    true",
   "replace": "        .with_private(item.private);\n    { let _ = (&(toast),); };\n    true",
-  "why": "crates/app/src/downloads.rs:362 s.push_toast(toast) does nothing"
+  "why": "crates/app/src/downloads.rs:361 s.push_toast(toast) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "    s.engine.send(engine::Command::PauseDownload(id));",
   "replace": "    { let _ = (&(engine::Command::PauseDownload(id)),); };",
-  "why": "crates/app/src/downloads.rs:383 s.engine.send(engine::Command::PauseDownload(id)) does nothing"
+  "why": "crates/app/src/downloads.rs:382 s.engine.send(engine::Command::PauseDownload(id)) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "    s.engine.send(engine::Command::ResumeDownload(id));",
   "replace": "    { let _ = (&(engine::Command::ResumeDownload(id)),); };",
-  "why": "crates/app/src/downloads.rs:404 s.engine.send(engine::Command::ResumeDownload(id)) does nothing"
+  "why": "crates/app/src/downloads.rs:403 s.engine.send(engine::Command::ResumeDownload(id)) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "        s.engine.send(engine::Command::CancelDownload(id));",
   "replace": "        { let _ = (&(engine::Command::CancelDownload(id)),); };",
-  "why": "crates/app/src/downloads.rs:416 s.engine.send(engine::Command::CancelDownload(id)) does nothing"
+  "why": "crates/app/src/downloads.rs:415 s.engine.send(engine::Command::CancelDownload(id)) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "            s.select(id);",
   "replace": "            { let _ = (&(id),); };",
-  "why": "crates/app/src/downloads.rs:494 s.select(id) does nothing"
+  "why": "crates/app/src/downloads.rs:493 s.select(id) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "            s.open_tab(&url);",
   "replace": "            { let _ = (&(&url),); };",
-  "why": "crates/app/src/downloads.rs:496 s.open_tab(&url) does nothing"
+  "why": "crates/app/src/downloads.rs:495 s.open_tab(&url) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "                .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_downloads_drawer(tx))",
   "replace": "                .on_press(|s: &mut State, tx: &mut rune::Tx| { let _ = (&(tx),); })",
-  "why": "crates/app/src/downloads.rs:736 s.open_downloads_drawer(tx) does nothing"
+  "why": "crates/app/src/downloads.rs:735 s.open_downloads_drawer(tx) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "                .press(|s: &mut State, tx: &mut rune::Tx| s.open_downloads_drawer(tx))",
   "replace": "                .press(|s: &mut State, tx: &mut rune::Tx| { let _ = (&(tx),); })",
-  "why": "crates/app/src/downloads.rs:802 s.open_downloads_drawer(tx) does nothing"
+  "why": "crates/app/src/downloads.rs:801 s.open_downloads_drawer(tx) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "        dismiss(s, id);",
   "replace": "        { let _ = (&(s), &(id),); };",
-  "why": "crates/app/src/downloads.rs:881 dismiss(s, id) does nothing"
+  "why": "crates/app/src/downloads.rs:880 dismiss(s, id) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "                    move |s, _tx| open_download(s, &p_prev),",
   "replace": "                    move |s, _tx| { let _ = (&(s), &(&p_prev),); },",
-  "why": "crates/app/src/downloads.rs:952 open_download(s, &p_prev) does nothing"
+  "why": "crates/app/src/downloads.rs:951 open_download(s, &p_prev) does nothing"
  },
  {
   "file": "crates/app/src/downloads.rs",
   "find": "        r = r.cursor(Cursor::Pointer).label(label).on_press(move |s: &mut State| open_download(s, &path));",
   "replace": "        r = r.cursor(Cursor::Pointer).label(label).on_press(move |s: &mut State| { let _ = (&(s), &(&path),); });",
-  "why": "crates/app/src/downloads.rs:1009 open_download(s, &path) does nothing"
+  "why": "crates/app/src/downloads.rs:1008 open_download(s, &path) does nothing"
  },
  {
   "file": "crates/app/src/downloads_drawer.rs",

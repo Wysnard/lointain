@@ -801,5 +801,14 @@ mod tests {
         };
         let out_bad = apply_bookmark_import(&mut b, sp, "HTML", &direct_bad).unwrap();
         assert_eq!(out_bad.folders_created, 0, "invalid direct folder name fails gracefully without panicking");
+
+        // group_bookmarks itself must filter unsafe URLs even when callers bypass HTML/JSON parsers.
+        let filtered = group_bookmarks(vec![
+            ImportedBookmark { title: "JS".into(), url: "javascript:alert(1)".into(), folder: Some("Mixed".into()) },
+            ImportedBookmark { title: "Internal".into(), url: "chrome://settings".into(), folder: Some("Mixed".into()) },
+            ImportedBookmark { title: "Safe".into(), url: "https://safe.example/ok".into(), folder: Some("Mixed".into()) },
+        ]);
+        assert_eq!(filtered.total_links(), 1, "group_bookmarks must filter non-web URLs directly");
+        assert_eq!(filtered.folders[0].bookmarks[0].url, "https://safe.example/ok");
     }
 }

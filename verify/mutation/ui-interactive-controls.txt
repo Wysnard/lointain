@@ -2,15 +2,10 @@ $ sh verify/cargo-test.sh -q -p lointain-ui --lib -- behaviour::wizard color_pic
 mutate ui-interactive-controls
 files crates/ui/src/color_picker.rs, crates/ui/src/dialog.rs, crates/ui/src/wizard.rs, crates/ui/src/inputs.rs, crates/ui/src/horizon.rs
 planted 5 edits from the list you wrote.
-killed    4. The check failed on a planted defect.
-survived  1. The check passed with the defect in place.
+killed    5. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     4 of 5 caught of the defects that ran, 80%.
-
-survivors. Each is a defect the check did not notice.
-  crates/ui/src/wizard.rs:288  edit: remove tablist role on Wizard stepper
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     5 of 5 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -20,6 +15,6 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 every defect
   killed    crates/ui/src/color_picker.rs:481  edit: invert Swatch contrast choice. exit 101
   killed    crates/ui/src/dialog.rs:120  edit: disable Dialog::over outside-click close. exit 101
-  survived  crates/ui/src/wizard.rs:288  edit: remove tablist role on Wizard stepper
+  killed    crates/ui/src/wizard.rs:288  edit: remove tablist role on Wizard stepper. exit 101
   killed    crates/ui/src/inputs.rs:76  edit: break dark Switch on_track contrast. exit 101
   killed    crates/ui/src/horizon.rs:33  edit: violate Silent horizon volume rule. exit 101

@@ -931,6 +931,7 @@ fn wizard() {
     let (first, asks, last) = ("Where are you going?", "Add your calendar", "Ready to go");
     let next = at(&rt, "trip-next").rect;
     let primary = at(&rt, "trip-next").fill;
+    assert_eq!(at(&rt, "trip-stepper").role, "tablist", "wizard stepper carries tablist role for step tabs");
     assert!(title(&rt) == first && !has(&rt, "trip-back"), "nowhere to go back to");
     click(&mut rt, "trip-next");
     assert_eq!((title(&rt).as_str(), at(&rt, "trip-next").rect), (asks, next), "Continue stays where it is");

@@ -179,6 +179,11 @@ fn grouped_searchable_downloads_and_pause_resume_retry_cancel_clear() {
             make_item(2, "Hotel booking.pdf", "/tmp/Hotel booking.pdf", DownloadState::Done, now, false),
             make_item(10, "Trail maps.zip", "/tmp/Trail maps.zip", DownloadState::Going, now, false),
         ];
+        if let Some(jar) = s.b.tab_jar(TabId(TAB)) {
+            s.download_jars.insert(1, jar);
+            s.download_jars.insert(2, jar);
+            s.download_jars.insert(10, jar);
+        }
         s.downloads_drawer.open = true;
     });
 
@@ -200,7 +205,7 @@ fn grouped_searchable_downloads_and_pause_resume_retry_cancel_clear() {
     // CEF confirms Paused -> row and controls reflect Paused.
     replay.borrow_mut().deliver(Event::Download(Download {
         id: 10,
-        tab: 0,
+        tab: TAB,
         name: "Trail maps.zip".into(),
         path: "/tmp/Trail maps.zip".into(),
         received: 12_000_000,
@@ -227,7 +232,7 @@ fn grouped_searchable_downloads_and_pause_resume_retry_cancel_clear() {
     // CEF confirms Going -> row and controls reflect Going.
     replay.borrow_mut().deliver(Event::Download(Download {
         id: 10,
-        tab: 0,
+        tab: TAB,
         name: "Trail maps.zip".into(),
         path: "/tmp/Trail maps.zip".into(),
         received: 13_000_000,
@@ -572,7 +577,7 @@ fn refined_row_alignment_stable_pause_resume_and_separated_footer() {
     let pause_pending = rect_of(&rt, "dl-pause-10");
     replay.borrow_mut().deliver(Event::Download(Download {
         id: 10,
-        tab: 0,
+        tab: TAB,
         name: "Trail maps.zip".into(),
         path: "/tmp/Trail maps.zip".into(),
         received: 12_000_000,

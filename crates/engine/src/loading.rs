@@ -89,6 +89,12 @@ pub(crate) fn is_first_paint(method: &str, params: &[u8], main_frame_id: Option<
     }
 }
 
+/// Whether a settled page needs its Chromium background reset to white (either it is still
+/// colored, or it started dark before the window switched to light mode).
+fn should_reset(was: u32, was_colored: bool) -> bool {
+    was != WHITE || was_colored
+}
+
 /// The page `key` painted, or its load ended with nothing to paint: if its site is there, its ground is
 /// white from now on, as the web expects (even if the window switched to light mode meanwhile).
 pub(crate) fn painted(key: TabKey, browser: &mut Browser) {
@@ -96,7 +102,7 @@ pub(crate) fn painted(key: TabKey, browser: &mut Browser) {
     let Some(was_colored) = settle(key) else {
         return;
     };
-    let reset = was != WHITE || was_colored;
+    let reset = should_reset(was, was_colored);
     if reset
         && let Some(view) = browser_view_get_for_browser(Some(browser))
     {
@@ -153,9 +159,14 @@ mod tests {
         assert_eq!(ground(7), GREY, "it answered, and has drawn nothing yet");
         rekey(7, 9);
         assert_eq!((ground(7), ground(9)), (WHITE, GREY));
-        // Even if the app switches back to light mode before first paint, `settle` remembers it was colored.
+        // Even if the app switches back to light mode before first paint, `settle` remembers it was colored
+        // and `should_reset` still resets Chromium's background back to WHITE.
         set_loading_colour(None);
-        assert_eq!(settle(9), Some(true));
+        let was = ground(9);
+        let was_colored = settle(9).expect("settled after light-mode switch");
+        assert!(was_colored);
+        assert!(should_reset(was, was_colored), "switched-to-light page must still reset to WHITE");
+        assert!(!should_reset(WHITE, false), "uncolored light page needs no reset");
         assert!(ground(9) == WHITE && settle(9).is_none());
         arrived(9, "https://dark.example/next");
         assert_eq!(ground(9), WHITE, "its next page is drawn over this one");

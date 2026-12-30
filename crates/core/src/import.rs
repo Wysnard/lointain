@@ -295,6 +295,19 @@ mod tests {
     }
 
     #[test]
+    fn is_importable_url_rejects_control_whitespace_and_non_web_schemes() {
+        assert!(is_importable_url("https://example.com/path?a=1"));
+        assert!(is_importable_url("  HTTP://EXAMPLE.COM/  "));
+        assert!(!is_importable_url("https://example.com/\nfoo"), "newline must be rejected");
+        assert!(!is_importable_url("https://example.com/a\tb"), "tab must be rejected");
+        assert!(!is_importable_url("https://example.com/a b"), "embedded space must be rejected");
+        assert!(!is_importable_url("https://example.com/\u{0007}"), "control char must be rejected");
+        assert!(!is_importable_url("javascript:alert(1)"));
+        assert!(!is_importable_url("chrome://settings"));
+        assert!(!is_importable_url("https://"));
+    }
+
+    #[test]
     fn parses_safari_bookmarks_json() {
         let json = r#"{
             "WebBookmarkType": "WebBookmarkTypeList",

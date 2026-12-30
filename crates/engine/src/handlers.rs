@@ -482,7 +482,7 @@ wrap_download_handler! {
             let name = suggested_name.map(|n| n.to_string()).unwrap_or_default();
             let path = unique_path(&downloads_dir(), &name);
             if debug() {
-                eprintln!("[download] start id={} -> {}", item.id(), path.display());
+                eprintln!("[download] start id={} tab={} -> {}", item.id(), key_of(&self.key), path.display());
             }
             // Straight to the folder, no dialog: the sidebar shows it, not Chromium's bubble.
             cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
