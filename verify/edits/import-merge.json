@@ -172,5 +172,11 @@
   "find": "settled: origins.space(b, &source).is_some(),",
   "replace": "settled: true,",
   "why": "a Space that is gone can never start over"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "            self.home.source = home.source.clone();\n",
+  "replace": "",
+  "why": "the archive of a browser with a Space of its own is not noted"
  }
 ]

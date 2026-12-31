@@ -8453,3 +8453,10 @@ ts	id	event	commit	hash	note	result
 2026-12-31T08:05:03Z	bookmark-import	sync	b9f0ba91	68112239e89dfdc4	judge round 8: a page another source brought for itself is not this one's	holds
 2026-12-31T08:05:03Z	import-sources	run	b9f0ba91	48a33a7cb1b90a80	exit 0, 0.2 s	holds
 2026-12-31T08:05:03Z	import-sources	sync	b9f0ba91	48a33a7cb1b90a80	judge round 8: a page another source brought for itself is not this one's	holds
+2026-12-31T08:19:15Z	duplicate-and-import	mutate	50b85239	bebabbd14286f2d0	killed 30, survived 0, invalid 0. 30 planted. Report in verify/mutation/duplicate-and-import.txt	killed 30 of 30
+2026-12-31T08:19:16Z	duplicate-and-import	run	50b85239	bebabbd14286f2d0	exit 0, 0.8 s	holds
+2026-12-31T08:19:16Z	duplicate-and-import	sync	50b85239	bebabbd14286f2d0	judge round 9: the archive of a browser with a Space of its own is noted	holds
+2026-12-31T08:19:16Z	bookmark-import	run	50b85239	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T08:19:17Z	bookmark-import	sync	50b85239	68112239e89dfdc4	judge round 9: the archive of a browser with a Space of its own is noted	holds
+2026-12-31T08:19:17Z	import-sources	run	50b85239	48a33a7cb1b90a80	exit 0, 0.4 s	holds
+2026-12-31T08:19:17Z	import-sources	sync	50b85239	48a33a7cb1b90a80	judge round 9: the archive of a browser with a Space of its own is noted	holds

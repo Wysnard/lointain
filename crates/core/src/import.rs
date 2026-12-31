@@ -401,6 +401,8 @@ impl ImportBundle {
     pub fn home_apart(mut self, name: &str) -> Self {
         if !self.home.is_empty() {
             let home = ImportedSpace { name: name.to_string(), ..std::mem::take(&mut self.home) };
+            // The archive is still this source's.
+            self.home.source = home.source.clone();
             self.spaces.insert(0, home);
             self.apart = true;
         }
@@ -2108,6 +2110,29 @@ mod tests {
         let more = ImportBundle { archive: vec![open("old"), open("since")], ..bundle };
         assert_eq!(apply_import(&mut b, work, &more, &mut origins).0.archive_space, Some(first));
         assert_eq!(b.spaces.iter().flat_map(|s| &s.folders).filter(|f| f.name == "Search Browser Archive").count(), 1);
+    }
+
+    /// The same when the browser got a Space of its own: under another name, or thrown away.
+    #[test]
+    fn an_archive_beside_a_crowd_of_folders_comes_once_too() {
+        let bundle = ImportBundle {
+            home: ImportedSpace { source: "search/Search".into(), bookmarks: (0..=FOLDERS_IN_SIGHT).map(|i| ImportedBookmark { folder: Some(format!("F{i}")), ..link(&format!("l{i}")) }).collect(), ..Default::default() },
+            archive: vec![open("old1"), open("old2")],
+            archive_name: "Search Browser Archive",
+            ..Default::default()
+        }
+        .home_apart("Search Browser");
+        let (mut b, mut origins) = (Browser::new_profile(), Origins::default());
+        let first = b.active_space;
+        assert_eq!(apply_import(&mut b, first, &bundle, &mut origins).0.archived_added, 2);
+        let sp = b.spaces.iter().find(|s| s.name == "Search Browser").unwrap();
+        let (sp, archive) = (sp.id, sp.folders.iter().find(|f| f.name == "Search Browser Archive").unwrap().id);
+        b.rename_folder(sp, archive, "Later").unwrap();
+        let (sum, _) = apply_import(&mut b, first, &bundle, &mut origins);
+        assert_eq!((sum.archived_added, sum.removed), (0, 0));
+        b.remove_folder_and_tabs(sp, archive).unwrap();
+        let (sum, _) = apply_import(&mut b, first, &bundle, &mut origins);
+        assert_eq!((sum.archived_added, sum.removed), (0, 2));
     }
 
     /// The person's own pin is no reason for a second one, wherever its tab has gone.
