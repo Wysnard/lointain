@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-core --lib -- duplicate:: import::
 mutate duplicate-and-import
 files crates/core/src/import.rs
-planted 11 edits from the list you wrote.
-killed    11. The check failed on a planted defect.
+planted 12 edits from the list you wrote.
+killed    12. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     11 of 11 caught of the defects that ran, 100%.
+score     12 of 12 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,14 +13,15 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/import.rs:1069  edit: a pin that went to another page comes twice. exit 101
-  killed    crates/core/src/import.rs:351  edit: two folders beside each other become one. exit 101
-  killed    crates/core/src/import.rs:1010  edit: a renamed Space comes a second time. exit 101
-  killed    crates/core/src/import.rs:988  edit: a source goes into a Space in use because of its name. exit 101
-  killed    crates/core/src/import.rs:1028  edit: the archive comes again in another Space. exit 101
-  killed    crates/core/src/import.rs:1016  edit: a colour the person chose is replaced. exit 101
-  killed    crates/core/src/import.rs:1173  edit: a tab is selected by an import. exit 101
-  killed    crates/core/src/import.rs:185  edit: a renamed Space is not found by its jar. exit 101
-  killed    crates/core/src/import.rs:192  edit: a Space that was signed out is not found again. exit 101
-  killed    crates/core/src/import.rs:962  edit: what stays behind is not all counted. exit 101
-  killed    crates/core/src/import.rs:222  edit: a crowd of folders is not seen. exit 101
+  killed    crates/core/src/import.rs:1109  edit: a pin that went to another page comes twice. exit 101
+  killed    crates/core/src/import.rs:377  edit: two folders beside each other become one. exit 101
+  killed    crates/core/src/import.rs:1044  edit: a renamed Space comes a second time. exit 101
+  killed    crates/core/src/import.rs:1022  edit: a source goes into a Space in use because of its name. exit 101
+  killed    crates/core/src/import.rs:1068  edit: the archive comes again in another Space. exit 101
+  killed    crates/core/src/import.rs:1050  edit: a colour the person chose is replaced. exit 101
+  killed    crates/core/src/import.rs:1216  edit: a tab is selected by an import. exit 101
+  killed    crates/core/src/import.rs:191  edit: a renamed Space is not found by its jar. exit 101
+  killed    crates/core/src/import.rs:198  edit: a Space that was signed out is not found again. exit 101
+  killed    crates/core/src/import.rs:996  edit: what stays behind is not all counted. exit 101
+  killed    crates/core/src/import.rs:1113  edit: bookmarks put somewhere by hand come again. exit 101
+  killed    crates/core/src/import.rs:1057  edit: old bookmarks do not stay where they went. exit 101

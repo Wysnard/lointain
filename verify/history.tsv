@@ -8413,3 +8413,10 @@ ts	id	event	commit	hash	note	result
 2026-12-31T06:44:11Z	bookmark-import	sync	b3e1cc08	68112239e89dfdc4	judge round 3: account bookmarks, what stays is counted, a Space is known by its jar only	holds
 2026-12-31T06:44:11Z	import-sources	run	b3e1cc08	48a33a7cb1b90a80	exit 0, 0.2 s	holds
 2026-12-31T06:44:11Z	import-sources	sync	b3e1cc08	48a33a7cb1b90a80	judge round 3: account bookmarks, what stays is counted, a Space is known by its jar only	holds
+2026-12-31T06:57:04Z	duplicate-and-import	mutate	ba9f2846	147a4b191bebde7e	killed 12, survived 0, invalid 0. 12 planted. Report in verify/mutation/duplicate-and-import.txt	killed 12 of 12
+2026-12-31T06:57:04Z	duplicate-and-import	run	ba9f2846	147a4b191bebde7e	exit 0, 7.7 s	holds
+2026-12-31T06:57:12Z	duplicate-and-import	sync	ba9f2846	147a4b191bebde7e	judge round 4: what went whole and what was put by hand are kept apart; random sequences of steps	holds
+2026-12-31T06:57:12Z	bookmark-import	run	ba9f2846	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T06:57:12Z	bookmark-import	sync	ba9f2846	68112239e89dfdc4	judge round 4: what went whole and what was put by hand are kept apart; random sequences of steps	holds
+2026-12-31T06:57:12Z	import-sources	run	ba9f2846	48a33a7cb1b90a80	exit 0, 0.2 s	holds
+2026-12-31T06:57:12Z	import-sources	sync	ba9f2846	48a33a7cb1b90a80	judge round 4: what went whole and what was put by hand are kept apart; random sequences of steps	holds

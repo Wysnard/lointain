@@ -508,6 +508,8 @@ fn bookmarks_first_and_everything_later_brings_nothing_twice_and_can_be_undone()
     wait_until_read(&mut rt);
     let plan = rt.state.bookmark_import.plan.clone().unwrap();
     assert_eq!((plan.spaces.len(), plan.bookmarks_added, plan.already, rt.state.b.tabs.len()), (0, 0, 10, kept), "all of it is here");
+    // Which can be taken back as well, and then all of it would come again.
+    assert!(lointain::migrate::can_take_back(&rt.state));
 
     // Into a new Space all the same, then back.
     rt.update(|s, _| {
@@ -550,4 +552,63 @@ fn what_stays_behind_is_said_before_and_after() {
     rt.click("settings-import-everything");
     rt.frame(1.0 / 60.0);
     assert!(has_key(&rt, "settings-import-locked") && has_key(&rt, "settings-import-moved-list"));
+}
+
+/// Everything first, then one folder by hand elsewhere: the next move in goes where the first went.
+/// And after Undo a move in comes out the same as the first time, names and all.
+#[test]
+fn a_move_in_after_a_folder_by_hand_and_after_undo_comes_out_the_same() {
+    let dir = chrome_with("again", 9);
+    let home = temp_fixture_dir("again-home");
+    let mut rt = looking_at_chrome(&dir);
+    rt.state.dir = home.clone();
+    wait_until_read(&mut rt);
+    rt.click("settings-import-everything");
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, _| {
+        bookmark_import::select_browser(s, BrowserKind::Chrome);
+    });
+    wait_until_read(&mut rt);
+    let work = rt.state.b.spaces.iter().find(|sp| sp.name == "Work").unwrap().id;
+    rt.update(move |s, _| {
+        s.bookmark_import.preview.toggle_folder(1);
+        bookmark_import::select_dest_space(s, work);
+        assert!(bookmark_import::run_import(s));
+        s.bookmark_import.dest_space = None;
+        bookmark_import::select_browser(s, BrowserKind::Chrome);
+    });
+    wait_until_read(&mut rt);
+    let plan = rt.state.bookmark_import.plan.clone().unwrap();
+    assert_eq!((plan.spaces.len(), plan.bookmarks_added), (0, 0), "Chrome is still in its own Space");
+
+    // Arc, into a profile nobody has used.
+    let mut rt = settled_scene("settings-general-import-plan", (1280.0, 860.0));
+    std::fs::remove_file(home.join("imports.json")).unwrap();
+    rt.state.dir = home.clone();
+    rt.state.b = lointain_core::Browser::new_profile();
+    let found = rt.state.bookmark_import.found.clone();
+    let names = |rt: &Runtime<State>| rt.state.b.spaces.iter().map(|sp| sp.name.clone()).collect::<Vec<_>>();
+    rt.update(|s, _| {
+        lointain::move_in::replan(s);
+        lointain::move_in::move_in(s);
+    });
+    let came = names(&rt);
+    assert_eq!(came, ["Studio", "Work", "Kitchen"]);
+    rt.update(|s, _| s.undo_move());
+    assert_eq!(names(&rt), ["Personal", "Work"]);
+    rt.update(move |s, _| {
+        s.bookmark_import.found = found;
+        lointain::move_in::replan(s);
+        lointain::move_in::move_in(s);
+    });
+    assert_eq!(names(&rt), came);
+    // Going to look at what came is no change: it can still be taken back from there.
+    let kitchen = rt.state.b.spaces[2].id;
+    rt.update(move |s, _| lointain::migrate::go_and_offer(s, kitchen));
+    assert!(rt.state.b.active_space == kitchen && lointain::migrate::can_take_back(&rt.state));
+    rt.update(|s, _| s.undo_move());
+    assert_eq!(names(&rt), ["Personal", "Work"]);
+    for d in [dir, home] {
+        let _ = std::fs::remove_dir_all(d);
+    }
 }

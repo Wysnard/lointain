@@ -9,7 +9,7 @@ use std::process::Command;
 use lointain_core::{SpaceId, session};
 use lointain_core::bookmark_import::parse_bookmarks_file_str;
 use lointain_core::import::{
-    BrowserKind, HISTORY_LIMIT, ImportBundle, Origins, ImportSummary, ImportedBookmark, ImportedHistory, ImportedSpace, PlacedBookmark, apart, apply_import, plan_import, by_folder, not_web,
+    BrowserKind, FOLDERS_IN_SIGHT, HISTORY_LIMIT, ImportBundle, Origins, ImportSummary, ImportedBookmark, ImportedHistory, ImportedSpace, PlacedBookmark, apart, apply_import, plan_import, by_folder, not_web,
     keep_bookmarks, parse_safari_bookmarks_json, parse_search_archive, read_search_bookmarks, parse_search_history, parse_search_pins_by_space,
     parse_search_session_tabs, parse_search_spaces, parse_search_spaces_json, place_chromium_files, place_firefox_bookmarks, place_safari_bookmarks,
 };
@@ -228,14 +228,19 @@ pub enum Rest {
     Apart(String),
 }
 
-/// Where it goes when the person says nothing: where it went before, else a Space of its own when it
-/// would crowd `space`, else `space`.
+/// Where it goes when the person says nothing: where it went before; else beside the bookmarks of it
+/// that were put somewhere by hand, or into `space`; and into a Space of its own when more folders
+/// would come there than leave New tab in sight.
 pub fn rest_of(s: &State, kind: BrowserKind, bundle: &ImportBundle, origins: &Origins, space: SpaceId) -> Rest {
-    match origins.space(&s.b, &bundle.home.source) {
-        Some(before) => Rest::In(before),
-        None if bundle.crowds() => Rest::Apart(kind.short().to_string()),
-        None => Rest::In(space),
+    let source = &bundle.home.source;
+    if let Some(before) = origins.space(&s.b, source) {
+        return Rest::In(before);
     }
+    let by_hand = origins.by_hand(&s.b, source).into_iter().find(|id| !origins.of_another(&s.b, source, *id));
+    let into = by_hand.unwrap_or(space);
+    let home = ImportBundle { home: bundle.home.clone(), ..Default::default() };
+    let folders: usize = plan_import(&s.b, into, &home, origins).spaces.iter().map(|a| a.folders).sum();
+    if folders > FOLDERS_IN_SIGHT { Rest::Apart(kind.short().to_string()) } else { Rest::In(into) }
 }
 
 /// A normal Space, for what must name one.
@@ -275,12 +280,41 @@ fn save_origins(dir: &Path, origins: &Origins) {
     }
 }
 
-/// Bookmarks of `source` were brought into `space` by themselves: the rest goes there too, later.
-pub fn remember(s: &mut State, source: &str, space: SpaceId) {
+/// Bookmarks of `source` were put in `space` by themselves.
+pub fn put_by_hand(s: &mut State, source: &str, space: SpaceId) {
     let mut origins = load_origins(&s.dir);
-    origins.went(&s.b, source, space);
+    origins.put_by_hand(&s.b, source, space);
     save_origins(&s.dir, &origins);
     s.bookmark_import.origins = origins;
+}
+
+/// Offers to take back what was just brought, where it was asked for (the page in Settings, the
+/// welcome) and not in a notice. `undo` was made before it, and `origins` is what was remembered then.
+pub fn offer_to_take_back(s: &mut State, mut undo: crate::drag::Undo, origins: Origins) {
+    if let crate::drag::UndoKind::Snapshot { expected, .. } = &mut undo.kind {
+        *expected = Some(Box::new(s.b.clone()));
+    }
+    s.undo = Some(undo);
+    s.bookmark_import.origins_before = Some(origins);
+}
+
+/// The browser is as it was before the move: so is what is remembered of it.
+pub(crate) fn taken_back(s: &mut State) {
+    if let Some(origins) = s.bookmark_import.origins_before.take() {
+        save_origins(&s.dir, &origins);
+        s.bookmark_import.origins = origins;
+    }
+    s.bookmark_import.moved = None;
+    s.bookmark_import.outcome = None;
+}
+
+/// Goes to a Space that came, and offers there to take the move back.
+pub fn go_and_offer(s: &mut State, space: SpaceId) {
+    let offer = can_take_back(s);
+    s.switch_space(space);
+    if offer && s.undo.as_ref().is_some_and(|u| u.note == UNDO_NOTE) {
+        s.notify_undo(UNDO_NOTE);
+    }
 }
 
 /// A Space got a new cookie jar, by which imports know it.
@@ -297,7 +331,7 @@ pub fn bring(s: &mut State, rest: &Rest, bundle: &ImportBundle) -> ImportSummary
     let visits = new_visits(s, bundle, &origins);
     let source = bundle.home.source.clone();
     let (space, bundle) = placed(s, rest, bundle);
-    let mut undo = s.snapshot_undo(UNDO_NOTE, None);
+    let (undo, before) = (s.snapshot_undo(UNDO_NOTE, None), origins.clone());
     let (mut summary, pages) = apply_import(&mut s.b, space, &bundle, &mut origins);
     summary.history_added = visits;
     origins.visited(&source, bundle.history.iter().map(|h| h.last).max().unwrap_or(0));
@@ -306,17 +340,13 @@ pub fn bring(s: &mut State, rest: &Rest, bundle: &ImportBundle) -> ImportSummary
     s.import_history(pages);
     s.dirty = true;
     if summary.spaces.iter().any(|a| a.fresh || a.pins + a.links + a.folders + a.tabs > 0) || summary.archived_added > 0 {
-        // Offered where the move was made (the page in Settings, the welcome), not in a notice.
-        if let crate::drag::UndoKind::Snapshot { expected, .. } = &mut undo.kind {
-            *expected = Some(Box::new(s.b.clone()));
-        }
-        s.undo = Some(undo);
+        offer_to_take_back(s, undo, before);
     }
     summary
 }
 
 /// What a move in is called while it can be taken back.
-const UNDO_NOTE: &str = "Moved in";
+pub const UNDO_NOTE: &str = "Moved in";
 
 /// Whether the last thing done is a move in that can still be taken back. Its history stays.
 pub fn can_take_back(s: &State) -> bool {
@@ -503,10 +533,20 @@ fn beside_profile(profile: &Path) -> Vec<(PathBuf, Option<ChromiumProfile>)> {
 /// encrypts them into (`components/bookmarks/common/bookmark_constants.cc`). It writes both for now.
 const BOOKMARK_FILES: [(&str, &str); 2] = [("AccountBookmarks", "EncryptedAccountBookmarks2"), ("Bookmarks", "EncryptedBookmarks2")];
 
-pub(crate) fn chromium_bookmarks(profile: &Path) -> Result<Vec<PlacedBookmark>, String> {
+/// With what is wrong when a file could not be read; what the other has comes all the same.
+pub(crate) fn chromium_bookmarks(profile: &Path) -> (Vec<PlacedBookmark>, Option<String>) {
+    let mut trouble = None;
     let files = BOOKMARK_FILES.iter().map(|f| profile.join(f.0)).filter(|f| f.is_file());
-    let files: Vec<String> = files.map(std::fs::read_to_string).collect::<Result<_, _>>().map_err(|e| format!("Could not read Bookmarks: {e}"))?;
-    place_chromium_files(&files)
+    let files: Vec<String> = files.filter_map(|f| std::fs::read_to_string(f).map_err(|e| trouble = Some(format!("Could not read Bookmarks: {e}"))).ok()).collect();
+    let (placed, broken) = place_chromium_files(&files);
+    (placed, broken.or(trouble))
+}
+
+/// The same, with bookmarks named as unread when a file was.
+fn bookmarks_of(profile: &Path, unread: &mut Vec<&'static str>) -> Vec<PlacedBookmark> {
+    let (placed, trouble) = chromium_bookmarks(profile);
+    or_unread(trouble.map_or(Ok(()), Err), "bookmarks", unread);
+    placed
 }
 
 /// What the profile has in its encrypted form only.
@@ -563,7 +603,7 @@ fn import_chromium(profile: &Path) -> Result<ImportBundle, String> {
     let mut history = Vec::new();
     for (dir, info) in beside_profile(profile) {
         let mut space = or_unread(chromium_session(&dir), "open tabs", &mut bundle.unread);
-        let bookmarks = or_unread(chromium_bookmarks(&dir), "bookmarks", &mut bundle.unread);
+        let bookmarks = bookmarks_of(&dir, &mut bundle.unread);
         bundle.left_out += not_web(&bookmarks);
         (space.kept, space.bookmarks) = keep_bookmarks(bookmarks);
         history.extend(or_unread(chromium_history(&dir), "history", &mut bundle.unread));
@@ -603,7 +643,7 @@ fn import_arc(profile: &Path) -> Result<ImportBundle, String> {
     let mut history = Vec::new();
     let mut old = Vec::new();
     for (dir, _) in beside_profile(profile) {
-        old.extend(or_unread(chromium_bookmarks(&dir), "bookmarks", &mut bundle.unread));
+        old.extend(bookmarks_of(&dir, &mut bundle.unread));
         history.extend(or_unread(chromium_history(&dir), "history", &mut bundle.unread));
     }
     bundle.history = newest_first(history);
@@ -622,10 +662,7 @@ fn import_arc(profile: &Path) -> Result<ImportBundle, String> {
     bundle.left_out += not_web(&old);
     old.retain(|b| !in_sidebar.contains(&b.url));
     match bundle.spaces.first_mut() {
-        Some(first) => {
-            let old = apart(&first.bookmarks, by_folder(old));
-            first.bookmarks.extend(old);
-        }
+        Some(first) => bundle.old = apart(&first.bookmarks, by_folder(old)),
         None => (bundle.home.kept, bundle.home.bookmarks) = keep_bookmarks(old),
     }
     unless_empty(bundle, "No Spaces, bookmarks or history found in Arc.")
@@ -646,7 +683,7 @@ pub(crate) fn arc_links(profile: &Path) -> Result<Vec<ImportedBookmark>, String>
             out.extend(links);
         }
     }
-    let old = apart(&out, by_folder(chromium_bookmarks(profile)?));
+    let old = apart(&out, by_folder(chromium_bookmarks(profile).0));
     out.extend(old);
     Ok(out)
 }
@@ -770,7 +807,7 @@ fn or_unread<T: Default>(read: Result<T, String>, what: &'static str, unread: &m
 }
 
 fn unless_empty(bundle: ImportBundle, nothing: &str) -> Result<ImportBundle, String> {
-    if !bundle.home.is_empty() || !bundle.history.is_empty() || !bundle.archive.is_empty() || !bundle.spaces.is_empty()
+    if !bundle.home.is_empty() || !bundle.old.is_empty() || !bundle.history.is_empty() || !bundle.archive.is_empty() || !bundle.spaces.is_empty()
     {
         Ok(bundle)
     } else if !bundle.locked.is_empty() {
@@ -1161,7 +1198,7 @@ mod tests {
 
         let got = import_browser(BrowserKind::Arc, &dir).unwrap();
         assert_eq!((got.spaces.len(), got.spaces[0].kept.len(), got.archive.len(), got.home.is_empty()), (1, 1, 1, true));
-        assert_eq!(got.spaces[0].bookmarks.iter().map(|b| (b.title.as_str(), b.folder.as_deref())).collect::<Vec<_>>(), [("Old", Some("Bookmarks Bar"))]);
+        assert_eq!(got.old.iter().map(|b| (b.title.as_str(), b.folder.as_deref())).collect::<Vec<_>>(), [("Old", Some("Bookmarks Bar"))]);
         let listed = crate::bookmark_import::read_browser_bookmarks(BrowserKind::Arc, &dir).unwrap();
         assert_eq!(listed.folders.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Studio", "Bookmarks Bar"], "Settings lists them too");
 

@@ -93,7 +93,7 @@ Lointain draws its own chrome pages in Rune instead of burying you in Chromium's
 
 ## Move in from another browser
 
-In the welcome, or later with **Settings → General → Move in…**. That page reads the other browser first and says which Spaces will come and how much of the rest, before you press **Move in**; then it leads you to them, and **Undo** takes it all back but the history until you change something else. Each thing goes to what does the same in Lointain. No page is opened, tabs load when you go to them, and doing it again adds nothing twice: Lointain remembers which Space each profile and Space went to, also under a new name. A Space you use already stays yours: another "Work" comes in beside it, as "Work 2".
+In the welcome, or later with **Settings → General → Move in…**. That page reads the other browser first and says which Spaces will come and how much of the rest, before you press **Move in**; then it leads you to them, and **Undo**, on that page and again when you go to a Space that came, takes it all back but the history, until you change something else. Each thing goes to what does the same in Lointain. No page is opened, tabs load when you go to them, and doing it again adds nothing twice: Lointain remembers which Space each profile and Space went to, also under a new name. A Space you use already stays yours: another "Work" comes in beside it, as "Work 2".
 
 | There | Here |
 |---|---|

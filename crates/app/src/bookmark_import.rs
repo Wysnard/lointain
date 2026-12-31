@@ -105,6 +105,8 @@ pub struct BookmarkImportState {
     pub found: Option<Result<ImportBundle, String>>,
     /// What moving in will do.
     pub plan: Option<ImportSummary>,
+    /// Where what had no Space there goes, as the plan has it.
+    pub rest: Option<migrate::Rest>,
     /// The list of folders is open, for whoever wants bookmarks only.
     pub only_bookmarks: bool,
     /// The browser that was chosen when the person took a file instead.
@@ -114,6 +116,8 @@ pub struct BookmarkImportState {
     pub moved: Option<Moved>,
     /// Where earlier imports went, read when the page opens.
     pub origins: Origins,
+    /// What they were before the last one, while it can be taken back.
+    pub origins_before: Option<Origins>,
     generation: u64,
     rx: Option<mpsc::Receiver<WorkerMsg>>,
 }
@@ -132,11 +136,13 @@ impl Default for BookmarkImportState {
             outcome: None,
             found: None,
             plan: None,
+            rest: None,
             only_bookmarks: false,
             dest_new: false,
             file_of: None,
             moved: None,
             origins: Origins::default(),
+            origins_before: None,
             generation: 0,
             rx: None,
         }
@@ -149,7 +155,10 @@ impl Default for BookmarkImportState {
 pub fn read_browser_bookmarks(kind: BrowserKind, profile: &Path) -> Result<BookmarkPreview, String> {
     let raw = match kind {
         BrowserKind::Arc => migrate::arc_links(profile)?,
-        BrowserKind::Chrome | BrowserKind::Brave => by_folder(migrate::chromium_bookmarks(profile)?),
+        BrowserKind::Chrome | BrowserKind::Brave => match migrate::chromium_bookmarks(profile) {
+            (placed, Some(e)) if placed.is_empty() => return Err(format!("Could not read the bookmarks of {}: {e}", kind.short())),
+            (placed, _) => by_folder(placed),
+        },
         BrowserKind::Safari => {
             let plist = profile.join("Bookmarks.plist");
             if std::fs::File::open(&plist).is_err() {
@@ -465,16 +474,23 @@ pub fn run_import(s: &mut State) -> bool {
         return false;
     };
     let source_label = s.bookmark_import.source.label().to_string();
+    let undo = s.snapshot_undo(migrate::UNDO_NOTE, None);
     match apply_bookmark_import(&mut s.b, space, &source_label, &s.bookmark_import.preview) {
         Ok(outcome) => {
-            // Moving in from the same browser later finds them, and brings them no second time.
-            let kind = match s.bookmark_import.source {
-                ImportSource::Browser(kind) => Some(kind),
-                ImportSource::File { .. } => s.bookmark_import.file_of,
+            // Moving in from the same browser later brings them no second time. A file counts as the
+            // browser's only when that is the one way to read it: Safari without access.
+            let (kind, file) = match s.bookmark_import.source {
+                ImportSource::Browser(kind) => (Some(kind), false),
+                ImportSource::File { .. } => (s.bookmark_import.file_of, true),
             };
-            let profile = kind.and_then(|k| s.bookmark_import.browsers.iter().find(|b| b.kind == k)?.profile_path.as_ref().map(|p| migrate::home_source(k, p)));
-            if let Some(source) = profile {
-                migrate::remember(s, &source, space);
+            let found = kind.and_then(|kind| s.bookmark_import.browsers.iter().find(|b| b.kind == kind)).filter(|b| !file || b.needs_permission);
+            let source = found.and_then(|b| Some(migrate::home_source(b.kind, b.profile_path.as_ref()?)));
+            let before = s.bookmark_import.origins.clone();
+            if let Some(source) = source {
+                migrate::put_by_hand(s, &source, space);
+            }
+            if outcome.links_added > 0 {
+                migrate::offer_to_take_back(s, undo, before);
             }
             if outcome.links_added > 0 || outcome.folders_created > 0 {
                 s.dirty = true;
@@ -850,7 +866,7 @@ pub fn view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     if let Some(moved) = &s.bookmark_import.moved {
         root = root.child(crate::move_in::moved_view(s, l, moved, compact));
     } else if let Some(outcome) = &s.bookmark_import.outcome {
-        root = root.child(done_view(l, outcome, compact));
+        root = root.child(done_view(l, outcome, compact, migrate::can_take_back(s)));
     } else {
         root = root.child(picker_view(s, l, compact, narrow));
     }
@@ -1198,7 +1214,7 @@ fn folder_choice_row(l: &Look, r: f32, idx: usize, folder: &FolderPreview) -> El
         .child(text(links_label(folder.len())).font(l.font(12.0, 450.0)).color(l.muted_foreground))
 }
 
-fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
+fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool, undo: bool) -> El {
     let pad = if compact { 14.0 } else { 18.0 };
 
     let subtitle = if outcome.links_added == 0 && outcome.duplicates_skipped > 0 {
@@ -1288,6 +1304,12 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
                     s.bookmark_import.outcome = None;
                     tx.animated();
                 }).key("settings-import-more"))
+                .children(undo.then(|| {
+                    Button::new(l, "Undo").press(|s: &mut State, tx| {
+                        crate::move_in::take_back(s);
+                        tx.animated();
+                    }).key("settings-import-done-undo")
+                }))
                 .child(Button::new(l, "Done").primary().press(|s: &mut State, tx| {
                     close(s);
                     tx.animated();

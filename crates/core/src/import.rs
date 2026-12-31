@@ -2,7 +2,7 @@
 //! Finding the browsers and reading their files is `crates/app/src/migrate.rs`; everything
 //! here is deterministic and unit-tested.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -153,6 +153,9 @@ pub struct ImportBundle {
     /// Firefox container) and gets a Space.
     pub spaces: Vec<ImportedSpace>,
     pub history: Vec<ImportedHistory>,
+    /// Bookmarks the browser had out of sight, beside its Spaces: into the first of them, or where they
+    /// went before.
+    pub old: Vec<ImportedBookmark>,
     /// Tabs the browser had put away, saved in a permanent kept folder (`archive_name`).
     pub archive: Vec<ImportedTab>,
     pub archive_name: &'static str,
@@ -172,8 +175,11 @@ pub struct ImportBundle {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Origins {
-    /// The cookie jar of the Space.
+    /// Where everything of a source went, by the cookie jar of the Space. Only a move in says so.
     spaces: BTreeMap<String, u64>,
+    /// Where the person put some of its bookmarks by hand: those are not brought again, and nothing
+    /// else follows from it.
+    by_hand: BTreeMap<String, BTreeSet<u64>>,
     /// The last visit that came from each browser's own profile.
     visits: BTreeMap<String, u64>,
 }
@@ -191,6 +197,11 @@ impl Origins {
         for jar in self.spaces.values_mut().filter(|jar| **jar == old.0) {
             (*jar, any) = (new.0, true);
         }
+        for jars in self.by_hand.values_mut() {
+            if jars.remove(&old.0) {
+                any = jars.insert(new.0) || any;
+            }
+        }
         any
     }
 
@@ -203,8 +214,27 @@ impl Origins {
         self.visits.insert(source.to_string(), last.max(self.last_visit(source)));
     }
 
-    /// Notes that `source` went to `space`.
-    pub fn went(&mut self, b: &Browser, source: &str, space: SpaceId) {
+    /// Notes that some bookmarks of `source` were put in `space` by hand.
+    pub fn put_by_hand(&mut self, b: &Browser, source: &str, space: SpaceId) {
+        if let Some(jar) = b.space_jar(space).filter(|_| !source.is_empty()) {
+            self.by_hand.entry(source.to_string()).or_default().insert(jar.0);
+        }
+    }
+
+    /// The Spaces that have bookmarks of `source` put there by hand.
+    pub fn by_hand(&self, b: &Browser, source: &str) -> Vec<SpaceId> {
+        let jars = self.by_hand.get(source);
+        b.spaces.iter().filter(|sp| !sp.private && jars.is_some_and(|j| j.contains(&sp.jar.0))).map(|sp| sp.id).collect()
+    }
+
+    /// Whether everything of another source than `source` went to `space`.
+    pub fn of_another(&self, b: &Browser, source: &str, space: SpaceId) -> bool {
+        let jar = b.space_jar(space);
+        self.spaces.iter().any(|(s, j)| s != source && jar == Some(JarId(*j)))
+    }
+
+    /// Notes that all of `source` went to `space`.
+    fn went(&mut self, b: &Browser, source: &str, space: SpaceId) {
         if let Some(sp) = b.space(space).filter(|_| !source.is_empty()) {
             self.spaces.insert(source.to_string(), sp.jar.0);
         }
@@ -216,12 +246,6 @@ impl Origins {
 pub const FOLDERS_IN_SIGHT: usize = 8;
 
 impl ImportBundle {
-    /// Whether `home` would crowd the Space it goes into ([`FOLDERS_IN_SIGHT`]).
-    pub fn crowds(&self) -> bool {
-        let folders: HashSet<&Option<String>> = self.home.bookmarks.iter().map(|b| &b.folder).collect();
-        folders.len() > FOLDERS_IN_SIGHT
-    }
-
     /// Gives `home` a Space of its own, called `name`.
     pub fn home_apart(mut self, name: &str) -> Self {
         if !self.home.is_empty() {
@@ -232,6 +256,8 @@ impl ImportBundle {
         self
     }
 }
+
+// ---- What came, and where it went before ---------------------------------------------------------
 
 /// What one Space got.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -415,13 +441,21 @@ pub fn parse_chromium_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>, Stri
 
 /// Parses a Chromium `Bookmarks` JSON file (Chrome, Brave, Arc).
 pub fn place_chromium_bookmarks(src: &str) -> Result<Vec<PlacedBookmark>, String> {
-    place_chromium_files(&[src.to_string()])
+    match place_chromium_files(&[src.to_string()]) {
+        (_, Some(e)) => Err(e),
+        (placed, None) => Ok(placed),
+    }
 }
 
 /// The same for the files of one profile, which Chrome shows as one: the bookmarks of the account
-/// that is signed in (`AccountBookmarks`) and those of this Mac (`Bookmarks`).
-pub fn place_chromium_files(files: &[String]) -> Result<Vec<PlacedBookmark>, String> {
-    let files: Vec<Value> = files.iter().map(|src| serde_json::from_str(src)).collect::<Result<_, _>>().map_err(|e| format!("Invalid Chromium bookmarks JSON: {e}"))?;
+/// that is signed in (`AccountBookmarks`) and those of this Mac (`Bookmarks`). With what is wrong
+/// with one that could not be read; the other comes all the same.
+pub fn place_chromium_files(files: &[String]) -> (Vec<PlacedBookmark>, Option<String>) {
+    let mut trouble = None;
+    let files: Vec<Value> = files
+        .iter()
+        .filter_map(|src| serde_json::from_str(src).map_err(|e| trouble = Some(format!("Invalid Chromium bookmarks JSON: {e}"))).ok())
+        .collect();
     let mut out = Vec::new();
     let roots = || files.iter().filter_map(|root| root.get("roots")?.as_object()).flatten();
     let named = |n: &Value| n.get("name").and_then(Value::as_str).unwrap_or("").trim().to_string();
@@ -431,7 +465,7 @@ pub fn place_chromium_files(files: &[String]) -> Result<Vec<PlacedBookmark>, Str
         walk_chromium_node(node, &mut Vec::new(), &mut names, key == "bookmark_bar", &mut out);
         name_loose(&mut out, &named(node));
     }
-    Ok(out)
+    (out, trouble)
 }
 
 /// Gives the loose bookmarks that have none yet the name of the list they were in.
@@ -974,12 +1008,12 @@ pub fn apply_import(b: &mut Browser, space: SpaceId, bundle: &ImportBundle, orig
     if !bundle.home.is_empty() {
         claimed.insert(space);
         origins.went(b, &bundle.home.source, space);
-        fill_space(b, space, &bundle.home, false, &mut summary, &mut pages);
+        fill_space(b, space, &bundle.home, false, origins, &mut summary, &mut pages);
     }
     let mut first = None;
     for from in &bundle.spaces {
         let Ok(name) = Browser::normalize_space_name(&from.name) else { continue };
-        let known = origins.space(b, &from.source).filter(|id| !claimed.contains(id));
+        let known = origins.space(b, &from.source);
         let same_name = named(b, &name);
         let mut new = false;
         let fresh = known.is_none();
@@ -1017,7 +1051,13 @@ pub fn apply_import(b: &mut Browser, space: SpaceId, bundle: &ImportBundle, orig
         if plain && let Some(colour) = &from.colour {
             let _ = b.set_color(target, colour.clone());
         }
-        fill_space(b, target, from, fresh, &mut summary, &mut pages);
+        fill_space(b, target, from, fresh, origins, &mut summary, &mut pages);
+    }
+    if !bundle.old.is_empty() {
+        let into = origins.space(b, &bundle.home.source).or(first).unwrap_or(space);
+        origins.went(b, &bundle.home.source, into);
+        let old = ImportedSpace { source: bundle.home.source.clone(), bookmarks: bundle.old.clone(), ..Default::default() };
+        fill_space(b, into, &old, false, origins, &mut summary, &mut pages);
     }
 
     // What the browser had put away -> a permanent kept folder, so that the shelf's 30 days never
@@ -1060,7 +1100,7 @@ pub fn apply_import(b: &mut Browser, space: SpaceId, bundle: &ImportBundle, orig
 }
 
 /// Adds to `space` what it does not have yet, and leaves its active tab as it was.
-fn fill_space(b: &mut Browser, space: SpaceId, from: &ImportedSpace, fresh: bool, summary: &mut ImportSummary, pages: &mut Vec<HistoryEntry>) {
+fn fill_space(b: &mut Browser, space: SpaceId, from: &ImportedSpace, fresh: bool, origins: &Origins, summary: &mut ImportSummary, pages: &mut Vec<HistoryEntry>) {
     let Some(sp) = b.space(space) else { return };
     let active = sp.active;
     let had = (summary.pinned_added, summary.bookmarks_added, summary.folders_added, summary.tabs_added);
@@ -1068,7 +1108,10 @@ fn fill_space(b: &mut Browser, space: SpaceId, from: &ImportedSpace, fresh: bool
         // Where it was pinned or kept, and where it has gone since.
         ids.filter_map(|id| b.tab(id)).flat_map(|t| [key_of(t.original_url()), key_of(&t.url)]).collect()
     };
-    let before = crate::bookmark_import::kept_keys(b, space);
+    let mut before = crate::bookmark_import::kept_keys(b, space);
+    for other in origins.by_hand(b, &from.source) {
+        before.extend(crate::bookmark_import::kept_keys(b, other));
+    }
     let there = keys(b, &mut sp.ordered());
     // Compared with pins only: a page already kept in a folder can still become a pin.
     let mut pinned = keys(b, &mut sp.pinned.iter().copied());
@@ -1180,7 +1223,9 @@ fn fill_space(b: &mut Browser, space: SpaceId, from: &ImportedSpace, fresh: bool
             folders: summary.folders_added - had.2,
             tabs: summary.tabs_added - had.3,
         };
-        if fresh || got.pins + got.links + got.folders + got.tabs > 0 {
+        if let Some(a) = summary.spaces.iter_mut().find(|a| a.space == space) {
+            (a.pins, a.links, a.folders, a.tabs) = (a.pins + got.pins, a.links + got.links, a.folders + got.folders, a.tabs + got.tabs);
+        } else if fresh || got.pins + got.links + got.folders + got.tabs > 0 {
             summary.spaces.push(got);
         }
     }
@@ -1732,8 +1777,10 @@ mod tests {
         let (kept, rest) = keep_bookmarks(place_chromium_bookmarks(&file(LOOSE_BAR_LINKS)).unwrap());
         assert_eq!((kept.len(), folders(&rest)), (LOOSE_BAR_LINKS, vec!["Dev".to_string(), "Other bookmarks".into()]));
         let mine = file(1).replace("l0.example", "account.example").replace("d.example", "account-dev.example");
-        let (kept, rest) = keep_bookmarks(place_chromium_files(&[mine, file(1)]).unwrap());
+        let (kept, rest) = keep_bookmarks(place_chromium_files(&[mine.clone(), file(1)]).0);
         assert_eq!((kept.len(), folders(&rest)), (2, vec!["Dev".to_string(), "Dev (2)".into(), "Other bookmarks".into()]), "a signed-in Chrome has two files");
+        let (placed, trouble) = place_chromium_files(&[mine[..40].to_string(), file(1)]);
+        assert_eq!((placed.len(), trouble.is_some()), (3, true), "one that is broken does not cost the other");
         let (kept, rest) = keep_bookmarks(place_chromium_bookmarks(&file(LOOSE_BAR_LINKS + 1)).unwrap());
         assert_eq!((kept.len(), folders(&rest)), (0, vec!["Bookmarks bar".to_string(), "Dev".into(), "Other bookmarks".into()]));
     }
@@ -1869,7 +1916,6 @@ mod tests {
             spaces: vec![ImportedSpace { source: "chrome/P1".into(), name: "Work".into(), kept: vec![link("w")], ..Default::default() }],
             ..Default::default()
         };
-        assert!(!with(FOLDERS_IN_SIGHT).crowds() && with(FOLDERS_IN_SIGHT + 1).crowds());
         let bundle = with(FOLDERS_IN_SIGHT + 1).home_apart("Chrome");
         let mut b = Browser::new_profile();
         let first = b.active_space;
@@ -1908,5 +1954,140 @@ mod tests {
         apply_import(&mut b, first, &bundle, &mut origins);
         assert_eq!(titles(&b, &b.space(own).unwrap().kept), ["Own"]);
         assert!(b.spaces.iter().any(|s| s.name == "Client 2"));
+    }
+
+    /// What the person put somewhere by hand is not brought again, and says nothing of where the
+    /// rest goes: not before a move in, and not after one.
+    #[test]
+    fn bookmarks_put_by_hand_never_move_the_rest() {
+        let folder = |n: &str| ImportedBookmark { folder: Some(n.into()), ..link(n) };
+        let bundle = ImportBundle {
+            home: ImportedSpace { source: "chrome/Default".into(), bookmarks: vec![folder("home"), folder("trips")], ..Default::default() },
+            spaces: vec![ImportedSpace { source: "chrome/P1".into(), name: "Office".into(), bookmarks: vec![folder("desk")], ..Default::default() }],
+            ..Default::default()
+        };
+        let by_hand = |b: &mut Browser, origins: &mut Origins, space: SpaceId| {
+            let preview = crate::bookmark_import::group_bookmarks(vec![folder("trips")]);
+            crate::bookmark_import::apply_bookmark_import(b, space, "Chrome", &preview).unwrap();
+            origins.put_by_hand(b, "chrome/Default", space);
+        };
+        let folders = |b: &Browser| b.spaces.iter().map(|s| (s.name.clone(), s.folders.iter().map(|f| f.name.clone()).collect::<Vec<_>>().join(" "))).collect::<Vec<_>>();
+        let named = |v: [(&str, &str); 3]| v.map(|(a, b)| (a.to_string(), b.to_string())).to_vec();
+
+        // By hand first: into Work, then everything into Personal.
+        let (mut b, mut origins) = (Browser::new_profile(), Origins::default());
+        let (first, work) = (b.active_space, b.spaces[1].id);
+        by_hand(&mut b, &mut origins, work);
+        assert_eq!((origins.space(&b, "chrome/Default"), origins.by_hand(&b, "chrome/Default")), (None, vec![work]));
+        apply_import(&mut b, first, &bundle, &mut origins);
+        assert_eq!(folders(&b), named([("Personal", "home"), ("Work", "trips"), ("Office", "desk")]));
+
+        // Everything first, then one folder by hand into the other profile's Space: the next move in
+        // finds each where it went.
+        let (mut b, mut origins) = (Browser::new_profile(), Origins::default());
+        let first = b.active_space;
+        apply_import(&mut b, first, &bundle, &mut origins);
+        let office = b.spaces.iter().find(|s| s.name == "Office").unwrap().id;
+        by_hand(&mut b, &mut origins, office);
+        assert_eq!(origins.space(&b, "chrome/Default"), Some(first));
+        assert!(origins.of_another(&b, "chrome/Default", office) && !origins.of_another(&b, "chrome/Default", first));
+        let once = b.clone();
+        assert_eq!(apply_import(&mut b, first, &bundle, &mut origins).0.spaces, []);
+        // Even into that Space, the other profile finds its own.
+        apply_import(&mut b, office, &bundle, &mut origins);
+        assert_eq!(b.spaces.len(), once.spaces.len());
+    }
+
+    /// Arc's old bookmarks go with its first Space; when its Spaces could not be read, where they went
+    /// then is where they stay.
+    #[test]
+    fn old_bookmarks_stay_where_they_went() {
+        let old = vec![ImportedBookmark { folder: Some("Old".into()), ..link("old") }];
+        let home = ImportedSpace { source: "arc/Default".into(), ..Default::default() };
+        let whole = ImportBundle {
+            home: home.clone(),
+            old: old.clone(),
+            spaces: vec![ImportedSpace { source: "arc/1".into(), name: "Studio".into(), kept: vec![link("k")], ..Default::default() }],
+            ..Default::default()
+        };
+        let mut b = Browser::new_profile();
+        let first = b.active_space;
+        let (sum, _) = apply_import(&mut b, first, &whole, &mut Origins::default());
+        assert_eq!((b.spaces[0].name.as_str(), b.spaces[0].folders.len(), sum.spaces.len(), sum.spaces[0].links), ("Studio", 1, 1, 2));
+
+        let broken = ImportBundle { home: ImportedSpace { bookmarks: old, ..home }, ..Default::default() };
+        let (mut b, mut origins) = (Browser::new_profile(), Origins::default());
+        apply_import(&mut b, first, &broken, &mut origins);
+        apply_import(&mut b, first, &whole, &mut origins);
+        let has: Vec<_> = b.spaces.iter().map(|s| (s.name.as_str(), s.folders.len())).collect();
+        assert_eq!(has, [("Personal", 1), ("Work", 0), ("Studio", 0)]);
+    }
+
+    /// Whatever a person does between two move ins, in any order: every link of the browser is here
+    /// afterwards, and a move in right after another, or after things that took nothing away, brings nothing.
+    #[test]
+    fn any_order_of_steps_loses_nothing_and_brings_nothing_twice() {
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut roll = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let folder = |n: String| ImportedBookmark { folder: Some(n.clone()), ..link(&n) };
+        let home: Vec<_> = (0..4).map(|i| folder(format!("h{i}"))).collect();
+        let bundle = ImportBundle {
+            home: ImportedSpace { source: "chrome/Default".into(), kept: vec![link("loose")], bookmarks: home.clone(), tabs: vec![open("tab")], ..Default::default() },
+            spaces: (0..2)
+                .map(|i| ImportedSpace { source: format!("chrome/P{i}"), name: ["Work", "Client"][i].into(), pins: vec![link(&format!("pin{i}"))], bookmarks: vec![folder(format!("s{i}"))], ..Default::default() })
+                .collect(),
+            ..Default::default()
+        };
+        let all: Vec<String> = ["loose", "tab", "pin0", "pin1", "s0", "s1", "h0", "h1", "h2", "h3"].map(|u| key_of(&link(u).url)).into();
+        for round in 0..400 {
+            let (mut b, mut origins) = (Browser::new_profile(), Origins::default());
+            let mut settled = false;
+            let mut steps = Vec::new();
+            for _ in 0..8 {
+                let spaces: Vec<SpaceId> = b.spaces.iter().map(|s| s.id).collect();
+                let any = spaces[roll(spaces.len())];
+                let step = roll(7);
+                steps.push(step);
+                match step {
+                    0..=2 => {
+                        // As the page does when the person picks nothing.
+                        let by_hand = origins.by_hand(&b, "chrome/Default").into_iter().find(|id| !origins.of_another(&b, "chrome/Default", *id));
+                        let into = origins.space(&b, "chrome/Default").or(by_hand).unwrap_or(b.active_space);
+                        let was = b.clone();
+                        let (sum, _) = apply_import(&mut b, into, &bundle, &mut origins);
+                        let here: HashSet<String> = b.tabs.values().map(|t| key_of(t.original_url())).collect();
+                        assert!(all.iter().all(|u| here.contains(u)), "round {round} {steps:?}: something is missing");
+                        if settled {
+                            assert!(sum.spaces.is_empty() && b.same_but_for_page_news(&was), "round {round} {steps:?}: something came twice: {sum:?}");
+                        }
+                        assert_eq!(b.check(), Vec::<String>::new());
+                        settled = true;
+                    }
+                    3 => {
+                        let preview = crate::bookmark_import::group_bookmarks(vec![home[roll(4)].clone()]);
+                        crate::bookmark_import::apply_bookmark_import(&mut b, any, "Chrome", &preview).unwrap();
+                        origins.put_by_hand(&b, "chrome/Default", any);
+                    }
+                    4 => b.rename_space(any, &format!("Named {}", roll(1000))).unwrap(),
+                    5 => {
+                        let (old, new) = b.renew_jar(any).unwrap();
+                        origins.jar_renewed(old, new);
+                    }
+                    _ => {
+                        if b.spaces.len() > 1 && roll(3) == 0 {
+                            let _ = b.close_space(any);
+                            settled = false;
+                        } else {
+                            b.switch_space(any).unwrap();
+                        }
+                    }
+                }
+            }
+        }
     }
 }

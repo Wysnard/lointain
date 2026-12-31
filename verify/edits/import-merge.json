@@ -61,8 +61,14 @@
  },
  {
   "file": "crates/core/src/import.rs",
-  "find": "folders.len() > FOLDERS_IN_SIGHT",
-  "replace": "folders.len() > 1000",
-  "why": "a crowd of folders is not seen"
+  "find": "        before.extend(crate::bookmark_import::kept_keys(b, other));\n",
+  "replace": "        let _ = other;\n",
+  "why": "bookmarks put somewhere by hand come again"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "origins.space(b, &bundle.home.source).or(first).unwrap_or(space)",
+  "replace": "first.unwrap_or(space)",
+  "why": "old bookmarks do not stay where they went"
  }
 ]

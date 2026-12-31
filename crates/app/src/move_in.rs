@@ -17,7 +17,8 @@ use crate::state::State;
 
 // ---- What it does ------------------------------------------------------------------------------
 
-/// Where what had no Space there goes: the person's pick, else [`migrate::rest_of`].
+/// Where what had no Space there goes: the person's pick, else [`migrate::rest_of`]. Kept with the plan,
+/// as it takes a merge to say.
 fn rest(s: &State) -> Option<Rest> {
     let st = &s.bookmark_import;
     let bookmark_import::ImportSource::Browser(kind) = st.source else { return None };
@@ -31,10 +32,12 @@ fn rest(s: &State) -> Option<Rest> {
 
 /// Works out again what moving in will do: something was read, or goes elsewhere.
 pub fn replan(s: &mut State) {
-    let plan = match (&s.bookmark_import.found, rest(s)) {
-        (Some(Ok(found)), Some(rest)) => Some(migrate::plan(s, &rest, found, &s.bookmark_import.origins)),
+    let rest = rest(s);
+    let plan = match (&s.bookmark_import.found, &rest) {
+        (Some(Ok(found)), Some(rest)) => Some(migrate::plan(s, rest, found, &s.bookmark_import.origins)),
         _ => None,
     };
+    s.bookmark_import.rest = rest;
     s.bookmark_import.plan = plan;
 }
 
@@ -42,7 +45,7 @@ pub fn replan(s: &mut State) {
 pub fn move_in(s: &mut State) {
     s.open_menu.close();
     let bookmark_import::ImportSource::Browser(kind) = s.bookmark_import.source else { return };
-    let Some(rest) = rest(s) else { return };
+    let Some(rest) = s.bookmark_import.rest.take() else { return };
     let Some(Ok(found)) = s.bookmark_import.found.take() else { return };
     s.bookmark_import.plan = None;
     let summary = migrate::bring(s, &rest, &found);
@@ -173,13 +176,13 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
     card = card.children(locked(l, kind, &found.locked));
     // Only when something has no Space there: Arc's all have.
     if !found.home.is_empty() {
-        let picked = match rest(s) {
+        let picked = match &st.rest {
             Some(Rest::In(id)) => id.0.to_string(),
             _ => NEW.to_string(),
         };
         let spaces = s.b.spaces.iter().filter(|sp| !sp.private).map(|sp| Choice::new(sp.id.0.to_string(), sp.name.clone()).dot(l.space_of(sp)));
-        let known = st.origins.space(&s.b, &found.home.source).is_some();
-        let new_space = (!known).then(|| Choice::new(NEW, format!("A new Space, {from}")));
+        let known = st.origins.space(&s.b, &found.home.source);
+        let new_space = known.is_none().then(|| Choice::new(NEW, format!("A new Space, {from}")));
         let control = Dropdown::new(l, "settings-import-rest", "Where it goes")
             .options(spaces.chain(new_space))
             .current(&picked)
@@ -195,10 +198,18 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
                     bookmark_import::select_dest_space(s, id);
                 }
             });
-        let why = match (picked == NEW, found.crowds()) {
-            (true, true) => "So many folders would push New tab out of sight in a Space you use.",
-            (false, true) => "So many folders push New tab out of sight there. A new Space keeps them apart.",
-            _ => "Bookmarks, pins and tabs of its main profile",
+        let crowd = match &st.rest {
+            Some(Rest::In(id)) => plan.spaces.iter().find(|a| a.space == *id),
+            _ => plan.spaces.first(),
+        };
+        let crowd = crowd.is_some_and(|a| a.folders > lointain_core::import::FOLDERS_IN_SIGHT);
+        let before = known.and_then(|id| s.b.space(id)).filter(|sp| sp.id.0.to_string() != picked);
+        let why = match before {
+            Some(sp) => format!("It went into {} before. Here it comes a second time.", sp.name),
+            None if known.is_some() => "Where it went before".to_string(),
+            None if picked == NEW && crowd => "So many folders would push New tab out of sight in a Space you use.".to_string(),
+            None if crowd => "So many folders push New tab out of sight there. A new Space keeps them apart.".to_string(),
+            None => "Bookmarks, pins and tabs of its main profile".to_string(),
         };
         let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text("Goes into").font(l.font(13.0, 600.0)).color(l.foreground)).child(line(l, why));
         let line = if narrow { col().w_full().gap(10.0).child(words).child(row().child(control)) } else { row().w_full().gap(12.0).center_y().child(words).child(control) };
@@ -239,7 +250,7 @@ fn unread(l: &Look, kind: BrowserKind, what: &[&'static str]) -> El {
 
 fn go(s: &mut State, space: SpaceId) {
     bookmark_import::close(s);
-    s.switch_space(space);
+    migrate::go_and_offer(s, space);
 }
 
 /// The Spaces that came, each a way in, and where the rest is.
