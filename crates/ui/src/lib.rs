@@ -1,5 +1,5 @@
 //! Lointain's design tokens as Rune colours and text styles, shared by the browser
-//! (`crates/app`) and the site (`site/`). Wasm-safe: no engine, no Chromium, no native-only
+//! (`crates/app`) and the component docs (`crates/docs`). Wasm-safe: no engine, no Chromium, no native-only
 //! dependency, and Rune without its default features.
 
 #![forbid(unsafe_code)]
@@ -318,7 +318,7 @@ mod colour_guard {
     #[test]
     fn pages_of_the_web_name_no_colour_of_their_own() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        for file in ["site/horizon/style.css", "site/index.html", "site/tour.html", "crates/docs/index.html", "design/board.html"] {
+        for file in ["site/horizon/style.css", "site/index.html", "crates/docs/index.html", "design/board.html"] {
             let src = std::fs::read_to_string(root.join(file)).unwrap();
             for (i, line) in src.lines().enumerate() {
                 // The board tells its nine paths apart by a colour each, and a mask's black is no colour.
@@ -356,9 +356,6 @@ mod colour_guard {
         ("crates/app/src/welcome/view.rs", 4, "the welcome's landscape and its haze"),
         ("crates/docs/src/foundations.rs", 1, "a drawn hill"),
         ("crates/docs/src/live_wizard.rs", 2, "a drawn landscape"),
-        ("site/src/hero.rs", 9, "drawn icons"),
-        ("site/src/lib.rs", 1, "the window's glass"),
-        ("site/src/sections.rs", 5, "a drawn desktop, and the glass over it"),
     ];
 
     /// Whether `line` makes a colour of its own from the look's: thinner, or mixed with another.
@@ -373,7 +370,7 @@ mod colour_guard {
         assert!(mixes_a_colour("b.fill(l.foreground.alpha(0.05))") && !mixes_a_colour("b.fill(l.muted)"));
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let mut files = Vec::new();
-        for dir in ["crates/ui/src", "crates/app/src", "crates/docs/src", "site/src"] {
+        for dir in ["crates/ui/src", "crates/app/src", "crates/docs/src"] {
             sources(&root.join(dir), &mut files);
         }
         let mut wrong = Vec::new();

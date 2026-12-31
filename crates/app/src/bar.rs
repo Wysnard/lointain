@@ -11,7 +11,7 @@ use lointain_core::shelf::ShelfId;
 use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget, SearchTarget, VisualMode};
 use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Transition, Tx, col, el, icon, memo};
 
-// How the bar looks is `lointain_ui::bar`, shared with the site and the component docs. Here is
+// How the bar looks is `lointain_ui::bar`, shared with the component docs. Here is
 // what it shows: the rows, the verbs, the keys, and the memos that keep a redraw cheap.
 use lointain_ui::Text;
 use lointain_ui::bar::{self as ui_bar, BarParts, CommandBar, Glass, SCOPED_ROW, ScopeLead, Spacing, hint};
