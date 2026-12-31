@@ -20,29 +20,200 @@ __THEME__
       /* The titles' serif, only fetched where Georgia is not installed. */
       @font-face { font-family: "Gelasio"; src: url("first/Gelasio-Titles.ttf") format("truetype"); font-weight: 400 700; font-display: swap; }
       :root { --rune-sans: "Inter", ui-sans-serif, system-ui, sans-serif; --rune-mono: ui-monospace, "SF Mono", Menlo, monospace; --rune-selection: color-mix(in srgb, var(--primary) 13%, transparent); --rune-focus: var(--primary); }
-      html { scroll-padding-top: 80px; }
+      /* Anchor and focus clearance lives on main targets (not html scroll-padding-top) so Tabbing
+         inside the 57px sticky header never jumps scroll, while hash jumps and Shift+Tab into main
+         clear the sticky header cleanly. */
+      [data-rune-static] main :is([id], a, button, input, textarea, [tabindex]),
+      [data-rune-a11y] main :is([id], a, button, input, textarea, [tabindex]) { scroll-margin-top: 84px; }
       /* Its icons take this colour. */
       html, body { margin: 0; background: var(--sidebar); color: var(--foreground); }
-      /* Only the side columns stick. Long menus scroll within the window, clear of Jump. */
+      /* Sticky top navigation bar (57px = 56px bar + 1px bottom hairline) across all viewports.
+         Taste fork: frosted translucent surface by default when scrolled; set data-header-surface="solid"
+         on <html> for an opaque var(--sidebar) bar. Cut hint: remove .header-scrolled rules for flat bar. */
+      [data-rune-static] #top {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: var(--sidebar);
+        transition: box-shadow 180ms ease;
+      }
+      [data-rune-static] #top a:focus-visible,
+      html.header-scrolled [data-rune-a11y] #top :is(a, button):focus-visible {
+        outline: 2px solid var(--rune-focus);
+        outline-offset: 1px;
+        border-radius: 6px;
+      }
+      @media (hover: hover) {
+        [data-rune-static] #wordmark:hover,
+        html.header-scrolled [data-rune-a11y] #top #wordmark:hover { opacity: 0.78; }
+      }
+      [data-rune-static] #wordmark:active,
+      html.header-scrolled [data-rune-a11y] #top #wordmark:active { opacity: 0.62; }
+      /* Once the page knows WebGPU is unavailable, drop the reserved controls gap so User paths sits at the right edge. */
+      html.static-only [data-rune-static] #top > div:first-child > div:last-child { display: none; }
+      html.header-scrolled:not([data-header-surface="solid"]) [data-rune-static] #top,
+      html.header-scrolled:not([data-header-surface="solid"]) [data-rune-a11y] #top {
+        background: color-mix(in srgb, var(--sidebar) 94%, transparent) !important;
+        backdrop-filter: blur(18px) saturate(1.2);
+        -webkit-backdrop-filter: blur(18px) saturate(1.2);
+        box-shadow: var(--shadow-near);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        [data-rune-static] #top { transition: none; }
+      }
+      html.header-scrolled[data-header-surface="solid"] [data-rune-static] #top,
+      html.header-scrolled[data-header-surface="solid"] [data-rune-a11y] #top {
+        background: var(--sidebar) !important;
+        box-shadow: var(--shadow-near);
+      }
+      /* Live WebGPU sticky header: at scrollY == 0 the canvas paints #top; once scrolled, pin and
+         paint Rune's real [data-rune-a11y] #top controls so wordmark, links, Theme and Mode stay
+         crisp and interactive at any scroll depth. */
+      html.header-scrolled [data-rune-a11y] #top {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        height: 57px !important;
+        z-index: 25 !important;
+        pointer-events: auto !important;
+        box-sizing: border-box;
+        border-bottom: 1px solid var(--selected) !important;
+      }
+      html.header-scrolled [data-rune-a11y] #top :is(a, button) {
+        pointer-events: auto !important;
+      }
+      html.header-scrolled [data-rune-a11y] #top #wordmark {
+        color: var(--foreground) !important;
+        text-decoration: none;
+        overflow: visible !important;
+        cursor: pointer;
+      }
+      html.header-scrolled [data-rune-a11y] #top #wordmark span {
+        color: var(--foreground) !important;
+        font-family: "Georgia", "Gelasio", serif !important;
+        font-weight: 700 !important;
+        letter-spacing: -0.045em !important;
+      }
+      html.header-scrolled [data-rune-a11y] #top #wordmark::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 50%;
+        width: 14px;
+        height: 14px;
+        transform: translateY(-50%);
+        border-radius: 50%;
+        box-sizing: border-box;
+        border: 1.1px solid var(--foreground);
+        background: linear-gradient(to bottom, transparent 50%, var(--foreground) 50%);
+        pointer-events: none;
+      }
+      @media (max-width: 639px) {
+        html.header-scrolled [data-rune-a11y] #top #wordmark::before { width: 11px; height: 11px; border-width: 1px; }
+      }
+      html.header-scrolled [data-rune-a11y] #top > p {
+        color: var(--muted-foreground) !important;
+        letter-spacing: normal !important;
+        white-space: nowrap !important;
+      }
+      html.header-scrolled [data-rune-a11y] #top a:not(#wordmark) {
+        color: var(--muted-foreground) !important;
+        text-decoration: none;
+      }
+      html.header-scrolled [data-rune-a11y] #top a:not(#wordmark) span {
+        color: inherit !important;
+        letter-spacing: normal !important;
+        white-space: nowrap !important;
+      }
+      html.header-scrolled [data-rune-a11y] #top a:not(#wordmark):hover { color: var(--foreground) !important; }
+      html.header-scrolled [data-rune-a11y] #top button[aria-label^="Theme,"] {
+        background: var(--secondary) !important;
+        color: var(--muted-foreground) !important;
+        border-radius: var(--radius-control);
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      html.header-scrolled [data-rune-a11y] #top button[aria-label^="Theme,"]:hover { background: var(--accent) !important; color: var(--foreground) !important; }
+      html.header-scrolled [data-rune-a11y] #top button[aria-label^="Theme,"][aria-expanded="true"] { background: var(--selected) !important; color: var(--foreground) !important; }
+      html.header-scrolled [data-rune-a11y] #top #scheme {
+        background: var(--muted) !important;
+        border-radius: var(--radius-control);
+        box-shadow: inset 0 0 0 1px var(--border);
+      }
+      html.header-scrolled [data-rune-a11y] #top #scheme [role="radio"] {
+        color: var(--muted-foreground) !important;
+        border-radius: 6px;
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      html.header-scrolled [data-rune-a11y] #top #scheme [role="radio"]:hover { color: var(--foreground) !important; }
+      html.header-scrolled [data-rune-a11y] #top #scheme [role="radio"][aria-checked="true"] {
+        background: var(--raised) !important;
+        color: var(--foreground) !important;
+        box-shadow: var(--shadow-control);
+      }
+      html.header-scrolled [data-rune-a11y] #top #scheme [role="radio"][aria-disabled="true"] {
+        opacity: 0.45;
+        cursor: default;
+      }
+      html.header-scrolled [data-rune-a11y] #top :is(button[aria-label^="Theme,"], #scheme [role="radio"])::before {
+        content: "";
+        width: 15px;
+        height: 15px;
+        background-color: currentColor;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        pointer-events: none;
+      }
+      html.header-scrolled [data-rune-a11y] #top button[aria-label^="Theme,"]::before {
+        width: 16px;
+        height: 16px;
+        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4a8 8 0 1 0 0 16c1.2 0 1.8-.9 1.4-2l-.3-.8c-.4-1.1.4-2.2 1.6-2.2H17a3 3 0 0 0 3-3c0-4.4-3.6-8-8-8z'/%3E%3Ccircle cx='8' cy='11' r='.9'/%3E%3Ccircle cx='11' cy='7.8' r='.9'/%3E%3Ccircle cx='15' cy='8.2' r='.9'/%3E%3C/svg%3E");
+        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4a8 8 0 1 0 0 16c1.2 0 1.8-.9 1.4-2l-.3-.8c-.4-1.1.4-2.2 1.6-2.2H17a3 3 0 0 0 3-3c0-4.4-3.6-8-8-8z'/%3E%3Ccircle cx='8' cy='11' r='.9'/%3E%3Ccircle cx='11' cy='7.8' r='.9'/%3E%3Ccircle cx='15' cy='8.2' r='.9'/%3E%3C/svg%3E");
+      }
+      html.header-scrolled [data-rune-a11y] #top #scheme [aria-label="Light"]::before {
+        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18'/%3E%3C/svg%3E");
+        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18'/%3E%3C/svg%3E");
+      }
+      html.header-scrolled [data-rune-a11y] #top #scheme [aria-label="Dark"]::before {
+        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19.2 14.5A7.5 7.5 0 1 1 9.5 4.8a6 6 0 0 0 9.7 9.7z'/%3E%3C/svg%3E");
+        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19.2 14.5A7.5 7.5 0 1 1 9.5 4.8a6 6 0 0 0 9.7 9.7z'/%3E%3C/svg%3E");
+      }
+      html.header-scrolled [data-rune-a11y] #top #scheme [aria-label="System"]::before {
+        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='4.5' width='17' height='11.5' rx='2.2'/%3E%3Cpath d='M12 16v3.5M8.5 19.5h7'/%3E%3C/svg%3E");
+        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='4.5' width='17' height='11.5' rx='2.2'/%3E%3Cpath d='M12 16v3.5M8.5 19.5h7'/%3E%3C/svg%3E");
+      }
+      /* The side columns stick below the 57px header. Long menus scroll within the window, clear of Jump. */
       @media (min-width: 900px) {
         [data-rune-static] :is(#components, #contents) {
           position: sticky;
-          top: 0;
-          max-height: calc(100dvh - 16px);
+          top: 57px;
+          max-height: calc(100dvh - 73px);
           overflow-y: auto;
           scrollbar-width: thin;
         }
-        [data-rune-static] #contents { max-height: calc(100dvh - 72px); }
-        /* Stuck at the very place the live menu sticks at (below), its filter out of sight: the menu
-           stays where it is when the live page comes. */
-        [data-rune-static] #components { top: -56px; max-height: calc(100dvh + 40px); }
+        [data-rune-static] #contents { max-height: calc(100dvh - 129px); }
+        /* Stuck at the very place the live menu sticks at (below), its filter tucked behind the 57px
+           sticky header; max-height clears the 48px bottom padding so the sidebar is never pushed
+           up under the sticky header at maxScroll. */
+        [data-rune-static] #components { top: 1px; max-height: calc(100dvh - 50px); }
         [data-rune-static] :is(#components, #contents) > * { flex-shrink: 0; }
 
         /* In the live page Rune puts the same links over its canvas, at their drawn offsets.
            Let the browser move and paint those links together, covering the scrolling drawing. */
         [data-rune-a11y] :is(#components, #contents) {
           position: sticky !important;
-          top: 0 !important;
+          top: 57px !important;
           left: auto !important;
           margin-top: 77px !important; /* 57px header and 20px above the sheet */
           overflow: hidden auto !important;
@@ -55,16 +226,16 @@ __THEME__
         [data-rune-a11y] #components {
           float: left;
           margin-left: 14px !important;
-          /* Leave the live filter on the canvas until it scrolls past the top. */
+          /* Leave the live filter on the canvas until it scrolls behind the 57px sticky header. */
           clip-path: inset(56px 0 -72px);
           scroll-padding-top: 56px;
-          top: -56px !important;
-          max-height: calc(100dvh + 40px);
+          top: 1px !important;
+          max-height: calc(100dvh - 17px);
         }
         [data-rune-a11y] #contents {
           float: right;
           margin-right: 24px !important;
-          max-height: calc(100dvh - 72px);
+          max-height: calc(100dvh - 129px);
         }
         [data-rune-a11y] :is(#components, #contents) p {
           color: var(--foreground) !important;
@@ -76,7 +247,7 @@ __THEME__
         [data-rune-a11y] #components a[aria-current] { background: color-mix(in srgb, var(--query) 15%, transparent) !important; }
         [data-rune-a11y] #components a:is(:hover, [aria-current]) span { color: var(--foreground) !important; }
         [data-rune-a11y] #contents a:hover span { color: var(--query) !important; }
-        /* The theme popover is drawn on the canvas over the right column. */
+        /* The theme popover is drawn on the canvas right under the Theme button, over the right column. */
         [data-rune-a11y]:has([role=dialog][aria-label="Theme"]) #contents { visibility: hidden; }
       }
       #dj-trigger { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--popover); color: var(--foreground); font: 500 13.5px/1 var(--rune-sans); box-shadow: 0 0 0 1px var(--border), var(--shadow-float); cursor: pointer; }
@@ -100,8 +271,11 @@ __THEME__
       .dj-row span { font-size: 12px; color: var(--muted-foreground); }
       .dj-empty { padding: 18px 12px; text-align: center; color: var(--muted-foreground); font-size: 13px; }
       #dj-foot { padding: 7px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted-foreground); display: flex; justify-content: space-between; align-items: center; }
-      /* Rune lays real links and words over its drawing: those under the open colour menu would take its presses. */
-      [data-rune-a11y]:has([role=dialog][aria-label="Theme"]) * { pointer-events: none !important; }
+      /* Rune lays real links and words over its drawing: those under the open colour menu would take its presses.
+         Include #top, #components and #contents with matching specificity so any outside click reaches Rune's dismiss layer. */
+      [data-rune-a11y]:has([role=dialog][aria-label="Theme"]) *,
+      [data-rune-a11y]:has([role=dialog][aria-label="Theme"]) :is(#top, #top :is(a, button), #components, #contents),
+      html.header-scrolled [data-rune-a11y]:has([role=dialog][aria-label="Theme"]) :is(#top, #top :is(a, button), #components, #contents) { pointer-events: none !important; }
       /* The HTML is drawn in a grey: its grounds take the colour picked last time. */
       html.tinted:not(.night) div[data-rune-static] { background: var(--sidebar) !important; }
       html.tinted:not(.night) div[data-rune-static] main { background: var(--background) !important; }
@@ -148,6 +322,7 @@ __THEME__
       // without delaying on `load` so live WASM downloads in parallel; browsers without WebGPU
       // download nothing more and keep the HTML, in the look picked last time.
       const keepHtml = () => {
+        document.documentElement.classList.add("static-only");
         // The bar to type in is a picture here: say so, where it would say what Return did.
         for (const e of document.querySelectorAll('[aria-label="Show it"]')) e.style.display = "none";
         for (const e of document.querySelectorAll("[role=status]")) {
@@ -363,8 +538,119 @@ __THEME__
         const inside = live && event.clientX >= live.left && event.clientX <= live.right && event.clientY >= live.top && event.clientY <= live.bottom;
         if (inside && getSelection().isCollapsed) document.querySelector("canvas").focus({ preventScroll: true });
       });
-      const markScrolled = () => document.documentElement.classList.toggle("scrolled", scrollY > innerHeight);
+      // Taste-fork seam: `?header=solid` switches the scrolled sticky bar from frosted glass to solid var(--sidebar).
+      const headerMode = new URLSearchParams(location.search).get("header");
+      if (headerMode === "solid" || headerMode === "frosted") {
+        document.documentElement.dataset.headerSurface = headerMode;
+      }
+      // Clicking the Lointain wordmark in static HTML while scrolled smoothly returns to the top.
+      // (Live WebGPU handles #wordmark in Rust via web::scroll_top_smooth so only one handler runs.)
+      document.addEventListener("click", event => {
+        const mark = event.target instanceof Element ? event.target.closest("[data-rune-static] #wordmark") : null;
+        if (!mark || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || scrollY <= 0) return;
+        event.preventDefault();
+        if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+        window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      });
+      // Keyboard navigation for the sticky header and open Theme popover:
+      // 1. Tab from Theme button enters the open Theme popover; Shift+Tab on its first control
+      //    returns to Theme; Tab past its last control closes it and moves to Light; Escape returns to Theme.
+      // 2. When Tabbing past System while scrolled, jump to the first visible component link instead
+      //    of landing in the tucked sidebar filter or jumping scrollY to 0.
+      const themeFocusable = dlg => [...dlg.querySelectorAll('button, [role="radio"], [role="switch"], input, [tabindex="0"]')].filter(e => e instanceof HTMLElement);
+      const closeThemeCanvas = () => document.querySelector("canvas")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape" }));
+      addEventListener("keydown", event => {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        const active = document.activeElement;
+        if (!(active instanceof Element)) return;
+        const themeDialog = document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]');
+        const themeBtn = document.querySelector('[data-rune-a11y] #top button[aria-label^="Theme,"]');
+        if (themeDialog && themeDialog.contains(active)) {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            closeThemeCanvas();
+            if (themeBtn instanceof HTMLElement) themeBtn.focus({ preventScroll: true });
+            return;
+          }
+          if (event.key === "Tab") {
+            const items = themeFocusable(themeDialog);
+            if (!items.length) return;
+            if (event.shiftKey && active === items[0]) {
+              event.preventDefault();
+              event.stopPropagation();
+              if (themeBtn instanceof HTMLElement) themeBtn.focus({ preventScroll: true });
+              return;
+            }
+            if (!event.shiftKey && active === items[items.length - 1]) {
+              event.preventDefault();
+              event.stopPropagation();
+              closeThemeCanvas();
+              const light = document.querySelector('[data-rune-a11y] #top #scheme [aria-label="Light"]');
+              if (light instanceof HTMLElement) light.focus({ preventScroll: true });
+              return;
+            }
+          }
+          return;
+        }
+        if (event.key !== "Tab" || event.shiftKey || !active.closest("#top")) return;
+        if (themeDialog && active.matches('button[aria-label^="Theme,"]')) {
+          const items = themeFocusable(themeDialog);
+          if (items.length) {
+            event.preventDefault();
+            event.stopPropagation();
+            items[0].focus({ preventScroll: true });
+          }
+          return;
+        }
+        if (scrollY > 0 && active.matches('#scheme [aria-label="System"]')) {
+          const firstLink = document.querySelector('[data-rune-a11y] #components a');
+          if (firstLink instanceof HTMLElement) {
+            event.preventDefault();
+            event.stopPropagation();
+            firstLink.focus({ preventScroll: true });
+          }
+        }
+      }, true);
+      let themeOpenedAtY = null;
+      const syncHeaderMeta = () => {
+        const btn = document.querySelector('[data-rune-a11y] #top button[aria-label^="Theme,"]');
+        if (btn) {
+          const tip = btn.getAttribute("aria-label")?.replace(", ", ": ") || "Theme";
+          if (btn.getAttribute("title") !== tip) btn.setAttribute("title", tip);
+        }
+        const open = !!document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]');
+        if (open && themeOpenedAtY === null) themeOpenedAtY = scrollY;
+        else if (!open) themeOpenedAtY = null;
+      };
+      // Record scrollY immediately when Theme is activated so the very first scroll step >= 24px closes it.
+      document.addEventListener("pointerdown", event => {
+        if (event.target instanceof Element && event.target.closest('button[aria-label^="Theme,"]')) {
+          themeOpenedAtY = scrollY;
+        }
+      }, true);
+      document.addEventListener("keydown", event => {
+        if ((event.key === "Enter" || event.key === " ") && document.activeElement?.matches?.('button[aria-label^="Theme,"]')) {
+          themeOpenedAtY = scrollY;
+        }
+      }, true);
+      const markScrolled = () => {
+        const y = scrollY;
+        document.documentElement.classList.toggle("scrolled", y > innerHeight);
+        document.documentElement.classList.toggle("header-scrolled", y > 0);
+        const open = !!document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]');
+        if (open) {
+          if (themeOpenedAtY === null || Math.abs(y - themeOpenedAtY) >= 24) {
+            themeOpenedAtY = null;
+            closeThemeCanvas();
+          }
+        } else {
+          themeOpenedAtY = null;
+        }
+      };
+      markScrolled();
       addEventListener("scroll", markScrolled, { passive: true });
+      addEventListener("runepresent", syncHeaderMeta, true);
       addEventListener("runepresent", attachA11yObserver, true);
     </script>
   </body>
