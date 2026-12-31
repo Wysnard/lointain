@@ -27,7 +27,7 @@ The rules for the whole repo are in the root `AGENTS.md`. These are the ones for
    - `ListKeys` for the keys of a list that floats. Never write `Key::Down` for one again: build a `List` (`menu`, `pull_down` or `options`) and act on the `Hit` it answers. Give the same `List` to the `Menu` that draws it: what a row says, and whether it can be picked, is said there once. Return `false` for `Hit::Nothing`, so a shortcut goes on to the browser. **A new menu takes Escape with ⌘, ⌥ or ⌃ held, and no other key** (`is_chord(ev) && ev.key != Key::Escape` returns `false` first): the ones that take more keep what they always took, each with its line before `press`.
    - `Popup` for a card placed by an element, as a dropdown's menu is. The tab and page menus, the Back and Forward list and the site's permissions place themselves, by a rectangle or a point that comes from outside the window they are drawn in.
 2. **Look** (the component's file): the parts. A component told its state once hands out parts that read it, as `TabRow` does: `row.view([row.title(..), row.mark(), row.close()])`. Its state is made of facts about the thing (it is on screen, it is kept, a tab is held over it), never of colours: no public function of one takes an ink, a fill or an edge, but for the colour a person chose (a Space's, a folder's). So no two parts can disagree, and a new state is worked out in one place.
-3. **Screen** (`crates/app`, `site`, `crates/docs`): which parts, in which order, their keys and labels, and what a press does to its own state.
+3. **Screen** (`crates/app`, `crates/docs`): which parts, in which order, their keys and labels, and what a press does to its own state.
 
 **Which form a component takes:**
 

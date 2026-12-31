@@ -1,6 +1,6 @@
 name: Deploy site
 
-# Builds the Lointain page (site/build.sh) and publishes it to the Cloudflare Pages
+# Builds the website (site/build.sh: plain HTML, no Rust) and publishes it to the Cloudflare Pages
 # project `lointain`. Needs two repository secrets:
 #   CLOUDFLARE_API_TOKEN   token with "Cloudflare Pages: Edit" on the account
 #   CLOUDFLARE_ACCOUNT_ID  the account id (50476c1546cfeba7faa98b6a04b48c09)
@@ -11,10 +11,6 @@ on:
     paths:
       - "site/**"
       - "defaults/themes/**"
-      - "crates/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
       - ".github/workflows/deploy-site.yml"
   workflow_dispatch:
 
@@ -28,21 +24,9 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-
-      # rust-toolchain.toml pins the toolchain and the wasm target; rustup reads it.
-      - name: Install Rust toolchain
-        run: rustup show
-
-      - uses: Swatinem/rust-cache@v2
-
-      # Must match the wasm-bindgen version in Cargo.lock (0.2.131), or web-build.sh refuses.
-      - name: Install wasm-bindgen CLI
-        uses: taiki-e/install-action@v2
-        with:
-          tool: wasm-bindgen@0.2.131
 
       - uses: actions/setup-node@v7
         with:
