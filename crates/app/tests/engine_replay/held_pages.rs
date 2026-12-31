@@ -929,7 +929,8 @@ fn download_survives_held_page_closure_and_preserves_retry_jar() {
     assert_eq!(item.state, DownloadState::Failed);
     assert!(lointain::downloads::can_retry(&rt.state, item), "Retry stays available via preserved download_jars");
 
-    // A second download that finishes after its tab closed via close_for_good completes cleanly.
+    // A second download whose tab self-closes (`Event::Closed` -> `close_for_good`, with the
+    // engine keeping the transfer alive under a `LINGERING` key) completes cleanly.
     let t2 = open(&mut rt, "https://work.example/data");
     deliver(
         &mut rt,
@@ -954,7 +955,7 @@ fn download_survives_held_page_closure_and_preserves_retry_jar() {
         &replay,
         Event::Download(Download {
             id: 702,
-            tab: t2.0,
+            tab: lingering_key + 1,
             name: "data.csv".into(),
             path: "/tmp/data.csv".into(),
             received: 1000,

@@ -1570,17 +1570,27 @@ fn cleanup_parity_matrix_across_put_to_sleep_forget_tab_and_hold_or_close() {
 }
 
 /// Real in-flight auxiliary requests (`CookiesElsewhere`, `InspectSite` -> `SitePermissions`/
-/// `SiteCookies`/`SiteStorage`/`SiteDataCleared`, `NavHistory`, `Find`, `AskBusy`, `LinkStatus`)
-/// asked BEFORE sleeping or closing a tab must be rejected when their matching responses arrive
-/// late after sleep or close.
+/// `SiteCookies`/`SiteStorage`/`SiteDataCleared`, `NavHistory`, `Find`, `AskBusy`) asked BEFORE
+/// sleeping or closing a tab (closing each tab while its own panel/find session is still open),
+/// plus unsolicited `LinkStatus` hover events, must be rejected when their matching responses
+/// arrive late after sleep or close.
 #[test]
 fn late_auxiliary_events_for_slept_or_closed_tabs_are_ignored() {
-    let (mut rt, replay) = awake(&["https://github.com/login", NEXT, THIRD]);
-    let (slept_id, closed_id, active_id) = (TabId(3), TabId(4), TabId(5));
+    let (mut rt, replay) = awake(&[
+        "https://github.com/login",
+        "http://127.0.0.1:47183/site.html",
+        "http://127.0.0.1:47183/nav.html",
+        "http://127.0.0.1:47183/find-late.html",
+        "http://127.0.0.1:47183/busy-late.html",
+        THIRD,
+    ]);
+    let (slept_id, closed_site_id, closed_nav_id, closed_find_id, closed_busy_id, active_id) =
+        (TabId(3), TabId(4), TabId(5), TabId(6), TabId(7), TabId(8));
 
     // 1. Real in-flight `CookiesElsewhere` on `slept_id`, then put `slept_id` to sleep.
-    //    Even though `put_to_sleep` leaves `hint_questions` populated, `on_cookies_elsewhere`
-    //    must reject the matching late answer via `has_live_page(slept_id) == false`.
+    //    `put_to_sleep` leaves `hint_questions` populated; `on_cookies_elsewhere` still rejects
+    //    the matching late answer (both `has_live_page` and active-tab guards reject it) and
+    //    removes the stale `hint_questions` entry without posting a toast.
     let before = mark(&replay);
     deliver(&mut rt, &replay, Event::Loaded(slept_id.0));
     let hint_req = sent_since(&replay, before)
@@ -1592,82 +1602,114 @@ fn late_auxiliary_events_for_slept_or_closed_tabs_are_ignored() {
         .expect("sign-in page sent real CookiesElsewhere request");
     assert!(rt.state.hint_questions.contains_key(&hint_req));
 
-    // Put `slept_id` to sleep (explicitly, while `active_id` stays in view).
     rt.update(|s, tx| assert!(s.sleep_tab(slept_id, tx.clock())));
     settle(&mut rt);
     assert!(asleep(&rt, slept_id.0));
     assert!(rt.state.hint_questions.contains_key(&hint_req), "put_to_sleep leaves hint_questions behind");
 
-    // 2. Real in-flight `InspectSite`, `NavHistory`, `Find`, and `AskBusy` on `closed_id`, then close it.
-    select(&mut rt, closed_id.0);
-    deliver(&mut rt, &replay, Event::Loading { tab: closed_id.0, loading: false, back: true, forward: false, secure: true });
+    // 2. Real in-flight `InspectSite` on `closed_site_id`: close tab WHILE `site_info` is STILL
+    //    open so `forget_tab`'s `close_site_info()` is directly exercised.
+    select(&mut rt, closed_site_id.0);
+    deliver(&mut rt, &replay, Event::Loading { tab: closed_site_id.0, loading: false, back: false, forward: false, secure: true });
     let before_site = mark(&replay);
     rt.update(|s, tx| s.toggle_site_info(tx));
     settle(&mut rt);
+    assert!(rt.state.site_info.as_ref().is_some_and(|i| i.tab == closed_site_id), "site_info open before close");
     let (site_req, site_origin) = sent_since(&replay, before_site)
         .into_iter()
         .find_map(|c| match c {
-            Command::InspectSite { tab, origin, req, .. } if tab == closed_id.0 => Some((req, origin)),
+            Command::InspectSite { tab, origin, req, .. } if tab == closed_site_id.0 => Some((req, origin)),
             _ => None,
         })
         .expect("toggle_site_info sent real InspectSite request");
+    rt.state.close(closed_site_id);
+    rt.state.dismiss_toast();
+    settle(&mut rt);
+    assert!(rt.state.site_info.is_none(), "forget_tab closed site_info on tab close");
 
+    // 3. Real in-flight `NavHistory` on `closed_nav_id`: close tab WHILE `nav_history.open` is
+    //    STILL open so `forget_tab`'s `nav_history.forget_tab()` is directly exercised.
+    select(&mut rt, closed_nav_id.0);
+    deliver(&mut rt, &replay, Event::Loading { tab: closed_nav_id.0, loading: false, back: true, forward: false, secure: true });
     let before_nav = mark(&replay);
     rt.update(|s, tx| lointain::nav_history::open(s, lointain::nav_history::NavDirection::Back, [0.0, 0.0, 20.0, 20.0], false, true, tx));
     settle(&mut rt);
+    assert!(rt.state.nav_history.open.as_ref().is_some_and(|m| m.tab == closed_nav_id), "nav_history open before close");
     let nav_req = sent_since(&replay, before_nav)
         .into_iter()
         .find_map(|c| match c {
-            Command::NavHistory { tab, req } if tab == closed_id.0 => Some(req),
+            Command::NavHistory { tab, req } if tab == closed_nav_id.0 => Some(req),
             _ => None,
         })
         .expect("nav_history::open sent real NavHistory request");
+    rt.state.close(closed_nav_id);
+    rt.state.dismiss_toast();
+    settle(&mut rt);
+    assert!(rt.state.nav_history.open.is_none(), "forget_tab closed nav_history on tab close");
 
-    // Switch back to `active_id`, advance past `sleep_after` so `sleep::poll` sends a real `AskBusy`
-    // for `closed_id`, open find targeting `closed_id`, and then close `closed_id`.
+    // 4. Real in-flight `Command::Find` on `closed_find_id`: open Find via `Action::FindInPage`,
+    //    type a query so `Command::Find` is sent and `find.tab == Some(closed_find_id)`, then close
+    //    `closed_find_id` while Find is open.
+    select(&mut rt, closed_find_id.0);
+    let before_find = mark(&replay);
+    rt.update(|s, tx| {
+        s.run(Action::FindInPage, tx);
+        s.bar.query = rune::TextEdit::new("needle");
+    });
+    settle(&mut rt);
+    assert!(
+        sent_since(&replay, before_find).iter().any(|c| matches!(c, Command::Find { tab, text, .. } if *tab == closed_find_id.0 && text == "needle")),
+        "Find sent real Command::Find for closed_find_id"
+    );
+    assert_eq!(rt.state.find.tab, Some(closed_find_id));
+    rt.state.close(closed_find_id);
+    rt.state.dismiss_toast();
+    settle(&mut rt);
+    assert_ne!(rt.state.find.tab, Some(closed_find_id), "forget_tab cleared find.tab on tab close");
+    assert!(rt.state.find.found.is_none());
+
+    // 5. Real in-flight `Command::AskBusy` on `closed_busy_id` from `sleep::poll`, then close it.
     select(&mut rt, active_id.0);
     let before_busy = mark(&replay);
     pass(&mut rt, 120.0 * MIN);
     let busy_req = sent_since(&replay, before_busy)
         .into_iter()
         .find_map(|c| match c {
-            Command::AskBusy { tab, req } if tab == closed_id.0 => Some(req),
+            Command::AskBusy { tab, req } if tab == closed_busy_id.0 => Some(req),
             _ => None,
         })
-        .expect("sleep::poll sent real AskBusy request for closed_id");
-
-    rt.update(|s, _| {
-        s.find.tab = Some(closed_id);
-        s.find.searched = "needle".into();
-        s.close(closed_id);
-        s.dismiss_toast();
-    });
+        .expect("sleep::poll sent real AskBusy request for closed_busy_id");
+    rt.state.close(closed_busy_id);
+    rt.state.dismiss_toast();
     settle(&mut rt);
-    assert!(rt.state.b.tab(closed_id).is_none());
-    assert!(rt.state.find.tab.is_none() && rt.state.find.found.is_none());
 
-    // 3. Deliver every matching late response for `slept_id` and `closed_id`.
+    // 6. Deliver every matching late response (plus unsolicited LinkStatus) and verify zero
+    //    commands, zero toasts, and zero mutation to popovers, find, link status, or active tab.
     let before_cmds = mark(&replay);
     deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: slept_id.0, req: hint_req, jars: vec![1] });
     deliver(&mut rt, &replay, Event::Found { tab: slept_id.0, count: 4, active: 1, last: true });
     deliver(&mut rt, &replay, Event::LinkStatus { tab: slept_id.0, url: "https://stale-hover.example/".into(), pointer: None });
 
-    deliver(&mut rt, &replay, Event::NavHistory { tab: closed_id.0, req: nav_req, current_index: 0, entries: vec![lointain_engine::NavHistoryEntry { id: 1, url: NEXT.into(), title: "Next".into() }] });
-    deliver(&mut rt, &replay, Event::SitePermissions { tab: closed_id.0, origin: site_origin.clone(), req: site_req, permissions: Some(Default::default()), error: None });
-    deliver(&mut rt, &replay, Event::SiteCookies { tab: closed_id.0, origin: site_origin.clone(), req: site_req, count: Some(5) });
-    deliver(&mut rt, &replay, Event::SiteStorage { tab: closed_id.0, origin: site_origin.clone(), req: site_req, bytes: Some(1024) });
-    deliver(&mut rt, &replay, Event::SiteDataCleared { tab: closed_id.0, origin: site_origin, req: site_req, ok: true, cookies_deleted: Some(1), storage_cleared: true, error: None });
-    deliver(&mut rt, &replay, Event::Found { tab: closed_id.0, count: 7, active: 2, last: true });
-    deliver(&mut rt, &replay, Event::LinkStatus { tab: closed_id.0, url: "https://closed-hover.example/".into(), pointer: None });
-    deliver(&mut rt, &replay, Event::Busy { tab: closed_id.0, req: busy_req, busy: false });
+    deliver(&mut rt, &replay, Event::SitePermissions { tab: closed_site_id.0, origin: site_origin.clone(), req: site_req, permissions: Some(Default::default()), error: None });
+    deliver(&mut rt, &replay, Event::SiteCookies { tab: closed_site_id.0, origin: site_origin.clone(), req: site_req, count: Some(5) });
+    deliver(&mut rt, &replay, Event::SiteStorage { tab: closed_site_id.0, origin: site_origin.clone(), req: site_req, bytes: Some(1024) });
+    deliver(&mut rt, &replay, Event::SiteDataCleared { tab: closed_site_id.0, origin: site_origin, req: site_req, ok: true, cookies_deleted: Some(1), storage_cleared: true, error: None });
+
+    deliver(&mut rt, &replay, Event::NavHistory { tab: closed_nav_id.0, req: nav_req, current_index: 0, entries: vec![lointain_engine::NavHistoryEntry { id: 1, url: NEXT.into(), title: "Next".into() }] });
+    deliver(&mut rt, &replay, Event::Found { tab: closed_find_id.0, count: 7, active: 2, last: true });
+    deliver(&mut rt, &replay, Event::LinkStatus { tab: closed_find_id.0, url: "https://closed-hover.example/".into(), pointer: None });
+    deliver(&mut rt, &replay, Event::Busy { tab: closed_busy_id.0, req: busy_req, busy: false });
 
     assert_eq!(sent_since(&replay, before_cmds), vec![], "late auxiliary events must send zero commands");
     assert!(rt.state.visible_toast().is_none(), "late CookiesElsewhere must not post a sign-in hint toast");
     assert!(!rt.state.hint_questions.contains_key(&hint_req), "matching late CookiesElsewhere consumes stale hint_questions entry");
-    assert!(rt.state.find.tab.is_none() && rt.state.find.found.is_none(), "late Found must not populate find.found");
+    assert!(rt.state.find.found.is_none(), "late Found must not populate find.found");
     assert!(rt.state.site_info.is_none() && rt.state.nav_history.open.is_none());
     assert!(rt.state.link_status.active.is_none());
     assert_eq!(rt.state.b.current().active, Some(active_id));
-    assert!(asleep(&rt, slept_id.0) && rt.state.b.tab(closed_id).is_none());
+    assert!(asleep(&rt, slept_id.0));
+    for gone in [closed_site_id, closed_nav_id, closed_find_id, closed_busy_id] {
+        assert!(rt.state.b.tab(gone).is_none());
+    }
     assert_state_invariants(&rt.state, "late-auxiliary-events");
 }

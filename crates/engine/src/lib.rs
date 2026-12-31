@@ -4228,10 +4228,10 @@ mod tests {
     /// audio trackers, and non-busy `PENDING_SITE_CDP` ops) transfers cleanly across `promote_tab`
     /// and cleans up on `close_tab`.
     /// Note: CEF-handle tables (`AUDIO_CDP_REG`, `SHADOW_BY_TAB`) require live CEF objects;
-    /// `loading::WAITING` is verified in `loading::tests`. On `close_tab`, `LEFT_TABS` is owned
-    /// by `Host::RunLeft`, and `DOWNLOAD_TABS` stays under `to` here only because no live `TabWin`
-    /// exists in `TABS` (with a live `TabWin`, `close_tab` moves the page to `LINGERING` and
-    /// rekeys `DOWNLOAD_TABS` to that `LINGERING` key at `lib.rs:2456-2459`).
+    /// `loading::WAITING` rekey and close cleanup are verified in `loading::tests`. On `close_tab`,
+    /// `LEFT_TABS` is owned by `Host::RunLeft`, and `DOWNLOAD_TABS` stays under `to` here only
+    /// because no live `TabWin` exists in `TABS` (with a live `TabWin`, `close_tab` moves the page
+    /// to `LINGERING` and rekeys `DOWNLOAD_TABS` to that `LINGERING` key).
     #[test]
     fn calls_and_per_tab_maps_follow_close_and_promote() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
