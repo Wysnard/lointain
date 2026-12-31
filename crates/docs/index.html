@@ -33,6 +33,11 @@ __THEME__
         background: var(--sidebar);
         transition: background-color 180ms ease, box-shadow 180ms ease;
       }
+      [data-rune-static] #top a:focus-visible {
+        outline: 2px solid var(--rune-focus);
+        outline-offset: 2px;
+        border-radius: 6px;
+      }
       html.header-scrolled:not([data-header-surface="solid"]) [data-rune-static] #top,
       html.header-scrolled:not([data-header-surface="solid"]) [data-rune-a11y] #top {
         background: color-mix(in srgb, var(--sidebar) 88%, transparent) !important;

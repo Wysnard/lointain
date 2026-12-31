@@ -83,6 +83,7 @@ fn top(s: &Docs, l: &Look, w: Width, theme_rect: Option<[f32; 4]>, framed: impl 
         .key("wordmark")
         .href(format!("{}.html", pages::ALL[0].slug))
         .label("Lointain components")
+        .h(44.0)
         .focusable(true)
         .press_on_return()
         .on_press(|s: &mut Docs, tx: &mut Tx| {
@@ -97,7 +98,7 @@ fn top(s: &Docs, l: &Look, w: Width, theme_rect: Option<[f32; 4]>, framed: impl 
     let name = row().gap(8.0).center_y().child(wordmark);
     // A phone has room for one word less.
     let name = if w == Width::Phone { name } else { name.child(text("components").font(l.fixed(14.0, 400.0)).color(l.muted_foreground)) };
-    let paths = row().href(BOARD).h(32.0).px(if w == Width::Phone { 6.0 } else { 12.0 }).center_y().hover_group().child(text("User paths").font(l.fixed(13.0, 400.0)).color(l.muted_foreground).group_color(l.foreground));
+    let paths = row().href(BOARD).h(44.0).px(if w == Width::Phone { 6.0 } else { 12.0 }).center_y().hover_group().child(text("User paths").font(l.fixed(13.0, 400.0)).color(l.muted_foreground).group_color(l.foreground));
     let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(looks(s, l, theme_rect)));
     col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.selected).a11y_hidden())
 }
