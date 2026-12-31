@@ -79,7 +79,22 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
 }
 
 fn top(s: &Docs, l: &Look, w: Width, theme_rect: Option<[f32; 4]>, framed: impl Fn(El) -> El) -> El {
-    let name = row().gap(8.0).center_y().child(horizon::wordmark(l, if w == Width::Phone { 14.0 } else { 18.0 }));
+    let wordmark = row()
+        .key("wordmark")
+        .href(format!("{}.html", pages::ALL[0].slug))
+        .label("Lointain components")
+        .focusable(true)
+        .press_on_return()
+        .on_press(|s: &mut Docs, tx: &mut Tx| {
+            if web::scroll_y() > 4.0 {
+                web::scroll_top();
+            } else {
+                s.navigate(0, tx);
+            }
+        })
+        .center_y()
+        .child(horizon::wordmark(l, if w == Width::Phone { 14.0 } else { 18.0 }));
+    let name = row().gap(8.0).center_y().child(wordmark);
     // A phone has room for one word less.
     let name = if w == Width::Phone { name } else { name.child(text("components").font(l.fixed(14.0, 400.0)).color(l.muted_foreground)) };
     let paths = row().href(BOARD).h(32.0).px(if w == Width::Phone { 6.0 } else { 12.0 }).center_y().hover_group().child(text("User paths").font(l.fixed(13.0, 400.0)).color(l.muted_foreground).group_color(l.foreground));
