@@ -855,12 +855,13 @@ examples! {
     }
 
     /// Title beside a button
-    /// For a card that is one action: `heading` is the title on its own.
+    /// The `action` is about all the card holds. `stacked` puts it under the words, where there is no
+    /// room beside the title.
     fn card_heading(l, _) {
         Card::new(l)
-            .child(row().w_full().gap(16.0).center_y()
-                .child(card::heading(l, "Updates").grow(1.0))
-                .child(Button::new(l, "Check for updates").press(open)))
+            .title("Updates")
+            .action(Button::new(l, "Check for updates").press(open))
+            .child(text("Checks automatically for new releases.").font(l.small()).color(l.muted_foreground).wrap())
             .view()
             .max_w(420.0)
     }
@@ -1341,6 +1342,18 @@ examples! {
         row.view([row.lead(shelf), row.words("Its tabs wait on the shelf"), row.action("Let go", None)]).max_w(560.0)
     }
 
+    /// A setting
+    /// Its `value` is what it is set to now. Unlike a note, it stays when the row is selected.
+    fn result_row_value(l, _) {
+        let line = |row: ResultRow, words: &str, value: &str| {
+            let dial = icon(&icons::SETTINGS, 16.0).color(l.muted_foreground);
+            row.view([row.lead(dial), row.words(words), row.value(Some(value)), row.digit(), row.action("Choose", None)])
+        };
+        col().gap(2.0).w_full().max_w(560.0)
+            .child(line(ResultRow::new(l, "Sleep tabs after").two_lines(true).selected(true), "How long a tab stays out of view", "2 h"))
+            .child(line(ResultRow::new(l, "Light or dark").two_lines(true).number(Some(2)), "For Lointain and websites", "System"))
+    }
+
     /// What is set now
     /// Return has nothing to change, so the row says so instead.
     fn result_row_current(l, _) {
@@ -1389,9 +1402,9 @@ examples! {
             .key("query")
             .on_edit(|s: &mut State| &mut s.query);
         let head = bar::head()
-            .child(parts.lead(&icons::SEARCH))
+            .child(bar::beside("lead", parts.lead(&icons::SEARCH)))
             .child(bar::field_slot(field, None))
-            .child(bar::count(l, "2 results"));
+            .child(bar::beside("count", bar::count(l, "2 results")));
         let row = |row: ResultRow, detail, glyph, verb| {
             let mark = icon(glyph, 16.0).color(l.muted_foreground);
             row.view([row.lead(mark), row.words(detail), row.digit(), row.action(verb, None)])
@@ -1434,10 +1447,10 @@ examples! {
                 true
             });
         let mut head = bar::head()
-            .child(parts.lead(&icons::SEARCH))
+            .child(bar::beside("lead", parts.lead(&icons::SEARCH)))
             .child(bar::field_slot(field, None));
         if let Some(i) = s.opened {
-            head = head.child(bar::count(l, format!("Opened {}", PAGES[i])));
+            head = head.child(bar::beside("count", bar::count(l, format!("Opened {}", PAGES[i]))));
         }
         let rows = PAGES.iter().enumerate().map(|(i, title)| {
             let row = ResultRow::new(l, *title).selected(i == s.pick);
@@ -1510,9 +1523,9 @@ examples! {
             .key("filter-space")
             .on_edit(|s: &mut State| &mut s.filter_space);
         let head = bar::head()
-            .child(parts.chip(ScopeLead::Dot(l.space), "Italy trip"))
+            .child(bar::beside("scope", parts.chip(ScopeLead::Dot(l.space), "Italy trip")))
             .child(bar::field_slot(field, None))
-            .child(IconButton::new(l, &icons::BACKSPACE, "Back").press(open));
+            .child(bar::beside("back", IconButton::new(l, &icons::BACKSPACE, "Back").press(open)));
         let row = |row: ResultRow, detail, glyph| {
             let row = row.two_lines(true);
             let mark = icon(glyph, 16.0).color(l.muted_foreground);
@@ -1533,7 +1546,7 @@ examples! {
             .key("confirm")
             .on_edit(|s: &mut State| &mut s.confirm);
         let head = bar::head()
-            .child(parts.chip(ScopeLead::Command(&icons::TRASH), "Reset settings"))
+            .child(bar::beside("scope", parts.chip(ScopeLead::Command(&icons::TRASH), "Reset settings")))
             .child(bar::field_slot(field, None));
         let reset = ResultRow::new(l, "Reset all settings to defaults").two_lines(true).selected(true).danger(true);
         let bin = icon(&icons::TRASH, 17.0).color(l.danger_tone().ink);
@@ -1546,7 +1559,8 @@ examples! {
     }
 
     /// For your agent
-    /// A line under the rows hands the words to the person’s own agent. While ⌥ is held the rows
+    /// A line under the rows hands the words to the person’s own agent, and shows them when they are
+    /// long enough to be a request (`agent_task::reads_as_task`). While ⌥ is held the rows
     /// fade and the line has the selection, so it is clear what Return does.
     fn command_bar_agent(l, _) {
         let mark = |glyph| icon(glyph, 16.0).color(l.muted_foreground);

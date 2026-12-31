@@ -120,7 +120,7 @@ fn token(rt: &mut Runtime<State>, fid: FolderId) -> String {
 fn option_return_starts_a_task_and_leaves_the_person_on_their_page() {
     let mut rt = run_scene("ask-bar", STANDARD, |_| {});
     let (tab, tabs) = (rt.state.b.current().active, rt.state.b.tabs.len());
-    assert_eq!(texts_in(&rt, "bar-ask"), ["Ask your agent", "⌥↵"]);
+    assert_eq!(texts_in(&rt, "bar-ask"), ["Ask your agent", TASK, "⌥↵"], "a request: what would be handed over");
     option_return(&mut rt);
     assert!(!rt.state.bar.open);
     assert_eq!((rt.state.b.current().active, rt.state.b.tabs.len()), (tab, tabs), "no tab of its own");
@@ -130,6 +130,22 @@ fn option_return_starts_a_task_and_leaves_the_person_on_their_page() {
     assert!(rt.state.runs.owns(fid), "the run has its token");
     // One place says how it goes: the folder has its name, its clock and its tabs.
     assert!(has_key(&rt, &format!("folder-{}", fid.0)) && !has_key(&rt, &format!("folder-run-{}", fid.0)));
+}
+
+/// Words that read as a search leave the line as it was, until ⌥ is held.
+#[test]
+fn a_search_is_not_shown_as_a_task() {
+    let mut rt = run_scene("bar-empty", STANDARD, |_| {});
+    type_text(&mut rt, "morrowmere ferry");
+    frames(&mut rt, 2);
+    assert_eq!(texts_in(&rt, "bar-ask"), ["Ask your agent", "⌥↵"]);
+}
+
+/// ⌥ held over a request changes nothing about its lines: the bar stays the size it was.
+#[test]
+fn holding_option_never_wraps_the_words_anew() {
+    let height = |scene| rect_of(&run_scene(scene, STANDARD, |_| {}), "input-slot").unwrap();
+    assert_eq!(height("ask-bar"), height("ask-bar-option"));
 }
 
 #[test]

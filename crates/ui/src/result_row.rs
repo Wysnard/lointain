@@ -7,6 +7,11 @@ use rune::{Color, Cursor, El, Span, col, el, icon, rich, row, text};
 use crate::bar::{RESULT_ROW, SCOPED_ROW, key_cap, marker, return_cap, row_number, row_radius};
 use crate::{Look, icons};
 
+/// The most room a value takes at a row's end.
+const VALUE_W: f32 = 200.0;
+/// The width of [`row_number`].
+const NUMBER_W: f32 = 22.0;
+
 /// A button beside a field that has the keys: no Tab stops there, and a press leaves the caret in the
 /// field.
 pub(crate) fn beside_field(face: El) -> rune_headless::Button {
@@ -135,6 +140,14 @@ impl<'a> ResultRow<'a> {
         words.filter(|_| !self.selected).map(|w| text(w.to_string()).font(font).color(l.muted_foreground).shrink_by(0.0))
     }
 
+    /// What it is set to now, for a setting: "On". It stays when the row is selected, before what
+    /// Return does, and a long one is cut short.
+    pub fn value(&self, words: Option<&str>) -> Option<El> {
+        let l = self.l;
+        let ink = if self.selected { l.foreground } else { l.muted_foreground };
+        words.map(|w| text(w.to_string()).key("row-value").font(l.font(12.5, 500.0)).color(ink).truncate().max_w(VALUE_W).shrink_by(0.0))
+    }
+
     /// Says that it is what is set now, when it is. The selected row of one line has a check where
     /// its `action` would be.
     pub fn now(&self) -> Option<El> {
@@ -149,6 +162,12 @@ impl<'a> ResultRow<'a> {
     /// Its number, until it is selected: the row then says ↵ there.
     pub fn digit(&self) -> Option<El> {
         self.number.filter(|_| !self.selected).map(|n| row_number(self.l, n, self.lit))
+    }
+
+    /// Its number, or as much room on a row past the ninth: for a list whose `value`s stand in one
+    /// column.
+    pub fn digit_or_room(&self) -> Option<El> {
+        self.digit().or_else(|| (!self.selected).then(|| el().w(NUMBER_W).shrink_by(0.0)))
     }
 
     /// What Right does, on a selected row that leads on. A button named `label`: a press on it does
@@ -273,7 +292,10 @@ mod tests {
             assert_eq!(shows(r.action("Open", None)), selected && !(current && two_lines), "{bits:06b}");
             // Its number is where the row says ↵ once it is selected, and a note gives way to the verb.
             assert_eq!(shows(r.digit()), numbered && !selected);
+            assert_eq!(shows(r.digit_or_room()), !selected);
             assert_eq!(shows(r.note(Some("Switch to tab"))), !selected);
+            // What a setting is set to is said on every row.
+            assert!(shows(r.value(Some("On"))) && !shows(r.value(None)));
             // What is set now is said once: by the pill, or by the check in place of the action.
             assert_eq!(shows(r.now()), current && (two_lines || !selected));
             assert_eq!(usize::from(shows(r.now())) + usize::from(current && shows(r.action("", None))), usize::from(current));

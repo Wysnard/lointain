@@ -974,6 +974,14 @@ fn ensure_history_active(s: &mut State) {
     }
 }
 
+/// Asks how much of the history to clear, on the History page. It is about the pages, not the shelf.
+pub(crate) fn ask_to_clear(s: &mut State) {
+    s.history_ui.on_shelf = false;
+    s.history_ui.filters = None;
+    s.history_ui.context = None;
+    s.history_ui.modal = Some(HistoryModal::ClearHistory { range: ClearRange::LastHour });
+}
+
 /// Picks a filter in the open menu, which closes.
 fn pick_filter(s: &mut State, entry: MenuEntry, tx: &mut Tx) {
     apply_menu_entry(s, entry);

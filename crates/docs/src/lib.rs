@@ -663,8 +663,8 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
         ]
         .concat(),
         "tile" => vec![GLOBE; 7],
-        // What is set now, then a row of the shelf and its bin.
-        "result-row" => vec!["CHECK", "ARCHIVE", "TRASH"],
+        // Two settings, what is set now, then a row of the shelf and its bin.
+        "result-row" => vec!["SETTINGS", "SETTINGS", "CHECK", "ARCHIVE", "TRASH"],
         "key-cap" => vec!["RETURN"; 2],
         // Continue: the live one, usage, and the two examples.
         "wizard" => vec!["ARROW_RIGHT"; 4],

@@ -37,7 +37,7 @@ On first launch, or later in Settings → General, Lointain can move you in from
 
 ## One bar for everything
 
-⌘T ranks your open tabs, kept links, history, web search and 62 commands as you type. Press **→** on a result for more: pick a search engine, move a tab, or preview a colour before you apply it.
+⌘T ranks your open tabs, kept links, history, web search and 68 commands as you type. Press **→** on a result for more: pick a search engine, move a tab, or preview a colour before you apply it.
 
 You can still use the mouse. There's a sidebar with your tabs, folders and pins, and you can change the shortcuts.
 

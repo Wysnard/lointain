@@ -360,7 +360,7 @@ from = "An empty tab"
 name = "Hand it a task"
 scene = "ask-bar"
 mark = "bar"
-note = "⌥↵ gives what was typed to the person's own agent instead of the search engine."
+note = "⌥↵ gives what was typed to the person's own agent instead of the search engine. When it is long enough to be a request, the agent's line shows it, and the field grows to four lines."
 
 [[journey.row.step]]
 name = "Hold ⌥"
@@ -1274,7 +1274,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "report-crash" = ["report-page"]
 "report-feedback" = ["report-private", "report-feedback-failures"]
 "recovery-unavailable" = ["recovery-split", "recovery-focused", "recovery-private"]
-"ask-bar" = ["ask-bar-private"]
+"ask-bar" = ["ask-bar-private", "ask-bar-long"]
 "bar-tab-search" = ["bar-tab-search-private"]
 "bar-duplicate" = ["bar-duplicate-switch", "bar-duplicate-private"]
 "switcher" = ["switcher-private", "switcher-sleeping"]

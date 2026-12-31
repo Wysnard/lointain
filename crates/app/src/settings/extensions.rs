@@ -15,7 +15,7 @@ use lointain_ui::labels::Badge;
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::card::Card;
 
-use super::view::{display_path, inline_err_text, Switch};
+use super::view::{card_pad, display_path, inline_err_text, Switch};
 use super::*;
 use crate::extensions::Extension;
 
@@ -39,115 +39,94 @@ fn rows(s: &State) -> Vec<RowModel<'_>> {
     }
 }
 
-/// The card: heading with Developer mode and "Get extensions", the developer tools when on,
-/// Chromium's last refusal, and the list.
+/// The installed extensions, with the ways to get one and to give one a shortcut on the title's line,
+/// and Chromium's last refusal.
 pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, stack: bool) -> El {
-    let pad = if compact { 12.0 } else { 16.0 };
     let snap = s.ext_bridge.snapshot.as_ref();
     let dev = snap.is_some_and(|x| x.developer_mode);
-    let dev_locked = snap.is_some_and(|x| x.developer_mode_locked);
-
     let store_btn = Button::new(l, "Get extensions").small().icon(&icons::ARROW_UP_RIGHT).press(|s: &mut State, tx| {
         open_store(s, CHROME_WEB_STORE);
         tx.animated();
     }).key("settings-ext-store");
-    let dev_switch = row()
-        .gap(8.0)
-        .center_y()
-        .shrink_by(0.0)
-        .child(text("Developer mode").font(l.font(12.0, 520.0)).color(if snap.is_some() { l.foreground } else { l.muted_foreground }))
-        .child(
-            Switch::new(l, "Developer mode").on(dev).press(move |s: &mut State, tx| {
-                if s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.developer_mode_locked) {
-                    s.notify("Developer mode is set by your organization");
-                } else {
-                    let on = !s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.developer_mode);
-                    s.ext_request(ExtOp::SetDeveloperMode(on), None);
-                }
-                tx.animated();
-            }).key("settings-ext-devmode")
-            .opacity(if snap.is_none() || dev_locked { 0.5 } else { 1.0 }),
-        );
     let keys_btn = Button::new(l, "Keyboard shortcuts").small().icon(&icons::KEYBOARD).press(|s: &mut State, tx| {
         s.ext_manager.shortcuts = true;
         s.ext_manager.recording_shortcut = None;
         tx.animated();
     }).key("settings-ext-shortcuts");
-    let controls = row().gap(10.0).center_y().flex_wrap().child(dev_switch).child(keys_btn).child(store_btn);
-    let head = if stack {
-        col()
-            .key("settings-chrome-ext-head")
-            .w_full()
-            .min_w(0.0)
-            .gap(8.0)
-            .child(text("EXTENSIONS").font(l.label()).color(l.muted_foreground).shrink_by(0.0))
-            .child(controls)
-    } else {
-        row()
-            .key("settings-chrome-ext-head")
-            .w_full()
-            .min_w(0.0)
-            .gap(8.0)
-            .center_y()
-            .child(text("EXTENSIONS").font(l.label()).color(l.muted_foreground).shrink_by(0.0))
-            .child(spacer())
-            .child(controls)
-    };
-
-    let mut card = Card::new(l).padding(pad).gap(12.0).view()
-        .key("settings-card-chrome-extensions")
-        .child(head);
-
-    if dev {
-        card = card.child(developer_tools(s, l));
-    }
+    let list = rows(s);
+    let mut card = Card::new(l)
+        .title("Installed")
+        .action(row().key("settings-chrome-ext-head").gap(10.0).center_y().flex_wrap().child(keys_btn).child(store_btn))
+        .stacked(narrow)
+        .padding(card_pad(compact))
+        .gap(8.0)
+        .child(note(l, spaces_note(s, list.is_empty())));
     if let Some(e) = &s.ext_bridge.error {
         card = card.child(row().key("settings-ext-error").w_full().min_w(0.0).gap(6.0).child(icon(&icons::ALERT, 13.0).color(l.danger_ink)).child(inline_err_text(l, e)));
     } else if snap.is_none() {
-        let why = if s.engine_live { "Reading your extensions from Chromium…" } else { "Changes wait for Chromium to start. Showing the extensions on disk." };
-        card = card.child(text(why).key("settings-ext-status").font(l.small()).color(l.muted_foreground).wrap());
+        let why = if s.engine_live { "Reading your extensions…" } else { "Lointain is still starting. You can change your extensions in a moment." };
+        card = card.child(note(l, why).key("settings-ext-status"));
     }
-
-    let list = rows(s);
-    if list.is_empty() {
-        card = card.child(
-            text("No extensions yet. Get one from the Chrome Web Store; it lands here, and its consent comes from Chromium.")
-                .font(l.small())
-                .color(l.muted_foreground)
-                .wrap(),
-        );
-    } else {
-        let mut items: Vec<El> = vec![];
-        for m in &list {
-            items.push(ext_row(s, l, m, narrow, stack, dev));
-        }
-        let body = Card::new(l).inset(true).rows(items).view().key("settings-ext-list");
-        card = card.child(body);
-    }
-    card.child(
-        text("Chromium makes and enforces every change here, and asks you when an extension wants more.")
-            .font(l.small())
-            .color(l.muted_foreground)
-            .wrap(),
-    )
-    .children(spaces_lines(s).into_iter().map(|line| text(line).font(l.small()).color(l.muted_foreground).wrap()))
+    card.rows(list.iter().map(|m| ext_row(s, l, m, compact, narrow, stack, dev))).view().key("settings-card-chrome-extensions")
 }
 
-/// Each Space is its own Chromium profile (`jars.rs`), and extensions follow profiles: say how,
-/// in short lines.
-pub fn spaces_lines(s: &State) -> Vec<String> {
-    let first = s.b.spaces.iter().find(|sp| !sp.private && sp.jar == lointain_core::JarId::ORIGINAL).map(|sp| sp.name.clone());
-    match first {
-        Some(n) => vec![
-            format!("Extensions from the Web Store and your config folder run in every Space, with the switches and site access you set here. Get extensions opens the store in {n}, and what you add there reaches your other Spaces the next time Lointain starts."),
-            format!("One you load unpacked runs in {n} only."),
-            "Each Space keeps its own extension data and sign-ins.".into(),
-        ],
-        None => vec![
-            "Extensions from the Web Store and your config folder run in every Space, with the switches and site access you set here. You can\u{2019}t add new ones from the Web Store: the Space it adds them to was deleted.".into(),
-            "Each Space keeps its own extension data and sign-ins.".into(),
-        ],
+fn note(l: &Look, words: impl Into<String>) -> El {
+    text(words.into()).font(l.small()).color(l.muted_foreground).wrap()
+}
+
+/// The Space whose Chromium profile extensions are added to, by name.
+fn home_space(s: &State) -> Option<&str> {
+    s.b.spaces.iter().find(|sp| !sp.private && sp.jar == lointain_core::JarId::ORIGINAL).map(|sp| sp.name.as_str())
+}
+
+/// Loaded from a folder here, by hand: it is in no list the other Spaces are given.
+fn by_hand(s: &State, i: &ExtInfo) -> bool {
+    i.unpacked() && crate::ext_manager::startup_folders_of(s, &i.id).is_empty()
+}
+
+/// Each Space is its own Chromium profile (`jars.rs`), and extensions follow profiles: say how, or
+/// where to begin with `none` installed.
+fn spaces_note(s: &State, none: bool) -> String {
+    let some_by_hand = s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.items.iter().any(|i| by_hand(s, i)));
+    let which = if some_by_hand { "All but what you loaded from a folder" } else { "These" };
+    let runs = if none {
+        "No extensions yet. Get one from the Chrome Web Store, and it shows here.".to_string()
+    } else {
+        format!("{which} run in every Space with the settings you choose here, each with its own data and sign-ins.")
+    };
+    match home_space(s) {
+        Some(n) => format!("{runs} New ones are added in {n} and reach your other Spaces the next time Lointain starts."),
+        None => format!("{runs} You can\u{2019}t add new ones from the Web Store: the Space it adds them to was deleted."),
     }
+}
+
+/// Developer mode, and its tools once it is on.
+pub(super) fn developer_card(s: &State, l: &Look, compact: bool) -> El {
+    let snap = s.ext_bridge.snapshot.as_ref();
+    let dev = snap.is_some_and(|x| x.developer_mode);
+    let locked = snap.is_some_and(|x| x.developer_mode_locked);
+    let switch = Switch::new(l, "Developer mode").on(dev).press(move |s: &mut State, tx| {
+        if s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.developer_mode_locked) {
+            s.notify("Developer mode is set by your organization");
+        } else {
+            let on = !s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.developer_mode);
+            s.ext_request(ExtOp::SetDeveloperMode(on), None);
+        }
+        tx.animated();
+    }).key("settings-ext-devmode").opacity(if snap.is_none() || locked { 0.5 } else { 1.0 });
+    let words = match home_space(s) {
+        Some(n) => format!("Try an extension from a folder on your Mac. One you load here runs in {n} only; one in your config folder runs in every Space."),
+        None => "Try an extension from a folder on your Mac. One in your config folder runs in every Space.".into(),
+    };
+    Card::new(l)
+        .title("Developer mode")
+        .action(switch)
+        .padding(card_pad(compact))
+        .gap(8.0)
+        .child(note(l, words))
+        .children(dev.then(|| developer_tools(s, l)))
+        .view()
+        .key("settings-card-ext-developer")
 }
 
 /// Opens a page of the Web Store. An extension installs into the profile of the page it is added
@@ -217,7 +196,7 @@ fn badge(l: &Look, label: &str, strong: bool) -> El {
     Badge::new(l, label).strong(strong).view().shrink_by(0.0)
 }
 
-fn ext_row(s: &State, l: &Look, m: &RowModel, narrow: bool, stack: bool, dev: bool) -> El {
+fn ext_row(s: &State, l: &Look, m: &RowModel, compact: bool, narrow: bool, stack: bool, dev: bool) -> El {
     let id = m.id.clone();
     let expanded = s.ext_manager.expanded.as_deref() == Some(m.id.as_str());
     let enabled = m.info.map_or(true, |i| i.enabled());
@@ -326,7 +305,7 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, narrow: bool, stack: bool, dev: bo
         .key(format!("settings-ext-row-{}", m.id))
         .w_full()
         .min_w(0.0)
-        .px(if narrow { 10.0 } else { 14.0 })
+        .px(card_pad(compact))
         .py(10.0)
         .gap(10.0)
         .hover_fill(l.accent)
@@ -343,7 +322,7 @@ fn details(s: &State, l: &Look, m: &RowModel, narrow: bool, dev: bool) -> El {
     let mut d = col().key(format!("settings-ext-details-{}", m.id)).w_full().min_w(0.0).pl(if narrow { 0.0 } else { 38.0 }).gap(12.0);
     let Some(i) = m.info else {
         return d.child(
-            text("Chromium has not answered yet. Its settings for this extension appear here when it does.")
+            text("Lointain is still starting. What this extension may do shows here in a moment.")
                 .font(l.small())
                 .color(l.muted_foreground)
                 .wrap(),
@@ -351,6 +330,11 @@ fn details(s: &State, l: &Look, m: &RowModel, narrow: bool, dev: bool) -> El {
     };
     if !i.description.is_empty() {
         d = d.child(text(i.description.clone()).font(l.small()).color(l.muted_foreground).wrap());
+    }
+    if by_hand(s, i)
+        && let Some(home) = home_space(s)
+    {
+        d = d.child(note(l, format!("You loaded it from a folder, so it runs in {home} only.")).key(format!("settings-ext-only-{}", i.id)));
     }
     if let Some(c) = &i.controlled_by {
         d = d.child(row().gap(6.0).center_y().child(icon(&icons::LOCK, 12.0).color(l.muted_foreground)).child(text(c.clone()).font(l.small()).color(l.muted_foreground).wrap()));
@@ -364,6 +348,9 @@ fn details(s: &State, l: &Look, m: &RowModel, narrow: bool, dev: bool) -> El {
             list = list.child(text(format!("• {p}")).font(l.small()).color(l.muted_foreground).wrap());
         }
         d = d.child(list);
+    }
+    if i.host_access.is_some() || !i.permissions.is_empty() {
+        d = d.child(note(l, "You are asked first if it ever wants more than this."));
     }
     let id = i.id.clone();
     if i.incognito.available && s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.incognito_available) {
@@ -621,36 +608,22 @@ fn footer(s: &State, l: &Look, i: &ExtInfo) -> El {
 /// Keyboard shortcuts: every turned-on extension's commands as Chromium has them, each set by
 /// pressing it (Chromium's own rules: ⌘, ⌃ or ⌥ and a letter, digit, arrow or a few named
 /// keys), cleared, and made to work only in Lointain or everywhere on the Mac.
-pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, stack: bool) -> El {
-    let r = s.theme.radius.control;
-    let pad = if compact { 12.0 } else { 16.0 };
+pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     let back = Button::new(l, "All extensions").small().icon(&icons::PUZZLE).press(|s: &mut State, tx| {
         s.ext_manager.shortcuts = false;
         s.ext_manager.recording_shortcut = None;
         tx.animated();
     }).key("settings-ext-shortcuts-back");
-    let head = if stack {
-        col().key("settings-ext-shortcuts-head").w_full().min_w(0.0).gap(8.0).child(text("KEYBOARD SHORTCUTS").font(l.label()).color(l.muted_foreground)).child(back)
-    } else {
-        row()
-            .key("settings-ext-shortcuts-head")
-            .w_full()
-            .min_w(0.0)
-            .gap(8.0)
-            .center_y()
-            .child(text("KEYBOARD SHORTCUTS").font(l.label()).color(l.muted_foreground).shrink_by(0.0))
-            .child(spacer())
-            .child(back)
-    };
-    let mut card = Card::new(l).padding(pad).gap(12.0).view()
-        .key("settings-card-ext-shortcuts")
-        .child(head);
+    let r = s.theme.radius.control;
+    // The way back comes before the list, also where it has a line of its own.
+    let card = Card::new(l).title("Keyboard shortcuts").padding(card_pad(compact)).gap(12.0);
+    let mut card = if narrow { card.child(back) } else { card.action(back) };
     if let Some(e) = &s.ext_bridge.error {
         card = card.child(row().key("settings-ext-error").w_full().min_w(0.0).gap(6.0).child(icon(&icons::ALERT, 13.0).color(l.danger_ink)).child(inline_err_text(l, e)));
     }
     let Some(snap) = &s.ext_bridge.snapshot else {
-        let why = if s.engine_live { "Reading your extensions' shortcuts from Chromium…" } else { "Shortcuts are Chromium's: they show once it starts." };
-        return card.child(text(why).key("settings-ext-status").font(l.small()).color(l.muted_foreground).wrap());
+        let why = if s.engine_live { "Reading your extensions' shortcuts…" } else { "Lointain is still starting. The shortcuts show in a moment." };
+        return card.child(text(why).key("settings-ext-status").font(l.small()).color(l.muted_foreground).wrap()).view().key("settings-card-ext-shortcuts");
     };
     let with: Vec<&ExtInfo> = snap.items.iter().filter(|i| i.enabled() && !i.commands.is_empty()).collect();
     if with.is_empty() {
@@ -660,8 +633,9 @@ pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, s
                 .font(l.small())
                 .color(l.muted_foreground)
                 .wrap(),
-        );
+        ).view().key("settings-card-ext-shortcuts");
     }
+    card = card.child(note(l, "A shortcut set to Everywhere works even while Lointain is in the background."));
     for i in with {
         let mut body = Card::new(l).inset(true).padding(0.0).gap(0.0).view()
             .key(format!("settings-ext-shortcuts-{}", i.id))
@@ -682,12 +656,7 @@ pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, s
         }
         card = card.child(body);
     }
-    card.child(
-        text("Chromium keeps these and runs them; a shortcut set to work everywhere reaches the extension even when Lointain is in the background.")
-            .font(l.small())
-            .color(l.muted_foreground)
-            .wrap(),
-    )
+    card.view().key("settings-card-ext-shortcuts")
 }
 
 /// One command: what it does, its keys (or "Press shortcut…" while recording), Edit / Clear /

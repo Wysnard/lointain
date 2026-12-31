@@ -242,9 +242,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
 
     let clear = |s: &mut State, tx: &mut Tx| {
         ensure_history_active(s);
-        s.history_ui.filters = None;
-        s.history_ui.context = None;
-        s.history_ui.modal = Some(HistoryModal::ClearHistory { range: ClearRange::LastHour });
+        super::ask_to_clear(s);
         tx.animated();
     };
     let clear_btn = if compact {

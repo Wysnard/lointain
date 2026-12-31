@@ -4,6 +4,7 @@
 
 use crate::common::*;
 use lointain::state::{BarMode, State};
+use lointain_core::commands::Kind;
 use lointain_core::scope::{BarScope, CommandScope};
 use lointain_core::url as core_url;
 use rune::{Key, Mods, Runtime, Tx};
@@ -184,6 +185,28 @@ fn bar_settings_has_single_extensions_and_mods_section_unique_keys_and_working_k
     );
 }
 
+/// A setting's value is words at its row's end; a shortcut's is a key cap for each of its keys, so
+/// the number of the row is not read as one more of them.
+#[test]
+fn a_shortcut_is_drawn_as_keys_and_a_setting_as_words() {
+    let scoped = |scope: CommandScope| {
+        run_scene("bar-settings", (1320.0, 860.0), move |s| s.bar.scope = Some(BarScope::Command(scope)))
+    };
+    let in_row = |rt: &Runtime<State>, title: &str, key: &str| {
+        let els = rt.elements();
+        let row = els.iter().find(|e| !e.exiting && e.role == "option" && e.label.as_deref() == Some(title)).unwrap_or_else(|| panic!("no row {title}"));
+        let within = format!("{}/", row.path);
+        els.iter().filter(|e| !e.exiting && e.path.starts_with(&within) &&e.key.as_deref().is_some_and(|k| k.starts_with(key))).count()
+    };
+    let rt = scoped(CommandScope::Settings);
+    assert_eq!((in_row(&rt, "Keep history for", "row-value"), in_row(&rt, "Keep history for", "row-keys")), (1, 0));
+    let ends: Vec<f32> = rt.elements().iter().filter(|e| !e.exiting && e.key.as_deref() == Some("row-value")).skip(1).map(|e| e.rect[0] + e.rect[2]).collect();
+    assert!(ends.len() > 12 && ends.iter().all(|x| (x - ends[0]).abs() < 0.5), "values stand in one column, numbered or not: {ends:?}");
+    let rt = scoped(CommandScope::Shortcuts);
+    assert_eq!((in_row(&rt, "Close tab", "row-value"), in_row(&rt, "Close tab", "row-keys")), (0, 1));
+    assert_eq!(in_row(&rt, "Next tab", "row-keys"), 2, "every key of a command");
+}
+
 #[test]
 fn suggestions_name_their_provider_once() {
     for size in [COMPACT, STANDARD] {
@@ -274,4 +297,72 @@ fn the_page_picked_for_a_query_comes_first_next_time() {
     assert_eq!(picks(&rt), vec![zeb; 4]);
     rt.update(|s, _| s.clear_history(lointain_core::history::ClearRange::All));
     assert_eq!((picks(&rt), rt.state.check_history()), (vec![], vec![]));
+}
+
+/// ⌘T, the words, Return.
+fn run_words(rt: &mut Runtime<State>, words: &str) {
+    rt.key(cmd('t'));
+    rt.frame(1.0 / 60.0);
+    type_text(rt, words);
+    press(rt, Key::Enter);
+    rt.frame(1.0 / 60.0);
+}
+
+/// The commands for everyday words lead to what the menus and buttons already do.
+#[test]
+fn everyday_words_run_what_the_buttons_do() {
+    let mut rt = main_runtime(|_| {}, STANDARD);
+    let on = rt.state.b.current().active.unwrap();
+    run_words(&mut rt, "find in page");
+    assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find);
+    press(&mut rt, Key::Escape);
+
+    run_words(&mut rt, "mute");
+    assert!(rt.state.audio.effective_muted(&rt.state, on));
+    rt.key(cmd('t'));
+    // The word for the other way round leads; this one only lists it, and Return does not undo it.
+    type_text(&mut rt, "mute");
+    assert!(rt.state.results()[0].kind == Kind::Search && rt.state.results()[1].title == "Unmute tab", "{:?}", rt.state.results());
+    press(&mut rt, Key::Escape);
+    run_words(&mut rt, "unmute");
+    assert!(!rt.state.audio.effective_muted(&rt.state, on));
+    rt.key(cmd('t'));
+    type_text(&mut rt, "unmute");
+    assert_eq!(rt.state.results()[0].kind, Kind::Search, "nothing is muted");
+    press(&mut rt, Key::Escape);
+
+    run_words(&mut rt, "new tab");
+    assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::NewTab && rt.state.bar.query.text.is_empty(), "the empty bar, as ⌘T");
+    press(&mut rt, Key::Escape);
+
+    run_words(&mut rt, "keyboard");
+    assert!(rt.state.settings_active() && rt.state.settings.section == lointain::settings::Section::Shortcuts);
+    run_words(&mut rt, "bookmarks");
+    assert!(rt.state.settings.section == lointain::settings::Section::General && rt.state.bookmark_import.active);
+    assert!(!rt.state.bookmark_import.loading, "a test looks at no real browser");
+    rt.frame(0.1);
+    assert!(info_of(&rt, "settings-import-source").unwrap().focused, "the keys go on from there");
+
+    for words in ["dark", "dark mode", "dark theme", "light mode", "night mode"] {
+        run_words(&mut rt, words);
+        assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::SettingEdit("pages.scheme"))), "{words}");
+        press(&mut rt, Key::Enter);
+        assert_eq!(rt.state.config().pages.scheme, if words == "light mode" { "light" } else { "dark" }, "{words}: the one it names is selected");
+    }
+}
+
+/// Clear history asks how much; Return pressed again clears nothing.
+#[test]
+fn clear_history_from_the_bar_only_asks() {
+    let mut rt = main_runtime(|_| {}, STANDARD);
+    let before = rt.state.history.len();
+    assert!(before > 0);
+    rt.update(|s, _| s.history_ui.on_shelf = true);
+    run_words(&mut rt, "clear history");
+    let asks = |s: &State| matches!(s.history_ui.modal, Some(lointain::history::HistoryModal::ClearHistory { .. }));
+    assert!(rt.state.history_active() && asks(&rt.state) && has_key(&rt, "history-clear-confirm"));
+    assert!(!rt.state.history_ui.on_shelf, "it is about the pages");
+    press(&mut rt, Key::Enter);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.history.len(), before);
 }

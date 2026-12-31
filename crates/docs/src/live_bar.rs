@@ -89,7 +89,6 @@ impl World {
         });
         // No notice is up here, so nothing answers one.
         items.retain(|it| !matches!(it.target, Target::Action(Action::DismissToast | Action::ToastAction)));
-        commands::drop_idle(&mut items, &self.browser);
         commands::settle_private(&mut items, &self.browser, query);
         if let Some(c) = offered {
             commands::lead_with_completion(&mut items, &self.browser, c);
@@ -578,7 +577,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
         Rows::Scoped(_) => scope::visual_mode(b.scope.as_ref(), None, &b.typed.text, 0),
     };
     let red = mode == VisualMode::Danger;
-    let parts = BarParts::new(l).scoped(scoped).danger(red);
+    let parts = BarParts::new(l).scoped(scoped).danger(red).one_line(b.completion().is_some() || lointain_core::url::is_address(&b.typed.text));
 
     // The line you type in.
     let placeholder = match &b.scope {
@@ -590,9 +589,14 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
         None => "Search, open a tab, or run a command",
     };
     let completion = b.completion();
+    let task = lointain_core::agent_task::reads_as_task(&b.typed.text);
     let mut field = parts.field(&b.typed, &scope::field_label(b.scope.as_ref(), false), placeholder)
         .key("live-bar")
-        .on_edit(|s: &mut Docs| &mut s.play.bar.typed)
+        .on_edit(|s: &mut Docs| {
+            // Pasted lines are one, as in the browser.
+            s.play.bar.typed.set_single_line(true);
+            &mut s.play.bar.typed
+        })
         .on_input_change(|s: &mut Docs, tx: &mut Tx| {
             bar_of(s).changed();
             tx.instant();
@@ -633,7 +637,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
             };
             let chip = parts.chip(lead, &name).key("live-scope");
             let chip = if leaves { chip.on_press(back) } else { chip };
-            head.child(chip).child(slot).child(IconButton::new(l, &icons::BACKSPACE, "Back").secondary().press(back).key("live-back"))
+            head.child(bar::beside("scope", chip)).child(slot).child(bar::beside("back", IconButton::new(l, &icons::BACKSPACE, "Back").secondary().press(back).key("live-back")))
         }
         None => {
             let glyph = match mode {
@@ -642,9 +646,9 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                 VisualMode::Command => &icons::COMMAND,
                 _ => &icons::SEARCH,
             };
-            let head = head.child(parts.lead(glyph)).child(slot);
+            let head = head.child(bar::beside("lead", parts.lead(glyph))).child(slot);
             let n = rows.len();
-            if b.typed.text.trim().is_empty() || n == 0 || b.agent { head } else { head.child(bar::count(l, if n < all { format!("{n} of {all} results") } else { format!("{n} result{}", if n == 1 { "" } else { "s" }) })) }
+            if b.typed.text.trim().is_empty() || n == 0 || b.agent || task { head } else { head.child(bar::beside("count", bar::count(l, if n < all { format!("{n} of {all} results") } else { format!("{n} result{}", if n == 1 { "" } else { "s" }) }))) }
         }
     };
 
@@ -793,7 +797,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
     let mut card = CommandBar::new(l).head(head).list(list).foot(foot);
     if !scoped {
         let words = b.typed.text.trim();
-        let line = bar::agent_line(l, icon(&icons::SPARK, 16.0).color(l.muted_foreground), "Ask your agent", b.agent.then_some(words), if phone { "" } else if b.asking { "↵" } else { "⌥↵" }, b.agent);
+        let line = bar::agent_line(l, icon(&icons::SPARK, 16.0).color(l.muted_foreground), "Ask your agent", (b.agent || task).then_some(words), if phone { "" } else if b.asking { "↵" } else { "⌥↵" }, b.agent);
         card = card.agent(bar::agent_strip(l, vec![line.key("live-agent").on_press(|s: &mut Docs, tx: &mut Tx| {
             let b = bar_of(s);
             (b.agent, b.asking) = (true, b.typed.text.trim().is_empty());

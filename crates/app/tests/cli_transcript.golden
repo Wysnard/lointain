@@ -317,8 +317,10 @@ sidebar.focus        Move the keys to the sidebar
 appearance.open      Colour and transparency
 settings.open        Settings
 welcome.open         Welcome and setup
+bar.open             New tab
 tab.close            Close tab
 tab.pin              Pin or unpin tab
+tab.mute             Mute tab
 tab.keep             Keep tab
 tab.return_original  Return to original URL
 tab.update_saved     Update saved URL
@@ -337,12 +339,16 @@ page.reload          Reload page
 page.back            Go back
 page.forward         Go forward
 page.copy_url        Copy page URL
+find.open            Find in page
+keys.open            Keyboard shortcuts
 config.open          Open config folder
 extensions.load      Load unpacked extension
 extensions.manage    Manage extensions
 extensions.developer_mode Toggle extension developer mode
 extensions.shortcuts Extension keyboard shortcuts
 history.open         History
+history.clear        Clear history
+bookmarks.import     Import bookmarks
 downloads.open       Downloads
 chromium.settings    Chromium settings
 chromium.passwords   Saved passwords
@@ -434,12 +440,20 @@ stdout:
     "title": "Welcome and setup"
   },
   {
+    "id": "bar.open",
+    "title": "New tab"
+  },
+  {
     "id": "tab.close",
     "title": "Close tab"
   },
   {
     "id": "tab.pin",
     "title": "Pin or unpin tab"
+  },
+  {
+    "id": "tab.mute",
+    "title": "Mute tab"
   },
   {
     "id": "tab.keep",
@@ -514,6 +528,14 @@ stdout:
     "title": "Copy page URL"
   },
   {
+    "id": "find.open",
+    "title": "Find in page"
+  },
+  {
+    "id": "keys.open",
+    "title": "Keyboard shortcuts"
+  },
+  {
     "id": "config.open",
     "title": "Open config folder"
   },
@@ -536,6 +558,14 @@ stdout:
   {
     "id": "history.open",
     "title": "History"
+  },
+  {
+    "id": "history.clear",
+    "title": "Clear history"
+  },
+  {
+    "id": "bookmarks.import",
+    "title": "Import bookmarks"
   },
   {
     "id": "downloads.open",
@@ -797,7 +827,7 @@ agents.program           Claude Code              [claude|codex]
 sidebar.extensions       On                       [bool (true|false)]
 sidebar.extension_open   Popup over page          [popover|tab]
 sidebar.popup            Top right                [right|left]
-sidebar.pinned_extensions None                     [list]
+sidebar.pinned_extensions All                      [list]
 extensions               None                     [list]
 stderr:
 
@@ -833,7 +863,7 @@ stdout:
     "value": true
   },
   {
-    "description": "Days a visited page stays in history before it is deleted for good (0 = forever). A change takes effect at the next start, or about a day later",
+    "description": "Older visits are deleted for good, at the next start or about a day later",
     "display": "1 year",
     "key": "history.keep_days",
     "section": "GENERAL",
@@ -896,7 +926,7 @@ stdout:
     "value": "DuckDuckGo"
   },
   {
-    "description": "Search URL template with {} where query words go",
+    "description": "Where a search goes, with {} for your words",
     "display": "https://duckduckgo.com/?q={}",
     "key": "search.url",
     "section": "SEARCH",
@@ -905,7 +935,7 @@ stdout:
     "value": "https://duckduckgo.com/?q={}"
   },
   {
-    "description": "Autocomplete suggestions in the command bar (auto, off, or URL with {})",
+    "description": "Searches offered in the command bar as you type",
     "display": "Auto",
     "key": "search.suggest",
     "section": "SEARCH",
@@ -914,7 +944,7 @@ stdout:
     "value": true
   },
   {
-    "description": "Bring back the tabs you had open when Lointain starts (Spaces, folders, pinned and kept tabs always come back)",
+    "description": "Bring back open tabs. Spaces, folders, pinned and kept tabs always return",
     "display": "On",
     "key": "restore_session",
     "section": "TABS",
@@ -923,7 +953,7 @@ stdout:
     "value": true
   },
   {
-    "description": "Minutes a tab stays out of view before its page is let go (0 = never)",
+    "description": "How long a tab stays out of view before its page is let go",
     "display": "2 h",
     "key": "tabs.sleep_after",
     "section": "TABS",
@@ -932,7 +962,7 @@ stdout:
     "value": 120
   },
   {
-    "description": "Past this many, the tab you left longest ago sleeps 30 s after you leave it (0 = no limit)",
+    "description": "Past this many, the tab you left longest ago goes to sleep",
     "display": "No limit",
     "key": "tabs.max_awake",
     "section": "TABS",
@@ -941,7 +971,7 @@ stdout:
     "value": 0
   },
   {
-    "description": "Days a folder or Space you let go stays on the shelf before it is deleted for good, a Space with its logins (0 = never)",
+    "description": "What you let go is then deleted for good, a Space with its logins",
     "display": "30 days",
     "key": "shelf.keep_days",
     "section": "TABS",
@@ -950,7 +980,7 @@ stdout:
     "value": 30
   },
   {
-    "description": "Swipe sideways with two fingers on the sidebar to move to the next or previous Space",
+    "description": "Two fingers sideways on the sidebar go to the next or previous Space",
     "display": "On",
     "key": "sidebar.swipe_spaces",
     "section": "SPACES AND LOGINS",
@@ -959,7 +989,7 @@ stdout:
     "value": true
   },
   {
-    "description": "Chromium offers to save passwords, in the Space you type them in. Off by default: a password manager extension does it better",
+    "description": "Kept in the Space you type them in. A password manager does it better",
     "display": "Off",
     "key": "privacy.save_passwords",
     "section": "SPACES AND LOGINS",
@@ -968,7 +998,7 @@ stdout:
     "value": false
   },
   {
-    "description": "⌥↵ hands what you typed to your agent, which works in your Space with the accounts you are signed in to there",
+    "description": "⌥↵ hands it what you typed. It works in your Space, with your accounts there",
     "display": "On",
     "key": "agents.ask",
     "section": "AGENT",
@@ -977,7 +1007,7 @@ stdout:
     "value": true
   },
   {
-    "description": "The agent your tasks go to: Claude Code or Codex.",
+    "description": "The agent your tasks go to: Claude Code or Codex",
     "display": "Claude Code",
     "key": "agents.program",
     "section": "AGENT",
@@ -995,7 +1025,7 @@ stdout:
     "value": true
   },
   {
-    "description": "Open extensions in a small popup window over the page (default) or a full tab",
+    "description": "A small popup over the page, or a full tab",
     "display": "Popup over page",
     "key": "sidebar.extension_open",
     "section": "EXTENSIONS",
@@ -1013,8 +1043,8 @@ stdout:
     "value": "right"
   },
   {
-    "description": "Extension ids kept in the sidebar's dock, in order (empty: every extension with a page)",
-    "display": "None",
+    "description": "The extensions the dock shows, in order, by their ids",
+    "display": "All",
     "key": "sidebar.pinned_extensions",
     "section": "EXTENSIONS",
     "title": "Pinned dock extensions",
@@ -1022,7 +1052,7 @@ stdout:
     "value": []
   },
   {
-    "description": "Chrome extension folders loaded at startup (applies on next launch)",
+    "description": "Folders loaded when Lointain starts. A change waits for the next start",
     "display": "None",
     "key": "extensions",
     "section": "EXTENSIONS",
@@ -1368,6 +1398,7 @@ space.forget-unused    (unbound)      Forget unused logins…
 appearance.open        (unbound)      Colour and transparency
 welcome.open           (unbound)      Welcome and setup
 tab.pin                (unbound)      Pin or unpin tab
+tab.mute               (unbound)      Mute tab
 tab.return_original    (unbound)      Return to original URL
 tab.update_saved       (unbound)      Update saved URL
 folder.new_kept        (unbound)      New kept folder
@@ -1382,6 +1413,8 @@ extensions.load        (unbound)      Load unpacked extension
 extensions.manage      (unbound)      Manage extensions
 extensions.developer_mode (unbound)      Toggle extension developer mode
 extensions.shortcuts   (unbound)      Extension keyboard shortcuts
+history.clear          (unbound)      Clear history
+bookmarks.import       (unbound)      Import bookmarks
 downloads.open         (unbound)      Downloads
 chromium.settings      (unbound)      Chromium settings
 chromium.passwords     (unbound)      Saved passwords
@@ -1874,6 +1907,12 @@ stdout:
   {
     "chords": [],
     "glyphs": "",
+    "id": "tab.mute",
+    "title": "Mute tab"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
     "id": "tab.return_original",
     "title": "Return to original URL"
   },
@@ -1954,6 +1993,18 @@ stdout:
     "glyphs": "",
     "id": "extensions.shortcuts",
     "title": "Extension keyboard shortcuts"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "history.clear",
+    "title": "Clear history"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "bookmarks.import",
+    "title": "Import bookmarks"
   },
   {
     "chords": [],

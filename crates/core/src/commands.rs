@@ -36,8 +36,12 @@ pub enum Action {
     Settings,
     /// First-run welcome and setup flow (reopenable anytime).
     Welcome,
+    /// The empty bar, as ⌘T opens it: what is typed there opens in a new tab.
+    NewTab,
     CloseTab,
     PinTab,
+    /// Mutes the active tab, or lets it sound again.
+    MuteTab,
     /// Keeps the active tab above the line; on a kept one, moves it back to regular tabs.
     KeepTab,
     /// Only moves a kept tab back. Not listed ([`Action::UNLISTED`]): [`Action::KeepTab`] does both.
@@ -69,6 +73,9 @@ pub enum Action {
     Back,
     Forward,
     CopyUrl,
+    FindInPage,
+    /// The Keyboard shortcuts page of Settings.
+    Shortcuts,
     OpenConfig,
     LoadExtension,
     /// Turns Chromium's extension Developer mode on or off (Settings → Extensions).
@@ -76,6 +83,10 @@ pub enum Action {
     ExtensionShortcuts,
     Extensions,
     History,
+    /// The History page's dialog that asks how much to clear. Clears nothing itself.
+    ClearHistory,
+    /// The import of bookmarks in Settings → General.
+    ImportBookmarks,
     Downloads,
     ChromiumSettings,
     /// The passwords Chromium saved, in the current Space.
@@ -118,7 +129,7 @@ pub fn current_id(id: &str) -> &str {
 
 impl Action {
     /// Every command the bar, Settings, keys.toml and the CLI list.
-    pub const ALL: [Action; 62] = [
+    pub const ALL: [Action; 68] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
@@ -135,8 +146,10 @@ impl Action {
         Action::Appearance,
         Action::Settings,
         Action::Welcome,
+        Action::NewTab,
         Action::CloseTab,
         Action::PinTab,
+        Action::MuteTab,
         Action::KeepTab,
         Action::ReturnToOriginal,
         Action::UpdateSavedUrl,
@@ -155,12 +168,16 @@ impl Action {
         Action::Back,
         Action::Forward,
         Action::CopyUrl,
+        Action::FindInPage,
+        Action::Shortcuts,
         Action::OpenConfig,
         Action::LoadExtension,
         Action::Extensions,
         Action::ExtensionDeveloperMode,
         Action::ExtensionShortcuts,
         Action::History,
+        Action::ClearHistory,
+        Action::ImportBookmarks,
         Action::Downloads,
         Action::ChromiumSettings,
         Action::SavedPasswords,
@@ -185,6 +202,32 @@ impl Action {
     /// Commands still run by id (a key, a mod, a script) but listed nowhere: another does the same
     /// and more.
     pub const UNLISTED: [Action; 2] = [Action::ReleaseTab, Action::ReleaseFolder];
+    /// What people reach for most, the likeliest first: among commands that match what was typed
+    /// equally well, these come first, in this order. A whole word of their name also leads over
+    /// the pages that have it: "tab" does the same after a visit to "Table tennis".
+    const EVERYDAY: [Action; 17] = [
+        Action::CloseTab,
+        Action::NewTab,
+        Action::FindInPage,
+        Action::CopyUrl,
+        Action::Reload,
+        Action::Settings,
+        Action::Shortcuts,
+        Action::History,
+        Action::Downloads,
+        Action::ToggleSidebar,
+        Action::KeepTab,
+        Action::SplitWith,
+        Action::PinTab,
+        Action::MuteTab,
+        Action::ClearHistory,
+        Action::ImportBookmarks,
+        Action::NewSpace,
+    ];
+    /// Its place in [`Action::EVERYDAY`]; every other command shares the one after the last.
+    fn everyday(self) -> usize {
+        Action::EVERYDAY.iter().position(|a| *a == self).unwrap_or(Action::EVERYDAY.len())
+    }
     pub fn id(self) -> &'static str {
         match self {
             Action::NewSpace => "space.new",
@@ -203,7 +246,9 @@ impl Action {
             Action::Appearance => "appearance.open",
             Action::Settings => "settings.open",
             Action::Welcome => "welcome.open",
+            Action::NewTab => "bar.open",
             Action::CloseTab => "tab.close",
+            Action::MuteTab => "tab.mute",
             Action::PinTab => "tab.pin",
             Action::KeepTab => "tab.keep",
             Action::ReleaseTab => "tab.release",
@@ -225,12 +270,16 @@ impl Action {
             Action::Back => "page.back",
             Action::Forward => "page.forward",
             Action::CopyUrl => "page.copy_url",
+            Action::FindInPage => "find.open",
+            Action::Shortcuts => "keys.open",
             Action::OpenConfig => "config.open",
             Action::LoadExtension => "extensions.load",
             Action::Extensions => "extensions.manage",
             Action::ExtensionDeveloperMode => "extensions.developer_mode",
             Action::ExtensionShortcuts => "extensions.shortcuts",
             Action::History => "history.open",
+            Action::ClearHistory => "history.clear",
+            Action::ImportBookmarks => "bookmarks.import",
             Action::Downloads => "downloads.open",
             Action::ChromiumSettings => "chromium.settings",
             Action::SavedPasswords => "chromium.passwords",
@@ -276,7 +325,9 @@ impl Action {
             Action::Appearance => "Colour and transparency",
             Action::Settings => "Settings",
             Action::Welcome => "Welcome and setup",
+            Action::NewTab => "New tab",
             Action::CloseTab => "Close tab",
+            Action::MuteTab => "Mute tab",
             Action::PinTab => "Pin or unpin tab",
             Action::KeepTab => "Keep tab",
             Action::ReleaseTab => "Stop keeping tab",
@@ -298,12 +349,16 @@ impl Action {
             Action::Back => "Go back",
             Action::Forward => "Go forward",
             Action::CopyUrl => "Copy page URL",
+            Action::FindInPage => "Find in page",
+            Action::Shortcuts => "Keyboard shortcuts",
             Action::OpenConfig => "Open config folder",
             Action::LoadExtension => "Load unpacked extension",
             Action::Extensions => "Manage extensions",
             Action::ExtensionDeveloperMode => "Toggle extension developer mode",
             Action::ExtensionShortcuts => "Extension keyboard shortcuts",
             Action::History => "History",
+            Action::ClearHistory => "Clear history",
+            Action::ImportBookmarks => "Import bookmarks",
             Action::Downloads => "Downloads",
             Action::ChromiumSettings => "Chromium settings",
             Action::SavedPasswords => "Saved passwords",
@@ -326,20 +381,36 @@ impl Action {
             Action::Quit => "Quit Lointain",
         }
     }
-    /// What earlier builds called the command, in lower case. Someone who types that, or most of it,
-    /// gets the command first, as they always did.
-    fn old_titles(self) -> &'static [&'static str] {
+    /// Whether `ql`, in lower case, is its title, another one, or a word that says something of its
+    /// title.
+    fn is_named(self, ql: &str) -> bool {
+        let title = self.title().to_lowercase();
+        title == ql || self.other_titles().contains(&ql) || (ql.len() >= 3 && !is_small(ql) && title.split(|c: char| !c.is_alphanumeric()).any(|w| w == ql))
+    }
+    /// What earlier builds and other browsers call the command, in lower case. Someone who types
+    /// that gets the command first.
+    fn other_titles(self) -> &'static [&'static str] {
         match self {
             Action::ArchiveSpace => &["archive this space", "archive space"],
             Action::LetGoFolder => &["archive this folder", "archive folder"],
             Action::Shelf => &["archived spaces", "archived folders"],
-            Action::KeepTab => &["keep link"],
+            Action::KeepTab => &["keep link", "bookmark", "bookmark tab", "bookmark this tab", "bookmark this page"],
+            Action::CloseTab => &["tabs"],
+            Action::Shortcuts => &["shortcut"],
+            Action::Extensions => &["extension"],
             Action::ReleaseTab => &["move to regular tabs"],
             Action::ReleaseFolder => &["move folder to regular tabs"],
             Action::CloseFolderTabs => &["close all tabs in this folder"],
+            Action::NewTab => &["open new tab", "open a new tab"],
+            Action::MuteTab => &["unmute", "unmute tab", "mute this tab", "unmute this tab", "silence tab"],
+            Action::FindInPage => &["find on page", "find in this page", "search in page", "search this page"],
+            Action::ClearHistory => &["clear browsing history", "clear browsing data", "delete history", "delete browsing history", "erase history"],
+            Action::ImportBookmarks => &["import favorites", "import favourites"],
             _ => &[],
         }
     }
+    /// One of these typed whole runs the command on Return, before a web search. So none is a word
+    /// people search for by itself ("chrome", "volume").
     pub fn keywords(self) -> &'static str {
         match self {
             Action::NewSpace => "create workspace profile",
@@ -357,7 +428,9 @@ impl Action {
             Action::Appearance => "color colors colour colours appearance theme glass translucent palette look",
             Action::Settings => "preferences customize options config shortcuts search",
             Action::Welcome => "onboarding setup migrate import browser",
+            Action::NewTab => "tabs",
             Action::CloseTab => "remove",
+            Action::MuteTab => "",
             Action::PinTab => "favorite tile",
             Action::KeepTab => "keep link preserve bookmark save marker",
             Action::ReleaseTab => "keep link release unkeep unpreserve bookmark move to regular tabs",
@@ -377,12 +450,16 @@ impl Action {
             Action::Reload => "refresh",
             Action::Back | Action::Forward => "history navigate",
             Action::CopyUrl => "link clipboard share",
+            Action::FindInPage => "",
+            Action::Shortcuts => "keys.toml rebind hotkeys shortcuts keyboard bindings",
             Action::OpenConfig => "settings preferences options customize toml",
             Action::LoadExtension => "addon plugin install unpacked",
             Action::Extensions => "addon plugin chrome://extensions lointain://extensions remove uninstall disable enable site access permissions",
             Action::ExtensionDeveloperMode => "addon plugin extensions developer mode unpacked reload inspect",
             Action::ExtensionShortcuts => "addon plugin extensions keyboard shortcuts keys commands hotkeys",
             Action::History => "visited pages past lointain://history chrome://history",
+            Action::ClearHistory => "delete remove browsing",
+            Action::ImportBookmarks => "favorites favourites",
             Action::Downloads => "files saved chrome://downloads",
             Action::ChromiumSettings => "privacy cookies site permissions autofill chrome://settings",
             Action::SavedPasswords => "passwords and privacy chromium logins export password manager",
@@ -473,19 +550,6 @@ impl Item {
             (_, words) => words,
         }
     }
-}
-
-/// Drops the commands that have nothing to act on: no tab on screen, or one that never left its
-/// address; private tabs never sleep.
-pub fn drop_idle(items: &mut Vec<Item>, b: &Browser) {
-    let active = b.current().active;
-    let away = active.and_then(|id| b.tab(id)).is_some_and(|t| t.is_away());
-    items.retain(|it| match &it.target {
-        Target::Action(Action::KeepTab) => active.is_some(),
-        Target::Action(Action::ReturnToOriginal | Action::UpdateSavedUrl) => away,
-        Target::Action(Action::SleepOthers) => !b.in_private(),
-        _ => true,
-    });
 }
 
 /// What the bar says of private browsing for `query`: reached by its own command, never as a Space
@@ -929,7 +993,7 @@ struct ActionEntry {
     /// (`Some(true)`), or while it is not.
     when_kept: Option<bool>,
     title: &'static str,
-    old_titles: &'static [&'static str],
+    other_titles: &'static [&'static str],
     title_lower: String,
     words_lower: String,
     /// `ascii_mask` of `words_lower`, and whether it is all ASCII (the mask then says it all).
@@ -937,10 +1001,11 @@ struct ActionEntry {
     words_is_ascii: bool,
 }
 
-/// The score of a query that is an earlier title, or starts one past its first word. One word alone
-/// ranks by title and keywords like any other.
-fn old_title_score(ql: &str, old: &[&str]) -> Option<(i64, Vec<usize>)> {
-    old.iter().any(|o| *o == ql || (ql.contains(' ') && o.starts_with(ql))).then_some((WORD + 100, vec![]))
+/// The score of a query that is another title of the command, but for the end of its last word:
+/// "open a" is not yet "open a new tab". One word alone ranks by title and keywords like any other.
+fn other_title_score(ql: &str, old: &[&str]) -> Option<(i64, Vec<usize>)> {
+    let words = |s: &str| s.split(' ').count();
+    old.iter().any(|o| *o == ql || (ql.contains(' ') && o.starts_with(ql) && words(ql) == words(o))).then_some((WORD + 100, vec![]))
 }
 
 fn action_entries() -> &'static [ActionEntry] {
@@ -958,40 +1023,46 @@ fn action_entries() -> &'static [ActionEntry] {
                 let words_lower = format!("{title} {}", words.keywords()).to_lowercase();
                 let words_ascii_mask = ascii_mask(words_lower.as_bytes());
                 let words_is_ascii = words_lower.is_ascii();
-                ActionEntry { action, when_kept, title, old_titles: words.old_titles(), title_lower, words_lower, words_ascii_mask, words_is_ascii }
+                ActionEntry { action, when_kept, title, other_titles: words.other_titles(), title_lower, words_lower, words_ascii_mask, words_is_ascii }
             })
             .collect()
     })
 }
 
-/// Whether a whole-folder command can run now: the active tab must be in a folder (Split with two
-/// open tabs), and the shelf is out of reach in private browsing. Other actions: true.
-pub fn folder_action_applies(action: Action, b: &Browser) -> bool {
-    FolderFacts::of(b).applies(action)
-}
-
-/// What the folder commands need to know about the active tab's folder, found once per ranking.
+/// What the commands need to know about the tab on screen and its folder, found once per ranking.
 #[derive(Clone, Copy)]
-struct FolderFacts {
+struct Facts {
     in_folder: bool,
     /// The folder is kept, and so is the active tab.
     kept: bool,
     tab_kept: bool,
     open: usize,
     private: bool,
+    /// There is a tab on screen; it shows a website, not a page of Lointain's own; it is one half
+    /// of a split; it is a kept one that left its address.
+    tab: bool,
+    website: bool,
+    split: bool,
+    away: bool,
 }
 
-impl FolderFacts {
+impl Facts {
     fn of(b: &Browser) -> Self {
         let folder = b.active_folder();
-        FolderFacts {
+        let tab = b.active_tab();
+        Facts {
             in_folder: folder.is_some(),
             kept: folder.is_some_and(|f| f.section == crate::model::Section::Kept),
             tab_kept: b.current().active.and_then(|a| b.current().tab_kind(a)) == Some(crate::model::TabKind::Kept),
             open: folder.map_or(0, |f| f.tabs.iter().filter(|&&t| b.tab(t).is_some_and(|x| x.open)).count()),
             private: b.in_private(),
+            tab: tab.is_some(),
+            website: tab.is_some_and(|t| !url::is_native(&t.url)),
+            split: tab.is_some_and(|t| b.current().split_of(t.id).is_some()),
+            away: tab.is_some_and(|t| t.is_away()),
         }
     }
+    /// Whether `action` has something to act on now. The bar offers no other.
     fn applies(self, action: Action) -> bool {
         match action {
             Action::ReleaseFolder => self.kept,
@@ -1000,15 +1071,26 @@ impl FolderFacts {
             Action::KeepFolder | Action::LetGoFolder | Action::DuplicateFolder | Action::SearchInFolder | Action::FolderColour => self.in_folder,
             // Always reachable outside private browsing: an empty shelf says so.
             Action::Shelf => !self.private,
+            Action::CloseTab | Action::PinTab | Action::KeepTab | Action::MoveTabUp | Action::MoveTabDown | Action::SplitWith | Action::NewTabInSplit => self.tab,
+            // What Chromium does to a page. Lointain draws its own pages itself.
+            Action::FindInPage | Action::MuteTab | Action::CopyUrl | Action::Reload | Action::Back | Action::Forward => self.website,
+            Action::Print | Action::DevTools | Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => self.website,
+            Action::FlipSplit | Action::SwapSplit | Action::FocusOtherSplit | Action::Unsplit => self.split,
+            Action::ReturnToOriginal | Action::UpdateSavedUrl => self.away,
+            // Private tabs never sleep, and bookmarks go into a Space that stays.
+            Action::SleepOthers | Action::ImportBookmarks => !self.private,
             _ => true,
         }
     }
 }
 
-/// Whole-folder commands that act on many tabs at once rank just under a built-in command that
-/// matches as well ("close" keeps Close tab first), and "folder" alone leads with Search in this
-/// folder, the one that changes nothing.
-const FOLDER_ACTION_SHADE: i64 = 40;
+/// Commands that act on more than the tab on screen rank just under a built-in command that
+/// matches as well ("close" and "tabs" keep Close tab first), and "folder" alone leads with Search
+/// in this folder, the one that changes nothing.
+const MANY_TABS_SHADE: i64 = 40;
+fn acts_on_many_tabs(a: Action) -> bool {
+    is_bulk_folder_action(a) || matches!(a, Action::SleepOthers | Action::Unsplit)
+}
 pub fn is_bulk_folder_action(a: Action) -> bool {
     matches!(
         a,
@@ -1375,19 +1457,21 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     let asks_to_let_go = ql.starts_with("let go")
         || (ql.len() >= 3 && "let go".starts_with(ql))
         || ql.split_whitespace().any(|w| w.len() >= 4 && ("archive".starts_with(w) || "stow".starts_with(w)));
+    // It empties every other tab: "memory" or "other" is no wish for that, and searches first.
+    let asks_to_sleep = words.iter().any(|w| matches!(*w, "sleep" | "asleep" | "unload" | "suspend"));
     let q_chars = ql.chars().count();
     let in_private = b.in_private();
     let can_archive = !in_private && b.can_archive_normal();
-    let folder_facts = FolderFacts::of(b);
+    let facts = Facts::of(b);
     let active_folder = b.active_folder();
     for entry in action_entries() {
-        // A folder command acts on the active tab's folder: none offered outside one, so they
-        // never take a row from what the query matches.
-        if !folder_facts.applies(entry.action) {
+        // One with nothing to act on (a folder command outside a folder, a split's without one) is
+        // never offered, so it takes no row from what the query matches.
+        if !facts.applies(entry.action) {
             continue;
         }
         if let Some(kept) = entry.when_kept
-            && kept != if entry.action == Action::KeepTab { folder_facts.tab_kept } else { folder_facts.kept }
+            && kept != if entry.action == Action::KeepTab { facts.tab_kept } else { facts.kept }
         {
             continue;
         }
@@ -1422,9 +1506,9 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             let dynamic_title = format!("Let go of {} Space", b.current().name);
             let dyn_lower = dynamic_title.to_lowercase();
             let dyn_words = format!("{dyn_lower} {} archive {} space {}", entry.title_lower, b.current().name.to_lowercase(), entry.action.keywords());
-            let best = old_title_score(ql, entry.old_titles)
-                .or_else(|| command_score_prepared(&pq, &dynamic_title, &dyn_lower, &dyn_words))
-                .or_else(|| command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower).map(|(s, _)| (s, vec![])));
+            let best = other_title_score(ql, entry.other_titles)
+                .or_else(|| command_score_prepared(&pq, &dynamic_title, &dyn_lower, &dyn_words, true))
+                .or_else(|| command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower, true).map(|(s, _)| (s, vec![])));
             if let Some((s, hits)) = best {
                 out.push(Item {
                     kind: Kind::Command,
@@ -1448,25 +1532,28 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             let name = f.name.to_lowercase();
             let once = if entry.action == Action::LetGoFolder { format!("archive {name}") } else { String::new() };
             let words = format!("{shown_lower} {name} {once} {}", entry.words_lower);
-            let old = old_title_score(ql, entry.old_titles).or_else(|| if once.is_empty() { None } else { old_title_score(ql, &[once.as_str()]) });
-            if let Some((s, hits)) = old.or_else(|| command_score_prepared(&pq, &shown, &shown_lower, &words)) {
-                let s = if is_bulk_folder_action(entry.action) { s - FOLDER_ACTION_SHADE } else { s };
+            let old = other_title_score(ql, entry.other_titles).or_else(|| if once.is_empty() { None } else { other_title_score(ql, &[once.as_str()]) });
+            if let Some((s, hits)) = old.or_else(|| command_score_prepared(&pq, &shown, &shown_lower, &words, true)) {
+                let s = if acts_on_many_tabs(entry.action) { s - MANY_TABS_SHADE } else { s };
                 out.push(Item { kind: Kind::Command, title: shown, subtitle: "Command".into(), target: Target::Action(entry.action), score: s, hits });
             }
             continue;
         }
         // A query byte the command's words lack fails `command_score_prepared`'s own subsequence
         // check; the masks say so without scanning the words.
-        if pq.is_ascii && entry.words_is_ascii && pq.ascii_req_mask & !entry.words_ascii_mask != 0 {
+        let other = other_title_score(ql, entry.other_titles);
+        if other.is_none() && pq.is_ascii && entry.words_is_ascii && pq.ascii_req_mask & !entry.words_ascii_mask != 0 {
             continue;
         }
-        if let Some((s, hits)) = old_title_score(ql, entry.old_titles).or_else(|| command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower)) {
+        if let Some((s, hits)) = other.or_else(|| command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower, true)) {
             // A native tab with the same title must not bury its own open command.
             // Keep an exact Space match ahead so web search still leads in that case.
             let s = if matches!(entry.action, Action::Settings | Action::History) && ql == entry.title_lower {
                 PREFIX + 9_999
-            } else if is_bulk_folder_action(entry.action) {
-                s - FOLDER_ACTION_SHADE
+            } else if entry.action == Action::SleepOthers && s < PREFIX - 100 && !asks_to_sleep {
+                s - 200
+            } else if acts_on_many_tabs(entry.action) {
+                s - MANY_TABS_SHADE
             } else {
                 s
             };
@@ -1474,7 +1561,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         }
     }
     for m in src.mods {
-        if let Some((s, hits)) = mod_score_prepared(&pq, &m.title, &m.keywords) {
+        if let Some((s, hits)) = mod_score_prepared(&pq, &m.title, &m.keywords, m.id.starts_with("move-tab:")) {
             let subtitle = if m.id.starts_with("look:") {
                 "Appearance"
             } else if m.id.starts_with("ext:") {
@@ -1498,7 +1585,22 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
 
     // Pages of the history are in their order already.
     let by_title = |a: &Item, b: &Item| if a.kind == Kind::History { std::cmp::Ordering::Equal } else { a.title.cmp(&b.title) };
-    out.sort_by(|a, b| b.score.cmp(&a.score).then(a.kind.cmp(&b.kind)).then_with(|| by_title(a, b)));
+    let everyday = |i: &Item| if let Target::Action(a) = i.target { a.everyday() } else { Action::EVERYDAY.len() };
+    out.sort_by(|a, b| b.score.cmp(&a.score).then(a.kind.cmp(&b.kind)).then_with(|| everyday(a).cmp(&everyday(b))).then_with(|| by_title(a, b)));
+    // The best command: one typed by name stays in sight however many pages match, and an everyday
+    // one leads over them. A Space of that very name is still a search first.
+    if let Some(at) = out.iter().position(|i| i.kind == Kind::Command) {
+        let space = b.spaces.iter().any(|s| !s.private && s.name.trim().eq_ignore_ascii_case(q));
+        let to = match out[at].target {
+            Target::Action(a) if !space && a.everyday() < Action::EVERYDAY.len() && a.is_named(ql) => 0,
+            _ if out[at].score >= WORD - 200 => 7,
+            _ => at,
+        };
+        if to < at {
+            let command = out.remove(at);
+            out.insert(to, command);
+        }
+    }
     out.truncate(9);
 
     match typed {
@@ -1712,18 +1814,26 @@ fn loose(t: &[char]) -> (Vec<char>, Vec<usize>) {
     (out, map)
 }
 
+/// Words of the titles that say nothing by themselves: "for" is no name of Check for updates.
+fn is_small(word: &str) -> bool {
+    matches!(word, "the" | "and" | "for" | "with" | "this" | "out" | "other")
+}
+
 /// A command matches on its title, or on a keyword that starts with the query. Scattered
 /// letters across keywords ("arc" in "toggle sidebar … recent") are noise, not a match.
-fn command_score_prepared(pq: &PreparedQuery, title: &str, title_lower: &str, words_lower: &str) -> Option<(i64, Vec<usize>)> {
+/// `whole_words`: of a built-in command ("Move tab to Work" too), whose title is made of ordinary words, only the first word
+/// may be cut short to lead; an extension's or a mod's name is found by any start.
+fn command_score_prepared(pq: &PreparedQuery, title: &str, title_lower: &str, words_lower: &str, whole_words: bool) -> Option<(i64, Vec<usize>)> {
     let ql = pq.ql.as_str();
     if pq.is_ascii && words_lower.is_ascii() && !pq.ascii_subseq_ok(words_lower.as_bytes()) {
         return None;
     }
     // A whole keyword ("settings" for Open config folder) is as strong as a title prefix.
     // The whole title typed ("history") beats a command that only lists it as a keyword.
-    if ql.len() >= 3 {
+    if ql.len() >= 3 && !(whole_words && is_small(ql)) {
+        // Of several words ("new tab"), it also beats a longer title that starts with it.
         if title_lower == ql {
-            return Some((WORD + 100, vec![]));
+            return Some((if ql.contains(' ') { PREFIX } else { WORD } + 100, vec![]));
         }
         // A whole word of the title ("paper" in "Theme: Paper") beats a command that only has it
         // as a keyword.
@@ -1735,12 +1845,19 @@ fn command_score_prepared(pq: &PreparedQuery, title: &str, title_lower: &str, wo
             return Some((WORD + 50, vec![]));
         }
     }
-    score_prepared(pq, title, true)
+    let found = score_prepared(pq, title, true);
+    // The start of a later word of a command's title ("book" of Import bookmarks) is no more a
+    // name of it than the start of a keyword: both are listed, after the web search.
+    let later = whole_words && !ql.contains(' ') && found.as_ref().is_some_and(|(s, _)| (WORD..PREFIX - 100).contains(s));
+    if later {
+        return found.map(|(s, hits)| (s - 200, hits));
+    }
+    found
         .filter(|(s, _)| pq.dense(*s))
         .or_else(|| score_prepared(pq, words_lower, false).filter(|(s, _)| *s >= WORD).map(|(s, _)| (s - 200, vec![])))
 }
 
-fn mod_score_prepared(pq: &PreparedQuery, title: &str, keywords: &str) -> Option<(i64, Vec<usize>)> {
+fn mod_score_prepared(pq: &PreparedQuery, title: &str, keywords: &str, whole_words: bool) -> Option<(i64, Vec<usize>)> {
     if pq.is_ascii && title.is_ascii() && keywords.is_ascii() {
         // Fast reject: check if `ascii_req` is a subsequence across `title` + `keywords` without allocating.
         let req = &pq.ascii_req;
@@ -1763,7 +1880,7 @@ fn mod_score_prepared(pq: &PreparedQuery, title: &str, keywords: &str) -> Option
     }
     let title_lower = title.to_lowercase();
     let words_lower = format!("{title_lower} {}", keywords.to_lowercase());
-    command_score_prepared(pq, title, &title_lower, &words_lower)
+    command_score_prepared(pq, title, &title_lower, &words_lower, whole_words)
 }
 
 #[cfg(test)]

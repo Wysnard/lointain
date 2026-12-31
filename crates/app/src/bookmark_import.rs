@@ -275,6 +275,9 @@ pub fn resolved_dest_space(s: &State) -> Option<SpaceId> {
     s.b.spaces.iter().find(|sp| !sp.private).map(|sp| sp.id)
 }
 
+/// The menu of browsers and files to import from.
+pub(crate) const SOURCE_KEY: &str = "settings-import-source";
+
 /// Opens the inline Import bookmarks view inside Settings → General.
 pub fn open(s: &mut State) {
     s.bookmark_import.active = true;
@@ -285,8 +288,11 @@ pub fn open(s: &mut State) {
     s.bookmark_import.origins = migrate::load_origins(&s.dir);
     s.bookmark_import.dest_new = false;
     s.bookmark_import.only_bookmarks = false;
-    // Read anew each time: the other browser may have gone on.
-    start_initial_scan(s);
+    // Read anew each time: the other browser may have gone on. Only in the real app: a scene or a
+    // test never looks at the browsers of whoever runs it.
+    if s.engine_live {
+        start_initial_scan(s);
+    }
 }
 
 /// Closes the inline Import subview back to Settings → General. What is still being read is dropped:
@@ -840,10 +846,7 @@ pub fn entry_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool) ->
     };
 
     Some(
-        Card::new(l).padding(pad).gap(14.0).view()
-            .key("settings-card-import-bookmarks")
-            .child(card::heading(l, "Another browser"))
-            .child(body),
+        Card::new(l).title("Another browser").padding(pad).child(body).view().key("settings-card-import-bookmarks"),
     )
 }
 
@@ -941,7 +944,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         ImportSource::File { .. } => "",
     };
     // A file is no choice of the list: its name stands where a browser's would.
-    let source_btn = Dropdown::new(l, "settings-import-source", "Import from")
+    let source_btn = Dropdown::new(l, SOURCE_KEY, "Import from")
         .options(browsers)
         .current(picked)
         .placeholder(st.source.label())

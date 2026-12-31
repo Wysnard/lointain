@@ -8,7 +8,7 @@
 
 ## One command bar for everything
 
-Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, and **63 built-in commands** as you type.
+Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, and **68 built-in commands** as you type.
 
 - **Smart ranking and inline completion.** Queries without a strong tab or command match put web search first, with live suggestions underneath (off in private browsing). Pages from your history are ordered by how well they match and by how often and how recently you visited them, so this week's page comes before last year's. A page you pick a few times for the same letters comes first for them; the bar remembers that with your history, clears it with your history, and never learns in private browsing. Several words match in any order, in the title or the address (`booking ortisei`). Typing a visited host (`gi` → `github.com`) completes inline: press **→** to accept or **Enter** to open.
 - **Fast keyboard navigation.** Cycle results with **↓ / ↑** or **Tab / ⇧Tab**. Press **→** on a Space, command, or empty bar to open follow-up options: switch search engines, search in a split or private tab, move tabs, or preview Space colours live.
@@ -41,7 +41,7 @@ A Space is a context. Inside it, folders are the single way to group tabs.
 
 ## Ask your agent
 
-Type what you want done in **⌘T** and press **⌥↵** (or click **Ask your agent** under the results). Plain **↵** does what it always did. You stay on your page. Each Space has one agent at a time, and another Space can have its own.
+Type what you want done in **⌘T** and press **⌥↵** (or click **Ask your agent** under the results). A long task wraps as you write it. Plain **↵** does what it always did. You stay on your page. Each Space has one agent at a time, and another Space can have its own.
 
 - **What it uses.** The Claude Code or Codex installed on your Mac, signed in as you signed it in (a subscription, an API account, a gateway or a cloud provider; an API key set in a shell reaches it only when Lointain was started from that shell, not from Finder or the Dock). The welcome asks which of the two it is to be, or neither for now; change it in Settings → Agent (typing “codex” in **⌘T** finds the choice too). Until you choose, it is Claude Code. Lointain never reads the agent's own credentials. The welcome says whether your agent is installed and signed in, and opens Terminal on its own installer or sign-in when it is not (nothing is installed until you type y there); to see that again, open Settings → Agent.
 - **Codex on your ChatGPT plan.** Instead of Codex's own sign-in, you can connect your ChatGPT account to Lointain: Settings → Agent → Codex → **Continue with ChatGPT**, for ChatGPT Plus and Pro. OpenAI's page opens in a tab, and you allow Lointain to use your plan there; it gets no access to your conversations. Codex still has to be installed. Your tasks then count toward your plan, and **Manage usage** opens the page where you see that and limit it. The connection is kept in a file only your user can read (`chatgpt.json`, in the config folder), not in your Keychain. **Disconnect** deletes it, stops the tasks that use it, and puts Codex back on its own sign-in. If the connection ends, a task says so: it never goes on with another account by itself.

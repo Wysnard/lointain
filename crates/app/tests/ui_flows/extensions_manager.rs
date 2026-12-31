@@ -22,7 +22,7 @@ use lointain_core::url;
 use lointain_engine::seam::{Replay, Step};
 use lointain_engine::{Command, Event, MANAGER};
 use lointain_engine::seam::Host;
-use rune::{App, ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
 use crate::common::{assert_inside_x, find_el, maybe_el, rects_overlap, run_scene};
 
@@ -220,7 +220,7 @@ fn turning_an_extension_off_asks_chromium_and_shows_its_read() {
     assert!(!sent(&replay).iter().any(|c| matches!(c, Command::FocusPage(MANAGER))), "the manager page never takes focus");
     let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 900.0), Env::new(true, 1.0));
     rt.frame(0.0);
-    assert!(texts(&rt).iter().any(|t| t.starts_with("Reading your extensions from Chromium")), "{:?}", texts(&rt));
+    assert!(texts(&rt).iter().any(|t| t.starts_with("Reading your extensions")), "{:?}", texts(&rt));
 
     // Loaded: the first read goes out.
     rt.update(|s, tx| {
@@ -758,8 +758,8 @@ fn pins_from_settings_update_the_dock_and_config() {
     assert!(rt.state.ext_manager.pins_cleared);
     assert!(toolbar_extensions(&rt.state).0.is_empty());
 
-    // The two cards stay: toolbar & popups, extensions.
-    assert!(rt.presented("settings-card-toolbar-&-popups").is_some());
+    // The two cards stay: dock and popups, installed.
+    assert!(rt.presented("settings-card-dock-and-popups").is_some());
     assert!(rt.presented("settings-card-chrome-extensions").is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -903,25 +903,62 @@ fn settings_matches_the_dock_and_one_unpin_removes_one() {
     assert_eq!(label(&rt, &ids[3]), "Pin Extension 3 to dock");
 }
 
-fn heading_rect_of(els: &[ElementInfo]) -> [f32; 4] {
-    els.iter()
-        .find(|e| e.text.as_deref() == Some("EXTENSIONS") && !e.exiting && e.path.contains("settings-chrome-ext-head"))
-        .map(|e| e.rect)
-        .expect("EXTENSIONS heading")
+/// An extension loaded by hand says where it runs, on itself; one from the Web Store does not.
+#[test]
+fn an_unpacked_extension_says_it_runs_in_one_space() {
+    let only = |scene: &str| texts(&run_scene(scene, (1320.0, 1400.0), |_| {})).iter().filter(|t| t.ends_with("runs in Personal only.")).count();
+    assert_eq!(only("settings-extensions-developer"), 1);
+    assert_eq!(only("settings-extensions-details"), 0);
+}
+
+/// The bar says what the dock shows: all of them until one is chosen, none after the last unpin.
+#[test]
+fn the_bar_says_what_the_dock_shows() {
+    let value = |rt: &mut Runtime<State>| {
+        rt.state.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Settings));
+        rt.state.scope_items().into_iter().find(|r| r.title == "Pinned dock extensions").and_then(|r| r.value)
+    };
+    let mut rt = run_scene("settings-extensions", (1320.0, 860.0), |s| s.ext_manager.pins_cleared = false);
+    assert_eq!(value(&mut rt).as_deref(), Some("All"));
+    rt.state.ext_manager.pins_cleared = true;
+    assert_eq!(value(&mut rt).as_deref(), Some("None"));
+}
+
+/// In the smallest window the way back from the shortcuts is over the list, on screen; and with
+/// nothing installed the card says so first.
+#[test]
+fn a_small_pane_keeps_the_way_back_and_an_empty_list_says_so() {
+    let rt = run_scene("settings-extensions-shortcuts", (640.0, 480.0), |_| {});
+    let [_, y, _, h] = find_el(&rt.elements(), "settings-ext-shortcuts-back").rect;
+    assert!(y + h < 480.0, "the way back is at {y}");
+    let rt = run_scene("settings-extensions", (1320.0, 860.0), |s| s.extensions.clear());
+    let says = texts(&rt);
+    assert!(says.iter().any(|t| t.starts_with("No extensions yet.")) && !says.iter().any(|t| t.contains("run in every Space")), "{says:?}");
+}
+
+/// A search for Developer mode shows its switch without scrolling, whichever view was left open.
+#[test]
+fn a_search_finds_developer_mode_at_once() {
+    for scene in ["settings-extensions", "settings-extensions-shortcuts"] {
+        for words in ["developer mode", "load unpacked"] {
+            let rt = run_scene(scene, (1320.0, 860.0), |s| s.settings.search = rune::TextEdit::new(words));
+            let [_, y, _, h] = find_el(&rt.elements(), "settings-ext-devmode").rect;
+            assert!(y + h < 860.0, "{scene}, {words:?}: the switch is at {y}");
+        }
+    }
 }
 
 #[test]
 fn settings_extensions_heading_never_overlaps_buttons_across_breakpoint() {
     for (scene, is_private) in [("settings-extensions", false), ("settings-private", true)] {
         for (size, expect_stacked) in [
-            ((720.0, 480.0), true),   // compact nav, inner ~408pt < 600
-            ((930.0, 640.0), false),  // just below 680pt nav breakpoint, inner ~618pt >= 600
-            ((940.0, 640.0), true),   // just above 680pt nav breakpoint, side nav shrinks inner to ~379pt < 600
-            ((960.0, 640.0), true),   // side nav inner ~399pt < 600
-            ((1014.0, 640.0), true),  // inner ~453pt: three chips no longer fit beside the heading
-            ((1156.0, 640.0), true),  // adjacent below the 600pt inner threshold (inner ~595pt)
-            ((1166.0, 640.0), false), // adjacent above it (inner ~605pt)
-            ((1320.0, 860.0), false), // desktop full card (inner 648pt)
+            ((640.0, 480.0), true),   // a narrow pane: the buttons go under the title
+            ((720.0, 480.0), false),  // compact nav
+            ((930.0, 640.0), false),  // just below 680pt nav breakpoint
+            ((940.0, 640.0), false),  // just above it: the side nav leaves the card its least room
+            ((1156.0, 640.0), false), // a row's own controls under its name
+            ((1176.0, 640.0), false), // and beside it
+            ((1320.0, 860.0), false), // desktop full card
         ] {
             let rt = run_scene(scene, size, |s| {
                 if is_private {
@@ -930,43 +967,42 @@ fn settings_extensions_heading_never_overlaps_buttons_across_breakpoint() {
             });
             let els = rt.elements();
             let card = find_el(&els, "settings-card-chrome-extensions").rect;
-            let toolbar_btn = find_el(&els, "settings-ext-devmode").rect;
             let manage_btn = find_el(&els, "settings-ext-store").rect;
             let keys_btn = find_el(&els, "settings-ext-shortcuts").rect;
-            assert_inside_x(&format!("{scene} {size:?} keys_btn"), card, keys_btn);
-            assert!(!rects_overlap(heading_rect_of(&els), keys_btn) && !rects_overlap(keys_btn, manage_btn) && !rects_overlap(keys_btn, toolbar_btn));
             let heading = els
                 .iter()
-                .find(|e| e.text.as_deref() == Some("EXTENSIONS") && !e.exiting && e.path.contains("settings-chrome-ext-head"))
-                .unwrap_or_else(|| panic!("{scene} {size:?}: missing EXTENSIONS heading"));
+                .find(|e| e.text.as_deref() == Some("Installed") && !e.exiting && e.path.contains("settings-card-chrome-extensions"))
+                .unwrap_or_else(|| panic!("{scene} {size:?}: missing the Installed heading"));
 
             if let Some(ts) = heading.text_size {
                 assert!(
                     heading.rect[2] + 1.0 >= ts[0],
-                    "{scene} {size:?}: EXTENSIONS squeezed to {}pt (needs {}pt)",
+                    "{scene} {size:?}: Installed squeezed to {}pt (needs {}pt)",
                     heading.rect[2],
                     ts[0]
                 );
             }
             assert_inside_x(&format!("{scene} {size:?} heading"), card, heading.rect);
-            assert_inside_x(&format!("{scene} {size:?} toolbar_btn"), card, toolbar_btn);
+            assert_inside_x(&format!("{scene} {size:?} keys_btn"), card, keys_btn);
             assert_inside_x(&format!("{scene} {size:?} manage_btn"), card, manage_btn);
-            assert!(!rects_overlap(heading.rect, toolbar_btn));
+            assert!(!rects_overlap(heading.rect, keys_btn));
             assert!(!rects_overlap(heading.rect, manage_btn));
-            assert!(!rects_overlap(toolbar_btn, manage_btn));
+            assert!(!rects_overlap(keys_btn, manage_btn));
+            // Developer mode is a card of its own, and its switch keeps in it.
+            assert_inside_x(&format!("{scene} {size:?} developer mode"), find_el(&els, "settings-card-ext-developer").rect, find_el(&els, "settings-ext-devmode").rect);
             if expect_stacked {
                 assert!(
-                    heading.rect[1] + heading.rect[3] <= toolbar_btn[1] + 0.5,
+                    heading.rect[1] + heading.rect[3] <= keys_btn[1] + 0.5,
                     "{scene} {size:?}: expected stacked heading {:?} above {:?}",
                     heading.rect,
-                    toolbar_btn
+                    keys_btn
                 );
             } else {
                 assert!(
-                    (heading.rect[1] - toolbar_btn[1]).abs() < 20.0,
+                    (heading.rect[1] - keys_btn[1]).abs() < 20.0,
                     "{scene} {size:?}: expected inline heading {:?} beside {:?}",
                     heading.rect,
-                    toolbar_btn
+                    keys_btn
                 );
             }
 

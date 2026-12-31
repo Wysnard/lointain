@@ -3602,6 +3602,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             },
         );
     }),
+    // `ask-bar` with a longer task: the field grows with it. New scenes go last, as the dark
+    // check gives each a colour by its place.
+    ("ask-bar-long", |s| {
+        demo_ask_bar(s);
+        demo_type(s, DEMO_LONG_TASK);
+    }),
     // Settings → General → Move in from Safari, which macOS keeps to itself until the person allows it.
     ("settings-general-import-safari", |s| {
         s.open_settings_section(settings::Section::General);
@@ -3614,23 +3620,23 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // Settings → General → Move in: what will come from Arc, before it is asked for.
     ("settings-general-import-plan", |s| {
         s.open_settings_section(settings::Section::General);
-        crate::move_in::seed_demo_plan(s);
+        demo_move_in_plan(s);
     }),
     // Arc a second time: what is new, what is kept in another Space already, what was removed since.
     ("settings-general-import-again", |s| {
         s.open_settings_section(settings::Section::General);
-        crate::move_in::seed_demo_again(s);
+        demo_move_in_again(s);
     }),
     // The same afterwards: the Spaces that came.
     ("settings-general-import-moved", |s| {
         s.open_settings_section(settings::Section::General);
-        crate::move_in::seed_demo_moved(s);
+        demo_moved_in(s);
     }),
     // Welcome Make it yours after moving in from Arc: the preview shows the person's own Space.
     ("welcome-look-arc-done", |s| {
         use lointain_core::import::BrowserKind;
         s.b = lointain_core::Browser::new_profile();
-        crate::move_in::seed_demo_moved(s);
+        demo_moved_in(s);
         s.bookmark_import.active = false;
         let moved = s.bookmark_import.moved.take().expect("the scene moves in");
         s.welcome.seed_demo(welcome::Step::MakeItYours);
@@ -4119,6 +4125,9 @@ fn demo_run(s: &mut State, agent: lointain_core::FolderId, ago_ms: i64) {
 
 /// The run of `demo_folders` with a question open, asked long enough ago to be answered.
 const DEMO_TASK: &str = "Find the last Sunday ferry to Morrowmere and tell me when it leaves";
+
+/// A task of several lines.
+const DEMO_LONG_TASK: &str = "Find the last Sunday ferry to Morrowmere, check that the museum is still open when it lands, and look for a quiet place to stay near the harbour for two nights, under 120 a night, with breakfast";
 
 fn demo_ask_bar(s: &mut State) {
     s.bar.open = true;
@@ -4761,4 +4770,82 @@ pub(crate) fn start_visits(s: &mut State) {
         }
     }
     s.use_history(store);
+}
+
+// ---- Moving in from Arc ----------------------------------------------------------------------
+
+/// Arc, read and not moved in yet: made up.
+fn demo_move_in_plan(s: &mut State) {
+    use lointain_core::import::{ImportBundle, ImportedBookmark, ImportedGroup, ImportedHistory, ImportedSpace, ImportedTab};
+    bookmark_import::seed_demo_preview(s);
+    s.bookmark_import.only_bookmarks = false;
+    s.bookmark_import.dest_space = None;
+    s.bookmark_import.source = bookmark_import::ImportSource::Browser(lointain_core::import::BrowserKind::Arc);
+    let link = |title: &str, folder: Option<&str>| ImportedBookmark {
+        title: title.into(),
+        url: format!("https://{}.example/", title.to_lowercase().replace(' ', "-")),
+        folder: folder.map(str::to_string),
+    };
+    let tab = |title: &str| ImportedTab { title: title.into(), url: link(title, None).url };
+    let pins = vec![link("Mail", None), link("Calendar", None), link("Notes", None), link("Music", None)];
+    let own = |hex: &str| Some(lointain_core::SpaceColor::Own(hex.into()));
+    let bundle = ImportBundle {
+        spaces: vec![
+            ImportedSpace {
+                source: "arc/1".into(),
+                name: "Studio".into(),
+                colour: own("#E0708A"),
+                pins: pins.clone(),
+                kept: vec![link("Moodboard", None), link("Client portal", None)],
+                bookmarks: vec![link("Type specimens", Some("Reference")), link("Grid systems", Some("Reference")), link("March invoice", Some("Invoices"))],
+                tabs: vec![tab("Poster draft"), tab("Paper samples")],
+                ..Default::default()
+            },
+            ImportedSpace {
+                source: "arc/2".into(),
+                name: "Kitchen".into(),
+                colour: own("#5FA777"),
+                pins,
+                kept: vec![link("Sourdough", None)],
+                groups: vec![ImportedGroup { name: "Sunday lunch".into(), colour: None, tabs: vec![tab("Braised leeks"), tab("Lemon tart")] }],
+                ..Default::default()
+            },
+        ],
+        history: (0..4210).map(|i| ImportedHistory { url: format!("https://visited.example/{i}"), title: format!("Page {i}"), visits: 1, last: 1_797_000_000 - i }).collect(),
+        archive: (0..12).map(|i| tab(&format!("Closed {i}"))).collect(),
+        archive_name: "Arc Archive",
+        left_out: 2,
+        ..Default::default()
+    };
+    s.bookmark_import.found = Some(Ok(bundle));
+    crate::move_in::replan(s);
+}
+
+/// The same, moved in.
+fn demo_moved_in(s: &mut State) {
+    demo_move_in_plan(s);
+    crate::move_in::move_in(s);
+}
+
+/// Arc once more: since the first move, one link was removed, another folder came up there, and its
+/// links are kept in Work already.
+fn demo_move_in_again(s: &mut State) {
+    use lointain_core::import::ImportedBookmark;
+    demo_move_in_plan(s);
+    let Some(Ok(mut found)) = s.bookmark_import.found.clone() else { return };
+    crate::move_in::move_in(s);
+    s.bookmark_import.moved = None;
+    if let Some(&id) = s.b.tabs.iter().find(|(_, t)| t.title == "Moodboard").map(|(id, _)| id) {
+        let _ = s.b.close_tab(id);
+    }
+    let work = s.b.spaces.iter().find(|sp| sp.name == "Work").map(|sp| sp.id);
+    for i in 1..=4 {
+        let link = ImportedBookmark { title: format!("Font foundry {i}"), url: format!("https://foundry{i}.example/"), folder: Some("Foundries".into()) };
+        if let Some(work) = work {
+            let _ = s.b.add_kept_link(work, &link.url, &link.title, None, None);
+        }
+        found.spaces[0].bookmarks.push(link);
+    }
+    s.bookmark_import.found = Some(Ok(found));
+    crate::move_in::replan(s);
 }
