@@ -2376,6 +2376,33 @@ mod tests {
     }
 
     #[test]
+    fn cdp_eval_and_screenshot_decoders_handle_exceptions_undefined_and_bad_payloads() {
+        // extract_eval_value: CDP failure, invalid JSON, JS exceptions (description > text > fallback), undefined -> null.
+        assert_eq!(extract_eval_value(false, "disconnected").unwrap_err(), "CDP error: disconnected");
+        assert!(extract_eval_value(true, "not-json").unwrap_err().starts_with("invalid CDP JSON: "));
+        let with_desc = serde_json::json!({
+            "exceptionDetails": { "text": "Uncaught", "exception": { "description": "TypeError: nope" } }
+        })
+        .to_string();
+        assert_eq!(extract_eval_value(true, &with_desc).unwrap_err(), "TypeError: nope");
+        let with_text = serde_json::json!({ "exceptionDetails": { "text": "SyntaxError" } }).to_string();
+        assert_eq!(extract_eval_value(true, &with_text).unwrap_err(), "SyntaxError");
+        let bare_exc = serde_json::json!({ "exceptionDetails": {} }).to_string();
+        assert_eq!(extract_eval_value(true, &bare_exc).unwrap_err(), "JavaScript exception");
+        let undef = serde_json::json!({ "result": { "type": "undefined" } }).to_string();
+        assert_eq!(extract_eval_value(true, &undef).unwrap(), serde_json::Value::Null);
+        let obj_no_val = serde_json::json!({ "result": { "type": "object", "className": "Window" } }).to_string();
+        assert_eq!(extract_eval_value(true, &obj_no_val).unwrap()["className"], "Window");
+
+        // decode_screenshot_response: ok, CDP error, invalid JSON, missing data field.
+        let ok_shot = decode_screenshot_response(true, r#"{"data":"iVBORw0KGgo="}"#);
+        assert!(ok_shot.ok && ok_shot.data.unwrap()["data_base64"] == "iVBORw0KGgo=");
+        assert_eq!(decode_screenshot_response(false, "not attached").error.as_deref(), Some("screenshot failed: not attached"));
+        assert_eq!(decode_screenshot_response(true, "{").error.as_deref(), Some("invalid screenshot JSON from Chromium"));
+        assert_eq!(decode_screenshot_response(true, "{}").error.as_deref(), Some("Chromium returned no screenshot data"));
+    }
+
+    #[test]
     fn a_request_line_round_trips_and_bad_lines_answer_an_error() {
         let (mut client, server) = UnixStream::pair().unwrap();
         client.write_all(b"{\"op\":\"status\"}\n").unwrap();

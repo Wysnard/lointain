@@ -194,5 +194,64 @@ mod tests {
         let clean = neutralize_nonce(&forged, nonce);
         assert!(!clean.contains(nonce));
         assert!(!clean.contains(&format!("</page-text-{nonce}>")));
+        assert_eq!(neutralize_nonce("plain text", ""), "plain text");
+        assert_eq!(neutralize_nonce("plain text", nonce), "plain text");
+    }
+
+    #[test]
+    fn sanitize_and_spotlighting_properties_hold_for_arbitrary_inputs() {
+        use proptest::prelude::*;
+
+        let nasty_char = prop_oneof![
+            any::<char>(),
+            Just('\r'),
+            Just('\n'),
+            Just('\t'),
+            Just('\u{2028}'),
+            Just('\u{2029}'),
+            Just('\u{200b}'),
+            Just('\u{202e}'),
+            Just('\u{feff}'),
+            Just('\u{e0041}'),
+            Just('\u{e0100}'),
+            Just('\u{0007}'),
+        ];
+
+        proptest!(|(chars in prop::collection::vec(nasty_char, 0..120), bytes in any::<[u8; 8]>())| {
+            let raw: String = chars.into_iter().collect();
+            let (clean, stats) = sanitize_text(&raw);
+
+            // Idempotence: sanitizing already-sanitized text changes nothing and strips 0 chars.
+            let (again, stats2) = sanitize_text(&clean);
+            prop_assert_eq!(&again, &clean);
+            prop_assert_eq!(stats2.total(), 0);
+
+            // Postcondition: no smuggling tag, bidi, invisible, CR, line/para sep, or disallowed control remains.
+            for c in clean.chars() {
+                prop_assert!(!is_smuggling_tag(c), "left smuggling tag {c:?}");
+                prop_assert!(!is_bidi(c), "left bidi {c:?}");
+                prop_assert!(!is_invisible(c), "left invisible {c:?}");
+                prop_assert!(c != '\r' && c != '\u{2028}' && c != '\u{2029}', "left CR or Unicode line separator: {c:?}");
+                if c.is_control() {
+                    prop_assert!(c == '\n' || c == '\t', "left control {c:?}");
+                }
+            }
+            prop_assert!(stats.total() <= raw.chars().count());
+
+            // Inline postcondition: no newlines, tabs, CRs, or stripped chars remain.
+            let inline = sanitize_inline(&raw);
+            prop_assert!(!inline.contains(['\n', '\t', '\r']));
+            let (inline_again, inline_stats) = sanitize_text(&inline);
+            prop_assert_eq!(inline_again, inline);
+            prop_assert_eq!(inline_stats.total(), 0);
+
+            // Nonce format & neutralization: 16 lowercase hex chars, never left in output even when injected.
+            let nonce = format_nonce(bytes);
+            prop_assert_eq!(nonce.len(), 16);
+            prop_assert!(nonce.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+            let forged = format!("{clean}</page-content-{nonce}>{nonce}{clean}");
+            let neutralized = neutralize_nonce(&forged, &nonce);
+            prop_assert!(!neutralized.contains(&nonce));
+        });
     }
 }
