@@ -347,38 +347,62 @@ fn the_two_dropdowns_choose_the_browser_and_the_space() {
     assert!(!rt.state.bookmark_import.active, "the second one leaves it");
 }
 
-/// "Bring everything" reads the browser off-thread, puts each part in its place and says where.
-#[test]
-fn bring_everything_moves_a_browser_in_from_settings() {
-    let dir = temp_fixture_dir("everything");
-    std::fs::write(
-        dir.join("Bookmarks"),
-        r#"{"roots":{"bookmark_bar":{"name":"Bar","type":"folder","children":[
-            {"type":"url","name":"Loose","url":"https://loose.example/"},
-            {"type":"folder","name":"Huts","children":[{"type":"url","name":"Hut","url":"https://hut.example/"}]}]}}}"#,
-    )
-    .unwrap();
-    let mut rt = settled_scene("settings-general-import-preview", (1280.0, 860.0));
-    let space = rt.state.b.active_space;
-    rt.state.bookmark_import.source = bookmark_import::ImportSource::Browser(BrowserKind::Chrome);
+/// A page that is reading the made-up Chrome in `dir`.
+fn looking_at_chrome(dir: &std::path::Path) -> Runtime<State> {
+    let mut rt = settled_scene("settings-general-import-plan", (1280.0, 860.0));
     for b in rt.state.bookmark_import.browsers.iter_mut().filter(|b| b.kind == BrowserKind::Chrome) {
-        b.profile_path = Some(dir.clone());
+        b.profile_path = Some(dir.to_path_buf());
     }
-    let active = rt.state.b.current().active;
-    rt.frame(1.0 / 60.0);
-    rt.click("settings-import-everything");
+    rt.update(|s, _| bookmark_import::select_browser(s, BrowserKind::Chrome));
+    rt
+}
+
+fn wait_until_read(rt: &mut Runtime<State>) {
     for _ in 0..400 {
         rt.frame(1.0 / 60.0);
-        if !rt.state.bookmark_import.moving {
+        if !rt.state.bookmark_import.loading {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     rt.frame(1.0 / 60.0);
-    assert!(has_key(&rt, "settings-import-moved-list"));
+}
+
+fn chrome_with(tag: &str, folders: usize) -> PathBuf {
+    let dir = temp_fixture_dir(tag);
+    let folders: Vec<String> = (0..folders).map(|i| format!(r#"{{"type":"folder","name":"Huts {i}","children":[{{"type":"url","name":"Hut","url":"https://hut{i}.example/"}}]}}"#)).collect();
+    let bar = format!(r#"{{"type":"url","name":"Loose","url":"https://loose.example/"}},{}"#, folders.join(","));
+    std::fs::write(dir.join("Bookmarks"), format!(r#"{{"roots":{{"bookmark_bar":{{"name":"Bar","type":"folder","children":[{bar}]}}}}}}"#)).unwrap();
+    dir
+}
+
+/// The page says what will come before it is asked for, Move in does it, and the page then leads there.
+#[test]
+fn moving_in_from_settings_is_said_first_then_done() {
+    let dir = chrome_with("everything", 2);
+    let mut rt = looking_at_chrome(&dir);
+    let before = rt.state.b.clone();
+    wait_until_read(&mut rt);
+    let plan = rt.state.bookmark_import.plan.clone().unwrap();
+    assert_eq!((plan.bookmarks_added, plan.folders_added, plan.spaces.len()), (3, 2, 1));
+    assert!(!has_key(&rt, "settings-import-folders"), "bookmarks only is a closed list");
+    assert!(rt.state.b.same_but_for_page_news(&before), "reading does nothing yet");
+
+    rt.click("settings-import-only");
+    rt.frame(1.0 / 60.0);
+    assert!(has_key(&rt, "settings-import-folders") && !has_key(&rt, "settings-import-everything"), "one way at a time");
+    assert_eq!(rt.state.bookmark_import.preview.selected_links(), 0, "and nothing ticked");
+    rt.click("settings-import-only");
+    rt.frame(1.0 / 60.0);
+
+    let (space, active) = (rt.state.b.active_space, rt.state.b.current().active);
+    rt.click("settings-import-everything");
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.bookmark_import.moved.as_ref().unwrap().summary, plan, "and it is what was said");
+    assert!(has_key(&rt, "settings-import-moved-list") && !has_key(&rt, "settings-import-moved-go"), "it came to the Space on screen");
     let sp = rt.state.b.space(space).unwrap();
     assert!(sp.kept.iter().any(|&id| rt.state.b.tab(id).unwrap().url == "https://loose.example/"));
-    assert!(sp.folders_in(TabSection::Kept).any(|f| f.name == "Huts"));
+    assert!(sp.folders_in(TabSection::Kept).any(|f| f.name == "Huts 1"));
     assert_eq!(rt.state.b.current().active, active, "nothing is opened");
     rt.click("settings-import-moved-done");
     rt.frame(1.0 / 60.0);
@@ -386,36 +410,80 @@ fn bring_everything_moves_a_browser_in_from_settings() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Cancel, and leaving the page, end a move that is still being read: nothing comes afterwards.
-/// Nor can another import start beside it.
+/// A crowd of folders is offered a Space of its own; the person can say otherwise, and the plan follows.
 #[test]
-fn cancel_stops_everything_from_coming() {
-    let dir = temp_fixture_dir("cancelled");
-    std::fs::write(dir.join("Bookmarks"), r#"{"roots":{"bookmark_bar":{"name":"Bar","type":"folder","children":[{"type":"url","name":"Loose","url":"https://loose.example/"}]}}}"#).unwrap();
-    for leave in ["cancel", "escape"] {
-        let mut rt = settled_scene("settings-general-import-preview", (1280.0, 860.0));
-        rt.state.bookmark_import.source = bookmark_import::ImportSource::Browser(BrowserKind::Chrome);
-        for b in rt.state.bookmark_import.browsers.iter_mut().filter(|b| b.kind == BrowserKind::Chrome) {
-            b.profile_path = Some(dir.clone());
-        }
+fn a_crowd_goes_to_a_space_of_its_own_unless_the_person_says_otherwise() {
+    let dir = chrome_with("crowd", 9);
+    let mut rt = looking_at_chrome(&dir);
+    wait_until_read(&mut rt);
+    let name = |rt: &Runtime<State>| rt.state.bookmark_import.plan.as_ref().unwrap().spaces[0].name.clone();
+    let here = rt.state.b.current().name.clone();
+    assert_eq!(name(&rt), "Chrome");
+    let step = |rt: &mut Runtime<State>, key: &str| {
+        rt.click(key);
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+    };
+    let id = rt.state.b.active_space.0;
+    step(&mut rt, "settings-import-rest");
+    step(&mut rt, &format!("settings-import-rest-{id}"));
+    assert_eq!(name(&rt), here);
+    step(&mut rt, "settings-import-rest");
+    step(&mut rt, "settings-import-rest-new");
+    assert_eq!(name(&rt), "Chrome");
+
+    step(&mut rt, "settings-import-everything");
+    let chrome = rt.state.b.spaces.iter().find(|sp| sp.name == "Chrome").unwrap();
+    let (chrome, folders) = (chrome.id, chrome.folders.len());
+    assert_eq!((folders, rt.state.b.active_space.0), (9, id));
+    step(&mut rt, "settings-import-moved-go");
+    assert_eq!(rt.state.b.active_space, chrome, "the main button leads to what came");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Leaving the page while the browser is still being read brings nothing afterwards.
+#[test]
+fn leaving_while_it_reads_brings_nothing() {
+    let dir = chrome_with("left", 1);
+    for escape in [false, true] {
+        let mut rt = looking_at_chrome(&dir);
         let before = rt.state.b.clone();
-        // Pressed and left before a frame could take what was read.
-        rt.update(|s, _| bookmark_import::bring_everything(s, BrowserKind::Chrome));
-        assert!(rt.state.bookmark_import.moving);
-        assert!(!rt.state.bookmark_import.preview.selected_links().eq(&0), "there is something the other button could import");
-        rt.update(|s, tx| {
-            if leave == "cancel" {
-                bookmark_import::close(s);
-            } else {
+        assert!(rt.state.bookmark_import.loading);
+        // Before a frame could take what was read.
+        rt.update(move |s, tx| {
+            if escape {
                 bookmark_import::on_key(s, &rune::KeyEvent { key: rune::Key::Escape, mods: Default::default() }, tx);
+            } else {
+                bookmark_import::close(s);
             }
         });
         std::thread::sleep(std::time::Duration::from_millis(300));
         for i in 0..20 {
             rt.frame(1.0 + i as f64 / 60.0);
         }
-        assert!(rt.state.b.same_but_for_page_news(&before), "{leave}");
-        assert!(!rt.state.bookmark_import.moving && rt.state.bookmark_import.moved.is_none());
+        assert!(rt.state.b.same_but_for_page_news(&before));
+        let st = &rt.state.bookmark_import;
+        assert!(!st.active && !st.loading && st.found.is_none() && st.moved.is_none());
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Safari is a way through System Settings, not a fault; and what could not be read is said first.
+#[test]
+fn safari_leads_to_system_settings_and_a_part_that_failed_can_be_tried_again() {
+    let rt = settled_scene("settings-general-import-safari", (1280.0, 860.0));
+    assert!(has_key(&rt, "settings-import-allow") && has_key(&rt, "settings-import-safari-file"));
+    assert!(!has_key(&rt, "settings-import-error") && !has_key(&rt, "settings-import-everything"));
+
+    let mut rt = settled_scene("settings-general-import-plan", (1280.0, 860.0));
+    rt.update(|s, _| {
+        if let Some(Ok(found)) = &mut s.bookmark_import.found {
+            found.unread = vec!["archive"];
+        }
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(has_key(&rt, "settings-import-plan-unread") && has_key(&rt, "settings-import-again"));
+    rt.click("settings-import-everything");
+    rt.frame(1.0 / 60.0);
+    assert!(has_key(&rt, "settings-import-moved-partial-note") && has_key(&rt, "settings-import-again"));
 }

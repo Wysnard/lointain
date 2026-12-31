@@ -4,8 +4,8 @@
 //! bookmark files (Netscape HTML, Chromium Bookmarks JSON, Safari `.plist`) off the
 //! UI thread, previews folders and link counts, lets the user select folders and a
 //! normal destination Space, and creates kept folders + resting (`open = false`) kept
-//! links without opening pages, duplicating links, or leaking Private data. **Bring everything**
-//! there does the welcome's whole import, for whoever skipped it or changes browser later.
+//! links without opening pages, duplicating links, or leaking Private data. **Move in**
+//! there does the welcome's whole import, for whoever skipped it or changes browser later: `move_in.rs`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -17,7 +17,7 @@ use lointain_core::bookmark_import::{
     parse_bookmarks_file_str,
 };
 use lointain_core::import::{
-    BrowserKind, ImportBundle, ImportSummary, ImportedBookmark, Origins, Part, by_folder, parse_chromium_bookmarks, parse_safari_bookmarks_json,
+    BrowserKind, ImportBundle, ImportSummary, ImportedBookmark, Origins, by_folder, parse_chromium_bookmarks, parse_safari_bookmarks_json,
 };
 use lointain_ui::button::Button;
 use lointain_ui::card::{self, Card};
@@ -67,16 +67,13 @@ enum WorkerMsg {
         browsers: Vec<DetectedBrowser>,
         initial_source: BrowserKind,
         preview: Result<BookmarkPreview, String>,
+        found: Result<ImportBundle, String>,
     },
     PreviewLoaded {
         generation: u64,
         source: ImportSource,
         preview: Result<BookmarkPreview, String>,
-    },
-    Everything {
-        generation: u64,
-        kind: BrowserKind,
-        result: Result<ImportBundle, String>,
+        found: Result<ImportBundle, String>,
     },
     FilePicked {
         generation: u64,
@@ -103,8 +100,14 @@ pub struct BookmarkImportState {
     pub preview: BookmarkPreview,
     pub error: Option<String>,
     pub outcome: Option<BookmarkImportOutcome>,
-    /// Everything is being read from the browser chosen.
-    pub moving: bool,
+    /// Everything the browser has, read when it is chosen, or why it could not be.
+    pub found: Option<Result<ImportBundle, String>>,
+    /// What moving in will do.
+    pub plan: Option<ImportSummary>,
+    /// The list of folders is open, for whoever wants bookmarks only.
+    pub only_bookmarks: bool,
+    /// The person asked for a new Space for what has none.
+    pub dest_new: bool,
     pub moved: Option<Moved>,
     /// Where earlier imports went, read when the page opens.
     pub origins: Origins,
@@ -124,7 +127,10 @@ impl Default for BookmarkImportState {
             preview: BookmarkPreview::default(),
             error: None,
             outcome: None,
-            moving: false,
+            found: None,
+            plan: None,
+            only_bookmarks: false,
+            dest_new: false,
             moved: None,
             origins: Origins::default(),
             generation: 0,
@@ -271,18 +277,20 @@ pub fn open(s: &mut State) {
     s.open_menu.close();
     s.bookmark_import.dest_space = None;
     s.bookmark_import.origins = migrate::load_origins(&s.dir);
-    if !s.bookmark_import.scanned && s.bookmark_import.preview.is_empty() && !s.bookmark_import.loading {
-        start_initial_scan(s);
-    }
+    s.bookmark_import.dest_new = false;
+    s.bookmark_import.only_bookmarks = false;
+    // Read anew each time: the other browser may have gone on.
+    start_initial_scan(s);
 }
 
 /// Closes the inline Import subview back to Settings → General. What is still being read is dropped:
 /// nothing comes after Cancel.
 pub fn close(s: &mut State) {
-    if std::mem::take(&mut s.bookmark_import.moving) {
-        s.bookmark_import.generation = s.bookmark_import.generation.wrapping_add(1);
-        s.bookmark_import.rx = None;
-    }
+    s.bookmark_import.generation = s.bookmark_import.generation.wrapping_add(1);
+    s.bookmark_import.rx = None;
+    s.bookmark_import.loading = false;
+    s.bookmark_import.found = None;
+    s.bookmark_import.plan = None;
     s.bookmark_import.active = false;
     s.open_menu.close();
     s.bookmark_import.outcome = None;
@@ -297,9 +305,13 @@ fn start_initial_scan(s: &mut State) {
     s.bookmark_import.error = None;
     let (tx_ch, rx) = mpsc::channel();
     s.bookmark_import.rx = Some(rx);
+    let last = match (s.bookmark_import.scanned, &s.bookmark_import.source) {
+        (true, ImportSource::Browser(kind)) => Some(*kind),
+        _ => None,
+    };
     std::thread::spawn(move || {
         let browsers = migrate::detect_browsers();
-        let has_bookmarks = |b: &DetectedBrowser| b.installed && b.note.contains("Bookmarks");
+        let ready = |b: &DetectedBrowser| b.installed && !b.needs_permission;
         let default_kind = match crate::default_browser::check_status() {
             crate::default_browser::DefaultBrowserStatus::Other { current_name: Some(name) } => {
                 let lower = name.trim().to_ascii_lowercase();
@@ -321,12 +333,18 @@ fn start_initial_scan(s: &mut State) {
             }
             _ => None,
         };
-        let initial = default_kind
-            .and_then(|dk| browsers.iter().find(|b| b.kind == dk && has_bookmarks(b) && !b.needs_permission))
-            .or_else(|| browsers.iter().find(|b| has_bookmarks(b) && !b.needs_permission))
-            .or_else(|| browsers.iter().find(|b| has_bookmarks(b)))
+        let initial = [last, default_kind]
+            .into_iter()
+            .flatten()
+            .find_map(|kind| browsers.iter().find(|b| b.kind == kind && ready(b)))
+            .or_else(|| browsers.iter().find(|b| ready(b)))
+            .or_else(|| browsers.iter().find(|b| b.installed))
             .map(|b| b.kind)
             .unwrap_or(BrowserKind::Safari);
+        let found = match browsers.iter().find(|b| b.kind == initial && ready(b)).and_then(|b| b.profile_path.as_ref()) {
+            Some(p) => migrate::import_browser(initial, p),
+            None => Err(format!("{} was not found on this Mac.", initial.short())),
+        };
         let preview = match browsers.iter().find(|b| b.kind == initial) {
             Some(b) if b.installed && !b.needs_permission => {
                 if let Some(p) = &b.profile_path {
@@ -346,6 +364,7 @@ fn start_initial_scan(s: &mut State) {
             browsers,
             initial_source: initial,
             preview,
+            found,
         });
         crate::hover_preview::wake_ui();
     });
@@ -354,11 +373,12 @@ fn start_initial_scan(s: &mut State) {
 /// Switches the active browser source and loads its bookmark folders off-thread.
 pub fn select_browser(s: &mut State, kind: BrowserKind) {
     s.open_menu.close();
-    s.bookmark_import.moving = false;
     s.bookmark_import.outcome = None;
     s.bookmark_import.moved = None;
     s.bookmark_import.source = ImportSource::Browser(kind);
     s.bookmark_import.error = None;
+    s.bookmark_import.found = None;
+    s.bookmark_import.plan = None;
     // Always bump generation and drop any previous worker channel so an in-flight scan from a
     // prior browser cannot overwrite this selection even when the new choice needs no worker.
     s.bookmark_import.generation = s.bookmark_import.generation.wrapping_add(1);
@@ -374,11 +394,13 @@ pub fn select_browser(s: &mut State, kind: BrowserKind) {
                 let (tx_ch, rx) = mpsc::channel();
                 s.bookmark_import.rx = Some(rx);
                 std::thread::spawn(move || {
+                    let found = migrate::import_browser(kind, &profile);
                     let preview = read_browser_bookmarks(kind, &profile);
                     let _ = tx_ch.send(WorkerMsg::PreviewLoaded {
                         generation,
                         source: ImportSource::Browser(kind),
                         preview,
+                        found,
                     });
                     crate::hover_preview::wake_ui();
                 });
@@ -407,33 +429,9 @@ pub fn select_browser(s: &mut State, kind: BrowserKind) {
     }
 }
 
-/// Brings everything Lointain has a place for from `kind`: read off-thread, then put in place.
-pub fn bring_everything(s: &mut State, kind: BrowserKind) {
-    s.open_menu.close();
-    if s.bookmark_import.moving {
-        return;
-    }
-    let found = s.bookmark_import.browsers.iter().find(|b| b.kind == kind && b.installed && !b.needs_permission);
-    let Some(profile) = found.and_then(|b| b.profile_path.clone()) else {
-        s.bookmark_import.error = Some(format!("{} was not found on this Mac.", kind.short()));
-        return;
-    };
-    s.bookmark_import.generation = s.bookmark_import.generation.wrapping_add(1);
-    let generation = s.bookmark_import.generation;
-    s.bookmark_import.moving = true;
-    s.bookmark_import.error = None;
-    let (tx_ch, rx) = mpsc::channel();
-    s.bookmark_import.rx = Some(rx);
-    std::thread::spawn(move || {
-        let _ = tx_ch.send(WorkerMsg::Everything { generation, kind, result: migrate::import_browser(kind, &profile) });
-        crate::hover_preview::wake_ui();
-    });
-}
-
 /// Launches the native macOS file picker off-thread to choose an HTML/JSON/plist bookmarks file.
 pub fn pick_file(s: &mut State) {
     s.open_menu.close();
-    s.bookmark_import.moving = false;
     s.bookmark_import.outcome = None;
     s.bookmark_import.moved = None;
     s.bookmark_import.generation = s.bookmark_import.generation.wrapping_add(1);
@@ -454,6 +452,8 @@ pub fn select_dest_space(s: &mut State, space: SpaceId) {
     s.open_menu.close();
     if s.b.space(space).is_some_and(|sp| !sp.private) {
         s.bookmark_import.dest_space = Some(space);
+        s.bookmark_import.dest_new = false;
+        crate::move_in::replan(s);
     }
 }
 
@@ -492,8 +492,7 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
         Err(mpsc::TryRecvError::Disconnected) => {
             s.bookmark_import.rx = None;
             s.bookmark_import.loading = false;
-            s.bookmark_import.moving = false;
-            return false;
+                    return false;
         }
     };
     s.bookmark_import.rx = None;
@@ -504,6 +503,7 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
             browsers,
             initial_source,
             preview,
+            found,
         } => {
             if generation != s.bookmark_import.generation {
                 return false;
@@ -513,7 +513,8 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
             s.bookmark_import.loading = false;
             s.bookmark_import.source = ImportSource::Browser(initial_source);
             match preview {
-                Ok(p) => {
+                Ok(mut p) => {
+                    p.clear_all();
                     s.bookmark_import.preview = p;
                     s.bookmark_import.error = None;
                 }
@@ -522,6 +523,8 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
                     s.bookmark_import.error = Some(e);
                 }
             }
+            s.bookmark_import.found = Some(found);
+            crate::move_in::replan(s);
             tx.animated();
             true
         }
@@ -529,6 +532,7 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
             generation,
             source,
             preview,
+            found,
         } => {
             if generation != s.bookmark_import.generation {
                 return false;
@@ -536,7 +540,8 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
             s.bookmark_import.loading = false;
             s.bookmark_import.source = source;
             match preview {
-                Ok(p) => {
+                Ok(mut p) => {
+                    p.clear_all();
                     s.bookmark_import.preview = p;
                     s.bookmark_import.error = None;
                 }
@@ -545,23 +550,8 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
                     s.bookmark_import.error = Some(e);
                 }
             }
-            tx.animated();
-            true
-        }
-        WorkerMsg::Everything { generation, kind, result } => {
-            if generation != s.bookmark_import.generation {
-                return false;
-            }
-            s.bookmark_import.moving = false;
-            match result {
-                Ok(bundle) => {
-                    if let Some(space) = resolved_dest_space(s) {
-                        let summary = migrate::bring(s, space, &bundle);
-                        s.bookmark_import.moved = Some(Moved { kind, summary, unread: bundle.unread });
-                    }
-                }
-                Err(e) => s.bookmark_import.error = Some(e),
-            }
+            s.bookmark_import.found = Some(found);
+            crate::move_in::replan(s);
             tx.animated();
             true
         }
@@ -667,6 +657,7 @@ pub fn load_browser_profile_sync(s: &mut State, kind: BrowserKind, profile: &Pat
 /// Seeds deterministic preview data matching `revisions.html` `start(12)` for headless snapshots.
 pub fn seed_demo_preview(s: &mut State) {
     s.bookmark_import.active = true;
+    s.bookmark_import.only_bookmarks = true;
     s.bookmark_import.scanned = true;
     s.bookmark_import.loading = false;
     s.bookmark_import.outcome = None;
@@ -727,14 +718,15 @@ pub fn seed_demo_preview(s: &mut State) {
         ],
         unread: Vec::new(),
     };
+    seed_found(s);
 }
 
-/// Seeds a whole import of Arc that is done, for scenes.
-pub fn seed_demo_moved(s: &mut State) {
-    seed_demo_preview(s);
-    s.bookmark_import.source = ImportSource::Browser(BrowserKind::Arc);
-    let summary = ImportSummary { spaces_added: 3, pinned_added: 7, bookmarks_added: 32, folders_added: 4, tabs_added: 9, archived_added: 12, history_added: 4210, already: 0, left_out: 2 };
-    s.bookmark_import.moved = Some(Moved { kind: BrowserKind::Arc, summary, unread: vec![] });
+/// The browser of a scene has the bookmarks the scene lists.
+pub fn seed_found(s: &mut State) {
+    let bookmarks = s.bookmark_import.preview.folders.iter().flat_map(|f| f.bookmarks.clone()).collect();
+    let home = lointain_core::import::ImportedSpace { bookmarks, ..Default::default() };
+    s.bookmark_import.found = Some(Ok(ImportBundle { home, ..Default::default() }));
+    crate::move_in::replan(s);
 }
 
 /// Seeds deterministic post-import state matching `revisions.html` `start(12)` after clicking Import.
@@ -749,7 +741,7 @@ fn card_fill(l: &Look) -> Color {
     l.card
 }
 
-fn tile_icon(l: &Look, ic: &'static rune::Icon) -> El {
+pub(crate) fn tile_icon(l: &Look, ic: &'static rune::Icon) -> El {
     row()
         .size(34.0, 34.0)
         .center()
@@ -764,6 +756,10 @@ fn links_label(n: usize) -> String {
     } else {
         format!("{n} links")
     }
+}
+
+fn bookmarks_label(n: usize) -> String {
+    if n == 1 { "1 bookmark".to_string() } else { format!("{n} bookmarks") }
 }
 
 fn kept_links_label(n: usize) -> String {
@@ -797,16 +793,16 @@ pub fn entry_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool) ->
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text("Import from another browser").font(l.font(13.0, 600.0)).color(l.foreground))
+                .child(text("Move in from another browser").font(l.font(13.0, 600.0)).color(l.foreground))
                 .child(
-                    text("Spaces, pins, folders, tabs and history, or bookmarks only")
+                    text("Spaces, pins, folders, tabs and history")
                         .font(l.font(12.0, 450.0))
                         .color(l.muted_foreground)
                         .wrap(),
                 ),
         );
 
-    let import_btn = Button::new(l, "Import…").press(|s: &mut State, tx| {
+    let import_btn = Button::new(l, "Move in…").press(|s: &mut State, tx| {
         open(s);
         tx.animated();
     }).key("settings-open-import");
@@ -820,7 +816,7 @@ pub fn entry_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool) ->
     Some(
         Card::new(l).padding(pad).gap(14.0).view()
             .key("settings-card-import-bookmarks")
-            .child(card::heading(l, "Import"))
+            .child(card::heading(l, "Another browser"))
             .child(body),
     )
 }
@@ -843,7 +839,7 @@ pub fn view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .child(row().w_full().child(back_btn));
 
     if let Some(moved) = &s.bookmark_import.moved {
-        root = root.child(moved_view(l, moved, compact));
+        root = root.child(crate::move_in::moved_view(s, l, moved, compact));
     } else if let Some(outcome) = &s.bookmark_import.outcome {
         root = root.child(done_view(l, outcome, compact));
     } else {
@@ -867,9 +863,9 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .w_full()
                 .min_w(0.0)
                 .gap(4.0)
-                .child(text("Import from another browser").font(l.font(21.0, 650.0).tracking(-0.5)).color(l.foreground))
+                .child(text("Move in from another browser").font(l.font(21.0, 650.0).tracking(-0.5)).color(l.foreground))
                 .child(
-                    text("Bring everything, or only the bookmark folders you choose.")
+                    text("Each thing goes to its place in Lointain. No page is opened.")
                         .font(l.font(13.0, 450.0))
                         .color(l.muted_foreground)
                         .wrap(),
@@ -887,7 +883,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
 
     // Source & Destination card
     let source_sub = match &st.source {
-        ImportSource::Browser(_) => "The browser you come from".to_string(),
+        ImportSource::Browser(_) => "Choose the browser you come from".to_string(),
         ImportSource::File { .. } => "Exported bookmarks file".to_string(),
     };
 
@@ -897,15 +893,14 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
             !st.browsers
                 .iter()
                 .find(|b| b.kind == kind)
-                .is_some_and(|b| b.installed && b.note.contains("Bookmarks"))
+                .is_some_and(|b| b.installed)
         });
     }
     let browsers = ordered_browsers.into_iter().map(|kind| {
         let det = st.browsers.iter().find(|b| b.kind == kind);
-        let ready = det.is_some_and(|b| b.installed && b.note.contains("Bookmarks"));
+        let ready = det.is_some_and(|b| b.installed);
         let missing = st.scanned && !ready;
         let note = match det {
-            Some(b) if b.installed && !b.note.contains("Bookmarks") => "No bookmarks",
             Some(b) if b.installed && !b.needs_permission => "Ready",
             Some(b) if b.needs_permission => "Needs access",
             Some(_) => "Not found",
@@ -925,7 +920,6 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .current(picked)
         .placeholder(st.source.label())
         .menu_min_w(248.0)
-        .disabled(st.moving)
         .open(&s.open_menu)
         .within("settings-root")
         .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, id, _| {
@@ -934,12 +928,12 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
             }
         });
 
-    let file_btn = Button::new(l, "Choose file…").disabled(st.moving).press(|s: &mut State, tx| {
+    let file_btn = Button::new(l, "Choose file…").press(|s: &mut State, tx| {
         pick_file(s);
         tx.animated();
     }).key("settings-import-file-btn");
 
-    let source_controls = row().gap(8.0).center_y().child(source_btn).child(file_btn);
+    let source_controls = row().gap(8.0).center_y().child(source_btn);
     let source_left = row()
         .grow(1.0)
         .min_w(0.0)
@@ -951,7 +945,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text("Import from").font(l.font(13.0, 600.0)).color(l.foreground))
+                .child(text("Your other browser").font(l.font(13.0, 600.0)).color(l.foreground))
                 .child(text(source_sub).font(l.font(11.5, 450.0)).color(l.muted_foreground).wrap()),
         );
     let source_row = if narrow || compact {
@@ -986,7 +980,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .min_w(0.0)
                 .gap(2.0)
                 .child(text("Destination").font(l.font(13.0, 600.0)).color(l.foreground))
-                .child(text("For what has no Space of its own").font(l.font(11.5, 450.0)).color(l.muted_foreground)),
+                .child(text("The Space they go into").font(l.font(11.5, 450.0)).color(l.muted_foreground)),
         );
     let dest_row = if narrow {
         col().w_full().min_w(0.0).gap(10.0).child(dest_left).child(dest_btn)
@@ -994,19 +988,42 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         row().w_full().min_w(0.0).gap(12.0).center_y().child(dest_left).child(dest_btn)
     };
 
-    let config_card = Card::new(l).padding(pad).gap(12.0).view()
-        .key("settings-import-config-card")
-        .child(source_row)
-        .child(card::hairline(l))
-        .child(dest_row);
+    out = out.child(Card::new(l).padding(pad).view().key("settings-import-config-card").child(source_row));
 
-    out = out.child(config_card);
-
-    if let ImportSource::Browser(kind) = st.source
-        && st.browsers.iter().any(|b| b.kind == kind && b.installed && !b.needs_permission)
-    {
-        out = out.child(everything_card(l, kind, st.moving, st.loading, pad, narrow));
+    let file = matches!(st.source, ImportSource::File { .. });
+    if let ImportSource::Browser(kind) = st.source {
+        // One of the two at a time, so that two ways of importing never stand side by side.
+        let open = st.only_bookmarks;
+        if !open {
+            out = out.child(crate::move_in::plan_card(s, l, kind, pad, narrow));
+        }
+        out = out.child(
+            row().w_full().min_w(0.0).gap(8.0).center_y()
+                .child(
+                    Button::new(l, "Only bookmarks").quiet().trailing_icon(if open { &icons::CHEVRON_UP } else { &icons::CHEVRON_DOWN })
+                        .press(move |s: &mut State, tx| {
+                            s.bookmark_import.only_bookmarks = !open;
+                            tx.animated();
+                        })
+                        .key("settings-import-only"),
+                )
+                .child(text(if open { "Close it to bring everything instead" } else { "Choose folders, or a file you exported" }).font(l.font(12.0, 450.0)).color(l.muted_foreground).grow(1.0).min_w(0.0).truncate()),
+        );
+        if !open {
+            return out;
+        }
     }
+    let words = match st.source {
+        ImportSource::Browser(BrowserKind::Arc) => "The folders you tick become kept folders in one Space. Arc's Spaces, pins and tabs do not come this way.",
+        _ => "The folders you tick become kept folders in one Space.",
+    };
+    out = out.child(
+        Card::new(l).padding(pad).gap(12.0).view()
+            .key("settings-import-only-card")
+            .child(row().w_full().min_w(0.0).gap(12.0).center_y().child(text(words).font(l.font(12.0, 450.0)).color(l.muted_foreground).wrap().grow(1.0).min_w(0.0)).child(file_btn))
+            .child(card::hairline(l))
+            .child(dest_row),
+    );
 
     // Folders section
     let mut section_hdr = row()
@@ -1072,8 +1089,11 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .child(text("Reading bookmark folders…").font(l.body()).color(l.muted_foreground)),
         );
     } else if let Some(err) = &st.error {
+        // Having none is no fault.
+        let failed = err.starts_with("Could not");
+        let ink = if failed { l.danger_ink } else { l.muted_foreground };
         out = out.child(
-            Card::new(l).padding(pad).gap(10.0).error(true).view()
+            Card::new(l).padding(pad).gap(10.0).error(failed).view()
                 .key("settings-import-error")
                 .child(
                     row()
@@ -1081,8 +1101,8 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                         .min_w(0.0)
                         .gap(8.0)
                         .center_y()
-                        .child(icon(&icons::ALERT, 15.0).color(l.danger_ink))
-                        .child(text(err.clone()).font(l.small()).color(l.danger_ink).wrap().grow(1.0).min_w(0.0)),
+                        .children(failed.then(|| icon(&icons::ALERT, 15.0).color(l.danger_ink)))
+                        .child(text(err.clone()).font(l.small()).color(ink).wrap().grow(1.0).min_w(0.0)),
                 )
                 .child(row().child(Button::new(l, "Choose bookmarks file…").press(|s: &mut State, tx| {
                     pick_file(s);
@@ -1110,11 +1130,11 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     // Bottom actions bar
     let selected_links = st.preview.selected_links();
     let import_label = if selected_links > 0 {
-        format!("Import {}", links_label(selected_links))
+        format!("Import {}", bookmarks_label(selected_links))
     } else {
-        "Import".to_string()
+        "Import bookmarks".to_string()
     };
-    let disabled = st.loading || st.moving || !st.preview.can_import() || dest_id.is_none();
+    let disabled = st.loading || !st.preview.can_import() || dest_id.is_none();
 
     let actions = row()
         .key("settings-import-actions")
@@ -1127,7 +1147,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
             close(s);
             tx.animated();
         }).key("settings-import-cancel"))
-        .child(Button::new(l, import_label).primary().disabled(disabled).press(|s: &mut State, tx| {
+        .child(Button::new(l, import_label).primary_if(file).disabled(disabled).press(|s: &mut State, tx| {
             run_import(s);
             tx.animated();
         }).key("settings-import-confirm"));
@@ -1268,120 +1288,6 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
                     tx.animated();
                 }).key("settings-import-done-btn")),
         )
-}
-
-/// The whole import of a browser, over the list of its folders.
-fn everything_card(l: &Look, kind: BrowserKind, moving: bool, loading: bool, pad: f32, narrow: bool) -> El {
-    let words = row()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(11.0)
-        .center_y()
-        .child(icons::brand_el(icons::browser_pixels(kind), 34.0, 9.0))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(text(format!("Everything from {}", kind.short())).font(l.font(13.0, 600.0)).color(l.foreground))
-                .child(text(kind.brings()).font(l.font(11.5, 450.0)).color(l.muted_foreground).wrap()),
-        );
-    let button = Button::new(l, if moving { "Bringing…" } else { "Bring everything" })
-        .disabled(moving || loading)
-        .press(move |s: &mut State, tx| {
-            bring_everything(s, kind);
-            tx.animated();
-        })
-        .key("settings-import-everything");
-    let line = if narrow {
-        col().w_full().min_w(0.0).gap(10.0).child(words).child(row().child(button))
-    } else {
-        row().w_full().min_w(0.0).gap(12.0).center_y().child(words).child(button)
-    };
-    Card::new(l).padding(pad).view().key("settings-import-everything-card").child(line)
-}
-
-fn were(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
-}
-
-/// Where each part of a whole import is now.
-fn moved_view(l: &Look, moved: &Moved, compact: bool) -> El {
-    let from = moved.kind.short();
-    let parts = moved.summary.parts();
-    let mut subtitle = if parts.is_empty() {
-        format!("Everything from {from} was already here.")
-    } else if parts.iter().all(|(part, _)| *part == Part::History) {
-        "Nothing new for the sidebar. Your history is up to date.".to_string()
-    } else {
-        "No page was opened. A tab loads when you go to it.".to_string()
-    };
-    if !parts.is_empty() && moved.summary.already > 0 {
-        subtitle += &format!(" {} kept here before.", were(moved.summary.already, "bookmark was", "bookmarks were"));
-    }
-    if moved.summary.left_out > 0 {
-        subtitle += &format!(" {} left behind: Lointain keeps web pages only, not bookmarklets or files.", were(moved.summary.left_out, "bookmark was", "bookmarks were"));
-    }
-    let mut out = col().key("settings-import-moved").w_full().min_w(0.0).gap(16.0).child(
-        col()
-            .w_full()
-            .min_w(0.0)
-            .gap(4.0)
-            .child(text(format!("Moved in from {from}")).font(l.font(21.0, 650.0).tracking(-0.5)).color(l.foreground))
-            .child(text(subtitle).font(l.font(13.0, 450.0)).color(l.muted_foreground).wrap()),
-    );
-    if !moved.unread.is_empty() {
-        out = out.child(
-            Message::new(l, format!("Your {from} {} could not be read.", moved.unread.join(" and ")))
-                .error(true)
-                .icon(&icons::ALERT)
-                .view()
-                .key("settings-import-moved-partial-note"),
-        );
-    }
-    if !parts.is_empty() {
-        let mut card = Card::new(l).padding(if compact { 14.0 } else { 18.0 }).gap(12.0).view().key("settings-import-moved-list");
-        for (i, (part, words)) in parts.into_iter().enumerate() {
-            let (mark, place) = match part {
-                Part::Spaces => (&icons::SPACE, "At the bottom of the sidebar, each with its own logins: sign in once in each"),
-                Part::Pins => (&icons::PIN, "At the top of their Space"),
-                Part::Bookmarks => (&icons::BOOKMARK, "Above your tabs in the sidebar, loose or in their folder"),
-                Part::Folders => (&icons::FOLDER, "Kept folders for bookmarks, regular ones for tab groups"),
-                Part::Tabs => (&icons::GLOBE, "In their Space, asleep until you go to them"),
-                Part::Archive => (&icons::ARCHIVE, "In a kept folder, so they are not deleted after 30 days"),
-                Part::History => (&icons::HISTORY, "In the command bar and on the History page"),
-            };
-            if i > 0 {
-                card = card.child(card::hairline(l));
-            }
-            card = card.child(
-                row().w_full().min_w(0.0).gap(11.0).center_y().child(tile_icon(l, mark)).child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(2.0)
-                        .child(text(words).font(l.font(13.0, 600.0)).color(l.foreground))
-                        .child(text(place).font(l.font(12.0, 450.0)).color(l.muted_foreground).wrap()),
-                ),
-            );
-        }
-        out = out.child(card);
-    }
-    out.child(
-        row()
-            .w_full()
-            .justify_end()
-            .gap(8.0)
-            .pt(4.0)
-            .child(Button::new(l, "Import more").press(|s: &mut State, tx| {
-                s.bookmark_import.moved = None;
-                tx.animated();
-            }).key("settings-import-moved-more"))
-            .child(Button::new(l, "Done").primary().press(|s: &mut State, tx| {
-                close(s);
-                tx.animated();
-            }).key("settings-import-moved-done")),
-    )
 }
 
 fn partial_unread_message(source: &str, unread: &[&'static str]) -> String {

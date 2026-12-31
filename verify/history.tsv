@@ -8399,3 +8399,10 @@ ts	id	event	commit	hash	note	result
 2026-12-31T06:06:31Z	bookmark-import	sync	f01593e7	68112239e89dfdc4	judge round 1: folders keep their identity, imports are remembered by source, a page may be in two folders	holds
 2026-12-31T06:06:31Z	import-sources	run	f01593e7	4a62b55220524298	exit 0, 0.2 s	holds
 2026-12-31T06:06:32Z	import-sources	sync	f01593e7	4a62b55220524298	judge round 1: folders keep their identity, imports are remembered by source, a page may be in two folders	holds
+2026-12-31T06:24:50Z	duplicate-and-import	run	4221b37c	9b662bb7b3f161d4	exit 0, 0.4 s	holds
+2026-12-31T06:24:51Z	duplicate-and-import	sync	4221b37c	9b662bb7b3f161d4	judge round 2: a plan from the same merge, what each Space got, a home of its own for a crowd	holds
+2026-12-31T06:24:51Z	bookmark-import	run	4221b37c	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T06:24:51Z	bookmark-import	sync	4221b37c	68112239e89dfdc4	judge round 2: a plan from the same merge, what each Space got, a home of its own for a crowd	holds
+2026-12-31T06:24:51Z	import-sources	run	4221b37c	4a62b55220524298	exit 0, 0.2 s	holds
+2026-12-31T06:24:51Z	import-sources	sync	4221b37c	4a62b55220524298	judge round 2: a plan from the same merge, what each Space got, a home of its own for a crowd	holds
+2026-12-31T06:26:54Z	duplicate-and-import	mutate	4221b37c	9b662bb7b3f161d4	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/duplicate-and-import.txt	killed 9 of 9

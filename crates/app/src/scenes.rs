@@ -233,6 +233,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             ],
             unread: Vec::new(),
         };
+        bookmark_import::seed_found(s);
     }),
     // The same page with its dropdown of browsers open.
     ("settings-general-import-menu", |s| {
@@ -3601,10 +3602,44 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             },
         );
     }),
-    // Settings → General → Import after "Bring everything": where each part of Arc is now.
+    // Settings → General → Move in from Safari, which macOS keeps to itself until the person allows it.
+    ("settings-general-import-safari", |s| {
+        s.open_settings_section(settings::Section::General);
+        bookmark_import::seed_demo_preview(s);
+        s.bookmark_import.only_bookmarks = false;
+        for b in s.bookmark_import.browsers.iter_mut().filter(|b| b.kind == lointain_core::import::BrowserKind::Safari) {
+            b.needs_permission = true;
+        }
+    }),
+    // Settings → General → Move in: what will come from Arc, before it is asked for.
+    ("settings-general-import-plan", |s| {
+        s.open_settings_section(settings::Section::General);
+        crate::move_in::seed_demo_plan(s);
+    }),
+    // The same afterwards: the Spaces that came.
     ("settings-general-import-moved", |s| {
         s.open_settings_section(settings::Section::General);
-        bookmark_import::seed_demo_moved(s);
+        crate::move_in::seed_demo_moved(s);
+    }),
+    // Welcome Make it yours after moving in from Arc: the preview shows the person's own Space.
+    ("welcome-look-arc-done", |s| {
+        use lointain_core::import::BrowserKind;
+        s.b = lointain_core::Browser::new_profile();
+        crate::move_in::seed_demo_moved(s);
+        s.bookmark_import.active = false;
+        let moved = s.bookmark_import.moved.take().expect("the scene moves in");
+        s.welcome.seed_demo(welcome::Step::MakeItYours);
+        s.welcome.selected_source = BrowserKind::Arc;
+        s.welcome.last_imported = Some(BrowserKind::Arc);
+        s.welcome.import_state.insert(BrowserKind::Arc, welcome::ImportState::Done { summary: moved.summary, bookmarks_only: false, unread: vec![] });
+    }),
+    // Welcome Make it yours with Safari, which macOS keeps to itself until the person allows it.
+    ("welcome-look-safari", |s| {
+        s.welcome.seed_demo(welcome::Step::MakeItYours);
+        s.welcome.selected_source = lointain_core::import::BrowserKind::Safari;
+        for b in s.welcome.browsers.iter_mut().filter(|b| b.kind == lointain_core::import::BrowserKind::Safari) {
+            b.needs_permission = true;
+        }
     }),
     // Welcome Make it yours with Arc chosen: its line says what comes.
     ("welcome-look-arc", |s| {

@@ -260,11 +260,16 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
 
     // 2. Personal Space colour (7 swatches in SWATCH_ORDER: Grey neutral default first)
     let target_space = personal_space_id(s);
-    let (cur_colour_name, _, _) = personal_space_colour_info(s);
+    let (mut cur_colour_name, own_hex, _) = personal_space_colour_info(s);
     // An import may have given it the name of the first Space there.
     let space_name = s.b.space(target_space).map_or("Personal", |sp| sp.name.as_str());
     let sp_hue = s.b.space(target_space).map(|sp| sp.hue).unwrap_or(DEFAULT_SPACE_HUE);
     let sp_has_own = s.b.space(target_space).is_some_and(|sp| sp.color.is_some());
+
+    // A colour that came along is a choice of its own, not a code.
+    if sp_has_own && let Some(kind) = s.welcome.last_imported {
+        cur_colour_name = format!("From {}", kind.short());
+    }
 
     let dot_sz = if fit.narrow { 19.0 } else { 22.0 };
     let ring_pad = 3.0;
@@ -307,6 +312,21 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
         );
     }
 
+    if sp_has_own {
+        swatches = swatches.child(
+            row()
+                .key("welcome-swatch-own")
+                .size(ring_sz, ring_sz)
+                .center()
+                .radius(ring_sz * 0.5)
+                .border(1.6, l.foreground)
+                .role("radio")
+                .checked(true)
+                .label(cur_colour_name.clone())
+                .child(el().size(dot_sz, dot_sz).radius(dot_sz * 0.5).fill(color(&own_hex))),
+        );
+    }
+
     let space_row = col()
         .w_full()
         .child(el().w_full().h(1.0).fill(l.border))
@@ -342,7 +362,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
             .note(if missing { "Not found" } else { "" })
             .mark(move || icons::brand_el(icons::browser_pixels(kind), 16.0, 4.0).opacity(if missing { 0.5 } else { 1.0 }))
     });
-    let source_trigger = Dropdown::new(l, "welcome-browser", "Import from")
+    let source_trigger = Dropdown::new(l, "welcome-browser", "Move in from")
         .options(browsers)
         .current(source.id())
         .menu_min_w(248.0)
@@ -358,14 +378,18 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
     let is_done = matches!(source_state, ImportState::Done { .. });
     let has_unread = matches!(&source_state, ImportState::Done { unread, .. } if !unread.is_empty());
     let can_import = !is_running && (!is_done || has_unread);
+    // macOS keeps Safari's files to itself: the way in is System Settings, and a file the second best.
+    let needs_access = !is_done && source_det.is_some_and(|d| d.needs_permission);
     let import_label = if is_running {
-        "Importing…"
+        "Moving in…"
     } else if has_unread {
         "Try again"
     } else if is_done {
-        "Imported"
+        "Moved in"
+    } else if needs_access {
+        "Choose file…"
     } else {
-        "Import"
+        "Move in"
     };
     let import = Button::new(l, import_label).disabled(!can_import);
     let import_btn = if is_done && !has_unread { import.icon(&icons::CHECK) } else { import }
@@ -374,11 +398,22 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
             start_import(s, source);
             tx.animated();
         })
-        .label(format!("Import from {}", source.name()))
+        .label(if needs_access { "Choose a bookmarks file".to_string() } else { format!("Move in from {}", source.name()) })
         .key("welcome-import-btn");
 
     let note = text(note_text).key("welcome-import-note").font(l.font(13.0, 420.0)).color(note_color).wrap().w_full();
-    let import_controls = row().gap(8.0).center_y().child(source_trigger).child(import_btn);
+    let allow = needs_access.then(|| {
+        Button::new(l, "Allow…")
+            .press(|s: &mut State, tx: &mut rune::Tx| {
+                if let Err(e) = crate::move_in::open_full_disk_access() {
+                    s.welcome.import_state.insert(BrowserKind::Safari, ImportState::Failed(e));
+                }
+                tx.animated();
+            })
+            .label("Allow Full Disk Access in System Settings")
+            .key("welcome-import-allow")
+    });
+    let import_controls = row().gap(8.0).center_y().child(source_trigger).children(allow).child(import_btn);
     // What comes is a long line, so it has the whole width under the controls.
     let title = text("Move in from").font(label_font).color(l.foreground);
     let rows = if fit.narrow {
@@ -392,11 +427,12 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
         .key("welcome-yours")
         .w_full()
         .children(wizard::intro(fit, heading, subtitle))
+        // First: it may name the first Space and give it its colour.
+        .child(import_row)
         .child(search_row)
         .child(space_row)
         .children(s.config().agents.ask.then(|| agent_row(s, l, fit, row_py)))
         .child(password_row(s, l, fit, row_py))
-        .child(import_row)
         .child(default_row(s, l, fit, row_py))
 }
 
@@ -428,16 +464,16 @@ fn import_note_for(
     l: &Look,
 ) -> (String, Color) {
     match state {
-        ImportState::Running => (format!("Importing from {}…", source.short()), l.foreground),
+        ImportState::Running => (format!("Moving in from {}…", source.short()), l.foreground),
         ImportState::Done { summary, unread, .. } if !unread.is_empty() => {
-            let prefix = format!("Imported {}", format_import_counts(*summary));
-            (format!("{prefix} · {} could not be read", unread.join(" and ")), l.danger_tone().ink)
+            let prefix = format_import_counts(summary);
+            (format!("{prefix} The {} could not be read.", unread.join(" and ")), l.danger_tone().ink)
         }
         ImportState::Done { summary, bookmarks_only, .. } => {
             let text = if *bookmarks_only {
-                format!("Imported {} bookmarks from {}", summary.bookmarks_added, source.short())
+                format!("{} bookmarks came from the file", summary.bookmarks_added)
             } else {
-                format!("Imported {}", format_import_counts(*summary))
+                format_import_counts(summary)
             };
             (text, l.good_ink)
         }
@@ -447,7 +483,7 @@ fn import_note_for(
                 if !d.installed {
                     ("Not found on this Mac".into(), l.muted_foreground)
                 } else if d.needs_permission {
-                    ("Choose a bookmarks file".into(), l.muted_foreground)
+                    ("Safari needs Full Disk Access. Once it is on, macOS restarts Lointain: move in then from Settings → General. Or bring bookmarks from a file, without history and Reading List.".into(), l.muted_foreground)
                 } else {
                     (source.brings().into(), l.muted_foreground)
                 }
@@ -460,12 +496,18 @@ fn import_note_for(
     }
 }
 
-fn format_import_counts(summary: ImportSummary) -> String {
-    let mut parts: Vec<String> = summary.parts().into_iter().map(|(_, words)| words).collect();
+/// `Moved in: 3 Spaces · 7 pins.`, or into which Space when it is one that is new.
+fn format_import_counts(summary: &ImportSummary) -> String {
+    let parts: Vec<String> = summary.parts().into_iter().map(|(_, words)| words).collect();
+    let into = match summary.spaces.as_slice() {
+        [one] if one.fresh => format!(" to a Space of its own, {}", one.name),
+        _ => String::new(),
+    };
+    let mut words = if parts.is_empty() { "Everything is already here.".to_string() } else { format!("Moved in{into}: {}.", parts.join(" · ")) };
     if summary.left_out > 0 {
-        parts.push(format!("{} left behind, not web pages", summary.left_out));
+        words += &format!(" {} left behind, not web pages.", summary.left_out);
     }
-    if parts.is_empty() { "nothing new".to_string() } else { parts.join(" · ") }
+    words
 }
 
 // ---- The agent, in words -------------------------------------------------------------------------
@@ -893,6 +935,14 @@ fn preview_figure(s: &State, l: &Look, fit: Fit, reveal_kind: Option<RevealKind>
         );
     }
 
+    // What came from the other browser takes the picture's place.
+    if s.welcome.step == Step::MakeItYours
+        && !animating
+        && let Some(sp) = arrived_space(s)
+    {
+        stage = stage.child(arrived_preview(s, sp, fig_w, fig_h));
+    }
+
     let mut card = el()
         .key("welcome-preview-card")
         .size(fig_w, fig_h)
@@ -910,6 +960,66 @@ fn preview_figure(s: &State, l: &Look, fit: Fit, reveal_kind: Option<RevealKind>
     }
 
     card
+}
+
+/// The person's own sidebar, drawn small: the Space that came, as it will be when browsing starts.
+fn arrived_preview(s: &State, sp: &lointain_core::Space, fig_w: f32, fig_h: f32) -> El {
+    // The window is drawn 1320 points wide.
+    let k = fig_w / 1320.0;
+    let l = &Look::new(&s.theme, sp.color(&s.theme));
+    let side = fig_w * 0.197;
+    let dot = |sp: &lointain_core::Space, size: f32| lointain_ui::labels::Dot::new(l, l.space_of(sp)).size(size * k).view();
+    let words = |t: String, size: f32, ink: Color| text(t).font(l.font(size * k, 460.0)).color(ink).truncate();
+    let line = |mark: El, t: String| row().w_full().h(34.0 * k).px(10.0 * k).gap(9.0 * k).center_y().child(mark).child(words(t, 13.5, l.foreground).grow(1.0).min_w(0.0));
+    // Nothing was opened, so no site has shown its icon yet.
+    let site = |size: f32| icon(&icons::GLOBE, size * k).color(l.muted_foreground);
+    let label = |id: lointain_core::TabId| s.b.tab(id).map(|t| t.label()).unwrap_or_default();
+
+    let mut list = col().w_full().gap(3.0 * k);
+    list = list.child(row().w_full().h(26.0 * k).px(6.0 * k).gap(8.0 * k).center_y().child(dot(sp, 8.0)).child(words(sp.name.to_uppercase(), 11.0, l.muted_foreground)));
+    for pins in sp.pinned.chunks(4).take(3) {
+        list = list.child(
+            row().w_full().gap(6.0 * k).children(pins.iter().map(|_| row().grow(1.0).h(42.0 * k).center().radius(8.0 * k).fill(l.muted).child(site(16.0)))),
+        );
+    }
+    let kept = sp.kept.iter().map(|&id| line(site(14.0), label(id)));
+    let folder = |f: &lointain_core::Folder| line(icon(&icons::FOLDER_CLOSED, 16.0 * k).color(l.muted_foreground), f.name.clone());
+    let new_tab = line(icon(&icons::PLUS, 15.0 * k).color(l.muted_foreground), "New tab".into());
+    let grouped = sp.folders_in(lointain_core::Section::Regular).map(folder);
+    let tabs = sp.tabs.iter().map(|&id| line(site(14.0), label(id)));
+    // As many as the window would show.
+    let room = (17 - sp.pinned.len().div_ceil(4).min(3)).max(8);
+    let folders = sp.folders_in(lointain_core::Section::Kept).map(folder);
+    list = list.children(kept.chain(folders).chain([new_tab]).chain(grouped).chain(tabs).take(room));
+    let dots = row().w_full().gap(16.0 * k).center_y().children(s.b.spaces.iter().filter(|sp| !sp.private).take(6).map(|other| dot(other, if other.id == sp.id { 14.0 } else { 9.0 })));
+
+    row()
+        .key("welcome-preview-arrived")
+        .absolute(0.0, 0.0)
+        .size(fig_w, fig_h)
+        .fill(l.sidebar)
+        .inert()
+        .transition(Transition::none())
+        .instant_changes()
+        .child(col().w(side).h(fig_h).px(9.0 * k).pt(48.0 * k).pb(18.0 * k).gap(8.0 * k)
+            .child(
+                row().w_full().h(36.0 * k).px(12.0 * k).gap(9.0 * k).center_y().radius(9.0 * k).fill(l.card)
+                    .child(icon(&icons::SEARCH, 14.0 * k).color(l.muted_foreground))
+                    .child(words("Search or type a URL".into(), 13.0, l.muted_foreground)),
+            )
+            .child(list.grow(1.0).min_h(0.0).clip_rounded(0.0)).child(dots))
+        .child(
+            col().grow(1.0).h(fig_h).py(8.0 * k).pr(8.0 * k).child(
+                col().w_full().grow(1.0).radius(10.0 * k).fill(l.background).center().gap(14.0 * k)
+                    .child(dot(sp, 10.0))
+                    .child(words(sp.name.clone(), 34.0, l.foreground))
+                    .child(
+                        row().h(44.0 * k).px(18.0 * k).gap(9.0 * k).center_y().radius(12.0 * k).fill(l.muted)
+                            .child(icon(&icons::SEARCH, 15.0 * k).color(l.muted_foreground))
+                            .child(words("Go anywhere".into(), 13.0, l.foreground)),
+                    ),
+            ),
+        )
 }
 
 /// Renders a clipped fractional sub-rectangle `[x, y, w, h]` of a preview image with animated

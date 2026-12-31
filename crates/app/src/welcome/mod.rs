@@ -633,6 +633,14 @@ pub(crate) fn personal_space_id(s: &State) -> lointain_core::SpaceId {
         .unwrap_or(s.b.active_space)
 }
 
+/// The Space the preview shows once something came from another browser: the one browsing starts in
+/// when it got something, else the first that did.
+pub(super) fn arrived_space(s: &State) -> Option<&lointain_core::Space> {
+    let Some(ImportState::Done { summary, .. }) = s.welcome.last_imported.and_then(|kind| s.welcome.import_state.get(&kind)) else { return None };
+    let came = || summary.spaces.iter().map(|a| a.space);
+    came().find(|id| *id == s.b.active_space).or(came().next()).and_then(|id| s.b.space(id))
+}
+
 /// Current display name and hex colour of Personal Space.
 fn personal_space_colour_info(s: &State) -> (String, String, bool) {
     let id = personal_space_id(s);
@@ -912,7 +920,8 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
         BgMessage::Imported { kind, bookmarks_only, result } => match result {
             Ok(bundle) => {
                 let space = personal_space_id(s);
-                let summary = migrate::bring(s, space, &bundle);
+                let rest = migrate::rest_of(s, kind, &bundle, &migrate::load_origins(&s.dir), space);
+                let summary = migrate::bring(s, &rest, &bundle);
                 s.welcome.last_imported = Some(kind);
                 s.welcome.import_state.insert(kind, ImportState::Done { summary, bookmarks_only, unread: bundle.unread });
             }
@@ -1125,7 +1134,7 @@ fn start_import(s: &mut State, kind: BrowserKind) {
     if s.dir.as_os_str() == "/nonexistent" {
         s.welcome.import_state.insert(
             kind,
-            ImportState::Failed("Import isn't available in preview mode.".into()),
+            ImportState::Failed("Moving in isn't available in preview mode.".into()),
         );
         return;
     }
@@ -1153,7 +1162,7 @@ fn start_import(s: &mut State, kind: BrowserKind) {
         let (bookmarks_only, result) = if det.needs_permission {
             match migrate::pick_bookmarks_file() {
                 Ok(Some(bundle)) => (true, Ok(bundle)),
-                Ok(None) => (true, Err("Import cancelled.".into())),
+                Ok(None) => (true, Err("No file was chosen.".into())),
                 Err(e) => (true, Err(e)),
             }
         } else if let Some(profile) = det.profile_path {
@@ -1691,7 +1700,7 @@ mod tests {
         drop(sender);
         rt.frame(0.02);
         rt.frame(0.02);
-        assert_eq!(text_of(&rt, "welcome-import-note").as_deref(), Some("Imported 2 kept links · history could not be read"));
+        assert_eq!(text_of(&rt, "welcome-import-note").as_deref(), Some("Moved in: 2 kept links. The history could not be read."));
 
         // Attempting import on uninstalled Firefox reports Failed honestly.
         rt.update(|s, _| s.welcome.selected_source = BrowserKind::Firefox);

@@ -6,10 +6,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use lointain_core::SpaceId;
+use lointain_core::{SpaceId, session};
 use lointain_core::bookmark_import::parse_bookmarks_file_str;
 use lointain_core::import::{
-    BrowserKind, HISTORY_LIMIT, ImportBundle, Origins, ImportSummary, ImportedBookmark, ImportedHistory, ImportedSpace, PlacedBookmark, apart, apply_import, by_folder, not_web,
+    BrowserKind, HISTORY_LIMIT, ImportBundle, Origins, ImportSummary, ImportedBookmark, ImportedHistory, ImportedSpace, PlacedBookmark, apart, apply_import, plan_import, by_folder, not_web,
     keep_bookmarks, parse_safari_bookmarks_json, parse_search_archive, parse_search_bookmarks, parse_search_history, parse_search_pins_by_space,
     parse_search_session_tabs, parse_search_spaces, parse_search_spaces_json, place_chromium_bookmarks, place_firefox_bookmarks, place_safari_bookmarks,
 };
@@ -220,10 +220,64 @@ pub(crate) fn load_origins(dir: &Path) -> Origins {
     std::fs::read(dir.join(ORIGINS)).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default()
 }
 
-/// Puts what was read in its place, `home` in `space`, and says how much of it was new.
-pub fn bring(s: &mut State, space: SpaceId, bundle: &ImportBundle) -> ImportSummary {
+/// Where what had no Space in the other browser goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Rest {
+    In(SpaceId),
+    /// A new Space, of this name.
+    Apart(String),
+}
+
+/// Where it goes when the person says nothing: where it went before, else a Space of its own when it
+/// would crowd `space`, else `space`.
+pub fn rest_of(s: &State, kind: BrowserKind, bundle: &ImportBundle, origins: &Origins, space: SpaceId) -> Rest {
+    match origins.space(&s.b, &bundle.home.source) {
+        Some(before) => Rest::In(before),
+        None if bundle.crowds() => Rest::Apart(kind.short().to_string()),
+        None => Rest::In(space),
+    }
+}
+
+/// A normal Space, for what must name one.
+fn some_space(s: &State) -> SpaceId {
+    s.b.spaces.iter().find(|sp| !sp.private && sp.id == s.b.active_space).or(s.b.spaces.iter().find(|sp| !sp.private)).map_or(s.b.active_space, |sp| sp.id)
+}
+
+fn placed(s: &State, rest: &Rest, bundle: &ImportBundle) -> (SpaceId, ImportBundle) {
+    match rest {
+        Rest::In(space) => (*space, bundle.clone()),
+        Rest::Apart(name) => (some_space(s), bundle.clone().home_apart(name)),
+    }
+}
+
+/// How many pages of history are not here yet. The list in memory says so exactly while it holds all
+/// there is; past that, what came since the last import counts.
+fn new_visits(s: &State, bundle: &ImportBundle, origins: &Origins) -> usize {
+    if s.history.len() < session::HISTORY_CAP {
+        let here: HashSet<&str> = s.history.iter().map(|h| session::page_key(&h.url)).collect();
+        bundle.history.iter().filter(|h| !here.contains(session::page_key(&h.url))).count()
+    } else {
+        let last = origins.last_visit(&bundle.home.source);
+        bundle.history.iter().filter(|h| h.last > last).count()
+    }
+}
+
+/// What [`bring`] would do, without doing it.
+pub fn plan(s: &State, rest: &Rest, bundle: &ImportBundle, origins: &Origins) -> ImportSummary {
+    let visits = new_visits(s, bundle, origins);
+    let (space, bundle) = placed(s, rest, bundle);
+    ImportSummary { history_added: visits, ..plan_import(&s.b, space, &bundle, origins) }
+}
+
+/// Puts what was read in its place, and says how much of it was new.
+pub fn bring(s: &mut State, rest: &Rest, bundle: &ImportBundle) -> ImportSummary {
     let mut origins = load_origins(&s.dir);
-    let (summary, pages) = apply_import(&mut s.b, space, bundle, &mut origins);
+    let visits = new_visits(s, bundle, &origins);
+    let source = bundle.home.source.clone();
+    let (space, bundle) = placed(s, rest, bundle);
+    let (mut summary, pages) = apply_import(&mut s.b, space, &bundle, &mut origins);
+    summary.history_added = visits;
+    origins.visited(&source, bundle.history.iter().map(|h| h.last).max().unwrap_or(0));
     if let Err(e) = serde_json::to_vec_pretty(&origins).map_err(std::io::Error::from).and_then(|json| std::fs::write(s.dir.join(ORIGINS), json)) {
         eprintln!("lointain: import: could not note where it went, so the next one goes by the Spaces' names: {e}");
     }

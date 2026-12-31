@@ -39,7 +39,7 @@ note = "It says plainly what an agent may do: work in the Space with its account
 name = "Make it yours"
 scene = "welcome-look"
 mark = "welcome-article"
-note = "One page of choices: the search engine, a colour for the first Space, the agent, a password manager to get, what to bring from another browser, and the default browser. Start browsing ends the setup."
+note = "One page of choices: what to bring from another browser, the search engine, a colour for the first Space, the agent, a password manager to get, and the default browser. Start browsing ends the setup."
 
 [[journey.row.step]]
 name = "Pick a search engine"
@@ -106,22 +106,22 @@ mark = "settings-import-source-menu"
 note = "The list says which browsers are ready and which were not found on this Mac."
 
 [[journey.row.step]]
-name = "Bring everything"
-scene = "settings-general-import-preview"
+name = "See what will come"
+scene = "settings-general-import-plan"
 mark = "settings-import-everything"
-note = "One button does the whole move, and its line says what comes from this browser. The list of folders under it is for bookmarks only."
+note = "The other browser is read first, so the page names the Spaces and counts the rest before anything is done. Move in does the whole of it. Bookmarks only is a closed list under it."
 
 [[journey.row.step]]
-name = "Each thing in its place"
+name = "The Spaces that came"
 scene = "settings-general-import-moved"
 mark = "settings-import-moved-list"
-note = "Spaces are Spaces, favorites are pins, pinned tabs are kept links, tab groups are folders. Each line says where to look. No page was opened."
+note = "Each Space with its colour and what it got, and a button to go there. No page was opened."
 
 [[journey.row.step]]
 name = "Choose the folders"
 scene = "settings-general-import-preview"
 mark = "settings-import-folders"
-note = "Each folder shows how many links it holds. All of them are ticked to start with."
+note = "For whoever wants bookmarks only. Each folder shows how many links it holds."
 
 [[journey.row.step]]
 name = "Kept in the Space"
@@ -1248,11 +1248,12 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 # Another look of a step: the step's scene, then the scenes that show the same moment in another
 # theme, size, place or detail.
 [scenes_without_a_step.looks_of]
-"welcome-look" = ["welcome-sidebar", "welcome-split", "welcome-look-search-done", "welcome-look-arc"]
+"welcome-look" = ["welcome-sidebar", "welcome-split", "welcome-look-search-done", "welcome-look-arc", "welcome-look-arc-done", "welcome-look-safari"]
 "welcome-setup-choose" = ["welcome-setup-unchosen"]
 "welcome-passwords" = ["welcome-passwords-menu"]
 "welcome-setup" = ["welcome-setup-looking", "welcome-setup-sign-in", "welcome-setup-unsure", "welcome-setup-trouble", "welcome-setup-codex"]
 "settings-general-import-preview" = ["settings-general-import-search"]
+"settings-general-import-plan" = ["settings-general-import-safari"]
 "bar-empty" = ["bar-empty-action", "bar-empty-kept", "bar-empty-folder", "bar-empty-split", "bar-empty-settings", "bar-empty-private"]
 "start" = ["start-new"]
 "bar-complete" = ["bar", "bar-pdf"]

@@ -158,13 +158,20 @@ pub struct ImportBundle {
     pub unread: Vec<&'static str>,
     /// Bookmarks that are no web pages ([`not_web`]).
     pub left_out: usize,
+    /// The first of `spaces` is [`ImportBundle::home_apart`], beside the Space imported into.
+    pub apart: bool,
 }
 
 /// Which Space each profile, Space or container of another browser went to, so that the next import
 /// finds it under any name. Kept in `imports.json`; a Space is known by its cookie jar, which is
 /// never given to another.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Origins(BTreeMap<String, Origin>);
+#[serde(default)]
+pub struct Origins {
+    spaces: BTreeMap<String, Origin>,
+    /// The last visit that came from each browser's own profile.
+    visits: BTreeMap<String, u64>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Origin {
@@ -176,21 +183,69 @@ struct Origin {
 impl Origins {
     /// The Space `source` went to, while there is one.
     pub fn space(&self, b: &Browser, source: &str) -> Option<SpaceId> {
-        let o = self.0.get(source)?;
+        let o = self.spaces.get(source)?;
         let open = || b.spaces.iter().filter(|sp| !sp.private);
         open().find(|sp| sp.jar == JarId(o.jar)).or_else(|| open().find(|sp| sp.name == o.name)).map(|sp| sp.id)
     }
 
+    /// The last visit that came with `source` before.
+    pub fn last_visit(&self, source: &str) -> u64 {
+        self.visits.get(source).copied().unwrap_or(0)
+    }
+
+    pub fn visited(&mut self, source: &str, last: u64) {
+        self.visits.insert(source.to_string(), last.max(self.last_visit(source)));
+    }
+
     fn went(&mut self, b: &Browser, source: &str, space: SpaceId) {
         if let Some(sp) = b.space(space).filter(|_| !source.is_empty()) {
-            self.0.insert(source.to_string(), Origin { jar: sp.jar.0, name: sp.name.clone() });
+            self.spaces.insert(source.to_string(), Origin { jar: sp.jar.0, name: sp.name.clone() });
         }
     }
 }
 
+/// More bookmark folders than this and what they come with gets a Space of its own unless the
+/// person says otherwise: they would push New tab and the open tabs out of sight.
+pub const FOLDERS_IN_SIGHT: usize = 8;
+
+impl ImportBundle {
+    /// Whether `home` would crowd the Space it goes into ([`FOLDERS_IN_SIGHT`]).
+    pub fn crowds(&self) -> bool {
+        let folders: HashSet<&Option<String>> = self.home.bookmarks.iter().map(|b| &b.folder).collect();
+        folders.len() > FOLDERS_IN_SIGHT
+    }
+
+    /// Gives `home` a Space of its own, called `name`.
+    pub fn home_apart(mut self, name: &str) -> Self {
+        if !self.home.is_empty() {
+            let home = ImportedSpace { name: name.to_string(), ..std::mem::take(&mut self.home) };
+            self.spaces.insert(0, home);
+            self.apart = true;
+        }
+        self
+    }
+}
+
+/// What one Space got.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Arrived {
+    pub space: SpaceId,
+    pub name: String,
+    /// Its logins start empty: it was made or first used now.
+    pub fresh: bool,
+    pub pins: usize,
+    pub links: usize,
+    pub folders: usize,
+    pub tabs: usize,
+}
+
 /// Summary of what was merged into Lointain from an `ImportBundle`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ImportSummary {
+    /// Each Space that something came to, in the browser's order.
+    pub spaces: Vec<Arrived>,
+    /// The Space with the folder of what the browser had put away.
+    pub archive_space: Option<SpaceId>,
     pub bookmarks_added: usize,
     pub pinned_added: usize,
     pub history_added: usize,
@@ -226,7 +281,7 @@ impl ImportSummary {
 }
 
 /// `4,210`.
-fn thousands(n: usize) -> String {
+pub fn thousands(n: usize) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, d) in digits.chars().enumerate() {
@@ -891,14 +946,14 @@ pub fn apply_import(b: &mut Browser, space: SpaceId, bundle: &ImportBundle, orig
 
     let mut claimed: HashSet<SpaceId> = HashSet::new();
     // Only under the name Lointain gave it: one the person named is theirs.
-    let mut spare = (bundle.home.is_empty() && unused(b, space) && b.space(space).is_some_and(|sp| sp.name == "Personal")).then_some(space);
+    let mut spare = (bundle.home.is_empty() && !bundle.apart && unused(b, space) && b.space(space).is_some_and(|sp| sp.name == "Personal")).then_some(space);
     if bundle.spaces.iter().any(|s| s.name.trim().eq_ignore_ascii_case("Personal")) {
         spare = None;
     }
     if !bundle.home.is_empty() {
         claimed.insert(space);
         origins.went(b, &bundle.home.source, space);
-        fill_space(b, space, &bundle.home, &mut summary, &mut pages);
+        fill_space(b, space, &bundle.home, false, &mut summary, &mut pages);
     }
     let mut first = None;
     for from in &bundle.spaces {
@@ -906,9 +961,11 @@ pub fn apply_import(b: &mut Browser, space: SpaceId, bundle: &ImportBundle, orig
         let known = origins.space(b, &from.source).filter(|id| !claimed.contains(id));
         let same_name = named(b, &name);
         let mut new = false;
+        let fresh = known.is_none();
         let target = if let Some(id) = known {
             id
         } else if let Some(id) = same_name.filter(|id| !claimed.contains(id) && unused(b, *id)) {
+            summary.spaces_added += 1;
             id
         } else if let Some(id) = spare.filter(|_| first.is_none() && same_name.is_none()) {
             let _ = b.rename_space(id, &name);
@@ -939,7 +996,7 @@ pub fn apply_import(b: &mut Browser, space: SpaceId, bundle: &ImportBundle, orig
         if plain && let Some(colour) = &from.colour {
             let _ = b.set_color(target, colour.clone());
         }
-        fill_space(b, target, from, &mut summary, &mut pages);
+        fill_space(b, target, from, fresh, &mut summary, &mut pages);
     }
 
     // What the browser had put away -> a permanent kept folder, so that the shelf's 30 days never
@@ -964,6 +1021,7 @@ pub fn apply_import(b: &mut Browser, space: SpaceId, bundle: &ImportBundle, orig
             .collect();
         if let Ok(outcome) = crate::bookmark_import::merge_folders(b, into, "Import", &preview, &before) {
             summary.archived_added += outcome.links_added;
+            summary.archive_space = (outcome.links_added > 0).then_some(into);
         }
     }
     b.active_space = active_space;
@@ -981,9 +1039,10 @@ pub fn apply_import(b: &mut Browser, space: SpaceId, bundle: &ImportBundle, orig
 }
 
 /// Adds to `space` what it does not have yet, and leaves its active tab as it was.
-fn fill_space(b: &mut Browser, space: SpaceId, from: &ImportedSpace, summary: &mut ImportSummary, pages: &mut Vec<HistoryEntry>) {
+fn fill_space(b: &mut Browser, space: SpaceId, from: &ImportedSpace, fresh: bool, summary: &mut ImportSummary, pages: &mut Vec<HistoryEntry>) {
     let Some(sp) = b.space(space) else { return };
     let active = sp.active;
+    let had = (summary.pinned_added, summary.bookmarks_added, summary.folders_added, summary.tabs_added);
     let keys = |b: &Browser, ids: &mut dyn Iterator<Item = TabId>| -> HashSet<String> {
         // Where it was pinned or kept, and where it has gone since.
         ids.filter_map(|id| b.tab(id)).flat_map(|t| [key_of(t.original_url()), key_of(&t.url)]).collect()
@@ -1091,7 +1150,24 @@ fn fill_space(b: &mut Browser, space: SpaceId, from: &ImportedSpace, summary: &m
     }
     if let Some(sp) = b.spaces.iter_mut().find(|sp| sp.id == space) {
         sp.active = active;
+        let got = Arrived {
+            space,
+            name: sp.name.clone(),
+            fresh,
+            pins: summary.pinned_added - had.0,
+            links: summary.bookmarks_added - had.1,
+            folders: summary.folders_added - had.2,
+            tabs: summary.tabs_added - had.3,
+        };
+        if fresh || got.pins + got.links + got.folders + got.tabs > 0 {
+            summary.spaces.push(got);
+        }
     }
+}
+
+/// What [`apply_import`] would do, without doing it.
+pub fn plan_import(b: &Browser, space: SpaceId, bundle: &ImportBundle, origins: &Origins) -> ImportSummary {
+    apply_import(&mut b.clone(), space, bundle, &mut origins.clone()).0
 }
 
 // ---- Tests -----------------------------------------------------------------------------------------
@@ -1528,6 +1604,8 @@ mod tests {
         let names = |b: &Browser| b.spaces.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
         assert_eq!(names(&b), ["Studio", "Work", "Home", "Home 2"], "the unused first Space is taken over, not left empty");
         assert_eq!((sum.spaces_added, sum.pinned_added, sum.bookmarks_added, sum.tabs_added, sum.folders_added), (3, 1, 3, 6, 3));
+        let got: Vec<_> = sum.spaces.iter().map(|a| (a.name.as_str(), a.fresh, a.pins, a.links, a.folders, a.tabs)).collect();
+        assert_eq!(got, [("Studio", true, 1, 3, 3, 5), ("Home", true, 0, 0, 0, 1), ("Home 2", true, 0, 0, 0, 0)]);
         let sp = b.space(first).unwrap();
         assert_eq!(sp.color.as_deref(), Some("#ff8000"));
         assert_eq!((titles(&b, &sp.pinned), titles(&b, &sp.kept), titles(&b, &sp.tabs)), (vec!["mail".to_string()], vec!["board".into(), "chat".into()], vec!["one".into(), "two".into()]));
@@ -1748,5 +1826,37 @@ mod tests {
         assert_eq!(apply(&mut b, sp, &bundle).0.bookmarks_added, 40_000);
         assert_eq!(apply(&mut b, sp, &bundle).0.already, 40_000);
         assert_eq!(ImportSummary { history_added: 4210, ..Default::default() }.parts()[0].1, "4,210 pages of history");
+    }
+
+    /// Many folders would push New tab out of sight: they get a Space of their own, found again, and
+    /// the Space the person starts in is left alone. The plan says what then happens, and does none of it.
+    #[test]
+    fn a_crowd_of_folders_can_have_a_space_of_its_own_and_the_plan_tells_the_truth() {
+        let with = |n: usize| ImportBundle {
+            home: ImportedSpace {
+                source: "chrome/Default".into(),
+                pins: vec![link("pin")],
+                bookmarks: (0..n).map(|i| ImportedBookmark { folder: Some(format!("F{i}")), ..link(&format!("l{i}")) }).collect(),
+                ..Default::default()
+            },
+            spaces: vec![ImportedSpace { source: "chrome/P1".into(), name: "Work".into(), kept: vec![link("w")], ..Default::default() }],
+            ..Default::default()
+        };
+        assert!(!with(FOLDERS_IN_SIGHT).crowds() && with(FOLDERS_IN_SIGHT + 1).crowds());
+        let bundle = with(FOLDERS_IN_SIGHT + 1).home_apart("Chrome");
+        let mut b = Browser::new_profile();
+        let first = b.active_space;
+        let mut origins = Origins::default();
+        let untouched = b.clone();
+        let plan = plan_import(&b, first, &bundle, &origins);
+        assert_eq!((&b, &origins), (&untouched, &Origins::default()));
+        let (sum, _) = apply_import(&mut b, first, &bundle, &mut origins);
+        assert_eq!(sum, plan);
+        assert_eq!(b.spaces.iter().map(|s| (s.name.as_str(), s.folders.len())).collect::<Vec<_>>(), [("Personal", 0), ("Work", 0), ("Chrome", 9)]);
+        assert_eq!(sum.spaces_added, 2, "the unused Work counts as one that came");
+        // Whichever way it is asked for next, it goes where it went.
+        let chrome = origins.space(&b, "chrome/Default").unwrap();
+        assert_eq!(apply_import(&mut b, first, &bundle, &mut origins).0.spaces, []);
+        assert_eq!(apply_import(&mut b, chrome, &with(9), &mut origins).0.spaces, []);
     }
 }
