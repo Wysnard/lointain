@@ -117,7 +117,6 @@ __THEME__
       }
       html.header-scrolled [data-rune-a11y] #top > p {
         color: var(--muted-foreground) !important;
-        font: 400 14px/1.2 var(--rune-sans) !important;
         white-space: nowrap !important;
       }
       html.header-scrolled [data-rune-a11y] #top a:not(#wordmark) {
@@ -126,7 +125,7 @@ __THEME__
       }
       html.header-scrolled [data-rune-a11y] #top a:not(#wordmark) span {
         color: inherit !important;
-        font: 400 13px/1.2 var(--rune-sans) !important;
+        white-space: nowrap !important;
       }
       html.header-scrolled [data-rune-a11y] #top a:not(#wordmark):hover { color: var(--foreground) !important; }
       html.header-scrolled [data-rune-a11y] #top button[aria-label^="Theme,"] {
@@ -230,7 +229,7 @@ __THEME__
           clip-path: inset(56px 0 -72px);
           scroll-padding-top: 56px;
           top: 1px !important;
-          max-height: calc(100dvh - 50px);
+          max-height: calc(100dvh - 17px);
         }
         [data-rune-a11y] #contents {
           float: right;
@@ -247,8 +246,6 @@ __THEME__
         [data-rune-a11y] #components a[aria-current] { background: color-mix(in srgb, var(--query) 15%, transparent) !important; }
         [data-rune-a11y] #components a:is(:hover, [aria-current]) span { color: var(--foreground) !important; }
         [data-rune-a11y] #contents a:hover span { color: var(--query) !important; }
-        /* The theme popover is drawn on the canvas over the right column. */
-        [data-rune-a11y]:has([role=dialog][aria-label="Theme"]) #contents { visibility: hidden; }
       }
       #dj-trigger { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--popover); color: var(--foreground); font: 500 13.5px/1 var(--rune-sans); box-shadow: 0 0 0 1px var(--border), var(--shadow-float); cursor: pointer; }
       #dj-trigger kbd { font: 11px/1 var(--rune-mono); color: var(--muted-foreground); padding: 2px 5px; border-radius: 4px; border: 1px solid var(--border); }
@@ -549,6 +546,16 @@ __THEME__
         if (location.hash) history.replaceState(null, "", location.pathname + location.search);
         window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       });
+      // If keyboard Tab reaches the sidebar filter while it is tucked behind the sticky header,
+      // reveal it at scrollY = 0 so focus is never hidden behind #top.
+      document.addEventListener("focusin", event => {
+        const el = event.target instanceof Element ? event.target : null;
+        if (!el || scrollY <= 4) return;
+        const isHiddenFilter = el.id === "nav-filter"
+          || el.getAttribute("aria-label") === "Filter components"
+          || (el.tagName === "TEXTAREA" && el.getAttribute("aria-label") === "Text input" && el.getBoundingClientRect().top < 57);
+        if (isHiddenFilter) window.scrollTo({ top: 0, behavior: "instant" });
+      }, true);
       const markScrolled = () => {
         const y = scrollY;
         document.documentElement.classList.toggle("scrolled", y > innerHeight);

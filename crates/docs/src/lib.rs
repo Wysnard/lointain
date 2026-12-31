@@ -308,13 +308,18 @@ impl Docs {
     }
 
     /// Remembers the look for the next visit, once it is another. The picker changes the colour by
-    /// itself, so this is asked after everything that happens.
-    fn keep_look(&mut self) {
+    /// itself, so this is asked after everything that happens. Snaps the frame instantly so the
+    /// WebGPU canvas and sticky DOM header/sidebars switch looks in lockstep with zero tearing.
+    fn keep_look(&mut self, tx: &mut Tx) {
         let same = self.look_kept.as_ref().is_some_and(|(night, scheme, colour)| (*night, *scheme, colour.as_str()) == (self.night, self.scheme, self.colour.hex()));
         if !same {
+            let had_look = self.look_kept.is_some();
             self.look_kept = Some((self.night, self.scheme, self.colour.hex().to_string()));
             web::write_look(self.night, self.scheme, self.colour.hex());
             self.wear();
+            if had_look {
+                tx.instant();
+            }
         }
     }
 
@@ -423,7 +428,7 @@ const TITLES: &[u8] = include_bytes!("../assets/Gelasio-Titles.ttf");
 
 /// Brings the titles' serif along, once, and settles the lists a swipe moved.
 fn poll(s: &mut Docs, clock: f64, tx: &mut Tx) -> bool {
-    s.keep_look();
+    s.keep_look(tx);
     let mut moved = !std::mem::replace(&mut s.serif, true);
     if moved {
         tx.add_static_font(TITLES);
@@ -1184,13 +1189,16 @@ mod tests {
     fn theme_popover_opens_below_sticky_header_when_scrolled() {
         let mut rt = app().headless_runtime((1200.0, 3000.0), Env::new(false, 1.0));
         rt.frame(1.0);
-        // At scrollY == 0, opening Theme places the popover right under the Theme button.
+        // At scrollY == 0, opening Theme places the popover cleanly 4px below the 57px header hairline.
         rt.click("theme");
         rt.frame(1.0);
         rt.frame(1.0);
         assert!(rt.state.theme_open);
         let at_top = rt.presented("theme-menu").expect("theme popover mounted at top").0;
-        assert!(at_top[1] < page::TOP_HEIGHT, "at scrollY=0 popover opens directly under button: {at_top:?}");
+        assert!(
+            (at_top[1] - (page::TOP_HEIGHT + 4.0)).abs() <= 1.0,
+            "at scrollY=0 popover opens 4px below 57px header at y=61: {at_top:?}"
+        );
         press(&mut rt, Key::Escape);
         assert!(!rt.state.theme_open);
         assert_eq!(rt.state.theme_scroll_y, 0.0);

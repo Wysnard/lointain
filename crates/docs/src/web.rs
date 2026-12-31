@@ -71,6 +71,9 @@ export function save_scroll() {
 }
 export function scroll_top_for(dest) {
   restoring = true;
+  if (!dest && location.hash) {
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   activeKey = urlKey(dest || location.href);
   window.scrollTo(0, 0);
   requestAnimationFrame(() => { restoring = false; });

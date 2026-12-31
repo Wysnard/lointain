@@ -22,11 +22,16 @@ const BOARD: &str = "https://lointain-board.pages.dev/";
 /// Height of the top navigation bar (56px bar + 1px bottom rule).
 pub(crate) const TOP_HEIGHT: f32 = 57.0;
 
-/// Computes the document-space anchor rectangle for the Theme popover when opened from the sticky
-/// header at `scroll_y`, ensuring the popover opens below the 57px sticky header inside the viewport.
-pub(crate) fn theme_anchor_rect(button_rect: [f32; 4], scroll_y: f32) -> [f32; 4] {
+/// Computes the document-space anchor rectangle for the Theme popover so it always opens cleanly
+/// 4px below the 57px header hairline at `scroll_y`, and shifts left of `#contents` on `Full`
+/// viewports so "On this page" stays visible while the popover is open.
+pub(crate) fn theme_anchor_rect(button_rect: [f32; 4], scroll_y: f32, full_width: bool) -> [f32; 4] {
     let bottom = (button_rect[1] + button_rect[3]).max(TOP_HEIGHT);
-    [button_rect[0], scroll_y.max(0.0) + bottom - button_rect[3], button_rect[2], button_rect[3]]
+    // On Full viewports (`>= 1180px`), `#contents` sits 24px from the right edge (150px wide),
+    // overlapping the Theme button's right edge by ~44px. Shift the anchor left so the 260px
+    // popover clears `#contents` completely.
+    let x = if full_width { (button_rect[0] - 48.0).max(16.0) } else { button_rect[0] };
+    [x, scroll_y.max(0.0) + bottom - button_rect[3], button_rect[2], button_rect[3]]
 }
 
 /// How wide and high the button for the colour and the modes beside it are.
@@ -98,14 +103,14 @@ fn top(s: &Docs, l: &Look, w: Width, theme_rect: Option<[f32; 4]>, framed: impl 
     let name = row().gap(10.0).center_y().child(wordmark);
     // A phone has room for one word less.
     let name = if w == Width::Phone { name } else { name.child(text("components").font(l.fixed(14.0, 400.0)).color(l.muted_foreground)) };
-    let paths = row().href(BOARD).h(44.0).px(if w == Width::Phone { 6.0 } else { 12.0 }).center_y().hover_group().child(text("User paths").font(l.fixed(13.0, 400.0)).color(l.muted_foreground).group_color(l.foreground));
-    let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(looks(s, l, theme_rect)));
+    let paths = row().href(BOARD).h(44.0).px(if w == Width::Phone { 6.0 } else { 12.0 }).mr(4.0).center_y().hover_group().child(text("User paths").font(l.fixed(13.0, 400.0)).color(l.muted_foreground).group_color(l.foreground));
+    let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(looks(s, l, w, theme_rect)));
     col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.selected).a11y_hidden())
 }
 
 /// The colour of the page, and whether it is light or dark. A browser that gets only the HTML can't
 /// change them: it has their room, so nothing moves when the live page comes.
-fn looks(s: &Docs, l: &Look, theme_rect: Option<[f32; 4]>) -> El {
+fn looks(s: &Docs, l: &Look, w: Width, theme_rect: Option<[f32; 4]>) -> El {
     let both = row().key("looks").gap(8.0).center_y().shrink_by(0.0);
     if web::is_static_export() {
         return both.size(LOOKS.0, LOOKS.1).a11y_hidden();
@@ -116,13 +121,16 @@ fn looks(s: &Docs, l: &Look, theme_rect: Option<[f32; 4]>) -> El {
         .icons([&icons::SUN, &icons::MOON, &icons::MONITOR])
         .current(s.scheme.id())
         .disabled(s.night)
-        .pick(|s: &mut Docs, v, _| s.scheme = [Appearance::Light, Appearance::Dark].into_iter().find(|a| a.id() == v).unwrap_or(Appearance::System));
-    both.child(theme(s, l, theme_rect)).child(row().role("group").label("Mode").child(mode))
+        .pick(|s: &mut Docs, v, tx| {
+            s.scheme = [Appearance::Light, Appearance::Dark].into_iter().find(|a| a.id() == v).unwrap_or(Appearance::System);
+            tx.instant();
+        });
+    both.child(theme(s, l, w, theme_rect)).child(row().role("group").label("Mode").child(mode))
 }
 
 /// The button for the colour, and its menu: the same swatches and picker as a Space's menu in
 /// the browser. Here nothing is only tried, so the picker has no Apply.
-fn theme(s: &Docs, l: &Look, theme_rect: Option<[f32; 4]>) -> El {
+fn theme(s: &Docs, l: &Look, w: Width, theme_rect: Option<[f32; 4]>) -> El {
     let palette = &crate::theme_for(Mode::Light).spaces;
     let at = palette.iter().position(|hex| hex.eq_ignore_ascii_case(s.colour.hex()));
     let name = at.map_or("Custom", |i| SPACE_NAMES[i]);
@@ -135,7 +143,14 @@ fn theme(s: &Docs, l: &Look, theme_rect: Option<[f32; 4]>) -> El {
     if !s.theme_open {
         return button.help(format!("Theme: {name}"));
     }
-    let press = |swatch: Swatch, key: &str, f: fn(&mut Docs, &str), hex: String| swatch.press(move |s: &mut Docs, _| f(s, &hex)).key(format!("theme-{key}"));
+    let press = |swatch: Swatch, key: &str, f: fn(&mut Docs, &str), hex: String| {
+        swatch
+            .press(move |s: &mut Docs, tx| {
+                f(s, &hex);
+                tx.instant();
+            })
+            .key(format!("theme-{key}"))
+    };
     let swatches = SPACE_ORDER.iter().map(|&i| {
         let on = !s.night && at == Some(i);
         press(Swatch::new(l, SPACE_NAMES[i], color(&palette[i])).on(on), SPACE_NAMES[i], |s, hex| (s.night, _) = (false, s.colour.set(hex)), palette[i].clone())
@@ -152,15 +167,19 @@ fn theme(s: &Docs, l: &Look, theme_rect: Option<[f32; 4]>) -> El {
     if picks {
         body = body.child(ColorPicker::new(l, "theme-colour", "Colour", &s.colour).width(232.0).edit(|s: &mut Docs| &mut s.colour));
     }
-    let private = Switch::new(l, "Private Night").on(s.night).press(|s: &mut Docs, _| s.night = !s.night).key("theme-private");
+    let private = Switch::new(l, "Private Night")
+        .on(s.night)
+        .press(|s: &mut Docs, tx| {
+            s.night = !s.night;
+            tx.instant();
+        })
+        .key("theme-private");
     let body = body.child(el().w_full().h(1.0).fill(l.border).a11y_hidden()).child(line("Private Night", private));
     let mut popup = Popup::under("theme");
-    if s.theme_scroll_y > 0.0
-        && let Some(r) = theme_rect
-    {
-        // Anchor the popover beneath the sticky 57px header at the current scroll offset so it
-        // opens inside the viewport instead of offscreen at the top of the document.
-        popup = popup.from_rect(theme_anchor_rect(r, s.theme_scroll_y));
+    if let Some(r) = theme_rect {
+        // Always anchor cleanly 4px below the 57px header hairline (both at scrollY == 0 and when
+        // scrolled) and clear of `#contents` on Full viewports.
+        popup = popup.from_rect(theme_anchor_rect(r, s.theme_scroll_y, w == Width::Full));
     }
     popup.mount(button, Popover::new(l, "Theme").body(body).view(), |s: &mut Docs, _| {
         s.theme_open = false;
