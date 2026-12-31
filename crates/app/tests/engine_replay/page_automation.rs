@@ -4,8 +4,8 @@
 //!
 //! Added in Track D (PR D1) with zero production behavior changes.
 //!
-//! **Single source of truth for the D2 drift table (21 accidental + 5 intentional) and D3 security
-//! gaps (`G1`–`G8`):** `docs/agents/page-automation-d2-d3-plan.md`.
+//! **Single source of truth for the D2 drift table (20 accidental + 6 intentional) and D3 security
+//! gaps (`G1`–`G7`):** `docs/agents/page-automation-d2-d3-plan.md`.
 //!
 //! Run just this suite (~2.5 s):
 //! - `cargo test -p lointain --features tooling --test engine_replay -- page_automation::`
@@ -1008,7 +1008,7 @@ fn headless_eval_snapshot_text_scroll_screenshot_and_lifecycle_commands() {
 }
 
 // ---- Section C: Explicit Live vs Headless Drift Characterization (Drifts 1–11) ------------------
-// Sole home for all 21 accidental drifts (one standalone test per drift) and the intentional
+// Sole home for all 20 accidental drifts (one standalone test per drift) and the intentional
 // environment differences. Full disposition table: `docs/agents/page-automation-d2-d3-plan.md`.
 
 /// Drift 1 [accidental]: `Click` metadata (`was`/`marked`) & missing `x`/`y` (`null` live vs `0.0` headless).
@@ -1367,7 +1367,7 @@ fn drift_11_goto_tab_info_loading_order() {
     );
 }
 
-// ---- Section C (continued): Drifts 12–21 & intentional environment differences ------------------
+// ---- Section C (continued): Drifts 12–20 & intentional environment differences ------------------
 
 /// Drift 12 [accidental]: `Close` next active tab (deterministic neighbour live vs `HashMap::keys().next()` headless).
 #[test]
@@ -1557,31 +1557,9 @@ fn drift_16_goto_native_lointain_settings() {
     assert!(matches!(h_replay.borrow().sent.last(), Some(Command::CreateTab { url, .. }) if url == "lointain://settings"));
 }
 
-/// Drift 17 [accidental]: `Goto` to a PDF URL appends `#navpanes=0` live vs bare URL headless.
+/// Drift 17 [accidental]: page commands on `lointain://settings` refuse with 0 CDP live vs send CDP headless.
 #[test]
-fn drift_17_goto_pdf_navpanes_fragment() {
-    let (mut rt, live_replay) = app(vec![]);
-    let (mut h_engine, h_replay) = Replay::shared(vec![]);
-    let mut world = HeadlessWorld::new("https://search.example/?q={}".into());
-    let live_tab = open_live_tab(&mut rt, "https://one.example/");
-    assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://one.example/", "One").ok);
-
-    let live_pdf_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://docs.example/a.pdf".into(), timeout_ms: 1000 });
-    let live_pdf_nav = live_replay.borrow().sent.iter().rev().find_map(|c| match c { Command::Navigate { url, .. } => Some(url.clone()), _ => None }).unwrap();
-    assert_eq!(live_pdf_nav, "https://docs.example/a.pdf#navpanes=0", "Drift 17: live appends #navpanes=0 to PDF URLs");
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: true });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: true });
-    settle(&mut rt);
-    assert!(live_pdf_rx.try_recv().unwrap().ok);
-
-    assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, Some(1), "https://docs.example/a.pdf", "PDF").ok);
-    let head_pdf_nav = h_replay.borrow().sent.iter().rev().find_map(|c| match c { Command::Navigate { url, .. } => Some(url.clone()), _ => None }).unwrap();
-    assert_eq!(head_pdf_nav, "https://docs.example/a.pdf", "Drift 17: headless sends bare PDF URL");
-}
-
-/// Drift 18 [accidental]: page commands on `lointain://settings` refuse with 0 CDP live vs send CDP headless.
-#[test]
-fn drift_18_page_commands_on_native_lointain_tab() {
+fn drift_17_page_commands_on_native_lointain_tab() {
     let (mut rt, live_replay) = app(vec![]);
     let (mut h_engine, h_replay) = Replay::shared(vec![]);
     let mut world = HeadlessWorld::new("https://search.example/?q={}".into());
@@ -1592,7 +1570,7 @@ fn drift_18_page_commands_on_native_lointain_tab() {
     assert_eq!(
         live_text.error.as_deref(),
         Some("cannot run page automation on native lointain://settings tab"),
-        "Drift 18: live refuses page ops on native lointain:// tab (if D2 unified this, convert to a parity assertion)"
+        "Drift 17: live refuses page ops on native lointain:// tab (if D2 unified this, convert to a parity assertion)"
     );
     assert_eq!(cdp_calls(&live_replay).len(), live_cdp_before);
 
@@ -1603,13 +1581,13 @@ fn drift_18_page_commands_on_native_lointain_tab() {
     });
     assert!(
         head_text.ok && cdp_calls(&h_replay).len() == h_cdp_before + 1,
-        "Drift 18: headless sends CDP on lointain:// tab (if D2 unified this, convert to a parity assertion)"
+        "Drift 17: headless sends CDP on lointain:// tab (if D2 unified this, convert to a parity assertion)"
     );
 }
 
-/// Drift 19 [accidental]: `Event::OpenTab` (`target=_blank` / `window.open`) creates tab live vs dropped headless.
+/// Drift 18 [accidental]: `Event::OpenTab` (`target=_blank` / `window.open`) creates tab live vs dropped headless.
 #[test]
-fn drift_19_event_open_tab_dropped_headless() {
+fn drift_18_event_open_tab_dropped_headless() {
     let (mut rt, live_replay) = app(vec![]);
     let (mut h_engine, h_replay) = Replay::shared(vec![]);
     let mut world = HeadlessWorld::new("https://search.example/?q={}".into());
@@ -1622,7 +1600,7 @@ fn drift_19_event_open_tab_dropped_headless() {
     assert_eq!(
         rt.state.b.tabs.len(),
         live_tabs_before + 1,
-        "Drift 19: live creates tab on Event::OpenTab (if D2 unified this, convert to a parity assertion)"
+        "Drift 18: live creates tab on Event::OpenTab (if D2 unified this, convert to a parity assertion)"
     );
 
     h_replay.borrow_mut().deliver(Event::OpenTab { from: 1, url: "https://popup.example/".into(), foreground: true, private: false });
@@ -1631,29 +1609,59 @@ fn drift_19_event_open_tab_dropped_headless() {
     assert_eq!(
         h_tabs.data.unwrap().as_array().unwrap().len(),
         1,
-        "Drift 19: headless drain drops Event::OpenTab (if D2 unified this, convert to a parity assertion)"
+        "Drift 18: headless drain drops Event::OpenTab (if D2 unified this, convert to a parity assertion)"
     );
 }
 
-/// Drift 20 [accidental]: `Event::LoadFailed*`, `Event::Crashed*`, and `Event::Closed` handled live vs dropped headless.
+/// Drift 19 [accidental]: `Event::LoadFailed*`, `Event::Crashed*`, and `Event::Closed` (idle and mid-`Goto`).
 #[test]
-fn drift_20_load_failed_crashed_and_closed_events_dropped_headless() {
+fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
     let (mut rt, live_replay) = app(vec![]);
     let (mut h_engine, h_replay) = Replay::shared(vec![]);
     let mut world = HeadlessWorld::new("https://search.example/?q={}".into());
     let live_tab = open_live_tab(&mut rt, "https://origin.example/");
     assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://origin.example/", "Origin").ok);
 
-    // Live handles LoadFailed (+ Detail), Crashed (+ Detail), and Closed.
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: true });
-    settle(&mut rt);
-    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: live_tab, url: "https://origin.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
-    live_replay.borrow_mut().deliver(Event::LoadFailed(live_tab, "https://origin.example/".into()));
+    // 1. Mid-Goto LoadFailed + loading=false: BOTH live and headless currently reply `ok: true`
+    //    because neither `ipc::on_loading` nor `HeadlessWorld::wait_load` checks `LoadFailed`!
+    //    D2 target: fail fast with `"page load failed: {error}"`.
+    let live_fail_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://down.example/".into(), timeout_ms: 2000 });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: false });
+    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: live_tab, url: "https://down.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
+    live_replay.borrow_mut().deliver(Event::LoadFailed(live_tab, "https://down.example/".into()));
+    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: false });
     settle(&mut rt);
     assert!(
-        rt.state.recovery.contains_key(&TabId(live_tab)) && !rt.state.b.tab(TabId(live_tab)).unwrap().loading,
-        "Drift 20: live handles Event::LoadFailed + LoadFailedDetail (if D2 unified this, convert to a parity assertion)"
+        live_fail_rx.try_recv().unwrap().ok,
+        "Drift 19: live Goto currently replies ok=true after LoadFailed + loading=false (if D2 unified this, assert page load failed error)"
     );
+    assert!(rt.state.recovery.contains_key(&TabId(live_tab)) && !rt.state.b.tab(TabId(live_tab)).unwrap().loading);
+
+    let mut head_fail_turn = 0usize;
+    let r_hf = h_replay.clone();
+    let (head_fail_resp, _) = world.handle_ipc(
+        h_engine.as_mut(),
+        &mut || {
+            head_fail_turn += 1;
+            if head_fail_turn == 1 {
+                let mut r = r_hf.borrow_mut();
+                r.deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: false });
+                r.deliver(Event::LoadFailedDetail { tab: 1, url: "https://down.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
+                r.deliver(Event::LoadFailed(1, "ERR_NAME_NOT_RESOLVED".into()));
+            } else if head_fail_turn == 2 {
+                r_hf.borrow_mut().deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: false });
+            }
+        },
+        IpcRequest::Goto { tab: Some(1), url: "https://down.example/".into(), timeout_ms: 1000 },
+    );
+    assert!(
+        head_fail_resp.ok,
+        "Drift 19: headless Goto currently replies ok=true after LoadFailed + loading=false (if D2 unified this, assert page load failed error)"
+    );
+
+    // 2. Mid-Goto Crashed + Closed on live: live records recovery and removes tab on Closed,
+    //    while an untagged (person) in-flight Goto does NOT fail fast on Closed (waits for timeout).
+    let live_closed_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://crash.example/".into(), timeout_ms: 1000 });
     live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: true });
     settle(&mut rt);
     live_replay.borrow_mut().deliver(Event::CrashedDetail { tab: live_tab, status: "killed".into(), code: 9, error: "killed".into() });
@@ -1661,16 +1669,19 @@ fn drift_20_load_failed_crashed_and_closed_events_dropped_headless() {
     settle(&mut rt);
     assert!(
         rt.state.recovery.contains_key(&TabId(live_tab)) && !rt.state.b.tab(TabId(live_tab)).unwrap().loading,
-        "Drift 20: live handles Event::Crashed + CrashedDetail (if D2 unified this, convert to a parity assertion)"
+        "Drift 19: live handles Event::Crashed + CrashedDetail (if D2 unified this, assert tab crashed error)"
     );
+    assert!(live_closed_rx.try_recv().is_err(), "Drift 19: live Goto stays pending on Crashed (if D2 unified this, assert tab crashed error)");
     live_replay.borrow_mut().deliver(Event::Closed(live_tab));
     settle(&mut rt);
+    assert!(rt.state.b.tab(TabId(live_tab)).is_none(), "Drift 19: live removes tab on Event::Closed");
     assert!(
-        rt.state.b.tab(TabId(live_tab)).is_none(),
-        "Drift 20: live removes tab on Event::Closed (if D2 unified this, convert to a parity assertion)"
+        live_closed_rx.try_recv().is_err(),
+        "Drift 19: untagged live Goto does not fail fast on Closed (if D2 unified this, assert tab closed error)"
     );
+    assert_eq!(wait_for_reply(&mut rt, &live_closed_rx, Duration::from_secs(3)).error.as_deref(), Some(PAGE_TIMEOUT));
 
-    // Headless drops all five variants in `drain` `_ => {}`.
+    // 3. Headless drain drops LoadFailed*, Crashed*, and Closed completely (leaving tab stuck loading=true).
     h_replay.borrow_mut().deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: true });
     world.drain(h_engine.as_mut());
     h_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: 1, url: "https://origin.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
@@ -1679,13 +1690,13 @@ fn drift_20_load_failed_crashed_and_closed_events_dropped_headless() {
     h_replay.borrow_mut().deliver(Event::Crashed(1));
     h_replay.borrow_mut().deliver(Event::Closed(1));
     world.drain(h_engine.as_mut());
-    let info = world.tab_info(1).expect("Drift 20: headless drain drops LoadFailed*, Crashed*, and Closed (if D2 unified this, convert to a parity assertion)");
-    assert!(info.loading, "Drift 20: headless tab stays stuck loading=true (if D2 unified this, convert to a parity assertion)");
+    let info = world.tab_info(1).expect("Drift 19: headless drain drops LoadFailed*, Crashed*, and Closed (if D2 unified this, convert to a parity assertion)");
+    assert!(info.loading, "Drift 19: headless tab stays stuck loading=true (if D2 unified this, convert to a parity assertion)");
 }
 
-/// Drift 21 [accidental]: `Open` returns synchronously live (0 load events) vs blocks in `wait_load` headless.
+/// Drift 20 [accidental]: `Open` returns synchronously live (0 load events) vs blocks in `wait_load` headless.
 #[test]
-fn drift_21_open_synchronous_live_vs_wait_load_headless() {
+fn drift_20_open_synchronous_live_vs_wait_load_headless() {
     let (mut rt, _) = app(vec![]);
     let (mut h_engine, h_replay) = Replay::shared(vec![]);
     let mut world = HeadlessWorld::new("https://search.example/?q={}".into());
@@ -1693,7 +1704,7 @@ fn drift_21_open_synchronous_live_vs_wait_load_headless() {
     // Live Open replies immediately with zero Event::Loading delivered.
     let live_open = send_live(&mut rt, IpcRequest::Open { url: "https://sync.example/".into(), space: None, private: false, background: false })
         .try_recv()
-        .expect("Drift 21: live Open replies synchronously without waiting for load (if D2 unified this, convert to a parity assertion)");
+        .expect("Drift 20: live Open replies synchronously without waiting for load (if D2 unified this, convert to a parity assertion)");
     assert!(live_open.ok);
 
     // Headless Open spins `turn` waiting for Event::Loading in `wait_load` before replying.
@@ -1714,14 +1725,14 @@ fn drift_21_open_synchronous_live_vs_wait_load_headless() {
     assert!(head_open.ok);
     assert!(
         turns >= 2,
-        "Drift 21: headless Open blocks in wait_load (took {turns} turns) instead of returning synchronously (if D2 unified this, convert to a parity assertion)"
+        "Drift 20: headless Open blocks in wait_load (took {turns} turns) instead of returning synchronously (if D2 unified this, convert to a parity assertion)"
     );
 }
 
-/// Intentional environment differences preserved across live and headless adapters.
+/// Intentional environment differences preserved across live and headless adapters (Intentional #1–#5).
 #[test]
 fn intentional_live_vs_headless_environment_differences() {
-    let (mut rt, _) = app(vec![]);
+    let (mut rt, live_replay) = app(vec![]);
     let (mut h_engine, h_replay) = Replay::shared(vec![]);
     let mut world = HeadlessWorld::new("https://search.example/?q={}".into());
 
@@ -1756,7 +1767,20 @@ fn intentional_live_vs_headless_environment_differences() {
     );
     assert_eq!(head_bg.data.unwrap()["active"], true);
 
-    // 3. Shutdown payload (`quitting: true` live vs `stopped: true` headless).
+    // 3. PDF `#navpanes=0` fragment: live hides desktop PDF viewer side pane; headless sends bare URL.
+    let live_pdf_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://docs.example/a.pdf".into(), timeout_ms: 1000 });
+    let live_pdf_nav = live_replay.borrow().sent.iter().rev().find_map(|c| match c { Command::Navigate { url, .. } => Some(url.clone()), _ => None }).unwrap();
+    assert_eq!(live_pdf_nav, "https://docs.example/a.pdf#navpanes=0");
+    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: true });
+    settle(&mut rt);
+    assert!(live_pdf_rx.try_recv().unwrap().ok);
+
+    assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, Some(1), "https://docs.example/a.pdf", "PDF").ok);
+    let head_pdf_nav = h_replay.borrow().sent.iter().rev().find_map(|c| match c { Command::Navigate { url, .. } => Some(url.clone()), _ => None }).unwrap();
+    assert_eq!(head_pdf_nav, "https://docs.example/a.pdf");
+
+    // 4. Shutdown payload (`quitting: true` live vs `stopped: true` headless).
     let live_shut = send_live(&mut rt, IpcRequest::Shutdown).try_recv().unwrap();
     let (head_shut, head_quit) = world.handle_ipc(h_engine.as_mut(), &mut || {}, IpcRequest::Shutdown);
     assert_eq!(live_shut.data.unwrap()["quitting"], true);
@@ -1813,13 +1837,30 @@ fn security_authorization_before_execution_and_boundaries() {
         let resp = task.send_agent(IpcRequest::Goto { tab: Some(task.tab), url: bad.into(), timeout_ms: 1000 }).try_recv().unwrap();
         assert_eq!(resp.error.as_deref(), Some(lointain_core::agent_run::AGENT_ADDRESSES), "{bad}");
     }
-    // D3 gap G1 (see docs/agents/page-automation-d2-d3-plan.md): `ipc.rs` runs `resolve_url`
-    // before `may_visit`, so schemes `url::interpret` does not treat as URLs (like
-    // `javascript:alert(1)`) become search queries (`https://...`) instead of failing `may_visit`.
-    assert!(
-        ipc::resolve_url("javascript:alert(1)", &task.rt.state.config().search.url).starts_with("https://"),
-        "D3 gap G1: resolve_url currently turns javascript: into a search query before may_visit"
-    );
+    // D3 gap G1 (raw IPC only; MCP `open` already enforces `web_address` in `crates/core/src/mcp.rs`):
+    // `ipc.rs` runs `resolve_url` before `may_visit`, so sending `javascript:alert(1)` through
+    // raw `AsAgent + Goto` or `AsAgent + FolderCmd::Open` navigates to a search URL instead of
+    // returning `AGENT_ADDRESSES`. This test fails once D3 rejects dangerous explicit schemes first.
+    let js_goto_rx = task.send_agent(IpcRequest::Goto { tab: Some(task.tab), url: "javascript:alert(1)".into(), timeout_ms: 1000 });
+    assert!(js_goto_rx.try_recv().is_err(), "D3 gap G1: raw AsAgent+Goto javascript: currently enters GotoWait instead of returning AGENT_ADDRESSES");
+    let js_nav = task.replay.borrow().sent.iter().rev().find_map(|c| match c { Command::Navigate { url, .. } => Some(url.clone()), _ => None }).unwrap();
+    assert!(js_nav.starts_with("https://") && js_nav.contains("javascript"), "D3 gap G1: Goto resolved javascript: to search URL ({js_nav})");
+    task.replay.borrow_mut().deliver(Event::Loading { tab: task.tab, loading: true, back: false, forward: false, secure: true });
+    task.replay.borrow_mut().deliver(Event::Loading { tab: task.tab, loading: false, back: false, forward: false, secure: true });
+    settle(&mut task.rt);
+    assert!(js_goto_rx.try_recv().unwrap().ok);
+
+    let js_open = task.send_agent(IpcRequest::Folder { cmd: FolderCmd::Open { url: "javascript:alert(1)".into() } }).try_recv().unwrap();
+    assert!(js_open.ok, "D3 gap G1: raw AsAgent+Folder Open javascript: currently opens a search tab instead of returning AGENT_ADDRESSES");
+    let js_open_url = js_open.data.unwrap()["url"].as_str().unwrap().to_string();
+    assert!(js_open_url.starts_with("https://") && js_open_url.contains("javascript"), "D3 gap G1: Folder Open resolved javascript: to {js_open_url}");
+
+    // G1 preservation controls: ordinary inputs containing `:` (`localhost:3000`, `example.com:8080`,
+    // `site:example.com halls`) MUST continue to be accepted by `FolderCmd::Open` after D3 fixes G1.
+    for allowed in ["localhost:3000", "example.com:8080", "site:example.com halls"] {
+        let ok_open = task.send_agent(IpcRequest::Folder { cmd: FolderCmd::Open { url: allowed.into() } }).try_recv().unwrap();
+        assert!(ok_open.ok, "G1 preservation: `{allowed}` must remain accepted by FolderCmd::Open ({ok_open:?})");
+    }
     // Re-bind check: if folder's space diverges from bound space, folder() returns None -> REFUSED.
     task.rt.state.runs.bind_space(task.fid, work_sp);
     assert_eq!(task.send_agent(IpcRequest::Eval { tab: Some(sp_web), expr: "1".into() }).try_recv().unwrap().error.as_deref(), Some(lointain_core::agent_run::REFUSED));
@@ -2146,7 +2187,7 @@ fn security_cancellation_and_asked_drop_semantics() {
     assert!(!cdp_calls(&t.replay).iter().any(|c| c.2 == "Input.dispatchMouseEvent"));
 }
 
-/// Pins D3 security gaps G2, G3, G4, G5, and G8 (catalogued in `docs/agents/page-automation-d2-d3-plan.md`)
+/// Pins D3 security gaps G2, G3, G4, and G5 (catalogued in `docs/agents/page-automation-d2-d3-plan.md`)
 /// so PR D3 flips each one to fail-closed without silent regressions.
 #[test]
 fn security_agent_press_and_eval_current_gate_boundaries() {
@@ -2226,50 +2267,6 @@ fn security_agent_press_and_eval_current_gate_boundaries() {
     let (c2, _, _, _) = latest_cdp(&t_disc.replay);
     deliver_cdp(&mut t_disc.rt, &t_disc.replay, c2, t_disc.tab, false, "drain".into());
     assert!(!rx2.try_recv().unwrap().ok);
-
-    // 5. D3 gap G8: live agent `Click` calls `tx.wake_after(50ms)` when starting `weigh_op`,
-    //    whereas `Type { submit: true }` does not schedule any wake timer to enforce its 15 s deadline.
-    let mut t_wake_type = TaskHarness::new();
-    let mut tx_type = rune::Tx::default();
-    let mut rx_wt = None;
-    let tok_wt = t_wake_type.token.clone();
-    let tab_wt = t_wake_type.tab;
-    t_wake_type.rt.update(|s, _| {
-        let (rx, _) = ipc::answer_later(s, &mut tx_type, IpcRequest::AsAgent {
-            token: tok_wt,
-            req: Box::new(IpcRequest::Type { tab: Some(tab_wt), target: "#q".into(), text: "hi".into(), clear: true, submit: true }),
-        });
-        rx_wt = Some(rx);
-    });
-    assert!(
-        tx_type.wakes.is_empty(),
-        "D3 gap G8: Type {{ submit: true }} starts Weigh without calling tx.wake_after(50ms) (got {:?})",
-        tx_type.wakes
-    );
-    let (wt_id, _, _, _) = latest_cdp(&t_wake_type.replay);
-    deliver_cdp(&mut t_wake_type.rt, &t_wake_type.replay, wt_id, t_wake_type.tab, false, "drain".into());
-    assert!(!rx_wt.unwrap().try_recv().unwrap().ok);
-
-    let mut t_wake_click = TaskHarness::new();
-    let mut tx_click = rune::Tx::default();
-    let mut rx_wc = None;
-    let tok_wc = t_wake_click.token.clone();
-    let tab_wc = t_wake_click.tab;
-    t_wake_click.rt.update(|s, _| {
-        let (rx, _) = ipc::answer_later(s, &mut tx_click, IpcRequest::AsAgent {
-            token: tok_wc,
-            req: Box::new(IpcRequest::Click { tab: Some(tab_wc), target: "@e1".into() }),
-        });
-        rx_wc = Some(rx);
-    });
-    assert_eq!(
-        tx_click.wakes,
-        vec![Duration::from_millis(50)],
-        "D3 gap G8 control: Click schedules tx.wake_after(50ms) when starting Weigh"
-    );
-    let (wc_id, _, _, _) = latest_cdp(&t_wake_click.replay);
-    deliver_cdp(&mut t_wake_click.rt, &t_wake_click.replay, wc_id, t_wake_click.tab, false, "drain".into());
-    assert!(!rx_wc.unwrap().try_recv().unwrap().ok);
 }
 
 // ---- Section E: Depth edge cases (Headless redirects, task lifecycle, MCP->IPC seam) ------------
