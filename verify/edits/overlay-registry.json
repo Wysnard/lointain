@@ -13,8 +13,8 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "    fn reclaim(&mut self) -> Option<H> {\n        let handle = self.window.take();\n        self.excluded = false;\n        self.attached = false;\n        self.shown = false;\n        self.rect = None;\n        self.idle_since = f64::INFINITY;\n        self.open_started = None;\n        handle\n    }",
-    "replace": "    fn reclaim(&mut self) -> Option<H> {\n        let handle = self.window.take();\n        self.attached = false;\n        self.shown = false;\n        self.rect = None;\n        self.idle_since = f64::INFINITY;\n        self.open_started = None;\n        handle\n    }",
+    "find": "    fn reclaim(&mut self) -> Option<H> {\n        let handle = self.window.take();\n        self.excluded = false;\n        self.attached = false;\n        self.shown = false;\n        self.rect = None;\n        self.pending_show = false;\n        self.exit_until = None;\n        self.idle_since = f64::INFINITY;\n        self.open_started = None;\n        handle\n    }",
+    "replace": "    fn reclaim(&mut self) -> Option<H> {\n        let handle = self.window.take();\n        self.attached = false;\n        self.shown = false;\n        self.rect = None;\n        self.pending_show = false;\n        self.exit_until = None;\n        self.idle_since = f64::INFINITY;\n        self.open_started = None;\n        handle\n    }",
     "why": "Forget to reset excluded flag on slot reclamation"
   },
   {
@@ -49,8 +49,8 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "    pub fn is_overlay_shown_or_placed(&self, o: Overlay) -> bool {\n        match o.kind() {\n            OverlayKind::SharedBar => self.bar.up || self.bar.coming,\n            OverlayKind::FullWindowHud => self.slot(o).shown,\n            OverlayKind::ChildPanel | OverlayKind::Standalone => self.slot(o).rect.is_some(),\n        }\n    }",
-    "replace": "    pub fn is_overlay_shown_or_placed(&self, o: Overlay) -> bool {\n        match o.kind() {\n            OverlayKind::SharedBar => self.bar.up,\n            OverlayKind::FullWindowHud => self.slot(o).shown,\n            OverlayKind::ChildPanel | OverlayKind::Standalone => self.slot(o).rect.is_some(),\n        }\n    }",
+    "find": "            OverlayKind::SharedBar => self.bar.up || self.bar.coming,",
+    "replace": "            OverlayKind::SharedBar => self.bar.up,",
     "why": "Drop bar.coming from is_overlay_shown_or_placed so idle reclaim closes a rising bar"
   },
   {
@@ -70,5 +70,77 @@
     "find": "        if switched_page {\n            mark_overlays_unattached(s);\n        }",
     "replace": "        if false && switched_page {\n            mark_overlays_unattached(s);\n        }",
     "why": "Skip re-raising floating child overlays after switching Chromium page tabs"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "    pub fn ensure_window(&mut self, o: Overlay, placer: &mut impl OverlayPlacer<H>) -> bool\n    where\n        H: OverlayHandle,\n    {\n        if !placer.can_open() {\n            return false;\n        }",
+    "replace": "    pub fn ensure_window(&mut self, o: Overlay, placer: &mut impl OverlayPlacer<H>) -> bool\n    where\n        H: OverlayHandle,\n    {\n        if false && !placer.can_open() {\n            return false;\n        }",
+    "why": "Open native overlay windows even when placer.can_open() is false"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        placer.wake_after(WINDOW_OPEN_WAKE);\n        true",
+    "replace": "        let _ = WINDOW_OPEN_WAKE;\n        true",
+    "why": "Skip initial wake_after after lazily opening an overlay window"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "                    dress_overlay: o.is_child() && !o.is_bar(),",
+    "replace": "                    dress_overlay: false,",
+    "why": "Never emit DressOverlay for non-bar child overlays"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let waiting_for_window = pres.visible && has_window && !placed;\n        if waiting_for_window {\n            placer.wake_after(WINDOW_READY_RETRY);\n        }",
+    "replace": "        let waiting_for_window = pres.visible && has_window && !placed;\n        if false && waiting_for_window {\n            placer.wake_after(WINDOW_READY_RETRY);\n        }",
+    "why": "Skip deferred window_number retry wake in step_hud"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        if pres.visible == cur_shown && (!pres.visible || cur_attached) {",
+    "replace": "        if false && pres.visible == cur_shown && (!pres.visible || cur_attached) {",
+    "why": "Skip steady-state zero-work fast path in step_hud"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "                if let (Some(secs), Some(prev)) = (pres.exit_secs, prev_rect) {\n                    let until = *self.slot_mut(o).exit_until.get_or_insert(clock + secs);\n                    if clock < until {",
+    "replace": "                if let (Some(secs), Some(prev)) = (pres.exit_secs, prev_rect) {\n                    let until = *self.slot_mut(o).exit_until.get_or_insert(clock + secs);\n                    if false && clock < until {",
+    "why": "Drop exit-fade keep-alive in step_panel and hide immediately"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let waiting_for_window = want.is_some() && has_window && !placed;\n        self.slot_mut(o).pending_show = waiting_for_window;\n        if waiting_for_window {\n            placer.wake_after(WINDOW_READY_RETRY);\n        }",
+    "replace": "        let waiting_for_window = want.is_some() && has_window && !placed;\n        self.slot_mut(o).pending_show = waiting_for_window;\n        if false && waiting_for_window {\n            placer.wake_after(WINDOW_READY_RETRY);\n        }",
+    "why": "Skip deferred window_number retry wake in step_panel"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let pending_cancel = want.is_none() && self.slot(o).pending_show;",
+    "replace": "        let pending_cancel = false;",
+    "why": "Skip hiding a child panel cancelled while still waiting for window_number"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "            OverlayKind::FullWindowHud | OverlayKind::ChildPanel => {\n                self.slot_mut(o).attached = false;\n            }",
+    "replace": "            OverlayKind::FullWindowHud | OverlayKind::ChildPanel => {\n                let slot = self.slot_mut(o);\n                if o == Overlay::Preview {\n                    slot.rect = None;\n                }\n                slot.attached = false;\n            }",
+    "why": "Clear Preview rect on mark_child_unattached (re-introduces hide-after-unattach bug)"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        if was_showing\n            && let Some(w) = self.slot(o).window.as_ref()\n        {\n            w.place(None, false);\n        }",
+    "replace": "        if false && was_showing\n            && let Some(w) = self.slot(o).window.as_ref()\n        {\n            w.place(None, false);\n        }",
+    "why": "Skip ordering out the native window in hide_panel"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "                IdleAction::Reclaim(handle) => {\n                    if let Some(w) = handle {\n                        placer.close(o, w);\n                        reclaimed += 1;\n                    }\n                }",
+    "replace": "                IdleAction::Reclaim(handle) => {\n                    if let Some(_w) = handle {\n                        reclaimed += 1;\n                    }\n                }",
+    "why": "Leak reclaimed overlay handles instead of closing them in reclaim_idle"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        if earliest.is_finite() {\n            placer.wake_at(earliest);\n        }",
+    "replace": "        if false && earliest.is_finite() {\n            placer.wake_at(earliest);\n        }",
+    "why": "Skip scheduling the earliest idle-reclamation wake in reclaim_idle"
   }
 ]

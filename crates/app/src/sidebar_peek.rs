@@ -62,9 +62,6 @@ pub struct SidebarPeek {
     pub sticky: bool,
     /// Laid-out rect of the focused title-strip sidebar toggle button (`strip-sidebar`).
     pub toggle_rect: Option<[f32; 4]>,
-    /// Virtual clock deadline (seconds) to keep the live overlay panel mounted while its 140ms
-    /// exit transition finishes before ordering it out.
-    pub exit_until: Option<f64>,
     /// Last hit zone sent via `Host::PeekZone`, so idle frames send zero host calls.
     pub sent_zone: Option<PeekZone>,
     /// Cached `system_reduced_motion` observed during view so the exit skips cleanly under
@@ -105,7 +102,6 @@ impl SidebarPeek {
     pub fn show_sticky(&mut self) {
         self.phase = Phase::Visible;
         self.sticky = true;
-        self.exit_until = None;
     }
 }
 
@@ -297,7 +293,6 @@ pub fn reveal_now(s: &mut State, sticky: bool, tx: &mut Tx) -> bool {
     let was_visible = s.peek.is_visible();
     s.peek.phase = Phase::Visible;
     s.peek.sticky = sticky;
-    s.peek.exit_until = None;
     if !was_visible {
         if s.peek.reduced_motion.get() {
             tx.instant();
@@ -421,7 +416,6 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 return false;
             }
             s.peek.phase = Phase::Visible;
-            s.peek.exit_until = None;
             if s.peek.reduced_motion.get() {
                 tx.instant();
             } else {
@@ -486,54 +480,21 @@ pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
     } else {
         None
     };
-    let want = match active_want {
-        Some(r) => {
-            s.peek.exit_until = None;
-            Some(r)
-        }
-        None => {
-            if !s.peek.reduced_motion.get()
-                && let Some(prev_rect) = s.overlays.rect(crate::Overlay::Peek)
-            {
-                let until = *s.peek.exit_until.get_or_insert(clock + EXIT_SECS);
-                if clock < until {
-                    let rem_ms = ((until - clock) * 1000.0).ceil().max(16.0) as u64;
-                    tx.wake_after(Duration::from_millis(rem_ms));
-                    Some(prev_rect)
-                } else {
-                    s.peek.exit_until = None;
-                    None
-                }
-            } else {
-                s.peek.exit_until = None;
-                None
-            }
-        }
+    let pres = crate::overlay::PanelPresentation {
+        rect: active_want,
+        exit_secs: (!s.peek.reduced_motion.get()).then_some(EXIT_SECS),
+        shadow_secs: Some(EXIT_SECS),
+        shadow_until: None,
     };
-
-    if want.is_some() {
-        crate::ensure_overlay(s, crate::Overlay::Peek, tx);
-    }
-    let need_attach = want.is_some() && !s.overlays.is_attached(crate::Overlay::Peek);
-    if want != s.overlays.rect(crate::Overlay::Peek) || need_attach || s.peek.exit_until.is_some() {
-        crate::shadow_follows(s, crate::Overlay::Peek, clock + EXIT_SECS);
-    }
-    if want != s.overlays.rect(crate::Overlay::Peek) || need_attach {
-        let attached = s.overlays.window(crate::Overlay::Peek).is_some_and(|w| crate::overlay::place(w, want, need_attach));
-        let up = (attached && want.is_some()).then(|| s.overlays.window_number(crate::Overlay::Peek)).flatten();
+    let step = crate::place_panel_overlay(s, crate::Overlay::Peek, pres, clock, tx);
+    if step.placed_step {
+        let up = step.attached.then_some(step.window_number).flatten();
         s.engine.host(Host::PeekWindow(up)); // sweep: allow, needs its overlay window, which a headless run has none of
-        if want.is_some() {
-            if attached {
-                s.overlays.set_panel(crate::Overlay::Peek, want, true);
-                // Keep click-through hover preview and toast pill ordered above the freshly
-                // raised peek panel.
-                s.overlays.mark_child_unattached(crate::Overlay::Hover);
-                s.overlays.mark_child_unattached(crate::Overlay::Toast);
-            } else {
-                s.overlays.set_panel_unattached(crate::Overlay::Peek);
-            }
-        } else {
-            s.overlays.set_panel(crate::Overlay::Peek, None, false);
+        if step.attached {
+            // Keep click-through hover preview and toast pill ordered above the freshly
+            // raised peek panel.
+            s.overlays.mark_child_unattached(crate::Overlay::Hover);
+            s.overlays.mark_child_unattached(crate::Overlay::Toast);
         }
     }
 }

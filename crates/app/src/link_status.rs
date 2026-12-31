@@ -276,16 +276,7 @@ pub fn place_overlay(s: &mut State, tx: &mut rune::Tx) {
     }
 
     let want_overlay = active_pane.is_some() && !s.bar_inline;
-    if want_overlay {
-        crate::ensure_overlay(s, crate::Overlay::Status, tx);
-    }
-    if want_overlay != s.overlays.is_shown(crate::Overlay::Status)
-        || (want_overlay && !s.overlays.is_attached(crate::Overlay::Status))
-    {
-        let rect = want_overlay.then(|| crate::whole_window(s));
-        let attached = s.overlays.window(crate::Overlay::Status).is_some_and(|w| crate::overlay::place(w, rect, true)) && want_overlay;
-        s.overlays.set_hud(crate::Overlay::Status, want_overlay, attached);
-    }
+    crate::place_hud_overlay(s, crate::Overlay::Status, crate::overlay::HudPresentation::visible(want_overlay), tx);
 }
 
 #[derive(Clone, Copy)]

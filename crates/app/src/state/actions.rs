@@ -590,11 +590,7 @@ impl State {
         if let Some((win_num, _, _)) = self.preview_cef_rect.take() {
             self.engine.host(Host::ShowPreview { host_window: win_num, tab: None, rect: [0.0; 4], corner_radius: crate::link_preview::CARD_RADIUS as f64 });
         }
-        if self.overlays.take_rect(crate::Overlay::Preview).is_some()
-            && let Some(w) = self.overlays.window(crate::Overlay::Preview)
-        {
-            crate::overlay::place(w, None, false);
-        }
+        self.overlays.hide_panel(crate::Overlay::Preview);
     }
 
     pub(super) fn hide_quick_window(&mut self) {
