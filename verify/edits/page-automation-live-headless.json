@@ -1,0 +1,62 @@
+[
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "if ok && meta[\"ticks\"] == true {",
+  "replace": "if false && ok && meta[\"ticks\"] == true {",
+  "why": "live Click skips post-click checkbox state_js readback"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "if s.b.tab(TabId(id)).is_none() {",
+  "replace": "if false {",
+  "why": "live Goto stops rejecting nonexistent explicit tab id"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "else if saw_loading || started.elapsed() > Duration::from_millis(150) {",
+  "replace": "else {",
+  "why": "live GotoWait accepts premature loading:false without saw_loading"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "push_eval(s, tab, &text_js(selector.as_deref()), EvalKind::Text(\"text extraction failed\"), reply);",
+  "replace": "push_eval(s, tab, &text_js(selector.as_deref()), EvalKind::Text(\"wrong\"), reply);",
+  "why": "live Text fallback error message drifts unexpectedly"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let cid = send_eval_cdp(s.engine.as_mut(), tab, &state_js(&target));\n                    next_ops.push(ActiveOp::State { cdp_id: cid, tab, enter: submit, data, deadline, reply });",
+  "replace": "let _ = (tab, target, submit, deadline);\n                    let _ = reply.send(IpcResponse::ok(data));",
+  "why": "live Type skips state_js readback and Enter submission"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "tab.url = u;",
+  "replace": "let _ = u;",
+  "why": "HeadlessWorld::drain drops Event::Url redirect updates"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "engine.send(Command::Navigate { tab: id, url });",
+  "replace": "let _ = (id, url);",
+  "why": "HeadlessWorld::open_or_goto drops Command::Navigate on existing tab"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "let fin = match meta[\"done\"] == true {",
+  "replace": "let fin = match false {",
+  "why": "HeadlessWorld Click ignores meta.done shortcut and double-clicks"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "engine.send(Command::CloseTab(id));",
+  "replace": "let _ = id;",
+  "why": "HeadlessWorld Close fails to send Command::CloseTab"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "if !self.tabs.contains_key(&tab) {",
+  "replace": "if false {",
+  "why": "HeadlessWorld Focus accepts nonexistent tab id"
+ }
+]

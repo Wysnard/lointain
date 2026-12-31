@@ -1,0 +1,25 @@
+$ sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- page_automation::security_ page_automation::depth_agent_ page_automation::depth_mcp_
+mutate agent-security-gates
+files crates/app/src/ipc.rs, crates/core/src/agent_run.rs, crates/core/src/agent_risk.rs, crates/core/src/agent_egress.rs
+planted 10 edits from the list you wrote.
+killed    10. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     10 of 10 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/app/src/ipc.rs:944  edit: risky-to-harmless mutation after approval executes without failing closed. exit 101
+  killed    crates/app/src/ipc.rs:1048  edit: Type egress origin recheck after approval is bypassed on tab navigation. exit 101
+  killed    crates/app/src/ipc.rs:611  edit: on_session_cookies drops HttpOnly cookie probe results. exit 101
+  killed    crates/app/src/ipc.rs:767  edit: snapshot returned URL fails to taint EgressGuard on mid-read navigation. exit 101
+  killed    crates/app/src/ipc.rs:1283  edit: agent Type bypasses cross-origin egress check before weighing/typing. exit 101
+  killed    crates/app/src/ipc.rs:1037  edit: caller disconnect fails to cancel HeldEgress and release Asked. exit 101
+  killed    crates/app/src/ipc.rs:1249  edit: agent Goto bypasses may_visit URL allowlist. exit 101
+  killed    crates/core/src/agent_run.rs:176  edit: agent token reaches folder inside a Private space. exit 101
+  killed    crates/core/src/agent_risk.rs:305  edit: Type submit in a message box bypasses risk hold. exit 101
+  killed    crates/core/src/agent_egress.rs:125  edit: mid-run HttpOnly cookie discovery fails to invalidate prior egress confirmations. exit 101

@@ -1,0 +1,35 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- page_automation::live_ page_automation::headless_ page_automation::drift_ page_automation::depth_headless_
+# defect: crates/app/src/ipc.rs:800 edit: live Click skips post-click checkbox state_js readback
+# exit: 101
+# digest: fe93636261968a95
+FAIL  page-automation-live-headless. a planted defect made the check fail at crates/app/src/ipc.rs:800: edit: live Click skips post-click checkbox state_js readback (exit 101)
+running 13 tests
+. 1/13
+page_automation::live_click_resolves_dispatches_mouse_events_and_reads_back_checkbox_state --- FAILED
+........ 10/13
+page_automation::drift_characterization_live_vs_headless --- FAILED
+..
+failures:
+
+---- page_automation::live_click_resolves_dispatches_mouse_events_and_reads_back_checkbox_state stdout ----
+
+thread 'page_automation::live_click_resolves_dispatches_mouse_events_and_reads_back_checkbox_state' (38490637) panicked at crates/app/tests/engine_replay/page_automation.rs:364:5:
+still waiting on post-click state_js readback
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- page_automation::drift_characterization_live_vs_headless stdout ----
+
+thread 'page_automation::drift_characterization_live_vs_headless' (38490632) panicked at crates/app/tests/engine_replay/page_automation.rs:1024:5:
+assertion `left == right` failed
+  left: (Some(false), Some(true), None)
+ right: (Some(false), Some(true), Some(true))
+
+
+failures:
+    page_automation::drift_characterization_live_vs_headless
+    page_automation::live_click_resolves_dispatches_mouse_events_and_reads_back_checkbox_state
+
+test result: FAILED. 11 passed; 2 failed; 0 ignored; 0 measured; 250 filtered out; finished in 4.75s
+
+error: test failed, to rerun pass `-p lointain --test engine_replay`

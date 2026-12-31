@@ -1,0 +1,44 @@
+[
+ {
+  "file": "crates/core/src/page_sanitize.rs",
+  "find": "if is_smuggling_tag(c) {",
+  "replace": "if false && is_smuggling_tag(c) {",
+  "why": "Unicode tag smuggling chars survive sanitization"
+ },
+ {
+  "file": "crates/core/src/page_sanitize.rs",
+  "find": "if is_bidi(c) {",
+  "replace": "if false && is_bidi(c) {",
+  "why": "bidi spoofing overrides survive sanitization"
+ },
+ {
+  "file": "crates/core/src/page_sanitize.rs",
+  "find": "if is_invisible(c) {",
+  "replace": "if false && is_invisible(c) {",
+  "why": "zero-width invisible chars survive sanitization"
+ },
+ {
+  "file": "crates/core/src/page_sanitize.rs",
+  "find": "if c.is_control() {\n            stats.controls += 1;",
+  "replace": "if false && c.is_control() {\n            stats.controls += 1;",
+  "why": "control chars survive sanitization"
+ },
+ {
+  "file": "crates/core/src/page_sanitize.rs",
+  "find": "clean.replace(['\\n', '\\t'], \" \")",
+  "replace": "clean",
+  "why": "sanitize_inline leaves newlines and tabs in single-line fields"
+ },
+ {
+  "file": "crates/core/src/page_sanitize.rs",
+  "find": "text.replace(nonce, \"\")",
+  "replace": "text.to_string()",
+  "why": "neutralize_nonce leaves a forged Spotlighting nonce intact"
+ },
+ {
+  "file": "crates/core/src/page_sanitize.rs",
+  "find": "if matches!(c, '\\u{2028}' | '\\u{2029}') {",
+  "replace": "if false && matches!(c, '\\u{2028}' | '\\u{2029}') {",
+  "why": "Unicode line/paragraph separators are not normalized to LF"
+ }
+]

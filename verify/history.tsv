@@ -8579,3 +8579,18 @@ ts	id	event	commit	hash	note	result
 2026-12-31T08:30:12Z	appearance-controls	sync	998bbe66	d21c8fb58026f206	PR 268 merged with main's PRs 265 to 267: read both sides' changes to the covered files. The bar's new icons and words sit beside the move-in screens; no colour or icon rule changed	holds
 2026-12-31T08:30:12Z	minimal-icons	run	998bbe66	a934638e11a2521c	exit 0, 1.6 s	holds
 2026-12-31T08:30:14Z	minimal-icons	sync	998bbe66	a934638e11a2521c	PR 268 merged with main's PRs 265 to 267: read both sides' changes to the covered files. The bar's new icons and words sit beside the move-in screens; no colour or icon rule changed	holds
+2026-12-31T14:41:05Z	page-sanitize-spotlighting	add	8785b68b	324430084a4d0eeb	sanitize_text strips every invisible, bidi, smuggling-tag, and control char (except LF and tab) idempotently while normalizing CR and Unicode line separators; sanitize_inline strips newlines and tabs too; neutralize_nonce removes every occurrence of the Spotlighting nonce so page content cannot forge a closing boundary	unchecked
+2026-12-31T14:41:05Z	page-automation-live-headless	add	8785b68b	99aff508eae60c2a	Every live (ActiveOp in ipc.rs) and headless (HeadlessWorld in cli.rs) page automation operation (Click, Type, Press, Goto, Open, Wait, Eval, Snapshot, Text, Scroll, Screenshot) emits its exact ordered CDP/Engine commands, decodes responses and errors, enforces timeouts and cancellation, and preserves the 17 documented live-vs-headless drift points until D2 unifies them	unchecked
+2026-12-31T14:41:06Z	agent-security-gates	add	8785b68b	672567d7c17d6fc6	Every agent page request is authorized before any Chromium command or state change; risky presses (Click, Type with submit) revalidate target identity, amounts, and page URL after human approval (failing closed on mutation, navigation, or risky-to-harmless swap); tainted cross-origin egress (Open, Goto, Type, LinkClick) holds and rechecks origin after approval; HttpOnly cookie probes and MCP Read Spotlighting taint the guard; and run end, tab close, or caller disconnect cancels held prompts and in-flight ops	unchecked
+2026-12-31T14:41:13Z	page-sanitize-spotlighting	run	8785b68b	324430084a4d0eeb	exit 0, 0.6 s	holds
+2026-12-31T14:41:14Z	page-automation-live-headless	run	8785b68b	99aff508eae60c2a	exit 0, 50.7 s	holds
+2026-12-31T14:42:05Z	agent-security-gates	run	8785b68b	672567d7c17d6fc6	exit 0, 0.5 s	holds
+2026-12-31T14:44:26Z	page-sanitize-spotlighting	mutate	8785b68b	324430084a4d0eeb	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/page-sanitize-spotlighting.txt	killed 7 of 7
+2026-12-31T14:48:20Z	page-automation-live-headless	mutate	8785b68b	99aff508eae60c2a	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/page-automation-live-headless.txt	killed 10 of 10
+2026-12-31T14:50:31Z	agent-security-gates	mutate	8785b68b	672567d7c17d6fc6	killed 6, survived 4, invalid 0. 10 planted. Report in verify/mutation/agent-security-gates.txt	killed 6 of 10
+2026-12-31T14:51:21Z	agent-security-gates	run	8785b68b	672567d7c17d6fc6	exit 101, 8.8 s	broken
+2026-12-31T14:51:47Z	agent-security-gates	run	8785b68b	672567d7c17d6fc6	exit 0, 4.4 s	holds
+2026-12-31T14:54:02Z	agent-security-gates	mutate	8785b68b	672567d7c17d6fc6	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/agent-security-gates.txt	killed 10 of 10
+2026-12-31T14:54:23Z	page-sanitize-spotlighting	run	8785b68b	324430084a4d0eeb	exit 0, 0.5 s	holds
+2026-12-31T14:54:23Z	page-automation-live-headless	run	8785b68b	99aff508eae60c2a	exit 0, 5.8 s	holds
+2026-12-31T14:54:29Z	agent-security-gates	run	8785b68b	672567d7c17d6fc6	exit 0, 2 s	holds
