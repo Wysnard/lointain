@@ -8380,3 +8380,14 @@ ts	id	event	commit	hash	note	result
 2026-12-30T17:25:07Z	minimal-icons	sync	24db5681	fd86619378c2a185	Round 6 fixes: merged origin/main one-page Welcome, added open-tabs-in-Personal note when multi-space	holds
 2026-12-30T17:31:41Z	minimal-icons	run	a9cd2b2b	4f9c7b1340547105	exit 0, 19.4 s	holds
 2026-12-30T17:32:00Z	minimal-icons	sync	a9cd2b2b	4f9c7b1340547105	Round 7 polish: prefer readable browser (!needs_permission) in Welcome fallback and say Nothing new on empty partial retry	holds
+2026-12-31T05:19:17Z	import-sources	add	6d8e6ab9	f3946f5bd668a130	Arc's sidebar, Chromium's session files and profiles, and Firefox's packed session and containers are read into Spaces, pins, kept links, folders, tabs and splits as they stood; private windows are left out; a file that is cut short, encrypted or broken gives an error or what came before the break, and never a panic, a path outside the browser's folder or more memory than its limit	unchecked
+2026-12-31T05:19:50Z	import-sources	run	6d8e6ab9	f3946f5bd668a130	exit 0, 0.2 s	holds
+2026-12-31T05:19:51Z	bookmark-import	run	6d8e6ab9	ddad77fd71a0784b	exit 0, 0.2 s	holds
+2026-12-31T05:19:51Z	duplicate-and-import	run	6d8e6ab9	28c7a64da3279ae9	exit 0, 0.3 s	holds
+2026-12-31T05:19:52Z	duplicate-and-import	sync	6d8e6ab9	28c7a64da3279ae9	import.rs: bookmarks keep their place, one Space structure, apply_import fills Spaces; the URL filter is unchanged and every added link still goes through it	holds
+2026-12-31T05:19:52Z	bookmark-import	sync	6d8e6ab9	ddad77fd71a0784b	two helpers made pub(crate), no logic changed	holds
+2026-12-31T05:24:40Z	import-sources	mutate	3261a18d	f3946f5bd668a130	killed 10, survived 5, invalid 0. 15 planted. Report in verify/mutation/import-sources.txt	killed 10 of 15
+2026-12-31T05:26:57Z	import-sources	mutate	3261a18d	d43b97b3c84e8209	killed 3, survived 1, invalid 0. 4 planted. Report in verify/mutation/import-sources.txt	killed 3 of 4
+2026-12-31T05:32:41Z	import-sources	mutate	3261a18d	7bb05c1fb94637e8	killed 14, survived 1, invalid 0. 15 planted. Report in verify/mutation/import-sources.txt	killed 14 of 15
+2026-12-31T05:32:57Z	import-sources	run	3261a18d	7bb05c1fb94637e8	exit 0, 0.5 s	holds
+2026-12-31T05:32:58Z	import-sources	sync	3261a18d	7bb05c1fb94637e8	fixed: tab place and shown page were read swapped; tests now tell	holds

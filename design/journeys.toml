@@ -90,7 +90,7 @@ mark = "bar"
 note = "The command bar opens with nothing in it yet: type to search the web, tabs and commands."
 
 [[journey.row]]
-name = "Bring bookmarks later"
+name = "Move in later"
 from = "Make it yours"
 
 [[journey.row.step]]
@@ -104,6 +104,18 @@ name = "Choose the browser"
 scene = "settings-general-import-menu"
 mark = "settings-import-source-menu"
 note = "The list says which browsers are ready and which were not found on this Mac."
+
+[[journey.row.step]]
+name = "Bring everything"
+scene = "settings-general-import-preview"
+mark = "settings-import-everything"
+note = "One button does the whole move, and its line says what comes from this browser. The list of folders under it is for bookmarks only."
+
+[[journey.row.step]]
+name = "Each thing in its place"
+scene = "settings-general-import-moved"
+mark = "settings-import-moved-list"
+note = "Spaces are Spaces, favorites are pins, pinned tabs are kept links, tab groups are folders. Each line says where to look. No page was opened."
 
 [[journey.row.step]]
 name = "Choose the folders"
@@ -1236,7 +1248,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 # Another look of a step: the step's scene, then the scenes that show the same moment in another
 # theme, size, place or detail.
 [scenes_without_a_step.looks_of]
-"welcome-look" = ["welcome-sidebar", "welcome-split", "welcome-look-search-done"]
+"welcome-look" = ["welcome-sidebar", "welcome-split", "welcome-look-search-done", "welcome-look-arc"]
 "welcome-setup-choose" = ["welcome-setup-unchosen"]
 "welcome-passwords" = ["welcome-passwords-menu"]
 "welcome-setup" = ["welcome-setup-looking", "welcome-setup-sign-in", "welcome-setup-unsure", "welcome-setup-trouble", "welcome-setup-codex"]

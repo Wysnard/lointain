@@ -11,7 +11,7 @@ use lointain::state::State;
 use lointain::view::view;
 use lointain_core::Section as TabSection;
 use lointain_core::bookmark_import::{BookmarkImportError, apply_bookmark_import};
-use lointain_core::import::{BrowserKind, ImportBundle, ImportedBookmark, apply_import};
+use lointain_core::import::{BrowserKind, ImportBundle, ImportedBookmark, ImportedSpace, apply_import};
 use lointain_engine::seam::{Command as EngineCmd, Replay};
 use rune::{Env, Runtime};
 
@@ -138,8 +138,7 @@ fn netscape_html_and_safari_plist_and_firefox_sqlite_fixtures_import_folders() {
     assert!(bookmark_import::run_import(&mut s));
     assert_eq!(s.b.space(dest).unwrap().folders_in(TabSection::Kept).count(), 1);
 
-    // 2. Safari Bookmarks.plist fixture (valid XML plist converted by macOS's plutil)
-    #[cfg(target_os = "macos")]
+    // 2. Safari Bookmarks.plist fixture 
     {
         let safari_dir = dir.join("safari");
         std::fs::create_dir_all(&safari_dir).unwrap();
@@ -305,17 +304,19 @@ fn onboarding_apply_import_remains_intact() {
     let mut b = lointain_core::Browser::new("Personal");
     let sp = b.active_space;
     let bundle = ImportBundle {
-        bookmarks: vec![ImportedBookmark {
-            title: "Rust".into(),
-            url: "https://www.rust-lang.org/".into(),
-            folder: Some("Dev".into()),
-        }],
+        home: ImportedSpace {
+            bookmarks: vec![ImportedBookmark {
+                title: "Rust".into(),
+                url: "https://www.rust-lang.org/".into(),
+                folder: Some("Dev".into()),
+            }],
+            ..Default::default()
+        },
         ..Default::default()
     };
-    let (summary, pages) = apply_import(&mut b, sp, &bundle, 4);
+    let (summary, pages) = apply_import(&mut b, sp, &bundle);
     assert_eq!(summary.bookmarks_added, 1);
-    assert_eq!(summary.pinned_added, 1);
-    assert_eq!(b.current().pinned.len(), 1);
+    assert_eq!(b.current().folders[0].name, "Dev");
     assert_eq!(pages.len(), 1, "and a page for history");
     let _ = EngineCmd::ClosePopover;
 }
@@ -344,4 +345,43 @@ fn the_two_dropdowns_choose_the_browser_and_the_space() {
     assert!(rt.state.bookmark_import.active, "and stays on the page");
     press(&mut rt, rune::Key::Escape);
     assert!(!rt.state.bookmark_import.active, "the second one leaves it");
+}
+
+/// "Bring everything" reads the browser off-thread, puts each part in its place and says where.
+#[test]
+fn bring_everything_moves_a_browser_in_from_settings() {
+    let dir = temp_fixture_dir("everything");
+    std::fs::write(
+        dir.join("Bookmarks"),
+        r#"{"roots":{"bookmark_bar":{"name":"Bar","type":"folder","children":[
+            {"type":"url","name":"Loose","url":"https://loose.example/"},
+            {"type":"folder","name":"Huts","children":[{"type":"url","name":"Hut","url":"https://hut.example/"}]}]}}}"#,
+    )
+    .unwrap();
+    let mut rt = settled_scene("settings-general-import-preview", (1280.0, 860.0));
+    let space = rt.state.b.active_space;
+    rt.state.bookmark_import.source = bookmark_import::ImportSource::Browser(BrowserKind::Chrome);
+    for b in rt.state.bookmark_import.browsers.iter_mut().filter(|b| b.kind == BrowserKind::Chrome) {
+        b.profile_path = Some(dir.clone());
+    }
+    let active = rt.state.b.current().active;
+    rt.frame(1.0 / 60.0);
+    rt.click("settings-import-everything");
+    for _ in 0..400 {
+        rt.frame(1.0 / 60.0);
+        if !rt.state.bookmark_import.moving {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    rt.frame(1.0 / 60.0);
+    assert!(has_key(&rt, "settings-import-moved-list"));
+    let sp = rt.state.b.space(space).unwrap();
+    assert!(sp.kept.iter().any(|&id| rt.state.b.tab(id).unwrap().url == "https://loose.example/"));
+    assert!(sp.folders_in(TabSection::Kept).any(|f| f.name == "Huts"));
+    assert_eq!(rt.state.b.current().active, active, "nothing is opened");
+    rt.click("settings-import-moved-done");
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.bookmark_import.active);
+    let _ = std::fs::remove_dir_all(&dir);
 }

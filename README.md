@@ -33,7 +33,7 @@ git clone https://github.com/Wysnard/lointain.git
 cd lointain && scripts/install.sh
 ```
 
-On first launch, Lointain can import your bookmarks and recent history from Chrome, Arc, Brave, Safari, Firefox or Search Browser (plus Search Browser's pins, open tabs, archive and Spaces).
+On first launch, or later in Settings → General, Lointain can move you in from Chrome, Arc, Brave, Safari, Firefox or Search Browser: Spaces and profiles become Spaces, favorites become pins, and folders, tab groups, open tabs, splits and history come along where the browser has them ([what goes where](docs/guide.md#move-in-from-another-browser)).
 
 ## One bar for everything
 

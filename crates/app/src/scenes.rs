@@ -3593,11 +3593,22 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                     tabs_added: 4,
                     archived_added: 9,
                     spaces_added: 1,
+                    folders_added: 6,
                 },
                 bookmarks_only: false,
                 unread: Vec::new(),
             },
         );
+    }),
+    // Settings → General → Import after "Bring everything": where each part of Arc is now.
+    ("settings-general-import-moved", |s| {
+        s.open_settings_section(settings::Section::General);
+        bookmark_import::seed_demo_moved(s);
+    }),
+    // Welcome Make it yours with Arc chosen: its line says what comes.
+    ("welcome-look-arc", |s| {
+        s.welcome.seed_demo(welcome::Step::MakeItYours);
+        s.welcome.selected_source = lointain_core::import::BrowserKind::Arc;
     }),
 ];
 

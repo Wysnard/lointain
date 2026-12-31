@@ -5,7 +5,9 @@
 use serde_json::Value;
 
 use crate::commands::HistoryEntry;
-use crate::model::{Browser, SpaceId};
+use crate::model::{Browser, Section, Side, SpaceColor, SpaceId, TabId};
+
+// ---- Browsers, and what comes from one -------------------------------------------------------------
 
 /// Supported browsers for first-run migration on macOS.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -60,6 +62,17 @@ impl BrowserKind {
             BrowserKind::Search => "Search Browser",
         }
     }
+
+    /// What an import brings from it, as a person of that browser names it.
+    pub fn brings(self) -> &'static str {
+        match self {
+            BrowserKind::Arc => "Spaces, favorites, folders, tabs, splits and history",
+            BrowserKind::Chrome | BrowserKind::Brave => "Profiles, bookmarks, tab groups, open tabs and history",
+            BrowserKind::Firefox => "Bookmarks, containers, tab groups, open tabs and history",
+            BrowserKind::Safari => "Favorites, bookmarks, Reading List and history",
+            BrowserKind::Search => "Pins, folders, open and closed tabs, Spaces, history",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,27 +96,59 @@ pub struct ImportedTab {
     pub url: String,
 }
 
+/// Open tabs that were grouped: a regular folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ImportedSpace {
+pub struct ImportedGroup {
     pub name: String,
-    pub colour: Option<usize>,
+    pub colour: Option<SpaceColor>,
+    pub tabs: Vec<ImportedTab>,
+}
+
+/// Two pages shown at once, by their addresses: `a` on the left, or on top when `stacked`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportedSplit {
+    pub a: String,
+    pub b: String,
+    pub stacked: bool,
+}
+
+/// What goes into one Space, each part under the Lointain feature that does the same.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ImportedSpace {
+    /// Empty for the Space the person imports into.
+    pub name: String,
+    pub colour: Option<SpaceColor>,
+    /// Sites pinned in the other browser (Arc's favorites, pinned tabs): pins.
     pub pins: Vec<ImportedBookmark>,
+    /// Links always in sight there (Arc's pinned tabs, the bookmarks bar): loose kept links.
+    pub kept: Vec<ImportedBookmark>,
+    /// Bookmarks by folder: kept folders. One with no folder goes in "Bookmarks".
+    pub bookmarks: Vec<ImportedBookmark>,
+    /// Groups of open tabs: regular folders.
+    pub groups: Vec<ImportedGroup>,
+    /// The other open tabs: tabs.
+    pub tabs: Vec<ImportedTab>,
+    /// Pages of the lists above that were shown side by side: splits.
+    pub splits: Vec<ImportedSplit>,
+}
+
+impl ImportedSpace {
+    pub fn is_empty(&self) -> bool {
+        self.pins.is_empty() && self.kept.is_empty() && self.bookmarks.is_empty() && self.groups.is_empty() && self.tabs.is_empty()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ImportBundle {
-    /// Explicit pinned sites from browsers that distinguish pins (e.g. Search Browser `pins.json`).
-    /// When non-empty, `apply_import` pins all of them and does not guess pins from `bookmarks`.
-    pub pins: Vec<ImportedBookmark>,
-    pub bookmarks: Vec<ImportedBookmark>,
+    /// What goes into the Space the person imports into.
+    pub home: ImportedSpace,
+    /// What had a place of its own there (an Arc or Search Browser Space, another Chrome profile, a
+    /// Firefox container) and gets a Space.
+    pub spaces: Vec<ImportedSpace>,
     pub history: Vec<ImportedHistory>,
-    /// Open non-pinned tabs (e.g. Search Browser `session.json`).
-    pub tabs: Vec<ImportedTab>,
-    /// Recently closed/archived tabs (e.g. Search Browser `archive.json`), saved in a permanent
-    /// kept folder (`"Search Browser Archive"`).
+    /// Tabs the browser had put away, saved in a permanent kept folder (`archive_name`).
     pub archive: Vec<ImportedTab>,
-    /// Additional Spaces from multi-space browsers (e.g. Search Browser `icloud.json` + `pins.json`).
-    pub extra_spaces: Vec<ImportedSpace>,
+    pub archive_name: &'static str,
     /// What the browser has but could not be read: "pins", "bookmarks", "history", "tabs", "archive".
     pub unread: Vec<&'static str>,
 }
@@ -117,6 +162,40 @@ pub struct ImportSummary {
     pub tabs_added: usize,
     pub archived_added: usize,
     pub spaces_added: usize,
+    /// Kept folders and regular folders made.
+    pub folders_added: usize,
+}
+
+impl ImportSummary {
+    /// How much came, part by part in Lointain's own words, leaving out what did not.
+    pub fn parts(&self) -> Vec<(Part, String)> {
+        let count = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+        [
+            (Part::Spaces, self.spaces_added, "Space", "Spaces"),
+            (Part::Pins, self.pinned_added, "pin", "pins"),
+            (Part::Bookmarks, self.bookmarks_added, "kept link", "kept links"),
+            (Part::Folders, self.folders_added, "folder", "folders"),
+            (Part::Tabs, self.tabs_added, "tab", "tabs"),
+            (Part::Archive, self.archived_added, "closed tab", "closed tabs"),
+            (Part::History, self.history_added, "page of history", "pages of history"),
+        ]
+        .into_iter()
+        .filter(|p| p.1 > 0)
+        .map(|(part, n, one, many)| (part, count(n, one, many)))
+        .collect()
+    }
+}
+
+/// A line of an [`ImportSummary`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Spaces,
+    Pins,
+    Bookmarks,
+    Folders,
+    Tabs,
+    Archive,
+    History,
 }
 
 /// True for normal web URLs worth importing (skips internal browser pages, javascript: links,
@@ -131,95 +210,193 @@ pub fn is_importable_url(url: &str) -> bool {
     has_http && crate::url::host_str(u).is_some()
 }
 
-/// Parses a Chromium `Bookmarks` JSON file (Chrome, Brave, Arc).
+// ---- Bookmarks of Chrome, Safari and Firefox -------------------------------------------------------
+
+/// A bookmark as it stood in the other browser.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlacedBookmark {
+    pub title: String,
+    pub url: String,
+    /// The folders it is in, outermost first; for a loose one the name of its list, if it has one.
+    pub path: Vec<String>,
+    /// Loose on the bookmarks bar.
+    pub on_bar: bool,
+}
+
+/// More links than this on a bookmarks bar go in a kept folder: loose, they would push the tabs out
+/// of sight.
+pub const LOOSE_BAR_LINKS: usize = 12;
+
+/// Every bookmark under its folder's name.
+pub fn by_folder(all: Vec<PlacedBookmark>) -> Vec<ImportedBookmark> {
+    label_folders(all.into_iter().map(|b| (b.title, b.url, b.path)).collect())
+}
+
+/// Bookmarks as Lointain keeps them: what was loose on the bar, in sight all the time, as loose kept
+/// links, and the rest by folder.
+pub fn keep_bookmarks(all: Vec<PlacedBookmark>) -> (Vec<ImportedBookmark>, Vec<ImportedBookmark>) {
+    if all.iter().filter(|b| b.on_bar).count() > LOOSE_BAR_LINKS {
+        return (vec![], by_folder(all));
+    }
+    let (bar, rest): (Vec<_>, Vec<_>) = all.into_iter().partition(|b| b.on_bar);
+    (bar.into_iter().map(|b| ImportedBookmark { title: b.title, url: b.url, folder: None }).collect(), by_folder(rest))
+}
+
+/// Parses a Chromium `Bookmarks` JSON file (Chrome, Brave, Arc), each bookmark under its folder.
 pub fn parse_chromium_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>, String> {
+    place_chromium_bookmarks(src).map(by_folder)
+}
+
+/// Parses a Chromium `Bookmarks` JSON file (Chrome, Brave, Arc).
+pub fn place_chromium_bookmarks(src: &str) -> Result<Vec<PlacedBookmark>, String> {
     let root: Value = serde_json::from_str(src).map_err(|e| format!("Invalid Chromium bookmarks JSON: {e}"))?;
     let mut out = Vec::new();
-    let Some(roots) = root.get("roots").and_then(Value::as_object) else {
-        return Ok(out);
-    };
-    for (_key, node) in roots {
-        walk_chromium_node(node, None, &mut out);
+    for (key, node) in root.get("roots").and_then(Value::as_object).into_iter().flatten() {
+        walk_chromium_node(node, &mut Vec::new(), key == "bookmark_bar", &mut out);
+        let list = node.get("name").and_then(Value::as_str).unwrap_or("").trim();
+        name_loose(&mut out, list);
     }
     Ok(out)
 }
 
-fn walk_chromium_node(node: &Value, folder: Option<&str>, out: &mut Vec<ImportedBookmark>) {
-    let kind = node.get("type").and_then(Value::as_str).unwrap_or("");
-    if kind == "url" {
+/// Gives the loose bookmarks that have none yet the name of the list they were in.
+fn name_loose(out: &mut [PlacedBookmark], list: &str) {
+    if !list.is_empty() {
+        out.iter_mut().filter(|b| b.path.is_empty()).for_each(|b| b.path.push(list.to_string()));
+    }
+}
+
+/// Walks the children of `node`, a list of bookmarks or a folder already in `path`.
+fn walk_chromium_node(node: &Value, path: &mut Vec<String>, bar: bool, out: &mut Vec<PlacedBookmark>) {
+    let title = |n: &Value| n.get("name").and_then(Value::as_str).unwrap_or("").trim().to_string();
+    if node.get("type").and_then(Value::as_str) == Some("url") {
         if let Some(url) = node.get("url").and_then(Value::as_str)
             && is_importable_url(url)
         {
-            let title = node.get("name").and_then(Value::as_str).unwrap_or("").trim().to_string();
-            out.push(ImportedBookmark {
-                title,
-                url: url.trim().to_string(),
-                folder: folder.map(str::to_string),
-            });
+            out.push(PlacedBookmark { title: title(node), url: url.trim().to_string(), path: path.clone(), on_bar: bar && path.is_empty() });
         }
         return;
     }
-    let next_folder = node
-        .get("name")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .or(folder);
-    if let Some(children) = node.get("children").and_then(Value::as_array) {
-        for child in children {
-            walk_chromium_node(child, next_folder, out);
+    for child in node.get("children").and_then(Value::as_array).into_iter().flatten() {
+        let name = title(child);
+        let folder = child.get("children").is_some() && !name.is_empty();
+        if folder {
+            path.push(name);
+        }
+        walk_chromium_node(child, path, bar, out);
+        if folder {
+            path.pop();
         }
     }
 }
 
-/// Parses Safari's `Bookmarks.plist` after conversion to JSON (`plutil -convert json -o -`).
+/// Parses Safari's `Bookmarks.plist` after conversion to JSON (`migrate::plist_json`), each
+/// bookmark under its folder.
 pub fn parse_safari_bookmarks_json(src: &str) -> Result<Vec<ImportedBookmark>, String> {
+    place_safari_bookmarks(src).map(by_folder)
+}
+
+/// Parses Safari's `Bookmarks.plist` after conversion to JSON.
+pub fn place_safari_bookmarks(src: &str) -> Result<Vec<PlacedBookmark>, String> {
     let root: Value = serde_json::from_str(src).map_err(|e| format!("Invalid Safari bookmarks JSON: {e}"))?;
     let mut out = Vec::new();
-    walk_safari_node(&root, None, &mut out);
+    for list in root.get("Children").and_then(Value::as_array).into_iter().flatten() {
+        // Safari's own lists have names nobody sees.
+        let (name, own) = match list.get("Title").and_then(Value::as_str).unwrap_or("").trim() {
+            "BookmarksBar" => ("Favorites", true),
+            "BookmarksMenu" => ("Bookmarks Menu", true),
+            "com.apple.ReadingList" => ("Reading List", true),
+            other => (other, false),
+        };
+        let mut path = if own || name.is_empty() { vec![] } else { vec![name.to_string()] };
+        walk_safari_node(list, &mut path, name == "Favorites" && own, &mut out);
+        if own {
+            name_loose(&mut out, name);
+        }
+    }
     Ok(out)
 }
 
-fn walk_safari_node(node: &Value, folder: Option<&str>, out: &mut Vec<ImportedBookmark>) {
-    let kind = node.get("WebBookmarkType").and_then(Value::as_str).unwrap_or("");
-    if kind == "WebBookmarkTypeLeaf" {
+fn walk_safari_node(node: &Value, path: &mut Vec<String>, bar: bool, out: &mut Vec<PlacedBookmark>) {
+    if node.get("WebBookmarkType").and_then(Value::as_str) == Some("WebBookmarkTypeLeaf") {
         if let Some(url) = node.get("URLString").and_then(Value::as_str)
             && is_importable_url(url)
         {
-            let title = node
-                .get("URIDictionary")
-                .and_then(|d| d.get("title"))
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            out.push(ImportedBookmark {
-                title,
-                url: url.trim().to_string(),
-                folder: folder.map(str::to_string),
-            });
+            let title = node.pointer("/URIDictionary/title").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            out.push(PlacedBookmark { title, url: url.trim().to_string(), path: path.clone(), on_bar: bar && path.is_empty() });
         }
         return;
     }
-    let next_folder = node
-        .get("Title")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && *s != "BookmarksBar" && *s != "BookmarksMenu")
-        .or(folder);
-    if let Some(children) = node.get("Children").and_then(Value::as_array) {
-        for child in children {
-            walk_safari_node(child, next_folder, out);
+    for child in node.get("Children").and_then(Value::as_array).into_iter().flatten() {
+        let name = child.get("Title").and_then(Value::as_str).unwrap_or("").trim();
+        if !name.is_empty() {
+            path.push(name.to_string());
+        }
+        walk_safari_node(child, path, bar, out);
+        if !name.is_empty() {
+            path.pop();
         }
     }
 }
+
+/// A row of Firefox's `moz_bookmarks`, with the address of its page.
+#[derive(Clone, Debug, Default)]
+pub struct FirefoxBookmark {
+    pub id: i64,
+    pub parent: i64,
+    pub folder: bool,
+    pub title: String,
+    pub url: String,
+}
+
+/// Puts the rows of `moz_bookmarks`, in the order they are to come, under their folders.
+pub fn place_firefox_bookmarks(rows: &[FirefoxBookmark]) -> Vec<PlacedBookmark> {
+    let folders: std::collections::HashMap<i64, &FirefoxBookmark> = rows.iter().filter(|r| r.folder).map(|r| (r.id, r)).collect();
+    // Firefox's own lists are the folders right under the root, which has no name and no parent.
+    let own = |f: &FirefoxBookmark| folders.get(&f.parent).is_some_and(|root| root.parent == 0 && root.title.is_empty());
+    let mut out = Vec::new();
+    for b in rows.iter().filter(|r| !r.folder && is_importable_url(&r.url)) {
+        let (mut path, mut list, mut at) = (Vec::new(), "", b.parent);
+        // Never more steps than folders: in a broken file two may each be in the other.
+        for _ in 0..folders.len() {
+            let Some(f) = folders.get(&at) else { break };
+            if own(f) {
+                list = f.title.as_str();
+                break;
+            }
+            if !f.title.is_empty() {
+                path.push(f.title.clone());
+            }
+            at = f.parent;
+        }
+        // Each tag holds its pages a second time.
+        if list == "tags" {
+            continue;
+        }
+        path.reverse();
+        let on_bar = list == "toolbar" && path.is_empty();
+        if path.is_empty() {
+            path.extend(match list {
+                "toolbar" => Some("Bookmarks Toolbar".to_string()),
+                "menu" => Some("Bookmarks Menu".to_string()),
+                "unfiled" => Some("Other Bookmarks".to_string()),
+                "mobile" => Some("Mobile Bookmarks".to_string()),
+                _ => None,
+            });
+        }
+        out.push(PlacedBookmark { title: b.title.clone(), url: b.url.trim().to_string(), path, on_bar });
+    }
+    out
+}
+
+// ---- Search Browser --------------------------------------------------------------------------------
 
 /// Seconds between the Unix epoch (1970-01-01) and Apple's Core Foundation reference date
 /// (2001-01-01), used by SearchBrowser (`Date.timeIntervalSinceReferenceDate`) and Safari.
 const APPLE_EPOCH_OFFSET: f64 = 978_307_200.0;
 
-/// Maximum history entries kept from a SearchBrowser import, matching Chrome/Firefox/Safari.
-pub const SEARCH_HISTORY_LIMIT: usize = 300;
+/// How many pages of history are brought from another browser, the last visited first.
+pub const HISTORY_LIMIT: usize = 20_000;
 
 /// Parses SearchBrowser's `bookmarks.json` (an array of bookmark leaves and recursive folders).
 /// When two distinct nested folders share the same leaf name (e.g. `Work > Docs` and
@@ -234,6 +411,12 @@ pub fn parse_search_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>, String
     for item in items {
         walk_search_bookmark(item, &mut path, &mut raw);
     }
+    Ok(label_folders(raw))
+}
+
+/// Names the folder of each `(title, url, folders)`. Lointain's folders hold no folders, so a nested
+/// one goes by its own name, and by its parents' too when another has the same.
+pub(crate) fn label_folders(raw: Vec<(String, String, Vec<String>)>) -> Vec<ImportedBookmark> {
     // Build a unique display label for each distinct folder path, climbing ancestors when
     // leaf names collide and preserving the leaf's own name within `MAX_FOLDER_NAME`.
     let distinct_paths: std::collections::BTreeSet<Vec<String>> = raw
@@ -284,14 +467,12 @@ pub fn parse_search_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>, String
             break;
         }
     }
-    let out = raw
-        .into_iter()
+    raw.into_iter()
         .map(|(title, url, p)| {
             let folder = if p.is_empty() { None } else { path_labels.get(&p).cloned() };
             ImportedBookmark { title, url, folder }
         })
-        .collect();
-    Ok(out)
+        .collect()
 }
 
 fn disambiguate_colliding_label(segs: &[String], index: usize) -> String {
@@ -546,7 +727,7 @@ fn decode_base64(input: &str) -> Option<Vec<u8>> {
 
 /// Parses SearchBrowser's `history.json` (`[{ "url": "...", "title": "...", "count": 3, "last": 820338481.0 }]`).
 /// Converts Apple `CFAbsoluteTime` timestamps (`+ 978_307_200`) to Unix seconds, sorts newest-first,
-/// and caps the result at `limit` entries (use `SEARCH_HISTORY_LIMIT` for standard migration).
+/// and caps the result at `limit` entries (use `HISTORY_LIMIT` for standard migration).
 pub fn parse_search_history(src: &str, limit: usize) -> Result<Vec<ImportedHistory>, String> {
     let root: Value = serde_json::from_str(src).map_err(|e| format!("Invalid Search history JSON: {e}"))?;
     let Some(items) = root.as_array() else {
@@ -587,216 +768,97 @@ pub fn parse_search_history(src: &str, limit: usize) -> Result<Vec<ImportedHisto
     Ok(out)
 }
 
+// ---- Putting it in its place -----------------------------------------------------------------------
+
 /// When a page was last visited, for one with no visit to date (as old saves' small counters).
 const UNDATED: u64 = 1;
 
-/// Brings imported bookmarks into Lointain's browser model, and says which pages to merge into
-/// its history (the caller does: `session::merge`, and the database).
+fn key_of(url: &str) -> String {
+    crate::bookmark_import::canonical_url_key(url)
+}
+
+/// Brings what another browser had into Lointain's, and says which pages to merge into its history
+/// (the caller does: `session::merge`, and the database).
 ///
-/// - Top bookmarks (up to `max_pins`) are added as pinned tabs in `space` if not already present.
-/// - All imported bookmarks and history entries are returned as pages for history, so they rank
-///   immediately in the `⌘T` command bar. A bookmark has no visit to date, so it goes in as an undated page
-///   ("Earlier"): in a full history it never pushes out a real visit.
-pub fn apply_import(
-    b: &mut Browser,
-    space: SpaceId,
-    bundle: &ImportBundle,
-    max_pins: usize,
-) -> (ImportSummary, Vec<HistoryEntry>) {
+/// - `home` goes into `space`. Everything in `spaces` goes into the Space of its name, or into a new
+///   one. When all the browser had was in Spaces and `space` was never used, the first of them
+///   takes `space` over rather than leaving it empty beside them.
+/// - Nothing is opened, and the active Space and tabs stay. Doing it twice adds nothing twice.
+/// - Every page brought is returned for history, so it ranks in the `⌘T` command bar at once. A bookmark has
+///   no visit to date, so it goes in as an undated page ("Earlier"): in a full history it never
+///   pushes out a real visit.
+pub fn apply_import(b: &mut Browser, space: SpaceId, bundle: &ImportBundle) -> (ImportSummary, Vec<HistoryEntry>) {
     let mut summary = ImportSummary::default();
-
-    // 1. Pin explicit pins (all of them) if the source has pins; otherwise pin up to `max_pins`
-    //    unique bookmarks in the target space. Compare pins only against existing pinned tabs so
-    //    a page already kept in a folder can still become a pin. Preserve the active tab.
-    let active_before = b.space(space).and_then(|sp| sp.active);
-    let existing_pins: std::collections::HashSet<String> = b
-        .space(space)
-        .map(|sp| {
-            sp.pinned
-                .iter()
-                .filter_map(|&id| b.tab(id))
-                .map(|t| crate::bookmark_import::canonical_url_key(&t.url))
-                .collect()
-        })
-        .unwrap_or_default();
-    let existing_open: std::collections::HashSet<String> = b
-        .space(space)
-        .map(|sp| {
-            sp.ordered()
-                .filter_map(|id| b.tab(id))
-                .map(|t| crate::bookmark_import::canonical_url_key(&t.url))
-                .collect()
-        })
-        .unwrap_or_default();
-    let mut seen_pin = existing_pins;
-    let mut seen_tab = existing_open;
     let mut pages = Vec::new();
-    let has_explicit_pins = !bundle.pins.is_empty();
-    for pin in &bundle.pins {
-        if !is_importable_url(&pin.url) {
-            continue;
-        }
-        pages.push(HistoryEntry { url: pin.url.clone(), title: pin.title.clone(), visits: 1, last: UNDATED });
-        let key = crate::bookmark_import::canonical_url_key(&pin.url);
-        if seen_pin.insert(key.clone()) {
-            seen_tab.insert(key);
-            if let Ok(id) = b.new_tab(space, &pin.url) {
-                if let Some(tab) = b.tab_mut(id) {
-                    tab.title = pin.title.clone();
-                    tab.loading = false;
-                }
-                if b.pin(id).is_ok() {
-                    summary.pinned_added += 1;
-                }
-            }
-        }
+    let active_space = b.active_space;
+
+    // `home` has logins of its own, so another profile or container of the same name stays apart.
+    let mut claimed: std::collections::HashSet<SpaceId> = std::collections::HashSet::new();
+    if !bundle.home.is_empty() {
+        claimed.insert(space);
     }
-    let mut seen_batch_bm = std::collections::HashSet::new();
-    let mut folder_bookmarks = Vec::new();
-    for bm in &bundle.bookmarks {
-        if !is_importable_url(&bm.url) {
-            continue;
-        }
-        pages.push(HistoryEntry { url: bm.url.clone(), title: bm.title.clone(), visits: 1, last: UNDATED });
-        let key = crate::bookmark_import::canonical_url_key(&bm.url);
-        if !seen_batch_bm.insert(key.clone()) {
-            continue;
-        }
-        if !has_explicit_pins && summary.pinned_added < max_pins && seen_pin.insert(key.clone()) {
-            seen_tab.insert(key);
-            if let Ok(id) = b.new_tab(space, &bm.url) {
-                if let Some(tab) = b.tab_mut(id) {
-                    tab.title = bm.title.clone();
-                    tab.loading = false;
-                }
-                if b.pin(id).is_ok() {
-                    summary.pinned_added += 1;
-                    summary.bookmarks_added += 1;
-                }
-            }
+    let before: std::collections::HashSet<SpaceId> = b.spaces.iter().map(|sp| sp.id).collect();
+    let named = |b: &Browser, name: &str| b.spaces.iter().find(|sp| !sp.private && sp.name.eq_ignore_ascii_case(name)).map(|sp| sp.id);
+
+    let unused = b.space(space).is_some_and(|sp| sp.is_empty() && sp.folders.is_empty() && !sp.private);
+    let takes_over = bundle.home.is_empty()
+        && unused
+        && bundle.spaces.first().is_some_and(|first| named(b, first.name.trim()).is_none())
+        // Only under the name Lointain gave it: one the person named is theirs.
+        && b.space(space).is_some_and(|sp| sp.name == "Personal" && !bundle.spaces.iter().any(|s| s.name.trim().eq_ignore_ascii_case(&sp.name)));
+
+    fill_space(b, space, &bundle.home, &mut summary, &mut pages);
+    for (i, from) in bundle.spaces.iter().enumerate() {
+        let Ok(name) = Browser::normalize_space_name(&from.name) else { continue };
+        let target = if i == 0 && takes_over {
+            let _ = b.rename_space(space, &name);
+            space
         } else {
-            folder_bookmarks.push(bm.clone());
-        }
-    }
-    // Create kept folders (with resting links, no pages opened) for every unpinned bookmark
-    // (including loose bookmarks, which land in "Bookmarks") so every counted bookmark is visible
-    // in the sidebar after Welcome migration. Count only links actually added.
-    if !folder_bookmarks.is_empty() {
-        let preview = crate::bookmark_import::group_bookmarks(folder_bookmarks);
-        if let Ok(outcome) = crate::bookmark_import::apply_bookmark_import(b, space, "Import", &preview) {
-            summary.bookmarks_added += outcome.links_added;
-        }
-    }
-    // 2. Open non-pinned tabs (resting, not stealing focus, deduplicated against open tabs & pins).
-    for tab in &bundle.tabs {
-        if !is_importable_url(&tab.url) {
-            continue;
-        }
-        pages.push(HistoryEntry { url: tab.url.clone(), title: tab.title.clone(), visits: 1, last: UNDATED });
-        let key = crate::bookmark_import::canonical_url_key(&tab.url);
-        if seen_tab.insert(key)
-            && let Ok(id) = b.new_tab(space, &tab.url)
-        {
-            if let Some(t) = b.tab_mut(id) {
-                t.title = tab.title.clone();
-                t.loading = false;
+            // Two of the same name stay two, "Work" and "Work 2", and are found again the next time.
+            let mut n = 1usize;
+            loop {
+                let candidate = if n == 1 { name.clone() } else { format!("{name} {n}") };
+                match named(b, &candidate) {
+                    Some(id) if before.contains(&id) && !claimed.contains(&id) => break id,
+                    Some(_) => n += 1,
+                    None => {
+                        summary.spaces_added += 1;
+                        break b.new_space_background(&candidate);
+                    }
+                }
             }
-            summary.tabs_added += 1;
+        };
+        claimed.insert(target);
+        // A colour the person chose here stays: only one still as Lointain gave it changes.
+        let given = match b.normal_space_order().iter().position(|id| *id == target) {
+            Some(0) => crate::theme::DEFAULT_SPACE_HUE,
+            at => at.unwrap_or_default(),
+        };
+        let new = !before.contains(&target);
+        let plain = b.space(target).is_some_and(|sp| sp.is_empty() && sp.folders.is_empty() && sp.color.is_none() && (new || sp.hue == given));
+        if plain && let Some(colour) = &from.colour {
+            let _ = b.set_color(target, colour.clone());
         }
+        fill_space(b, target, from, &mut summary, &mut pages);
     }
 
-    // 3. Archived/closed tabs -> saved in a permanent kept folder ("Search Browser Archive") so
-    //    they are never silently deleted by the 30-day Shelf expiry and retries are idempotent.
+    // What the browser had put away -> a permanent kept folder, so that the shelf's 30 days never
+    // delete it silently.
     if !bundle.archive.is_empty() {
-        let archive_bms: Vec<ImportedBookmark> = bundle
+        let name = if bundle.archive_name.is_empty() { "Archive" } else { bundle.archive_name };
+        let links = bundle
             .archive
             .iter()
-            .filter(|t| is_importable_url(&t.url))
-            .map(|t| ImportedBookmark {
-                title: t.title.clone(),
-                url: t.url.clone(),
-                folder: Some("Search Browser Archive".to_string()),
-            })
+            .map(|t| ImportedBookmark { title: t.title.clone(), url: t.url.clone(), folder: Some(name.to_string()) })
             .collect();
-        if !archive_bms.is_empty() {
-            let preview = crate::bookmark_import::group_bookmarks(archive_bms);
-            if let Ok(outcome) = crate::bookmark_import::apply_bookmark_import(b, space, "Import", &preview) {
-                summary.archived_added += outcome.links_added;
-            }
+        let preview = crate::bookmark_import::group_bookmarks(links);
+        if let Ok(outcome) = crate::bookmark_import::apply_bookmark_import(b, space, "Import", &preview) {
+            summary.archived_added += outcome.links_added;
         }
     }
+    b.active_space = active_space;
 
-    // 4. Extra Spaces (from multi-space profiles) with their own pins, preserving active space.
-    //    Match only Spaces that existed before this import so two imported Spaces with the same
-    //    name stay separate ("Work" and "Work 2"), and let Lointain choose the palette colour.
-    let active_space_before = b.active_space;
-    let pre_existing: std::collections::HashMap<String, SpaceId> = b
-        .spaces
-        .iter()
-        .filter(|sp| !sp.private)
-        .map(|sp| (sp.name.to_ascii_lowercase(), sp.id))
-        .collect();
-    let mut claimed_this_import: std::collections::HashSet<SpaceId> = std::collections::HashSet::new();
-    for extra in &bundle.extra_spaces {
-        let name = extra.name.trim();
-        if name.is_empty() {
-            continue;
-        }
-        let target_sp = if let Some(&existing) = pre_existing.get(&name.to_ascii_lowercase())
-            && claimed_this_import.insert(existing)
-        {
-            existing
-        } else {
-            let mut cand = name.to_string();
-            let mut n = 2usize;
-            while b.spaces.iter().any(|sp| !sp.private && sp.name.eq_ignore_ascii_case(&cand)) {
-                cand = format!("{name} {n}");
-                n += 1;
-            }
-            let id = b.new_space(&cand);
-            claimed_this_import.insert(id);
-            summary.spaces_added += 1;
-            id
-        };
-        let extra_active_before = b.space(target_sp).and_then(|sp| sp.active);
-        let mut seen_extra: std::collections::HashSet<String> = b
-            .space(target_sp)
-            .map(|sp| {
-                sp.pinned
-                    .iter()
-                    .filter_map(|&id| b.tab(id))
-                    .map(|t| crate::bookmark_import::canonical_url_key(&t.url))
-                    .collect()
-            })
-            .unwrap_or_default();
-        for pin in &extra.pins {
-            if !is_importable_url(&pin.url) {
-                continue;
-            }
-            pages.push(HistoryEntry { url: pin.url.clone(), title: pin.title.clone(), visits: 1, last: UNDATED });
-            let key = crate::bookmark_import::canonical_url_key(&pin.url);
-            if seen_extra.insert(key)
-                && let Ok(id) = b.new_tab(target_sp, &pin.url)
-            {
-                if let Some(t) = b.tab_mut(id) {
-                    t.title = pin.title.clone();
-                    t.loading = false;
-                }
-                if b.pin(id).is_ok() {
-                    summary.pinned_added += 1;
-                }
-            }
-        }
-        if let Some(sp) = b.spaces.iter_mut().find(|sp| sp.id == target_sp) {
-            sp.active = extra_active_before;
-        }
-    }
-    b.active_space = active_space_before;
-    if let Some(sp) = b.spaces.iter_mut().find(|sp| sp.id == space) {
-        sp.active = active_before;
-    }
-
-    // 5. History entries (preserving visit counts and timestamps).
+    // History entries (preserving visit counts and timestamps).
     for item in &bundle.history {
         if !is_importable_url(&item.url) {
             continue;
@@ -807,6 +869,113 @@ pub fn apply_import(
 
     (summary, pages)
 }
+
+/// Adds to `space` what it does not have yet, and leaves its active tab as it was.
+fn fill_space(b: &mut Browser, space: SpaceId, from: &ImportedSpace, summary: &mut ImportSummary, pages: &mut Vec<HistoryEntry>) {
+    let Some(sp) = b.space(space) else { return };
+    let active = sp.active;
+    let keys = |b: &Browser, ids: &mut dyn Iterator<Item = TabId>| -> std::collections::HashSet<String> {
+        ids.filter_map(|id| b.tab(id)).map(|t| key_of(&t.url)).collect()
+    };
+    let there = keys(b, &mut sp.ordered());
+    // Compared with pins only: a page already kept in a folder can still become a pin.
+    let mut pinned = keys(b, &mut sp.pinned.iter().copied());
+    let mut open = there.clone();
+    let mut note = |title: &str, url: &str| {
+        let ok = is_importable_url(url);
+        if ok {
+            pages.push(HistoryEntry { url: url.to_string(), title: title.to_string(), visits: 1, last: UNDATED });
+        }
+        ok
+    };
+    let settle = |b: &mut Browser, id: TabId, title: &str| {
+        if let Some(t) = b.tab_mut(id) {
+            t.title = title.to_string();
+            t.loading = false;
+        }
+    };
+
+    for pin in &from.pins {
+        if note(&pin.title, &pin.url) && pinned.insert(key_of(&pin.url)) {
+            open.insert(key_of(&pin.url));
+            if let Ok(id) = b.new_tab(space, &pin.url) {
+                settle(b, id, &pin.title);
+                summary.pinned_added += usize::from(b.pin(id).is_ok());
+            }
+        }
+    }
+    for link in &from.kept {
+        if note(&link.title, &link.url) && !b.has_kept_url(space, &link.url) {
+            summary.bookmarks_added += usize::from(b.add_kept_link(space, &link.url, &link.title, None, None).is_ok());
+        }
+    }
+    let bookmarks: Vec<ImportedBookmark> = from.bookmarks.iter().filter(|bm| note(&bm.title, &bm.url)).cloned().collect();
+    let preview = crate::bookmark_import::group_bookmarks(bookmarks);
+    if let Ok(outcome) = crate::bookmark_import::apply_bookmark_import(b, space, "Import", &preview) {
+        summary.bookmarks_added += outcome.links_added;
+        summary.folders_added += outcome.folders_created;
+    }
+
+    // Folders of another import may take more tabs; two of this one never mix.
+    let mut free: Vec<_> = b
+        .space(space)
+        .into_iter()
+        .flat_map(|sp| sp.folders_in(Section::Regular).filter(|f| f.owner.is_none()).map(|f| (f.id, f.name.clone())))
+        .collect();
+    for group in &from.groups {
+        let fresh: Vec<&ImportedTab> = group.tabs.iter().filter(|t| note(&t.title, &t.url) && open.insert(key_of(&t.url))).collect();
+        if fresh.is_empty() {
+            continue;
+        }
+        let (fid, unfolded) = match free.iter().position(|(_, name)| name.eq_ignore_ascii_case(group.name.trim())) {
+            Some(i) => {
+                let (fid, _) = free.swap_remove(i);
+                (fid, b.space(space).and_then(|sp| sp.folder(fid)).is_some_and(|f| f.open))
+            }
+            None => {
+                let name = crate::bookmark_import::unique_import_folder_name(b, space, &crate::bookmark_import::normalize_folder_label(Some(&group.name)));
+                let Ok(fid) = b.create_folder(space, &name, Section::Regular, &[]) else { continue };
+                let _ = b.set_folder_color(space, fid, group.colour.clone());
+                summary.folders_added += 1;
+                (fid, false)
+            }
+        };
+        for tab in fresh {
+            if let Ok(id) = b.new_tab_in_folder(space, fid, &tab.url) {
+                settle(b, id, &tab.title);
+                summary.tabs_added += 1;
+            }
+        }
+        let _ = b.set_folder_open(space, fid, unfolded);
+    }
+    // After the active tab, in their order; not focused.
+    for tab in &from.tabs {
+        if note(&tab.title, &tab.url)
+            && open.insert(key_of(&tab.url))
+            && let Ok(id) = b.new_tab(space, &tab.url)
+        {
+            settle(b, id, &tab.title);
+            summary.tabs_added += 1;
+        }
+    }
+    for split in &from.splits {
+        // Only between tabs that came now: a pair the person has taken apart since stays apart.
+        let find = |url: &str| {
+            let key = key_of(url);
+            let sp = b.space(space).filter(|_| !there.contains(&key))?;
+            sp.ordered().find(|&id| b.tab(id).is_some_and(|t| key_of(&t.url) == key) && sp.split_of(id).is_none())
+        };
+        if let (Some(one), Some(two)) = (find(&split.a), find(&split.b)) {
+            let side = if split.stacked { Side::Bottom } else { Side::Right };
+            let _ = b.split(one, two, side);
+        }
+    }
+    if let Some(sp) = b.spaces.iter_mut().find(|sp| sp.id == space) {
+        sp.active = active;
+    }
+}
+
+// ---- Tests -----------------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -890,19 +1059,22 @@ mod tests {
         let sp = b.active_space;
         let mut h = Vec::new();
         let bundle = ImportBundle {
-            bookmarks: vec![
-                ImportedBookmark { title: "Rust".into(), url: "https://www.rust-lang.org/".into(), folder: None },
-                ImportedBookmark { title: "Docs".into(), url: "https://docs.rs/".into(), folder: None },
-            ],
+            home: ImportedSpace {
+                kept: vec![
+                    ImportedBookmark { title: "Rust".into(), url: "https://www.rust-lang.org/".into(), folder: None },
+                    ImportedBookmark { title: "Docs".into(), url: "https://docs.rs/".into(), folder: None },
+                ],
+                ..Default::default()
+            },
             history: vec![ImportedHistory { url: "https://github.com/".into(), title: "GitHub".into(), visits: 12, last: 1_700_000_000 }],
             ..Default::default()
         };
-        let (summary, pages) = apply_import(&mut b, sp, &bundle, 4);
+        let (summary, pages) = apply_import(&mut b, sp, &bundle);
         session::merge(&mut h, pages);
         assert_eq!(summary.bookmarks_added, 2);
-        assert_eq!(summary.pinned_added, 2);
+        assert_eq!(summary.pinned_added, 0, "never invents pins");
         assert_eq!(summary.history_added, 1);
-        assert_eq!(b.current().pinned.len(), 2);
+        assert_eq!(b.current().kept.len(), 2);
         assert!(h.iter().any(|x| x.url == "https://github.com/" && x.visits == 12));
     }
 
@@ -915,10 +1087,13 @@ mod tests {
             .map(|i| HistoryEntry { url: format!("https://visited.example/{i}"), title: String::new(), visits: 3, last: 1_797_000_000 + i })
             .collect();
         let bundle = ImportBundle {
-            bookmarks: vec![
-                ImportedBookmark { title: "New".into(), url: "https://bookmark.example/".into(), folder: None },
-                ImportedBookmark { title: "Known".into(), url: "https://visited.example/7".into(), folder: None },
-            ],
+            home: ImportedSpace {
+                bookmarks: vec![
+                    ImportedBookmark { title: "New".into(), url: "https://bookmark.example/".into(), folder: None },
+                    ImportedBookmark { title: "Known".into(), url: "https://visited.example/7".into(), folder: None },
+                ],
+                ..Default::default()
+            },
             history: vec![
                 ImportedHistory { url: "https://newer.example/".into(), title: "Newer".into(), visits: 2, last: 1_798_000_000 },
                 ImportedHistory { url: "https://older.example/".into(), title: "Older".into(), visits: 9, last: 1_600_000_000 },
@@ -929,7 +1104,7 @@ mod tests {
         let mut b = Browser::new("Personal");
         let sp = b.active_space;
         let mut h = full.clone();
-        session::merge(&mut h, apply_import(&mut b, sp, &bundle, 4).1);
+        session::merge(&mut h, apply_import(&mut b, sp, &bundle).1);
         assert_eq!(h.len(), cap, "an import never cuts history below what browsing keeps");
         let has = |u: &str| h.iter().any(|x| x.url == u);
         assert!(has("https://newer.example/") && !has("https://visited.example/0"), "one newer visit takes the oldest one's place");
@@ -1051,17 +1226,21 @@ mod tests {
         let sp = b.active_space;
         let active_before = b.current().active;
         let bundle = ImportBundle {
-            pins: vec![ImportedBookmark { title: "Pin".into(), url: "https://pin.example/".into(), folder: Some("Pinned".into()) }],
-            tabs,
+            home: ImportedSpace {
+                pins: vec![ImportedBookmark { title: "Pin".into(), url: "https://pin.example/".into(), folder: Some("Pinned".into()) }],
+                tabs,
+                ..Default::default()
+            },
             archive,
-            extra_spaces: vec![ImportedSpace {
+            archive_name: "Search Browser Archive",
+            spaces: vec![ImportedSpace {
                 name: "Work".into(),
-                colour: Some(2),
                 pins: vec![ImportedBookmark { title: "Work Pin".into(), url: "https://work.example/".into(), folder: Some("Pinned".into()) }],
+                ..Default::default()
             }],
             ..Default::default()
         };
-        let (sum, _) = apply_import(&mut b, sp, &bundle, 0);
+        let (sum, _) = apply_import(&mut b, sp, &bundle);
         assert_eq!((sum.pinned_added, sum.tabs_added, sum.archived_added, sum.spaces_added), (2, 2, 1, 1));
         assert_eq!(b.active_space, sp, "active space stays on target space");
         assert_eq!(b.current().active, active_before, "active tab stays unchanged");
@@ -1072,7 +1251,7 @@ mod tests {
         assert_eq!(work_sp.active, None, "extra Space active tab stays unset rather than jumping to last pin");
 
         // Retrying the exact same import must be idempotent (zero duplicate pins, bookmarks, tabs, archived links, or Spaces).
-        let (sum_retry, _) = apply_import(&mut b, sp, &bundle, 0);
+        let (sum_retry, _) = apply_import(&mut b, sp, &bundle);
         assert_eq!(
             (sum_retry.pinned_added, sum_retry.bookmarks_added, sum_retry.tabs_added, sum_retry.archived_added, sum_retry.spaces_added),
             (0, 0, 0, 0, 0)
@@ -1125,13 +1304,16 @@ mod tests {
         let sp = b.active_space;
         let active_before = b.current().active;
         let bundle_one = ImportBundle {
-            pins: vec![ImportedBookmark { title: "Only Pin".into(), url: "https://pin.example/1".into(), folder: Some("Pinned".into()) }],
-            bookmarks: (1..=5)
-                .map(|i| ImportedBookmark { title: format!("BM {i}"), url: format!("https://bm.example/{i}"), folder: Some("Reading".into()) })
-                .collect(),
+            home: ImportedSpace {
+                pins: vec![ImportedBookmark { title: "Only Pin".into(), url: "https://pin.example/1".into(), folder: Some("Pinned".into()) }],
+                bookmarks: (1..=5)
+                    .map(|i| ImportedBookmark { title: format!("BM {i}"), url: format!("https://bm.example/{i}"), folder: Some("Reading".into()) })
+                    .collect(),
+                ..Default::default()
+            },
             ..Default::default()
         };
-        let (sum1, _) = apply_import(&mut b, sp, &bundle_one, 4);
+        let (sum1, _) = apply_import(&mut b, sp, &bundle_one);
         assert_eq!(sum1.pinned_added, 1);
         assert_eq!(sum1.bookmarks_added, 5);
         assert_eq!(b.current().pinned.len(), 1);
@@ -1139,38 +1321,200 @@ mod tests {
         assert_eq!(b.current().folders[0].name, "Reading");
         assert_eq!(b.current().active, active_before, "active tab is preserved after import");
 
-        // 9 explicit pins -> all 9 are pinned (not capped at max_pins = 4).
+        // 9 explicit pins -> all 9 are pinned.
         let mut b9 = Browser::new("Personal");
         let sp9 = b9.active_space;
         let bundle_nine = ImportBundle {
-            pins: (1..=9)
-                .map(|i| ImportedBookmark { title: format!("Pin {i}"), url: format!("https://pin.example/{i}"), folder: Some("Pinned".into()) })
-                .collect(),
+            home: ImportedSpace {
+                pins: (1..=9)
+                    .map(|i| ImportedBookmark { title: format!("Pin {i}"), url: format!("https://pin.example/{i}"), folder: Some("Pinned".into()) })
+                    .collect(),
+                ..Default::default()
+            },
             ..Default::default()
         };
-        let (sum9, _) = apply_import(&mut b9, sp9, &bundle_nine, 4);
+        let (sum9, _) = apply_import(&mut b9, sp9, &bundle_nine);
         assert_eq!(sum9.pinned_added, 9);
         assert_eq!(sum9.bookmarks_added, 0);
         assert_eq!(b9.current().pinned.len(), 9);
 
-        // No pins (max_pins = 0, as for Search Browser) + loose bookmarks + duplicate URLs across folders:
+        // No pins + loose bookmarks + duplicate URLs across folders:
         // zero invented pins, loose bookmarks land in "Bookmarks" folder, and bookmarks_added counts only
         // actually added unique links.
         let mut b0 = Browser::new("Personal");
         let sp0 = b0.active_space;
         let bundle_nopins = ImportBundle {
-            bookmarks: vec![
+            home: ImportedSpace { bookmarks: vec![
                 ImportedBookmark { title: "Loose 1".into(), url: "https://loose.example/1".into(), folder: None },
                 ImportedBookmark { title: "Loose 2".into(), url: "https://loose.example/2".into(), folder: None },
                 ImportedBookmark { title: "Dup A".into(), url: "https://dup.example/".into(), folder: Some("A".into()) },
                 ImportedBookmark { title: "Dup B".into(), url: "https://dup.example/".into(), folder: Some("B".into()) },
-            ],
+            ], ..Default::default() },
             ..Default::default()
         };
-        let (sum0, _) = apply_import(&mut b0, sp0, &bundle_nopins, 0);
-        assert_eq!(sum0.pinned_added, 0, "never invent pins when max_pins = 0");
+        let (sum0, _) = apply_import(&mut b0, sp0, &bundle_nopins);
+        assert_eq!(sum0.pinned_added, 0, "never invent pins");
         assert_eq!(sum0.bookmarks_added, 3, "only unique links added to sidebar are counted");
         assert!(b0.current().pinned.is_empty());
         assert!(b0.current().folders.iter().any(|f| f.name == "Bookmarks"), "loose bookmarks land in Bookmarks folder");
+    }
+
+    fn link(url: &str) -> ImportedBookmark {
+        ImportedBookmark { title: url.into(), url: format!("https://{url}.example/"), folder: None }
+    }
+    fn open(url: &str) -> ImportedTab {
+        ImportedTab { title: url.into(), url: format!("https://{url}.example/") }
+    }
+    fn titles<'a>(b: &Browser, ids: impl IntoIterator<Item = &'a TabId>) -> Vec<String> {
+        ids.into_iter().map(|&id| b.tab(id).unwrap().title.clone()).collect()
+    }
+
+    /// Every kind of thing lands under the feature that does the same, nothing is opened or
+    /// selected, and doing it twice adds nothing.
+    #[test]
+    fn each_part_of_a_space_lands_under_the_feature_that_does_the_same() {
+        let own = |hex: &str| Some(SpaceColor::Own(hex.into()));
+        let bundle = ImportBundle {
+            spaces: vec![
+                ImportedSpace {
+                    name: "Studio".into(),
+                    colour: own("#ff8000"),
+                    pins: vec![link("mail")],
+                    kept: vec![link("board"), link("chat")],
+                    bookmarks: vec![ImportedBookmark { folder: Some("Specs".into()), ..link("rfc") }],
+                    groups: vec![
+                        ImportedGroup { name: "Trip".into(), colour: Some(SpaceColor::Palette(2)), tabs: vec![open("train"), open("hotel")] },
+                        ImportedGroup { name: "Trip".into(), colour: None, tabs: vec![open("boat")] },
+                    ],
+                    tabs: vec![open("one"), open("two")],
+                    splits: vec![ImportedSplit { a: open("one").url, b: open("two").url, stacked: true }],
+                },
+                ImportedSpace { name: "Home".into(), tabs: vec![open("one")], ..Default::default() },
+                ImportedSpace { name: "Home".into(), ..Default::default() },
+            ],
+            ..Default::default()
+        };
+        let mut b = Browser::new_profile();
+        let first = b.active_space;
+        let (sum, pages) = apply_import(&mut b, first, &bundle);
+        let names = |b: &Browser| b.spaces.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&b), ["Studio", "Work", "Home", "Home 2"], "the unused first Space is taken over, not left empty");
+        assert_eq!((sum.spaces_added, sum.pinned_added, sum.bookmarks_added, sum.tabs_added, sum.folders_added), (2, 1, 3, 6, 3));
+        let sp = b.space(first).unwrap();
+        assert_eq!(sp.color.as_deref(), Some("#ff8000"));
+        assert_eq!((titles(&b, &sp.pinned), titles(&b, &sp.kept), titles(&b, &sp.tabs)), (vec!["mail".to_string()], vec!["board".into(), "chat".into()], vec!["one".into(), "two".into()]));
+        let folders: Vec<_> = sp.folders.iter().map(|f| (f.name.as_str(), f.section, f.color.clone(), f.open, titles(&b, &f.tabs))).collect();
+        assert_eq!(
+            folders,
+            [
+                ("Specs", Section::Kept, None, false, vec!["rfc".to_string()]),
+                ("Trip", Section::Regular, Some(SpaceColor::Palette(2)), false, vec!["train".into(), "hotel".into()]),
+                ("Trip (2)", Section::Regular, None, false, vec!["boat".into()]),
+            ]
+        );
+        assert_eq!(sp.splits.len(), 1);
+        assert_eq!((sp.splits[0].a, sp.splits[0].b, sp.splits[0].axis), (sp.tabs[0], sp.tabs[1], crate::model::Axis::Column));
+        assert_eq!((b.active_space, b.active_tab()), (first, None));
+        assert!(b.tabs.values().all(|t| !t.loading));
+        assert_eq!(pages.len(), 10);
+        assert_eq!(b.check(), Vec::<String>::new());
+
+        let once = b.clone();
+        assert_eq!(apply_import(&mut b, first, &bundle).0, ImportSummary::default());
+        assert!(b.same_but_for_page_news(&once), "a second time changes nothing");
+    }
+
+    #[test]
+    fn a_space_in_use_keeps_its_name_its_colour_and_its_tabs() {
+        let mut b = Browser::new("Personal");
+        let first = b.active_space;
+        let mine = b.new_tab(first, "https://mine.example/").unwrap();
+        let work = b.new_space_background("Work");
+        b.set_color(work, SpaceColor::Own("#123456".into())).unwrap();
+        let bundle = ImportBundle {
+            spaces: vec![
+                ImportedSpace { name: "Studio".into(), tabs: vec![open("a")], ..Default::default() },
+                ImportedSpace { name: "work".into(), colour: Some(SpaceColor::Palette(3)), kept: vec![link("k")], ..Default::default() },
+            ],
+            ..Default::default()
+        };
+        apply_import(&mut b, first, &bundle);
+        assert_eq!(b.spaces.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Personal", "Work", "Studio"]);
+        assert_eq!((b.current().tabs.clone(), b.current().active), (vec![mine], Some(mine)));
+        assert_eq!((b.space(work).unwrap().color.as_deref(), b.space(work).unwrap().kept.len()), (Some("#123456"), 1));
+    }
+
+    #[test]
+    fn a_profile_named_like_the_space_imported_into_stays_apart_and_chosen_colours_stay() {
+        let own = Some(SpaceColor::Own("#ff8000".into()));
+        let bundle = ImportBundle {
+            home: ImportedSpace { tabs: vec![open("work")], ..Default::default() },
+            spaces: vec![
+                ImportedSpace { name: "Personal".into(), tabs: vec![open("mine")], ..Default::default() },
+                ImportedSpace { name: "Work".into(), colour: own.clone(), ..Default::default() },
+            ],
+            ..Default::default()
+        };
+        let mut b = Browser::new_profile();
+        let (first, work) = (b.active_space, b.spaces[1].id);
+        let mut picked = b.clone();
+        apply_import(&mut b, first, &bundle);
+        let once = b.clone();
+        apply_import(&mut b, first, &bundle);
+        assert!(b.same_but_for_page_news(&once));
+        assert_eq!(b.spaces.iter().map(|s| (s.name.as_str(), titles(&b, &s.tabs))).collect::<Vec<_>>(), [("Personal", vec!["work".to_string()]), ("Work", vec![]), ("Personal 2", vec!["mine".into()])]);
+        assert_eq!(b.space(work).unwrap().color.as_deref(), Some("#ff8000"), "an unused Space takes the colour");
+
+        picked.set_color(work, SpaceColor::Palette(4)).unwrap();
+        apply_import(&mut picked, first, &bundle);
+        assert_eq!((picked.space(work).unwrap().color.clone(), picked.space(work).unwrap().hue), (None, 4), "but not over one that was picked");
+    }
+
+    #[test]
+    fn a_short_bookmarks_bar_stays_in_sight_and_a_long_one_goes_in_a_folder() {
+        let file = |n: usize| {
+            let loose: Vec<Value> = (0..n).map(|i| serde_json::json!({ "type": "url", "name": format!("L{i}"), "url": format!("https://l{i}.example/") })).collect();
+            let mut bar = loose;
+            bar.push(serde_json::json!({ "type": "folder", "name": "Dev", "children": [{ "type": "url", "name": "D", "url": "https://d.example/" }] }));
+            serde_json::json!({ "roots": {
+                "bookmark_bar": { "type": "folder", "name": "Bookmarks bar", "children": bar },
+                "other": { "type": "folder", "name": "Other bookmarks", "children": [{ "type": "url", "name": "O", "url": "https://o.example/" }] },
+            } })
+            .to_string()
+        };
+        let folders = |b: &[ImportedBookmark]| b.iter().map(|b| b.folder.clone().unwrap()).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>();
+        let (kept, rest) = keep_bookmarks(place_chromium_bookmarks(&file(LOOSE_BAR_LINKS)).unwrap());
+        assert_eq!((kept.len(), folders(&rest)), (LOOSE_BAR_LINKS, vec!["Dev".to_string(), "Other bookmarks".into()]));
+        let (kept, rest) = keep_bookmarks(place_chromium_bookmarks(&file(LOOSE_BAR_LINKS + 1)).unwrap());
+        assert_eq!((kept.len(), folders(&rest)), (0, vec!["Bookmarks bar".to_string(), "Dev".into(), "Other bookmarks".into()]));
+    }
+
+    #[test]
+    fn safaris_own_lists_go_by_names_a_person_knows() {
+        let leaf = |t: &str| serde_json::json!({ "WebBookmarkType": "WebBookmarkTypeLeaf", "URLString": format!("https://{t}.example/"), "URIDictionary": { "title": t } });
+        let src = serde_json::json!({ "Children": [
+            { "Title": "BookmarksBar", "Children": [leaf("fav"), { "Title": "News", "Children": [leaf("paper")] }] },
+            { "Title": "BookmarksMenu", "Children": [leaf("menu")] },
+            { "Title": "com.apple.ReadingList", "Children": [leaf("later")] },
+        ] })
+        .to_string();
+        let (kept, rest) = keep_bookmarks(place_safari_bookmarks(&src).unwrap());
+        assert_eq!(kept.iter().map(|b| b.title.as_str()).collect::<Vec<_>>(), ["fav"]);
+        let rest: Vec<_> = rest.iter().map(|b| (b.title.as_str(), b.folder.as_deref().unwrap())).collect();
+        assert_eq!(rest, [("paper", "News"), ("menu", "Bookmarks Menu"), ("later", "Reading List")]);
+    }
+
+    #[test]
+    fn firefoxs_folders_keep_their_names_and_tags_bring_nothing_twice() {
+        let row = |id, parent, title: &str| FirefoxBookmark { id, parent, folder: true, title: title.into(), url: String::new() };
+        let page = |id, parent, title: &str| FirefoxBookmark { id, parent, folder: false, title: title.into(), url: format!("https://{title}.example/") };
+        let rows = [
+            row(1, 0, ""), row(2, 1, "menu"), row(3, 1, "toolbar"), row(4, 1, "tags"), row(5, 1, "unfiled"), row(6, 2, "Huts"), row(7, 6, "Alps"), row(8, 4, "a tag"), row(9, 9, "itself"), row(10, 11, ""), row(11, 10, ""),
+            page(20, 3, "bar"), page(21, 7, "hut"), page(22, 8, "hut"), page(23, 5, "loose"), page(24, 9, "broken"), page(25, 77, "orphan"), page(26, 10, "ring"),
+        ];
+        let (kept, rest) = keep_bookmarks(place_firefox_bookmarks(&rows));
+        assert_eq!(kept.iter().map(|b| b.title.as_str()).collect::<Vec<_>>(), ["bar"]);
+        let rest: Vec<_> = rest.iter().map(|b| (b.title.as_str(), b.folder.as_deref())).collect();
+        assert_eq!(rest, [("hut", Some("Alps")), ("loose", Some("Other Bookmarks")), ("broken", Some("itself")), ("orphan", None), ("ring", None)]);
     }
 }

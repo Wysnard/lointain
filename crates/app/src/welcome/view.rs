@@ -261,6 +261,8 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
     // 2. Personal Space colour (7 swatches in SWATCH_ORDER: Grey neutral default first)
     let target_space = personal_space_id(s);
     let (cur_colour_name, _, _) = personal_space_colour_info(s);
+    // An import may have given it the name of the first Space there.
+    let space_name = s.b.space(target_space).map_or("Personal", |sp| sp.name.as_str());
     let sp_hue = s.b.space(target_space).map(|sp| sp.hue).unwrap_or(DEFAULT_SPACE_HUE);
     let sp_has_own = s.b.space(target_space).is_some_and(|sp| sp.color.is_some());
 
@@ -272,7 +274,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
     let mut swatches = row()
         .key("welcome-swatches")
         .role("radiogroup")
-        .label("Personal Space colour")
+        .label(format!("{space_name} Space colour"))
         .gap(sw_gap)
         .center_y();
     for &i in &SWATCH_ORDER {
@@ -317,7 +319,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
                 .child(
                     col()
                         .gap(4.0)
-                        .child(text("Personal Space").font(label_font).color(l.foreground))
+                        .child(text(format!("{space_name} Space")).font(label_font).color(l.foreground))
                         .child(text(cur_colour_name).key("welcome-colour-name").font(l.font(13.0, 420.0)).color(l.muted_foreground)),
                 )
                 .child(spacer())
@@ -375,32 +377,16 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
         .label(format!("Import from {}", source.name()))
         .key("welcome-import-btn");
 
-    let row_title = if source == BrowserKind::Search {
-        "Bookmarks, tabs and history"
-    } else {
-        "Bookmarks and history"
-    };
     let note = text(note_text).key("welcome-import-note").font(l.font(13.0, 420.0)).color(note_color).wrap().w_full();
     let import_controls = row().gap(8.0).center_y().child(source_trigger).child(import_btn);
-    let import_row = if fit.narrow || source == BrowserKind::Search {
-        col().w_full().child(el().w_full().h(1.0).fill(l.border)).child(
-            col()
-                .w_full()
-                .py(row_py)
-                .gap(10.0)
-                .child(
-                    col()
-                        .w_full()
-                        .min_w(0.0)
-                        .gap(4.0)
-                        .child(text(row_title).font(label_font).color(l.foreground))
-                        .child(note),
-                )
-                .child(import_controls),
-        )
+    // What comes is a long line, so it has the whole width under the controls.
+    let title = text("Move in from").font(label_font).color(l.foreground);
+    let rows = if fit.narrow {
+        col().w_full().gap(10.0).child(col().w_full().min_w(0.0).gap(4.0).child(title).child(note)).child(import_controls)
     } else {
-        choice_row(l, fit, row_py, row_title, note, import_controls)
+        col().w_full().gap(4.0).child(row().w_full().gap(8.0).center_y().child(title).child(spacer()).child(import_controls)).child(note)
     };
+    let import_row = col().w_full().child(el().w_full().h(1.0).fill(l.border)).child(rows.py(row_py));
 
     col()
         .key("welcome-yours")
@@ -444,15 +430,14 @@ fn import_note_for(
     match state {
         ImportState::Running => (format!("Importing from {}…", source.short()), l.foreground),
         ImportState::Done { summary, unread, .. } if !unread.is_empty() => {
-            let got = format_import_counts(source, *summary);
-            let prefix = if got == "nothing" { "Nothing new".to_string() } else { format!("Imported {got}") };
+            let prefix = format!("Imported {}", format_import_counts(*summary));
             (format!("{prefix} · {} could not be read", unread.join(" and ")), l.danger_tone().ink)
         }
         ImportState::Done { summary, bookmarks_only, .. } => {
             let text = if *bookmarks_only {
                 format!("Imported {} bookmarks from {}", summary.bookmarks_added, source.short())
             } else {
-                format!("Imported {}", format_import_counts(source, *summary))
+                format!("Imported {}", format_import_counts(*summary))
             };
             (text, l.good_ink)
         }
@@ -463,10 +448,8 @@ fn import_note_for(
                     ("Not found on this Mac".into(), l.muted_foreground)
                 } else if d.needs_permission {
                     ("Choose a bookmarks file".into(), l.muted_foreground)
-                } else if source == BrowserKind::Search {
-                    ("Pins, folders, open and closed tabs, Spaces, history".into(), l.muted_foreground)
                 } else {
-                    ("Ready to import".into(), l.muted_foreground)
+                    (source.brings().into(), l.muted_foreground)
                 }
             } else if !scanned {
                 ("Optional import".into(), l.muted_foreground)
@@ -477,44 +460,9 @@ fn import_note_for(
     }
 }
 
-fn format_import_counts(source: BrowserKind, summary: ImportSummary) -> String {
-    let mut parts = Vec::new();
-    if source == BrowserKind::Search {
-        if summary.pinned_added > 0 {
-            parts.push(format!("{} {}", summary.pinned_added, if summary.pinned_added == 1 { "pin" } else { "pins" }));
-        }
-        if summary.bookmarks_added > 0 {
-            parts.push(format!("{} {}", summary.bookmarks_added, if summary.bookmarks_added == 1 { "bookmark" } else { "bookmarks" }));
-        }
-        if summary.tabs_added > 0 {
-            parts.push(format!("{} {}", summary.tabs_added, if summary.tabs_added == 1 { "tab" } else { "tabs" }));
-        }
-        if summary.archived_added > 0 {
-            let tab_word = if summary.archived_added == 1 { "closed tab" } else { "closed tabs" };
-            parts.push(format!("{} {tab_word} in Search Browser Archive", summary.archived_added));
-        }
-        if summary.spaces_added > 0 {
-            parts.push(format!("{} {}", summary.spaces_added, if summary.spaces_added == 1 { "Space" } else { "Spaces" }));
-        }
-        if summary.history_added > 0 {
-            parts.push(format!("{} history", summary.history_added));
-        }
-        if summary.spaces_added > 0 && summary.tabs_added > 0 {
-            parts.push("open tabs are in Personal".to_string());
-        }
-    } else {
-        if summary.bookmarks_added > 0 {
-            parts.push(format!("{} bookmarks", summary.bookmarks_added));
-        }
-        if summary.history_added > 0 {
-            parts.push(format!("{} history", summary.history_added));
-        }
-    }
-    if parts.is_empty() {
-        "nothing".to_string()
-    } else {
-        parts.join(" · ")
-    }
+fn format_import_counts(summary: ImportSummary) -> String {
+    let parts: Vec<String> = summary.parts().into_iter().map(|(_, words)| words).collect();
+    if parts.is_empty() { "nothing new".to_string() } else { parts.join(" · ") }
 }
 
 // ---- The agent, in words -------------------------------------------------------------------------

@@ -945,6 +945,7 @@ dependencies = [
  "lointain-core",
  "lointain-engine",
  "lointain-ui",
+ "plist",
  "png",
  "ring",
  "rune",

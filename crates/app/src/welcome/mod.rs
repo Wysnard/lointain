@@ -24,7 +24,7 @@ use lointain_core::SpaceColor;
 use lointain_core::agent_row::Provider;
 use lointain_core::agent_setup::{Found, Need, Setup};
 use lointain_core::config_edit::SEARCH_PRESETS;
-use lointain_core::import::{BrowserKind, ImportBundle, ImportSummary, apply_import};
+use lointain_core::import::{BrowserKind, ImportBundle, ImportSummary};
 use lointain_core::theme::DEFAULT_SPACE_HUE;
 use lointain_ui::wizard::{Move, move_for_key};
 use rune::{
@@ -912,13 +912,7 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
         BgMessage::Imported { kind, bookmarks_only, result } => match result {
             Ok(bundle) => {
                 let space = personal_space_id(s);
-                // Search Browser carries explicit pins in `pins.json`, so never invent pins from
-                // ordinary bookmarks; for other browsers, don't invent extra pins on retry.
-                let has_pins_already = s.b.space(space).is_some_and(|sp| !sp.pinned.is_empty());
-                let max_pins = if kind == BrowserKind::Search || has_pins_already { 0 } else { 4 };
-                let (summary, pages) = apply_import(&mut s.b, space, &bundle, max_pins);
-                s.import_history(pages);
-                s.dirty = true;
+                let summary = migrate::bring(s, space, &bundle);
                 s.welcome.last_imported = Some(kind);
                 s.welcome.import_state.insert(kind, ImportState::Done { summary, bookmarks_only, unread: bundle.unread });
             }
@@ -1697,7 +1691,7 @@ mod tests {
         drop(sender);
         rt.frame(0.02);
         rt.frame(0.02);
-        assert_eq!(text_of(&rt, "welcome-import-note").as_deref(), Some("Imported 2 bookmarks · history could not be read"));
+        assert_eq!(text_of(&rt, "welcome-import-note").as_deref(), Some("Imported 2 kept links · history could not be read"));
 
         // Attempting import on uninstalled Firefox reports Failed honestly.
         rt.update(|s, _| s.welcome.selected_source = BrowserKind::Firefox);

@@ -140,7 +140,7 @@ pub(crate) fn canonical_url_key(url: &str) -> String {
 
 /// Normalizes a raw folder name to fit Lointain's folder-name constraints (matching
 /// `Browser::create_folder` by stripping control and bidi override characters).
-fn normalize_folder_label(raw: Option<&str>) -> String {
+pub(crate) fn normalize_folder_label(raw: Option<&str>) -> String {
     let stripped: String = raw
         .unwrap_or("")
         .chars()
@@ -498,7 +498,7 @@ fn decode_html_entities(s: &str) -> String {
 }
 
 /// Finds a unique kept-folder name in `space` when a regular folder already uses `base`.
-fn unique_import_folder_name(b: &Browser, space: SpaceId, base: &str) -> String {
+pub(crate) fn unique_import_folder_name(b: &Browser, space: SpaceId, base: &str) -> String {
     let Some(sp) = b.space(space) else { return base.to_string() };
     let taken = |cand: &str| sp.folders.iter().any(|f| f.name.eq_ignore_ascii_case(cand));
     if !taken(base) {

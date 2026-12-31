@@ -25,6 +25,7 @@ pub mod ext_mirror;
 pub mod history;
 pub mod history_sweep;
 pub mod import;
+pub mod import_sources;
 pub mod keys;
 pub mod link_preview;
 pub mod link_status;

@@ -89,7 +89,25 @@ Lointain draws its own chrome pages in Rune instead of burying you in Chromium's
 
 - **Flexible sidebar.** Hide the sidebar with **⌘S** and pause at the window edge to peek. Place it left or right, hover inactive tabs for snapshots, and **⌘-click / ⇧-click** to multi-select tabs.
 - **Downloads and PDFs.** Drag finished files straight out of the Downloads drawer, and preview web or local PDFs inside a tab with find, zoom, and print.
-- **Page controls and import.** Mute tabs or entire sites, control zoom and site permissions from the address bar, and cycle tabs with **⌃Tab**. Import bookmarks and recent history from **Chrome, Arc, Brave, Safari, Firefox, and Search Browser** (plus Search Browser's pins, open tabs, archive, and Spaces; Search Browser pin folders import as loose pins) in the welcome flow (or bookmark folders later in **Settings → General**; Safari needs Full Disk Access or a bookmarks file).
+- **Page controls and import.** Mute tabs or entire sites, control zoom and site permissions from the address bar, and cycle tabs with **⌃Tab**. Move in from another browser: [Move in from another browser](#move-in-from-another-browser).
+
+## Move in from another browser
+
+In the welcome, or later with **Settings → General → Import… → Bring everything**. Each thing goes to what does the same in Lointain. No page is opened, tabs load when you go to them, and doing it again into the same Space adds nothing twice.
+
+| There | Here |
+|---|---|
+| Arc Spaces, Search Browser Spaces, other Chrome and Brave profiles, Firefox containers with open tabs | Spaces, with their name, and their colour where the browser has one Lointain can read |
+| Arc favorites (in each Space of their profile), pinned tabs of Chrome, Brave and Firefox, Search Browser pins | Pins |
+| Arc pinned tabs, the bookmarks bar, Safari's Favorites (more than 12 loose ones go in a folder) | Kept links |
+| Arc folders, bookmark folders, Safari's Reading List | Kept folders. A folder inside another becomes a folder of its own |
+| Tab groups | Regular folders, with the nearest colour |
+| Open tabs, Arc's tabs of today | Tabs |
+| Arc and Chrome splits | Splits |
+| Tabs Arc or Search Browser had archived (Arc: the newest 200) | A kept folder |
+| History, up to the last 20,000 pages | History |
+
+Logins, passwords and extensions do not come: sign in again in each Space, and get your password manager from the welcome or **Settings → Extensions**. Also left behind: Safari's open tabs and tab groups, Chrome's reading list, closed saved tab groups, Arc's easels, notes and boosts. Safari needs Full Disk Access, or a bookmarks file.
 
 ## When something goes wrong
 

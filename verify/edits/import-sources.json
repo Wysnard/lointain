@@ -1,0 +1,92 @@
+[
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": ".filter(|(of, _)| *of == profile)",
+  "replace": ".filter(|_| true)",
+  "why": "every Space gets every profile's favorites"
+ },
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": ".map(|v| (v.clamp(0.0, 1.0) * 255.0)",
+  "replace": ".map(|v| (v.clamp(0.0, 0.5) * 255.0)",
+  "why": "a Space's colour is off"
+ },
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": "if named.is_empty() { words(tab, \"savedTitle\") } else { named };\n            if let Some(p)",
+  "replace": "words(tab, \"savedTitle\"); let _ = named;\n            if let Some(p)",
+  "why": "a tab's own name is lost"
+ },
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": "|| !self.seen.insert(id.to_string())",
+  "replace": "|| { self.seen.insert(id.to_string()); false }",
+  "why": "a folder in itself is walked again and again"
+ },
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": "&& !dir.contains(['/', '\\\\'])",
+  "replace": "",
+  "why": "a profile's folder may lead out of the browser's"
+ },
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": "Some(1 | 3) => {}",
+  "replace": "Some(_) => {}",
+  "why": "an encrypted session reads as empty"
+ },
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": "self.at -= count;",
+  "replace": "",
+  "why": "dropped history shows the wrong page"
+ },
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": ".filter(|t| !closed.contains(&t.window) &&",
+  "replace": ".filter(|t|",
+  "why": "closed windows come back"
+ },
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": "16 => drop(tabs.remove(&b.i32()?)),",
+  "replace": "16 => {}",
+  "why": "closed tabs come back"
+ },
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": "if out.len() + run > size {",
+  "replace": "if false {",
+  "why": "a packed file may grow past its size"
+ },
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": "checked_sub(back).filter(|_| back > 0)?",
+  "replace": "saturating_sub(back)",
+  "why": "a match from before the start is read"
+ },
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": "if window.get(\"isPrivate\").and_then(Value::as_bool).unwrap_or(false) {",
+  "replace": "if false {",
+  "why": "private windows are imported"
+ },
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": ".clamp(1, pages.len().max(1)) - 1",
+  "replace": ".clamp(1, pages.len().max(1)).min(1) - 1",
+  "why": "the first page of a tab, not the one shown"
+ },
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": ".filter(|c| containers.contains_key(c)).unwrap_or(0)",
+  "replace": ".map(|_| 0).unwrap_or(0)",
+  "why": "containers are mixed"
+ },
+ {
+  "file": "crates/core/src/import_sources.rs",
+  "find": "found.sort_by(|a, b| b.0.total_cmp(&a.0));",
+  "replace": "",
+  "why": "the archive is not newest first"
+ }
+]
