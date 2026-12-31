@@ -78,7 +78,7 @@ pub const ALL: &[Page] = &[
         ],
         live: Some(play::command_bar),
         pieces: &[
-            "head", "field_slot", "count", "place_badge", "scroller", "here", "empty", "marker", "agent_strip", "agent_line", "foot", "hint",
+            "head", "beside", "field_slot", "count", "place_badge", "scroller", "here", "empty", "marker", "agent_strip", "agent_line", "foot", "hint",
         ],
         ..NONE
     },

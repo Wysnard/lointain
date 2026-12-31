@@ -1389,9 +1389,9 @@ examples! {
             .key("query")
             .on_edit(|s: &mut State| &mut s.query);
         let head = bar::head()
-            .child(parts.lead(&icons::SEARCH))
+            .child(bar::beside(parts.lead(&icons::SEARCH)))
             .child(bar::field_slot(field, None))
-            .child(bar::count(l, "2 results"));
+            .child(bar::beside(bar::count(l, "2 results")));
         let row = |row: ResultRow, detail, glyph, verb| {
             let mark = icon(glyph, 16.0).color(l.muted_foreground);
             row.view([row.lead(mark), row.words(detail), row.digit(), row.action(verb, None)])
@@ -1434,10 +1434,10 @@ examples! {
                 true
             });
         let mut head = bar::head()
-            .child(parts.lead(&icons::SEARCH))
+            .child(bar::beside(parts.lead(&icons::SEARCH)))
             .child(bar::field_slot(field, None));
         if let Some(i) = s.opened {
-            head = head.child(bar::count(l, format!("Opened {}", PAGES[i])));
+            head = head.child(bar::beside(bar::count(l, format!("Opened {}", PAGES[i]))));
         }
         let rows = PAGES.iter().enumerate().map(|(i, title)| {
             let row = ResultRow::new(l, *title).selected(i == s.pick);
@@ -1510,9 +1510,9 @@ examples! {
             .key("filter-space")
             .on_edit(|s: &mut State| &mut s.filter_space);
         let head = bar::head()
-            .child(parts.chip(ScopeLead::Dot(l.space), "Italy trip"))
+            .child(bar::beside(parts.chip(ScopeLead::Dot(l.space), "Italy trip")))
             .child(bar::field_slot(field, None))
-            .child(IconButton::new(l, &icons::BACKSPACE, "Back").press(open));
+            .child(bar::beside(IconButton::new(l, &icons::BACKSPACE, "Back").press(open)));
         let row = |row: ResultRow, detail, glyph| {
             let row = row.two_lines(true);
             let mark = icon(glyph, 16.0).color(l.muted_foreground);
@@ -1533,7 +1533,7 @@ examples! {
             .key("confirm")
             .on_edit(|s: &mut State| &mut s.confirm);
         let head = bar::head()
-            .child(parts.chip(ScopeLead::Command(&icons::TRASH), "Reset settings"))
+            .child(bar::beside(parts.chip(ScopeLead::Command(&icons::TRASH), "Reset settings")))
             .child(bar::field_slot(field, None));
         let reset = ResultRow::new(l, "Reset all settings to defaults").two_lines(true).selected(true).danger(true);
         let bin = icon(&icons::TRASH, 17.0).color(l.danger_tone().ink);
@@ -1546,7 +1546,8 @@ examples! {
     }
 
     /// For your agent
-    /// A line under the rows hands the words to the person’s own agent. While ⌥ is held the rows
+    /// A line under the rows hands the words to the person’s own agent, and shows them when they are
+    /// long enough to be a request (`agent_task::reads_as_task`). While ⌥ is held the rows
     /// fade and the line has the selection, so it is clear what Return does.
     fn command_bar_agent(l, _) {
         let mark = |glyph| icon(glyph, 16.0).color(l.muted_foreground);

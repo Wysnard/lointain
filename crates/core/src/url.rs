@@ -251,6 +251,11 @@ pub fn interpret(input: &str) -> Option<Typed> {
     interpret_with_home(input, home.as_deref())
 }
 
+/// Whether what is typed is an address or a path, not words to search for.
+pub fn is_address(input: &str) -> bool {
+    matches!(interpret(input), Some(Typed::Url(_)))
+}
+
 /// Deterministic [`interpret`] with an explicit `HOME` directory for `~/…` paths.
 pub fn interpret_with_home(input: &str, home: Option<&str>) -> Option<Typed> {
     let s = input.trim();

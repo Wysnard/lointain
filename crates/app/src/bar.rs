@@ -319,7 +319,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let completion = (scoped.is_none() && sel == 0).then_some(raw_comp).flatten();
     let vmode = scope::visual_mode(scoped, items.get(sel), &s.bar.query.text, sel);
     let tone = tone_for(&l, vmode);
-    let parts = BarParts::new(&l).scoped(scoped.is_some()).danger(tone.is_some());
+    let parts = BarParts::new(&l).scoped(scoped.is_some()).danger(tone.is_some()).address(lointain_core::url::is_address(&s.bar.query.text));
 
     let placeholder: &str = match scoped {
         Some(sc) => scope::placeholder(sc, !s.bar.saved_query.trim().is_empty()),
@@ -340,6 +340,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .autofocus()
         .on_edit(|s: &mut State| &mut s.bar.query)
         .on_input_change(|s: &mut State, tx| {
+            flatten(&mut s.bar.query);
             let len = s.bar.query.text.len();
             // Typing forward re-enables inline completion; deleting keeps it dismissed.
             s.bar.completion_dismissed = len < s.bar.last_len;
@@ -378,10 +379,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     let mut head = ui_bar::head();
     if let Some(sc) = scoped {
-        head = head.child(scope_chip(s, &l, look_key, sc, parts, tone.unwrap_or_else(|| l.quiet_tone()))).child(input_slot);
+        head = head.child(ui_bar::beside(scope_chip(s, &l, look_key, sc, parts, tone.unwrap_or_else(|| l.quiet_tone())))).child(input_slot);
     } else {
         let glyph = if for_agent { icons::agent_el(&l, crate::agent_task::spoken_to(s).name(), 20.0) } else { leading_glyph(s, &l, vmode, items.get(sel), parts, tone) };
-        head = head.child(glyph).child(input_slot);
+        head = head.child(ui_bar::beside(glyph)).child(input_slot);
     }
 
     let can_scope_mode = matches!(s.bar.mode, BarMode::NewTab | BarMode::Edit | BarMode::NewSplit);
@@ -390,20 +391,21 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if scoped.is_some() {
         let on_shelf = followups.iter().filter(|f| matches!(f.target, FollowupTarget::Restore(_))).count();
         if on_shelf > 0 {
-            head = head.child(memo("shelf-count", (on_shelf, look_key), || {
+            head = head.child(ui_bar::beside(memo("shelf-count", (on_shelf, look_key), || {
                 ui_bar::count(&l, format!("{on_shelf} item{}", if on_shelf == 1 { "" } else { "s" }))
-            }));
+            })));
         }
-        head = head.child(memo("scope-back", look_key, || {
+        head = head.child(ui_bar::beside(memo("scope-back", look_key, || {
             IconButton::new(&l, &icons::BACKSPACE, "Back").secondary().press(|s: &mut State, tx: &mut rune::Tx| {
                 s.pop_bar_scope();
                 tx.instant();
             })
-        }));
-    } else if !s.bar.query.text.trim().is_empty() && count > 0 && !for_agent {
-        head = head.child(memo("bar-count", (count, look_key), || {
+        })));
+    } else if !s.bar.query.text.trim().is_empty() && count > 0 && !for_agent && !lointain_core::agent_task::reads_as_task(&s.bar.query.text) {
+        // Long words have the whole line, so holding ⌥, which hides the count, never wraps them anew.
+        head = head.child(ui_bar::beside(memo("bar-count", (count, look_key), || {
             ui_bar::count(&l, format!("{count} result{}", if count == 1 { "" } else { "s" }))
-        }));
+        })));
     }
     // The selected command or space's Right follow-up, offered on its row.
     let can_tab = scoped.is_none()
@@ -423,7 +425,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         _ => None,
     };
     if let Some(b) = badge {
-        head = head.child(memo("mode-badge", (b, look_key), || ui_bar::place_badge(&l, &icons::SPLIT, b)));
+        head = head.child(ui_bar::beside(memo("mode-badge", (b, look_key), || ui_bar::place_badge(&l, &icons::SPLIT, b))));
     }
 
     let bar_w = s
@@ -446,7 +448,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let asks = crate::agent_task::words_in_bar(s);
     let busy = busy_here(s);
     let ask_h = ui_bar::agent_h(if asks.is_none() { 0 } else if busy { 2 } else { 1 });
-    let room = (bottom - top - ui_bar::HEAD_H - 1.0 - 1.0 - ui_bar::FOOT_H - ask_h - 6.0).max(SCOPED_ROW * 2.0 + 12.0);
+    // It grows with the words: as tall as it was last drawn.
+    let head_h = cx.layout_size("input-slot").map_or(ui_bar::HEAD_H, |s| s[1]);
+    let room = (bottom - top - head_h - 1.0 - 1.0 - ui_bar::FOOT_H - ask_h - 6.0).max(SCOPED_ROW * 2.0 + 12.0);
     let space = parts.spacing();
     let (list_gap, row_h) = (space.gap, space.row);
     let mut list = parts.list();
@@ -740,7 +744,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(words) = asks {
         // Busy, the line says what the words would join.
         let task = crate::agent_task::busy_in(s, s.b.active_space).and_then(|f| s.b.current().folder(f)).and_then(|f| f.task.as_ref()).map(|t| t.words.as_str());
-        bar = bar.agent(ask_strip(&l, look_key, crate::agent_task::spoken_to(s), to_agent, if busy { task } else { to_agent.then_some(words) }, busy));
+        bar = bar.agent(ask_strip(&l, look_key, crate::agent_task::spoken_to(s), to_agent, if busy { task } else { (to_agent || lointain_core::agent_task::reads_as_task(words)).then_some(words) }, busy));
     }
     let panel = bar.view()
         .on_press(|_s: &mut State| {})
@@ -783,6 +787,18 @@ fn ask_strip(l: &Look, look_key: u64, agent: Provider, held: bool, about: Option
             vec![line("bar-ask", "Ask your agent", about, "⌥↵", false)]
         })
     })
+}
+
+/// Pasted lines are one line here, as in any address bar: the field wraps by itself. A line's end
+/// and the space it turns into are as long, so the caret stays where it is.
+fn flatten(q: &mut rune::TextEdit) {
+    if q.preedit().is_none() && q.text.contains(['\n', '\r']) {
+        let (anchor, focus) = (q.anchor, q.focus);
+        let text = q.text.replace(['\n', '\r'], " ");
+        q.set_selection(0, q.text.len());
+        q.insert(&text);
+        q.set_selection(anchor, focus);
+    }
 }
 
 /// This Space's agent is on a task: words handed over join it, or come next.

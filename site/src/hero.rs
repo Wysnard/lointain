@@ -431,7 +431,7 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
             .child(el().size(1.5, 16.0).fill(look.primary).ml(1.0))
     };
 
-    let input = ui_bar::head().h(input_h).px(14.0).gap(10.0)
+    let input = ui_bar::head().center_y().h(input_h).px(14.0).gap(10.0)
         .cursor(Cursor::Text)
         .on_press(|s: &mut State, tx: &mut rune::Tx| {
             if !s.bar.interactive {

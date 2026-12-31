@@ -5,7 +5,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rune::{Color, Cursor, El, Icon, ScrollSpec, Span, SystemMaterial, TextEdit, col, el, icon, rich, row, text, text_input};
+use rune::{Color, Cursor, El, Icon, ScrollSpec, Span, SystemMaterial, TextEdit, auto_grow, col, el, icon, rich, row, text, text_input};
 
 use crate::result_row::{beside_field, lead_slot, one_line};
 use crate::{Edges, Look, ModeTone, icons};
@@ -16,8 +16,12 @@ use crate::{Edges, Look, ModeTone, icons};
 pub const RESULT_ROW: f32 = 43.0;
 /// A row of a scope: the detail under the title.
 pub const SCOPED_ROW: f32 = 46.0;
-/// The line you type in.
+/// The line you type in, while it is one line.
 pub const HEAD_H: f32 = 58.0;
+/// Above and below its lines.
+const FIELD_PAD: f32 = 17.0;
+/// The most lines it grows to. Longer text scrolls in them.
+pub const FIELD_LINES: usize = 4;
 /// The line of hints at the foot.
 pub const FOOT_H: f32 = 36.0;
 /// One line that hands what is typed to the person's agent.
@@ -259,12 +263,13 @@ pub struct BarParts<'a> {
     l: &'a Look,
     scoped: bool,
     danger: bool,
+    address: bool,
 }
 
 impl<'a> BarParts<'a> {
     /// The parts of a bar that looks everywhere, and destroys nothing.
     pub fn new(l: &'a Look) -> Self {
-        BarParts { l, scoped: false, danger: false }
+        BarParts { l, scoped: false, danger: false, address: false }
     }
 
     /// It is narrowed to one thing, which a `chip` names: smaller words to type, and rows of two
@@ -277,6 +282,12 @@ impl<'a> BarParts<'a> {
     /// Return destroys something: the icon, the chip and the caret are red.
     pub fn danger(mut self, danger: bool) -> Self {
         self.danger = danger;
+        self
+    }
+
+    /// What is typed is an address: it stays on one line, and scrolls sideways.
+    pub fn address(mut self, address: bool) -> Self {
+        self.address = address;
         self
     }
 
@@ -315,16 +326,19 @@ impl<'a> BarParts<'a> {
     pub fn field(&self, typed: &TextEdit, label: &str, placeholder: &str) -> El {
         let l = self.l;
         let font = self.field_font();
+        let line = font.line_px();
         let caret = if self.danger { l.danger_tone().ink } else { l.primary };
-        text_input(typed, font.clone())
-            .single_line()
+        let field = text_input(typed, font.clone());
+        let field = if self.address { field.single_line() } else { field };
+        field
             .label(label.to_string())
             .placeholder(placeholder, l.muted_foreground)
             .placeholder_font(if self.scoped { l.font(15.5, 450.0) } else { font })
             .color(l.foreground)
             .caret(caret, l.caret_trail())
             .w_full()
-            .h(HEAD_H)
+            // The placeholder can be smaller than the words: it stands in the middle of their line.
+            .min_h(line)
             .align_y(rune::Align::Center)
     }
 
@@ -357,14 +371,23 @@ impl<'a> BarParts<'a> {
 // ---- The line you type in -----------------------------------------------------------------------
 
 /// The line at the top: a lead or a scope chip, the field, then what goes at its end.
+/// Each but the field goes in [`beside`].
 pub fn head() -> El {
-    row().w_full().px(19.0).gap(13.0).center_y()
+    row().w_full().px(19.0).gap(13.0).items_start()
 }
 
-/// The room the field has, over its completion when there is one. Long text scrolls inside it
-/// instead of pushing what is at the end of the line out of the bar.
+/// A place in the head next to the field, level with its first line however many it has.
+pub fn beside(part: El) -> El {
+    row().h(HEAD_H).shrink_by(0.0).center_y().child(part)
+}
+
+/// The room the field has, over its completion when there is one. Long text wraps, and the field
+/// grows with it to [`FIELD_LINES`], then scrolls. Give the field its key and handlers first.
 pub fn field_slot(field: El, completion: Option<El>) -> El {
-    let slot = el().key("input-slot").grow(1.0).shrink().h(HEAD_H);
+    let slot = col().key("input-slot").grow(1.0).shrink().min_w(0.0).min_h(HEAD_H).justify_center();
+    let field = auto_grow(field, 1, FIELD_LINES).transition(rune::Transition::none());
+    // What a line of text leaves of the head's one line, above and below.
+    let field = col().w_full().py(FIELD_PAD).child(field);
     match completion {
         Some(c) => slot.child(c.absolute(0.0, 0.0)).child(field),
         None => slot.child(field),
