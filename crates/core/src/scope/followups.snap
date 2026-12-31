@@ -2241,7 +2241,7 @@ Command | Top right |  | Current | SetConfig { key: "sidebar.popup", raw: "right
 ## setting_edit default sidebar.popup "two"
 ## setting_edit default sidebar.popup "bad value"
 ## setting_edit default sidebar.pinned_extensions ""
-Command | No extensions configured | Type a extension above and press Enter to add it | Keep typing | Prompt | None | None | false
+Command | No extension chosen | Type an extension's id to show only those you choose | Keep typing | Prompt | None | None | false
 ## setting_edit default sidebar.pinned_extensions "on"
 Command | Add extension “on” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"on\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default sidebar.pinned_extensions "off"
@@ -2269,7 +2269,7 @@ Command | Add extension “two” | The list will have 1 | Add | SetConfig { key
 ## setting_edit default sidebar.pinned_extensions "bad value"
 Command | Add extension “bad value” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions ""
-Command | No extensions configured | Type a extension above and press Enter to add it | Keep typing | Prompt | None | None | false
+Command | No extensions configured | Type an extension's folder and press Enter to add it | Keep typing | Prompt | None | None | false
 ## setting_edit default extensions "on"
 Command | Add extension “on” | The list will have 1 | Add | SetConfig { key: "extensions", raw: "[\"on\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions "off"

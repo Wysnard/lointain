@@ -53,26 +53,21 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
         s.ext_manager.recording_shortcut = None;
         tx.animated();
     }).key("settings-ext-shortcuts");
+    let list = rows(s);
     let mut card = Card::new(l)
         .title("Installed")
         .action(row().key("settings-chrome-ext-head").gap(10.0).center_y().flex_wrap().child(keys_btn).child(store_btn))
         .stacked(narrow)
         .padding(card_pad(compact))
         .gap(8.0)
-        .child(note(l, spaces_note(s)));
+        .child(note(l, spaces_note(s, list.is_empty())));
     if let Some(e) = &s.ext_bridge.error {
         card = card.child(row().key("settings-ext-error").w_full().min_w(0.0).gap(6.0).child(icon(&icons::ALERT, 13.0).color(l.danger_ink)).child(inline_err_text(l, e)));
     } else if snap.is_none() {
         let why = if s.engine_live { "Reading your extensions…" } else { "Lointain is still starting. You can change your extensions in a moment." };
         card = card.child(note(l, why).key("settings-ext-status"));
     }
-    let list = rows(s);
-    card = if list.is_empty() {
-        card.child(note(l, "No extensions yet. Get one from the Chrome Web Store, and it shows here."))
-    } else {
-        card.rows(list.iter().map(|m| ext_row(s, l, m, compact, narrow, stack, dev)))
-    };
-    card.view().key("settings-card-chrome-extensions")
+    card.rows(list.iter().map(|m| ext_row(s, l, m, compact, narrow, stack, dev))).view().key("settings-card-chrome-extensions")
 }
 
 fn note(l: &Look, words: impl Into<String>) -> El {
@@ -89,11 +84,16 @@ fn by_hand(s: &State, i: &ExtInfo) -> bool {
     i.unpacked() && crate::ext_manager::startup_folders_of(s, &i.id).is_empty()
 }
 
-/// Each Space is its own Chromium profile (`jars.rs`), and extensions follow profiles: say how.
-pub fn spaces_note(s: &State) -> String {
+/// Each Space is its own Chromium profile (`jars.rs`), and extensions follow profiles: say how, or
+/// where to begin with `none` installed.
+fn spaces_note(s: &State, none: bool) -> String {
     let some_by_hand = s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.items.iter().any(|i| by_hand(s, i)));
     let which = if some_by_hand { "All but what you loaded from a folder" } else { "These" };
-    let runs = format!("{which} run in every Space with the settings you choose here, each with its own data and sign-ins.");
+    let runs = if none {
+        "No extensions yet. Get one from the Chrome Web Store, and it shows here.".to_string()
+    } else {
+        format!("{which} run in every Space with the settings you choose here, each with its own data and sign-ins.")
+    };
     match home_space(s) {
         Some(n) => format!("{runs} New ones are added in {n} and reach your other Spaces the next time Lointain starts."),
         None => format!("{runs} You can\u{2019}t add new ones from the Web Store: the Space it adds them to was deleted."),
@@ -615,7 +615,9 @@ pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool) -
         tx.animated();
     }).key("settings-ext-shortcuts-back");
     let r = s.theme.radius.control;
-    let mut card = Card::new(l).title("Keyboard shortcuts").action(back).stacked(narrow).padding(card_pad(compact)).gap(12.0);
+    // The way back comes before the list, also where it has a line of its own.
+    let card = Card::new(l).title("Keyboard shortcuts").padding(card_pad(compact)).gap(12.0);
+    let mut card = if narrow { card.child(back) } else { card.action(back) };
     if let Some(e) = &s.ext_bridge.error {
         card = card.child(row().key("settings-ext-error").w_full().min_w(0.0).gap(6.0).child(icon(&icons::ALERT, 13.0).color(l.danger_ink)).child(inline_err_text(l, e)));
     }

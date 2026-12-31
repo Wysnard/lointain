@@ -1546,8 +1546,13 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 rows.push(row.group("CURRENT ITEMS").danger());
             }
             if current.is_empty() && q.is_empty() {
-                let subtitle = format!("Type a {item_noun} above and press Enter to add it");
-                rows.push(FollowupItem::command(format!("No {item_noun}s configured"), subtitle, "Keep typing", FollowupTarget::Prompt));
+                // The dock shows them all until one is chosen, so none chosen is not none shown.
+                let (title, subtitle) = if spec.id == settings::SettingId::SidebarPinnedExtensions {
+                    (format!("No {item_noun} chosen"), format!("Type an {item_noun}'s id to show only those you choose"))
+                } else {
+                    (format!("No {item_noun}s configured"), format!("Type an {item_noun}'s folder and press Enter to add it"))
+                };
+                rows.push(FollowupItem::command(title, subtitle, "Keep typing", FollowupTarget::Prompt));
             }
             if q.is_empty()
                 && let Some(reset) = default_reset_row()

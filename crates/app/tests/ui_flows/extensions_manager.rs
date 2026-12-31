@@ -911,6 +911,31 @@ fn an_unpacked_extension_says_it_runs_in_one_space() {
     assert_eq!(only("settings-extensions-details"), 0);
 }
 
+/// The bar says what the dock shows: all of them until one is chosen, none after the last unpin.
+#[test]
+fn the_bar_says_what_the_dock_shows() {
+    let value = |rt: &mut Runtime<State>| {
+        rt.state.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Settings));
+        rt.state.scope_items().into_iter().find(|r| r.title == "Pinned dock extensions").and_then(|r| r.value)
+    };
+    let mut rt = run_scene("settings-extensions", (1320.0, 860.0), |s| s.ext_manager.pins_cleared = false);
+    assert_eq!(value(&mut rt).as_deref(), Some("All"));
+    rt.state.ext_manager.pins_cleared = true;
+    assert_eq!(value(&mut rt).as_deref(), Some("None"));
+}
+
+/// In the smallest window the way back from the shortcuts is over the list, on screen; and with
+/// nothing installed the card says so first.
+#[test]
+fn a_small_pane_keeps_the_way_back_and_an_empty_list_says_so() {
+    let rt = run_scene("settings-extensions-shortcuts", (640.0, 480.0), |_| {});
+    let [_, y, _, h] = find_el(&rt.elements(), "settings-ext-shortcuts-back").rect;
+    assert!(y + h < 480.0, "the way back is at {y}");
+    let rt = run_scene("settings-extensions", (1320.0, 860.0), |s| s.extensions.clear());
+    let says = texts(&rt);
+    assert!(says.iter().any(|t| t.starts_with("No extensions yet.")) && !says.iter().any(|t| t.contains("run in every Space")), "{says:?}");
+}
+
 /// A search for Developer mode shows its switch without scrolling, whichever view was left open.
 #[test]
 fn a_search_finds_developer_mode_at_once() {

@@ -164,7 +164,15 @@ impl State {
                 });
                 scope::filter_followups(rows, filter)
             }
-            BarScope::Command(CommandScope::Settings) => scope::settings_followups(self.config(), filter),
+            BarScope::Command(CommandScope::Settings) => {
+                let mut rows = scope::settings_followups(self.config(), filter);
+                // The last one unpinned leaves the dock empty until the next start: only the app knows.
+                if self.ext_manager.pins_cleared && self.config().sidebar.pinned_extensions.is_empty() {
+                    let dock = FollowupTarget::EnterScope(CommandScope::SettingEdit("sidebar.pinned_extensions"));
+                    rows.iter_mut().filter(|r| r.target == dock).for_each(|r| r.value = Some("None".into()));
+                }
+                rows
+            }
             BarScope::Command(CommandScope::SettingEdit(key)) => scope::setting_edit_followups(self.config(), *key, filter),
             BarScope::Command(CommandScope::Shortcuts) => scope::shortcuts_followups(&self.keymap, filter),
             BarScope::Command(CommandScope::ShortcutEdit(id)) => scope::shortcut_edit_followups(&self.keymap, *id, filter),

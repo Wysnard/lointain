@@ -8393,3 +8393,6 @@ ts	id	event	commit	hash	note	result
 2026-12-31T06:29:11Z	bar-settings-plain	mutate	50bf41bd	3bff652a3b4cb2b5	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/bar-settings-plain.txt	killed 10 of 10
 2026-12-31T06:31:46Z	bar-settings-plain	run	998eeaf1	3bff652a3b4cb2b5	exit 0, 0.8 s	holds
 2026-12-31T06:31:47Z	bar-settings-plain	sync	998eeaf1	3bff652a3b4cb2b5	read the wording and value changes after round 2; 10 of 10 planted defects caught	holds
+2026-12-31T06:40:05Z	bar-settings-plain	mutate	2a8ba232	8cfc42d28ae54457	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/bar-settings-plain.txt	killed 10 of 10
+2026-12-31T06:40:05Z	bar-settings-plain	run	2a8ba232	8cfc42d28ae54457	exit 0, 0.2 s	holds
+2026-12-31T06:40:05Z	bar-settings-plain	sync	2a8ba232	8cfc42d28ae54457	read the empty list's words after round 3; 10 of 10 planted defects caught	holds
