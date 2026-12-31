@@ -8615,3 +8615,6 @@ ts	id	event	commit	hash	note	result
 2026-12-31T15:16:08Z	surface-coordination-matrix	run	30b5af8e	0f8b3a413b0481f1	exit 0, 45 s	holds
 2026-12-31T15:18:24Z	surface-coordination-matrix	run	1a3b6d20	0f8b3a413b0481f1	exit 0, 41.9 s	holds
 2026-12-31T15:34:44Z	surface-coordination-matrix	run	b5d5fbbc	0f8b3a413b0481f1	exit 0, 35.4 s	holds
+2026-12-31T15:54:53Z	surface-coordination-matrix	mutate	56daf1d5	0f8b3a413b0481f1	killed 14, survived 1, invalid 0. 15 planted. Report in verify/mutation/surface-coordination-matrix.txt	killed 14 of 15
+2026-12-31T15:59:08Z	surface-coordination-matrix	mutate	34b3d2ab	0f8b3a413b0481f1	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/surface-coordination-matrix.txt	killed 15 of 15
+2026-12-31T15:59:08Z	surface-coordination-matrix	run	34b3d2ab	0f8b3a413b0481f1	exit 0, 23.2 s	holds

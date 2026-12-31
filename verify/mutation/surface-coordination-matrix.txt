@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle:: overlays::modal_collision
 mutate surface-coordination-matrix
-files crates/app/src/page_menu.rs, crates/app/src/state/bar.rs, crates/app/src/state/actions.rs, crates/app/src/lib.rs, crates/app/src/confirm.rs, crates/app/src/state/folders.rs, crates/app/src/site_info.rs, crates/app/src/zoom.rs, crates/app/src/nav_history.rs, crates/app/src/agent_pill.rs
-planted 11 edits from the list you wrote.
-killed    11. The check failed on a planted defect.
+files crates/app/src/page_menu.rs, crates/app/src/state/bar.rs, crates/app/src/state/actions.rs, crates/app/src/lib.rs, crates/app/src/confirm.rs, crates/app/src/state/folders.rs, crates/app/src/site_info.rs, crates/app/src/zoom.rs, crates/app/src/nav_history.rs, crates/app/src/agent_pill.rs, crates/app/src/tab_menu.rs, crates/app/src/link_preview.rs
+planted 15 edits from the list you wrote.
+killed    15. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     11 of 11 caught of the defects that ran, 100%.
+score     15 of 15 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -24,3 +24,7 @@ every defect
   killed    crates/app/src/zoom.rs:307  edit: zoom_popover Escape drops focus restoration to zoom-badge. exit 101
   killed    crates/app/src/nav_history.rs:646  edit: keyboard-opened nav_history Escape drops focus restoration to nav-back/nav-forward. exit 101
   killed    crates/app/src/agent_pill.rs:709  edit: agent_pill::give_back drops FocusPage return to active web tab. exit 101
+  killed    crates/app/src/confirm.rs:559  edit: confirm Escape closes quietly instead of calling cancel_confirm (loses restore_focus and FocusPage). exit 101
+  killed    crates/app/src/tab_menu.rs:1589  edit: tab_menu Escape drops restore_focus flag. exit 101
+  killed    crates/app/src/lib.rs:653  edit: poll never applies s.restore_focus to the window. exit 101
+  killed    crates/app/src/link_preview.rs:472  edit: link_preview::on_overlay_key ignores Escape in the preview window. exit 101
