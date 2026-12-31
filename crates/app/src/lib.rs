@@ -1046,7 +1046,7 @@ fn place_link_preview(s: &mut State, tx: &mut Tx) {
                 let raise = cur_rect.is_none();
                 let n = s.overlays.window(Overlay::Preview).filter(|w| overlay::place(w, Some(area), raise)).and_then(|w| w.window_number());
                 if n.is_some() {
-                    s.overlays.set_rect(Overlay::Preview, Some(area));
+                    s.overlays.set_panel(Overlay::Preview, Some(area), true);
                 }
                 n
             } else {

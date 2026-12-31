@@ -151,7 +151,7 @@ pub fn window_size(s: &State) -> (f32, f32) {
     crate::WINDOW
 }
 
-/// Origin offset `[dx, dy]` to convert `peek_window`-local coordinates into main browser window
+/// Origin offset `[dx, dy]` to convert `Overlay::Peek`-local coordinates into main browser window
 /// coordinates. Zero when drawn inline or docked.
 pub fn overlay_offset(s: &State) -> [f32; 2] {
     if !s.bar_inline
@@ -164,14 +164,14 @@ pub fn overlay_offset(s: &State) -> [f32; 2] {
 }
 
 /// Translates a window-local rect `[x, y, w, h]` into main browser window coordinates when the
-/// sidebar is rendering inside the live `peek_window` overlay.
+/// sidebar is rendering inside the live `Overlay::Peek` window.
 pub fn to_main_rect(s: &State, rect: [f32; 4]) -> [f32; 4] {
     let [dx, dy] = overlay_offset(s);
     [rect[0] + dx, rect[1] + dy, rect[2], rect[3]]
 }
 
 /// Translates a window-local point `[x, y]` into main browser window coordinates when the sidebar
-/// is rendering inside the live `peek_window` overlay.
+/// is rendering inside the live `Overlay::Peek` window.
 pub fn to_main_point(s: &State, pt: [f32; 2]) -> [f32; 2] {
     let [dx, dy] = overlay_offset(s);
     [pt[0] + dx, pt[1] + dy]
@@ -454,7 +454,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
 }
 
-/// Places or hides the live native `peek_window` panel above CEF page windows and updates
+/// Places or hides the live native `Overlay::Peek` panel above CEF page windows and updates
 /// `Host::PeekZone` ONLY when geometry or visibility changes (zero host calls on idle frames).
 pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
     let (win_w, win_h) = window_size(s);
@@ -480,7 +480,7 @@ pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
         s.engine.host(Host::PeekZone(want_zone));
     }
 
-    // 2. Place or detach the live interactive `peek_window` (non-inline runs only).
+    // 2. Place or detach the live interactive `Overlay::Peek` window (non-inline runs only).
     let active_want = if visible && !s.bar_inline {
         Some(card_rect(win_w, win_h, s.theme.layout.sidebar_width, on_right).map(f64::from))
     } else {
@@ -538,13 +538,13 @@ pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
     }
 }
 
-/// Keys reaching the live `peek_window` delegate straight to the main window key handler so
+/// Keys reaching the live `Overlay::Peek` window delegate straight to the main window key handler so
 /// `⌘S`, `⌘T`, `Shift+F10`, and all nested `Escape` priorities behave identically.
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     crate::on_key(s, ev, tx)
 }
 
-/// Focus changes on the live `peek_window`: if Lointain became inactive, dismiss peek cleanly.
+/// Focus changes on the live `Overlay::Peek` window: if Lointain became inactive, dismiss peek cleanly.
 pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
     if !focused {
         if s.drag.is_some() || s.divider_held || s.spaces_footer.reorder.is_some() {
@@ -644,7 +644,7 @@ pub fn edge_view(s: &State, win_w: f32, win_h: f32) -> El {
 }
 
 /// Renders the interactive floating peek sidebar card, shared identically by the inline headless
-/// layer (`inline: true`) and the live `peek_window` overlay (`inline: false`).
+/// layer (`inline: true`) and the live `Overlay::Peek` window (`inline: false`).
 pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> El {
     let l = look(s);
     let reduced_transparency = cx.system_reduced_transparency();
@@ -717,7 +717,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> El {
     }
 }
 
-/// View for the live non-activating `peek_window` panel (`overlay::PEEK_KEY`).
+/// View for the live non-activating `Overlay::Peek` panel (`overlay::PEEK_KEY`).
 pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     crate::motion::still(cx);
     let l = look(s);
@@ -729,8 +729,8 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     let mut root = el().w_full().h_full();
     if s.peek.is_visible() && !s.sidebar && !s.welcome.open {
         root = root.child(card_view(s, cx, false));
-        // Draw lifted drag badge inside `peek_window` while dragging within the peeking sidebar
-        // (once the badge crosses the peek edge toward the page, `drag_overlay` takes over).
+        // Draw lifted drag badge inside `Overlay::Peek` while dragging within the peeking sidebar
+        // (once the badge crosses the peek edge toward the page, `Overlay::Drag` takes over).
         if s.drag.is_some()
             && (!s.overlays.is_shown(crate::Overlay::Drag) || !s.overlays.is_attached(crate::Overlay::Drag))
             && let Some(badge) = crate::view::lifted_in_peek_overlay(s, &l, cx.active_app_drag().and_then(|d| d.pointer()))
