@@ -487,3 +487,67 @@ fn safari_leads_to_system_settings_and_a_part_that_failed_can_be_tried_again() {
     rt.frame(1.0 / 60.0);
     assert!(has_key(&rt, "settings-import-moved-partial-note") && has_key(&rt, "settings-import-again"));
 }
+
+/// Bookmarks first, everything later: the second goes where the first went, and brings none of it
+/// again. And a move in can be taken back.
+#[test]
+fn bookmarks_first_and_everything_later_brings_nothing_twice_and_can_be_undone() {
+    let dir = chrome_with("later", 9);
+    let home = temp_fixture_dir("later-home");
+    let mut rt = looking_at_chrome(&dir);
+    rt.state.dir = home.clone();
+    wait_until_read(&mut rt);
+    assert_eq!(rt.state.bookmark_import.plan.as_ref().unwrap().spaces[0].name, "Chrome");
+    let here = rt.state.b.active_space;
+    rt.update(|s, _| {
+        s.bookmark_import.preview.select_all();
+        assert!(bookmark_import::run_import(s));
+    });
+    let kept = rt.state.b.tabs.len();
+    rt.update(|s, _| bookmark_import::select_browser(s, BrowserKind::Chrome));
+    wait_until_read(&mut rt);
+    let plan = rt.state.bookmark_import.plan.clone().unwrap();
+    assert_eq!((plan.spaces.len(), plan.bookmarks_added, plan.already, rt.state.b.tabs.len()), (0, 0, 10, kept), "all of it is here");
+
+    // Into a new Space all the same, then back.
+    rt.update(|s, _| {
+        s.bookmark_import.dest_new = true;
+        s.bookmark_import.origins = Default::default();
+        std::fs::remove_file(s.dir.join("imports.json")).unwrap();
+        lointain::move_in::replan(s);
+    });
+    rt.frame(1.0 / 60.0);
+    let before = rt.state.b.clone();
+    rt.click("settings-import-everything");
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.b.spaces.iter().any(|sp| sp.name == "Chrome"));
+    rt.click("settings-import-moved-undo");
+    rt.frame(1.0 / 60.0);
+    assert_eq!((rt.state.b.spaces.len(), rt.state.b.tabs.len(), rt.state.b.active_space), (before.spaces.len(), before.tabs.len(), here));
+    assert!(rt.state.bookmark_import.moved.is_none());
+    for d in [dir, home] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+
+/// What stays behind is counted on both screens of the move.
+#[test]
+fn what_stays_behind_is_said_before_and_after() {
+    for scene in ["settings-general-import-plan", "settings-general-import-moved"] {
+        let rt = settled_scene(scene, (1280.0, 860.0));
+        let said = rt.elements().iter().any(|e| e.text.as_deref().is_some_and(|t| t.starts_with("2 bookmarks do not come")));
+        assert!(said, "{scene}");
+    }
+    let mut rt = settled_scene("settings-general-import-plan", (720.0, 480.0));
+    rt.update(|s, _| {
+        if let Some(Ok(found)) = &mut s.bookmark_import.found {
+            found.locked = vec!["bookmarks", "open tabs"];
+        }
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(has_key(&rt, "settings-import-locked"));
+    // In sight in the smallest window.
+    rt.click("settings-import-everything");
+    rt.frame(1.0 / 60.0);
+    assert!(has_key(&rt, "settings-import-locked") && has_key(&rt, "settings-import-moved-list"));
+}

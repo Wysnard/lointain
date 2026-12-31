@@ -10,8 +10,8 @@ use lointain_core::{SpaceId, session};
 use lointain_core::bookmark_import::parse_bookmarks_file_str;
 use lointain_core::import::{
     BrowserKind, HISTORY_LIMIT, ImportBundle, Origins, ImportSummary, ImportedBookmark, ImportedHistory, ImportedSpace, PlacedBookmark, apart, apply_import, plan_import, by_folder, not_web,
-    keep_bookmarks, parse_safari_bookmarks_json, parse_search_archive, parse_search_bookmarks, parse_search_history, parse_search_pins_by_space,
-    parse_search_session_tabs, parse_search_spaces, parse_search_spaces_json, place_chromium_bookmarks, place_firefox_bookmarks, place_safari_bookmarks,
+    keep_bookmarks, parse_safari_bookmarks_json, parse_search_archive, read_search_bookmarks, parse_search_history, parse_search_pins_by_space,
+    parse_search_session_tabs, parse_search_spaces, parse_search_spaces_json, place_chromium_files, place_firefox_bookmarks, place_safari_bookmarks,
 };
 use lointain_core::import_sources::{
     ARC_ARCHIVE_LIMIT, ChromiumProfile, parse_arc_archive, parse_arc_sidebar, parse_chromium_profiles, parse_chromium_session, parse_firefox_containers,
@@ -58,9 +58,9 @@ fn detect_chromium(kind: BrowserKind, root: &Path) -> DetectedBrowser {
     let default_profile = chromium_profiles(root)
         .into_iter()
         .map(|p| root.join(p.dir))
-        .find(|dir| has(dir, "Bookmarks") || has(dir, "History"))
+        .find(|dir| BOOKMARK_FILES.iter().any(|f| has(dir, f.0)) || has(dir, "History"))
         .unwrap_or_else(|| root.join("Default"));
-    let has_bookmarks = has(&default_profile, "Bookmarks") || (kind == BrowserKind::Arc && arc_file(&default_profile, ARC_SIDEBAR).is_some());
+    let has_bookmarks = BOOKMARK_FILES.iter().any(|f| has(&default_profile, f.0)) || (kind == BrowserKind::Arc && arc_file(&default_profile, ARC_SIDEBAR).is_some());
     let has_history = has(&default_profile, "History");
     if has_bookmarks || has_history {
         let note = match (has_bookmarks, has_history) {
@@ -269,22 +269,58 @@ pub fn plan(s: &State, rest: &Rest, bundle: &ImportBundle, origins: &Origins) ->
     ImportSummary { history_added: visits, ..plan_import(&s.b, space, &bundle, origins) }
 }
 
+fn save_origins(dir: &Path, origins: &Origins) {
+    if let Err(e) = serde_json::to_vec_pretty(origins).map_err(std::io::Error::from).and_then(|json| std::fs::write(dir.join(ORIGINS), json)) {
+        eprintln!("lointain: import: could not note where it went, so the next one may make its Spaces again: {e}");
+    }
+}
+
+/// Bookmarks of `source` were brought into `space` by themselves: the rest goes there too, later.
+pub fn remember(s: &mut State, source: &str, space: SpaceId) {
+    let mut origins = load_origins(&s.dir);
+    origins.went(&s.b, source, space);
+    save_origins(&s.dir, &origins);
+    s.bookmark_import.origins = origins;
+}
+
+/// A Space got a new cookie jar, by which imports know it.
+pub fn jar_renewed(dir: &Path, old: lointain_core::JarId, new: lointain_core::JarId) {
+    let mut origins = load_origins(dir);
+    if origins.jar_renewed(old, new) {
+        save_origins(dir, &origins);
+    }
+}
+
 /// Puts what was read in its place, and says how much of it was new.
 pub fn bring(s: &mut State, rest: &Rest, bundle: &ImportBundle) -> ImportSummary {
     let mut origins = load_origins(&s.dir);
     let visits = new_visits(s, bundle, &origins);
     let source = bundle.home.source.clone();
     let (space, bundle) = placed(s, rest, bundle);
+    let mut undo = s.snapshot_undo(UNDO_NOTE, None);
     let (mut summary, pages) = apply_import(&mut s.b, space, &bundle, &mut origins);
     summary.history_added = visits;
     origins.visited(&source, bundle.history.iter().map(|h| h.last).max().unwrap_or(0));
-    if let Err(e) = serde_json::to_vec_pretty(&origins).map_err(std::io::Error::from).and_then(|json| std::fs::write(s.dir.join(ORIGINS), json)) {
-        eprintln!("lointain: import: could not note where it went, so the next one goes by the Spaces' names: {e}");
-    }
+    save_origins(&s.dir, &origins);
     s.bookmark_import.origins = origins;
     s.import_history(pages);
     s.dirty = true;
+    if summary.spaces.iter().any(|a| a.fresh || a.pins + a.links + a.folders + a.tabs > 0) || summary.archived_added > 0 {
+        // Offered where the move was made (the page in Settings, the welcome), not in a notice.
+        if let crate::drag::UndoKind::Snapshot { expected, .. } = &mut undo.kind {
+            *expected = Some(Box::new(s.b.clone()));
+        }
+        s.undo = Some(undo);
+    }
     summary
+}
+
+/// What a move in is called while it can be taken back.
+const UNDO_NOTE: &str = "Moved in";
+
+/// Whether the last thing done is a move in that can still be taken back. Its history stays.
+pub fn can_take_back(s: &State) -> bool {
+    s.undo.as_ref().is_some_and(|u| u.note == UNDO_NOTE) && s.can_undo_move()
 }
 
 /// Shared read-only loader for Search Browser's `pins.json` and `bookmarks.json`.
@@ -293,7 +329,7 @@ pub fn bring(s: &mut State, rest: &Rest, bundle: &ImportBundle) -> ImportSummary
 pub(crate) fn read_search_pins_and_bookmarks(
     profile: &Path,
 ) -> (Vec<ImportedBookmark>, Vec<ImportedBookmark>, Vec<&'static str>) {
-    let (groups, bookmarks, unread) = read_search_pins_by_space_and_bookmarks(profile);
+    let (groups, bookmarks, unread, _) = read_search_pins_by_space_and_bookmarks(profile);
     let mut seen = std::collections::HashSet::new();
     let mut pins = Vec::new();
     for (_, group) in groups {
@@ -308,10 +344,10 @@ pub(crate) fn read_search_pins_and_bookmarks(
 
 fn read_search_pins_by_space_and_bookmarks(
     profile: &Path,
-) -> (Vec<(String, Vec<ImportedBookmark>)>, Vec<ImportedBookmark>, Vec<&'static str>) {
+) -> (Vec<(String, Vec<ImportedBookmark>)>, Vec<ImportedBookmark>, Vec<&'static str>, usize) {
     let mut unread = Vec::new();
     let mut pin_groups = Vec::new();
-    let mut bookmarks = Vec::new();
+    let (mut bookmarks, mut left_out) = (Vec::new(), 0);
 
     let pins_path = profile.join("pins.json");
     if pins_path.is_file() {
@@ -325,15 +361,15 @@ fn read_search_pins_by_space_and_bookmarks(
     if bm_path.is_file() {
         let parsed = std::fs::read_to_string(&bm_path)
             .map_err(|e| format!("Could not read bookmarks.json: {e}"))
-            .and_then(|raw| parse_search_bookmarks(&raw));
-        bookmarks = or_unread(parsed, "bookmarks", &mut unread);
+            .and_then(|raw| read_search_bookmarks(&raw));
+        (bookmarks, left_out) = or_unread(parsed, "bookmarks", &mut unread);
     }
 
-    (pin_groups, bookmarks, unread)
+    (pin_groups, bookmarks, unread, left_out)
 }
 
 fn import_search(profile: &Path) -> Result<ImportBundle, String> {
-    let (pin_groups, raw_bookmarks, mut unread) = read_search_pins_by_space_and_bookmarks(profile);
+    let (pin_groups, raw_bookmarks, mut unread, left_out) = read_search_pins_by_space_and_bookmarks(profile);
 
     // Space metadata: prefer `spaces.json` if present, otherwise fall back to `icloud.json`.
     // When multiple pin spaces exist and neither yields Space names, report `"Space names"` in `unread`.
@@ -419,6 +455,7 @@ fn import_search(profile: &Path) -> Result<ImportBundle, String> {
         home: ImportedSpace { pins, bookmarks, ..Default::default() },
         spaces: extra_spaces,
         archive_name: "Search Browser Archive",
+        left_out,
         unread,
         ..Default::default()
     };
@@ -462,12 +499,21 @@ fn beside_profile(profile: &Path) -> Vec<(PathBuf, Option<ChromiumProfile>)> {
     std::iter::once((profile.to_path_buf(), None)).chain(others).collect()
 }
 
-fn chromium_bookmarks(profile: &Path) -> Result<Vec<PlacedBookmark>, String> {
-    let file = profile.join("Bookmarks");
-    if !file.is_file() {
-        return Ok(vec![]);
-    }
-    std::fs::read_to_string(&file).map_err(|e| format!("Could not read Bookmarks: {e}")).and_then(|raw| place_chromium_bookmarks(&raw))
+/// Where a profile keeps its bookmarks, those of the signed-in account first, each with the file Chrome
+/// encrypts them into (`components/bookmarks/common/bookmark_constants.cc`). It writes both for now.
+const BOOKMARK_FILES: [(&str, &str); 2] = [("AccountBookmarks", "EncryptedAccountBookmarks2"), ("Bookmarks", "EncryptedBookmarks2")];
+
+pub(crate) fn chromium_bookmarks(profile: &Path) -> Result<Vec<PlacedBookmark>, String> {
+    let files = BOOKMARK_FILES.iter().map(|f| profile.join(f.0)).filter(|f| f.is_file());
+    let files: Vec<String> = files.map(std::fs::read_to_string).collect::<Result<_, _>>().map_err(|e| format!("Could not read Bookmarks: {e}"))?;
+    place_chromium_files(&files)
+}
+
+/// What the profile has in its encrypted form only.
+fn chromium_locked(profile: &Path) -> Vec<&'static str> {
+    let bookmarks = BOOKMARK_FILES.iter().any(|(plain, locked)| profile.join(locked).is_file() && !profile.join(plain).is_file());
+    let tabs = !session_files(&profile.join("Sessions_Encrypted")).is_empty() && session_files(&profile.join("Sessions")).is_empty();
+    [(bookmarks, "bookmarks"), (tabs, "open tabs")].into_iter().filter(|w| w.0).map(|w| w.1).collect()
 }
 
 fn chromium_history(profile: &Path) -> Result<Vec<ImportedHistory>, String> {
@@ -481,19 +527,18 @@ fn chromium_history(profile: &Path) -> Result<Vec<ImportedHistory>, String> {
     BrowserDb::open(&file).and_then(|db| db.history(&query))
 }
 
+fn session_files(dir: &Path) -> Vec<PathBuf> {
+    let all = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut files: Vec<PathBuf> = all.filter(|e| e.file_name().to_string_lossy().starts_with("Session_")).map(|e| e.path()).collect();
+    files.sort();
+    files
+}
+
 /// The windows as they are, or as they were when the browser quit. The newest file may hold only a
 /// window that was opened since, with nothing in it, so the one before is looked at too.
 fn chromium_session(profile: &Path) -> Result<ImportedSpace, String> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(profile.join("Sessions"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with("Session_"))
-        .map(|e| e.path())
-        .collect();
-    files.sort();
     let mut trouble = None;
-    for file in files.iter().rev().take(2) {
+    for file in session_files(&profile.join("Sessions")).iter().rev().take(2) {
         match std::fs::read(file).map_err(|e| e.to_string()).and_then(|raw| parse_chromium_session(&raw)) {
             Ok(space) if !space.is_empty() => return Ok(space),
             Ok(_) => {}
@@ -522,6 +567,11 @@ fn import_chromium(profile: &Path) -> Result<ImportBundle, String> {
         bundle.left_out += not_web(&bookmarks);
         (space.kept, space.bookmarks) = keep_bookmarks(bookmarks);
         history.extend(or_unread(chromium_history(&dir), "history", &mut bundle.unread));
+        for what in chromium_locked(&dir) {
+            if !bundle.locked.contains(&what) {
+                bundle.locked.push(what);
+            }
+        }
         match info {
             None => bundle.home = space,
             Some(p) if !space.is_empty() => bundle.spaces.push(ImportedSpace { source: p.dir, name: p.name, colour: p.colour, ..space }),
@@ -723,6 +773,8 @@ fn unless_empty(bundle: ImportBundle, nothing: &str) -> Result<ImportBundle, Str
     if !bundle.home.is_empty() || !bundle.history.is_empty() || !bundle.archive.is_empty() || !bundle.spaces.is_empty()
     {
         Ok(bundle)
+    } else if !bundle.locked.is_empty() {
+        Err(format!("The browser keeps its {} encrypted, so no other app can read them. Export your bookmarks there, and choose the file under Only bookmarks.", bundle.locked.join(" and ")))
     } else if bundle.unread.is_empty() {
         Err(nothing.into())
     } else {
@@ -1073,6 +1125,19 @@ mod tests {
         assert_eq!((got.home.pins.len(), got.home.tabs.len(), got.unread.len()), (1, 1, 0));
         assert_eq!(got.spaces.iter().map(|s| (s.name.as_str(), s.kept.len())).collect::<Vec<_>>(), [("Old me", 1)], "a profile with nothing makes no Space");
         assert_eq!(got.history.iter().map(|h| h.url.as_str()).collect::<Vec<_>>(), ["https://newer.example/", "https://older.example/"]);
+
+        // Bookmarks of the signed-in account are in a file of their own.
+        std::fs::write(root.join("Profile 1/AccountBookmarks"), r#"{"roots":{"bookmark_bar":{"type":"folder","name":"Bar","children":[{"type":"url","name":"A","url":"https://account.example/"},{"type":"url","name":"JS","url":"javascript:0"}]}}}"#).unwrap();
+        let got = import_browser(BrowserKind::Chrome, &root.join("Profile 1")).unwrap();
+        assert_eq!((got.home.kept.len(), got.left_out, got.locked.len()), (1, 1, 0));
+        assert_eq!(crate::bookmark_import::read_browser_bookmarks(BrowserKind::Chrome, &root.join("Profile 1")).unwrap().total_links(), 1);
+        // What Chrome has in its encrypted form only is said: here the bookmarks of this Mac.
+        std::fs::write(root.join("Profile 1/EncryptedBookmarks2"), "x").unwrap();
+        std::fs::write(root.join("Profile 1/EncryptedAccountBookmarks2"), "x").unwrap();
+        assert_eq!(import_browser(BrowserKind::Chrome, &root.join("Profile 1")).unwrap().locked, ["bookmarks"]);
+        std::fs::create_dir_all(root.join("Profile 3/Sessions_Encrypted")).unwrap();
+        std::fs::write(root.join("Profile 3/Sessions_Encrypted/Session_1"), "x").unwrap();
+        assert_eq!(import_browser(BrowserKind::Chrome, &root.join("Profile 1")).unwrap().locked, ["bookmarks", "open tabs"]);
 
         // Encrypted windows are said, and the rest still comes.
         std::fs::write(root.join("Profile 1/Sessions/Session_2"), [b"SNSS".as_slice(), &5i32.to_le_bytes()].concat()).unwrap();

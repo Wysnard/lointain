@@ -46,7 +46,7 @@ pub fn move_in(s: &mut State) {
     let Some(Ok(found)) = s.bookmark_import.found.take() else { return };
     s.bookmark_import.plan = None;
     let summary = migrate::bring(s, &rest, &found);
-    s.bookmark_import.moved = Some(Moved { kind, summary, unread: found.unread });
+    s.bookmark_import.moved = Some(Moved { kind, summary, unread: found.unread, locked: found.locked });
 }
 
 /// Opens where macOS lists the apps that may read Safari's files.
@@ -76,6 +76,14 @@ fn list(names: &[&str]) -> String {
     }
 }
 
+/// Takes the move back: the Spaces, links and tabs go, and the page is as it was before.
+pub fn take_back(s: &mut State) {
+    if migrate::can_take_back(s) {
+        s.undo_move();
+        bookmark_import::open(s);
+    }
+}
+
 /// What stays in the other browser, of what it has.
 fn left_behind(summary: &ImportSummary) -> Option<String> {
     (summary.left_out > 0).then(|| format!("{} not come: Lointain keeps web pages only, not bookmarklets or files.", count(summary.left_out, "bookmark does", "bookmarks do")))
@@ -101,7 +109,7 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
         return card
             .child(head(
                 format!("Lointain needs Full Disk Access to read {from}"),
-                line(l, "macOS keeps Safari's files to itself. Turn Lointain on in the list that opens, or add it there with +. macOS then starts Lointain again: come back to this page, and your Favorites, bookmarks, Reading List and history can move in."),
+                line(l, "macOS keeps Safari's files to itself. Turn Lointain on in the list that opens, or add it there with +. macOS then starts Lointain again: come back to this page, and your Favorites, bookmarks, Reading List and history can move in. Its other profiles, open tabs and tab groups stay in Safari."),
             ))
             .child(
                 row().w_full().gap(8.0).flex_wrap().justify_end()
@@ -126,11 +134,22 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
         return card.child(head(format!("Nothing to bring from {from}"), line(l, why)));
     };
 
+    let button = |on: bool| {
+        Button::new(l, "Move in")
+            .primary()
+            .disabled(!on)
+            .press(|s: &mut State, tx| {
+                move_in(s);
+                tx.animated();
+            })
+            .key("settings-import-everything")
+    };
     let new = plan.parts().iter().any(|(part, _)| *part != Part::History) || plan.history_added > 0;
     let mut words = col().w_full().min_w(0.0).gap(4.0);
     let names: Vec<&str> = plan.spaces.iter().filter(|a| a.fresh).map(|a| a.name.as_str()).collect();
     if !names.is_empty() {
-        words = words.child(line(l, format!("{}: {}. Each has its own logins, so you sign in again there.", count(names.len(), "Space", "Spaces"), list(&names))).key("settings-import-plan-spaces"));
+        let logins = if names.len() == 1 { "It has its own logins, so you sign in again there." } else { "Each has its own logins, so you sign in again there." };
+        words = words.child(line(l, format!("{}: {}. {logins}", count(names.len(), "Space", "Spaces"), list(&names))).key("settings-import-plan-spaces"));
     }
     let rest_words: Vec<String> = plan.parts().into_iter().filter(|(part, _)| *part != Part::Spaces).map(|(_, words)| words).collect();
     if !rest_words.is_empty() {
@@ -141,11 +160,17 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
     }
     words = words.children(left_behind(plan).map(|w| line(l, w))).child(line(l, format!("Passwords, logins and extensions stay in {from}.")));
     let title = if new { format!("Everything from {from}") } else { format!("You have moved in from {from}") };
-    let mut card = card.child(head(title, words));
+    // The button stands beside the title, in sight in the smallest window too.
+    let head = row().w_full().min_w(0.0).gap(11.0).center_y()
+        .child(icons::brand_el(icons::browser_pixels(kind), 34.0, 9.0))
+        .child(text(title).font(l.font(14.0, 600.0)).color(l.foreground).wrap().grow(1.0).min_w(0.0))
+        .child(button(new));
+    let mut card = card.child(head).child(words);
 
     if !found.unread.is_empty() {
         card = card.child(unread(l, kind, &found.unread).key("settings-import-plan-unread"));
     }
+    card = card.children(locked(l, kind, &found.locked));
     // Only when something has no Space there: Arc's all have.
     if !found.home.is_empty() {
         let picked = match rest(s) {
@@ -179,22 +204,20 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
         let line = if narrow { col().w_full().gap(10.0).child(words).child(row().child(control)) } else { row().w_full().gap(12.0).center_y().child(words).child(control) };
         card = card.child(card::hairline(l)).child(line);
     }
-    card.child(
-        row().w_full().justify_end().child(
-            Button::new(l, "Move in")
-                .primary()
-                .disabled(!new)
-                .press(|s: &mut State, tx| {
-                    move_in(s);
-                    tx.animated();
-                })
-                .key("settings-import-everything"),
-        ),
-    )
+    card
 }
 
 /// The choice that is no Space yet.
 const NEW: &str = "new";
+
+/// What the browser keeps from every other app. Trying again would not help.
+fn locked(l: &Look, kind: BrowserKind, what: &[&'static str]) -> Option<El> {
+    let from = kind.short();
+    let way = if what.contains(&"bookmarks") { format!(" Export your bookmarks in {from}, and choose the file under Only bookmarks.") } else { String::new() };
+    (!what.is_empty()).then(|| {
+        Message::new(l, format!("{from} keeps its {} encrypted, so no other app can read them.{way}", list(what))).error(true).icon(&icons::LOCK).view().key("settings-import-locked")
+    })
+}
 
 fn unread(l: &Look, kind: BrowserKind, what: &[&'static str]) -> El {
     let from = kind.short();
@@ -226,13 +249,14 @@ pub fn moved_view(s: &State, l: &Look, moved: &Moved, compact: bool) -> El {
     let pad = if compact { 14.0 } else { 18.0 };
     // One may have been let go of since.
     let came: Vec<_> = summary.spaces.iter().filter_map(|a| Some((a, s.b.space(a.space)?))).collect();
-    let title = match moved.unread.as_slice() {
+    let missing: Vec<&'static str> = moved.unread.iter().chain(&moved.locked).copied().collect();
+    let title = match missing.as_slice() {
         [] => format!("Moved in from {from}"),
         what => format!("Moved in from {from}, without its {}", list(what)),
     };
     let subtitle = if came.is_empty() && summary.parts().is_empty() {
         format!("Everything from {from} was already here.")
-    } else if came.is_empty() {
+    } else if came.is_empty() && summary.archived_added == 0 {
         "Nothing new for the sidebar.".to_string()
     } else if summary.already > 0 {
         format!("No page was opened. {} kept here before.", count(summary.already, "bookmark was", "bookmarks were"))
@@ -243,6 +267,7 @@ pub fn moved_view(s: &State, l: &Look, moved: &Moved, compact: bool) -> El {
     if !moved.unread.is_empty() {
         out = out.child(unread(l, moved.kind, &moved.unread).key("settings-import-moved-partial-note"));
     }
+    out = out.children(locked(l, moved.kind, &moved.locked));
     out = out.child(
         col().w_full().min_w(0.0).gap(4.0)
             .child(text(title).font(l.font(21.0, 650.0).tracking(-0.5)).color(l.foreground).wrap())
@@ -272,8 +297,10 @@ pub fn moved_view(s: &State, l: &Look, moved: &Moved, compact: bool) -> El {
             )
         });
         out = out.child(Card::new(l).padding(pad).gap(12.0).view().key("settings-import-moved-list").children(card::divided(l, rows)));
-        if came.iter().any(|(a, _)| a.fresh) {
-            out = out.child(line(l, "They are the dots at the bottom of the sidebar. Each has its own logins: sign in once in each."));
+        match came.iter().filter(|(a, _)| a.fresh).count() {
+            0 => {}
+            1 => out = out.child(line(l, "A Space is a dot at the bottom of the sidebar. It has its own logins: sign in once there.")),
+            _ => out = out.child(line(l, "Spaces are the dots at the bottom of the sidebar. Each has its own logins: sign in once in each.")),
         }
     }
     let mut rest = Vec::new();
@@ -308,6 +335,12 @@ pub fn moved_view(s: &State, l: &Look, moved: &Moved, compact: bool) -> El {
                 bookmark_import::open(s);
                 tx.animated();
             }).key("settings-import-moved-more"))
+            .children(migrate::can_take_back(s).then(|| {
+                Button::new(l, "Undo").press(|s: &mut State, tx| {
+                    take_back(s);
+                    tx.animated();
+                }).label("Undo the move. Your history stays").key("settings-import-moved-undo")
+            }))
             .child(done)
             .children(first),
     )

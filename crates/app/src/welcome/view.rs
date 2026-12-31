@@ -377,11 +377,15 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
     let is_running = matches!(source_state, ImportState::Running);
     let is_done = matches!(source_state, ImportState::Done { .. });
     let has_unread = matches!(&source_state, ImportState::Done { unread, .. } if !unread.is_empty());
-    let can_import = !is_running && (!is_done || has_unread);
+    // Until something else changes, what came can go again.
+    let can_undo = is_done && s.welcome.last_imported == Some(source) && migrate::can_take_back(s);
+    let can_import = !is_running && (!is_done || has_unread || can_undo);
     // macOS keeps Safari's files to itself: the way in is System Settings, and a file the second best.
     let needs_access = !is_done && source_det.is_some_and(|d| d.needs_permission);
     let import_label = if is_running {
         "Moving in…"
+    } else if can_undo {
+        "Undo"
     } else if has_unread {
         "Try again"
     } else if is_done {
@@ -392,13 +396,19 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
         "Move in"
     };
     let import = Button::new(l, import_label).disabled(!can_import);
-    let import_btn = if is_done && !has_unread { import.icon(&icons::CHECK) } else { import }
+    let import_btn = if is_done && !has_unread && !can_undo { import.icon(&icons::CHECK) } else { import }
         .press(move |s: &mut State, tx: &mut rune::Tx| {
             s.open_menu.close();
-            start_import(s, source);
+            if can_undo && migrate::can_take_back(s) {
+                s.undo_move();
+                s.welcome.import_state.remove(&source);
+                s.welcome.last_imported = None;
+            } else {
+                start_import(s, source);
+            }
             tx.animated();
         })
-        .label(if needs_access { "Choose a bookmarks file".to_string() } else { format!("Move in from {}", source.name()) })
+        .label(if can_undo { format!("Undo moving in from {}", source.name()) } else if needs_access { "Choose a bookmarks file".to_string() } else { format!("Move in from {}", source.name()) })
         .key("welcome-import-btn");
 
     let note = text(note_text).key("welcome-import-note").font(l.font(13.0, 420.0)).color(note_color).wrap().w_full();

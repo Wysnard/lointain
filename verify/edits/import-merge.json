@@ -43,14 +43,26 @@
  },
  {
   "file": "crates/core/src/import.rs",
-  "find": "sp.jar == JarId(o.jar)",
-  "replace": "false && sp.jar == JarId(o.jar)",
+  "find": "!sp.private && sp.jar == jar",
+  "replace": "!sp.private && sp.jar != jar",
   "why": "a renamed Space is not found by its jar"
  },
  {
   "file": "crates/core/src/import.rs",
-  "find": ".or_else(|| open().find(|sp| sp.name == o.name))",
-  "replace": "",
+  "find": "(*jar, any) = (new.0, true);",
+  "replace": "any = true;",
   "why": "a Space that was signed out is not found again"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "left_out: bundle.left_out + bundle.home.left_out",
+  "replace": "left_out: bundle.home.left_out",
+  "why": "what stays behind is not all counted"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "folders.len() > FOLDERS_IN_SIGHT",
+  "replace": "folders.len() > 1000",
+  "why": "a crowd of folders is not seen"
  }
 ]

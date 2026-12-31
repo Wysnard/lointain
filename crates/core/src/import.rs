@@ -135,6 +135,8 @@ pub struct ImportedSpace {
     pub tabs: Vec<ImportedTab>,
     /// Pages of the lists above that were shown side by side: splits.
     pub splits: Vec<ImportedSplit>,
+    /// Pins and bookmarks that are no web pages.
+    pub left_out: usize,
 }
 
 impl ImportedSpace {
@@ -158,6 +160,8 @@ pub struct ImportBundle {
     pub unread: Vec<&'static str>,
     /// Bookmarks that are no web pages ([`not_web`]).
     pub left_out: usize,
+    /// What the browser has only in a form no other app can read, such as "open tabs".
+    pub locked: Vec<&'static str>,
     /// The first of `spaces` is [`ImportBundle::home_apart`], beside the Space imported into.
     pub apart: bool,
 }
@@ -168,24 +172,26 @@ pub struct ImportBundle {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Origins {
-    spaces: BTreeMap<String, Origin>,
+    /// The cookie jar of the Space.
+    spaces: BTreeMap<String, u64>,
     /// The last visit that came from each browser's own profile.
     visits: BTreeMap<String, u64>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Origin {
-    jar: u64,
-    /// For a Space that was signed out of everything since, which gives it a new jar.
-    name: String,
 }
 
 impl Origins {
     /// The Space `source` went to, while there is one.
     pub fn space(&self, b: &Browser, source: &str) -> Option<SpaceId> {
-        let o = self.spaces.get(source)?;
-        let open = || b.spaces.iter().filter(|sp| !sp.private);
-        open().find(|sp| sp.jar == JarId(o.jar)).or_else(|| open().find(|sp| sp.name == o.name)).map(|sp| sp.id)
+        let jar = JarId(*self.spaces.get(source)?);
+        b.spaces.iter().find(|sp| !sp.private && sp.jar == jar).map(|sp| sp.id)
+    }
+
+    /// A Space was signed out of everything, which gave it a new jar. False when none came to it.
+    pub fn jar_renewed(&mut self, old: JarId, new: JarId) -> bool {
+        let mut any = false;
+        for jar in self.spaces.values_mut().filter(|jar| **jar == old.0) {
+            (*jar, any) = (new.0, true);
+        }
+        any
     }
 
     /// The last visit that came with `source` before.
@@ -197,9 +203,10 @@ impl Origins {
         self.visits.insert(source.to_string(), last.max(self.last_visit(source)));
     }
 
-    fn went(&mut self, b: &Browser, source: &str, space: SpaceId) {
+    /// Notes that `source` went to `space`.
+    pub fn went(&mut self, b: &Browser, source: &str, space: SpaceId) {
         if let Some(sp) = b.space(space).filter(|_| !source.is_empty()) {
-            self.spaces.insert(source.to_string(), Origin { jar: sp.jar.0, name: sp.name.clone() });
+            self.spaces.insert(source.to_string(), sp.jar.0);
         }
     }
 }
@@ -408,9 +415,15 @@ pub fn parse_chromium_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>, Stri
 
 /// Parses a Chromium `Bookmarks` JSON file (Chrome, Brave, Arc).
 pub fn place_chromium_bookmarks(src: &str) -> Result<Vec<PlacedBookmark>, String> {
-    let root: Value = serde_json::from_str(src).map_err(|e| format!("Invalid Chromium bookmarks JSON: {e}"))?;
+    place_chromium_files(&[src.to_string()])
+}
+
+/// The same for the files of one profile, which Chrome shows as one: the bookmarks of the account
+/// that is signed in (`AccountBookmarks`) and those of this Mac (`Bookmarks`).
+pub fn place_chromium_files(files: &[String]) -> Result<Vec<PlacedBookmark>, String> {
+    let files: Vec<Value> = files.iter().map(|src| serde_json::from_str(src)).collect::<Result<_, _>>().map_err(|e| format!("Invalid Chromium bookmarks JSON: {e}"))?;
     let mut out = Vec::new();
-    let roots = || root.get("roots").and_then(Value::as_object).into_iter().flatten();
+    let roots = || files.iter().filter_map(|root| root.get("roots")?.as_object()).flatten();
     let named = |n: &Value| n.get("name").and_then(Value::as_str).unwrap_or("").trim().to_string();
     // The folders of every list stand side by side here, and beside the lists' own names.
     let mut names = roots().map(|(_, n)| named(n).to_lowercase()).collect();
@@ -578,6 +591,11 @@ pub const HISTORY_LIMIT: usize = 20_000;
 /// When two distinct nested folders share the same leaf name (e.g. `Work > Docs` and
 /// `Personal > Docs`), both are disambiguated as `"Work / Docs"` and `"Personal / Docs"`.
 pub fn parse_search_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>, String> {
+    read_search_bookmarks(src).map(|(bookmarks, _)| bookmarks)
+}
+
+/// The same, and how many are no web pages.
+pub fn read_search_bookmarks(src: &str) -> Result<(Vec<ImportedBookmark>, usize), String> {
     let root: Value = serde_json::from_str(src).map_err(|e| format!("Invalid Search bookmarks JSON: {e}"))?;
     let Some(items) = root.as_array() else {
         return Err("Invalid Search bookmarks JSON: expected an array".into());
@@ -587,7 +605,10 @@ pub fn parse_search_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>, String
     for item in items {
         walk_search_bookmark(item, &mut path, &mut names, &mut raw);
     }
-    Ok(label_folders(raw))
+    let all = raw.len();
+    raw.retain(|(_, url, _)| is_importable_url(url));
+    let left_out = all - raw.len();
+    Ok((label_folders(raw), left_out))
 }
 
 /// Names the folder of each `(title, url, folders)`. Lointain's folders hold no folders, so a nested
@@ -672,7 +693,7 @@ fn walk_search_bookmark(
     out: &mut Vec<(String, String, Vec<String>)>,
 ) {
     if let Some(url) = node.get("url").and_then(Value::as_str)
-        && is_importable_url(url)
+        && !url.trim().is_empty()
     {
         let title = node.get("title").and_then(Value::as_str).unwrap_or("").trim().to_string();
         out.push((title, url.trim().to_string(), path.clone()));
@@ -938,7 +959,7 @@ fn key_of(url: &str) -> String {
 ///   no visit to date, so it goes in as an undated page ("Earlier"): in a full history it never
 ///   pushes out a real visit.
 pub fn apply_import(b: &mut Browser, space: SpaceId, bundle: &ImportBundle, origins: &mut Origins) -> (ImportSummary, Vec<HistoryEntry>) {
-    let mut summary = ImportSummary { left_out: bundle.left_out, ..Default::default() };
+    let mut summary = ImportSummary { left_out: bundle.left_out + bundle.home.left_out + bundle.spaces.iter().map(|s| s.left_out).sum::<usize>(), ..Default::default() };
     let mut pages = Vec::new();
     let active_space = b.active_space;
     let unused = |b: &Browser, id: SpaceId| b.space(id).is_some_and(|sp| sp.is_empty() && sp.folders.is_empty() && !sp.private);
@@ -1591,6 +1612,7 @@ mod tests {
                     ],
                     tabs: vec![open("one"), open("two")],
                     splits: vec![ImportedSplit { a: open("one").url, b: open("two").url, stacked: true }],
+                    ..Default::default()
                 },
                 ImportedSpace { source: "arc/2".into(), name: "Home".into(), tabs: vec![open("one")], ..Default::default() },
                 ImportedSpace { source: "arc/3".into(), name: "Home".into(), ..Default::default() },
@@ -1637,7 +1659,8 @@ mod tests {
         }
         b.rename_space(first, "Atelier").unwrap();
         let home = b.spaces.iter().find(|s| s.name == "Home").unwrap().id;
-        b.renew_jar(home).unwrap();
+        let (old, new) = b.renew_jar(home).unwrap();
+        assert!(origins.jar_renewed(old, new) && !origins.jar_renewed(old, new));
         let work = b.spaces[1].id;
         let gone_on = b.clone();
         let mut origins: Origins = serde_json::from_str(&serde_json::to_string(&origins).unwrap()).unwrap();
@@ -1708,6 +1731,9 @@ mod tests {
         let folders = |b: &[ImportedBookmark]| b.iter().map(|b| b.folder.clone().unwrap()).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>();
         let (kept, rest) = keep_bookmarks(place_chromium_bookmarks(&file(LOOSE_BAR_LINKS)).unwrap());
         assert_eq!((kept.len(), folders(&rest)), (LOOSE_BAR_LINKS, vec!["Dev".to_string(), "Other bookmarks".into()]));
+        let mine = file(1).replace("l0.example", "account.example").replace("d.example", "account-dev.example");
+        let (kept, rest) = keep_bookmarks(place_chromium_files(&[mine, file(1)]).unwrap());
+        assert_eq!((kept.len(), folders(&rest)), (2, vec!["Dev".to_string(), "Dev (2)".into(), "Other bookmarks".into()]), "a signed-in Chrome has two files");
         let (kept, rest) = keep_bookmarks(place_chromium_bookmarks(&file(LOOSE_BAR_LINKS + 1)).unwrap());
         assert_eq!((kept.len(), folders(&rest)), (0, vec!["Bookmarks bar".to_string(), "Dev".into(), "Other bookmarks".into()]));
     }
@@ -1775,6 +1801,7 @@ mod tests {
         let safari = serde_json::json!({ "Children": [{ "Title": "BookmarksBar", "Children": [{ "Title": "News", "Children": [leaf("x")] }] }, { "Title": "News", "Children": [leaf("y")] }] });
         let names = |b: Vec<ImportedBookmark>| b.into_iter().map(|b| b.folder.unwrap()).collect::<Vec<_>>();
         assert_eq!(names(parse_safari_bookmarks_json(&safari.to_string()).unwrap()), ["News", "News (2)"]);
+        assert_eq!(read_search_bookmarks(r#"[{"url":"javascript:0"},{"title":"F","children":[{"url":"https://x.example/"},{"url":"file:///x"}]}]"#).map(|r| (r.0.len(), r.1)), Ok((1, 2)));
         let search = r#"[{"title":"News","children":[{"url":"https://x.example/"}]},{"title":"News","children":[{"url":"https://y.example/"}]}]"#;
         assert_eq!(names(parse_search_bookmarks(search).unwrap()), ["News", "News (2)"]);
         let html = r#"<DL><DT><H3>News</H3><DL><DT><A HREF="https://x.example/">x</A></DL><DT><H3>News</H3><DL><DT><A HREF="https://y.example/">y</A></DL></DL>"#;
@@ -1858,5 +1885,28 @@ mod tests {
         let chrome = origins.space(&b, "chrome/Default").unwrap();
         assert_eq!(apply_import(&mut b, first, &bundle, &mut origins).0.spaces, []);
         assert_eq!(apply_import(&mut b, chrome, &with(9), &mut origins).0.spaces, []);
+    }
+
+    /// A Space that was let go of is made again, and never looked for by its name: one of the same name
+    /// may be the person's own.
+    #[test]
+    fn a_space_let_go_of_is_not_taken_for_one_of_the_same_name() {
+        let bundle = ImportBundle {
+            left_out: 1,
+            home: ImportedSpace { left_out: 2, ..Default::default() },
+            spaces: vec![ImportedSpace { source: "chrome/P1".into(), name: "Client".into(), kept: vec![link("theirs")], left_out: 3, ..Default::default() }],
+            ..Default::default()
+        };
+        let mut b = Browser::new_profile();
+        let (first, mut origins) = (b.active_space, Origins::default());
+        b.new_tab(first, "https://mine.example/").unwrap();
+        assert_eq!(apply_import(&mut b, first, &bundle, &mut origins).0.left_out, 6);
+        let client = b.spaces.iter().find(|s| s.name == "Client").unwrap().id;
+        b.close_space(client).unwrap();
+        let own = b.new_space_background("Client");
+        b.add_kept_link(own, "https://own.example/", "Own", None, None).unwrap();
+        apply_import(&mut b, first, &bundle, &mut origins);
+        assert_eq!(titles(&b, &b.space(own).unwrap().kept), ["Own"]);
+        assert!(b.spaces.iter().any(|s| s.name == "Client 2"));
     }
 }

@@ -17,7 +17,7 @@ use lointain_core::bookmark_import::{
     parse_bookmarks_file_str,
 };
 use lointain_core::import::{
-    BrowserKind, ImportBundle, ImportSummary, ImportedBookmark, Origins, by_folder, parse_chromium_bookmarks, parse_safari_bookmarks_json,
+    BrowserKind, ImportBundle, ImportSummary, ImportedBookmark, Origins, by_folder, parse_safari_bookmarks_json,
 };
 use lointain_ui::button::Button;
 use lointain_ui::card::{self, Card};
@@ -87,6 +87,7 @@ pub struct Moved {
     pub kind: BrowserKind,
     pub summary: ImportSummary,
     pub unread: Vec<&'static str>,
+    pub locked: Vec<&'static str>,
 }
 
 /// Transient UI and background-worker state for Settings → General → Import.
@@ -106,6 +107,8 @@ pub struct BookmarkImportState {
     pub plan: Option<ImportSummary>,
     /// The list of folders is open, for whoever wants bookmarks only.
     pub only_bookmarks: bool,
+    /// The browser that was chosen when the person took a file instead.
+    pub file_of: Option<BrowserKind>,
     /// The person asked for a new Space for what has none.
     pub dest_new: bool,
     pub moved: Option<Moved>,
@@ -131,6 +134,7 @@ impl Default for BookmarkImportState {
             plan: None,
             only_bookmarks: false,
             dest_new: false,
+            file_of: None,
             moved: None,
             origins: Origins::default(),
             generation: 0,
@@ -145,14 +149,7 @@ impl Default for BookmarkImportState {
 pub fn read_browser_bookmarks(kind: BrowserKind, profile: &Path) -> Result<BookmarkPreview, String> {
     let raw = match kind {
         BrowserKind::Arc => migrate::arc_links(profile)?,
-        BrowserKind::Chrome | BrowserKind::Brave => {
-            let bm = profile.join("Bookmarks");
-            if !bm.is_file() {
-                return Err(format!("No bookmarks file found in {}.", kind.short()));
-            }
-            let src = std::fs::read_to_string(&bm).map_err(|e| format!("Could not read Bookmarks: {e}"))?;
-            parse_chromium_bookmarks(&src)?
-        }
+        BrowserKind::Chrome | BrowserKind::Brave => by_folder(migrate::chromium_bookmarks(profile)?),
         BrowserKind::Safari => {
             let plist = profile.join("Bookmarks.plist");
             if std::fs::File::open(&plist).is_err() {
@@ -432,6 +429,9 @@ pub fn select_browser(s: &mut State, kind: BrowserKind) {
 /// Launches the native macOS file picker off-thread to choose an HTML/JSON/plist bookmarks file.
 pub fn pick_file(s: &mut State) {
     s.open_menu.close();
+    if let ImportSource::Browser(kind) = s.bookmark_import.source {
+        s.bookmark_import.file_of = Some(kind);
+    }
     s.bookmark_import.outcome = None;
     s.bookmark_import.moved = None;
     s.bookmark_import.generation = s.bookmark_import.generation.wrapping_add(1);
@@ -467,6 +467,15 @@ pub fn run_import(s: &mut State) -> bool {
     let source_label = s.bookmark_import.source.label().to_string();
     match apply_bookmark_import(&mut s.b, space, &source_label, &s.bookmark_import.preview) {
         Ok(outcome) => {
+            // Moving in from the same browser later finds them, and brings them no second time.
+            let kind = match s.bookmark_import.source {
+                ImportSource::Browser(kind) => Some(kind),
+                ImportSource::File { .. } => s.bookmark_import.file_of,
+            };
+            let profile = kind.and_then(|k| s.bookmark_import.browsers.iter().find(|b| b.kind == k)?.profile_path.as_ref().map(|p| migrate::home_source(k, p)));
+            if let Some(source) = profile {
+                migrate::remember(s, &source, space);
+            }
             if outcome.links_added > 0 || outcome.folders_created > 0 {
                 s.dirty = true;
             }
@@ -948,11 +957,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .child(text("Your other browser").font(l.font(13.0, 600.0)).color(l.foreground))
                 .child(text(source_sub).font(l.font(11.5, 450.0)).color(l.muted_foreground).wrap()),
         );
-    let source_row = if narrow || compact {
-        col().w_full().min_w(0.0).gap(10.0).child(source_left).child(source_controls.flex_wrap())
-    } else {
-        row().w_full().min_w(0.0).gap(12.0).center_y().child(source_left).child(source_controls)
-    };
+    let source_row = row().w_full().min_w(0.0).gap(12.0).center_y().child(source_left).child(source_controls);
 
     let dest_id = resolved_dest_space(s);
     // Private Spaces take no kept folders.

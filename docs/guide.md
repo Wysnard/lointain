@@ -93,7 +93,7 @@ Lointain draws its own chrome pages in Rune instead of burying you in Chromium's
 
 ## Move in from another browser
 
-In the welcome, or later with **Settings → General → Move in…**. That page reads the other browser first and says which Spaces will come and how much of the rest, before you press **Move in**; then it leads you to them. Each thing goes to what does the same in Lointain. No page is opened, tabs load when you go to them, and doing it again adds nothing twice: Lointain remembers which Space each profile and Space went to, also under a new name. A Space you use already stays yours: another "Work" comes in beside it, as "Work 2".
+In the welcome, or later with **Settings → General → Move in…**. That page reads the other browser first and says which Spaces will come and how much of the rest, before you press **Move in**; then it leads you to them, and **Undo** takes it all back but the history until you change something else. Each thing goes to what does the same in Lointain. No page is opened, tabs load when you go to them, and doing it again adds nothing twice: Lointain remembers which Space each profile and Space went to, also under a new name. A Space you use already stays yours: another "Work" comes in beside it, as "Work 2".
 
 | There | Here |
 |---|---|
@@ -109,7 +109,7 @@ In the welcome, or later with **Settings → General → Move in…**. That page
 
 What had no Space there (Chrome's, Firefox's or Safari's own bookmarks, pins and tabs) goes into the Space on screen. With more than 8 folders of bookmarks it gets a new Space named after the browser, so that they do not push New tab out of sight; on the page in Settings you can choose either.
 
-Logins, passwords and extensions do not come: sign in again in each Space, and get your password manager from the welcome or **Settings → Extensions**. Also left behind: Safari's open tabs and tab groups, Chrome's reading list, closed saved tab groups, Firefox's tags, Arc's easels, notes, boosts and Space icons, and bookmarks that are no web pages (bookmarklets, files), which are counted when it is done. Folder names are cut at 32 characters. **Only bookmarks**, on the same page, lists the folders of the browser's main profile; **Move in** takes every profile. Safari needs Full Disk Access, which **Move in** leads you to in System Settings; a bookmarks file works without it, but brings no history and no Reading List.
+Logins, passwords and extensions do not come: sign in again in each Space, and get your password manager from the welcome or **Settings → Extensions**. Also left behind: Safari's open tabs, tab groups and other profiles, what Chrome keeps only in encrypted files (it is named when there is any), Chrome's reading list, closed saved tab groups, Firefox's tags, Arc's easels, notes, boosts and Space icons, and bookmarks that are no web pages (bookmarklets, files), which are counted when it is done. Folder names are cut at 32 characters. **Only bookmarks**, on the same page, lists the folders of the browser's main profile; **Move in** takes every profile. Safari needs Full Disk Access, which **Move in** leads you to in System Settings; a bookmarks file works without it, but brings no history and no Reading List.
 
 ## When something goes wrong
 

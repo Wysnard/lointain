@@ -56,9 +56,12 @@ pub fn parse_arc_sidebar(src: &str) -> Result<Vec<ImportedSpace>, String> {
                 ..Default::default()
             };
             let profile = arc_profile(space.get("profile").unwrap_or(&Value::Null));
+            let first_of_profile = !out.iter().any(|s: &(String, ImportedSpace)| s.0 == profile);
             for (_, id) in favorites.iter().filter(|(of, _)| *of == profile) {
                 let mut found = ArcWalk::default();
                 found.walk(&items, id, &mut vec![], &mut HashSet::new(), 0);
+                // The same favorites stand in each Space: counted once.
+                to.left_out += if first_of_profile { found.left_out } else { 0 };
                 to.pins.extend(found.links.into_iter().map(|(title, url, _)| ImportedBookmark { title, url, folder: None }));
             }
             let mut held = pairs(space.get("containerIDs").and_then(Value::as_array).map_or(&[][..], Vec::as_slice));
@@ -70,6 +73,7 @@ pub fn parse_arc_sidebar(src: &str) -> Result<Vec<ImportedSpace>, String> {
                 let mut found = ArcWalk::default();
                 found.walk(&items, id, &mut vec![], &mut HashSet::new(), 0);
                 if is("pinned") {
+                    to.left_out += found.left_out;
                     let (loose, foldered): (Vec<_>, Vec<_>) = found.links.into_iter().partition(|(_, _, path)| path.is_empty());
                     to.kept.extend(loose.into_iter().map(|(title, url, _)| ImportedBookmark { title, url, folder: None }));
                     to.bookmarks.extend(label_folders(foldered));
@@ -89,10 +93,10 @@ pub fn parse_arc_sidebar(src: &str) -> Result<Vec<ImportedSpace>, String> {
                 }
                 to.splits.extend(found.splits);
             }
-            out.push(to);
+            out.push((profile, to));
         }
     }
-    Ok(out)
+    Ok(out.into_iter().map(|(_, space)| space).collect())
 }
 
 /// `[key, id, key, id]`, as Arc writes its maps.
@@ -118,6 +122,8 @@ struct ArcWalk {
     /// Title, address and the folders it is in.
     links: Vec<(String, String, Vec<String>)>,
     splits: Vec<ImportedSplit>,
+    /// Links that are no web pages.
+    left_out: usize,
     seen: HashSet<String>,
 }
 
@@ -134,6 +140,8 @@ impl ArcWalk {
             let title = if named.is_empty() { words(tab, "savedTitle") } else { named };
             if let Some(p) = page(title, words(tab, "savedURL")) {
                 self.links.push((p.title, p.url, path.clone()));
+            } else {
+                self.left_out += usize::from(!words(tab, "savedURL").is_empty());
             }
             return;
         }
@@ -641,6 +649,7 @@ mod tests {
         let folders: Vec<_> = s.bookmarks.iter().map(|b| (b.folder.as_deref().unwrap(), b.url.as_str())).collect();
         assert_eq!(folders, [("Work", "https://in1.example/"), ("Docs", "https://in2.example/"), ("Loop", "https://inl.example/")], "a folder in itself comes once");
         assert_eq!(s.tabs.iter().map(|t| t.url.as_str()).collect::<Vec<_>>(), ["https://today.example/", "https://a.example/", "https://b.example/"]);
+        assert_eq!(s.left_out, 1, "the page of an extension is counted");
         assert_eq!(s.splits, [ImportedSplit { a: "https://a.example/".into(), b: "https://b.example/".into(), stacked: false }]);
         let s = &spaces[1];
         assert_eq!((s.name.as_str(), s.pins[0].url.as_str(), s.tabs[0].url.as_str()), ("Space 2", "https://client.example/", "https://two.example/"));
