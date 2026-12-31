@@ -1078,9 +1078,13 @@ const SETTING_OPEN_PREFIX: &str = "setting:open:";
 const SETTING_ERR_PREFIX: &str = "setting:err:";
 const SETTING_PAGE_PREFIX: &str = "setting:page:";
 
-/// Whether `query` is an everyday name of the Light or dark setting.
-pub(crate) fn names_light_or_dark(query: &str) -> bool {
-    ["dark", "dark mode", "dark theme", "light mode", "night mode"].contains(&query.trim().to_ascii_lowercase().as_str())
+/// The choice of the Light or dark setting that `query` names, when it is an everyday name of it.
+pub(crate) fn names_light_or_dark(query: &str) -> Option<&'static str> {
+    match query.trim().to_ascii_lowercase().as_str() {
+        "dark" | "dark mode" | "dark theme" | "night mode" => Some("dark"),
+        "light mode" => Some("light"),
+        _ => None,
+    }
 }
 
 /// Dynamic setting rows injected into the unscoped command bar:
@@ -1129,7 +1133,7 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
     }
 
     // "dark" and the like: words people know the setting by, though its title starts with another.
-    if names_light_or_dark(&ql)
+    if names_light_or_dark(&ql).is_some()
         && let Some(spec) = find("pages.scheme")
     {
         out.push(ModCommand { id: format!("{SETTING_OPEN_PREFIX}{}", spec.key), title: format!("{}: {}", spec.title, display_value(s.config(), spec)), keywords: format!("{ql} {}", spec.keywords) });

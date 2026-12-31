@@ -283,6 +283,7 @@ impl State {
                 }
                 self.open_settings_section(crate::settings::Section::General);
                 crate::bookmark_import::open(self);
+                tx.focus_when_shown(crate::bookmark_import::SOURCE_KEY, tx.focus_visible());
             }
             Action::Downloads => self.open_downloads_drawer(tx),
             Action::ChromiumSettings => self.open_tab("chrome://settings"),

@@ -1,11 +1,16 @@
 $ sh verify/cargo-test.sh -q -p lointain-core --lib -- commands::tests::everyday_words commands::tests::commands_with_nothing
 mutate everyday-words
 files crates/core/src/commands.rs
-planted 15 edits from the list you wrote.
-killed    15. The check failed on a planted defect.
-survived  0. The check passed with the defect in place.
+planted 18 edits from the list you wrote.
+killed    17. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     15 of 15 caught of the defects that ran, 100%.
+score     17 of 18 caught of the defects that ran, 94.4%.
+
+survivors. Each is a defect the check did not notice.
+  crates/core/src/commands.rs:1090  edit: no shade for commands on many tabs
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,18 +18,21 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/commands.rs:208  edit: everyday order: Close tab after New tab, Shortcuts out. exit 101
-  killed    crates/core/src/commands.rs:1577  edit: ties go by title again. exit 101
-  killed    crates/core/src/commands.rs:1064  edit: Close tab offered with no tab. exit 101
-  killed    crates/core/src/commands.rs:1065  edit: Find and Mute offered on Lointain's own pages. exit 101
-  killed    crates/core/src/commands.rs:1066  edit: split commands offered with no split. exit 101
-  killed    crates/core/src/commands.rs:1069  edit: Import and Sleep offered in private browsing. exit 101
-  killed    crates/core/src/commands.rs:1067  edit: saved-link commands offered on a tab that never left. exit 101
-  killed    crates/core/src/commands.rs:998  edit: unfinished phrases run a command. exit 101
-  killed    crates/core/src/commands.rs:1078  edit: no shade for commands on many tabs. exit 101
-  killed    crates/core/src/commands.rs:1541  edit: memory puts other tabs to sleep. exit 101
-  killed    crates/core/src/commands.rs:1821  edit: the start of a later title word leads. exit 101
-  killed    crates/core/src/commands.rs:1805  edit: new tab loses to New tab in split. exit 101
-  killed    crates/core/src/commands.rs:1532  edit: other names skipped by the letter mask. exit 101
-  killed    crates/core/src/commands.rs:422  edit: tabs is no word of Close tab. exit 101
-  killed    crates/core/src/commands.rs:423  edit: volume mutes the tab. exit 101
+  killed    crates/core/src/commands.rs:209  edit: everyday order swapped. exit 101
+  killed    crates/core/src/commands.rs:1595  edit: pages lead over an everyday name. exit 101
+  killed    crates/core/src/commands.rs:1596  edit: pages crowd a command out. exit 101
+  killed    crates/core/src/commands.rs:1077  edit: print and zoom offered on Lointain's own pages. exit 101
+  killed    crates/core/src/commands.rs:1074  edit: split offered with no tab. exit 101
+  killed    crates/core/src/commands.rs:1819  edit: for checks for updates. exit 101
+  killed    crates/core/src/commands.rs:398  edit: tabs is no name of Close tab. exit 101
+  killed    crates/core/src/commands.rs:1589  edit: ties go by title again. exit 101
+  killed    crates/core/src/commands.rs:1078  edit: split commands offered with no split. exit 101
+  killed    crates/core/src/commands.rs:1081  edit: Import and Sleep offered in private browsing. exit 101
+  killed    crates/core/src/commands.rs:1079  edit: saved-link commands offered on a tab that never left. exit 101
+  killed    crates/core/src/commands.rs:1008  edit: unfinished phrases run a command. exit 101
+  survived  crates/core/src/commands.rs:1090  edit: no shade for commands on many tabs
+  killed    crates/core/src/commands.rs:1553  edit: memory puts other tabs to sleep. exit 101
+  killed    crates/core/src/commands.rs:1852  edit: the start of a later title word leads. exit 101
+  killed    crates/core/src/commands.rs:1836  edit: new tab loses to New tab in split. exit 101
+  killed    crates/core/src/commands.rs:1544  edit: other names skipped by the letter mask. exit 101
+  killed    crates/core/src/commands.rs:433  edit: volume mutes the tab. exit 101

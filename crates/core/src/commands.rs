@@ -203,22 +203,24 @@ impl Action {
     /// and more.
     pub const UNLISTED: [Action; 2] = [Action::ReleaseTab, Action::ReleaseFolder];
     /// What people reach for most, the likeliest first: among commands that match what was typed
-    /// equally well, these come first, in this order.
-    const EVERYDAY: [Action; 16] = [
+    /// equally well, these come first, in this order. A whole word of their name also leads over
+    /// the pages that have it: "tab" does the same after a visit to "Table tennis".
+    const EVERYDAY: [Action; 17] = [
         Action::CloseTab,
         Action::NewTab,
-        Action::Reload,
         Action::FindInPage,
+        Action::CopyUrl,
+        Action::Reload,
         Action::Settings,
         Action::Shortcuts,
         Action::History,
         Action::Downloads,
         Action::ToggleSidebar,
-        Action::CopyUrl,
         Action::KeepTab,
         Action::SplitWith,
         Action::PinTab,
         Action::MuteTab,
+        Action::ClearHistory,
         Action::ImportBookmarks,
         Action::NewSpace,
     ];
@@ -379,6 +381,12 @@ impl Action {
             Action::Quit => "Quit Lointain",
         }
     }
+    /// Whether `ql`, in lower case, is its title, another one, or a word that says something of its
+    /// title.
+    fn is_named(self, ql: &str) -> bool {
+        let title = self.title().to_lowercase();
+        title == ql || self.other_titles().contains(&ql) || (ql.len() >= 3 && !is_small(ql) && title.split(|c: char| !c.is_alphanumeric()).any(|w| w == ql))
+    }
     /// What earlier builds and other browsers call the command, in lower case. Someone who types
     /// that gets the command first.
     fn other_titles(self) -> &'static [&'static str] {
@@ -387,6 +395,8 @@ impl Action {
             Action::LetGoFolder => &["archive this folder", "archive folder"],
             Action::Shelf => &["archived spaces", "archived folders"],
             Action::KeepTab => &["keep link", "bookmark", "bookmark tab", "bookmark this tab", "bookmark this page"],
+            Action::CloseTab => &["tabs"],
+            Action::Shortcuts => &["shortcut"],
             Action::Extensions => &["extension"],
             Action::ReleaseTab => &["move to regular tabs"],
             Action::ReleaseFolder => &["move folder to regular tabs"],
@@ -419,7 +429,7 @@ impl Action {
             Action::Settings => "preferences customize options config shortcuts search",
             Action::Welcome => "onboarding setup migrate import browser",
             Action::NewTab => "tabs",
-            Action::CloseTab => "remove tabs",
+            Action::CloseTab => "remove",
             Action::MuteTab => "unmute",
             Action::PinTab => "favorite tile",
             Action::KeepTab => "keep link preserve bookmark save marker",
@@ -441,7 +451,7 @@ impl Action {
             Action::Back | Action::Forward => "history navigate",
             Action::CopyUrl => "link clipboard share",
             Action::FindInPage => "",
-            Action::Shortcuts => "keys.toml rebind hotkeys shortcut shortcuts keyboard bindings",
+            Action::Shortcuts => "keys.toml rebind hotkeys shortcuts keyboard bindings",
             Action::OpenConfig => "settings preferences options customize toml",
             Action::LoadExtension => "addon plugin install unpacked",
             Action::Extensions => "addon plugin chrome://extensions lointain://extensions remove uninstall disable enable site access permissions",
@@ -1061,8 +1071,10 @@ impl Facts {
             Action::KeepFolder | Action::LetGoFolder | Action::DuplicateFolder | Action::SearchInFolder | Action::FolderColour => self.in_folder,
             // Always reachable outside private browsing: an empty shelf says so.
             Action::Shelf => !self.private,
-            Action::CloseTab | Action::PinTab | Action::KeepTab => self.tab,
-            Action::FindInPage | Action::MuteTab => self.website,
+            Action::CloseTab | Action::PinTab | Action::KeepTab | Action::MoveTabUp | Action::MoveTabDown | Action::SplitWith | Action::NewTabInSplit => self.tab,
+            // What Chromium does to a page. Lointain draws its own pages itself.
+            Action::FindInPage | Action::MuteTab | Action::CopyUrl | Action::Reload | Action::Back | Action::Forward => self.website,
+            Action::Print | Action::DevTools | Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => self.website,
             Action::FlipSplit | Action::SwapSplit | Action::FocusOtherSplit | Action::Unsplit => self.split,
             Action::ReturnToOriginal | Action::UpdateSavedUrl => self.away,
             // Private tabs never sleep, and bookmarks go into a Space that stays.
@@ -1575,6 +1587,20 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     let by_title = |a: &Item, b: &Item| if a.kind == Kind::History { std::cmp::Ordering::Equal } else { a.title.cmp(&b.title) };
     let everyday = |i: &Item| if let Target::Action(a) = i.target { a.everyday() } else { Action::EVERYDAY.len() };
     out.sort_by(|a, b| b.score.cmp(&a.score).then(a.kind.cmp(&b.kind)).then_with(|| everyday(a).cmp(&everyday(b))).then_with(|| by_title(a, b)));
+    // The best command: one typed by name stays in sight however many pages match, and an everyday
+    // one leads over them. A Space of that very name is still a search first.
+    if let Some(at) = out.iter().position(|i| i.kind == Kind::Command) {
+        let space = b.spaces.iter().any(|s| !s.private && s.name.trim().eq_ignore_ascii_case(q));
+        let to = match out[at].target {
+            Target::Action(a) if !space && a.everyday() < Action::EVERYDAY.len() && a.is_named(ql) => 0,
+            _ if out[at].score >= WORD - 200 => 7,
+            _ => at,
+        };
+        if to < at {
+            let command = out.remove(at);
+            out.insert(to, command);
+        }
+    }
     out.truncate(9);
 
     match typed {
@@ -1788,6 +1814,11 @@ fn loose(t: &[char]) -> (Vec<char>, Vec<usize>) {
     (out, map)
 }
 
+/// Words of the titles that say nothing by themselves: "for" is no name of Check for updates.
+fn is_small(word: &str) -> bool {
+    matches!(word, "the" | "and" | "for" | "with" | "this" | "out" | "other")
+}
+
 /// A command matches on its title, or on a keyword that starts with the query. Scattered
 /// letters across keywords ("arc" in "toggle sidebar … recent") are noise, not a match.
 /// `whole_words`: of a built-in command, whose title is made of ordinary words, only the first word
@@ -1799,7 +1830,7 @@ fn command_score_prepared(pq: &PreparedQuery, title: &str, title_lower: &str, wo
     }
     // A whole keyword ("settings" for Open config folder) is as strong as a title prefix.
     // The whole title typed ("history") beats a command that only lists it as a keyword.
-    if ql.len() >= 3 {
+    if ql.len() >= 3 && !(whole_words && is_small(ql)) {
         // Of several words ("new tab"), it also beats a longer title that starts with it.
         if title_lower == ql {
             return Some((if ql.contains(' ') { PREFIX } else { WORD } + 100, vec![]));

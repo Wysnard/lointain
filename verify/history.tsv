@@ -8398,3 +8398,10 @@ ts	id	event	commit	hash	note	result
 2026-12-31T06:04:35Z	rank-equivalence	sync	37938136	4d7af023bb39bdd7	Judge round 1: a later title word's start no longer leads, other names need their last word, Sleep only for its own words; the history pass and score are untouched	holds
 2026-12-31T06:04:35Z	score-early-reject	run	37938136	90dfe7f51d703a9d	exit 0, 0.6 s	holds
 2026-12-31T06:04:36Z	score-early-reject	sync	37938136	90dfe7f51d703a9d	Judge round 1: a later title word's start no longer leads, other names need their last word, Sleep only for its own words; the history pass and score are untouched	holds
+2026-12-31T06:19:24Z	everyday-words	mutate	5e0be29c	b226d88cc7dcd059	killed 17, survived 1, invalid 0. 18 planted. Report in verify/mutation/everyday-words.txt	killed 17 of 18
+2026-12-31T06:20:04Z	everyday-words	run	5e0be29c	b226d88cc7dcd059	exit 0, 1.2 s	holds
+2026-12-31T06:20:06Z	everyday-words	sync	5e0be29c	b226d88cc7dcd059	Judge round 2: an everyday command typed by name leads over pages and none is crowded out; page commands need a website; small words are no names	holds
+2026-12-31T06:20:06Z	rank-prefix	run	5e0be29c	b226d88cc7dcd059	exit 0, 4 s	holds
+2026-12-31T06:20:10Z	rank-prefix	sync	5e0be29c	b226d88cc7dcd059	Judge round 2: an everyday command typed by name leads over pages and none is crowded out; page commands need a website; small words are no names	holds
+2026-12-31T06:20:11Z	rank-equivalence	run	5e0be29c	3ae64a6c0ceddb20	exit 0, 2 s	holds
+2026-12-31T06:20:13Z	rank-equivalence	sync	5e0be29c	3ae64a6c0ceddb20	Judge round 2: an everyday command typed by name leads over pages and none is crowded out; page commands need a website; small words are no names	holds

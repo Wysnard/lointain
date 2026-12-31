@@ -4,6 +4,7 @@
 
 use crate::common::*;
 use lointain::state::{BarMode, State};
+use lointain_core::commands::Kind;
 use lointain_core::scope::{BarScope, CommandScope};
 use lointain_core::url as core_url;
 use rune::{Key, Mods, Runtime, Tx};
@@ -297,10 +298,16 @@ fn everyday_words_run_what_the_buttons_do() {
     run_words(&mut rt, "mute");
     assert!(rt.state.audio.effective_muted(&rt.state, on));
     rt.key(cmd('t'));
+    // The word for the other way round leads; this one only lists it, and Return does not undo it.
     type_text(&mut rt, "mute");
-    assert_eq!(rt.state.results()[0].title, "Unmute tab");
-    press(&mut rt, Key::Enter);
+    assert!(rt.state.results()[0].kind == Kind::Search && rt.state.results()[1].title == "Unmute tab", "{:?}", rt.state.results());
+    press(&mut rt, Key::Escape);
+    run_words(&mut rt, "unmute");
     assert!(!rt.state.audio.effective_muted(&rt.state, on));
+    rt.key(cmd('t'));
+    type_text(&mut rt, "unmute");
+    assert_eq!(rt.state.results()[0].kind, Kind::Search, "nothing is muted");
+    press(&mut rt, Key::Escape);
 
     run_words(&mut rt, "new tab");
     assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::NewTab && rt.state.bar.query.text.is_empty(), "the empty bar, as ⌘T");
@@ -311,11 +318,14 @@ fn everyday_words_run_what_the_buttons_do() {
     run_words(&mut rt, "bookmarks");
     assert!(rt.state.settings.section == lointain::settings::Section::General && rt.state.bookmark_import.active);
     assert!(!rt.state.bookmark_import.loading, "a test looks at no real browser");
+    rt.frame(0.1);
+    assert!(info_of(&rt, "settings-import-source").unwrap().focused, "the keys go on from there");
 
     for words in ["dark", "dark mode", "dark theme", "light mode", "night mode"] {
         run_words(&mut rt, words);
         assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::SettingEdit("pages.scheme"))), "{words}");
-        rt.update(|s, tx| s.close_bar(tx));
+        press(&mut rt, Key::Enter);
+        assert_eq!(rt.state.config().pages.scheme, if words == "light mode" { "light" } else { "dark" }, "{words}: the one it names is selected");
     }
 }
 

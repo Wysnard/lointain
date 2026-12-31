@@ -767,11 +767,19 @@ impl State {
         }
         // "dark mode" is that setting's everyday name: it opens the choice, before the web search.
         if completion.is_none()
-            && crate::settings::names_light_or_dark(&self.bar.query.text)
+            && crate::settings::names_light_or_dark(&self.bar.query.text).is_some()
             && let Some(pos) = items.iter().position(|it| matches!(&it.target, Target::Mod(m) if m == "setting:open:pages.scheme"))
         {
             let row = items.remove(pos);
             items.insert(0, row);
+        }
+        // "unmute" where nothing is muted, or "mute" where it is, would do the opposite: Return
+        // searches, and the command is the row under it.
+        if items.len() > 1
+            && items[0].target == Target::Action(Action::MuteTab)
+            && self.b.current().active.is_some_and(|t| self.audio.effective_muted(self, t)) != self.bar.query.text.trim().to_lowercase().starts_with("unm")
+        {
+            items.swap(0, 1);
         }
         // An agent's bare name ("codex") finds the choice of agent, and Return still searches for it.
         if !self.bar.query.text.trim().contains(char::is_whitespace)
@@ -949,7 +957,12 @@ impl State {
         {
             self.bar.saved_query = self.bar.query.text.clone();
             self.bar.saved_sel = self.bar.sel;
+            // "dark" has said which one: it is selected, and still a Return away.
+            let wanted = crate::settings::names_light_or_dark(&self.bar.query.text).filter(|_| key == "pages.scheme");
             self.enter_command_scope(CommandScope::SettingEdit(key));
+            if let Some(at) = wanted.and_then(|w| self.scope_items().iter().position(|i| matches!(&i.target, FollowupTarget::SetConfig { raw, .. } if raw == w))) {
+                self.bar.sel = at;
+            }
             tx.instant();
             return;
         }

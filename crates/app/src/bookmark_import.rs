@@ -248,6 +248,9 @@ pub fn resolved_dest_space(s: &State) -> Option<SpaceId> {
     s.b.spaces.iter().find(|sp| !sp.private).map(|sp| sp.id)
 }
 
+/// The menu of browsers and files to import from.
+pub(crate) const SOURCE_KEY: &str = "settings-import-source";
+
 /// Opens the inline Import bookmarks view inside Settings → General.
 pub fn open(s: &mut State) {
     s.bookmark_import.active = true;
@@ -840,7 +843,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         ImportSource::File { .. } => "",
     };
     // A file is no choice of the list: its name stands where a browser's would.
-    let source_btn = Dropdown::new(l, "settings-import-source", "Import from")
+    let source_btn = Dropdown::new(l, SOURCE_KEY, "Import from")
         .options(browsers)
         .current(picked)
         .placeholder(st.source.label())
