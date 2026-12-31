@@ -232,7 +232,7 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
         esc(&mut rt.state);
         assert!(!lointain::agent_pill::card_open(&rt.state) && rt.state.renaming.is_some());
 
-        // When `tab_menu` IS open, `tab_menu` beats `agent_pill` because `lib.rs` gates
+        // When `tab_menu` or `page_menu` IS open, the menu beats `agent_pill` because `lib.rs` gates
         // `agent_pill::key_beside` on `s.tab_menu.is_none() && s.page_menu.is_none()`.
         rt.state.renaming = None;
         send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
@@ -241,6 +241,16 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
         rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], format!("tab-{}", tab.0), true);
         esc(&mut rt.state);
         assert!(rt.state.tab_menu.is_none() && lointain::agent_pill::card_open(&rt.state), "tab_menu beats agent_pill");
+
+        rt.state.page_menu = Some(lointain::page_menu::PageMenu {
+            ctx: page_menu_at(61, tab.0),
+            tab,
+            section: lointain::page_menu::Section::Root,
+            keys: Default::default(),
+            blurred: None,
+        });
+        esc(&mut rt.state);
+        assert!(rt.state.page_menu.is_none() && lointain::agent_pill::card_open(&rt.state), "page_menu beats agent_pill");
     }
 
     // Part B: Full stack unwind across all remaining layers in `crate::on_key`.
@@ -292,6 +302,7 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
     });
     rt.state.welcome.open = true;
     rt.state.settings.recording_key = Some("bar.open".into());
+    rt.state.ext_manager.recording_shortcut = Some(("ext-demo".into(), "_execute_action".into()));
     rt.state.site_info = Some(lointain::site_info::SiteInfo {
         tab: active_tab,
         origin: "https://example.com".into(),
@@ -368,9 +379,21 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
     assert!(rt.state.creating_space.is_none() && rt.state.folder_editor.is_some(), "8: creating_space");
     esc(&mut rt.state);
     assert!(rt.state.folder_editor.is_none() && rt.state.welcome.open && rt.state.settings.recording_key.is_some(), "9: folder_editor");
-    // 10. `welcome::on_key` passes Escape through (does NOT close welcome) -> hits shortcut recording!
+    // 10. `welcome::on_key` passes Escape through (does NOT close welcome) -> hits shortcut
+    //     recording (`ext_manager.recording_shortcut` first inside `settings::on_key`, then
+    //     `settings.recording_key`!).
     esc(&mut rt.state);
-    assert!(rt.state.welcome.open && rt.state.settings.recording_key.is_none(), "10: welcome passes Esc through to recording_key");
+    assert!(
+        rt.state.welcome.open
+            && rt.state.ext_manager.recording_shortcut.is_none()
+            && rt.state.settings.recording_key.is_some(),
+        "10a: welcome passes Esc through to ext_manager.recording_shortcut first"
+    );
+    esc(&mut rt.state);
+    assert!(
+        rt.state.welcome.open && rt.state.settings.recording_key.is_none(),
+        "10b: welcome passes Esc through to settings.recording_key next"
+    );
     rt.state.welcome.open = false; // clear welcome so `sidebar_keys` is no longer overtaken later
     esc(&mut rt.state);
     assert!(rt.state.site_info.is_none() && rt.state.zoom_popover.is_some(), "11: site_info");
@@ -606,10 +629,14 @@ fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
         let mut tx = Tx::default();
         assert!(rt.state.cancel_confirm(&mut tx));
         assert!(rt.state.queued_moves.is_empty(), "cancel_confirm drains queued_moves immediately");
-        if let Some(req) = rt.state.pending_move.as_ref().map(|p| p.req) {
-            r.borrow_mut().deliver(Event::Busy { tab: tab_b.0, req, busy: false });
-            rt.frame(1.0 / 60.0);
-        }
+        let req = rt
+            .state
+            .pending_move
+            .as_ref()
+            .expect("queued cross-jar tab_b move must arm pending_move")
+            .req;
+        r.borrow_mut().deliver(Event::Busy { tab: tab_b.0, req, busy: false });
+        rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.b.tab(tab_b).unwrap().space, sp2);
 
         rt.state.confirm = Some(lointain::confirm::SpaceConfirm::MoveBusy {
