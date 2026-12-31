@@ -855,8 +855,8 @@ examples! {
     }
 
     /// Title beside a button
-    /// The `action` is about all the card holds. `stacked` puts it under the title, where there is no
-    /// room beside it.
+    /// The `action` is about all the card holds. `stacked` puts it under the words, where there is no
+    /// room beside the title.
     fn card_heading(l, _) {
         Card::new(l)
             .title("Updates")

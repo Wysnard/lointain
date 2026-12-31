@@ -797,7 +797,7 @@ agents.program           Claude Code              [claude|codex]
 sidebar.extensions       On                       [bool (true|false)]
 sidebar.extension_open   Popup over page          [popover|tab]
 sidebar.popup            Top right                [right|left]
-sidebar.pinned_extensions None                     [list]
+sidebar.pinned_extensions All                      [list]
 extensions               None                     [list]
 stderr:
 
@@ -1013,8 +1013,8 @@ stdout:
     "value": "right"
   },
   {
-    "description": "Which the dock shows, in order, by their ids. None: all that have a page",
-    "display": "None",
+    "description": "The extensions the dock shows, in order, by their ids",
+    "display": "All",
     "key": "sidebar.pinned_extensions",
     "section": "EXTENSIONS",
     "title": "Pinned dock extensions",

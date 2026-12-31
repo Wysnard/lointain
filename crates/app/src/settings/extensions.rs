@@ -84,11 +84,18 @@ fn home_space(s: &State) -> Option<&str> {
     s.b.spaces.iter().find(|sp| !sp.private && sp.jar == lointain_core::JarId::ORIGINAL).map(|sp| sp.name.as_str())
 }
 
+/// Loaded from a folder here, by hand: it is in no list the other Spaces are given.
+fn by_hand(s: &State, i: &ExtInfo) -> bool {
+    i.unpacked() && crate::ext_manager::startup_folders_of(s, &i.id).is_empty()
+}
+
 /// Each Space is its own Chromium profile (`jars.rs`), and extensions follow profiles: say how.
 pub fn spaces_note(s: &State) -> String {
-    let runs = "Extensions from the Web Store and your config folder run in every Space, with the settings you choose here and separate data and sign-ins in each.";
+    let some_by_hand = s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.items.iter().any(|i| by_hand(s, i)));
+    let which = if some_by_hand { "All but what you loaded from a folder" } else { "These" };
+    let runs = format!("{which} run in every Space with the settings you choose here, each with its own data and sign-ins.");
     match home_space(s) {
-        Some(n) => format!("{runs} Get extensions opens the store in {n}. What you add reaches your other Spaces the next time Lointain starts."),
+        Some(n) => format!("{runs} New ones are added in {n} and reach your other Spaces the next time Lointain starts."),
         None => format!("{runs} You can\u{2019}t add new ones from the Web Store: the Space it adds them to was deleted."),
     }
 }
@@ -324,9 +331,7 @@ fn details(s: &State, l: &Look, m: &RowModel, narrow: bool, dev: bool) -> El {
     if !i.description.is_empty() {
         d = d.child(text(i.description.clone()).font(l.small()).color(l.muted_foreground).wrap());
     }
-    // Loaded here, by hand: it is in no list the other Spaces are given.
-    if i.unpacked()
-        && crate::ext_manager::startup_folders_of(s, &i.id).is_empty()
+    if by_hand(s, i)
         && let Some(home) = home_space(s)
     {
         d = d.child(note(l, format!("You loaded it from a folder, so it runs in {home} only.")).key(format!("settings-ext-only-{}", i.id)));

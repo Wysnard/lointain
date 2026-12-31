@@ -613,7 +613,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("sidebar"),
         field: "pinned_extensions",
         title: "Pinned dock extensions",
-        description: "Which the dock shows, in order, by their ids. None: all that have a page",
+        description: "The extensions the dock shows, in order, by their ids",
         keywords: "extensions pin dock toolbar sidebar buttons",
         section: SettingSection::Extensions,
         kind: SettingKind::StringList {
@@ -921,7 +921,8 @@ pub fn display_value(cfg: &Config, spec: &SettingSpec) -> String {
         },
         TomlValue::StrArray(items) => {
             if items.is_empty() {
-                "None".into()
+                // With none chosen, the dock shows every extension that has a page.
+                if spec.id == SettingId::SidebarPinnedExtensions { "All".into() } else { "None".into() }
             } else {
                 items.join(", ")
             }

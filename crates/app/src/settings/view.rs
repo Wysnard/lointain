@@ -575,7 +575,8 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             } else {
                 None
             };
-            sec = sec.action(space_picker).stacked(narrow);
+            // Which Space comes before its colours, also where it has a line of its own.
+            sec = if narrow { sec.children(space_picker) } else { sec.action(space_picker) };
 
             let show_labels = s.config().icon_labels;
             let swatches = row()
@@ -1899,13 +1900,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
         }
     });
     let developer = finds(query, &["extensions"], "developer mode developers load unpacked extension folder update now reload inspect errors").then(|| super::extensions::developer_card(s, l, compact));
-    // The list is as long as what is installed. On the page it leads all the same; a search that
-    // finds a short card too shows that one first, not under the list.
-    if query.is_some() {
-        developer.into_iter().chain(dock).chain(installed).collect()
-    } else {
-        installed.into_iter().chain(dock).chain(developer).collect()
-    }
+    installed.into_iter().chain(dock).chain(developer).collect()
 }
 
 // ---- reusable primitives ------------------------------------------------------------------------

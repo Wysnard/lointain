@@ -8390,3 +8390,4 @@ ts	id	event	commit	hash	note	result
 2026-12-31T06:13:37Z	bar-settings-plain	run	a07bb22c	435c501e4fae39cd	exit 0, 0.2 s	holds
 2026-12-31T06:15:13Z	bar-settings-plain	mutate	a07bb22c	435c501e4fae39cd	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/bar-settings-plain.txt	killed 10 of 10
 2026-12-31T06:15:22Z	bar-settings-plain	sync	a07bb22c	435c501e4fae39cd	read the rows, what_fits, plain_error and all_keys after round 1; 10 of 10 planted defects caught	holds
+2026-12-31T06:29:11Z	bar-settings-plain	mutate	50bf41bd	3bff652a3b4cb2b5	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/bar-settings-plain.txt	killed 10 of 10

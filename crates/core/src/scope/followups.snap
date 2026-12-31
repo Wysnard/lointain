@@ -1601,8 +1601,8 @@ Command | Open extensions in | A small popup over the page, or a full tab | Choo
     = Popup over page
 Command | Extension popup corner | Open extension popups at top right or top left of the page | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
     = Top right
-Command | Pinned dock extensions | Which the dock shows, in order, by their ids. None: all that have a page | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
-    = None
+Command | Pinned dock extensions | The extensions the dock shows, in order, by their ids | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+    = All
 Command | Unpacked extensions | Folders loaded when Lointain starts. A change waits for the next start | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
     = None
 Command | Keyboard shortcuts | Rebind, unbind, or reset any shortcut | Browse | EnterScope(Shortcuts) | None | Some("SHORTCUTS") | false
@@ -1620,6 +1620,8 @@ Command | Show icon labels | Show short text captions on icon pickers in Setting
     = Off
 Command | Delete shelved items after | What you let go is then deleted for good, a Space with its logins | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
     = 30 days
+Command | Pinned dock extensions | The extensions the dock shows, in order, by their ids | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+    = All
 Command | Download folder | Folder where downloaded files are saved automatically | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
     = ~/Downloads
 Command | Search suggestions | Searches offered in the command bar as you type | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
@@ -1650,8 +1652,6 @@ Command | Ask your agent from the command bar | ⌥↵ hands it what you typed. 
     = On
 Command | Restore previous session | Bring back open tabs. Spaces, folders, pinned and kept tabs always return | Turn off | SetConfig { key: "restore_session", raw: "false" } | None | Some("TABS") | false
     = On
-Command | Pinned dock extensions | Which the dock shows, in order, by their ids. None: all that have a page | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
-    = None
 Command | Swipe between Spaces | Two fingers sideways on the sidebar go to the next or previous Space | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | None | Some("SPACES AND LOGINS") | false
     = On
 ## settings default "dark"
@@ -1669,8 +1669,8 @@ Command | Sleep tabs after | How long a tab stays out of view before its page is
     = 2 h
 Command | Extension dock in sidebar | Show installed extensions in a dock above the Spaces bar | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | None | Some("EXTENSIONS") | false
     = On
-Command | Pinned dock extensions | Which the dock shows, in order, by their ids. None: all that have a page | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
-    = None
+Command | Pinned dock extensions | The extensions the dock shows, in order, by their ids | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+    = All
 Command | Offer to save passwords | Kept in the Space you type them in. A password manager does it better | Turn on | SetConfig { key: "privacy.save_passwords", raw: "true" } | None | Some("SPACES AND LOGINS") | false
     = Off
 Command | Agent for your tasks | The agent your tasks go to: Claude Code or Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
@@ -1708,8 +1708,8 @@ Command | Window transparency | How much shows through the frame and right-click
     = Medium
 Command | Tabs kept awake | Past this many, the tab you left longest ago goes to sleep | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
     = No limit
-Command | Pinned dock extensions | Which the dock shows, in order, by their ids. None: all that have a page | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
-    = None
+Command | Pinned dock extensions | The extensions the dock shows, in order, by their ids | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+    = All
 Command | Agent for your tasks | The agent your tasks go to: Claude Code or Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
     = Claude Code
 Command | Sleep tabs after | How long a tab stays out of view before its page is let go | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
@@ -1962,31 +1962,31 @@ Command | Off |  | Apply | SetConfig { key: "search.suggest", raw: "off" } | Non
 ## setting_edit default search.suggest "auto"
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Current | SetConfig { key: "search.suggest", raw: "auto" } | Some("Current") | Some("MODES") | false
 ## setting_edit default search.suggest "90"
-Command | Invalid suggest value “90” | invalid “Search suggestions” value: Search URL must start with https:// or http://. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Current | SetConfig { key: "search.suggest", raw: "auto" } | Some("Current") | Some("MODES") | false
 Command | Off |  | Apply | SetConfig { key: "search.suggest", raw: "off" } | None | Some("MODES") | false
 ## setting_edit default search.suggest "3 h"
-Command | Invalid suggest value “3 h” | invalid “Search suggestions” value: Search URL cannot contain spaces. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Current | SetConfig { key: "search.suggest", raw: "auto" } | Some("Current") | Some("MODES") | false
 Command | Off |  | Apply | SetConfig { key: "search.suggest", raw: "off" } | None | Some("MODES") | false
 ## setting_edit default search.suggest "30 m"
-Command | Invalid suggest value “30 m” | invalid “Search suggestions” value: Search URL cannot contain spaces. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Current | SetConfig { key: "search.suggest", raw: "auto" } | Some("Current") | Some("MODES") | false
 Command | Off |  | Apply | SetConfig { key: "search.suggest", raw: "off" } | None | Some("MODES") | false
 ## setting_edit default search.suggest "never"
-Command | Invalid suggest value “never” | invalid “Search suggestions” value: Search URL must start with https:// or http://. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Current | SetConfig { key: "search.suggest", raw: "auto" } | Some("Current") | Some("MODES") | false
 Command | Off |  | Apply | SetConfig { key: "search.suggest", raw: "off" } | None | Some("MODES") | false
 ## setting_edit default search.suggest "soonish"
-Command | Invalid suggest value “soonish” | invalid “Search suggestions” value: Search URL must start with https:// or http://. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Current | SetConfig { key: "search.suggest", raw: "auto" } | Some("Current") | Some("MODES") | false
 Command | Off |  | Apply | SetConfig { key: "search.suggest", raw: "off" } | None | Some("MODES") | false
 ## setting_edit default search.suggest "Kagi"
-Command | Invalid suggest value “Kagi” | invalid “Search suggestions” value: Search URL must start with https:// or http://. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Current | SetConfig { key: "search.suggest", raw: "auto" } | Some("Current") | Some("MODES") | false
 Command | Off |  | Apply | SetConfig { key: "search.suggest", raw: "off" } | None | Some("MODES") | false
 ## setting_edit default search.suggest "duck"
-Command | Invalid suggest value “duck” | invalid “Search suggestions” value: Search URL must start with https:// or http://. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Current | SetConfig { key: "search.suggest", raw: "auto" } | Some("Current") | Some("MODES") | false
 Command | Off |  | Apply | SetConfig { key: "search.suggest", raw: "off" } | None | Some("MODES") | false
 ## setting_edit default search.suggest "https://x.example/?q={}"
@@ -1994,11 +1994,11 @@ Command | Use custom suggest URL “https://x.example/?q={}” |  | Save | SetCo
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Current | SetConfig { key: "search.suggest", raw: "auto" } | Some("Current") | Some("MODES") | false
 Command | Off |  | Apply | SetConfig { key: "search.suggest", raw: "off" } | None | Some("MODES") | false
 ## setting_edit default search.suggest "two"
-Command | Invalid suggest value “two” | invalid “Search suggestions” value: Search URL must start with https:// or http://. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Current | SetConfig { key: "search.suggest", raw: "auto" } | Some("Current") | Some("MODES") | false
 Command | Off |  | Apply | SetConfig { key: "search.suggest", raw: "off" } | None | Some("MODES") | false
 ## setting_edit default search.suggest "bad value"
-Command | Invalid suggest value “bad value” | invalid “Search suggestions” value: Search URL cannot contain spaces. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Current | SetConfig { key: "search.suggest", raw: "auto" } | Some("Current") | Some("MODES") | false
 Command | Off |  | Apply | SetConfig { key: "search.suggest", raw: "off" } | None | Some("MODES") | false
 ## setting_edit default restore_session ""
@@ -2419,7 +2419,7 @@ Command | Open extensions in | A small popup over the page, or a full tab | Choo
     = Full tab
 Command | Extension popup corner | Open extension popups at top right or top left of the page | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
     = Top left
-Command | Pinned dock extensions | Which the dock shows, in order, by their ids. None: all that have a page | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+Command | Pinned dock extensions | The extensions the dock shows, in order, by their ids | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
     = one, two, three
 Command | Unpacked extensions | Folders loaded when Lointain starts. A change waits for the next start | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
     = one, two, three
@@ -2468,8 +2468,6 @@ Command | Restore previous session | Bring back open tabs. Spaces, folders, pinn
     = Off
 Command | Swipe between Spaces | Two fingers sideways on the sidebar go to the next or previous Space | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("SPACES AND LOGINS") | false
     = Off
-Command | Pinned dock extensions | Which the dock shows, in order, by their ids. None: all that have a page | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
-    = one, two, three
 ## settings changed "dark"
 Command | Light or dark | Light or dark for Lointain and websites, or as your Mac is | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
     = Dark
@@ -2483,7 +2481,7 @@ Command | Sleep tabs after | How long a tab stays out of view before its page is
     = 45 min
 Command | Extension dock in sidebar | Show installed extensions in a dock above the Spaces bar | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | None | Some("EXTENSIONS") | false
     = Off
-Command | Pinned dock extensions | Which the dock shows, in order, by their ids. None: all that have a page | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+Command | Pinned dock extensions | The extensions the dock shows, in order, by their ids | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
     = one, two, three
 Command | Offer to save passwords | Kept in the Space you type them in. A password manager does it better | Turn off | SetConfig { key: "privacy.save_passwords", raw: "false" } | None | Some("SPACES AND LOGINS") | false
     = On
@@ -2524,7 +2522,7 @@ Command | Unpacked extensions | Folders loaded when Lointain starts. A change wa
     = one, two, three
 Command | Agent for your tasks | The agent your tasks go to: Claude Code or Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
     = Codex
-Command | Pinned dock extensions | Which the dock shows, in order, by their ids. None: all that have a page | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+Command | Pinned dock extensions | The extensions the dock shows, in order, by their ids | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
     = one, two, three
 Command | Sleep tabs after | How long a tab stays out of view before its page is let go | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
     = 45 min
@@ -2835,31 +2833,31 @@ Command | Off |  | Current | SetConfig { key: "search.suggest", raw: "off" } | S
 ## setting_edit changed search.suggest "auto"
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Apply | SetConfig { key: "search.suggest", raw: "auto" } | None | Some("MODES") | false
 ## setting_edit changed search.suggest "90"
-Command | Invalid suggest value “90” | invalid “Search suggestions” value: Search URL must start with https:// or http://. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Apply | SetConfig { key: "search.suggest", raw: "auto" } | None | Some("MODES") | false
 Command | Off |  | Current | SetConfig { key: "search.suggest", raw: "off" } | Some("Current") | Some("MODES") | false
 ## setting_edit changed search.suggest "3 h"
-Command | Invalid suggest value “3 h” | invalid “Search suggestions” value: Search URL cannot contain spaces. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Apply | SetConfig { key: "search.suggest", raw: "auto" } | None | Some("MODES") | false
 Command | Off |  | Current | SetConfig { key: "search.suggest", raw: "off" } | Some("Current") | Some("MODES") | false
 ## setting_edit changed search.suggest "30 m"
-Command | Invalid suggest value “30 m” | invalid “Search suggestions” value: Search URL cannot contain spaces. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Apply | SetConfig { key: "search.suggest", raw: "auto" } | None | Some("MODES") | false
 Command | Off |  | Current | SetConfig { key: "search.suggest", raw: "off" } | Some("Current") | Some("MODES") | false
 ## setting_edit changed search.suggest "never"
-Command | Invalid suggest value “never” | invalid “Search suggestions” value: Search URL must start with https:// or http://. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Apply | SetConfig { key: "search.suggest", raw: "auto" } | None | Some("MODES") | false
 Command | Off |  | Current | SetConfig { key: "search.suggest", raw: "off" } | Some("Current") | Some("MODES") | false
 ## setting_edit changed search.suggest "soonish"
-Command | Invalid suggest value “soonish” | invalid “Search suggestions” value: Search URL must start with https:// or http://. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Apply | SetConfig { key: "search.suggest", raw: "auto" } | None | Some("MODES") | false
 Command | Off |  | Current | SetConfig { key: "search.suggest", raw: "off" } | Some("Current") | Some("MODES") | false
 ## setting_edit changed search.suggest "Kagi"
-Command | Invalid suggest value “Kagi” | invalid “Search suggestions” value: Search URL must start with https:// or http://. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Apply | SetConfig { key: "search.suggest", raw: "auto" } | None | Some("MODES") | false
 Command | Off |  | Current | SetConfig { key: "search.suggest", raw: "off" } | Some("Current") | Some("MODES") | false
 ## setting_edit changed search.suggest "duck"
-Command | Invalid suggest value “duck” | invalid “Search suggestions” value: Search URL must start with https:// or http://. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Apply | SetConfig { key: "search.suggest", raw: "auto" } | None | Some("MODES") | false
 Command | Off |  | Current | SetConfig { key: "search.suggest", raw: "off" } | Some("Current") | Some("MODES") | false
 ## setting_edit changed search.suggest "https://x.example/?q={}"
@@ -2867,11 +2865,11 @@ Command | Use custom suggest URL “https://x.example/?q={}” |  | Save | SetCo
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Apply | SetConfig { key: "search.suggest", raw: "auto" } | None | Some("MODES") | false
 Command | Off |  | Current | SetConfig { key: "search.suggest", raw: "off" } | Some("Current") | Some("MODES") | false
 ## setting_edit changed search.suggest "two"
-Command | Invalid suggest value “two” | invalid “Search suggestions” value: Search URL must start with https:// or http://. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Apply | SetConfig { key: "search.suggest", raw: "auto" } | None | Some("MODES") | false
 Command | Off |  | Current | SetConfig { key: "search.suggest", raw: "off" } | Some("Current") | Some("MODES") | false
 ## setting_edit changed search.suggest "bad value"
-Command | Invalid suggest value “bad value” | invalid “Search suggestions” value: Search URL cannot contain spaces. (or use 'auto' / 'off') | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
+Command | Invalid value for Search suggestions | Type auto, off, or an https:// address with {} | Keep typing | Prompt | Some("Invalid") | Some("CUSTOM") | false
 Command | Auto (built-in for DuckDuckGo, Google, Kagi) |  | Apply | SetConfig { key: "search.suggest", raw: "auto" } | None | Some("MODES") | false
 Command | Off |  | Current | SetConfig { key: "search.suggest", raw: "off" } | Some("Current") | Some("MODES") | false
 ## setting_edit changed restore_session ""
@@ -3586,7 +3584,7 @@ Command | Move the keys to the sidebar |  | Rebind | EnterScope(ShortcutEdit("si
 ## shortcuts "zzzz"
 ## shortcut_edit bar.open ""
 Command | Unbind Command bar | Clears ⌘T | Unbind | SetShortcut { id: "bar.open", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
-Command | Reset Command bar to default | It gets its first keys back | Reset | SetShortcut { id: "bar.open", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Command bar to default | Back to ⌘T | Reset | SetShortcut { id: "bar.open", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit bar.open "cmd+b"
 Command | Bind Command bar to ⌘B | Currently ⌘T | Save | SetShortcut { id: "bar.open", chords: Some(["cmd+b"]), replace: false } | None | Some("NEW SHORTCUT") | false
 ## shortcut_edit bar.open "cmd+q"
@@ -3605,14 +3603,14 @@ Command | Unbind Command bar | Clears ⌘T | Unbind | SetShortcut { id: "bar.ope
 Command | Unbind Command bar | Clears ⌘T | Unbind | SetShortcut { id: "bar.open", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit bar.open "re"
 Command | Invalid chord “re” | "re" is not a key name in "re" (example: cmd+b, ctrl+shift+k, f5) | Keep typing | Prompt | Some("Invalid") | Some("NEW SHORTCUT") | false
-Command | Reset Command bar to default | It gets its first keys back | Reset | SetShortcut { id: "bar.open", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Command bar to default | Back to ⌘T | Reset | SetShortcut { id: "bar.open", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit bar.open "reset"
-Command | Reset Command bar to default | It gets its first keys back | Reset | SetShortcut { id: "bar.open", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Command bar to default | Back to ⌘T | Reset | SetShortcut { id: "bar.open", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit bar.open "clear"
 Command | Unbind Command bar | Clears ⌘T | Unbind | SetShortcut { id: "bar.open", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit bar.edit ""
 Command | Unbind Edit the address | Clears ⌘L | Unbind | SetShortcut { id: "bar.edit", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
-Command | Reset Edit the address to default | It gets its first keys back | Reset | SetShortcut { id: "bar.edit", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Edit the address to default | Back to ⌘L | Reset | SetShortcut { id: "bar.edit", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit bar.edit "cmd+b"
 Command | Bind Edit the address to ⌘B | Currently ⌘L | Save | SetShortcut { id: "bar.edit", chords: Some(["cmd+b"]), replace: false } | None | Some("NEW SHORTCUT") | false
 ## shortcut_edit bar.edit "cmd+q"
@@ -3631,14 +3629,14 @@ Command | Unbind Edit the address | Clears ⌘L | Unbind | SetShortcut { id: "ba
 Command | Unbind Edit the address | Clears ⌘L | Unbind | SetShortcut { id: "bar.edit", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit bar.edit "re"
 Command | Invalid chord “re” | "re" is not a key name in "re" (example: cmd+b, ctrl+shift+k, f5) | Keep typing | Prompt | Some("Invalid") | Some("NEW SHORTCUT") | false
-Command | Reset Edit the address to default | It gets its first keys back | Reset | SetShortcut { id: "bar.edit", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Edit the address to default | Back to ⌘L | Reset | SetShortcut { id: "bar.edit", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit bar.edit "reset"
-Command | Reset Edit the address to default | It gets its first keys back | Reset | SetShortcut { id: "bar.edit", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Edit the address to default | Back to ⌘L | Reset | SetShortcut { id: "bar.edit", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit bar.edit "clear"
 Command | Unbind Edit the address | Clears ⌘L | Unbind | SetShortcut { id: "bar.edit", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit find.open ""
 Command | Unbind Find in page | Clears ⌘F | Unbind | SetShortcut { id: "find.open", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
-Command | Reset Find in page to default | It gets its first keys back | Reset | SetShortcut { id: "find.open", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Find in page to default | Back to ⌘F | Reset | SetShortcut { id: "find.open", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit find.open "cmd+b"
 Command | Bind Find in page to ⌘B | Currently ⌘F | Save | SetShortcut { id: "find.open", chords: Some(["cmd+b"]), replace: false } | None | Some("NEW SHORTCUT") | false
 ## shortcut_edit find.open "cmd+q"
@@ -3657,14 +3655,14 @@ Command | Unbind Find in page | Clears ⌘F | Unbind | SetShortcut { id: "find.o
 Command | Unbind Find in page | Clears ⌘F | Unbind | SetShortcut { id: "find.open", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit find.open "re"
 Command | Invalid chord “re” | "re" is not a key name in "re" (example: cmd+b, ctrl+shift+k, f5) | Keep typing | Prompt | Some("Invalid") | Some("NEW SHORTCUT") | false
-Command | Reset Find in page to default | It gets its first keys back | Reset | SetShortcut { id: "find.open", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Find in page to default | Back to ⌘F | Reset | SetShortcut { id: "find.open", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit find.open "reset"
-Command | Reset Find in page to default | It gets its first keys back | Reset | SetShortcut { id: "find.open", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Find in page to default | Back to ⌘F | Reset | SetShortcut { id: "find.open", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit find.open "clear"
 Command | Unbind Find in page | Clears ⌘F | Unbind | SetShortcut { id: "find.open", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.close ""
 Command | Unbind Close tab | Clears ⌘W | Unbind | SetShortcut { id: "tab.close", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
-Command | Reset Close tab to default | It gets its first keys back | Reset | SetShortcut { id: "tab.close", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Close tab to default | Back to ⌘W | Reset | SetShortcut { id: "tab.close", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.close "cmd+b"
 Command | Bind Close tab to ⌘B | Currently ⌘W | Save | SetShortcut { id: "tab.close", chords: Some(["cmd+b"]), replace: false } | None | Some("NEW SHORTCUT") | false
 ## shortcut_edit tab.close "cmd+q"
@@ -3683,14 +3681,14 @@ Command | Unbind Close tab | Clears ⌘W | Unbind | SetShortcut { id: "tab.close
 Command | Unbind Close tab | Clears ⌘W | Unbind | SetShortcut { id: "tab.close", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.close "re"
 Command | Invalid chord “re” | "re" is not a key name in "re" (example: cmd+b, ctrl+shift+k, f5) | Keep typing | Prompt | Some("Invalid") | Some("NEW SHORTCUT") | false
-Command | Reset Close tab to default | It gets its first keys back | Reset | SetShortcut { id: "tab.close", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Close tab to default | Back to ⌘W | Reset | SetShortcut { id: "tab.close", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.close "reset"
-Command | Reset Close tab to default | It gets its first keys back | Reset | SetShortcut { id: "tab.close", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Close tab to default | Back to ⌘W | Reset | SetShortcut { id: "tab.close", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.close "clear"
 Command | Unbind Close tab | Clears ⌘W | Unbind | SetShortcut { id: "tab.close", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.reopen ""
 Command | Unbind Reopen last tab, folder or Space | Clears ⇧⌘T | Unbind | SetShortcut { id: "tab.reopen", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
-Command | Reset Reopen last tab, folder or Space to default | It gets its first keys back | Reset | SetShortcut { id: "tab.reopen", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Reopen last tab, folder or Space to default | Back to ⇧⌘T | Reset | SetShortcut { id: "tab.reopen", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.reopen "cmd+b"
 Command | Bind Reopen last tab, folder or Space to ⌘B | Currently ⇧⌘T | Save | SetShortcut { id: "tab.reopen", chords: Some(["cmd+b"]), replace: false } | None | Some("NEW SHORTCUT") | false
 ## shortcut_edit tab.reopen "cmd+q"
@@ -3709,14 +3707,14 @@ Command | Unbind Reopen last tab, folder or Space | Clears ⇧⌘T | Unbind | Se
 Command | Unbind Reopen last tab, folder or Space | Clears ⇧⌘T | Unbind | SetShortcut { id: "tab.reopen", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.reopen "re"
 Command | Invalid chord “re” | "re" is not a key name in "re" (example: cmd+b, ctrl+shift+k, f5) | Keep typing | Prompt | Some("Invalid") | Some("NEW SHORTCUT") | false
-Command | Reset Reopen last tab, folder or Space to default | It gets its first keys back | Reset | SetShortcut { id: "tab.reopen", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Reopen last tab, folder or Space to default | Back to ⇧⌘T | Reset | SetShortcut { id: "tab.reopen", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.reopen "reset"
-Command | Reset Reopen last tab, folder or Space to default | It gets its first keys back | Reset | SetShortcut { id: "tab.reopen", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Reopen last tab, folder or Space to default | Back to ⇧⌘T | Reset | SetShortcut { id: "tab.reopen", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.reopen "clear"
 Command | Unbind Reopen last tab, folder or Space | Clears ⇧⌘T | Unbind | SetShortcut { id: "tab.reopen", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.keep ""
 Command | Unbind Keep tab | Clears ⌘D | Unbind | SetShortcut { id: "tab.keep", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
-Command | Reset Keep tab to default | It gets its first keys back | Reset | SetShortcut { id: "tab.keep", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Keep tab to default | Back to ⌘D | Reset | SetShortcut { id: "tab.keep", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.keep "cmd+b"
 Command | Bind Keep tab to ⌘B | Currently ⌘D | Save | SetShortcut { id: "tab.keep", chords: Some(["cmd+b"]), replace: false } | None | Some("NEW SHORTCUT") | false
 ## shortcut_edit tab.keep "cmd+q"
@@ -3735,8 +3733,8 @@ Command | Unbind Keep tab | Clears ⌘D | Unbind | SetShortcut { id: "tab.keep",
 Command | Unbind Keep tab | Clears ⌘D | Unbind | SetShortcut { id: "tab.keep", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.keep "re"
 Command | Invalid chord “re” | "re" is not a key name in "re" (example: cmd+b, ctrl+shift+k, f5) | Keep typing | Prompt | Some("Invalid") | Some("NEW SHORTCUT") | false
-Command | Reset Keep tab to default | It gets its first keys back | Reset | SetShortcut { id: "tab.keep", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Keep tab to default | Back to ⌘D | Reset | SetShortcut { id: "tab.keep", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.keep "reset"
-Command | Reset Keep tab to default | It gets its first keys back | Reset | SetShortcut { id: "tab.keep", chords: None, replace: false } | None | Some("ACTIONS") | false
+Command | Reset Keep tab to default | Back to ⌘D | Reset | SetShortcut { id: "tab.keep", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.keep "clear"
 Command | Unbind Keep tab | Clears ⌘D | Unbind | SetShortcut { id: "tab.keep", chords: Some([]), replace: false } | None | Some("ACTIONS") | false

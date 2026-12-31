@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-core scope::tests::settings_and_shortcuts_scopes_cover_all
 # defect: crates/core/src/scope.rs:1308 edit: a setting's row says its key
 # exit: 101
-# digest: 5287a8ed2f3eea63
+# digest: b067942f65ffc02c
 FAIL  bar-settings-plain. a planted defect made the check fail at crates/core/src/scope.rs:1308: edit: a setting's row says its key (exit 101)
 running 1 test
 scope::tests::settings_and_shortcuts_scopes_cover_all_parameters_and_pop_cleanly --- FAILED
@@ -11,7 +11,7 @@ failures:
 
 ---- scope::tests::settings_and_shortcuts_scopes_cover_all_parameters_and_pop_cleanly stdout ----
 
-thread 'scope::tests::settings_and_shortcuts_scopes_cover_all_parameters_and_pop_cleanly' (35022692) panicked at crates/core/src/scope.rs:1984:17:
+thread 'scope::tests::settings_and_shortcuts_scopes_cover_all_parameters_and_pop_cleanly' (35220611) panicked at crates/core/src/scope.rs:1986:17:
 downloads.folder is on screen: Download folder | downloads.folder | ~/Downloads
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 

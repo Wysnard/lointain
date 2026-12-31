@@ -21,5 +21,5 @@ every defect
   killed    crates/core/src/scope.rs:1545  edit: an item of a list says the key it is removed from. exit 101
   killed    crates/core/src/scope.rs:1619  edit: a shortcut's row says its command's id. exit 101
   killed    crates/core/src/scope.rs:1616  edit: typing a command's id no longer finds its shortcut. exit 101
-  killed    crates/core/src/scope.rs:1713  edit: resetting a shortcut says its command's id. exit 101
+  killed    crates/core/src/scope.rs:1714  edit: resetting a shortcut says its command's id. exit 101
   killed    crates/core/src/settings.rs:396  edit: a description is longer than its line. exit 101

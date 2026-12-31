@@ -39,7 +39,8 @@ impl<'a> Card<'a> {
         self
     }
 
-    /// The control goes under the title, where there is no room beside it.
+    /// The control goes under the card's words, and over its list, where there is no room beside the
+    /// title.
     pub fn stacked(mut self, stacked: bool) -> Self {
         self.stacked = stacked;
         self
@@ -99,19 +100,24 @@ impl<'a> Card<'a> {
             (if self.inset { l.background } else { l.card }, l.border)
         };
         let title = self.title.map(|title| heading(l, title));
+        let mut children = self.children;
         let head = match (title, self.action) {
-            (title, Some(action)) if self.stacked => Some(col().w_full().min_w(0.0).gap(10.0).children(title).child(action)),
+            // Under the words, which say what it does.
+            (title, Some(action)) if self.stacked => {
+                children.push(action);
+                title
+            }
             // With no title the control keeps its end of the line.
             (title, Some(action)) => Some(row().w_full().min_w(0.0).gap(16.0).center_y().child(title.unwrap_or_else(el).grow(1.0).min_w(0.0)).child(action)),
             (title, None) => title,
         };
         let c = col().w_full().min_w(0.0).radius(r).fill(fill).border(1.0, edge);
         if self.list.is_empty() {
-            return c.padding(self.padding).gap(self.gap).children(head).children(self.children);
+            return c.padding(self.padding).gap(self.gap).children(head).children(children);
         }
         // Keyed, so a row that comes or goes takes the place of none of them.
-        let above = (head.is_some() || !self.children.is_empty())
-            .then(|| col().key("card-above").w_full().min_w(0.0).padding(self.padding).gap(self.gap).children(head).children(self.children));
+        let above = (head.is_some() || !children.is_empty())
+            .then(|| col().key("card-above").w_full().min_w(0.0).padding(self.padding).gap(self.gap).children(head).children(children));
         let first = above.is_some();
         let mut c = c.clip_rounded(r).children(above);
         for (i, item) in self.list.into_iter().enumerate() {

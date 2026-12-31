@@ -1497,11 +1497,11 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
             {
                 match settings::parse_value(spec, q) {
                     Ok(_) => {
-                        rows.push(FollowupItem::command(format!("Use custom suggest URL “{q}”"), "","Save", set(q.to_string())).badge("Custom").group("CUSTOM"))
+                        rows.push(FollowupItem::command(format!("Use custom suggest URL “{q}”"), "", "Save", set(q.to_string())).badge("Custom").group("CUSTOM"))
                     }
                     Err(err) => {
-                        let title = format!("Invalid suggest value “{q}”");
-                        rows.push(FollowupItem::command(title, plain_error(spec, &err), "Keep typing", FollowupTarget::Prompt).badge("Invalid").group("CUSTOM"))
+                        let title = format!("Invalid value for {}", spec.title);
+                        rows.push(FollowupItem::command(title, what_fits(spec, &err), "Keep typing", FollowupTarget::Prompt).badge("Invalid").group("CUSTOM"))
                     }
                 }
             }
@@ -1618,7 +1618,7 @@ pub fn shortcuts_followups(keymap: &Keymap, filter: &str) -> Vec<FollowupItem> {
         // Its keys are drawn as keys, so the row's own number is not read as one more of them.
         rows.push((blob, FollowupItem::command(title, none, "Rebind", target).value(keys).group("KEYBOARD SHORTCUTS")));
     }
-    let reset = FollowupItem::command("Reset all shortcuts to defaults", "Every command gets its first keys back", "Reset all", FollowupTarget::ResetAllShortcuts);
+    let reset = FollowupItem::command("Reset all shortcuts to defaults", "Every command goes back to its default keys", "Reset all", FollowupTarget::ResetAllShortcuts);
     rows.push(("reset all shortcuts defaults restore keys".into(), reset.group("RESET").danger()));
     filter_followups_with_blob(rows, filter, 80)
 }
@@ -1710,7 +1710,9 @@ pub fn shortcut_edit_followups(keymap: &Keymap, id: &'static str, filter: &str) 
             rows.push(row.badge("Conflict").group("ACTIONS").danger());
         } else {
             let target = FollowupTarget::SetShortcut { id, chords: None, replace: false };
-            rows.push(FollowupItem::command(format!("Reset {title} to default"), "It gets its first keys back", "Reset", target).group("ACTIONS"));
+            let keys = all_keys(&Keymap::default(), id);
+            let back_to = if keys.is_empty() { "Back to no keys".to_string() } else { format!("Back to {keys}") };
+            rows.push(FollowupItem::command(format!("Reset {title} to default"), back_to, "Reset", target).group("ACTIONS"));
         }
     }
     rows
@@ -1720,7 +1722,7 @@ pub fn shortcut_edit_followups(keymap: &Keymap, id: &'static str, filter: &str) 
 /// Safety invariant: Cancel is always present, and typing anything other than `""` or `"reset"`
 /// puts Cancel on row 0 so pressing Enter never resets accidentally.
 pub fn reset_settings_followups(filter: &str) -> Vec<FollowupItem> {
-    let reset_row = FollowupItem::command("Reset all settings to defaults", RESET_KEEPS,"Reset", FollowupTarget::ConfirmResetSettings).danger();
+    let reset_row = FollowupItem::command("Reset all settings to defaults", RESET_KEEPS, "Reset", FollowupTarget::ConfirmResetSettings).danger();
     let cancel = back_row("Cancel", "Keep your current settings");
     let q = filter.trim();
     confirm_rows(q.is_empty() || q.eq_ignore_ascii_case("reset"), reset_row, cancel)

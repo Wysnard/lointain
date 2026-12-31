@@ -1283,7 +1283,9 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
         let caps = item.value.iter().filter(|_| bound).flat_map(|v| v.split(" / ")).map(|k| r.keys(k).map(|cap| cap.key(format!("row-keys-{k}"))));
         let value = r.value(item.value.as_deref().filter(|_| !bound));
         let parts = [r.lead(fav.build(l)), r.words(&item.subtitle), value].into_iter().chain(caps);
-        r.view(parts.chain([r.note(note), r.now(), r.digit(), r.action(verb, chord), delete]))
+        // Values stand in one column: a row past the ninth keeps the room of the number it has not.
+        let digit = if item.value.is_some() { r.digit_or_room() } else { r.digit() };
+        r.view(parts.chain([r.note(note), r.now(), digit, r.action(verb, chord), delete]))
             .on_pointer_move_local(select_under_pointer(i))
             .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose_followup(Some(it.clone()), false, false, tx))
     })

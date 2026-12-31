@@ -49,7 +49,7 @@
  },
  {
   "file": "crates/core/src/scope.rs",
-  "find": "\"It gets its first keys back\"",
+  "find": "format!(\"Back to {keys}\")",
   "replace": "format!(\"Removes custom override for {id}\")",
   "why": "resetting a shortcut says its command's id"
  },

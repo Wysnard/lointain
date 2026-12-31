@@ -199,6 +199,8 @@ fn a_shortcut_is_drawn_as_keys_and_a_setting_as_words() {
     };
     let rt = scoped(CommandScope::Settings);
     assert_eq!((in_row(&rt, "Keep history for", "row-value"), in_row(&rt, "Keep history for", "row-keys")), (1, 0));
+    let ends: Vec<f32> = rt.elements().iter().filter(|e| !e.exiting && e.key.as_deref() == Some("row-value")).skip(1).map(|e| e.rect[0] + e.rect[2]).collect();
+    assert!(ends.len() > 12 && ends.iter().all(|x| (x - ends[0]).abs() < 0.5), "values stand in one column, numbered or not: {ends:?}");
     let rt = scoped(CommandScope::Shortcuts);
     assert_eq!((in_row(&rt, "Close tab", "row-value"), in_row(&rt, "Close tab", "row-keys")), (0, 1));
     assert_eq!(in_row(&rt, "Next tab", "row-keys"), 2, "every key of a command");

@@ -9,6 +9,8 @@ use crate::{Look, icons};
 
 /// The most room a value takes at a row's end.
 const VALUE_W: f32 = 200.0;
+/// The width of [`row_number`].
+const NUMBER_W: f32 = 22.0;
 
 /// A button beside a field that has the keys: no Tab stops there, and a press leaves the caret in the
 /// field.
@@ -162,6 +164,12 @@ impl<'a> ResultRow<'a> {
         self.number.filter(|_| !self.selected).map(|n| row_number(self.l, n, self.lit))
     }
 
+    /// Its number, or as much room on a row past the ninth: for a list whose `value`s stand in one
+    /// column.
+    pub fn digit_or_room(&self) -> Option<El> {
+        self.digit().or_else(|| (!self.selected).then(|| el().w(NUMBER_W).shrink_by(0.0)))
+    }
+
     /// What Right does, on a selected row that leads on. A button named `label`: a press on it does
     /// the same.
     pub fn options(&self, label: &str) -> Option<El> {
@@ -284,6 +292,7 @@ mod tests {
             assert_eq!(shows(r.action("Open", None)), selected && !(current && two_lines), "{bits:06b}");
             // Its number is where the row says ↵ once it is selected, and a note gives way to the verb.
             assert_eq!(shows(r.digit()), numbered && !selected);
+            assert_eq!(shows(r.digit_or_room()), !selected);
             assert_eq!(shows(r.note(Some("Switch to tab"))), !selected);
             // What a setting is set to is said on every row.
             assert!(shows(r.value(Some("On"))) && !shows(r.value(None)));
