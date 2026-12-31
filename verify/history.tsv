@@ -8598,3 +8598,10 @@ ts	id	event	commit	hash	note	result
 2026-12-31T14:11:05Z	docs-sticky-header	run	e5c077d8	c44167b224853945	exit 0, 7.9 s	holds
 2026-12-31T14:11:13Z	docs-sticky-header	sync	e5c077d8	c44167b224853945	Round 2 fixes: 1px !important hairline, normal letter-spacing, right-aligned Theme popover, 24px scroll-close threshold, Tab into Theme popover and first visible sidebar link	holds
 2026-12-31T14:21:46Z	docs-sticky-header	run	4a267f6b	eb20a9ed5f0dcd56	exit 1, 6.8 s	broken
+2026-12-31T14:29:57Z	site-script-transitions	retire	5d7354ff		The old Rune-drawn website (site/src, /demo.html) is removed; the scroll website is the only one	retired
+2026-12-31T14:29:57Z	site-rest-and-colours	retire	5d7354ff		The old Rune-drawn website (site/src, /demo.html) is removed; the scroll website is the only one	retired
+2026-12-31T14:29:58Z	waived-site-src-main-rs	retire	5d7354ff		The old Rune-drawn website (site/src, /demo.html) is removed; the scroll website is the only one	retired
+2026-12-31T14:29:58Z	waived-site-src-ui-rs	retire	5d7354ff		The old Rune-drawn website (site/src, /demo.html) is removed; the scroll website is the only one	retired
+2026-12-31T14:29:58Z	waived-site-src-tests-rs	retire	5d7354ff		The old Rune-drawn website (site/src, /demo.html) is removed; the scroll website is the only one	retired
+2026-12-31T14:42:05Z	waived-site-tour-html	retire	5d7354ff		Merged into site/index.html, now the whole page	retired
+2026-12-31T14:42:05Z	waived-site-index-html	waive	5d7354ff		Static copy and links, checked by site/check-static.py	waived
