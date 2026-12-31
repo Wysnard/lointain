@@ -578,7 +578,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
         Rows::Scoped(_) => scope::visual_mode(b.scope.as_ref(), None, &b.typed.text, 0),
     };
     let red = mode == VisualMode::Danger;
-    let parts = BarParts::new(l).scoped(scoped).danger(red).address(lointain_core::url::is_address(&b.typed.text));
+    let parts = BarParts::new(l).scoped(scoped).danger(red).one_line(lointain_core::url::is_address(&b.typed.text));
 
     // The line you type in.
     let placeholder = match &b.scope {
@@ -634,7 +634,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
             };
             let chip = parts.chip(lead, &name).key("live-scope");
             let chip = if leaves { chip.on_press(back) } else { chip };
-            head.child(bar::beside(chip)).child(slot).child(bar::beside(IconButton::new(l, &icons::BACKSPACE, "Back").secondary().press(back).key("live-back")))
+            head.child(bar::beside("scope", chip)).child(slot).child(bar::beside("back", IconButton::new(l, &icons::BACKSPACE, "Back").secondary().press(back).key("live-back")))
         }
         None => {
             let glyph = match mode {
@@ -643,9 +643,9 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                 VisualMode::Command => &icons::COMMAND,
                 _ => &icons::SEARCH,
             };
-            let head = head.child(bar::beside(parts.lead(glyph))).child(slot);
+            let head = head.child(bar::beside("lead", parts.lead(glyph))).child(slot);
             let n = rows.len();
-            if b.typed.text.trim().is_empty() || n == 0 || b.agent || task { head } else { head.child(bar::beside(bar::count(l, if n < all { format!("{n} of {all} results") } else { format!("{n} result{}", if n == 1 { "" } else { "s" }) }))) }
+            if b.typed.text.trim().is_empty() || n == 0 || b.agent || task { head } else { head.child(bar::beside("count", bar::count(l, if n < all { format!("{n} of {all} results") } else { format!("{n} result{}", if n == 1 { "" } else { "s" }) }))) }
         }
     };
 

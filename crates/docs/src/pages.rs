@@ -63,7 +63,7 @@ pub const ALL: &[Page] = &[
         slug: "command-bar",
         title: "Command bar",
         group: "Full examples",
-        lead: "One line to type in, for pages, tabs, searches and commands.",
+        lead: "One place to type, for pages, tabs, searches and commands. It grows with a long task.",
         plain: "plain_command_bar",
         import: "use lointain_ui::bar::{self, BarParts, CommandBar};\nuse lointain_ui::result_row::ResultRow;",
         item: "CommandBar",

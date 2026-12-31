@@ -395,7 +395,7 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
     // export (where `autoplay == false` and no JS runs yet) renders the resting query + caret as
     // plain text so non-WebGPU browsers and first paint show "zoom|" cleanly.
     let field = if s.autoplay || b.interactive {
-        BarParts::new(ul).field(&b.query, "Try the command bar", "Search tabs, history, commands")
+        BarParts::new(ul).one_line(true).field(&b.query, "Try the command bar", "Search tabs, history, commands")
             .font(look.ui_medium())
             .placeholder_font(look.ui_medium())
             .key(BAR_INPUT)

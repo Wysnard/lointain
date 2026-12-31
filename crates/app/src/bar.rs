@@ -319,7 +319,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let completion = (scoped.is_none() && sel == 0).then_some(raw_comp).flatten();
     let vmode = scope::visual_mode(scoped, items.get(sel), &s.bar.query.text, sel);
     let tone = tone_for(&l, vmode);
-    let parts = BarParts::new(&l).scoped(scoped.is_some()).danger(tone.is_some()).address(lointain_core::url::is_address(&s.bar.query.text));
+    let parts = BarParts::new(&l).scoped(scoped.is_some()).danger(tone.is_some()).one_line(lointain_core::url::is_address(&s.bar.query.text));
 
     let placeholder: &str = match scoped {
         Some(sc) => scope::placeholder(sc, !s.bar.saved_query.trim().is_empty()),
@@ -379,10 +379,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     let mut head = ui_bar::head();
     if let Some(sc) = scoped {
-        head = head.child(ui_bar::beside(scope_chip(s, &l, look_key, sc, parts, tone.unwrap_or_else(|| l.quiet_tone())))).child(input_slot);
+        head = head.child(ui_bar::beside("head-scope", scope_chip(s, &l, look_key, sc, parts, tone.unwrap_or_else(|| l.quiet_tone())))).child(input_slot);
     } else {
         let glyph = if for_agent { icons::agent_el(&l, crate::agent_task::spoken_to(s).name(), 20.0) } else { leading_glyph(s, &l, vmode, items.get(sel), parts, tone) };
-        head = head.child(ui_bar::beside(glyph)).child(input_slot);
+        head = head.child(ui_bar::beside("head-lead", glyph)).child(input_slot);
     }
 
     let can_scope_mode = matches!(s.bar.mode, BarMode::NewTab | BarMode::Edit | BarMode::NewSplit);
@@ -391,11 +391,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if scoped.is_some() {
         let on_shelf = followups.iter().filter(|f| matches!(f.target, FollowupTarget::Restore(_))).count();
         if on_shelf > 0 {
-            head = head.child(ui_bar::beside(memo("shelf-count", (on_shelf, look_key), || {
+            head = head.child(ui_bar::beside("head-shelf-count", memo("shelf-count", (on_shelf, look_key), || {
                 ui_bar::count(&l, format!("{on_shelf} item{}", if on_shelf == 1 { "" } else { "s" }))
             })));
         }
-        head = head.child(ui_bar::beside(memo("scope-back", look_key, || {
+        head = head.child(ui_bar::beside("head-scope-back", memo("scope-back", look_key, || {
             IconButton::new(&l, &icons::BACKSPACE, "Back").secondary().press(|s: &mut State, tx: &mut rune::Tx| {
                 s.pop_bar_scope();
                 tx.instant();
@@ -403,7 +403,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         })));
     } else if !s.bar.query.text.trim().is_empty() && count > 0 && !for_agent && !lointain_core::agent_task::reads_as_task(&s.bar.query.text) {
         // Long words have the whole line, so holding ⌥, which hides the count, never wraps them anew.
-        head = head.child(ui_bar::beside(memo("bar-count", (count, look_key), || {
+        head = head.child(ui_bar::beside("head-bar-count", memo("bar-count", (count, look_key), || {
             ui_bar::count(&l, format!("{count} result{}", if count == 1 { "" } else { "s" }))
         })));
     }
@@ -425,7 +425,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         _ => None,
     };
     if let Some(b) = badge {
-        head = head.child(ui_bar::beside(memo("mode-badge", (b, look_key), || ui_bar::place_badge(&l, &icons::SPLIT, b))));
+        head = head.child(ui_bar::beside("head-mode-badge", memo("mode-badge", (b, look_key), || ui_bar::place_badge(&l, &icons::SPLIT, b))));
     }
 
     let bar_w = s
@@ -789,15 +789,11 @@ fn ask_strip(l: &Look, look_key: u64, agent: Provider, held: bool, about: Option
     })
 }
 
-/// Pasted lines are one line here, as in any address bar: the field wraps by itself. A line's end
-/// and the space it turns into are as long, so the caret stays where it is.
+/// Pasted lines are one line here, as in any address bar: the field wraps by itself. Part of the
+/// paste, so undoing takes both back.
 fn flatten(q: &mut rune::TextEdit) {
     if q.preedit().is_none() && q.text.contains(['\n', '\r']) {
-        let (anchor, focus) = (q.anchor, q.focus);
-        let text = q.text.replace(['\n', '\r'], " ");
-        q.set_selection(0, q.text.len());
-        q.insert(&text);
-        q.set_selection(anchor, focus);
+        q.amend_text(q.text.replace("\r\n", " ").replace(['\n', '\r'], " "));
     }
 }
 
