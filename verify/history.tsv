@@ -8640,3 +8640,9 @@ ts	id	event	commit	hash	note	result
 2026-12-31T15:13:27Z	cmd-t-bar-overlay-and-battle-invariants	sync	682b368a	2c2ef44b27e4beda	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
 2026-12-31T15:13:27Z	dark-follows-the-mac	run	682b368a	2313e98876a2a4a3	exit 0, 0.3 s	holds
 2026-12-31T15:13:28Z	dark-follows-the-mac	sync	682b368a	2313e98876a2a4a3	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
+2026-12-31T15:30:23Z	overlay-registry	run	2cc1ccfa	db4bfc7f65a68688	exit 0, 7.5 s	holds
+2026-12-31T15:30:31Z	overlay-registry	sync	2cc1ccfa	db4bfc7f65a68688	Verified after Stage 6 Round 2 review fix (warn_wrong_kind_once)	holds
+2026-12-31T15:30:31Z	cmd-t-bar-overlay-and-battle-invariants	run	2cc1ccfa	10d9a7d4d5eb8a71	exit 0, 8.5 s	holds
+2026-12-31T15:30:39Z	cmd-t-bar-overlay-and-battle-invariants	sync	2cc1ccfa	10d9a7d4d5eb8a71	Verified after Stage 6 Round 2 review fix (warn_wrong_kind_once)	holds
+2026-12-31T15:30:39Z	seam-sweep	run	2cc1ccfa	4bb574a679fe8400	exit 0, 15.8 s	holds
+2026-12-31T15:30:55Z	seam-sweep	sync	2cc1ccfa	4bb574a679fe8400	Verified after Stage 6 Round 2 review fix (warn_wrong_kind_once)	holds
