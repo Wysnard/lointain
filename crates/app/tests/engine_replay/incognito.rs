@@ -638,3 +638,126 @@ fn closing_last_private_tabs_via_folder_or_multi_select_ends_private_browsing() 
     assert!(rt2.state.tab_selection.is_empty());
     played_to_the_end(&replay2, "private-multiselect-close");
 }
+
+/// Combined private teardown invariant: when live private tabs, a held private page, an open
+/// private LinkPreview, private downloads, find state, and bar query are all active alongside
+/// normal-space live/held/QuickPreview/download/history state, `end_private()` closes every
+/// private page (preview, live, and held) strictly BEFORE `Command::EndPrivate`, purges all
+/// private state, ignores late private downloads, and leaves all normal-space state intact.
+#[test]
+fn end_private_tears_down_live_held_and_preview_pages_before_end_private_while_preserving_normal_state() {
+    use lointain_engine::{Download, DownloadState, HELD_BASE, LINK_PREVIEW_BASE};
+
+    let (mut rt, replay) = app(vec![Step::Got(Event::Ready)]);
+    settle(&mut rt);
+
+    // 1. Seed normal-space state: live tab, held page, QuickPreview, normal download, history.
+    let normal_live = rt.state.open_new_tab(&format!("http://{HOME}")).unwrap();
+    let normal_held = rt.state.open_new_tab(&format!("http://{NEXT}")).unwrap();
+    settle(&mut rt);
+    rt.state.close(normal_held);
+    for s in busy_with(1, "typing") {
+        let Step::Got(e) = s else { unreachable!() };
+        deliver(&mut rt, &replay, e);
+    }
+    deliver(&mut rt, &replay, Event::OpenUrl("https://external.example/article".into()));
+    let quick_key = rt.state.quick_preview.as_ref().expect("normal QuickPreview open").key;
+    assert_eq!(quick_key, LINK_PREVIEW_BASE);
+    deliver(
+        &mut rt,
+        &replay,
+        Event::Download(Download {
+            id: 801,
+            tab: normal_live.0,
+            name: "normal.pdf".into(),
+            path: "/tmp/normal.pdf".into(),
+            received: 50,
+            total: 100,
+            speed: 10,
+            state: DownloadState::Going,
+            url: "https://normal.example/normal.pdf".into(),
+            private: false,
+        }),
+    );
+    let normal_history_before = rt.state.history.clone();
+
+    // 2. Enter private browsing with 2 live tabs, 1 held private page, 1 private LinkPreview,
+    //    1 private download, find query, and bar query.
+    rt.state.open_private();
+    let p_live1 = rt.state.open_new_tab("https://secret.example/1").unwrap();
+    let p_live2 = rt.state.open_new_tab("https://secret.example/2").unwrap();
+    let p_held = rt.state.open_new_tab("https://secret.example/3").unwrap();
+    settle(&mut rt);
+    rt.state.close(p_held);
+    for s in busy_with(2, "typing") {
+        let Step::Got(e) = s else { unreachable!() };
+        deliver(&mut rt, &replay, e);
+    }
+    deliver(&mut rt, &replay, Event::LinkPreview { from: p_live2.0, url: "https://secret-preview.example/".into(), private: true });
+    let priv_preview_key = rt.state.link_preview.as_ref().expect("private LinkPreview open").key;
+    assert_eq!(priv_preview_key, LINK_PREVIEW_BASE + 1);
+    deliver(
+        &mut rt,
+        &replay,
+        Event::Download(Download {
+            id: 802,
+            tab: p_live1.0,
+            name: "secret.zip".into(),
+            path: "/tmp/secret.zip".into(),
+            received: 20,
+            total: 100,
+            speed: 10,
+            state: DownloadState::Going,
+            url: "https://secret.example/secret.zip".into(),
+            private: true,
+        }),
+    );
+    rt.state.find.tab = Some(p_live1);
+    rt.state.find.searched = "secret-word".into();
+    rt.state.bar.query = rune::TextEdit::new("https://secret.example/1");
+
+    // 3. End private browsing and inspect exact command ordering.
+    let from = replay.borrow().sent.len();
+    rt.state.end_private();
+    settle(&mut rt);
+    let sent = replay.borrow().sent[from..].to_vec();
+
+    let pos = |cmd: &Command| sent.iter().position(|c| c == cmd).unwrap_or_else(|| panic!("{cmd:?} missing in {sent:?}"));
+    let end_idx = pos(&Command::EndPrivate);
+    assert!(pos(&Command::CloseTab(priv_preview_key)) < end_idx, "private LinkPreview must close before EndPrivate: {sent:?}");
+    assert!(pos(&Command::CloseTab(p_live1.0)) < end_idx, "live private tab 1 must close before EndPrivate: {sent:?}");
+    assert!(pos(&Command::CloseTab(p_live2.0)) < end_idx, "live private tab 2 must close before EndPrivate: {sent:?}");
+    assert!(pos(&Command::CloseTab(HELD_BASE + 2)) < end_idx, "held private page must close before EndPrivate: {sent:?}");
+    assert!(!sent.contains(&Command::CloseTab(HELD_BASE + 1)), "normal held page must not close: {sent:?}");
+    assert!(!sent.contains(&Command::CloseTab(quick_key)), "normal QuickPreview must not close: {sent:?}");
+
+    // 4. Zero private leakage; all normal-space state preserved.
+    assert!(rt.state.b.private_space().is_none());
+    assert!(rt.state.link_preview.is_none());
+    assert_eq!(rt.state.quick_preview.as_ref().map(|q| q.key), Some(quick_key), "normal QuickPreview survives");
+    assert_eq!(rt.state.held.tabs(), vec![normal_held], "normal held page survives");
+    assert!(rt.state.closed.iter().all(|c| c.tab.id == normal_held), "private closed tabs purged");
+    assert_eq!(rt.state.downloads.iter().map(|d| d.id).collect::<Vec<_>>(), vec![801], "only normal download survives");
+    assert!(rt.state.find.tab.is_none() && rt.state.find.searched.is_empty(), "private find cleared");
+    assert!(rt.state.bar.query.text.is_empty(), "private bar query cleared");
+    assert_eq!(rt.state.history, normal_history_before, "history untouched by private session");
+
+    // 5. Late private download event arriving after EndPrivate is ignored.
+    deliver(
+        &mut rt,
+        &replay,
+        Event::Download(Download {
+            id: 802,
+            tab: p_live1.0,
+            name: "secret.zip".into(),
+            path: "/tmp/secret.zip".into(),
+            received: 100,
+            total: 100,
+            speed: 0,
+            state: DownloadState::Done,
+            url: "https://secret.example/secret.zip".into(),
+            private: true,
+        }),
+    );
+    assert_eq!(rt.state.downloads.iter().map(|d| d.id).collect::<Vec<_>>(), vec![801], "late private download must not reappear");
+}

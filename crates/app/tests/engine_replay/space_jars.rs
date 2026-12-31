@@ -690,3 +690,106 @@ fn a_move_made_while_the_busy_question_is_open_waits_behind_it() {
     deliver(&mut rt, &_replay, Event::Busy { tab: 4, req: r, busy: false });
     assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work, "then the one made meanwhile");
 }
+
+/// Promoting a standalone `QuickPreview` into a Space whose cookie jar differs from the jar it
+/// was opened in (e.g., opened while Personal/jar 0 was active, then user switched to Work/jar 1)
+/// closes the preview page and creates a fresh tab in Work's jar instead of promoting across jars.
+#[test]
+fn quick_preview_promoted_into_space_with_different_jar_closes_preview_and_opens_afresh() {
+    let key = lointain_engine::LINK_PREVIEW_BASE;
+    let ext_url = format!("http://{NEXT}");
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(None)),
+        Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        // External URL opens while Personal (jar 0) is active.
+        Step::Sent(Command::CreateTab { tab: key, url: ext_url.clone(), jar: 0 }),
+        Step::Sent(Command::FocusPage(key)),
+        Step::Sent(Command::Activate),
+        // User switches main window to Work (jar 1, empty -> FocusUi).
+        Step::Sent(Command::FocusUi),
+        // Promoting into Work (jar 1 != preview jar 0) closes preview and creates fresh in jar 1.
+        Step::Sent(Command::CloseTab(key)),
+        Step::Sent(Command::CreateTab { tab: 4, url: ext_url.clone(), jar: 1 }),
+        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::Activate),
+    ];
+    let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
+    settle(&mut rt);
+
+    deliver(&mut rt, &replay, Event::OpenUrl(ext_url));
+    assert_eq!(rt.state.quick_preview.as_ref().map(|q| q.jar), Some(0));
+
+    let work = rt.state.b.spaces[1].id;
+    rt.update(move |s, _| s.switch_space(work));
+    settle(&mut rt);
+
+    rt.update(|s, tx| {
+        assert_eq!(s.promote_quick_preview(tx), Some(TabId(4)));
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.space), Some(work));
+    assert_eq!(rt.state.page_jars.get(&TabId(4)).copied(), Some(Some(lointain_core::JarId(1))));
+    played_to_the_end(&replay, "quick-preview-jar-mismatch");
+}
+
+/// `rehome_pages()` closes every live page whose tab's Space jar no longer matches `page_jars`,
+/// immediately recreates ONLY the ones currently in view (active tab + its split partner) in the
+/// new jar, and leaves background moved tabs asleep until selected. `ensure_engine_tab()` also
+/// defensively rehomes a tab whose `page_jars` disagrees with its Space jar.
+#[test]
+fn rehome_pages_recreates_only_in_view_and_split_pages_while_background_tabs_stay_asleep() {
+    let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), |_| {});
+    settle(&mut rt);
+    let work = rt.state.b.spaces[1].id;
+    let work_jar = rt.state.b.space_jar(work).unwrap();
+    rt.state.switch_space(work);
+
+    let a = rt.state.open_new_tab("https://a.example/").unwrap();
+    let b = rt.state.open_new_tab("https://b.example/").unwrap();
+    let bg = rt.state.open_new_tab("https://bg.example/").unwrap();
+    let defensive = rt.state.open_new_tab("https://defensive.example/").unwrap();
+    settle(&mut rt);
+    rt.state.b.split(a, b, lointain_core::Side::Right).unwrap();
+    rt.state.b.select_tab(a).unwrap();
+    settle(&mut rt);
+
+    // Simulate all four tabs still holding stale jar-0 pages while living in Work (jar 1).
+    for id in [a, b, bg, defensive] {
+        rt.state.page_jars.insert(id, Some(lointain_core::JarId::ORIGINAL));
+    }
+
+    // 1. Test `ensure_engine_tab` defensive jar-mismatch path on `defensive` first.
+    let from = replay.borrow().sent.len();
+    rt.state.ensure_engine_tab(defensive);
+    let def_sent = replay.borrow().sent[from..].to_vec();
+    assert_eq!(
+        def_sent,
+        vec![
+            Command::CloseTab(defensive.0),
+            Command::CreateTab { tab: defensive.0, url: "https://defensive.example/".into(), jar: work_jar.0 },
+        ],
+        "ensure_engine_tab must close stale-jar page and recreate in tab's jar"
+    );
+    assert_eq!(rt.state.page_jars.get(&defensive).copied(), Some(Some(work_jar)));
+
+    // 2. Test `rehome_pages()` with split pair (a, b) in view and `bg` out of view.
+    let from = replay.borrow().sent.len();
+    let count = rt.state.rehome_pages();
+    let sent = replay.borrow().sent[from..].to_vec();
+    assert_eq!(count, 3, "a, b, and bg all had stale jar 0");
+
+    // All three stale jar-0 pages were closed.
+    for id in [a, b, bg] {
+        assert!(sent.contains(&Command::CloseTab(id.0)), "stale page {id:?} must close: {sent:?}");
+    }
+    // Active tab `a` and split partner `b` were recreated immediately in Work's jar 1.
+    for (id, url) in [(a, "https://a.example/"), (b, "https://b.example/")] {
+        assert!(sent.contains(&Command::CreateTab { tab: id.0, url: url.into(), jar: work_jar.0 }), "in-view {id:?} recreated: {sent:?}");
+        assert!(rt.state.created.contains(&id));
+        assert_eq!(rt.state.page_jars.get(&id).copied(), Some(Some(work_jar)));
+    }
+    // Background tab `bg` was NOT recreated eagerly — it stays asleep until selected.
+    assert!(!sent.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == bg.0)), "background tab stays asleep: {sent:?}");
+    assert!(!rt.state.created.contains(&bg) && !rt.state.page_jars.contains_key(&bg));
+}

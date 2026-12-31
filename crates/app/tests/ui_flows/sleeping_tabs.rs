@@ -1403,3 +1403,124 @@ fn late_page_events_for_asleep_kept_closed_and_closed_tabs_are_ignored() {
     deliver(&mut rt, &replay, Event::Zoom { tab: asleep_id.0, percent: 125, can_in: true, can_out: true });
     assert_eq!(rt.state.zoom_of(asleep_id).percent, 125);
 }
+
+/// Cleanup parity matrix across `put_to_sleep`, `forget_tab(keep_icon = true)` (kept-link close),
+/// `forget_tab(keep_icon = false)` (regular tab close), and `hold_or_close`.
+/// Characterizes what every per-tab map on `State` clears vs preserves today — including known
+/// parity gaps (`put_to_sleep` currently leaves `hint_questions`, `transient_download_tabs`,
+/// `link_status`, and `find.tab` untouched) so Track A A2/A3 can unify lifecycle cleanup cleanly.
+#[test]
+fn cleanup_parity_matrix_across_put_to_sleep_forget_tab_and_hold_or_close() {
+    let (mut rt, replay) = awake(&[
+        "https://sleep-target.example/login",
+        "https://kept-target.example/login",
+        "https://regular-target.example/login",
+        "https://active-stay.example/",
+    ]);
+    let (sleep_id, kept_id, regular_id, _active_id) = (TabId(3), TabId(4), TabId(5), TabId(6));
+
+    // Seed every per-tab map identically on sleep_id, kept_id, and regular_id.
+    rt.update(|s, _| {
+        s.b.keep_tab(kept_id).unwrap();
+        for (idx, id) in [sleep_id, kept_id, regular_id].into_iter().enumerate() {
+            let origin = format!("https://site-{idx}.example");
+            s.nav.insert(id, lointain::state::Nav { back: true, forward: true });
+            s.secure.insert(id, true);
+            s.pending.insert(id, format!("{origin}/pending"));
+            s.zoom.insert(id, lointain::zoom::ZoomLevel { percent: 125, can_in: true, can_out: true });
+            s.favicons.insert(id, Pixels::from_rgba(1, 1, vec![idx as u8, 2, 3, 255]));
+            s.favicon_origin.insert(id, origin.clone());
+            s.transient_download_tabs.insert(id);
+            s.hint_questions.insert(900 + idx as u64, id);
+            s.hover_preview.seed_thumbnail(id, s.b.tab(id).unwrap().url.clone(), Pixels::from_rgba(1, 1, vec![5; 4]), 4);
+            s.toggle_tab_mute(id);
+            s.on_audio_event(id.0, true);
+        }
+        s.sleep.toggle_keep_awake(sleep_id);
+        s.hovered = Some(regular_id);
+        s.focused_tab = Some(regular_id);
+    });
+    settle(&mut rt);
+
+    // 1. Path A: `put_to_sleep` (explicit `sleep_tab`, which clears page-only maps while keeping
+    //    tab identity, favicon, mute, thumbnail, and keep-awake pin).
+    rt.update(|s, tx| {
+        s.find.tab = Some(sleep_id);
+        s.link_status.active = Some(lointain::link_status::ActiveStatus {
+            tab: sleep_id,
+            raw_url: "https://hover.example/".into(),
+            formatted: lointain_core::link_status::format_link_url("https://hover.example/").unwrap(),
+            dodge_right: false,
+        });
+        assert!(s.sleep_tab(sleep_id, tx.clock()));
+        // Before `poll` runs, `put_to_sleep` itself did not clear `find.tab` or `link_status`.
+        assert_eq!(s.find.tab, Some(sleep_id), "current A1 parity: put_to_sleep itself leaves find.tab to poll");
+        assert_eq!(s.link_status.active.as_ref().map(|a| a.tab), Some(sleep_id), "current A1 parity: put_to_sleep itself leaves link_status to poll");
+    });
+    settle(&mut rt);
+    assert!(!rt.state.created.contains(&sleep_id));
+    assert!(!rt.state.page_jars.contains_key(&sleep_id));
+    assert!(!rt.state.nav.contains_key(&sleep_id));
+    assert!(!rt.state.secure.contains_key(&sleep_id));
+    assert!(!rt.state.recovery.contains_key(&sleep_id));
+    assert!(!rt.state.pending.contains_key(&sleep_id));
+    assert!(!rt.state.zoom.contains_key(&sleep_id));
+    assert!(!rt.state.audio.is_playing(sleep_id), "sleep clears playing state");
+    assert!(rt.state.audio.is_tab_muted(sleep_id), "sleep preserves tab mute");
+    assert!(rt.state.favicons.contains_key(&sleep_id) && rt.state.favicon_origin.contains_key(&sleep_id), "sleep preserves favicon");
+    assert!(rt.state.sleep.is_kept_awake(sleep_id), "sleep preserves session keep-awake flag");
+    assert!(rt.state.sleep.last_seen(sleep_id).is_some(), "sleep records last_seen");
+    let nav_gen = rt.state.hover_preview.nav_gen(sleep_id);
+    let sleep_url = rt.state.b.tab(sleep_id).unwrap().url.clone();
+    assert!(rt.state.hover_preview.cache.peek(sleep_id, &sleep_url, nav_gen).is_some(), "sleep preserves hover snapshot");
+    // Document current A1 parity gaps for A2/A3: `put_to_sleep` leaves `transient_download_tabs`
+    // and `hint_questions` untouched, while `find.tab` and `link_status` are reconciled on poll.
+    assert_eq!(rt.state.find.tab, None, "find::poll reconciles stale find.tab on the next frame");
+    assert_eq!(rt.state.link_status.active, None, "link_status::poll reconciles stale link_status on the next frame");
+    assert!(rt.state.transient_download_tabs.contains(&sleep_id), "current A1 parity: put_to_sleep leaves transient_download_tabs");
+    assert!(rt.state.hint_questions.values().any(|t| *t == sleep_id), "current A1 parity: put_to_sleep leaves hint_questions");
+
+    // 2. Path B: closing a kept tab runs `hold_or_close` + `forget_tab(kept_id, keep_icon = true)`.
+    rt.state.find.tab = Some(kept_id);
+    rt.state.link_status.active = Some(lointain::link_status::ActiveStatus {
+        tab: kept_id,
+        raw_url: "https://hover.example/".into(),
+        formatted: lointain_core::link_status::format_link_url("https://hover.example/").unwrap(),
+        dodge_right: false,
+    });
+    rt.state.close(kept_id);
+    settle(&mut rt);
+    assert!(!rt.state.created.contains(&kept_id) && !rt.state.page_jars.contains_key(&kept_id));
+    assert!(!rt.state.transient_download_tabs.contains(&kept_id));
+    assert!(!rt.state.nav.contains_key(&kept_id) && !rt.state.secure.contains_key(&kept_id) && !rt.state.pending.contains_key(&kept_id) && !rt.state.zoom.contains_key(&kept_id));
+    assert!(!rt.state.hint_questions.values().any(|t| *t == kept_id));
+    assert_eq!(rt.state.find.tab, None);
+    assert_eq!(rt.state.link_status.active, None);
+    assert!(!rt.state.audio.is_playing(kept_id) && !rt.state.audio.is_tab_muted(kept_id), "forget_tab drops tab audio state (held page saved a copy)");
+    assert!(rt.state.favicons.contains_key(&kept_id) && rt.state.favicon_origin.contains_key(&kept_id), "keep_icon=true preserves favicon");
+    assert!(rt.state.held.tabs().contains(&kept_id), "hold_or_close captured live page before forget_tab");
+
+    // 3. Path C: closing a regular tab runs `hold_or_close` + `forget_tab(regular_id, keep_icon = false)`.
+    rt.state.find.tab = Some(regular_id);
+    rt.state.link_status.active = Some(lointain::link_status::ActiveStatus {
+        tab: regular_id,
+        raw_url: "https://hover.example/".into(),
+        formatted: lointain_core::link_status::format_link_url("https://hover.example/").unwrap(),
+        dodge_right: false,
+    });
+    rt.state.close(regular_id);
+    settle(&mut rt);
+    assert!(!rt.state.created.contains(&regular_id) && !rt.state.page_jars.contains_key(&regular_id));
+    assert!(!rt.state.transient_download_tabs.contains(&regular_id));
+    assert!(!rt.state.nav.contains_key(&regular_id) && !rt.state.secure.contains_key(&regular_id) && !rt.state.pending.contains_key(&regular_id) && !rt.state.zoom.contains_key(&regular_id));
+    assert!(!rt.state.favicons.contains_key(&regular_id) && !rt.state.favicon_origin.contains_key(&regular_id), "keep_icon=false clears favicon");
+    assert!(!rt.state.hint_questions.values().any(|t| *t == regular_id));
+    assert_eq!(rt.state.find.tab, None);
+    assert_eq!(rt.state.link_status.active, None);
+    assert_eq!(rt.state.hovered, None);
+    assert_eq!(rt.state.focused_tab, None);
+    assert!(!rt.state.audio.is_playing(regular_id) && !rt.state.audio.is_tab_muted(regular_id));
+    assert!(rt.state.held.tabs().contains(&regular_id), "hold_or_close captured live page before forget_tab");
+    let _ = replay;
+    assert_state_invariants(&rt.state, "cleanup-parity-matrix");
+}

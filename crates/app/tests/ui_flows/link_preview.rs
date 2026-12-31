@@ -526,3 +526,102 @@ fn preview_crash_detail_is_recorded_in_session_reports() {
         "Quick Preview crash must be recorded in session reports:\n{text}"
     );
 }
+
+/// Preview isolation, replacement, self-close, and late-event rejection:
+/// - Events for an active LinkPreview or QuickPreview never mutate any regular tab or history;
+/// - Opening a second LinkPreview or QuickPreview closes the first cleanly and allocates a fresh
+///   monotonic key;
+/// - `Event::Closed` on an active preview (page calls `window.close()`) closes only the preview
+///   and leaves regular tabs intact;
+/// - Late events for dismissed or promoted preview keys send zero commands, record zero failure
+///   reports, and corrupt neither regular tabs nor a newer active preview.
+#[test]
+fn preview_events_replacement_self_close_and_late_events_stay_isolated_from_regular_tabs() {
+    let k0 = LINK_PREVIEW_BASE;
+    let k1 = LINK_PREVIEW_BASE + 1;
+    let k2 = LINK_PREVIEW_BASE + 2;
+    let k3 = LINK_PREVIEW_BASE + 3;
+    let (mut rt, replay) = app(vec![Step::Got(Event::Ready)]);
+    settle(&mut rt);
+
+    rt.state.open_tab("https://origin.example/home");
+    settle(&mut rt);
+    let regular = rt.state.b.current().active.unwrap();
+    deliver(&mut rt, &replay, Event::Title(regular.0, "Origin Home".into()));
+    deliver(&mut rt, &replay, Event::Loading { tab: regular.0, loading: false, back: true, forward: false, secure: true });
+    let regular_snapshot = rt.state.b.tab(regular).cloned().unwrap();
+    let history_before = rt.state.history.clone();
+
+    // 1. Open LinkPreview k0 and deliver rich preview events: regular tab & history stay untouched.
+    deliver(&mut rt, &replay, Event::LinkPreview { from: regular.0, url: "https://preview-a.example/".into(), private: false });
+    assert_eq!(rt.state.link_preview.as_ref().map(|p| p.key), Some(k0));
+    for ev in [
+        Event::Loading { tab: k0, loading: false, back: true, forward: true, secure: false },
+        Event::Url(k0, "https://preview-a.example/next".into()),
+        Event::Title(k0, "Preview A".into()),
+        Event::Loaded(k0),
+        Event::PageFocused(k0),
+        Event::Audio { tab: k0, playing: true },
+        Event::Zoom { tab: k0, percent: 175, can_in: true, can_out: true },
+        Event::Found { tab: k0, count: 3, active: 1, last: true },
+    ] {
+        deliver(&mut rt, &replay, ev);
+    }
+    assert_eq!(rt.state.b.tab(regular).unwrap().url, regular_snapshot.url);
+    assert_eq!(rt.state.b.tab(regular).unwrap().title, regular_snapshot.title);
+    assert_eq!(rt.state.secure.get(&regular).copied(), Some(true));
+    assert!(!rt.state.zoom.contains_key(&regular) && !rt.state.audio.is_playing(regular));
+    assert_eq!(rt.state.history, history_before, "preview navigation never enters history");
+
+    // 2. Replacing LinkPreview k0 with k1 closes k0 and uses fresh key k1.
+    let sent_before = replay.borrow().sent.len();
+    deliver(&mut rt, &replay, Event::LinkPreview { from: regular.0, url: "https://preview-b.example/".into(), private: false });
+    assert_eq!(rt.state.link_preview.as_ref().map(|p| p.key), Some(k1));
+    assert!(replay.borrow().sent[sent_before..].contains(&Command::CloseTab(k0)));
+    assert!(replay.borrow().sent[sent_before..].contains(&Command::CreateTab { tab: k1, url: "https://preview-b.example/".into(), jar: 0 }));
+
+    // 3. Preview self-closing via `Event::Closed(k1)` clears only the preview and keeps regular tab.
+    let sent_before = replay.borrow().sent.len();
+    deliver(&mut rt, &replay, Event::Closed(k1));
+    assert!(rt.state.link_preview.is_none());
+    assert!(rt.state.b.tab(regular).is_some(), "preview self-close must never close regular tab");
+    assert!(replay.borrow().sent[sent_before..].contains(&Command::FocusPage(regular.0)));
+
+    // 4. QuickPreview replacement (k2 -> k3) and self-close (`Event::Closed(k3)`).
+    deliver(&mut rt, &replay, Event::OpenUrl("https://quick-a.example/".into()));
+    assert_eq!(rt.state.quick_preview.as_ref().map(|q| q.key), Some(k2));
+    let sent_before = replay.borrow().sent.len();
+    deliver(&mut rt, &replay, Event::OpenUrl("https://quick-b.example/".into()));
+    assert_eq!(rt.state.quick_preview.as_ref().map(|q| q.key), Some(k3));
+    assert!(replay.borrow().sent[sent_before..].contains(&Command::CloseTab(k2)));
+    deliver(&mut rt, &replay, Event::Closed(k3));
+    assert!(rt.state.quick_preview.is_none());
+    assert!(rt.state.b.tab(regular).is_some());
+
+    // 5. Late events for dismissed preview keys k0..=k3 send zero commands and corrupt nothing.
+    let sent_before = replay.borrow().sent.len();
+    for key in [k0, k1, k2, k3] {
+        for ev in [
+            Event::Url(key, "https://stale-preview.example/".into()),
+            Event::Title(key, "Stale Preview".into()),
+            Event::Loading { tab: key, loading: true, back: false, forward: false, secure: false },
+            Event::Loaded(key),
+            Event::LoadFailed(key, "https://stale-preview.example/".into()),
+            Event::Crashed(key),
+            Event::CrashedDetail { tab: key, status: "crashed".into(), code: 11, error: String::new() },
+            Event::Closed(key),
+            Event::PageFocused(key),
+            Event::LinkPreviewEscape { key },
+            Event::Audio { tab: key, playing: true },
+            Event::Zoom { tab: key, percent: 200, can_in: true, can_out: true },
+            Event::Found { tab: key, count: 5, active: 1, last: true },
+        ] {
+            deliver(&mut rt, &replay, ev);
+        }
+    }
+    assert!(replay.borrow().sent[sent_before..].is_empty(), "late preview events must send no commands: {:?}", &replay.borrow().sent[sent_before..]);
+    assert!(rt.state.link_preview.is_none() && rt.state.quick_preview.is_none());
+    assert_eq!(rt.state.b.tab(regular).unwrap().url, regular_snapshot.url);
+    assert_eq!(rt.state.history, history_before);
+    assert_state_invariants(&rt.state, "preview-isolation");
+}
