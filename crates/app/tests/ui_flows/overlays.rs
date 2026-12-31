@@ -680,7 +680,7 @@ fn extended_overlay_collision_matrix_cleans_up_secondary_popovers_and_editors() 
 
             match sec {
                 "nav_history" => {
-                    rt.state.nav.entry(active_tab).or_default().back = true;
+                    rt.state.pages.nav_mut(active_tab).back = true;
                     lointain::nav_history::open(&mut rt.state, lointain::nav_history::NavDirection::Back, [280.0, 40.0, 28.0, 28.0], false, false, &mut tx);
                 }
                 "downloads_drawer" => {

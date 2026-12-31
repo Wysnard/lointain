@@ -47,8 +47,8 @@ fn app_with(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>
     let mut st = State::with(dir, Config::default(), Theme::default_theme(), b, vec![], engine);
     st.set_keymap(Default::default());
     st.bar_inline = true;
-    st.nav.insert(t1, Nav { back: true, forward: true });
-    st.nav.insert(t2, Nav { back: false, forward: false });
+    st.pages.set_nav(t1, Nav { back: true, forward: true });
+    st.pages.set_nav(t2, Nav { back: false, forward: false });
     // Populate global history with unrelated entries to prove popover NEVER reads global history.
     lointain_core::session::visit(&mut st.history, "https://global-only.example/secret", "Global History Entry", 1, 100);
     tweak(&mut st);
@@ -232,7 +232,7 @@ fn selecting_entry_jumps_directly_in_same_tab_preserving_stack() {
 fn disabled_direction_never_opens_and_stale_or_private_guards_hold() {
     let (mut rt, replay) = app_with((1280.0, 1024.0), |s| {
         let t = s.b.current().active.unwrap();
-        s.nav.insert(t, Nav { back: true, forward: false });
+        s.pages.set_nav(t, Nav { back: true, forward: false });
     });
     let tab = rt.state.b.current().active.unwrap();
     let (fx, fy) = center_of(&rt, "nav-forward");
@@ -283,7 +283,7 @@ fn disabled_direction_never_opens_and_stale_or_private_guards_hold() {
         s.open_private();
         let psp = s.b.active_space;
         let pt = s.b.new_tab(psp, "https://private.example/a").unwrap();
-        s.nav.insert(pt, Nav { back: true, forward: false });
+        s.pages.set_nav(pt, Nav { back: true, forward: false });
         s.nav_history.record_private_icon(pt, "private.example".into(), rune::Pixels::from_rgba(1, 1, vec![255, 0, 0, 255]));
         s.nav_history.seed_open(pt, NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, sample_stack(), 2);
     });

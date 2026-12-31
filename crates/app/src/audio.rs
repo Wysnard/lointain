@@ -213,7 +213,7 @@ impl State {
     /// Applies `id`'s effective mute state to Chromium if `id` currently has a live CEF page and
     /// the effective state differs from what Chromium last received.
     pub fn sync_tab_audio_mute(&mut self, id: TabId) {
-        if !self.created.contains(&id) || self.is_native_tab(id) {
+        if !self.pages.is_live(id) || self.is_native_tab(id) {
             return;
         }
         let desired = self.audio.effective_muted(self, id);
@@ -350,7 +350,9 @@ mod tests {
         let t1 = s.b.new_tab(sp, "https://music.example.com/a").unwrap();
         let t2 = s.b.new_tab(sp, "https://music.example.com/b").unwrap();
         let other = s.b.new_tab(sp, "https://news.example.com/").unwrap();
-        s.created.extend([t1, t2, other]);
+        for id in [t1, t2, other] {
+            s.pages.attach_live(id, s.b.tab_jar(id));
+        }
 
         // Mute site on t1: mutes both t1 and t2, leaves other untouched.
         assert!(s.toggle_site_mute(t1));
@@ -389,12 +391,12 @@ mod tests {
         let (mut s, _replay) = test_state();
         let sp = s.b.active_space;
         let normal = s.b.new_tab(sp, "https://video.example.com/watch").unwrap();
-        s.created.insert(normal);
+        s.pages.attach_live(normal, s.b.tab_jar(normal));
 
         s.open_private();
         let psp = s.b.active_space;
         let priv_tab = s.b.new_tab(psp, "https://video.example.com/watch").unwrap();
-        s.created.insert(priv_tab);
+        s.pages.attach_live(priv_tab, s.b.tab_jar(priv_tab));
 
         // Muting site in private does NOT affect normal tab on same host.
         assert!(s.toggle_site_mute(priv_tab));
@@ -417,14 +419,16 @@ mod tests {
         let a = s.b.new_tab(sp, "https://a.example.com/").unwrap();
         let b = s.b.new_tab(sp, "https://b.example.com/").unwrap();
         let silent = s.b.new_tab(sp, "https://c.example.com/").unwrap();
-        s.created.extend([a, b, silent]);
+        for id in [a, b, silent] {
+            s.pages.attach_live(id, s.b.tab_jar(id));
+        }
         s.on_audio_event(a.0, true);
         s.on_audio_event(b.0, true);
 
         s.open_private();
         let psp = s.b.active_space;
         let priv_playing = s.b.new_tab(psp, "https://p.example.com/").unwrap();
-        s.created.insert(priv_playing);
+        s.pages.attach_live(priv_playing, s.b.tab_jar(priv_playing));
         s.on_audio_event(priv_playing.0, true);
 
         // Mute other tabs from `a` (normal): mutes `b` only, not `a`, not `silent`, not `priv_playing`.
@@ -441,12 +445,14 @@ mod tests {
         let sp = s.b.active_space;
         let t1 = s.b.new_tab(sp, "https://radio.example.com/").unwrap();
         let t2 = s.b.new_tab(sp, "https://docs.example.com/").unwrap();
-        s.created.extend([t1, t2]);
+        for id in [t1, t2] {
+            s.pages.attach_live(id, s.b.tab_jar(id));
+        }
         s.on_audio_event(t1.0, true);
         assert!(s.toggle_tab_mute(t1));
 
         // Sleep t1: clears playing, keeps tab_muted.
-        s.created.remove(&t1);
+        s.pages.take_live(t1);
         s.audio.on_tab_slept(t1);
         assert!(!s.audio.is_playing(t1));
         assert!(s.audio.effective_muted(&s, t1));

@@ -54,6 +54,7 @@ pub mod nav_history;
 pub mod overlay;
 pub mod page_ground;
 pub mod page_menu;
+pub mod pages;
 pub mod poke;
 pub mod private;
 pub mod recovery;
@@ -986,7 +987,7 @@ pub(crate) fn bare_page(s: &State, t: lointain_core::TabId) -> bool {
     if *RUNE.get_or_init(|| std::env::var("LOINTAIN_PAGE_CARD").is_ok_and(|v| v == "rune")) {
         return false;
     }
-    s.engine_live && !s.welcome.open && !s.is_native_tab(t) && !s.is_recovery_tab(t) && s.created.contains(&t)
+    s.engine_live && !s.welcome.open && !s.is_native_tab(t) && !s.is_recovery_tab(t) && s.pages.is_live(t)
 }
 
 fn card_rect_at(s: &State, laid: [f32; 4], shown: f32) -> [f32; 4] {
@@ -1388,7 +1389,7 @@ fn place_page(s: &mut State) {
     let (main, mine, partner) = split::place(s, [x, y, w, h]);
     let rect = inset(main, mine);
     let partner = partner.map(|(t, r)| (t, inset(Some(t), r)));
-    let target = (main.filter(|t| s.created.contains(t)), rect, partner);
+    let target = (main.filter(|t| s.pages.is_live(*t)), rect, partner);
     if s.shown != Some(target) {
         if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
             eprintln!("[place] sidebar={:.3} rect={:?} partner={partner:?}", s.sidebar_shown, rect.map(|v| v.round()));
@@ -1951,8 +1952,8 @@ mod sidebar_slide_tests {
         };
         // Not made yet: the card holds the place.
         assert!(!page_without_card(&s));
-        s.created.insert(a);
-        s.created.insert(b);
+        s.pages.attach_live(a, s.b.tab_jar(a));
+        s.pages.attach_live(b, s.b.tab_jar(b));
         assert!(page_without_card(&s));
         place_page(&mut s);
         assert_eq!(last_show(&replay), Some((laid.map(f64::from), None)), "a page alone fills the card's place");
@@ -1965,7 +1966,7 @@ mod sidebar_slide_tests {
         assert_eq!((left[0], left[1], left[3]), (x, y, h), "the first half starts at the card's corner: {left:?}");
         assert!((right[0] + right[2] - (x + w)).abs() < 0.01 && right[3] == h, "the second ends at its edge: {right:?}");
         // A native tab in a split keeps its card, and its page window none.
-        s.created.remove(&b);
+        s.pages.take_live(b);
         assert!(!bare_page(&s, b) && bare_page(&s, a));
     }
 
@@ -2003,8 +2004,8 @@ mod toast_overlay_tests {
         assert!(tabs.len() >= 2, "demo state has at least two tabs");
         let t1 = tabs[0];
         let t2 = tabs[1];
-        s.created.insert(t1);
-        s.created.insert(t2);
+        s.pages.attach_live(t1, s.b.tab_jar(t1));
+        s.pages.attach_live(t2, s.b.tab_jar(t2));
         s.b.select_tab(t1).unwrap();
 
         // First placement establishes shown tab t1.

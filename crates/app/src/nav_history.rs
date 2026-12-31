@@ -328,7 +328,7 @@ fn can_navigate(s: &State, tab: TabId, dir: NavDirection) -> bool {
     if s.is_native_tab(tab) || s.is_recovery_tab(tab) {
         return false;
     }
-    let nav = s.nav.get(&tab).copied().unwrap_or_default();
+    let nav = s.pages.nav(tab).unwrap_or_default();
     match dir {
         NavDirection::Back => nav.back,
         NavDirection::Forward => nav.forward,

@@ -88,7 +88,7 @@ impl State {
             return true;
         }
         let dst_jar = self.b.space_jar(dst);
-        let pages: Vec<TabId> = tabs.iter().copied().filter(|t| self.created.contains(t) && self.page_jars.get(t).is_some_and(|j| *j != dst_jar)).collect();
+        let pages: Vec<TabId> = tabs.iter().copied().filter(|&t| self.pages.jar(t).is_some_and(|j| j != dst_jar)).collect();
         if pages.is_empty() {
             return false;
         }
@@ -198,7 +198,7 @@ impl State {
         }
         let Some(host) = lointain_core::url::host(&t.url) else { return };
         let Some(own) = self.b.tab_jar(id) else { return };
-        if self.hinted.contains(&(id, host)) || self.hint_questions.values().any(|t| *t == id) {
+        if self.hinted.contains(&(id, host)) || self.pages.has_hint_question_for(id) {
             return;
         }
         let jars: Vec<u64> = self.b.spaces.iter().filter(|s| !s.private && s.jar != own).map(|s| s.jar.0).collect();
@@ -207,7 +207,7 @@ impl State {
         }
         self.next_move_req += 1;
         let req = MOVE_REQ_BASE + self.next_move_req;
-        self.hint_questions.insert(req, id);
+        self.pages.record_hint_question(req, id);
         let url = t.url.clone();
         self.engine.send(Command::CookiesElsewhere { tab: id.0, url, jars, req });
     }
@@ -215,11 +215,10 @@ impl State {
     /// The other jars answered: when one holds the site's cookies, say so, quietly, with a way
     /// to open the page in that Space ("You may be signed in to github.com in Personal").
     pub(crate) fn on_cookies_elsewhere(&mut self, tab: TabKey, req: u64, jars: Vec<u64>) -> bool {
-        if self.hint_questions.get(&req) != Some(&TabId(tab)) {
+        let id = TabId(tab);
+        if !self.pages.take_hint_question(req, id) {
             return false;
         }
-        self.hint_questions.remove(&req);
-        let id = TabId(tab);
         if !self.has_live_page(id) {
             return false;
         }
@@ -305,8 +304,7 @@ impl State {
             self.mirror_page_opens(*jar);
         }
         self.engine.send(cmd);
-        self.created.insert(id);
-        self.page_jars.insert(id, self.b.tab_jar(id));
+        self.pages.attach_live(id, self.b.tab_jar(id));
         // A page made again where one was on screen (signed out, moved between jars) is a new,
         // hidden window: place the pages again even though the place did not change.
         if crate::sleep::in_view(self).contains(&Some(id)) {
@@ -316,7 +314,7 @@ impl State {
 
     /// The jar a page made outside [`State::create_page`] lives in (a promoted preview).
     pub(crate) fn note_page_jar(&mut self, id: TabId, jar: Option<JarId>) {
-        self.page_jars.insert(id, jar);
+        self.pages.attach_live(id, jar);
         self.mirror_page_opens(jar.map_or(0, |j| j.0));
     }
 
@@ -324,11 +322,8 @@ impl State {
     /// in view again at once, in their new jar. Call after tabs move between spaces (a drop, the
     /// bar's "Move tab to", an undo). Returns how many pages it reopened or let go.
     pub fn rehome_pages(&mut self) -> usize {
-        let created = &self.created;
-        self.page_jars.retain(|id, _| created.contains(id));
-        let moved: Vec<TabId> = self.page_jars.iter().filter(|(id, jar)| self.b.tab(**id).is_some() && self.b.tab_jar(**id) != **jar).map(|(id, _)| *id).collect();
+        let moved: Vec<TabId> = self.pages.live_jars().filter(|&(id, jar)| self.b.tab(id).is_some() && self.b.tab_jar(id) != jar).map(|(id, _)| id).collect();
         for &id in &moved {
-            self.page_jars.remove(&id);
             crate::sleep::let_page_go(self, id);
         }
         let view = crate::sleep::in_view(self);
@@ -424,7 +419,7 @@ impl State {
         if old == new {
             // The original profile stays this space's (its extensions live there): its pages
             // reload signed out now, and the rest of its site data goes at the next start.
-            let pages: Vec<TabId> = self.created.iter().copied().filter(|t| self.b.tab(*t).is_some_and(|t| t.space == space)).collect();
+            let pages: Vec<TabId> = self.pages.live_tabs().filter(|t| self.b.tab(*t).is_some_and(|t| t.space == space)).collect();
             for t in pages {
                 self.engine.send(Command::Reload(t.0));
             }

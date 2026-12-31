@@ -138,7 +138,7 @@ fn a_link_preview_opens_in_its_spaces_jar() {
         s.promote_link_preview(tx);
     });
     assert!(rt.state.b.tab(TabId(4)).is_some(), "promoted into tab 4");
-    assert_eq!(rt.state.page_jars.get(&TabId(4)), Some(&Some(lointain_core::JarId(1))));
+    assert_eq!(rt.state.pages.jar(TabId(4)), Some(Some(lointain_core::JarId(1))));
     played_to_the_end(&replay, "preview-jar");
 }
 
@@ -211,7 +211,7 @@ fn a_folder_moved_to_another_space_shows_its_pages_in_that_spaces_jar() {
     click_label(&mut rt, "Space Work");
     settle(&mut rt);
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
-    assert_eq!(rt.state.page_jars.get(&TabId(4)), Some(&Some(lointain_core::JarId(1))));
+    assert_eq!(rt.state.pages.jar(TabId(4)), Some(Some(lointain_core::JarId(1))));
     played_to_the_end(&replay, "folder-jar");
 }
 
@@ -318,7 +318,7 @@ fn only_a_normal_sign_in_page_asks_about_other_spaces() {
         let t = s.b.new_tab(p, "https://github.com/login").unwrap();
         s.ask_signed_in_elsewhere(t);
     });
-    assert!(rt.state.hint_questions.is_empty(), "private browsing never asks");
+    assert!(rt.state.pages.hint_questions_empty(), "private browsing never asks");
     played_to_the_end(&replay, "no-hint");
 }
 
@@ -479,7 +479,7 @@ fn a_sign_in_page_out_of_view_is_asked_again() {
     let active = rt.state.b.current().active.unwrap().0;
     let other = if active == 3 { 4 } else { 3 };
     rt.update(|s, _| {
-        s.created.insert(TabId(other));
+        s.pages.attach_live(TabId(other), s.b.tab_jar(TabId(other)));
     });
     // The page on screen first: the later question must not replace its own.
     replay.borrow_mut().deliver(Event::Loaded(active));
@@ -519,8 +519,7 @@ fn a_move_made_while_another_waits_runs_after_it() {
     let both_open = |s: &mut State| {
         three_tabs()(s);
         // Tab 4's page is open too (in Personal's jar), so its move asks first as well.
-        s.created.insert(TabId(4));
-        s.page_jars.insert(TabId(4), Some(lointain_core::JarId::ORIGINAL));
+        s.pages.attach_live(TabId(4), Some(lointain_core::JarId::ORIGINAL));
     };
     let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]), World::default(), both_open);
     settle(&mut rt);
@@ -729,7 +728,7 @@ fn quick_preview_promoted_into_space_with_different_jar_closes_preview_and_opens
     });
     settle(&mut rt);
     assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.space), Some(work));
-    assert_eq!(rt.state.page_jars.get(&TabId(4)).copied(), Some(Some(lointain_core::JarId(1))));
+    assert_eq!(rt.state.pages.jar(TabId(4)), Some(Some(lointain_core::JarId(1))));
     played_to_the_end(&replay, "quick-preview-jar-mismatch");
 }
 
@@ -756,7 +755,7 @@ fn rehome_pages_recreates_only_in_view_and_split_pages_while_background_tabs_sta
 
     // Simulate all four tabs still holding stale jar-0 pages while living in Work (jar 1).
     for id in [a, b, bg, defensive] {
-        rt.state.page_jars.insert(id, Some(lointain_core::JarId::ORIGINAL));
+        rt.state.pages.set_live_jar(id, Some(lointain_core::JarId::ORIGINAL));
     }
 
     // 1. Test `ensure_engine_tab` defensive jar-mismatch path on `defensive` first.
@@ -771,7 +770,7 @@ fn rehome_pages_recreates_only_in_view_and_split_pages_while_background_tabs_sta
         ],
         "ensure_engine_tab must close stale-jar page and recreate in tab's jar"
     );
-    assert_eq!(rt.state.page_jars.get(&defensive).copied(), Some(Some(work_jar)));
+    assert_eq!(rt.state.pages.jar(defensive), Some(Some(work_jar)));
 
     // 2. Test `rehome_pages()` with split pair (a, b) in view and `bg` out of view.
     let from = replay.borrow().sent.len();
@@ -786,12 +785,12 @@ fn rehome_pages_recreates_only_in_view_and_split_pages_while_background_tabs_sta
     // Active tab `a` and split partner `b` were recreated immediately in Work's jar 1.
     for (id, url) in [(a, "https://a.example/"), (b, "https://b.example/")] {
         assert!(sent.contains(&Command::CreateTab { tab: id.0, url: url.into(), jar: work_jar.0 }), "in-view {id:?} recreated: {sent:?}");
-        assert!(rt.state.created.contains(&id));
-        assert_eq!(rt.state.page_jars.get(&id).copied(), Some(Some(work_jar)));
+        assert!(rt.state.pages.is_live(id));
+        assert_eq!(rt.state.pages.jar(id), Some(Some(work_jar)));
     }
     // Background tab `bg` was NOT recreated eagerly — it stays asleep until selected.
     assert!(!sent.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == bg.0)), "background tab stays asleep: {sent:?}");
-    assert!(!rt.state.created.contains(&bg) && !rt.state.page_jars.contains_key(&bg));
+    assert!(!rt.state.pages.is_live(bg) && rt.state.pages.jar(bg).is_none());
 }
 
 /// Resetting or deleting one Space's cookie jar closes ONLY that jar's live and held pages before
@@ -839,6 +838,6 @@ fn dropping_one_spaces_jar_spares_other_spaces_live_and_held_pages() {
     assert!(pos(&Command::CloseTab(HELD_BASE + 2)) < drop_idx, "Work held page closes before DropJar: {sent:?}");
     assert!(!sent.contains(&Command::CloseTab(p_live.0)), "Personal live tab spared: {sent:?}");
     assert!(!sent.contains(&Command::CloseTab(HELD_BASE + 1)), "Personal held page spared: {sent:?}");
-    assert!(rt.state.created.contains(&p_live), "Personal live tab stays created");
+    assert!(rt.state.pages.is_live(p_live), "Personal live tab stays created");
     assert_eq!(rt.state.held.tabs(), vec![p_held], "Personal held page stays held");
 }

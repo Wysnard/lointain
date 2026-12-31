@@ -29,7 +29,7 @@ pub(super) fn sidebar(s: &State, l: &Look, win_h: f32, reduced_motion: bool) -> 
 pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: bool) -> El {
     let active = s.b.current().active;
     row_motion::look(s, reduced_motion);
-    let nav = active.and_then(|t| s.nav.get(&t)).copied().unwrap_or_default();
+    let nav = active.and_then(|t| s.pages.nav(t)).unwrap_or_default();
     let loading = s.b.active_tab().is_some_and(|t| t.loading);
 
     // The top row, built again only when something it draws changed (`rune::memo`). The memo keys
@@ -79,7 +79,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
     let (addr, secure, unsafe_page, is_doc, active_ext) = match s.b.active_tab() {
         Some(t) => {
             // While a typed address loads, the pill shows it; the page's own once it lands.
-            let shown = s.pending.get(&t.id).filter(|_| t.loading).unwrap_or(&t.url);
+            let shown = s.pages.pending(t.id).filter(|_| t.loading).unwrap_or(&t.url);
             let secure = site_secure;
             // An http page, or https whose certificate Chromium did not accept, says so.
             let not_secure = site_not_secure;

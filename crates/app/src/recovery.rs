@@ -35,7 +35,7 @@ pub enum RecoveryKind {
     Crashed,
 }
 
-/// Per-tab recovery state stored in [`State::recovery`].
+/// Per-tab recovery state stored in [`crate::pages::Pages`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecoveryState {
     pub kind: RecoveryKind,
@@ -252,7 +252,7 @@ pub fn horizon_height(pane_h: f32) -> f32 {
 
 /// Renders the native 01 Horizon recovery view inside a single page card or split pane.
 pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<f32>) -> El {
-    let Some(rec) = s.recovery.get(&id) else {
+    let Some(rec) = s.pages.recovery(id) else {
         return el().w_full().h_full();
     };
     let tab_url = s.b.tab(id).map(|t| t.url.as_str()).unwrap_or("");

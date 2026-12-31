@@ -485,15 +485,14 @@ fn deleting_a_space_by_dialog_or_ipc_cleans_all_per_tab_state() {
         st.engine_live = true;
         st.bar_inline = true;
         // Seed full per-tab runtime state on `live_id`.
-        st.created.insert(live_id);
-        st.page_jars.insert(live_id, st.b.tab_jar(live_id));
-        st.nav.insert(live_id, lointain::state::Nav { back: true, forward: true });
+        st.pages.attach_live(live_id, st.b.tab_jar(live_id));
+        st.pages.set_nav(live_id, lointain::state::Nav { back: true, forward: true });
         st.favicons.insert(live_id, rune::Pixels::from_rgba(1, 1, vec![1, 2, 3, 255]));
         st.favicon_origin.insert(live_id, "https://work.example".into());
-        st.secure.insert(live_id, true);
-        st.recovery.insert(live_id, lointain::recovery::RecoveryState::crashed("https://work.example/live"));
-        st.pending.insert(live_id, "https://work.example/next".into());
-        st.zoom.insert(live_id, lointain::zoom::ZoomLevel { percent: 150, can_in: true, can_out: true });
+        st.pages.set_secure(live_id, true);
+        st.pages.set_recovery(live_id, lointain::recovery::RecoveryState::crashed("https://work.example/live"));
+        st.pages.set_pending(live_id, "https://work.example/next".into());
+        st.pages.set_zoom(live_id, lointain::zoom::ZoomLevel { percent: 150, can_in: true, can_out: true });
         st.audio.seed_playing(live_id);
         st.audio.seed_muted(live_id);
         st.sleep.toggle_keep_awake(live_id);
@@ -535,15 +534,15 @@ fn deleting_a_space_by_dialog_or_ipc_cleans_all_per_tab_state() {
 
         let s = &rt.state;
         for id in [live_id, asleep_id, native_id] {
-            assert!(!s.created.contains(&id), "{route}: created leaked {id:?}");
-            assert!(!s.page_jars.contains_key(&id), "{route}: page_jars leaked {id:?}");
-            assert!(!s.nav.contains_key(&id), "{route}: nav leaked {id:?}");
+            assert!(!s.pages.is_live(id), "{route}: created leaked {id:?}");
+            assert!(s.pages.jar(id).is_none(), "{route}: page_jars leaked {id:?}");
+            assert!(s.pages.nav(id).is_none(), "{route}: nav leaked {id:?}");
             assert!(!s.favicons.contains_key(&id), "{route}: favicons leaked {id:?}");
             assert!(!s.favicon_origin.contains_key(&id), "{route}: favicon_origin leaked {id:?}");
-            assert!(!s.secure.contains_key(&id), "{route}: secure leaked {id:?}");
-            assert!(!s.recovery.contains_key(&id), "{route}: recovery leaked {id:?}");
-            assert!(!s.pending.contains_key(&id), "{route}: pending leaked {id:?}");
-            assert!(!s.zoom.contains_key(&id), "{route}: zoom leaked {id:?}");
+            assert!(s.pages.secure(id).is_none(), "{route}: secure leaked {id:?}");
+            assert!(s.pages.recovery(id).is_none(), "{route}: recovery leaked {id:?}");
+            assert!(!s.pages.has_pending(id), "{route}: pending leaked {id:?}");
+            assert!(s.pages.zoom(id).is_none(), "{route}: zoom leaked {id:?}");
             assert!(!s.audio.is_playing(id), "{route}: audio.playing leaked {id:?}");
             assert!(!s.audio.is_tab_muted(id), "{route}: audio.tab_muted leaked {id:?}");
             assert!(!s.sleep.is_kept_awake(id), "{route}: sleep leaked {id:?}");

@@ -93,7 +93,7 @@ pub struct Bar {
     pub held: crate::bar_modifiers::Held,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Nav {
     pub back: bool,
     pub forward: bool,
@@ -146,18 +146,14 @@ pub struct State {
     /// The newest picks in the bar, as the database has them. Changed only in `history_store.rs`.
     pub picks: Vec<lointain_core::picks::Pick>,
     pub history_store: crate::history_store::HistoryStore,
-    pub created: HashSet<TabId>,
-    /// The cookie jar each page was made in (`None`: the private session's), to reopen a page
-    /// whose tab moved to a space with another jar (`jars.rs`).
-    pub page_jars: HashMap<TabId, Option<lointain_core::JarId>>,
+    /// Per-page runtime state (`pages.rs`): live Chromium page presence & cookie jar, nav,
+    /// security, recovery, pending URL, zoom, transient-download flag, and open hint questions.
+    pub pages: crate::pages::Pages,
     /// Closed tabs' pages that hold something, waiting to come back (`held.rs`).
     pub held: crate::held::HeldPages,
-    pub nav: HashMap<TabId, Nav>,
     pub favicons: HashMap<TabId, rune::Pixels>,
     /// Each site's last icon, kept on disk, so restored tabs show it before they load.
     pub host_icons: HashMap<String, rune::Pixels>,
-    /// Native in-pane recovery state for tabs whose main frame failed to load or renderer crashed.
-    pub recovery: HashMap<TabId, crate::recovery::RecoveryState>,
     /// The tab last scrolled into view in the sidebar.
     pub revealed: Option<TabId>,
     /// Toast queue for bottom-center floating action feedback (completed actions auto-dismiss,
@@ -178,10 +174,6 @@ pub struct State {
     /// Virtual clock deadline (seconds) to keep the live toast overlay panel visible while its
     /// ~220ms exit opacity fade finishes, before ordering it out.
     pub toast_exit_until: Option<f64>,
-    /// An address typed into a tab that Chromium has not reported taking yet.
-    pub pending: HashMap<TabId, String>,
-    /// Tabs whose page Chromium says came over a valid secure connection (the lock).
-    pub secure: HashMap<TabId, bool>,
     pub find: crate::find::Find,
     /// The origin each tab's favicon was last fetched for.
     pub favicon_origin: HashMap<TabId, String>,
@@ -265,8 +257,6 @@ pub struct State {
     /// The next move runs without asking (it was answered, or confirmed).
     pub move_approved: bool,
     pub(crate) next_move_req: u64,
-    /// The sign-in hint's open questions (`jars.rs`): each req and the tab it is about.
-    pub hint_questions: HashMap<u64, TabId>,
     /// Pages already hinted about, by tab and host: a hint shows once per page.
     pub(crate) hinted: HashSet<(TabId, String)>,
     /// Laid-out rects of Space dots during an active drag (window points), used for generous
@@ -387,10 +377,6 @@ pub struct State {
     /// Cookie jar of the Space where each non-private download originated, so retries stay
     /// inside that Space's jar instead of borrowing another Space's live tab.
     pub download_jars: HashMap<u32, lointain_core::JarId>,
-    /// Tabs opened automatically by a `target="_blank"` link or a download Retry that have not yet
-    /// loaded a real page; if they immediately start a download, they close automatically so no
-    /// empty untitled tab is left behind.
-    pub transient_download_tabs: HashSet<TabId>,
     /// In-place Downloads sidebar view state.
     pub downloads_drawer: crate::downloads_drawer::DownloadsDrawerState,
     /// Extension icons, by extension id.
@@ -458,8 +444,6 @@ pub struct State {
     pub sleep: crate::sleep::Sleep,
     /// Session-only tab audio playback, per-tab mute, and isolated site-mute state (`audio.rs`).
     pub audio: crate::audio::AudioState,
-    /// Actual per-tab page zoom levels reported by Chromium (`zoom.rs`).
-    pub zoom: HashMap<TabId, crate::zoom::ZoomLevel>,
     /// Open compact Zoom popover anchored below the sidebar address field (`zoom.rs`).
     pub zoom_popover: Option<crate::zoom::ZoomPopover>,
     /// Quiet, noninteractive `"Copy link"` shortcut discovery tooltip below the address (`copy_hint.rs`).
@@ -557,10 +541,8 @@ impl State {
             history_store: crate::history_store::HistoryStore::in_memory(&history),
             history,
             picks: vec![],
-            created: HashSet::new(),
-            page_jars: HashMap::new(),
+            pages: Default::default(),
             held: Default::default(),
-            nav: HashMap::new(),
             favicons: HashMap::new(),
             host_icons: HashMap::new(),
             find: Default::default(),
@@ -632,11 +614,9 @@ impl State {
             draining_moves: false,
             move_approved: false,
             next_move_req: 0,
-            hint_questions: HashMap::new(),
             hinted: HashSet::new(),
             space_dot_rects: HashMap::new(),
             pin_slot_rect: None,
-            recovery: HashMap::new(),
             revealed: None,
             toast: lointain_core::toast::ToastQueue::new(),
             toast_last_clock: None,
@@ -645,8 +625,6 @@ impl State {
             toast_overlay_attached: false,
             toast_excluded: false,
             toast_exit_until: None,
-            pending: HashMap::new(),
-            secure: HashMap::new(),
             real_keychain: false,
             first_load: None,
             nothing_loaded: true,
@@ -701,7 +679,6 @@ impl State {
             download_confirmed: HashMap::new(),
             download_pending: HashMap::new(),
             download_jars: HashMap::new(),
-            transient_download_tabs: HashSet::new(),
             downloads_drawer: Default::default(),
             extension_icons: HashMap::new(),
             known_extension_icons: HashMap::new(),
@@ -734,7 +711,6 @@ impl State {
             full_screen_scene: false,
             sleep: Default::default(),
             audio: Default::default(),
-            zoom: HashMap::new(),
             zoom_popover: None,
             copy_hint: crate::copy_hint::CopyHint::with_learned(copy_hint_learned),
             zoom_host_open: false,
@@ -787,12 +763,12 @@ impl State {
     /// True when `id` is showing Lointain's native in-pane recovery view (load failure, offline,
     /// or renderer crash). Its Chromium window stays hidden while recovery is shown.
     pub fn is_recovery_tab(&self, id: TabId) -> bool {
-        !self.is_native_tab(id) && self.recovery.contains_key(&id)
+        !self.is_native_tab(id) && self.pages.is_failed(id)
     }
 
     /// True when `id`'s page failed to load or crashed (has an active recovery state).
     pub fn is_failed(&self, id: TabId) -> bool {
-        self.recovery.contains_key(&id)
+        self.pages.is_failed(id)
     }
 
     /// True when `id` currently owns a live Chromium page (or, when running headlessly with
@@ -802,7 +778,7 @@ impl State {
             return false;
         }
         if self.engine_live {
-            self.created.contains(&id)
+            self.pages.is_live(id)
         } else {
             self.b.tab(id).is_some_and(|t| t.open)
         }
@@ -812,10 +788,10 @@ impl State {
     /// dead page is still there until another takes its place (`Event::Loaded`, or `Event::Url`
     /// with another address), and a download, an empty answer or Stop never brings one.
     pub(crate) fn leave_failed_load(&mut self, id: TabId) {
-        if self.created.contains(&id) && self.recovery.get(&id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
+        if self.pages.is_live(id) && self.pages.recovery(id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
             return;
         }
-        self.recovery.remove(&id);
+        self.pages.clear_recovery(id);
     }
 
     /// Retries a failed or crashed tab in place using a real engine reload/navigation.
@@ -824,7 +800,7 @@ impl State {
         if self.is_native_tab(id) || self.b.tab(id).is_none() {
             return;
         }
-        let Some(rec) = self.recovery.get_mut(&id) else {
+        let Some(rec) = self.pages.recovery_mut(id) else {
             return;
         };
         if rec.retrying {
@@ -837,7 +813,7 @@ impl State {
         if let Some(t) = self.b.tab_mut(id) {
             t.loading = true;
         }
-        let had_page = self.created.contains(&id);
+        let had_page = self.pages.is_live(id);
         if !had_page {
             self.ensure_engine_tab(id);
             return;
@@ -845,7 +821,7 @@ impl State {
         let cur_url = self.b.tab(id).map(|t| t.url.clone()).unwrap_or_default();
         if !failed_url.is_empty() && !cur_url.is_empty() && !crate::recovery::urls_match(&cur_url, &failed_url) {
             let engine_url = url::with_pdf_navpanes_hidden(&failed_url);
-            self.pending.insert(id, failed_url);
+            self.pages.set_pending(id, failed_url);
             self.engine.send(Command::Navigate { tab: id.0, url: engine_url });
         } else {
             self.engine.send(Command::Reload(id.0));
@@ -854,7 +830,7 @@ impl State {
 
     /// Toggles the technical details disclosure on a recovery tab without shifting layout.
     pub fn toggle_recovery_details(&mut self, id: TabId) {
-        if let Some(rec) = self.recovery.get_mut(&id) {
+        if let Some(rec) = self.pages.recovery_mut(id) {
             rec.details_open = !rec.details_open;
         }
     }

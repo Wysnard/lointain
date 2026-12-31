@@ -6,7 +6,7 @@
 //! Thumbnails for open ordinary tabs are captured on demand through the existing engine seam
 //! (`Command::Cdp` `Page.captureScreenshot` -> `Event::CdpResult`), decoded and downscaled off the
 //! UI thread, and stored in a bounded, memory-only LRU cache. Closed kept/pinned links, lazy or
-//! dormant tabs (`!s.created.contains(&id)`), native internal tabs, failed/loading tabs, and all
+//! dormant tabs (`!s.pages.is_live(id)`), native internal tabs, failed/loading tabs, and all
 //! private tabs are never woken or screenshotted; they render cleanly as text-only cards.
 
 use crate::look::Text;
@@ -575,7 +575,7 @@ pub fn can_capture_thumbnail(s: &State, id: TabId) -> bool {
     if !s.engine_live || s.b.in_private() || s.b.is_private(id) || s.is_native_tab(id) {
         return false;
     }
-    if !s.created.contains(&id) || s.is_failed(id) {
+    if !s.pages.is_live(id) || s.is_failed(id) {
         return false;
     }
     let Some(t) = s.b.tab(id) else { return false };

@@ -643,7 +643,7 @@ pub(crate) fn open_from_dock(s: &mut State, id: &str) {
 /// page), else the current Space's empty page place. `None` in private browsing with no page:
 /// its profile holds no extension.
 fn popup_place(s: &State) -> Option<PopoverOver> {
-    let on_screen = |t: &TabId| s.created.contains(t) && !s.is_native_tab(*t) && !s.is_recovery_tab(*t);
+    let on_screen = |t: &TabId| s.pages.is_live(*t) && !s.is_native_tab(*t) && !s.is_recovery_tab(*t);
     let space = s.b.current();
     let page = space.active.filter(on_screen).or_else(|| {
         let active = space.active?;

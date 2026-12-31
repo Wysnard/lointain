@@ -146,7 +146,7 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
     let mut recent_ops: VecDeque<(usize, u64)> = VecDeque::with_capacity(10);
 
     for step in 0..500 {
-        let created_before = rt.state.created.len();
+        let created_before = rt.state.pages.live_count();
         let op = next() % 18;
         if recent_ops.len() == 10 {
             recent_ops.pop_front();
@@ -254,8 +254,8 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
         if !rt.state.b.current().splits.is_empty() {
             splits_seen += 1;
         }
-        if op == 16 && rt.state.created.len() < created_before && !rt.state.b.in_private() {
-            tabs_slept += created_before - rt.state.created.len();
+        if op == 16 && rt.state.pages.live_count() < created_before && !rt.state.b.in_private() {
+            tabs_slept += created_before - rt.state.pages.live_count();
         }
         assert!(
             !rt.state.history.iter().any(|h| h.url.contains("fuzz-priv-")),

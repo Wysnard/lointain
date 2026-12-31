@@ -1631,7 +1631,7 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                     Ok(closed) => {
                         for &t in &closed {
                             s.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
-                            if s.created.contains(&t) {
+                            if s.pages.is_live(t) {
                                 s.engine.send(Command::CloseTab(t.0));
                             }
                             s.forget_tab(t, false);
@@ -1824,7 +1824,7 @@ fn navigate_out_of_view(s: &mut State, id: TabId, url: &str) {
     s.leave_failed_load(id);
     s.ensure_engine_tab(id);
     s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) });
-    s.pending.insert(id, clean);
+    s.pages.set_pending(id, clean);
     if let Some(t) = s.b.tab_mut(id) {
         t.loading = true;
     }

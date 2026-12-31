@@ -161,7 +161,7 @@ pub fn place(s: &State, card: [f32; 4]) -> (Option<TabId>, [f32; 4], Option<(Tab
             let other = sp.partner(me).expect("active is in its split");
             let (mine, theirs) = if me == sp.a { (ra, rb) } else { (rb, ra) };
             // Native Settings tabs render in Rune; any web partner still gets its Chromium window.
-            match (web(me), web(other).filter(|o| s.created.contains(o))) {
+            match (web(me), web(other).filter(|o| s.pages.is_live(*o))) {
                 (Some(m), o) => (Some(m), mine, o.map(|t| (t, theirs))),
                 (None, Some(o)) => (Some(o), theirs, None),
                 (None, None) => (None, card, None),

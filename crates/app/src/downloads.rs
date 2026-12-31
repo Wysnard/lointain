@@ -222,7 +222,7 @@ pub fn on_event(s: &mut State, d: Download) {
             {
                 s.download_jars.insert(d.id, jar);
             }
-            if d.tab != 0 && s.transient_download_tabs.remove(&lointain_core::TabId(d.tab)) {
+            if d.tab != 0 && s.pages.take_transient_download(lointain_core::TabId(d.tab)) {
                 close_transient = Some(lointain_core::TabId(d.tab));
             }
             s.downloads.push(Item {
@@ -371,7 +371,7 @@ pub fn retry(s: &mut State, id: u32) -> bool {
     };
     let same_lane = |t: lointain_core::TabId| {
         !s.is_native_tab(t)
-            && s.created.contains(&t)
+            && s.pages.is_live(t)
             && s.b.is_private(t) == item.private
             && (item.private || s.b.tab_jar(t) == want_jar)
     };
@@ -386,7 +386,7 @@ pub fn retry(s: &mut State, id: u32) -> bool {
     } else if s.b.in_private() == item.private && (item.private || s.b.space_jar(s.b.active_space) == want_jar) {
         s.open_tab(&item.url);
         if let Some(t) = s.b.current().active {
-            s.transient_download_tabs.insert(t);
+            s.pages.mark_transient_download(t);
         }
     } else if !item.private
         && let Some(jar) = want_jar
@@ -397,7 +397,7 @@ pub fn retry(s: &mut State, id: u32) -> bool {
         s.switch_space(target_space);
         s.open_tab(&item.url);
         if let Some(t) = s.b.current().active {
-            s.transient_download_tabs.insert(t);
+            s.pages.mark_transient_download(t);
         }
     } else {
         return false;
@@ -1336,9 +1336,9 @@ mod tests {
         for t in personal_tabs {
             let _ = s.b.close_tab(t);
         }
-        s.created.clear();
+        s.pages.clear_live();
         let work_tab = s.b.new_tab(work, "https://work.example/").unwrap();
-        s.created.insert(work_tab);
+        s.pages.attach_live(work_tab, s.b.tab_jar(work_tab));
         s.b.switch_space(personal).unwrap();
 
         let personal_src = s.b.new_tab(personal, "https://bank.example/").unwrap();
@@ -1369,7 +1369,7 @@ mod tests {
         for t in personal_tabs {
             let _ = s.b.close_tab(t);
         }
-        s.created.retain(|t| s.b.tab(*t).is_some());
+        s.pages.retain_live(|t| s.b.tab(t).is_some());
         s.b.switch_space(work).unwrap();
         // From Work with Personal's tabs closed, Retry switches back to Personal and opens in
         // Personal's jar (never Work's jar, and never silently fails).
@@ -1378,7 +1378,7 @@ mod tests {
         assert_eq!(s.b.active_space, personal, "must switch to Personal rather than retrying in Work");
         let retry_tab = s.b.current().active.unwrap();
         assert_eq!(s.b.tab_jar(retry_tab), s.b.space_jar(personal));
-        assert!(s.transient_download_tabs.contains(&retry_tab), "Retry-opened tab is marked transient");
+        assert!(s.pages.is_transient_download(retry_tab), "Retry-opened tab is marked transient");
         on_event(&mut s, Download { id: 1, tab: retry_tab.0, name: "personal.zip".into(), path: "/tmp/personal.zip".into(), received: 10, total: 10, speed: 0, state: DownloadState::Done, url: "https://personal.example/p.zip".into(), private: false });
         assert!(s.b.tab(retry_tab).is_none(), "transient Retry tab auto-closes once its download begins");
         assert!(s.downloads.iter().any(|i| i.name == "personal.zip" && !i.private), "personal.zip recorded");
@@ -1412,7 +1412,7 @@ mod tests {
         // Cross-Space late first event (F3 & F4): a download initiated in Work's tab whose first
         // Download event arrives after the user switched to Personal must STILL record Work's jar!
         let personal_tab = s.b.new_tab(personal, "https://personal.example/").unwrap();
-        s.created.insert(personal_tab);
+        s.pages.attach_live(personal_tab, s.b.tab_jar(personal_tab));
         s.b.switch_space(personal).unwrap();
         let (engine, replay) = engine::seam::Replay::shared(vec![]);
         s.engine = engine;

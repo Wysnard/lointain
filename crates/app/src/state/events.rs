@@ -65,7 +65,7 @@ impl State {
                 if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) { // sweep: allow, debug logging only
                     eprintln!("[url] tab={k} {u}");
                 }
-                self.pending.remove(&id);
+                self.pages.clear_pending(id);
                 // A page that lands on Chromium's extension manager (an extension sending its
                 // tab there) gives way to Settings → Extensions: Chromium's page never shows.
                 let to_manager = self.b.tab(id).is_some().then(|| lointain_core::ext_manage::manager_page(&u)).flatten();
@@ -85,9 +85,9 @@ impl State {
                 }
                 let left_failed_page = !u.is_empty()
                     && !u.starts_with("chrome-error:")
-                    && self.recovery.get(&id).is_some_and(|r| !r.url.is_empty() && !crate::recovery::urls_match(&r.url, &u));
+                    && self.pages.recovery(id).is_some_and(|r| !r.url.is_empty() && !crate::recovery::urls_match(&r.url, &u));
                 if left_failed_page {
-                    self.recovery.remove(&id);
+                    self.pages.clear_recovery(id);
                 }
                 if let Some(t) = self.b.tab_mut(id)
                     && t.url != u
@@ -118,7 +118,7 @@ impl State {
             }
             E::Title(k, title) => {
                 if !title.is_empty() {
-                    self.transient_download_tabs.remove(&TabId(k));
+                    self.pages.take_transient_download(TabId(k));
                 }
                 if let Some(p) = &mut self.link_preview
                     && p.key == k
@@ -195,13 +195,14 @@ impl State {
                 }
                 // The same state again (pages report it on every frame load and history push)
                 // changes nothing on screen.
+                let meta = self.pages.meta(id);
                 let unchanged = !cleared_toast
                     && !cleared_status
                     && self.b.tab(id).is_some_and(|t| t.loading == loading)
-                    && self.nav.get(&id).is_some_and(|n| n.back == back && n.forward == forward)
-                    && self.secure.get(&id) == Some(&secure)
-                    && (loading || self.pending.get(&id).is_none())
-                    && !(!loading && self.recovery.get(&id).is_some_and(|r| r.retrying))
+                    && meta.and_then(|m| m.nav).is_some_and(|n| n.back == back && n.forward == forward)
+                    && meta.and_then(|m| m.secure) == Some(secure)
+                    && (loading || meta.is_none_or(|m| m.pending.is_none()))
+                    && !(!loading && meta.and_then(|m| m.recovery.as_ref()).is_some_and(|r| r.retrying))
                     && !(loading && self.nothing_loaded && self.first_load.is_none());
                 if unchanged {
                     return false;
@@ -210,7 +211,7 @@ impl State {
                     t.loading = loading;
                 }
                 if !loading
-                    && let Some(r) = self.recovery.get_mut(&id)
+                    && let Some(r) = self.pages.recovery_mut(id)
                 {
                     r.retrying = false;
                 }
@@ -220,7 +221,7 @@ impl State {
 
                 if !loading {
                     // The load ended without taking the typed address (a download, say).
-                    self.pending.remove(&id);
+                    self.pages.clear_pending(id);
                     // A background tab that finished loading can now be evaluated by the awake-tab cap.
                     self.sleep.mark_stale();
                     let menu_on_tab = self.nav_history.open.as_ref().is_some_and(|m| m.tab == id)
@@ -229,7 +230,7 @@ impl State {
                         self.close_nav_history();
                     }
                 }
-                self.secure.insert(id, secure);
+                self.pages.set_secure(id, secure);
                 self.sync_site_info_security(id, secure);
                 if loading && self.nothing_loaded && self.first_load.is_none() {
                     self.first_load = Some(std::time::Instant::now());
@@ -237,7 +238,7 @@ impl State {
                     self.nothing_loaded = false;
                     self.first_load = None;
                 }
-                self.nav.insert(id, Nav { back, forward });
+                self.pages.set_nav(id, Nav { back, forward });
                 // A load, or no more history its way, leaves this tab's back/forward menu stale.
                 let menu_stale = self.nav_history.open.as_ref().is_some_and(|m| {
                     m.tab == id
@@ -366,11 +367,11 @@ impl State {
                 // nothing while the run goes.
                 let run = crate::agent_task::run_of(self, TabId(from));
                 if let Ok(id) = self.b.new_tab(space, &clean) {
-                    self.transient_download_tabs.insert(id);
                     if let Some(fid) = run {
                         crate::agent_task::block(self, id, fid);
                     }
                     self.ensure_engine_tab(id);
+                    self.pages.mark_transient_download(id);
                     if foreground && space == self.b.active_space {
                         self.close_site_info();
                         self.close_zoom_popover();
@@ -495,10 +496,10 @@ impl State {
                     let url = t.url.clone();
                     t.loading = false;
                     let mut next = crate::recovery::RecoveryState::crashed(url);
-                    if let Some(prev) = self.recovery.get(&id) {
+                    if let Some(prev) = self.pages.recovery(id) {
                         next.details_open = prev.details_open;
                     }
-                    self.recovery.insert(id, next);
+                    self.pages.set_recovery(id, next);
                 }
             }
             E::CrashedDetail { tab, status, code, error } => {
@@ -518,14 +519,14 @@ impl State {
                     },
                 );
                 if live_tab
-                    && let Some(rec) = self.recovery.get_mut(&id)
+                    && let Some(rec) = self.pages.recovery_mut(id)
                 {
                     return rec.apply_crash_detail(&status, code, &error);
                 }
                 return false;
             }
             E::Loaded(k) => {
-                self.transient_download_tabs.remove(&TabId(k));
+                self.pages.take_transient_download(TabId(k));
                 if let Some(p) = &mut self.link_preview
                     && p.key == k
                 {
@@ -542,7 +543,7 @@ impl State {
                 if !self.has_live_page(id) {
                     return false;
                 }
-                self.recovery.remove(&id);
+                self.pages.clear_recovery(id);
                 self.visit_owed_is_due(id);
                 // A sign-in page: is the site signed in in another Space? (`jars.rs`)
                 self.ask_signed_in_elsewhere(id);
@@ -569,7 +570,7 @@ impl State {
                 if !u.is_empty() {
                     let cur_url = self.b.tab(id).map(|t| t.url.as_str()).unwrap_or("");
                     let loading = self.b.tab(id).is_some_and(|t| t.loading);
-                    let pend = self.pending.get(&id).map(String::as_str);
+                    let pend = self.pages.pending(id);
                     let matches_cur = crate::recovery::urls_match(cur_url, &u);
                     let matches_pend = pend.is_some_and(|p| crate::recovery::urls_match(p, &u));
                     let stale_idle = !loading && pend.is_none() && !cur_url.is_empty() && !matches_cur;
@@ -590,9 +591,9 @@ impl State {
                 let target_url = if !u.is_empty() {
                     u
                 } else {
-                    self.pending
-                        .get(&id)
-                        .cloned()
+                    self.pages
+                        .pending(id)
+                        .map(str::to_string)
                         .or_else(|| self.b.tab(id).map(|t| t.url.clone()))
                         .unwrap_or_default()
                 };
@@ -600,10 +601,10 @@ impl State {
                     t.loading = false;
                 }
                 let mut next = crate::recovery::RecoveryState::unavailable(target_url);
-                if let Some(prev) = self.recovery.get(&id) {
+                if let Some(prev) = self.pages.recovery(id) {
                     next.details_open = prev.details_open;
                 }
-                self.recovery.insert(id, next);
+                self.pages.set_recovery(id, next);
                 self.dirty = true;
             }
             E::LoadFailedDetail { tab, url, code, error } => {
@@ -611,7 +612,7 @@ impl State {
                 if !self.has_live_page(id) {
                     return false;
                 }
-                if let Some(rec) = self.recovery.get_mut(&id) {
+                if let Some(rec) = self.pages.recovery_mut(id) {
                     return rec.apply_load_detail(&url, code, &error);
                 }
                 return false;

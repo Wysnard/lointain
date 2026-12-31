@@ -54,17 +54,17 @@ fn three_open_tabs(s: &mut State) -> Vec<TabId> {
     let t1 = s.b.new_tab(sp, "https://fieldnotes.co/dolomites").unwrap();
     s.b.tab_mut(t1).unwrap().title = "The Dolomites".into();
     s.b.tab_mut(t1).unwrap().loading = false;
-    s.created.insert(t1);
+    s.pages.attach_live(t1, s.b.tab_jar(t1));
 
     let t2 = s.b.new_tab(sp, "https://www.trenitalia.com/bolzano").unwrap();
     s.b.tab_mut(t2).unwrap().title = "Train to Bolzano".into();
     s.b.tab_mut(t2).unwrap().loading = false;
-    s.created.insert(t2);
+    s.pages.attach_live(t2, s.b.tab_jar(t2));
 
     let t3 = s.b.new_tab(sp, "https://fieldnotes.co/trail-conditions").unwrap();
     s.b.tab_mut(t3).unwrap().title = "Trail conditions".into();
     s.b.tab_mut(t3).unwrap().loading = false;
-    s.created.insert(t3);
+    s.pages.attach_live(t3, s.b.tab_jar(t3));
 
     // MRU order: t3 (active), t2 (previous), t1 (oldest).
     let _ = s.b.select_tab(t1);
@@ -194,17 +194,17 @@ fn cached_previews_only_no_cdp_no_private_thumbnails_no_waking_sleeping_tabs() {
         let t1 = s.b.new_tab(sp, "https://fieldnotes.co/dolomites").unwrap();
         s.b.tab_mut(t1).unwrap().title = "The Dolomites".into();
         s.b.tab_mut(t1).unwrap().loading = false;
-        s.created.insert(t1);
+        s.pages.attach_live(t1, s.b.tab_jar(t1));
 
         let t2 = s.b.new_tab(sp, "https://www.trenitalia.com/bolzano").unwrap();
         s.b.tab_mut(t2).unwrap().title = "Train to Bolzano".into();
         s.b.tab_mut(t2).unwrap().loading = false;
-        s.created.insert(t2);
+        s.pages.attach_live(t2, s.b.tab_jar(t2));
 
         let sleeping = s.b.new_tab(sp, "https://fieldnotes.co/trail-conditions").unwrap();
         s.b.tab_mut(sleeping).unwrap().title = "Trail conditions".into();
         s.b.tab_mut(sleeping).unwrap().loading = false;
-        // Intentionally NOT in s.created => sleeping tab.
+        // Intentionally NOT live in s.pages => sleeping tab.
 
         let _ = s.b.select_tab(sleeping);
         let _ = s.b.select_tab(t2);
@@ -242,7 +242,7 @@ fn cached_previews_only_no_cdp_no_private_thumbnails_no_waking_sleeping_tabs() {
             "previewing and canceling must never wake a sleeping tab: {sent_after:?}"
         );
     }
-    assert!(!rt.state.created.contains(&sleeping), "sleeping tab stays asleep after cancel");
+    assert!(!rt.state.pages.is_live(sleeping), "sleeping tab stays asleep after cancel");
     assert_eq!(rt.state.b.current().active, Some(t1));
 
     // Now actually commit the sleeping tab: only commit wakes it.
@@ -250,7 +250,7 @@ fn cached_previews_only_no_cdp_no_private_thumbnails_no_waking_sleeping_tabs() {
     assert_eq!(rt.state.switcher.selected_tab(), Some(sleeping));
     deliver(&mut rt, &replay, Event::SwitcherCommit);
     assert_eq!(rt.state.b.current().active, Some(sleeping));
-    assert!(rt.state.created.contains(&sleeping), "committing sleeping tab wakes it");
+    assert!(rt.state.pages.is_live(sleeping), "committing sleeping tab wakes it");
 
     // 2. Private space: even if a thumbnail were present, switcher never renders thumbnails.
     let (mut prt, preplay, _ptabs) = make_app((1320.0, 860.0), |s| {
@@ -258,11 +258,11 @@ fn cached_previews_only_no_cdp_no_private_thumbnails_no_waking_sleeping_tabs() {
         let p1 = s.b.new_tab(priv_sp, "https://example.org/one").unwrap();
         s.b.tab_mut(p1).unwrap().title = "Private One".into();
         s.b.tab_mut(p1).unwrap().loading = false;
-        s.created.insert(p1);
+        s.pages.attach_live(p1, s.b.tab_jar(p1));
         let p2 = s.b.new_tab(priv_sp, "https://example.org/two").unwrap();
         s.b.tab_mut(p2).unwrap().title = "Private Two".into();
         s.b.tab_mut(p2).unwrap().loading = false;
-        s.created.insert(p2);
+        s.pages.attach_live(p2, s.b.tab_jar(p2));
         let (px, bytes) = synthetic_thumb();
         s.hover_preview.seed_thumbnail(p1, "https://example.org/one", px.clone(), bytes);
         s.hover_preview.seed_thumbnail(p2, "https://example.org/two", px, bytes);

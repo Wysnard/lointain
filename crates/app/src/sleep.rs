@@ -1,10 +1,10 @@
 //! Sleeping tabs: a tab you have not looked at for a while lets its page go and keeps its place
 //! in the sidebar.
 //!
-//! "Asleep" is a state the app already had: an open tab with no Chromium page (`State::created`
-//! holds the tabs that have one). Tabs restored at launch start that way and get their page the
+//! "Asleep" is a state the app already had: an open tab with no Chromium page (`State::pages`
+//! holds the live pages). Tabs restored at launch start that way and get their page the
 //! first time they are shown (`State::ensure_engine_tab`). Putting a tab to sleep closes its page
-//! and takes it out of `created`; waking it is that same lazy path, so the page loads again at
+//! and drops its live record from `pages`; waking it is that same lazy path, so the page loads again at
 //! the tab's address (scroll position, back history and form input are gone, as after a
 //! restart). Nothing here is saved: after a restart every tab but the ones in view is asleep.
 //!
@@ -250,7 +250,7 @@ pub fn in_view(s: &State) -> View {
 /// its page is about to be made ([`is_asleep`] is what the sidebar asks). A tab with a page
 /// leaves at the first check, so a sidebar of awake tabs pays one set lookup a row.
 pub fn is_dormant(s: &State, id: TabId) -> bool {
-    if s.created.contains(&id) || !(s.engine_live || s.sleep.starting) {
+    if s.pages.is_live(id) || !(s.engine_live || s.sleep.starting) {
         return false;
     }
     s.b.tab(id).is_some_and(|t| t.open && !url::is_native(&t.url)) && !s.b.is_private(id)
@@ -264,7 +264,7 @@ pub fn is_asleep(s: &State, id: TabId) -> bool {
 /// "Put to sleep" can take this tab: it has a page, is out of view, is not private, and no
 /// running agent drives it (a tab in a folder whose run is still going).
 pub fn can_sleep(s: &State, id: TabId) -> bool {
-    s.created.contains(&id) && !s.b.is_private(id) && !in_view(s).contains(&Some(id)) && !agent_drives(s, id)
+    s.pages.is_live(id) && !s.b.is_private(id) && !in_view(s).contains(&Some(id)) && !agent_drives(s, id)
 }
 
 /// The tab is in a folder whose agent run is still going: the agent may be driving its page.
@@ -323,7 +323,7 @@ pub(crate) fn let_page_go(s: &mut State, id: TabId) -> bool {
 /// page (back and forward, a failed load, a typed address). The title, the icon and a cached
 /// Snapshot stay. False when the tab has no page.
 fn put_to_sleep(s: &mut State, id: TabId, clock: f64) -> bool {
-    if !s.created.remove(&id) {
+    if s.pages.take_live(id).is_none() {
         return false;
     }
     s.engine.send(Command::CloseTab(id.0));
@@ -336,12 +336,10 @@ fn put_to_sleep(s: &mut State, id: TabId, clock: f64) -> bool {
     z.now = clock;
     // One tab fewer to wait for: the earliest deadline is worked out again at the next poll.
     z.stale = true;
-    s.page_jars.remove(&id);
-    s.nav.remove(&id);
-    s.secure.remove(&id);
-    s.recovery.remove(&id);
-    s.pending.remove(&id);
-    s.zoom.remove(&id);
+    s.link_status.clear_tab(id);
+    if s.find.tab == Some(id) {
+        s.find.tab = None;
+    }
     s.forget_tab_visits(id);
     s.audio.on_tab_slept(id);
     if let Some(t) = s.b.tab_mut(id) {
@@ -368,7 +366,7 @@ enum Sent {
 /// exists, so the sleeping row has a picture of the page as it was left: the tab sleeps a
 /// moment later. Nothing is captured for a page that cannot be (private, failed, loading).
 fn send_to_sleep(s: &mut State, id: TabId, clock: f64) -> Sent {
-    if !s.created.contains(&id) {
+    if !s.pages.is_live(id) {
         return Sent::No;
     }
     if s.sleep.snapping.contains_key(&id) {
@@ -473,9 +471,9 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         z.seen.insert(id);
     }
     // A tab with a page counts from the moment it is out of view; one in view counts nothing.
-    let created = &s.created;
-    z.away.retain(|id, _| created.contains(id) && !view.contains(&Some(*id)));
-    for &id in created {
+    let pages = &s.pages;
+    z.away.retain(|id, _| pages.is_live(*id) && !view.contains(&Some(*id)));
+    for id in pages.live_tabs() {
         if !view.contains(&Some(id)) && !z.away.contains_key(&id) && s.b.tab(id).is_some() && !s.b.is_private(id) {
             z.away.insert(id, clock);
         }
@@ -512,7 +510,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             // that never answers and a page still loading all stay awake until then.
             z.retry.insert(id, clock + recheck);
             next = next.min(clock + recheck);
-            if s.b.tab(id).is_none_or(|t| t.loading) || s.pending.contains_key(&id) {
+            if s.b.tab(id).is_none_or(|t| t.loading) || s.pages.has_pending(id) {
                 continue;
             }
             z.req += 1;
@@ -525,7 +523,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     // eligible background tabs (past `cap_grace_secs()`) whether they are busy.
     let max_awake = effective_max_awake(max_awake_cfg);
     if max_awake == 0 && !z.many_awake_hint_shown {
-        let awake_web = s.created.iter().filter(|&&id| !s.b.is_private(id)).count();
+        let awake_web = s.pages.live_tabs().filter(|&id| !s.b.is_private(id)).count();
         if awake_web >= 15 {
             z.many_awake_hint_shown = true;
             let toast = lointain_core::toast::Toast::info(
@@ -550,9 +548,9 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 .is_some_and(|sp| sp.is_preserved(id))
         };
         let awake_countable = s
-            .created
-            .iter()
-            .filter(|&&id| {
+            .pages
+            .live_tabs()
+            .filter(|&id| {
                 !s.b.is_private(id)
                     && !z.snapping.contains_key(&id)
                     && !z.pinned_awake.contains(&id)
@@ -576,10 +574,10 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 if z.retry.get(&id).is_some_and(|&r| r > clock + SLACK_SECS) {
                     continue;
                 }
-                if s.b.tab(id).is_none_or(|t| t.loading) || s.pending.contains_key(&id) {
+                if s.b.tab(id).is_none_or(|t| t.loading) || s.pages.has_pending(id) {
                     continue;
                 }
-                if !s.created.contains(&id) || s.b.is_private(id) || view.contains(&Some(id)) {
+                if !s.pages.is_live(id) || s.b.is_private(id) || view.contains(&Some(id)) {
                     continue;
                 }
                 if s.tasks.claim(id).is_some_and(|fid| s.runs.owns(fid))
@@ -628,9 +626,9 @@ pub fn on_busy(s: &mut State, tab: TabKey, req: u64, busy: bool, clock: f64) -> 
     let is_kept = s.b.tab(id).and_then(|t| s.b.space(t.space)).is_some_and(|sp| sp.is_preserved(id));
     let view = in_view(s);
     let awake_countable = s
-        .created
-        .iter()
-        .filter(|&&tid| {
+        .pages
+        .live_tabs()
+        .filter(|&tid| {
             !s.b.is_private(tid)
                 && !s.sleep.snapping.contains_key(&tid)
                 && !s.sleep.pinned_awake.contains(&tid)
@@ -703,12 +701,12 @@ mod tests {
         assert!(is_asleep(&s, other));
         assert!(!is_asleep(&s, active), "the tab in view is never asleep");
         assert!(is_dormant(&s, active), "though it has no page yet");
-        s.created.insert(other);
+        s.pages.attach_live(other, s.b.tab_jar(other));
         assert!(!is_asleep(&s, other), "a tab with a page is awake");
         assert!(can_sleep(&s, other));
         assert!(!can_sleep(&s, active));
         // A closed kept link is resting, not asleep.
-        s.created.remove(&other);
+        s.pages.take_live(other);
         s.b.keep_tab(other).unwrap();
         s.b.close_page(other).unwrap();
         assert!(!is_asleep(&s, other));

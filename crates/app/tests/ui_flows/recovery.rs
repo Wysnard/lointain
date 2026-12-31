@@ -169,7 +169,7 @@ fn offline_only_on_genuine_evidence_and_crashed_has_no_duplicate_toast() {
         &replay,
         Event::LoadFailedDetail { tab: TAB, url: SITE.into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() },
     );
-    assert_eq!(rt.state.recovery.get(&TabId(TAB)).map(|r| r.kind), Some(RecoveryKind::Unavailable));
+    assert_eq!(rt.state.pages.recovery(TabId(TAB)).map(|r| r.kind), Some(RecoveryKind::Unavailable));
     assert!(texts(&rt).iter().any(|t| t == "This page didn’t load"));
 
     // Genuine ERR_INTERNET_DISCONNECTED switches to Offline.
@@ -178,7 +178,7 @@ fn offline_only_on_genuine_evidence_and_crashed_has_no_duplicate_toast() {
         &replay,
         Event::LoadFailedDetail { tab: TAB, url: SITE.into(), code: -106, error: "ERR_INTERNET_DISCONNECTED".into() },
     );
-    assert_eq!(rt.state.recovery.get(&TabId(TAB)).map(|r| r.kind), Some(RecoveryKind::Offline));
+    assert_eq!(rt.state.pages.recovery(TabId(TAB)).map(|r| r.kind), Some(RecoveryKind::Offline));
     assert!(texts(&rt).iter().any(|t| t == "You’re offline"));
 
     // Renderer crash shows unsaved changes warning and ZERO duplicate crash toast.
@@ -188,7 +188,7 @@ fn offline_only_on_genuine_evidence_and_crashed_has_no_duplicate_toast() {
         &replay,
         Event::CrashedDetail { tab: TAB, status: "The page process crashed.".into(), code: 11, error: String::new() },
     );
-    assert_eq!(rt.state.recovery.get(&TabId(TAB)).map(|r| r.kind), Some(RecoveryKind::Crashed));
+    assert_eq!(rt.state.pages.recovery(TabId(TAB)).map(|r| r.kind), Some(RecoveryKind::Crashed));
     assert!(rt.state.toast.is_empty(), "no duplicate crash toast");
     assert!(texts(&rt).iter().any(|t| t == "This tab stopped working"));
     assert!(texts(&rt).iter().any(|t| t.contains("Unsaved changes may be lost.")));
@@ -207,7 +207,7 @@ fn stale_events_and_background_tabs_are_isolated() {
         let sp = s.b.active_space;
         let other = s.b.new_tab(sp, "https://other.example/").unwrap();
         s.b.tab_mut(other).unwrap().loading = false;
-        s.created.insert(other);
+        s.pages.attach_live(other, s.b.tab_jar(other));
         let _ = s.b.select_tab(TabId(TAB));
     });
 
@@ -305,7 +305,7 @@ fn compact_720x480_focused_mode_private_night_and_zero_idle_work() {
         let psp = s.b.active_space;
         let pid = s.b.new_tab(psp, SITE).unwrap();
         s.b.tab_mut(pid).unwrap().loading = false;
-        s.recovery.insert(pid, RecoveryState::crashed(SITE));
+        s.pages.set_recovery(pid, RecoveryState::crashed(SITE));
     });
     prt.frame(1.0 / 60.0);
     assert!(prt.state.b.in_private());
@@ -315,7 +315,7 @@ fn compact_720x480_focused_mode_private_night_and_zero_idle_work() {
     // 3. In the dark the horizon is there too, by moonlight.
     let (mut drt, _) = make_app((1280.0, 1024.0), vec![Step::Got(Event::Ready)], |s| {
         let _ = s.set_setting("pages.scheme", lointain_core::config_edit::TomlValue::Str("dark".into()));
-        s.recovery.insert(TabId(TAB), RecoveryState::unavailable(SITE));
+        s.pages.set_recovery(TabId(TAB), RecoveryState::unavailable(SITE));
     });
     drt.frame(1.0 / 60.0);
     assert!(rect_of(&drt, "recovery-view-3").is_some());
@@ -448,8 +448,8 @@ fn closing_a_crashed_tab_cleans_up_for_reopen_and_undo() {
     assert!(rt.state.is_recovery_tab(TabId(TAB)));
     rt.update(|s, _| s.close(TabId(TAB)));
     rt.frame(1.0 / 60.0);
-    assert!(!rt.state.created.contains(&TabId(TAB)));
-    assert!(!rt.state.page_jars.contains_key(&TabId(TAB)), "closing a crashed kept tab must clear page_jars");
+    assert!(!rt.state.pages.is_live(TabId(TAB)));
+    assert!(rt.state.pages.jar(TabId(TAB)).is_none(), "closing a crashed kept tab must clear page_jars");
     assert!(!rt.state.is_recovery_tab(TabId(TAB)));
     // Late Closed while closed does nothing.
     deliver(&mut rt, &replay, Event::Closed(TAB));
@@ -457,7 +457,7 @@ fn closing_a_crashed_tab_cleans_up_for_reopen_and_undo() {
     // Reopen kept tab -> fresh live page, no recovery screen.
     rt.update(|s, _| s.select(TabId(TAB)));
     rt.frame(1.0 / 60.0);
-    assert!(rt.state.created.contains(&TabId(TAB)));
+    assert!(rt.state.pages.is_live(TabId(TAB)));
     assert!(!rt.state.is_recovery_tab(TabId(TAB)));
     assert_replay_clean(&replay);
 
@@ -471,11 +471,11 @@ fn closing_a_crashed_tab_cleans_up_for_reopen_and_undo() {
     rt.update(|s, _| s.close(TabId(TAB)));
     rt.frame(1.0 / 60.0);
     assert!(rt.state.b.tab(TabId(TAB)).is_none());
-    assert!(!rt.state.page_jars.contains_key(&TabId(TAB)), "closing a crashed regular tab must clear page_jars");
+    assert!(rt.state.pages.jar(TabId(TAB)).is_none(), "closing a crashed regular tab must clear page_jars");
     rt.update(|s, _| s.undo_move());
     rt.frame(1.0 / 60.0);
     assert!(rt.state.b.tab(TabId(TAB)).is_some(), "Undo restores crashed regular tab");
-    assert!(rt.state.created.contains(&TabId(TAB)));
+    assert!(rt.state.pages.is_live(TabId(TAB)));
     assert!(!rt.state.is_recovery_tab(TabId(TAB)));
     assert_replay_clean(&replay);
 }

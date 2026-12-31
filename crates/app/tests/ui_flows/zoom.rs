@@ -33,8 +33,8 @@ fn app_with(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>
     let mut st = State::with(dir, Config::default(), Theme::default_theme(), b, vec![], engine);
     st.set_keymap(Default::default());
     st.bar_inline = true;
-    st.secure.insert(t1, true);
-    st.secure.insert(t2, true);
+    st.pages.set_secure(t1, true);
+    st.pages.set_secure(t2, true);
     tweak(&mut st);
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(st));
     let mut rt = App::new(lointain::spec()).headless_runtime(size, Env::new(true, 1.0));
@@ -196,7 +196,7 @@ fn context_menu_targets_clicked_split_pane() {
     let second = tabs[1];
     assert_eq!(rt.state.b.current().active, Some(tabs[0]));
     rt.frame(1.0 / 60.0);
-    assert!(rt.state.created.contains(&second), "split partner page is created before context menu event");
+    assert!(rt.state.pages.is_live(second), "split partner page is created before context menu event");
 
     // User right-clicked Zoom on the second split pane!
     replay.borrow_mut().deliver(Event::Zoom { tab: second.0, percent: 150, can_in: true, can_out: true });
