@@ -1049,7 +1049,7 @@ fn everyday_words_lead_with_the_everyday_command() {
     }
     assert_eq!(top(&b, "dark"), Target::Mod("setting:open:pages.scheme".into()));
     // Nothing duplicates a tab, and searches that only begin like a command are searches.
-    for q in ["duplicate", "duplicate tab", "news", "find a flat in lyon", "clear skin", "new tab chrome", "mute swan", "import duty", "dark matter", "history of rome", "chrome", "safari", "word", "text", "volume", "sound", "data", "blank", "book", "boo", "short", "silence", "erase", "other", "memory", "background", "discard", "open a", "search in", "delete browsing"] {
+    for q in ["duplicate", "duplicate tab", "news", "find a flat in lyon", "clear skin", "new tab chrome", "mute swan", "import duty", "dark matter", "history of rome", "chrome", "safari", "word", "text", "volume", "sound", "data", "blank", "book", "boo", "short", "pass", "sideb", "silence", "erase", "other", "memory", "background", "discard", "open a", "search in", "delete browsing"] {
         assert!(matches!(top(&b, q), Target::Search(_)), "{q}");
     }
 
