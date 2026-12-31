@@ -8380,3 +8380,10 @@ ts	id	event	commit	hash	note	result
 2026-12-30T17:25:07Z	minimal-icons	sync	24db5681	fd86619378c2a185	Round 6 fixes: merged origin/main one-page Welcome, added open-tabs-in-Personal note when multi-space	holds
 2026-12-30T17:31:41Z	minimal-icons	run	a9cd2b2b	4f9c7b1340547105	exit 0, 19.4 s	holds
 2026-12-30T17:32:00Z	minimal-icons	sync	a9cd2b2b	4f9c7b1340547105	Round 7 polish: prefer readable browser (!needs_permission) in Welcome fallback and say Nothing new on empty partial retry	holds
+2026-12-31T05:52:03Z	bar-settings-plain	add	491ab542	79646cb6a55c31fa	In the bar's settings list, a setting's own choices and the shortcuts, no row says a setting's key or a command's id, whatever is typed; typing a key finds its setting, first when the key has a dot or an underscore, with its value; and every description fits its line	unchecked
+2026-12-31T05:52:07Z	bar-settings-plain	run	491ab542	79646cb6a55c31fa	exit 0, 0.4 s	holds
+2026-12-31T05:53:20Z	bar-settings-plain	mutate	491ab542	79646cb6a55c31fa	killed 1, survived 11, invalid 0. 12 planted of 66 possible, seed 1. Report in verify/mutation/bar-settings-plain.txt	killed 1 of 12
+2026-12-31T05:55:20Z	bar-settings-plain	mutate	491ab542	79646cb6a55c31fa	killed 8, survived 2, invalid 0. 10 planted. Report in verify/mutation/bar-settings-plain.txt	killed 8 of 10
+2026-12-31T05:55:32Z	bar-settings-plain	run	491ab542	fe2b2a01bcecbaa3	exit 0, 22.5 s	holds
+2026-12-31T05:58:07Z	bar-settings-plain	mutate	491ab542	fe2b2a01bcecbaa3	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/bar-settings-plain.txt	killed 10 of 10
+2026-12-31T05:58:15Z	bar-settings-plain	sync	491ab542	fe2b2a01bcecbaa3	read the test and the row builders in scope.rs and the descriptions in settings.rs; 10 of 10 planted defects caught	holds

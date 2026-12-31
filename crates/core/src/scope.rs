@@ -1936,7 +1936,10 @@ mod tests {
         );
 
         // So does the key of any other, though no row says a key, in the list or in a setting's own
-        // scope, whatever is typed there.
+        // scope, whatever is typed there and whatever is set.
+        let mut filled = cfg.clone();
+        filled.extensions = vec!["one".into(), "two".into()];
+        filled.sidebar.pinned_extensions = vec!["one".into(), "two".into()];
         for spec in settings::offered() {
             let found = settings_followups(&cfg, spec.key);
             let at = found.iter().position(|r| r.title == spec.title).unwrap_or_else(|| panic!("typing {}", spec.key));
@@ -1945,9 +1948,13 @@ mod tests {
             assert_eq!(found[at].value.as_deref(), Some(&*settings::display_value(&cfg, spec)));
             assert!(spec.description.chars().count() <= 76, "{} is cut off in the bar", spec.key);
             let typed = ["", "on", "zzz", "0", "https://a.example/?q={}", "~nobody/x", "nngceckbapebfimnlniiiahkandclblb"];
-            for row in typed.into_iter().flat_map(|q| setting_edit_followups(&cfg, spec.key, q)).chain(rows.clone()) {
-                let words = format!("{} | {} | {}", row.title, row.subtitle, row.value.unwrap_or_default());
-                let named = if spec.key.contains(['.', '_']) { words.contains(spec.key) } else { words.contains(&format!("'{}'", spec.key)) };
+            let own = [&cfg, &filled].into_iter().flat_map(|c| typed.into_iter().flat_map(|q| setting_edit_followups(c, spec.key, q)));
+            // `set <key> <value>` in the bar says why a value can't be used, for any kind of setting.
+            let why = settings::parse_value(spec, "zzz").err().map(|err| plain_error(spec, &err));
+            let says = own.chain(rows.clone()).map(|row| format!("{} | {} | {}", row.title, row.subtitle, row.value.unwrap_or_default())).chain(why);
+            for words in says {
+                // A key of one plain word is also a word: said as a key, it is in quotes or alone after "From".
+                let named = if spec.key.contains(['.', '_']) { words.contains(spec.key) } else { words.contains(&format!("'{}'", spec.key)) || words.contains(&format!("From {}", spec.key)) };
                 assert!(!named, "{} is on screen: {words}", spec.key);
             }
         }
