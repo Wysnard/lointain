@@ -1,0 +1,56 @@
+[
+ {
+  "file": "crates/core/src/import.rs",
+  "find": ".flat_map(|t| [key_of(t.original_url()), key_of(&t.url)]).collect()",
+  "replace": ".map(|t| key_of(&t.url)).collect()",
+  "why": "a pin that went to another page comes twice"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "        if taken.insert(candidate.to_lowercase()) {\n            return candidate;\n        }\n        n += 1;\n    }\n}\n\n/// `more`",
+  "replace": "        taken.insert(candidate.to_lowercase());\n        return candidate;\n    }\n}\n\n/// `more`",
+  "why": "two folders beside each other become one"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "        origins.went(b, &from.source, target);\n",
+  "replace": "",
+  "why": "a renamed Space comes a second time"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": ".filter(|id| !claimed.contains(id) && unused(b, *id))",
+  "replace": ".filter(|id| !claimed.contains(id))",
+  "why": "a source goes into a Space in use because of its name"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "let into = there.or(",
+  "replace": "let into = None.or(",
+  "why": "the archive comes again in another Space"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "(new || sp.hue == given)",
+  "replace": "(new || true)",
+  "why": "a colour the person chose is replaced"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "sp.active = active;",
+  "replace": "",
+  "why": "a tab is selected by an import"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "sp.jar == JarId(o.jar)",
+  "replace": "false && sp.jar == JarId(o.jar)",
+  "why": "a renamed Space is not found by its jar"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": ".or_else(|| open().find(|sp| sp.name == o.name))",
+  "replace": "",
+  "why": "a Space that was signed out is not found again"
+ }
+]

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::Value;
 
-use crate::import::{ImportedBookmark, ImportedGroup, ImportedSpace, ImportedSplit, ImportedTab, is_importable_url, label_folders};
+use crate::import::{distinct_name, ImportedBookmark, ImportedGroup, ImportedSpace, ImportedSplit, ImportedTab, is_importable_url, label_folders};
 use crate::model::SpaceColor;
 use crate::theme::space_palette_index;
 
@@ -50,6 +50,7 @@ pub fn parse_arc_sidebar(src: &str) -> Result<Vec<ImportedSpace>, String> {
         for space in list("spaces").iter().filter(|s| s.is_object()) {
             let title = words(space, "title");
             let mut to = ImportedSpace {
+                source: words(space, "id").to_string(),
                 name: if title.is_empty() { format!("Space {}", out.len() + 1) } else { title.to_string() },
                 colour: arc_colour(space),
                 ..Default::default()
@@ -57,7 +58,7 @@ pub fn parse_arc_sidebar(src: &str) -> Result<Vec<ImportedSpace>, String> {
             let profile = arc_profile(space.get("profile").unwrap_or(&Value::Null));
             for (_, id) in favorites.iter().filter(|(of, _)| *of == profile) {
                 let mut found = ArcWalk::default();
-                found.walk(&items, id, &mut vec![], 0);
+                found.walk(&items, id, &mut vec![], &mut HashSet::new(), 0);
                 to.pins.extend(found.links.into_iter().map(|(title, url, _)| ImportedBookmark { title, url, folder: None }));
             }
             let mut held = pairs(space.get("containerIDs").and_then(Value::as_array).map_or(&[][..], Vec::as_slice));
@@ -67,7 +68,7 @@ pub fn parse_arc_sidebar(src: &str) -> Result<Vec<ImportedSpace>, String> {
             for (kind, id) in held {
                 let is = |name: &str| kind.as_str() == Some(name) || kind.get(name).is_some();
                 let mut found = ArcWalk::default();
-                found.walk(&items, id, &mut vec![], 0);
+                found.walk(&items, id, &mut vec![], &mut HashSet::new(), 0);
                 if is("pinned") {
                     let (loose, foldered): (Vec<_>, Vec<_>) = found.links.into_iter().partition(|(_, _, path)| path.is_empty());
                     to.kept.extend(loose.into_iter().map(|(title, url, _)| ImportedBookmark { title, url, folder: None }));
@@ -121,7 +122,7 @@ struct ArcWalk {
 }
 
 impl ArcWalk {
-    fn walk(&mut self, items: &HashMap<&str, &Value>, id: &str, path: &mut Vec<String>, depth: usize) {
+    fn walk(&mut self, items: &HashMap<&str, &Value>, id: &str, path: &mut Vec<String>, names: &mut HashSet<String>, depth: usize) {
         let Some(item) = items.get(id) else { return };
         if depth > DEEPEST || !self.seen.insert(id.to_string()) {
             return;
@@ -138,11 +139,12 @@ impl ArcWalk {
         }
         let folder = data.get("list").is_some();
         if folder {
-            path.push(if named.is_empty() { "Folder".into() } else { named.to_string() });
+            path.push(distinct_name(names, if named.is_empty() { "Folder" } else { named }));
         }
         let before = self.links.len();
+        let mut inside = HashSet::new();
         for child in item.get("childrenIds").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
-            self.walk(items, child, path, depth + 1);
+            self.walk(items, child, path, if folder { &mut inside } else { names }, depth + 1);
         }
         if folder {
             path.pop();
@@ -536,6 +538,22 @@ fn firefox_colour(name: &str) -> Option<SpaceColor> {
     })
 }
 
+/// The profiles of Firefox's `profiles.ini`: each folder with its name, and the folders that an
+/// installed Firefox opens.
+pub fn parse_firefox_profiles(src: &str) -> (HashMap<String, String>, Vec<String>) {
+    let (mut names, mut opened) = (HashMap::new(), Vec::new());
+    let folder = |path: &str| path.strip_prefix("Profiles/").filter(|d| !d.contains('/')).map(str::to_string);
+    for section in src.split("\n[") {
+        let value = |key: &str| section.lines().find_map(|l| l.trim().strip_prefix(key)?.strip_prefix('=')).map(str::trim);
+        if section.trim_start_matches('[').starts_with("Install") {
+            opened.extend(value("Default").and_then(folder));
+        } else if let (Some(name), Some(dir)) = (value("Name"), value("Path").and_then(folder)) {
+            names.insert(dir, name.to_string());
+        }
+    }
+    (names, opened)
+}
+
 /// Reads Firefox's session: the open windows. Pinned tabs are pins and tab groups folders. The tabs
 /// of a container, which has its own logins as a Space has, are a Space with the container's name.
 /// Returns the tabs of no container, and those Spaces.
@@ -571,7 +589,7 @@ pub fn parse_firefox_session(
         .into_iter()
         .map(|(id, tabs)| {
             let (name, colour) = containers[&id].clone();
-            ImportedSpace { name, colour, ..tabs.done() }
+            ImportedSpace { source: format!("container {id}"), name, colour, ..tabs.done() }
         })
         .collect();
     Ok((home, others))

@@ -461,7 +461,10 @@ fn import_note_for(
 }
 
 fn format_import_counts(summary: ImportSummary) -> String {
-    let parts: Vec<String> = summary.parts().into_iter().map(|(_, words)| words).collect();
+    let mut parts: Vec<String> = summary.parts().into_iter().map(|(_, words)| words).collect();
+    if summary.left_out > 0 {
+        parts.push(format!("{} left behind, not web pages", summary.left_out));
+    }
     if parts.is_empty() { "nothing new".to_string() } else { parts.join(" · ") }
 }
 

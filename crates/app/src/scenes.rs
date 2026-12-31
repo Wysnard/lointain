@@ -3594,6 +3594,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                     archived_added: 9,
                     spaces_added: 1,
                     folders_added: 6,
+                    ..Default::default()
                 },
                 bookmarks_only: false,
                 unread: Vec::new(),

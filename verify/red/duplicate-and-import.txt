@@ -1,36 +1,27 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib -- duplicate:: import::
-# defect: crates/core/src/duplicate.rs:75 edit: revert case-insensitive single www stripping
+# defect: crates/core/src/import.rs:989 edit: a pin that went to another page comes twice
 # exit: 101
-# digest: d6aca2c6c166acac
-FAIL  duplicate-and-import. a planted defect made the check fail at crates/core/src/duplicate.rs:75: edit: revert case-insensitive single www stripping (exit 101)
-running 18 tests
-.............. 14/18
-duplicate::tests::exact_url_matching_normalizes_scheme_host_and_trailing_slash_only --- FAILED
-. 16/18
-duplicate::tests::borrowed_exact_key_matches_the_owned_one --- FAILED
-.
+# digest: 63fc30de4c1451f4
+FAIL  duplicate-and-import. a planted defect made the check fail at crates/core/src/import.rs:989: edit: a pin that went to another page comes twice (exit 101)
+running 32 tests
+............................ 28/32
+import::tests::each_part_of_a_space_lands_under_the_feature_that_does_the_same --- FAILED
+...
 failures:
 
----- duplicate::tests::exact_url_matching_normalizes_scheme_host_and_trailing_slash_only stdout ----
+---- import::tests::each_part_of_a_space_lands_under_the_feature_that_does_the_same stdout ----
 
-thread 'duplicate::tests::exact_url_matching_normalizes_scheme_host_and_trailing_slash_only' (25179241) panicked at crates/core/src/duplicate.rs:292:9:
-assertion failed: same_exact_url("https://WWW.FieldNotes.co/dolomites",
-    "http://fieldnotes.co/dolomites")
+thread 'import::tests::each_part_of_a_space_lands_under_the_feature_that_does_the_same' (34909645) panicked at crates/core/src/import.rs:1566:9:
+assertion `left == right` failed
+  left: ImportSummary { bookmarks_added: 0, pinned_added: 1, history_added: 0, tabs_added: 0, archived_added: 0, spaces_added: 0, folders_added: 0, already: 3, left_out: 0 }
+ right: ImportSummary { bookmarks_added: 0, pinned_added: 0, history_added: 0, tabs_added: 0, archived_added: 0, spaces_added: 0, folders_added: 0, already: 3, left_out: 0 }
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
----- duplicate::tests::borrowed_exact_key_matches_the_owned_one stdout ----
-
-thread 'duplicate::tests::borrowed_exact_key_matches_the_owned_one' (25179237) panicked at crates/core/src/duplicate.rs:270:17:
-assertion `left == right` failed: "https://fieldnotes.co/dolomites" vs "https://WWW.fieldnotes.co/dolomites"
-  left: false
- right: true
-
 
 failures:
-    duplicate::tests::borrowed_exact_key_matches_the_owned_one
-    duplicate::tests::exact_url_matching_normalizes_scheme_host_and_trailing_slash_only
+    import::tests::each_part_of_a_space_lands_under_the_feature_that_does_the_same
 
-test result: FAILED. 16 passed; 2 failed; 0 ignored; 0 measured; 394 filtered out; finished in 0.00s
+test result: FAILED. 31 passed; 1 failed; 0 ignored; 0 measured; 412 filtered out; finished in 0.31s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

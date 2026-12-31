@@ -9,13 +9,13 @@ use std::process::Command;
 use lointain_core::SpaceId;
 use lointain_core::bookmark_import::parse_bookmarks_file_str;
 use lointain_core::import::{
-    BrowserKind, HISTORY_LIMIT, ImportBundle, ImportSummary, ImportedBookmark, ImportedHistory, ImportedSpace, PlacedBookmark, apply_import, by_folder,
+    BrowserKind, HISTORY_LIMIT, ImportBundle, Origins, ImportSummary, ImportedBookmark, ImportedHistory, ImportedSpace, PlacedBookmark, apart, apply_import, by_folder, not_web,
     keep_bookmarks, parse_safari_bookmarks_json, parse_search_archive, parse_search_bookmarks, parse_search_history, parse_search_pins_by_space,
     parse_search_session_tabs, parse_search_spaces, parse_search_spaces_json, place_chromium_bookmarks, place_firefox_bookmarks, place_safari_bookmarks,
 };
 use lointain_core::import_sources::{
     ARC_ARCHIVE_LIMIT, ChromiumProfile, parse_arc_archive, parse_arc_sidebar, parse_chromium_profiles, parse_chromium_session, parse_firefox_containers,
-    parse_firefox_session, unpack_mozlz4,
+    parse_firefox_profiles, parse_firefox_session, unpack_mozlz4,
 };
 
 use crate::state::State;
@@ -87,19 +87,26 @@ fn detect_chromium(kind: BrowserKind, root: &Path) -> DetectedBrowser {
     }
 }
 
+/// The folders of Firefox's profiles that hold something.
+fn firefox_profiles(dir: &Path) -> Vec<PathBuf> {
+    let mut all: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.join("places.sqlite").is_file()).collect();
+    all.sort();
+    all
+}
+
+/// What `profiles.ini`, beside the folder of the profiles, says of them.
+fn firefox_names(dir: &Path) -> (HashMap<String, String>, Vec<String>) {
+    dir.parent().and_then(|d| std::fs::read_to_string(d.join("profiles.ini")).ok()).map(|src| parse_firefox_profiles(&src)).unwrap_or_default()
+}
+
 fn detect_firefox(profiles_dir: &Path) -> DetectedBrowser {
-    let found = std::fs::read_dir(profiles_dir)
-        .ok()
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_dir() && p.join("places.sqlite").is_file())
-        .max_by_key(|p| {
-            let preferred = p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("default-release"));
-            let mtime = p.join("places.sqlite").metadata().and_then(|m| m.modified()).ok();
-            (preferred, mtime)
-        });
+    // The profile an installed Firefox opens, before one that is only there: an order that does not
+    // change with use, so that a second import puts each where the first did.
+    let (_, opened) = firefox_names(profiles_dir);
+    let found = firefox_profiles(profiles_dir).into_iter().min_by_key(|p| {
+        let dir = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        (!opened.contains(&dir), !dir.contains("default-release"), dir)
+    });
     if let Some(profile) = found {
         DetectedBrowser {
             kind: BrowserKind::Firefox,
@@ -184,6 +191,20 @@ pub(crate) fn detect_search(profile_dir: PathBuf) -> DetectedBrowser {
 /// Everything Lointain has a place for from a detected browser profile. What cannot be read is
 /// named in `ImportBundle::unread`, and the rest comes without it.
 pub fn import_browser(kind: BrowserKind, profile: &Path) -> Result<ImportBundle, String> {
+    let mut bundle = read_browser(kind, profile)?;
+    bundle.home.source = home_source(kind, profile);
+    for space in &mut bundle.spaces {
+        space.source = format!("{}/{}", kind.id(), space.source);
+    }
+    Ok(bundle)
+}
+
+/// What the browser's own profile is called in [`Origins`].
+pub fn home_source(kind: BrowserKind, profile: &Path) -> String {
+    format!("{}/{}", kind.id(), profile.file_name().unwrap_or_default().to_string_lossy())
+}
+
+fn read_browser(kind: BrowserKind, profile: &Path) -> Result<ImportBundle, String> {
     match kind {
         BrowserKind::Arc => import_arc(profile),
         BrowserKind::Chrome | BrowserKind::Brave => import_chromium(profile),
@@ -193,9 +214,20 @@ pub fn import_browser(kind: BrowserKind, profile: &Path) -> Result<ImportBundle,
     }
 }
 
+const ORIGINS: &str = "imports.json";
+
+pub(crate) fn load_origins(dir: &Path) -> Origins {
+    std::fs::read(dir.join(ORIGINS)).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default()
+}
+
 /// Puts what was read in its place, `home` in `space`, and says how much of it was new.
 pub fn bring(s: &mut State, space: SpaceId, bundle: &ImportBundle) -> ImportSummary {
-    let (summary, pages) = apply_import(&mut s.b, space, bundle);
+    let mut origins = load_origins(&s.dir);
+    let (summary, pages) = apply_import(&mut s.b, space, bundle, &mut origins);
+    if let Err(e) = serde_json::to_vec_pretty(&origins).map_err(std::io::Error::from).and_then(|json| std::fs::write(s.dir.join(ORIGINS), json)) {
+        eprintln!("lointain: import: could not note where it went, so the next one goes by the Spaces' names: {e}");
+    }
+    s.bookmark_import.origins = origins;
     s.import_history(pages);
     s.dirty = true;
     summary
@@ -317,7 +349,7 @@ fn import_search(profile: &Path) -> Result<ImportBundle, String> {
             } else {
                 meta_name
             };
-            extra_spaces.push(ImportedSpace { name, pins: group_pins, ..Default::default() });
+            extra_spaces.push(ImportedSpace { source: space_id, name, pins: group_pins, ..Default::default() });
         }
     }
 
@@ -432,11 +464,13 @@ fn import_chromium(profile: &Path) -> Result<ImportBundle, String> {
     let mut history = Vec::new();
     for (dir, info) in beside_profile(profile) {
         let mut space = or_unread(chromium_session(&dir), "open tabs", &mut bundle.unread);
-        (space.kept, space.bookmarks) = keep_bookmarks(or_unread(chromium_bookmarks(&dir), "bookmarks", &mut bundle.unread));
+        let bookmarks = or_unread(chromium_bookmarks(&dir), "bookmarks", &mut bundle.unread);
+        bundle.left_out += not_web(&bookmarks);
+        (space.kept, space.bookmarks) = keep_bookmarks(bookmarks);
         history.extend(or_unread(chromium_history(&dir), "history", &mut bundle.unread));
         match info {
             None => bundle.home = space,
-            Some(p) if !space.is_empty() => bundle.spaces.push(ImportedSpace { name: p.name, colour: p.colour, ..space }),
+            Some(p) if !space.is_empty() => bundle.spaces.push(ImportedSpace { source: p.dir, name: p.name, colour: p.colour, ..space }),
             Some(_) => {}
         }
     }
@@ -481,9 +515,13 @@ fn import_arc(profile: &Path) -> Result<ImportBundle, String> {
             links.chain(s.tabs.iter().chain(s.groups.iter().flat_map(|g| &g.tabs)).map(|t| &t.url)).cloned()
         })
         .collect();
+    bundle.left_out += not_web(&old);
     old.retain(|b| !in_sidebar.contains(&b.url));
     match bundle.spaces.first_mut() {
-        Some(first) => first.bookmarks.extend(by_folder(old)),
+        Some(first) => {
+            let old = apart(&first.bookmarks, by_folder(old));
+            first.bookmarks.extend(old);
+        }
         None => (bundle.home.kept, bundle.home.bookmarks) = keep_bookmarks(old),
     }
     unless_empty(bundle, "No Spaces, bookmarks or history found in Arc.")
@@ -494,12 +532,18 @@ fn import_arc(profile: &Path) -> Result<ImportBundle, String> {
 pub(crate) fn arc_links(profile: &Path) -> Result<Vec<ImportedBookmark>, String> {
     let under = |links: Vec<ImportedBookmark>, name: &str| links.into_iter().map(|b| ImportedBookmark { folder: Some(name.to_string()), ..b }).collect::<Vec<_>>();
     let mut out = Vec::new();
-    for space in arc_spaces(profile)? {
-        out.extend(under(space.pins, "Favorites"));
-        out.extend(under(space.kept, &space.name));
-        out.extend(space.bookmarks);
+    for (i, space) in arc_spaces(profile)?.into_iter().enumerate() {
+        // The same in each Space.
+        if i == 0 {
+            out.extend(under(space.pins, "Favorites"));
+        }
+        for links in [under(space.kept, &space.name), space.bookmarks] {
+            let links = apart(&out, links);
+            out.extend(links);
+        }
     }
-    out.extend(by_folder(chromium_bookmarks(profile)?));
+    let old = apart(&out, by_folder(chromium_bookmarks(profile)?));
+    out.extend(old);
     Ok(out)
 }
 
@@ -527,20 +571,61 @@ fn firefox_session(profile: &Path) -> Result<(ImportedSpace, Vec<ImportedSpace>)
     trouble.map_or_else(|| Ok(Default::default()), Err)
 }
 
+/// Firefox: another profile has its own logins, as a container has, and becomes a Space like it.
 fn import_firefox(profile: &Path) -> Result<ImportBundle, String> {
-    let places = profile.join("places.sqlite");
-    if !places.is_file() {
+    if !profile.join("places.sqlite").is_file() {
         return Err("Firefox places.sqlite not found.".into());
     }
-    let db = BrowserDb::open(&places).map_err(|e| format!("Could not read Firefox bookmarks and history: {e}"))?;
     let mut bundle = ImportBundle::default();
-    (bundle.home, bundle.spaces) = or_unread(firefox_session(profile), "open tabs", &mut bundle.unread);
-    (bundle.home.kept, bundle.home.bookmarks) = keep_bookmarks(or_unread(firefox_bookmarks(&db), "bookmarks", &mut bundle.unread));
-    let hist_q = format!(
-        "SELECT url, title, coalesce(visit_count, 1), CAST(coalesce(last_visit_date, 0)/1000000 AS INTEGER) FROM moz_places WHERE url LIKE 'http%' AND visit_count > 0 ORDER BY last_visit_date DESC LIMIT {HISTORY_LIMIT};"
-    );
-    bundle.history = or_unread(db.history(&hist_q), "history", &mut bundle.unread);
+    let mut history = Vec::new();
+    let dir = profile.parent().unwrap_or(profile);
+    let (names, _) = firefox_names(dir);
+    // Only what stands in Firefox's own folder of profiles.
+    let others = if dir.ends_with("Profiles") { firefox_profiles(dir) } else { vec![] };
+    let others = others.into_iter().filter(|p| p != profile);
+    for (i, at) in std::iter::once(profile.to_path_buf()).chain(others).enumerate() {
+        let (mut home, mut spaces) = or_unread(firefox_session(&at), "open tabs", &mut bundle.unread);
+        let db = match BrowserDb::open(&at.join("places.sqlite")) {
+            Ok(db) => db,
+            Err(e) if i == 0 => return Err(format!("Could not read Firefox bookmarks and history: {e}")),
+            Err(e) => {
+                or_unread::<()>(Err(e), "bookmarks", &mut bundle.unread);
+                continue;
+            }
+        };
+        let bookmarks = or_unread(firefox_bookmarks(&db), "bookmarks", &mut bundle.unread);
+        let left_out = not_web(&bookmarks);
+        (home.kept, home.bookmarks) = keep_bookmarks(bookmarks);
+        let visited = or_unread(db.history(&firefox_history()), "history", &mut bundle.unread);
+        if i == 0 {
+            bundle.home = home;
+        } else {
+            // Firefox makes profiles nobody opens, with its own few bookmarks in them.
+            let mozillas = |b: &ImportedBookmark| lointain_core::url::host_str(&b.url).is_some_and(|h| h.ends_with("mozilla.org") || h.ends_with("firefox.com"));
+            if visited.is_empty() && home.tabs.is_empty() && spaces.is_empty() && home.kept.iter().chain(&home.bookmarks).all(mozillas) {
+                continue;
+            }
+            let id = at.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let name = names.get(&id).cloned().unwrap_or_else(|| id.split_once('.').map_or(id.as_str(), |(_, name)| name).to_string());
+            for s in &mut spaces {
+                s.source = format!("{id}/{}", s.source);
+            }
+            if !home.is_empty() {
+                bundle.spaces.push(ImportedSpace { source: id, name, ..home });
+            }
+        }
+        bundle.left_out += left_out;
+        bundle.spaces.extend(spaces);
+        history.extend(visited);
+    }
+    bundle.history = newest_first(history);
     unless_empty(bundle, "No bookmarks or history found in Firefox.")
+}
+
+fn firefox_history() -> String {
+    format!(
+        "SELECT url, title, coalesce(visit_count, 1), CAST(coalesce(last_visit_date, 0)/1000000 AS INTEGER) FROM moz_places WHERE url LIKE 'http%' AND visit_count > 0 ORDER BY last_visit_date DESC LIMIT {HISTORY_LIMIT};"
+    )
 }
 
 fn import_safari(safari_dir: &Path) -> Result<ImportBundle, String> {
@@ -550,7 +635,9 @@ fn import_safari(safari_dir: &Path) -> Result<ImportBundle, String> {
         return Err("Safari data is protected by macOS. Grant Full Disk Access in System Settings or pick an exported bookmarks file.".into());
     }
     let bookmarks = plist_json(&plist).and_then(|json| place_safari_bookmarks(&json));
-    (bundle.home.kept, bundle.home.bookmarks) = keep_bookmarks(or_unread(bookmarks, "bookmarks", &mut bundle.unread));
+    let bookmarks = or_unread(bookmarks, "bookmarks", &mut bundle.unread);
+    bundle.left_out = not_web(&bookmarks);
+    (bundle.home.kept, bundle.home.bookmarks) = keep_bookmarks(bookmarks);
     let hist = safari_dir.join("History.db");
     if hist.is_file() {
         let q = format!("SELECT i.url, \
@@ -1016,7 +1103,8 @@ mod tests {
             let read = start.elapsed();
             let mut b = lointain_core::Browser::new_profile();
             let space = b.active_space;
-            let (summary, _) = apply_import(&mut b, space, &bundle);
+            let mut origins = Origins::default();
+            let (summary, _) = apply_import(&mut b, space, &bundle, &mut origins);
             println!("{}: {} | unread {:?} | read in {read:?}", found.kind.short(), summary.parts().into_iter().map(|p| p.1).collect::<Vec<_>>().join(", "), bundle.unread);
             for sp in &b.spaces {
                 println!(
@@ -1025,7 +1113,35 @@ mod tests {
                 );
             }
             assert_eq!(b.check(), Vec::<String>::new());
-            assert_eq!(apply_import(&mut b, space, &bundle).0, ImportSummary { history_added: bundle.history.len(), ..Default::default() }, "a second time adds nothing");
+            let again = apply_import(&mut b, space, &bundle, &mut origins).0;
+            assert_eq!(again, ImportSummary { history_added: bundle.history.len(), already: again.already, left_out: again.left_out, ..Default::default() }, "a second time adds nothing");
         }
+    }
+
+    /// Each profile has its own logins, so each is a Space, but not one Firefox made and nobody opened.
+    #[test]
+    fn firefoxs_other_profiles_become_spaces_and_untouched_ones_do_not() {
+        let root = profile("firefox-profiles");
+        std::fs::write(
+            root.join("profiles.ini"),
+            "[Profile1]\nName=Client work\nPath=Profiles/b.work\n\n[Profile0]\nName=default-release\nPath=Profiles/a.default-release\n\n[Install1]\nDefault=Profiles/a.default-release\n",
+        )
+        .unwrap();
+        let make = |dir: &str, url: &str, visits: u32| {
+            let dir = root.join("Profiles").join(dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let db = Connection::open(dir.join("places.sqlite")).unwrap();
+            db.execute_batch(PLACES).unwrap();
+            db.execute_batch(&format!("INSERT INTO moz_places VALUES (1, '{url}', 'P', {visits}, 1700000000000000); INSERT INTO moz_bookmarks VALUES (10, 2, NULL, 1, 0, 'Folder', 1), (11, 1, 1, 10, 0, 'B', 1);")).unwrap();
+            dir
+        };
+        let main = make("a.default-release", "https://a.example/", 1);
+        make("b.work", "https://b.example/", 2);
+        make("c.default", "https://support.mozilla.org/kb/get-started", 0);
+        assert_eq!(detect_firefox(&root.join("Profiles")).profile_path, Some(main.clone()));
+        let got = import_browser(BrowserKind::Firefox, &main).unwrap();
+        assert_eq!((got.home.source.as_str(), got.home.bookmarks.len(), got.history.len()), ("firefox/a.default-release", 1, 2));
+        assert_eq!(got.spaces.iter().map(|s| (s.source.as_str(), s.name.as_str(), s.bookmarks.len())).collect::<Vec<_>>(), [("firefox/b.work", "Client work", 1)]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

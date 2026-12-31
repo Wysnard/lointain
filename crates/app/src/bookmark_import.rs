@@ -17,7 +17,7 @@ use lointain_core::bookmark_import::{
     parse_bookmarks_file_str,
 };
 use lointain_core::import::{
-    BrowserKind, ImportBundle, ImportSummary, ImportedBookmark, Part, by_folder, parse_chromium_bookmarks, parse_safari_bookmarks_json,
+    BrowserKind, ImportBundle, ImportSummary, ImportedBookmark, Origins, Part, by_folder, parse_chromium_bookmarks, parse_safari_bookmarks_json,
 };
 use lointain_ui::button::Button;
 use lointain_ui::card::{self, Card};
@@ -106,6 +106,8 @@ pub struct BookmarkImportState {
     /// Everything is being read from the browser chosen.
     pub moving: bool,
     pub moved: Option<Moved>,
+    /// Where earlier imports went, read when the page opens.
+    pub origins: Origins,
     generation: u64,
     rx: Option<mpsc::Receiver<WorkerMsg>>,
 }
@@ -124,6 +126,7 @@ impl Default for BookmarkImportState {
             outcome: None,
             moving: false,
             moved: None,
+            origins: Origins::default(),
             generation: 0,
             rx: None,
         }
@@ -239,10 +242,18 @@ fn pick_bookmarks_file_dialog() -> Result<Option<(String, PathBuf, BookmarkPrevi
 
 // ---- state transitions --------------------------------------------------------------------------
 
-/// Normal (non-private) destination space resolved from the user's pick or a safe default.
+/// Normal (non-private) destination space: the person's pick, else where this browser went before,
+/// else the Space on screen.
 pub fn resolved_dest_space(s: &State) -> Option<SpaceId> {
     if let Some(id) = s.bookmark_import.dest_space
         && s.b.space(id).is_some_and(|sp| !sp.private)
+    {
+        return Some(id);
+    }
+    let st = &s.bookmark_import;
+    if let ImportSource::Browser(kind) = st.source
+        && let Some(profile) = st.browsers.iter().find(|b| b.kind == kind).and_then(|b| b.profile_path.as_ref())
+        && let Some(id) = st.origins.space(&s.b, &migrate::home_source(kind, profile))
     {
         return Some(id);
     }
@@ -258,14 +269,20 @@ pub fn open(s: &mut State) {
     s.bookmark_import.outcome = None;
     s.bookmark_import.moved = None;
     s.open_menu.close();
-    s.bookmark_import.dest_space = resolved_dest_space(s);
+    s.bookmark_import.dest_space = None;
+    s.bookmark_import.origins = migrate::load_origins(&s.dir);
     if !s.bookmark_import.scanned && s.bookmark_import.preview.is_empty() && !s.bookmark_import.loading {
         start_initial_scan(s);
     }
 }
 
-/// Closes the inline Import subview back to Settings → General.
+/// Closes the inline Import subview back to Settings → General. What is still being read is dropped:
+/// nothing comes after Cancel.
 pub fn close(s: &mut State) {
+    if std::mem::take(&mut s.bookmark_import.moving) {
+        s.bookmark_import.generation = s.bookmark_import.generation.wrapping_add(1);
+        s.bookmark_import.rx = None;
+    }
     s.bookmark_import.active = false;
     s.open_menu.close();
     s.bookmark_import.outcome = None;
@@ -716,7 +733,7 @@ pub fn seed_demo_preview(s: &mut State) {
 pub fn seed_demo_moved(s: &mut State) {
     seed_demo_preview(s);
     s.bookmark_import.source = ImportSource::Browser(BrowserKind::Arc);
-    let summary = ImportSummary { spaces_added: 3, pinned_added: 7, bookmarks_added: 32, folders_added: 4, tabs_added: 9, archived_added: 12, history_added: 4210 };
+    let summary = ImportSummary { spaces_added: 3, pinned_added: 7, bookmarks_added: 32, folders_added: 4, tabs_added: 9, archived_added: 12, history_added: 4210, already: 0, left_out: 2 };
     s.bookmark_import.moved = Some(Moved { kind: BrowserKind::Arc, summary, unread: vec![] });
 }
 
@@ -803,7 +820,7 @@ pub fn entry_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool) ->
     Some(
         Card::new(l).padding(pad).gap(14.0).view()
             .key("settings-card-import-bookmarks")
-            .child(card::heading(l, "Bookmarks"))
+            .child(card::heading(l, "Import"))
             .child(body),
     )
 }
@@ -908,6 +925,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .current(picked)
         .placeholder(st.source.label())
         .menu_min_w(248.0)
+        .disabled(st.moving)
         .open(&s.open_menu)
         .within("settings-root")
         .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, id, _| {
@@ -916,7 +934,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
             }
         });
 
-    let file_btn = Button::new(l, "Choose file…").press(|s: &mut State, tx| {
+    let file_btn = Button::new(l, "Choose file…").disabled(st.moving).press(|s: &mut State, tx| {
         pick_file(s);
         tx.animated();
     }).key("settings-import-file-btn");
@@ -1096,7 +1114,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     } else {
         "Import".to_string()
     };
-    let disabled = st.loading || !st.preview.can_import() || dest_id.is_none();
+    let disabled = st.loading || st.moving || !st.preview.can_import() || dest_id.is_none();
 
     let actions = row()
         .key("settings-import-actions")
@@ -1243,7 +1261,6 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
                 .pt(4.0)
                 .child(Button::new(l, "Import more").press(|s: &mut State, tx| {
                     s.bookmark_import.outcome = None;
-    s.bookmark_import.moved = None;
                     tx.animated();
                 }).key("settings-import-more"))
                 .child(Button::new(l, "Done").primary().press(|s: &mut State, tx| {
@@ -1284,17 +1301,27 @@ fn everything_card(l: &Look, kind: BrowserKind, moving: bool, loading: bool, pad
     Card::new(l).padding(pad).view().key("settings-import-everything-card").child(line)
 }
 
+fn were(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
 /// Where each part of a whole import is now.
 fn moved_view(l: &Look, moved: &Moved, compact: bool) -> El {
     let from = moved.kind.short();
     let parts = moved.summary.parts();
-    let subtitle = if parts.is_empty() {
+    let mut subtitle = if parts.is_empty() {
         format!("Everything from {from} was already here.")
     } else if parts.iter().all(|(part, _)| *part == Part::History) {
         "Nothing new for the sidebar. Your history is up to date.".to_string()
     } else {
         "No page was opened. A tab loads when you go to it.".to_string()
     };
+    if !parts.is_empty() && moved.summary.already > 0 {
+        subtitle += &format!(" {} kept here before.", were(moved.summary.already, "bookmark was", "bookmarks were"));
+    }
+    if moved.summary.left_out > 0 {
+        subtitle += &format!(" {} left behind: Lointain keeps web pages only, not bookmarklets or files.", were(moved.summary.left_out, "bookmark was", "bookmarks were"));
+    }
     let mut out = col().key("settings-import-moved").w_full().min_w(0.0).gap(16.0).child(
         col()
             .w_full()

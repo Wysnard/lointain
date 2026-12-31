@@ -8391,3 +8391,11 @@ ts	id	event	commit	hash	note	result
 2026-12-31T05:32:41Z	import-sources	mutate	3261a18d	7bb05c1fb94637e8	killed 14, survived 1, invalid 0. 15 planted. Report in verify/mutation/import-sources.txt	killed 14 of 15
 2026-12-31T05:32:57Z	import-sources	run	3261a18d	7bb05c1fb94637e8	exit 0, 0.5 s	holds
 2026-12-31T05:32:58Z	import-sources	sync	3261a18d	7bb05c1fb94637e8	fixed: tab place and shown page were read swapped; tests now tell	holds
+2026-12-31T06:02:44Z	duplicate-and-import	mutate	f01593e7	5d71cd6381b1ad25	killed 8, survived 1, invalid 0. 9 planted. Report in verify/mutation/duplicate-and-import.txt	killed 8 of 9
+2026-12-31T06:06:18Z	duplicate-and-import	mutate	f01593e7	fdb49f618fbe0a23	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/duplicate-and-import.txt	killed 9 of 9
+2026-12-31T06:06:18Z	duplicate-and-import	run	f01593e7	fdb49f618fbe0a23	exit 0, 12.4 s	holds
+2026-12-31T06:06:31Z	duplicate-and-import	sync	f01593e7	fdb49f618fbe0a23	judge round 1: folders keep their identity, imports are remembered by source, a page may be in two folders	holds
+2026-12-31T06:06:31Z	bookmark-import	run	f01593e7	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T06:06:31Z	bookmark-import	sync	f01593e7	68112239e89dfdc4	judge round 1: folders keep their identity, imports are remembered by source, a page may be in two folders	holds
+2026-12-31T06:06:31Z	import-sources	run	f01593e7	4a62b55220524298	exit 0, 0.2 s	holds
+2026-12-31T06:06:32Z	import-sources	sync	f01593e7	4a62b55220524298	judge round 1: folders keep their identity, imports are remembered by source, a page may be in two folders	holds

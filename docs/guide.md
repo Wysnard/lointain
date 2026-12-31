@@ -93,21 +93,21 @@ Lointain draws its own chrome pages in Rune instead of burying you in Chromium's
 
 ## Move in from another browser
 
-In the welcome, or later with **Settings → General → Import… → Bring everything**. Each thing goes to what does the same in Lointain. No page is opened, tabs load when you go to them, and doing it again into the same Space adds nothing twice.
+In the welcome, or later with **Settings → General → Import… → Bring everything**. Each thing goes to what does the same in Lointain. No page is opened, tabs load when you go to them, and doing it again adds nothing twice: Lointain remembers which Space each profile and Space went to, also under a new name. A Space you use already stays yours: another "Work" comes in beside it, as "Work 2".
 
 | There | Here |
 |---|---|
-| Arc Spaces, Search Browser Spaces, other Chrome and Brave profiles, Firefox containers with open tabs | Spaces, with their name, and their colour where the browser has one Lointain can read |
+| Arc Spaces, Search Browser Spaces, other Chrome, Brave and Firefox profiles, Firefox containers with open tabs | Spaces, with their name, and their colour where the browser has one Lointain can read |
 | Arc favorites (in each Space of their profile), pinned tabs of Chrome, Brave and Firefox, Search Browser pins | Pins |
 | Arc pinned tabs, the bookmarks bar, Safari's Favorites (more than 12 loose ones go in a folder) | Kept links |
-| Arc folders, bookmark folders, Safari's Reading List | Kept folders. A folder inside another becomes a folder of its own |
+| Arc folders, bookmark folders, Safari's Reading List | Kept folders. A folder inside another becomes a folder of its own, two of the same name stay two ("Clients (2)"), and a folder joins one you have of its name |
 | Tab groups | Regular folders, with the nearest colour |
 | Open tabs, Arc's tabs of today | Tabs |
 | Arc and Chrome splits | Splits |
 | Tabs Arc or Search Browser had archived (Arc: the newest 200) | A kept folder |
 | History, up to the last 20,000 pages | History |
 
-Logins, passwords and extensions do not come: sign in again in each Space, and get your password manager from the welcome or **Settings → Extensions**. Also left behind: Safari's open tabs and tab groups, Chrome's reading list, closed saved tab groups, Arc's easels, notes and boosts. Safari needs Full Disk Access, or a bookmarks file.
+Logins, passwords and extensions do not come: sign in again in each Space, and get your password manager from the welcome or **Settings → Extensions**. Also left behind: Safari's open tabs and tab groups, Chrome's reading list, closed saved tab groups, Firefox's tags, Arc's easels, notes, boosts and Space icons, and bookmarks that are no web pages (bookmarklets, files), which are counted when it is done. Folder names are cut at 32 characters. The list of folders to choose from in Settings is of the browser's main profile; **Bring everything** takes them all. Safari needs Full Disk Access, or a bookmarks file.
 
 ## When something goes wrong
 

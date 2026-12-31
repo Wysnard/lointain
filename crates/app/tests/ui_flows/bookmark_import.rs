@@ -11,7 +11,7 @@ use lointain::state::State;
 use lointain::view::view;
 use lointain_core::Section as TabSection;
 use lointain_core::bookmark_import::{BookmarkImportError, apply_bookmark_import};
-use lointain_core::import::{BrowserKind, ImportBundle, ImportedBookmark, ImportedSpace, apply_import};
+use lointain_core::import::{BrowserKind, ImportBundle, ImportedBookmark, ImportedSpace, Origins, apply_import};
 use lointain_engine::seam::{Command as EngineCmd, Replay};
 use rune::{Env, Runtime};
 
@@ -314,7 +314,7 @@ fn onboarding_apply_import_remains_intact() {
         },
         ..Default::default()
     };
-    let (summary, pages) = apply_import(&mut b, sp, &bundle);
+    let (summary, pages) = apply_import(&mut b, sp, &bundle, &mut Origins::default());
     assert_eq!(summary.bookmarks_added, 1);
     assert_eq!(b.current().folders[0].name, "Dev");
     assert_eq!(pages.len(), 1, "and a page for history");
@@ -383,5 +383,39 @@ fn bring_everything_moves_a_browser_in_from_settings() {
     rt.click("settings-import-moved-done");
     rt.frame(1.0 / 60.0);
     assert!(!rt.state.bookmark_import.active);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Cancel, and leaving the page, end a move that is still being read: nothing comes afterwards.
+/// Nor can another import start beside it.
+#[test]
+fn cancel_stops_everything_from_coming() {
+    let dir = temp_fixture_dir("cancelled");
+    std::fs::write(dir.join("Bookmarks"), r#"{"roots":{"bookmark_bar":{"name":"Bar","type":"folder","children":[{"type":"url","name":"Loose","url":"https://loose.example/"}]}}}"#).unwrap();
+    for leave in ["cancel", "escape"] {
+        let mut rt = settled_scene("settings-general-import-preview", (1280.0, 860.0));
+        rt.state.bookmark_import.source = bookmark_import::ImportSource::Browser(BrowserKind::Chrome);
+        for b in rt.state.bookmark_import.browsers.iter_mut().filter(|b| b.kind == BrowserKind::Chrome) {
+            b.profile_path = Some(dir.clone());
+        }
+        let before = rt.state.b.clone();
+        // Pressed and left before a frame could take what was read.
+        rt.update(|s, _| bookmark_import::bring_everything(s, BrowserKind::Chrome));
+        assert!(rt.state.bookmark_import.moving);
+        assert!(!rt.state.bookmark_import.preview.selected_links().eq(&0), "there is something the other button could import");
+        rt.update(|s, tx| {
+            if leave == "cancel" {
+                bookmark_import::close(s);
+            } else {
+                bookmark_import::on_key(s, &rune::KeyEvent { key: rune::Key::Escape, mods: Default::default() }, tx);
+            }
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        for i in 0..20 {
+            rt.frame(1.0 + i as f64 / 60.0);
+        }
+        assert!(rt.state.b.same_but_for_page_news(&before), "{leave}");
+        assert!(!rt.state.bookmark_import.moving && rt.state.bookmark_import.moved.is_none());
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
