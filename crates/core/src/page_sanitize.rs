@@ -264,8 +264,8 @@ mod tests {
             prop_assert_eq!(inline_stats.total(), 0);
 
             // Nonce format & neutralization: 16 lowercase hex chars; non-overlapping occurrences
-            // are removed (see `d3_gaps_split_nonce_and_unlisted_invisible_chars_pinned` for the
-            // split-nonce single-pass gap to fix in D3).
+            // are removed (see `d3_gaps_split_nonce_and_unlisted_invisible_chars_pinned` for D3
+            // gap G6 in `docs/agents/page-automation-d2-d3-plan.md`).
             let nonce = format_nonce(bytes);
             prop_assert_eq!(nonce.len(), 16);
             prop_assert!(nonce.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
@@ -277,25 +277,25 @@ mod tests {
 
     #[test]
     fn d3_gaps_split_nonce_and_unlisted_invisible_chars_pinned() {
-        // D3 GAP 1 (single-pass replace): placing `nonce` inside a split copy of itself leaves
-        // the reassembled `nonce` intact in the output. D3 should loop `replace` until fixed point.
+        // D3 gap G6 (single-pass replace; see docs/agents/page-automation-d2-d3-plan.md): placing
+        // `nonce` inside a split copy of itself leaves the reassembled `nonce` intact in the output.
         let nonce = "deadbeef01234567";
         let nested = format!("{}{nonce}{}", &nonce[..8], &nonce[8..]);
         assert_eq!(
             neutralize_nonce(&nested, nonce),
             nonce,
-            "current single-pass replace leaves nested split nonce intact (D3 gap)"
+            "D3 gap G6: single-pass replace leaves nested split nonce intact"
         );
 
-        // D3 GAP 2 (unlisted invisible/format code points): these currently pass through
-        // `sanitize_text`. Notably U+3164 (HANGUL FILLER) and U+FFA0 (HALFWIDTH HANGUL FILLER)
-        // are siblings of stripped U+115F/U+1160; U+1D173 and U+1BCA0 are Cf format controls;
-        // U+2800 is Braille Pattern Blank; U+180B/U+FE00/U+FE0F are variation selectors
-        // (U+FE0F may be intentionally kept for emoji presentation).
+        // D3 gap G7 (unlisted invisible/format code points; see docs/agents/page-automation-d2-d3-plan.md):
+        // these currently pass through `sanitize_text`. Notably U+3164 (HANGUL FILLER) and U+FFA0
+        // (HALFWIDTH HANGUL FILLER) are siblings of stripped U+115F/U+1160; U+1D173 and U+1BCA0 are
+        // Cf format controls; U+2800 is Braille Pattern Blank; U+180B/U+FE00/U+FE0F are variation
+        // selectors (U+FE0F may be intentionally kept for emoji presentation).
         for ch in ['\u{3164}', '\u{ffa0}', '\u{2800}', '\u{180b}', '\u{fe00}', '\u{fe0f}', '\u{1d173}', '\u{1bca0}'] {
             let s = ch.to_string();
             let (clean, stats) = sanitize_text(&s);
-            assert_eq!(clean, s, "code point U+{:04X} currently passes through sanitize_text", ch as u32);
+            assert_eq!(clean, s, "D3 gap G7: code point U+{:04X} currently passes through sanitize_text", ch as u32);
             assert_eq!(stats.total(), 0);
         }
     }

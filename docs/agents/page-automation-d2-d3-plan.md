@@ -1,54 +1,87 @@
 # Track D — Shared Page Automation Design Plan (PR D2 & PR D3)
 
-This document records the concrete architecture and migration plan for **PR D2** (shared page automation operation state machine) and **PR D3** (consolidated agent authorization, validation, revalidation, egress, and sanitization policy), grounded in the executable characterization suite added in **PR D1** ([`page_automation.rs`](../../crates/app/tests/engine_replay/page_automation.rs), [`page_sanitize.rs`](../../crates/core/src/page_sanitize.rs), [`ipc.rs`](../../crates/app/src/ipc.rs)).
+Single source of truth for **PR D2** (shared page automation operation state machine) and **PR D3** (consolidated agent authorization, validation, revalidation, egress, and sanitization policy), backed by the executable characterization suite in [`crates/app/tests/engine_replay/page_automation.rs`](../../crates/app/tests/engine_replay/page_automation.rs), [`crates/core/src/page_sanitize.rs`](../../crates/core/src/page_sanitize.rs), and [`crates/app/src/ipc.rs`](../../crates/app/src/ipc.rs).
+
+### Quick Run Commands
+
+```sh
+# Fast characterization suite (~2.5 s)
+cargo test -p lointain --features tooling --test engine_replay -- page_automation::
+cargo test -p lointain --features tooling --test engine_replay -- page_automation::drift_
+cargo test -p lointain-core --lib page_sanitize::
+
+# Full workspace verification (note: `rank_perf_200_tabs_2000_history` in `lointain-core` has a
+# 650 us default wall-clock budget and can flake on a busy Mac; set LOINTAIN_PERF_RANK_US=2500 as in scripts/ci-test.sh)
+LOINTAIN_PERF_RANK_US=2500 cargo test -p lointain-core
+cargo test -p lointain --features tooling --lib
+cargo test -p lointain --features tooling --test engine_replay --test ui_flows
+cargo test -p lointain --features tooling --test whole_app -- cli_ipc
+cargo check --workspace --tests
+```
 
 ---
 
-## 1. Live vs Headless Drift Disposition (20 Accidental + 6 Intentional)
+## 1. Live vs Headless Drift Disposition (21 Accidental + 5 Intentional)
 
 ### Accidental drift to unify in PR D2
 
-| # | Area | Current Live (`ipc.rs`) | Current Headless (`cli.rs` `HeadlessWorld`) | D2 Unification Target |
-|---|---|---|---|---|
-| 1 | `Click` metadata & coords | Always emits `was`/`marked`; passes raw `meta["x"]`/`y` (`null` if absent) | Omits `was`/`marked`; emits `target_point(&meta)` (`0.0` if absent) | Emit unified `ClickResult` (`clicked`, `x`, `y`, `tag`, `text`, `was`, `marked`, optional `checked`) from shared reducer |
-| 2 | `Click` checkbox readback | Runs post-click `state_js` when `ticks == true` (`checked`) | Skips `state_js` (`checked` absent) | Run `state_js` on `ticks == true` in both adapters |
-| 3 | `Type` readback & `tag` | Runs `state_js` before Enter (`value` present; missing `tag` -> `""`) | Skips `state_js` (`value` absent; missing `tag` -> `null`) | Run `state_js` before optional Enter and normalize `tag` in both |
-| 4 | `Type { submit: true }` failed `insertText` | Fails immediately (`"type failed: ..."`) without pressing Enter | Batches `insertText` + Enter, checks only Enter `keyUp` -> returns `ok: true` | Split `TypeInsert` -> `State` -> `TypeFinish` in shared machine so failed `insertText` always errors without Enter |
-| 5 | `Text` fallback error | `"text extraction failed"` | `"selector not found"` | Single shared constant in `lointain_core::cli` (preserve `"text extraction failed"` or explicitly align both) |
-| 6 | `Goto` nonexistent explicit `tab: Some(id)` | Errors `"tab {id} not found"` | Silently creates a new tab | Fail closed with `"tab {id} not found"` in both |
-| 7 | `Goto` on existing non-active tab | Selects target tab (`s.select(id)`) | Leaves `self.active` unchanged | Select target tab on explicit non-agent `Goto` in both (agent `Goto` keeps out-of-view semantics) |
-| 8 | `page_tab` nonexistent explicit `tab: Some(id)` | Errors upfront (`"tab {id} not found"`, 0 CDP) | Sends CDP straight to unknown tab ID | Validate tab existence before emitting any CDP command in both |
-| 9 | No-active-tab wording | `"no active tab"` / `"no active tab to close"` | `"no active tab; run \`goto <url>\` first"` / `"no active tab"` | Unify error strings in shared tab-resolution helper |
-| 10 | Timeouts & step budgets | `PAGE_TIMEOUT`; 60 s `Goto` cap; shared 15 s for `Click`/`Type`; 10 s `Press`; no `Wait` per-poll sub-timeout | Distinct strings (`"page load timed out"`, `"timed out waiting for condition"`, `"CDP command timed out"`); no 60 s `Goto` cap; fresh 15 s per `wait_cdp`; 3 s `Wait` sub-timeout | Share deadline calculation (`MAX_OP` 60 s cap, shared multi-step budget, unified `PAGE_TIMEOUT` or typed timeout reason) |
-| 11 | `Goto` `TabInfo.loading` ordering | `ipc::on_loading` fires before `tab.loading = false` -> replies `loading: true` | `drain()` updates `tab.loading = false` first -> replies `loading: false` | Update tab state before notifying `GotoWait` so both reply `loading: false` |
-| 12 | `Close` next active tab | Deterministic neighbour (`Browser::close_tab`) | `HashMap::keys().next()` (non-deterministic across runs for 3+ tabs) | Track deterministic tab order (`Vec<u64>` / `BTreeMap`) in `HeadlessWorld` |
-| 13 | `Goto` premature `loading: false` guard | Ignores `loading: false` until Chromium sends `loading: true` (or 150 ms) | `open_or_goto` pre-sets `tab.loading = true` so turn 1 synthetically sets `saw_loading = true` and turn 2 `loading: false` bypasses 300 ms guard | Track `saw_loading` strictly from real `Event::Loading { loading: true }` events, not pre-set local `tab.loading` |
-| 14 | `Tabs { space: Some(x) }` | Errors `"space '{x}' not found"` | Ignores `space` and returns `ok: true` | Reject unknown `space` in headless (or accept only `"Headless"`) |
-| 15 | `Open { private: true }` & load-timeout swallowing | Opens real private tab synchronously (`private: true`) | Silently returns `private: false` and ignores `wait_load` timeout (`let _ = self.wait_load(...)`) | Fail closed on `Open { private: true }` in headless and propagate `wait_load` errors |
-| 16 | `Goto lointain://settings` | Opens native Rune tab with 0 Chromium nav -> `GotoWait` times out after 1 s with `PAGE_TIMEOUT` | Forwards `lointain://settings` to Chromium via `CreateTab`/`Navigate` | Refuse `lointain://` in headless; complete immediately (or return clear native-tab result) live |
-| 17 | `Goto` PDF URL | Appends `#navpanes=0` (`url::with_pdf_navpanes_hidden`) | Sends bare PDF URL | Decide one URL preparation helper (`prepare_nav_url`) or keep `#navpanes=0` explicitly live-UI-only |
-| 18 | Page commands on `lointain://` tabs | Refuses `"cannot run page automation on native lointain://settings tab"` (0 CDP) | Dispatches CDP straight to Chromium | Share scheme guard refusing `lointain://` before any CDP command |
-| 19 | `Event::OpenTab` (`target=_blank` / `window.open`) | Creates new tab in `State::on_engine` | Dropped in `HeadlessWorld::drain` `_ => {}` | Handle `Event::OpenTab` in `HeadlessWorld::drain` (create tab & send `CreateTab`) |
-| 20 | `Event::LoadFailed`, `Event::Crashed`, `Event::Closed` (+ `*Detail`) | Clears `loading = false` and records `RecoveryState` | Dropped in `HeadlessWorld::drain` `_ => {}` (tab stays stuck `loading: true`) | Handle `LoadFailed`/`Crashed`/`Closed` in `HeadlessWorld::drain` so `wait_load` fails fast instead of hanging until timeout |
+Every row has one firm target and one owner (`Shared PageOp`, `HeadlessWorld`, or `Live ipc.rs`). Section C of `page_automation.rs` has one standalone test per drift (`drift_01_*` .. `drift_21_*`) so D2 can flip them to parity assertions one at a time.
+
+| # / Area | D2 Target | Where | Proof | Current Live (`ipc.rs`) | Current Headless (`cli.rs`) |
+|---|---|---|---|---|---|
+| 1. `Click` metadata & coords | Unified `ClickResult` (`was`, `marked`, `x`/`y` as `Option<f64>`) | Shared `PageOp` | Tested | Emits `was`/`marked`; `null` if `x`/`y` absent | Omits `was`/`marked`; `0.0` via `target_point` |
+| 2. `Click` checkbox readback | Run `state_js` when `ticks == true` (`checked`) | Shared `PageOp` | Tested | Runs `state_js` -> `checked` | Skips `state_js` (`checked` absent) |
+| 3. `Type` readback & `tag` | Run `state_js` before Enter; normalize missing `tag` to `""` | Shared `PageOp` | Tested | Runs `state_js` (`value`); missing `tag` -> `""` | Skips `state_js`; missing `tag` -> `null` |
+| 4. `Type+submit` failed `insertText` | Fail closed `"type failed: ..."` with 0 Enter keys | Shared `PageOp` | Tested | Checks `TypeInsert`, errors without Enter | Batches `insertText`+Enter; checks only Enter `keyUp` -> `ok: true` |
+| 5. `Text` fallback error | Standardize on `"text extraction failed"` | Shared `PageOp` | Tested | `"text extraction failed"` | `"selector not found"` |
+| 6. `Goto` unknown `tab: Some(id)` | Fail closed `"tab {id} not found"` | `HeadlessWorld` | Tested | Errors `"tab {id} not found"` | Silently creates new tab |
+| 7. `Goto` non-active existing tab | Select target tab on non-agent `Goto` (agent `Goto` stays out-of-view) | `HeadlessWorld` | Tested | Selects target tab (`s.select(id)`) | Leaves `self.active` unchanged |
+| 8. `page_tab` unknown `tab: Some(id)` | Reject `"tab {id} not found"` before emitting CDP | `HeadlessWorld` | Tested | Errors upfront (0 CDP) | Sends CDP to unknown tab ID |
+| 9. No-active-tab wording | Standardize on `"no active tab"` / `"no active tab to close"` | `HeadlessWorld` | Tested | `"no active tab"` / `"no active tab to close"` | `"no active tab; run \`goto <url>\` first"` / `"no active tab"` |
+| 10. Timeouts & step budgets | Unify on `PAGE_TIMEOUT`, `MAX_OP` 60 s cap, shared 15 s Click/Type, 10 s Press, no 3 s Wait sub-timeout | Shared `PageOp` | Tested + Source (`HeadlessWorld::respond`, `wait_load`, `wait_cdp`) | `PAGE_TIMEOUT`; 60 s cap; shared 15 s; 10 s Press | 3 distinct timeout strings; no 60 s cap; fresh 15 s/step; 3 s Wait poll |
+| 11. `Goto` `TabInfo.loading` | Update `tab.loading = false` before replying -> `loading: false` | `Live ipc.rs` | Tested | Fires `ipc::on_loading` before `tab.loading = false` -> `true` | `drain()` updates `tab.loading = false` first -> `false` |
+| 12. `Close` next active tab | Track deterministic tab order (`Vec<u64>`) in `HeadlessWorld` | `HeadlessWorld` | Tested | Deterministic neighbour (`Browser::close_tab`) | Non-deterministic `HashMap::keys().next()` |
+| 13. Premature `loading: false` | Set `saw_loading` only from real `Event::Loading { loading: true }` | Shared `PageOp` + `HeadlessWorld` | Tested | Ignores `loading: false` until `loading: true` or 150 ms | Pre-sets `tab.loading = true`, so turn-2 `loading: false` bypasses 300 ms guard |
+| 14. Unknown `space` on `Tabs` & `Open` | Reject any `space` other than `None` / `Some("Headless")` with `"space '{x}' not found"` | `HeadlessWorld` | Tested | Errors `"space '{x}' not found"` | Silently ignores `space` and returns `ok: true` |
+| 15. `Open { private: true }` & timeout swallow | Fail closed `"private browsing is not supported in headless mode"` (timeout swallow removed by Drift 21) | `HeadlessWorld` | Tested + Source (`HeadlessWorld::respond`) | Opens real private tab (`private: true`) | Silently returns `private: false`; swallows `wait_load` errors |
+| 16. `Goto lointain://settings` | Headless refuses `"cannot open native lointain:// tab in headless mode"`; live completes immediately with `TabInfo` (no `GotoWait`) | `HeadlessWorld` + `Live ipc.rs` | Tested | Opens native Rune tab, then `GotoWait` times out after 1 s (`PAGE_TIMEOUT`) | Forwards `lointain://settings` to Chromium |
+| 17. `Goto` PDF `#navpanes=0` | Keep `#navpanes=0` explicitly live-UI-only in live adapter (`url::with_pdf_navpanes_hidden`) since headless has no viewer nav pane | `Live ipc.rs` (document intentional after D2) | Tested | Appends `#navpanes=0` | Sends bare PDF URL |
+| 18. Page ops on `lointain://` tab | Refuse `"cannot run page automation on native lointain://... tab"` before CDP | Shared guard (`HeadlessWorld` + `Live ipc.rs`) | Tested | Refuses with 0 CDP | Sends CDP to Chromium |
+| 19. `Event::OpenTab` (`target=_blank`) | Handle `Event::OpenTab` in `HeadlessWorld::drain` (allocate tab + `Command::CreateTab`) | `HeadlessWorld` | Tested | Creates tab in `State::on_engine` | Dropped in `drain` `_ => {}` |
+| 20. `LoadFailed`, `Crashed`, `Closed` (+ `*Detail`) | Handle all 5 in `HeadlessWorld::drain` (clear `loading` / remove closed tab so `wait_load` fails fast) | `HeadlessWorld` | Tested | Updates `recovery`, clears `loading`, removes closed tab | Dropped in `drain` `_ => {}` (stays `loading: true`) |
+| 21. `Open` sync vs `wait_load` | Return synchronously after `Command::CreateTab` in both adapters (callers needing load completion use `Goto`) | `HeadlessWorld` | Tested | Synchronous (`Open` replies immediately without waiting for load) | Blocks up to 15 s in `wait_load` |
 
 ### Intentional environment differences to preserve
 
-1. `Shutdown` payload (`{ quitting: true }` live vs `{ stopped: true }` headless).
-2. `Status` active Space (`"Personal"`, etc. live vs synthetic `"Headless"` Space).
-3. Single-space / no-background-UI model in headless vs multi-Space + `background: true` live.
-4. Headless `wait_load` 120 ms post-load settle loop for hidden Chromium DOM/title updates.
-5. Live-only commands (`AsAgent`, `Folder`, `Spaces*`, `Action`, `Extension`, `Poke`) refused in headless with `"command is only supported on the live Lointain app"`.
-6. UI/live-only `Event` variants intentionally ignored by `HeadlessWorld::drain` (`Ready` via `engine.ready()`, `Favicon*`, `Shortcut`, `Found`, `PageFocused`, `Loaded`, `OpenUrl`, `PopoverClosed`, `Download*`, `Site*`, `Peek`, `Busy*`, `CookiesElsewhere`, `SessionCookies`, `Audio`, `Zoom*`, `LinkPreview*`, `LinkStatus*`, `NavHistory*`, `Switcher*`, `CommandHeld`, `PageContextMenu*`).
+1. `Shutdown` payload: `{ quitting: true }` live vs `{ stopped: true }` headless.
+2. `Status` active Space: real Space name (`"Personal"`, etc.) live vs synthetic `"Headless"` Space headless.
+3. No background-tab UI in headless: `Open { background: true }` activates the new tab in headless (no visible window); live keeps the current tab active.
+4. Live-only commands (`AsAgent`, `Folder`, `Spaces*`, `Action`, `Extension`, `Poke`) refused in headless with `"command is only supported on the live Lointain app"`.
+5. UI/live-only `Event` variants intentionally ignored by `HeadlessWorld::drain` `_ => {}`: `Ready` (polled via `engine.ready()`), `Favicon`, `FaviconRgba`, `Shortcut`, `Found`, `PageFocused`, `Loaded`, `OpenUrl`, `PopoverClosed`, `Download`, `DownloadRefused`, `SitePermissions`, `SiteCookies`, `SiteStorage`, `SiteDataCleared`, `Peek`, `Busy`, `BusyReason`, `CookiesElsewhere`, `SessionCookies`, `Audio`, `Zoom`, `ZoomMenu`, `ZoomDismiss`, `LinkPreview`, `LinkPreviewEscape`, `LinkStatus`, `LinkStatusDodge`, `NavHistory`, `NavHistoryDismiss`, `SwitcherStep`, `SwitcherCommit`, `SwitcherCancel`, `CommandHeld`, `PageContextMenu`, `PageContextMenuDismiss`. (Headless `wait_load` also keeps its 120 ms post-load settle loop for `Goto`.)
 
 ---
 
 ## 2. Concrete Design Plan for PR D2 — Pure Operation State Machine
 
 ### Module placement
-Create a pure module `crates/core/src/page_op.rs` (zero Rune, zero Chromium, zero wall-clock `Instant::now()` calls — receives explicit `now_ms: u64` timestamps and a deterministic `CdpIdGen` or caller-provided IDs).
+Create `crates/core/src/page_op.rs` (pure state machine: zero Rune, zero Chromium, zero wall-clock `Instant::now()` — accepts explicit `now_ms: u64` and `next_id: &mut impl FnMut() -> u64`).
 
 ### Core types
 ```rust
+/// Subset of `IpcRequest` handled by the shared multi-step page automation state machine.
+pub enum PageRequest {
+    Click { target: String },
+    Type { target: String, text: String, clear: bool, submit: bool },
+    Press { key: String },
+    Goto { timeout_ms: u64 },
+    Wait { spec: WaitSpec, timeout_ms: u64 },
+    Eval { expr: String },
+    Snapshot { interactive_only: bool },
+    Text { selector: Option<String> },
+    Scroll { dir: ScrollDir, amount: i32, selector: Option<String> },
+    Screenshot { full_page: bool },
+}
+
 /// Pure in-flight page automation operation (shared by live `ipc.rs` and headless `cli.rs`).
 pub enum PageOp {
     Eval { cdp_id: u64, kind: EvalKind, deadline_ms: u64 },
@@ -64,12 +97,11 @@ pub enum PageOp {
     WaitPoll { tab: u64, spec: WaitSpec, pending_cdp: Option<u64>, next_check_ms: u64, deadline_ms: u64 },
 }
 
-/// Pure effects emitted by transitions; adapters translate to `Command::Cdp` / `Command::Navigate` / reply.
 pub enum OpEffect {
     SendCdp { id: u64, tab: u64, method: String, params: String },
     WakeAfterMs(u64),
     Complete(IpcResponse),
-    /// Emitted when Goto finishes so adapter builds `TabInfo` from its tab store.
+    /// Emitted when Goto finishes so the adapter builds `TabInfo` from its tab store.
     CompleteGoto { tab: u64 },
 }
 
@@ -78,50 +110,38 @@ pub enum OpEvent<'a> {
     Loading { tab: u64, loading: bool },
     LoadFailed { tab: u64, error: &'a str },
     Crashed { tab: u64 },
+    Closed { tab: u64 },
     Tick { now_ms: u64 },
 }
 ```
 
-### Key functions
-- `PageOp::start(req: PageRequest, tab: u64, now_ms: u64, next_id: &mut impl FnMut() -> u64) -> Result<(PageOp, Vec<OpEffect>), String>`
-- `PageOp::step(self, ev: OpEvent<'_>, now_ms: u64, next_id: &mut impl FnMut() -> u64) -> (Option<PageOp>, Vec<OpEffect>)`
-- Shared CDP builders and decoders moved from `crates/app/src/ipc.rs` into `crates/core/src/page_op.rs` (`extract_eval_value`, `decode_eval_response`, `decode_screenshot_response`, `resolved_target`, `target_point`, `finished`, plus pure `cdp_eval_params`, `cdp_click_commands`, `cdp_type_commands`, `cdp_press_commands`).
-
-### Adapter thinning
-- **Live (`crates/app/src/ipc.rs`)**: `ActiveOp` shrinks to `{ Page(PageOp), Weigh(...), Held(...), HeldEgress(...) }`. `ipc.rs` retains only `State` tab/space lookup, `RunTag` cancellation, and agent policy gates (untouched until D3). Also fix `Type { submit: true }` missing `tx.wake_after(50ms)` at `ipc.rs:1291`.
-- **Headless (`crates/app/src/cli.rs`)**: `HeadlessWorld` drives `PageOp::start` + `PageOp::step` inside a single generic `run_page_op(&mut self, engine, turn, op)` pump loop, replacing duplicated `Click`/`Type`/`Press`/`Wait`/`Screenshot`/`Eval`/`Goto` logic and eliminating Drifts 1–20 cleanly.
-- **Verification**: Update Section C drift tests one by one into parity assertions (each unified drift becomes `assert_eq!(live, headless)`), keeping `page-automation-live-headless` at 100% mutation kill rate.
+### Shared helpers & adapter responsibilities
+- **Shared (`crates/core/src/page_op.rs`)**: `PageOp::start`, `PageOp::step`, CDP command builders, and response decoders (`extract_eval_value`, `decode_eval_response`, `decode_screenshot_response`, `resolved_target`, `target_point`, `finished`), plus shared `check_automatable_tab(url: &str) -> Result<(), String>` for Drift 18. Fixes Drifts 1–5, 10, 13 (wait side), and 18.
+- **Headless adapter (`crates/app/src/cli.rs` `HeadlessWorld`)**: drives `PageOp` in a single `run_page_op` pump; maintains ordered `tab_order: Vec<u64>` (Drift 12); validates `tab: Some(id)` before nav/CDP (Drifts 6, 8); selects target tab on `Goto` (Drift 7); unifies no-active-tab errors (Drift 9); rejects unknown `space` on `Tabs`/`Open` (Drift 14); refuses `Open { private: true }` (Drift 15) and `lointain://` (Drifts 16, 18); handles `OpenTab`, `LoadFailed*`, `Crashed*`, `Closed` in `drain` (Drifts 19–20); makes `Open` synchronous (Drift 21).
+- **Live adapter (`crates/app/src/ipc.rs`)**: `ActiveOp` shrinks to `{ Page(PageOp), Weigh(..), Held(..), HeldEgress(..) }`; updates `tab.loading = false` before notifying `GotoWait` (Drift 11); completes `Goto lointain://settings` synchronously (Drift 16); keeps `#navpanes=0` in live PDF navigation (Drift 17). Agent policy gates stay untouched until PR D3.
 
 ---
 
 ## 3. Concrete Design Plan for PR D3 — Consolidated Agent Security & Policy Gate
 
-### Goals (zero weakening of any existing check)
-Centralize all agent authorization, URL validation, risk weighing/revalidation, cross-origin egress gating, and content sanitization into an explicit, auditable pipeline while closing every security gap uncovered and pinned by PR D1.
+### Canonical Security Gaps Uncovered & Pinned in D1 (`G1`–`G8`)
 
-### Consolidated Policy Pipeline (`crates/core/src/agent_policy.rs` + thin `ipc.rs` orchestrator)
+Every gap below is pinned by a failing-when-fixed characterization test in D1 and referenced by the same ID (`G1`–`G8`) across tests, ledger rows, and this plan:
 
-1. **Stage 1 — Outer & Inner Request Authorization (`authorize_agent_request`)**
-   - Unify `cli::answers(req, false)` (release-mode outer gate) and `ipc::agent_gate` (shape -> token -> folder -> tab reach -> private boundary) into one pure policy function so release-mode and dev-mode share the exact allowlist.
-   - Ensure shape checks ALWAYS execute before token lookup (zero token oracle).
-   - Ensure `!sp.private` and Space-binding (`runs.folder`) execute before any Chromium command or state mutation.
+| ID | Owner | Current Behaviour (Pinned in D1) | D3 Fix |
+|---|---|---|---|
+| **G1** | D3 | `resolve_url` runs before `may_visit` on agent `Goto` / `FolderCmd::Open`, so `javascript:alert(1)` becomes a search URL instead of failing `AGENT_ADDRESSES` (`page_automation::security_authorization_before_execution_and_boundaries`). | Reject any raw input with an explicit scheme other than `http:`/`https:` (e.g. `javascript:`, `data:`, `file:`, `chrome:`, `lointain:`) **before** `resolve_url`, then run `resolve_url` (preserving bare hosts such as `hotel.example` -> `https://hotel.example` tested in `cli_ipc.rs`), then run `agent_run::may_visit`. |
+| **G2** | D3 | Raw IPC `AsAgent + Eval` logs `Verb::Read` without calling `note_agent_read`, leaving `EgressGuard` untainted (`page_automation::security_agent_press_and_eval_current_gate_boundaries`). | Invoke `note_agent_read` (tainting `EgressGuard` and triggering `HttpOnly` cookie probes) on every agent read op: `Text`, `Snapshot` (tab + snapshot URL), `Screenshot`, AND raw IPC `Eval`. |
+| **G3** | D3 | Raw IPC `AsAgent + Press("Enter")` logs `Verb::Type` and bypasses both `weigh_op` and `EgressGuard` (`page_automation::security_agent_press_and_eval_current_gate_boundaries`). | For bar tasks (`is_task`), refuse raw IPC `Press` (matching MCP, which exposes no `press` tool) or route it through both `EgressGuard` and `weigh_op`. |
+| **G4** | D3 | After egress approval on `Type { submit: true }` (`"Type into evil.test?"` -> Yes), if the tab navigates to another origin before `weigh_op`'s harmless CDP answer returns, `press_op` types into the new origin with no second prompt (`page_automation::security_agent_press_and_eval_current_gate_boundaries`). | Carry `expected_origin: Option<String>` into `ActiveOp::Weigh` and re-verify `origin_of(&current_url) == expected_origin` in `weighed()` before calling `press_op`, re-holding if the origin changed. |
+| **G5** | D3 | Caller disconnect during `ActiveOp::Weigh` (both initial weigh AND post-approval payment re-weigh) does NOT cancel because `Weigh` carries `caller` without checking it (`page_automation::security_agent_press_and_eval_current_gate_boundaries`). | Check `caller.load(Ordering::Acquire)` for `ActiveOp::Weigh` in both `tick_ops` and `on_cdp_result` (`weighed`), failing closed with 0 action CDP commands when disconnected. |
+| **G6** | D3 | `page_sanitize::neutralize_nonce` uses a single `text.replace(nonce, "")`, so a split/nested nonce (`half1 + nonce + half2`) reassembles `nonce` in the output (`page_sanitize::tests::d3_gaps_split_nonce_and_unlisted_invisible_chars_pinned`). | Loop `replace(nonce, "")` until `!out.contains(nonce)` (fixed point). |
+| **G7** | D3 | `page_sanitize::sanitize_text` passes 8 unlisted filler/format code points (`U+3164`, `U+FFA0`, `U+2800`, `U+180B`, `U+FE00`, `U+FE0F`, `U+1D173`, `U+1BCA0`) through (`page_sanitize::tests::d3_gaps_split_nonce_and_unlisted_invisible_chars_pinned`). | Strip Hangul fillers (`U+3164`, `U+FFA0`) and `Cf` format controls (`U+1D173..=U+1D17A`, `U+1BCA0..=U+1BCA3`), and explicitly document any intentional exemption (such as `U+FE0F` for emoji). |
+| **G8** | D3 | Live agent `Type { submit: true }` calls `weigh_op` without calling `tx.wake_after(Duration::from_millis(50))`, unlike `Click` right below it (`ipc.rs`), so no timer wake is scheduled to enforce the 15 s weigh deadline if Chromium never replies (`page_automation::security_agent_press_and_eval_current_gate_boundaries`). | Call `tx.wake_after(Duration::from_millis(50))` whenever `weigh_op` is pushed (or inside a single `start_weigh` helper shared by `Click` and `Type { submit: true }`). |
 
-2. **Stage 2 — URL Validation BEFORE Search Resolution (fixes D1 finding)**
-   - Validate raw user/agent URL scheme via `agent_run::may_visit` (or `agent_egress::parse_web_url`) **before** calling `resolve_url` on `FolderCmd::Open` and agent `IpcRequest::Goto`, so `javascript:alert(1)`, `data:...`, `file://`, `chrome://`, and `lointain://` are ALWAYS rejected with `AGENT_ADDRESSES` instead of silently becoming `https://search.example/?q=javascript:...`.
-
-3. **Stage 3 — Unified Read Tainting (closes D1 `Eval` gap)**
-   - Every agent read operation — `Text`, `Snapshot` (both tab URL and returned snapshot URL), `Screenshot`, AND raw-IPC `Eval` — must invoke `note_agent_read` (tainting `EgressGuard` and triggering `HttpOnly` cookie probes).
-
-4. **Stage 4 — Unified Outbound Action Gate: Egress + Risk Weighing + Revalidation (closes D1 `Press`, `Type+submit` mid-weigh, and `Weigh` disconnect gaps)**
-   - **Raw IPC `Press`**: for bar tasks (`is_task`), either refuse raw `Press` (matching MCP, which exposes no `press` tool) or route Enter/submit keys through both `EgressGuard` and `weigh_op`.
-   - **Post-approval `Type { submit: true }` origin recheck (F5 gap)**: carry `expected_origin: Option<String>` into `ActiveOp::Weigh` (or re-verify `origin_of(&current_url) == expected_origin` inside `weighed()` before calling `press_op`), so a tab navigating between `"Yes, send it"` and `weigh_op`'s CDP answer NEVER types into the new origin unprompted!
-   - **Caller disconnect during `Weigh` (F4 gap)**: check `caller.load(Ordering::Acquire)` inside `tick_ops` AND `on_cdp_result` for `ActiveOp::Weigh` (both initial weigh AND post-approval re-weigh!), failing closed and emitting zero `press_op` CDP commands if the agent disconnected.
-   - Preserve all existing revalidation invariants: `Held` equality on `(Target, url)`, price/amount equality, risky-to-harmless mutation failing closed, `HeldEgress` one-shot key consumption, mid-run `Some(true)` cookie probe invalidating prior confirmations, and `Asked` drop clearing the desk question.
-
-5. **Stage 5 — Spotlighting & Content Sanitization Hardening (closes D1 F6 & F7 gaps)**
-   - **`neutralize_nonce` (F6 gap)**: loop `replace(nonce, "")` until `!out.contains(nonce)` (fixed point) so a split/nested nonce (`half1 + nonce + half2`) can NEVER reassemble the boundary nonce.
-   - **`sanitize_text` (F7 gap)**: add Hangul fillers (`U+3164`, `U+FFA0`) and invisible `Cf` format controls (`U+1D173..=U+1D17A`, `U+1BCA0..=U+1BCA3`) to `is_invisible`, and document explicitly why emoji variation selector `U+FE0F` (if kept) is intentionally exempted.
-
-### Verification strategy for D3
-- Every D3 gap pinned in D1 (`security_agent_press_and_eval_current_gate_boundaries`, `d3_gaps_split_nonce_and_unlisted_invisible_chars_pinned`) flips from asserting the old gap to asserting fail-closed enforcement.
-- Add planted-defect mutations for every newly closed gap in `verify/edits/agent-security-gates.json` and `verify/edits/page-sanitize-spotlighting.json` and require 100% kill rate before merging D3.
+### Consolidated Policy Pipeline (`crates/core/src/agent_policy.rs`)
+1. **Stage 1 — Outer & Inner Authorization**: unify `cli::answers(req, false)` and `ipc::agent_gate` (shape-before-token, folder/space/private boundary, `MAX_RUN_TABS`) before any Chromium command or state mutation.
+2. **Stage 2 — Scheme-safe URL Resolution (G1)**: reject explicit non-`http:`/`https:` schemes -> `resolve_url` (preserving bare hosts like `hotel.example` and search queries) -> `agent_run::may_visit`.
+3. **Stage 3 — Unified Read Tainting (G2)**: single helper invoked on `Text`, `Snapshot`, `Screenshot`, and `Eval`.
+4. **Stage 4 — Unified Outbound Action Gate (G3, G4, G5, G8)**: single `start_weigh` / `check_egress` pipeline preserving all existing invariants (`Held` target + URL + amounts equality, risky-to-harmless fail-closed, `HeldEgress` one-shot confirmation, mid-run `Some(true)` cookie probe invalidation, `Asked` drop clearing desk).
+5. **Stage 5 — Spotlighting Hardening (G6, G7)**: fixed-point `neutralize_nonce` and complete invisible/format char stripping.
