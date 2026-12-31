@@ -251,9 +251,13 @@ pub fn interpret(input: &str) -> Option<Typed> {
     interpret_with_home(input, home.as_deref())
 }
 
-/// Whether what is typed is an address or a path, not words to search for.
+/// Whether what is typed is an address or a path and nothing more. A web link with words after it
+/// is not one ("https://… summarize this"), though Return still opens it ([`interpret`]); a path
+/// may hold spaces.
 pub fn is_address(input: &str) -> bool {
-    matches!(interpret(input), Some(Typed::Url(_)))
+    let s = input.trim();
+    let web = starts_with_ci(s, "http://") || starts_with_ci(s, "https://");
+    !(web && s.contains(char::is_whitespace)) && matches!(interpret(s), Some(Typed::Url(_)))
 }
 
 /// Deterministic [`interpret`] with an explicit `HOME` directory for `~/…` paths.

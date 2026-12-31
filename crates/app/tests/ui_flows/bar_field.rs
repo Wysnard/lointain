@@ -5,7 +5,7 @@ use lointain::bar_modifiers::Held;
 use lointain::state::State;
 use rune::{Key, Runtime};
 
-use crate::common::{STANDARD, click_point, cmd, has_key, press, rect_of, run_scene, type_text};
+use crate::common::{STANDARD, click_point, cmd, has_key, press, rect_of, run_scene, texts_in, type_text};
 
 const ONE_LINE: f32 = 58.0;
 
@@ -51,6 +51,23 @@ fn it_grows_with_the_words_to_four_lines_then_scrolls() {
 #[test]
 fn an_address_stays_on_one_line() {
     assert_eq!(head(&typed(&format!("https://ferries.example/{}", "sunday/".repeat(40)))), ONE_LINE);
+}
+
+/// A link with words after it is a request: it wraps and the agent's line shows it. Return opens
+/// the link as ever.
+#[test]
+fn a_link_with_words_after_it_is_a_request() {
+    let link = "https://ferries.example/sunday/timetable";
+    let task = format!("{link} compare the crossings on this page and tell me which one arrives before dinner");
+    let mut rt = typed(&task);
+    assert!(head(&rt) > ONE_LINE);
+    let shown = |rt: &Runtime<State>| texts_in(rt, "bar-ask").iter().any(|t| t.contains("compare the crossings"));
+    assert!(shown(&rt), "{:?}", texts_in(&rt, "bar-ask"));
+    assert!(!shown(&typed(link)));
+    press(&mut rt, Key::Enter);
+    frames(&mut rt);
+    let url = rt.state.b.active_tab().map(|t| t.url.clone()).unwrap_or_default();
+    assert!(url.starts_with(link), "{url}");
 }
 
 #[test]

@@ -308,10 +308,10 @@ mod tests {
 
     #[test]
     fn a_request_is_told_by_its_length_in_any_language() {
-        for task in ["Find the last Sunday ferry to Morrowmere", "日曜日の最終フェリーを調べて時刻を教えて"] {
+        for task in ["Find the last Sunday ferry to Morrowmere", "日曜日の最終フェリーを調べて時刻を教えて", "https://ferries.example/sunday summarize this"] {
             assert!(reads_as_task(task), "{task}");
         }
-        for not in ["", "morrowmere ferry", "how tall is mont blanc", "最終フェリー", "https://ferries.example/sunday/timetable/winter-2026"] {
+        for not in ["", "morrowmere ferry", "how tall is mont blanc", "最終フェリー", "https://ferries.example/sunday/timetable/winter-2026", "/Users/me/Ferries of the coast/Sunday timetable.pdf"] {
             assert!(!reads_as_task(not), "{not}");
         }
     }
