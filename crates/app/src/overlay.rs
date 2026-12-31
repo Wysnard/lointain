@@ -38,6 +38,21 @@ pub enum Overlay {
     Report,
 }
 
+/// High-level presentation category of an [`Overlay`], distinguishing the shared modal host,
+/// click-through full-window HUDs, positioned child panels, and standalone windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverlayKind {
+    /// Shared full-window modal host (`Overlay::Bar`) managed by [`BarOverlayState`].
+    SharedBar,
+    /// Full-window click-through HUD (`Drag`, `Hover`, `Status`) tracked by `shown` + `attached`.
+    FullWindowHud,
+    /// Positioned child panel (`Toast`, `Peek`, `Preview`, `NavHistory`, `Agent`, `Report`)
+    /// tracked by `rect` + `attached`.
+    ChildPanel,
+    /// Standalone top-level window (`Quick`), not attached as a child of the browser window.
+    Standalone,
+}
+
 impl Overlay {
     /// Every overlay window, in the order `main` makes them.
     pub const ALL: [Overlay; 11] = [
@@ -60,31 +75,47 @@ impl Overlay {
         self as usize
     }
 
+    /// Presentation category of this overlay (shared bar, full-window HUD, child panel, or standalone).
+    #[inline]
+    pub const fn kind(self) -> OverlayKind {
+        match self {
+            Overlay::Bar => OverlayKind::SharedBar,
+            Overlay::Drag | Overlay::Hover | Overlay::Status => OverlayKind::FullWindowHud,
+            Overlay::Toast
+            | Overlay::Peek
+            | Overlay::Preview
+            | Overlay::NavHistory
+            | Overlay::Agent
+            | Overlay::Report => OverlayKind::ChildPanel,
+            Overlay::Quick => OverlayKind::Standalone,
+        }
+    }
+
     /// Whether `overlay::place` puts it over the pages, as a child of the browser window. The
     /// external links' window (`Quick`) stands by itself.
     #[inline]
     pub const fn is_child(self) -> bool {
-        !matches!(self, Overlay::Quick)
+        !matches!(self.kind(), OverlayKind::Standalone)
     }
 
     /// Whether this overlay is the shared full-window modal host (`Bar`), which tracks exclusion
     /// and visibility through [`BarOverlayState`].
     #[inline]
     pub const fn is_bar(self) -> bool {
-        matches!(self, Overlay::Bar)
+        matches!(self.kind(), OverlayKind::SharedBar)
     }
 
     /// Whether this overlay is a full-window click-through HUD (`Drag`, `Hover`, `Status`) whose
     /// visibility is tracked as a boolean `shown` flag rather than a positioned panel `rect`.
     #[inline]
     pub const fn is_full_window_hud(self) -> bool {
-        matches!(self, Overlay::Drag | Overlay::Hover | Overlay::Status)
+        matches!(self.kind(), OverlayKind::FullWindowHud)
     }
 
     /// Whether this overlay starts sized to the full browser window when lazily created.
     #[inline]
     pub const fn starts_full_window(self) -> bool {
-        matches!(self, Overlay::Bar | Overlay::Drag | Overlay::Hover | Overlay::Status)
+        matches!(self.kind(), OverlayKind::SharedBar | OverlayKind::FullWindowHud)
     }
 
     /// Stable Rune window key for this overlay.
@@ -289,6 +320,16 @@ impl<H> OverlayRegistry<H> {
         self.slot(o).has_window()
     }
 
+    /// Iterates over every currently allocated `(Overlay, &H)` pair in `Overlay::ALL` order.
+    pub fn windows(&self) -> impl Iterator<Item = (Overlay, &H)> {
+        Overlay::ALL.into_iter().filter_map(|o| self.window(o).map(|w| (o, w)))
+    }
+
+    /// Number of overlay windows currently allocated in this registry.
+    pub fn allocated_count(&self) -> usize {
+        self.slots.iter().filter(|s| s.has_window()).count()
+    }
+
     #[inline]
     pub fn is_attached(&self, o: Overlay) -> bool {
         self.slot(o).attached
@@ -361,12 +402,10 @@ impl<H> OverlayRegistry<H> {
     /// Whether `o`'s own presentation state says it is currently shown, placed, or coming up
     /// (independent of its logical feature state).
     pub fn is_overlay_shown_or_placed(&self, o: Overlay) -> bool {
-        if o.is_bar() {
-            self.bar.up || self.bar.coming
-        } else if o.is_full_window_hud() {
-            self.slot(o).shown
-        } else {
-            self.slot(o).rect.is_some()
+        match o.kind() {
+            OverlayKind::SharedBar => self.bar.up || self.bar.coming,
+            OverlayKind::FullWindowHud => self.slot(o).shown,
+            OverlayKind::ChildPanel | OverlayKind::Standalone => self.slot(o).rect.is_some(),
         }
     }
 
@@ -794,5 +833,69 @@ mod tests {
         assert!(!reg.step_shadows(1.65, 0.1, |o, n| seen.push((o, n))));
         assert_eq!(seen, vec![(Overlay::Agent, Some(502))]);
         assert!(!reg.has_shadows());
+    }
+
+    #[test]
+    fn registry_handles_unnumbered_windows_hud_reclaim_bar_reregister_and_multi_idle() {
+        let mut reg = OverlayRegistry::<FakeHandle>::new();
+        assert_eq!(reg.allocated_count(), 0);
+        assert_eq!(reg.reclaim(Overlay::Drag), None, "reclaiming an empty slot is a no-op");
+
+        // Handle registered before OS assigns window number: has_window is true, window_number is None.
+        reg.register_window(Overlay::Drag, FakeHandle(None), Some(std::time::Instant::now()));
+        assert!(reg.has_window(Overlay::Drag));
+        assert_eq!(reg.window_number(Overlay::Drag), None);
+        assert_eq!(reg.allocated_count(), 1);
+
+        // Shadow step with an unnumbered window passes None cleanly.
+        reg.schedule_shadow(Overlay::Drag, 1.0);
+        let mut seen = Vec::new();
+        assert!(reg.step_shadows(0.5, 0.1, |o, n| seen.push((o, n))));
+        assert_eq!(seen, vec![(Overlay::Drag, None)]);
+
+        // Reclaiming a full-window HUD clears shown, attached, excluded, window, open_started, shadows.
+        reg.set_shown(Overlay::Drag, true);
+        reg.set_attached(Overlay::Drag, true);
+        assert!(reg.claim_attach_exclusion(Overlay::Drag, false));
+        assert_eq!(reg.reclaim(Overlay::Drag), Some(FakeHandle(None)));
+        assert!(!reg.has_window(Overlay::Drag));
+        assert!(!reg.is_shown(Overlay::Drag));
+        assert!(!reg.is_attached(Overlay::Drag));
+        assert!(!reg.slot(Overlay::Drag).excluded);
+        assert!(reg.take_open_started(Overlay::Drag).is_none());
+        assert!(!reg.has_shadows());
+
+        // Re-registering Bar resets bar.excluded so step_bar_overlay excludes the fresh window.
+        reg.bar.excluded = true;
+        reg.register_window(Overlay::Bar, FakeHandle(Some(88)), None);
+        assert!(!reg.bar.excluded, "fresh Bar handle must clear stale bar.excluded");
+
+        // Independent idle deadlines across multiple overlays + windows() iteration order.
+        reg.register_window(Overlay::Hover, FakeHandle(Some(11)), None);
+        reg.register_window(Overlay::Toast, FakeHandle(Some(22)), None);
+        let listed: Vec<_> = reg.windows().map(|(o, h)| (o, h.0)).collect();
+        assert_eq!(listed, vec![(Overlay::Bar, Some(88)), (Overlay::Hover, Some(11)), (Overlay::Toast, Some(22))]);
+        assert_eq!(reg.allocated_count(), 3);
+
+        assert_eq!(reg.step_idle_reclaim(Overlay::Hover, false, 10.0, 60.0), IdleAction::Keep { wake_at: Some(70.0) });
+        assert_eq!(reg.step_idle_reclaim(Overlay::Toast, false, 25.0, 60.0), IdleAction::Keep { wake_at: Some(85.0) });
+        // At t=70.0 Hover reclaims while Toast still waits until 85.0.
+        assert_eq!(reg.step_idle_reclaim(Overlay::Hover, false, 70.0, 60.0), IdleAction::Reclaim(Some(FakeHandle(Some(11)))));
+        assert_eq!(reg.step_idle_reclaim(Overlay::Toast, false, 70.0, 60.0), IdleAction::Keep { wake_at: Some(85.0) });
+        assert_eq!(reg.allocated_count(), 2);
+
+        // Single-overlay mark_child_unattached ignores Bar and Quick, and only touches the named child.
+        reg.set_rect(Overlay::Quick, Some([0.0, 0.0, 600.0, 500.0]));
+        reg.set_attached(Overlay::Quick, true);
+        reg.set_rect(Overlay::Toast, Some([10.0, 20.0, 200.0, 40.0]));
+        reg.set_attached(Overlay::Toast, true);
+        reg.set_rect(Overlay::Peek, Some([6.0, 38.0, 252.0, 800.0]));
+        reg.set_attached(Overlay::Peek, true);
+        reg.mark_child_unattached(Overlay::Bar);
+        reg.mark_child_unattached(Overlay::Quick);
+        assert!(reg.is_attached(Overlay::Quick), "Quick is standalone and ignored");
+        reg.mark_child_unattached(Overlay::Toast);
+        assert!(!reg.is_attached(Overlay::Toast));
+        assert!(reg.is_attached(Overlay::Peek), "other child overlays stay attached");
     }
 }

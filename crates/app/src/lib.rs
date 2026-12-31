@@ -897,10 +897,8 @@ fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
     }
     let of = |dark: bool| if dark { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
     tx.set_color_scheme(of(dark));
-    for o in Overlay::ALL {
-        if let Some(w) = s.overlays.window(o) {
-            apply_overlay_scheme(o, w, dark, chrome_dark);
-        }
+    for (o, w) in s.overlays.windows() {
+        apply_overlay_scheme(o, w, dark, chrome_dark);
     }
     s.scheme = Some((dark, chrome_dark));
 }
@@ -1933,6 +1931,55 @@ mod toast_overlay_tests {
         s.b.select_tab(t2).unwrap();
         place_page(&mut s);
         assert!(!s.overlays.is_attached(Overlay::Toast), "switching page tab must mark toast overlay to re-raise");
+    }
+
+    #[test]
+    fn place_page_switch_unattaches_all_child_overlays_and_preserves_quick_and_bar() {
+        let mut s = State::demo();
+        s.engine_live = true;
+        s.slot = Some([252.0, 10.0, 1058.0, 840.0]);
+        let tabs: Vec<lointain_core::TabId> = s.b.current().tabs.clone();
+        let (t1, t2) = (tabs[0], tabs[1]);
+        s.created.insert(t1);
+        s.created.insert(t2);
+        s.b.select_tab(t1).unwrap();
+        place_page(&mut s);
+
+        let r = [100.0, 100.0, 300.0, 200.0];
+        s.overlays.bar = overlay::BarOverlayState { up: true, coming: false, excluded: true, over: Some(r) };
+        for o in [Overlay::Drag, Overlay::Hover, Overlay::Status] {
+            s.overlays.set_shown(o, true);
+            s.overlays.set_attached(o, true);
+        }
+        for o in [Overlay::Toast, Overlay::Peek, Overlay::NavHistory, Overlay::Agent, Overlay::Report, Overlay::Preview, Overlay::Quick] {
+            s.overlays.set_rect(o, Some(r));
+            s.overlays.set_attached(o, true);
+        }
+
+        // Sliding the sidebar without switching pages keeps every overlay attached.
+        s.sidebar_shown = 0.25;
+        place_page(&mut s);
+        for o in Overlay::ALL {
+            if !o.is_bar() {
+                assert!(s.overlays.is_attached(o), "{o:?} must stay attached during sidebar slide");
+            }
+        }
+
+        // Switching to t2 marks all child overlays unattached, clears Preview rect, and keeps Quick & Bar intact.
+        s.b.select_tab(t2).unwrap();
+        place_page(&mut s);
+        for o in [Overlay::Drag, Overlay::Hover, Overlay::Status] {
+            assert!(s.overlays.is_shown(o), "{o:?} stays shown");
+            assert!(!s.overlays.is_attached(o), "{o:?} must re-raise after page switch");
+        }
+        for o in [Overlay::Toast, Overlay::Peek, Overlay::NavHistory, Overlay::Agent, Overlay::Report] {
+            assert_eq!(s.overlays.rect(o), Some(r), "{o:?} keeps its rect");
+            assert!(!s.overlays.is_attached(o), "{o:?} must re-raise after page switch");
+        }
+        assert_eq!(s.overlays.rect(Overlay::Preview), None, "Preview clears rect to trigger re-raise");
+        assert!(s.overlays.is_attached(Overlay::Quick), "Quick standalone window is never unattached on page switch");
+        assert_eq!(s.overlays.rect(Overlay::Quick), Some(r));
+        assert!(s.overlays.bar.up && s.overlays.bar.over == Some(r), "Bar state is preserved");
     }
 }
 
