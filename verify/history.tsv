@@ -8579,3 +8579,14 @@ ts	id	event	commit	hash	note	result
 2026-12-31T08:30:12Z	appearance-controls	sync	998bbe66	d21c8fb58026f206	PR 268 merged with main's PRs 265 to 267: read both sides' changes to the covered files. The bar's new icons and words sit beside the move-in screens; no colour or icon rule changed	holds
 2026-12-31T08:30:12Z	minimal-icons	run	998bbe66	a934638e11a2521c	exit 0, 1.6 s	holds
 2026-12-31T08:30:14Z	minimal-icons	sync	998bbe66	a934638e11a2521c	PR 268 merged with main's PRs 265 to 267: read both sides' changes to the covered files. The bar's new icons and words sit beside the move-in screens; no colour or icon rule changed	holds
+2026-12-31T13:50:11Z	docs-sticky-header	add	26c4614f	b6e97e4ff3e7e6ee	The 57px sticky docs header stays pinned at y=0 across static HTML and live WebGPU, sidebars and anchor jumps clear 57px without html scroll-padding-top, look swaps snap via tx.instant(), Theme popover clears both header and #contents, wordmark clears stale hash, and tucked filter reveals on focusin	unchecked
+2026-12-31T13:50:11Z	docs-sticky-header	run	26c4614f	b6e97e4ff3e7e6ee	exit 0, 0 s	holds
+2026-12-31T13:50:20Z	docs-sticky-header	run	26c4614f	b6e97e4ff3e7e6ee	exit 0, 0 s	holds
+2026-12-31T13:50:21Z	docs-sticky-header	mutate	26c4614f	b6e97e4ff3e7e6ee	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/docs-sticky-header.txt	killed 7 of 7
+2026-12-31T13:50:29Z	docs-sticky-header	run	26c4614f	b6e97e4ff3e7e6ee	exit 0, 0 s	holds
+2026-12-31T13:50:29Z	docs-routing-cache	run	26c4614f	849bc9133fe6dd3b	exit 0, 20.2 s	holds
+2026-12-31T13:50:49Z	docs-routing-cache	sync	26c4614f	849bc9133fe6dd3b	sticky header added theme_scroll_y and tx.instant() in keep_look; routing and cache unchanged	holds
+2026-12-31T13:50:50Z	floating-lists	run	26c4614f	dfbac4e0b855fd51	exit 0, 0.3 s	holds
+2026-12-31T13:50:50Z	floating-lists	sync	26c4614f	dfbac4e0b855fd51	Popup::from_rect added as opt-in anchor rect override; default Popup::under/at unchanged	holds
+2026-12-31T13:50:50Z	list-wiring	run	26c4614f	5a9c63c8326f4865	exit 0, 55 s	holds
+2026-12-31T13:51:45Z	list-wiring	sync	26c4614f	5a9c63c8326f4865	Popup::from_rect added; list wiring unchanged	holds

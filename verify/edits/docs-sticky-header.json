@@ -1,0 +1,44 @@
+[
+  {
+    "file": "crates/docs/index.html",
+    "find": "      [data-rune-static] #top {\n        position: sticky;\n        top: 0;",
+    "replace": "      [data-rune-static] #top {\n        position: relative;\n        top: 0;",
+    "why": "static #top stops sticking at y=0"
+  },
+  {
+    "file": "crates/docs/index.html",
+    "find": "[data-rune-static] main [id], [data-rune-a11y] [role=\"main\"] [id] { scroll-margin-top: 84px; }",
+    "replace": "html { scroll-padding-top: 84px; }",
+    "why": "html scroll-padding-top causes Tab focus inside sticky header to jump scroll"
+  },
+  {
+    "file": "crates/docs/index.html",
+    "find": "        [data-rune-static] :is(#components, #contents) {\n          position: sticky;\n          top: 57px;",
+    "replace": "        [data-rune-static] :is(#components, #contents) {\n          position: sticky;\n          top: 0;",
+    "why": "static #contents slides behind the 57px sticky header"
+  },
+  {
+    "file": "crates/docs/src/page.rs",
+    "find": "    let x = if full_width { (button_rect[0] - 48.0).max(16.0) } else { button_rect[0] };",
+    "replace": "    let x = button_rect[0];",
+    "why": "Theme popover overlaps #contents on Full viewports"
+  },
+  {
+    "file": "crates/docs/src/page.rs",
+    "find": "        .pick(|s: &mut Docs, v, tx| {\n            s.scheme = [Appearance::Light, Appearance::Dark].into_iter().find(|a| a.id() == v).unwrap_or(Appearance::System);\n            tx.instant();\n        });",
+    "replace": "        .pick(|s: &mut Docs, v, _| {\n            s.scheme = [Appearance::Light, Appearance::Dark].into_iter().find(|a| a.id() == v).unwrap_or(Appearance::System);\n        });",
+    "why": "mode look switch tears instead of snapping in lockstep"
+  },
+  {
+    "file": "crates/docs/src/web.rs",
+    "find": "  if (!dest && location.hash) {\n    history.replaceState(null, '', location.pathname + location.search);\n  }",
+    "replace": "  // hash not cleared",
+    "why": "wordmark scroll-to-top leaves stale URL hash behind"
+  },
+  {
+    "file": "crates/docs/index.html",
+    "find": "      document.addEventListener(\"focusin\", event => {",
+    "replace": "      const _unused = (event => {",
+    "why": "Tab into tucked sidebar filter stays hidden behind sticky header"
+  }
+]
