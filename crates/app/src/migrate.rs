@@ -9,7 +9,7 @@ use std::process::Command;
 use lointain_core::{SpaceId, session};
 use lointain_core::bookmark_import::parse_bookmarks_file_str;
 use lointain_core::import::{
-    BrowserKind, FOLDERS_IN_SIGHT, HISTORY_LIMIT, ImportBundle, Origins, ImportSummary, ImportedBookmark, ImportedHistory, ImportedSpace, PlacedBookmark, apart, apply_import, plan_import, by_folder, not_web,
+    BrowserKind, FOLDERS_IN_SIGHT, HISTORY_LIMIT, ImportBundle, Origins, ImportSummary, ImportedBookmark, ImportedHistory, ImportedSpace, PlacedBookmark, apart, apply_import, plan_import, space_like, by_folder, not_web,
     keep_bookmarks, parse_safari_bookmarks_json, parse_search_archive, read_search_bookmarks, parse_search_history, parse_search_pins_by_space,
     parse_search_session_tabs, parse_search_spaces, parse_search_spaces_json, place_chromium_files, place_firefox_bookmarks, place_safari_bookmarks,
 };
@@ -231,7 +231,7 @@ pub enum Rest {
 /// Where it goes when the person says nothing: where it went before, else a Space of its own when more
 /// folders would come into `space` than leave New tab in sight, else `space`.
 pub fn rest_of(s: &State, kind: BrowserKind, bundle: &ImportBundle, origins: &Origins, space: SpaceId) -> Rest {
-    if let Some(before) = origins.space(&s.b, &bundle.home.source) {
+    if let Some(before) = origins.space(&s.b, &bundle.home.source).or_else(|| space_like(&s.b, &bundle.home)) {
         return Rest::In(before);
     }
     let home = ImportBundle { home: bundle.home.clone(), ..Default::default() };

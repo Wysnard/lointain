@@ -664,3 +664,34 @@ fn what_was_removed_stays_away_until_asked_for() {
         let _ = std::fs::remove_dir_all(d);
     }
 }
+
+/// Bookmarks that an older Lointain brought, with nothing noted, are found in the other Space: the page
+/// says so and brings no copies, unless the person wants them.
+#[test]
+fn bookmarks_of_an_older_lointain_are_found_and_not_copied() {
+    let dir = chrome_with("older", 9);
+    let mut rt = looking_at_chrome(&dir);
+    wait_until_read(&mut rt);
+    let work = rt.state.b.spaces.iter().find(|sp| sp.name == "Work").unwrap().id;
+    rt.update(move |s, _| {
+        s.bookmark_import.preview.select_all();
+        let preview = s.bookmark_import.preview.clone();
+        apply_bookmark_import(&mut s.b, work, "Chrome", &preview).unwrap();
+        bookmark_import::select_browser(s, BrowserKind::Chrome);
+    });
+    wait_until_read(&mut rt);
+    // They are in Work, so that is where the rest goes.
+    let plan = |rt: &Runtime<State>| rt.state.bookmark_import.plan.clone().unwrap();
+    assert_eq!((plan(&rt).bookmarks_added, plan(&rt).already, plan(&rt).spaces.len()), (0, 10, 0));
+    let here = rt.state.b.active_space;
+    rt.update(move |s, _| bookmark_import::select_dest_space(s, here));
+    rt.frame(1.0 / 60.0);
+    let said = |rt: &Runtime<State>, words: &str| rt.elements().iter().any(|e| e.text.as_deref() == Some(words));
+    assert!(said(&rt, "10 links from Chrome are kept in Work already, and do not come again."));
+    assert_eq!(rt.state.bookmark_import.plan.as_ref().unwrap().bookmarks_added, 0);
+    rt.click("settings-import-copies");
+    rt.frame(1.0 / 60.0);
+    assert!(said(&rt, "10 links from Chrome are kept in Work already, and come here too."));
+    assert_eq!(rt.state.bookmark_import.plan.as_ref().unwrap().bookmarks_added, 10);
+    let _ = std::fs::remove_dir_all(&dir);
+}

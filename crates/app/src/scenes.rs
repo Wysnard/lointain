@@ -3616,6 +3616,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.open_settings_section(settings::Section::General);
         crate::move_in::seed_demo_plan(s);
     }),
+    // Arc a second time: what is new, what is kept in another Space already, what was removed since.
+    ("settings-general-import-again", |s| {
+        s.open_settings_section(settings::Section::General);
+        crate::move_in::seed_demo_again(s);
+    }),
     // The same afterwards: the Spaces that came.
     ("settings-general-import-moved", |s| {
         s.open_settings_section(settings::Section::General);

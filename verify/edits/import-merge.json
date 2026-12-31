@@ -73,24 +73,6 @@
  },
  {
   "file": "crates/core/src/import.rs",
-  "find": "true if self.settled => Before::Removed,",
-  "replace": "true if false => Before::Removed,",
-  "why": "what was removed comes back unasked"
- },
- {
-  "file": "crates/core/src/import.rs",
-  "find": "settled: !again && origins.space(b, source).is_some()",
-  "replace": "settled: !again",
-  "why": "a Space that is gone can never start over"
- },
- {
-  "file": "crates/core/src/import.rs",
-  "find": "settled: !again && origins",
-  "replace": "settled: origins",
-  "why": "asking for what was removed brings nothing"
- },
- {
-  "file": "crates/core/src/import.rs",
   "find": "        origins.note(from);",
   "replace": "",
   "why": "what a Space brought is not noted"
@@ -100,5 +82,53 @@
   "find": "Before::Removed => summary.removed += 1,",
   "replace": "Before::Removed => {}",
   "why": "archived tabs that were removed are not said"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "        origins.note(&old);",
+  "replace": "",
+  "why": "old bookmarks are not noted"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "std::iter::once(kind as u8)",
+  "replace": "std::iter::once({ let _ = kind; 0u8 })",
+  "why": "a page that came as a tab never comes as a bookmark"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "links.len() * 2 > all.len()",
+  "replace": "links.len() > all.len()",
+  "why": "an earlier import is not seen"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "links.len() > 2 && links.len()",
+  "replace": "links.len()",
+  "why": "two sites in common count as an earlier import"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "|| links.iter().any(|l| noted.contains(l))",
+  "replace": "",
+  "why": "Arc brought by hand is not seen"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "settled: origins.space(b, source).is_some(), again }",
+  "replace": "settled: true, again }",
+  "why": "a Space that is gone can never start over"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "self.settled && !again",
+  "replace": "self.settled",
+  "why": "asking for what was removed brings nothing"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": ".or_else(|| space_like(b, from).filter(|id| !claimed.contains(id)))",
+  "replace": "",
+  "why": "a Space an older version made comes a second time"
  }
 ]

@@ -158,7 +158,7 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
     if !rest_words.is_empty() {
         words = words.child(line(l, format!("{}.", rest_words.join(" · "))).key("settings-import-plan-parts"));
     }
-    if !new && plan.removed == 0 {
+    if !new && plan.removed + plan.elsewhere == 0 {
         words = words.child(line(l, "Everything is already here."));
     }
     let stays = match kind {
@@ -166,7 +166,7 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
         _ => "Passwords, logins and extensions",
     };
     words = words.children(left_behind(plan).map(|w| line(l, w))).child(line(l, format!("{stays} stay in {from}.")));
-    let title = if new { format!("Everything from {from}") } else { format!("You have moved in from {from}") };
+    let title = if new { format!("Everything from {from}") } else { format!("Nothing new from {from}") };
     // The button stands beside the title, in sight in the smallest window too.
     let head = row().w_full().min_w(0.0).gap(11.0).center_y()
         .child(icons::brand_el(icons::browser_pixels(kind), 34.0, 9.0))
@@ -178,23 +178,34 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
         card = card.child(unread(l, kind, &found.unread).key("settings-import-plan-unread"));
     }
     card = card.children(locked(l, kind, &found.locked));
+    // One line of what stands in question, and the button that answers it the other way.
+    let question = |words: String, label: &'static str, key: &'static str, answer: fn(&mut lointain_core::import::ImportBundle)| {
+        row().w_full().min_w(0.0).gap(12.0).center_y().child(line(l, words).grow(1.0).min_w(0.0)).child(
+            Button::new(l, label)
+                .small()
+                .press(move |s: &mut State, tx| {
+                    if let Some(Ok(found)) = &mut s.bookmark_import.found {
+                        answer(found);
+                    }
+                    replan(s);
+                    tx.animated();
+                })
+                .key(key),
+        )
+    };
+    if plan.elsewhere > 0 {
+        let names: Vec<&str> = plan.elsewhere_in.iter().map(String::as_str).collect();
+        let one = plan.elsewhere == 1;
+        let kept = format!("{} kept in {} already", count(plan.elsewhere, &format!("link from {from} is"), &format!("links from {from} are")), list(&names));
+        card = card.child(if plan.elsewhere_stay {
+            question(format!("{kept}, and {} not come again.", if one { "does" } else { "do" }), "Bring too", "settings-import-copies", |b| b.copies = Some(true))
+        } else {
+            question(format!("{kept}, and {} here too.", if one { "comes" } else { "come" }), "Leave out", "settings-import-copies", |b| b.copies = Some(false))
+        });
+    }
     if plan.removed > 0 {
-        let words = format!("{} here since, and stay away.", count(plan.removed, "thing that came before was removed", "things that came before were removed"));
-        card = card.child(
-            row().w_full().min_w(0.0).gap(12.0).center_y().child(line(l, words).grow(1.0).min_w(0.0)).child(
-                Button::new(l, "Bring back too")
-                    .small()
-                    .press(|s: &mut State, tx| {
-                        if let Some(Ok(found)) = &mut s.bookmark_import.found {
-                            found.again = true;
-                        }
-                        replan(s);
-                        tx.animated();
-                    })
-                    .label("Bring back what was removed here too")
-                    .key("settings-import-again-removed"),
-            ),
-        );
+        let words = count(plan.removed, "thing that came before was removed here, and stays away.", "things that came before were removed here, and stay away.");
+        card = card.child(question(words, "Bring back", "settings-import-again-removed", |b| b.again = true));
     }
     // Only when something has no Space there: Arc's all have.
     if !found.home.is_empty() {
@@ -433,4 +444,27 @@ pub fn seed_demo_plan(s: &mut State) {
 pub fn seed_demo_moved(s: &mut State) {
     seed_demo_plan(s);
     move_in(s);
+}
+
+/// Arc once more: since the first move, one link was removed, another folder came up there, and its
+/// links are kept in Work already.
+pub fn seed_demo_again(s: &mut State) {
+    use lointain_core::import::ImportedBookmark;
+    seed_demo_plan(s);
+    let Some(Ok(mut found)) = s.bookmark_import.found.clone() else { return };
+    move_in(s);
+    s.bookmark_import.moved = None;
+    if let Some(&id) = s.b.tabs.iter().find(|(_, t)| t.title == "Moodboard").map(|(id, _)| id) {
+        let _ = s.b.close_tab(id);
+    }
+    let work = s.b.spaces.iter().find(|sp| sp.name == "Work").map(|sp| sp.id);
+    for i in 1..=4 {
+        let link = ImportedBookmark { title: format!("Font foundry {i}"), url: format!("https://foundry{i}.example/"), folder: Some("Foundries".into()) };
+        if let Some(work) = work {
+            let _ = s.b.add_kept_link(work, &link.url, &link.title, None, None);
+        }
+        found.spaces[0].bookmarks.push(link);
+    }
+    s.bookmark_import.found = Some(Ok(found));
+    replan(s);
 }

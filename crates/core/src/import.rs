@@ -167,6 +167,9 @@ pub struct ImportBundle {
     pub locked: Vec<&'static str>,
     /// Bring what the person removed here since, too.
     pub again: bool,
+    /// Whether links that are kept in another Space already come: when nobody says, not if they look
+    /// like an earlier import ([`Elsewhere`]).
+    pub copies: Option<bool>,
     /// The first of `spaces` is [`ImportBundle::home_apart`], beside the Space imported into.
     pub apart: bool,
 }
@@ -264,21 +267,77 @@ struct Brought {
     things: BTreeSet<u64>,
     /// Its Space is still there, so what is missing was removed.
     settled: bool,
+    again: bool,
 }
 
 impl Brought {
     fn of(origins: &Origins, b: &Browser, source: &str, again: bool) -> Brought {
-        Brought { things: origins.brought.get(source).cloned().unwrap_or_default(), settled: !again && origins.space(b, source).is_some() }
+        Brought { things: origins.brought.get(source).cloned().unwrap_or_default(), settled: origins.space(b, source).is_some(), again }
     }
 
     /// `everywhere`: the pages of all Spaces before this import.
     fn before(&self, kind: Kind, url: &str, everywhere: &HashSet<String>) -> Before {
+        // Tabs close and move on all day: that is nothing to bring back.
+        let again = self.again && !matches!(kind, Kind::Tab);
         match self.things.contains(&thing(kind, url)) {
             false => Before::No,
             true if everywhere.contains(&key_of(url)) => Before::Here,
-            true if self.settled => Before::Removed,
+            true if self.settled && !again => Before::Removed,
             true => Before::No,
         }
+    }
+}
+
+/// The Space that Lointain 0.8.0 or older made of `from` or put it in, when nothing was noted: the one
+/// that keeps more than half of its pins and links. Of the same name if `from` has one, else with
+/// more than a site or two.
+pub fn space_like(b: &Browser, from: &ImportedSpace) -> Option<SpaceId> {
+    let all: HashSet<String> = from.pins.iter().chain(&from.kept).chain(&from.bookmarks).map(|l| key_of(&l.url)).collect();
+    let spaces = b.spaces.iter().filter(|sp| !sp.private && (from.name.is_empty() || sp.name.eq_ignore_ascii_case(from.name.trim())));
+    let same = spaces.map(|sp| (crate::bookmark_import::kept_keys(b, sp.id).intersection(&all).count(), sp.id)).max_by_key(|(n, _)| *n);
+    same.filter(|(n, _)| n * 2 > all.len() && (*n > 2 || !from.name.is_empty())).map(|(_, id)| id)
+}
+
+/// Links of a bundle that are kept in another Space than the one they would come to, though no import
+/// noted them: the person has the site there too, or brought the bookmarks before imports were noted
+/// (0.8.0), or, from Arc, as a flat list of folders.
+#[derive(Default)]
+struct Elsewhere {
+    links: HashSet<String>,
+    stay: bool,
+    spaces: Vec<String>,
+}
+
+impl Elsewhere {
+    fn of(b: &Browser, space: SpaceId, bundle: &ImportBundle, origins: &Origins, before: &HashMap<String, Brought>) -> Elsewhere {
+        let kept: Vec<(&str, SpaceId, HashSet<String>)> =
+            b.spaces.iter().filter(|sp| !sp.private).map(|sp| (sp.name.as_str(), sp.id, crate::bookmark_import::kept_keys(b, sp.id))).collect();
+        let by_hand = &before[&bundle.home.source].things;
+        let old = ImportedSpace { source: bundle.home.source.clone(), bookmarks: bundle.old.clone(), ..Default::default() };
+        let (mut all, mut links, mut noted) = (HashSet::new(), HashSet::new(), HashSet::new());
+        let mut spaces: Vec<SpaceId> = Vec::new();
+        for from in bundle.spaces.iter().chain([&bundle.home, &old]) {
+            // The Space it goes to: `home` into `space`, any other into its own or a new one.
+            let own = if std::ptr::eq(from, &bundle.home) { Some(space) } else { origins.space(b, &from.source) };
+            let things = &before[&from.source].things;
+            for link in from.kept.iter().chain(&from.bookmarks).filter(|l| is_importable_url(&l.url) && !things.contains(&thing(Kind::Link, &l.url))) {
+                let key = key_of(&link.url);
+                for (_, id, _) in kept.iter().filter(|(_, id, keys)| Some(*id) != own && keys.contains(&key)) {
+                    links.insert(key.clone());
+                    if !spaces.contains(id) {
+                        spaces.push(*id);
+                    }
+                }
+                if by_hand.contains(&thing(Kind::Link, &link.url)) {
+                    noted.insert(key.clone());
+                }
+                all.insert(key);
+            }
+        }
+        // More than half of them, and more than a site or two: no coincidence.
+        let earlier = links.len() > 2 && links.len() * 2 > all.len() || links.iter().any(|l| noted.contains(l));
+        let spaces = kept.iter().filter(|(_, id, _)| spaces.contains(id)).map(|(name, ..)| name.to_string()).collect();
+        Elsewhere { links, stay: !bundle.copies.unwrap_or(!earlier), spaces }
     }
 }
 
@@ -330,8 +389,13 @@ pub struct ImportSummary {
     pub folders_added: usize,
     /// Bookmarks that were kept here before.
     pub already: usize,
-    /// What came once and was removed here since, and does not come again.
+    /// Pins, links and archived tabs that came once and were removed here since, and do not come again.
     pub removed: usize,
+    /// Links that are kept in another Space already, though no import noted them, and in which.
+    pub elsewhere: usize,
+    pub elsewhere_in: Vec<String>,
+    /// Those stay where they are and do not come.
+    pub elsewhere_stay: bool,
     /// Bookmarks that are no web pages.
     pub left_out: usize,
 }
@@ -1054,6 +1118,10 @@ pub fn apply_import(b: &mut Browser, space: SpaceId, bundle: &ImportBundle, orig
     let sources = bundle.spaces.iter().map(|s| s.source.clone()).chain([bundle.home.source.clone(), format!("{}/archive", bundle.home.source)]);
     let before: HashMap<String, Brought> = sources.map(|s| (s.clone(), Brought::of(origins, b, &s, bundle.again))).collect();
     let brought = |source: &str| &before[source];
+    let elsewhere = Elsewhere::of(b, space, bundle, origins, &before);
+    summary.elsewhere = elsewhere.links.len();
+    summary.elsewhere_stay = elsewhere.stay && !elsewhere.links.is_empty();
+    summary.elsewhere_in = elsewhere.spaces.clone();
     let mut claimed: HashSet<SpaceId> = HashSet::new();
     // Only under the name Lointain gave it: one the person named is theirs.
     let mut spare = (bundle.home.is_empty() && !bundle.apart && unused(b, space) && b.space(space).is_some_and(|sp| sp.name == "Personal")).then_some(space);
@@ -1063,13 +1131,13 @@ pub fn apply_import(b: &mut Browser, space: SpaceId, bundle: &ImportBundle, orig
     if !bundle.home.is_empty() {
         claimed.insert(space);
         origins.went(b, &bundle.home.source, space);
-        fill_space(b, space, &bundle.home, false, brought(&bundle.home.source), &everywhere, &mut summary, &mut pages);
+        fill_space(b, space, &bundle.home, false, brought(&bundle.home.source), &everywhere, &elsewhere, &mut summary, &mut pages);
         origins.note(&bundle.home);
     }
     let mut first = None;
     for from in &bundle.spaces {
         let Ok(name) = Browser::normalize_space_name(&from.name) else { continue };
-        let known = origins.space(b, &from.source);
+        let known = origins.space(b, &from.source).or_else(|| space_like(b, from).filter(|id| !claimed.contains(id)));
         let same_name = named(b, &name);
         let mut new = false;
         let fresh = known.is_none();
@@ -1107,14 +1175,14 @@ pub fn apply_import(b: &mut Browser, space: SpaceId, bundle: &ImportBundle, orig
         if plain && let Some(colour) = &from.colour {
             let _ = b.set_color(target, colour.clone());
         }
-        fill_space(b, target, from, fresh, brought(&from.source), &everywhere, &mut summary, &mut pages);
+        fill_space(b, target, from, fresh, brought(&from.source), &everywhere, &elsewhere, &mut summary, &mut pages);
         origins.note(from);
     }
     if !bundle.old.is_empty() {
         let into = origins.space(b, &bundle.home.source).or(first).unwrap_or(space);
         origins.went(b, &bundle.home.source, into);
         let old = ImportedSpace { source: bundle.home.source.clone(), bookmarks: bundle.old.clone(), ..Default::default() };
-        fill_space(b, into, &old, false, brought(&old.source), &everywhere, &mut summary, &mut pages);
+        fill_space(b, into, &old, false, brought(&old.source), &everywhere, &elsewhere, &mut summary, &mut pages);
         origins.note(&old);
     }
 
@@ -1176,6 +1244,7 @@ fn fill_space(
     fresh: bool,
     earlier: &Brought,
     everywhere: &HashSet<String>,
+    elsewhere: &Elsewhere,
     summary: &mut ImportSummary,
     pages: &mut Vec<HistoryEntry>,
 ) {
@@ -1187,13 +1256,14 @@ fn fill_space(
         ids.filter_map(|id| b.tab(id)).flat_map(|t| [key_of(t.original_url()), key_of(&t.url)]).collect()
     };
     let mut before = crate::bookmark_import::kept_keys(b, space);
+    let here = before.clone();
     let mut removed = 0;
     // Whether this is to come, as far as earlier imports go.
     let mut comes = |kind: Kind, url: &str| match earlier.before(kind, url, everywhere) {
         Before::No => true,
         Before::Here => false,
         Before::Removed => {
-            removed += 1;
+            removed += usize::from(!matches!(kind, Kind::Tab));
             false
         }
     };
@@ -1225,9 +1295,14 @@ fn fill_space(
         }
     }
     let gone_before = removed_links(from, earlier, everywhere);
+    let mut stay = 0;
     for link in from.kept.iter().chain(&from.bookmarks) {
+        let key = key_of(&link.url);
         if earlier.before(Kind::Link, &link.url, everywhere) != Before::No {
-            before.insert(key_of(&link.url));
+            before.insert(key);
+        } else if elsewhere.stay && elsewhere.links.contains(&key) && !here.contains(&key) && is_importable_url(&link.url) {
+            before.insert(key);
+            stay += 1;
         }
     }
     let mut loose = before.clone();
@@ -1305,7 +1380,7 @@ fn fill_space(
         }
     }
     // Those were passed over with the ones that are here.
-    summary.already = summary.already.saturating_sub(gone_before);
+    summary.already = summary.already.saturating_sub(gone_before + stay);
     summary.removed += removed + gone_before;
     if let Some(sp) = b.spaces.iter_mut().find(|sp| sp.id == space) {
         sp.active = active;
@@ -2073,6 +2148,8 @@ mod tests {
         assert!(b.spaces.iter().any(|s| s.name == "Client 2"));
     }
 
+    // ---- Tests: a second import ------------------------------------------------------------------
+
     /// What came once does not come again: not after it was sorted into other Spaces, brought by hand,
     /// or removed, unless the person asks. When its Space is gone, it can start over.
     #[test]
@@ -2111,9 +2188,15 @@ mod tests {
         let less = b.clone();
         let (sum, _) = apply_import(&mut b, first, &bundle, &mut origins);
         assert!(sum.spaces.is_empty() && b.same_but_for_page_news(&less), "{sum:?}");
-        assert_eq!((sum.already, sum.removed), (2, 4));
+        assert_eq!((sum.already, sum.removed), (2, 3), "a closed tab is nothing to speak of");
         let (sum, _) = apply_import(&mut b, first, &again, &mut origins);
-        assert_eq!((sum.pinned_added, sum.bookmarks_added, sum.tabs_added, sum.archived_added, sum.removed), (1, 1, 1, 1, 0));
+        assert_eq!((sum.pinned_added, sum.bookmarks_added, sum.tabs_added, sum.archived_added, sum.removed), (1, 1, 0, 1, 0));
+
+        // A page that came as a tab still comes as a bookmark, once there is one.
+        let marked = ImportBundle { home: ImportedSpace { bookmarks: vec![folder("tab")], ..bundle.home.clone() }, ..bundle.clone() };
+        assert_eq!(apply_import(&mut b, first, &marked, &mut origins).0.bookmarks_added, 1);
+        let id = b.space(first).unwrap().folders.iter().find(|f| f.name == "tab").unwrap().id;
+        b.remove_folder_and_tabs(first, id).unwrap();
 
         // Its Space gone, and what was in it: only what is not elsewhere comes.
         b.close_space(first).unwrap();
@@ -2148,6 +2231,11 @@ mod tests {
         let more = ImportBundle { old: vec![ImportedBookmark { folder: Some("Newer".into()), ..link("newer") }], ..whole };
         apply_import(&mut b, first, &more, &mut origins);
         assert_eq!(b.spaces.iter().map(|s| s.folders.len()).collect::<Vec<_>>(), [2, 0, 0]);
+        // And sorted into another Space, they come no second time.
+        let newer = b.spaces[0].folders.iter().find(|f| f.name == "Newer").unwrap().id;
+        let (id, work) = (newer, b.spaces[1].id);
+        b.move_folder_to_space(id, work).unwrap();
+        assert_eq!(apply_import(&mut b, first, &more, &mut origins).0.spaces, []);
     }
 
     /// Whatever a person does between two move ins, in any order: every link of the browser is here
@@ -2233,5 +2321,87 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Links kept in another Space already, that no import noted: an earlier import stays where it is, a
+    /// site or two in common come all the same, and the person can say otherwise. Pages in private
+    /// browsing count for nothing.
+    #[test]
+    fn links_that_are_kept_elsewhere_are_said_and_an_earlier_import_is_not_repeated() {
+        let folder = |n: String| ImportedBookmark { folder: Some(n.clone()), ..link(&n) };
+        let links: Vec<_> = (0..6).map(|i| folder(format!("l{i}"))).collect();
+        let chrome = ImportBundle { home: ImportedSpace { source: "chrome/Default".into(), bookmarks: links.clone(), ..Default::default() }, ..Default::default() };
+        let arc = ImportBundle {
+            home: ImportedSpace { source: "arc/Default".into(), ..Default::default() },
+            spaces: vec![ImportedSpace { source: "arc/1".into(), name: "Studio".into(), pins: vec![link("pin")], bookmarks: links.clone(), ..Default::default() }],
+            ..Default::default()
+        };
+        // `n` of them are in Work, as 0.8.0 brought them: with nothing noted.
+        let with = |n: usize| {
+            let mut b = Browser::new_profile();
+            let work = b.spaces[1].id;
+            if n > 0 {
+                crate::bookmark_import::apply_bookmark_import(&mut b, work, "Chrome", &crate::bookmark_import::group_bookmarks(links[..n].to_vec())).unwrap();
+            }
+            b
+        };
+        let run = |n: usize, bundle: &ImportBundle, copies: Option<bool>| {
+            let mut b = with(n);
+            let first = b.active_space;
+            let sum = apply(&mut b, first, &ImportBundle { copies, ..bundle.clone() }).0;
+            (sum.bookmarks_added, sum.elsewhere, sum.elsewhere_stay, sum.already)
+        };
+        assert_eq!(run(6, &chrome, None), (0, 6, true, 0), "all of them: brought before");
+        assert_eq!(run(4, &chrome, None), (2, 4, true, 0), "most of them");
+        assert_eq!(run(2, &chrome, None), (6, 2, false, 0), "two sites in common");
+        assert_eq!(run(0, &chrome, None), (6, 0, false, 0));
+        assert_eq!((run(6, &chrome, Some(true)), run(2, &chrome, Some(false))), ((6, 6, false, 0), (4, 2, true, 0)), "as the person says");
+        assert_eq!(run(6, &arc, None), (0, 6, true, 0));
+        let small = ImportBundle { home: ImportedSpace { bookmarks: links[..2].to_vec(), ..chrome.home.clone() }, ..Default::default() };
+        assert_eq!(run(2, &small, None), (2, 2, false, 0), "a browser with two bookmarks says nothing by them");
+
+        // Arc's folders brought by hand are noted under its profile, however few they are.
+        let mut b = with(1);
+        let (first, mut origins) = (b.active_space, Origins::default());
+        origins.brought_by_hand("arc/Default", ["https://l0.example/"]);
+        let (sum, _) = apply_import(&mut b, first, &arc, &mut origins);
+        assert_eq!((sum.bookmarks_added, sum.elsewhere_stay, sum.elsewhere_in), (5, true, vec!["Work".to_string()]));
+
+        let mut b = with(0);
+        let first = b.active_space;
+        let (private, _) = b.open_private("Private");
+        for l in &links {
+            b.new_tab(private, &l.url).unwrap();
+        }
+        let mut origins = Origins::default();
+        origins.brought_by_hand("chrome/Default", links.iter().map(|l| l.url.as_str()));
+        let (sum, _) = apply_import(&mut b, first, &chrome, &mut origins);
+        assert_eq!((sum.bookmarks_added, sum.elsewhere), (6, 0));
+    }
+
+    /// 0.8.0 made Spaces of Search Browser's and noted nothing: they are the same ones still.
+    #[test]
+    fn a_space_an_older_lointain_made_is_known_by_what_it_holds() {
+        let pins = |n: usize| (0..n).map(|i| link(&format!("p{i}"))).collect::<Vec<_>>();
+        let work = |n: usize| ImportedSpace { source: "search/w".into(), name: "Work".into(), pins: pins(n), ..Default::default() };
+        let bundle = |n: usize| ImportBundle { spaces: vec![work(n)], ..Default::default() };
+        let mut b = Browser::new("Personal");
+        let first = b.active_space;
+        b.new_tab(first, "https://mine.example/").unwrap();
+        apply(&mut b, first, &bundle(2));
+        let once = b.clone();
+        assert_eq!(apply(&mut b, first, &bundle(3)).0.pinned_added, 1, "only the new one, in the same Space");
+        assert_eq!(b.spaces.len(), once.spaces.len());
+        // One of three in common is no reason to think so.
+        let mut b = Browser::new("Personal");
+        b.new_tab(first, "https://mine.example/").unwrap();
+        apply(&mut b, first, &bundle(1));
+        apply(&mut b, first, &bundle(3));
+        assert_eq!(b.spaces.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Personal", "Work", "Work 2"]);
+
+        let nameless = |n: usize| ImportedSpace { pins: pins(n), ..Default::default() };
+        assert_eq!((space_like(&once, &nameless(2)), space_like(&once, &nameless(0))), (None, None), "two sites say nothing");
+        apply(&mut b, first, &ImportBundle { home: nameless(3), ..Default::default() });
+        assert!(space_like(&b, &nameless(3)).is_some());
     }
 }
