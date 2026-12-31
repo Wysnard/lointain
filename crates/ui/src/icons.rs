@@ -1,5 +1,5 @@
 //! Lointain's glyphs: 24-unit strokes, round caps, 1.7 weight (1.45 for the thin ones), tinted
-//! with `.color()`. Shared by the browser and the site; the brand pictures (PNG favicons) and the
+//! with `.color()`. Shared by the browser and the component docs; the brand pictures (PNG favicons) and the
 //! browser-only lookups (`for_action`, browsers, AI providers) stay in `crates/app/src/icons.rs`.
 
 use lointain_core::commands::Kind;

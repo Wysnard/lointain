@@ -1,7 +1,7 @@
 //! The command bar: the card (`CommandBar`), the parts of it that change with how it stands
 //! (`BarParts`) and the pieces that do not. Its rows are in `result_row.rs`.
 //! How it looks only. The caller says what matches, what a row and a key do, and keeps the text
-//! typed (the browser's `bar.rs`, the site's hero, the component docs).
+//! typed (the browser's `bar.rs`, the component docs).
 
 use crate::Text;
 use std::sync::atomic::{AtomicBool, Ordering};

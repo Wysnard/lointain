@@ -75,7 +75,7 @@ crates/engine  CEF integration, message pump, Space profiles, site scripts, macO
 crates/app     Rune UI: sidebar, bar, splits, Link Preview, Settings, History, CLI
 defaults/      Bundled config, keys, Air tokens, test extension
 inbox/         Where crash reports and feedback arrive: a Cloudflare Worker
-site/          Lointain website (https://lointain.pages.dev/), built in Rune
+site/          Lointain website (https://lointain.pages.dev/), plain HTML and CSS
 ```
 
 ## Performance

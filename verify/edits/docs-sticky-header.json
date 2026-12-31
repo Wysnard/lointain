@@ -1,0 +1,44 @@
+[
+  {
+    "file": "crates/docs/index.html",
+    "find": "      [data-rune-static] #top {\n        position: sticky;\n        top: 0;",
+    "replace": "      [data-rune-static] #top {\n        display: none;\n        top: 0;",
+    "why": "static #top is hidden (display: none)"
+  },
+  {
+    "file": "crates/docs/index.html",
+    "find": "        z-index: 25 !important;",
+    "replace": "        z-index: -1 !important;",
+    "why": "live #top goes behind page at z-index: -1"
+  },
+  {
+    "file": "crates/docs/index.html",
+    "find": "        height: 57px !important;",
+    "replace": "        height: 157px !important;",
+    "why": "live #top is 157px tall instead of 57px"
+  },
+  {
+    "file": "crates/docs/index.html",
+    "find": "        document.documentElement.classList.toggle(\"header-scrolled\", y > 0);",
+    "replace": "        // header-scrolled never set",
+    "why": "header-scrolled class is never toggled"
+  },
+  {
+    "file": "crates/docs/index.html",
+    "find": "      [data-rune-static] main :is([id], a, button, input, textarea, [tabindex]),\n      [data-rune-a11y] main :is([id], a, button, input, textarea, [tabindex]) { scroll-margin-top: 84px; }",
+    "replace": "      html { scroll-padding-top: 84px; }",
+    "why": "html scroll-padding-top makes Tab in header jump scroll"
+  },
+  {
+    "file": "crates/docs/index.html",
+    "find": "          document.querySelector(\"canvas\")?.dispatchEvent(new KeyboardEvent(\"keydown\", { key: \"Escape\", code: \"Escape\" }));",
+    "replace": "          // popover left open on scroll",
+    "why": "Theme popover stays open and scrolls behind header"
+  },
+  {
+    "file": "crates/docs/index.html",
+    "find": "      [data-rune-a11y]:has([role=dialog][aria-label=\"Theme\"]) :is(#top, #top :is(a, button), #components, #contents),\n      html.header-scrolled [data-rune-a11y]:has([role=dialog][aria-label=\"Theme\"]) :is(#top, #top :is(a, button), #components, #contents) { pointer-events: none !important; }",
+    "replace": "      /* sidebars block dismiss clicks */",
+    "why": "clicking #contents while Theme is open does not close popover"
+  }
+]

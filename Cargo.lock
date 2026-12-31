@@ -996,17 +996,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lointain-site"
-version = "0.8.0"
-dependencies = [
- "lointain-core",
- "lointain-ui",
- "rune",
- "rune-motion",
- "wasm-bindgen",
-]
-
-[[package]]
 name = "lointain-ui"
 version = "0.8.0"
 dependencies = [
