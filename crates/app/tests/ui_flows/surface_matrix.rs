@@ -7,27 +7,58 @@
 //! cleanup, focus restoration vs quiet teardown, navigation/private teardown, and supporting
 //! surfaces.
 //!
-//! # Surface Taxonomy (14 primary openable surfaces -> C(14, 2) = 91 unordered pairs)
+//! # Complete Surface Taxonomy (14 primary openable + 12 supporting = 26 interactive surfaces)
 //!
-//! - **Full-window / page-covering modals (`bar_window` & `preview_window`)**:
-//!   `bar`, `find`, `confirm`, `switcher`, `tab_menu`, `page_menu`, `link_preview`.
-//!   Note: `link_preview` covers only the page card `s.slot`, leaving the sidebar interactive.
-//! - **Sidebar-anchored popovers**: `site_info`, `zoom_popover`, `nav_history`.
-//! - **Sidebar keyboard navigation**: `sidebar_keys` (`⌥⌘S`). Intentionally pauses (`paused(s)`,
-//!   `listening() == false`) under `switcher`, `tab_menu`, `page_menu`, `site_info`, `zoom_popover`,
-//!   `nav_history`, and `drag`, and ends on `poll` when overtaken (`bar`, `confirm`, `link_preview`,
-//!   inline editors, `downloads_drawer`, `welcome`). Real `⌥⌘S` while `bar` or `find` is open
-//!   closes the bar/find and enters `sidebar_keys` cleanly (only raw direct `sidebar_keys::toggle`
-//!   gets killed by `poll`).
-//! - **Inline sidebar editors** (distinct blur/guard/shortcut semantics):
-//!   - `renaming`: has `on_focus_within_change` -> `commit_space_rename_from_blur` (so real clicks
-//!     on `site-info-button`/`zoom-badge` and opening `page_menu` commit/close rename cleanly;
-//!     bindable `space.rename` (`F7`) cleanly replaces `switcher`/`page_menu` and is blocked by `confirm`).
-//!   - `creating_space`: no blur-commit; sidebar clicks (`site-info-button`, `zoom-badge`, `nav-back`
-//!     hover) and async Chromium events overlap. Window `⌘=`/`⌘T`/`⌘F` are blocked by `on_key`.
-//!   - `folder_editor`: no blur-commit; bindable `folder.new_regular` (`F6`) cleanly replaces
-//!     `switcher` (via `switcher::dismiss_quiet`), but overlaps `bar`, `find`, `confirm`,
-//!     `zoom_popover`, `nav_history`, and `link_preview`.
+//! | Surface | Kind | Pending vs Visible | Focus owner & restore target | Chromium / Host cleanup | Escape entry (`lib.rs::on_key`) |
+//! |---|---|---|---|---|---|
+//! | `bar` (`NewTab`/`Edit`/`SplitWith`/`NewSplit`) | Full-window modal (`bar_window`) | None (`bar.open`) | Bar input; `close_bar` -> `FocusPage` (`from_space_header` -> `FocusUi`) | `sync_bar_overlay`, `suggest::clear` | #3 (`bar::on_key`, pops `BarScope` first) |
+//! | `find` (`BarMode::Find`) | Full-window modal (`bar_window`) | None (`bar.open && Find`) | Find input; close -> `FocusPage` | `Command::StopFinding(tab)`, `sync_bar_overlay` | #3 (`bar::on_key` -> `find::close`) |
+//! | `confirm` (`SpaceConfirm`) | Full-window modal (`bar_window`) | `pending_move` (2s timeout) -> `MoveBusy` | Confirm overlay; `cancel_confirm` -> `restore_focus` or `FocusPage` + drains `queued_moves` | `sync_bar_overlay`, `next_queued_move` | #1 (`confirm::on_key` -> `cancel_confirm`) |
+//! | `switcher` (`Ctrl+Tab`) | Full-window modal (`bar_window`, held while Control is down) | `Armed` (0-180ms, `is_active` true, `is_visible` false) -> `Visible` | Switcher overlay; commit/cancel -> `FocusPage` | `Host::SwitcherActive(false)`, `sync_bar_overlay` | #2 (`switcher::on_key` -> `switcher::cancel`) |
+//! | `tab_menu` | Full-window context modal (`bar_window`) | None (`tab_menu.is_some()`) | Menu list; `close_tab_menu(_, true)` -> `restore_focus` (key + keyboard ring); quiet -> none | `sync_bar_overlay`, `hover_preview::on_menu_closed` | #5 (`tab_menu::on_key`, pops appearance/submenu first) |
+//! | `page_menu` | Full-window context modal (`bar_window`) | None (`page_menu.is_some()`) | Menu list; close -> page focus | `Command::PageMenuCancel { req }`, `sync_bar_overlay` | #6 (`page_menu::on_key`, pops submenu first) |
+//! | `link_preview` | Page-card modal (`preview_window`, covers `s.slot`, sidebar stays clickable) | None (`link_preview.is_some()`) | Preview card; `dismiss_link_preview` -> `FocusPage(source_tab)`; quiet -> none | `Command::CloseTab(preview.key)`, `Host::ShowPreview(None)` | #4 (`link_preview::on_key` -> `dismiss_link_preview`) |
+//! | `site_info` | Sidebar-anchored popover | `site_info_req` in flight while `permissions == None` | Popover; Esc -> `tx.focus("site-info-button", true)`; quiet `close_site_info` -> none | `Command::ClosePopover` on open | #11 (`site_info::on_key`, pops `open_perm` / `SiteData` first) |
+//! | `zoom_popover` | Sidebar-anchored popover | `dismiss_at` auto-dismiss timer (paused on hover/keyboard) | Popover; Esc -> `tx.focus("zoom-badge", true)` if `focus_visible && !=100%`; quiet -> none | `Host::ZoomPopoverOpen(false)`, hides `revealed_peek` | #12 (`zoom::on_key`) |
+//! | `nav_history` | Sidebar-anchored popover | `pending_open` (350ms dwell) -> `open` (`loading: true`) -> loaded items | Popover; keyboard Esc -> `tx.focus("nav-back"\|"nav-forward", true)`; pointer/quiet -> none | `Host::NavHistoryOpen(false)` | #13 (`nav_history::on_key`) |
+//! | `sidebar_keys` (`⌥⌘S`) | Sidebar keyboard navigation mode | `paused(s)` (`is_on && !listening`) under menus/popovers/drag | Focused sidebar row; `leave` -> `Back::Page` (`FocusPage`) or `Back::Ui(key)`; `end` -> none | Re-hides auto-opened sidebar on `leave` only | #18 (`sidebar_keys::on_key`, runs after drag unpauses it) |
+//! | `renaming` | Inline sidebar editor (with blur-commit + IME guard) | None (`renaming.is_some()`) | `space-rename-input`; Esc (`cancel_space_rename`) -> `tx.focus("space-name", false)` | `Command::FocusUi` on open | #7 (`lib.rs`, guarded by `!ime_preedit`) |
+//! | `creating_space` | Inline sidebar editor (no blur-commit, IME guard) | None (`creating_space.is_some()`) | `space-create-input`; Esc (`cancel_new_space`) -> `tx.focus("new-space-button", false)` | `Command::FocusUi` on open | #8 (`lib.rs`, guarded by `!ime_preedit`) |
+//! | `folder_editor` | Inline sidebar editor (no blur-commit, **missing** IME guard — B3 target) | None (`folder_editor.is_some()`) | `folder-editor-input`; Esc (`cancel_folder_editor`) -> blurs without explicit restore | `Command::FocusUi` on open | #9 (`lib.rs`, no `ime_preedit` guard today) |
+//! | `downloads_drawer` | Supporting non-modal sidebar drawer | None (`downloads_drawer.open`) | Filter input (IME-guarded in `lib.rs`); Esc closes drawer | None | #14 (`lib.rs`, after `nav_history`) |
+//! | `open_menu` | Supporting dropdown inside Settings / Welcome / SiteInfo | None (`settings.open_menu` / `site_info.open_perm`) | Dropdown list; Esc returns focus to trigger button | None | Handled inside `site_info::on_key` (#11) / `settings::on_key` (#21) |
+//! | `hover_preview` | Supporting transient tooltip | `Pending` (dwell) -> `Visible` | None (pointer-only) | None | #16 (`lib.rs`, only when `is_visible()`) |
+//! | `copy_hint` | Supporting transient pill (`⌘C`) | `Pending` (650ms) -> `Visible` | None | None | #15 (`lib.rs`, `Pending` does NOT consume Esc; `Visible` does) |
+//! | `peek` (`sidebar_peek`) | Supporting slide-out sidebar overlay | `PendingShow` -> `Visible` / `Sticky` -> `PendingHide` | Held open (`is_held_open`) while sidebar menus/popovers/editors/drag/selection are active | `Host::Peek` / window overlay sync | #20 (`lib.rs`, `sidebar_peek::dismiss`) |
+//! | `drag` & `spaces_footer.reorder` | Supporting pointer drag state | Press < 6pt threshold -> active drag | Pointer capture; pauses `sidebar_keys` | `cancel_drag()` | #17 (`lib.rs`, cancels both tab drag and Space reorder) |
+//! | `tab_selection` | Supporting multi-tab selection | None (`!tab_selection.is_empty()`) | Sidebar rows; holds `peek` open | `clear_tab_selection()` | #19 (`lib.rs`, after `sidebar_keys`) |
+//! | `pills` (`agent_pill`) | Supporting floating pill / expandable card | Collapsed pill -> expanded card (`has_keys`); `uncovered` settle guard after bar close | Card input (IME-guarded); Esc (`give_back`) -> `FocusPage`; `leave_keys` (bar open) -> no `FocusPage` | `Command::FocusPage` on `give_back` | Between #4 and #5 (`agent_pill::key_beside`, gated on `!tab_menu && !page_menu`) |
+//! | `welcome` | Supporting onboarding view | None (`welcome.open`) | Onboarding controls; `welcome::on_key` passes Esc through to shortcut recording | None | #10 (`welcome::on_key` before shortcut recording) |
+//! | `toast` | Supporting notification banner | Transient timer (4s/7s, paused on hover) vs persistent error | None | `dismiss_toast()` | #23 (`lib.rs`, after `settings::on_key` & `history::on_key`) |
+//! | `reports` | Supporting crash/feedback card | Pending send -> sent/error | Card controls | None | Not in `lib.rs::on_key` Esc chain (explicit close button) |
+//!
+//! # Reconciling the Earlier 31-Pair Exploratory Probe
+//!
+//! An earlier exploratory probe reported 31 overlapping pairs out of 91 (`C(14, 2)`) when calling
+//! direct open methods. Here, exhaustively testing all 182 ordered transitions (`14 × 13`) with
+//! both direct `State` calls AND positive-controlled real window/Chromium routes finds **64 ordered
+//! direct-call overlaps** across **55 unordered pairs** (the difference vs 31 comes from testing
+//! both directions, including all 3 distinct inline editors `renaming`/`creating_space`/`folder_editor`,
+//! and using production `press_space_name` + `sidebar_keys::toggle` rather than partial subsets).
+//! Every one of the 91 unordered pairs falls into exactly one verified category:
+//! - **36 clean pairs**: exclusive or guarded in both directions, zero overlaps.
+//! - **6 intentional coexistence pairs**: `sidebar_keys` intentionally pauses (`paused(s)`) under
+//!   `switcher`, `tab_menu`, `page_menu`, `site_info`, `zoom_popover`, and `nav_history`.
+//! - **0 pure pending-not-visible pairs**: the 14-surface matrix tests visible/open surfaces;
+//!   pending-only phases (`nav_history.pending_open`, `site_info_req`, `switcher` Armed,
+//!   `copy_hint` Pending, `hover_preview` Pending, `pending_move`) are explicitly verified in
+//!   `pending_only_states_interaction_with_visible_overlays` below.
+//! - **13 unreachable-in-real-UI pairs**: direct `State` calls overlap, but EVERY positive-controlled
+//!   real window/Chromium route (including held-Control during `switcher`!) produces zero overlap.
+//! - **36 genuine accidental overlap pairs (Track B2 targets)**: split into **23 window-UI pairs**
+//!   (reproducible via clicks, hovers, default shortcuts, or bound keys), **7 immediate Chromium-event
+//!   pairs** (from visible page beside a sidebar popover/editor), and **6 late-event race pairs**
+//!   (only if an in-flight `ZoomMenu`/`LinkPreview`/`Shortcut` arrives after a page-covering modal opened).
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -42,40 +73,8 @@ use lointain_core::Section;
 use lointain_core::commands::Action;
 use lointain_core::keys::Keymap;
 use lointain_engine::seam::{Command, Host, Replay};
-use lointain_engine::{Event, NavHistoryEntry, PageContextMenu};
+use lointain_engine::Event;
 use rune::{Key, Mods, Tx};
-
-fn page_menu_at(req: u64, tab: u64) -> PageContextMenu {
-    PageContextMenu {
-        req,
-        tab,
-        pos: [300.0, 200.0],
-        page_x: 300,
-        page_y: 200,
-        private: false,
-        can_back: true,
-        can_forward: false,
-        is_loading: false,
-        zoom_percent: 125,
-        zoom_can_in: true,
-        zoom_can_out: true,
-        page_url: "https://example.com".into(),
-        link_url: String::new(),
-        source_url: String::new(),
-        selection_text: String::new(),
-        is_editable: false,
-        has_image: false,
-        media_type: 0,
-        native_items: vec![],
-    }
-}
-
-fn nav_entries() -> Vec<NavHistoryEntry> {
-    vec![
-        NavHistoryEntry { id: 1, url: "https://prev.example/".into(), title: "Previous Page".into() },
-        NavHistoryEntry { id: 2, url: "https://current.example/".into(), title: "Current Page".into() },
-    ]
-}
 
 // ---- Surface enum & dual (direct + positive-controlled real-UI) drivers -------------------------
 
@@ -110,15 +109,20 @@ enum RealCell {
     Overlapped,
 }
 
-/// How an accidental overlap is empirically reproduced in real UI.
+/// How an accidental overlap is empirically reproduced in real UI (ranked for Track B2 priority).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Reach {
-    /// Reproduced via real browser-window input (click, double-click, right-click, hover dwell,
-    /// default shortcut like `⌘=`, or user-bound `keys.toml` key like `F6`/`F7`).
+    /// Priority 1: Reproduced via real browser-window input (click, double-click, right-click,
+    /// hover dwell, default shortcut like `⌘=`, or user-bound `keys.toml` key like `F6`/`F7`).
     WindowUi,
-    /// Blocked in the browser window, but reproduced via a real Chromium event
+    /// Priority 2: Blocked in the browser window, but reachable via an immediate Chromium event
+    /// from the visible web page beside an open sidebar popover or inline editor
     /// (`Event::PageContextMenu`, `LinkPreview`, `SwitcherStep`, `Shortcut`, or `ZoomMenu`).
-    CefEventOnly,
+    CefEvent,
+    /// Priority 3: Only reachable if an in-flight / late Chromium event (`ZoomMenu`, `LinkPreview`,
+    /// or `Shortcut(page.zoom_in)`) arrives AFTER a page-covering modal (`bar`, `find`, `confirm`,
+    /// or held-Control `switcher`) has already opened over the page.
+    CefLateEventRace,
 }
 
 /// Empirically verified classification of an ordered transition `A -> B` (`A != B`), combining
@@ -333,20 +337,14 @@ fn right_click_rect(rt: &mut rune::Runtime<State>, r: [f32; 4]) {
 
 fn open_via_real_ui(rt: &mut rune::Runtime<State>, replay: &Rc<RefCell<Replay>>, rects: &RealUiRects, a: Surface) {
     let active = rt.state.b.current().active.unwrap();
-    let sp = rt.state.b.active_space;
     match a {
         Surface::Bar => send_key(rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() }),
         Surface::Find => {
             send_key(rt, Key::Command('f'), Mods { cmd: true, ..Mods::default() });
             type_text(rt, "abc");
         }
-        Surface::Confirm => {
-            // Setup confirmation modal (no default single-key trigger exists without going through a menu/bar).
-            rt.update(|s, tx| {
-                assert!(s.open_archive_space_popup(sp, None, tx));
-            });
-            rt.frame(1.0 / 60.0);
-        }
+        // `space.let_go` is bound to `⇧⌘W` by default (`crates/core/src/keys.rs:419`).
+        Surface::Confirm => send_key(rt, Key::Command('w'), Mods { cmd: true, shift: true, ..Mods::default() }),
         Surface::Switcher => {
             replay.borrow_mut().deliver(Event::SwitcherStep { reverse: false });
             rt.frame(0.0);
@@ -384,13 +382,13 @@ fn real_routes_for(b: Surface) -> &'static [&'static str] {
     match b {
         Surface::Bar => &["win:Cmd+T", "cef:Shortcut(bar.open)"],
         Surface::Find => &["win:Cmd+F", "cef:Shortcut(find.open)"],
-        Surface::Confirm => &["state+cef:MoveBusy"],
+        Surface::Confirm => &["win:Shift+Cmd+W", "cef:Shortcut(space.let_go)", "state+cef:MoveBusy"],
         Surface::Switcher => &["win:Ctrl+Tab", "cef:SwitcherStep"],
         Surface::TabMenu => &["win:RightClickTab", "win:ClickSpaceName"],
         Surface::PageMenu => &["cef:PageContextMenu"],
         Surface::SiteInfo => &["win:ClickSiteInfo"],
         Surface::ZoomPopover => &["win:Cmd+=", "win:ClickZoomBadge", "cef:Shortcut(page.zoom_in)", "cef:ZoomMenu"],
-        Surface::NavHistory => &["win:HoverBack350ms", "win:ArrowDownOnBack"],
+        Surface::NavHistory => &["win:HoverBack350ms", "win:FocusBack+ArrowDown"],
         Surface::LinkPreview => &["cef:LinkPreview"],
         Surface::SidebarKeys => &["win:Opt+Cmd+S", "cef:Shortcut(sidebar.focus)"],
         Surface::Renaming => &["win:DblClickSpaceName", "win:BoundKey(space.rename)", "cef:Shortcut(space.rename)"],
@@ -399,18 +397,30 @@ fn real_routes_for(b: Surface) -> &'static [&'static str] {
     }
 }
 
-fn fire_route(rt: &mut rune::Runtime<State>, replay: &Rc<RefCell<Replay>>, rects: &RealUiRects, route: &str) {
+fn fire_route(
+    rt: &mut rune::Runtime<State>,
+    replay: &Rc<RefCell<Replay>>,
+    rects: &RealUiRects,
+    route: &str,
+    held_ctrl: bool,
+) {
     let active = rt.state.b.current().active.unwrap();
     let sp2 = rt.state.b.spaces[1].id;
+    let m = |base: Mods| Mods { ctrl: base.ctrl || held_ctrl, ..base };
     match route {
-        "win:Cmd+T" => send_key(rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() }),
+        "win:Cmd+T" => send_key(rt, Key::Command('t'), m(Mods { cmd: true, ..Mods::default() })),
         "cef:Shortcut(bar.open)" => {
             replay.borrow_mut().deliver(Event::Shortcut("bar.open".into()));
             rt.frame(1.0 / 60.0);
         }
-        "win:Cmd+F" => send_key(rt, Key::Command('f'), Mods { cmd: true, ..Mods::default() }),
+        "win:Cmd+F" => send_key(rt, Key::Command('f'), m(Mods { cmd: true, ..Mods::default() })),
         "cef:Shortcut(find.open)" => {
             replay.borrow_mut().deliver(Event::Shortcut("find.open".into()));
+            rt.frame(1.0 / 60.0);
+        }
+        "win:Shift+Cmd+W" => send_key(rt, Key::Command('w'), m(Mods { cmd: true, shift: true, ..Mods::default() })),
+        "cef:Shortcut(space.let_go)" => {
+            replay.borrow_mut().deliver(Event::Shortcut("space.let_go".into()));
             rt.frame(1.0 / 60.0);
         }
         "state+cef:MoveBusy" => {
@@ -421,7 +431,7 @@ fn fire_route(rt: &mut rune::Runtime<State>, replay: &Rc<RefCell<Replay>>, rects
             rt.frame(1.0 / 60.0);
         }
         "win:Ctrl+Tab" => {
-            send_key(rt, Key::Tab, Mods { ctrl: true, ..Mods::default() });
+            send_key(rt, Key::Tab, m(Mods { ctrl: true, ..Mods::default() }));
             rt.frame(0.25);
         }
         "cef:SwitcherStep" => {
@@ -436,7 +446,7 @@ fn fire_route(rt: &mut rune::Runtime<State>, replay: &Rc<RefCell<Replay>>, rects
             rt.frame(1.0 / 60.0);
         }
         "win:ClickSiteInfo" => click_rect(rt, rects.site),
-        "win:Cmd+=" => send_key(rt, Key::Command('='), Mods { cmd: true, ..Mods::default() }),
+        "win:Cmd+=" => send_key(rt, Key::Command('='), m(Mods { cmd: true, ..Mods::default() })),
         "win:ClickZoomBadge" => click_rect(rt, rects.zoom),
         "cef:Shortcut(page.zoom_in)" => {
             replay.borrow_mut().deliver(Event::Shortcut("page.zoom_in".into()));
@@ -455,11 +465,11 @@ fn fire_route(rt: &mut rune::Runtime<State>, replay: &Rc<RefCell<Replay>>, rects
                 rt.frame(1.0 / 60.0);
             }
         }
-        "win:ArrowDownOnBack" => {
-            // Only realistic when Back arrow is focusable/unblocked; focus it and press ArrowDown.
+        "win:FocusBack+ArrowDown" => {
+            // Keyboard-focused Back arrow + ArrowDown (with held Control when switcher is open).
             rt.update(|_, tx| tx.focus("nav-back", true));
             rt.frame(1.0 / 60.0);
-            press(rt, Key::Down);
+            send_key(rt, Key::Down, m(Mods::default()));
             if let Some(req) = rt.state.nav_history.open.as_ref().map(|m| m.req) {
                 replay.borrow_mut().deliver(Event::NavHistory { tab: active.0, req, current_index: 1, entries: nav_entries() });
                 rt.frame(1.0 / 60.0);
@@ -469,20 +479,20 @@ fn fire_route(rt: &mut rune::Runtime<State>, replay: &Rc<RefCell<Replay>>, rects
             replay.borrow_mut().deliver(Event::LinkPreview { from: active.0, url: "https://example.org/p2".into(), private: false });
             rt.frame(1.0 / 60.0);
         }
-        "win:Opt+Cmd+S" => send_key(rt, Key::Command('s'), Mods { cmd: true, alt: true, ..Mods::default() }),
+        "win:Opt+Cmd+S" => send_key(rt, Key::Command('s'), m(Mods { cmd: true, alt: true, ..Mods::default() })),
         "cef:Shortcut(sidebar.focus)" => {
             replay.borrow_mut().deliver(Event::Shortcut("sidebar.focus".into()));
             rt.frame(1.0 / 60.0);
         }
         "win:DblClickSpaceName" => dbl_click_rect(rt, rects.space),
-        "win:BoundKey(space.rename)" => send_key(rt, Key::Function(7), Mods::default()),
+        "win:BoundKey(space.rename)" => send_key(rt, Key::Function(7), m(Mods::default())),
         "cef:Shortcut(space.rename)" => {
             replay.borrow_mut().deliver(Event::Shortcut("space.rename".into()));
             rt.frame(1.0 / 60.0);
         }
         "win:ClickNewSpace" => click_rect(rt, rects.new_space),
         "win:DblClickFolder" => dbl_click_rect(rt, rects.folder),
-        "win:BoundKey(folder.new_regular)" => send_key(rt, Key::Function(6), Mods::default()),
+        "win:BoundKey(folder.new_regular)" => send_key(rt, Key::Function(6), m(Mods::default())),
         "cef:Shortcut(folder.new_regular)" => {
             replay.borrow_mut().deliver(Event::Shortcut("folder.new_regular".into()));
             rt.frame(1.0 / 60.0);
@@ -500,7 +510,7 @@ fn every_real_ui_route_opens_its_target_from_clean_window() {
         assert!(!routes.is_empty(), "{} must declare at least one real trigger route", b.name());
         for &route in routes {
             let (mut rt, replay, rects) = setup_real_ui();
-            fire_route(&mut rt, &replay, &rects, route);
+            fire_route(&mut rt, &replay, &rects, route, false);
             assert!(
                 b.is_active(&rt.state),
                 "POSITIVE CONTROL FAILED: route {route:?} did NOT open {} from a clean window",
@@ -509,6 +519,81 @@ fn every_real_ui_route_opens_its_target_from_clean_window() {
             assert_state_invariants(&rt.state, &format!("positive control {} via {route}", b.name()));
         }
     }
+}
+
+// ---- Pending-only phases vs visible overlays ----------------------------------------------------
+
+#[test]
+fn pending_only_states_interaction_with_visible_overlays() {
+    // Proves that pending-not-visible states (`nav_history.pending_open`, `site_info_req`,
+    // `switcher` Armed before 180ms reveal, `copy_hint` Pending before 650ms, `hover_preview`
+    // Pending before dwell, `pending_move`) are explicitly accounted for and do not create
+    // phantom visible collisions with modals.
+    let (mut rt, replay, rects) = setup_real_ui();
+    let active = rt.state.b.current().active.unwrap();
+    let other_tab = rt.state.b.current().ordered().find(|&t| t != active).unwrap();
+    let sp2 = rt.state.b.spaces[1].id;
+
+    // 1. `nav_history.pending_open` (hover < 350ms, NOT open yet) -> opening Bar suppresses it.
+    rt.pointer_move(rects.back[0] + rects.back[2] * 0.5, rects.back[1] + rects.back[3] * 0.5);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.nav_history.pending_open.is_some() && !rt.state.nav_history.is_open());
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    rt.frame(0.40);
+    assert!(rt.state.bar.open && !rt.state.nav_history.is_open());
+    press(&mut rt, Key::Escape);
+
+    // 2. `switcher` Armed (before 180ms reveal, `is_active && !is_visible`) -> `bar` cancels it cleanly.
+    replay.borrow_mut().deliver(Event::SwitcherStep { reverse: false });
+    rt.frame(0.05);
+    assert!(rt.state.switcher.is_active() && !rt.state.switcher.is_visible());
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    assert!(rt.state.bar.open && !rt.state.switcher.is_active());
+    press(&mut rt, Key::Escape);
+
+    // 3. `copy_hint` Pending (before 650ms) -> `bar` dismisses it quietly.
+    rt.update(|s, tx| lointain::copy_hint::on_hover(s, true, tx));
+    assert!(rt.state.copy_hint.is_pending() && !rt.state.copy_hint.is_visible());
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    assert!(rt.state.bar.open && !rt.state.copy_hint.is_active());
+    press(&mut rt, Key::Escape);
+
+    // 4. `hover_preview` Pending -> `bar` hard-dismisses it.
+    rt.update(|s, tx| lointain::hover_preview::on_enter(s, other_tab, tx));
+    assert!(rt.state.hover_preview.is_pending() && !rt.state.hover_preview.is_visible());
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    rt.frame(0.5);
+    assert!(rt.state.bar.open && !rt.state.hover_preview.is_visible());
+    press(&mut rt, Key::Escape);
+
+    // 5. `site_info_req` (opened, waiting for Chromium permissions) -> `bar` closes it and stale
+    //    `Event::SitePermissions` for that `req` is ignored.
+    click_rect(&mut rt, rects.site);
+    let stale_req = rt.state.site_info_req;
+    let origin = rt.state.site_info.as_ref().expect("site_info open").origin.clone();
+    assert!(rt.state.site_info.as_ref().is_some_and(|i| i.permissions.is_none()));
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    assert!(rt.state.site_info.is_none());
+    replay.borrow_mut().deliver(Event::SitePermissions {
+        tab: active.0,
+        origin,
+        req: stale_req,
+        permissions: None,
+        error: None,
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.site_info.is_none() && rt.state.bar.open);
+    press(&mut rt, Key::Escape);
+
+    // 6. `pending_move` (waiting on `AskBusy`) -> opening `bar` does NOT open `MoveBusy` until `Event::Busy`;
+    //    if `Event::Busy { busy: true }` arrives, `MoveBusy` confirmation replaces `bar` cleanly.
+    rt.state.move_tab_to_space_by_id(active, sp2);
+    let move_req = rt.state.pending_move.as_ref().expect("pending_move armed").req;
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    assert!(rt.state.bar.open && rt.state.confirm.is_none());
+    replay.borrow_mut().deliver(Event::Busy { tab: active.0, req: move_req, busy: true });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.confirm.is_some() && !rt.state.bar.open);
 }
 
 // ---- Empirically verified 182-transition classification -----------------------------------------
@@ -531,50 +616,52 @@ fn expected_outcome(a: Surface, b: Surface) -> Outcome {
             IntentionalSidebarKeysPause
         }
 
-        // ---- Direct-call overlap ONLY — zero overlap on ALL positive-controlled real routes (13) ----
+        // ---- Direct-call overlap ONLY — zero overlap on ALL positive-controlled real routes (14) ----
+        // Note: `Switcher` holds Control while open (`FlagsChanged` commits on release), so
+        // `FocusBack+ArrowDown` sends `Ctrl+Down` and `HoverBack350ms` is blocked by the scrim.
         (Bar | Find, SiteInfo | CreatingSpace) => UnreachableInRealUi,
         (Confirm, SiteInfo | NavHistory | Renaming | CreatingSpace) => UnreachableInRealUi,
-        (Switcher, SiteInfo) => UnreachableInRealUi,
+        (Switcher, SiteInfo | NavHistory) => UnreachableInRealUi,
         (PageMenu, SiteInfo | NavHistory) => UnreachableInRealUi,
         (Renaming, SiteInfo | PageMenu) => UnreachableInRealUi,
 
-        // ---- Genuine accidental overlaps reachable via browser-window UI / bound keys (27) ----
-        // 1. Default `⌘=` reaches `zoom_popover` from `confirm`, `switcher`, `page_menu`, `link_preview`:
-        (Confirm | Switcher | PageMenu | LinkPreview, ZoomPopover) => AccidentalOverlapB2(WindowUi),
+        // ---- Priority 1: Genuine accidental overlaps via browser-window UI / bound keys (25) ----
+        // 1. Default `⌘=` reaches `zoom_popover` from `confirm`, `page_menu`, `link_preview`:
+        (Confirm | PageMenu | LinkPreview, ZoomPopover) => AccidentalOverlapB2(WindowUi),
         // 2. Bindable `folder.new_regular` (`F6`) reaches `folder_editor` from `bar`, `find`, `confirm`
         //    (and double-click folder reaches it from `zoom_popover`, `nav_history`, `link_preview`;
         //    `switcher -> folder_editor` is cleanly replaced because `start_folder_editor` calls `switcher::dismiss_quiet`):
         (Bar | Find | Confirm | ZoomPopover | NavHistory | LinkPreview, FolderEditor) => {
             AccidentalOverlapB2(WindowUi)
         }
-        // 3. `switcher` does not blur `"nav-back"`, so ArrowDown on focused `"nav-back"` opens `nav_history`:
-        (Switcher, NavHistory) => AccidentalOverlapB2(WindowUi),
-        // 4. `link_preview` leaves sidebar clickable for `renaming` and `creating_space`:
+        // 3. `link_preview` leaves sidebar clickable for `renaming` and `creating_space`:
         (LinkPreview, Renaming | CreatingSpace) => AccidentalOverlapB2(WindowUi),
-        // 5. `tab_menu` (`open_menu_beside`) forgot `zoom_popover`, `nav_history`, `link_preview`, `folder_editor`:
+        // 4. `tab_menu` (`open_menu_beside`) forgot `zoom_popover`, `nav_history`, `link_preview`, `folder_editor`:
         (ZoomPopover | NavHistory | LinkPreview | FolderEditor, TabMenu) => AccidentalOverlapB2(WindowUi),
-        // 6. `site_info` forgot `nav_history`, `link_preview`, `creating_space`, `folder_editor`:
+        // 5. `site_info` forgot `nav_history`, `link_preview`, `creating_space`, `folder_editor`:
         (NavHistory | LinkPreview | CreatingSpace | FolderEditor, SiteInfo) => AccidentalOverlapB2(WindowUi),
-        // 7. `zoom_popover` (click `zoom-badge`) forgot `creating_space`, `folder_editor`:
+        // 6. `zoom_popover` (click `zoom-badge`) forgot `creating_space`, `folder_editor`:
         (CreatingSpace | FolderEditor, ZoomPopover) => AccidentalOverlapB2(WindowUi),
-        // 8. `nav_history` (350ms hover on `nav-back`) forgot `link_preview` and all 3 inline editors:
+        // 7. `nav_history` (350ms hover on `nav-back`) forgot `link_preview` and all 3 inline editors:
         (LinkPreview | Renaming | CreatingSpace | FolderEditor, NavHistory) => AccidentalOverlapB2(WindowUi),
 
-        // ---- Genuine accidental overlaps reachable ONLY via Chromium events (18) ----
-        // 1. Async `Event::ZoomMenu` while `bar`/`find` open (`⌘=` blocked by `!bar.open`):
-        (Bar | Find, ZoomPopover) => AccidentalOverlapB2(CefEventOnly),
-        // 2. Async `Event::LinkPreview` forgot `bar`, `find`, `confirm`, `nav_history`, and all 3 inline editors:
-        (Bar | Find | Confirm | NavHistory | Renaming | CreatingSpace | FolderEditor, LinkPreview) => {
-            AccidentalOverlapB2(CefEventOnly)
-        }
-        // 3. `Event::PageContextMenu` forgot `site_info`, `creating_space`, `folder_editor`:
-        (SiteInfo | CreatingSpace | FolderEditor, PageMenu) => AccidentalOverlapB2(CefEventOnly),
-        // 4. `Event::SwitcherStep` forgot all 3 inline editors:
-        (Renaming | CreatingSpace | FolderEditor, Switcher) => AccidentalOverlapB2(CefEventOnly),
-        // 5. `renaming` blurs on `ClickZoomBadge` and blocks `⌘=`, but `Event::Shortcut(page.zoom_in)` / `ZoomMenu` overlaps:
-        (Renaming, ZoomPopover) => AccidentalOverlapB2(CefEventOnly),
-        // 6. `folder_editor` blocks window `⌘T`/`⌘F`, but page `Event::Shortcut(bar.open|find.open)` overlaps:
-        (FolderEditor, Bar | Find) => AccidentalOverlapB2(CefEventOnly),
+        // ---- Priority 2: Genuine accidental overlaps via immediate Chromium events beside sidebar (13) ----
+        // 1. `Event::LinkPreview` from visible page while sidebar popover/editor is open:
+        (NavHistory | Renaming | CreatingSpace | FolderEditor, LinkPreview) => AccidentalOverlapB2(CefEvent),
+        // 2. `Event::PageContextMenu` forgot `site_info`, `creating_space`, `folder_editor`:
+        (SiteInfo | CreatingSpace | FolderEditor, PageMenu) => AccidentalOverlapB2(CefEvent),
+        // 3. `Event::SwitcherStep` forgot all 3 inline editors:
+        (Renaming | CreatingSpace | FolderEditor, Switcher) => AccidentalOverlapB2(CefEvent),
+        // 4. `renaming` blurs on `ClickZoomBadge` and blocks `⌘=`, but page `Shortcut(page.zoom_in)` / `ZoomMenu` overlaps:
+        (Renaming, ZoomPopover) => AccidentalOverlapB2(CefEvent),
+        // 5. `folder_editor` blocks window `⌘T`/`⌘F`, but page `Event::Shortcut(bar.open|find.open)` overlaps:
+        (FolderEditor, Bar | Find) => AccidentalOverlapB2(CefEvent),
+
+        // ---- Priority 3: Accidental overlaps requiring an in-flight / late Chromium event race (6) ----
+        // Page-covering modal (`bar`, `find`, `confirm`, or held-Control `switcher`) already opened
+        // before a late `ZoomMenu`, `LinkPreview`, or `Shortcut(page.zoom_in)` arrived from Chromium:
+        (Bar | Find | Switcher, ZoomPopover) => AccidentalOverlapB2(CefLateEventRace),
+        (Bar | Find | Confirm, LinkPreview) => AccidentalOverlapB2(CefLateEventRace),
 
         // ---- Cleanly exclusive on direct calls, NEVER overlapping in real UI (108: 96 replace, 12 scrim/blocked) ----
         // Where a modal scrim catches sidebar clicks (`DismissedOnly`) or `site_info` / `tab_menu` /
@@ -589,8 +676,9 @@ fn expected_outcome(a: Surface, b: Surface) -> Outcome {
 /// Evaluates all 13 transitions starting from `a` across BOTH direct API calls and all
 /// positive-controlled real-UI / Chromium-event routes, asserting every single transition matches
 /// `expected_outcome` and emits mandatory cleanup when dismissed.
-fn verify_row(a: Surface) -> BTreeMap<Surface, Outcome> {
-    let mut row_outcomes = BTreeMap::new();
+fn verify_row(a: Surface) {
+    let held_ctrl = a == Surface::Switcher;
+    let covers_page = matches!(a, Surface::Bar | Surface::Find | Surface::Confirm | Surface::Switcher);
     for &b in &Surface::ALL {
         if a == b {
             continue;
@@ -651,7 +739,7 @@ fn verify_row(a: Surface) -> BTreeMap<Surface, Outcome> {
             let (mut r_rt, r_replay, rects) = setup_real_ui();
             open_via_real_ui(&mut r_rt, &r_replay, &rects, a);
             assert!(a.is_active(&r_rt.state), "real-UI setup failed for {}", a.name());
-            fire_route(&mut r_rt, &r_replay, &rects, route);
+            fire_route(&mut r_rt, &r_replay, &rects, route, held_ctrl);
             assert_state_invariants(&r_rt.state, &format!("real {label} via {route}"));
             let cell = match (a.is_active(&r_rt.state), b.is_active(&r_rt.state)) {
                 (true, true) => {
@@ -687,7 +775,11 @@ fn verify_row(a: Surface) -> BTreeMap<Surface, Outcome> {
         } else if win_overlap {
             Outcome::AccidentalOverlapB2(Reach::WindowUi)
         } else if any_overlap {
-            Outcome::AccidentalOverlapB2(Reach::CefEventOnly)
+            if covers_page {
+                Outcome::AccidentalOverlapB2(Reach::CefLateEventRace)
+            } else {
+                Outcome::AccidentalOverlapB2(Reach::CefEvent)
+            }
         } else {
             Outcome::UnreachableInRealUi
         };
@@ -697,9 +789,7 @@ fn verify_row(a: Surface) -> BTreeMap<Surface, Outcome> {
             actual, expected,
             "{label}: empirical classification mismatch (direct=({direct_a},{direct_b}), real_cells={cells:?})"
         );
-        row_outcomes.insert(b, actual);
     }
-    row_outcomes
 }
 
 // 14 parallel per-surface matrix tests so `cargo test` runs all 182 transitions concurrently!
@@ -736,7 +826,8 @@ fn matrix_91_unordered_pair_summary() {
                 Outcome::IntentionalSidebarKeysPause => "intentional_pause",
                 Outcome::UnreachableInRealUi => "unreachable_real_ui",
                 Outcome::AccidentalOverlapB2(Reach::WindowUi) => "accidental_window_ui",
-                Outcome::AccidentalOverlapB2(Reach::CefEventOnly) => "accidental_cef_only",
+                Outcome::AccidentalOverlapB2(Reach::CefEvent) => "accidental_cef_event",
+                Outcome::AccidentalOverlapB2(Reach::CefLateEventRace) => "accidental_cef_late_race",
             };
             *ord.entry(k).or_default() += 1;
         }
@@ -747,19 +838,21 @@ fn matrix_91_unordered_pair_summary() {
     assert_eq!(ord["real_replaces_direct_refused"], 2);
     assert_eq!(ord["refused"], 8);
     assert_eq!(ord["intentional_pause"], 6);
-    assert_eq!(ord["unreachable_real_ui"], 13);
-    assert_eq!(ord["accidental_window_ui"], 27);
-    assert_eq!(ord["accidental_cef_only"], 18);
+    assert_eq!(ord["unreachable_real_ui"], 14);
+    assert_eq!(ord["accidental_window_ui"], 25);
+    assert_eq!(ord["accidental_cef_event"], 13);
+    assert_eq!(ord["accidental_cef_late_race"], 6);
 
-    let (mut clean_both, mut pause_only, mut unreachable_only, mut accidental_win, mut accidental_cef, mut asymmetric_b2) =
-        (0usize, 0, 0, 0, 0, 0);
+    let (mut clean_both, mut pause_only, mut unreachable_only, mut accidental_win, mut accidental_cef, mut accidental_late, mut asymmetric_b2) =
+        (0usize, 0, 0, 0, 0, 0, 0);
     for (i, &a) in Surface::ALL.iter().enumerate() {
         for &b in &Surface::ALL[i + 1..] {
             let ab = expected_outcome(a, b);
             let ba = expected_outcome(b, a);
             let is_win = |o| o == Outcome::AccidentalOverlapB2(Reach::WindowUi);
-            let is_cef = |o| o == Outcome::AccidentalOverlapB2(Reach::CefEventOnly);
-            let is_acc = |o| is_win(o) || is_cef(o);
+            let is_cef = |o| o == Outcome::AccidentalOverlapB2(Reach::CefEvent);
+            let is_late = |o| o == Outcome::AccidentalOverlapB2(Reach::CefLateEventRace);
+            let is_acc = |o| is_win(o) || is_cef(o) || is_late(o);
             if is_win(ab) || is_win(ba) {
                 accidental_win += 1;
                 if is_acc(ab) != is_acc(ba) {
@@ -767,6 +860,11 @@ fn matrix_91_unordered_pair_summary() {
                 }
             } else if is_cef(ab) || is_cef(ba) {
                 accidental_cef += 1;
+                if is_acc(ab) != is_acc(ba) {
+                    asymmetric_b2 += 1;
+                }
+            } else if is_late(ab) || is_late(ba) {
+                accidental_late += 1;
                 if is_acc(ab) != is_acc(ba) {
                     asymmetric_b2 += 1;
                 }
@@ -779,14 +877,15 @@ fn matrix_91_unordered_pair_summary() {
             }
         }
     }
-    assert_eq!(clean_both + pause_only + unreachable_only + accidental_win + accidental_cef, 91);
+    assert_eq!(clean_both + pause_only + unreachable_only + accidental_win + accidental_cef + accidental_late, 91);
     assert_eq!(clean_both, 36);
     assert_eq!(pause_only, 6);
-    assert_eq!(unreachable_only, 12);
-    assert_eq!(accidental_win, 25);
-    assert_eq!(accidental_cef, 12);
-    assert_eq!(accidental_win + accidental_cef, 37);
-    assert_eq!(asymmetric_b2, 29);
+    assert_eq!(unreachable_only, 13);
+    assert_eq!(accidental_win, 23);
+    assert_eq!(accidental_cef, 7);
+    assert_eq!(accidental_late, 6);
+    assert_eq!(accidental_win + accidental_cef + accidental_late, 36);
+    assert_eq!(asymmetric_b2, 28);
 }
 
 // ---- Real-shortcut & scene-helper contrasts -----------------------------------------------------
