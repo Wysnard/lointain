@@ -394,6 +394,19 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
         rt.state.welcome.open && rt.state.settings.recording_key.is_none(),
         "10b: welcome passes Esc through to settings.recording_key next"
     );
+    // 10c: Verify `ext_manager.recording_shortcut` alone (with `settings.recording_key == None`
+    // and Settings active, as required by `settings::on_key`) still intercepts Escape BEFORE
+    // `site_info` and the rest of the stack.
+    let saved_url = rt.state.b.tab(active_tab).unwrap().url.clone();
+    rt.state.b.tab_mut(active_tab).unwrap().url = "lointain://settings".into();
+    assert!(rt.state.settings_active());
+    rt.state.ext_manager.recording_shortcut = Some(("ext-demo".into(), "_execute_action".into()));
+    esc(&mut rt.state);
+    assert!(
+        rt.state.ext_manager.recording_shortcut.is_none() && rt.state.site_info.is_some(),
+        "10c: ext_manager.recording_shortcut alone on Settings tab beats site_info"
+    );
+    rt.state.b.tab_mut(active_tab).unwrap().url = saved_url;
     rt.state.welcome.open = false; // clear welcome so `sidebar_keys` is no longer overtaken later
     esc(&mut rt.state);
     assert!(rt.state.site_info.is_none() && rt.state.zoom_popover.is_some(), "11: site_info");
