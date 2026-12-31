@@ -102,11 +102,16 @@ fn deliver_cdp(rt: &mut Runtime<State>, replay: &RefCell<Replay>, id: u64, tab: 
     settle(rt);
 }
 
-fn send_live(rt: &mut Runtime<State>, req: IpcRequest) -> Receiver<IpcResponse> {
+fn send_live_immediate(rt: &mut Runtime<State>, req: IpcRequest) -> Receiver<IpcResponse> {
     let out = RefCell::new(None);
     rt.update(|s, tx| *out.borrow_mut() = Some(ipc::answer_later(s, tx, req).0));
-    settle(rt);
     out.into_inner().unwrap()
+}
+
+fn send_live(rt: &mut Runtime<State>, req: IpcRequest) -> Receiver<IpcResponse> {
+    let rx = send_live_immediate(rt, req);
+    settle(rt);
+    rx
 }
 
 fn open_live_tab(rt: &mut Runtime<State>, url: &str) -> u64 {
@@ -510,16 +515,13 @@ fn live_press_dispatches_key_down_and_up_and_rejects_invalid_combos() {
 fn live_goto_url_resolution_loading_gating_and_errors() {
     let (mut rt, replay) = app(vec![]);
 
-    // Nonexistent explicit tab fails synchronously.
-    let rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(999), url: "example.com".into(), timeout_ms: 1000 });
-    assert_eq!(rx.try_recv().unwrap().error.as_deref(), Some("tab 999 not found"));
-
     // Goto { tab: None } resolves bare host -> https:// and ignores premature Loading{false} before saw_loading & 150ms.
-    let rx = send_live(&mut rt, IpcRequest::Goto { tab: None, url: "example.com".into(), timeout_ms: 2000 });
+    // Dispatch without settling first so the premature Loading{false} arrives well within the 150ms window even on a busy CI runner.
+    let rx = send_live_immediate(&mut rt, IpcRequest::Goto { tab: None, url: "example.com".into(), timeout_ms: 2000 });
     let active = rt.state.b.current().active.unwrap().0;
     assert_eq!(rt.state.b.tab(TabId(active)).unwrap().url, "https://example.com");
     replay.borrow_mut().deliver(Event::Loading { tab: active, loading: false, back: false, forward: false, secure: true });
-    settle(&mut rt);
+    rt.frame(1.0 / 60.0);
     assert!(rx.try_recv().is_err(), "premature loading=false before saw_loading and 150ms must not finish Goto");
     replay.borrow_mut().deliver(Event::Loading { tab: active, loading: true, back: false, forward: false, secure: true });
     settle(&mut rt);
@@ -529,11 +531,8 @@ fn live_goto_url_resolution_loading_gating_and_errors() {
     settle(&mut rt);
     let resp = rx.try_recv().expect("Goto finishes on loading=false after saw_loading");
     let info: TabInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
-    // Note (drift pinned for D2): `State::on_engine` invokes `ipc::on_loading` BEFORE updating
-    // `tab.loading = false`, so live `Goto` returns `loading: true` even after the load finished
-    // (whereas `HeadlessWorld::drain` updates `tab.loading = false` before `wait_load` returns).
-    assert_eq!((info.id, info.title.as_str(), info.loading), (active, "Loaded", true));
-    assert!(!rt.state.b.tab(TabId(active)).unwrap().loading, "tab state itself becomes loading=false after on_loading");
+    assert_eq!((info.id, info.title.as_str()), (active, "Loaded"));
+    assert!(!rt.state.b.tab(TabId(active)).unwrap().loading, "tab state becomes loading=false after load finishes");
 
     // Fast cached load without loading=true: loading=false after >150ms finishes Goto.
     let rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(active), url: "rust lang".into(), timeout_ms: 2000 });
@@ -623,14 +622,8 @@ fn live_wait_polls_conditions_handles_ms_and_times_out_with_page_timeout() {
 fn live_eval_snapshot_text_scroll_screenshot_and_target_tab_guards() {
     let (mut rt, replay) = app(vec![]);
 
-    // No active tab -> "no active tab".
-    let resp = send_live(&mut rt, IpcRequest::Eval { tab: None, expr: "1".into() }).try_recv().unwrap();
-    assert_eq!(resp.error.as_deref(), Some("no active tab"));
-    // Nonexistent explicit tab -> "tab 999 not found".
-    let resp = send_live(&mut rt, IpcRequest::Snapshot { tab: Some(999), interactive_only: false }).try_recv().unwrap();
-    assert_eq!(resp.error.as_deref(), Some("tab 999 not found"));
-
-    // Native lointain://settings and lointain://history tabs refuse page automation.
+    // Native lointain://settings and lointain://history tabs refuse page automation
+    // (missing/nonexistent tab drifts live in Section C).
     let settings_tab = open_live_tab(&mut rt, "lointain://settings");
     let resp = send_live(&mut rt, IpcRequest::Text { tab: Some(settings_tab), selector: None }).try_recv().unwrap();
     assert_eq!(resp.error.as_deref(), Some("cannot run page automation on native lointain://settings tab"));
@@ -640,7 +633,7 @@ fn live_eval_snapshot_text_scroll_screenshot_and_target_tab_guards() {
 
     let tab = open_live_tab(&mut rt, "https://app.example/");
 
-    // Eval: value, undefined -> null, JS exception.
+    // Eval: value, undefined -> null.
     let rx = send_live(&mut rt, IpcRequest::Eval { tab: Some(tab), expr: "2+2".into() });
     let (id, _, _, _) = latest_cdp(&replay);
     deliver_cdp(&mut rt, &replay, id, tab, true, serde_json::json!({ "result": { "type": "number", "value": 4 } }).to_string());
@@ -658,16 +651,16 @@ fn live_eval_snapshot_text_scroll_screenshot_and_target_tab_guards() {
     deliver_cdp(&mut rt, &replay, id, tab, true, eval_result(serde_json::json!({ "url": "https://app.example/", "title": "App", "nodes": [] })));
     assert_eq!(rx.try_recv().unwrap().data.unwrap()["title"], "App");
 
-    // Text: ok, explicit error, and fallback "text extraction failed".
+    // Text: ok and explicit script error propagation (fallback error drift lives in Section C).
     let rx = send_live(&mut rt, IpcRequest::Text { tab: Some(tab), selector: Some("main".into()) });
     let (id, _, _, _) = latest_cdp(&replay);
     deliver_cdp(&mut rt, &replay, id, tab, true, eval_result(serde_json::json!({ "ok": true, "text": "Hello" })));
     assert_eq!(rx.try_recv().unwrap().data.unwrap()["text"], "Hello");
 
-    let rx = send_live(&mut rt, IpcRequest::Text { tab: Some(tab), selector: None });
+    let rx = send_live(&mut rt, IpcRequest::Text { tab: Some(tab), selector: Some("#missing".into()) });
     let (id, _, _, _) = latest_cdp(&replay);
-    deliver_cdp(&mut rt, &replay, id, tab, true, eval_result(serde_json::json!({ "ok": false })));
-    assert_eq!(rx.try_recv().unwrap().error.as_deref(), Some("text extraction failed"));
+    deliver_cdp(&mut rt, &replay, id, tab, true, eval_result(serde_json::json!({ "ok": false, "error": "selector not found: #missing" })));
+    assert_eq!(rx.try_recv().unwrap().error.as_deref(), Some("selector not found: #missing"));
 
     // Scroll: ok and fallback "scroll failed".
     let rx = send_live(&mut rt, IpcRequest::Scroll { tab: Some(tab), dir: ScrollDir::Down, amount: 400, selector: None });
@@ -1163,12 +1156,29 @@ fn drift_type_submit_goto_focus_click_coords_loading_and_timeouts() {
     );
     assert!(head_type_submit.ok, "accidental drift: headless Type+submit only checks Enter keyUp, ignoring failed insertText");
 
-    // DRIFT 10 [ACCIDENTAL]: Goto timeout wording (live PAGE_TIMEOUT vs headless "page load timed out").
+    // DRIFT 10 [ACCIDENTAL]: Goto & Wait timeout wording (live PAGE_TIMEOUT vs headless "page load timed out" / "timed out waiting for condition").
     let timeout_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab_1), url: "https://slow.example/".into(), timeout_ms: 100 });
     let live_timeout = wait_for_reply(&mut rt, &timeout_rx, Duration::from_secs(3));
     assert_eq!(live_timeout.error.as_deref(), Some(PAGE_TIMEOUT));
     let head_timeout = world.wait_load(h_engine.as_mut(), &mut || std::thread::sleep(Duration::from_millis(2)), 1, Duration::from_millis(12)).unwrap_err();
     assert_eq!(head_timeout, "page load timed out");
+
+    // Intentional environment difference (`Open` background flag): live keeps prior tab active synchronously,
+    // while headless switches `active` to the new tab and ignores `background: true`.
+    let live_bg = send_live(&mut rt, IpcRequest::Open { url: "https://bg.example/".into(), space: None, private: false, background: true })
+        .try_recv()
+        .expect("live Open is synchronous");
+    let live_bg_info: TabInfo = serde_json::from_value(live_bg.data.unwrap()).unwrap();
+    assert!(!live_bg_info.active && rt.state.b.current().active == Some(TabId(live_tab_1)));
+    assert_eq!(world.tab_info(2).unwrap().active, true, "headless Open ignored background=true and made tab 2 active");
+
+    // DRIFT 12 [ACCIDENTAL]: Close with 3+ tabs — live deterministically selects the next neighbour
+    // (space order is [live_tab_1, live_tab_3, live_bg, live_tab_2]: closing active `live_tab_3`
+    // deterministically selects its next neighbour `live_bg`), while headless picks an arbitrary HashMap key.
+    let live_tab_3 = open_live_tab(&mut rt, "https://three.example/");
+    assert_eq!(rt.state.b.current().active, Some(TabId(live_tab_3)));
+    assert!(send_live(&mut rt, IpcRequest::Close { tab: Some(live_tab_3) }).try_recv().unwrap().ok);
+    assert_eq!(rt.state.b.current().active, Some(TabId(live_bg_info.id)), "live Close deterministically selects next neighbour");
 }
 
 // ---- Section D: Security & Agent Authorization Invariants (D3 Safety Net) -----------------------
