@@ -4570,6 +4570,51 @@ mod tests {
         assert!(matches!(&got[0], Event::Download(d) if d.id == 9902 && d.tab == lingering));
     }
 
+    /// `purge_queued_events` and `emit` silencing rely on `event_tab_key`: verify every
+    /// auxiliary per-page event kind is keyed to its page and purged on `close_tab`, while global
+    /// events (`Ready`, `Shortcut`, `OpenUrl`, `PopoverClosed`, `CommandHeld`) survive untouched.
+    #[test]
+    fn event_tab_key_purges_all_per_page_event_kinds_and_spares_global_events() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        take_events();
+        let tab: TabKey = 720;
+        let per_page = vec![
+            Event::NavHistory { tab, req: 1, current_index: 0, entries: vec![] },
+            Event::SitePermissions { tab, origin: "https://a.example".into(), req: 2, permissions: None, error: None },
+            Event::SiteCookies { tab, origin: "https://a.example".into(), req: 3, count: Some(1) },
+            Event::SiteStorage { tab, origin: "https://a.example".into(), req: 4, bytes: Some(10) },
+            Event::SiteDataCleared { tab, origin: "https://a.example".into(), req: 5, ok: true, cookies_deleted: Some(1), storage_cleared: true, error: None },
+            Event::CookiesElsewhere { tab, req: 6, jars: vec![0] },
+            Event::Found { tab, count: 1, active: 1, last: true },
+            Event::LinkStatus { tab, url: "https://a.example/x".into(), pointer: None },
+            Event::LinkStatusDodge { tab, dodge: true },
+            Event::CdpResult { id: 7, tab, ok: true, result: "{}".into() },
+            Event::BusyReason { tab, req: 8, why: "typing".into() },
+            Event::Busy { tab, req: 8, busy: true },
+            Event::DownloadRefused { tab },
+            Event::OpenTab { from: tab, url: "https://a.example/pop".into(), foreground: true, private: false },
+            Event::LinkPreview { from: tab, url: "https://a.example/prev".into(), private: false },
+            Event::LinkPreviewEscape { key: tab },
+            Event::ZoomMenu { tab },
+        ];
+        for ev in per_page {
+            assert_eq!(event_tab_key(&ev), Some(tab), "missing event_tab_key arm: {ev:?}");
+            emit(ev);
+        }
+        let global = vec![
+            Event::Shortcut("bar.open".into()),
+            Event::OpenUrl("https://ext.example/".into()),
+            Event::PopoverClosed,
+            Event::CommandHeld { held: true },
+        ];
+        for ev in &global {
+            assert_eq!(event_tab_key(ev), None, "global event must not carry a tab key: {ev:?}");
+            emit(ev.clone());
+        }
+        close_tab(tab);
+        assert_eq!(take_events(), global, "close_tab purges all per-page events and spares global events");
+    }
+
     #[test]
     fn spa_placeholder_urls_are_recognized() {
         assert!(is_spa_placeholder_url(""));

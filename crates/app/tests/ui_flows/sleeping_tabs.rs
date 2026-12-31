@@ -1524,3 +1524,44 @@ fn cleanup_parity_matrix_across_put_to_sleep_forget_tab_and_hold_or_close() {
     let _ = replay;
     assert_state_invariants(&rt.state, "cleanup-parity-matrix");
 }
+
+/// Late auxiliary Chromium events (`NavHistory`, `SitePermissions`, `SiteCookies`, `SiteStorage`,
+/// `SiteDataCleared`, `CookiesElsewhere`, `Found`, `LinkStatus`, `Busy`) arriving for a slept or
+/// closed tab must be ignored without sending commands, opening popovers, posting toasts, or
+/// corrupting the active tab.
+#[test]
+fn late_auxiliary_events_for_slept_or_closed_tabs_are_ignored() {
+    let (mut rt, replay) = awake(&[HOME, NEXT, THIRD]);
+    let (slept_id, closed_id, active_id) = (TabId(3), TabId(4), TabId(5));
+    rt.update(|s, tx| {
+        assert!(s.sleep_tab(slept_id, tx.clock()));
+        s.close(closed_id);
+        s.dismiss_toast();
+    });
+    settle(&mut rt);
+
+    let before_cmds = mark(&replay);
+    for id in [slept_id, closed_id] {
+        let k = id.0;
+        for ev in [
+            Event::NavHistory { tab: k, req: 1, current_index: 0, entries: vec![] },
+            Event::SitePermissions { tab: k, origin: "https://stale.example".into(), req: 2, permissions: None, error: None },
+            Event::SiteCookies { tab: k, origin: "https://stale.example".into(), req: 3, count: Some(5) },
+            Event::SiteStorage { tab: k, origin: "https://stale.example".into(), req: 4, bytes: Some(1024) },
+            Event::SiteDataCleared { tab: k, origin: "https://stale.example".into(), req: 5, ok: true, cookies_deleted: Some(1), storage_cleared: true, error: None },
+            Event::CookiesElsewhere { tab: k, req: 6, jars: vec![1] },
+            Event::Found { tab: k, count: 4, active: 1, last: true },
+            Event::LinkStatus { tab: k, url: "https://stale-hover.example/".into(), pointer: None },
+            Event::Busy { tab: k, req: 7, busy: false },
+        ] {
+            deliver(&mut rt, &replay, ev);
+        }
+    }
+    assert_eq!(sent_since(&replay, before_cmds), vec![], "late auxiliary events must send zero commands");
+    assert!(rt.state.visible_toast().is_none(), "late auxiliary events must post no toasts");
+    assert!(rt.state.site_info.is_none() && rt.state.nav_history.open.is_none());
+    assert!(rt.state.link_status.active.is_none());
+    assert_eq!(rt.state.b.current().active, Some(active_id));
+    assert!(asleep(&rt, slept_id.0) && rt.state.b.tab(closed_id).is_none());
+    assert_state_invariants(&rt.state, "late-auxiliary-events");
+}

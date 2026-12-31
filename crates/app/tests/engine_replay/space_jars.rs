@@ -793,3 +793,52 @@ fn rehome_pages_recreates_only_in_view_and_split_pages_while_background_tabs_sta
     assert!(!sent.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == bg.0)), "background tab stays asleep: {sent:?}");
     assert!(!rt.state.created.contains(&bg) && !rt.state.page_jars.contains_key(&bg));
 }
+
+/// Resetting or deleting one Space's cookie jar closes ONLY that jar's live and held pages before
+/// `Command::DropJar`, leaving another Space's live and held pages completely untouched.
+#[test]
+fn dropping_one_spaces_jar_spares_other_spaces_live_and_held_pages() {
+    use lointain_engine::HELD_BASE;
+    let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), |_| {});
+    settle(&mut rt);
+
+    // Personal (jar 0): 1 live tab + 1 held page (HELD_BASE + 1).
+    let p_live = rt.state.open_new_tab("https://personal-live.example/").unwrap();
+    let p_held = rt.state.open_new_tab("https://personal-held.example/").unwrap();
+    settle(&mut rt);
+    rt.state.close(p_held);
+    for s in busy_with(1, "typing") {
+        let Step::Got(e) = s else { unreachable!() };
+        deliver(&mut rt, &replay, e);
+    }
+
+    // Work (jar 1): 1 live tab + 1 held page (HELD_BASE + 2).
+    let work = rt.state.b.spaces[1].id;
+    let work_jar = rt.state.b.space_jar(work).unwrap();
+    rt.state.switch_space(work);
+    let w_live = rt.state.open_new_tab("https://work-live.example/").unwrap();
+    let w_held = rt.state.open_new_tab("https://work-held.example/").unwrap();
+    settle(&mut rt);
+    rt.state.close(w_held);
+    for s in busy_with(2, "typing") {
+        let Step::Got(e) = s else { unreachable!() };
+        deliver(&mut rt, &replay, e);
+    }
+    assert_eq!(rt.state.held.tabs(), vec![p_held, w_held]);
+
+    // Reset Work's logins -> closes Work's live & held pages before DropJar(work_jar),
+    // while Personal's live tab & held page stay completely untouched.
+    let from = replay.borrow().sent.len();
+    assert!(rt.state.clear_space_logins(work));
+    settle(&mut rt);
+    let sent = replay.borrow().sent[from..].to_vec();
+
+    let pos = |cmd: &Command| sent.iter().position(|c| c == cmd).unwrap_or_else(|| panic!("{cmd:?} missing in {sent:?}"));
+    let drop_idx = pos(&Command::DropJar(work_jar.0));
+    assert!(pos(&Command::CloseTab(w_live.0)) < drop_idx, "Work live tab closes before DropJar: {sent:?}");
+    assert!(pos(&Command::CloseTab(HELD_BASE + 2)) < drop_idx, "Work held page closes before DropJar: {sent:?}");
+    assert!(!sent.contains(&Command::CloseTab(p_live.0)), "Personal live tab spared: {sent:?}");
+    assert!(!sent.contains(&Command::CloseTab(HELD_BASE + 1)), "Personal held page spared: {sent:?}");
+    assert!(rt.state.created.contains(&p_live), "Personal live tab stays created");
+    assert_eq!(rt.state.held.tabs(), vec![p_held], "Personal held page stays held");
+}
