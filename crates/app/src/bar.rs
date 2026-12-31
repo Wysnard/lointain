@@ -316,10 +316,13 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let for_agent = to_agent || modifiers::wants_task(s);
     // `count` when nothing is selected.
     let sel = if for_agent { count } else if scoped.is_some() { s.bar.sel.min(count.saturating_sub(1)) } else { s.picked(&items).unwrap_or(count) };
+    // On one line while its rest is known, whichever row is selected and whatever is held: neither
+    // changes the bar's height.
+    let one_line = raw_comp.is_some() || lointain_core::url::is_address(&s.bar.query.text);
     let completion = (scoped.is_none() && sel == 0).then_some(raw_comp).flatten();
     let vmode = scope::visual_mode(scoped, items.get(sel), &s.bar.query.text, sel);
     let tone = tone_for(&l, vmode);
-    let parts = BarParts::new(&l).scoped(scoped.is_some()).danger(tone.is_some()).one_line(completion.is_some() || lointain_core::url::is_address(&s.bar.query.text));
+    let parts = BarParts::new(&l).scoped(scoped.is_some()).danger(tone.is_some()).one_line(one_line);
 
     let placeholder: &str = match scoped {
         Some(sc) => scope::placeholder(sc, !s.bar.saved_query.trim().is_empty()),
@@ -338,9 +341,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let mut field = parts.field(&s.bar.query, &scope::field_label(scoped, s.b.in_private()), placeholder)
         .key(INPUT)
         .autofocus()
-        .on_edit(|s: &mut State| &mut s.bar.query)
+        .on_edit(query)
         .on_input_change(|s: &mut State, tx| {
-            flatten(&mut s.bar.query);
+            one_line_drop(&mut s.bar.query);
             let len = s.bar.query.text.len();
             // Typing forward re-enables inline completion; deleting keeps it dismissed.
             s.bar.completion_dismissed = len < s.bar.last_len;
@@ -359,10 +362,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             tx.instant();
         })
         .on_input_key(field_key)
-        .on_input_paste(|s: &mut State, content, _| {
-            paste(&mut s.bar.query, content.text());
-            true
-        })
         .on_physical_input(modifiers::on_input)
         .on_focus_lost(modifiers::on_focus_lost)
         .on_key_up(|s: &mut State, ev: &KeyEvent, _| {
@@ -795,23 +794,27 @@ fn ask_strip(l: &Look, look_key: u64, agent: Provider, held: bool, about: Option
     })
 }
 
-/// Pasted lines are one line here, as in any address bar: the field wraps by itself. It is the
-/// paste of a field of one line, which drops a line's end after the last word: a copied address
-/// often has one, and with a space in its place it would be words to search for.
-fn paste(q: &mut rune::TextEdit, words: &str) {
-    let one_line = q.is_single_line();
-    q.set_single_line(true);
-    q.paste(words);
-    q.set_single_line(one_line);
+/// What is typed, for each edit of the field. It is one line however many it is drawn on: pasted or
+/// dictated, a line's end becomes a space, or nothing after the last word. A copied
+/// address often has one, and with a space in its place it would be words to search for.
+fn query(s: &mut State) -> &mut rune::TextEdit {
+    s.bar.query.set_single_line(true);
+    &mut s.bar.query
 }
 
-/// The same for lines that come another way, such as text dropped on the field. Part of that edit,
-/// so undoing takes both back.
-fn flatten(q: &mut rune::TextEdit) {
+/// The same for text dropped on the field, which Rune puts in as the field is drawn, on several
+/// lines, and selects. Part of the drop, so undoing takes both back.
+fn one_line_drop(q: &mut rune::TextEdit) {
     const ENDS: [char; 4] = ['\n', '\r', '\u{2028}', '\u{2029}'];
-    if q.preedit().is_none() && q.text.contains(ENDS) {
-        q.amend_text(q.text.split(ENDS).filter(|line| !line.is_empty()).collect::<Vec<_>>().join(" "));
+    if q.preedit().is_some() || !q.text.contains(ENDS) {
+        return;
     }
+    let (from, to) = match q.range() {
+        (from, to) if from < to => (from, to),
+        _ => (0, q.text.len()),
+    };
+    let dropped = q.text[from..to].split(ENDS).filter(|line| !line.is_empty()).collect::<Vec<_>>().join(" ");
+    q.amend_text(format!("{}{dropped}{}", &q.text[..from], &q.text[to..]));
 }
 
 /// This Space's agent is on a task: words handed over join it, or come next.

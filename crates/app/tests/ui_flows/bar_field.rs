@@ -1,10 +1,11 @@
 //! The command bar's field with long text: it wraps and grows to four lines, then scrolls, and
 //! its keys are the bar's as ever.
 
+use lointain::bar_modifiers::Held;
 use lointain::state::State;
 use rune::{Key, Runtime};
 
-use crate::common::{STANDARD, click_point, cmd, press, rect_of, run_scene, type_text};
+use crate::common::{STANDARD, click_point, cmd, has_key, press, rect_of, run_scene, type_text};
 
 const ONE_LINE: f32 = 58.0;
 
@@ -16,6 +17,14 @@ fn frames(rt: &mut Runtime<State>) {
     for _ in 0..3 {
         rt.frame(1.0 / 60.0);
     }
+}
+
+fn hold_option(rt: &mut Runtime<State>, held: bool) {
+    rt.update(move |s, tx| {
+        s.bar.held = if held { Held::Option } else { Held::Nothing };
+        tx.instant();
+    });
+    frames(rt);
 }
 
 fn typed(words: &str) -> Runtime<State> {
@@ -115,6 +124,27 @@ fn an_address_pasted_with_its_line_s_end_still_opens() {
         type_text(&mut rt, "/meeting");
         press(&mut rt, Key::Enter);
         assert_eq!(rt.state.b.active_tab().map(|t| t.url.as_str()), Some("https://intranet.example/meeting"), "{end:?}");
+        // Dictated or from an input method, before what is there.
+        let mut rt = typed("/meeting");
+        rt.key(rune::KeyEvent { key: Key::Left, mods: rune::Mods { cmd: true, ..Default::default() } });
+        rt.ime(rune::Ime::Commit(format!("intranet.example{end}")));
+        press(&mut rt, Key::Enter);
+        assert_eq!(rt.state.b.active_tab().map(|t| t.url.as_str()), Some("https://intranet.example/meeting"), "{end:?}");
+    }
+}
+
+/// Text dropped on the field is one line too, and undoing takes the drop back.
+#[test]
+fn dropped_lines_are_one() {
+    for (dropped, whole) in [("intranet.example\n", "intranet.example/meeting"), ("a ferry\r\nand a hotel", "a ferry and a hotel/meeting")] {
+        let mut rt = typed("/meeting");
+        let slot = rect_of(&rt, "input-slot").unwrap();
+        rt.drop_text(dropped, Some((slot[0] + 1.0, slot[1] + 29.0)));
+        frames(&mut rt);
+        assert_eq!(rt.state.bar.query.text, whole);
+        rt.key(cmd('z'));
+        frames(&mut rt);
+        assert_eq!(rt.state.bar.query.text, "/meeting");
     }
 }
 
@@ -147,15 +177,45 @@ fn a_long_completion_stays_on_its_line() {
     assert_eq!(rt.state.bar.query.text, host);
 }
 
+/// With all but the end of such an address typed, neither ⌥ nor another row changes the height.
+#[test]
+fn a_hidden_completion_keeps_the_height() {
+    let label = "production-environment-documentation-management-dashboard-main";
+    let mut rt = run_scene("bar-empty", crate::common::COMPACT, |s| {
+        for i in 0..8 {
+            lointain_core::session::visit(&mut s.history, &format!("https://{label}.example.com/"), "Dashboard", 20 + i, 1000);
+        }
+    });
+    type_text(&mut rt, label);
+    frames(&mut rt);
+    assert!(has_key(&rt, "bar-completion") && head(&rt) == ONE_LINE);
+    hold_option(&mut rt, true);
+    assert!(!has_key(&rt, "bar-completion") && head(&rt) == ONE_LINE);
+    hold_option(&mut rt, false);
+    press(&mut rt, Key::Down);
+    frames(&mut rt);
+    assert!(!has_key(&rt, "bar-completion") && head(&rt) == ONE_LINE);
+}
+
+/// A picture on the clipboard is nothing to paste here: what was selected stays.
+#[test]
+fn pasting_a_picture_leaves_the_words() {
+    let mut rt = typed("do not erase");
+    rt.key(cmd('a'));
+    let board = rune::clipboard::memory();
+    rt.use_clipboard(&board);
+    let picture = rune::ClipboardImage::from_rgba(1, 1, &[1, 2, 3, 255]).unwrap();
+    board.set_content(rune::ClipboardContent::new("").with_image(picture));
+    rt.key(cmd('v'));
+    frames(&mut rt);
+    assert_eq!(rt.state.bar.query.text, "do not erase");
+}
+
 /// Holding ⌥ hides the count and leaves its room: wide words never wrap anew.
 #[test]
 fn holding_option_keeps_the_height() {
     let mut rt = typed(&"W".repeat(30));
     let before = head(&rt);
-    rt.update(|s, tx| {
-        s.bar.held = lointain::bar_modifiers::Held::Option;
-        tx.instant();
-    });
-    frames(&mut rt);
+    hold_option(&mut rt, true);
     assert!(before > ONE_LINE && head(&rt) == before);
 }

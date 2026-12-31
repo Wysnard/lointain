@@ -593,7 +593,11 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
     let task = lointain_core::agent_task::reads_as_task(&b.typed.text);
     let mut field = parts.field(&b.typed, &scope::field_label(b.scope.as_ref(), false), placeholder)
         .key("live-bar")
-        .on_edit(|s: &mut Docs| &mut s.play.bar.typed)
+        .on_edit(|s: &mut Docs| {
+            // Pasted lines are one, as in the browser.
+            s.play.bar.typed.set_single_line(true);
+            &mut s.play.bar.typed
+        })
         .on_input_change(|s: &mut Docs, tx: &mut Tx| {
             bar_of(s).changed();
             tx.instant();
