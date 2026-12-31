@@ -612,3 +612,55 @@ fn a_move_in_after_a_folder_by_hand_and_after_undo_comes_out_the_same() {
         let _ = std::fs::remove_dir_all(d);
     }
 }
+
+/// A file is the browser's own only when that is the one way to read it: Safari without access.
+#[test]
+fn a_file_counts_as_the_browsers_only_when_the_browser_cannot_be_read() {
+    let home = temp_fixture_dir("file-home");
+    let file = home.join("bookmarks.html");
+    std::fs::write(&file, r#"<DL><DT><H3>Edge things</H3><DL><DT><A HREF="https://edge.example/">E</A></DL></DL>"#).unwrap();
+    for (kind, locked) in [(BrowserKind::Chrome, false), (BrowserKind::Safari, true)] {
+        let mut rt = settled_scene("settings-general-import-plan", (1280.0, 860.0));
+        rt.state.dir = home.clone();
+        let (file, profile) = (file.clone(), home.join("Safari"));
+        rt.update(move |s, _| {
+            for b in s.bookmark_import.browsers.iter_mut().filter(|b| b.kind == kind) {
+                (b.needs_permission, b.profile_path) = (locked, Some(profile.clone()));
+            }
+            s.bookmark_import.file_of = Some(kind);
+            bookmark_import::load_file_sync(s, &file).unwrap();
+            assert!(bookmark_import::run_import(s));
+        });
+        assert_eq!(home.join("imports.json").exists(), locked, "{kind:?}");
+    }
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// What the person removed stays away, the page says so, and one button brings it back.
+#[test]
+fn what_was_removed_stays_away_until_asked_for() {
+    let dir = chrome_with("removed", 2);
+    let home = temp_fixture_dir("removed-home");
+    let mut rt = looking_at_chrome(&dir);
+    rt.state.dir = home.clone();
+    wait_until_read(&mut rt);
+    rt.click("settings-import-everything");
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, _| {
+        let id = *s.b.tabs.iter().find(|(_, t)| t.url == "https://loose.example/").unwrap().0;
+        s.b.close_tab(id).unwrap();
+        bookmark_import::select_browser(s, BrowserKind::Chrome);
+    });
+    wait_until_read(&mut rt);
+    let added = |rt: &Runtime<State>| rt.state.bookmark_import.plan.as_ref().map(|p| (p.bookmarks_added, p.removed)).unwrap();
+    assert_eq!(added(&rt), (0, 1));
+    rt.click("settings-import-again-removed");
+    rt.frame(1.0 / 60.0);
+    assert_eq!(added(&rt), (1, 0));
+    rt.click("settings-import-everything");
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.b.tabs.values().any(|t| t.url == "https://loose.example/"));
+    for d in [dir, home] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}

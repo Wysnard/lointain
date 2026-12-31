@@ -8420,3 +8420,11 @@ ts	id	event	commit	hash	note	result
 2026-12-31T06:57:12Z	bookmark-import	sync	ba9f2846	68112239e89dfdc4	judge round 4: what went whole and what was put by hand are kept apart; random sequences of steps	holds
 2026-12-31T06:57:12Z	import-sources	run	ba9f2846	48a33a7cb1b90a80	exit 0, 0.2 s	holds
 2026-12-31T06:57:12Z	import-sources	sync	ba9f2846	48a33a7cb1b90a80	judge round 4: what went whole and what was put by hand are kept apart; random sequences of steps	holds
+2026-12-31T07:09:44Z	duplicate-and-import	mutate	6f8f3832	cb36f110d14c4a9c	killed 14, survived 3, invalid 0. 17 planted. Report in verify/mutation/duplicate-and-import.txt	killed 14 of 17
+2026-12-31T07:11:40Z	duplicate-and-import	mutate	6f8f3832	7ef3f53465734385	killed 17, survived 0, invalid 0. 17 planted. Report in verify/mutation/duplicate-and-import.txt	killed 17 of 17
+2026-12-31T07:11:41Z	duplicate-and-import	run	6f8f3832	7ef3f53465734385	exit 0, 0.4 s	holds
+2026-12-31T07:11:41Z	duplicate-and-import	sync	6f8f3832	7ef3f53465734385	judge round 5: each thing a source brought is noted once, wherever it goes	holds
+2026-12-31T07:11:41Z	bookmark-import	run	6f8f3832	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T07:11:41Z	bookmark-import	sync	6f8f3832	68112239e89dfdc4	judge round 5: each thing a source brought is noted once, wherever it goes	holds
+2026-12-31T07:11:41Z	import-sources	run	6f8f3832	48a33a7cb1b90a80	exit 0, 0.2 s	holds
+2026-12-31T07:11:42Z	import-sources	sync	6f8f3832	48a33a7cb1b90a80	judge round 5: each thing a source brought is noted once, wherever it goes	holds

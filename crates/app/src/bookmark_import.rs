@@ -487,7 +487,8 @@ pub fn run_import(s: &mut State) -> bool {
             let source = found.and_then(|b| Some(migrate::home_source(b.kind, b.profile_path.as_ref()?)));
             let before = s.bookmark_import.origins.clone();
             if let Some(source) = source {
-                migrate::put_by_hand(s, &source, space);
+                let urls: Vec<String> = s.bookmark_import.preview.folders.iter().filter(|f| f.selected).flat_map(|f| &f.bookmarks).map(|l| l.url.clone()).collect();
+                migrate::brought_by_hand(s, &source, urls.iter().map(String::as_str));
             }
             if outcome.links_added > 0 {
                 migrate::offer_to_take_back(s, undo, before);

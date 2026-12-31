@@ -61,14 +61,44 @@
  },
  {
   "file": "crates/core/src/import.rs",
-  "find": "        before.extend(crate::bookmark_import::kept_keys(b, other));\n",
-  "replace": "        let _ = other;\n",
-  "why": "bookmarks put somewhere by hand come again"
- },
- {
-  "file": "crates/core/src/import.rs",
   "find": "origins.space(b, &bundle.home.source).or(first).unwrap_or(space)",
   "replace": "first.unwrap_or(space)",
   "why": "old bookmarks do not stay where they went"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "true if everywhere.contains(&key_of(url)) => Before::Here,",
+  "replace": "true if false => Before::Here,",
+  "why": "what was sorted into another Space comes twice"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "true if self.settled => Before::Removed,",
+  "replace": "true if false => Before::Removed,",
+  "why": "what was removed comes back unasked"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "settled: !again && origins.space(b, source).is_some()",
+  "replace": "settled: !again",
+  "why": "a Space that is gone can never start over"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "settled: !again && origins",
+  "replace": "settled: origins",
+  "why": "asking for what was removed brings nothing"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "        origins.note(from);",
+  "replace": "",
+  "why": "what a Space brought is not noted"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "Before::Removed => summary.removed += 1,",
+  "replace": "Before::Removed => {}",
+  "why": "archived tabs that were removed are not said"
  }
 ]

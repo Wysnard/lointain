@@ -228,19 +228,15 @@ pub enum Rest {
     Apart(String),
 }
 
-/// Where it goes when the person says nothing: where it went before; else beside the bookmarks of it
-/// that were put somewhere by hand, or into `space`; and into a Space of its own when more folders
-/// would come there than leave New tab in sight.
+/// Where it goes when the person says nothing: where it went before, else a Space of its own when more
+/// folders would come into `space` than leave New tab in sight, else `space`.
 pub fn rest_of(s: &State, kind: BrowserKind, bundle: &ImportBundle, origins: &Origins, space: SpaceId) -> Rest {
-    let source = &bundle.home.source;
-    if let Some(before) = origins.space(&s.b, source) {
+    if let Some(before) = origins.space(&s.b, &bundle.home.source) {
         return Rest::In(before);
     }
-    let by_hand = origins.by_hand(&s.b, source).into_iter().find(|id| !origins.of_another(&s.b, source, *id));
-    let into = by_hand.unwrap_or(space);
     let home = ImportBundle { home: bundle.home.clone(), ..Default::default() };
-    let folders: usize = plan_import(&s.b, into, &home, origins).spaces.iter().map(|a| a.folders).sum();
-    if folders > FOLDERS_IN_SIGHT { Rest::Apart(kind.short().to_string()) } else { Rest::In(into) }
+    let folders: usize = plan_import(&s.b, space, &home, origins).spaces.iter().map(|a| a.folders).sum();
+    if folders > FOLDERS_IN_SIGHT { Rest::Apart(kind.short().to_string()) } else { Rest::In(space) }
 }
 
 /// A normal Space, for what must name one.
@@ -280,10 +276,10 @@ fn save_origins(dir: &Path, origins: &Origins) {
     }
 }
 
-/// Bookmarks of `source` were put in `space` by themselves.
-pub fn put_by_hand(s: &mut State, source: &str, space: SpaceId) {
+/// The person brought some bookmarks of `source` by themselves.
+pub fn brought_by_hand<'a>(s: &mut State, source: &str, urls: impl IntoIterator<Item = &'a str>) {
     let mut origins = load_origins(&s.dir);
-    origins.put_by_hand(&s.b, source, space);
+    origins.brought_by_hand(source, urls);
     save_origins(&s.dir, &origins);
     s.bookmark_import.origins = origins;
 }

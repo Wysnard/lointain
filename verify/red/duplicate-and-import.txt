@@ -1,27 +1,27 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib -- duplicate:: import::
-# defect: crates/core/src/import.rs:1109 edit: a pin that went to another page comes twice
+# defect: crates/core/src/import.rs:1187 edit: a pin that went to another page comes twice
 # exit: 101
-# digest: 85986fdc36bad07c
-FAIL  duplicate-and-import. a planted defect made the check fail at crates/core/src/import.rs:1109: edit: a pin that went to another page comes twice (exit 101)
-running 37 tests
-................................ 32/37
-import::tests::each_part_of_a_space_lands_under_the_feature_that_does_the_same --- FAILED
-....
+# digest: 4fe1881366e663a0
+FAIL  duplicate-and-import. a planted defect made the check fail at crates/core/src/import.rs:1187: edit: a pin that went to another page comes twice (exit 101)
+running 38 tests
+................ 16/38
+import::tests::a_site_the_person_pinned_is_not_pinned_twice --- FAILED
+.....................
 failures:
 
----- import::tests::each_part_of_a_space_lands_under_the_feature_that_does_the_same stdout ----
+---- import::tests::a_site_the_person_pinned_is_not_pinned_twice stdout ----
 
-thread 'import::tests::each_part_of_a_space_lands_under_the_feature_that_does_the_same' (35504346) panicked at crates/core/src/import.rs:1712:9:
+thread 'import::tests::a_site_the_person_pinned_is_not_pinned_twice' (35587802) panicked at crates/core/src/import.rs:2004:9:
 assertion `left == right` failed
-  left: ImportSummary { spaces: [Arrived { space: SpaceId(1), name: "Atelier", fresh: false, pins: 1, links: 0, folders: 0, tabs: 0 }], archive_space: None, bookmarks_added: 0, pinned_added: 1, history_added: 0, tabs_added: 0, archived_added: 0, spaces_added: 0, folders_added: 0, already: 3, left_out: 0 }
- right: ImportSummary { spaces: [], archive_space: None, bookmarks_added: 0, pinned_added: 0, history_added: 0, tabs_added: 0, archived_added: 0, spaces_added: 0, folders_added: 0, already: 3, left_out: 0 }
+  left: (1, 2)
+ right: (0, 1)
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    import::tests::each_part_of_a_space_lands_under_the_feature_that_does_the_same
+    import::tests::a_site_the_person_pinned_is_not_pinned_twice
 
-test result: FAILED. 36 passed; 1 failed; 0 ignored; 0 measured; 412 filtered out; finished in 0.17s
+test result: FAILED. 37 passed; 1 failed; 0 ignored; 0 measured; 412 filtered out; finished in 0.24s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

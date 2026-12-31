@@ -158,10 +158,14 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
     if !rest_words.is_empty() {
         words = words.child(line(l, format!("{}.", rest_words.join(" · "))).key("settings-import-plan-parts"));
     }
-    if !new {
+    if !new && plan.removed == 0 {
         words = words.child(line(l, "Everything is already here."));
     }
-    words = words.children(left_behind(plan).map(|w| line(l, w))).child(line(l, format!("Passwords, logins and extensions stay in {from}.")));
+    let stays = match kind {
+        BrowserKind::Safari => "Passwords, logins, extensions, open tabs, tab groups and other profiles",
+        _ => "Passwords, logins and extensions",
+    };
+    words = words.children(left_behind(plan).map(|w| line(l, w))).child(line(l, format!("{stays} stay in {from}.")));
     let title = if new { format!("Everything from {from}") } else { format!("You have moved in from {from}") };
     // The button stands beside the title, in sight in the smallest window too.
     let head = row().w_full().min_w(0.0).gap(11.0).center_y()
@@ -174,6 +178,24 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
         card = card.child(unread(l, kind, &found.unread).key("settings-import-plan-unread"));
     }
     card = card.children(locked(l, kind, &found.locked));
+    if plan.removed > 0 {
+        let words = format!("{} here since, and stay away.", count(plan.removed, "thing that came before was removed", "things that came before were removed"));
+        card = card.child(
+            row().w_full().min_w(0.0).gap(12.0).center_y().child(line(l, words).grow(1.0).min_w(0.0)).child(
+                Button::new(l, "Bring back too")
+                    .small()
+                    .press(|s: &mut State, tx| {
+                        if let Some(Ok(found)) = &mut s.bookmark_import.found {
+                            found.again = true;
+                        }
+                        replan(s);
+                        tx.animated();
+                    })
+                    .label("Bring back what was removed here too")
+                    .key("settings-import-again-removed"),
+            ),
+        );
+    }
     // Only when something has no Space there: Arc's all have.
     if !found.home.is_empty() {
         let picked = match &st.rest {
@@ -205,10 +227,11 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
         let crowd = crowd.is_some_and(|a| a.folders > lointain_core::import::FOLDERS_IN_SIGHT);
         let before = known.and_then(|id| s.b.space(id)).filter(|sp| sp.id.0.to_string() != picked);
         let why = match before {
-            Some(sp) => format!("It went into {} before. Here it comes a second time.", sp.name),
+            Some(sp) => format!("It went into {} before. Only what is new goes here.", sp.name),
             None if known.is_some() => "Where it went before".to_string(),
             None if picked == NEW && crowd => "So many folders would push New tab out of sight in a Space you use.".to_string(),
             None if crowd => "So many folders push New tab out of sight there. A new Space keeps them apart.".to_string(),
+            None if kind == BrowserKind::Safari => "Favorites, bookmarks and Reading List".to_string(),
             None => "Bookmarks, pins and tabs of its main profile".to_string(),
         };
         let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text("Goes into").font(l.font(13.0, 600.0)).color(l.foreground)).child(line(l, why));
