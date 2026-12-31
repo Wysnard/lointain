@@ -661,6 +661,11 @@ pub fn serving_a_run() -> bool {
     SERVING.with(|r| r.borrow().is_some())
 }
 
+/// Exact deadlines of currently in-flight `ActiveOp`s (for tests; read-only).
+pub fn active_op_deadlines() -> Vec<Instant> {
+    OPS.with(|o| o.borrow().iter().map(|(_, op)| op.deadline()).collect())
+}
+
 fn push_op(op: ActiveOp) {
     let tag = SERVING.with(|r| r.borrow().clone());
     OPS.with(|o| o.borrow_mut().push((tag, op)));

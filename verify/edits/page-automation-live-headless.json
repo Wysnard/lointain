@@ -58,5 +58,47 @@
   "find": "if !self.tabs.contains_key(&tab) {",
   "replace": "if false {",
   "why": "HeadlessWorld Focus accepts nonexistent tab id"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "push_op(ActiveOp::PressFinish { cdp_id: cid, key, deadline: Instant::now() + Duration::from_secs(10), reply });",
+  "replace": "push_op(ActiveOp::PressFinish { cdp_id: cid, key, deadline: Instant::now() + Duration::from_secs(30), reply });",
+  "why": "live Press loses its 10s deadline budget"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let params = serde_json::json!({ \"format\": \"png\", \"captureBeyondViewport\": full_page }).to_string();",
+  "replace": "let params = serde_json::json!({ \"format\": \"png\", \"captureBeyondViewport\": !full_page }).to_string();",
+  "why": "live Screenshot inverts full_page captureBeyondViewport flag"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "push_eval(s, tab, &expr, EvalKind::Raw, reply);",
+  "replace": "push_eval(s, tab, &expr, EvalKind::Snapshot, reply);",
+  "why": "live Eval decodes result with wrong EvalKind"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "push_eval(s, tab, &snapshot_js(interactive_only), EvalKind::Snapshot, reply);",
+  "replace": "push_eval(s, tab, &snapshot_js(!interactive_only), EvalKind::Snapshot, reply);",
+  "why": "live Snapshot inverts interactive_only flag"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "push_eval(s, tab, &scroll_js(&dir, amount, selector.as_deref()), EvalKind::Scroll, reply);",
+  "replace": "push_eval(s, tab, &scroll_js(&dir, amount, selector.as_deref()), EvalKind::Raw, reply);",
+  "why": "live Scroll decodes error/result with wrong EvalKind"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "deadline: now + Duration::from_millis(timeout_ms.max(500)).min(MAX_OP),",
+  "replace": "deadline: now + Duration::from_millis(timeout_ms.max(500)),",
+  "why": "live Wait stops capping timeout at MAX_OP (60s)"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "next_ops.push(ActiveOp::ClickFinish { cdp_id: final_id, tab, target, meta: v, deadline, reply });",
+  "replace": "next_ops.push(ActiveOp::ClickFinish { cdp_id: final_id, tab, target, meta: v, deadline: Instant::now() + Duration::from_secs(15), reply });",
+  "why": "live Click resets its 15s deadline on ClickFinish instead of sharing one budget"
  }
 ]

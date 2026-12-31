@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- page_automation::live_ page_automation::headless_ page_automation::drift_ page_automation::depth_headless_
 mutate page-automation-live-headless
 files crates/app/src/ipc.rs, crates/app/src/cli.rs
-planted 10 edits from the list you wrote.
-killed    10. The check failed on a planted defect.
+planted 17 edits from the list you wrote.
+killed    17. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     10 of 10 caught of the defects that ran, 100%.
+score     17 of 17 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,13 +13,20 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/ipc.rs:800  edit: live Click skips post-click checkbox state_js readback. exit 101
-  killed    crates/app/src/ipc.rs:1327  edit: live Goto stops rejecting nonexistent explicit tab id. exit 101
-  killed    crates/app/src/ipc.rs:877  edit: live GotoWait accepts premature loading:false without saw_loading. exit 101
-  killed    crates/app/src/ipc.rs:1368  edit: live Text fallback error message drifts unexpectedly. exit 101
-  killed    crates/app/src/ipc.rs:820  edit: live Type skips state_js readback and Enter submission. exit 101
+  killed    crates/app/src/ipc.rs:805  edit: live Click skips post-click checkbox state_js readback. exit 101
+  killed    crates/app/src/ipc.rs:1332  edit: live Goto stops rejecting nonexistent explicit tab id. exit 101
+  killed    crates/app/src/ipc.rs:882  edit: live GotoWait accepts premature loading:false without saw_loading. exit 101
+  killed    crates/app/src/ipc.rs:1373  edit: live Text fallback error message drifts unexpectedly. exit 101
+  killed    crates/app/src/ipc.rs:825  edit: live Type skips state_js readback and Enter submission. exit 101
   killed    crates/app/src/cli.rs:1267  edit: HeadlessWorld::drain drops Event::Url redirect updates. exit 101
   killed    crates/app/src/cli.rs:1359  edit: HeadlessWorld::open_or_goto drops Command::Navigate on existing tab. exit 101
   killed    crates/app/src/cli.rs:1474  edit: HeadlessWorld Click ignores meta.done shortcut and double-clicks. exit 101
   killed    crates/app/src/cli.rs:1441  edit: HeadlessWorld Close fails to send Command::CloseTab. exit 101
   killed    crates/app/src/cli.rs:1430  edit: HeadlessWorld Focus accepts nonexistent tab id. exit 101
+  killed    crates/app/src/ipc.rs:1415  edit: live Press loses its 10s deadline budget. exit 101
+  killed    crates/app/src/ipc.rs:1385  edit: live Screenshot inverts full_page captureBeyondViewport flag. exit 101
+  killed    crates/app/src/ipc.rs:1368  edit: live Eval decodes result with wrong EvalKind. exit 101
+  killed    crates/app/src/ipc.rs:1363  edit: live Snapshot inverts interactive_only flag. exit 101
+  killed    crates/app/src/ipc.rs:1378  edit: live Scroll decodes error/result with wrong EvalKind. exit 101
+  killed    crates/app/src/ipc.rs:1440  edit: live Wait stops capping timeout at MAX_OP (60s). exit 101
+  killed    crates/app/src/ipc.rs:788  edit: live Click resets its 15s deadline on ClickFinish instead of sharing one budget. exit 101
