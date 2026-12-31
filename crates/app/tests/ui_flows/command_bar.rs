@@ -185,6 +185,28 @@ fn bar_settings_has_single_extensions_and_mods_section_unique_keys_and_working_k
     );
 }
 
+/// A setting's value is words at its row's end; a shortcut's is a key cap for each of its keys, so
+/// the number of the row is not read as one more of them.
+#[test]
+fn a_shortcut_is_drawn_as_keys_and_a_setting_as_words() {
+    let scoped = |scope: CommandScope| {
+        run_scene("bar-settings", (1320.0, 860.0), move |s| s.bar.scope = Some(BarScope::Command(scope)))
+    };
+    let in_row = |rt: &Runtime<State>, title: &str, key: &str| {
+        let els = rt.elements();
+        let row = els.iter().find(|e| !e.exiting && e.role == "option" && e.label.as_deref() == Some(title)).unwrap_or_else(|| panic!("no row {title}"));
+        let within = format!("{}/", row.path);
+        els.iter().filter(|e| !e.exiting && e.path.starts_with(&within) &&e.key.as_deref().is_some_and(|k| k.starts_with(key))).count()
+    };
+    let rt = scoped(CommandScope::Settings);
+    assert_eq!((in_row(&rt, "Keep history for", "row-value"), in_row(&rt, "Keep history for", "row-keys")), (1, 0));
+    let ends: Vec<f32> = rt.elements().iter().filter(|e| !e.exiting && e.key.as_deref() == Some("row-value")).skip(1).map(|e| e.rect[0] + e.rect[2]).collect();
+    assert!(ends.len() > 12 && ends.iter().all(|x| (x - ends[0]).abs() < 0.5), "values stand in one column, numbered or not: {ends:?}");
+    let rt = scoped(CommandScope::Shortcuts);
+    assert_eq!((in_row(&rt, "Close tab", "row-value"), in_row(&rt, "Close tab", "row-keys")), (0, 1));
+    assert_eq!(in_row(&rt, "Next tab", "row-keys"), 2, "every key of a command");
+}
+
 #[test]
 fn suggestions_name_their_provider_once() {
     for size in [COMPACT, STANDARD] {

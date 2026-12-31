@@ -437,7 +437,7 @@ pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
                 subtitle: "This Space · custom hex colour".into(),
                 action_label: "Apply",
                 target: FollowupTarget::Mod(format!("{OWN}{hex}")),
-                badge: Some("Hex"),
+                badge: Some("Hex"), value: None,
                 group: Some("THIS SPACE"),
                 danger: false,
             });
@@ -449,7 +449,7 @@ pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
                 subtitle: "Type 3 or 6 hex digits, e.g. #F2A65A".into(),
                 action_label: "Keep typing",
                 target: FollowupTarget::Prompt,
-                badge: Some("Hex"),
+                badge: Some("Hex"), value: None,
                 group: Some("THIS SPACE"),
                 danger: false,
             });
@@ -463,7 +463,7 @@ pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
                     subtitle: String::new(),
                     action_label: "Apply",
                     target: FollowupTarget::Mod(format!("{COLOUR}{i}")),
-                    badge: None,
+                    badge: None, value: None,
                     group: Some("SPACE COLOUR"),
                     danger: false,
                 });
@@ -477,7 +477,7 @@ pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
             subtitle: String::new(),
             action_label: "Apply",
             target: FollowupTarget::Mod(format!("{GLASS}{name}")),
-            badge: None,
+            badge: None, value: None,
             group: Some("TRANSPARENCY · ALL SPACES"),
             danger: false,
         });

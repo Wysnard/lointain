@@ -393,7 +393,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("history"),
         field: "keep_days",
         title: "Keep history for",
-        description: "Days a visited page stays in history before it is deleted for good (0 = forever). A change takes effect at the next start, or about a day later",
+        description: "Older visits are deleted for good, at the next start or about a day later",
         keywords: "history visits pages delete expire old retention privacy days months year forever",
         section: SettingSection::General,
         kind: SettingKind::Days(KEEP_HISTORY_CHOICES, "Forever"),
@@ -470,7 +470,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("search"),
         field: "url",
         title: "Search engine URL",
-        description: "Search URL template with {} where query words go",
+        description: "Where a search goes, with {} for your words",
         keywords: "search engine url query template custom",
         section: SettingSection::Search,
         kind: SettingKind::SearchUrl,
@@ -481,7 +481,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("search"),
         field: "suggest",
         title: "Search suggestions",
-        description: "Autocomplete suggestions in the command bar (auto, off, or URL with {})",
+        description: "Searches offered in the command bar as you type",
         keywords: "autocomplete autosuggest predictions search suggestions",
         section: SettingSection::Search,
         kind: SettingKind::Suggest,
@@ -492,7 +492,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: None,
         field: "restore_session",
         title: "Restore previous session",
-        description: "Bring back the tabs you had open when Lointain starts (Spaces, folders, pinned and kept tabs always come back)",
+        description: "Bring back open tabs. Spaces, folders, pinned and kept tabs always return",
         keywords: "session startup reopen tabs history",
         section: SettingSection::Tabs,
         kind: SettingKind::Bool,
@@ -503,7 +503,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("tabs"),
         field: "sleep_after",
         title: "Sleep tabs after",
-        description: "Minutes a tab stays out of view before its page is let go (0 = never)",
+        description: "How long a tab stays out of view before its page is let go",
         keywords: "sleeping tabs asleep unload discard suspend memory idle minutes never wake",
         section: SettingSection::Tabs,
         kind: SettingKind::Minutes(SLEEP_AFTER_CHOICES),
@@ -514,7 +514,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("tabs"),
         field: "max_awake",
         title: "Tabs kept awake",
-        description: "Past this many, the tab you left longest ago sleeps 30 s after you leave it (0 = no limit)",
+        description: "Past this many, the tab you left longest ago goes to sleep",
         keywords: "awake tabs limit memory ram sleep cap unlimited",
         section: SettingSection::Tabs,
         kind: SettingKind::Count(MAX_AWAKE_CHOICES),
@@ -525,7 +525,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("shelf"),
         field: "keep_days",
         title: "Delete shelved items after",
-        description: "Days a folder or Space you let go stays on the shelf before it is deleted for good, a Space with its logins (0 = never)",
+        description: "What you let go is then deleted for good, a Space with its logins",
         keywords: "shelf shelved let go archive delete expire keep days weeks forever never folders spaces",
         section: SettingSection::Tabs,
         kind: SettingKind::Days(KEEP_DAYS_CHOICES, "Never"),
@@ -536,7 +536,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("sidebar"),
         field: "swipe_spaces",
         title: "Swipe between Spaces",
-        description: "Swipe sideways with two fingers on the sidebar to move to the next or previous Space",
+        description: "Two fingers sideways on the sidebar go to the next or previous Space",
         keywords: "swipe gesture trackpad two fingers horizontal scroll switch spaces arc",
         section: SettingSection::Spaces,
         kind: SettingKind::Bool,
@@ -547,7 +547,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("privacy"),
         field: "save_passwords",
         title: "Offer to save passwords",
-        description: "Chromium offers to save passwords, in the Space you type them in. Off by default: a password manager extension does it better",
+        description: "Kept in the Space you type them in. A password manager does it better",
         keywords: "passwords password manager save remember login credentials keychain chromium bitwarden 1password privacy",
         section: SettingSection::Spaces,
         kind: SettingKind::Bool,
@@ -558,7 +558,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("agents"),
         field: "ask",
         title: "Ask your agent from the command bar",
-        description: "⌥↵ hands what you typed to your agent, which works in your Space with the accounts you are signed in to there",
+        description: "⌥↵ hands it what you typed. It works in your Space, with your accounts there",
         keywords: "agent agents claude code ask task hand automate assistant option return",
         section: SettingSection::Agent,
         kind: SettingKind::Bool,
@@ -569,7 +569,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("agents"),
         field: "program",
         title: "Agent for your tasks",
-        description: "The agent your tasks go to: Claude Code or Codex.",
+        description: "The agent your tasks go to: Claude Code or Codex",
         keywords: "agent agents claude code codex openai anthropic chatgpt program which switch choose",
         section: SettingSection::Agent,
         kind: SettingKind::Enum(AGENT_PROGRAM_CHOICES),
@@ -591,7 +591,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("sidebar"),
         field: "extension_open",
         title: "Open extensions in",
-        description: "Open extensions in a small popup window over the page (default) or a full tab",
+        description: "A small popup over the page, or a full tab",
         keywords: "extension open tab page popover popup bitwarden",
         section: SettingSection::Extensions,
         kind: SettingKind::Enum(SIDEBAR_EXTENSION_OPEN_CHOICES),
@@ -613,7 +613,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("sidebar"),
         field: "pinned_extensions",
         title: "Pinned dock extensions",
-        description: "Extension ids kept in the sidebar's dock, in order (empty: every extension with a page)",
+        description: "The extensions the dock shows, in order, by their ids",
         keywords: "extensions pin dock toolbar sidebar buttons",
         section: SettingSection::Extensions,
         kind: SettingKind::StringList {
@@ -628,7 +628,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: None,
         field: "extensions",
         title: "Unpacked extensions",
-        description: "Chrome extension folders loaded at startup (applies on next launch)",
+        description: "Folders loaded when Lointain starts. A change waits for the next start",
         keywords: "chrome extensions addons unpacked folders",
         section: SettingSection::Extensions,
         kind: SettingKind::StringList {
@@ -793,8 +793,12 @@ pub fn parse_value(spec: &SettingSpec, raw: &str) -> Result<TomlValue, String> {
     let trimmed = raw.trim();
     let parsed = match spec.kind {
         SettingKind::Bool => TomlValue::Bool(parse_bool(spec.key, trimmed)?),
-        SettingKind::Enum(_)
-        | SettingKind::Text { .. }
+        // A choice by the name it has on screen too: "Full tab" is `tab`.
+        SettingKind::Enum(choices) => {
+            let named = choices.iter().find(|(_, label)| label.eq_ignore_ascii_case(trimmed));
+            TomlValue::Str(named.map_or(raw, |(canon, _)| *canon).to_string())
+        }
+        SettingKind::Text { .. }
         | SettingKind::NonEmptyText { .. }
         | SettingKind::SearchUrl
         | SettingKind::DownloadsFolder
@@ -917,7 +921,8 @@ pub fn display_value(cfg: &Config, spec: &SettingSpec) -> String {
         },
         TomlValue::StrArray(items) => {
             if items.is_empty() {
-                "None".into()
+                // With none chosen, the dock shows every extension that has a page.
+                if spec.id == SettingId::SidebarPinnedExtensions { "All".into() } else { "None".into() }
             } else {
                 items.join(", ")
             }

@@ -208,7 +208,9 @@ impl<'a> Segmented<'a> {
             let mut b = row()
                 .key(format!("{key}-{val}"))
                 .h(26.0)
-                .px(if !stretch { if glyph.is_some() { 7.5 } else { 11.0 } } else if crowded { 2.0 } else { 5.0 })
+                // Stretched, the words are in the middle of what there is: room at their ends would
+                // only cut them short in a small pane.
+                .px(if stretch { 2.0 } else if glyph.is_some() { 7.5 } else { 11.0 })
                 .center()
                 .radius((r - 2.0).max(4.0))
                 .child(words);

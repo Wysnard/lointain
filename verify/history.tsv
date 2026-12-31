@@ -8388,6 +8388,13 @@ ts	id	event	commit	hash	note	result
 2026-12-31T05:46:40Z	rank-prefix	sync	b8722c42	806e42c2d79c1b05	Everyday order for ties, exact title of several words over a longer one, singular finds a plural title, commands with nothing to act on skipped; the history pass is untouched	holds
 2026-12-31T05:46:40Z	rank-equivalence	run	b8722c42	d8a6f6a2266c710f	exit 0, 1.4 s	holds
 2026-12-31T05:46:42Z	rank-equivalence	sync	b8722c42	d8a6f6a2266c710f	Everyday order for ties, exact title of several words over a longer one, singular finds a plural title, commands with nothing to act on skipped; the history pass is untouched	holds
+2026-12-31T05:52:03Z	bar-settings-plain	add	491ab542	79646cb6a55c31fa	In the bar's settings list, a setting's own choices and the shortcuts, no row says a setting's key or a command's id, whatever is typed; typing a key finds its setting, first when the key has a dot or an underscore, with its value; and every description fits its line	unchecked
+2026-12-31T05:52:07Z	bar-settings-plain	run	491ab542	79646cb6a55c31fa	exit 0, 0.4 s	holds
+2026-12-31T05:53:20Z	bar-settings-plain	mutate	491ab542	79646cb6a55c31fa	killed 1, survived 11, invalid 0. 12 planted of 66 possible, seed 1. Report in verify/mutation/bar-settings-plain.txt	killed 1 of 12
+2026-12-31T05:55:20Z	bar-settings-plain	mutate	491ab542	79646cb6a55c31fa	killed 8, survived 2, invalid 0. 10 planted. Report in verify/mutation/bar-settings-plain.txt	killed 8 of 10
+2026-12-31T05:55:32Z	bar-settings-plain	run	491ab542	fe2b2a01bcecbaa3	exit 0, 22.5 s	holds
+2026-12-31T05:58:07Z	bar-settings-plain	mutate	491ab542	fe2b2a01bcecbaa3	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/bar-settings-plain.txt	killed 10 of 10
+2026-12-31T05:58:15Z	bar-settings-plain	sync	491ab542	fe2b2a01bcecbaa3	read the test and the row builders in scope.rs and the descriptions in settings.rs; 10 of 10 planted defects caught	holds
 2026-12-31T06:00:45Z	everyday-words	mutate	37938136	90dfe7f51d703a9d	killed 14, survived 1, invalid 0. 15 planted. Report in verify/mutation/everyday-words.txt	killed 14 of 15
 2026-12-31T06:04:07Z	everyday-words	mutate	37938136	90dfe7f51d703a9d	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/everyday-words.txt	killed 15 of 15
 2026-12-31T06:04:07Z	everyday-words	run	37938136	90dfe7f51d703a9d	exit 0, 1.6 s	holds
@@ -8398,6 +8405,9 @@ ts	id	event	commit	hash	note	result
 2026-12-31T06:04:35Z	rank-equivalence	sync	37938136	4d7af023bb39bdd7	Judge round 1: a later title word's start no longer leads, other names need their last word, Sleep only for its own words; the history pass and score are untouched	holds
 2026-12-31T06:04:35Z	score-early-reject	run	37938136	90dfe7f51d703a9d	exit 0, 0.6 s	holds
 2026-12-31T06:04:36Z	score-early-reject	sync	37938136	90dfe7f51d703a9d	Judge round 1: a later title word's start no longer leads, other names need their last word, Sleep only for its own words; the history pass and score are untouched	holds
+2026-12-31T06:13:37Z	bar-settings-plain	run	a07bb22c	435c501e4fae39cd	exit 0, 0.2 s	holds
+2026-12-31T06:15:13Z	bar-settings-plain	mutate	a07bb22c	435c501e4fae39cd	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/bar-settings-plain.txt	killed 10 of 10
+2026-12-31T06:15:22Z	bar-settings-plain	sync	a07bb22c	435c501e4fae39cd	read the rows, what_fits, plain_error and all_keys after round 1; 10 of 10 planted defects caught	holds
 2026-12-31T06:19:24Z	everyday-words	mutate	5e0be29c	b226d88cc7dcd059	killed 17, survived 1, invalid 0. 18 planted. Report in verify/mutation/everyday-words.txt	killed 17 of 18
 2026-12-31T06:20:04Z	everyday-words	run	5e0be29c	b226d88cc7dcd059	exit 0, 1.2 s	holds
 2026-12-31T06:20:06Z	everyday-words	sync	5e0be29c	b226d88cc7dcd059	Judge round 2: an everyday command typed by name leads over pages and none is crowded out; page commands need a website; small words are no names	holds
@@ -8405,12 +8415,15 @@ ts	id	event	commit	hash	note	result
 2026-12-31T06:20:10Z	rank-prefix	sync	5e0be29c	b226d88cc7dcd059	Judge round 2: an everyday command typed by name leads over pages and none is crowded out; page commands need a website; small words are no names	holds
 2026-12-31T06:20:11Z	rank-equivalence	run	5e0be29c	3ae64a6c0ceddb20	exit 0, 2 s	holds
 2026-12-31T06:20:13Z	rank-equivalence	sync	5e0be29c	3ae64a6c0ceddb20	Judge round 2: an everyday command typed by name leads over pages and none is crowded out; page commands need a website; small words are no names	holds
+2026-12-31T06:29:11Z	bar-settings-plain	mutate	50bf41bd	3bff652a3b4cb2b5	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/bar-settings-plain.txt	killed 10 of 10
 2026-12-31T06:29:31Z	everyday-words	run	a587a0df	26c809d15cc7c151	exit 0, 0.3 s	holds
 2026-12-31T06:29:31Z	everyday-words	sync	a587a0df	26c809d15cc7c151	Judge round 3: Move tab to a Space follows the rule for later title words, unmute is a name of Mute tab	holds
 2026-12-31T06:29:32Z	rank-prefix	run	a587a0df	26c809d15cc7c151	exit 0, 6.9 s	holds
 2026-12-31T06:29:38Z	rank-prefix	sync	a587a0df	26c809d15cc7c151	Judge round 3: Move tab to a Space follows the rule for later title words, unmute is a name of Mute tab	holds
 2026-12-31T06:29:39Z	rank-equivalence	run	a587a0df	935be9e17bebc1d6	exit 0, 0.7 s	holds
 2026-12-31T06:29:39Z	rank-equivalence	sync	a587a0df	935be9e17bebc1d6	Judge round 3: Move tab to a Space follows the rule for later title words, unmute is a name of Mute tab	holds
+2026-12-31T06:31:46Z	bar-settings-plain	run	998eeaf1	3bff652a3b4cb2b5	exit 0, 0.8 s	holds
+2026-12-31T06:31:47Z	bar-settings-plain	sync	998eeaf1	3bff652a3b4cb2b5	read the wording and value changes after round 2; 10 of 10 planted defects caught	holds
 2026-12-31T06:31:58Z	history-rows	run	41f32d06	e06e388e82c58fde	exit 0, 60.4 s	holds
 2026-12-31T06:32:59Z	history-rows	sync	41f32d06	e06e388e82c58fde	Pull request 265: bar commands for everyday words. history asks to clear through one function, settings names Light or dark and builds its row, icons and the docs' bar follow the new commands	holds
 2026-12-31T06:32:59Z	live-bar	run	41f32d06	896735bb151033e7	exit 0, 23.7 s	holds
@@ -8427,3 +8440,40 @@ ts	id	event	commit	hash	note	result
 2026-12-31T06:33:55Z	settings-fields	sync	41f32d06	9d2b0924b9978bb7	Pull request 265: bar commands for everyday words. history asks to clear through one function, settings names Light or dark and builds its row, icons and the docs' bar follow the new commands	holds
 2026-12-31T06:33:55Z	settings-places	run	41f32d06	6492429dedc1cc29	exit 0, 0.8 s	holds
 2026-12-31T06:33:56Z	settings-places	sync	41f32d06	6492429dedc1cc29	Pull request 265: bar commands for everyday words. history asks to clear through one function, settings names Light or dark and builds its row, icons and the docs' bar follow the new commands	holds
+2026-12-31T06:40:05Z	bar-settings-plain	mutate	2a8ba232	8cfc42d28ae54457	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/bar-settings-plain.txt	killed 10 of 10
+2026-12-31T06:40:05Z	bar-settings-plain	run	2a8ba232	8cfc42d28ae54457	exit 0, 0.2 s	holds
+2026-12-31T06:40:05Z	bar-settings-plain	sync	2a8ba232	8cfc42d28ae54457	read the empty list's words after round 3; 10 of 10 planted defects caught	holds
+2026-12-31T06:41:17Z	bar-scope	run	e4e47789	f539682ad88a14c5	exit 0, 51.6 s	holds
+2026-12-31T06:42:08Z	bar-scope	sync	e4e47789	f539682ad88a14c5	PR 267: read every change to the covered files since the last sync, others' and mine. Others' are unrelated words, page scripts and tests; mine move cards and change words and what a row shows, not what this promises. No new defect seeded	holds
+2026-12-31T06:42:08Z	result-row-parts	run	e4e47789	a854e59e308bdaa8	exit 0, 0.2 s	holds
+2026-12-31T06:42:09Z	result-row-parts	sync	e4e47789	a854e59e308bdaa8	PR 267: read every change to the covered files since the last sync, others' and mine. Others' are unrelated words, page scripts and tests; mine move cards and change words and what a row shows, not what this promises. No new defect seeded	holds
+2026-12-31T06:42:09Z	settings-config-edit	run	e4e47789	8c2454de56575571	exit 0, 1.2 s	holds
+2026-12-31T06:42:10Z	settings-config-edit	sync	e4e47789	8c2454de56575571	PR 267: read every change to the covered files since the last sync, others' and mine. Others' are unrelated words, page scripts and tests; mine move cards and change words and what a row shows, not what this promises. No new defect seeded	holds
+2026-12-31T06:42:10Z	settings-parity	run	e4e47789	514ff679d8a734d8	exit 0, 0.8 s	holds
+2026-12-31T06:42:11Z	settings-parity	sync	e4e47789	514ff679d8a734d8	PR 267: read every change to the covered files since the last sync, others' and mine. Others' are unrelated words, page scripts and tests; mine move cards and change words and what a row shows, not what this promises. No new defect seeded	holds
+2026-12-31T06:42:11Z	settings-places	run	e4e47789	547e067f3ce10173	exit 0, 9.4 s	holds
+2026-12-31T06:42:21Z	settings-places	sync	e4e47789	547e067f3ce10173	PR 267: read every change to the covered files since the last sync, others' and mine. Others' are unrelated words, page scripts and tests; mine move cards and change words and what a row shows, not what this promises. No new defect seeded	holds
+2026-12-31T06:42:21Z	settings-fields	run	e4e47789	d1c5cd81173e1703	exit 0, 0.8 s	holds
+2026-12-31T06:42:22Z	settings-fields	sync	e4e47789	d1c5cd81173e1703	PR 267: read every change to the covered files since the last sync, others' and mine. Others' are unrelated words, page scripts and tests; mine move cards and change words and what a row shows, not what this promises. No new defect seeded	holds
+2026-12-31T06:42:22Z	ext-settings-sole-manager	run	e4e47789	4f3cb3c1d388114d	exit 0, 0.6 s	holds
+2026-12-31T06:42:23Z	ext-settings-sole-manager	sync	e4e47789	4f3cb3c1d388114d	PR 267: read every change to the covered files since the last sync, others' and mine. Others' are unrelated words, page scripts and tests; mine move cards and change words and what a row shows, not what this promises. No new defect seeded	holds
+2026-12-31T06:42:23Z	settings-event-routes	run	e4e47789	0d66f733628b874e	exit 0, 0.5 s	holds
+2026-12-31T06:42:24Z	settings-event-routes	sync	e4e47789	0d66f733628b874e	PR 267: read every change to the covered files since the last sync, others' and mine. Others' are unrelated words, page scripts and tests; mine move cards and change words and what a row shows, not what this promises. No new defect seeded	holds
+2026-12-31T06:42:24Z	ui-interactive-controls	run	e4e47789	3de96fe4b0918b56	exit 0, 39 s	holds
+2026-12-31T06:43:03Z	ui-interactive-controls	sync	e4e47789	3de96fe4b0918b56	PR 267: read every change to the covered files since the last sync, others' and mine. Others' are unrelated words, page scripts and tests; mine move cards and change words and what a row shows, not what this promises. No new defect seeded	holds
+2026-12-31T06:43:03Z	docs-routing-cache	run	e4e47789	d2d2e58146c73c51	exit 0, 8.7 s	holds
+2026-12-31T06:43:12Z	docs-routing-cache	sync	e4e47789	d2d2e58146c73c51	PR 267: read every change to the covered files since the last sync, others' and mine. Others' are unrelated words, page scripts and tests; mine move cards and change words and what a row shows, not what this promises. No new defect seeded	holds
+2026-12-31T06:43:13Z	appearance-controls	run	e4e47789	8e3c443373c64009	exit 0, 2.3 s	holds
+2026-12-31T06:43:15Z	appearance-controls	sync	e4e47789	8e3c443373c64009	PR 267: read every change to the covered files since the last sync, others' and mine. Others' are unrelated words, page scripts and tests; mine move cards and change words and what a row shows, not what this promises. No new defect seeded	holds
+2026-12-31T08:19:55Z	bar-scope	run	4a32b2f1	2413290d14d5da8d	exit 0, 46.6 s	holds
+2026-12-31T08:20:42Z	bar-scope	sync	4a32b2f1	2413290d14d5da8d	PR 267 merged with main's PR 265: read both sides' changes to the covered files. The dark/light words, Mute's title and the moved Keyboard shortcuts command sit beside this branch's rows and cards and change nothing promised here. No new defect seeded	holds
+2026-12-31T08:20:42Z	settings-config-edit	run	4a32b2f1	565760ed25255f52	exit 0, 1.6 s	holds
+2026-12-31T08:20:43Z	settings-config-edit	sync	4a32b2f1	565760ed25255f52	PR 267 merged with main's PR 265: read both sides' changes to the covered files. The dark/light words, Mute's title and the moved Keyboard shortcuts command sit beside this branch's rows and cards and change nothing promised here. No new defect seeded	holds
+2026-12-31T08:20:43Z	settings-parity	run	4a32b2f1	c9a4f76be0886cf0	exit 0, 1.2 s	holds
+2026-12-31T08:20:45Z	settings-parity	sync	4a32b2f1	c9a4f76be0886cf0	PR 267 merged with main's PR 265: read both sides' changes to the covered files. The dark/light words, Mute's title and the moved Keyboard shortcuts command sit beside this branch's rows and cards and change nothing promised here. No new defect seeded	holds
+2026-12-31T08:20:45Z	settings-places	run	4a32b2f1	296416a41d8377aa	exit 0, 7.7 s	holds
+2026-12-31T08:20:53Z	settings-places	sync	4a32b2f1	296416a41d8377aa	PR 267 merged with main's PR 265: read both sides' changes to the covered files. The dark/light words, Mute's title and the moved Keyboard shortcuts command sit beside this branch's rows and cards and change nothing promised here. No new defect seeded	holds
+2026-12-31T08:20:53Z	settings-fields	run	4a32b2f1	5aa680d92b95400b	exit 0, 0.5 s	holds
+2026-12-31T08:20:53Z	settings-fields	sync	4a32b2f1	5aa680d92b95400b	PR 267 merged with main's PR 265: read both sides' changes to the covered files. The dark/light words, Mute's title and the moved Keyboard shortcuts command sit beside this branch's rows and cards and change nothing promised here. No new defect seeded	holds
+2026-12-31T08:20:53Z	settings-event-routes	run	4a32b2f1	e66b934d8e3e78f8	exit 0, 0.5 s	holds
+2026-12-31T08:20:54Z	settings-event-routes	sync	4a32b2f1	e66b934d8e3e78f8	PR 267 merged with main's PR 265: read both sides' changes to the covered files. The dark/light words, Mute's title and the moved Keyboard shortcuts command sit beside this branch's rows and cards and change nothing promised here. No new defect seeded	holds

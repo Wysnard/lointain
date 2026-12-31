@@ -1,0 +1,62 @@
+[
+ {
+  "file": "crates/core/src/scope.rs",
+  "find": "FollowupItem::command(spec.title, spec.description, action_label, target).value(disp)",
+  "replace": "FollowupItem::command(spec.title, spec.key, action_label, target).value(disp)",
+  "why": "a setting's row says its key"
+ },
+ {
+  "file": "crates/core/src/scope.rs",
+  "find": "FollowupItem::command(spec.title, spec.description, action_label, target).value(disp)",
+  "replace": "FollowupItem::command(spec.title, spec.description, action_label, target)",
+  "why": "a setting's row does not say its value"
+ },
+ {
+  "file": "crates/core/src/scope.rs",
+  "find": "format!(\"{} {} {} {} {}\", spec.title, spec.key, disp, spec.keywords, spec.description)",
+  "replace": "format!(\"{} {} {} {}\", spec.title, disp, spec.keywords, spec.description)",
+  "why": "typing a key no longer finds its setting"
+ },
+ {
+  "file": "crates/core/src/scope.rs",
+  "find": "    if spec.key.contains(['.', '_']) { err.replace(spec.key, &named) } else { err }",
+  "replace": "    err",
+  "why": "an error says the key when it is not in quotes"
+ },
+ {
+  "file": "crates/core/src/scope.rs",
+  "find": "    let err = err.replace(&format!(\"'{}'\", spec.key), &named);",
+  "replace": "    let err = err.to_string();",
+  "why": "an error says a key of one word"
+ },
+ {
+  "file": "crates/core/src/scope.rs",
+  "find": "format!(\"From {}\", spec.title)",
+  "replace": "format!(\"From {}\", spec.key)",
+  "why": "an item of a list says the key it is removed from"
+ },
+ {
+  "file": "crates/core/src/scope.rs",
+  "find": "FollowupItem::command(title, none, \"Rebind\", target)",
+  "replace": "FollowupItem::command(title, id, \"Rebind\", target)",
+  "why": "a shortcut's row says its command's id"
+ },
+ {
+  "file": "crates/core/src/scope.rs",
+  "find": "format!(\"{title} {id} {keys}{none} {}\", chords_text.join(\" \"))",
+  "replace": "format!(\"{title} {keys}{none} {}\", chords_text.join(\" \"))",
+  "why": "typing a command's id no longer finds its shortcut"
+ },
+ {
+  "file": "crates/core/src/scope.rs",
+  "find": "format!(\"Back to {keys}\")",
+  "replace": "format!(\"Removes custom override for {id}\")",
+  "why": "resetting a shortcut says its command's id"
+ },
+ {
+  "file": "crates/core/src/settings.rs",
+  "find": "\"Older visits are deleted for good, at the next start or about a day later\"",
+  "replace": "\"Older visits are deleted for good, at the next start of Lointain or about a day later than that\"",
+  "why": "a description is longer than its line"
+ }
+]

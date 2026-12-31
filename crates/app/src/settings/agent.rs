@@ -62,7 +62,7 @@ pub(super) fn cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
     if !finds(query, &["agents.ask", "agents.program"], WORDS) {
         return;
     }
-    let pad = if compact { 14.0 } else { 20.0 };
+    let pad = super::view::card_pad(compact);
     let mut rows = vec![status(s, l, compact || narrow)];
     if s.welcome.agent_is == Provider::Codex {
         rows.push(chatgpt(s, l, compact || narrow));
@@ -74,7 +74,7 @@ pub(super) fn cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
     } else if s.config().agents.ask && s.b.in_private() {
         rows.push(text("Your agent does not work in private browsing. Switch to another Space to give it a task.").key("settings-agent-private").font(l.small()).color(l.muted_foreground).wrap());
     }
-    out.push(Card::new(l).padding(pad).children(card::divided(l, rows)).view().key("settings-card-agent"));
+    out.push(Card::new(l).title("Your agent").padding(pad).children(card::divided(l, rows)).view().key("settings-card-agent"));
     let may = [(&icons::CHECK, "It may", MAY), (&icons::BELL, "It is told to ask first", ASKS), (&icons::LOCK, "It cannot reach", NEVER)].map(|(ic, title, words)| {
         row().w_full().min_w(0.0).gap(12.0).items_start()
             .child(el().pt(1.0).child(icon(ic, 15.0).color(l.muted_foreground)))
@@ -97,7 +97,7 @@ fn status(s: &State, l: &Look, stack: bool) -> El {
         .center_y()
         .children(ready.then(|| icon(&icons::CHECK, 13.0).color(l.good_ink).shrink_by(0.0)))
         .child(text(welcome::agent_note(setup)).key("settings-agent-note").role("status").font(l.small()).color(if ready { l.good_ink } else { l.muted_foreground }).wrap().grow(1.0).w(0.0).min_w(0.0));
-    let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text("Your agent").font(l.font(13.0, 550.0)).color(l.foreground)).child(note);
+    let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text(s.welcome.agent_is.name()).font(l.font(13.0, 550.0)).color(l.foreground)).child(note);
     let who = row().grow(1.0).min_w(0.0).gap(12.0).center_y().child(icons::agent_el(l, s.welcome.agent_is.name(), 28.0)).child(words);
     let line = if stack {
         col().w_full().min_w(0.0).gap(10.0).child(who.grow(0.0).w_full()).child(which(s, l, true))

@@ -855,12 +855,13 @@ examples! {
     }
 
     /// Title beside a button
-    /// For a card that is one action: `heading` is the title on its own.
+    /// The `action` is about all the card holds. `stacked` puts it under the words, where there is no
+    /// room beside the title.
     fn card_heading(l, _) {
         Card::new(l)
-            .child(row().w_full().gap(16.0).center_y()
-                .child(card::heading(l, "Updates").grow(1.0))
-                .child(Button::new(l, "Check for updates").press(open)))
+            .title("Updates")
+            .action(Button::new(l, "Check for updates").press(open))
+            .child(text("Checks automatically for new releases.").font(l.small()).color(l.muted_foreground).wrap())
             .view()
             .max_w(420.0)
     }
@@ -1339,6 +1340,18 @@ examples! {
         let row = ResultRow::new(l, "Let go of Italy trip").two_lines(true).selected(true);
         let shelf = icon(&icons::ARCHIVE, 16.0).color(l.muted_foreground);
         row.view([row.lead(shelf), row.words("Its tabs wait on the shelf"), row.action("Let go", None)]).max_w(560.0)
+    }
+
+    /// A setting
+    /// Its `value` is what it is set to now. Unlike a note, it stays when the row is selected.
+    fn result_row_value(l, _) {
+        let line = |row: ResultRow, words: &str, value: &str| {
+            let dial = icon(&icons::SETTINGS, 16.0).color(l.muted_foreground);
+            row.view([row.lead(dial), row.words(words), row.value(Some(value)), row.digit(), row.action("Choose", None)])
+        };
+        col().gap(2.0).w_full().max_w(560.0)
+            .child(line(ResultRow::new(l, "Sleep tabs after").two_lines(true).selected(true), "How long a tab stays out of view", "2 h"))
+            .child(line(ResultRow::new(l, "Light or dark").two_lines(true).number(Some(2)), "For Lointain and websites", "System"))
     }
 
     /// What is set now
