@@ -1,0 +1,24 @@
+$ sh verify/cargo-test.sh -q -p lointain-engine --lib -- reserved_key_ranges run_tab_restrictions calls_and_per_tab_maps hold_tab_on_missing drop_jar_and_end_private lingering_page_silences event_tab_key_purges held_page_freeze_policy a_first_paint_is_told_from_the_rest
+mutate page-lifecycle-engine
+files crates/engine/src/lib.rs, crates/engine/src/site_cdp.rs, crates/engine/src/loading.rs
+planted 9 edits from the list you wrote.
+killed    9. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     9 of 9 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/engine/src/lib.rs:126  edit: HELD and LINK_PREVIEW key ranges overlap at LINK_PREVIEW_BASE. exit 101
+  killed    crates/engine/src/lib.rs:204  edit: CLOSING pages would no longer refuse new downloads. exit 101
+  killed    crates/engine/src/lib.rs:218  edit: holding an agent run tab drops its HELD_RUN_TABS restriction. exit 101
+  killed    crates/engine/src/lib.rs:2089  edit: promote_tab forgets to rekey TAB_ZOOM. exit 101
+  killed    crates/engine/src/lib.rs:2418  edit: close_tab leaks HELD_RUN_TABS entry. exit 101
+  killed    crates/engine/src/lib.rs:2370  edit: hold_tab on a missing page never emits Busy(false). exit 101
+  killed    crates/engine/src/lib.rs:712  edit: event_tab_key fails to purge LinkPreviewEscape for closed preview. exit 101
+  killed    crates/engine/src/site_cdp.rs:297  edit: held page freeze policy freezes playing held pages too. exit 101
+  killed    crates/engine/src/loading.rs:173  edit: loading::closed leaks WAITING state for closed page. exit 101

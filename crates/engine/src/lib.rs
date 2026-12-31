@@ -4557,6 +4557,8 @@ mod tests {
         let got = take_events();
         assert_eq!(got.len(), 1, "only Event::Download passes through silencing: {got:?}");
         assert!(matches!(&got[0], Event::Download(d) if d.id == 9902 && d.tab == lingering));
+        assert!(saves_nothing(CLOSING), "CLOSING pages must refuse new downloads");
+        assert!(!saves_nothing(lingering), "LINGERING pages must keep active downloads allowed");
     }
 
     /// `purge_queued_events` and `emit` silencing rely on `event_tab_key`: verify every single

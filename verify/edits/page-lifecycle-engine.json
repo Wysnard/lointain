@@ -1,0 +1,56 @@
+[
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "pub fn is_held_key(key: TabKey) -> bool {\n    (HELD_BASE..LINK_PREVIEW_BASE).contains(&key)\n}",
+    "replace": "pub fn is_held_key(key: TabKey) -> bool {\n    (HELD_BASE..=LINK_PREVIEW_BASE).contains(&key)\n}",
+    "why": "HELD and LINK_PREVIEW key ranges overlap at LINK_PREVIEW_BASE"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "pub(crate) fn saves_nothing(key: TabKey) -> bool {\n    key == CLOSING || is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)\n}",
+    "replace": "pub(crate) fn saves_nothing(key: TabKey) -> bool {\n    is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)\n}",
+    "why": "CLOSING pages would no longer refuse new downloads"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "fn rekey_run_tab(from: TabKey, to: TabKey) {\n    let was = saves_nothing(from);\n    HELD_RUN_TABS.lock().unwrap().remove(&from);\n    if was && is_held_key(to) {\n        HELD_RUN_TABS.lock().unwrap().insert(to);\n    }\n}",
+    "replace": "fn rekey_run_tab(from: TabKey, _to: TabKey) {\n    HELD_RUN_TABS.lock().unwrap().remove(&from);\n}",
+    "why": "holding an agent run tab drops its HELD_RUN_TABS restriction"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    TAB_ZOOM.with(|z| rekey(&mut z.borrow_mut(), from, to));",
+    "replace": "    let _ = &TAB_ZOOM;",
+    "why": "promote_tab forgets to rekey TAB_ZOOM"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    HELD_RUN_TABS.lock().unwrap().remove(&key);",
+    "replace": "    let _ = &HELD_RUN_TABS;",
+    "why": "close_tab leaks HELD_RUN_TABS entry"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    if !has_tab(key) {\n        close_tab(key);\n        emit(Event::Busy { tab: hold, req, busy: false });\n        return;\n    }",
+    "replace": "    if !has_tab(key) {\n        close_tab(key);\n        return;\n    }",
+    "why": "hold_tab on a missing page never emits Busy(false)"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "        E::LinkPreviewEscape { key } => Some(*key),",
+    "replace": "        E::LinkPreviewEscape { .. } => None,",
+    "why": "event_tab_key fails to purge LinkPreviewEscape for closed preview"
+  },
+  {
+    "file": "crates/engine/src/site_cdp.rs",
+    "find": "                if is_held_key(tab) && why != \"playing\" {\n                    freeze_later(tab);\n                }",
+    "replace": "                if is_held_key(tab) {\n                    freeze_later(tab);\n                }",
+    "why": "held page freeze policy freezes playing held pages too"
+  },
+  {
+    "file": "crates/engine/src/loading.rs",
+    "find": "pub(crate) fn closed(key: TabKey) {\n    WAITING.with(|w| w.borrow_mut().remove(&key));\n}",
+    "replace": "pub(crate) fn closed(_key: TabKey) {}",
+    "why": "loading::closed leaks WAITING state for closed page"
+  }
+]

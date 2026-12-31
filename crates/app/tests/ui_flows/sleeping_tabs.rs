@@ -1683,9 +1683,12 @@ fn late_auxiliary_events_for_slept_or_closed_tabs_are_ignored() {
     rt.state.dismiss_toast();
     settle(&mut rt);
 
-    // 6. Deliver every matching late response (plus unsolicited LinkStatus) and verify zero
-    //    commands, zero toasts, and zero mutation to popovers, find, link status, or active tab.
+    // 6. Deliver every matching late response (plus unsolicited LinkStatus and a late Url for the
+    //    slept tab) and verify zero commands, zero toasts, and zero mutation to popovers, find,
+    //    link status, slept tab URL, or active tab.
+    let slept_url = rt.state.b.tab(slept_id).unwrap().url.clone();
     let before_cmds = mark(&replay);
+    deliver(&mut rt, &replay, Event::Url(slept_id.0, "https://late-url.example/".into()));
     deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: slept_id.0, req: hint_req, jars: vec![1] });
     deliver(&mut rt, &replay, Event::Found { tab: slept_id.0, count: 4, active: 1, last: true });
     deliver(&mut rt, &replay, Event::LinkStatus { tab: slept_id.0, url: "https://stale-hover.example/".into(), pointer: None });
@@ -1707,6 +1710,7 @@ fn late_auxiliary_events_for_slept_or_closed_tabs_are_ignored() {
     assert!(rt.state.site_info.is_none() && rt.state.nav_history.open.is_none());
     assert!(rt.state.link_status.active.is_none());
     assert_eq!(rt.state.b.current().active, Some(active_id));
+    assert_eq!(rt.state.b.tab(slept_id).unwrap().url, slept_url, "late Event::Url must not mutate a sleeping tab");
     assert!(asleep(&rt, slept_id.0));
     for gone in [closed_site_id, closed_nav_id, closed_find_id, closed_busy_id] {
         assert!(rt.state.b.tab(gone).is_none());

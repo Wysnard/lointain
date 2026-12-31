@@ -1,0 +1,23 @@
+$ sh verify/cargo-test.sh -q -p lointain --test engine_replay -- held_page_preserves_metadata held_page_edge_cases restoring_shelved_folder_or_reopening_tab late_events_for_released download_survives_held_page kept_link_swap_characterizes end_private_tears_down_live_held quick_preview_promoted_into_space rehome_pages_recreates_only dropping_one_spaces_jar closing_and_undoing_an_agent_run_tab && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- preview_events_replacement cleanup_parity_matrix late_auxiliary_events
+mutate page-lifecycle-app
+files crates/app/src/held.rs, crates/app/src/state/actions.rs, crates/app/src/jars.rs, crates/app/src/state/tabs.rs, crates/app/src/state/events.rs, crates/app/src/sleep.rs
+planted 8 edits from the list you wrote.
+killed    8. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     8 of 8 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/app/src/held.rs:339  edit: held page restores into a tab in a different cookie jar. exit 101
+  killed    crates/app/src/held.rs:243  edit: end_private leaks held private pages instead of closing them before EndPrivate. exit 101
+  killed    crates/app/src/held.rs:451  edit: LoadFailed on a held page fails to release it. exit 101
+  killed    crates/app/src/state/actions.rs:811  edit: promoting QuickPreview or LinkPreview ignores jar mismatch. exit 101
+  killed    crates/app/src/jars.rs:335  edit: rehome_pages drops visible moved tabs without recreating them in their new jar. exit 101
+  killed    crates/app/src/state/tabs.rs:631  edit: end_private sends EndPrivate before closing held private pages. exit 101
+  killed    crates/app/src/state/events.rs:61  edit: late Event::Url for a slept or closed tab is no longer ignored. exit 101
+  killed    crates/app/src/sleep.rs:342  edit: put_to_sleep leaks recovery state instead of clearing it. exit 101

@@ -8579,3 +8579,18 @@ ts	id	event	commit	hash	note	result
 2026-12-31T08:30:12Z	appearance-controls	sync	998bbe66	d21c8fb58026f206	PR 268 merged with main's PRs 265 to 267: read both sides' changes to the covered files. The bar's new icons and words sit beside the move-in screens; no colour or icon rule changed	holds
 2026-12-31T08:30:12Z	minimal-icons	run	998bbe66	a934638e11a2521c	exit 0, 1.6 s	holds
 2026-12-31T08:30:14Z	minimal-icons	sync	998bbe66	a934638e11a2521c	PR 268 merged with main's PRs 265 to 267: read both sides' changes to the covered files. The bar's new icons and words sit beside the move-in screens; no colour or icon rule changed	holds
+2026-12-31T14:35:15Z	page-lifecycle-engine	add	99073118	a50ef7e3fa195b45	Reserved engine TabKey ranges (CLOSING, LINGERING, HELD, LINK_PREVIEW, hidden helpers) are disjoint; promote_tab and close_tab rekey or clear all per-tab engine tables and loading state; hold_tab on a missing page emits Busy(false); drop_jar and end_private purge only matching pending queues; event_tab_key purges all per-page event kinds while sparing global events; saves_nothing holds across hold/rekey for run/left/closing pages while lingering keeps downloads allowed; and handle_site_cdp_result schedules freeze only for non-playing held busy answers	unchecked
+2026-12-31T14:35:16Z	page-lifecycle-app	add	99073118	572874fbdb602add	Held pages preserve metadata, respect busy/LoadFailed/ANSWER_GRACE reaping, refuse cross-jar restore, and keep active downloads alive past close; QuickPreview and LinkPreview enforce jar matching on promote and isolate events from regular tabs; end_private closes previews, live tabs, and held pages before EndPrivate with zero leakage; rehome_pages recreates only visible mismatched-jar tabs; dropping one Space's jar spares other Spaces; agent run tabs sync RunTabs/RunLeft across close and undo; and late events for slept, closed, or released pages are ignored	unchecked
+2026-12-31T14:35:21Z	page-lifecycle-engine	run	99073118	a50ef7e3fa195b45	exit 0, 0.5 s	holds
+2026-12-31T14:35:22Z	page-lifecycle-app	run	99073118	572874fbdb602add	exit 0, 181.6 s	holds
+2026-12-31T14:40:21Z	page-lifecycle-engine	mutate	99073118	a50ef7e3fa195b45	killed 8, survived 1, invalid 0. 9 planted. Report in verify/mutation/page-lifecycle-engine.txt	killed 8 of 9
+2026-12-31T14:40:37Z	page-lifecycle-engine	run	99073118	9a9caeb2baa64fed	exit 0, 6.3 s	holds
+2026-12-31T14:42:02Z	page-lifecycle-engine	mutate	99073118	9a9caeb2baa64fed	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/page-lifecycle-engine.txt	killed 9 of 9
+2026-12-31T14:42:11Z	page-lifecycle-engine	sync	99073118	9a9caeb2baa64fed	added saves_nothing(CLOSING) and saves_nothing(lingering) assertions in #[cfg(test)] to kill 9/9 mutations	holds
+2026-12-31T14:46:10Z	page-lifecycle-app	mutate	99073118	572874fbdb602add	killed 7, survived 1, invalid 0. 8 planted. Report in verify/mutation/page-lifecycle-app.txt	killed 7 of 8
+2026-12-31T14:46:46Z	page-lifecycle-app	run	99073118	572874fbdb602add	exit 0, 26.6 s	holds
+2026-12-31T14:49:46Z	page-lifecycle-app	mutate	99073118	572874fbdb602add	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/page-lifecycle-app.txt	killed 8 of 8
+2026-12-31T14:50:07Z	engine-loading-and-scripts	run	99073118	cb63f534b723ca89	exit 0, 0.7 s	holds
+2026-12-31T14:50:07Z	engine-loading-and-scripts	sync	99073118	cb63f534b723ca89	added loading::closed assertions inside #[cfg(test)] in crates/engine/src/loading.rs	holds
+2026-12-31T14:50:08Z	page-lifecycle-engine	run	99073118	9a9caeb2baa64fed	exit 0, 0.3 s	holds
+2026-12-31T14:50:08Z	page-lifecycle-app	run	99073118	572874fbdb602add	exit 0, 1.5 s	holds
