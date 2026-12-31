@@ -8411,3 +8411,19 @@ ts	id	event	commit	hash	note	result
 2026-12-31T06:29:38Z	rank-prefix	sync	a587a0df	26c809d15cc7c151	Judge round 3: Move tab to a Space follows the rule for later title words, unmute is a name of Mute tab	holds
 2026-12-31T06:29:39Z	rank-equivalence	run	a587a0df	935be9e17bebc1d6	exit 0, 0.7 s	holds
 2026-12-31T06:29:39Z	rank-equivalence	sync	a587a0df	935be9e17bebc1d6	Judge round 3: Move tab to a Space follows the rule for later title words, unmute is a name of Mute tab	holds
+2026-12-31T06:31:58Z	history-rows	run	41f32d06	e06e388e82c58fde	exit 0, 60.4 s	holds
+2026-12-31T06:32:59Z	history-rows	sync	41f32d06	e06e388e82c58fde	Pull request 265: bar commands for everyday words. history asks to clear through one function, settings names Light or dark and builds its row, icons and the docs' bar follow the new commands	holds
+2026-12-31T06:32:59Z	live-bar	run	41f32d06	896735bb151033e7	exit 0, 23.7 s	holds
+2026-12-31T06:33:23Z	live-bar	sync	41f32d06	896735bb151033e7	Pull request 265: bar commands for everyday words. history asks to clear through one function, settings names Light or dark and builds its row, icons and the docs' bar follow the new commands	holds
+2026-12-31T06:33:23Z	minimal-icons	run	41f32d06	f486713f673025e6	exit 0, 18.8 s	holds
+2026-12-31T06:33:42Z	minimal-icons	sync	41f32d06	f486713f673025e6	Pull request 265: bar commands for everyday words. history asks to clear through one function, settings names Light or dark and builds its row, icons and the docs' bar follow the new commands	holds
+2026-12-31T06:33:42Z	score-early-reject	run	41f32d06	26c809d15cc7c151	exit 0, 0.6 s	holds
+2026-12-31T06:33:43Z	score-early-reject	sync	41f32d06	26c809d15cc7c151	Pull request 265: bar commands for everyday words. history asks to clear through one function, settings names Light or dark and builds its row, icons and the docs' bar follow the new commands	holds
+2026-12-31T06:33:43Z	settings-config-edit	run	41f32d06	c6c522e83c9c647a	exit 0, 9.3 s	holds
+2026-12-31T06:33:52Z	settings-config-edit	sync	41f32d06	c6c522e83c9c647a	Pull request 265: bar commands for everyday words. history asks to clear through one function, settings names Light or dark and builds its row, icons and the docs' bar follow the new commands	holds
+2026-12-31T06:33:53Z	settings-event-routes	run	41f32d06	83c24671eee298a1	exit 0, 0.8 s	holds
+2026-12-31T06:33:54Z	settings-event-routes	sync	41f32d06	83c24671eee298a1	Pull request 265: bar commands for everyday words. history asks to clear through one function, settings names Light or dark and builds its row, icons and the docs' bar follow the new commands	holds
+2026-12-31T06:33:54Z	settings-fields	run	41f32d06	9d2b0924b9978bb7	exit 0, 0.7 s	holds
+2026-12-31T06:33:55Z	settings-fields	sync	41f32d06	9d2b0924b9978bb7	Pull request 265: bar commands for everyday words. history asks to clear through one function, settings names Light or dark and builds its row, icons and the docs' bar follow the new commands	holds
+2026-12-31T06:33:55Z	settings-places	run	41f32d06	6492429dedc1cc29	exit 0, 0.8 s	holds
+2026-12-31T06:33:56Z	settings-places	sync	41f32d06	6492429dedc1cc29	Pull request 265: bar commands for everyday words. history asks to clear through one function, settings names Light or dark and builds its row, icons and the docs' bar follow the new commands	holds
