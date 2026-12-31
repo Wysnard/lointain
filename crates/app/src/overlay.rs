@@ -143,8 +143,9 @@ impl OverlayHandle for rune::WindowHandle {
 }
 
 fn warn_wrong_kind_once(setter: &'static str, o: Overlay) {
-    static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+    static WARNED: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+    let bit = 1u16 << o.index();
+    if (WARNED.fetch_or(bit, std::sync::atomic::Ordering::Relaxed) & bit) == 0 {
         eprintln!("lointain: ignoring {setter} on wrong overlay kind {o:?}");
     }
 }
