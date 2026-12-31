@@ -319,7 +319,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let completion = (scoped.is_none() && sel == 0).then_some(raw_comp).flatten();
     let vmode = scope::visual_mode(scoped, items.get(sel), &s.bar.query.text, sel);
     let tone = tone_for(&l, vmode);
-    let parts = BarParts::new(&l).scoped(scoped.is_some()).danger(tone.is_some()).one_line(lointain_core::url::is_address(&s.bar.query.text));
+    let parts = BarParts::new(&l).scoped(scoped.is_some()).danger(tone.is_some()).one_line(completion.is_some() || lointain_core::url::is_address(&s.bar.query.text));
 
     let placeholder: &str = match scoped {
         Some(sc) => scope::placeholder(sc, !s.bar.saved_query.trim().is_empty()),
@@ -359,6 +359,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             tx.instant();
         })
         .on_input_key(field_key)
+        .on_input_paste(|s: &mut State, content, _| {
+            paste(&mut s.bar.query, content.text());
+            true
+        })
         .on_physical_input(modifiers::on_input)
         .on_focus_lost(modifiers::on_focus_lost)
         .on_key_up(|s: &mut State, ev: &KeyEvent, _| {
@@ -401,11 +405,13 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 tx.instant();
             })
         })));
-    } else if !s.bar.query.text.trim().is_empty() && count > 0 && !for_agent && !lointain_core::agent_task::reads_as_task(&s.bar.query.text) {
-        // Long words have the whole line, so holding ⌥, which hides the count, never wraps them anew.
-        head = head.child(ui_bar::beside("head-bar-count", memo("bar-count", (count, look_key), || {
+    } else if !s.bar.query.text.trim().is_empty() && count > 0 && !lointain_core::agent_task::reads_as_task(&s.bar.query.text) {
+        // Holding ⌥ hides it and leaves its room, so the words never wrap anew. Long ones have the
+        // whole line.
+        let count = ui_bar::beside("head-bar-count", memo("bar-count", (count, look_key), || {
             ui_bar::count(&l, format!("{count} result{}", if count == 1 { "" } else { "s" }))
-        })));
+        }));
+        head = head.child(if for_agent { count.opacity(0.0).a11y_hidden() } else { count });
     }
     // The selected command or space's Right follow-up, offered on its row.
     let can_tab = scoped.is_none()
@@ -789,11 +795,22 @@ fn ask_strip(l: &Look, look_key: u64, agent: Provider, held: bool, about: Option
     })
 }
 
-/// Pasted lines are one line here, as in any address bar: the field wraps by itself. Part of the
-/// paste, so undoing takes both back.
+/// Pasted lines are one line here, as in any address bar: the field wraps by itself. It is the
+/// paste of a field of one line, which drops a line's end after the last word: a copied address
+/// often has one, and with a space in its place it would be words to search for.
+fn paste(q: &mut rune::TextEdit, words: &str) {
+    let one_line = q.is_single_line();
+    q.set_single_line(true);
+    q.paste(words);
+    q.set_single_line(one_line);
+}
+
+/// The same for lines that come another way, such as text dropped on the field. Part of that edit,
+/// so undoing takes both back.
 fn flatten(q: &mut rune::TextEdit) {
-    if q.preedit().is_none() && q.text.contains(['\n', '\r']) {
-        q.amend_text(q.text.replace("\r\n", " ").replace(['\n', '\r'], " "));
+    const ENDS: [char; 4] = ['\n', '\r', '\u{2028}', '\u{2029}'];
+    if q.preedit().is_none() && q.text.contains(ENDS) {
+        q.amend_text(q.text.split(ENDS).filter(|line| !line.is_empty()).collect::<Vec<_>>().join(" "));
     }
 }
 

@@ -330,8 +330,9 @@ impl<'a> BarParts<'a> {
         let line = font.line_px();
         let caret = if self.danger { l.danger_tone().ink } else { l.primary };
         let field = text_input(typed, font.clone());
-        // A long link in a sentence breaks where the line ends.
-        let field = if self.one_line { field.single_line() } else { field.wrap_anywhere() };
+        // A long link in a sentence breaks where the line ends, and a space typed there goes to the
+        // next, with the caret.
+        let field = if self.one_line { field.single_line() } else { field.wrap_anywhere().wrap_trailing_spaces() };
         field
             .label(label.to_string())
             .placeholder(placeholder, l.muted_foreground)
@@ -346,10 +347,11 @@ impl<'a> BarParts<'a> {
             .hit_slop_xy(0.0, FIELD_PAD)
     }
 
-    /// The rest of an address, faint after what is typed: Right takes it.
+    /// The rest of an address, faint after what is typed: Right takes it. On one line, cut where
+    /// the field ends, so the field it goes with is a `one_line` one.
     pub fn completion(&self, typed: &str, rest: &str) -> El {
         let spans = vec![Span::new(0, typed.len()).color(Color::TRANSPARENT), Span::new(typed.len(), typed.len() + rest.len()).color(self.l.muted_foreground)];
-        rich(format!("{typed}{rest}"), spans).key("bar-completion").font(self.field_font()).wrap_anywhere().w_full()
+        rich(format!("{typed}{rest}"), spans).key("bar-completion").font(self.field_font()).nowrap()
     }
 
     /// The list: the rows, their headings and the lines between groups go in as children.
@@ -401,7 +403,6 @@ pub fn field_slot(field: El, completion: Option<El>) -> El {
     let field = auto_grow(field, 1, FIELD_LINES).transition(rune::Transition::none()).py(inside).min_h(room(HEAD_H)).max_h(room(most));
     let field = col().key("field-lines").w_full().py(outside).child(field);
     match completion {
-        // Laid out as the words are, so what is left of it stands where they end.
         Some(c) => slot.child(col().key("field-rest").absolute(0.0, 0.0).w_full().h_full().clip_rounded(0.0).pt(pad).child(c)).child(field),
         None => slot.child(field),
     }

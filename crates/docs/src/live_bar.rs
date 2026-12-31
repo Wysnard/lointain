@@ -578,7 +578,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
         Rows::Scoped(_) => scope::visual_mode(b.scope.as_ref(), None, &b.typed.text, 0),
     };
     let red = mode == VisualMode::Danger;
-    let parts = BarParts::new(l).scoped(scoped).danger(red).one_line(lointain_core::url::is_address(&b.typed.text));
+    let parts = BarParts::new(l).scoped(scoped).danger(red).one_line(b.completion().is_some() || lointain_core::url::is_address(&b.typed.text));
 
     // The line you type in.
     let placeholder = match &b.scope {

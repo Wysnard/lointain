@@ -71,7 +71,7 @@ fn the_arrows_move_through_the_results_whatever_line_the_caret_is_on() {
 /// Pasted lines become one, and undoing goes back to what was there before the paste.
 #[test]
 fn pasted_lines_are_one_and_undo_takes_them_back() {
-    for lines in ["find a ferry\nand a hotel", "find a ferry\r\nand a hotel"] {
+    for lines in ["find a ferry\nand a hotel", "find a ferry\r\nand a hotel\r\n", "find a ferry\u{2028}and a hotel"] {
         let mut rt = typed("old words");
         rt.key(cmd('a'));
         rt.paste(lines);
@@ -103,4 +103,59 @@ fn a_click_anywhere_in_the_field_puts_the_caret() {
         click_point(&mut rt, slot[0] + 1.0, slot[1] + y);
         assert_eq!((rt.state.bar.query.anchor, rt.state.bar.query.focus), (at, at), "{y}");
     }
+}
+
+/// An address copied with its line's end is still an address when more is typed after it: it opens,
+/// and never goes to the search engine.
+#[test]
+fn an_address_pasted_with_its_line_s_end_still_opens() {
+    for end in ["\n", "\r\n", "\u{2029}"] {
+        let mut rt = typed("");
+        rt.paste(format!("intranet.example{end}"));
+        type_text(&mut rt, "/meeting");
+        press(&mut rt, Key::Enter);
+        assert_eq!(rt.state.b.active_tab().map(|t| t.url.as_str()), Some("https://intranet.example/meeting"), "{end:?}");
+    }
+}
+
+/// The caret stays in the field wherever a line ends, a space typed there too.
+#[test]
+fn the_caret_stays_in_the_field_as_a_line_fills() {
+    let mut rt = typed("");
+    for c in "look up the wednesday ferry from marseille to corsica on thursday ".repeat(3).chars() {
+        rt.key(rune::KeyEvent { key: Key::Text(c.to_string()), mods: Default::default() });
+        rt.frame(1.0 / 60.0);
+        let (slot, caret) = (rect_of(&rt, "input-slot").unwrap(), rt.ime_area().unwrap());
+        assert!(caret[0] <= slot[0] + slot[2] + 0.5, "{:?}: {caret:?} in {slot:?}", rt.state.bar.query.text);
+    }
+}
+
+/// The faint rest of a long address stays on the line of what is typed, cut where the field ends.
+#[test]
+fn a_long_completion_stays_on_its_line() {
+    let host = "preview.documentation.development.platform.engineering.internal.example.com";
+    let mut rt = run_scene("bar-empty", STANDARD, |s| {
+        for i in 0..8 {
+            lointain_core::session::visit(&mut s.history, &format!("https://{host}/"), "Preview", 20 + i, 1000);
+        }
+    });
+    type_text(&mut rt, "pre");
+    frames(&mut rt);
+    let rest = rect_of(&rt, "bar-completion").expect("a completion");
+    assert!(head(&rt) == ONE_LINE && rest[3] < 30.0, "{rest:?}");
+    press(&mut rt, Key::Right);
+    assert_eq!(rt.state.bar.query.text, host);
+}
+
+/// Holding ⌥ hides the count and leaves its room: wide words never wrap anew.
+#[test]
+fn holding_option_keeps_the_height() {
+    let mut rt = typed(&"W".repeat(30));
+    let before = head(&rt);
+    rt.update(|s, tx| {
+        s.bar.held = lointain::bar_modifiers::Held::Option;
+        tx.instant();
+    });
+    frames(&mut rt);
+    assert!(before > ONE_LINE && head(&rt) == before);
 }
