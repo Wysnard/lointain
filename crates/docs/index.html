@@ -20,29 +20,169 @@ __THEME__
       /* The titles' serif, only fetched where Georgia is not installed. */
       @font-face { font-family: "Gelasio"; src: url("first/Gelasio-Titles.ttf") format("truetype"); font-weight: 400 700; font-display: swap; }
       :root { --rune-sans: "Inter", ui-sans-serif, system-ui, sans-serif; --rune-mono: ui-monospace, "SF Mono", Menlo, monospace; --rune-selection: color-mix(in srgb, var(--primary) 13%, transparent); --rune-focus: var(--primary); }
-      html { scroll-padding-top: 80px; }
+      html { scroll-padding-top: 84px; }
       /* Its icons take this colour. */
       html, body { margin: 0; background: var(--sidebar); color: var(--foreground); }
-      /* Only the side columns stick. Long menus scroll within the window, clear of Jump. */
+      /* Sticky top navigation bar (57px = 56px bar + 1px bottom hairline) across all viewports.
+         Taste fork: frosted translucent surface by default when scrolled; set data-header-surface="solid"
+         on <html> for an opaque var(--sidebar) bar. Cut hint: remove .header-scrolled rules for flat bar. */
+      [data-rune-static] #top {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: var(--sidebar);
+        transition: background-color 180ms ease, box-shadow 180ms ease;
+      }
+      html.header-scrolled:not([data-header-surface="solid"]) [data-rune-static] #top,
+      html.header-scrolled:not([data-header-surface="solid"]) [data-rune-a11y] #top {
+        background: color-mix(in srgb, var(--sidebar) 84%, transparent) !important;
+        backdrop-filter: blur(12px) saturate(1.1);
+        -webkit-backdrop-filter: blur(12px) saturate(1.1);
+        box-shadow: var(--shadow-near);
+      }
+      html.header-scrolled[data-header-surface="solid"] [data-rune-static] #top,
+      html.header-scrolled[data-header-surface="solid"] [data-rune-a11y] #top {
+        background: var(--sidebar) !important;
+        box-shadow: var(--shadow-near);
+      }
+      /* Live WebGPU sticky header: at scrollY == 0 the canvas paints #top; once scrolled, pin and
+         paint Rune's real [data-rune-a11y] #top controls so wordmark, links, Theme and Mode stay
+         crisp and interactive at any scroll depth. */
+      html.header-scrolled [data-rune-a11y] #top {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        height: 57px !important;
+        z-index: 25 !important;
+        pointer-events: auto !important;
+        box-sizing: border-box;
+        border-bottom: 1px solid var(--selected);
+      }
+      html.header-scrolled [data-rune-a11y] #top > p:first-of-type {
+        color: var(--foreground) !important;
+        font-family: "Georgia", "Gelasio", serif !important;
+        font-weight: 700 !important;
+        font-size: 18px !important;
+        letter-spacing: -0.045em !important;
+        overflow: visible !important;
+      }
+      html.header-scrolled [data-rune-a11y] #top > p:first-of-type::before {
+        content: "";
+        position: absolute;
+        left: -20px;
+        top: 50%;
+        width: 14px;
+        height: 14px;
+        transform: translateY(-50%);
+        border-radius: 50%;
+        box-sizing: border-box;
+        border: 1.1px solid var(--foreground);
+        background: linear-gradient(to bottom, transparent 50%, var(--foreground) 50%);
+        pointer-events: none;
+      }
+      @media (max-width: 639px) {
+        html.header-scrolled [data-rune-a11y] #top > p:first-of-type { font-size: 14px !important; }
+        html.header-scrolled [data-rune-a11y] #top > p:first-of-type::before { left: -15.5px; width: 11px; height: 11px; border-width: 1px; }
+      }
+      html.header-scrolled [data-rune-a11y] #top > p:nth-of-type(2) {
+        color: var(--muted-foreground) !important;
+        font: 400 14px/1.2 var(--rune-sans) !important;
+      }
+      html.header-scrolled [data-rune-a11y] #top a {
+        color: var(--muted-foreground) !important;
+        font: 400 13px/1.2 var(--rune-sans) !important;
+        text-decoration: none;
+        display: inline-flex !important;
+        align-items: center;
+      }
+      html.header-scrolled [data-rune-a11y] #top a span { color: inherit !important; }
+      html.header-scrolled [data-rune-a11y] #top a:hover { color: var(--foreground) !important; }
+      html.header-scrolled [data-rune-a11y] #top #theme {
+        background: var(--secondary) !important;
+        color: var(--foreground) !important;
+        border-radius: var(--radius-control);
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      html.header-scrolled [data-rune-a11y] #top #theme:hover { background: var(--accent) !important; }
+      html.header-scrolled [data-rune-a11y] #top #theme[aria-expanded="true"] { background: var(--selected) !important; }
+      html.header-scrolled [data-rune-a11y] #top [role="group"][aria-label="Mode"] {
+        background: var(--muted) !important;
+        border-radius: var(--radius-control);
+      }
+      html.header-scrolled [data-rune-a11y] #top :is(#scheme-light, #scheme-dark, #scheme-system) {
+        color: var(--muted-foreground) !important;
+        border-radius: 6px;
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      html.header-scrolled [data-rune-a11y] #top :is(#scheme-light, #scheme-dark, #scheme-system):hover { color: var(--foreground) !important; }
+      html.header-scrolled [data-rune-a11y] #top :is(#scheme-light, #scheme-dark, #scheme-system)[aria-checked="true"] {
+        background: var(--raised) !important;
+        color: var(--foreground) !important;
+        box-shadow: var(--shadow-control);
+      }
+      html.header-scrolled [data-rune-a11y] #top :is(#scheme-light, #scheme-dark, #scheme-system)[aria-disabled="true"] {
+        opacity: 0.45;
+        cursor: default;
+      }
+      html.header-scrolled [data-rune-a11y] #top :is(#theme, #scheme-light, #scheme-dark, #scheme-system)::before {
+        content: "";
+        width: 15px;
+        height: 15px;
+        background-color: currentColor;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        pointer-events: none;
+      }
+      html.header-scrolled [data-rune-a11y] #top #theme::before {
+        width: 16px;
+        height: 16px;
+        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4a8 8 0 1 0 0 16c1.2 0 1.8-.9 1.4-2l-.3-.8c-.4-1.1.4-2.2 1.6-2.2H17a3 3 0 0 0 3-3c0-4.4-3.6-8-8-8z'/%3E%3Ccircle cx='8' cy='11' r='.9'/%3E%3Ccircle cx='11' cy='7.8' r='.9'/%3E%3Ccircle cx='15' cy='8.2' r='.9'/%3E%3C/svg%3E");
+        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4a8 8 0 1 0 0 16c1.2 0 1.8-.9 1.4-2l-.3-.8c-.4-1.1.4-2.2 1.6-2.2H17a3 3 0 0 0 3-3c0-4.4-3.6-8-8-8z'/%3E%3Ccircle cx='8' cy='11' r='.9'/%3E%3Ccircle cx='11' cy='7.8' r='.9'/%3E%3Ccircle cx='15' cy='8.2' r='.9'/%3E%3C/svg%3E");
+      }
+      html.header-scrolled [data-rune-a11y] #top #scheme-light::before {
+        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18'/%3E%3C/svg%3E");
+        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18'/%3E%3C/svg%3E");
+      }
+      html.header-scrolled [data-rune-a11y] #top #scheme-dark::before {
+        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19.2 14.5A7.5 7.5 0 1 1 9.5 4.8a6 6 0 0 0 9.7 9.7z'/%3E%3C/svg%3E");
+        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19.2 14.5A7.5 7.5 0 1 1 9.5 4.8a6 6 0 0 0 9.7 9.7z'/%3E%3C/svg%3E");
+      }
+      html.header-scrolled [data-rune-a11y] #top #scheme-system::before {
+        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='4.5' width='17' height='11.5' rx='2.2'/%3E%3Cpath d='M12 16v3.5M8.5 19.5h7'/%3E%3C/svg%3E");
+        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='4.5' width='17' height='11.5' rx='2.2'/%3E%3Cpath d='M12 16v3.5M8.5 19.5h7'/%3E%3C/svg%3E");
+      }
+      /* The side columns stick below the 57px header. Long menus scroll within the window, clear of Jump. */
       @media (min-width: 900px) {
         [data-rune-static] :is(#components, #contents) {
           position: sticky;
-          top: 0;
-          max-height: calc(100dvh - 16px);
+          top: 57px;
+          max-height: calc(100dvh - 73px);
           overflow-y: auto;
           scrollbar-width: thin;
         }
-        [data-rune-static] #contents { max-height: calc(100dvh - 72px); }
-        /* Stuck at the very place the live menu sticks at (below), its filter out of sight: the menu
-           stays where it is when the live page comes. */
-        [data-rune-static] #components { top: -56px; max-height: calc(100dvh + 40px); }
+        [data-rune-static] #contents { max-height: calc(100dvh - 129px); }
+        /* Stuck at the very place the live menu sticks at (below), its filter tucked behind the 57px
+           sticky header: the menu stays where it is when the live page comes. */
+        [data-rune-static] #components { top: 1px; max-height: calc(100dvh - 17px); }
         [data-rune-static] :is(#components, #contents) > * { flex-shrink: 0; }
 
         /* In the live page Rune puts the same links over its canvas, at their drawn offsets.
            Let the browser move and paint those links together, covering the scrolling drawing. */
         [data-rune-a11y] :is(#components, #contents) {
           position: sticky !important;
-          top: 0 !important;
+          top: 57px !important;
           left: auto !important;
           margin-top: 77px !important; /* 57px header and 20px above the sheet */
           overflow: hidden auto !important;
@@ -55,16 +195,16 @@ __THEME__
         [data-rune-a11y] #components {
           float: left;
           margin-left: 14px !important;
-          /* Leave the live filter on the canvas until it scrolls past the top. */
+          /* Leave the live filter on the canvas until it scrolls behind the 57px sticky header. */
           clip-path: inset(56px 0 -72px);
           scroll-padding-top: 56px;
-          top: -56px !important;
-          max-height: calc(100dvh + 40px);
+          top: 1px !important;
+          max-height: calc(100dvh - 17px);
         }
         [data-rune-a11y] #contents {
           float: right;
           margin-right: 24px !important;
-          max-height: calc(100dvh - 72px);
+          max-height: calc(100dvh - 129px);
         }
         [data-rune-a11y] :is(#components, #contents) p {
           color: var(--foreground) !important;
@@ -363,7 +503,12 @@ __THEME__
         const inside = live && event.clientX >= live.left && event.clientX <= live.right && event.clientY >= live.top && event.clientY <= live.bottom;
         if (inside && getSelection().isCollapsed) document.querySelector("canvas").focus({ preventScroll: true });
       });
-      const markScrolled = () => document.documentElement.classList.toggle("scrolled", scrollY > innerHeight);
+      const markScrolled = () => {
+        const y = scrollY;
+        document.documentElement.classList.toggle("scrolled", y > innerHeight);
+        document.documentElement.classList.toggle("header-scrolled", y > 4);
+      };
+      markScrolled();
       addEventListener("scroll", markScrolled, { passive: true });
       addEventListener("runepresent", attachA11yObserver, true);
     </script>

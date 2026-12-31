@@ -52,6 +52,8 @@ pub struct Docs {
     /// The menu it is picked in is open, and in it the picker for any other colour.
     pub theme_open: bool,
     pub any_colour: bool,
+    /// Document scroll offset when the theme popover opened from the sticky header.
+    pub theme_scroll_y: f32,
     /// Air in the light, in the dark, or as the visitor's system is. Private Night has one look.
     pub scheme: Appearance,
     /// The system is dark, as `page::view` last read it.
@@ -133,6 +135,7 @@ impl Default for Docs {
             colour: Picked::new(&web::read_colour()),
             theme_open: false,
             any_colour: false,
+            theme_scroll_y: 0.0,
             scheme: web::read_scheme(),
             system_dark: Default::default(),
             look_kept: None,

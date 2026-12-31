@@ -19,6 +19,9 @@ use crate::{Docs, jump, play, source, web};
 /// The board of the paths a person takes through the app (`scripts/board.py`).
 const BOARD: &str = "https://lointain-board.pages.dev/";
 
+/// Height of the top navigation bar (56px bar + 1px bottom rule).
+const TOP_HEIGHT: f32 = 57.0;
+
 /// How wide and high the button for the colour and the modes beside it are.
 const LOOKS: (f32, f32) = (134.0, 30.0);
 
@@ -64,21 +67,22 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
         }
         framed(b)
     };
-    col().key("page").overlay_target(MENUS).w_full().fill(l.sidebar).items_center().child(top(s, l, w, framed)).child(body)
+    let theme_rect = cx.layout("theme");
+    col().key("page").overlay_target(MENUS).w_full().fill(l.sidebar).items_center().child(top(s, l, w, theme_rect, framed)).child(body)
 }
 
-fn top(s: &Docs, l: &Look, w: Width, framed: impl Fn(El) -> El) -> El {
+fn top(s: &Docs, l: &Look, w: Width, theme_rect: Option<[f32; 4]>, framed: impl Fn(El) -> El) -> El {
     let name = row().gap(8.0).center_y().child(horizon::wordmark(l, if w == Width::Phone { 14.0 } else { 18.0 }));
     // A phone has room for one word less.
     let name = if w == Width::Phone { name } else { name.child(text("components").font(l.fixed(14.0, 400.0)).color(l.muted_foreground)) };
     let paths = row().href(BOARD).h(32.0).px(if w == Width::Phone { 6.0 } else { 12.0 }).center_y().hover_group().child(text("User paths").font(l.fixed(13.0, 400.0)).color(l.muted_foreground).group_color(l.foreground));
-    let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(looks(s, l)));
+    let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(looks(s, l, theme_rect)));
     col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.selected).a11y_hidden())
 }
 
 /// The colour of the page, and whether it is light or dark. A browser that gets only the HTML can't
 /// change them: it has their room, so nothing moves when the live page comes.
-fn looks(s: &Docs, l: &Look) -> El {
+fn looks(s: &Docs, l: &Look, theme_rect: Option<[f32; 4]>) -> El {
     let both = row().key("looks").gap(8.0).center_y().shrink_by(0.0);
     if web::is_static_export() {
         return both.size(LOOKS.0, LOOKS.1).a11y_hidden();
@@ -90,18 +94,21 @@ fn looks(s: &Docs, l: &Look) -> El {
         .current(s.scheme.id())
         .disabled(s.night)
         .pick(|s: &mut Docs, v, _| s.scheme = [Appearance::Light, Appearance::Dark].into_iter().find(|a| a.id() == v).unwrap_or(Appearance::System));
-    both.child(theme(s, l)).child(row().role("group").label("Mode").child(mode))
+    both.child(theme(s, l, theme_rect)).child(row().role("group").label("Mode").child(mode))
 }
 
 /// The button for the colour, and its menu: the same swatches and picker as a Space's menu in
 /// the browser. Here nothing is only tried, so the picker has no Apply.
-fn theme(s: &Docs, l: &Look) -> El {
+fn theme(s: &Docs, l: &Look, theme_rect: Option<[f32; 4]>) -> El {
     let palette = &crate::theme_for(Mode::Light).spaces;
     let at = palette.iter().position(|hex| hex.eq_ignore_ascii_case(s.colour.hex()));
     let name = at.map_or("Custom", |i| SPACE_NAMES[i]);
     let name = if s.night { "Private" } else { name };
     let button = IconButton::new(l, &icons::PALETTE, format!("Theme, {name}")).secondary().open(s.theme_open);
-    let button = button.press(|s: &mut Docs, _| s.theme_open = !s.theme_open).key("theme").expanded(s.theme_open);
+    let button = button.press(|s: &mut Docs, _| {
+        s.theme_open = !s.theme_open;
+        s.theme_scroll_y = if s.theme_open { web::scroll_y() } else { 0.0 };
+    }).key("theme").expanded(s.theme_open);
     if !s.theme_open {
         return button.help(format!("Theme: {name}"));
     }
@@ -124,7 +131,19 @@ fn theme(s: &Docs, l: &Look) -> El {
     }
     let private = Switch::new(l, "Private Night").on(s.night).press(|s: &mut Docs, _| s.night = !s.night).key("theme-private");
     let body = body.child(el().w_full().h(1.0).fill(l.border).a11y_hidden()).child(line("Private Night", private));
-    Popup::under("theme").mount(button, Popover::new(l, "Theme").body(body).view(), |s: &mut Docs, _| s.theme_open = false)
+    let mut popup = Popup::under("theme");
+    if s.theme_scroll_y > 0.0
+        && let Some(r) = theme_rect
+    {
+        // Anchor the popover beneath the sticky 57px header at the current scroll offset so it
+        // opens inside the viewport instead of offscreen at the top of the document.
+        let bottom = (r[1] + r[3]).max(TOP_HEIGHT);
+        popup = popup.from_rect([r[0], s.theme_scroll_y + bottom - r[3], r[2], r[3]]);
+    }
+    popup.mount(button, Popover::new(l, "Theme").body(body).view(), |s: &mut Docs, _| {
+        s.theme_open = false;
+        s.theme_scroll_y = 0.0;
+    })
 }
 
 /// Every component, under what it is. In a line of links where there is no room for a column.
