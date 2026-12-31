@@ -1008,7 +1008,7 @@ fn everyday_words_lead_with_the_everyday_command() {
     let t = b.current().tabs[0];
     b.select_tab(t).unwrap();
     // As the app offers it: one more command that has "dark" in its title.
-    let mods = [ModCommand { id: "setting:open:pages.scheme".into(), title: "Light or dark: System".into(), keywords: "dark mode light mode".into() }];
+    let mods = [ModCommand { id: "setting:open:pages.scheme".into(), title: "Light or dark: System".into(), keywords: "dark mode light mode".into() }, ModCommand { id: "move-tab:2".into(), title: "Move tab to Work".into(), keywords: "move send tab space workspace".into() }];
     let top = |b: &Browser, q: &str| rank(q, &Sources { mods: &mods, ..src(b, &[]) }).remove(0).target;
     // Pages in daily use whose title starts with the word, has it or goes on from it.
     let visited = |q: &str| -> Vec<HistoryEntry> {
@@ -1051,8 +1051,8 @@ fn everyday_words_lead_with_the_everyday_command() {
     ] {
         assert_eq!(top(&b, q), Target::Action(a), "{q}");
         let r = rank(q, &src(&b, &visited(q)));
-        // "extension", "unmute" and "sleep" are no everyday names: with pages they search, and stay listed.
-        let everyday = !["extension", "extensions", "unmute", "sleep", "suspend"].contains(&q);
+        // "extension" and "sleep" are no everyday names: with pages they search, and stay listed.
+        let everyday = !["extension", "extensions", "sleep", "suspend"].contains(&q);
         assert!(if everyday { r[0].target == Target::Action(a) } else { r.iter().any(|i| i.target == Target::Action(a)) }, "{q}, with pages: {r:#?}");
     }
     // What does not lead is still listed, after the search.
@@ -1061,7 +1061,7 @@ fn everyday_words_lead_with_the_everyday_command() {
     }
     assert_eq!(top(&b, "dark"), Target::Mod("setting:open:pages.scheme".into()));
     // Nothing duplicates a tab, and searches that only begin like a command are searches.
-    for q in ["duplicate", "duplicate tab", "news", "find a flat in lyon", "clear skin", "new tab chrome", "mute swan", "import duty", "dark matter", "history of rome", "chrome", "safari", "word", "text", "volume", "sound", "data", "blank", "book", "boo", "short", "pass", "sideb", "silence", "erase", "other", "memory", "background", "discard", "open a", "search in", "delete browsing", "for", "the", "and", "with"] {
+    for q in ["duplicate", "duplicate tab", "news", "find a flat in lyon", "clear skin", "new tab chrome", "mute swan", "import duty", "dark matter", "history of rome", "chrome", "safari", "word", "text", "volume", "sound", "data", "blank", "book", "boo", "ta", "short", "pass", "sideb", "silence", "erase", "other", "memory", "background", "discard", "open a", "search in", "delete browsing", "for", "the", "and", "with"] {
         assert!(matches!(top(&b, q), Target::Search(_)), "{q}");
     }
 

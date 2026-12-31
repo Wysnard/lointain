@@ -8405,3 +8405,9 @@ ts	id	event	commit	hash	note	result
 2026-12-31T06:20:10Z	rank-prefix	sync	5e0be29c	b226d88cc7dcd059	Judge round 2: an everyday command typed by name leads over pages and none is crowded out; page commands need a website; small words are no names	holds
 2026-12-31T06:20:11Z	rank-equivalence	run	5e0be29c	3ae64a6c0ceddb20	exit 0, 2 s	holds
 2026-12-31T06:20:13Z	rank-equivalence	sync	5e0be29c	3ae64a6c0ceddb20	Judge round 2: an everyday command typed by name leads over pages and none is crowded out; page commands need a website; small words are no names	holds
+2026-12-31T06:29:31Z	everyday-words	run	a587a0df	26c809d15cc7c151	exit 0, 0.3 s	holds
+2026-12-31T06:29:31Z	everyday-words	sync	a587a0df	26c809d15cc7c151	Judge round 3: Move tab to a Space follows the rule for later title words, unmute is a name of Mute tab	holds
+2026-12-31T06:29:32Z	rank-prefix	run	a587a0df	26c809d15cc7c151	exit 0, 6.9 s	holds
+2026-12-31T06:29:38Z	rank-prefix	sync	a587a0df	26c809d15cc7c151	Judge round 3: Move tab to a Space follows the rule for later title words, unmute is a name of Mute tab	holds
+2026-12-31T06:29:39Z	rank-equivalence	run	a587a0df	935be9e17bebc1d6	exit 0, 0.7 s	holds
+2026-12-31T06:29:39Z	rank-equivalence	sync	a587a0df	935be9e17bebc1d6	Judge round 3: Move tab to a Space follows the rule for later title words, unmute is a name of Mute tab	holds

@@ -402,7 +402,7 @@ impl Action {
             Action::ReleaseFolder => &["move folder to regular tabs"],
             Action::CloseFolderTabs => &["close all tabs in this folder"],
             Action::NewTab => &["open new tab", "open a new tab"],
-            Action::MuteTab => &["unmute tab", "mute this tab", "unmute this tab", "silence tab"],
+            Action::MuteTab => &["unmute", "unmute tab", "mute this tab", "unmute this tab", "silence tab"],
             Action::FindInPage => &["find on page", "find in this page", "search in page", "search this page"],
             Action::ClearHistory => &["clear browsing history", "clear browsing data", "delete history", "delete browsing history", "erase history"],
             Action::ImportBookmarks => &["import favorites", "import favourites"],
@@ -430,7 +430,7 @@ impl Action {
             Action::Welcome => "onboarding setup migrate import browser",
             Action::NewTab => "tabs",
             Action::CloseTab => "remove",
-            Action::MuteTab => "unmute",
+            Action::MuteTab => "",
             Action::PinTab => "favorite tile",
             Action::KeepTab => "keep link preserve bookmark save marker",
             Action::ReleaseTab => "keep link release unkeep unpreserve bookmark move to regular tabs",
@@ -1561,7 +1561,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         }
     }
     for m in src.mods {
-        if let Some((s, hits)) = mod_score_prepared(&pq, &m.title, &m.keywords) {
+        if let Some((s, hits)) = mod_score_prepared(&pq, &m.title, &m.keywords, m.id.starts_with("move-tab:")) {
             let subtitle = if m.id.starts_with("look:") {
                 "Appearance"
             } else if m.id.starts_with("ext:") {
@@ -1821,7 +1821,7 @@ fn is_small(word: &str) -> bool {
 
 /// A command matches on its title, or on a keyword that starts with the query. Scattered
 /// letters across keywords ("arc" in "toggle sidebar … recent") are noise, not a match.
-/// `whole_words`: of a built-in command, whose title is made of ordinary words, only the first word
+/// `whole_words`: of a built-in command ("Move tab to Work" too), whose title is made of ordinary words, only the first word
 /// may be cut short to lead; an extension's or a mod's name is found by any start.
 fn command_score_prepared(pq: &PreparedQuery, title: &str, title_lower: &str, words_lower: &str, whole_words: bool) -> Option<(i64, Vec<usize>)> {
     let ql = pq.ql.as_str();
@@ -1857,7 +1857,7 @@ fn command_score_prepared(pq: &PreparedQuery, title: &str, title_lower: &str, wo
         .or_else(|| score_prepared(pq, words_lower, false).filter(|(s, _)| *s >= WORD).map(|(s, _)| (s - 200, vec![])))
 }
 
-fn mod_score_prepared(pq: &PreparedQuery, title: &str, keywords: &str) -> Option<(i64, Vec<usize>)> {
+fn mod_score_prepared(pq: &PreparedQuery, title: &str, keywords: &str, whole_words: bool) -> Option<(i64, Vec<usize>)> {
     if pq.is_ascii && title.is_ascii() && keywords.is_ascii() {
         // Fast reject: check if `ascii_req` is a subsequence across `title` + `keywords` without allocating.
         let req = &pq.ascii_req;
@@ -1880,7 +1880,7 @@ fn mod_score_prepared(pq: &PreparedQuery, title: &str, keywords: &str) -> Option
     }
     let title_lower = title.to_lowercase();
     let words_lower = format!("{title_lower} {}", keywords.to_lowercase());
-    command_score_prepared(pq, title, &title_lower, &words_lower, false)
+    command_score_prepared(pq, title, &title_lower, &words_lower, whole_words)
 }
 
 #[cfg(test)]
