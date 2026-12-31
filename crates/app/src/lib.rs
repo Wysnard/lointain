@@ -383,7 +383,10 @@ pub(crate) fn ensure_overlay(s: &mut State, o: Overlay, tx: &mut Tx) -> bool {
     if let Some((dark, chrome_dark)) = scheme {
         apply_overlay_scheme(o, &handle, dark, chrome_dark);
     }
-    if let Some(prev) = s.overlays.register_window(o, handle, Some(std::time::Instant::now())) {
+    // Safeguard: `has_window(o)` returned false above, so `prev` is always None today.
+    let prev = s.overlays.register_window(o, handle, Some(std::time::Instant::now()));
+    debug_assert!(prev.is_none(), "ensure_overlay replaced a live handle for {o:?}");
+    if let Some(prev) = prev {
         prev.close();
     }
     tx.wake_after(Duration::from_millis(16));
@@ -522,9 +525,13 @@ fn attach_overlay_windows(s: &mut State) {
         let taken = !s.overlays.has_window(o) && OVERLAY_WINDOWS.with(|w| w.borrow()[o.index()].is_some());
         if taken
             && let Some(handle) = OVERLAY_WINDOWS.with(|w| w.borrow_mut()[o.index()].take())
-            && let Some(prev) = s.overlays.register_window(o, handle, None)
         {
-            prev.close();
+            // Safeguard: `taken` requires `!has_window(o)`, so `prev` is always None today.
+            let prev = s.overlays.register_window(o, handle, None);
+            debug_assert!(prev.is_none(), "attach_overlay_windows replaced a live handle for {o:?}");
+            if let Some(prev) = prev {
+                prev.close();
+            }
         }
         let Some(n) = s.overlays.window_number(o) else { continue };
         // The bar is left out once, as it is taken; the others as soon as their window has a

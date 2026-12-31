@@ -8626,3 +8626,17 @@ ts	id	event	commit	hash	note	result
 2026-12-31T14:59:00Z	dark-follows-the-mac	sync	3c70a4a7	1fdaea6f28007ae2	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
 2026-12-31T14:59:00Z	poke-truthful-gates	run	3c70a4a7	d25520331f954939	exit 0, 41.8 s	holds
 2026-12-31T14:59:42Z	poke-truthful-gates	sync	3c70a4a7	d25520331f954939	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T15:12:35Z	overlay-registry	run	682b368a	647214af42ba2414	exit 0, 9.4 s	holds
+2026-12-31T15:12:45Z	overlay-registry	sync	682b368a	647214af42ba2414	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
+2026-12-31T15:12:45Z	seam-host	run	682b368a	fbdb60a1d99fb53c	exit 0, 11.2 s	holds
+2026-12-31T15:12:56Z	seam-host	sync	682b368a	fbdb60a1d99fb53c	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
+2026-12-31T15:12:56Z	seam-sweep	run	682b368a	895f0f8e47130419	exit 0, 21.7 s	holds
+2026-12-31T15:13:18Z	seam-sweep	sync	682b368a	895f0f8e47130419	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
+2026-12-31T15:13:18Z	ui-idle-no-work	run	682b368a	386696be053a5194	exit 0, 6.8 s	holds
+2026-12-31T15:13:25Z	ui-idle-no-work	sync	682b368a	386696be053a5194	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
+2026-12-31T15:13:25Z	split-flows	run	682b368a	ad35518e03222701	exit 0, 0.4 s	holds
+2026-12-31T15:13:26Z	split-flows	sync	682b368a	ad35518e03222701	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
+2026-12-31T15:13:26Z	cmd-t-bar-overlay-and-battle-invariants	run	682b368a	2c2ef44b27e4beda	exit 0, 1.5 s	holds
+2026-12-31T15:13:27Z	cmd-t-bar-overlay-and-battle-invariants	sync	682b368a	2c2ef44b27e4beda	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
+2026-12-31T15:13:27Z	dark-follows-the-mac	run	682b368a	2313e98876a2a4a3	exit 0, 0.3 s	holds
+2026-12-31T15:13:28Z	dark-follows-the-mac	sync	682b368a	2313e98876a2a4a3	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds

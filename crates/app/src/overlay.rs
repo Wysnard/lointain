@@ -317,6 +317,7 @@ impl<H> OverlayRegistry<H> {
     pub fn set_hud(&mut self, o: Overlay, shown: bool, attached: bool) {
         debug_assert!(matches!(o.kind(), OverlayKind::FullWindowHud), "set_hud called on non-HUD overlay {o:?}");
         if !matches!(o.kind(), OverlayKind::FullWindowHud) {
+            eprintln!("lointain: ignoring set_hud on non-HUD overlay {o:?}");
             return;
         }
         let slot = self.slot_mut(o);
@@ -326,12 +327,13 @@ impl<H> OverlayRegistry<H> {
 
     /// Updates placed rect and attachment for a positioned child panel (`Toast`, `Peek`, `Preview`,
     /// `NavHistory`, `Agent`, `Report`). Enforces `ChildPanel` kind (asserted in debug builds,
-    /// ignored in release) and `attached => rect.is_some()`. (`attached` does not require a live
-    /// handle so headless `State::demo` tests can verify page-switch unattachment.)
+    /// logged and ignored in release) and `attached => rect.is_some()`. (`attached` does not
+    /// require a live handle so headless `State::demo` tests can verify page-switch unattachment.)
     #[inline]
     pub fn set_panel(&mut self, o: Overlay, rect: Option<[f64; 4]>, attached: bool) {
         debug_assert!(matches!(o.kind(), OverlayKind::ChildPanel), "set_panel called on non-panel overlay {o:?}");
         if !matches!(o.kind(), OverlayKind::ChildPanel) {
+            eprintln!("lointain: ignoring set_panel on non-panel overlay {o:?}");
             return;
         }
         let slot = self.slot_mut(o);
@@ -345,14 +347,15 @@ impl<H> OverlayRegistry<H> {
     pub fn set_panel_unattached(&mut self, o: Overlay) {
         debug_assert!(matches!(o.kind(), OverlayKind::ChildPanel), "set_panel_unattached called on non-panel overlay {o:?}");
         if !matches!(o.kind(), OverlayKind::ChildPanel) {
+            eprintln!("lointain: ignoring set_panel_unattached on non-panel overlay {o:?}");
             return;
         }
         self.slot_mut(o).attached = false;
     }
 
     /// Sets the placed rect for a positioned child panel or standalone window (`Quick`).
-    /// Enforces `ChildPanel | Standalone` kind (asserted in debug builds, ignored in release) and
-    /// clears `attached` when `rect` becomes `None`.
+    /// Enforces `ChildPanel | Standalone` kind (asserted in debug builds, logged and ignored in
+    /// release) and clears `attached` when `rect` becomes `None`.
     #[inline]
     pub fn set_rect(&mut self, o: Overlay, rect: Option<[f64; 4]>) {
         debug_assert!(
@@ -360,6 +363,7 @@ impl<H> OverlayRegistry<H> {
             "set_rect called on non-rect overlay {o:?}"
         );
         if !matches!(o.kind(), OverlayKind::ChildPanel | OverlayKind::Standalone) {
+            eprintln!("lointain: ignoring set_rect on non-rect overlay {o:?}");
             return;
         }
         let slot = self.slot_mut(o);
@@ -377,6 +381,7 @@ impl<H> OverlayRegistry<H> {
             "take_rect called on non-rect overlay {o:?}"
         );
         if !matches!(o.kind(), OverlayKind::ChildPanel | OverlayKind::Standalone) {
+            eprintln!("lointain: ignoring take_rect on non-rect overlay {o:?}");
             return None;
         }
         let slot = self.slot_mut(o);
@@ -890,6 +895,7 @@ mod tests {
         assert!(!reg.is_overlay_shown_or_placed(Overlay::Quick));
     }
 
+    #[cfg(debug_assertions)]
     #[test]
     #[should_panic(expected = "set_hud called on non-HUD overlay")]
     fn set_hud_panics_on_wrong_overlay_kind_in_debug() {
@@ -897,6 +903,7 @@ mod tests {
         reg.set_hud(Overlay::Quick, true, true);
     }
 
+    #[cfg(debug_assertions)]
     #[test]
     #[should_panic(expected = "set_panel called on non-panel overlay")]
     fn set_panel_panics_on_wrong_overlay_kind_in_debug() {
@@ -904,6 +911,7 @@ mod tests {
         reg.set_panel(Overlay::Drag, Some([0.0; 4]), true);
     }
 
+    #[cfg(debug_assertions)]
     #[test]
     #[should_panic(expected = "set_panel_unattached called on non-panel overlay")]
     fn set_panel_unattached_panics_on_wrong_overlay_kind_in_debug() {
@@ -911,6 +919,7 @@ mod tests {
         reg.set_panel_unattached(Overlay::Quick);
     }
 
+    #[cfg(debug_assertions)]
     #[test]
     #[should_panic(expected = "set_rect called on non-rect overlay")]
     fn set_rect_panics_on_wrong_overlay_kind_in_debug() {
@@ -918,6 +927,7 @@ mod tests {
         reg.set_rect(Overlay::Bar, Some([0.0; 4]));
     }
 
+    #[cfg(debug_assertions)]
     #[test]
     #[should_panic(expected = "take_rect called on non-rect overlay")]
     fn take_rect_panics_on_wrong_overlay_kind_in_debug() {
