@@ -714,6 +714,17 @@ fn held_page_preserves_metadata_and_absorbs_live_updates_across_promote() {
     assert_eq!(rt.state.favicon_origin.get(&t).map(String::as_str), Some("https://draft.example"));
     assert!(rt.state.audio.is_tab_muted(t), "mute preserved across hold/promote");
     assert!(rt.state.audio.is_playing(t), "audio playing updated while held and restored");
+
+    // Second close + Undo WITHOUT live events while held proves `hold_or_close` itself captured
+    // `zoom`, `nav`, `secure`, and audio mute (not merely overwritten by `on_held_event`).
+    rt.state.close(t);
+    answer(&mut rt, &replay, 2, "typing");
+    let sent = sent_by(&mut rt, &replay, undo);
+    assert!(sent.contains(&back(2, t)), "{sent:?}");
+    assert_eq!(rt.state.zoom.get(&t).copied(), Some(lointain::zoom::ZoomLevel { percent: 125, can_in: true, can_out: false }), "hold_or_close preserved zoom without live update");
+    assert_eq!(rt.state.nav.get(&t).map(|n| (n.back, n.forward)), Some((true, false)));
+    assert_eq!(rt.state.secure.get(&t).copied(), Some(false));
+    assert!(rt.state.audio.is_tab_muted(t));
 }
 
 /// Edge cases for held-page liveness and reaping:
@@ -862,9 +873,15 @@ fn late_events_for_released_or_promoted_held_key_are_ignored_without_corruption(
     assert!(!rt.state.zoom.contains_key(&t2) && !rt.state.audio.is_playing(t2));
 }
 
-/// Downloads survive tab closure both when a closed tab is held (`BusyReason("downloading")`) and
-/// when a held or closed page eventually releases: download rows, progress/completion toasts, and
-/// `download_jars` for Retry stay intact after `forget_tab`.
+/// App-side download survival across tab closure: a held page answering "downloading" stays held,
+/// `forget_tab` preserves `download_jars` so Retry remains available in the originating Space's jar
+/// even after the held page expires, and subsequent `Event::Download` updates (matched by
+/// download `id` in `downloads::on_event`) finish cleanly with a "Downloaded" toast after tab
+/// self-close.
+///
+/// Headless limit: live CEF's `TABS -> LINGERING` window move, `let_lingering_page_go`, and
+/// `ask_busy`'s live-page download no-freeze early return require live CEF browsers (covered by
+/// `scripts/break-live.sh 55-clingy-closed-page 56-clingy-downloading`, not this replay test).
 #[test]
 fn download_survives_held_page_closure_and_preserves_retry_jar() {
     use lointain_engine::{Download, DownloadState};
@@ -901,20 +918,18 @@ fn download_survives_held_page_closure_and_preserves_retry_jar() {
     assert_eq!(rt.state.held.tabs(), vec![t]);
     assert_eq!(rt.state.download_jars.get(&701).copied(), Some(work_jar), "forget_tab preserves download_jars");
 
-    // Even if the held page expires (in live CEF `close_tab` moves the page to a LINGERING key
-    // in `[1 << 60, HELD_BASE)` while DOWNLOAD_TABS still references it), subsequent download
-    // updates arriving under that lingering key keep flowing and Retry still knows Work's jar.
+    // Even after the held page expires, subsequent download updates (matched by download `id` in
+    // `downloads::on_event`) still update the surviving row and Retry still knows Work's jar.
     rt.state.dismiss_toast();
     rt.frame(lointain::held::HELD_FOR + 1.0);
     assert!(rt.state.held.is_empty());
 
-    let lingering_key: lointain_engine::TabKey = 1 << 60;
     deliver(
         &mut rt,
         &replay,
         Event::Download(Download {
             id: 701,
-            tab: lingering_key,
+            tab: t.0,
             name: "report.pdf".into(),
             path: "/tmp/report.pdf".into(),
             received: 500,
@@ -929,8 +944,8 @@ fn download_survives_held_page_closure_and_preserves_retry_jar() {
     assert_eq!(item.state, DownloadState::Failed);
     assert!(lointain::downloads::can_retry(&rt.state, item), "Retry stays available via preserved download_jars");
 
-    // A second download whose tab self-closes (`Event::Closed` -> `close_for_good`, with the
-    // engine keeping the transfer alive under a `LINGERING` key) completes cleanly.
+    // A second download whose tab self-closes (`Event::Closed` -> `close_for_good`) still
+    // completes cleanly and posts its "Downloaded" toast.
     let t2 = open(&mut rt, "https://work.example/data");
     deliver(
         &mut rt,
@@ -955,7 +970,7 @@ fn download_survives_held_page_closure_and_preserves_retry_jar() {
         &replay,
         Event::Download(Download {
             id: 702,
-            tab: lingering_key + 1,
+            tab: t2.0,
             name: "data.csv".into(),
             path: "/tmp/data.csv".into(),
             received: 1000,
@@ -970,13 +985,17 @@ fn download_survives_held_page_closure_and_preserves_retry_jar() {
     assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Downloaded data.csv"));
 }
 
-/// Characterization of `set_newer_page_aside` + `give_page` cleanup parity when a kept link is
-/// closed before its first `Event::Loading` / `Event::Zoom` (so `secure` and `zoom` are naturally
-/// `None` on the held page), reopened via real events (acquiring `nav`, `secure = true`,
-/// `zoom = 150%`, plus an in-flight `pending` navigation), and then undone back to the older held
-/// page. Documents for A2/A3 that `set_newer_page_aside` currently removes only `nav` (whereas
-/// `zoom`, `secure`, and `pending` survive because `hold_or_close` already removed `created`,
-/// making `give_page`'s defensive `let_page_go` a no-op).
+/// Characterization of `set_newer_page_aside` + `give_page` cleanup parity:
+/// 1. When a kept link is closed before its first `Event::Loading` / `Event::Zoom` (so `secure`
+///    and `zoom` are `None` on the held page), reopened via real events (acquiring `nav`, `secure`,
+///    `zoom`, and `pending`), and then undone back to the older held page, `set_newer_page_aside`
+///    removes only `nav`, while `zoom`, `secure`, and `pending` leak onto the restored tab.
+/// 2. Worse (P0 user-facing bug for A2/A3): if the reopened newer page FAILS (`Event::LoadFailed`
+///    sets `recovery`), Undo calls `set_newer_page_aside` -> `hold_or_close` (which removes
+///    `created` and closes the failed page), then `give_page` calls `sleep::let_page_go`, which
+///    returns early because `created` is already empty. As a result, `is_recovery_tab(id)` stays
+///    `true` after Undo promotes the live held page, leaving the error screen covering the user's
+///    restored text!
 #[test]
 fn kept_link_swap_characterizes_set_newer_page_aside_cleanup_parity() {
     let (mut rt, replay) = live();
@@ -987,7 +1006,7 @@ fn kept_link_swap_characterizes_set_newer_page_aside_cleanup_parity() {
     rt.state.close(t);
     answer(&mut rt, &replay, 1, "typing");
 
-    // Reopen the kept link and populate `nav`, `secure`, `zoom`, and `pending` through real flows.
+    // 1. Reopen the kept link and populate `nav`, `secure`, `zoom`, and `pending` through real flows.
     rt.state.select(t);
     settle(&mut rt);
     deliver(&mut rt, &replay, Event::Loading { tab: t.0, loading: false, back: false, forward: true, secure: true });
@@ -1003,9 +1022,6 @@ fn kept_link_swap_characterizes_set_newer_page_aside_cleanup_parity() {
     undo(&mut rt);
     settle(&mut rt);
     assert_eq!(rt.state.nav.get(&t).map(|n| (n.back, n.forward)), None, "nav cleared by set_newer_page_aside (and held page 1 had nav=None)");
-    // Current discrepancies characterized for A2/A3: newer page's `zoom`, `secure`, and `pending`
-    // survive because `set_newer_page_aside` only clears `nav` (and `hold_or_close` already
-    // removed `created`, making `give_page`'s `let_page_go` a no-op) while held page 1 had None.
     assert_eq!(
         rt.state.zoom.get(&t).copied(),
         Some(lointain::zoom::ZoomLevel { percent: 150, can_in: true, can_out: true }),
@@ -1013,4 +1029,25 @@ fn kept_link_swap_characterizes_set_newer_page_aside_cleanup_parity() {
     );
     assert_eq!(rt.state.secure.get(&t).copied(), Some(true), "current A1 parity discrepancy for A2/A3: set_newer_page_aside leaves secure when restored held page has secure=None");
     assert_eq!(rt.state.pending.get(&t).map(String::as_str), Some("https://kept.example/pending"), "current A1 parity discrepancy for A2/A3: set_newer_page_aside leaves pending");
+
+    // 2. Failed newer page case (P0 for A2/A3): close kept link `t2` with typed text, reopen it,
+    //    let the new page fail (`Event::LoadFailed` -> `recovery` set), then Undo.
+    let t2 = open(&mut rt, "https://kept-fail.example/draft");
+    rt.state.b.keep_tab(t2).unwrap();
+    rt.state.close(t2);
+    // Held key seq is now 3 (1 = t's original, 2 = t's newer page set aside on Undo, 3 = t2).
+    answer(&mut rt, &replay, 3, "typing");
+
+    rt.state.select(t2);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::LoadFailed(t2.0, "https://kept-fail.example/draft".into()));
+    assert!(rt.state.is_recovery_tab(t2), "newer reopened page entered recovery state");
+
+    let sent = sent_by(&mut rt, &replay, |rt| undo(rt));
+    assert!(sent.contains(&Command::CloseTab(t2.0)), "failed newer page is closed (not held): {sent:?}");
+    assert!(sent.contains(&Command::PromoteTab { from: HELD_BASE + 3, to: t2.0 }), "held draft page is promoted back: {sent:?}");
+    assert!(
+        rt.state.is_recovery_tab(t2),
+        "known P0 A2/A3 bug: set_newer_page_aside leaves recovery set, so the error screen hides the Undo-restored held page"
+    );
 }

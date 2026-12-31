@@ -742,7 +742,31 @@ fn end_private_tears_down_live_held_and_preview_pages_before_end_private_while_p
     assert!(rt.state.bar.query.text.is_empty(), "private bar query cleared");
     assert_eq!(rt.state.history, normal_history_before, "history untouched by private session");
 
-    // 5. Late private download event arriving after EndPrivate is ignored.
+    // 5. Late private download event arriving while no private session is open is ignored.
+    deliver(
+        &mut rt,
+        &replay,
+        Event::Download(Download {
+            id: 802,
+            tab: p_live1.0,
+            name: "secret.zip".into(),
+            path: "/tmp/secret.zip".into(),
+            received: 80,
+            total: 100,
+            speed: 10,
+            state: DownloadState::Going,
+            url: "https://secret.example/secret.zip".into(),
+            private: true,
+        }),
+    );
+    assert_eq!(rt.state.downloads.iter().map(|d| d.id).collect::<Vec<_>>(), vec![801], "late private download must not reappear while private is closed");
+
+    // 6. Reopening a NEW private session while the previous session's download still reports
+    //    updates (known A3/A4 leak): `events.rs` only guards `d.private && private_space().is_none()`,
+    //    so once a fresh private session exists, the ended session's download 802 re-enters the list.
+    rt.state.open_private();
+    settle(&mut rt);
+    assert!(rt.state.b.private_space().is_some());
     deliver(
         &mut rt,
         &replay,
@@ -759,5 +783,9 @@ fn end_private_tears_down_live_held_and_preview_pages_before_end_private_while_p
             private: true,
         }),
     );
-    assert_eq!(rt.state.downloads.iter().map(|d| d.id).collect::<Vec<_>>(), vec![801], "late private download must not reappear");
+    assert_eq!(
+        rt.state.downloads.iter().map(|d| d.id).collect::<Vec<_>>(),
+        vec![801, 802],
+        "known P1 A3/A4 leak: ended private session's download leaks into a newly opened private session"
+    );
 }

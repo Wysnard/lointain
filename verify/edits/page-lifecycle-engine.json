@@ -25,6 +25,12 @@
   },
   {
     "file": "crates/engine/src/lib.rs",
+    "find": "    DOWNLOAD_TABS.lock().unwrap().values_mut().filter(|k| **k == from).for_each(|k| *k = to);",
+    "replace": "    let _ = &DOWNLOAD_TABS;",
+    "why": "promote_tab forgets to rekey DOWNLOAD_TABS"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
     "find": "    HELD_RUN_TABS.lock().unwrap().remove(&key);",
     "replace": "    let _ = &HELD_RUN_TABS;",
     "why": "close_tab leaks HELD_RUN_TABS entry"
@@ -34,6 +40,18 @@
     "find": "    if !has_tab(key) {\n        close_tab(key);\n        emit(Event::Busy { tab: hold, req, busy: false });\n        return;\n    }",
     "replace": "    if !has_tab(key) {\n        close_tab(key);\n        return;\n    }",
     "why": "hold_tab on a missing page never emits Busy(false)"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    PENDING.with(|p| p.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));\n    JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));",
+    "replace": "    PENDING.with(|p| p.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));",
+    "why": "drop_jar fails to purge JAR_WAIT entries for the dropped jar"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    if event_tab_key(&e).is_some_and(is_silenced_key) {\n        return;\n    }",
+    "replace": "    let _ = is_silenced_key;",
+    "why": "emit fails to drop silenced events from CLOSING and LINGERING pages"
   },
   {
     "file": "crates/engine/src/lib.rs",

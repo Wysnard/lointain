@@ -1,11 +1,11 @@
-$ sh verify/cargo-test.sh -q -p lointain --test engine_replay -- held_page_preserves_metadata held_page_edge_cases restoring_shelved_folder_or_reopening_tab late_events_for_released download_survives_held_page kept_link_swap_characterizes end_private_tears_down_live_held quick_preview_promoted_into_space rehome_pages_recreates_only dropping_one_spaces_jar closing_and_undoing_an_agent_run_tab && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- preview_events_replacement cleanup_parity_matrix late_auxiliary_events
+$ sh verify/cargo-test.sh -q -p lointain --test engine_replay -- held_page_preserves_metadata held_page_edge_cases restoring_shelved_folder_or_reopening_tab late_events_for_released download_survives_held_page kept_link_swap_characterizes end_private_tears_down_live_held quick_preview_promoted_into_space rehome_pages_recreates_only dropping_one_spaces_jar closing_and_undoing_an_agent_run_tab && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- preview_events_replacement cleanup_parity_ late_events_for_slept_tab late_site_info_and_nav_history late_find_link_status_and_busy
 mutate page-lifecycle-app
-files crates/app/src/held.rs, crates/app/src/state/actions.rs, crates/app/src/jars.rs, crates/app/src/state/tabs.rs, crates/app/src/state/events.rs, crates/app/src/sleep.rs
-planted 8 edits from the list you wrote.
-killed    8. The check failed on a planted defect.
+files crates/app/src/held.rs, crates/app/src/state/folders.rs, crates/app/src/agent_task.rs, crates/app/src/state/actions.rs, crates/app/src/jars.rs, crates/app/src/state/tabs.rs, crates/app/src/state/events.rs, crates/app/src/sleep.rs
+planted 15 edits from the list you wrote.
+killed    15. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     8 of 8 caught of the defects that ran, 100%.
+score     15 of 15 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -14,8 +14,15 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 
 every defect
   killed    crates/app/src/held.rs:339  edit: held page restores into a tab in a different cookie jar. exit 101
+  killed    crates/app/src/held.rs:213  edit: hold_or_close drops zoom metadata across hold and promote. exit 101
   killed    crates/app/src/held.rs:243  edit: end_private leaks held private pages instead of closing them before EndPrivate. exit 101
+  killed    crates/app/src/held.rs:248  edit: dropping one Space's jar wrongly releases other Spaces' held pages. exit 101
   killed    crates/app/src/held.rs:451  edit: LoadFailed on a held page fails to release it. exit 101
+  killed    crates/app/src/held.rs:432  edit: late events for released held keys leak past on_held_event. exit 101
+  killed    crates/app/src/held.rs:375  edit: set_newer_page_aside fails to remove nav on kept-link swap. exit 101
+  killed    crates/app/src/state/folders.rs:794  edit: forget_tab clears download_jars breaking Retry jar preservation. exit 101
+  killed    crates/app/src/agent_task.rs:784  edit: agent_task fails to sync Host::RunTabs after close/undo. exit 101
+  killed    crates/app/src/state/actions.rs:633  edit: replacing LinkPreview leaks previous preview without CloseTab. exit 101
   killed    crates/app/src/state/actions.rs:811  edit: promoting QuickPreview or LinkPreview ignores jar mismatch. exit 101
   killed    crates/app/src/jars.rs:335  edit: rehome_pages drops visible moved tabs without recreating them in their new jar. exit 101
   killed    crates/app/src/state/tabs.rs:631  edit: end_private sends EndPrivate before closing held private pages. exit 101

@@ -1,18 +1,18 @@
 # made by 100x verify mutate
-# command: sh verify/cargo-test.sh -q -p lointain-engine --lib -- reserved_key_ranges run_tab_restrictions calls_and_per_tab_maps hold_tab_on_missing drop_jar_and_end_private lingering_page_silences event_tab_key_purges held_page_freeze_policy a_first_paint_is_told_from_the_rest
+# command: sh verify/cargo-test.sh -q -p lointain-engine --lib -- reserved_key_ranges run_tab_restrictions calls_and_per_tab_maps hold_tab_on_missing drop_jar_and_end_private lingering_page_silences event_tab_key_purges held_page_freeze_policy a_first_paint_is_told_from_the_rest closing_page_saves_nothing
 # defect: crates/engine/src/lib.rs:126 edit: HELD and LINK_PREVIEW key ranges overlap at LINK_PREVIEW_BASE
 # exit: 101
-# digest: 6582dc0fc419ef4a
+# digest: 7023b12c77dc520f
 FAIL  page-lifecycle-engine. a planted defect made the check fail at crates/engine/src/lib.rs:126: edit: HELD and LINK_PREVIEW key ranges overlap at LINK_PREVIEW_BASE (exit 101)
-running 9 tests
-. 1/9
+running 10 tests
+... 3/10
 tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel --- FAILED
-.......
+......
 failures:
 
 ---- tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel stdout ----
 
-thread 'tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel' (38415745) panicked at crates/engine/src/lib.rs:4415:13:
+thread 'tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel' (38754007) panicked at crates/engine/src/lib.rs:4415:13:
 preview key 2305843009213693952
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -20,6 +20,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel
 
-test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 115 filtered out; finished in 0.00s
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 114 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-engine --lib`

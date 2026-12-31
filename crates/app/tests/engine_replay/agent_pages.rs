@@ -633,4 +633,26 @@ fn closing_and_undoing_an_agent_run_tab_resyncs_run_tabs_and_preserves_run_left_
     let tabs_idx = host_delta.iter().position(|h| matches!(h, Host::RunTabs(v) if v.is_empty())).expect("Host::RunTabs([]) sent");
     assert!(left_idx < tabs_idx, "RunLeft must precede RunTabs removal so there is zero gap: {host_delta:?}");
     assert_eq!(left(&replay), [agent_tab]);
+
+    // 4. Finished run's untouched tab (in `RunLeft`): closing it holds the page and drops it from
+    //    `Host::RunLeft`; Undo promotes the page back, yet NEITHER `Host::RunLeft` NOR
+    //    `Host::RunTabs` re-adds `agent_tab` (known A3/A4 gap: `sync_tabs` only tracks active
+    //    runs, so download protection is permanently lost after Close + Undo on a finished run).
+    let sent_before = replay.borrow().sent.len();
+    rt.update(|s, _| s.close(TabId(agent_tab)));
+    settle(&mut rt);
+    let sent = replay.borrow().sent[sent_before..].to_vec();
+    assert!(sent.contains(&Command::HoldTab { tab: agent_tab, hold: HELD_BASE + 2, req: 2 }), "closed finished-run tab is held: {sent:?}");
+    replay.borrow_mut().deliver(Event::BusyReason { tab: HELD_BASE + 2, req: 2, why: "typing".into() });
+    replay.borrow_mut().deliver(Event::Busy { tab: HELD_BASE + 2, req: 2, busy: true });
+    settle(&mut rt);
+    assert_eq!(left(&replay), Vec::<u64>::new(), "closing finished-run tab drops it from Host::RunLeft");
+
+    let sent_before = replay.borrow().sent.len();
+    rt.update(|s, _| s.undo_move());
+    settle(&mut rt);
+    let sent = replay.borrow().sent[sent_before..].to_vec();
+    assert!(sent.contains(&Command::PromoteTab { from: HELD_BASE + 2, to: agent_tab }), "Undo promotes finished-run held page: {sent:?}");
+    assert_eq!(left(&replay), Vec::<u64>::new(), "known A3/A4 bug: Undo does not restore finished-run tab into Host::RunLeft");
+    assert_eq!(told(&replay), Vec::<u64>::new(), "known A3/A4 bug: Undo does not restore finished-run tab into Host::RunTabs");
 }

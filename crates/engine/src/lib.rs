@@ -4445,27 +4445,42 @@ mod tests {
         assert!(!is_run_tab(held_key) && !saves_nothing(held_key), "close_tab clears HELD_RUN_TABS");
 
         // 2. Active run tab -> held -> promoted back to a real tab key: HELD_RUN_TABS drops the
-        //    held key and does not mutate RUN_TABS. NOTE FOR A4: this leaves a real window between
-        //    `Command::PromoteTab` and the app's next `Host::RunTabs` sync where `restored` is in
-        //    neither `HELD_RUN_TABS` nor `RUN_TABS` (`saves_nothing(restored) == false`).
+        //    held key and does not mutate RUN_TABS. NOTE FOR A4: while the run is still active,
+        //    this leaves a transient window between `Command::PromoteTab` and the app's next
+        //    `Host::RunTabs` sync where `restored` is in neither set (`saves_nothing == false`).
         set_run_tabs(vec![tab]);
         promote_tab(tab, held_key);
         set_run_tabs(vec![]);
         promote_tab(held_key, restored);
         assert!(!is_run_tab(held_key), "HELD_RUN_TABS cleared when promoted off held key");
-        assert!(!is_run_tab(restored) && !saves_nothing(restored), "known A4 gap: promote_tab relies on app Host::RunTabs resync for active runs");
+        assert!(!is_run_tab(restored) && !saves_nothing(restored), "known A4 gap: active run relies on next Host::RunTabs resync");
 
-        // 3. Untouched LEFT_TABS page -> held -> promoted back -> stays saves_nothing until
-        //    person_acted(restored).
+        // 3. Untouched LEFT_TABS page: while open, `person_acted` unlocks downloads; across
+        //    Close + Undo, the app's `sync_tabs` (`agent_task.rs`) drops the closed tab from
+        //    `tasks.left` and sends `Host::RunLeft([])` (`set_left_tabs(vec![])`), which removes
+        //    `held_key` from `LEFT_TABS`. `HELD_RUN_TABS` still protects `held_key` while held,
+        //    but after `promote_tab(held_key, restored)` BOTH sets lack `restored`, so
+        //    `saves_nothing(restored)` is PERMANENTLY false (known A4 security gap; app never
+        //    re-adds a finished run's tab to `RunLeft` or `RunTabs`).
         set_left_tabs(vec![tab]);
         assert!(saves_nothing(tab) && !is_run_tab(tab));
+        person_acted(tab);
+        assert!(!saves_nothing(tab), "person_acted unlocks downloads on an open left page");
+
+        set_left_tabs(vec![]);
+        set_left_tabs(vec![tab]);
+        assert!(saves_nothing(tab));
         promote_tab(tab, held_key);
         assert!(is_run_tab(held_key) && saves_nothing(held_key), "untouched left page enters HELD_RUN_TABS and LEFT_TABS while held");
+        // Real app poll immediately sends Host::RunLeft([]) after the tab closes.
+        set_left_tabs(vec![]);
+        assert!(is_run_tab(held_key) && saves_nothing(held_key), "HELD_RUN_TABS keeps held key protected even after RunLeft([])");
         promote_tab(held_key, restored);
         assert!(!is_run_tab(held_key) && !is_run_tab(restored));
-        assert!(saves_nothing(restored), "LEFT_TABS rekeyed to restored key keeps saves_nothing true");
-        person_acted(restored);
-        assert!(!saves_nothing(restored), "person_acted unlocks downloads on restored left page");
+        assert!(
+            !saves_nothing(restored),
+            "known A4 bug: set_left_tabs([]) erased held_key from LEFT_TABS, so Undo permanently drops saves_nothing on a finished run's untouched page"
+        );
         set_left_tabs(vec![]);
         set_run_tabs(vec![]);
     }
@@ -4557,13 +4572,12 @@ mod tests {
         let got = take_events();
         assert_eq!(got.len(), 1, "only Event::Download passes through silencing: {got:?}");
         assert!(matches!(&got[0], Event::Download(d) if d.id == 9902 && d.tab == lingering));
-        assert!(saves_nothing(CLOSING), "CLOSING pages must refuse new downloads");
-        assert!(!saves_nothing(lingering), "LINGERING pages must keep active downloads allowed");
     }
 
-    /// `purge_queued_events` and `emit` silencing rely on `event_tab_key`: verify every single
-    /// per-page `Event` variant is keyed to its page and purged on `close_tab`, while global
-    /// events (`Shortcut`, `OpenUrl`, `PopoverClosed`, `CommandHeld`) survive untouched.
+    /// `purge_queued_events` and `emit` silencing rely on `event_tab_key`: verify every per-page
+    /// `Event` variant as of A1 is keyed to its page and purged on `close_tab`, while global
+    /// events (`Shortcut`, `OpenUrl`, `PopoverClosed`, `CommandHeld`) and `Event::Download`
+    /// (which intentionally carries `None` so transfers survive tab closure) survive untouched.
     #[test]
     fn event_tab_key_purges_all_per_page_event_kinds_and_spares_global_events() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
@@ -4633,6 +4647,20 @@ mod tests {
             Event::OpenUrl("https://ext.example/".into()),
             Event::PopoverClosed,
             Event::CommandHeld { held: true },
+            // `Event::Download` carries a `tab` field yet intentionally returns `None` from
+            // `event_tab_key` so active downloads are never purged when their originating tab closes.
+            Event::Download(Download {
+                id: 7200,
+                tab,
+                name: "keep.bin".into(),
+                path: "/tmp/keep.bin".into(),
+                received: 1,
+                total: 2,
+                speed: 1,
+                state: DownloadState::Going,
+                url: "https://a.example/keep.bin".into(),
+                private: false,
+            }),
         ];
         for ev in &global {
             assert_eq!(event_tab_key(ev), None, "global event must not carry a tab key: {ev:?}");
