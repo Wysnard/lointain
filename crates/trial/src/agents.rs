@@ -3,7 +3,8 @@
 //!
 //! What each switch turns off was read from the source (claude-agent-acp 0.119.2, codex
 //! 0.180.0, opencode 2.6.7) and then checked on this Mac by asking the running agent for its
-//! tools (`docs/reports/agent-trial-2026-12-23.md`).
+//! tools (`docs/reports/agent-trial-2026-12-23.md`). The pinned claude-agent-acp is now 0.120.1:
+//! its source handles these switches the same, but a running agent was not asked again.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
