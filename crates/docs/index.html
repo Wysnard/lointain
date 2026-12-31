@@ -35,10 +35,13 @@ __THEME__
       }
       html.header-scrolled:not([data-header-surface="solid"]) [data-rune-static] #top,
       html.header-scrolled:not([data-header-surface="solid"]) [data-rune-a11y] #top {
-        background: color-mix(in srgb, var(--sidebar) 84%, transparent) !important;
-        backdrop-filter: blur(12px) saturate(1.1);
-        -webkit-backdrop-filter: blur(12px) saturate(1.1);
+        background: color-mix(in srgb, var(--sidebar) 88%, transparent) !important;
+        backdrop-filter: blur(16px) saturate(1.15);
+        -webkit-backdrop-filter: blur(16px) saturate(1.15);
         box-shadow: var(--shadow-near);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        [data-rune-static] #top { transition: none; }
       }
       html.header-scrolled[data-header-surface="solid"] [data-rune-static] #top,
       html.header-scrolled[data-header-surface="solid"] [data-rune-a11y] #top {
@@ -174,8 +177,9 @@ __THEME__
         }
         [data-rune-static] #contents { max-height: calc(100dvh - 129px); }
         /* Stuck at the very place the live menu sticks at (below), its filter tucked behind the 57px
-           sticky header: the menu stays where it is when the live page comes. */
-        [data-rune-static] #components { top: 1px; max-height: calc(100dvh - 17px); }
+           sticky header; max-height clears the 48px bottom padding so the sidebar is never pushed
+           up under the sticky header at maxScroll. */
+        [data-rune-static] #components { top: 1px; max-height: calc(100dvh - 50px); }
         [data-rune-static] :is(#components, #contents) > * { flex-shrink: 0; }
 
         /* In the live page Rune puts the same links over its canvas, at their drawn offsets.
@@ -199,7 +203,7 @@ __THEME__
           clip-path: inset(56px 0 -72px);
           scroll-padding-top: 56px;
           top: 1px !important;
-          max-height: calc(100dvh - 17px);
+          max-height: calc(100dvh - 50px);
         }
         [data-rune-a11y] #contents {
           float: right;

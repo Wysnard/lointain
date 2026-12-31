@@ -20,7 +20,14 @@ use crate::{Docs, jump, play, source, web};
 const BOARD: &str = "https://lointain-board.pages.dev/";
 
 /// Height of the top navigation bar (56px bar + 1px bottom rule).
-const TOP_HEIGHT: f32 = 57.0;
+pub(crate) const TOP_HEIGHT: f32 = 57.0;
+
+/// Computes the document-space anchor rectangle for the Theme popover when opened from the sticky
+/// header at `scroll_y`, ensuring the popover opens below the 57px sticky header inside the viewport.
+pub(crate) fn theme_anchor_rect(button_rect: [f32; 4], scroll_y: f32) -> [f32; 4] {
+    let bottom = (button_rect[1] + button_rect[3]).max(TOP_HEIGHT);
+    [button_rect[0], scroll_y.max(0.0) + bottom - button_rect[3], button_rect[2], button_rect[3]]
+}
 
 /// How wide and high the button for the colour and the modes beside it are.
 const LOOKS: (f32, f32) = (134.0, 30.0);
@@ -137,8 +144,7 @@ fn theme(s: &Docs, l: &Look, theme_rect: Option<[f32; 4]>) -> El {
     {
         // Anchor the popover beneath the sticky 57px header at the current scroll offset so it
         // opens inside the viewport instead of offscreen at the top of the document.
-        let bottom = (r[1] + r[3]).max(TOP_HEIGHT);
-        popup = popup.from_rect([r[0], s.theme_scroll_y + bottom - r[3], r[2], r[3]]);
+        popup = popup.from_rect(theme_anchor_rect(r, s.theme_scroll_y));
     }
     popup.mount(button, Popover::new(l, "Theme").body(body).view(), |s: &mut Docs, _| {
         s.theme_open = false;

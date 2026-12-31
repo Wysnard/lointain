@@ -1179,4 +1179,37 @@ mod tests {
         "sw".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
         assert_eq!(rt.state.filter.text, "sw");
     }
+
+    #[test]
+    fn theme_popover_opens_below_sticky_header_when_scrolled() {
+        let mut rt = app().headless_runtime((1200.0, 3000.0), Env::new(false, 1.0));
+        rt.frame(1.0);
+        // At scrollY == 0, opening Theme places the popover right under the Theme button.
+        rt.click("theme");
+        rt.frame(1.0);
+        rt.frame(1.0);
+        assert!(rt.state.theme_open);
+        let at_top = rt.presented("theme-menu").expect("theme popover mounted at top").0;
+        assert!(at_top[1] < page::TOP_HEIGHT, "at scrollY=0 popover opens directly under button: {at_top:?}");
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.theme_open);
+        assert_eq!(rt.state.theme_scroll_y, 0.0);
+
+        // When scrolled 1200px down, the Theme popover opens directly below the 57px sticky header
+        // inside the viewport (y = 1200 + 57 + 4 = 1261), not offscreen at the top of the document.
+        rt.update(|s, _| {
+            s.theme_open = true;
+            s.theme_scroll_y = 1200.0;
+        });
+        rt.frame(1.0);
+        rt.frame(1.0);
+        let scrolled = rt.presented("theme-menu").expect("theme popover mounted while scrolled").0;
+        assert!(
+            (scrolled[1] - (1200.0 + page::TOP_HEIGHT + 4.0)).abs() <= 1.0,
+            "scrolled popover must sit 4px below sticky header at y=1261, got {scrolled:?}"
+        );
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.theme_open);
+        assert_eq!(rt.state.theme_scroll_y, 0.0);
+    }
 }
