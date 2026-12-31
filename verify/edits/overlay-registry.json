@@ -1,0 +1,74 @@
+[
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "    pub const fn is_child(self) -> bool {\n        !matches!(self.kind(), OverlayKind::Standalone)\n    }",
+    "replace": "    pub const fn is_child(self) -> bool {\n        true\n    }",
+    "why": "Treat standalone Quick window as a child overlay"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "    pub fn claim_attach_exclusion(&mut self, o: Overlay, taken: bool) -> bool {\n        if !self.has_window(o) {\n            return false;\n        }\n        if o.is_bar() {",
+    "replace": "    pub fn claim_attach_exclusion(&mut self, o: Overlay, taken: bool) -> bool {\n        if o.is_bar() {",
+    "why": "Allow claiming exclusion without a registered window"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "    fn reclaim(&mut self) -> Option<H> {\n        let handle = self.window.take();\n        self.excluded = false;\n        self.attached = false;\n        self.shown = false;\n        self.rect = None;\n        self.idle_since = f64::INFINITY;\n        self.open_started = None;\n        handle\n    }",
+    "replace": "    fn reclaim(&mut self) -> Option<H> {\n        let handle = self.window.take();\n        self.attached = false;\n        self.shown = false;\n        self.rect = None;\n        self.idle_since = f64::INFINITY;\n        self.open_started = None;\n        handle\n    }",
+    "why": "Forget to reset excluded flag on slot reclamation"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "    pub fn set_panel(&mut self, o: Overlay, rect: Option<[f64; 4]>, attached: bool) {\n        debug_assert!(matches!(o.kind(), OverlayKind::ChildPanel), \"set_panel called on non-panel overlay {o:?}\");\n        if !matches!(o.kind(), OverlayKind::ChildPanel) {\n            return;\n        }\n        let slot = self.slot_mut(o);\n        slot.rect = rect;\n        slot.attached = rect.is_some() && attached;\n    }",
+    "replace": "    pub fn set_panel(&mut self, o: Overlay, rect: Option<[f64; 4]>, attached: bool) {\n        debug_assert!(matches!(o.kind(), OverlayKind::ChildPanel), \"set_panel called on non-panel overlay {o:?}\");\n        if !matches!(o.kind(), OverlayKind::ChildPanel) {\n            return;\n        }\n        let slot = self.slot_mut(o);\n        slot.rect = rect;\n        slot.attached = attached;\n    }",
+    "why": "Allow marking an unplaced panel attached when rect is None"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "    pub fn set_panel_unattached(&mut self, o: Overlay) {\n        debug_assert!(matches!(o.kind(), OverlayKind::ChildPanel), \"set_panel_unattached called on non-panel overlay {o:?}\");\n        if !matches!(o.kind(), OverlayKind::ChildPanel) {\n            return;\n        }\n        self.slot_mut(o).attached = false;\n    }",
+    "replace": "    pub fn set_panel_unattached(&mut self, o: Overlay) {\n        debug_assert!(matches!(o.kind(), OverlayKind::ChildPanel), \"set_panel_unattached called on non-panel overlay {o:?}\");\n        if !matches!(o.kind(), OverlayKind::ChildPanel) {\n            return;\n        }\n        let slot = self.slot_mut(o);\n        slot.attached = false;\n        slot.rect = None;\n    }",
+    "why": "Wipe preserved exit/retry rect in set_panel_unattached"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let slot = self.slot_mut(o);\n        slot.attached = false;\n        slot.rect.take()",
+    "replace": "        let slot = self.slot_mut(o);\n        slot.rect.take()",
+    "why": "Leave attached=true after take_rect clears rect"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let slot = &mut self.slots[Overlay::Bar.index()];\n        let has_window = slot.has_window();\n        let number = slot.window_number();\n        step_bar_overlay(&mut self.bar, &mut slot.excluded, want, has_window, number, refocus)",
+    "replace": "        let slot = &mut self.slots[Overlay::Bar.index()];\n        let has_window = true;\n        let number = slot.window_number();\n        step_bar_overlay(&mut self.bar, &mut slot.excluded, want, has_window, number, refocus)",
+    "why": "Report has_window=true in step_bar when Bar window is unallocated"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "    pub fn register_window(&mut self, o: Overlay, handle: H, open_started: Option<std::time::Instant>) -> Option<H> {\n        let prev = self.reclaim(o);\n        let slot = self.slot_mut(o);\n        slot.window = Some(handle);\n        slot.open_started = open_started;\n        prev\n    }",
+    "replace": "    pub fn register_window(&mut self, o: Overlay, handle: H, open_started: Option<std::time::Instant>) -> Option<H> {\n        let slot = self.slot_mut(o);\n        let prev = slot.window.replace(handle);\n        slot.open_started = open_started;\n        prev\n    }",
+    "why": "Keep stale excluded/attached/rect/shadows when replacing a live window"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "    pub fn is_overlay_shown_or_placed(&self, o: Overlay) -> bool {\n        match o.kind() {\n            OverlayKind::SharedBar => self.bar.up || self.bar.coming,\n            OverlayKind::FullWindowHud => self.slot(o).shown,\n            OverlayKind::ChildPanel | OverlayKind::Standalone => self.slot(o).rect.is_some(),\n        }\n    }",
+    "replace": "    pub fn is_overlay_shown_or_placed(&self, o: Overlay) -> bool {\n        match o.kind() {\n            OverlayKind::SharedBar => self.bar.up,\n            OverlayKind::FullWindowHud => self.slot(o).shown,\n            OverlayKind::ChildPanel | OverlayKind::Standalone => self.slot(o).rect.is_some(),\n        }\n    }",
+    "why": "Drop bar.coming from is_overlay_shown_or_placed so idle reclaim closes a rising bar"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        if o.is_bar() {\n            self.bar = BarOverlayState::default();\n        }",
+    "replace": "        if false && o.is_bar() {\n            self.bar = BarOverlayState::default();\n        }",
+    "why": "Leave stale BarOverlayState after reclaiming Bar"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        self.shadows = moving.into_iter().filter(|w| clock < w.1 + later).collect();",
+    "replace": "        self.shadows = moving.into_iter().filter(|w| clock <= w.1 + later).collect();",
+    "why": "Keep expired shadow entries at exact deadline clock == until + later"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "        if switched_page {\n            mark_overlays_unattached(s);\n        }",
+    "replace": "        if false && switched_page {\n            mark_overlays_unattached(s);\n        }",
+    "why": "Skip re-raising floating child overlays after switching Chromium page tabs"
+  }
+]

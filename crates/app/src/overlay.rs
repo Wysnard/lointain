@@ -192,9 +192,6 @@ impl<H> OverlaySlot<H> {
     }
 
     fn claim_exclusion(&mut self) -> bool {
-        if !self.has_window() {
-            return false;
-        }
         !std::mem::replace(&mut self.excluded, true)
     }
 

@@ -1,0 +1,34 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --lib -- overlay:: overlay_window_tests toast_overlay_tests
+# defect: crates/app/src/overlay.rs:97 edit: Treat standalone Quick window as a child overlay
+# exit: 101
+# digest: 8f1ccc47eedfbe06
+FAIL  overlay-registry. a planted defect made the check fail at crates/app/src/overlay.rs:97: edit: Treat standalone Quick window as a child overlay (exit 101)
+running 18 tests
+.............. 14/18
+overlay::tests::registry_overlay_classifications_and_indices_are_consistent --- FAILED
+.. 17/18
+toast_overlay_tests::place_page_switch_unattaches_all_child_overlays_and_preserves_quick_and_bar --- FAILED
+
+failures:
+
+---- overlay::tests::registry_overlay_classifications_and_indices_are_consistent stdout ----
+
+thread 'overlay::tests::registry_overlay_classifications_and_indices_are_consistent' (38649994) panicked at crates/app/src/overlay.rs:735:13:
+assertion `left == right` failed: Quick child classification
+  left: true
+ right: false
+
+---- toast_overlay_tests::place_page_switch_unattaches_all_child_overlays_and_preserves_quick_and_bar stdout ----
+
+thread 'toast_overlay_tests::place_page_switch_unattaches_all_child_overlays_and_preserves_quick_and_bar' (38650007) panicked at crates/app/src/lib.rs:1963:17:
+Quick must stay attached during sidebar slide
+
+
+failures:
+    overlay::tests::registry_overlay_classifications_and_indices_are_consistent
+    toast_overlay_tests::place_page_switch_unattaches_all_child_overlays_and_preserves_quick_and_bar
+
+test result: FAILED. 16 passed; 2 failed; 0 ignored; 0 measured; 318 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p lointain --lib`
