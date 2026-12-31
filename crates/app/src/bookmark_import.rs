@@ -739,10 +739,7 @@ pub fn entry_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool) ->
     };
 
     Some(
-        Card::new(l).padding(pad).gap(14.0).view()
-            .key("settings-card-import-bookmarks")
-            .child(card::heading(l, "Bookmarks"))
-            .child(body),
+        Card::new(l).title("Bookmarks").padding(pad).child(body).view().key("settings-card-import-bookmarks"),
     )
 }
 

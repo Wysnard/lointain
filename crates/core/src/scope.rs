@@ -177,6 +177,8 @@ pub struct FollowupItem {
     pub target: FollowupTarget,
     /// Optional quiet tag for distinct per-row info (e.g. `+`, `−`, `100%`, `Protected`).
     pub badge: Option<&'static str>,
+    /// What it is set to now, for a setting. Unlike the badge, it stays when the row is selected.
+    pub value: Option<String>,
     /// Optional section header shown when a new group begins in the unfiltered follow-up list.
     pub group: Option<&'static str>,
     pub danger: bool,
@@ -185,7 +187,13 @@ pub struct FollowupItem {
 impl FollowupItem {
     /// A plain row: no badge, no group header, not dangerous.
     pub fn new(kind: Kind, title: impl Into<String>, subtitle: impl Into<String>, action_label: &'static str, target: FollowupTarget) -> Self {
-        FollowupItem { kind, title: title.into(), subtitle: subtitle.into(), action_label, target, badge: None, group: None, danger: false }
+        FollowupItem { kind, title: title.into(), subtitle: subtitle.into(), action_label, target, badge: None, value: None, group: None, danger: false }
+    }
+
+    /// The same row, saying what it is set to now.
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = Some(value.into());
+        self
     }
 
     /// A plain `Kind::Command` row.
@@ -589,7 +597,7 @@ pub fn placeholder(scope: &BarScope, has_carried: bool) -> &'static str {
             CommandScope::Zoom => "Zoom in, out, or actual size…",
             CommandScope::Spaces => "Filter Spaces…",
             CommandScope::Extensions => "Pick an extension or manage…",
-            CommandScope::Settings => "Filter any setting or key…",
+            CommandScope::Settings => "Filter settings…",
             CommandScope::SettingEdit(key) => match settings::find(key).map(|s| s.kind) {
                 Some(SettingKind::Enum(_)) => "Choose an option…",
                 Some(SettingKind::StringList { .. }) => "Type a new item to add, or pick one to remove…",
@@ -1238,7 +1246,19 @@ pub fn folder_scope_followups(browser: &Browser, fid: FolderId, filter: &str) ->
 
 // ---- Settings & shortcuts follow-ups ------------------------------------------------------------
 
+/// What a reset leaves alone.
+const RESET_KEEPS: &str = "All but your extensions, shortcuts, Space colours and logins";
+
+/// Why a value can't be used, for the bar: the setting by its title, where the CLI says its key.
+pub fn plain_error(spec: &settings::SettingSpec, err: &str) -> String {
+    let named = format!("“{}”", spec.title);
+    let err = err.replace(&format!("'{}'", spec.key), &named);
+    // A key of one plain word, such as `extensions`, is a word of the sentence too.
+    if spec.key.contains(['.', '_']) { err.replace(spec.key, &named) } else { err }
+}
+
 /// Builds follow-up rows for `CommandScope::Settings`: every setting on offer grouped by section, plus Keyboard shortcuts and Reset settings to defaults.
+/// No row says a setting's key, here or in the scopes below: typing the key finds it.
 pub fn settings_followups(cfg: &Config, filter: &str) -> Vec<FollowupItem> {
     let mut rows: Vec<(String, FollowupItem)> = Vec::with_capacity(settings::SETTINGS.len() + 2);
     for spec in settings::offered() {
@@ -1260,22 +1280,18 @@ pub fn settings_followups(cfg: &Config, filter: &str) -> Vec<FollowupItem> {
             _ => ("Edit", FollowupTarget::EnterScope(CommandScope::SettingEdit(spec.key))),
         };
         let search_blob = format!("{} {} {} {} {}", spec.title, spec.key, disp, spec.keywords, spec.description);
-        let badge = match spec.kind {
-            SettingKind::Bool => Some(if matches!(settings::value_of(cfg, spec), TomlValue::Bool(true)) { "On" } else { "Off" }),
-            _ => None,
-        };
-        let row = FollowupItem::command(spec.title, format!("{} · {disp}", spec.key), action_label, target);
-        rows.push((search_blob, row.badge(badge).group(spec.section.group_label())));
+        let row = FollowupItem::command(spec.title, spec.description, action_label, target).value(disp);
+        rows.push((search_blob, row.group(spec.section.group_label())));
     }
     let shortcuts = FollowupTarget::EnterScope(CommandScope::Shortcuts);
     rows.push((
         "keyboard shortcuts keys.toml rebind hotkeys keybindings".into(),
-        FollowupItem::command("Keyboard shortcuts", "keys.toml · Rebind, unbind, or reset any shortcut", "Browse", shortcuts).group("SHORTCUTS"),
+        FollowupItem::command("Keyboard shortcuts", "Rebind, unbind, or reset any shortcut", "Browse", shortcuts).group("SHORTCUTS"),
     ));
     let reset = FollowupTarget::EnterScope(CommandScope::ResetSettings);
     rows.push((
         "reset settings defaults restore factory".into(),
-        FollowupItem::command("Reset settings to defaults", "Restore all config.toml settings (keeps extensions)", "Review", reset).group("RESET").danger(),
+        FollowupItem::command("Reset settings to defaults", RESET_KEEPS, "Review", reset).group("RESET").danger(),
     ));
     filter_followups_with_blob(rows, filter, 64)
 }
@@ -1301,8 +1317,8 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
         SettingKind::Bool => {
             let on = matches!(settings::value_of(cfg, spec), TomlValue::Bool(true));
             let mut rows = vec![
-                choice_row("On", format!("{} = true", spec.key), set("true".into()), on),
-                choice_row("Off", format!("{} = false", spec.key), set("false".into()), !on),
+                choice_row("On", "", set("true".into()), on),
+                choice_row("Off", "", set("false".into()), !on),
             ];
             if let Some(reset) = default_reset_row() {
                 rows.push(reset);
@@ -1320,10 +1336,10 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                     let active = current.eq_ignore_ascii_case(canon);
                     let raw = if canon.is_empty() { "none".to_string() } else { (*canon).to_string() };
                     let subtitle = match (spec.key, *canon) {
-                        ("pages.scheme", "system") => "Follows your Mac".to_string(),
-                        ("pages.scheme", "light") => "Lointain and websites, light".to_string(),
-                        ("pages.scheme", "dark") => "Lointain and websites, dark".to_string(),
-                        (key, canon) => format!("{key} = \"{canon}\""),
+                        ("pages.scheme", "system") => "Follows your Mac",
+                        ("pages.scheme", "light") => "Lointain and websites, light",
+                        ("pages.scheme", "dark") => "Lointain and websites, dark",
+                        _ => "",
                     };
                     choice_row(*label, subtitle, set(raw), active)
                 })
@@ -1340,7 +1356,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
             };
             let row = |count: u32, title: String, custom: bool| {
                 let active = count == current;
-                let row = choice_row(title, format!("{} = {count}", spec.key), set(count.to_string()), active);
+                let row = choice_row(title, "",set(count.to_string()), active);
                 if !active && custom { row.badge("Custom") } else { row }
             };
             let mut rows: Vec<FollowupItem> = choices.iter().map(|(count, label)| row(*count, (*label).to_string(), false)).collect();
@@ -1363,7 +1379,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                     let narrowed = filter_followups(rows, q);
                     if narrowed.is_empty() {
                         let subtitle = "Type a whole number of tabs (5), or no limit";
-                        vec![FollowupItem::command(format!("Invalid value for {}", spec.key), subtitle, "Fix input", FollowupTarget::Prompt).badge("Invalid")]
+                        vec![FollowupItem::command(format!("Invalid value for {}", spec.title), subtitle, "Fix input", FollowupTarget::Prompt).badge("Invalid")]
                     } else {
                         narrowed
                     }
@@ -1377,7 +1393,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
             };
             let row = |days: u32, title: String, custom: bool| {
                 let active = days == current;
-                let row = choice_row(title, format!("{} = {days}", spec.key), set(days.to_string()), active);
+                let row = choice_row(title, "",set(days.to_string()), active);
                 if !active && custom { row.badge("Custom") } else { row }
             };
             let mut rows: Vec<FollowupItem> = choices.iter().map(|(days, label)| row(*days, (*label).to_string(), false)).collect();
@@ -1401,7 +1417,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                     let narrowed = filter_followups(rows, q);
                     if narrowed.is_empty() {
                         let subtitle = format!("Type whole days (30), weeks (2 weeks), or {}", zero.to_lowercase());
-                        vec![FollowupItem::command(format!("Invalid value for {}", spec.key), subtitle, "Fix input", FollowupTarget::Prompt).badge("Invalid")]
+                        vec![FollowupItem::command(format!("Invalid value for {}", spec.title), subtitle, "Fix input", FollowupTarget::Prompt).badge("Invalid")]
                     } else {
                         narrowed
                     }
@@ -1415,7 +1431,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
             };
             let row = |minutes: u32, title: String, custom: bool| {
                 let active = minutes == current;
-                let row = choice_row(title, format!("{} = {minutes}", spec.key), set(minutes.to_string()), active);
+                let row = choice_row(title, "",set(minutes.to_string()), active);
                 if !active && custom { row.badge("Custom") } else { row }
             };
             let mut rows: Vec<FollowupItem> = choices.iter().map(|(minutes, label)| row(*minutes, (*label).to_string(), false)).collect();
@@ -1441,7 +1457,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                     let narrowed = filter_followups(rows, q);
                     if narrowed.is_empty() {
                         let subtitle = "Type whole minutes (90), hours (3 h), or never";
-                        vec![FollowupItem::command(format!("Invalid value for {}", spec.key), subtitle, "Fix input", FollowupTarget::Prompt).badge("Invalid")]
+                        vec![FollowupItem::command(format!("Invalid value for {}", spec.title), subtitle, "Fix input", FollowupTarget::Prompt).badge("Invalid")]
                     } else {
                         narrowed
                     }
@@ -1456,20 +1472,19 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
             {
                 match settings::parse_value(spec, q) {
                     Ok(_) => {
-                        let subtitle = format!("{} = \"{q}\"", spec.key);
-                        rows.push(FollowupItem::command(format!("Use custom suggest URL “{q}”"), subtitle, "Save", set(q.to_string())).badge("Custom").group("CUSTOM"))
+                        rows.push(FollowupItem::command(format!("Use custom suggest URL “{q}”"), "","Save", set(q.to_string())).badge("Custom").group("CUSTOM"))
                     }
                     Err(err) => {
                         let title = format!("Invalid suggest value “{q}”");
-                        rows.push(FollowupItem::command(title, err, "Keep typing", FollowupTarget::Prompt).badge("Invalid").group("CUSTOM"))
+                        rows.push(FollowupItem::command(title, plain_error(spec, &err), "Keep typing", FollowupTarget::Prompt).badge("Invalid").group("CUSTOM"))
                     }
                 }
             }
             let is_auto = current == TomlValue::Bool(true);
             let is_off = current == TomlValue::Bool(false);
             let presets = vec![
-                choice_row("Auto (built-in for DuckDuckGo, Google, Kagi)", "search.suggest = true", set("auto".into()), is_auto).group("MODES"),
-                choice_row("Off", "search.suggest = false", set("off".into()), is_off).group("MODES"),
+                choice_row("Auto (built-in for DuckDuckGo, Google, Kagi)", "",set("auto".into()), is_auto).group("MODES"),
+                choice_row("Off", "",set("off".into()), is_off).group("MODES"),
             ];
             if q.is_empty() || matches!(q.to_ascii_lowercase().as_str(), "auto" | "true" | "on" | "off" | "false") {
                 rows.extend(filter_followups(presets, q));
@@ -1490,11 +1505,11 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 let json_list = serde_json::to_string(&candidate).unwrap_or_default();
                 match settings::parse_value(spec, &json_list) {
                     Ok(_) => {
-                        let subtitle = format!("{} ({} total)", spec.key, candidate.len());
+                        let subtitle = format!("Makes {} in the list", candidate.len());
                         rows.push(FollowupItem::command(format!("Add {item_noun} “{q}”"), subtitle, "Add", set(json_list)).badge("Add").group("ADD NEW"))
                     }
                     Err(err) => {
-                        rows.push(FollowupItem::command(format!("Cannot add “{q}”"), err, "Fix input", FollowupTarget::Prompt).badge("Invalid").group("ADD NEW"))
+                        rows.push(FollowupItem::command(format!("Cannot add “{q}”"), plain_error(spec, &err), "Fix input", FollowupTarget::Prompt).badge("Invalid").group("ADD NEW"))
                     }
                 }
             }
@@ -1502,7 +1517,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 let mut without = current.clone();
                 without.remove(idx);
                 let json_list = serde_json::to_string(&without).unwrap_or_default();
-                let row = FollowupItem::command(format!("Remove “{item}”"), format!("From {}", spec.key), "Remove", set(json_list));
+                let row = FollowupItem::command(format!("Remove “{item}”"), format!("From {}", spec.title), "Remove", set(json_list));
                 rows.push(row.group("CURRENT ITEMS").danger());
             }
             if current.is_empty() && q.is_empty() {
@@ -1526,16 +1541,16 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
             if !q.is_empty() {
                 match settings::parse_value(spec, q) {
                     Ok(_) => {
-                        let subtitle = format!("{} · currently {cur_disp}", spec.key);
+                        let subtitle = format!("Currently {cur_disp}");
                         rows.push(FollowupItem::command(format!("Set {} to “{q}”", spec.title), subtitle, "Save", set(q.to_string())).group("NEW VALUE"))
                     }
                     Err(err) => {
-                        let title = format!("Invalid value for {}", spec.key);
-                        rows.push(FollowupItem::command(title, err, "Fix input", FollowupTarget::Prompt).badge("Invalid").group("NEW VALUE"))
+                        let title = format!("Invalid value for {}", spec.title);
+                        rows.push(FollowupItem::command(title, plain_error(spec, &err), "Fix input", FollowupTarget::Prompt).badge("Invalid").group("NEW VALUE"))
                     }
                 }
             } else if matches!(spec.kind, SettingKind::Text { .. } | SettingKind::EndpointUrl) {
-                let subtitle = format!("{} = \"\" (currently {cur_disp})", spec.key);
+                let subtitle = format!("Currently {cur_disp}");
                 rows.push(FollowupItem::command(format!("Clear {}", spec.title), subtitle, "Clear", set(String::new())).group("ACTIONS"));
             }
 
@@ -1575,9 +1590,9 @@ pub fn shortcuts_followups(keymap: &Keymap, filter: &str) -> Vec<FollowupItem> {
         let shown = if glyphs.is_empty() { "Unbound".to_string() } else { glyphs };
         let blob = format!("{title} {id} {shown} {}", chords_text.join(" "));
         let target = FollowupTarget::EnterScope(CommandScope::ShortcutEdit(id));
-        rows.push((blob, FollowupItem::command(title, format!("{id} · {shown}"), "Rebind", target).group("KEYBOARD SHORTCUTS")));
+        rows.push((blob, FollowupItem::command(title, "", "Rebind", target).value(shown).group("KEYBOARD SHORTCUTS")));
     }
-    let reset = FollowupItem::command("Reset all shortcuts to defaults", "Removes all custom overrides from keys.toml", "Reset all", FollowupTarget::ResetAllShortcuts);
+    let reset = FollowupItem::command("Reset all shortcuts to defaults", "Every command gets its first keys back", "Reset all", FollowupTarget::ResetAllShortcuts);
     rows.push(("reset all shortcuts defaults restore keys".into(), reset.group("RESET").danger()));
     filter_followups_with_blob(rows, filter, 80)
 }
@@ -1621,7 +1636,8 @@ pub fn shortcut_edit_followups(keymap: &Keymap, id: &'static str, filter: &str) 
                     let row = FollowupItem::command(title, format!("{cg} is currently used by {other_title}"), "Replace", target);
                     rows.push(row.badge("Conflict").group("NEW SHORTCUT").danger());
                 } else {
-                    let subtitle = format!("{id} = {}", texts.join(", "));
+                    let now = keymap.hint(id);
+                    let subtitle = if now.is_empty() { "Currently unbound".to_string() } else { format!("Currently {now}") };
                     let target = FollowupTarget::SetShortcut { id, chords: Some(texts), replace: false };
                     rows.push(FollowupItem::command(format!("Bind {title} to {}", glyphs.join(" / ")), subtitle, "Save", target).group("NEW SHORTCUT"));
                 }
@@ -1668,7 +1684,7 @@ pub fn shortcut_edit_followups(keymap: &Keymap, id: &'static str, filter: &str) 
             rows.push(row.badge("Conflict").group("ACTIONS").danger());
         } else {
             let target = FollowupTarget::SetShortcut { id, chords: None, replace: false };
-            rows.push(FollowupItem::command(format!("Reset {title} to default"), format!("Removes custom override for {id}"), "Reset", target).group("ACTIONS"));
+            rows.push(FollowupItem::command(format!("Reset {title} to default"), "It gets its first keys back", "Reset", target).group("ACTIONS"));
         }
     }
     rows
@@ -1678,8 +1694,7 @@ pub fn shortcut_edit_followups(keymap: &Keymap, id: &'static str, filter: &str) 
 /// Safety invariant: Cancel is always present, and typing anything other than `""` or `"reset"`
 /// puts Cancel on row 0 so pressing Enter never resets accidentally.
 pub fn reset_settings_followups(filter: &str) -> Vec<FollowupItem> {
-    let subtitle = "Restores every config.toml parameter (keeps extensions)";
-    let reset_row = FollowupItem::command("Reset all settings to defaults", subtitle, "Reset", FollowupTarget::ConfirmResetSettings).danger();
+    let reset_row = FollowupItem::command("Reset all settings to defaults", RESET_KEEPS,"Reset", FollowupTarget::ConfirmResetSettings).danger();
     let cancel = back_row("Cancel", "Keep your current settings");
     let q = filter.trim();
     confirm_rows(q.is_empty() || q.eq_ignore_ascii_case("reset"), reset_row, cancel)
@@ -1920,6 +1935,30 @@ mod tests {
             FollowupTarget::SetConfig { key: "downloads.preview_pdfs", raw: "false".into() }
         );
 
+        // So does the key of any other, though no row says a key, in the list or in a setting's own
+        // scope, whatever is typed there.
+        for spec in settings::offered() {
+            let found = settings_followups(&cfg, spec.key);
+            let at = found.iter().position(|r| r.title == spec.title).unwrap_or_else(|| panic!("typing {}", spec.key));
+            // A key of one plain word (`extensions`) finds whatever says that word too.
+            assert!(at == 0 || !spec.key.contains(['.', '_']), "typing {} finds {} first", spec.key, found[0].title);
+            assert_eq!(found[at].value.as_deref(), Some(&*settings::display_value(&cfg, spec)));
+            assert!(spec.description.chars().count() <= 76, "{} is cut off in the bar", spec.key);
+            let typed = ["", "on", "zzz", "0", "https://a.example/?q={}", "~nobody/x", "nngceckbapebfimnlniiiahkandclblb"];
+            for row in typed.into_iter().flat_map(|q| setting_edit_followups(&cfg, spec.key, q)).chain(rows.clone()) {
+                let words = format!("{} | {} | {}", row.title, row.subtitle, row.value.unwrap_or_default());
+                let named = if spec.key.contains(['.', '_']) { words.contains(spec.key) } else { words.contains(&format!("'{}'", spec.key)) };
+                assert!(!named, "{} is on screen: {words}", spec.key);
+            }
+        }
+        for (id, title) in settings::all_shortcut_commands() {
+            let found = shortcuts_followups(&km, id);
+            assert!(found.iter().any(|r| r.title == title), "typing {id}");
+            for row in ["", "cmd+shift+y"].into_iter().flat_map(|q| shortcut_edit_followups(&km, id, q)).chain(found) {
+                assert!(!format!("{} | {}", row.title, row.subtitle).contains(id), "{id} is on screen");
+            }
+        }
+
         // Nested SettingEdit -> Settings -> unscoped in exactly 2 pops, preserving saved_query.
         let edit_sc = BarScope::Command(CommandScope::SettingEdit("pages.scheme"));
         let (p1, i1, k1) = pop_scope(Some(&edit_sc), "da", "settings").unwrap();
@@ -1967,7 +2006,7 @@ mod tests {
         // Listed in the Settings scope with its value, and it opens the choices.
         let listed = settings_followups(&cfg, "sleep tabs");
         assert_eq!(listed[0].title, "Sleep tabs after");
-        assert_eq!(listed[0].subtitle, "tabs.sleep_after · 2 h");
+        assert_eq!(listed[0].value.as_deref(), Some("2 h"));
         assert_eq!(listed[0].target, FollowupTarget::EnterScope(CommandScope::SettingEdit(key)));
 
         let rows = setting_edit_followups(&cfg, key, "");
@@ -2054,6 +2093,9 @@ mod tests {
                 "{:?} | {} | {} | {} | {:?} | {:?} | {:?} | {}",
                 r.kind, r.title, r.subtitle, r.action_label, r.target, r.badge, r.group, r.danger
             );
+            if let Some(value) = &r.value {
+                let _ = writeln!(out, "    = {value}");
+            }
         }
     }
 

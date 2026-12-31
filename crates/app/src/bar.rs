@@ -1257,7 +1257,7 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
         item.title.as_str(),
         item.subtitle.as_str(),
         item.action_label,
-        item.badge,
+        (item.badge, item.value.as_deref()),
         FollowupTargetHash(&item.target),
         fav.key(),
     );
@@ -1278,7 +1278,7 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
             None
         };
         let (note, verb) = (item.badge.filter(|_| !current), held_verb.unwrap_or(item.action_label));
-        r.view([r.lead(fav.build(l)), r.words(&item.subtitle), r.note(note), r.now(), r.digit(), r.action(verb, chord), delete])
+        r.view([r.lead(fav.build(l)), r.words(&item.subtitle), r.value(item.value.as_deref()), r.note(note), r.now(), r.digit(), r.action(verb, chord), delete])
             .on_pointer_move_local(select_under_pointer(i))
             .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose_followup(Some(it.clone()), false, false, tx))
     })

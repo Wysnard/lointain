@@ -15,19 +15,33 @@ pub struct Card<'a> {
     gap: f32,
     inset: bool,
     error: bool,
-    rows: bool,
+    action: Option<El>,
+    stacked: bool,
+    list: Vec<El>,
     children: Vec<El>,
 }
 
 impl<'a> Card<'a> {
     /// An empty card.
     pub fn new(l: &'a Look) -> Self {
-        Card { l, title: None, padding: 20.0, gap: 14.0, inset: false, error: false, rows: false, children: Vec::new() }
+        Card { l, title: None, padding: 20.0, gap: 14.0, inset: false, error: false, action: None, stacked: false, list: Vec::new(), children: Vec::new() }
     }
 
     /// What the card is about, at its top.
     pub fn title(mut self, words: impl Into<String>) -> Self {
         self.title = Some(words.into());
+        self
+    }
+
+    /// A control on the title's line: a button about all the card holds.
+    pub fn action(mut self, control: impl Into<Option<El>>) -> Self {
+        self.action = control.into();
+        self
+    }
+
+    /// The control under the title, where there is no room beside it.
+    pub fn stacked(mut self, stacked: bool) -> Self {
+        self.stacked = stacked;
         self
     }
 
@@ -67,10 +81,10 @@ impl<'a> Card<'a> {
         self
     }
 
-    /// A list from edge to edge, with a line between two rows. The rows bring their own padding.
+    /// A list from edge to edge, with a line between two rows, under whatever else it holds. The
+    /// rows bring their own padding.
     pub fn rows(mut self, rows: impl IntoIterator<Item = El>) -> Self {
-        self.children.extend(divided(self.l, rows));
-        self.rows = true;
+        self.list = divided(self.l, rows);
         self
     }
 
@@ -84,16 +98,23 @@ impl<'a> Card<'a> {
         } else {
             (if self.inset { l.background } else { l.card }, l.border)
         };
-        let mut c = col().w_full().min_w(0.0).radius(r).fill(fill).border(1.0, edge);
-        c = if self.rows { c.clip_rounded(r) } else { c.padding(self.padding).gap(self.gap) };
-        if let Some(title) = self.title {
-            c = c.child(heading(l, title));
+        let head = self.title.map(|title| match self.action {
+            Some(action) if self.stacked => col().w_full().min_w(0.0).gap(10.0).child(heading(l, title)).child(action),
+            Some(action) => row().w_full().min_w(0.0).gap(16.0).center_y().child(heading(l, title).grow(1.0).min_w(0.0)).child(action),
+            None => heading(l, title),
+        });
+        let c = col().w_full().min_w(0.0).radius(r).fill(fill).border(1.0, edge);
+        if self.list.is_empty() {
+            return c.padding(self.padding).gap(self.gap).children(head).children(self.children);
         }
-        c.children(self.children)
+        let above = (head.is_some() || !self.children.is_empty())
+            .then(|| col().w_full().min_w(0.0).padding(self.padding).gap(self.gap).children(head).children(self.children));
+        let line = above.is_some().then(|| hairline(l));
+        c.clip_rounded(r).children(above).children(line).children(self.list)
     }
 }
 
-/// A card's title, for one that shares its line with a button.
+/// A card's title, for words that take its place.
 pub fn heading(l: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(l.font(13.5, 650.0)).color(l.foreground)
 }

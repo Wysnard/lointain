@@ -88,7 +88,7 @@ impl State {
                             subtitle: subtitle.into(),
                             action_label: if open_tab { "Switch" } else { "Open" },
                             target: FollowupTarget::Mod(m.id),
-                            badge: open_tab.then_some("Tab open"),
+                            badge: open_tab.then_some("Tab open"), value: None,
                             group: Some("EXTENSIONS"),
                             danger: false,
                         }
@@ -101,7 +101,7 @@ impl State {
                         subtitle: "Get one from the Chrome Web Store, or load an unpacked folder".into(),
                         action_label: "Manage",
                         target: FollowupTarget::Action(Action::Extensions),
-                        badge: None,
+                        badge: None, value: None,
                         group: Some("EXTENSIONS"),
                         danger: false,
                     });
@@ -113,7 +113,7 @@ impl State {
                     subtitle: "Settings → Extensions".into(),
                     action_label: "Open",
                     target: FollowupTarget::Action(Action::Extensions),
-                    badge: None,
+                    badge: None, value: None,
                     group: Some("MANAGE"),
                     danger: false,
                 });
@@ -126,7 +126,7 @@ impl State {
                             subtitle: it.summary(),
                             action_label: if on { "Turn off" } else { "Turn on" },
                             target: FollowupTarget::Mod(format!("{}{}", crate::ext_manager::BAR_TOGGLE, it.id)),
-                            badge: None,
+                            badge: None, value: None,
                             group: Some("MANAGE"),
                             danger: false,
                         });
@@ -137,7 +137,7 @@ impl State {
                         subtitle: if snap.developer_mode { "On: reload, inspect, errors" } else { "Off" }.into(),
                         action_label: if snap.developer_mode { "Turn off" } else { "Turn on" },
                         target: FollowupTarget::Action(Action::ExtensionDeveloperMode),
-                        badge: None,
+                        badge: None, value: None,
                         group: Some("MANAGE"),
                         danger: false,
                     });
@@ -148,7 +148,7 @@ impl State {
                     subtitle: "Settings → Extensions → Keyboard shortcuts".into(),
                     action_label: "Open",
                     target: FollowupTarget::Action(Action::ExtensionShortcuts),
-                    badge: None,
+                    badge: None, value: None,
                     group: Some("MANAGE"),
                     danger: false,
                 });
@@ -158,7 +158,7 @@ impl State {
                     subtitle: "Choose a folder; Chromium loads it now".into(),
                     action_label: "Open",
                     target: FollowupTarget::Action(Action::LoadExtension),
-                    badge: Some("Load"),
+                    badge: Some("Load"), value: None,
                     group: Some("MANAGE"),
                     danger: false,
                 });

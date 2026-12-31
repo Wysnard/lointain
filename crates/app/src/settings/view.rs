@@ -337,9 +337,8 @@ fn content_pane(
     let pad_x = if narrow { 10.0 } else if compact { 14.0 } else { 32.0 };
     let pad_y = if narrow { 10.0 } else if compact { 14.0 } else { 28.0 };
     let gap = if narrow { 10.0 } else if compact { 12.0 } else { 20.0 };
-    let card_pad = if compact { 12.0 } else { 16.0 };
     let card_avail_w = (content_w - 2.0 * pad_x).min(680.0).max(0.0);
-    let card_inner_w = (card_avail_w - 2.0 * card_pad).max(0.0);
+    let card_inner_w = (card_avail_w - 2.0 * card_pad(compact)).max(0.0);
 
     let mut inner = col()
         .key(if searching { "settings-search-results".to_string() } else { format!("settings-sec-{}", s.settings.section.id()) })
@@ -506,20 +505,15 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
 
     // Space colour section (quiet divider, Space selector segmented switch, swatches and their picker).
     if matches_query(query, SPACE_COLOUR_WORDS) {
-        let mut sec = col().key("settings-card-space-colour").w_full().min_w(0.0).gap(14.0);
-        if !compact {
-            sec = sec.child(el().key("settings-space-colour-divider").w_full().h(1.0).fill(l.border)).pt(2.0);
-        }
+        let mut sec = Card::new(l).title("Space colour").padding(card_pad(compact));
         if s.b.in_private() {
-            sec = sec
-                .child(text("Space colour").font(l.font(15.5, 650.0).tracking(-0.2)).color(l.foreground))
-                .child(
-                    text("Private browsing keeps its own look. Switch to a normal space to pick a space colour.")
-                        .font(l.small())
-                        .color(l.muted_foreground)
-                        .wrap(),
-                );
-            out.push(sec);
+            sec = sec.child(
+                text("Private browsing keeps its own look. Switch to a normal space to pick a space colour.")
+                    .font(l.small())
+                    .color(l.muted_foreground)
+                    .wrap(),
+            );
+            out.push(sec.view().key("settings-card-space-colour"));
         } else {
             let space_id = target_space_id(s);
             let sp = s.b.space(space_id).unwrap_or_else(|| s.b.current());
@@ -581,14 +575,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             } else {
                 None
             };
-
-            let heading = text("Space colour").font(l.font(15.5, 650.0).tracking(-0.2)).color(l.foreground);
-            let head_el = match space_picker {
-                Some(picker) if narrow => col().key("settings-space-colour-head").w_full().min_w(0.0).gap(8.0).child(heading).child(picker),
-                Some(picker) => row().key("settings-space-colour-head").w_full().min_w(0.0).gap(12.0).flex_wrap().center_y().child(heading).child(spacer()).child(picker),
-                None => row().key("settings-space-colour-head").w_full().min_w(0.0).child(heading),
-            };
-            sec = sec.child(head_el);
+            sec = sec.action(space_picker).stacked(narrow);
 
             let show_labels = s.config().icon_labels;
             let swatches = row()
@@ -607,11 +594,11 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             if let Some(picker) = appearance::colour_picker(s, l, Place::Settings, if narrow { 230.0 } else { 320.0 }) {
                 sec = sec.child(picker);
             }
-            out.push(sec);
+            out.push(sec.view().key("settings-card-space-colour"));
         }
     }
 
-    // All spaces section (quiet top divider, clean rows with hairlines matching Settings.png).
+    // What counts in every Space.
     let mut rows: Vec<El> = vec![];
     if finds(query, &["transparency"], "transparency glass frost window frame desktop shows through blur opacity appearance") {
         let solid_private = s.b.in_private();
@@ -654,7 +641,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
     }
 
     if !rows.is_empty() {
-        out.push(page_list(l, "settings-card-all-spaces", "All Spaces", rows));
+        out.push(general_card(l, "All Spaces", compact, card::divided(l, rows)));
     }
     out
 }
@@ -683,30 +670,18 @@ fn own_width(control: El, fill: bool) -> El {
     if fill { control } else { row().w_full().child(control) }
 }
 
-/// A list on the page itself, under a line and its name.
-fn page_list(l: &Look, key: &str, title: &str, rows: Vec<El>) -> El {
-    col()
-        .key(key.to_string())
-        .w_full()
-        .min_w(0.0)
-        .gap(0.0)
-        .child(card::hairline(l))
-        .child(text(title.to_string()).font(l.font(15.5, 650.0).tracking(-0.2)).color(l.foreground).pt(14.0).pb(6.0))
-        .children(card::divided(l, rows))
-}
-
 /// Keeps a row itself while a search takes others away around it.
 fn row_key(title: &str) -> String {
     format!("settings-row-{}", title.to_ascii_lowercase().replace(' ', "-"))
 }
 
-/// A row of a list on the page itself, with room above and below for the lines between.
+/// A row with a control, and a note only while there is something to say.
 fn appearance_row(l: &Look, title: &str, note: Option<&str>, control: El, stack: bool) -> El {
     let mut r = ControlRow::new(l, title).stacked(stack);
     if let Some(note) = note {
         r = r.note(note);
     }
-    r.control(control).py(if stack { 10.0 } else { 12.0 }).key(row_key(title))
+    r.control(control).key(row_key(title))
 }
 
 /// What light or dark is now, in words: "Dark", or "Light, as your Mac is".
@@ -1133,7 +1108,7 @@ fn sidebar_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
             }).key("settings-toggle-sidebar-visible"), false));
     }
     if !rows.is_empty() {
-        out.push(page_list(l, "settings-card-sidebar", "Sidebar", rows));
+        out.push(general_card(l, "Sidebar", compact, card::divided(l, rows)));
     }
 }
 
@@ -1556,7 +1531,7 @@ fn ai_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool
 fn config_folder_card(l: &Look, query: Option<&str>, out: &mut Vec<El>) {
     if matches_query(query, "config folder files config.toml keys.toml open finder") {
         let open = Button::new(l, "Open").press(|s: &mut State, tx| s.run(Action::OpenConfig, tx)).key("settings-config-folder").label("Open config folder");
-        out.push(Card::new(l).padding(14.0).view().key("settings-card-config-folder").child(row().w_full().min_w(0.0).gap(16.0).center_y().child(card::heading(l, "Config folder").grow(1.0).min_w(0.0)).child(open)));
+        out.push(Card::new(l).title("Config folder").action(open).padding(14.0).view().key("settings-card-config-folder"));
     }
 }
 
@@ -1643,27 +1618,11 @@ fn updates_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool, out:
             s.run(Action::CheckForUpdates, tx);
         });
         let subtitle = format!("Lointain {} · Checks automatically for new releases.", env!("CARGO_PKG_VERSION"));
-        let body = if compact || narrow {
-            col()
-                .w_full()
-                .min_w(0.0)
-                .gap(10.0)
-                .child(card::heading(l, "Updates"))
-                .child(check_btn)
-        } else {
-            row()
-                .w_full()
-                .min_w(0.0)
-                .gap(16.0)
-                .center_y()
-                .child(card::heading(l, "Updates").grow(1.0).min_w(0.0))
-                .child(check_btn)
-        };
         out.push(
-            Card::new(l).padding(if compact { 14.0 } else { 20.0 }).gap(8.0).view()
-                .key("settings-card-updates")
-                .child(body)
-                .child(text(subtitle).font(l.small()).color(l.muted_foreground).wrap()),
+            Card::new(l).title("Updates").action(check_btn).stacked(compact || narrow).padding(card_pad(compact)).gap(8.0)
+                .child(text(subtitle).font(l.small()).color(l.muted_foreground).wrap())
+                .view()
+                .key("settings-card-updates"),
         );
     }
 }
@@ -1674,25 +1633,25 @@ fn feedback_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool, out
         return;
     }
     let button = Button::new(l, "Send feedback").press(|s: &mut State, tx| s.run(Action::Feedback, tx)).key("settings-feedback");
-    let heading = card::heading(l, "Feedback");
-    let body = if compact || narrow {
-        col().w_full().min_w(0.0).gap(10.0).child(heading).child(button)
-    } else {
-        row().w_full().min_w(0.0).gap(16.0).center_y().child(heading.grow(1.0).min_w(0.0)).child(button)
-    };
     out.push(
-        Card::new(l).padding(if compact { 14.0 } else { 20.0 }).gap(8.0).view()
-            .key("settings-card-feedback")
-            .child(body)
-            .child(text("Tell us what is broken, or what you would like. You see what is sent before it goes.").font(l.small()).color(l.muted_foreground).wrap()),
+        Card::new(l).title("Feedback").action(button).stacked(compact || narrow).padding(card_pad(compact)).gap(8.0)
+            .child(text("Tell us what is broken, or what you would like. You see what is sent before it goes.").font(l.small()).color(l.muted_foreground).wrap())
+            .view()
+            .key("settings-card-feedback"),
     );
 }
 
 // ---- General cards ---------------------------------------------------------------------------------
 
+/// The room between a card's edge and what it holds, and at the ends of a row that goes from edge to
+/// edge: the same on every page.
+pub(super) fn card_pad(compact: bool) -> f32 {
+    if compact { 14.0 } else { 20.0 }
+}
+
 fn general_card(l: &Look, heading: &str, compact: bool, children: impl IntoIterator<Item = El>) -> El {
     let key = format!("settings-card-{}", heading.to_ascii_lowercase().replace(' ', "-"));
-    Card::new(l).title(heading).padding(if compact { 14.0 } else { 20.0 }).children(children).view().key(key)
+    Card::new(l).title(heading).padding(card_pad(compact)).children(children).view().key(key)
 }
 
 // ---- Shortcuts section --------------------------------------------------------------------------
@@ -1734,7 +1693,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
 
     let groups = ["Tabs & Command bar", "Page & Find", "Spaces & Split", "Window & Tools"];
     let mut cards: Vec<El> = vec![];
-    let row_px = if compact { 12.0 } else { 16.0 };
+    let row_px = card_pad(compact);
 
     for group_name in groups {
         let mut rows: Vec<El> = vec![];
@@ -1908,17 +1867,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
         }
         if !rows.is_empty() {
             let group_key = format!("settings-card-{}", group_name.to_ascii_lowercase().replace(' ', "-"));
-            cards.push(
-                col()
-                    .key(group_key)
-                    .w_full()
-                    .min_w(0.0)
-                    .gap(8.0)
-                    .child(text(group_name.to_uppercase()).font(l.label()).color(l.muted_foreground).px(4.0))
-                    .child(
-                        Card::new(l).rows(rows).view(),
-                    ),
-            );
+            cards.push(Card::new(l).title(group_name).padding(card_pad(compact)).rows(rows).view().key(group_key));
         }
     }
 
@@ -1946,16 +1895,13 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
 
 // ---- Extensions section -------------------------------------------------------------------------
 
-/// Minimum inner card width (points) for "EXTENSIONS", the Developer mode switch, "Keyboard
-/// shortcuts" and "Get extensions" to sit on one row, and for a row's controls to sit beside
-/// its name.
-const CHROME_EXT_HEAD_INLINE_MIN_W: f32 = 600.0;
+/// Minimum inner card width (points) for an extension's controls to sit beside its name.
+const EXT_ROW_INLINE_MIN_W: f32 = 600.0;
 
 fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, card_inner_w: f32) -> Vec<El> {
-    let mut out = vec![];
-    let pad = if compact { 12.0 } else { 16.0 };
+    let mut dock = None;
 
-    // 1. Extension dock & opening behaviour
+    // The dock, and how an extension opens.
     let mut toolbar_rows: Vec<El> = vec![];
     if finds(query, &["sidebar.extensions"], "sidebar extensions dock tiles buttons icons spaces toolbar pinned") {
         toolbar_rows.push(ControlRow::new(l, "Show the extension dock in the sidebar").note("Keep installed extensions in a scrolling dock above the Spaces bar.").control(Switch::new(l, "Show the extension dock in the sidebar").on(s.config().sidebar.extensions).press(|s: &mut State, tx| {
@@ -1978,26 +1924,18 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
         toolbar_rows.push(ControlRow::new(l, "Extension popup placement").note("Which corner of the page an extension popup opens from when using popup mode.").stacked(compact || narrow).control(seg).key(row_key("Extension popup placement")));
     }
     if !toolbar_rows.is_empty() {
-        let mut card = Card::new(l).padding(pad).gap(14.0).view()
-            .key("settings-card-toolbar-&-popups")
-            .child(text("TOOLBAR & POPUPS").font(l.label()).color(l.muted_foreground));
-        for ch in card::divided(l, toolbar_rows) {
-            card = card.child(ch);
-        }
-        out.push(card);
+        dock = Some(general_card(l, "Dock and popups", compact, card::divided(l, toolbar_rows)));
     }
 
-    // 2. Installed extensions: Lointain's only extension manager (settings/extensions.rs).
+    // Installed extensions first: Lointain's only extension manager (settings/extensions.rs).
     if finds(query, &["extensions", "sidebar.pinned_extensions"], "extensions chrome unpacked addon plugin chromium developer mode site access permissions remove install web store private keyboard shortcuts commands") {
-        let stack_head = narrow || card_inner_w < CHROME_EXT_HEAD_INLINE_MIN_W;
-        out.push(if s.ext_manager.shortcuts {
-            super::extensions::shortcuts_card(s, l, compact, narrow, stack_head)
-        } else {
-            super::extensions::installed_card(s, l, compact, narrow, stack_head)
-        });
+        if s.ext_manager.shortcuts {
+            return [super::extensions::shortcuts_card(s, l, compact, narrow)].into_iter().chain(dock).collect();
+        }
+        let stack = narrow || card_inner_w < EXT_ROW_INLINE_MIN_W;
+        return [super::extensions::installed_card(s, l, compact, narrow, stack)].into_iter().chain(dock).chain([super::extensions::developer_card(s, l, compact)]).collect();
     }
-
-    out
+    dock.into_iter().collect()
 }
 
 // ---- reusable primitives ------------------------------------------------------------------------

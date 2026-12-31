@@ -1111,9 +1111,10 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
                     });
                 }
                 Err(err) => {
+                    let err = lointain_core::scope::plain_error(spec, &err);
                     out.push(ModCommand {
                         id: format!("{SETTING_ERR_PREFIX}{err}"),
-                        title: format!("Invalid {}: {err}", spec.key),
+                        title: format!("Invalid value for {}: {err}", spec.title),
                         keywords: format!("set {} {q}", spec.key),
                     });
                 }
@@ -2053,11 +2054,12 @@ mod tests {
         rt.frame(1.3);
         assert!(rt.state.config().icon_labels);
 
-        // Extensions section renders Toolbar & Popups -> Chrome Extensions in order.
+        // Extensions: what is installed comes first, then how it opens, then Developer mode.
         rt.click("settings-nav-extensions");
         rt.frame(1.4);
         let elems = rt.elements();
         let y_of = |key: &str| elems.iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect[1]).expect(key);
-        assert!(y_of("settings-card-toolbar-&-popups") < y_of("settings-card-chrome-extensions"));
+        assert!(y_of("settings-card-chrome-extensions") < y_of("settings-card-dock-and-popups"));
+        assert!(y_of("settings-card-dock-and-popups") < y_of("settings-card-ext-developer"));
     }
 }

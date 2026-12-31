@@ -486,15 +486,8 @@ pub fn card(s: &Docs, l: &Look) -> Shown {
         ]),
         choices: vec![],
         switches: vec![
-            // A list has its title above the card, not in it.
-            flip(l, "Title", !p.icon, |p| {
-                p.icon = !p.icon;
-                p.open = false;
-            }),
-            flip(l, "List", p.open, |p| {
-                p.open = !p.open;
-                p.icon = p.open;
-            }),
+            flip(l, "Title", !p.icon, |p| p.icon = !p.icon),
+            flip(l, "List", p.open, |p| p.open = !p.open),
             flip(l, "Inset", p.small, |p| p.small = !p.small),
             flip(l, "Error", p.error, |p| p.error = !p.error),
         ],
