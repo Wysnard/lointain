@@ -1766,29 +1766,29 @@ Command | Forever |  | Apply | SetConfig { key: "history.keep_days", raw: "0" } 
 ## setting_edit default history.keep_days "on"
 Command | 6 months |  | Apply | SetConfig { key: "history.keep_days", raw: "180" } | None | None | false
 ## setting_edit default history.keep_days "off"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default history.keep_days "auto"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default history.keep_days "90"
 Command | 90 days |  | Apply | SetConfig { key: "history.keep_days", raw: "90" } | None | None | false
 ## setting_edit default history.keep_days "3 h"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default history.keep_days "30 m"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default history.keep_days "never"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default history.keep_days "soonish"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default history.keep_days "Kagi"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default history.keep_days "duck"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default history.keep_days "https://x.example/?q={}"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default history.keep_days "two"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default history.keep_days "bad value"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default transparency ""
 Command | None |  | Apply | SetConfig { key: "transparency", raw: "none" } | None | None | false
 Command | Low |  | Apply | SetConfig { key: "transparency", raw: "low" } | None | None | false
@@ -2027,11 +2027,11 @@ Command | 2 h |  | Current | SetConfig { key: "tabs.sleep_after", raw: "120" } |
 Command | 4 h |  | Apply | SetConfig { key: "tabs.sleep_after", raw: "240" } | None | None | false
 Command | 12 h |  | Apply | SetConfig { key: "tabs.sleep_after", raw: "720" } | None | None | false
 ## setting_edit default tabs.sleep_after "on"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.sleep_after "off"
 Command | Never |  | Apply | SetConfig { key: "tabs.sleep_after", raw: "0" } | None | None | false
 ## setting_edit default tabs.sleep_after "auto"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.sleep_after "90"
 Command | 1 h 30 min |  | Apply | SetConfig { key: "tabs.sleep_after", raw: "90" } | Some("Custom") | None | false
 ## setting_edit default tabs.sleep_after "3 h"
@@ -2041,17 +2041,17 @@ Command | 30 min |  | Apply | SetConfig { key: "tabs.sleep_after", raw: "30" } |
 ## setting_edit default tabs.sleep_after "never"
 Command | Never |  | Apply | SetConfig { key: "tabs.sleep_after", raw: "0" } | None | None | false
 ## setting_edit default tabs.sleep_after "soonish"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.sleep_after "Kagi"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.sleep_after "duck"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.sleep_after "https://x.example/?q={}"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.sleep_after "two"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.sleep_after "bad value"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.max_awake ""
 Command | No limit |  | Current | SetConfig { key: "tabs.max_awake", raw: "0" } | Some("Current") | None | false
 Command | 3 tabs |  | Apply | SetConfig { key: "tabs.max_awake", raw: "3" } | None | None | false
@@ -2063,27 +2063,27 @@ Command | No limit |  | Current | SetConfig { key: "tabs.max_awake", raw: "0" } 
 ## setting_edit default tabs.max_awake "off"
 Command | No limit |  | Current | SetConfig { key: "tabs.max_awake", raw: "0" } | Some("Current") | None | false
 ## setting_edit default tabs.max_awake "auto"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.max_awake "90"
 Command | 90 tabs |  | Apply | SetConfig { key: "tabs.max_awake", raw: "90" } | Some("Custom") | None | false
 ## setting_edit default tabs.max_awake "3 h"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.max_awake "30 m"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.max_awake "never"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.max_awake "soonish"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.max_awake "Kagi"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.max_awake "duck"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.max_awake "https://x.example/?q={}"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.max_awake "two"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.max_awake "bad value"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default shelf.keep_days ""
 Command | Never |  | Apply | SetConfig { key: "shelf.keep_days", raw: "0" } | None | None | false
 Command | 7 days |  | Apply | SetConfig { key: "shelf.keep_days", raw: "7" } | None | None | false
@@ -2091,31 +2091,31 @@ Command | 30 days |  | Current | SetConfig { key: "shelf.keep_days", raw: "30" }
 Command | 90 days |  | Apply | SetConfig { key: "shelf.keep_days", raw: "90" } | None | None | false
 Command | 1 year |  | Apply | SetConfig { key: "shelf.keep_days", raw: "365" } | None | None | false
 ## setting_edit default shelf.keep_days "on"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default shelf.keep_days "off"
 Command | Never |  | Apply | SetConfig { key: "shelf.keep_days", raw: "0" } | None | None | false
 ## setting_edit default shelf.keep_days "auto"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default shelf.keep_days "90"
 Command | 90 days |  | Apply | SetConfig { key: "shelf.keep_days", raw: "90" } | None | None | false
 ## setting_edit default shelf.keep_days "3 h"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default shelf.keep_days "30 m"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default shelf.keep_days "never"
 Command | Never |  | Apply | SetConfig { key: "shelf.keep_days", raw: "0" } | None | None | false
 ## setting_edit default shelf.keep_days "soonish"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default shelf.keep_days "Kagi"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default shelf.keep_days "duck"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default shelf.keep_days "https://x.example/?q={}"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default shelf.keep_days "two"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default shelf.keep_days "bad value"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default sidebar.swipe_spaces ""
 Command | On |  | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Current") | None | false
 Command | Off |  | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | None | None | false
@@ -2243,59 +2243,59 @@ Command | Top right |  | Current | SetConfig { key: "sidebar.popup", raw: "right
 ## setting_edit default sidebar.pinned_extensions ""
 Command | No extensions configured | Type a extension above and press Enter to add it | Keep typing | Prompt | None | None | false
 ## setting_edit default sidebar.pinned_extensions "on"
-Command | Add extension “on” | Makes 1 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"on\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “on” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"on\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default sidebar.pinned_extensions "off"
-Command | Add extension “off” | Makes 1 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"off\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “off” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"off\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default sidebar.pinned_extensions "auto"
-Command | Add extension “auto” | Makes 1 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “auto” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default sidebar.pinned_extensions "90"
-Command | Add extension “90” | Makes 1 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"90\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “90” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"90\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default sidebar.pinned_extensions "3 h"
-Command | Add extension “3 h” | Makes 1 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “3 h” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default sidebar.pinned_extensions "30 m"
-Command | Add extension “30 m” | Makes 1 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “30 m” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default sidebar.pinned_extensions "never"
-Command | Add extension “never” | Makes 1 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"never\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “never” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"never\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default sidebar.pinned_extensions "soonish"
-Command | Add extension “soonish” | Makes 1 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “soonish” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default sidebar.pinned_extensions "Kagi"
-Command | Add extension “Kagi” | Makes 1 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “Kagi” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default sidebar.pinned_extensions "duck"
-Command | Add extension “duck” | Makes 1 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “duck” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default sidebar.pinned_extensions "https://x.example/?q={}"
-Command | Add extension “https://x.example/?q={}” | Makes 1 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “https://x.example/?q={}” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default sidebar.pinned_extensions "two"
-Command | Add extension “two” | Makes 1 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “two” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default sidebar.pinned_extensions "bad value"
-Command | Add extension “bad value” | Makes 1 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “bad value” | The list will have 1 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions ""
 Command | No extensions configured | Type a extension above and press Enter to add it | Keep typing | Prompt | None | None | false
 ## setting_edit default extensions "on"
-Command | Add extension “on” | Makes 1 in the list | Add | SetConfig { key: "extensions", raw: "[\"on\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “on” | The list will have 1 | Add | SetConfig { key: "extensions", raw: "[\"on\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions "off"
-Command | Add extension “off” | Makes 1 in the list | Add | SetConfig { key: "extensions", raw: "[\"off\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “off” | The list will have 1 | Add | SetConfig { key: "extensions", raw: "[\"off\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions "auto"
-Command | Add extension “auto” | Makes 1 in the list | Add | SetConfig { key: "extensions", raw: "[\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “auto” | The list will have 1 | Add | SetConfig { key: "extensions", raw: "[\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions "90"
-Command | Add extension “90” | Makes 1 in the list | Add | SetConfig { key: "extensions", raw: "[\"90\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “90” | The list will have 1 | Add | SetConfig { key: "extensions", raw: "[\"90\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions "3 h"
-Command | Add extension “3 h” | Makes 1 in the list | Add | SetConfig { key: "extensions", raw: "[\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “3 h” | The list will have 1 | Add | SetConfig { key: "extensions", raw: "[\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions "30 m"
-Command | Add extension “30 m” | Makes 1 in the list | Add | SetConfig { key: "extensions", raw: "[\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “30 m” | The list will have 1 | Add | SetConfig { key: "extensions", raw: "[\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions "never"
-Command | Add extension “never” | Makes 1 in the list | Add | SetConfig { key: "extensions", raw: "[\"never\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “never” | The list will have 1 | Add | SetConfig { key: "extensions", raw: "[\"never\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions "soonish"
-Command | Add extension “soonish” | Makes 1 in the list | Add | SetConfig { key: "extensions", raw: "[\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “soonish” | The list will have 1 | Add | SetConfig { key: "extensions", raw: "[\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions "Kagi"
-Command | Add extension “Kagi” | Makes 1 in the list | Add | SetConfig { key: "extensions", raw: "[\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “Kagi” | The list will have 1 | Add | SetConfig { key: "extensions", raw: "[\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions "duck"
-Command | Add extension “duck” | Makes 1 in the list | Add | SetConfig { key: "extensions", raw: "[\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “duck” | The list will have 1 | Add | SetConfig { key: "extensions", raw: "[\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions "https://x.example/?q={}"
-Command | Add extension “https://x.example/?q={}” | Makes 1 in the list | Add | SetConfig { key: "extensions", raw: "[\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “https://x.example/?q={}” | The list will have 1 | Add | SetConfig { key: "extensions", raw: "[\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions "two"
-Command | Add extension “two” | Makes 1 in the list | Add | SetConfig { key: "extensions", raw: "[\"two\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “two” | The list will have 1 | Add | SetConfig { key: "extensions", raw: "[\"two\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default extensions "bad value"
-Command | Add extension “bad value” | Makes 1 in the list | Add | SetConfig { key: "extensions", raw: "[\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “bad value” | The list will have 1 | Add | SetConfig { key: "extensions", raw: "[\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
 ## setting_edit default ai.provider ""
 Command | None |  | Current | SetConfig { key: "ai.provider", raw: "none" } | Some("Current") | None | false
 Command | OpenRouter |  | Apply | SetConfig { key: "ai.provider", raw: "openrouter" } | None | None | false
@@ -2596,27 +2596,27 @@ Command | Reset Keep history for to default | Currently 14 days | Reset | SetCon
 ## setting_edit changed history.keep_days "off"
 Command | Reset Keep history for to default | Currently 14 days | Reset | SetConfig { key: "history.keep_days", raw: "365" } | None | Some("ACTIONS") | false
 ## setting_edit changed history.keep_days "auto"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed history.keep_days "90"
 Command | 90 days |  | Apply | SetConfig { key: "history.keep_days", raw: "90" } | None | None | false
 ## setting_edit changed history.keep_days "3 h"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed history.keep_days "30 m"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed history.keep_days "never"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed history.keep_days "soonish"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed history.keep_days "Kagi"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed history.keep_days "duck"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed history.keep_days "https://x.example/?q={}"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed history.keep_days "two"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed history.keep_days "bad value"
-Command | Invalid value for Keep history for | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Keep history for | Type days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed transparency ""
 Command | None |  | Apply | SetConfig { key: "transparency", raw: "none" } | None | None | false
 Command | Low |  | Apply | SetConfig { key: "transparency", raw: "low" } | None | None | false
@@ -2911,7 +2911,7 @@ Command | Reset Sleep tabs after to default | Currently 45 min | Reset | SetConf
 ## setting_edit changed tabs.sleep_after "off"
 Command | Never |  | Apply | SetConfig { key: "tabs.sleep_after", raw: "0" } | None | None | false
 ## setting_edit changed tabs.sleep_after "auto"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.sleep_after "90"
 Command | 1 h 30 min |  | Apply | SetConfig { key: "tabs.sleep_after", raw: "90" } | Some("Custom") | None | false
 ## setting_edit changed tabs.sleep_after "3 h"
@@ -2921,17 +2921,17 @@ Command | 30 min |  | Apply | SetConfig { key: "tabs.sleep_after", raw: "30" } |
 ## setting_edit changed tabs.sleep_after "never"
 Command | Never |  | Apply | SetConfig { key: "tabs.sleep_after", raw: "0" } | None | None | false
 ## setting_edit changed tabs.sleep_after "soonish"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.sleep_after "Kagi"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.sleep_after "duck"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.sleep_after "https://x.example/?q={}"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.sleep_after "two"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.sleep_after "bad value"
-Command | Invalid value for Sleep tabs after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Sleep tabs after | Type minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.max_awake ""
 Command | No limit |  | Apply | SetConfig { key: "tabs.max_awake", raw: "0" } | None | None | false
 Command | 3 tabs |  | Apply | SetConfig { key: "tabs.max_awake", raw: "3" } | None | None | false
@@ -2945,27 +2945,27 @@ Command | Reset Tabs kept awake to default | Currently 6 tabs | Reset | SetConfi
 ## setting_edit changed tabs.max_awake "off"
 Command | No limit |  | Apply | SetConfig { key: "tabs.max_awake", raw: "0" } | None | None | false
 ## setting_edit changed tabs.max_awake "auto"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.max_awake "90"
 Command | 90 tabs |  | Apply | SetConfig { key: "tabs.max_awake", raw: "90" } | Some("Custom") | None | false
 ## setting_edit changed tabs.max_awake "3 h"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.max_awake "30 m"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.max_awake "never"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.max_awake "soonish"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.max_awake "Kagi"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.max_awake "duck"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.max_awake "https://x.example/?q={}"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.max_awake "two"
 Command | Reset Tabs kept awake to default | Currently 6 tabs | Reset | SetConfig { key: "tabs.max_awake", raw: "0" } | None | Some("ACTIONS") | false
 ## setting_edit changed tabs.max_awake "bad value"
-Command | Invalid value for Tabs kept awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Tabs kept awake | Type how many, up to 1000, or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed shelf.keep_days ""
 Command | Never |  | Apply | SetConfig { key: "shelf.keep_days", raw: "0" } | None | None | false
 Command | 7 days |  | Apply | SetConfig { key: "shelf.keep_days", raw: "7" } | None | None | false
@@ -2979,27 +2979,27 @@ Command | Reset Delete shelved items after to default | Currently 14 days | Rese
 ## setting_edit changed shelf.keep_days "off"
 Command | Never |  | Apply | SetConfig { key: "shelf.keep_days", raw: "0" } | None | None | false
 ## setting_edit changed shelf.keep_days "auto"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed shelf.keep_days "90"
 Command | 90 days |  | Apply | SetConfig { key: "shelf.keep_days", raw: "90" } | None | None | false
 ## setting_edit changed shelf.keep_days "3 h"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed shelf.keep_days "30 m"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed shelf.keep_days "never"
 Command | Never |  | Apply | SetConfig { key: "shelf.keep_days", raw: "0" } | None | None | false
 ## setting_edit changed shelf.keep_days "soonish"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed shelf.keep_days "Kagi"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed shelf.keep_days "duck"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed shelf.keep_days "https://x.example/?q={}"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed shelf.keep_days "two"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed shelf.keep_days "bad value"
-Command | Invalid value for Delete shelved items after | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+Command | Invalid value for Delete shelved items after | Type days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed sidebar.swipe_spaces ""
 Command | On |  | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | None | false
 Command | Off |  | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("Current") | None | false
@@ -3159,57 +3159,57 @@ Command | Remove “two” | From Pinned dock extensions | Remove | SetConfig { 
 Command | Remove “three” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Reset Pinned dock extensions to default | Currently one, two, three | Reset | SetConfig { key: "sidebar.pinned_extensions", raw: "[]" } | None | Some("ACTIONS") | false
 ## setting_edit changed sidebar.pinned_extensions "on"
-Command | Add extension “on” | Makes 4 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"on\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “on” | The list will have 4 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"on\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed sidebar.pinned_extensions "off"
-Command | Add extension “off” | Makes 4 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"off\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “off” | The list will have 4 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"off\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed sidebar.pinned_extensions "auto"
-Command | Add extension “auto” | Makes 4 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “auto” | The list will have 4 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed sidebar.pinned_extensions "90"
-Command | Add extension “90” | Makes 4 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"90\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “90” | The list will have 4 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"90\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed sidebar.pinned_extensions "3 h"
-Command | Add extension “3 h” | Makes 4 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “3 h” | The list will have 4 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed sidebar.pinned_extensions "30 m"
-Command | Add extension “30 m” | Makes 4 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “30 m” | The list will have 4 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed sidebar.pinned_extensions "never"
-Command | Add extension “never” | Makes 4 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"never\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “never” | The list will have 4 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"never\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed sidebar.pinned_extensions "soonish"
-Command | Add extension “soonish” | Makes 4 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “soonish” | The list will have 4 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed sidebar.pinned_extensions "Kagi"
-Command | Add extension “Kagi” | Makes 4 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “Kagi” | The list will have 4 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed sidebar.pinned_extensions "duck"
-Command | Add extension “duck” | Makes 4 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “duck” | The list will have 4 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed sidebar.pinned_extensions "https://x.example/?q={}"
-Command | Add extension “https://x.example/?q={}” | Makes 4 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “https://x.example/?q={}” | The list will have 4 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
@@ -3219,7 +3219,7 @@ Command | Remove “one” | From Pinned dock extensions | Remove | SetConfig { 
 Command | Remove “two” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed sidebar.pinned_extensions "bad value"
-Command | Add extension “bad value” | Makes 4 in the list | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “bad value” | The list will have 4 | Add | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\",\"three\",\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Pinned dock extensions | Remove | SetConfig { key: "sidebar.pinned_extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
@@ -3229,67 +3229,67 @@ Command | Remove “two” | From Unpacked extensions | Remove | SetConfig { key
 Command | Remove “three” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Reset Unpacked extensions to default | Currently one, two, three | Reset | SetConfig { key: "extensions", raw: "[]" } | None | Some("ACTIONS") | false
 ## setting_edit changed extensions "on"
-Command | Add extension “on” | Makes 4 in the list | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"on\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “on” | The list will have 4 | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"on\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed extensions "off"
-Command | Add extension “off” | Makes 4 in the list | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"off\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “off” | The list will have 4 | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"off\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed extensions "auto"
-Command | Add extension “auto” | Makes 4 in the list | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “auto” | The list will have 4 | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"auto\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed extensions "90"
-Command | Add extension “90” | Makes 4 in the list | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"90\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “90” | The list will have 4 | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"90\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed extensions "3 h"
-Command | Add extension “3 h” | Makes 4 in the list | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “3 h” | The list will have 4 | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"3 h\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed extensions "30 m"
-Command | Add extension “30 m” | Makes 4 in the list | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “30 m” | The list will have 4 | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"30 m\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed extensions "never"
-Command | Add extension “never” | Makes 4 in the list | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"never\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “never” | The list will have 4 | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"never\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed extensions "soonish"
-Command | Add extension “soonish” | Makes 4 in the list | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “soonish” | The list will have 4 | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"soonish\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed extensions "Kagi"
-Command | Add extension “Kagi” | Makes 4 in the list | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “Kagi” | The list will have 4 | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"Kagi\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed extensions "duck"
-Command | Add extension “duck” | Makes 4 in the list | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “duck” | The list will have 4 | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"duck\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed extensions "https://x.example/?q={}"
-Command | Add extension “https://x.example/?q={}” | Makes 4 in the list | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “https://x.example/?q={}” | The list will have 4 | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"https://x.example/?q={}\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed extensions "two"
-Command | Add extension “two” | Makes 4 in the list | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"two\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “two” | The list will have 4 | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"two\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
 ## setting_edit changed extensions "bad value"
-Command | Add extension “bad value” | Makes 4 in the list | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
+Command | Add extension “bad value” | The list will have 4 | Add | SetConfig { key: "extensions", raw: "[\"one\",\"two\",\"three\",\"bad value\"]" } | Some("Add") | Some("ADD NEW") | false
 Command | Remove “one” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “three” | From Unpacked extensions | Remove | SetConfig { key: "extensions", raw: "[\"one\",\"two\"]" } | None | Some("CURRENT ITEMS") | true
@@ -3430,7 +3430,7 @@ Command | Go forward |  | Rebind | EnterScope(ShortcutEdit("page.forward")) | No
 Command | Copy page URL |  | Rebind | EnterScope(ShortcutEdit("page.copy_url")) | None | Some("KEYBOARD SHORTCUTS") | false
     = ⇧⌘C
 Command | Zoom in |  | Rebind | EnterScope(ShortcutEdit("page.zoom_in")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = ⌘=
+    = ⌘= / ⇧⌘=
 Command | Zoom out |  | Rebind | EnterScope(ShortcutEdit("page.zoom_out")) | None | Some("KEYBOARD SHORTCUTS") | false
     = ⌘-
 Command | Actual size |  | Rebind | EnterScope(ShortcutEdit("page.zoom_reset")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3442,9 +3442,9 @@ Command | Show or hide the sidebar |  | Rebind | EnterScope(ShortcutEdit("sideba
 Command | Move the keys to the sidebar |  | Rebind | EnterScope(ShortcutEdit("sidebar.focus")) | None | Some("KEYBOARD SHORTCUTS") | false
     = ⌥⌘S
 Command | Next tab |  | Rebind | EnterScope(ShortcutEdit("tab.next")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = ⌃⌘↓
+    = ⌃⌘↓ / ⌃⇥
 Command | Previous tab |  | Rebind | EnterScope(ShortcutEdit("tab.prev")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = ⌃⌘↑
+    = ⌃⌘↑ / ⌃⇧⇥
 Command | Move tab down |  | Rebind | EnterScope(ShortcutEdit("tab.move_down")) | None | Some("KEYBOARD SHORTCUTS") | false
     = ⌥⇧⌘↓
 Command | Move tab up |  | Rebind | EnterScope(ShortcutEdit("tab.move_up")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3503,79 +3503,79 @@ Command | Go to the last tab |  | Rebind | EnterScope(ShortcutEdit("tab.9")) | N
     = ⌘9
 Command | Dismiss notification |  | Rebind | EnterScope(ShortcutEdit("toast.dismiss")) | None | Some("KEYBOARD SHORTCUTS") | false
     = ⌃⌘.
-Command | Open the first extension's popup |  | Rebind | EnterScope(ShortcutEdit("extension.popup")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Keyboard shortcuts |  | Rebind | EnterScope(ShortcutEdit("keys.open")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Rename Space |  | Rebind | EnterScope(ShortcutEdit("space.rename")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | End private browsing |  | Rebind | EnterScope(ShortcutEdit("private.end")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Delete this Space |  | Rebind | EnterScope(ShortcutEdit("space.delete")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Shelf |  | Rebind | EnterScope(ShortcutEdit("shelf.open")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Reset this Space's logins and site data |  | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Forget unused logins… |  | Rebind | EnterScope(ShortcutEdit("space.forget-unused")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Colour and transparency |  | Rebind | EnterScope(ShortcutEdit("appearance.open")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Welcome and setup |  | Rebind | EnterScope(ShortcutEdit("welcome.open")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Pin or unpin tab |  | Rebind | EnterScope(ShortcutEdit("tab.pin")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Return to original URL |  | Rebind | EnterScope(ShortcutEdit("tab.return_original")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Update saved URL |  | Rebind | EnterScope(ShortcutEdit("tab.update_saved")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | New kept folder |  | Rebind | EnterScope(ShortcutEdit("folder.new_kept")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | New regular folder |  | Rebind | EnterScope(ShortcutEdit("folder.new_regular")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Close tabs in this folder |  | Rebind | EnterScope(ShortcutEdit("folder.close_tabs")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Split two tabs in this folder |  | Rebind | EnterScope(ShortcutEdit("folder.split")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Duplicate this folder |  | Rebind | EnterScope(ShortcutEdit("folder.duplicate")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Search in this folder |  | Rebind | EnterScope(ShortcutEdit("folder.search")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Folder colour |  | Rebind | EnterScope(ShortcutEdit("folder.colour")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Open config folder |  | Rebind | EnterScope(ShortcutEdit("config.open")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Load unpacked extension |  | Rebind | EnterScope(ShortcutEdit("extensions.load")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Manage extensions |  | Rebind | EnterScope(ShortcutEdit("extensions.manage")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Toggle extension developer mode |  | Rebind | EnterScope(ShortcutEdit("extensions.developer_mode")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Extension keyboard shortcuts |  | Rebind | EnterScope(ShortcutEdit("extensions.shortcuts")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Downloads |  | Rebind | EnterScope(ShortcutEdit("downloads.open")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Chromium settings |  | Rebind | EnterScope(ShortcutEdit("chromium.settings")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Saved passwords |  | Rebind | EnterScope(ShortcutEdit("chromium.passwords")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Print |  | Rebind | EnterScope(ShortcutEdit("page.print")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Developer tools |  | Rebind | EnterScope(ShortcutEdit("page.dev_tools")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
+Command | Open the first extension's popup | Unbound | Rebind | EnterScope(ShortcutEdit("extension.popup")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Keyboard shortcuts | Unbound | Rebind | EnterScope(ShortcutEdit("keys.open")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Rename Space | Unbound | Rebind | EnterScope(ShortcutEdit("space.rename")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | End private browsing | Unbound | Rebind | EnterScope(ShortcutEdit("private.end")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Delete this Space | Unbound | Rebind | EnterScope(ShortcutEdit("space.delete")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Shelf | Unbound | Rebind | EnterScope(ShortcutEdit("shelf.open")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Reset this Space's logins and site data | Unbound | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Forget unused logins… | Unbound | Rebind | EnterScope(ShortcutEdit("space.forget-unused")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Colour and transparency | Unbound | Rebind | EnterScope(ShortcutEdit("appearance.open")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Welcome and setup | Unbound | Rebind | EnterScope(ShortcutEdit("welcome.open")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Pin or unpin tab | Unbound | Rebind | EnterScope(ShortcutEdit("tab.pin")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Return to original URL | Unbound | Rebind | EnterScope(ShortcutEdit("tab.return_original")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Update saved URL | Unbound | Rebind | EnterScope(ShortcutEdit("tab.update_saved")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | New kept folder | Unbound | Rebind | EnterScope(ShortcutEdit("folder.new_kept")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | New regular folder | Unbound | Rebind | EnterScope(ShortcutEdit("folder.new_regular")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Close tabs in this folder | Unbound | Rebind | EnterScope(ShortcutEdit("folder.close_tabs")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Split two tabs in this folder | Unbound | Rebind | EnterScope(ShortcutEdit("folder.split")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Duplicate this folder | Unbound | Rebind | EnterScope(ShortcutEdit("folder.duplicate")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Search in this folder | Unbound | Rebind | EnterScope(ShortcutEdit("folder.search")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Folder colour | Unbound | Rebind | EnterScope(ShortcutEdit("folder.colour")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Open config folder | Unbound | Rebind | EnterScope(ShortcutEdit("config.open")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Load unpacked extension | Unbound | Rebind | EnterScope(ShortcutEdit("extensions.load")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Manage extensions | Unbound | Rebind | EnterScope(ShortcutEdit("extensions.manage")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Toggle extension developer mode | Unbound | Rebind | EnterScope(ShortcutEdit("extensions.developer_mode")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Extension keyboard shortcuts | Unbound | Rebind | EnterScope(ShortcutEdit("extensions.shortcuts")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Downloads | Unbound | Rebind | EnterScope(ShortcutEdit("downloads.open")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Chromium settings | Unbound | Rebind | EnterScope(ShortcutEdit("chromium.settings")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Saved passwords | Unbound | Rebind | EnterScope(ShortcutEdit("chromium.passwords")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Print | Unbound | Rebind | EnterScope(ShortcutEdit("page.print")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Developer tools | Unbound | Rebind | EnterScope(ShortcutEdit("page.dev_tools")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
 ## shortcuts "reload"
 Command | Reload page |  | Rebind | EnterScope(ShortcutEdit("page.reload")) | None | Some("KEYBOARD SHORTCUTS") | false
     = ⌘R
-Command | Reset this Space's logins and site data |  | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Return to original URL |  | Rebind | EnterScope(ShortcutEdit("tab.return_original")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Forget unused logins… |  | Rebind | EnterScope(ShortcutEdit("space.forget-unused")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | Close tabs in this folder |  | Rebind | EnterScope(ShortcutEdit("folder.close_tabs")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
-Command | New regular folder |  | Rebind | EnterScope(ShortcutEdit("folder.new_regular")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = Unbound
+Command | Reset this Space's logins and site data | Unbound | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Return to original URL | Unbound | Rebind | EnterScope(ShortcutEdit("tab.return_original")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Forget unused logins… | Unbound | Rebind | EnterScope(ShortcutEdit("space.forget-unused")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Close tabs in this folder | Unbound | Rebind | EnterScope(ShortcutEdit("folder.close_tabs")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | New regular folder | Unbound | Rebind | EnterScope(ShortcutEdit("folder.new_regular")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
 Command | Reopen last tab, folder or Space |  | Rebind | EnterScope(ShortcutEdit("tab.reopen")) | None | Some("KEYBOARD SHORTCUTS") | false
     = ⇧⌘T
 ## shortcuts "sidebar"

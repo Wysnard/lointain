@@ -793,8 +793,12 @@ pub fn parse_value(spec: &SettingSpec, raw: &str) -> Result<TomlValue, String> {
     let trimmed = raw.trim();
     let parsed = match spec.kind {
         SettingKind::Bool => TomlValue::Bool(parse_bool(spec.key, trimmed)?),
-        SettingKind::Enum(_)
-        | SettingKind::Text { .. }
+        // A choice by the name it has on screen too: "Full tab" is `tab`.
+        SettingKind::Enum(choices) => {
+            let named = choices.iter().find(|(_, label)| label.eq_ignore_ascii_case(trimmed));
+            TomlValue::Str(named.map_or(raw, |(canon, _)| *canon).to_string())
+        }
+        SettingKind::Text { .. }
         | SettingKind::NonEmptyText { .. }
         | SettingKind::SearchUrl
         | SettingKind::DownloadsFolder

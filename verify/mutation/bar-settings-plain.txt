@@ -13,13 +13,13 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/scope.rs:1283  edit: a setting's row says its key. exit 101
-  killed    crates/core/src/scope.rs:1283  edit: a setting's row does not say its value. exit 101
-  killed    crates/core/src/scope.rs:1282  edit: typing a key no longer finds its setting. exit 101
+  killed    crates/core/src/scope.rs:1308  edit: a setting's row says its key. exit 101
+  killed    crates/core/src/scope.rs:1308  edit: a setting's row does not say its value. exit 101
+  killed    crates/core/src/scope.rs:1307  edit: typing a key no longer finds its setting. exit 101
   killed    crates/core/src/scope.rs:1257  edit: an error says the key when it is not in quotes. exit 101
   killed    crates/core/src/scope.rs:1255  edit: an error says a key of one word. exit 101
-  killed    crates/core/src/scope.rs:1520  edit: an item of a list says the key it is removed from. exit 101
-  killed    crates/core/src/scope.rs:1593  edit: a shortcut's row says its command's id. exit 101
-  killed    crates/core/src/scope.rs:1591  edit: typing a command's id no longer finds its shortcut. exit 101
-  killed    crates/core/src/scope.rs:1687  edit: resetting a shortcut says its command's id. exit 101
+  killed    crates/core/src/scope.rs:1545  edit: an item of a list says the key it is removed from. exit 101
+  killed    crates/core/src/scope.rs:1619  edit: a shortcut's row says its command's id. exit 101
+  killed    crates/core/src/scope.rs:1616  edit: typing a command's id no longer finds its shortcut. exit 101
+  killed    crates/core/src/scope.rs:1713  edit: resetting a shortcut says its command's id. exit 101
   killed    crates/core/src/settings.rs:396  edit: a description is longer than its line. exit 101

@@ -1537,32 +1537,13 @@ fn config_folder_card(l: &Look, query: Option<&str>, out: &mut Vec<El>) {
 
 const RESETS: &str = "Every setting goes back to its default, except your extensions, keyboard shortcuts, Space colours and logins.";
 
-fn reset_words(l: &Look) -> El {
-    col().min_w(0.0).gap(8.0).child(card::heading(l, "Reset")).child(text(RESETS).font(l.small()).color(l.muted_foreground).wrap())
-}
-
 /// 6. Reset defaults
 fn reset_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
     if matches_query(query, "reset defaults config restore factory") {
-        let reset_content = if s.settings.reset_armed {
-            col()
-                .w_full()
-                .min_w(0.0)
-                .gap(10.0)
-                .child(
-                    col()
-                        .w_full()
-                        .min_w(0.0)
-                        .gap(2.0)
-                        .child(card::heading(l, "Reset settings to defaults?"))
-                        .child(
-                            text(RESETS)
-                                .font(l.small())
-                                .color(l.muted_foreground)
-                                .wrap(),
-                        ),
-                )
-                .child(
+        let words = text(RESETS).font(l.small()).color(l.muted_foreground).wrap();
+        let card = Card::new(l).padding(card_pad(compact)).gap(8.0);
+        let card = if s.settings.reset_armed {
+            card.title("Reset settings to defaults?").child(words).child(
                     row()
                         .w_full()
                         .min_w(0.0)
@@ -1585,28 +1566,9 @@ fn reset_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
                 s.settings.reset_armed = true;
                 tx.animated();
             }).key("settings-reset-btn").label("Reset settings to defaults");
-            if compact || narrow {
-                col()
-                    .w_full()
-                    .min_w(0.0)
-                    .gap(10.0)
-                    .child(reset_words(l))
-                    .child(reset_btn)
-            } else {
-                row()
-                    .w_full()
-                    .min_w(0.0)
-                    .gap(16.0)
-                    .center_y()
-                    .child(reset_words(l).grow(1.0))
-                    .child(reset_btn)
-            }
+            card.title("Reset").action(reset_btn).stacked(compact || narrow).child(words)
         };
-        out.push(
-            Card::new(l).padding(if compact { 14.0 } else { 20.0 }).view()
-                .key("settings-card-reset")
-                .child(reset_content),
-        );
+        out.push(card.view().key("settings-card-reset"));
     }
 }
 
@@ -1927,15 +1889,23 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
         dock = Some(general_card(l, "Dock and popups", compact, card::divided(l, toolbar_rows)));
     }
 
-    // Installed extensions first: Lointain's only extension manager (settings/extensions.rs).
-    if finds(query, &["extensions", "sidebar.pinned_extensions"], "extensions chrome unpacked addon plugin chromium developer mode site access permissions remove install web store private keyboard shortcuts commands") {
+    // What is installed: Lointain's only extension manager (settings/extensions.rs), or its
+    // extensions' shortcuts.
+    let installed = finds(query, &["extensions", "sidebar.pinned_extensions"], "extensions chrome unpacked addon plugin chromium site access permissions remove install web store private keyboard shortcuts commands").then(|| {
         if s.ext_manager.shortcuts {
-            return [super::extensions::shortcuts_card(s, l, compact, narrow)].into_iter().chain(dock).collect();
+            super::extensions::shortcuts_card(s, l, compact, narrow)
+        } else {
+            super::extensions::installed_card(s, l, compact, narrow, narrow || card_inner_w < EXT_ROW_INLINE_MIN_W)
         }
-        let stack = narrow || card_inner_w < EXT_ROW_INLINE_MIN_W;
-        return [super::extensions::installed_card(s, l, compact, narrow, stack)].into_iter().chain(dock).chain([super::extensions::developer_card(s, l, compact)]).collect();
+    });
+    let developer = finds(query, &["extensions"], "developer mode developers load unpacked extension folder update now reload inspect errors").then(|| super::extensions::developer_card(s, l, compact));
+    // The list is as long as what is installed. On the page it leads all the same; a search that
+    // finds a short card too shows that one first, not under the list.
+    if query.is_some() {
+        developer.into_iter().chain(dock).chain(installed).collect()
+    } else {
+        installed.into_iter().chain(dock).chain(developer).collect()
     }
-    dock.into_iter().collect()
 }
 
 // ---- reusable primitives ------------------------------------------------------------------------

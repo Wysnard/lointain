@@ -1257,6 +1257,31 @@ pub fn plain_error(spec: &settings::SettingSpec, err: &str) -> String {
     if spec.key.contains(['.', '_']) { err.replace(spec.key, &named) } else { err }
 }
 
+/// What to type for `spec` in place of a value that can't be used, or `err` where only it can say.
+pub fn what_fits(spec: &settings::SettingSpec, err: &str) -> String {
+    match spec.kind {
+        SettingKind::Bool => "Type on or off".into(),
+        SettingKind::Enum(choices) => {
+            let labels: Vec<&str> = choices.iter().map(|(_, label)| *label).collect();
+            match labels.split_last() {
+                Some((last, rest)) if !rest.is_empty() => format!("Type {} or {last}", rest.join(", ")),
+                _ => format!("Type {}", labels.join("")),
+            }
+        }
+        SettingKind::Minutes(_) => "Type minutes (90), hours (3 h), or never".into(),
+        SettingKind::Count(_) => format!("Type how many, up to {}, or no limit", settings::MAX_AWAKE_CEILING),
+        SettingKind::Days(_, zero) => format!("Type days (30), weeks (2 weeks), or {}", zero.to_lowercase()),
+        SettingKind::NonEmptyText { .. } => "It can't be empty".into(),
+        SettingKind::Suggest => "Type auto, off, or an https:// address with {}".into(),
+        _ => plain_error(spec, err),
+    }
+}
+
+/// Every key of a command, as they are drawn: "⌃⌘↓ / ⌃⇥". Empty when it has none.
+fn all_keys(keymap: &Keymap, id: &str) -> String {
+    keymap.chords(id).iter().map(|c| c.glyphs()).collect::<Vec<_>>().join(" / ")
+}
+
 /// Builds follow-up rows for `CommandScope::Settings`: every setting on offer grouped by section, plus Keyboard shortcuts and Reset settings to defaults.
 /// No row says a setting's key, here or in the scopes below: typing the key finds it.
 pub fn settings_followups(cfg: &Config, filter: &str) -> Vec<FollowupItem> {
@@ -1356,7 +1381,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
             };
             let row = |count: u32, title: String, custom: bool| {
                 let active = count == current;
-                let row = choice_row(title, "",set(count.to_string()), active);
+                let row = choice_row(title, "", set(count.to_string()), active);
                 if !active && custom { row.badge("Custom") } else { row }
             };
             let mut rows: Vec<FollowupItem> = choices.iter().map(|(count, label)| row(*count, (*label).to_string(), false)).collect();
@@ -1378,7 +1403,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 _ => {
                     let narrowed = filter_followups(rows, q);
                     if narrowed.is_empty() {
-                        let subtitle = "Type a whole number of tabs (5), or no limit";
+                        let subtitle = what_fits(spec, "");
                         vec![FollowupItem::command(format!("Invalid value for {}", spec.title), subtitle, "Fix input", FollowupTarget::Prompt).badge("Invalid")]
                     } else {
                         narrowed
@@ -1393,7 +1418,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
             };
             let row = |days: u32, title: String, custom: bool| {
                 let active = days == current;
-                let row = choice_row(title, "",set(days.to_string()), active);
+                let row = choice_row(title, "", set(days.to_string()), active);
                 if !active && custom { row.badge("Custom") } else { row }
             };
             let mut rows: Vec<FollowupItem> = choices.iter().map(|(days, label)| row(*days, (*label).to_string(), false)).collect();
@@ -1416,7 +1441,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 _ => {
                     let narrowed = filter_followups(rows, q);
                     if narrowed.is_empty() {
-                        let subtitle = format!("Type whole days (30), weeks (2 weeks), or {}", zero.to_lowercase());
+                        let subtitle = what_fits(spec, "");
                         vec![FollowupItem::command(format!("Invalid value for {}", spec.title), subtitle, "Fix input", FollowupTarget::Prompt).badge("Invalid")]
                     } else {
                         narrowed
@@ -1431,7 +1456,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
             };
             let row = |minutes: u32, title: String, custom: bool| {
                 let active = minutes == current;
-                let row = choice_row(title, "",set(minutes.to_string()), active);
+                let row = choice_row(title, "", set(minutes.to_string()), active);
                 if !active && custom { row.badge("Custom") } else { row }
             };
             let mut rows: Vec<FollowupItem> = choices.iter().map(|(minutes, label)| row(*minutes, (*label).to_string(), false)).collect();
@@ -1456,7 +1481,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 _ => {
                     let narrowed = filter_followups(rows, q);
                     if narrowed.is_empty() {
-                        let subtitle = "Type whole minutes (90), hours (3 h), or never";
+                        let subtitle = what_fits(spec, "");
                         vec![FollowupItem::command(format!("Invalid value for {}", spec.title), subtitle, "Fix input", FollowupTarget::Prompt).badge("Invalid")]
                     } else {
                         narrowed
@@ -1483,8 +1508,8 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
             let is_auto = current == TomlValue::Bool(true);
             let is_off = current == TomlValue::Bool(false);
             let presets = vec![
-                choice_row("Auto (built-in for DuckDuckGo, Google, Kagi)", "",set("auto".into()), is_auto).group("MODES"),
-                choice_row("Off", "",set("off".into()), is_off).group("MODES"),
+                choice_row("Auto (built-in for DuckDuckGo, Google, Kagi)", "", set("auto".into()), is_auto).group("MODES"),
+                choice_row("Off", "", set("off".into()), is_off).group("MODES"),
             ];
             if q.is_empty() || matches!(q.to_ascii_lowercase().as_str(), "auto" | "true" | "on" | "off" | "false") {
                 rows.extend(filter_followups(presets, q));
@@ -1505,7 +1530,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 let json_list = serde_json::to_string(&candidate).unwrap_or_default();
                 match settings::parse_value(spec, &json_list) {
                     Ok(_) => {
-                        let subtitle = format!("Makes {} in the list", candidate.len());
+                        let subtitle = format!("The list will have {}", candidate.len());
                         rows.push(FollowupItem::command(format!("Add {item_noun} “{q}”"), subtitle, "Add", set(json_list)).badge("Add").group("ADD NEW"))
                     }
                     Err(err) => {
@@ -1585,12 +1610,13 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
 pub fn shortcuts_followups(keymap: &Keymap, filter: &str) -> Vec<FollowupItem> {
     let mut rows: Vec<(String, FollowupItem)> = Vec::new();
     for (id, title) in settings::all_shortcut_commands() {
-        let glyphs = keymap.hint(id);
+        let keys = all_keys(keymap, id);
         let chords_text: Vec<String> = keymap.chords(id).into_iter().map(|c| c.text()).collect();
-        let shown = if glyphs.is_empty() { "Unbound".to_string() } else { glyphs };
-        let blob = format!("{title} {id} {shown} {}", chords_text.join(" "));
+        let none = if keys.is_empty() { "Unbound" } else { "" };
+        let blob = format!("{title} {id} {keys}{none} {}", chords_text.join(" "));
         let target = FollowupTarget::EnterScope(CommandScope::ShortcutEdit(id));
-        rows.push((blob, FollowupItem::command(title, "", "Rebind", target).value(shown).group("KEYBOARD SHORTCUTS")));
+        // Its keys are drawn as keys, so the row's own number is not read as one more of them.
+        rows.push((blob, FollowupItem::command(title, none, "Rebind", target).value(keys).group("KEYBOARD SHORTCUTS")));
     }
     let reset = FollowupItem::command("Reset all shortcuts to defaults", "Every command gets its first keys back", "Reset all", FollowupTarget::ResetAllShortcuts);
     rows.push(("reset all shortcuts defaults restore keys".into(), reset.group("RESET").danger()));
@@ -1636,7 +1662,7 @@ pub fn shortcut_edit_followups(keymap: &Keymap, id: &'static str, filter: &str) 
                     let row = FollowupItem::command(title, format!("{cg} is currently used by {other_title}"), "Replace", target);
                     rows.push(row.badge("Conflict").group("NEW SHORTCUT").danger());
                 } else {
-                    let now = keymap.hint(id);
+                    let now = all_keys(keymap, id);
                     let subtitle = if now.is_empty() { "Currently unbound".to_string() } else { format!("Currently {now}") };
                     let target = FollowupTarget::SetShortcut { id, chords: Some(texts), replace: false };
                     rows.push(FollowupItem::command(format!("Bind {title} to {}", glyphs.join(" / ")), subtitle, "Save", target).group("NEW SHORTCUT"));
@@ -1650,7 +1676,7 @@ pub fn shortcut_edit_followups(keymap: &Keymap, id: &'static str, filter: &str) 
             }
         }
     }
-    let current = keymap.hint(id);
+    let current = all_keys(keymap, id);
     if q.is_empty() || "unbind".starts_with(&q.to_ascii_lowercase()) || "clear".starts_with(&q.to_ascii_lowercase()) {
         let subtitle = if current.is_empty() { "Already unbound".into() } else { format!("Clears {current}") };
         let target = FollowupTarget::SetShortcut { id, chords: Some(vec![]), replace: false };

@@ -84,7 +84,7 @@ impl<'a> Card<'a> {
     /// A list from edge to edge, with a line between two rows, under whatever else it holds. The
     /// rows bring their own padding.
     pub fn rows(mut self, rows: impl IntoIterator<Item = El>) -> Self {
-        self.list = divided(self.l, rows);
+        self.list = rows.into_iter().collect();
         self
     }
 
@@ -98,19 +98,29 @@ impl<'a> Card<'a> {
         } else {
             (if self.inset { l.background } else { l.card }, l.border)
         };
-        let head = self.title.map(|title| match self.action {
-            Some(action) if self.stacked => col().w_full().min_w(0.0).gap(10.0).child(heading(l, title)).child(action),
-            Some(action) => row().w_full().min_w(0.0).gap(16.0).center_y().child(heading(l, title).grow(1.0).min_w(0.0)).child(action),
-            None => heading(l, title),
-        });
+        let title = self.title.map(|title| heading(l, title));
+        let head = match (title, self.action) {
+            (title, Some(action)) if self.stacked => Some(col().w_full().min_w(0.0).gap(10.0).children(title).child(action)),
+            // With no title the control keeps its end of the line.
+            (title, Some(action)) => Some(row().w_full().min_w(0.0).gap(16.0).center_y().child(title.unwrap_or_else(el).grow(1.0).min_w(0.0)).child(action)),
+            (title, None) => title,
+        };
         let c = col().w_full().min_w(0.0).radius(r).fill(fill).border(1.0, edge);
         if self.list.is_empty() {
             return c.padding(self.padding).gap(self.gap).children(head).children(self.children);
         }
+        // Keyed, so a row that comes or goes takes the place of none of them.
         let above = (head.is_some() || !self.children.is_empty())
-            .then(|| col().w_full().min_w(0.0).padding(self.padding).gap(self.gap).children(head).children(self.children));
-        let line = above.is_some().then(|| hairline(l));
-        c.clip_rounded(r).children(above).children(line).children(self.list)
+            .then(|| col().key("card-above").w_full().min_w(0.0).padding(self.padding).gap(self.gap).children(head).children(self.children));
+        let first = above.is_some();
+        let mut c = c.clip_rounded(r).children(above);
+        for (i, item) in self.list.into_iter().enumerate() {
+            if i > 0 || first {
+                c = c.child(hairline(l).key(format!("card-line-{i}")));
+            }
+            c = c.child(item);
+        }
+        c
     }
 }
 

@@ -1278,7 +1278,12 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
             None
         };
         let (note, verb) = (item.badge.filter(|_| !current), held_verb.unwrap_or(item.action_label));
-        r.view([r.lead(fav.build(l)), r.words(&item.subtitle), r.value(item.value.as_deref()), r.note(note), r.now(), r.digit(), r.action(verb, chord), delete])
+        // A shortcut's value is its keys, "⌃⌘↓ / ⌃⇥": a cap for each.
+        let bound = matches!(item.target, FollowupTarget::EnterScope(CommandScope::ShortcutEdit(_)));
+        let caps = item.value.iter().filter(|_| bound).flat_map(|v| v.split(" / ")).map(|k| r.keys(k).map(|cap| cap.key(format!("row-keys-{k}"))));
+        let value = r.value(item.value.as_deref().filter(|_| !bound));
+        let parts = [r.lead(fav.build(l)), r.words(&item.subtitle), value].into_iter().chain(caps);
+        r.view(parts.chain([r.note(note), r.now(), r.digit(), r.action(verb, chord), delete]))
             .on_pointer_move_local(select_under_pointer(i))
             .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose_followup(Some(it.clone()), false, false, tx))
     })

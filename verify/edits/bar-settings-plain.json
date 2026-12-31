@@ -37,14 +37,14 @@
  },
  {
   "file": "crates/core/src/scope.rs",
-  "find": "FollowupItem::command(title, \"\", \"Rebind\", target)",
+  "find": "FollowupItem::command(title, none, \"Rebind\", target)",
   "replace": "FollowupItem::command(title, id, \"Rebind\", target)",
   "why": "a shortcut's row says its command's id"
  },
  {
   "file": "crates/core/src/scope.rs",
-  "find": "format!(\"{title} {id} {shown} {}\", chords_text.join(\" \"))",
-  "replace": "format!(\"{title} {shown} {}\", chords_text.join(\" \"))",
+  "find": "format!(\"{title} {id} {keys}{none} {}\", chords_text.join(\" \"))",
+  "replace": "format!(\"{title} {keys}{none} {}\", chords_text.join(\" \"))",
   "why": "typing a command's id no longer finds its shortcut"
  },
  {

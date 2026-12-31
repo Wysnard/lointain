@@ -8387,3 +8387,6 @@ ts	id	event	commit	hash	note	result
 2026-12-31T05:55:32Z	bar-settings-plain	run	491ab542	fe2b2a01bcecbaa3	exit 0, 22.5 s	holds
 2026-12-31T05:58:07Z	bar-settings-plain	mutate	491ab542	fe2b2a01bcecbaa3	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/bar-settings-plain.txt	killed 10 of 10
 2026-12-31T05:58:15Z	bar-settings-plain	sync	491ab542	fe2b2a01bcecbaa3	read the test and the row builders in scope.rs and the descriptions in settings.rs; 10 of 10 planted defects caught	holds
+2026-12-31T06:13:37Z	bar-settings-plain	run	a07bb22c	435c501e4fae39cd	exit 0, 0.2 s	holds
+2026-12-31T06:15:13Z	bar-settings-plain	mutate	a07bb22c	435c501e4fae39cd	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/bar-settings-plain.txt	killed 10 of 10
+2026-12-31T06:15:22Z	bar-settings-plain	sync	a07bb22c	435c501e4fae39cd	read the rows, what_fits, plain_error and all_keys after round 1; 10 of 10 planted defects caught	holds

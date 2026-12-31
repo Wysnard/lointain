@@ -903,6 +903,26 @@ fn settings_matches_the_dock_and_one_unpin_removes_one() {
     assert_eq!(label(&rt, &ids[3]), "Pin Extension 3 to dock");
 }
 
+/// An extension loaded by hand says where it runs, on itself; one from the Web Store does not.
+#[test]
+fn an_unpacked_extension_says_it_runs_in_one_space() {
+    let only = |scene: &str| texts(&run_scene(scene, (1320.0, 1400.0), |_| {})).iter().filter(|t| t.ends_with("runs in Personal only.")).count();
+    assert_eq!(only("settings-extensions-developer"), 1);
+    assert_eq!(only("settings-extensions-details"), 0);
+}
+
+/// A search for Developer mode shows its switch without scrolling, whichever view was left open.
+#[test]
+fn a_search_finds_developer_mode_at_once() {
+    for scene in ["settings-extensions", "settings-extensions-shortcuts"] {
+        for words in ["developer mode", "load unpacked"] {
+            let rt = run_scene(scene, (1320.0, 860.0), |s| s.settings.search = rune::TextEdit::new(words));
+            let [_, y, _, h] = find_el(&rt.elements(), "settings-ext-devmode").rect;
+            assert!(y + h < 860.0, "{scene}, {words:?}: the switch is at {y}");
+        }
+    }
+}
+
 #[test]
 fn settings_extensions_heading_never_overlaps_buttons_across_breakpoint() {
     for (scene, is_private) in [("settings-extensions", false), ("settings-private", true)] {

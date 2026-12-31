@@ -86,7 +86,7 @@ fn home_space(s: &State) -> Option<&str> {
 
 /// Each Space is its own Chromium profile (`jars.rs`), and extensions follow profiles: say how.
 pub fn spaces_note(s: &State) -> String {
-    let runs = "These run in every Space with the settings you choose here, and keep separate data and sign-ins in each.";
+    let runs = "Extensions from the Web Store and your config folder run in every Space, with the settings you choose here and separate data and sign-ins in each.";
     match home_space(s) {
         Some(n) => format!("{runs} Get extensions opens the store in {n}. What you add reaches your other Spaces the next time Lointain starts."),
         None => format!("{runs} You can\u{2019}t add new ones from the Web Store: the Space it adds them to was deleted."),
@@ -323,6 +323,13 @@ fn details(s: &State, l: &Look, m: &RowModel, narrow: bool, dev: bool) -> El {
     };
     if !i.description.is_empty() {
         d = d.child(text(i.description.clone()).font(l.small()).color(l.muted_foreground).wrap());
+    }
+    // Loaded here, by hand: it is in no list the other Spaces are given.
+    if i.unpacked()
+        && crate::ext_manager::startup_folders_of(s, &i.id).is_empty()
+        && let Some(home) = home_space(s)
+    {
+        d = d.child(note(l, format!("You loaded it from a folder, so it runs in {home} only.")).key(format!("settings-ext-only-{}", i.id)));
     }
     if let Some(c) = &i.controlled_by {
         d = d.child(row().gap(6.0).center_y().child(icon(&icons::LOCK, 12.0).color(l.muted_foreground)).child(text(c.clone()).font(l.small()).color(l.muted_foreground).wrap()));

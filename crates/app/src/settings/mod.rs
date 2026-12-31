@@ -1111,10 +1111,10 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
                     });
                 }
                 Err(err) => {
-                    let err = lointain_core::scope::plain_error(spec, &err);
+                    let why = format!("{}. {}", spec.title, lointain_core::scope::what_fits(spec, &err));
                     out.push(ModCommand {
-                        id: format!("{SETTING_ERR_PREFIX}{err}"),
-                        title: format!("Invalid value for {}: {err}", spec.title),
+                        id: format!("{SETTING_ERR_PREFIX}{why}"),
+                        title: why,
                         keywords: format!("set {} {q}", spec.key),
                     });
                 }
@@ -1641,9 +1641,19 @@ mod tests {
                 .into_iter()
                 .find(|i| matches!(&i.target, lointain_core::commands::Target::Mod(m) if is_bar_error_row(m)))
                 .expect("invalid set should surface error hint row");
+            assert_eq!(err_row.title, "Light or dark. Type System, Light or Dark", "the setting by its name, and what fits");
             s.choose(Some(err_row), false, tx);
         });
+        assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Light or dark. Type System, Light or Dark"));
         assert_eq!(rt.state.config().pages.scheme, "dark");
+        // For any setting: no key, and short enough for its row.
+        for spec in lointain_core::settings::offered() {
+            rt.state.bar.query = TextEdit::new(format!("set {} zzz", spec.key));
+            for row in bar_commands(&rt.state).iter().filter(|c| is_bar_error_row(&c.id)) {
+                assert!(!row.title.contains(&format!("'{}'", spec.key)) && !(spec.key.contains('.') && row.title.contains(spec.key)), "{}", row.title);
+                assert!(row.title.chars().count() <= 78, "cut off: {}", row.title);
+            }
+        }
 
         // 4. Settings Tab scope -> ShortcutEdit rebinds, unbinds, and resets in keys.toml.
         rt.update(|s, tx| {
