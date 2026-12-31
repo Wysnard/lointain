@@ -5,7 +5,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rune::{Color, Cursor, El, Icon, ScrollSpec, Span, SystemMaterial, TextEdit, col, el, icon, rich, row, text, text_input};
+use rune::{Color, Cursor, El, Icon, ScrollSpec, Span, SystemMaterial, TextEdit, auto_grow, col, el, icon, rich, row, text, text_input};
 
 use crate::result_row::{beside_field, lead_slot, one_line};
 use crate::{Edges, Look, ModeTone, icons};
@@ -16,8 +16,12 @@ use crate::{Edges, Look, ModeTone, icons};
 pub const RESULT_ROW: f32 = 43.0;
 /// A row of a scope: the detail under the title.
 pub const SCOPED_ROW: f32 = 46.0;
-/// The line you type in.
+/// The line you type in, while it is one line.
 pub const HEAD_H: f32 = 58.0;
+/// How far above and below its lines the field takes a click.
+const FIELD_PAD: f32 = 18.0;
+/// The most lines it grows to. Longer text scrolls in them.
+pub const FIELD_LINES: usize = 4;
 /// The line of hints at the foot.
 pub const FOOT_H: f32 = 36.0;
 /// One line that hands what is typed to the person's agent.
@@ -259,12 +263,13 @@ pub struct BarParts<'a> {
     l: &'a Look,
     scoped: bool,
     danger: bool,
+    one_line: bool,
 }
 
 impl<'a> BarParts<'a> {
     /// The parts of a bar that looks everywhere, and destroys nothing.
     pub fn new(l: &'a Look) -> Self {
-        BarParts { l, scoped: false, danger: false }
+        BarParts { l, scoped: false, danger: false, one_line: false }
     }
 
     /// It is narrowed to one thing, which a `chip` names: smaller words to type, and rows of two
@@ -277,6 +282,13 @@ impl<'a> BarParts<'a> {
     /// Return destroys something: the icon, the chip and the caret are red.
     pub fn danger(mut self, danger: bool) -> Self {
         self.danger = danger;
+        self
+    }
+
+    /// What is typed stays on one line, and scrolls sideways: an address, or a bar with room for
+    /// no more.
+    pub fn one_line(mut self, one_line: bool) -> Self {
+        self.one_line = one_line;
         self
     }
 
@@ -315,23 +327,31 @@ impl<'a> BarParts<'a> {
     pub fn field(&self, typed: &TextEdit, label: &str, placeholder: &str) -> El {
         let l = self.l;
         let font = self.field_font();
+        let line = font.line_px();
         let caret = if self.danger { l.danger_tone().ink } else { l.primary };
-        text_input(typed, font.clone())
-            .single_line()
+        let field = text_input(typed, font.clone());
+        // A long link in a sentence breaks where the line ends, and a space typed there goes to the
+        // next, with the caret.
+        let field = if self.one_line { field.single_line() } else { field.wrap_anywhere().wrap_trailing_spaces() };
+        field
             .label(label.to_string())
             .placeholder(placeholder, l.muted_foreground)
             .placeholder_font(if self.scoped { l.font(15.5, 450.0) } else { font })
             .color(l.foreground)
             .caret(caret, l.caret_trail())
             .w_full()
-            .h(HEAD_H)
+            // The placeholder can be smaller than the words: it stands in the middle of their line.
+            .min_h(line)
             .align_y(rune::Align::Center)
+            // The room above and below the words is theirs too: a click there puts the caret.
+            .hit_slop_xy(0.0, FIELD_PAD)
     }
 
-    /// The rest of an address, faint after what is typed: Right takes it.
+    /// The rest of an address, faint after what is typed: Right takes it. On one line, cut where
+    /// the field ends, so the field it goes with is a `one_line` one.
     pub fn completion(&self, typed: &str, rest: &str) -> El {
         let spans = vec![Span::new(0, typed.len()).color(Color::TRANSPARENT), Span::new(typed.len(), typed.len() + rest.len()).color(self.l.muted_foreground)];
-        rich(format!("{typed}{rest}"), spans).key("bar-completion").font(self.field_font()).w_full().h(HEAD_H).align_y(rune::Align::Center)
+        rich(format!("{typed}{rest}"), spans).key("bar-completion").font(self.field_font()).nowrap()
     }
 
     /// The list: the rows, their headings and the lines between groups go in as children.
@@ -357,16 +377,33 @@ impl<'a> BarParts<'a> {
 // ---- The line you type in -----------------------------------------------------------------------
 
 /// The line at the top: a lead or a scope chip, the field, then what goes at its end.
+/// Each but the field goes in [`beside`].
 pub fn head() -> El {
-    row().w_full().px(19.0).gap(13.0).center_y()
+    row().w_full().px(19.0).gap(13.0).items_start()
 }
 
-/// The room the field has, over its completion when there is one. Long text scrolls inside it
-/// instead of pushing what is at the end of the line out of the bar.
+/// A place in the head next to the field, level with its first line however many it has. `key`
+/// names it, as what is there comes and goes.
+pub fn beside(key: &'static str, part: El) -> El {
+    row().key(key).h(HEAD_H).shrink_by(0.0).center_y().child(part)
+}
+
+/// The room the field has, over its completion when there is one. Long text wraps, and the field
+/// grows with it to [`FIELD_LINES`], then scrolls. Give the field its key and handlers first.
 pub fn field_slot(field: El, completion: Option<El>) -> El {
-    let slot = el().key("input-slot").grow(1.0).shrink().h(HEAD_H);
+    let slot = col().key("input-slot").grow(1.0).shrink().min_w(0.0).min_h(HEAD_H).justify_center();
+    let line = field.text.as_ref().map_or(0.0, |t| t.style.line_px());
+    let pad = (HEAD_H - line) / 2.0;
+    let most = FIELD_LINES as f32 * line + 2.0 * pad;
+    // While all of it shows, the room above and below is inside, for a click there to reach the
+    // field. Full, it is outside: the caret's line would scroll to the very edge.
+    let full = rune::memo::layout_size("input-slot").is_some_and(|size| size[1] > most - 1.0);
+    let (inside, outside) = if full { (0.0, pad) } else { (pad, 0.0) };
+    let room = |h: f32| h - 2.0 * outside;
+    let field = auto_grow(field, 1, FIELD_LINES).transition(rune::Transition::none()).py(inside).min_h(room(HEAD_H)).max_h(room(most));
+    let field = col().key("field-lines").w_full().py(outside).child(field);
     match completion {
-        Some(c) => slot.child(c.absolute(0.0, 0.0)).child(field),
+        Some(c) => slot.child(col().key("field-rest").absolute(0.0, 0.0).w_full().h_full().clip_rounded(0.0).pt(pad).child(c)).child(field),
         None => slot.child(field),
     }
 }

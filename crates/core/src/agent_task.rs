@@ -198,6 +198,18 @@ pub fn too_long(words: &str) -> bool {
     one_line(words).chars().count() > MAX_TASK
 }
 
+/// How long words are before they read as a request rather than a search, in columns.
+const REQUEST_COLUMNS: usize = 36;
+
+/// Whether `words` read as a request rather than a search: by their length alone, so in any
+/// language. A letter of Chinese, Japanese or Korean says about twice as much as one of an
+/// alphabet, and counts for two. An address never does.
+pub fn reads_as_task(words: &str) -> bool {
+    let wide = |c: char| matches!(c, '\u{1100}'..='\u{115f}' | '\u{2e80}'..='\u{d7a3}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ff60}');
+    let columns = words.trim().chars().take(REQUEST_COLUMNS).map(|c| 1 + usize::from(wide(c))).sum::<usize>();
+    columns >= REQUEST_COLUMNS && !crate::url::is_address(words)
+}
+
 fn one_line(words: &str) -> String {
     words.chars().map(|c| if c.is_whitespace() { ' ' } else { c }).filter(|c| !c.is_control()).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -293,6 +305,16 @@ pub fn folder_name(words: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_is_told_by_its_length_in_any_language() {
+        for task in ["Find the last Sunday ferry to Morrowmere", "日曜日の最終フェリーを調べて時刻を教えて", "https://ferries.example/sunday summarize this"] {
+            assert!(reads_as_task(task), "{task}");
+        }
+        for not in ["", "morrowmere ferry", "how tall is mont blanc", "最終フェリー", "https://ferries.example/sunday/timetable/winter-2026", "/Users/me/Ferries of the coast/Sunday timetable.pdf"] {
+            assert!(!reads_as_task(not), "{not}");
+        }
+    }
 
     #[test]
     fn an_answer_has_more_only_when_it_says_more_than_its_sentence() {

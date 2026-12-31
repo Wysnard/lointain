@@ -779,6 +779,16 @@ fn command_bar() {
     press(&mut rt, Key::Enter);
     assert!(has(&rt, "Would ask your agent: “hut”"), "the task it asked for goes to the agent");
     press(&mut rt, Key::Escape);
+    // Long words wrap and the field grows with them, and the agent's line says what it would get.
+    let tall = |rt: &Runtime<Docs>| at(rt, "input-slot").rect[3];
+    let one = tall(&rt);
+    let task = "find a quiet hut near Tre Cime with a free bed on Saturday and tell me how long the walk up to it takes";
+    task.chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+    rt.frame(1.0);
+    assert!(tall(&rt) > one && rt.elements().iter().any(|e| e.path.contains("live-agent") && e.text.as_deref() == Some(task)));
+    press(&mut rt, Key::Escape);
+    rt.frame(1.0);
+    assert_eq!(tall(&rt), one);
     // The page's own buttons put it in the middle of things, and give it the keys.
     rt.click("show-scope");
     rt.frame(1.0);

@@ -3599,6 +3599,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             },
         );
     }),
+    // `ask-bar` with a longer task: the field grows with it. Last, as the dark check gives each
+    // scene a colour by its place.
+    ("ask-bar-long", |s| {
+        demo_ask_bar(s);
+        demo_type(s, DEMO_LONG_TASK);
+    }),
 ];
 
 // ---- Fixtures: tab selection --------------------------------------------------------------------
@@ -4067,6 +4073,9 @@ fn demo_run(s: &mut State, agent: lointain_core::FolderId, ago_ms: i64) {
 
 /// The run of `demo_folders` with a question open, asked long enough ago to be answered.
 const DEMO_TASK: &str = "Find the last Sunday ferry to Morrowmere and tell me when it leaves";
+
+/// A task of several lines.
+const DEMO_LONG_TASK: &str = "Find the last Sunday ferry to Morrowmere, check that the museum is still open when it lands, and look for a quiet place to stay near the harbour for two nights, under 120 a night, with breakfast";
 
 fn demo_ask_bar(s: &mut State) {
     s.bar.open = true;
