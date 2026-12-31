@@ -1453,8 +1453,22 @@ fn leaked_page_maps(s: &State, id: TabId) -> Vec<&'static str> {
 /// pinned separately in `known_bug_put_to_sleep_leaves_transient_download_and_hint_questions`.)
 #[test]
 fn cleanup_parity_put_to_sleep_clears_page_state_and_characterizes_leftovers() {
-    let (mut rt, _replay) = awake(&["https://sleep-target.example/login", "https://active-stay.example/"]);
-    let sleep_id = TabId(3);
+    let (mut rt, replay) = awake(&["https://sleep-target.example/login", "https://active-stay.example/"]);
+    let (sleep_id, active_id) = (TabId(3), TabId(4));
+    // Trigger the real sign-in hint flow while `sleep_id` is active so `hinted` is populated.
+    select(&mut rt, sleep_id.0);
+    let before = mark(&replay);
+    deliver(&mut rt, &replay, Event::Loaded(sleep_id.0));
+    let hint_req = sent_since(&replay, before)
+        .into_iter()
+        .find_map(|c| match c {
+            Command::CookiesElsewhere { tab, req, .. } if tab == sleep_id.0 => Some(req),
+            _ => None,
+        })
+        .expect("sign-in page sent CookiesElsewhere before sleep");
+    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: sleep_id.0, req: hint_req, jars: vec![] });
+    select(&mut rt, active_id.0);
+
     rt.update(|s, _| {
         seed_parity_tab_maps(s, &[sleep_id]);
         s.recovery.insert(sleep_id, lointain::recovery::RecoveryState::unavailable("https://sleep-target.example/login"));
@@ -1486,6 +1500,17 @@ fn cleanup_parity_put_to_sleep_clears_page_state_and_characterizes_leftovers() {
     assert!(rt.state.hover_preview.cache.peek(sleep_id, &sleep_url, nav_gen).is_some(), "sleep preserves hover snapshot");
     assert_eq!(rt.state.find.tab, None, "find::poll reconciles stale find.tab on the next frame");
     assert_eq!(rt.state.link_status.active, None, "link_status::poll reconciles stale link_status on the next frame");
+
+    // Waking `sleep_id` and delivering `Loaded` again sends no second `CookiesElsewhere`, proving
+    // `hinted` survived `put_to_sleep` so sign-in hints do not repeat on wake.
+    rt.state.hint_questions.clear();
+    select(&mut rt, sleep_id.0);
+    let after_wake = mark(&replay);
+    deliver(&mut rt, &replay, Event::Loaded(sleep_id.0));
+    assert!(
+        !sent_since(&replay, after_wake).iter().any(|c| matches!(c, Command::CookiesElsewhere { tab, .. } if *tab == sleep_id.0)),
+        "sleep must preserve `hinted` so waking a tab does not re-ask CookiesElsewhere"
+    );
     assert_state_invariants(&rt.state, "cleanup-parity-put-to-sleep");
 }
 
@@ -1538,8 +1563,21 @@ fn known_bug_put_to_sleep_leaves_transient_download_and_hint_questions() {
 /// (`site_info`, `zoom_popover`, `nav_history`), drops audio state, and preserves the icon.
 #[test]
 fn cleanup_parity_forget_tab_kept_link_closes_popovers_and_keeps_icon() {
-    let (mut rt, _replay) = awake(&["https://kept-target.example/login", "https://active-stay.example/"]);
+    let (mut rt, replay) = awake(&["https://kept-target.example/login", "https://active-stay.example/"]);
     let kept_id = TabId(3);
+    // Populate `hinted` on `kept_id` via real sign-in hint flow before closing.
+    select(&mut rt, kept_id.0);
+    let before_hint = mark(&replay);
+    deliver(&mut rt, &replay, Event::Loaded(kept_id.0));
+    let hint_req = sent_since(&replay, before_hint)
+        .into_iter()
+        .find_map(|c| match c {
+            Command::CookiesElsewhere { tab, req, .. } if tab == kept_id.0 => Some(req),
+            _ => None,
+        })
+        .expect("sign-in page sent CookiesElsewhere before close");
+    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: kept_id.0, req: hint_req, jars: vec![] });
+
     rt.update(|s, _| {
         s.b.keep_tab(kept_id).unwrap();
         seed_parity_tab_maps(s, &[kept_id]);
@@ -1608,6 +1646,16 @@ fn cleanup_parity_forget_tab_kept_link_closes_popovers_and_keeps_icon() {
     assert!(!rt.state.audio.is_playing(kept_id) && !rt.state.audio.is_tab_muted(kept_id), "forget_tab drops tab audio state (held page saved a copy)");
     assert!(rt.state.favicons.contains_key(&kept_id) && rt.state.favicon_origin.contains_key(&kept_id), "keep_icon=true preserves favicon");
     assert!(rt.state.held.tabs().contains(&kept_id), "hold_or_close captured live page before forget_tab");
+
+    // Reopening the closed kept link and loading its sign-in page sends a fresh CookiesElsewhere,
+    // proving `forget_tab` cleared `hinted`.
+    select(&mut rt, kept_id.0);
+    let after_reopen = mark(&replay);
+    deliver(&mut rt, &replay, Event::Loaded(kept_id.0));
+    assert!(
+        sent_since(&replay, after_reopen).iter().any(|c| matches!(c, Command::CookiesElsewhere { tab, .. } if *tab == kept_id.0)),
+        "forget_tab must clear `hinted` so a reopened kept link can ask CookiesElsewhere again"
+    );
     assert_state_invariants(&rt.state, "cleanup-parity-kept-link");
 }
 
@@ -1695,7 +1743,6 @@ fn late_events_for_slept_tab_ignore_url_cookies_elsewhere_find_and_link_status()
     rt.update(|s, tx| assert!(s.sleep_tab(slept_id, tx.clock())));
     settle(&mut rt);
     assert!(asleep(&rt, slept_id.0));
-    assert!(rt.state.hint_questions.contains_key(&hint_req), "put_to_sleep leaves hint_questions behind");
 
     let slept_url = rt.state.b.tab(slept_id).unwrap().url.clone();
     let before_cmds = mark(&replay);

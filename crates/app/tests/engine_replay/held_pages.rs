@@ -1045,7 +1045,7 @@ fn known_bug_kept_link_swap_leaks_newer_zoom_secure_and_pending() {
     );
 }
 
-/// Known P0 user-facing bug (owner: PR A3): if a kept link is closed with typed text, reopened,
+/// Known P0 user-facing bug (owner: PR A2): if a kept link is closed with typed text, reopened,
 /// and the newer page fails (`Event::LoadFailed` sets `recovery`), pressing Undo promotes the
 /// live held draft while leaving `is_recovery_tab(id) == true`, hiding the user's restored page
 /// behind the error screen.
@@ -1067,6 +1067,6 @@ fn known_bug_undo_leaves_the_error_screen_over_a_restored_kept_link() {
     assert!(sent.contains(&Command::PromoteTab { from: HELD_BASE + 1, to: t.0 }), "held draft page is promoted back: {sent:?}");
     assert!(
         rt.state.is_recovery_tab(t),
-        "This A3 P0 bug looks fixed! Undo cleared the error screen on the restored kept link. Flip this assertion to assert!(!rt.state.is_recovery_tab(t)), rename this test, and update verify/ledger.tsv."
+        "This A2 P0 bug looks fixed! Undo cleared the error screen on the restored kept link. Flip this assertion to assert!(!rt.state.is_recovery_tab(t)), rename this test, and update verify/ledger.tsv."
     );
 }
