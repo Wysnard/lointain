@@ -1036,18 +1036,28 @@ fn everyday_words_lead_with_the_everyday_command() {
         ("bookmark this page", Action::KeepTab),
         ("extension", Action::Extensions),
         ("extensions", Action::Extensions),
-        ("site", Action::ChromiumSettings),
         ("split", Action::SplitWith),
         // The commands for many tabs still answer to their own words.
         ("sleep", Action::SleepOthers),
+        ("suspend", Action::SleepOthers),
     ] {
         assert_eq!(top(&b, q), Target::Action(a), "{q}");
     }
+    // What does not lead is still listed, after the search.
+    for (q, a) in [("book", Action::ImportBookmarks), ("memory", Action::SleepOthers), ("sideb", Action::ToggleSidebar)] {
+        assert!(rank(q, &src(&b, &[])).iter().any(|i| i.target == Target::Action(a)), "{q}");
+    }
     assert_eq!(top(&b, "dark"), Target::Mod("setting:open:pages.scheme".into()));
     // Nothing duplicates a tab, and searches that only begin like a command are searches.
-    for q in ["duplicate", "duplicate tab", "news", "find a flat in lyon", "clear skin", "new tab chrome", "mute swan", "import duty", "dark matter", "history of rome", "chrome", "safari", "word", "text", "volume", "sound", "data", "blank"] {
+    for q in ["duplicate", "duplicate tab", "news", "find a flat in lyon", "clear skin", "new tab chrome", "mute swan", "import duty", "dark matter", "history of rome", "chrome", "safari", "word", "text", "volume", "sound", "data", "blank", "book", "boo", "short", "silence", "erase", "other", "memory", "background", "discard", "open a", "search in", "delete browsing"] {
         assert!(matches!(top(&b, q), Target::Search(_)), "{q}");
     }
+
+    // On a kept tab "bookmark" is the same command, as its key is; the import does not take its place.
+    b.keep_tab(t).unwrap();
+    assert_eq!(top(&b, "bookmark"), Target::Action(Action::KeepTab));
+    assert!(matches!(top(&b, "bookmark this page"), Target::Search(_)), "it is one");
+    b.release_tab(t).unwrap();
 
     // With a split on screen, its commands are there, and still do not lead for "tabs".
     let has = |b: &Browser, q: &str, a: Action| rank(q, &src(b, &[])).iter().any(|i| i.target == Target::Action(a));
@@ -1064,6 +1074,9 @@ fn everyday_words_lead_with_the_everyday_command() {
 fn commands_with_nothing_to_act_on_are_not_offered() {
     let mut b = browser();
     let has = |b: &Browser, q: &str, a: Action| rank(q, &src(b, &[])).iter().any(|i| i.target == Target::Action(a));
+    // A website that is no kept link gone elsewhere.
+    b.select_tab(b.current().tabs[0]).unwrap();
+    assert!(!has(&b, "return", Action::ReturnToOriginal) && !has(&b, "update", Action::UpdateSavedUrl));
     let s = b.active_space;
     let t = b.new_tab(s, url::HISTORY_URL).unwrap();
     b.select_tab(t).unwrap();

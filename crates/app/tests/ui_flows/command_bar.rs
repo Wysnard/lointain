@@ -308,11 +308,11 @@ fn everyday_words_run_what_the_buttons_do() {
 
     run_words(&mut rt, "keyboard");
     assert!(rt.state.settings_active() && rt.state.settings.section == lointain::settings::Section::Shortcuts);
-    rt.state.bookmark_import.scanned = true; // looks for no real browser
     run_words(&mut rt, "bookmarks");
     assert!(rt.state.settings.section == lointain::settings::Section::General && rt.state.bookmark_import.active);
+    assert!(!rt.state.bookmark_import.loading, "a test looks at no real browser");
 
-    for words in ["dark", "dark mode"] {
+    for words in ["dark", "dark mode", "dark theme", "light mode", "night mode"] {
         run_words(&mut rt, words);
         assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::SettingEdit("pages.scheme"))), "{words}");
         rt.update(|s, tx| s.close_bar(tx));

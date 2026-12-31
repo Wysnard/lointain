@@ -254,7 +254,8 @@ pub fn open(s: &mut State) {
     s.bookmark_import.outcome = None;
     s.open_menu.close();
     s.bookmark_import.dest_space = resolved_dest_space(s);
-    if !s.bookmark_import.scanned && s.bookmark_import.preview.is_empty() && !s.bookmark_import.loading {
+    // Only in the real app: a scene or a test never looks at the browsers of whoever runs it.
+    if s.engine_live && !s.bookmark_import.scanned && s.bookmark_import.preview.is_empty() && !s.bookmark_import.loading {
         start_initial_scan(s);
     }
 }

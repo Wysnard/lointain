@@ -1,23 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-core --lib -- commands::tests::everyday_words commands::tests::commands_with_nothing
 mutate everyday-words
-files crates/core/src/commands.rs (lines 1789 to 1831)
-planted 16 of 45 possible edits (sampled, seed 1, at most 16).
-killed    8. The check failed on a planted defect.
-survived  8. The check passed with the defect in place.
+files crates/core/src/commands.rs
+planted 15 edits from the list you wrote.
+killed    15. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     8 of 16 caught of the defects that ran, 50%.
-
-survivors. Each is a defect the check did not notice.
-  crates/core/src/commands.rs:1804  boolean: true becomes false
-  crates/core/src/commands.rs:1808  number: 50 becomes 51
-  crates/core/src/commands.rs:1814  compare: >= becomes >
-  crates/core/src/commands.rs:1814  number: 3 becomes 4
-  crates/core/src/commands.rs:1815  arithmetic: - becomes +
-  crates/core/src/commands.rs:1815  number: 100 becomes 101
-  crates/core/src/commands.rs:1826  logic: && becomes ||
-  crates/core/src/commands.rs:1831  number: 0 becomes 1
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     15 of 15 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -25,19 +13,18 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/commands.rs:1789  compare: < becomes <=. exit 101
-  killed    crates/core/src/commands.rs:1791  logic: && becomes ||. exit 101
-  killed    crates/core/src/commands.rs:1796  compare: >= becomes >. exit 101
-  survived  crates/core/src/commands.rs:1804  boolean: true becomes false
-  killed    crates/core/src/commands.rs:1808  arithmetic: + becomes -. exit 101
-  survived  crates/core/src/commands.rs:1808  number: 50 becomes 51
-  survived  crates/core/src/commands.rs:1814  compare: >= becomes >
-  survived  crates/core/src/commands.rs:1814  number: 3 becomes 4
-  survived  crates/core/src/commands.rs:1815  arithmetic: - becomes +
-  survived  crates/core/src/commands.rs:1815  number: 100 becomes 101
-  killed    crates/core/src/commands.rs:1816  logic: && becomes ||. exit 101
-  killed    crates/core/src/commands.rs:1822  arithmetic: - becomes +. exit 101
-  killed    crates/core/src/commands.rs:1825  compare: < becomes <=. exit 101
-  killed    crates/core/src/commands.rs:1825  compare: < becomes <=. exit 101
-  survived  crates/core/src/commands.rs:1826  logic: && becomes ||
-  survived  crates/core/src/commands.rs:1831  number: 0 becomes 1
+  killed    crates/core/src/commands.rs:208  edit: everyday order: Close tab after New tab, Shortcuts out. exit 101
+  killed    crates/core/src/commands.rs:1577  edit: ties go by title again. exit 101
+  killed    crates/core/src/commands.rs:1064  edit: Close tab offered with no tab. exit 101
+  killed    crates/core/src/commands.rs:1065  edit: Find and Mute offered on Lointain's own pages. exit 101
+  killed    crates/core/src/commands.rs:1066  edit: split commands offered with no split. exit 101
+  killed    crates/core/src/commands.rs:1069  edit: Import and Sleep offered in private browsing. exit 101
+  killed    crates/core/src/commands.rs:1067  edit: saved-link commands offered on a tab that never left. exit 101
+  killed    crates/core/src/commands.rs:998  edit: unfinished phrases run a command. exit 101
+  killed    crates/core/src/commands.rs:1078  edit: no shade for commands on many tabs. exit 101
+  killed    crates/core/src/commands.rs:1541  edit: memory puts other tabs to sleep. exit 101
+  killed    crates/core/src/commands.rs:1821  edit: the start of a later title word leads. exit 101
+  killed    crates/core/src/commands.rs:1805  edit: new tab loses to New tab in split. exit 101
+  killed    crates/core/src/commands.rs:1532  edit: other names skipped by the letter mask. exit 101
+  killed    crates/core/src/commands.rs:422  edit: tabs is no word of Close tab. exit 101
+  killed    crates/core/src/commands.rs:423  edit: volume mutes the tab. exit 101

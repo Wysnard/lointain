@@ -204,7 +204,7 @@ impl Action {
     pub const UNLISTED: [Action; 2] = [Action::ReleaseTab, Action::ReleaseFolder];
     /// What people reach for most, the likeliest first: among commands that match what was typed
     /// equally well, these come first, in this order.
-    const EVERYDAY: [Action; 18] = [
+    const EVERYDAY: [Action; 16] = [
         Action::CloseTab,
         Action::NewTab,
         Action::Reload,
@@ -221,8 +221,6 @@ impl Action {
         Action::MuteTab,
         Action::ImportBookmarks,
         Action::NewSpace,
-        Action::ChromiumSettings,
-        Action::Extensions,
     ];
     /// Its place in [`Action::EVERYDAY`]; every other command shares the one after the last.
     fn everyday(self) -> usize {
@@ -382,13 +380,14 @@ impl Action {
         }
     }
     /// What earlier builds and other browsers call the command, in lower case. Someone who types
-    /// that, or most of it, gets the command first.
+    /// that gets the command first.
     fn other_titles(self) -> &'static [&'static str] {
         match self {
             Action::ArchiveSpace => &["archive this space", "archive space"],
             Action::LetGoFolder => &["archive this folder", "archive folder"],
             Action::Shelf => &["archived spaces", "archived folders"],
             Action::KeepTab => &["keep link", "bookmark", "bookmark tab", "bookmark this tab", "bookmark this page"],
+            Action::Extensions => &["extension"],
             Action::ReleaseTab => &["move to regular tabs"],
             Action::ReleaseFolder => &["move folder to regular tabs"],
             Action::CloseFolderTabs => &["close all tabs in this folder"],
@@ -421,7 +420,7 @@ impl Action {
             Action::Welcome => "onboarding setup migrate import browser",
             Action::NewTab => "tabs",
             Action::CloseTab => "remove tabs",
-            Action::MuteTab => "unmute silence",
+            Action::MuteTab => "unmute",
             Action::PinTab => "favorite tile",
             Action::KeepTab => "keep link preserve bookmark save marker",
             Action::ReleaseTab => "keep link release unkeep unpreserve bookmark move to regular tabs",
@@ -442,14 +441,14 @@ impl Action {
             Action::Back | Action::Forward => "history navigate",
             Action::CopyUrl => "link clipboard share",
             Action::FindInPage => "",
-            Action::Shortcuts => "keys.toml rebind hotkeys shortcuts keyboard bindings",
+            Action::Shortcuts => "keys.toml rebind hotkeys shortcut shortcuts keyboard bindings",
             Action::OpenConfig => "settings preferences options customize toml",
             Action::LoadExtension => "addon plugin install unpacked",
             Action::Extensions => "addon plugin chrome://extensions lointain://extensions remove uninstall disable enable site access permissions",
             Action::ExtensionDeveloperMode => "addon plugin extensions developer mode unpacked reload inspect",
             Action::ExtensionShortcuts => "addon plugin extensions keyboard shortcuts keys commands hotkeys",
             Action::History => "visited pages past lointain://history chrome://history",
-            Action::ClearHistory => "erase delete remove browsing",
+            Action::ClearHistory => "delete remove browsing",
             Action::ImportBookmarks => "favorites favourites",
             Action::Downloads => "files saved chrome://downloads",
             Action::ChromiumSettings => "privacy cookies site permissions autofill chrome://settings",
@@ -992,10 +991,11 @@ struct ActionEntry {
     words_is_ascii: bool,
 }
 
-/// The score of a query that is another title of the command, or starts one past its first word. One word alone
-/// ranks by title and keywords like any other.
+/// The score of a query that is another title of the command, but for the end of its last word:
+/// "open a" is not yet "open a new tab". One word alone ranks by title and keywords like any other.
 fn other_title_score(ql: &str, old: &[&str]) -> Option<(i64, Vec<usize>)> {
-    old.iter().any(|o| *o == ql || (ql.contains(' ') && o.starts_with(ql))).then_some((WORD + 100, vec![]))
+    let words = |s: &str| s.split(' ').count();
+    old.iter().any(|o| *o == ql || (ql.contains(' ') && o.starts_with(ql) && words(ql) == words(o))).then_some((WORD + 100, vec![]))
 }
 
 fn action_entries() -> &'static [ActionEntry] {
@@ -1445,6 +1445,8 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     let asks_to_let_go = ql.starts_with("let go")
         || (ql.len() >= 3 && "let go".starts_with(ql))
         || ql.split_whitespace().any(|w| w.len() >= 4 && ("archive".starts_with(w) || "stow".starts_with(w)));
+    // It empties every other tab: "memory" or "other" is no wish for that, and searches first.
+    let asks_to_sleep = words.iter().any(|w| matches!(*w, "sleep" | "asleep" | "unload" | "suspend"));
     let q_chars = ql.chars().count();
     let in_private = b.in_private();
     let can_archive = !in_private && b.can_archive_normal();
@@ -1493,8 +1495,8 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             let dyn_lower = dynamic_title.to_lowercase();
             let dyn_words = format!("{dyn_lower} {} archive {} space {}", entry.title_lower, b.current().name.to_lowercase(), entry.action.keywords());
             let best = other_title_score(ql, entry.other_titles)
-                .or_else(|| command_score_prepared(&pq, &dynamic_title, &dyn_lower, &dyn_words))
-                .or_else(|| command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower).map(|(s, _)| (s, vec![])));
+                .or_else(|| command_score_prepared(&pq, &dynamic_title, &dyn_lower, &dyn_words, true))
+                .or_else(|| command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower, true).map(|(s, _)| (s, vec![])));
             if let Some((s, hits)) = best {
                 out.push(Item {
                     kind: Kind::Command,
@@ -1519,7 +1521,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             let once = if entry.action == Action::LetGoFolder { format!("archive {name}") } else { String::new() };
             let words = format!("{shown_lower} {name} {once} {}", entry.words_lower);
             let old = other_title_score(ql, entry.other_titles).or_else(|| if once.is_empty() { None } else { other_title_score(ql, &[once.as_str()]) });
-            if let Some((s, hits)) = old.or_else(|| command_score_prepared(&pq, &shown, &shown_lower, &words)) {
+            if let Some((s, hits)) = old.or_else(|| command_score_prepared(&pq, &shown, &shown_lower, &words, true)) {
                 let s = if acts_on_many_tabs(entry.action) { s - MANY_TABS_SHADE } else { s };
                 out.push(Item { kind: Kind::Command, title: shown, subtitle: "Command".into(), target: Target::Action(entry.action), score: s, hits });
             }
@@ -1531,11 +1533,13 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         if other.is_none() && pq.is_ascii && entry.words_is_ascii && pq.ascii_req_mask & !entry.words_ascii_mask != 0 {
             continue;
         }
-        if let Some((s, hits)) = other.or_else(|| command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower)) {
+        if let Some((s, hits)) = other.or_else(|| command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower, true)) {
             // A native tab with the same title must not bury its own open command.
             // Keep an exact Space match ahead so web search still leads in that case.
             let s = if matches!(entry.action, Action::Settings | Action::History) && ql == entry.title_lower {
                 PREFIX + 9_999
+            } else if entry.action == Action::SleepOthers && s < PREFIX - 100 && !asks_to_sleep {
+                s - 200
             } else if acts_on_many_tabs(entry.action) {
                 s - MANY_TABS_SHADE
             } else {
@@ -1786,7 +1790,9 @@ fn loose(t: &[char]) -> (Vec<char>, Vec<usize>) {
 
 /// A command matches on its title, or on a keyword that starts with the query. Scattered
 /// letters across keywords ("arc" in "toggle sidebar … recent") are noise, not a match.
-fn command_score_prepared(pq: &PreparedQuery, title: &str, title_lower: &str, words_lower: &str) -> Option<(i64, Vec<usize>)> {
+/// `whole_words`: of a built-in command, whose title is made of ordinary words, only the first word
+/// may be cut short to lead; an extension's or a mod's name is found by any start.
+fn command_score_prepared(pq: &PreparedQuery, title: &str, title_lower: &str, words_lower: &str, whole_words: bool) -> Option<(i64, Vec<usize>)> {
     let ql = pq.ql.as_str();
     if pq.is_ascii && words_lower.is_ascii() && !pq.ascii_subseq_ok(words_lower.as_bytes()) {
         return None;
@@ -1809,13 +1815,11 @@ fn command_score_prepared(pq: &PreparedQuery, title: &str, title_lower: &str, wo
         }
     }
     let found = score_prepared(pq, title, true);
-    // "extension" is a word of Manage extensions as much as of a title that has it in the singular.
-    // Not the other way round, as "news" is no New tab: a plural people type is a keyword.
-    if ql.len() >= 3
-        && found.as_ref().is_none_or(|(s, _)| *s < PREFIX - 100)
-        && title_lower.split(|c: char| !c.is_alphanumeric()).any(|w| w.strip_suffix('s') == Some(ql))
-    {
-        return Some((WORD + 75, found.map(|(_, hits)| hits).unwrap_or_default()));
+    // The start of a later word of a command's title ("book" of Import bookmarks) is no more a
+    // name of it than the start of a keyword: both are listed, after the web search.
+    let later = whole_words && !ql.contains(' ') && found.as_ref().is_some_and(|(s, _)| (WORD..PREFIX - 100).contains(s));
+    if later {
+        return found.map(|(s, hits)| (s - 200, hits));
     }
     found
         .filter(|(s, _)| pq.dense(*s))
@@ -1845,7 +1849,7 @@ fn mod_score_prepared(pq: &PreparedQuery, title: &str, keywords: &str) -> Option
     }
     let title_lower = title.to_lowercase();
     let words_lower = format!("{title_lower} {}", keywords.to_lowercase());
-    command_score_prepared(pq, title, &title_lower, &words_lower)
+    command_score_prepared(pq, title, &title_lower, &words_lower, false)
 }
 
 #[cfg(test)]

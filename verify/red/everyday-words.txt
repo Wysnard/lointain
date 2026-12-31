@@ -1,23 +1,27 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib -- commands::tests::everyday_words commands::tests::commands_with_nothing
-# defect: crates/core/src/commands.rs:1789 compare: < becomes <=
+# defect: crates/core/src/commands.rs:208 edit: everyday order: Close tab after New tab, Shortcuts out
 # exit: 101
-# digest: b151febf1c8f1630
-FAIL  everyday-words. a planted defect made the check fail at crates/core/src/commands.rs:1789: compare: < becomes <= (exit 101)
-error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found `<=`
-    --> crates/core/src/commands.rs:1789:107
-     |
-1789 | fn command_score_prepared(pq: &PreparedQuery, title: &str, title_lower: &str, words_lower: &str) -> Option<=(i64, Vec<usize>)> {
-     |                                                                                                           ^^ expected one of 7 possible tokens
+# digest: 7bae527e04148237
+FAIL  everyday-words. a planted defect made the check fail at crates/core/src/commands.rs:208: edit: everyday order: Close tab after New tab, Shortcuts out (exit 101)
+running 2 tests
+. 1/2
+commands::tests::everyday_words_lead_with_the_everyday_command --- FAILED
 
-error[E0277]: the size for values of type `str` cannot be known at compilation time
-   --> crates/core/src/config_edit.rs:337:32
-    |
-337 |     ids.fold(src.to_string(), |src, id| set_key_binding(&src, id, None))
-    |                                ^^^ doesn't have a size known at compile-time
-    |
-    = help: the trait `Sized` is not implemented for `str`
-    = note: all function arguments must have a statically known size
+failures:
 
-For more information about this error, try `rustc --explain E0277`.
-error: could not compile `lointain-core` (lib test) due to 2 previous errors
+---- commands::tests::everyday_words_lead_with_the_everyday_command stdout ----
+
+thread 'commands::tests::everyday_words_lead_with_the_everyday_command' (34889817) panicked at crates/core/src/commands/tests.rs:1044:9:
+assertion `left == right` failed: tab
+  left: Action(NewTab)
+ right: Action(CloseTab)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    commands::tests::everyday_words_lead_with_the_everyday_command
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 429 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

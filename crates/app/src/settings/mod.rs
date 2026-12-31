@@ -1128,6 +1128,14 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
         let _ = rest;
     }
 
+    // "dark" and the like: words people know the setting by, though its title starts with another.
+    if names_light_or_dark(&ql)
+        && let Some(spec) = find("pages.scheme")
+    {
+        out.push(ModCommand { id: format!("{SETTING_OPEN_PREFIX}{}", spec.key), title: format!("{}: {}", spec.title, display_value(s.config(), spec)), keywords: format!("{ql} {}", spec.keywords) });
+        return out;
+    }
+
     // 2. Direct setting matches when explicitly asking for a setting/config OR typing a
     //    multi-word phrase / dot-key (e.g. "pages.scheme", "preview pdf", "icon labels").
     let explicit_prefix = ql.starts_with("setting ") || ql.starts_with("settings ") || ql.starts_with("config ");
@@ -1140,12 +1148,6 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
             && let Some(spec) = find("agents.program")
         {
             out.push(ModCommand { id: format!("{SETTING_OPEN_PREFIX}{}", spec.key), title: format!("{}: {}", spec.title, display_value(s.config(), spec)), keywords: format!("agent codex claude {q}") });
-        }
-        // "dark" too: a word people know the setting by, though its title starts with another.
-        if names_light_or_dark(&ql)
-            && let Some(spec) = find("pages.scheme")
-        {
-            out.push(ModCommand { id: format!("{SETTING_OPEN_PREFIX}{}", spec.key), title: format!("{}: {}", spec.title, display_value(s.config(), spec)), keywords: spec.keywords.into() });
         }
         return out;
     }

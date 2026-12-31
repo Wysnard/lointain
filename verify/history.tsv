@@ -8388,3 +8388,13 @@ ts	id	event	commit	hash	note	result
 2026-12-31T05:46:40Z	rank-prefix	sync	b8722c42	806e42c2d79c1b05	Everyday order for ties, exact title of several words over a longer one, singular finds a plural title, commands with nothing to act on skipped; the history pass is untouched	holds
 2026-12-31T05:46:40Z	rank-equivalence	run	b8722c42	d8a6f6a2266c710f	exit 0, 1.4 s	holds
 2026-12-31T05:46:42Z	rank-equivalence	sync	b8722c42	d8a6f6a2266c710f	Everyday order for ties, exact title of several words over a longer one, singular finds a plural title, commands with nothing to act on skipped; the history pass is untouched	holds
+2026-12-31T06:00:45Z	everyday-words	mutate	37938136	90dfe7f51d703a9d	killed 14, survived 1, invalid 0. 15 planted. Report in verify/mutation/everyday-words.txt	killed 14 of 15
+2026-12-31T06:04:07Z	everyday-words	mutate	37938136	90dfe7f51d703a9d	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/everyday-words.txt	killed 15 of 15
+2026-12-31T06:04:07Z	everyday-words	run	37938136	90dfe7f51d703a9d	exit 0, 1.6 s	holds
+2026-12-31T06:04:09Z	everyday-words	sync	37938136	90dfe7f51d703a9d	Judge round 1: a later title word's start no longer leads, other names need their last word, Sleep only for its own words; the history pass and score are untouched	holds
+2026-12-31T06:04:09Z	rank-prefix	run	37938136	90dfe7f51d703a9d	exit 0, 22.6 s	holds
+2026-12-31T06:04:32Z	rank-prefix	sync	37938136	90dfe7f51d703a9d	Judge round 1: a later title word's start no longer leads, other names need their last word, Sleep only for its own words; the history pass and score are untouched	holds
+2026-12-31T06:04:33Z	rank-equivalence	run	37938136	4d7af023bb39bdd7	exit 0, 1.7 s	holds
+2026-12-31T06:04:35Z	rank-equivalence	sync	37938136	4d7af023bb39bdd7	Judge round 1: a later title word's start no longer leads, other names need their last word, Sleep only for its own words; the history pass and score are untouched	holds
+2026-12-31T06:04:35Z	score-early-reject	run	37938136	90dfe7f51d703a9d	exit 0, 0.6 s	holds
+2026-12-31T06:04:36Z	score-early-reject	sync	37938136	90dfe7f51d703a9d	Judge round 1: a later title word's start no longer leads, other names need their last word, Sleep only for its own words; the history pass and score are untouched	holds
