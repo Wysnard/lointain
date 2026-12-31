@@ -383,7 +383,9 @@ pub(crate) fn ensure_overlay(s: &mut State, o: Overlay, tx: &mut Tx) -> bool {
     if let Some((dark, chrome_dark)) = scheme {
         apply_overlay_scheme(o, &handle, dark, chrome_dark);
     }
-    s.overlays.register_window(o, handle, Some(std::time::Instant::now()));
+    if let Some(prev) = s.overlays.register_window(o, handle, Some(std::time::Instant::now())) {
+        prev.close();
+    }
     tx.wake_after(Duration::from_millis(16));
     true
 }
@@ -430,9 +432,8 @@ fn step_bar(s: &mut State, refocus: bool) -> overlay::BarOverlayEffects {
         return Default::default();
     }
     let want = want_bar_overlay(s);
-    let has_window = s.overlays.has_window(Overlay::Bar);
     let number = s.overlays.window_number(Overlay::Bar);
-    let fx = overlay::step_bar_overlay(&mut s.overlays.bar, want, has_window, number, refocus);
+    let fx = s.overlays.step_bar(want, refocus);
     if let Some(n) = fx.exclude_from_parent {
         s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the bar overlay window, which a headless run has none of
     }
@@ -454,15 +455,15 @@ fn step_bar(s: &mut State, refocus: bool) -> overlay::BarOverlayEffects {
 /// Keeps the bar's window over the whole browser window when that changes size under it (full screen
 /// entered or left with the bar open). It only moves: the keys and the order stay as they are.
 fn follow_window(s: &mut State) {
-    if !s.overlays.bar.up {
+    if !s.overlays.bar_is_up() {
         return;
     }
     let whole = whole_window(s);
-    if s.overlays.bar.outgrown(whole)
+    if s.overlays.bar_outgrown(whole)
         && let Some(w) = s.overlays.window(Overlay::Bar)
         && overlay::place(w, Some(whole), false)
     {
-        s.overlays.bar.over = Some(whole);
+        s.overlays.set_bar_over(whole);
     }
 }
 
@@ -473,7 +474,7 @@ fn bar_on_top(s: &mut State) {
         && overlay::place(w, Some(whole), true)
         && let Some(n) = w.window_number()
     {
-        s.overlays.bar.over = Some(whole);
+        s.overlays.set_bar_over(whole);
         s.engine.host(Host::Overlay(n, true)); // sweep: allow, needs the bar overlay window, which a headless run has none of
     }
 }
@@ -521,8 +522,9 @@ fn attach_overlay_windows(s: &mut State) {
         let taken = !s.overlays.has_window(o) && OVERLAY_WINDOWS.with(|w| w.borrow()[o.index()].is_some());
         if taken
             && let Some(handle) = OVERLAY_WINDOWS.with(|w| w.borrow_mut()[o.index()].take())
+            && let Some(prev) = s.overlays.register_window(o, handle, None)
         {
-            s.overlays.register_window(o, handle, None);
+            prev.close();
         }
         let Some(n) = s.overlays.window_number(o) else { continue };
         // The bar is left out once, as it is taken; the others as soon as their window has a
@@ -581,8 +583,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     {
         let rect = want_drag_overlay.then(|| whole_window(s));
         let attached = s.overlays.window(Overlay::Drag).is_some_and(|w| overlay::place(w, rect, true)) && want_drag_overlay;
-        s.overlays.set_shown(Overlay::Drag, want_drag_overlay);
-        s.overlays.set_attached(Overlay::Drag, attached);
+        s.overlays.set_hud(Overlay::Drag, want_drag_overlay, attached);
     }
     // A plain load first: an idle frame reads the flags without writing to them.
     if HAS_SUGGESTER.load(Ordering::Relaxed) && HAS_SUGGESTER.swap(false, Ordering::Acquire) {
@@ -1093,7 +1094,7 @@ fn place_quick_preview(s: &mut State, tx: &mut Tx) {
         Some((key, frame, cef)) => {
             ensure_overlay(s, Overlay::Quick, tx);
             let win_num = if s.overlays.rect(Overlay::Quick) != Some(frame) {
-                let n = s.overlays.window_cloned(Overlay::Quick).and_then(|w| overlay::show_quick_window(s.engine.as_mut(), &w, Some(frame)));
+                let n = s.overlays.window(Overlay::Quick).and_then(|w| overlay::show_quick_window(s.engine.as_mut(), w, Some(frame)));
                 if n.is_some() {
                     s.overlays.set_rect(Overlay::Quick, Some(frame));
                 }
@@ -1126,9 +1127,9 @@ fn place_quick_preview(s: &mut State, tx: &mut Tx) {
                 s.engine.host(place);
             }
             if s.overlays.take_rect(Overlay::Quick).is_some()
-                && let Some(w) = s.overlays.window_cloned(Overlay::Quick)
+                && let Some(w) = s.overlays.window(Overlay::Quick)
             {
-                let _ = overlay::show_quick_window(s.engine.as_mut(), &w, None);
+                let _ = overlay::show_quick_window(s.engine.as_mut(), w, None);
             }
         }
     }
@@ -1153,9 +1154,10 @@ pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) -> bool {
         let raise = !s.overlays.is_attached(Overlay::Agent);
         let shown = s.overlays.window(Overlay::Agent).is_some_and(|w| overlay::place(w, want, raise));
         let attached = want.is_some() && shown;
-        s.overlays.set_attached(Overlay::Agent, attached);
         if shown || want.is_none() {
-            s.overlays.set_rect(Overlay::Agent, want);
+            s.overlays.set_panel(Overlay::Agent, want, attached);
+        } else {
+            s.overlays.set_panel_unattached(Overlay::Agent);
         }
         // Raised over the page, it is over the bar and the menus too: they go back on top.
         if raise
@@ -1217,9 +1219,10 @@ fn place_report(s: &mut State, tx: &mut Tx) -> bool {
         let raise = !s.overlays.is_attached(Overlay::Report);
         let shown = s.overlays.window(Overlay::Report).is_some_and(|w| overlay::place(w, want, raise));
         let attached = want.is_some() && shown;
-        s.overlays.set_attached(Overlay::Report, attached);
         if shown || want.is_none() {
-            s.overlays.set_rect(Overlay::Report, want);
+            s.overlays.set_panel(Overlay::Report, want, attached);
+        } else {
+            s.overlays.set_panel_unattached(Overlay::Report);
         }
         // Raised over the page, it is over the bar and the menus too: they go back on top.
         if raise
@@ -1285,13 +1288,13 @@ fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
     if want != s.overlays.rect(Overlay::Toast) || need_attach {
         let attached = s.overlays.window(Overlay::Toast).is_some_and(|w| overlay::place(w, want, need_attach));
         if want.is_some() {
-            s.overlays.set_attached(Overlay::Toast, attached);
             if attached {
-                s.overlays.set_rect(Overlay::Toast, want);
+                s.overlays.set_panel(Overlay::Toast, want, true);
+            } else {
+                s.overlays.set_panel_unattached(Overlay::Toast);
             }
         } else {
-            s.overlays.set_attached(Overlay::Toast, false);
-            s.overlays.set_rect(Overlay::Toast, None);
+            s.overlays.set_panel(Overlay::Toast, None, false);
         }
     }
 }
@@ -1386,10 +1389,9 @@ fn place_nav_history_overlay(s: &mut State, tx: &mut Tx) {
         || (want_rect.is_some() && !s.overlays.is_attached(Overlay::NavHistory))
     {
         let raise = !s.overlays.is_attached(Overlay::NavHistory);
-        s.overlays.set_rect(Overlay::NavHistory, want_rect);
         let placed = s.overlays.window(Overlay::NavHistory).is_some_and(|w| overlay::place(w, want_rect, raise));
         let attached = want_rect.is_some() && placed;
-        s.overlays.set_attached(Overlay::NavHistory, attached);
+        s.overlays.set_panel(Overlay::NavHistory, want_rect, attached);
         let up = attached.then(|| s.overlays.window_number(Overlay::NavHistory)).flatten();
         s.engine.host(Host::NavHistoryWindow(up)); // sweep: allow, needs its overlay window, which a headless run has none of
     }
@@ -1411,8 +1413,7 @@ fn place_hover_overlay(s: &mut State, tx: &mut Tx) {
     {
         let rect = want.then(|| whole_window(s));
         let attached = s.overlays.window(Overlay::Hover).is_some_and(|w| overlay::place(w, rect, true)) && want;
-        s.overlays.set_shown(Overlay::Hover, want);
-        s.overlays.set_attached(Overlay::Hover, attached);
+        s.overlays.set_hud(Overlay::Hover, want, attached);
     }
 }
 
@@ -1703,7 +1704,7 @@ impl Overlay {
 
     /// Its window, once made.
     pub(crate) fn window(self, s: &State) -> Option<rune::WindowHandle> {
-        s.overlays.window_cloned(self)
+        s.overlays.window(self).cloned()
     }
 
     /// A spec of its window drawing `view`, from `frame`.
@@ -1919,8 +1920,7 @@ mod toast_overlay_tests {
 
         // First placement establishes shown tab t1.
         place_page(&mut s);
-        s.overlays.set_rect(Overlay::Toast, Some([500.0, 790.0, 260.0, 40.0]));
-        s.overlays.set_attached(Overlay::Toast, true);
+        s.overlays.set_panel(Overlay::Toast, Some([500.0, 790.0, 260.0, 40.0]), true);
 
         // Sidebar slide changes rect while staying on t1: must NOT mark toast for re-parenting (M3).
         s.sidebar_shown = 0.5;
@@ -1946,21 +1946,20 @@ mod toast_overlay_tests {
         place_page(&mut s);
 
         let r = [100.0, 100.0, 300.0, 200.0];
-        s.overlays.bar = overlay::BarOverlayState { up: true, coming: false, excluded: true, over: Some(r) };
+        s.overlays.set_bar_over(r);
         for o in [Overlay::Drag, Overlay::Hover, Overlay::Status] {
-            s.overlays.set_shown(o, true);
-            s.overlays.set_attached(o, true);
+            s.overlays.set_hud(o, true, true);
         }
-        for o in [Overlay::Toast, Overlay::Peek, Overlay::NavHistory, Overlay::Agent, Overlay::Report, Overlay::Preview, Overlay::Quick] {
-            s.overlays.set_rect(o, Some(r));
-            s.overlays.set_attached(o, true);
+        for o in [Overlay::Toast, Overlay::Peek, Overlay::NavHistory, Overlay::Agent, Overlay::Report, Overlay::Preview] {
+            s.overlays.set_panel(o, Some(r), true);
         }
+        s.overlays.set_rect(Overlay::Quick, Some(r));
 
         // Sliding the sidebar without switching pages keeps every overlay attached.
         s.sidebar_shown = 0.25;
         place_page(&mut s);
         for o in Overlay::ALL {
-            if !o.is_bar() {
+            if o.is_child() && !o.is_bar() {
                 assert!(s.overlays.is_attached(o), "{o:?} must stay attached during sidebar slide");
             }
         }
@@ -1977,9 +1976,8 @@ mod toast_overlay_tests {
             assert!(!s.overlays.is_attached(o), "{o:?} must re-raise after page switch");
         }
         assert_eq!(s.overlays.rect(Overlay::Preview), None, "Preview clears rect to trigger re-raise");
-        assert!(s.overlays.is_attached(Overlay::Quick), "Quick standalone window is never unattached on page switch");
-        assert_eq!(s.overlays.rect(Overlay::Quick), Some(r));
-        assert!(s.overlays.bar.up && s.overlays.bar.over == Some(r), "Bar state is preserved");
+        assert_eq!(s.overlays.rect(Overlay::Quick), Some(r), "Quick standalone window keeps its rect on page switch");
+        assert!(!s.overlays.bar_outgrown(r), "Bar state is preserved");
     }
 }
 

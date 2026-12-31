@@ -185,7 +185,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             root = root.child(crate::sidebar_peek::card_view(s, cx, true));
         }
     }
-    // In headless runs (no live drag_window), draw the lifted card on root so snapshots and
+    // In headless runs (no live Overlay::Drag window), draw the lifted card on root so snapshots and
     // replay tests see it; in the live app, `drag_overlay` draws it in a click-through child
     // window above the native CEF page windows. Only read `cx.active_app_drag()` while a drag is
     // active so idle frames never rebuild.
@@ -198,7 +198,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                     is_pulling_out_for(s, d_live) && !crate::split::can_accept(s, tab)
                 })
             });
-        // Draw inline in headless mode (no drag_window) and until the click-through overlay window
+        // Draw inline in headless mode (no live Overlay::Drag window) and until the click-through overlay window
         // is actually attached above CEF, so the floating card never flashes blank on handoff or
         // gets drawn twice.
         if (!s.overlays.has_window(crate::Overlay::Drag) || !s.overlays.is_attached(crate::Overlay::Drag))

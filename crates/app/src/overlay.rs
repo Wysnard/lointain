@@ -98,18 +98,11 @@ impl Overlay {
         !matches!(self.kind(), OverlayKind::Standalone)
     }
 
-    /// Whether this overlay is the shared full-window modal host (`Bar`), which tracks exclusion
-    /// and visibility through [`BarOverlayState`].
+    /// Whether this overlay is the shared full-window modal host (`Bar`), which tracks visibility
+    /// through [`BarOverlayState`].
     #[inline]
     pub const fn is_bar(self) -> bool {
         matches!(self.kind(), OverlayKind::SharedBar)
-    }
-
-    /// Whether this overlay is a full-window click-through HUD (`Drag`, `Hover`, `Status`) whose
-    /// visibility is tracked as a boolean `shown` flag rather than a positioned panel `rect`.
-    #[inline]
-    pub const fn is_full_window_hud(self) -> bool {
-        matches!(self.kind(), OverlayKind::FullWindowHud)
     }
 
     /// Whether this overlay starts sized to the full browser window when lazily created.
@@ -136,8 +129,8 @@ impl Overlay {
     }
 }
 
-/// Native handle abstraction for [`OverlaySlot`] and [`OverlayRegistry`], defaulting to
-/// [`rune::WindowHandle`] in production so handle lifecycle transitions can be tested headlessly.
+/// Native handle abstraction for [`OverlayRegistry`], defaulting to [`rune::WindowHandle`] in
+/// production so handle lifecycle transitions can be tested headlessly.
 pub trait OverlayHandle {
     /// Native OS window number once the underlying window exists.
     fn window_number(&self) -> Option<u32>;
@@ -150,17 +143,13 @@ impl OverlayHandle for rune::WindowHandle {
     }
 }
 
-/// Native window handle and presentation-tracking state for one [`Overlay`].
-///
-/// Fields are private so all lifecycle transitions (window registration, exclusion tracking,
-/// idle reclamation, and unattachment) go through invariant-preserving methods on
-/// [`OverlayRegistry`].
+/// Per-overlay native window handle and presentation-tracking state, owned privately by
+/// [`OverlayRegistry`] so every transition enforces lifecycle and kind invariants.
 #[derive(Debug)]
-pub struct OverlaySlot<H = rune::WindowHandle> {
+struct OverlaySlot<H = rune::WindowHandle> {
     /// Live Rune window handle, lazily opened on demand and closed after idle reclamation.
     window: Option<H>,
-    /// Whether `Host::ExcludeFromParent` has been sent for the current native window.
-    /// (For [`Overlay::Bar`], exclusion is tracked on [`BarOverlayState::excluded`].)
+    /// Single source of truth for whether `Host::ExcludeFromParent` has been sent for `window`.
     excluded: bool,
     /// Whether the native window is currently attached and ordered above CEF page windows.
     attached: bool,
@@ -189,86 +178,29 @@ impl<H> Default for OverlaySlot<H> {
 }
 
 impl<H> OverlaySlot<H> {
-    /// Live native window handle, when allocated.
     #[inline]
-    pub fn window(&self) -> Option<&H> {
-        self.window.as_ref()
-    }
-
-    /// True once a native window handle has been registered for this slot.
-    #[inline]
-    pub fn has_window(&self) -> bool {
+    fn has_window(&self) -> bool {
         self.window.is_some()
     }
 
-    /// Whether `Host::ExcludeFromParent` has been sent for this slot's current window.
     #[inline]
-    pub fn is_excluded(&self) -> bool {
-        self.excluded
-    }
-
-    /// Whether this overlay is currently attached above CEF page windows.
-    #[inline]
-    pub fn is_attached(&self) -> bool {
-        self.attached
-    }
-
-    /// Whether a full-window HUD overlay is currently shown.
-    #[inline]
-    pub fn is_shown(&self) -> bool {
-        self.shown
-    }
-
-    /// Last placed rect for a positioned panel or standalone window.
-    #[inline]
-    pub fn rect(&self) -> Option<[f64; 4]> {
-        self.rect
-    }
-
-    /// Rune clock timestamp when this overlay became idle (`f64::INFINITY` when active or unallocated).
-    #[inline]
-    pub fn idle_since(&self) -> f64 {
-        self.idle_since
-    }
-
-    /// Pending lazy-open wall-clock start, before `window_number()` has bound.
-    #[inline]
-    pub fn open_started(&self) -> Option<std::time::Instant> {
-        self.open_started
-    }
-
-    /// Native window number, once the underlying OS window exists.
-    #[inline]
-    pub fn window_number(&self) -> Option<u32>
+    fn window_number(&self) -> Option<u32>
     where
         H: OverlayHandle,
     {
         self.window.as_ref().and_then(OverlayHandle::window_number)
     }
 
-    /// Registers a freshly created or pre-allocated native window handle and resets `excluded` so
-    /// `Host::ExcludeFromParent` is sent once its window number is ready.
-    pub fn register_window(&mut self, handle: H, open_started: Option<std::time::Instant>) {
-        self.window = Some(handle);
-        self.excluded = false;
-        self.open_started = open_started;
-    }
-
-    /// Marks `Host::ExcludeFromParent` as sent for this slot, returning `true` only on the first
-    /// transition from `false` to `true`.
-    pub fn claim_exclusion(&mut self) -> bool {
+    fn claim_exclusion(&mut self) -> bool {
         !std::mem::replace(&mut self.excluded, true)
     }
 
-    /// Clears the idle timer (called when the overlay becomes active or holds no window).
     #[inline]
-    pub fn clear_idle(&mut self) {
+    fn clear_idle(&mut self) {
         self.idle_since = f64::INFINITY;
     }
 
-    /// Advances idle timing for an inactive slot that holds a window. Returns `Ok(deadline)` while
-    /// waiting for reclamation, or `Err(())` once `clock >= idle_since + idle_close_secs`.
-    pub fn step_idle(&mut self, clock: f64, idle_close_secs: f64) -> Result<f64, ()> {
+    fn step_idle(&mut self, clock: f64, idle_close_secs: f64) -> Result<f64, ()> {
         if !self.idle_since.is_finite() {
             self.idle_since = clock;
             Ok(clock + idle_close_secs)
@@ -279,9 +211,7 @@ impl<H> OverlaySlot<H> {
         }
     }
 
-    /// Resets all presentation tracking fields and returns any owned window handle so the caller
-    /// can close it.
-    pub fn reclaim(&mut self) -> Option<H> {
+    fn reclaim(&mut self) -> Option<H> {
         let handle = self.window.take();
         self.excluded = false;
         self.attached = false;
@@ -309,7 +239,7 @@ pub enum IdleAction<H = rune::WindowHandle> {
 pub struct OverlayRegistry<H = rune::WindowHandle> {
     slots: [OverlaySlot<H>; Overlay::ALL.len()],
     /// Visibility/lifecycle state machine for the shared [`Overlay::Bar`] window.
-    pub bar: BarOverlayState,
+    bar: BarOverlayState,
     /// Overlays whose macOS window shadow is refreshed each frame while their content animates,
     /// paired with the Rune clock deadline.
     shadows: Vec<(Overlay, f64)>,
@@ -331,7 +261,7 @@ impl<H> OverlayRegistry<H> {
     }
 
     #[inline]
-    pub fn slot(&self, o: Overlay) -> &OverlaySlot<H> {
+    fn slot(&self, o: Overlay) -> &OverlaySlot<H> {
         &self.slots[o.index()]
     }
 
@@ -340,28 +270,9 @@ impl<H> OverlayRegistry<H> {
         &mut self.slots[o.index()]
     }
 
-    /// Whether `Host::ExcludeFromParent` has been sent for `o`'s current window.
-    /// Reads [`BarOverlayState::excluded`] for [`Overlay::Bar`] and `slot.excluded` for all others.
-    #[inline]
-    pub fn is_excluded(&self, o: Overlay) -> bool {
-        if o.is_bar() {
-            self.bar.excluded
-        } else {
-            self.slot(o).excluded
-        }
-    }
-
     #[inline]
     pub fn window(&self, o: Overlay) -> Option<&H> {
         self.slot(o).window.as_ref()
-    }
-
-    #[inline]
-    pub fn window_cloned(&self, o: Overlay) -> Option<H>
-    where
-        H: Clone,
-    {
-        self.slot(o).window.clone()
     }
 
     #[inline]
@@ -382,11 +293,6 @@ impl<H> OverlayRegistry<H> {
         Overlay::ALL.into_iter().filter_map(|o| self.window(o).map(|w| (o, w)))
     }
 
-    /// Number of overlay windows currently allocated in this registry.
-    pub fn allocated_count(&self) -> usize {
-        self.slots.iter().filter(|s| s.has_window()).count()
-    }
-
     #[inline]
     pub fn is_attached(&self, o: Overlay) -> bool {
         self.slot(o).attached
@@ -402,33 +308,108 @@ impl<H> OverlayRegistry<H> {
         self.slot(o).rect
     }
 
+    /// Updates presentation state for a full-window click-through HUD (`Drag`, `Hover`, `Status`).
+    /// No-op for other overlay kinds; enforces `attached == false` whenever `shown == false`.
     #[inline]
-    pub fn set_attached(&mut self, o: Overlay, attached: bool) {
-        self.slot_mut(o).attached = attached;
+    pub fn set_hud(&mut self, o: Overlay, shown: bool, attached: bool) {
+        if !matches!(o.kind(), OverlayKind::FullWindowHud) {
+            return;
+        }
+        let slot = self.slot_mut(o);
+        slot.shown = shown;
+        slot.attached = shown && attached;
     }
 
+    /// Updates placed rect and attachment for a positioned child panel (`Toast`, `Peek`, `Preview`,
+    /// `NavHistory`, `Agent`, `Report`). No-op for other overlay kinds; enforces `attached == false`
+    /// whenever `rect` is `None`.
     #[inline]
-    pub fn set_shown(&mut self, o: Overlay, shown: bool) {
-        self.slot_mut(o).shown = shown;
+    pub fn set_panel(&mut self, o: Overlay, rect: Option<[f64; 4]>, attached: bool) {
+        if !matches!(o.kind(), OverlayKind::ChildPanel) {
+            return;
+        }
+        let slot = self.slot_mut(o);
+        slot.rect = rect;
+        slot.attached = rect.is_some() && attached;
     }
 
+    /// Marks a positioned child panel unattached while preserving its last placed `rect` (used when
+    /// placement is still waiting for the native window or during an exit transition).
+    #[inline]
+    pub fn set_panel_unattached(&mut self, o: Overlay) {
+        if !matches!(o.kind(), OverlayKind::ChildPanel) {
+            return;
+        }
+        self.slot_mut(o).attached = false;
+    }
+
+    /// Sets the placed rect for a positioned child panel or standalone window (`Quick`).
+    /// No-op for `Bar` and full-window HUDs; clears `attached` when `rect` becomes `None`.
     #[inline]
     pub fn set_rect(&mut self, o: Overlay, rect: Option<[f64; 4]>) {
-        self.slot_mut(o).rect = rect;
+        if !matches!(o.kind(), OverlayKind::ChildPanel | OverlayKind::Standalone) {
+            return;
+        }
+        let slot = self.slot_mut(o);
+        slot.rect = rect;
+        if rect.is_none() {
+            slot.attached = false;
+        }
     }
 
+    /// Takes the placed rect for a positioned child panel or standalone window, clearing `attached`.
     #[inline]
     pub fn take_rect(&mut self, o: Overlay) -> Option<[f64; 4]> {
-        self.slot_mut(o).rect.take()
+        if !matches!(o.kind(), OverlayKind::ChildPanel | OverlayKind::Standalone) {
+            return None;
+        }
+        let slot = self.slot_mut(o);
+        slot.attached = false;
+        slot.rect.take()
     }
 
-    /// Installs a freshly created or pre-allocated native window handle in `o`'s slot, resetting
-    /// its exclusion flag (`bar.excluded` for [`Overlay::Bar`], `slot.excluded` for all others).
-    pub fn register_window(&mut self, o: Overlay, handle: H, open_started: Option<std::time::Instant>) {
-        self.slot_mut(o).register_window(handle, open_started);
-        if o.is_bar() {
-            self.bar.excluded = false;
-        }
+    /// Advances the shared [`Overlay::Bar`] visibility state machine using the bar slot's current
+    /// handle and native window number, keeping `slot.excluded` and `bar.excluded` in lockstep.
+    pub fn step_bar(&mut self, want: bool, refocus: bool) -> BarOverlayEffects
+    where
+        H: OverlayHandle,
+    {
+        let has_window = self.has_window(Overlay::Bar);
+        let number = self.window_number(Overlay::Bar);
+        self.bar.excluded = self.slot(Overlay::Bar).excluded;
+        let fx = step_bar_overlay(&mut self.bar, want, has_window, number, refocus);
+        self.slot_mut(Overlay::Bar).excluded = self.bar.excluded;
+        fx
+    }
+
+    /// True while [`Overlay::Bar`] is up over the pages.
+    #[inline]
+    pub fn bar_is_up(&self) -> bool {
+        self.bar.up
+    }
+
+    /// True while [`Overlay::Bar`] is up, but `whole` differs from the rect it was last placed over.
+    #[inline]
+    pub fn bar_outgrown(&self, whole: [f64; 4]) -> bool {
+        self.bar.outgrown(whole)
+    }
+
+    /// Records the browser-window rect [`Overlay::Bar`] was just placed over.
+    #[inline]
+    pub fn set_bar_over(&mut self, whole: [f64; 4]) {
+        self.bar.over = Some(whole);
+    }
+
+    /// Installs a freshly created or pre-allocated native window handle in `o`'s slot. Resets any
+    /// prior presentation state (`excluded`, `attached`, `shown`, `rect`, `idle_since`, pending
+    /// shadows, and `bar` state for [`Overlay::Bar`]) and returns any replaced handle so callers
+    /// can close it rather than leaking it.
+    pub fn register_window(&mut self, o: Overlay, handle: H, open_started: Option<std::time::Instant>) -> Option<H> {
+        let prev = self.reclaim(o);
+        let slot = self.slot_mut(o);
+        slot.window = Some(handle);
+        slot.open_started = open_started;
+        prev
     }
 
     /// Takes the pending lazy-open start timestamp for `o` once its native window number binds.
@@ -439,13 +420,15 @@ impl<H> OverlayRegistry<H> {
 
     /// Returns `true` when `Host::ExcludeFromParent` should be sent during `attach_overlay_windows`:
     /// - For [`Overlay::Bar`], only when `taken` (pre-allocated at startup and already numbered),
-    ///   recording `bar.excluded = true` so [`step_bar_overlay`] does not emit a duplicate exclusion.
-    ///   Lazily created bar windows send exclusion via [`step_bar_overlay`] using `bar.excluded`.
+    ///   recording exclusion in the single `slot.excluded` flag (synced with `bar.excluded`) so
+    ///   [`step_bar`] does not emit a duplicate exclusion. Lazily created bar windows send
+    ///   exclusion via [`step_bar`].
     /// - For every other overlay, on the first frame its current native window reports a number,
     ///   remembered in `slot.excluded`.
     pub fn claim_attach_exclusion(&mut self, o: Overlay, taken: bool) -> bool {
         if o.is_bar() {
             if taken {
+                self.slot_mut(Overlay::Bar).excluded = true;
                 self.bar.excluded = true;
             }
             taken
@@ -499,9 +482,6 @@ impl<H> OverlayRegistry<H> {
     /// placement pass re-raises it above newly-ordered sibling page or panel windows.
     /// No-op for [`Overlay::Bar`] (raised via `bar_on_top`) and standalone [`Overlay::Quick`].
     pub fn mark_child_unattached(&mut self, o: Overlay) {
-        if !o.is_child() || o.is_bar() {
-            return;
-        }
         let slot = self.slot_mut(o);
         match o {
             Overlay::Preview => {
@@ -549,7 +529,8 @@ impl<H> OverlayRegistry<H> {
     }
 
     /// Advances dynamic shadow refreshes. Calls `reshadow` for each tracked overlay, drops entries
-    /// whose deadline plus `later` grace has elapsed, and returns whether any remain active.
+    /// whose deadline plus `later` grace has elapsed (`clock >= until + later`), and returns
+    /// whether any remain active.
     pub fn step_shadows(&mut self, clock: f64, later: f64, mut reshadow: impl FnMut(Overlay, Option<u32>)) -> bool
     where
         H: OverlayHandle,
@@ -730,9 +711,14 @@ mod tests {
             assert_eq!(o.is_child(), o != Overlay::Quick, "{o:?} child classification");
             assert_eq!(o.is_bar(), o == Overlay::Bar, "{o:?} bar classification");
             assert_eq!(
-                o.is_full_window_hud(),
-                matches!(o, Overlay::Drag | Overlay::Hover | Overlay::Status),
-                "{o:?} HUD classification"
+                o.kind(),
+                match o {
+                    Overlay::Bar => OverlayKind::SharedBar,
+                    Overlay::Drag | Overlay::Hover | Overlay::Status => OverlayKind::FullWindowHud,
+                    Overlay::Quick => OverlayKind::Standalone,
+                    _ => OverlayKind::ChildPanel,
+                },
+                "{o:?} kind classification"
             );
             assert_eq!(
                 o.starts_full_window(),
@@ -750,7 +736,7 @@ mod tests {
         // Non-bar overlay: register -> claim exclusion once -> mark placed/attached -> reclaim resets everything.
         assert!(!reg.has_window(Overlay::Toast));
         assert_eq!(reg.window_number(Overlay::Toast), None);
-        reg.register_window(Overlay::Toast, FakeHandle(Some(101)), Some(now));
+        assert_eq!(reg.register_window(Overlay::Toast, FakeHandle(Some(101)), Some(now)), None);
         assert!(reg.has_window(Overlay::Toast));
         assert_eq!(reg.window_number(Overlay::Toast), Some(101));
         assert!(reg.claim_attach_exclusion(Overlay::Toast, false), "first attach claims exclusion");
@@ -758,40 +744,102 @@ mod tests {
         assert!(reg.take_open_started(Overlay::Toast).is_some());
         assert!(reg.take_open_started(Overlay::Toast).is_none());
 
-        reg.set_rect(Overlay::Toast, Some([10.0, 20.0, 300.0, 40.0]));
-        reg.set_attached(Overlay::Toast, true);
+        reg.set_panel(Overlay::Toast, Some([10.0, 20.0, 300.0, 40.0]), true);
         reg.schedule_shadow(Overlay::Toast, 5.0);
         assert!(reg.is_overlay_shown_or_placed(Overlay::Toast));
         assert!(reg.has_shadows());
 
+        // Direct re-registration over a live window returns the old handle AND clears exclusion,
+        // attachment, rect, idle_since, and pending shadows.
+        let replaced = reg.register_window(Overlay::Toast, FakeHandle(Some(150)), None);
+        assert_eq!(replaced, Some(FakeHandle(Some(101))), "old handle is returned so caller can close it");
+        assert!(!reg.slot(Overlay::Toast).excluded, "re-register clears excluded even without reclaim");
+        assert!(!reg.is_attached(Overlay::Toast), "re-register clears stale attached");
+        assert_eq!(reg.rect(Overlay::Toast), None, "re-register clears stale rect");
+        assert!(!reg.has_shadows(), "re-register clears stale shadows");
+        assert!(reg.claim_attach_exclusion(Overlay::Toast, false), "new window claims exclusion again");
+
         let closed = reg.reclaim(Overlay::Toast);
-        assert_eq!(closed, Some(FakeHandle(Some(101))));
+        assert_eq!(closed, Some(FakeHandle(Some(150))));
         assert!(!reg.has_window(Overlay::Toast));
         assert!(!reg.slot(Overlay::Toast).excluded, "exclusion flag must reset on reclaim");
         assert!(!reg.is_attached(Overlay::Toast));
         assert_eq!(reg.rect(Overlay::Toast), None);
         assert!(!reg.slot(Overlay::Toast).idle_since.is_finite());
-        assert!(!reg.has_shadows(), "pending shadows for reclaimed overlay are cleared");
 
-        // Re-registering after reclaim must claim exclusion again.
-        reg.register_window(Overlay::Toast, FakeHandle(Some(202)), None);
-        assert!(reg.claim_attach_exclusion(Overlay::Toast, false), "new window after reclaim excludes again");
+        // Bar overlay: single exclusion flag kept in lockstep between slot and bar state.
+        assert_eq!(reg.register_window(Overlay::Bar, FakeHandle(None), Some(now)), None);
+        let coming = reg.step_bar(true, false);
+        assert!(coming.place == Some(true) && coming.wake_after.is_some());
+        assert!(!reg.bar_is_up(), "not up while unnumbered");
+        assert!(reg.is_overlay_shown_or_placed(Overlay::Bar), "bar.coming counts as active/placed for idle reclaim");
 
-        // Bar overlay: attach exclusion fires only when `taken` (pre-allocated); lazy creation uses `bar.excluded`.
-        reg.register_window(Overlay::Bar, FakeHandle(Some(303)), Some(now));
-        assert!(!reg.is_excluded(Overlay::Bar));
-        assert!(!reg.claim_attach_exclusion(Overlay::Bar, false), "lazy bar waits for step_bar_overlay");
-        assert!(!reg.is_excluded(Overlay::Bar));
+        // Pre-allocated bar takes exclusion once on attach; subsequent step_bar never re-emits it.
+        let old_bar = reg.register_window(Overlay::Bar, FakeHandle(Some(303)), Some(now));
+        assert_eq!(old_bar, Some(FakeHandle(None)));
+        assert!(!reg.slot(Overlay::Bar).excluded && !reg.bar.excluded);
+        assert!(!reg.claim_attach_exclusion(Overlay::Bar, false), "lazy bar waits for step_bar");
+        assert!(!reg.slot(Overlay::Bar).excluded && !reg.bar.excluded);
         assert!(reg.claim_attach_exclusion(Overlay::Bar, true), "pre-allocated bar excludes on take");
-        assert!(reg.is_excluded(Overlay::Bar), "pre-allocated bar exclusion records bar.excluded");
-        let after_take = step_bar_overlay(&mut reg.bar, true, true, Some(303), false);
-        assert_eq!(after_take.exclude_from_parent, None, "step_bar_overlay does not re-emit ExcludeFromParent after attach");
-        reg.bar = BarOverlayState { up: true, coming: false, excluded: true, over: Some([0.0, 0.0, 1320.0, 860.0]) };
+        assert!(reg.slot(Overlay::Bar).excluded && reg.bar.excluded, "slot and bar exclusion stay in lockstep");
+        let after_take = reg.step_bar(true, false);
+        assert_eq!(after_take.exclude_from_parent, None, "step_bar does not re-emit ExcludeFromParent after attach");
+        assert!(reg.bar_is_up());
+        reg.set_bar_over([0.0, 0.0, 1320.0, 860.0]);
+        assert!(!reg.bar_outgrown([0.0, 0.0, 1320.0, 860.0]));
+        assert!(reg.bar_outgrown([0.0, 0.0, 2560.0, 1080.0]));
         assert!(reg.is_overlay_shown_or_placed(Overlay::Bar));
+
+        // Reclaim resets bar state and slot exclusion together.
         let bar_closed = reg.reclaim(Overlay::Bar);
         assert_eq!(bar_closed, Some(FakeHandle(Some(303))));
         assert_eq!(reg.bar, BarOverlayState::default(), "reclaiming Bar resets BarOverlayState");
-        assert!(!reg.is_excluded(Overlay::Bar));
+        assert!(!reg.slot(Overlay::Bar).excluded && !reg.bar.excluded);
+
+        // Fresh lazy bar sends ExcludeFromParent once through step_bar and syncs slot.excluded.
+        reg.register_window(Overlay::Bar, FakeHandle(Some(404)), None);
+        let lazy_open = reg.step_bar(true, false);
+        assert_eq!(lazy_open.exclude_from_parent, Some(404));
+        assert!(reg.slot(Overlay::Bar).excluded && reg.bar.excluded);
+    }
+
+    #[test]
+    fn registry_setters_enforce_overlay_kind_and_attachment_invariants() {
+        let mut reg = OverlayRegistry::<FakeHandle>::new();
+        let r = [10.0, 20.0, 200.0, 100.0];
+
+        // HUD setter ignores non-HUD overlays and enforces attached => shown.
+        reg.set_hud(Overlay::Quick, true, true);
+        reg.set_hud(Overlay::Toast, true, true);
+        reg.set_hud(Overlay::Bar, true, true);
+        assert!(!reg.is_shown(Overlay::Quick) && !reg.is_attached(Overlay::Quick));
+        assert!(!reg.is_shown(Overlay::Toast) && !reg.is_attached(Overlay::Toast));
+        assert!(!reg.is_shown(Overlay::Bar) && !reg.is_attached(Overlay::Bar));
+        reg.set_hud(Overlay::Drag, false, true);
+        assert!(!reg.is_shown(Overlay::Drag) && !reg.is_attached(Overlay::Drag), "unshown HUD cannot be attached");
+
+        // Panel setter ignores HUD/Quick/Bar and enforces attached => rect.is_some().
+        reg.set_panel(Overlay::Drag, Some(r), true);
+        reg.set_panel(Overlay::Quick, Some(r), true);
+        reg.set_panel(Overlay::Bar, Some(r), true);
+        assert_eq!(reg.rect(Overlay::Drag), None);
+        assert_eq!(reg.rect(Overlay::Quick), None);
+        assert_eq!(reg.rect(Overlay::Bar), None);
+        reg.set_panel(Overlay::Toast, None, true);
+        assert!(!reg.is_attached(Overlay::Toast), "unplaced panel cannot be attached");
+
+        // set_rect ignores HUD and Bar, accepts ChildPanel and Standalone, and clears attached on None.
+        reg.set_rect(Overlay::Drag, Some(r));
+        reg.set_rect(Overlay::Bar, Some(r));
+        assert_eq!(reg.rect(Overlay::Drag), None);
+        assert_eq!(reg.rect(Overlay::Bar), None);
+        reg.set_panel(Overlay::Toast, Some(r), true);
+        assert!(reg.is_attached(Overlay::Toast));
+        reg.set_rect(Overlay::Toast, None);
+        assert!(!reg.is_attached(Overlay::Toast), "clearing rect also clears attached");
+        reg.set_rect(Overlay::Quick, Some(r));
+        assert_eq!(reg.take_rect(Overlay::Quick), Some(r));
+        assert_eq!(reg.rect(Overlay::Quick), None);
     }
 
     #[test]
@@ -800,15 +848,16 @@ mod tests {
         let r = [10.0, 20.0, 200.0, 100.0];
 
         // Configure every overlay as shown/placed and attached.
-        reg.bar = BarOverlayState { up: true, coming: false, excluded: true, over: Some(r) };
+        reg.register_window(Overlay::Bar, FakeHandle(Some(1)), None);
+        reg.step_bar(true, false);
+        reg.set_bar_over(r);
         for o in [Overlay::Drag, Overlay::Hover, Overlay::Status] {
-            reg.set_shown(o, true);
-            reg.set_attached(o, true);
+            reg.set_hud(o, true, true);
         }
-        for o in [Overlay::Toast, Overlay::Peek, Overlay::NavHistory, Overlay::Agent, Overlay::Report, Overlay::Preview, Overlay::Quick] {
-            reg.set_rect(o, Some(r));
-            reg.set_attached(o, true);
+        for o in [Overlay::Toast, Overlay::Peek, Overlay::NavHistory, Overlay::Agent, Overlay::Report, Overlay::Preview] {
+            reg.set_panel(o, Some(r), true);
         }
+        reg.set_rect(Overlay::Quick, Some(r));
 
         reg.mark_all_child_unattached();
 
@@ -827,18 +876,16 @@ mod tests {
         assert!(!reg.is_attached(Overlay::Preview));
         // Standalone Quick and shared Bar are untouched by child unattachment.
         assert_eq!(reg.rect(Overlay::Quick), Some(r), "Quick standalone rect stays intact");
-        assert!(reg.is_attached(Overlay::Quick), "Quick standalone is not a child overlay");
-        assert!(reg.bar.up && reg.bar.over == Some(r), "Bar is managed separately via bar_on_top");
+        assert!(reg.bar_is_up() && !reg.bar_outgrown(r), "Bar is managed separately via bar_on_top");
 
-        // Unshown HUDs / unplaced panels do not get spuriously mutated (except Agent/Report which clear attached unconditionally).
-        let mut reg2 = OverlayRegistry::<FakeHandle>::new();
-        reg2.set_attached(Overlay::Toast, true); // rect is None
-        reg2.set_attached(Overlay::Hover, true); // shown is false
-        reg2.set_attached(Overlay::Agent, true); // rect is None
-        reg2.mark_all_child_unattached();
-        assert!(reg2.is_attached(Overlay::Toast), "unplaced Toast attached flag untouched");
-        assert!(reg2.is_attached(Overlay::Hover), "unshown Hover attached flag untouched");
-        assert!(!reg2.is_attached(Overlay::Agent), "Agent clears attached unconditionally");
+        // Single-overlay mark_child_unattached touches only the named overlay.
+        reg.set_panel(Overlay::Toast, Some(r), true);
+        reg.set_panel(Overlay::Peek, Some(r), true);
+        reg.mark_child_unattached(Overlay::Bar);
+        reg.mark_child_unattached(Overlay::Quick);
+        reg.mark_child_unattached(Overlay::Toast);
+        assert!(!reg.is_attached(Overlay::Toast));
+        assert!(reg.is_attached(Overlay::Peek), "other child overlays stay attached");
     }
 
     #[test]
@@ -890,29 +937,28 @@ mod tests {
         assert!(reg.step_shadows(1.25, 0.1, |o, n| seen.push((o, n))));
         assert_eq!(seen, vec![(Overlay::Toast, Some(501)), (Overlay::Agent, Some(502))]);
 
-        // At t=1.35: both get reshadowed on this frame, then Toast expires while Agent remains.
+        // At exact boundary t=1.3 (= 1.2 + 0.1): Toast is reshadowed once more then expires (`<` not `<=`),
+        // while Agent remains active.
         seen.clear();
-        assert!(reg.step_shadows(1.35, 0.1, |o, n| seen.push((o, n))));
+        assert!(reg.step_shadows(1.3, 0.1, |o, n| seen.push((o, n))));
         assert_eq!(seen, vec![(Overlay::Toast, Some(501)), (Overlay::Agent, Some(502))]);
 
-        // At t=1.65: only Agent gets reshadowed, then expires -> queue becomes empty.
+        // At exact boundary t=1.6 (= 1.5 + 0.1): only Agent gets reshadowed, then expires -> empty.
         seen.clear();
-        assert!(!reg.step_shadows(1.65, 0.1, |o, n| seen.push((o, n))));
+        assert!(!reg.step_shadows(1.6, 0.1, |o, n| seen.push((o, n))));
         assert_eq!(seen, vec![(Overlay::Agent, Some(502))]);
         assert!(!reg.has_shadows());
     }
 
     #[test]
-    fn registry_handles_unnumbered_windows_hud_reclaim_bar_reregister_and_multi_idle() {
+    fn registry_handles_unnumbered_windows_hud_reclaim_and_multi_idle() {
         let mut reg = OverlayRegistry::<FakeHandle>::new();
-        assert_eq!(reg.allocated_count(), 0);
         assert_eq!(reg.reclaim(Overlay::Drag), None, "reclaiming an empty slot is a no-op");
 
         // Handle registered before OS assigns window number: has_window is true, window_number is None.
         reg.register_window(Overlay::Drag, FakeHandle(None), Some(std::time::Instant::now()));
         assert!(reg.has_window(Overlay::Drag));
         assert_eq!(reg.window_number(Overlay::Drag), None);
-        assert_eq!(reg.allocated_count(), 1);
 
         // Shadow step with an unnumbered window passes None cleanly.
         reg.schedule_shadow(Overlay::Drag, 1.0);
@@ -921,8 +967,7 @@ mod tests {
         assert_eq!(seen, vec![(Overlay::Drag, None)]);
 
         // Reclaiming a full-window HUD clears shown, attached, excluded, window, open_started, shadows.
-        reg.set_shown(Overlay::Drag, true);
-        reg.set_attached(Overlay::Drag, true);
+        reg.set_hud(Overlay::Drag, true, true);
         assert!(reg.claim_attach_exclusion(Overlay::Drag, false));
         assert_eq!(reg.reclaim(Overlay::Drag), Some(FakeHandle(None)));
         assert!(!reg.has_window(Overlay::Drag));
@@ -932,37 +977,17 @@ mod tests {
         assert!(reg.take_open_started(Overlay::Drag).is_none());
         assert!(!reg.has_shadows());
 
-        // Re-registering Bar resets bar.excluded so step_bar_overlay excludes the fresh window.
-        reg.bar.excluded = true;
-        reg.register_window(Overlay::Bar, FakeHandle(Some(88)), None);
-        assert!(!reg.bar.excluded, "fresh Bar handle must clear stale bar.excluded");
-
         // Independent idle deadlines across multiple overlays + windows() iteration order.
+        reg.register_window(Overlay::Bar, FakeHandle(Some(88)), None);
         reg.register_window(Overlay::Hover, FakeHandle(Some(11)), None);
         reg.register_window(Overlay::Toast, FakeHandle(Some(22)), None);
         let listed: Vec<_> = reg.windows().map(|(o, h)| (o, h.0)).collect();
         assert_eq!(listed, vec![(Overlay::Bar, Some(88)), (Overlay::Hover, Some(11)), (Overlay::Toast, Some(22))]);
-        assert_eq!(reg.allocated_count(), 3);
 
         assert_eq!(reg.step_idle_reclaim(Overlay::Hover, false, 10.0, 60.0), IdleAction::Keep { wake_at: Some(70.0) });
         assert_eq!(reg.step_idle_reclaim(Overlay::Toast, false, 25.0, 60.0), IdleAction::Keep { wake_at: Some(85.0) });
         // At t=70.0 Hover reclaims while Toast still waits until 85.0.
         assert_eq!(reg.step_idle_reclaim(Overlay::Hover, false, 70.0, 60.0), IdleAction::Reclaim(Some(FakeHandle(Some(11)))));
         assert_eq!(reg.step_idle_reclaim(Overlay::Toast, false, 70.0, 60.0), IdleAction::Keep { wake_at: Some(85.0) });
-        assert_eq!(reg.allocated_count(), 2);
-
-        // Single-overlay mark_child_unattached ignores Bar and Quick, and only touches the named child.
-        reg.set_rect(Overlay::Quick, Some([0.0, 0.0, 600.0, 500.0]));
-        reg.set_attached(Overlay::Quick, true);
-        reg.set_rect(Overlay::Toast, Some([10.0, 20.0, 200.0, 40.0]));
-        reg.set_attached(Overlay::Toast, true);
-        reg.set_rect(Overlay::Peek, Some([6.0, 38.0, 252.0, 800.0]));
-        reg.set_attached(Overlay::Peek, true);
-        reg.mark_child_unattached(Overlay::Bar);
-        reg.mark_child_unattached(Overlay::Quick);
-        assert!(reg.is_attached(Overlay::Quick), "Quick is standalone and ignored");
-        reg.mark_child_unattached(Overlay::Toast);
-        assert!(!reg.is_attached(Overlay::Toast));
-        assert!(reg.is_attached(Overlay::Peek), "other child overlays stay attached");
     }
 }

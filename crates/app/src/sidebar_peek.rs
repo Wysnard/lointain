@@ -523,17 +523,17 @@ pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
         let up = (attached && want.is_some()).then(|| s.overlays.window_number(crate::Overlay::Peek)).flatten();
         s.engine.host(Host::PeekWindow(up)); // sweep: allow, needs its overlay window, which a headless run has none of
         if want.is_some() {
-            s.overlays.set_attached(crate::Overlay::Peek, attached);
             if attached {
-                s.overlays.set_rect(crate::Overlay::Peek, want);
+                s.overlays.set_panel(crate::Overlay::Peek, want, true);
                 // Keep click-through hover preview and toast pill ordered above the freshly
                 // raised peek panel.
                 s.overlays.mark_child_unattached(crate::Overlay::Hover);
                 s.overlays.mark_child_unattached(crate::Overlay::Toast);
+            } else {
+                s.overlays.set_panel_unattached(crate::Overlay::Peek);
             }
         } else {
-            s.overlays.set_attached(crate::Overlay::Peek, false);
-            s.overlays.set_rect(crate::Overlay::Peek, None);
+            s.overlays.set_panel(crate::Overlay::Peek, None, false);
         }
     }
 }

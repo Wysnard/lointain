@@ -284,8 +284,7 @@ pub fn place_overlay(s: &mut State, tx: &mut rune::Tx) {
     {
         let rect = want_overlay.then(|| crate::whole_window(s));
         let attached = s.overlays.window(crate::Overlay::Status).is_some_and(|w| crate::overlay::place(w, rect, true)) && want_overlay;
-        s.overlays.set_shown(crate::Overlay::Status, want_overlay);
-        s.overlays.set_attached(crate::Overlay::Status, attached);
+        s.overlays.set_hud(crate::Overlay::Status, want_overlay, attached);
     }
 }
 
