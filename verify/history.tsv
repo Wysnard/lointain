@@ -8460,3 +8460,21 @@ ts	id	event	commit	hash	note	result
 2026-12-31T08:19:17Z	bookmark-import	sync	50b85239	68112239e89dfdc4	judge round 9: the archive of a browser with a Space of its own is noted	holds
 2026-12-31T08:19:17Z	import-sources	run	50b85239	48a33a7cb1b90a80	exit 0, 0.4 s	holds
 2026-12-31T08:19:17Z	import-sources	sync	50b85239	48a33a7cb1b90a80	judge round 9: the archive of a browser with a Space of its own is noted	holds
+2026-12-31T08:20:57Z	model-close-neighbour	run	6242d135	6f243d27fef89db1	exit 0, 9.3 s	holds
+2026-12-31T08:21:06Z	model-close-neighbour	sync	6242d135	6f243d27fef89db1	read the diff since the last sync:  insert_kept_link split out of add_kept_link with the same insertion, no other model change	holds
+2026-12-31T08:21:06Z	model-drop-undo	run	6242d135	6f243d27fef89db1	exit 0, 0.2 s	holds
+2026-12-31T08:21:06Z	model-drop-undo	sync	6242d135	6f243d27fef89db1	read the diff since the last sync:  insert_kept_link split out of add_kept_link with the same insertion, no other model change	holds
+2026-12-31T08:21:06Z	model-invariants	run	6242d135	6d7b69e570839144	exit 0, 0.2 s	holds
+2026-12-31T08:21:07Z	model-invariants	sync	6242d135	6d7b69e570839144	read the diff since the last sync:  insert_kept_link split out of add_kept_link with the same insertion, no other model change	holds
+2026-12-31T08:21:07Z	model-liveness	run	6242d135	6f243d27fef89db1	exit 0, 0.2 s	holds
+2026-12-31T08:21:07Z	model-liveness	sync	6242d135	6f243d27fef89db1	read the diff since the last sync:  insert_kept_link split out of add_kept_link with the same insertion, no other model change	holds
+2026-12-31T08:21:07Z	model-place-tab	run	6242d135	6f243d27fef89db1	exit 0, 0.2 s	holds
+2026-12-31T08:21:07Z	model-place-tab	sync	6242d135	6f243d27fef89db1	read the diff since the last sync:  insert_kept_link split out of add_kept_link with the same insertion, no other model change	holds
+2026-12-31T08:21:08Z	private-model	run	6242d135	e100e5ea5d0a5cab	exit 0, 0.2 s	holds
+2026-12-31T08:21:08Z	private-model	sync	6242d135	e100e5ea5d0a5cab	read the diff since the last sync:  insert_kept_link split out of add_kept_link with the same insertion, no other model change	holds
+2026-12-31T08:21:08Z	split-invariants	run	6242d135	6d7b69e570839144	exit 0, 0.2 s	holds
+2026-12-31T08:21:08Z	split-invariants	sync	6242d135	6d7b69e570839144	read the diff since the last sync:  insert_kept_link split out of add_kept_link with the same insertion, no other model change	holds
+2026-12-31T08:21:08Z	appearance-controls	run	6242d135	508e2b67b9cf0909	exit 0, 36.1 s	holds
+2026-12-31T08:21:45Z	appearance-controls	sync	6242d135	508e2b67b9cf0909	read the diff since the last sync:  move-in screens and scenes only, no colour or icon rule changed	holds
+2026-12-31T08:21:45Z	minimal-icons	run	6242d135	c3d86531c71512e1	exit 0, 2.8 s	holds
+2026-12-31T08:21:48Z	minimal-icons	sync	6242d135	c3d86531c71512e1	read the diff since the last sync:  move-in screens and scenes only, no colour or icon rule changed	holds
