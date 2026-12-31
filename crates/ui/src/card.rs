@@ -39,7 +39,7 @@ impl<'a> Card<'a> {
         self
     }
 
-    /// The control under the title, where there is no room beside it.
+    /// The control goes under the title, where there is no room beside it.
     pub fn stacked(mut self, stacked: bool) -> Self {
         self.stacked = stacked;
         self
