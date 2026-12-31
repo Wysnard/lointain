@@ -62,12 +62,6 @@ pub struct SidebarPeek {
     pub sticky: bool,
     /// Laid-out rect of the focused title-strip sidebar toggle button (`strip-sidebar`).
     pub toggle_rect: Option<[f32; 4]>,
-    /// Where the live panel was last placed.
-    pub overlay_rect: Option<[f64; 4]>,
-    /// Whether the live `peek_window` is currently attached above CEF page windows.
-    pub overlay_attached: bool,
-    /// Whether `Host::ExcludeFromParent` has been sent for `peek_window`.
-    pub excluded: bool,
     /// Virtual clock deadline (seconds) to keep the live overlay panel mounted while its 140ms
     /// exit transition finishes before ordering it out.
     pub exit_until: Option<f64>,
@@ -162,7 +156,7 @@ pub fn window_size(s: &State) -> (f32, f32) {
 pub fn overlay_offset(s: &State) -> [f32; 2] {
     if !s.bar_inline
         && s.peek.is_visible()
-        && let Some([x, y, _, _]) = s.peek.overlay_rect
+        && let Some([x, y, _, _]) = s.overlays.rect(crate::Overlay::Peek)
     {
         return [x as f32, y as f32];
     }
@@ -499,7 +493,7 @@ pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
         }
         None => {
             if !s.peek.reduced_motion.get()
-                && let Some(prev_rect) = s.peek.overlay_rect
+                && let Some(prev_rect) = s.overlays.rect(crate::Overlay::Peek)
             {
                 let until = *s.peek.exit_until.get_or_insert(clock + EXIT_SECS);
                 if clock < until {
@@ -520,30 +514,26 @@ pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
     if want.is_some() {
         crate::ensure_overlay(s, crate::Overlay::Peek, tx);
     }
-    let need_attach = want.is_some() && !s.peek.overlay_attached;
-    if want != s.peek.overlay_rect || need_attach || s.peek.exit_until.is_some() {
+    let need_attach = want.is_some() && !s.overlays.is_attached(crate::Overlay::Peek);
+    if want != s.overlays.rect(crate::Overlay::Peek) || need_attach || s.peek.exit_until.is_some() {
         crate::shadow_follows(s, crate::Overlay::Peek, clock + EXIT_SECS);
     }
-    if want != s.peek.overlay_rect || need_attach {
-        let attached = s.peek_window.as_ref().is_some_and(|w| crate::overlay::place(w, want, need_attach));
-        let up = s.peek_window.as_ref().filter(|_| attached && want.is_some()).and_then(|w| w.window_number());
+    if want != s.overlays.rect(crate::Overlay::Peek) || need_attach {
+        let attached = s.overlays.window(crate::Overlay::Peek).is_some_and(|w| crate::overlay::place(w, want, need_attach));
+        let up = (attached && want.is_some()).then(|| s.overlays.window_number(crate::Overlay::Peek)).flatten();
         s.engine.host(Host::PeekWindow(up)); // sweep: allow, needs its overlay window, which a headless run has none of
         if want.is_some() {
-            s.peek.overlay_attached = attached;
+            s.overlays.set_attached(crate::Overlay::Peek, attached);
             if attached {
-                s.peek.overlay_rect = want;
+                s.overlays.set_rect(crate::Overlay::Peek, want);
                 // Keep click-through hover preview and toast pill ordered above the freshly
                 // raised peek panel.
-                if s.hover_overlay_shown {
-                    s.hover_overlay_attached = false;
-                }
-                if s.toast_overlay_rect.is_some() {
-                    s.toast_overlay_attached = false;
-                }
+                s.overlays.mark_child_unattached(crate::Overlay::Hover);
+                s.overlays.mark_child_unattached(crate::Overlay::Toast);
             }
         } else {
-            s.peek.overlay_attached = false;
-            s.peek.overlay_rect = None;
+            s.overlays.set_attached(crate::Overlay::Peek, false);
+            s.overlays.set_rect(crate::Overlay::Peek, None);
         }
     }
 }
@@ -742,7 +732,7 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
         // Draw lifted drag badge inside `peek_window` while dragging within the peeking sidebar
         // (once the badge crosses the peek edge toward the page, `drag_overlay` takes over).
         if s.drag.is_some()
-            && (!s.drag_overlay_shown || !s.drag_overlay_attached)
+            && (!s.overlays.is_shown(crate::Overlay::Drag) || !s.overlays.is_attached(crate::Overlay::Drag))
             && let Some(badge) = crate::view::lifted_in_peek_overlay(s, &l, cx.active_app_drag().and_then(|d| d.pointer()))
         {
             root = root.child(badge);

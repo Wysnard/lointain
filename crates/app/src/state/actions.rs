@@ -590,8 +590,8 @@ impl State {
         if let Some((win_num, _, _)) = self.preview_cef_rect.take() {
             self.engine.host(Host::ShowPreview { host_window: win_num, tab: None, rect: [0.0; 4], corner_radius: crate::link_preview::CARD_RADIUS as f64 });
         }
-        if self.preview_overlay_rect.take().is_some()
-            && let Some(w) = &self.preview_window
+        if self.overlays.take_rect(crate::Overlay::Preview).is_some()
+            && let Some(w) = self.overlays.window(crate::Overlay::Preview)
         {
             crate::overlay::place(w, None, false);
         }
@@ -601,10 +601,10 @@ impl State {
         if let Some((win_num, _, _)) = self.quick_cef_rect.take() {
             self.engine.host(Host::ShowPreview { host_window: win_num, tab: None, rect: [0.0; 4], corner_radius: crate::link_preview::CARD_RADIUS as f64 });
         }
-        if self.quick_window_rect.take().is_some()
-            && let Some(w) = &self.quick_window
+        if self.overlays.take_rect(crate::Overlay::Quick).is_some()
+            && let Some(w) = self.overlays.window_cloned(crate::Overlay::Quick)
         {
-            let _ = crate::overlay::show_quick_window(self.engine.as_mut(), w, None);
+            let _ = crate::overlay::show_quick_window(self.engine.as_mut(), &w, None);
         }
     }
 

@@ -57,11 +57,6 @@ pub struct ActiveStatus {
 #[derive(Default)]
 pub struct LinkStatus {
     pub active: Option<ActiveStatus>,
-    /// Native click-through overlay window handle (live app only).
-    pub window: Option<rune::WindowHandle>,
-    pub excluded: bool,
-    pub overlay_shown: bool,
-    pub overlay_attached: bool,
     /// Last `Host::StatusDodgeZone` sent to the engine (avoids idle host calls).
     pub dodge_zone_sent: Option<(lointain_engine::TabKey, [f64; 4])>,
 }
@@ -284,10 +279,13 @@ pub fn place_overlay(s: &mut State, tx: &mut rune::Tx) {
     if want_overlay {
         crate::ensure_overlay(s, crate::Overlay::Status, tx);
     }
-    if want_overlay != s.link_status.overlay_shown || (want_overlay && !s.link_status.overlay_attached) {
+    if want_overlay != s.overlays.is_shown(crate::Overlay::Status)
+        || (want_overlay && !s.overlays.is_attached(crate::Overlay::Status))
+    {
         let rect = want_overlay.then(|| crate::whole_window(s));
-        s.link_status.overlay_shown = want_overlay;
-        s.link_status.overlay_attached = s.link_status.window.as_ref().is_some_and(|w| crate::overlay::place(w, rect, true)) && want_overlay;
+        let attached = s.overlays.window(crate::Overlay::Status).is_some_and(|w| crate::overlay::place(w, rect, true)) && want_overlay;
+        s.overlays.set_shown(crate::Overlay::Status, want_overlay);
+        s.overlays.set_attached(crate::Overlay::Status, attached);
     }
 }
 
@@ -402,7 +400,7 @@ pub fn inline_layer(s: &State, cx: &mut Cx<State>) -> Option<El> {
 pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     crate::motion::still(cx);
     let mut root = el().w_full().h_full().inert();
-    if s.link_status.overlay_shown
+    if s.overlays.is_shown(crate::Overlay::Status)
         && let Some(pill) = pill_in_pane(s, cx.window_size())
     {
         root = root.child(pill);
