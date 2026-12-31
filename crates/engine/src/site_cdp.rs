@@ -984,4 +984,59 @@ mod tests {
         assert!(same_origin("http://example.com:80/a", "http://example.com/b"));
         assert!(!same_origin(r"https://evil.com\@trusted.com/", "https://trusted.com/"));
     }
+
+    /// Held pages freeze only when they report typed text or a beforeunload guard — never when
+    /// playing media (which the app immediately closes), never for ordinary live tabs, and never
+    /// when `ask_busy` returns early for a running download (`DOWNLOAD_TABS`).
+    #[test]
+    fn held_page_freeze_policy_skips_playing_normal_tabs_and_rekeys_clear_ops() {
+        let held_key: TabKey = HELD_BASE + 801;
+        let normal_key: TabKey = 801;
+        let promoted_key: TabKey = 802;
+
+        // 1. Held page answering "typing" schedules freeze; "playing" and normal tabs do not.
+        FREEZE_DUE.with(|d| d.borrow_mut().clear());
+        let id_typing = SITE_CDP_BASE + 920_001;
+        let id_playing = SITE_CDP_BASE + 920_002;
+        let id_normal = SITE_CDP_BASE + 920_003;
+        PENDING_SITE_CDP.lock().unwrap().insert(id_typing, SiteCdpOp::Busy { tab: held_key, req: 1 });
+        PENDING_SITE_CDP.lock().unwrap().insert(id_playing, SiteCdpOp::Busy { tab: held_key + 1, req: 2 });
+        PENDING_SITE_CDP.lock().unwrap().insert(id_normal, SiteCdpOp::Busy { tab: normal_key, req: 3 });
+
+        assert!(handle_site_cdp_result(id_typing, true, r#"{"result":{"type":"string","value":"typing"}}"#));
+        assert!(handle_site_cdp_result(id_playing, true, r#"{"result":{"type":"string","value":"playing"}}"#));
+        assert!(handle_site_cdp_result(id_normal, true, r#"{"result":{"type":"string","value":"typing"}}"#));
+
+        #[cfg(target_os = "macos")]
+        FREEZE_DUE.with(|d| {
+            let queued = std::mem::take(&mut *d.borrow_mut());
+            assert_eq!(queued, vec![held_key], "only held non-playing page schedules freeze_later: {queued:?}");
+        });
+
+        // 2. `rekey_site_cdp` and `forget_site_cdp_for_tab` move/clear both PENDING_SITE_CDP and
+        //    PENDING_CLEAR_OPS together.
+        let op_id = SITE_CDP_BASE + 920_004;
+        let clear_req: u64 = 920_004;
+        PENDING_SITE_CDP.lock().unwrap().insert(op_id, SiteCdpOp::NavHistory { tab: normal_key, req: 99 });
+        PENDING_CLEAR_OPS.lock().unwrap().insert(
+            clear_req,
+            PendingClearOp {
+                tab: normal_key,
+                origin: "https://clear.example".into(),
+                req: clear_req,
+                cookies_done: false,
+                cookies_deleted: None,
+                storage_done: false,
+                storage_cleared: false,
+                error: None,
+            },
+        );
+        rekey_site_cdp(normal_key, promoted_key);
+        assert!(matches!(PENDING_SITE_CDP.lock().unwrap().get(&op_id), Some(SiteCdpOp::NavHistory { tab, .. }) if *tab == promoted_key));
+        assert_eq!(PENDING_CLEAR_OPS.lock().unwrap().get(&clear_req).map(|o| o.tab), Some(promoted_key));
+
+        forget_site_cdp_for_tab(promoted_key);
+        assert!(!PENDING_SITE_CDP.lock().unwrap().contains_key(&op_id));
+        assert!(!PENDING_CLEAR_OPS.lock().unwrap().contains_key(&clear_req));
+    }
 }

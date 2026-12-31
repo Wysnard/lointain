@@ -4323,6 +4323,253 @@ mod tests {
         assert!(CLOSING < LINK_PREVIEW_BASE);
     }
 
+    /// Reserved numeric key ranges must be strictly ordered and pairwise disjoint so normal tabs,
+    /// closing/lingering pages, held pages, previews, hidden helpers, and system sentinels never
+    /// collide or misclassify.
+    #[test]
+    fn reserved_key_ranges_are_disjoint_and_classify_every_sentinel() {
+        assert!(CLOSING < LINGERING_BASE);
+        assert!(LINGERING_BASE < HELD_BASE);
+        assert!(HELD_BASE < LINK_PREVIEW_BASE);
+        assert!(LINK_PREVIEW_BASE < MIRROR);
+        assert!(MIRROR < SWEEPER);
+        assert!(SWEEPER < MANAGER);
+        assert!(MANAGER < ANCHOR);
+        assert!(ANCHOR < POPOVER);
+        assert!(POPOVER < STRAY);
+        assert!(STRAY < POPUP);
+
+        // Normal tab key.
+        for k in [0, 1, 3, CLOSING - 1] {
+            assert!(!is_silenced_key(k) && !is_lingering_key(k) && !is_held_key(k) && !is_preview_key(k) && !is_hidden_helper(k), "normal key {k}");
+        }
+        // CLOSING sentinel.
+        assert!(is_silenced_key(CLOSING) && !is_lingering_key(CLOSING) && !is_held_key(CLOSING) && !is_preview_key(CLOSING) && !is_hidden_helper(CLOSING));
+        // LINGERING range.
+        for k in [LINGERING_BASE, LINGERING_BASE + 1, HELD_BASE - 1] {
+            assert!(is_silenced_key(k) && is_lingering_key(k) && !is_held_key(k) && !is_preview_key(k) && !is_hidden_helper(k), "lingering key {k}");
+        }
+        // HELD range.
+        for k in [HELD_BASE, HELD_BASE + 1, LINK_PREVIEW_BASE - 1] {
+            assert!(!is_silenced_key(k) && !is_lingering_key(k) && is_held_key(k) && !is_preview_key(k) && !is_hidden_helper(k), "held key {k}");
+        }
+        // LINK_PREVIEW range (stops before hidden helpers and ANCHOR/POPOVER).
+        for k in [LINK_PREVIEW_BASE, LINK_PREVIEW_BASE + 1, MIRROR - 1] {
+            assert!(!is_silenced_key(k) && !is_lingering_key(k) && !is_held_key(k) && is_preview_key(k) && !is_hidden_helper(k), "preview key {k}");
+        }
+        // Hidden helpers.
+        for k in [MIRROR, SWEEPER, MANAGER] {
+            assert!(!is_silenced_key(k) && !is_lingering_key(k) && !is_held_key(k) && !is_preview_key(k) && is_hidden_helper(k), "helper key {k}");
+        }
+        // Non-helper system sentinels.
+        for k in [ANCHOR, POPOVER, STRAY, POPUP] {
+            assert!(!is_silenced_key(k) && !is_lingering_key(k) && !is_held_key(k) && !is_preview_key(k) && !is_hidden_helper(k), "sentinel key {k}");
+        }
+    }
+
+    /// Agent-owned page restrictions (`RUN_TABS`, `HELD_RUN_TABS`, `LEFT_TABS`, `saves_nothing`)
+    /// transfer across `promote_tab` into held keys and back, and clean up on `close_tab`.
+    #[test]
+    fn run_tab_restrictions_follow_hold_promote_and_close() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        let tab: TabKey = 501;
+        let held_key: TabKey = HELD_BASE + 501;
+        let restored: TabKey = 502;
+
+        // 1. Active run tab -> held -> app removes original from RUN_TABS -> held page still
+        //    protected by HELD_RUN_TABS until closed.
+        set_run_tabs(vec![tab]);
+        assert!(is_run_tab(tab) && saves_nothing(tab));
+        promote_tab(tab, held_key);
+        set_run_tabs(vec![]);
+        assert!(!is_run_tab(tab) && !saves_nothing(tab));
+        assert!(is_run_tab(held_key) && saves_nothing(held_key), "HELD_RUN_TABS keeps held run page restricted");
+        close_tab(held_key);
+        assert!(!is_run_tab(held_key) && !saves_nothing(held_key), "close_tab clears HELD_RUN_TABS");
+
+        // 2. Active run tab -> held -> promoted back to a real tab key: HELD_RUN_TABS drops the
+        //    held key and does not mutate RUN_TABS (the app re-syncs Host::RunTabs on Undo).
+        set_run_tabs(vec![tab]);
+        promote_tab(tab, held_key);
+        set_run_tabs(vec![]);
+        promote_tab(held_key, restored);
+        assert!(!is_run_tab(held_key), "HELD_RUN_TABS cleared when promoted off held key");
+        assert!(!is_run_tab(restored), "promote_tab relies on app Host::RunTabs resync for active runs");
+
+        // 3. Untouched LEFT_TABS page -> held -> promoted back -> stays saves_nothing until
+        //    person_acted(restored).
+        set_left_tabs(vec![tab]);
+        assert!(saves_nothing(tab) && !is_run_tab(tab));
+        promote_tab(tab, held_key);
+        assert!(is_run_tab(held_key) && saves_nothing(held_key), "untouched left page enters HELD_RUN_TABS and LEFT_TABS while held");
+        promote_tab(held_key, restored);
+        assert!(!is_run_tab(held_key) && !is_run_tab(restored));
+        assert!(saves_nothing(restored), "LEFT_TABS rekeyed to restored key keeps saves_nothing true");
+        person_acted(restored);
+        assert!(!saves_nothing(restored), "person_acted unlocks downloads on restored left page");
+        set_left_tabs(vec![]);
+        set_run_tabs(vec![]);
+    }
+
+    /// Full engine per-tab table parity across `promote_tab` and `close_tab`: queued creation
+    /// entries, link status, zoom, mute, media access, load errors, downloads, audio trackers,
+    /// loading ground, and non-busy site CDP ops rekey cleanly on `promote_tab` and clean up on
+    /// `close_tab`.
+    #[test]
+    fn promote_tab_and_close_tab_rekey_and_clean_all_per_tab_engine_tables() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        let from: TabKey = 601;
+        let to: TabKey = 602;
+        let jar: u64 = 77;
+
+        // Seed queued tab-creation and per-tab metadata tables.
+        PENDING.with(|p| p.borrow_mut().push((from, "https://pending.example/".into(), Jar::Space(jar))));
+        JAR_WAIT.with(|w| w.borrow_mut().insert(jar, vec![(from, "https://wait.example/".into())]));
+        HELD.with(|h| h.borrow_mut().insert(jar, vec![(from, "https://held-jar.example/".into())]));
+        LAST_LINK_STATUS.with(|m| m.borrow_mut().insert(from, "https://hover.example/".into()));
+        TAB_ZOOM.with(|z| z.borrow_mut().insert(from, (133, true, true)));
+        PENDING_MUTE.with(|m| m.borrow_mut().insert(from, true));
+        MEDIA_ACCESS.lock().unwrap().insert(from);
+        record_load_error(from, "ERR_CERT_INVALID".into());
+        LEFT_TABS.lock().unwrap().insert(from, false);
+        DOWNLOAD_TABS.lock().unwrap().insert(9901, from);
+        assert_eq!(on_audio_cdp_event(from, "Media.playerEventsAdded", r#"{"playerId":"p1","events":[{"value":"\"kPlay\""}]}"#), Some(true));
+        let usage_id = SITE_CDP_BASE + 910_001;
+        let busy_id = SITE_CDP_BASE + 910_002;
+        PENDING_SITE_CDP.lock().unwrap().insert(usage_id, SiteCdpOp::Usage { tab: from, origin: "https://a.example".into(), req: 11 });
+        PENDING_SITE_CDP.lock().unwrap().insert(busy_id, SiteCdpOp::Busy { tab: from, req: 12 });
+
+        promote_tab(from, to);
+
+        // Every per-tab entry moved to `to` (and in-flight Busy question was dropped).
+        PENDING.with(|p| assert!(p.borrow().iter().any(|(k, _, _)| *k == to) && !p.borrow().iter().any(|(k, _, _)| *k == from)));
+        JAR_WAIT.with(|w| assert_eq!(w.borrow().get(&jar).map(|v| v[0].0), Some(to)));
+        HELD.with(|h| assert_eq!(h.borrow().get(&jar).map(|v| v[0].0), Some(to)));
+        LAST_LINK_STATUS.with(|m| assert!(!m.borrow().contains_key(&from) && m.borrow().get(&to).map(String::as_str) == Some("https://hover.example/")));
+        TAB_ZOOM.with(|z| assert!(!z.borrow().contains_key(&from) && z.borrow().get(&to) == Some(&(133, true, true))));
+        PENDING_MUTE.with(|m| assert!(!m.borrow().contains_key(&from) && m.borrow().get(&to) == Some(&true)));
+        assert!(!MEDIA_ACCESS.lock().unwrap().contains(&from) && MEDIA_ACCESS.lock().unwrap().contains(&to));
+        assert_eq!(last_load_error(from), None);
+        assert_eq!(last_load_error(to).as_deref(), Some("ERR_CERT_INVALID"));
+        assert!(!LEFT_TABS.lock().unwrap().contains_key(&from) && LEFT_TABS.lock().unwrap().get(&to) == Some(&false));
+        assert_eq!(DOWNLOAD_TABS.lock().unwrap().get(&9901).copied(), Some(to), "running downloads follow promote_tab");
+        assert!(!PENDING_SITE_CDP.lock().unwrap().contains_key(&busy_id), "promote_tab drops in-flight Busy questions");
+        assert!(matches!(PENDING_SITE_CDP.lock().unwrap().get(&usage_id), Some(SiteCdpOp::Usage { tab, .. }) if *tab == to));
+        // Audio tracker moved to `to`: pausing `to` transitions playing -> false.
+        assert_eq!(on_audio_cdp_event(to, "Media.playerEventsAdded", r#"{"playerId":"p1","events":[{"value":"\"kPause\""}]}"#), Some(false));
+
+        // Now close_tab(to) and verify cleanup parity.
+        close_tab(to);
+        PENDING.with(|p| assert!(!p.borrow().iter().any(|(k, _, _)| *k == to)));
+        JAR_WAIT.with(|w| assert!(w.borrow().get(&jar).is_none_or(|v| v.is_empty())));
+        HELD.with(|h| assert!(h.borrow().get(&jar).is_none_or(|v| v.is_empty())));
+        LAST_LINK_STATUS.with(|m| assert!(!m.borrow().contains_key(&to)));
+        TAB_ZOOM.with(|z| assert!(!z.borrow().contains_key(&to)));
+        PENDING_MUTE.with(|m| assert!(!m.borrow().contains_key(&to)));
+        assert!(!MEDIA_ACCESS.lock().unwrap().contains(&to));
+        assert_eq!(last_load_error(to), None);
+        assert!(!PENDING_SITE_CDP.lock().unwrap().contains_key(&usage_id));
+        // Characterize current parity gaps for A4: LEFT_TABS is cleaned by Host::RunLeft rather
+        // than close_tab, and DOWNLOAD_TABS is cleaned by download completion callbacks.
+        assert!(LEFT_TABS.lock().unwrap().contains_key(&to), "current parity: close_tab leaves LEFT_TABS to Host::RunLeft");
+        assert_eq!(DOWNLOAD_TABS.lock().unwrap().get(&9901).copied(), Some(to), "current parity: DOWNLOAD_TABS outlives close_tab until download ends");
+
+        // Clean up global/thread-local test state.
+        JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));
+        HELD.with(|h| h.borrow_mut().remove(&jar));
+        LEFT_TABS.lock().unwrap().remove(&to);
+        DOWNLOAD_TABS.lock().unwrap().remove(&9901);
+    }
+
+    /// Calling `hold_tab` for a key with no live page cleans up queued state and immediately
+    /// answers `Busy(false)` under the held key so the app releases the held record instead of
+    /// stranding it.
+    #[test]
+    fn hold_tab_on_missing_page_emits_not_busy_immediately() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        take_events();
+        let tab: TabKey = 610;
+        let held_key: TabKey = HELD_BASE + 610;
+        PENDING.with(|p| p.borrow_mut().push((tab, "https://missing.example/".into(), Jar::Space(0))));
+        hold_tab(tab, held_key, 42);
+        PENDING.with(|p| assert!(!p.borrow().iter().any(|(k, _, _)| *k == tab)));
+        assert_eq!(take_events(), vec![Event::Busy { tab: held_key, req: 42, busy: false }]);
+    }
+
+    /// `drop_jar` purges only that jar's queued pages (`PENDING`, `JAR_WAIT`, `HELD`), leaving
+    /// other spaces and private pages untouched; `end_private` bumps `PRIVATE_GEN` and purges
+    /// only `Jar::Private` pending pages.
+    #[test]
+    fn drop_jar_and_end_private_purge_only_matching_pending_queues() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        let (j1, j2) = (81u64, 82u64);
+        PENDING.with(|p| {
+            let mut p = p.borrow_mut();
+            p.push((701, "https://j1.example/".into(), Jar::Space(j1)));
+            p.push((702, "https://j2.example/".into(), Jar::Space(j2)));
+            p.push((703, "https://priv.example/".into(), Jar::Private));
+        });
+        JAR_WAIT.with(|w| {
+            let mut w = w.borrow_mut();
+            w.insert(j1, vec![(704, "https://w1.example/".into())]);
+            w.insert(j2, vec![(705, "https://w2.example/".into())]);
+        });
+        HELD.with(|h| {
+            let mut h = h.borrow_mut();
+            h.insert(j1, vec![(706, "https://h1.example/".into())]);
+            h.insert(j2, vec![(707, "https://h2.example/".into())]);
+        });
+
+        drop_jar(j1);
+        PENDING.with(|p| {
+            let keys: Vec<TabKey> = p.borrow().iter().map(|(k, _, _)| *k).collect();
+            assert!(!keys.contains(&701) && keys.contains(&702) && keys.contains(&703), "{keys:?}");
+        });
+        JAR_WAIT.with(|w| assert!(!w.borrow().contains_key(&j1) && w.borrow().contains_key(&j2)));
+        HELD.with(|h| assert!(!h.borrow().contains_key(&j1) && h.borrow().contains_key(&j2)));
+
+        let gen_before = PRIVATE_GEN.load(Ordering::Acquire);
+        end_private();
+        assert_eq!(PRIVATE_GEN.load(Ordering::Acquire), gen_before + 1);
+        PENDING.with(|p| {
+            let keys: Vec<TabKey> = p.borrow().iter().map(|(k, _, _)| *k).collect();
+            assert!(!keys.contains(&703) && keys.contains(&702), "{keys:?}");
+        });
+
+        // Clean up remaining test entries.
+        drop_jar(j2);
+    }
+
+    /// `emit()` drops per-page events addressed to `CLOSING` or `LINGERING` keys while letting
+    /// `Event::Download` through so lingering pages keep reporting download progress and
+    /// completion after their tab closed.
+    #[test]
+    fn lingering_page_silences_page_events_but_delivers_download_updates() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        take_events();
+        let lingering = LINGERING_BASE + 99;
+        emit(Event::Url(lingering, "https://dl.example/file".into()));
+        emit(Event::Title(lingering, "Downloading...".into()));
+        emit(Event::Loading { tab: lingering, loading: true, back: false, forward: false, secure: true });
+        emit(Event::Closed(lingering));
+        emit(Event::Url(CLOSING, "https://closing.example/".into()));
+        emit(Event::Download(Download {
+            id: 9902,
+            tab: lingering,
+            name: "archive.tar.gz".into(),
+            path: "/tmp/archive.tar.gz".into(),
+            received: 512,
+            total: 1024,
+            speed: 256,
+            state: DownloadState::Going,
+            url: "https://dl.example/archive.tar.gz".into(),
+            private: false,
+        }));
+        let got = take_events();
+        assert_eq!(got.len(), 1, "only Event::Download passes through silencing: {got:?}");
+        assert!(matches!(&got[0], Event::Download(d) if d.id == 9902 && d.tab == lingering));
+    }
+
     #[test]
     fn spa_placeholder_urls_are_recognized() {
         assert!(is_spa_placeholder_url(""));
