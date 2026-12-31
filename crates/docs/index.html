@@ -552,21 +552,54 @@ __THEME__
         if (location.hash) history.replaceState(null, "", location.pathname + location.search);
         window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       });
-      // Keyboard navigation from the sticky header:
-      // 1. If Theme popover is open and focus is on the Theme button, Tab moves into the popover.
-      // 2. When Tabbing past the last header control while scrolled, jump straight to the first
-      //    visible component link instead of landing in the tucked sidebar filter or jumping scrollY to 0.
+      // Keyboard navigation for the sticky header and open Theme popover:
+      // 1. Tab from Theme button enters the open Theme popover; Shift+Tab on its first control
+      //    returns to Theme; Tab past its last control closes it and moves to Light; Escape returns to Theme.
+      // 2. When Tabbing past System while scrolled, jump to the first visible component link instead
+      //    of landing in the tucked sidebar filter or jumping scrollY to 0.
+      const themeFocusable = dlg => [...dlg.querySelectorAll('button, [role="radio"], [role="switch"], input, [tabindex="0"]')].filter(e => e instanceof HTMLElement);
+      const closeThemeCanvas = () => document.querySelector("canvas")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape" }));
       addEventListener("keydown", event => {
-        if (event.key !== "Tab" || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
         const active = document.activeElement;
-        if (!(active instanceof Element) || !active.closest("#top")) return;
+        if (!(active instanceof Element)) return;
         const themeDialog = document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]');
-        if (themeDialog && active.matches('button[aria-label^="Theme,"]')) {
-          const first = themeDialog.querySelector('button, [role="radio"], [role="switch"], input, [tabindex="0"]');
-          if (first instanceof HTMLElement) {
+        const themeBtn = document.querySelector('[data-rune-a11y] #top button[aria-label^="Theme,"]');
+        if (themeDialog && themeDialog.contains(active)) {
+          if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
-            first.focus({ preventScroll: true });
+            closeThemeCanvas();
+            if (themeBtn instanceof HTMLElement) themeBtn.focus({ preventScroll: true });
+            return;
+          }
+          if (event.key === "Tab") {
+            const items = themeFocusable(themeDialog);
+            if (!items.length) return;
+            if (event.shiftKey && active === items[0]) {
+              event.preventDefault();
+              event.stopPropagation();
+              if (themeBtn instanceof HTMLElement) themeBtn.focus({ preventScroll: true });
+              return;
+            }
+            if (!event.shiftKey && active === items[items.length - 1]) {
+              event.preventDefault();
+              event.stopPropagation();
+              closeThemeCanvas();
+              const light = document.querySelector('[data-rune-a11y] #top #scheme [aria-label="Light"]');
+              if (light instanceof HTMLElement) light.focus({ preventScroll: true });
+              return;
+            }
+          }
+          return;
+        }
+        if (event.key !== "Tab" || event.shiftKey || !active.closest("#top")) return;
+        if (themeDialog && active.matches('button[aria-label^="Theme,"]')) {
+          const items = themeFocusable(themeDialog);
+          if (items.length) {
+            event.preventDefault();
+            event.stopPropagation();
+            items[0].focus({ preventScroll: true });
           }
           return;
         }
@@ -590,14 +623,29 @@ __THEME__
         if (open && themeOpenedAtY === null) themeOpenedAtY = scrollY;
         else if (!open) themeOpenedAtY = null;
       };
+      // Record scrollY immediately when Theme is activated so the very first scroll step >= 24px closes it.
+      document.addEventListener("pointerdown", event => {
+        if (event.target instanceof Element && event.target.closest('button[aria-label^="Theme,"]')) {
+          themeOpenedAtY = scrollY;
+        }
+      }, true);
+      document.addEventListener("keydown", event => {
+        if ((event.key === "Enter" || event.key === " ") && document.activeElement?.matches?.('button[aria-label^="Theme,"]')) {
+          themeOpenedAtY = scrollY;
+        }
+      }, true);
       const markScrolled = () => {
         const y = scrollY;
         document.documentElement.classList.toggle("scrolled", y > innerHeight);
         document.documentElement.classList.toggle("header-scrolled", y > 0);
-        syncHeaderMeta();
-        if (themeOpenedAtY !== null && Math.abs(y - themeOpenedAtY) >= 24) {
+        const open = !!document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]');
+        if (open) {
+          if (themeOpenedAtY === null || Math.abs(y - themeOpenedAtY) >= 24) {
+            themeOpenedAtY = null;
+            closeThemeCanvas();
+          }
+        } else {
           themeOpenedAtY = null;
-          document.querySelector("canvas")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape" }));
         }
       };
       markScrolled();

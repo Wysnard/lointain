@@ -8597,3 +8597,4 @@ ts	id	event	commit	hash	note	result
 2026-12-31T14:01:33Z	docs-sticky-header	sync	eeffd3c5	cc074c3f71eccf7e	upgraded to real Chromium static + live WebGPU browser check killing 7/7 real defects	holds
 2026-12-31T14:11:05Z	docs-sticky-header	run	e5c077d8	c44167b224853945	exit 0, 7.9 s	holds
 2026-12-31T14:11:13Z	docs-sticky-header	sync	e5c077d8	c44167b224853945	Round 2 fixes: 1px !important hairline, normal letter-spacing, right-aligned Theme popover, 24px scroll-close threshold, Tab into Theme popover and first visible sidebar link	holds
+2026-12-31T14:21:46Z	docs-sticky-header	run	4a267f6b	eb20a9ed5f0dcd56	exit 1, 6.8 s	broken

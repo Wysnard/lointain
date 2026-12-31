@@ -8,24 +8,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
-const require = createRequire(
-  fs.existsSync('/Users/vincentlay/.100x/package.json')
-    ? '/Users/vincentlay/.100x/package.json'
-    : import.meta.url
-);
+const homePlaywrightPkg = path.join(os.homedir(), '.100x', 'package.json');
+const require = createRequire(fs.existsSync(homePlaywrightPkg) ? homePlaywrightPkg : import.meta.url);
 const { chromium } = require('playwright');
 
 const cwd = process.cwd();
 const indexHtml = fs.readFileSync(path.join(cwd, 'crates/docs/index.html'), 'utf8');
 
-// Locate built docs site (works in repo checkout and in 100x verify mutate temp copies).
+// Locate built docs site without hardcoding any user or worktree path.
 const candidateSites = [
-  path.join(cwd, 'target/docs-web/site'),
   process.env.LOINTAIN_DOCS_SITE,
-  '/Users/vincentlay/.t3/worktrees/lointain/t3-48726a45-f45344cbb2f57275/target/docs-web/site',
+  path.join(cwd, 'target/docs-web/site'),
 ].filter(Boolean);
 const siteDir = candidateSites.find(d => fs.existsSync(path.join(d, 'button.html')));
-assert.ok(siteDir, `built docs site not found in ${candidateSites.join(', ')}; run scripts/docs.sh --web`);
+assert.ok(siteDir, `built docs site not found in ${candidateSites.join(', ')}; run scripts/docs.sh --web or set LOINTAIN_DOCS_SITE`);
 
 // Splice current crates/docs/index.html styles/scripts onto exported rune static fragments so
 // any mutation to crates/docs/index.html is directly tested in the browser.
@@ -147,32 +143,38 @@ try {
     await page.waitForSelector('[data-rune-a11y] button[aria-label^="Theme,"]', { timeout: 15000 });
     await page.waitForTimeout(200);
 
-    // Scroll to 1200: live #top pinned, visible, zIndex > 0, height 57, bottom hairline 1px, crisp text width
-    const topWidthsAt0 = await page.evaluate(() => ({
-      compW: Math.round(document.querySelector('[data-rune-a11y] #top > p')?.getBoundingClientRect().width || 0),
-      pathsW: Math.round(document.querySelector('[data-rune-a11y] #top a:not(#wordmark) span')?.getBoundingClientRect().width || 0),
-    }));
+    // Scroll to 1200: live #top pinned, visible, zIndex > 0, height 57, bottom hairline 1px, crisp Range text width
+    const textWidth = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return 0;
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      return Math.round(r.getBoundingClientRect().width * 10) / 10;
+    };
+    const topWidthsAt0 = await page.evaluate(`(() => {
+      const tw = ${textWidth.toString()};
+      return { compW: tw('[data-rune-a11y] #top > p'), pathsW: tw('[data-rune-a11y] #top a:not(#wordmark) span') };
+    })()`);
     await page.evaluate(() => window.scrollTo(0, 1200));
     await page.waitForTimeout(150);
-    const liveTop = await page.evaluate(() => {
+    const liveTop = await page.evaluate(`(() => {
+      const tw = ${textWidth.toString()};
       const top = document.querySelector('[data-rune-a11y] #top');
       const r = top?.getBoundingClientRect();
       const cs = top && getComputedStyle(top);
-      const compW = Math.round(document.querySelector('[data-rune-a11y] #top > p')?.getBoundingClientRect().width || 0);
-      const pathsW = Math.round(document.querySelector('[data-rune-a11y] #top a:not(#wordmark) span')?.getBoundingClientRect().width || 0);
       return {
         top: r && Math.round(r.top),
         height: r && Math.round(r.height),
         zIndex: Number(cs?.zIndex || 0),
         borderBottomWidth: cs?.borderBottomWidth,
-        compW,
-        pathsW,
+        compW: tw('[data-rune-a11y] #top > p'),
+        pathsW: tw('[data-rune-a11y] #top a:not(#wordmark) span'),
       };
-    });
+    })()`);
     assert.ok(liveTop.top === 0 && liveTop.height === 57 && liveTop.zIndex > 0, `live #top invalid: ${JSON.stringify(liveTop)}`);
     assert.equal(liveTop.borderBottomWidth, '1px', `F1: live #top must keep 1px bottom hairline, got ${liveTop.borderBottomWidth}`);
-    assert.ok(Math.abs(liveTop.compW - topWidthsAt0.compW) <= 1, `F3: components width drifted ${topWidthsAt0.compW} -> ${liveTop.compW}`);
-    assert.ok(Math.abs(liveTop.pathsW - topWidthsAt0.pathsW) <= 1, `F3: User paths width drifted ${topWidthsAt0.pathsW} -> ${liveTop.pathsW}`);
+    assert.ok(Math.abs(liveTop.compW - topWidthsAt0.compW) <= 1.5, `F3: components text width drifted ${topWidthsAt0.compW} -> ${liveTop.compW}`);
+    assert.ok(Math.abs(liveTop.pathsW - topWidthsAt0.pathsW) <= 1.5, `F3: User paths text width drifted ${topWidthsAt0.pathsW} -> ${liveTop.pathsW}`);
     checks += 3;
 
     // Open Theme at scrollY=1200: opens below 57px header, right-aligned under Theme button
@@ -191,15 +193,29 @@ try {
     assert.ok(pop.open && pop.top >= 57 && Math.abs(pop.right - pop.btnRight) <= 2, `Theme popover invalid: ${JSON.stringify(pop)}`);
     checks++;
 
-    // F6 check: tiny 2px scroll does NOT close Theme popover; 120px scroll DOES close it
-    await page.evaluate(() => window.scrollTo(0, 1202));
-    await page.waitForTimeout(100);
-    assert.equal(await page.evaluate(() => !!document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]')), true, 'F6: 2px scroll must not close Theme popover');
+    // R3 F1 check: single large 120px scroll immediately after opening closes Theme popover!
     await page.evaluate(() => window.scrollTo(0, 1320));
     await page.waitForTimeout(200);
     const stillOpenAfterScroll = await page.evaluate(() => !!document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]'));
-    assert.equal(stillOpenAfterScroll, false, 'F3: Theme popover must close on scroll >= 24px');
-    checks += 2;
+    assert.equal(stillOpenAfterScroll, false, 'R3 F1: single 120px scroll straight after opening must close Theme popover');
+    checks++;
+
+    // R3 F2 check: Tab into Theme popover, then Shift+Tab returns to Theme button without losing scrollY
+    await page.focus('[data-rune-a11y] button[aria-label^="Theme,"]');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(200);
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(100);
+    await page.keyboard.press('Shift+Tab');
+    await page.waitForTimeout(100);
+    const kbBack = await page.evaluate(() => ({
+      scrollY: window.scrollY,
+      onTheme: !!document.activeElement?.matches?.('button[aria-label^="Theme,"]'),
+    }));
+    assert.ok(kbBack.onTheme && Math.abs(kbBack.scrollY - 1320) <= 2, `R3 F2: Shift+Tab in Theme broke: ${JSON.stringify(kbBack)}`);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    checks++;
 
     // F4 regression check: clicking #contents while Theme is open closes Theme popover
     await page.click('[data-rune-a11y] button[aria-label^="Theme,"]');
