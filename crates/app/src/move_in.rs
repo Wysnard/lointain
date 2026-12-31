@@ -355,6 +355,14 @@ pub fn moved_view(s: &State, l: &Look, moved: &Moved, compact: bool) -> El {
     if summary.history_added > 0 {
         rest.push(entry(tile_icon(l, &icons::HISTORY), count(summary.history_added, "page of history", "pages of history"), "In the command bar and on the History page".into()));
     }
+    if summary.elsewhere_stay {
+        let names: Vec<&str> = summary.elsewhere_in.iter().map(String::as_str).collect();
+        rest.push(entry(
+            tile_icon(l, &icons::COPY),
+            format!("{} kept in {} already", count(summary.elsewhere, "link is", "links are"), list(&names)),
+            "Not brought again. Move in once more to bring them too".into(),
+        ));
+    }
     if let Some(words) = left_behind(summary) {
         rest.push(entry(tile_icon(l, &icons::BOOKMARK), "Left behind".into(), words));
     }

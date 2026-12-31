@@ -73,45 +73,15 @@
  },
  {
   "file": "crates/core/src/import.rs",
-  "find": "        origins.note(from);",
-  "replace": "",
-  "why": "what a Space brought is not noted"
- },
- {
-  "file": "crates/core/src/import.rs",
   "find": "Before::Removed => summary.removed += 1,",
   "replace": "Before::Removed => {}",
   "why": "archived tabs that were removed are not said"
  },
  {
   "file": "crates/core/src/import.rs",
-  "find": "        origins.note(&old);",
-  "replace": "",
-  "why": "old bookmarks are not noted"
- },
- {
-  "file": "crates/core/src/import.rs",
   "find": "std::iter::once(kind as u8)",
   "replace": "std::iter::once({ let _ = kind; 0u8 })",
   "why": "a page that came as a tab never comes as a bookmark"
- },
- {
-  "file": "crates/core/src/import.rs",
-  "find": "links.len() * 2 > all.len()",
-  "replace": "links.len() > all.len()",
-  "why": "an earlier import is not seen"
- },
- {
-  "file": "crates/core/src/import.rs",
-  "find": "links.len() > 2 && links.len()",
-  "replace": "links.len()",
-  "why": "two sites in common count as an earlier import"
- },
- {
-  "file": "crates/core/src/import.rs",
-  "find": "|| links.iter().any(|l| noted.contains(l))",
-  "replace": "",
-  "why": "Arc brought by hand is not seen"
  },
  {
   "file": "crates/core/src/import.rs",
@@ -127,8 +97,62 @@
  },
  {
   "file": "crates/core/src/import.rs",
-  "find": ".or_else(|| space_like(b, from).filter(|id| !claimed.contains(id)))",
+  "find": "origins.note(&old, &elsewhere.stay[0]);",
+  "replace": "",
+  "why": "old bookmarks are not noted"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "unnoted.len() * 2 > all",
+  "replace": "unnoted.len() > all",
+  "why": "an earlier import is not seen"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "unnoted.len() > 2 && unnoted",
+  "replace": "unnoted",
+  "why": "two sites in common count as an earlier import"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "} else if own && !of_others.contains(&id) {",
+  "replace": "} else if own {",
+  "why": "what another browser brought counts as an earlier import"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "} else if own && !of_others",
+  "replace": "} else if !of_others",
+  "why": "links of Arc Spaces are taken for an earlier import"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "                if noted_by_hand {\n",
+  "replace": "                if false {\n",
+  "why": "Arc brought by hand is not seen"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": ".filter(|l| !stayed.contains(&key_of(&l.url)))",
+  "replace": "",
+  "why": "what stayed out can never be asked for"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "        origins.note(from, stay);",
+  "replace": "",
+  "why": "what a Space brought is not noted"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": ".or_else(|| space_like(b, from, origins).filter(|id| !claimed.contains(id)))",
   "replace": "",
   "why": "a Space an older version made comes a second time"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "!sp.private && !noted(sp) &&",
+  "replace": "!sp.private && { let _ = noted; true } &&",
+  "why": "a Space of another browser is taken for this one's"
  }
 ]

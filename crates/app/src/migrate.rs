@@ -231,7 +231,7 @@ pub enum Rest {
 /// Where it goes when the person says nothing: where it went before, else a Space of its own when more
 /// folders would come into `space` than leave New tab in sight, else `space`.
 pub fn rest_of(s: &State, kind: BrowserKind, bundle: &ImportBundle, origins: &Origins, space: SpaceId) -> Rest {
-    if let Some(before) = origins.space(&s.b, &bundle.home.source).or_else(|| space_like(&s.b, &bundle.home)) {
+    if let Some(before) = origins.space(&s.b, &bundle.home.source).or_else(|| space_like(&s.b, &bundle.home, origins)) {
         return Rest::In(before);
     }
     let home = ImportBundle { home: bundle.home.clone(), ..Default::default() };
@@ -831,6 +831,14 @@ pub(crate) fn plist_json(file: &Path) -> Result<String, String> {
     Ok(json(read).unwrap_or_default().to_string())
 }
 
+/// The text of a file the person chose, or what is wrong with it in their words.
+pub(crate) fn file_text(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::InvalidData => "This is not a bookmarks file. Choose the .html file your browser exported; if it came in a zip, open that in Finder first.".into(),
+        _ => format!("Could not read the file: {e}"),
+    })
+}
+
 /// Opens a native macOS file picker (via osascript) to choose an exported HTML, Chromium/Search
 /// Browser JSON, or Safari `.plist` bookmarks file.
 pub fn pick_bookmarks_file() -> Result<Option<ImportBundle>, String> {
@@ -852,8 +860,7 @@ pub fn pick_bookmarks_file() -> Result<Option<ImportBundle>, String> {
         parse_safari_bookmarks_json(&plist_json(&path)?)?
     } else {
         let filename = path.file_name().and_then(|n| n.to_str()).unwrap_or("bookmarks");
-        let raw = std::fs::read_to_string(&path).map_err(|e| format!("Could not read file: {e}"))?;
-        parse_bookmarks_file_str(filename, &raw)?
+        parse_bookmarks_file_str(filename, &file_text(&path)?)?
     };
     unless_empty(ImportBundle { home: ImportedSpace { bookmarks, ..Default::default() }, ..Default::default() }, "No web bookmarks found in this file.").map(Some)
 }

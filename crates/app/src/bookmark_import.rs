@@ -218,7 +218,7 @@ pub fn read_bookmarks_file(path: &Path) -> Result<BookmarkPreview, String> {
     {
         parse_safari_bookmarks_json(&migrate::plist_json(path)?)?
     } else {
-        let content = std::fs::read_to_string(path).map_err(|e| format!("Could not read file: {e}"))?;
+        let content = migrate::file_text(path)?;
         parse_bookmarks_file_str(filename, &content)?
     };
     let preview = group_bookmarks(raw);

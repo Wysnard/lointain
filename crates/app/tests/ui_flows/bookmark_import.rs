@@ -181,6 +181,10 @@ INSERT INTO moz_places VALUES (1, 'https://alpenverein.it/huts', 'Alpenverein Hu
 INSERT INTO moz_bookmarks VALUES (10, 2, NULL, 1, 0, 'Mountain Huts');
 INSERT INTO moz_bookmarks VALUES (11, 1, 1, 10, 0, 'Alpenverein Huts');";
     rusqlite::Connection::open(&places).unwrap().execute_batch(sql).unwrap();
+    // A file that is something else is said in words.
+    let zip = dir.join("export.zip");
+    std::fs::write(&zip, [0x50, 0x4b, 3, 4, 0xff, 0xfe, 0x9c]).unwrap();
+    assert!(bookmark_import::load_file_sync(&mut s, &zip).unwrap_err().starts_with("This is not a bookmarks file."));
     bookmark_import::load_browser_profile_sync(&mut s, BrowserKind::Firefox, &ff_dir).unwrap();
     assert_eq!(s.bookmark_import.preview.folders.len(), 1);
     assert_eq!(s.bookmark_import.preview.folders[0].name, "Mountain Huts");
@@ -694,4 +698,29 @@ fn bookmarks_of_an_older_lointain_are_found_and_not_copied() {
     assert!(said(&rt, "10 links from Chrome are kept in Work already, and come here too."));
     assert_eq!(rt.state.bookmark_import.plan.as_ref().unwrap().bookmarks_added, 10);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Chrome and then Arc with the same links in it: Arc's Spaces come whole.
+#[test]
+fn arc_comes_whole_after_a_chrome_with_the_same_links() {
+    let home = temp_fixture_dir("both-home");
+    let mut rt = settled_scene("settings-general-import-plan", (1280.0, 860.0));
+    rt.state.dir = home.clone();
+    rt.update(|s, _| {
+        let arc = s.bookmark_import.found.clone().unwrap().unwrap();
+        let links = arc.spaces.iter().flat_map(|a| a.kept.iter().chain(&a.bookmarks)).cloned().collect();
+        let chrome = ImportBundle { home: ImportedSpace { source: "chrome/Default".into(), bookmarks: links, ..Default::default() }, ..Default::default() };
+        let rest = lointain::migrate::Rest::In(s.b.active_space);
+        lointain::migrate::bring(s, &rest, &chrome);
+        lointain::move_in::replan(s);
+    });
+    let plan = rt.state.bookmark_import.plan.clone().unwrap();
+    rt.frame(1.0 / 60.0);
+    rt.click("settings-import-everything");
+    rt.frame(1.0 / 60.0);
+    let sum = &rt.state.bookmark_import.moved.as_ref().unwrap().summary;
+    assert_eq!((sum, sum.bookmarks_added, sum.elsewhere_stay), (&plan, 6, false));
+    let studio = rt.state.b.spaces.iter().find(|sp| sp.name == "Studio").unwrap();
+    assert!(studio.folders.iter().any(|f| f.name == "Reference") && studio.folders.iter().any(|f| f.name == "Invoices"));
+    let _ = std::fs::remove_dir_all(&home);
 }

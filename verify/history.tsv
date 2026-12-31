@@ -8437,3 +8437,11 @@ ts	id	event	commit	hash	note	result
 2026-12-31T07:31:33Z	bookmark-import	sync	dc6bf090	68112239e89dfdc4	judge round 6: links kept elsewhere are said, and what an older Lointain brought is recognised	holds
 2026-12-31T07:31:34Z	import-sources	run	dc6bf090	48a33a7cb1b90a80	exit 0, 0.2 s	holds
 2026-12-31T07:31:34Z	import-sources	sync	dc6bf090	48a33a7cb1b90a80	judge round 6: links kept elsewhere are said, and what an older Lointain brought is recognised	holds
+2026-12-31T07:43:40Z	duplicate-and-import	mutate	0815bfea	050f4ba25d06222c	killed 25, survived 0, invalid 0. 25 planted. Report in verify/mutation/duplicate-and-import.txt	killed 25 of 25
+2026-12-31T07:46:53Z	duplicate-and-import	mutate	0815bfea	ab6c771e45db3b06	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/duplicate-and-import.txt	killed 26 of 26
+2026-12-31T07:46:53Z	duplicate-and-import	run	0815bfea	ab6c771e45db3b06	exit 0, 0.5 s	holds
+2026-12-31T07:46:53Z	duplicate-and-import	sync	0815bfea	ab6c771e45db3b06	judge round 7: links of another browser are no earlier import, and what stays out can be asked for	holds
+2026-12-31T07:46:53Z	bookmark-import	run	0815bfea	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T07:46:54Z	bookmark-import	sync	0815bfea	68112239e89dfdc4	judge round 7: links of another browser are no earlier import, and what stays out can be asked for	holds
+2026-12-31T07:46:54Z	import-sources	run	0815bfea	48a33a7cb1b90a80	exit 0, 0.2 s	holds
+2026-12-31T07:46:54Z	import-sources	sync	0815bfea	48a33a7cb1b90a80	judge round 7: links of another browser are no earlier import, and what stays out can be asked for	holds

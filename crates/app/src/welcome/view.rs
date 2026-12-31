@@ -514,6 +514,9 @@ fn format_import_counts(summary: &ImportSummary) -> String {
         _ => String::new(),
     };
     let mut words = if parts.is_empty() { "Everything is already here.".to_string() } else { format!("Moved in{into}: {}.", parts.join(" · ")) };
+    if summary.elsewhere_stay {
+        words += &format!(" {} kept in {} already, and did not come again.", if summary.elsewhere == 1 { "1 link is".to_string() } else { format!("{} links are", summary.elsewhere) }, summary.elsewhere_in.join(" and "));
+    }
     if summary.left_out > 0 {
         words += &format!(" {} left behind, not web pages.", summary.left_out);
     }
