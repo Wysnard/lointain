@@ -985,69 +985,88 @@ fn download_survives_held_page_closure_and_preserves_retry_jar() {
     assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Downloaded data.csv"));
 }
 
-/// Characterization of `set_newer_page_aside` + `give_page` cleanup parity:
-/// 1. When a kept link is closed before its first `Event::Loading` / `Event::Zoom` (so `secure`
-///    and `zoom` are `None` on the held page), reopened via real events (acquiring `nav`, `secure`,
-///    `zoom`, and `pending`), and then undone back to the older held page, `set_newer_page_aside`
-///    removes only `nav`, while `zoom`, `secure`, and `pending` leak onto the restored tab.
-/// 2. Worse (P0 user-facing bug for A2/A3): if the reopened newer page FAILS (`Event::LoadFailed`
-///    sets `recovery`), Undo calls `set_newer_page_aside` -> `hold_or_close` (which removes
-///    `created` and closes the failed page), then `give_page` calls `sleep::let_page_go`, which
-///    returns early because `created` is already empty. As a result, `is_recovery_tab(id)` stays
-///    `true` after Undo promotes the live held page, leaving the error screen covering the user's
-///    restored text!
+/// Invariant: when Undo swaps a kept link back to an older held page (`set_newer_page_aside` +
+/// `give_page`), the newer page's `nav` state is cleared so back/forward buttons do not leak from
+/// the discarded page.
 #[test]
-fn kept_link_swap_characterizes_set_newer_page_aside_cleanup_parity() {
+fn kept_link_swap_clears_nav_on_undo() {
     let (mut rt, replay) = live();
     let t = open(&mut rt, "https://kept.example/start");
     rt.state.b.keep_tab(t).unwrap();
-    // Naturally absent `zoom` and `secure` (no Zoom/Loading event delivered yet).
+    rt.state.close(t);
+    answer(&mut rt, &replay, 1, "typing");
+
+    rt.state.select(t);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Loading { tab: t.0, loading: false, back: false, forward: true, secure: true });
+    assert_eq!(rt.state.nav.get(&t).map(|n| (n.back, n.forward)), Some((false, true)));
+
+    undo(&mut rt);
+    settle(&mut rt);
+    assert_eq!(rt.state.nav.get(&t).map(|n| (n.back, n.forward)), None, "set_newer_page_aside must clear newer page's nav on Undo");
+}
+
+/// Known P1 bug (owner: PR A2): when Undo swaps a kept link back to an older held page whose
+/// `zoom` or `secure` was `None`, `set_newer_page_aside` only clears `nav` (and `hold_or_close`
+/// already removed `created`, making `give_page`'s `let_page_go` a no-op), so the discarded newer
+/// page's `zoom`, `secure`, and `pending` leak onto the restored tab.
+#[test]
+fn known_bug_kept_link_swap_leaks_newer_zoom_secure_and_pending() {
+    let (mut rt, replay) = live();
+    let t = open(&mut rt, "https://kept.example/start");
+    rt.state.b.keep_tab(t).unwrap();
     assert!(rt.state.zoom.get(&t).is_none() && rt.state.secure.get(&t).is_none());
     rt.state.close(t);
     answer(&mut rt, &replay, 1, "typing");
 
-    // 1. Reopen the kept link and populate `nav`, `secure`, `zoom`, and `pending` through real flows.
     rt.state.select(t);
     settle(&mut rt);
     deliver(&mut rt, &replay, Event::Loading { tab: t.0, loading: false, back: false, forward: true, secure: true });
     deliver(&mut rt, &replay, Event::Zoom { tab: t.0, percent: 150, can_in: true, can_out: true });
     rt.state.navigate_active("https://kept.example/pending");
     settle(&mut rt);
-    assert_eq!(rt.state.nav.get(&t).map(|n| (n.back, n.forward)), Some((false, true)));
-    assert_eq!(rt.state.secure.get(&t).copied(), Some(true));
-    assert_eq!(rt.state.zoom.get(&t).copied(), Some(lointain::zoom::ZoomLevel { percent: 150, can_in: true, can_out: true }));
-    assert_eq!(rt.state.pending.get(&t).map(String::as_str), Some("https://kept.example/pending"));
 
-    // Undo sets the newer page aside (`set_newer_page_aside`) and gives back held page 1 (`give_page`).
     undo(&mut rt);
     settle(&mut rt);
-    assert_eq!(rt.state.nav.get(&t).map(|n| (n.back, n.forward)), None, "nav cleared by set_newer_page_aside (and held page 1 had nav=None)");
+    let mut leaked = Vec::new();
+    if rt.state.zoom.contains_key(&t) {
+        leaked.push("zoom");
+    }
+    if rt.state.secure.contains_key(&t) {
+        leaked.push("secure");
+    }
+    if rt.state.pending.contains_key(&t) {
+        leaked.push("pending");
+    }
     assert_eq!(
-        rt.state.zoom.get(&t).copied(),
-        Some(lointain::zoom::ZoomLevel { percent: 150, can_in: true, can_out: true }),
-        "current A1 parity discrepancy for A2/A3: set_newer_page_aside leaves zoom when restored held page has zoom=None"
+        leaked,
+        vec!["zoom", "secure", "pending"],
+        "This A2 P1 bug looks fixed (or partially fixed)! Change this assertion to expect empty `leaked`, rename this test, and update verify/ledger.tsv."
     );
-    assert_eq!(rt.state.secure.get(&t).copied(), Some(true), "current A1 parity discrepancy for A2/A3: set_newer_page_aside leaves secure when restored held page has secure=None");
-    assert_eq!(rt.state.pending.get(&t).map(String::as_str), Some("https://kept.example/pending"), "current A1 parity discrepancy for A2/A3: set_newer_page_aside leaves pending");
+}
 
-    // 2. Failed newer page case (P0 for A2/A3): close kept link `t2` with typed text, reopen it,
-    //    let the new page fail (`Event::LoadFailed` -> `recovery` set), then Undo.
-    let t2 = open(&mut rt, "https://kept-fail.example/draft");
-    rt.state.b.keep_tab(t2).unwrap();
-    rt.state.close(t2);
-    // Held key seq is now 3 (1 = t's original, 2 = t's newer page set aside on Undo, 3 = t2).
-    answer(&mut rt, &replay, 3, "typing");
+/// Known P0 user-facing bug (owner: PR A3): if a kept link is closed with typed text, reopened,
+/// and the newer page fails (`Event::LoadFailed` sets `recovery`), pressing Undo promotes the
+/// live held draft while leaving `is_recovery_tab(id) == true`, hiding the user's restored page
+/// behind the error screen.
+#[test]
+fn known_bug_undo_leaves_the_error_screen_over_a_restored_kept_link() {
+    let (mut rt, replay) = live();
+    let t = open(&mut rt, "https://kept-fail.example/draft");
+    rt.state.b.keep_tab(t).unwrap();
+    rt.state.close(t);
+    answer(&mut rt, &replay, 1, "typing");
 
-    rt.state.select(t2);
+    rt.state.select(t);
     settle(&mut rt);
-    deliver(&mut rt, &replay, Event::LoadFailed(t2.0, "https://kept-fail.example/draft".into()));
-    assert!(rt.state.is_recovery_tab(t2), "newer reopened page entered recovery state");
+    deliver(&mut rt, &replay, Event::LoadFailed(t.0, "https://kept-fail.example/draft".into()));
+    assert!(rt.state.is_recovery_tab(t), "newer reopened page entered recovery state");
 
     let sent = sent_by(&mut rt, &replay, |rt| undo(rt));
-    assert!(sent.contains(&Command::CloseTab(t2.0)), "failed newer page is closed (not held): {sent:?}");
-    assert!(sent.contains(&Command::PromoteTab { from: HELD_BASE + 3, to: t2.0 }), "held draft page is promoted back: {sent:?}");
+    assert!(sent.contains(&Command::CloseTab(t.0)), "failed newer page is closed (not held): {sent:?}");
+    assert!(sent.contains(&Command::PromoteTab { from: HELD_BASE + 1, to: t.0 }), "held draft page is promoted back: {sent:?}");
     assert!(
-        rt.state.is_recovery_tab(t2),
-        "known P0 A2/A3 bug: set_newer_page_aside leaves recovery set, so the error screen hides the Undo-restored held page"
+        rt.state.is_recovery_tab(t),
+        "This A3 P0 bug looks fixed! Undo cleared the error screen on the restored kept link. Flip this assertion to assert!(!rt.state.is_recovery_tab(t)), rename this test, and update verify/ledger.tsv."
     );
 }

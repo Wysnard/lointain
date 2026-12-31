@@ -4282,20 +4282,46 @@ mod tests {
         PREVIEW_HOST_TAB.with(|m| m.borrow_mut().insert(998, to));
         close_tab(to);
 
-        PENDING.with(|p| assert!(!p.borrow().iter().any(|(k, _, _)| *k == to)));
-        JAR_WAIT.with(|w| assert!(w.borrow().get(&jar).is_none_or(|v| v.is_empty())));
-        HELD.with(|h| assert!(h.borrow().get(&jar).is_none_or(|v| v.is_empty())));
-        PREVIEW_HOST_TAB.with(|m| assert!(!m.borrow().contains_key(&998)));
-        LAST_LINK_STATUS.with(|m| assert!(!m.borrow().contains_key(&to)));
-        TAB_ZOOM.with(|z| assert!(!z.borrow().contains_key(&to)));
-        PENDING_MUTE.with(|m| assert!(!m.borrow().contains_key(&to)));
-        assert!(!MEDIA_ACCESS.lock().unwrap().contains(&to));
-        assert_eq!(last_load_error(to), None);
-        assert!(!PENDING_SITE_CDP.lock().unwrap().contains_key(&usage_id));
-        // Current parity: LEFT_TABS is managed by Host::RunLeft (not close_tab). DOWNLOAD_TABS
-        // stays keyed to `to` ONLY in this headless unit test because `TABS` has no live `TabWin`;
-        // with a live `TabWin`, `close_tab` moves the page to `LINGERING` and rekeys DOWNLOAD_TABS.
-        assert!(LEFT_TABS.lock().unwrap().contains_key(&to), "current parity: close_tab leaves LEFT_TABS to Host::RunLeft");
+        let mut leftovers = Vec::new();
+        if PENDING.with(|p| p.borrow().iter().any(|(k, _, _)| *k == to)) {
+            leftovers.push("PENDING");
+        }
+        if JAR_WAIT.with(|w| w.borrow().get(&jar).is_some_and(|v| !v.is_empty())) {
+            leftovers.push("JAR_WAIT");
+        }
+        if HELD.with(|h| h.borrow().get(&jar).is_some_and(|v| !v.is_empty())) {
+            leftovers.push("HELD");
+        }
+        if PREVIEW_HOST_TAB.with(|m| m.borrow().contains_key(&998)) {
+            leftovers.push("PREVIEW_HOST_TAB");
+        }
+        if LAST_LINK_STATUS.with(|m| m.borrow().contains_key(&to)) {
+            leftovers.push("LAST_LINK_STATUS");
+        }
+        if TAB_ZOOM.with(|z| z.borrow().contains_key(&to)) {
+            leftovers.push("TAB_ZOOM");
+        }
+        if PENDING_MUTE.with(|m| m.borrow().contains_key(&to)) {
+            leftovers.push("PENDING_MUTE");
+        }
+        if MEDIA_ACCESS.lock().unwrap().contains(&to) {
+            leftovers.push("MEDIA_ACCESS");
+        }
+        if last_load_error(to).is_some() {
+            leftovers.push("LAST_LOAD_ERROR");
+        }
+        if PENDING_SITE_CDP.lock().unwrap().contains_key(&usage_id) {
+            leftovers.push("PENDING_SITE_CDP");
+        }
+        assert_eq!(leftovers, Vec::<&str>::new(), "close_tab leaked engine per-tab tables");
+        // Current parity (PR A4): LEFT_TABS is managed by Host::RunLeft (not close_tab).
+        // DOWNLOAD_TABS stays keyed to `to` ONLY in this headless unit test because `TABS` has no
+        // live `TabWin`; with a live `TabWin`, `close_tab` moves the page to `LINGERING` and rekeys
+        // DOWNLOAD_TABS.
+        assert!(
+            LEFT_TABS.lock().unwrap().contains_key(&to),
+            "This A4 parity note looks updated: close_tab now cleans LEFT_TABS directly. Flip this assertion to assert!(!contains_key) and update verify/ledger.tsv."
+        );
         assert_eq!(DOWNLOAD_TABS.lock().unwrap().get(&9901).copied(), Some(to), "headless no-TabWin path does not delete DOWNLOAD_TABS");
 
         // Clean up global/thread-local test state.
@@ -4412,7 +4438,15 @@ mod tests {
         }
         // LINK_PREVIEW range (stops before hidden helpers and ANCHOR/POPOVER).
         for k in [LINK_PREVIEW_BASE, LINK_PREVIEW_BASE + 1, MIRROR - 1] {
-            assert!(!is_silenced_key(k) && !is_lingering_key(k) && !is_held_key(k) && is_preview_key(k) && !is_hidden_helper(k), "preview key {k}");
+            assert!(
+                !is_silenced_key(k) && !is_lingering_key(k) && !is_held_key(k) && is_preview_key(k) && !is_hidden_helper(k),
+                "preview key {k} misclassified (silenced={}, lingering={}, held={}, preview={}, helper={})",
+                is_silenced_key(k),
+                is_lingering_key(k),
+                is_held_key(k),
+                is_preview_key(k),
+                is_hidden_helper(k),
+            );
         }
         // Hidden helpers.
         for k in [MIRROR, SWEEPER, MANAGER] {
@@ -4425,15 +4459,17 @@ mod tests {
     }
 
     /// Agent-owned page restrictions (`RUN_TABS`, `HELD_RUN_TABS`, `LEFT_TABS`, `saves_nothing`)
-    /// transfer across `promote_tab` into held keys and back, and clean up on `close_tab`.
+    /// transfer into `HELD_RUN_TABS` when a tab is held, clear on `close_tab`, and unlock when
+    /// `person_acted` fires on an open left page. (Promoting a held page back drops `HELD_RUN_TABS`
+    /// without re-adding to `RUN_TABS`/`LEFT_TABS`; pinned separately in
+    /// `known_bug_promote_tab_drops_run_and_left_restrictions_after_hold` for PR A4.)
     #[test]
     fn run_tab_restrictions_follow_hold_promote_and_close() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         let tab: TabKey = 501;
         let held_key: TabKey = HELD_BASE + 501;
-        let restored: TabKey = 502;
 
-        // 1. Active run tab -> held -> app removes original from RUN_TABS -> held page still
+        // 1. Active run tab -> held -> app removes original from RUN_TABS -> held page stays
         //    protected by HELD_RUN_TABS until closed.
         set_run_tabs(vec![tab]);
         assert!(is_run_tab(tab) && saves_nothing(tab));
@@ -4444,42 +4480,49 @@ mod tests {
         close_tab(held_key);
         assert!(!is_run_tab(held_key) && !saves_nothing(held_key), "close_tab clears HELD_RUN_TABS");
 
-        // 2. Active run tab -> held -> promoted back to a real tab key: HELD_RUN_TABS drops the
-        //    held key and does not mutate RUN_TABS. NOTE FOR A4: while the run is still active,
-        //    this leaves a transient window between `Command::PromoteTab` and the app's next
-        //    `Host::RunTabs` sync where `restored` is in neither set (`saves_nothing == false`).
+        // 2. Open left page stays restricted until `person_acted` unlocks downloads.
+        set_left_tabs(vec![tab]);
+        assert!(saves_nothing(tab) && !is_run_tab(tab));
+        person_acted(tab);
+        assert!(!saves_nothing(tab), "person_acted unlocks downloads on an open left page");
+        set_left_tabs(vec![]);
+        set_run_tabs(vec![]);
+    }
+
+    /// Known P0 bug (owner: PR A4): promoting a held agent-owned or untouched left page back to a
+    /// regular tab key drops `HELD_RUN_TABS` without restoring `RUN_TABS` or `LEFT_TABS`. For an
+    /// active run this opens a transient unprotected window until the next `Host::RunTabs` poll;
+    /// for a finished run's untouched left page, `set_left_tabs(vec![])` already erased `held_key`
+    /// while held so `saves_nothing(restored)` is permanently `false` after Undo.
+    #[test]
+    fn known_bug_promote_tab_drops_run_and_left_restrictions_after_hold() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        let tab: TabKey = 505;
+        let held_key: TabKey = HELD_BASE + 505;
+        let restored: TabKey = 506;
+
+        // 1. Active run tab -> held -> promoted back: transient unprotected gap until Host::RunTabs.
         set_run_tabs(vec![tab]);
         promote_tab(tab, held_key);
         set_run_tabs(vec![]);
         promote_tab(held_key, restored);
         assert!(!is_run_tab(held_key), "HELD_RUN_TABS cleared when promoted off held key");
-        assert!(!is_run_tab(restored) && !saves_nothing(restored), "known A4 gap: active run relies on next Host::RunTabs resync");
+        assert!(
+            !saves_nothing(restored),
+            "This A4 bug looks fixed! Active run tab kept saves_nothing across promote_tab. Flip this assertion to assert!(saves_nothing(restored)), rename this test, and update verify/ledger.tsv."
+        );
 
-        // 3. Untouched LEFT_TABS page: while open, `person_acted` unlocks downloads; across
-        //    Close + Undo, the app's `sync_tabs` (`agent_task.rs`) drops the closed tab from
-        //    `tasks.left` and sends `Host::RunLeft([])` (`set_left_tabs(vec![])`), which removes
-        //    `held_key` from `LEFT_TABS`. `HELD_RUN_TABS` still protects `held_key` while held,
-        //    but after `promote_tab(held_key, restored)` BOTH sets lack `restored`, so
-        //    `saves_nothing(restored)` is PERMANENTLY false (known A4 security gap; app never
-        //    re-adds a finished run's tab to `RunLeft` or `RunTabs`).
+        // 2. Finished run's untouched left page -> held -> app sends Host::RunLeft([]) -> promoted
+        //    back -> download protection is permanently lost.
         set_left_tabs(vec![tab]);
-        assert!(saves_nothing(tab) && !is_run_tab(tab));
-        person_acted(tab);
-        assert!(!saves_nothing(tab), "person_acted unlocks downloads on an open left page");
-
-        set_left_tabs(vec![]);
-        set_left_tabs(vec![tab]);
-        assert!(saves_nothing(tab));
         promote_tab(tab, held_key);
-        assert!(is_run_tab(held_key) && saves_nothing(held_key), "untouched left page enters HELD_RUN_TABS and LEFT_TABS while held");
-        // Real app poll immediately sends Host::RunLeft([]) after the tab closes.
+        assert!(is_run_tab(held_key) && saves_nothing(held_key));
         set_left_tabs(vec![]);
         assert!(is_run_tab(held_key) && saves_nothing(held_key), "HELD_RUN_TABS keeps held key protected even after RunLeft([])");
         promote_tab(held_key, restored);
-        assert!(!is_run_tab(held_key) && !is_run_tab(restored));
         assert!(
             !saves_nothing(restored),
-            "known A4 bug: set_left_tabs([]) erased held_key from LEFT_TABS, so Undo permanently drops saves_nothing on a finished run's untouched page"
+            "This A4 P0 bug looks fixed! Finished-run untouched page kept saves_nothing after Close+Undo. Flip this assertion to assert!(saves_nothing(restored)), rename this test, and update verify/ledger.tsv."
         );
         set_left_tabs(vec![]);
         set_run_tabs(vec![]);

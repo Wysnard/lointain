@@ -1,4 +1,4 @@
-$ sh verify/cargo-test.sh -q -p lointain-engine --lib -- reserved_key_ranges run_tab_restrictions calls_and_per_tab_maps hold_tab_on_missing drop_jar_and_end_private lingering_page_silences event_tab_key_purges held_page_freeze_policy a_first_paint_is_told_from_the_rest closing_page_saves_nothing
+$ sh verify/cargo-test.sh -q -p lointain-engine --lib -- tests::reserved_key_ranges tests::run_tab_restrictions tests::known_bug_promote_tab_drops_run_and_left_restrictions_after_hold tests::calls_and_per_tab_maps tests::hold_tab_on_missing tests::drop_jar_and_end_private tests::lingering_page_silences tests::event_tab_key_purges tests::closing_page_saves_nothing site_cdp::tests::held_page_freeze_policy loading::tests::a_first_paint_is_told_from_the_rest
 mutate page-lifecycle-engine
 files crates/engine/src/lib.rs, crates/engine/src/site_cdp.rs, crates/engine/src/loading.rs
 planted 12 edits from the list you wrote.

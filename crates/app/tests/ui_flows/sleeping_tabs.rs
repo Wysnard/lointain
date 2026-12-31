@@ -1421,10 +1421,36 @@ fn seed_parity_tab_maps(s: &mut State, ids: &[TabId]) {
     }
 }
 
+fn leaked_page_maps(s: &State, id: TabId) -> Vec<&'static str> {
+    let mut leaked = Vec::new();
+    if s.created.contains(&id) {
+        leaked.push("created");
+    }
+    if s.page_jars.contains_key(&id) {
+        leaked.push("page_jars");
+    }
+    if s.nav.contains_key(&id) {
+        leaked.push("nav");
+    }
+    if s.secure.contains_key(&id) {
+        leaked.push("secure");
+    }
+    if s.recovery.contains_key(&id) {
+        leaked.push("recovery");
+    }
+    if s.pending.contains_key(&id) {
+        leaked.push("pending");
+    }
+    if s.zoom.contains_key(&id) {
+        leaked.push("zoom");
+    }
+    leaked
+}
+
 /// Cleanup parity for `put_to_sleep` (`sleep_tab`): clears page-only maps (`created`, `page_jars`,
 /// `nav`, `secure`, `recovery`, `pending`, `zoom`, audio playing) while keeping tab identity,
-/// favicon, mute, hover thumbnail, and keep-awake pin; documents current A1 parity leftovers
-/// (`transient_download_tabs`, `hint_questions`, and `find.tab`/`link_status` waiting for poll).
+/// favicon, mute, hover thumbnail, and keep-awake pin. (Current `put_to_sleep` leftovers are
+/// pinned separately in `known_bug_put_to_sleep_leaves_transient_download_and_hint_questions`.)
 #[test]
 fn cleanup_parity_put_to_sleep_clears_page_state_and_characterizes_leftovers() {
     let (mut rt, _replay) = awake(&["https://sleep-target.example/login", "https://active-stay.example/"]);
@@ -1446,18 +1472,10 @@ fn cleanup_parity_put_to_sleep_clears_page_state_and_characterizes_leftovers() {
         });
         assert!(s.recovery.contains_key(&sleep_id), "precondition: recovery seeded before sleep");
         assert!(s.sleep_tab(sleep_id, tx.clock()));
-        assert_eq!(s.find.tab, Some(sleep_id), "current A1 parity: put_to_sleep itself leaves find.tab to poll");
-        assert_eq!(s.link_status.active.as_ref().map(|a| a.tab), Some(sleep_id), "current A1 parity: put_to_sleep itself leaves link_status to poll");
     });
     settle(&mut rt);
 
-    assert!(!rt.state.created.contains(&sleep_id));
-    assert!(!rt.state.page_jars.contains_key(&sleep_id));
-    assert!(!rt.state.nav.contains_key(&sleep_id));
-    assert!(!rt.state.secure.contains_key(&sleep_id));
-    assert!(!rt.state.recovery.contains_key(&sleep_id), "put_to_sleep clears seeded recovery");
-    assert!(!rt.state.pending.contains_key(&sleep_id));
-    assert!(!rt.state.zoom.contains_key(&sleep_id));
+    assert_eq!(leaked_page_maps(&rt.state, sleep_id), Vec::<&str>::new(), "put_to_sleep leaked page-lifetime maps");
     assert!(!rt.state.audio.is_playing(sleep_id), "sleep clears playing state");
     assert!(rt.state.audio.is_tab_muted(sleep_id), "sleep preserves tab mute");
     assert!(rt.state.favicons.contains_key(&sleep_id) && rt.state.favicon_origin.contains_key(&sleep_id), "sleep preserves favicon");
@@ -1468,9 +1486,51 @@ fn cleanup_parity_put_to_sleep_clears_page_state_and_characterizes_leftovers() {
     assert!(rt.state.hover_preview.cache.peek(sleep_id, &sleep_url, nav_gen).is_some(), "sleep preserves hover snapshot");
     assert_eq!(rt.state.find.tab, None, "find::poll reconciles stale find.tab on the next frame");
     assert_eq!(rt.state.link_status.active, None, "link_status::poll reconciles stale link_status on the next frame");
-    assert!(rt.state.transient_download_tabs.contains(&sleep_id), "current A1 parity: put_to_sleep leaves transient_download_tabs");
-    assert!(rt.state.hint_questions.values().any(|t| *t == sleep_id), "current A1 parity: put_to_sleep leaves hint_questions");
     assert_state_invariants(&rt.state, "cleanup-parity-put-to-sleep");
+}
+
+/// Known P2 parity bug (owner: PR A2): `put_to_sleep` currently leaves `transient_download_tabs`
+/// and `hint_questions` populated and leaves `find.tab`/`link_status` for next-frame `poll`.
+#[test]
+fn known_bug_put_to_sleep_leaves_transient_download_and_hint_questions() {
+    let (mut rt, _replay) = awake(&["https://sleep-target.example/login", "https://active-stay.example/"]);
+    let sleep_id = TabId(3);
+    rt.update(|s, _| {
+        seed_parity_tab_maps(s, &[sleep_id]);
+    });
+    settle(&mut rt);
+
+    let mut immediate_leftovers = Vec::new();
+    rt.update(|s, tx| {
+        s.find.tab = Some(sleep_id);
+        s.link_status.active = Some(lointain::link_status::ActiveStatus {
+            tab: sleep_id,
+            raw_url: "https://hover.example/".into(),
+            formatted: lointain_core::link_status::format_link_url("https://hover.example/").unwrap(),
+            dodge_right: false,
+        });
+        assert!(s.sleep_tab(sleep_id, tx.clock()));
+        if s.find.tab == Some(sleep_id) {
+            immediate_leftovers.push("find.tab");
+        }
+        if s.link_status.active.as_ref().map(|a| a.tab) == Some(sleep_id) {
+            immediate_leftovers.push("link_status");
+        }
+    });
+    settle(&mut rt);
+
+    let mut persistent_leftovers = Vec::new();
+    if rt.state.transient_download_tabs.contains(&sleep_id) {
+        persistent_leftovers.push("transient_download_tabs");
+    }
+    if rt.state.hint_questions.values().any(|t| *t == sleep_id) {
+        persistent_leftovers.push("hint_questions");
+    }
+    assert_eq!(
+        (immediate_leftovers, persistent_leftovers),
+        (vec!["find.tab", "link_status"], vec!["transient_download_tabs", "hint_questions"]),
+        "This A2 P2 parity bug looks fixed! `put_to_sleep` now cleans these fields immediately. Flip this assertion to expect empty leftovers, rename this test, and update verify/ledger.tsv."
+    );
 }
 
 /// Cleanup parity for closing a kept link (`hold_or_close` + `forget_tab(keep_icon = true)`):
@@ -1522,13 +1582,29 @@ fn cleanup_parity_forget_tab_kept_link_closes_popovers_and_keeps_icon() {
     });
     settle(&mut rt);
 
-    assert!(!rt.state.created.contains(&kept_id) && !rt.state.page_jars.contains_key(&kept_id));
-    assert!(!rt.state.transient_download_tabs.contains(&kept_id));
-    assert!(!rt.state.nav.contains_key(&kept_id) && !rt.state.secure.contains_key(&kept_id) && !rt.state.pending.contains_key(&kept_id) && !rt.state.zoom.contains_key(&kept_id));
-    assert!(!rt.state.hint_questions.values().any(|t| *t == kept_id));
-    assert_eq!(rt.state.find.tab, None);
-    assert_eq!(rt.state.link_status.active, None);
-    assert!(rt.state.site_info.is_none() && rt.state.zoom_popover.is_none() && rt.state.nav_history.open.is_none(), "forget_tab closes tab-bound popovers");
+    let mut leftovers = leaked_page_maps(&rt.state, kept_id);
+    if rt.state.transient_download_tabs.contains(&kept_id) {
+        leftovers.push("transient_download_tabs");
+    }
+    if rt.state.hint_questions.values().any(|t| *t == kept_id) {
+        leftovers.push("hint_questions");
+    }
+    if rt.state.find.tab.is_some() {
+        leftovers.push("find.tab");
+    }
+    if rt.state.link_status.active.is_some() {
+        leftovers.push("link_status");
+    }
+    if rt.state.site_info.is_some() {
+        leftovers.push("site_info");
+    }
+    if rt.state.zoom_popover.is_some() {
+        leftovers.push("zoom_popover");
+    }
+    if rt.state.nav_history.open.is_some() {
+        leftovers.push("nav_history");
+    }
+    assert_eq!(leftovers, Vec::<&str>::new(), "forget_tab(keep_icon=true) leaked per-tab state");
     assert!(!rt.state.audio.is_playing(kept_id) && !rt.state.audio.is_tab_muted(kept_id), "forget_tab drops tab audio state (held page saved a copy)");
     assert!(rt.state.favicons.contains_key(&kept_id) && rt.state.favicon_origin.contains_key(&kept_id), "keep_icon=true preserves favicon");
     assert!(rt.state.held.tabs().contains(&kept_id), "hold_or_close captured live page before forget_tab");
@@ -1560,22 +1636,39 @@ fn cleanup_parity_forget_tab_regular_and_failed_tab_clears_all_maps() {
     rt.state.close(regular_id);
     settle(&mut rt);
 
-    assert!(!rt.state.created.contains(&regular_id) && !rt.state.page_jars.contains_key(&regular_id));
-    assert!(!rt.state.transient_download_tabs.contains(&regular_id));
-    assert!(!rt.state.nav.contains_key(&regular_id) && !rt.state.secure.contains_key(&regular_id) && !rt.state.pending.contains_key(&regular_id) && !rt.state.zoom.contains_key(&regular_id));
-    assert!(!rt.state.favicons.contains_key(&regular_id) && !rt.state.favicon_origin.contains_key(&regular_id), "keep_icon=false clears favicon");
-    assert!(!rt.state.hint_questions.values().any(|t| *t == regular_id));
-    assert_eq!(rt.state.find.tab, None);
-    assert_eq!(rt.state.link_status.active, None);
-    assert_eq!(rt.state.hovered, None);
-    assert_eq!(rt.state.focused_tab, None);
+    let mut leftovers = leaked_page_maps(&rt.state, regular_id);
+    if rt.state.transient_download_tabs.contains(&regular_id) {
+        leftovers.push("transient_download_tabs");
+    }
+    if rt.state.favicons.contains_key(&regular_id) {
+        leftovers.push("favicons");
+    }
+    if rt.state.favicon_origin.contains_key(&regular_id) {
+        leftovers.push("favicon_origin");
+    }
+    if rt.state.hint_questions.values().any(|t| *t == regular_id) {
+        leftovers.push("hint_questions");
+    }
+    if rt.state.find.tab.is_some() {
+        leftovers.push("find.tab");
+    }
+    if rt.state.link_status.active.is_some() {
+        leftovers.push("link_status");
+    }
+    if rt.state.hovered.is_some() {
+        leftovers.push("hovered");
+    }
+    if rt.state.focused_tab.is_some() {
+        leftovers.push("focused_tab");
+    }
+    assert_eq!(leftovers, Vec::<&str>::new(), "forget_tab(keep_icon=false) leaked per-tab state");
     assert!(!rt.state.audio.is_playing(regular_id) && !rt.state.audio.is_tab_muted(regular_id));
     assert!(rt.state.held.tabs().contains(&regular_id), "hold_or_close captured live page before forget_tab");
 
     assert!(rt.state.recovery.contains_key(&broken_id));
     rt.state.close(broken_id);
     settle(&mut rt);
-    assert!(!rt.state.recovery.contains_key(&broken_id), "forget_tab clears seeded recovery");
+    assert_eq!(leaked_page_maps(&rt.state, broken_id), Vec::<&str>::new(), "forget_tab on failed tab leaked page maps");
     assert!(!rt.state.held.tabs().contains(&broken_id), "failed tab is never held");
     assert_state_invariants(&rt.state, "cleanup-parity-regular-and-failed");
 }

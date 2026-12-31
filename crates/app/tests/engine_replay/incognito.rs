@@ -643,7 +643,10 @@ fn closing_last_private_tabs_via_folder_or_multi_select_ends_private_browsing() 
 /// private LinkPreview, private downloads, find state, and bar query are all active alongside
 /// normal-space live/held/QuickPreview/download/history state, `end_private()` closes every
 /// private page (preview, live, and held) strictly BEFORE `Command::EndPrivate`, purges all
-/// private state, ignores late private downloads, and leaves all normal-space state intact.
+/// private state, ignores late private downloads while private is closed, and leaves all
+/// normal-space state intact. (Reopening a fresh private session while an ended session's
+/// download still fires updates leaks that download into the new session; pinned separately in
+/// `known_bug_reopening_private_session_leaks_prior_sessions_download` for PR A4.)
 #[test]
 fn end_private_tears_down_live_held_and_preview_pages_before_end_private_while_preserving_normal_state() {
     use lointain_engine::{Download, DownloadState, HELD_BASE, LINK_PREVIEW_BASE};
@@ -760,19 +763,50 @@ fn end_private_tears_down_live_held_and_preview_pages_before_end_private_while_p
         }),
     );
     assert_eq!(rt.state.downloads.iter().map(|d| d.id).collect::<Vec<_>>(), vec![801], "late private download must not reappear while private is closed");
+}
 
-    // 6. Reopening a NEW private session while the previous session's download still reports
-    //    updates (known A3/A4 leak): `events.rs` only guards `d.private && private_space().is_none()`,
-    //    so once a fresh private session exists, the ended session's download 802 re-enters the list.
+/// Known P1 bug (owner: PR A4): if the user ends Private browsing and opens a fresh Private
+/// session while a download from the ended session still reports progress, `events.rs` only guards
+/// `d.private && self.b.private_space().is_none()`, so the ended session's download leaks into the
+/// new Private session's downloads list.
+#[test]
+fn known_bug_reopening_private_session_leaks_prior_sessions_download() {
+    use lointain_engine::{Download, DownloadState};
+    let (mut rt, replay) = app(vec![Step::Got(Event::Ready)]);
+    settle(&mut rt);
     rt.state.open_private();
     settle(&mut rt);
-    assert!(rt.state.b.private_space().is_some());
+    let p_tab = rt.state.open_new_tab("https://secret.example/1").unwrap();
+    settle(&mut rt);
     deliver(
         &mut rt,
         &replay,
         Event::Download(Download {
             id: 802,
-            tab: p_live1.0,
+            tab: p_tab.0,
+            name: "secret.zip".into(),
+            path: "/tmp/secret.zip".into(),
+            received: 20,
+            total: 100,
+            speed: 10,
+            state: DownloadState::Going,
+            url: "https://secret.example/secret.zip".into(),
+            private: true,
+        }),
+    );
+    rt.state.end_private();
+    settle(&mut rt);
+    assert!(rt.state.downloads.is_empty());
+
+    // Open a fresh private session and deliver an update for the ended session's download.
+    rt.state.open_private();
+    settle(&mut rt);
+    deliver(
+        &mut rt,
+        &replay,
+        Event::Download(Download {
+            id: 802,
+            tab: p_tab.0,
             name: "secret.zip".into(),
             path: "/tmp/secret.zip".into(),
             received: 100,
@@ -785,7 +819,7 @@ fn end_private_tears_down_live_held_and_preview_pages_before_end_private_while_p
     );
     assert_eq!(
         rt.state.downloads.iter().map(|d| d.id).collect::<Vec<_>>(),
-        vec![801, 802],
-        "known P1 A3/A4 leak: ended private session's download leaks into a newly opened private session"
+        vec![802],
+        "This A4 P1 bug looks fixed! Ended private session's download no longer leaks into a new private session. Flip this assertion to assert!(rt.state.downloads.is_empty()), rename this test, and update verify/ledger.tsv."
     );
 }
