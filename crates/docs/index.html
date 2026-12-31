@@ -43,16 +43,14 @@ __THEME__
         outline-offset: 1px;
         border-radius: 6px;
       }
-      [data-rune-static] #wordmark,
-      html.header-scrolled [data-rune-a11y] #top #wordmark {
-        transition: opacity 120ms ease;
-      }
       @media (hover: hover) {
         [data-rune-static] #wordmark:hover,
         html.header-scrolled [data-rune-a11y] #top #wordmark:hover { opacity: 0.78; }
       }
       [data-rune-static] #wordmark:active,
       html.header-scrolled [data-rune-a11y] #top #wordmark:active { opacity: 0.62; }
+      /* Once the page knows WebGPU is unavailable, drop the reserved controls gap so User paths sits at the right edge. */
+      html.static-only [data-rune-static] #top > div:first-child > div:last-child { display: none; }
       html.header-scrolled:not([data-header-surface="solid"]) [data-rune-static] #top,
       html.header-scrolled:not([data-header-surface="solid"]) [data-rune-a11y] #top {
         background: color-mix(in srgb, var(--sidebar) 94%, transparent) !important;
@@ -61,9 +59,7 @@ __THEME__
         box-shadow: var(--shadow-near);
       }
       @media (prefers-reduced-motion: reduce) {
-        [data-rune-static] #top,
-        [data-rune-static] #wordmark,
-        html.header-scrolled [data-rune-a11y] #top #wordmark { transition: none; }
+        [data-rune-static] #top { transition: none; }
       }
       html.header-scrolled[data-header-surface="solid"] [data-rune-static] #top,
       html.header-scrolled[data-header-surface="solid"] [data-rune-a11y] #top {
@@ -83,7 +79,7 @@ __THEME__
         z-index: 25 !important;
         pointer-events: auto !important;
         box-sizing: border-box;
-        border-bottom: 1px solid var(--selected);
+        border-bottom: 1px solid var(--selected) !important;
       }
       html.header-scrolled [data-rune-a11y] #top :is(a, button) {
         pointer-events: auto !important;
@@ -119,6 +115,7 @@ __THEME__
       }
       html.header-scrolled [data-rune-a11y] #top > p {
         color: var(--muted-foreground) !important;
+        letter-spacing: normal !important;
         white-space: nowrap !important;
       }
       html.header-scrolled [data-rune-a11y] #top a:not(#wordmark) {
@@ -127,20 +124,21 @@ __THEME__
       }
       html.header-scrolled [data-rune-a11y] #top a:not(#wordmark) span {
         color: inherit !important;
+        letter-spacing: normal !important;
         white-space: nowrap !important;
       }
       html.header-scrolled [data-rune-a11y] #top a:not(#wordmark):hover { color: var(--foreground) !important; }
       html.header-scrolled [data-rune-a11y] #top button[aria-label^="Theme,"] {
         background: var(--secondary) !important;
-        color: var(--foreground) !important;
+        color: var(--muted-foreground) !important;
         border-radius: var(--radius-control);
         display: inline-flex !important;
         align-items: center;
         justify-content: center;
         cursor: pointer;
       }
-      html.header-scrolled [data-rune-a11y] #top button[aria-label^="Theme,"]:hover { background: var(--accent) !important; }
-      html.header-scrolled [data-rune-a11y] #top button[aria-label^="Theme,"][aria-expanded="true"] { background: var(--selected) !important; }
+      html.header-scrolled [data-rune-a11y] #top button[aria-label^="Theme,"]:hover { background: var(--accent) !important; color: var(--foreground) !important; }
+      html.header-scrolled [data-rune-a11y] #top button[aria-label^="Theme,"][aria-expanded="true"] { background: var(--selected) !important; color: var(--foreground) !important; }
       html.header-scrolled [data-rune-a11y] #top #scheme {
         background: var(--muted) !important;
         border-radius: var(--radius-control);
@@ -249,6 +247,8 @@ __THEME__
         [data-rune-a11y] #components a[aria-current] { background: color-mix(in srgb, var(--query) 15%, transparent) !important; }
         [data-rune-a11y] #components a:is(:hover, [aria-current]) span { color: var(--foreground) !important; }
         [data-rune-a11y] #contents a:hover span { color: var(--query) !important; }
+        /* The theme popover is drawn on the canvas right under the Theme button, over the right column. */
+        [data-rune-a11y]:has([role=dialog][aria-label="Theme"]) #contents { visibility: hidden; }
       }
       #dj-trigger { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--popover); color: var(--foreground); font: 500 13.5px/1 var(--rune-sans); box-shadow: 0 0 0 1px var(--border), var(--shadow-float); cursor: pointer; }
       #dj-trigger kbd { font: 11px/1 var(--rune-mono); color: var(--muted-foreground); padding: 2px 5px; border-radius: 4px; border: 1px solid var(--border); }
@@ -322,6 +322,7 @@ __THEME__
       // without delaying on `load` so live WASM downloads in parallel; browsers without WebGPU
       // download nothing more and keep the HTML, in the look picked last time.
       const keepHtml = () => {
+        document.documentElement.classList.add("static-only");
         // The bar to type in is a picture here: say so, where it would say what Return did.
         for (const e of document.querySelectorAll('[aria-label="Show it"]')) e.style.display = "none";
         for (const e of document.querySelectorAll("[role=status]")) {
@@ -551,32 +552,57 @@ __THEME__
         if (location.hash) history.replaceState(null, "", location.pathname + location.search);
         window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       });
-      // Reveal the tucked sidebar filter only when Tabbing directly out of the sticky header into it,
-      // never when clicking a preview text field on the page (which shares Rune's hidden IME textarea).
-      let tabbingFromHeader = false;
+      // Keyboard navigation from the sticky header:
+      // 1. If Theme popover is open and focus is on the Theme button, Tab moves into the popover.
+      // 2. When Tabbing past the last header control while scrolled, jump straight to the first
+      //    visible component link instead of landing in the tucked sidebar filter or jumping scrollY to 0.
       addEventListener("keydown", event => {
-        tabbingFromHeader = event.key === "Tab" && !event.shiftKey && !!document.activeElement?.closest?.("#top");
+        if (event.key !== "Tab" || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
+        const active = document.activeElement;
+        if (!(active instanceof Element) || !active.closest("#top")) return;
+        const themeDialog = document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]');
+        if (themeDialog && active.matches('button[aria-label^="Theme,"]')) {
+          const first = themeDialog.querySelector('button, [role="radio"], [role="switch"], input, [tabindex="0"]');
+          if (first instanceof HTMLElement) {
+            event.preventDefault();
+            event.stopPropagation();
+            first.focus({ preventScroll: true });
+          }
+          return;
+        }
+        if (scrollY > 0 && active.matches('#scheme [aria-label="System"]')) {
+          const firstLink = document.querySelector('[data-rune-a11y] #components a');
+          if (firstLink instanceof HTMLElement) {
+            event.preventDefault();
+            event.stopPropagation();
+            firstLink.focus({ preventScroll: true });
+          }
+        }
       }, true);
-      document.addEventListener("focusin", event => {
-        const el = event.target instanceof Element ? event.target : null;
-        const fromHeader = tabbingFromHeader;
-        tabbingFromHeader = false;
-        if (!el || scrollY <= 0) return;
-        const isFilter = el.id === "nav-filter"
-          || el.getAttribute("aria-label") === "Filter components"
-          || (fromHeader && el.tagName === "TEXTAREA" && el.getAttribute("aria-label") === "Text input");
-        if (isFilter) window.scrollTo({ top: 0, behavior: "instant" });
-      }, true);
+      let themeOpenedAtY = null;
+      const syncHeaderMeta = () => {
+        const btn = document.querySelector('[data-rune-a11y] #top button[aria-label^="Theme,"]');
+        if (btn) {
+          const tip = btn.getAttribute("aria-label")?.replace(", ", ": ") || "Theme";
+          if (btn.getAttribute("title") !== tip) btn.setAttribute("title", tip);
+        }
+        const open = !!document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]');
+        if (open && themeOpenedAtY === null) themeOpenedAtY = scrollY;
+        else if (!open) themeOpenedAtY = null;
+      };
       const markScrolled = () => {
         const y = scrollY;
         document.documentElement.classList.toggle("scrolled", y > innerHeight);
         document.documentElement.classList.toggle("header-scrolled", y > 0);
-        if (document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]')) {
+        syncHeaderMeta();
+        if (themeOpenedAtY !== null && Math.abs(y - themeOpenedAtY) >= 24) {
+          themeOpenedAtY = null;
           document.querySelector("canvas")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape" }));
         }
       };
       markScrolled();
       addEventListener("scroll", markScrolled, { passive: true });
+      addEventListener("runepresent", syncHeaderMeta, true);
       addEventListener("runepresent", attachA11yObserver, true);
     </script>
   </body>

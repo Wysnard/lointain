@@ -23,15 +23,10 @@ const BOARD: &str = "https://lointain-board.pages.dev/";
 pub(crate) const TOP_HEIGHT: f32 = 57.0;
 
 /// Computes the document-space anchor rectangle for the Theme popover so it always opens cleanly
-/// 4px below the 57px header hairline at `scroll_y`, and shifts left of `#contents` on `Full`
-/// viewports so "On this page" stays visible while the popover is open.
-pub(crate) fn theme_anchor_rect(button_rect: [f32; 4], scroll_y: f32, full_width: bool) -> [f32; 4] {
+/// 4px below the 57px header hairline at `scroll_y`, aligned directly under the Theme button.
+pub(crate) fn theme_anchor_rect(button_rect: [f32; 4], scroll_y: f32) -> [f32; 4] {
     let bottom = (button_rect[1] + button_rect[3]).max(TOP_HEIGHT);
-    // On Full viewports (`>= 1180px`), `#contents` sits 24px from the right edge (150px wide),
-    // overlapping the Theme button's right edge by ~44px. Shift the anchor left so the 260px
-    // popover clears `#contents` completely.
-    let x = if full_width { (button_rect[0] - 48.0).max(16.0) } else { button_rect[0] };
-    [x, scroll_y.max(0.0) + bottom - button_rect[3], button_rect[2], button_rect[3]]
+    [button_rect[0], scroll_y.max(0.0) + bottom - button_rect[3], button_rect[2], button_rect[3]]
 }
 
 /// How wide and high the button for the colour and the modes beside it are.
@@ -104,13 +99,13 @@ fn top(s: &Docs, l: &Look, w: Width, theme_rect: Option<[f32; 4]>, framed: impl 
     // A phone has room for one word less.
     let name = if w == Width::Phone { name } else { name.child(text("components").font(l.fixed(14.0, 400.0)).color(l.muted_foreground)) };
     let paths = row().href(BOARD).h(44.0).px(if w == Width::Phone { 6.0 } else { 12.0 }).mr(4.0).center_y().hover_group().child(text("User paths").font(l.fixed(13.0, 400.0)).color(l.muted_foreground).group_color(l.foreground));
-    let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(looks(s, l, w, theme_rect)));
+    let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(looks(s, l, theme_rect)));
     col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.selected).a11y_hidden())
 }
 
 /// The colour of the page, and whether it is light or dark. A browser that gets only the HTML can't
 /// change them: it has their room, so nothing moves when the live page comes.
-fn looks(s: &Docs, l: &Look, w: Width, theme_rect: Option<[f32; 4]>) -> El {
+fn looks(s: &Docs, l: &Look, theme_rect: Option<[f32; 4]>) -> El {
     let both = row().key("looks").gap(8.0).center_y().shrink_by(0.0);
     if web::is_static_export() {
         return both.size(LOOKS.0, LOOKS.1).a11y_hidden();
@@ -125,12 +120,12 @@ fn looks(s: &Docs, l: &Look, w: Width, theme_rect: Option<[f32; 4]>) -> El {
             s.scheme = [Appearance::Light, Appearance::Dark].into_iter().find(|a| a.id() == v).unwrap_or(Appearance::System);
             tx.instant();
         });
-    both.child(theme(s, l, w, theme_rect)).child(row().role("group").label("Mode").child(mode))
+    both.child(theme(s, l, theme_rect)).child(row().role("group").label("Mode").child(mode))
 }
 
 /// The button for the colour, and its menu: the same swatches and picker as a Space's menu in
 /// the browser. Here nothing is only tried, so the picker has no Apply.
-fn theme(s: &Docs, l: &Look, w: Width, theme_rect: Option<[f32; 4]>) -> El {
+fn theme(s: &Docs, l: &Look, theme_rect: Option<[f32; 4]>) -> El {
     let palette = &crate::theme_for(Mode::Light).spaces;
     let at = palette.iter().position(|hex| hex.eq_ignore_ascii_case(s.colour.hex()));
     let name = at.map_or("Custom", |i| SPACE_NAMES[i]);
@@ -178,8 +173,8 @@ fn theme(s: &Docs, l: &Look, w: Width, theme_rect: Option<[f32; 4]>) -> El {
     let mut popup = Popup::under("theme");
     if let Some(r) = theme_rect {
         // Always anchor cleanly 4px below the 57px header hairline (both at scrollY == 0 and when
-        // scrolled) and clear of `#contents` on Full viewports.
-        popup = popup.from_rect(theme_anchor_rect(r, s.theme_scroll_y, w == Width::Full));
+        // scrolled), right-aligned directly under the Theme button.
+        popup = popup.from_rect(theme_anchor_rect(r, s.theme_scroll_y));
     }
     popup.mount(button, Popover::new(l, "Theme").body(body).view(), |s: &mut Docs, _| {
         s.theme_open = false;

@@ -8595,3 +8595,5 @@ ts	id	event	commit	hash	note	result
 2026-12-31T14:01:27Z	docs-sticky-header	mutate	eeffd3c5	cc074c3f71eccf7e	killed 6, survived 1, invalid 0. 7 planted. Report in verify/mutation/docs-sticky-header.txt	killed 6 of 7
 2026-12-31T14:01:27Z	docs-sticky-header	run	eeffd3c5	cc074c3f71eccf7e	exit 0, 5.6 s	holds
 2026-12-31T14:01:33Z	docs-sticky-header	sync	eeffd3c5	cc074c3f71eccf7e	upgraded to real Chromium static + live WebGPU browser check killing 7/7 real defects	holds
+2026-12-31T14:11:05Z	docs-sticky-header	run	e5c077d8	c44167b224853945	exit 0, 7.9 s	holds
+2026-12-31T14:11:13Z	docs-sticky-header	sync	e5c077d8	c44167b224853945	Round 2 fixes: 1px !important hairline, normal letter-spacing, right-aligned Theme popover, 24px scroll-close threshold, Tab into Theme popover and first visible sidebar link	holds

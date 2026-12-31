@@ -147,40 +147,59 @@ try {
     await page.waitForSelector('[data-rune-a11y] button[aria-label^="Theme,"]', { timeout: 15000 });
     await page.waitForTimeout(200);
 
-    // Scroll to 1200: live #top pinned, visible, zIndex > 0, height 57
+    // Scroll to 1200: live #top pinned, visible, zIndex > 0, height 57, bottom hairline 1px, crisp text width
+    const topWidthsAt0 = await page.evaluate(() => ({
+      compW: Math.round(document.querySelector('[data-rune-a11y] #top > p')?.getBoundingClientRect().width || 0),
+      pathsW: Math.round(document.querySelector('[data-rune-a11y] #top a:not(#wordmark) span')?.getBoundingClientRect().width || 0),
+    }));
     await page.evaluate(() => window.scrollTo(0, 1200));
     await page.waitForTimeout(150);
     const liveTop = await page.evaluate(() => {
       const top = document.querySelector('[data-rune-a11y] #top');
       const r = top?.getBoundingClientRect();
       const cs = top && getComputedStyle(top);
-      return { top: r && Math.round(r.top), height: r && Math.round(r.height), zIndex: Number(cs?.zIndex || 0) };
+      const compW = Math.round(document.querySelector('[data-rune-a11y] #top > p')?.getBoundingClientRect().width || 0);
+      const pathsW = Math.round(document.querySelector('[data-rune-a11y] #top a:not(#wordmark) span')?.getBoundingClientRect().width || 0);
+      return {
+        top: r && Math.round(r.top),
+        height: r && Math.round(r.height),
+        zIndex: Number(cs?.zIndex || 0),
+        borderBottomWidth: cs?.borderBottomWidth,
+        compW,
+        pathsW,
+      };
     });
     assert.ok(liveTop.top === 0 && liveTop.height === 57 && liveTop.zIndex > 0, `live #top invalid: ${JSON.stringify(liveTop)}`);
-    checks++;
+    assert.equal(liveTop.borderBottomWidth, '1px', `F1: live #top must keep 1px bottom hairline, got ${liveTop.borderBottomWidth}`);
+    assert.ok(Math.abs(liveTop.compW - topWidthsAt0.compW) <= 1, `F3: components width drifted ${topWidthsAt0.compW} -> ${liveTop.compW}`);
+    assert.ok(Math.abs(liveTop.pathsW - topWidthsAt0.pathsW) <= 1, `F3: User paths width drifted ${topWidthsAt0.pathsW} -> ${liveTop.pathsW}`);
+    checks += 3;
 
-    // Open Theme at scrollY=1200: opens below 57px header, clear of #contents
+    // Open Theme at scrollY=1200: opens below 57px header, right-aligned under Theme button
     await page.click('[data-rune-a11y] button[aria-label^="Theme,"]');
     await page.waitForTimeout(200);
     const pop = await page.evaluate(() => {
       const dlg = document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]')?.getBoundingClientRect();
-      const cont = document.querySelector('[data-rune-a11y] #contents')?.getBoundingClientRect();
+      const btn = document.querySelector('[data-rune-a11y] button[aria-label^="Theme,"]')?.getBoundingClientRect();
       return {
         open: !!dlg,
         top: dlg && Math.round(dlg.top),
         right: dlg && Math.round(dlg.right),
-        contLeft: cont && Math.round(cont.left),
+        btnRight: btn && Math.round(btn.right),
       };
     });
-    assert.ok(pop.open && pop.top >= 57 && pop.right <= pop.contLeft + 2, `Theme popover invalid: ${JSON.stringify(pop)}`);
+    assert.ok(pop.open && pop.top >= 57 && Math.abs(pop.right - pop.btnRight) <= 2, `Theme popover invalid: ${JSON.stringify(pop)}`);
     checks++;
 
-    // F3 regression check: scrolling while Theme is open closes Theme popover
+    // F6 check: tiny 2px scroll does NOT close Theme popover; 120px scroll DOES close it
+    await page.evaluate(() => window.scrollTo(0, 1202));
+    await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => !!document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]')), true, 'F6: 2px scroll must not close Theme popover');
     await page.evaluate(() => window.scrollTo(0, 1320));
     await page.waitForTimeout(200);
     const stillOpenAfterScroll = await page.evaluate(() => !!document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]'));
-    assert.equal(stillOpenAfterScroll, false, 'F3: Theme popover must close on scroll');
-    checks++;
+    assert.equal(stillOpenAfterScroll, false, 'F3: Theme popover must close on scroll >= 24px');
+    checks += 2;
 
     // F4 regression check: clicking #contents while Theme is open closes Theme popover
     await page.click('[data-rune-a11y] button[aria-label^="Theme,"]');
