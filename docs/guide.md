@@ -89,7 +89,27 @@ Lointain draws its own chrome pages in Rune instead of burying you in Chromium's
 
 - **Flexible sidebar.** Hide the sidebar with **⌘S** and pause at the window edge to peek. Place it left or right, hover inactive tabs for snapshots, and **⌘-click / ⇧-click** to multi-select tabs.
 - **Downloads and PDFs.** Drag finished files straight out of the Downloads drawer, and preview web or local PDFs inside a tab with find, zoom, and print.
-- **Page controls and import.** Mute tabs or entire sites, control zoom and site permissions from the address bar, and cycle tabs with **⌃Tab**. Import bookmarks and recent history from **Chrome, Arc, Brave, Safari, Firefox, and Search Browser** (plus Search Browser's pins, open tabs, archive, and Spaces; Search Browser pin folders import as loose pins) in the welcome flow (or bookmark folders later in **Settings → General**; Safari needs Full Disk Access or a bookmarks file).
+- **Page controls and import.** Mute tabs or entire sites, control zoom and site permissions from the address bar, and cycle tabs with **⌃Tab**. Move in from another browser: [Move in from another browser](#move-in-from-another-browser).
+
+## Move in from another browser
+
+In the welcome, or later with **Settings → General → Move in…**. That page reads the other browser first and says which Spaces will come and how much of the rest, before you press **Move in**; then it leads you to them, and **Undo**, on that page and again when you go to a Space that came, takes it all back but the history, until you change something else. Each thing goes to what does the same in Lointain. No page is opened, tabs load when you go to them, and doing it again brings only what is new: Lointain remembers what came, and does not bring it twice, wherever you have sorted it since. What you removed here stays away unless you press **Bring back**; a whole Space you let go of comes again, and the page names it before you press **Move in**. Links you had brought before Lointain kept note (0.8.0 and older), or as a plain list of Arc's folders, are found in whichever Space they are kept and stay there; the page says so, and one button brings them all the same. A Space you use already stays yours: another "Work" comes in beside it, as "Work 2".
+
+| There | Here |
+|---|---|
+| Arc Spaces, Search Browser Spaces, other Chrome, Brave and Firefox profiles, Firefox containers with open tabs | Spaces, with their name, and their colour where the browser has one Lointain can read |
+| Arc favorites (in each Space of their profile), pinned tabs of Chrome, Brave and Firefox, Search Browser pins | Pins |
+| Arc pinned tabs, the bookmarks bar, Safari's Favorites (more than 12 loose ones go in a folder) | Kept links |
+| Arc folders, bookmark folders, Safari's Reading List | Kept folders. A folder inside another becomes a folder of its own, two of the same name stay two ("Clients (2)"), and a folder joins one you have of its name |
+| Tab groups | Regular folders, with the nearest colour |
+| Open tabs, Arc's tabs of today | Tabs |
+| Arc and Chrome splits | Splits |
+| Tabs Arc or Search Browser had archived (Arc: the newest 200) | A kept folder |
+| History, up to the last 20,000 pages | History |
+
+What had no Space there (Chrome's, Firefox's or Safari's own bookmarks, pins and tabs) goes into the Space on screen. With more than 8 folders of bookmarks it gets a new Space named after the browser, so that they do not push New tab out of sight; on the page in Settings you can choose either.
+
+Logins, passwords and extensions do not come: sign in again in each Space, and get your password manager from the welcome or **Settings → Extensions**. Also left behind: Safari's open tabs, tab groups and other profiles, what Chrome keeps only in encrypted files (it is named when there is any), Chrome's reading list, closed saved tab groups, Firefox's tags, Arc's easels, notes, boosts and Space icons, and bookmarks that are no web pages (bookmarklets, files), which are counted when it is done. Folder names are cut at 32 characters. **Only bookmarks**, on the same page, lists the folders of the browser's main profile; **Move in** takes every profile. Safari needs Full Disk Access, which **Move in** leads you to in System Settings; a bookmarks file works without it, but brings no history and no Reading List.
 
 ## When something goes wrong
 

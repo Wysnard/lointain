@@ -1,0 +1,182 @@
+[
+ {
+  "file": "crates/core/src/import.rs",
+  "find": ".flat_map(|t| [key_of(t.original_url()), key_of(&t.url)]).collect()",
+  "replace": ".map(|t| key_of(&t.url)).collect()",
+  "why": "a pin that went to another page comes twice"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "        if taken.insert(candidate.to_lowercase()) {\n            return candidate;\n        }\n        n += 1;\n    }\n}\n\n/// `more`",
+  "replace": "        taken.insert(candidate.to_lowercase());\n        return candidate;\n    }\n}\n\n/// `more`",
+  "why": "two folders beside each other become one"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "        origins.went(b, &from.source, target);\n",
+  "replace": "",
+  "why": "a renamed Space comes a second time"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": ".filter(|id| !claimed.contains(id) && unused(b, *id))",
+  "replace": ".filter(|id| !claimed.contains(id))",
+  "why": "a source goes into a Space in use because of its name"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "let into = there.or(",
+  "replace": "let into = None.or(",
+  "why": "the archive comes again in another Space"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "(new || sp.hue == given)",
+  "replace": "(new || true)",
+  "why": "a colour the person chose is replaced"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "sp.active = active;",
+  "replace": "",
+  "why": "a tab is selected by an import"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "!sp.private && sp.jar == jar",
+  "replace": "!sp.private && sp.jar != jar",
+  "why": "a renamed Space is not found by its jar"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "(*jar, any) = (new.0, true);",
+  "replace": "any = true;",
+  "why": "a Space that was signed out is not found again"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "left_out: bundle.left_out + bundle.home.left_out",
+  "replace": "left_out: bundle.home.left_out",
+  "why": "what stays behind is not all counted"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "origins.space(b, &bundle.home.source).or(first).unwrap_or(space)",
+  "replace": "first.unwrap_or(space)",
+  "why": "old bookmarks do not stay where they went"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "Before::Removed => summary.removed += 1,",
+  "replace": "Before::Removed => {}",
+  "why": "archived tabs that were removed are not said"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "std::iter::once(kind as u8)",
+  "replace": "std::iter::once({ let _ = kind; 0u8 })",
+  "why": "a page that came as a tab never comes as a bookmark"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "self.settled && !again",
+  "replace": "self.settled",
+  "why": "asking for what was removed brings nothing"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "origins.note(&old, &elsewhere.stay[0]);",
+  "replace": "",
+  "why": "old bookmarks are not noted"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "unnoted.len() * 2 > all",
+  "replace": "unnoted.len() > all",
+  "why": "an earlier import is not seen"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "unnoted.len() > 2 && unnoted",
+  "replace": "unnoted",
+  "why": "two sites in common count as an earlier import"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "} else if own && !of_others.contains(&id) {",
+  "replace": "} else if own {",
+  "why": "what another browser brought counts as an earlier import"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "} else if own && !of_others",
+  "replace": "} else if !of_others",
+  "why": "links of Arc Spaces are taken for an earlier import"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "                if noted_by_hand {\n",
+  "replace": "                if false {\n",
+  "why": "Arc brought by hand is not seen"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": ".filter(|l| !stayed.contains(&key_of(&l.url)))",
+  "replace": "",
+  "why": "what stayed out can never be asked for"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "        origins.note(from, stay);",
+  "replace": "",
+  "why": "what a Space brought is not noted"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": ".or_else(|| space_like(b, from, origins).filter(|id| !claimed.contains(id)))",
+  "replace": "",
+  "why": "a Space an older version made comes a second time"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "!sp.private && !noted(sp) &&",
+  "replace": "!sp.private && { let _ = noted; true } &&",
+  "why": "a Space of another browser is taken for this one's"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": " && !of_others.contains(&id)) => Before::Here",
+  "replace": ") => Before::Here",
+  "why": "a Space let go of comes back without what another Space has too"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "pages.contains(&key) &&",
+  "replace": "false &&",
+  "why": "what was sorted into another Space comes twice"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "**at == jar && own != Some(&jar)",
+  "replace": "**at == jar",
+  "why": "what two sources brought to one Space counts as gone"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "origins.brought.get(&as_list(&bundle.home.source))",
+  "replace": "origins.brought.get(&bundle.home.source)",
+  "why": "links of the main profile stay out of another profile"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "settled: origins.space(b, &source).is_some(),",
+  "replace": "settled: true,",
+  "why": "a Space that is gone can never start over"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "            self.home.source = home.source.clone();\n",
+  "replace": "",
+  "why": "the archive of a browser with a Space of its own is not noted"
+ }
+]

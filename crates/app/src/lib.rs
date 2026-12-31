@@ -46,6 +46,7 @@ pub mod link_status;
 pub mod look;
 pub mod mcp;
 pub mod migrate;
+pub mod move_in;
 mod motion;
 pub mod moves;
 pub mod native_apps;

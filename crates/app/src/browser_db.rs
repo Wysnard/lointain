@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
-use lointain_core::import::{ImportedBookmark, ImportedHistory, is_importable_url};
+use lointain_core::import::{FirefoxBookmark, ImportedHistory, is_importable_url};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, Row};
 
@@ -54,14 +54,17 @@ impl BrowserDb {
         })
     }
 
-    /// Web bookmarks from a query for address, title and folder.
-    pub fn bookmarks(&self, sql: &str) -> Result<Vec<ImportedBookmark>, String> {
+    /// The bookmarks and folders of Firefox's `places.sqlite`, in the order Firefox shows them.
+    pub fn firefox_bookmarks(&self) -> Result<Vec<FirefoxBookmark>, String> {
+        let sql = "SELECT b.id, b.parent, b.type, coalesce(b.title, p.title), p.url FROM moz_bookmarks b LEFT JOIN moz_places p ON b.fk = p.id LEFT JOIN moz_bookmarks parent ON b.parent = parent.id WHERE b.type IN (1, 2) ORDER BY coalesce(parent.position, 0), b.parent, b.position;";
         self.rows(sql, |r| {
-            Ok(ImportedBookmark { url: words(r, 0)?, title: words(r, 1)?, folder: Some(words(r, 2)?).filter(|f| !f.is_empty()) })
-        })
-        .map(|mut rows| {
-            rows.retain(|b| is_importable_url(&b.url));
-            rows
+            Ok(FirefoxBookmark {
+                id: number(r, 0)?.unwrap_or(0),
+                parent: number(r, 1)?.unwrap_or(0),
+                folder: number(r, 2)? == Some(2),
+                title: words(r, 3)?,
+                url: words(r, 4)?,
+            })
         })
     }
 

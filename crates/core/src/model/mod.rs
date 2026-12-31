@@ -1235,6 +1235,25 @@ impl Browser {
             }
             return Ok(id);
         }
+        self.insert_kept_link(space, url, title, folder, index)
+    }
+
+    /// [`Browser::add_kept_link`] without the look for `url` among the links there: for many at once
+    /// (an import), whose caller knows what is kept, and for one page kept in two folders.
+    pub(crate) fn insert_kept_link(
+        &mut self,
+        space: SpaceId,
+        url: &str,
+        title: &str,
+        folder: Option<FolderId>,
+        index: Option<usize>,
+    ) -> Result<TabId, Refused> {
+        let s = self.space(space).ok_or(Refused::NoSuchSpace)?;
+        if let Some(fid) = folder
+            && s.folder(fid).ok_or(Refused::NoSuchFolder)?.section != Section::Kept
+        {
+            return Err(Refused::NotPreserved);
+        }
         let id = TabId(self.fresh());
         let clean_title = title.trim();
         let tab = Tab {

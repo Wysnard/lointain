@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-core --lib -- duplicate:: import::
 mutate duplicate-and-import
-files crates/core/src/duplicate.rs, crates/core/src/import.rs
-planted 3 edits from the list you wrote.
-killed    3. The check failed on a planted defect.
+files crates/core/src/import.rs
+planted 30 edits from the list you wrote.
+killed    30. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     3 of 3 caught of the defects that ran, 100%.
+score     30 of 30 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,6 +13,33 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/duplicate.rs:75  edit: revert case-insensitive single www stripping. exit 101
-  killed    crates/core/src/import.rs:116  edit: allow control/whitespace in imported URLs. exit 101
-  killed    crates/core/src/import.rs:121  edit: allow javascript: and non-http schemes in import. exit 101
+  killed    crates/core/src/import.rs:1301  edit: a pin that went to another page comes twice. exit 101
+  killed    crates/core/src/import.rs:537  edit: two folders beside each other become one. exit 101
+  killed    crates/core/src/import.rs:1214  edit: a renamed Space comes a second time. exit 101
+  killed    crates/core/src/import.rs:1192  edit: a source goes into a Space in use because of its name. exit 101
+  killed    crates/core/src/import.rs:1240  edit: the archive comes again in another Space. exit 101
+  killed    crates/core/src/import.rs:1220  edit: a colour the person chose is replaced. exit 101
+  killed    crates/core/src/import.rs:1431  edit: a tab is selected by an import. exit 101
+  killed    crates/core/src/import.rs:195  edit: a renamed Space is not found by its jar. exit 101
+  killed    crates/core/src/import.rs:202  edit: a Space that was signed out is not found again. exit 101
+  killed    crates/core/src/import.rs:1156  edit: what stays behind is not all counted. exit 101
+  killed    crates/core/src/import.rs:1228  edit: old bookmarks do not stay where they went. exit 101
+  killed    crates/core/src/import.rs:1248  edit: archived tabs that were removed are not said. exit 101
+  killed    crates/core/src/import.rs:257  edit: a page that came as a tab never comes as a bookmark. exit 101
+  killed    crates/core/src/import.rs:315  edit: asking for what was removed brings nothing. exit 101
+  killed    crates/core/src/import.rs:1232  edit: old bookmarks are not noted. exit 101
+  killed    crates/core/src/import.rs:379  edit: an earlier import is not seen. exit 101
+  killed    crates/core/src/import.rs:379  edit: two sites in common count as an earlier import. exit 101
+  killed    crates/core/src/import.rs:372  edit: what another browser brought counts as an earlier import. exit 101
+  killed    crates/core/src/import.rs:372  edit: links of Arc Spaces are taken for an earlier import. exit 101
+  killed    crates/core/src/import.rs:370  edit: Arc brought by hand is not seen. exit 101
+  killed    crates/core/src/import.rs:232  edit: what stayed out can never be asked for. exit 101
+  killed    crates/core/src/import.rs:1225  edit: what a Space brought is not noted. exit 101
+  killed    crates/core/src/import.rs:1186  edit: a Space an older version made comes a second time. exit 101
+  killed    crates/core/src/import.rs:327  edit: a Space of another browser is taken for this one's. exit 101
+  killed    crates/core/src/import.rs:314  edit: a Space let go of comes back without what another Space has too. exit 101
+  killed    crates/core/src/import.rs:314  edit: what was sorted into another Space comes twice. exit 101
+  killed    crates/core/src/import.rs:294  edit: what two sources brought to one Space counts as gone. exit 101
+  killed    crates/core/src/import.rs:346  edit: links of the main profile stay out of another profile. exit 101
+  killed    crates/core/src/import.rs:299  edit: a Space that is gone can never start over. exit 101
+  killed    crates/core/src/import.rs:405  edit: the archive of a browser with a Space of its own is not noted. exit 101

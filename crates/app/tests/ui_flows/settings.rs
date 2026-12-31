@@ -133,9 +133,9 @@ fn the_import_s_words_read_on_their_card() {
         rt.frame(1.0);
         let els = rt.elements();
         let words: Vec<_> = els.iter().filter(|e| e.path.contains("/settings-general-import/") && e.text.is_some() && e.text_color.is_some()).collect();
-        assert!(words.iter().any(|e| e.text.as_deref() == Some("Bookmarks only")), "the captions are drawn");
+        assert!(words.iter().any(|e| e.text.as_deref() == Some("Choose the browser you come from")), "the captions are drawn");
         // The one word on a dark button is the button's own.
-        for e in words.iter().filter(|e| !e.text.as_deref().unwrap().starts_with("Import ") || e.text.as_deref() == Some("Import from")) {
+        for e in words.iter().filter(|e| !e.text.as_deref().unwrap().starts_with("Move in")) {
             let ink = e.text_color.unwrap();
             for ground in [l.background, if night { l.card } else { l.background }] {
                 let seen = Color { r: ground.r + (ink.r - ground.r) * ink.a, g: ground.g + (ink.g - ground.g) * ink.a, b: ground.b + (ink.b - ground.b) * ink.a, a: 1.0 };

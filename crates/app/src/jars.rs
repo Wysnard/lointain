@@ -418,6 +418,7 @@ impl State {
         } else {
             // Its cookies go now, its folder at the next start.
             self.let_jar_go(old);
+            crate::migrate::jar_renewed(&self.dir, old, new);
         }
         if old == new {
             // The original profile stays this space's (its extensions live there): its pages

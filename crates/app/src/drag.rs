@@ -794,7 +794,11 @@ impl State {
     /// Reverses the last Undo entry (either putting a moved tab back in its prior space/slot or
     /// restoring a Markers browser snapshot), closing any CEF pages no longer open and refocusing.
     pub fn undo_move(&mut self) {
+        let moved_in = crate::migrate::can_take_back(self);
         self.undo_move_inner();
+        if moved_in {
+            crate::migrate::taken_back(self);
+        }
         // It ran, or it cannot: the pages it did not take back wait for ⇧⌘T or the shelf, if those
         // name them.
         self.held.set_offer(0);

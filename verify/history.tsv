@@ -8380,6 +8380,104 @@ ts	id	event	commit	hash	note	result
 2026-12-30T17:25:07Z	minimal-icons	sync	24db5681	fd86619378c2a185	Round 6 fixes: merged origin/main one-page Welcome, added open-tabs-in-Personal note when multi-space	holds
 2026-12-30T17:31:41Z	minimal-icons	run	a9cd2b2b	4f9c7b1340547105	exit 0, 19.4 s	holds
 2026-12-30T17:32:00Z	minimal-icons	sync	a9cd2b2b	4f9c7b1340547105	Round 7 polish: prefer readable browser (!needs_permission) in Welcome fallback and say Nothing new on empty partial retry	holds
+2026-12-31T05:19:17Z	import-sources	add	6d8e6ab9	f3946f5bd668a130	Arc's sidebar, Chromium's session files and profiles, and Firefox's packed session and containers are read into Spaces, pins, kept links, folders, tabs and splits as they stood; private windows are left out; a file that is cut short, encrypted or broken gives an error or what came before the break, and never a panic, a path outside the browser's folder or more memory than its limit	unchecked
+2026-12-31T05:19:50Z	import-sources	run	6d8e6ab9	f3946f5bd668a130	exit 0, 0.2 s	holds
+2026-12-31T05:19:51Z	bookmark-import	run	6d8e6ab9	ddad77fd71a0784b	exit 0, 0.2 s	holds
+2026-12-31T05:19:51Z	duplicate-and-import	run	6d8e6ab9	28c7a64da3279ae9	exit 0, 0.3 s	holds
+2026-12-31T05:19:52Z	duplicate-and-import	sync	6d8e6ab9	28c7a64da3279ae9	import.rs: bookmarks keep their place, one Space structure, apply_import fills Spaces; the URL filter is unchanged and every added link still goes through it	holds
+2026-12-31T05:19:52Z	bookmark-import	sync	6d8e6ab9	ddad77fd71a0784b	two helpers made pub(crate), no logic changed	holds
+2026-12-31T05:24:40Z	import-sources	mutate	3261a18d	f3946f5bd668a130	killed 10, survived 5, invalid 0. 15 planted. Report in verify/mutation/import-sources.txt	killed 10 of 15
+2026-12-31T05:26:57Z	import-sources	mutate	3261a18d	d43b97b3c84e8209	killed 3, survived 1, invalid 0. 4 planted. Report in verify/mutation/import-sources.txt	killed 3 of 4
+2026-12-31T05:32:41Z	import-sources	mutate	3261a18d	7bb05c1fb94637e8	killed 14, survived 1, invalid 0. 15 planted. Report in verify/mutation/import-sources.txt	killed 14 of 15
+2026-12-31T05:32:57Z	import-sources	run	3261a18d	7bb05c1fb94637e8	exit 0, 0.5 s	holds
+2026-12-31T05:32:58Z	import-sources	sync	3261a18d	7bb05c1fb94637e8	fixed: tab place and shown page were read swapped; tests now tell	holds
+2026-12-31T06:02:44Z	duplicate-and-import	mutate	f01593e7	5d71cd6381b1ad25	killed 8, survived 1, invalid 0. 9 planted. Report in verify/mutation/duplicate-and-import.txt	killed 8 of 9
+2026-12-31T06:06:18Z	duplicate-and-import	mutate	f01593e7	fdb49f618fbe0a23	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/duplicate-and-import.txt	killed 9 of 9
+2026-12-31T06:06:18Z	duplicate-and-import	run	f01593e7	fdb49f618fbe0a23	exit 0, 12.4 s	holds
+2026-12-31T06:06:31Z	duplicate-and-import	sync	f01593e7	fdb49f618fbe0a23	judge round 1: folders keep their identity, imports are remembered by source, a page may be in two folders	holds
+2026-12-31T06:06:31Z	bookmark-import	run	f01593e7	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T06:06:31Z	bookmark-import	sync	f01593e7	68112239e89dfdc4	judge round 1: folders keep their identity, imports are remembered by source, a page may be in two folders	holds
+2026-12-31T06:06:31Z	import-sources	run	f01593e7	4a62b55220524298	exit 0, 0.2 s	holds
+2026-12-31T06:06:32Z	import-sources	sync	f01593e7	4a62b55220524298	judge round 1: folders keep their identity, imports are remembered by source, a page may be in two folders	holds
+2026-12-31T06:24:50Z	duplicate-and-import	run	4221b37c	9b662bb7b3f161d4	exit 0, 0.4 s	holds
+2026-12-31T06:24:51Z	duplicate-and-import	sync	4221b37c	9b662bb7b3f161d4	judge round 2: a plan from the same merge, what each Space got, a home of its own for a crowd	holds
+2026-12-31T06:24:51Z	bookmark-import	run	4221b37c	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T06:24:51Z	bookmark-import	sync	4221b37c	68112239e89dfdc4	judge round 2: a plan from the same merge, what each Space got, a home of its own for a crowd	holds
+2026-12-31T06:24:51Z	import-sources	run	4221b37c	4a62b55220524298	exit 0, 0.2 s	holds
+2026-12-31T06:24:51Z	import-sources	sync	4221b37c	4a62b55220524298	judge round 2: a plan from the same merge, what each Space got, a home of its own for a crowd	holds
+2026-12-31T06:26:54Z	duplicate-and-import	mutate	4221b37c	9b662bb7b3f161d4	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/duplicate-and-import.txt	killed 9 of 9
+2026-12-31T06:43:39Z	duplicate-and-import	mutate	b3e1cc08	36648088125471f8	killed 11, survived 0, invalid 0. 11 planted. Report in verify/mutation/duplicate-and-import.txt	killed 11 of 11
+2026-12-31T06:44:10Z	duplicate-and-import	run	b3e1cc08	36648088125471f8	exit 0, 0.3 s	holds
+2026-12-31T06:44:10Z	duplicate-and-import	sync	b3e1cc08	36648088125471f8	judge round 3: account bookmarks, what stays is counted, a Space is known by its jar only	holds
+2026-12-31T06:44:10Z	bookmark-import	run	b3e1cc08	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T06:44:11Z	bookmark-import	sync	b3e1cc08	68112239e89dfdc4	judge round 3: account bookmarks, what stays is counted, a Space is known by its jar only	holds
+2026-12-31T06:44:11Z	import-sources	run	b3e1cc08	48a33a7cb1b90a80	exit 0, 0.2 s	holds
+2026-12-31T06:44:11Z	import-sources	sync	b3e1cc08	48a33a7cb1b90a80	judge round 3: account bookmarks, what stays is counted, a Space is known by its jar only	holds
+2026-12-31T06:57:04Z	duplicate-and-import	mutate	ba9f2846	147a4b191bebde7e	killed 12, survived 0, invalid 0. 12 planted. Report in verify/mutation/duplicate-and-import.txt	killed 12 of 12
+2026-12-31T06:57:04Z	duplicate-and-import	run	ba9f2846	147a4b191bebde7e	exit 0, 7.7 s	holds
+2026-12-31T06:57:12Z	duplicate-and-import	sync	ba9f2846	147a4b191bebde7e	judge round 4: what went whole and what was put by hand are kept apart; random sequences of steps	holds
+2026-12-31T06:57:12Z	bookmark-import	run	ba9f2846	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T06:57:12Z	bookmark-import	sync	ba9f2846	68112239e89dfdc4	judge round 4: what went whole and what was put by hand are kept apart; random sequences of steps	holds
+2026-12-31T06:57:12Z	import-sources	run	ba9f2846	48a33a7cb1b90a80	exit 0, 0.2 s	holds
+2026-12-31T06:57:12Z	import-sources	sync	ba9f2846	48a33a7cb1b90a80	judge round 4: what went whole and what was put by hand are kept apart; random sequences of steps	holds
+2026-12-31T07:09:44Z	duplicate-and-import	mutate	6f8f3832	cb36f110d14c4a9c	killed 14, survived 3, invalid 0. 17 planted. Report in verify/mutation/duplicate-and-import.txt	killed 14 of 17
+2026-12-31T07:11:40Z	duplicate-and-import	mutate	6f8f3832	7ef3f53465734385	killed 17, survived 0, invalid 0. 17 planted. Report in verify/mutation/duplicate-and-import.txt	killed 17 of 17
+2026-12-31T07:11:41Z	duplicate-and-import	run	6f8f3832	7ef3f53465734385	exit 0, 0.4 s	holds
+2026-12-31T07:11:41Z	duplicate-and-import	sync	6f8f3832	7ef3f53465734385	judge round 5: each thing a source brought is noted once, wherever it goes	holds
+2026-12-31T07:11:41Z	bookmark-import	run	6f8f3832	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T07:11:41Z	bookmark-import	sync	6f8f3832	68112239e89dfdc4	judge round 5: each thing a source brought is noted once, wherever it goes	holds
+2026-12-31T07:11:41Z	import-sources	run	6f8f3832	48a33a7cb1b90a80	exit 0, 0.2 s	holds
+2026-12-31T07:11:42Z	import-sources	sync	6f8f3832	48a33a7cb1b90a80	judge round 5: each thing a source brought is noted once, wherever it goes	holds
+2026-12-31T07:25:04Z	duplicate-and-import	mutate	dc6bf090	480ad185855b73fa	killed 19, survived 2, invalid 0. 21 planted. Report in verify/mutation/duplicate-and-import.txt	killed 19 of 21
+2026-12-31T07:28:06Z	duplicate-and-import	mutate	dc6bf090	d3e098faa4657643	killed 21, survived 0, invalid 0. 21 planted. Report in verify/mutation/duplicate-and-import.txt	killed 21 of 21
+2026-12-31T07:31:26Z	duplicate-and-import	mutate	dc6bf090	20c42dfbdc6823a4	killed 22, survived 0, invalid 0. 22 planted. Report in verify/mutation/duplicate-and-import.txt	killed 22 of 22
+2026-12-31T07:31:26Z	duplicate-and-import	run	dc6bf090	20c42dfbdc6823a4	exit 0, 7 s	holds
+2026-12-31T07:31:33Z	duplicate-and-import	sync	dc6bf090	20c42dfbdc6823a4	judge round 6: links kept elsewhere are said, and what an older Lointain brought is recognised	holds
+2026-12-31T07:31:33Z	bookmark-import	run	dc6bf090	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T07:31:33Z	bookmark-import	sync	dc6bf090	68112239e89dfdc4	judge round 6: links kept elsewhere are said, and what an older Lointain brought is recognised	holds
+2026-12-31T07:31:34Z	import-sources	run	dc6bf090	48a33a7cb1b90a80	exit 0, 0.2 s	holds
+2026-12-31T07:31:34Z	import-sources	sync	dc6bf090	48a33a7cb1b90a80	judge round 6: links kept elsewhere are said, and what an older Lointain brought is recognised	holds
+2026-12-31T07:43:40Z	duplicate-and-import	mutate	0815bfea	050f4ba25d06222c	killed 25, survived 0, invalid 0. 25 planted. Report in verify/mutation/duplicate-and-import.txt	killed 25 of 25
+2026-12-31T07:46:53Z	duplicate-and-import	mutate	0815bfea	ab6c771e45db3b06	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/duplicate-and-import.txt	killed 26 of 26
+2026-12-31T07:46:53Z	duplicate-and-import	run	0815bfea	ab6c771e45db3b06	exit 0, 0.5 s	holds
+2026-12-31T07:46:53Z	duplicate-and-import	sync	0815bfea	ab6c771e45db3b06	judge round 7: links of another browser are no earlier import, and what stays out can be asked for	holds
+2026-12-31T07:46:53Z	bookmark-import	run	0815bfea	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T07:46:54Z	bookmark-import	sync	0815bfea	68112239e89dfdc4	judge round 7: links of another browser are no earlier import, and what stays out can be asked for	holds
+2026-12-31T07:46:54Z	import-sources	run	0815bfea	48a33a7cb1b90a80	exit 0, 0.2 s	holds
+2026-12-31T07:46:54Z	import-sources	sync	0815bfea	48a33a7cb1b90a80	judge round 7: links of another browser are no earlier import, and what stays out can be asked for	holds
+2026-12-31T08:01:46Z	duplicate-and-import	mutate	b9f0ba91	949d6e6afc540bb9	killed 28, survived 1, invalid 0. 29 planted. Report in verify/mutation/duplicate-and-import.txt	killed 28 of 29
+2026-12-31T08:05:02Z	duplicate-and-import	mutate	b9f0ba91	0fad4a03a119c1c4	killed 29, survived 0, invalid 0. 29 planted. Report in verify/mutation/duplicate-and-import.txt	killed 29 of 29
+2026-12-31T08:05:02Z	duplicate-and-import	run	b9f0ba91	0fad4a03a119c1c4	exit 0, 0.5 s	holds
+2026-12-31T08:05:03Z	duplicate-and-import	sync	b9f0ba91	0fad4a03a119c1c4	judge round 8: a page another source brought for itself is not this one's	holds
+2026-12-31T08:05:03Z	bookmark-import	run	b9f0ba91	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T08:05:03Z	bookmark-import	sync	b9f0ba91	68112239e89dfdc4	judge round 8: a page another source brought for itself is not this one's	holds
+2026-12-31T08:05:03Z	import-sources	run	b9f0ba91	48a33a7cb1b90a80	exit 0, 0.2 s	holds
+2026-12-31T08:05:03Z	import-sources	sync	b9f0ba91	48a33a7cb1b90a80	judge round 8: a page another source brought for itself is not this one's	holds
+2026-12-31T08:19:15Z	duplicate-and-import	mutate	50b85239	bebabbd14286f2d0	killed 30, survived 0, invalid 0. 30 planted. Report in verify/mutation/duplicate-and-import.txt	killed 30 of 30
+2026-12-31T08:19:16Z	duplicate-and-import	run	50b85239	bebabbd14286f2d0	exit 0, 0.8 s	holds
+2026-12-31T08:19:16Z	duplicate-and-import	sync	50b85239	bebabbd14286f2d0	judge round 9: the archive of a browser with a Space of its own is noted	holds
+2026-12-31T08:19:16Z	bookmark-import	run	50b85239	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T08:19:17Z	bookmark-import	sync	50b85239	68112239e89dfdc4	judge round 9: the archive of a browser with a Space of its own is noted	holds
+2026-12-31T08:19:17Z	import-sources	run	50b85239	48a33a7cb1b90a80	exit 0, 0.4 s	holds
+2026-12-31T08:19:17Z	import-sources	sync	50b85239	48a33a7cb1b90a80	judge round 9: the archive of a browser with a Space of its own is noted	holds
+2026-12-31T08:20:57Z	model-close-neighbour	run	6242d135	6f243d27fef89db1	exit 0, 9.3 s	holds
+2026-12-31T08:21:06Z	model-close-neighbour	sync	6242d135	6f243d27fef89db1	read the diff since the last sync:  insert_kept_link split out of add_kept_link with the same insertion, no other model change	holds
+2026-12-31T08:21:06Z	model-drop-undo	run	6242d135	6f243d27fef89db1	exit 0, 0.2 s	holds
+2026-12-31T08:21:06Z	model-drop-undo	sync	6242d135	6f243d27fef89db1	read the diff since the last sync:  insert_kept_link split out of add_kept_link with the same insertion, no other model change	holds
+2026-12-31T08:21:06Z	model-invariants	run	6242d135	6d7b69e570839144	exit 0, 0.2 s	holds
+2026-12-31T08:21:07Z	model-invariants	sync	6242d135	6d7b69e570839144	read the diff since the last sync:  insert_kept_link split out of add_kept_link with the same insertion, no other model change	holds
+2026-12-31T08:21:07Z	model-liveness	run	6242d135	6f243d27fef89db1	exit 0, 0.2 s	holds
+2026-12-31T08:21:07Z	model-liveness	sync	6242d135	6f243d27fef89db1	read the diff since the last sync:  insert_kept_link split out of add_kept_link with the same insertion, no other model change	holds
+2026-12-31T08:21:07Z	model-place-tab	run	6242d135	6f243d27fef89db1	exit 0, 0.2 s	holds
+2026-12-31T08:21:07Z	model-place-tab	sync	6242d135	6f243d27fef89db1	read the diff since the last sync:  insert_kept_link split out of add_kept_link with the same insertion, no other model change	holds
+2026-12-31T08:21:08Z	private-model	run	6242d135	e100e5ea5d0a5cab	exit 0, 0.2 s	holds
+2026-12-31T08:21:08Z	private-model	sync	6242d135	e100e5ea5d0a5cab	read the diff since the last sync:  insert_kept_link split out of add_kept_link with the same insertion, no other model change	holds
+2026-12-31T08:21:08Z	split-invariants	run	6242d135	6d7b69e570839144	exit 0, 0.2 s	holds
+2026-12-31T08:21:08Z	split-invariants	sync	6242d135	6d7b69e570839144	read the diff since the last sync:  insert_kept_link split out of add_kept_link with the same insertion, no other model change	holds
+2026-12-31T08:21:08Z	appearance-controls	run	6242d135	508e2b67b9cf0909	exit 0, 36.1 s	holds
+2026-12-31T08:21:45Z	appearance-controls	sync	6242d135	508e2b67b9cf0909	read the diff since the last sync:  move-in screens and scenes only, no colour or icon rule changed	holds
+2026-12-31T08:21:45Z	minimal-icons	run	6242d135	c3d86531c71512e1	exit 0, 2.8 s	holds
+2026-12-31T08:21:48Z	minimal-icons	sync	6242d135	c3d86531c71512e1	read the diff since the last sync:  move-in screens and scenes only, no colour or icon rule changed	holds
 2026-12-31T05:42:14Z	everyday-words	add	b8722c42	806e42c2d79c1b05	Return on an everyday word (tab, find, mute, clear, import, dark and their other names) runs the everyday command; ordinary words and longer searches still search; a command with nothing to act on is not offered	unchecked
 2026-12-31T05:42:14Z	everyday-words	run	b8722c42	806e42c2d79c1b05	exit 0, 0.4 s	holds
 2026-12-31T05:43:52Z	everyday-words	mutate	b8722c42	806e42c2d79c1b05	killed 8, survived 5, invalid 0. 13 planted. Report in verify/mutation/everyday-words.txt	killed 8 of 13
@@ -8477,3 +8575,7 @@ ts	id	event	commit	hash	note	result
 2026-12-31T08:20:53Z	settings-fields	sync	4a32b2f1	5aa680d92b95400b	PR 267 merged with main's PR 265: read both sides' changes to the covered files. The dark/light words, Mute's title and the moved Keyboard shortcuts command sit beside this branch's rows and cards and change nothing promised here. No new defect seeded	holds
 2026-12-31T08:20:53Z	settings-event-routes	run	4a32b2f1	e66b934d8e3e78f8	exit 0, 0.5 s	holds
 2026-12-31T08:20:54Z	settings-event-routes	sync	4a32b2f1	e66b934d8e3e78f8	PR 267 merged with main's PR 265: read both sides' changes to the covered files. The dark/light words, Mute's title and the moved Keyboard shortcuts command sit beside this branch's rows and cards and change nothing promised here. No new defect seeded	holds
+2026-12-31T08:29:28Z	appearance-controls	run	998bbe66	d21c8fb58026f206	exit 0, 43.9 s	holds
+2026-12-31T08:30:12Z	appearance-controls	sync	998bbe66	d21c8fb58026f206	PR 268 merged with main's PRs 265 to 267: read both sides' changes to the covered files. The bar's new icons and words sit beside the move-in screens; no colour or icon rule changed	holds
+2026-12-31T08:30:12Z	minimal-icons	run	998bbe66	a934638e11a2521c	exit 0, 1.6 s	holds
+2026-12-31T08:30:14Z	minimal-icons	sync	998bbe66	a934638e11a2521c	PR 268 merged with main's PRs 265 to 267: read both sides' changes to the covered files. The bar's new icons and words sit beside the move-in screens; no colour or icon rule changed	holds

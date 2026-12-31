@@ -24,7 +24,7 @@ use lointain_core::SpaceColor;
 use lointain_core::agent_row::Provider;
 use lointain_core::agent_setup::{Found, Need, Setup};
 use lointain_core::config_edit::SEARCH_PRESETS;
-use lointain_core::import::{BrowserKind, ImportBundle, ImportSummary, apply_import};
+use lointain_core::import::{BrowserKind, ImportBundle, ImportSummary};
 use lointain_core::theme::DEFAULT_SPACE_HUE;
 use lointain_ui::wizard::{Move, move_for_key};
 use rune::{
@@ -633,6 +633,14 @@ pub(crate) fn personal_space_id(s: &State) -> lointain_core::SpaceId {
         .unwrap_or(s.b.active_space)
 }
 
+/// The Space the preview shows once something came from another browser: the one browsing starts in
+/// when it got something, else the first that did.
+pub(super) fn arrived_space(s: &State) -> Option<&lointain_core::Space> {
+    let Some(ImportState::Done { summary, .. }) = s.welcome.last_imported.and_then(|kind| s.welcome.import_state.get(&kind)) else { return None };
+    let came = || summary.spaces.iter().map(|a| a.space);
+    came().find(|id| *id == s.b.active_space).or(came().next()).and_then(|id| s.b.space(id))
+}
+
 /// Current display name and hex colour of Personal Space.
 fn personal_space_colour_info(s: &State) -> (String, String, bool) {
     let id = personal_space_id(s);
@@ -910,17 +918,17 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
             pick_default_import_source(s);
         }
         BgMessage::Imported { kind, bookmarks_only, result } => match result {
-            Ok(bundle) => {
+            Ok(mut bundle) => {
+                // A file of bookmarks counts as the browser's: moving in later brings them no second time.
+                if bookmarks_only && let Some(profile) = s.welcome.detected(kind).and_then(|d| d.profile_path.as_ref()) {
+                    bundle.home.source = migrate::home_source(kind, profile);
+                }
                 let space = personal_space_id(s);
-                // Search Browser carries explicit pins in `pins.json`, so never invent pins from
-                // ordinary bookmarks; for other browsers, don't invent extra pins on retry.
-                let has_pins_already = s.b.space(space).is_some_and(|sp| !sp.pinned.is_empty());
-                let max_pins = if kind == BrowserKind::Search || has_pins_already { 0 } else { 4 };
-                let (summary, pages) = apply_import(&mut s.b, space, &bundle, max_pins);
-                s.import_history(pages);
-                s.dirty = true;
+                let rest = migrate::rest_of(s, kind, &bundle, &migrate::load_origins(&s.dir), space);
+                let summary = migrate::bring(s, &rest, &bundle);
                 s.welcome.last_imported = Some(kind);
-                s.welcome.import_state.insert(kind, ImportState::Done { summary, bookmarks_only, unread: bundle.unread });
+                let unread = bundle.unread.iter().chain(&bundle.locked).copied().collect();
+                s.welcome.import_state.insert(kind, ImportState::Done { summary, bookmarks_only, unread });
             }
             Err(err) => {
                 s.welcome.import_state.insert(kind, ImportState::Failed(err));
@@ -1131,7 +1139,7 @@ fn start_import(s: &mut State, kind: BrowserKind) {
     if s.dir.as_os_str() == "/nonexistent" {
         s.welcome.import_state.insert(
             kind,
-            ImportState::Failed("Import isn't available in preview mode.".into()),
+            ImportState::Failed("Moving in isn't available in preview mode.".into()),
         );
         return;
     }
@@ -1159,7 +1167,7 @@ fn start_import(s: &mut State, kind: BrowserKind) {
         let (bookmarks_only, result) = if det.needs_permission {
             match migrate::pick_bookmarks_file() {
                 Ok(Some(bundle)) => (true, Ok(bundle)),
-                Ok(None) => (true, Err("Import cancelled.".into())),
+                Ok(None) => (true, Err("No file was chosen.".into())),
                 Err(e) => (true, Err(e)),
             }
         } else if let Some(profile) = det.profile_path {
@@ -1682,6 +1690,20 @@ mod tests {
         }
         assert!(rt.state.history.iter().any(|h| h.url == "https://www.rust-lang.org/"));
 
+        // The same button takes it back, and then brings it again.
+        let came = rt.state.b.tabs.len();
+        click_key(&mut rt, "welcome-import-btn");
+        assert_eq!((rt.state.b.tabs.len() + 2, rt.state.welcome.last_imported), (came, None));
+        click_key(&mut rt, "welcome-import-btn");
+        for _ in 0..100 {
+            rt.frame(0.02);
+            if matches!(rt.state.welcome.import_state.get(&BrowserKind::Chrome), Some(ImportState::Done { .. })) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(rt.state.b.tabs.len(), came);
+
         // History that is there but cannot be read is said, beside what did come (using two fresh bookmarks).
         std::fs::write(
             profile.join("Bookmarks"),
@@ -1697,7 +1719,7 @@ mod tests {
         drop(sender);
         rt.frame(0.02);
         rt.frame(0.02);
-        assert_eq!(text_of(&rt, "welcome-import-note").as_deref(), Some("Imported 2 bookmarks · history could not be read"));
+        assert_eq!(text_of(&rt, "welcome-import-note").as_deref(), Some("Moved in: 2 kept links. The history could not be read."));
 
         // Attempting import on uninstalled Firefox reports Failed honestly.
         rt.update(|s, _| s.welcome.selected_source = BrowserKind::Firefox);

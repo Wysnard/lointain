@@ -1,0 +1,35 @@
+$ sh verify/cargo-test.sh -q -p lointain-core --lib import_sources::
+mutate import-sources
+files crates/core/src/import_sources.rs
+planted 15 edits from the list you wrote.
+killed    14. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     14 of 15 caught of the defects that ran, 93.3%.
+
+survivors. Each is a defect the check did not notice.
+  crates/core/src/import_sources.rs:495  edit: a packed file may grow past its size
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/import_sources.rs:58  edit: every Space gets every profile's favorites. exit 101
+  killed    crates/core/src/import_sources.rs:111  edit: a Space's colour is off. exit 101
+  killed    crates/core/src/import_sources.rs:133  edit: a tab's own name is lost. exit 101
+  killed    crates/core/src/import_sources.rs:126  edit: a folder in itself is walked again and again. exit 101
+  killed    crates/core/src/import_sources.rs:199  edit: a profile's folder may lead out of the browser's. exit 101
+  killed    crates/core/src/import_sources.rs:291  edit: an encrypted session reads as empty. exit 101
+  killed    crates/core/src/import_sources.rs:264  edit: dropped history shows the wrong page. exit 101
+  killed    crates/core/src/import_sources.rs:382  edit: closed windows come back. exit 101
+  killed    crates/core/src/import_sources.rs:343  edit: closed tabs come back. exit 101
+  survived  crates/core/src/import_sources.rs:495  edit: a packed file may grow past its size
+  killed    crates/core/src/import_sources.rs:494  edit: a match from before the start is read. exit 101
+  killed    crates/core/src/import_sources.rs:551  edit: private windows are imported. exit 101
+  killed    crates/core/src/import_sources.rs:558  edit: the first page of a tab, not the one shown. exit 101
+  killed    crates/core/src/import_sources.rs:564  edit: containers are mixed. exit 101
+  killed    crates/core/src/import_sources.rs:174  edit: the archive is not newest first. exit 101

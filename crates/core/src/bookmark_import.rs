@@ -5,10 +5,10 @@
 //! kept links inside a chosen normal Space without opening pages, duplicating links,
 //! clobbering existing tabs/folders, or touching Private Spaces.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::import::{
-    ImportedBookmark, is_importable_url, parse_chromium_bookmarks, parse_safari_bookmarks_json,
+    ImportedBookmark, distinct_name, is_importable_url, label_folders, parse_chromium_bookmarks, parse_safari_bookmarks_json,
     parse_search_bookmarks,
 };
 use crate::model::{Browser, FolderId, MAX_FOLDER_NAME, Section, SpaceId};
@@ -140,15 +140,19 @@ pub(crate) fn canonical_url_key(url: &str) -> String {
 
 /// Normalizes a raw folder name to fit Lointain's folder-name constraints (matching
 /// `Browser::create_folder` by stripping control and bidi override characters).
-fn normalize_folder_label(raw: Option<&str>) -> String {
+pub(crate) fn normalize_folder_label(raw: Option<&str>) -> String {
+    clean_folder_label(raw).chars().take(MAX_FOLDER_NAME).collect()
+}
+
+/// The same, however long.
+pub(crate) fn clean_folder_label(raw: Option<&str>) -> String {
     let stripped: String = raw
         .unwrap_or("")
         .chars()
         .filter(|c| !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
         .collect();
     let collapsed: String = stripped.split_whitespace().collect::<Vec<_>>().join(" ");
-    let clean = if collapsed.is_empty() { "Bookmarks".to_string() } else { collapsed };
-    clean.chars().take(MAX_FOLDER_NAME).collect()
+    if collapsed.is_empty() { "Bookmarks".to_string() } else { collapsed }
 }
 
 /// Groups a flat list of bookmarks into selectable folder previews, filtering out
@@ -156,6 +160,7 @@ fn normalize_folder_label(raw: Option<&str>) -> String {
 pub fn group_bookmarks(bookmarks: Vec<ImportedBookmark>) -> BookmarkPreview {
     let mut folders: Vec<FolderPreview> = Vec::new();
     let mut seen_per_folder: Vec<HashSet<String>> = Vec::new();
+    let mut place: HashMap<String, usize> = HashMap::new();
 
     for bm in bookmarks {
         let url = bm.url.trim();
@@ -173,9 +178,10 @@ pub fn group_bookmarks(bookmarks: Vec<ImportedBookmark>) -> BookmarkPreview {
         };
         let key = canonical_url_key(url);
 
-        let idx = if let Some(pos) = folders.iter().position(|f| f.name.eq_ignore_ascii_case(&folder_name)) {
+        let idx = if let Some(&pos) = place.get(&folder_name.to_ascii_lowercase()) {
             pos
         } else {
+            place.insert(folder_name.to_ascii_lowercase(), folders.len());
             folders.push(FolderPreview {
                 name: folder_name.clone(),
                 bookmarks: Vec::new(),
@@ -248,7 +254,8 @@ pub fn parse_netscape_html_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>,
     let len = bytes.len();
     let mut i = 0;
     let mut out = Vec::new();
-    let mut folder_stack: Vec<Option<String>> = Vec::new();
+    // Each open list: its folder's name, and the names of the folders in it.
+    let mut folder_stack: Vec<(Option<String>, HashSet<String>)> = Vec::new();
     let mut pending_folder: Option<String> = None;
     let mut saw_bookmark_markup = false;
 
@@ -282,7 +289,7 @@ pub fn parse_netscape_html_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>,
             (false, "DL") => {
                 saw_bookmark_markup = true;
                 let pushed = pending_folder.take();
-                folder_stack.push(pushed);
+                folder_stack.push((pushed, HashSet::new()));
                 i = tag_end;
             }
             (true, "DL") => {
@@ -295,7 +302,10 @@ pub fn parse_netscape_html_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>,
                 if let Some((text, next_i)) = read_until_close_tag(src, tag_end, "H3") {
                     let clean = decode_html_entities(&strip_html_tags(text)).trim().to_string();
                     if !clean.is_empty() {
-                        pending_folder = Some(clean);
+                        pending_folder = Some(match folder_stack.last_mut() {
+                            Some((_, names)) => distinct_name(names, &clean),
+                            None => clean,
+                        });
                     }
                     i = next_i;
                 } else {
@@ -313,16 +323,8 @@ pub fn parse_netscape_html_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>,
                 if let Some(url) = href {
                     let url_trim = url.trim();
                     if is_importable_url(url_trim) {
-                        let folder = folder_stack
-                            .iter()
-                            .rev()
-                            .find_map(|f| f.as_ref())
-                            .cloned();
-                        out.push(ImportedBookmark {
-                            title,
-                            url: url_trim.to_string(),
-                            folder,
-                        });
+                        let path: Vec<String> = folder_stack.iter().filter_map(|(f, _)| f.clone()).collect();
+                        out.push((title, url_trim.to_string(), path));
                     }
                 }
                 i = next_i;
@@ -336,7 +338,7 @@ pub fn parse_netscape_html_bookmarks(src: &str) -> Result<Vec<ImportedBookmark>,
     if !saw_bookmark_markup {
         return Err("This file does not look like an HTML bookmarks export.".into());
     }
-    Ok(out)
+    Ok(label_folders(out))
 }
 
 /// Finds the closing `>` of the HTML tag starting at `start` (`src[start] == '<'`), ignoring
@@ -498,7 +500,7 @@ fn decode_html_entities(s: &str) -> String {
 }
 
 /// Finds a unique kept-folder name in `space` when a regular folder already uses `base`.
-fn unique_import_folder_name(b: &Browser, space: SpaceId, base: &str) -> String {
+pub(crate) fn unique_import_folder_name(b: &Browser, space: SpaceId, base: &str) -> String {
     let Some(sp) = b.space(space) else { return base.to_string() };
     let taken = |cand: &str| sp.folders.iter().any(|f| f.name.eq_ignore_ascii_case(cand));
     if !taken(base) {
@@ -523,7 +525,8 @@ fn unique_import_folder_name(b: &Browser, space: SpaceId, base: &str) -> String 
 /// - Refuses Private spaces (`Err(BookmarkImportError::PrivateSpace)`).
 /// - Never opens any page, switches the active tab/space, or creates running tabs.
 /// - Never moves, overwrites, or deletes existing pinned tabs, kept links, or regular folders.
-/// - Deduplicates against all preserved URLs already in `space` and within the import batch.
+/// - Skips every page `space` kept already, wherever in it. A page that is in two of the folders
+///   comes in both.
 /// - Reuses an existing kept folder of the same name (preserving its links and open state);
 ///   disambiguates if a regular folder already uses that name.
 pub fn apply_bookmark_import(
@@ -531,6 +534,27 @@ pub fn apply_bookmark_import(
     space: SpaceId,
     source_label: &str,
     preview: &BookmarkPreview,
+) -> Result<BookmarkImportOutcome, BookmarkImportError> {
+    merge_folders(b, space, source_label, preview, &kept_keys(b, space))
+}
+
+/// The pages `space` keeps (pinned, loose or in a kept folder), where each is kept and where it is now.
+pub(crate) fn kept_keys(b: &Browser, space: SpaceId) -> HashSet<String> {
+    b.space(space)
+        .into_iter()
+        .flat_map(|sp| sp.pinned.iter().chain(&sp.kept).chain(sp.folders_in(Section::Kept).flat_map(|f| &f.tabs)))
+        .filter_map(|&id| b.tab(id))
+        .flat_map(|t| [canonical_url_key(t.original_url()), canonical_url_key(&t.url)])
+        .collect()
+}
+
+/// [`apply_bookmark_import`], with the pages that were kept before the import began.
+pub(crate) fn merge_folders(
+    b: &mut Browser,
+    space: SpaceId,
+    source_label: &str,
+    preview: &BookmarkPreview,
+    before: &HashSet<String>,
 ) -> Result<BookmarkImportOutcome, BookmarkImportError> {
     let space_name = {
         let sp = b.space(space).ok_or(BookmarkImportError::NoSuchSpace)?;
@@ -561,10 +585,8 @@ pub fn apply_bookmark_import(
         unread: preview.unread.clone(),
     };
 
-    let mut seen_batch: HashSet<String> = HashSet::new();
-
     for folder in selected {
-        // Partition links into new vs already preserved in `space` (or earlier in this batch).
+        // Partition links into new vs already preserved in `space`.
         let mut to_add: Vec<&ImportedBookmark> = Vec::new();
         let mut skipped = 0usize;
         for bm in &folder.bookmarks {
@@ -572,8 +594,7 @@ pub fn apply_bookmark_import(
             if !is_importable_url(url) {
                 continue;
             }
-            let key = canonical_url_key(url);
-            if b.has_kept_url(space, url) || !seen_batch.insert(key) {
+            if before.contains(&canonical_url_key(url)) {
                 skipped += 1;
             } else {
                 to_add.push(bm);
@@ -609,7 +630,7 @@ pub fn apply_bookmark_import(
         let mut added = 0usize;
         if let Some(fid) = fid_opt {
             for bm in to_add {
-                if b.add_kept_link(space, bm.url.trim(), bm.title.trim(), Some(fid), None).is_ok() {
+                if b.insert_kept_link(space, bm.url.trim(), bm.title.trim(), Some(fid), None).is_ok() {
                     added += 1;
                 }
             }
