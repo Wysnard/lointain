@@ -1078,11 +1078,16 @@ const SETTING_OPEN_PREFIX: &str = "setting:open:";
 const SETTING_ERR_PREFIX: &str = "setting:err:";
 const SETTING_PAGE_PREFIX: &str = "setting:page:";
 
+/// Whether `query` is an everyday name of the Light or dark setting.
+pub(crate) fn names_light_or_dark(query: &str) -> bool {
+    ["dark", "dark mode", "dark theme", "light mode", "night mode"].contains(&query.trim().to_ascii_lowercase().as_str())
+}
+
 /// Dynamic setting rows injected into the unscoped command bar:
 /// - Inline `set <key> <value>` shorthand (e.g. `set pages.scheme dark`)
 /// - Explicit `setting …` / `config …` queries or multi-word matches on a setting title/key
-/// Everyday single-word queries (`"green"`, `"rust"`, `"medium"`, `"dark"`) return nothing so web
-/// searches stay completely untouched.
+/// Everyday single-word queries (`"green"`, `"rust"`, `"medium"`) return nothing so web searches
+/// stay completely untouched, but for `"dark"` and the agents' own names.
 pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
     use lointain_core::commands::ModCommand;
     use lointain_core::settings::{SettingKind, display_value, find, offered, parse_value, value_of};
@@ -1135,6 +1140,12 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
             && let Some(spec) = find("agents.program")
         {
             out.push(ModCommand { id: format!("{SETTING_OPEN_PREFIX}{}", spec.key), title: format!("{}: {}", spec.title, display_value(s.config(), spec)), keywords: format!("agent codex claude {q}") });
+        }
+        // "dark" too: a word people know the setting by, though its title starts with another.
+        if names_light_or_dark(&ql)
+            && let Some(spec) = find("pages.scheme")
+        {
+            out.push(ModCommand { id: format!("{SETTING_OPEN_PREFIX}{}", spec.key), title: format!("{}: {}", spec.title, display_value(s.config(), spec)), keywords: spec.keywords.into() });
         }
         return out;
     }
@@ -1533,8 +1544,8 @@ mod tests {
         let mut rt = Runtime::new(st, crate::view::view, (1280.0, 800.0), Env::new(true, 1.0));
         rt.frame(0.0);
 
-        // 1. Everyday single-word queries are NEVER hijacked by settings rows.
-        for word in ["green", "rust", "medium", "dark", "home"] {
+        // 1. Everyday single-word queries are not hijacked by settings rows ("dark" alone names one).
+        for word in ["green", "rust", "medium", "light", "home"] {
             rt.update(|s, tx| {
                 s.open_bar(crate::state::BarMode::NewTab, tx);
                 s.bar.query = TextEdit::new(word);

@@ -546,7 +546,6 @@ impl State {
                 mods.extend(crate::extensions::commands(self));
             }
             mods.extend(crate::settings::bar_commands(self));
-            mods.push(ModCommand { id: KEYS_COMMAND.into(), title: "Keyboard shortcuts".into(), keywords: "keys.toml rebind hotkeys shortcuts keyboard bindings".into() });
         }
         let src = Sources {
             browser: &self.b,
@@ -676,7 +675,13 @@ impl State {
         // Hide toast commands when no toast (or no toast action) is active, and title the action
         // row after the live toast (e.g. "Retry report.pdf", "Undo: Moved to Work").
         let active_toast = self.visible_toast().cloned();
-        commands::drop_idle(&mut items, &self.b);
+        // Mute is one command: on a muted tab it says what it does there.
+        if self.b.current().active.is_some_and(|t| self.audio.effective_muted(self, t)) {
+            for it in items.iter_mut().filter(|it| it.target == Target::Action(Action::MuteTab)) {
+                it.title = "Unmute tab".into();
+                it.hits.clear();
+            }
+        }
         items.retain(|it| match &it.target {
             Target::Action(Action::Feedback) => crate::report::available(),
             Target::Action(Action::DismissToast) => active_toast.is_some(),
@@ -760,6 +765,14 @@ impl State {
             let row = items.remove(pos);
             items.insert(0, row);
         }
+        // "dark mode" is that setting's everyday name: it opens the choice, before the web search.
+        if completion.is_none()
+            && crate::settings::names_light_or_dark(&self.bar.query.text)
+            && let Some(pos) = items.iter().position(|it| matches!(&it.target, Target::Mod(m) if m == "setting:open:pages.scheme"))
+        {
+            let row = items.remove(pos);
+            items.insert(0, row);
+        }
         // An agent's bare name ("codex") finds the choice of agent, and Return still searches for it.
         if !self.bar.query.text.trim().contains(char::is_whitespace)
             && items.len() > 1
@@ -808,7 +821,6 @@ impl State {
             Target::Action(Action::ReleaseTab) => Some(Action::KeepTab.id()),
             Target::Action(Action::ReleaseFolder) => Some(Action::KeepFolder.id()),
             Target::Action(a) => Some(a.id()),
-            Target::Mod(m) if m == KEYS_COMMAND => Some("keys.open"),
             _ => None,
         };
         id.map(|id| self.keymap.hint(id)).unwrap_or_default()
@@ -1009,10 +1021,6 @@ impl State {
                 }
             }
             Target::Action(a) => self.run(a, tx),
-            Target::Mod(id) if id == KEYS_COMMAND => {
-                self.open_settings_section(crate::settings::Section::Shortcuts);
-                tx.focus_when_shown("settings-search", false);
-            }
             Target::Mod(id) => {
                 let _ = crate::appearance::run(self, &id)
                     || crate::moves::run(self, &id)

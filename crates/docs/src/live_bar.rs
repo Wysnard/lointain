@@ -89,7 +89,6 @@ impl World {
         });
         // No notice is up here, so nothing answers one.
         items.retain(|it| !matches!(it.target, Target::Action(Action::DismissToast | Action::ToastAction)));
-        commands::drop_idle(&mut items, &self.browser);
         commands::settle_private(&mut items, &self.browser, query);
         if let Some(c) = offered {
             commands::lead_with_completion(&mut items, &self.browser, c);
