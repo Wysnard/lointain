@@ -1250,6 +1250,27 @@ mod tests {
     #[test]
     #[ignore = "reads the browsers of this Mac"]
     fn real_browsers_of_this_mac_in_numbers() {
+        // All of them into one Lointain, twice: the second time brings nothing.
+        let mut state = State::demo();
+        state.b = lointain_core::Browser::new_profile();
+        state.dir = profile("real-all");
+        for turn in ["first", "second"] {
+            for found in detect_browsers().into_iter().filter(|b| b.installed && !b.needs_permission) {
+                let Ok(bundle) = import_browser(found.kind, &found.profile_path.unwrap()) else { continue };
+                let rest = rest_of(&state, found.kind, &bundle, &load_origins(&state.dir), some_space(&state));
+                let said = plan(&state, &rest, &bundle, &load_origins(&state.dir));
+                let was = state.b.clone();
+                let summary = bring(&mut state, &rest, &bundle);
+                println!("{turn} {}: {} | elsewhere {} stay {}", found.kind.short(), summary.parts().into_iter().map(|p| p.1).collect::<Vec<_>>().join(", "), summary.elsewhere, summary.elsewhere_stay);
+                assert_eq!((said, state.b.check()), (summary.clone(), vec![]));
+                if turn == "second" {
+                    assert!(summary.spaces.is_empty() && state.b.same_but_for_page_news(&was));
+                }
+            }
+        }
+        println!("Spaces: {}", state.b.spaces.len());
+        let _ = std::fs::remove_dir_all(&state.dir);
+
         for found in detect_browsers().into_iter().filter(|b| b.installed && !b.needs_permission) {
             let start = std::time::Instant::now();
             let bundle = match import_browser(found.kind, &found.profile_path.unwrap()) {
