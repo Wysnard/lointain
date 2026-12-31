@@ -741,19 +741,54 @@ fn pending_vs_visible_states_distinguish_armed_loading_and_shown_phases() {
     }
 
     // 4. `copy_hint` vs `hover_preview` pending Escape behaviour in `crate::on_key`:
-    //    - `copy_hint` pending: `on_key` clears pending phase, returns `false` (does NOT swallow Esc).
-    //    - `copy_hint` visible: `on_key` clears visible hint, sets `suppress_rebound`, returns `true`.
-    //    - `hover_preview` pending: `on_key` checks `is_visible()` so pending hover_preview does NOT consume Esc.
+    //    - `copy_hint` pending (< 650ms): `on_key` clears pending phase AND returns `false`
+    //      (does NOT swallow Escape, so a lower-priority toast also dismisses on the same press!).
+    //    - `copy_hint` visible (>= 650ms): `on_key` clears visible hint, sets `suppress_rebound`,
+    //      and returns `true` (consuming Escape so a lower-priority toast stays alive!).
     {
         let mut rt = main_runtime(|_| {}, STANDARD);
         let tab = rt.state.b.current().active.unwrap();
-        rt.state.copy_hint.show_for_scene(tab, "https://example.com");
+        rt.state.notify_success("Toast below pending hint");
+        rt.update(|s, tx| lointain::copy_hint::on_hover(s, true, tx));
+        assert!(rt.state.copy_hint.is_pending(), "hover arms copy_hint pending");
+        assert!(!rt.state.copy_hint.is_visible());
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.copy_hint.is_active(), "pending copy_hint cleared on Escape");
+        assert!(
+            rt.state.visible_toast().is_none(),
+            "pending copy_hint does NOT swallow Escape, so lower-priority toast also dismisses"
+        );
+
+        // Now test visible copy_hint: Escape consumes the key and preserves the toast below it.
+        let active_url = rt.state.b.tab(tab).unwrap().url.clone();
+        rt.state.notify_success("Toast below visible hint");
+        rt.state.copy_hint.show_for_scene(tab, active_url);
         assert!(rt.state.copy_hint.is_visible());
         press(&mut rt, Key::Escape);
         assert!(!rt.state.copy_hint.is_active(), "Escape dismisses visible copy_hint");
+        assert!(
+            rt.state.visible_toast().is_some(),
+            "visible copy_hint consumes Escape so lower-priority toast stays visible"
+        );
     }
 
-    // 5. `peek`: `PendingReveal` (190ms) -> `Visible` -> `PendingHide` (310ms) -> `Hidden`.
+    // 5. `zoom_popover` 1.5s `auto_dismiss`: expires when untouched, pauses on `Key::Tab` (`keyboard_active`).
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| s.open_zoom_popover(tab, true, tx));
+        assert!(rt.state.zoom_popover.as_ref().is_some_and(|p| p.auto_dismiss));
+        rt.frame(1.6);
+        assert!(rt.state.zoom_popover.is_none(), "auto_dismiss zoom popover closes after 1.5s");
+
+        rt.update(|s, tx| s.open_zoom_popover(tab, true, tx));
+        press(&mut rt, Key::Tab);
+        assert!(rt.state.zoom_popover.as_ref().is_some_and(|p| p.keyboard_active && p.dismiss_at.is_none()));
+        rt.frame(2.0);
+        assert!(rt.state.zoom_popover.is_some(), "keyboard_active pauses zoom popover auto_dismiss");
+    }
+
+    // 6. `peek`: `PendingReveal` (190ms) -> `Visible` -> `PendingHide` (310ms) -> `Hidden`.
     {
         let mut rt = main_runtime(|s| {
             s.sidebar = false;
@@ -1341,10 +1376,12 @@ fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
 
     // 6. `bar` mode transitions (`NewTab`, `Edit`, `SplitWith`, `NewSplit`, `Find`):
     //    switching away from `Find` always emits `StopFinding`, even to another bar mode.
+    //    Also switching active tab while Find stays open clears highlights on the *original* `find.tab`.
     {
         let (engine, replay) = Replay::shared(vec![]);
         let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
         let tab = rt.state.b.current().active.unwrap();
+        let other = rt.state.b.current().tabs.iter().copied().find(|&t| t != tab).unwrap();
         for next_mode in [BarMode::NewTab, BarMode::Edit, BarMode::SplitWith, BarMode::NewSplit] {
             let mut tx = Tx::default();
             lointain::find::open(&mut rt.state, &mut tx);
@@ -1358,6 +1395,57 @@ fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
                 "Find -> {next_mode:?} must send StopFinding"
             );
         }
+
+        // Active tab switch while Find is open clears highlights on `tab` (original), not `other`.
+        let mut tx = Tx::default();
+        lointain::find::open(&mut rt.state, &mut tx);
+        rt.state.bar.query = rune::TextEdit::new("switch-needle");
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.find.tab, Some(tab));
+        let before = replay.borrow().sent.len();
+        rt.state.select(other);
+        rt.frame(1.0 / 60.0);
+        assert!(
+            replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.0)),
+            "switching tab while Find is open must StopFinding on the original tab"
+        );
+    }
+
+    // 7. `pending_move` 2s timeout opens `MoveBusy` ("not answering") and `poll_pending_move`
+    //    waits while `site_info` or `link_preview` is open before draining `queued_moves`.
+    {
+        let (mut s, _r, _g) = replay_state();
+        let sp2 = s.b.spaces[1].id;
+        s.open_tab("https://slow.example/");
+        let slow_tab = s.b.current().active.unwrap();
+        s.open_tab("https://other.example/");
+        let other_tab = s.b.current().active.unwrap();
+        let mut rt = runtime_for(s, STANDARD);
+
+        // Trigger cross-space move on `slow_tab` (in a different jar -> sends AskBusy & sets pending_move).
+        rt.state.move_tab_to_space_by_id(slow_tab, sp2);
+        assert!(rt.state.pending_move.is_some(), "cross-jar move arms pending_move");
+        rt.frame(0.05); // stamps `since`
+        rt.frame(2.1); // exceeds 2s MOVE_ANSWER_SECS
+        assert!(rt.state.pending_move.is_none());
+        assert!(
+            matches!(
+                &rt.state.confirm,
+                Some(lointain::confirm::SpaceConfirm::MoveBusy { why, .. }) if why == "not answering"
+            ),
+            "silent page after 2s timeout opens MoveBusy with 'not answering'"
+        );
+
+        // Dismiss quietly while `site_info` is open and a move is queued: `poll_pending_move` must wait.
+        rt.state.dismiss_confirm_quiet();
+        rt.state.queued_moves.push_back(lointain::jars::MoveOp::Menu(other_tab, sp2));
+        rt.update(|s, tx| s.toggle_site_info(tx));
+        assert!(rt.state.site_info.is_some());
+        rt.frame(0.05);
+        assert_eq!(rt.state.queued_moves.len(), 1, "poll_pending_move must wait while site_info is open");
+        rt.state.close_site_info();
+        rt.frame(0.05);
+        assert!(rt.state.queued_moves.is_empty(), "poll_pending_move drains once site_info closes");
     }
 }
 
@@ -1451,6 +1539,29 @@ fn focus_restoration_vs_quiet_teardown() {
         assert!(!rt.state.sidebar_keys.is_on());
         assert!(rt.state.sidebar, "end() preserves revealed sidebar when downloads_drawer took over");
         assert!(!replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(_))));
+    }
+
+    // 3b. `sidebar_keys::leave` restores `Back::Ui(key)` when toggled from a non-sidebar UI field
+    //     (e.g. Settings search), instead of sending `FocusPage`.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        rt.update(|s, tx| {
+            s.open_settings();
+            tx.instant();
+        });
+        rt.frame(1.0 / 60.0);
+        let focused_key = |rt: &rune::Runtime<State>| {
+            rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key)
+        };
+        rt.click("settings-search");
+        rt.frame(1.0 / 60.0);
+        assert_eq!(focused_key(&rt).as_deref(), Some("settings-search"));
+
+        send_key(&mut rt, Key::Command('s'), Mods { cmd: true, alt: true, ..Mods::default() });
+        assert!(rt.state.sidebar_keys.is_on());
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.sidebar_keys.is_on());
+        assert_eq!(focused_key(&rt).as_deref(), Some("settings-search"), "Escape from sidebar_keys restores Back::Ui focus");
     }
 
     // 4. `bar`: `close_bar` returns `FocusPage`, while `from_space_header` (`close_space_picker`)
@@ -1641,6 +1752,36 @@ fn supporting_surfaces_coexistence_and_teardown() {
 
         lointain::on_focus(&mut rt.state, false, &mut tx);
         assert!(rt.state.drag.is_none(), "window blur cancels drag");
+
+        // `spaces_footer.reorder`: suppresses peek reveal and cancels on Escape and window blur.
+        let sp = rt.state.b.spaces[0].id;
+        let mk_reorder = || lointain::spaces_footer::SpaceReorderDrag {
+            id: sp,
+            orig_index: 0,
+            target_index: 1,
+            start_x: 20.0,
+            start_y: 820.0,
+            rail_left: 10.0,
+            sb_x: 0.0,
+            grab_x: 10.0,
+            cur_x: 52.0,
+            dx: 32.0,
+            dy: 0.0,
+            rail_x: 42.0,
+            active: true,
+            invalid: false,
+            edge_dir: 0,
+            edge_since: f64::NAN,
+            edge_repeated: false,
+        };
+        rt.state.spaces_footer.reorder = Some(mk_reorder());
+        assert!(!sidebar_peek::can_reveal(&rt.state), "active space reorder suppresses peek reveal");
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.spaces_footer.reorder.is_none(), "Escape cancels spaces_footer.reorder");
+
+        rt.state.spaces_footer.reorder = Some(mk_reorder());
+        lointain::on_focus(&mut rt.state, false, &mut tx);
+        assert!(rt.state.spaces_footer.reorder.is_none(), "window blur cancels spaces_footer.reorder");
     }
 
     // 5. `tab_selection` intentionally coexists with `tab_menu` (MenuTarget::Selection).
