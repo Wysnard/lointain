@@ -1844,16 +1844,21 @@ mod tests {
 
     /// Lets the look under way end, with next to no time passing for the welcome.
     fn looked(rt: &mut Runtime<State>) {
+        looked_until(rt, |s| !s.welcome.agent.looking());
+    }
+
+    /// As long as an agent is given to answer: a real process starts, which takes seconds on a busy Mac.
+    fn looked_until(rt: &mut Runtime<State>, ended: fn(&State) -> bool) {
         for _ in 0..2_000 {
             rt.frame(0.001);
-            if !rt.state.welcome.agent.looking() {
+            if ended(&rt.state) {
                 rt.frame(0.001);
                 rt.frame(0.5); // the rows settle
                 return;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        panic!("the look never ended");
+        panic!("the look never ended: {:?}", rt.state.welcome.agents_said);
     }
 
     /// Goes to `step` by its name in the header, and waits for the look that starts.
@@ -2065,15 +2070,7 @@ mod tests {
         rt.frame(0.001);
         click_key(&mut rt, "welcome-step-1");
         assert_eq!(rt.state.welcome.step, Step::MakeItYours);
-        looked(&mut rt);
-        for _ in 0..500 {
-            if rt.state.welcome.agents_said.iter().all(Option::is_some) {
-                break;
-            }
-            rt.frame(0.001);
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        rt.frame(0.5);
+        looked_until(&mut rt, |s| s.welcome.agents_said.iter().all(Option::is_some));
         assert!(note(&rt).contains("Choose one"));
         click_key(&mut rt, "welcome-agent");
         assert!(["Not on this Mac", "Signed in"].iter().all(|said| all_texts(&rt).iter().any(|t| t == said)), "what is there of each");

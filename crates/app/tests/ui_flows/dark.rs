@@ -88,7 +88,7 @@ fn faults(rt: &Runtime<State>) -> (Vec<String>, Vec<String>) {
 #[test]
 fn every_screen_reads_in_every_colour() {
     let mut wrong = vec![];
-    let main = ["dark-sidebar", "dark-start", "dark-history", "dark-bar", "dark-menu", "dark-settings", "dark-downloads", "dark-agent-card", "dark-welcome", "history-select"];
+    let main = ["dark-sidebar", "dark-start", "dark-history", "dark-bar", "dark-menu", "dark-settings", "dark-downloads", "dark-agent-card", "dark-welcome", "history-select", "site-info-insecure", "sleeping-tabs-preview", "hover-preview-kept"];
     let each = SCENES.iter().enumerate().map(|(i, (name, _))| (*name, COLOURS[i % COLOURS.len()]));
     let private = SCENES.iter().map(|(name, _)| (*name, PRIVATE));
     let all = main.iter().flat_map(|name| COLOURS.iter().map(move |c| (*name, *c)));
