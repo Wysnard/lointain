@@ -151,23 +151,27 @@ impl OverlayHandle for rune::WindowHandle {
 }
 
 /// Native window handle and presentation-tracking state for one [`Overlay`].
+///
+/// Fields are private so all lifecycle transitions (window registration, exclusion tracking,
+/// idle reclamation, and unattachment) go through invariant-preserving methods on
+/// [`OverlayRegistry`].
 #[derive(Debug)]
 pub struct OverlaySlot<H = rune::WindowHandle> {
     /// Live Rune window handle, lazily opened on demand and closed after idle reclamation.
-    pub window: Option<H>,
+    window: Option<H>,
     /// Whether `Host::ExcludeFromParent` has been sent for the current native window.
     /// (For [`Overlay::Bar`], exclusion is tracked on [`BarOverlayState::excluded`].)
-    pub excluded: bool,
+    excluded: bool,
     /// Whether the native window is currently attached and ordered above CEF page windows.
-    pub attached: bool,
+    attached: bool,
     /// Whether a full-window click-through HUD (`Drag`, `Hover`, `Status`) is currently shown.
-    pub shown: bool,
+    shown: bool,
     /// Last placed rect `[x, y, w, h]` (browser-window points for child panels; screen points for `Quick`).
-    pub rect: Option<[f64; 4]>,
+    rect: Option<[f64; 4]>,
     /// Rune clock timestamp when this overlay became hidden (`f64::INFINITY` while active or unallocated).
-    pub idle_since: f64,
+    idle_since: f64,
     /// Wall-clock start when lazy window creation was requested, cleared once `window_number()` binds.
-    pub open_started: Option<std::time::Instant>,
+    open_started: Option<std::time::Instant>,
 }
 
 impl<H> Default for OverlaySlot<H> {
@@ -185,10 +189,52 @@ impl<H> Default for OverlaySlot<H> {
 }
 
 impl<H> OverlaySlot<H> {
+    /// Live native window handle, when allocated.
+    #[inline]
+    pub fn window(&self) -> Option<&H> {
+        self.window.as_ref()
+    }
+
     /// True once a native window handle has been registered for this slot.
     #[inline]
     pub fn has_window(&self) -> bool {
         self.window.is_some()
+    }
+
+    /// Whether `Host::ExcludeFromParent` has been sent for this slot's current window.
+    #[inline]
+    pub fn is_excluded(&self) -> bool {
+        self.excluded
+    }
+
+    /// Whether this overlay is currently attached above CEF page windows.
+    #[inline]
+    pub fn is_attached(&self) -> bool {
+        self.attached
+    }
+
+    /// Whether a full-window HUD overlay is currently shown.
+    #[inline]
+    pub fn is_shown(&self) -> bool {
+        self.shown
+    }
+
+    /// Last placed rect for a positioned panel or standalone window.
+    #[inline]
+    pub fn rect(&self) -> Option<[f64; 4]> {
+        self.rect
+    }
+
+    /// Rune clock timestamp when this overlay became idle (`f64::INFINITY` when active or unallocated).
+    #[inline]
+    pub fn idle_since(&self) -> f64 {
+        self.idle_since
+    }
+
+    /// Pending lazy-open wall-clock start, before `window_number()` has bound.
+    #[inline]
+    pub fn open_started(&self) -> Option<std::time::Instant> {
+        self.open_started
     }
 
     /// Native window number, once the underlying OS window exists.
@@ -290,8 +336,19 @@ impl<H> OverlayRegistry<H> {
     }
 
     #[inline]
-    pub fn slot_mut(&mut self, o: Overlay) -> &mut OverlaySlot<H> {
+    fn slot_mut(&mut self, o: Overlay) -> &mut OverlaySlot<H> {
         &mut self.slots[o.index()]
+    }
+
+    /// Whether `Host::ExcludeFromParent` has been sent for `o`'s current window.
+    /// Reads [`BarOverlayState::excluded`] for [`Overlay::Bar`] and `slot.excluded` for all others.
+    #[inline]
+    pub fn is_excluded(&self, o: Overlay) -> bool {
+        if o.is_bar() {
+            self.bar.excluded
+        } else {
+            self.slot(o).excluded
+        }
     }
 
     #[inline]
@@ -381,12 +438,16 @@ impl<H> OverlayRegistry<H> {
     }
 
     /// Returns `true` when `Host::ExcludeFromParent` should be sent during `attach_overlay_windows`:
-    /// - For [`Overlay::Bar`], only when `taken` (pre-allocated at startup and already numbered);
-    ///   lazily created bar windows send exclusion via [`step_bar_overlay`] using `bar.excluded`.
+    /// - For [`Overlay::Bar`], only when `taken` (pre-allocated at startup and already numbered),
+    ///   recording `bar.excluded = true` so [`step_bar_overlay`] does not emit a duplicate exclusion.
+    ///   Lazily created bar windows send exclusion via [`step_bar_overlay`] using `bar.excluded`.
     /// - For every other overlay, on the first frame its current native window reports a number,
     ///   remembered in `slot.excluded`.
     pub fn claim_attach_exclusion(&mut self, o: Overlay, taken: bool) -> bool {
         if o.is_bar() {
+            if taken {
+                self.bar.excluded = true;
+            }
             taken
         } else {
             self.slot_mut(o).claim_exclusion()
@@ -513,7 +574,7 @@ pub struct BarOverlayState {
     pub up: bool,
     /// It was asked to show before it had a native window to place.
     pub coming: bool,
-    /// Whether `Host::ExcludeFromParent(n)` has been sent for the current `bar_window`.
+    /// Whether `Host::ExcludeFromParent(n)` has been sent for the current [`Overlay::Bar`] window.
     pub excluded: bool,
     /// Where it was last put, in the browser window.
     pub over: Option<[f64; 4]>,
@@ -718,13 +779,19 @@ mod tests {
 
         // Bar overlay: attach exclusion fires only when `taken` (pre-allocated); lazy creation uses `bar.excluded`.
         reg.register_window(Overlay::Bar, FakeHandle(Some(303)), Some(now));
+        assert!(!reg.is_excluded(Overlay::Bar));
         assert!(!reg.claim_attach_exclusion(Overlay::Bar, false), "lazy bar waits for step_bar_overlay");
+        assert!(!reg.is_excluded(Overlay::Bar));
         assert!(reg.claim_attach_exclusion(Overlay::Bar, true), "pre-allocated bar excludes on take");
+        assert!(reg.is_excluded(Overlay::Bar), "pre-allocated bar exclusion records bar.excluded");
+        let after_take = step_bar_overlay(&mut reg.bar, true, true, Some(303), false);
+        assert_eq!(after_take.exclude_from_parent, None, "step_bar_overlay does not re-emit ExcludeFromParent after attach");
         reg.bar = BarOverlayState { up: true, coming: false, excluded: true, over: Some([0.0, 0.0, 1320.0, 860.0]) };
         assert!(reg.is_overlay_shown_or_placed(Overlay::Bar));
         let bar_closed = reg.reclaim(Overlay::Bar);
         assert_eq!(bar_closed, Some(FakeHandle(Some(303))));
         assert_eq!(reg.bar, BarOverlayState::default(), "reclaiming Bar resets BarOverlayState");
+        assert!(!reg.is_excluded(Overlay::Bar));
     }
 
     #[test]

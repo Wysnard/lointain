@@ -111,7 +111,7 @@ thread_local! {
 }
 
 /// Set from `main` once the overlay windows above sit in their slots, so `poll` looks for them.
-/// Headless runs have none: their idle frames skip the nine slot takes.
+/// Headless runs have none: their idle frames skip the overlay slot takes.
 pub static HAS_OVERLAY_WINDOWS: AtomicBool = AtomicBool::new(false);
 
 /// Set from `main` once the live suggest worker is ready to be attached to `State`.
@@ -397,7 +397,7 @@ fn apply_overlay_scheme(o: Overlay, w: &rune::WindowHandle, dark: bool, chrome_d
     }
 }
 
-/// Whether any modal sharing `bar_window` currently wants the overlay visible.
+/// Whether any modal sharing [`Overlay::Bar`] currently wants the overlay visible.
 pub(crate) fn want_bar_overlay(s: &State) -> bool {
     s.bar.open
         || s.tab_menu.is_some()
