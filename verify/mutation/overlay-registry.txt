@@ -14,14 +14,14 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 
 every defect
   killed    crates/app/src/overlay.rs:97  edit: Treat standalone Quick window as a child overlay. exit 101
-  killed    crates/app/src/overlay.rs:442  edit: Allow claiming exclusion without a registered window. exit 101
-  killed    crates/app/src/overlay.rs:214  edit: Forget to reset excluded flag on slot reclamation. exit 101
-  killed    crates/app/src/overlay.rs:332  edit: Allow marking an unplaced panel attached when rect is None. exit 101
-  killed    crates/app/src/overlay.rs:345  edit: Wipe preserved exit/retry rect in set_panel_unattached. exit 101
-  killed    crates/app/src/overlay.rs:382  edit: Leave attached=true after take_rect clears rect. exit 101
-  killed    crates/app/src/overlay.rs:393  edit: Report has_window=true in step_bar when Bar window is unallocated. exit 101
-  killed    crates/app/src/overlay.rs:421  edit: Keep stale excluded/attached/rect/shadows when replacing a live window. exit 101
-  killed    crates/app/src/overlay.rs:464  edit: Drop bar.coming from is_overlay_shown_or_placed so idle reclaim closes a rising bar. exit 101
-  killed    crates/app/src/overlay.rs:490  edit: Leave stale BarOverlayState after reclaiming Bar. exit 101
-  killed    crates/app/src/overlay.rs:562  edit: Keep expired shadow entries at exact deadline clock == until + later. exit 101
-  killed    crates/app/src/lib.rs:1364  edit: Skip re-raising floating child overlays after switching Chromium page tabs. exit 101
+  killed    crates/app/src/overlay.rs:455  edit: Allow claiming exclusion without a registered window. exit 101
+  killed    crates/app/src/overlay.rs:222  edit: Forget to reset excluded flag on slot reclamation. exit 101
+  killed    crates/app/src/overlay.rs:341  edit: Allow marking an unplaced panel attached when rect is None. exit 101
+  killed    crates/app/src/overlay.rs:355  edit: Wipe preserved exit/retry rect in set_panel_unattached. exit 101
+  killed    crates/app/src/overlay.rs:395  edit: Leave attached=true after take_rect clears rect. exit 101
+  killed    crates/app/src/overlay.rs:406  edit: Report has_window=true in step_bar when Bar window is unallocated. exit 101
+  killed    crates/app/src/overlay.rs:434  edit: Keep stale excluded/attached/rect/shadows when replacing a live window. exit 101
+  killed    crates/app/src/overlay.rs:477  edit: Drop bar.coming from is_overlay_shown_or_placed so idle reclaim closes a rising bar. exit 101
+  killed    crates/app/src/overlay.rs:503  edit: Leave stale BarOverlayState after reclaiming Bar. exit 101
+  killed    crates/app/src/overlay.rs:575  edit: Keep expired shadow entries at exact deadline clock == until + later. exit 101
+  killed    crates/app/src/lib.rs:1371  edit: Skip re-raising floating child overlays after switching Chromium page tabs. exit 101
