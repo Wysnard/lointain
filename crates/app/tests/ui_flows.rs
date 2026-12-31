@@ -113,6 +113,8 @@ mod spaces_footer;
 mod split_toolbar;
 #[path = "ui_flows/start_screen.rs"]
 mod start_screen;
+#[path = "ui_flows/surface_lifecycle.rs"]
+mod surface_lifecycle;
 #[path = "ui_flows/surface_matrix.rs"]
 mod surface_matrix;
 #[path = "ui_flows/switcher.rs"]

@@ -1,10 +1,10 @@
 //! One overlay at a time: the command bar, Find, a confirmation, the switcher, the tab menu and the
 //! page menu replace each other and clean up after themselves, whatever order they open in.
 //!
-//! For the full 14-surface interactive taxonomy, 182-transition classification matrix, Escape
-//! precedence chain, IME preedit guards, dismissal-vs-cancellation cleanup, focus restoration,
-//! pending-vs-visible phases, and supporting-surface coexistence rules, see
-//! `tests/ui_flows/surface_matrix.rs`.
+//! For the full 14-surface interactive taxonomy, 182-transition direct + real-UI collision matrix,
+//! and 91-pair classification, see `tests/ui_flows/surface_matrix.rs`. For pending-vs-visible
+//! phases, full Escape precedence, IME preedit guards, cleanup, focus restoration, navigation
+//! teardown, and supporting surfaces, see `tests/ui_flows/surface_lifecycle.rs`.
 
 use crate::common::*;
 use lointain::state::{BarMode, State};
