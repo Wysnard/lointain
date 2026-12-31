@@ -103,8 +103,8 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "                if let (Some(secs), Some(prev)) = (pres.exit_secs, prev_rect) {\n                    let until = *self.slot_mut(o).exit_until.get_or_insert(clock + secs);\n                    if clock < until {",
-    "replace": "                if let (Some(secs), Some(prev)) = (pres.exit_secs, prev_rect) {\n                    let until = *self.slot_mut(o).exit_until.get_or_insert(clock + secs);\n                    if false && clock < until {",
+    "find": "                if let (Some(secs), Some(prev)) = (valid_exit, prev_rect) {\n                    let until = *self.slot_mut(o).exit_until.get_or_insert(clock + secs);\n                    if clock < until {",
+    "replace": "                if let (Some(secs), Some(prev)) = (valid_exit, prev_rect) {\n                    let until = *self.slot_mut(o).exit_until.get_or_insert(clock + secs);\n                    if false && clock < until {",
     "why": "Drop exit-fade keep-alive in step_panel and hide immediately"
   },
   {

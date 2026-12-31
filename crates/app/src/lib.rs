@@ -365,6 +365,13 @@ struct LivePlacer<'a> {
     engine: &'a dyn lointain_engine::Engine,
 }
 
+impl<'a> LivePlacer<'a> {
+    #[inline]
+    fn new(tx: &'a mut Tx, bar_inline: bool, scheme: Option<(bool, bool)>, engine: &'a dyn lointain_engine::Engine) -> Self {
+        Self { tx, bar_inline, scheme, engine }
+    }
+}
+
 impl overlay::OverlayPlacer<rune::WindowHandle> for LivePlacer<'_> {
     fn can_open(&self) -> bool {
         !self.bar_inline && HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed)
@@ -401,12 +408,7 @@ impl overlay::OverlayPlacer<rune::WindowHandle> for LivePlacer<'_> {
 /// Lazily opens overlay `o` on demand in live runs (`HAS_OVERLAY_WINDOWS` true, `!s.bar_inline`).
 /// Keeps unused Metal swapchains and native NSWindows unallocated until an overlay is actually used.
 pub(crate) fn ensure_overlay(s: &mut State, o: Overlay, tx: &mut Tx) -> bool {
-    let mut placer = LivePlacer {
-        tx,
-        bar_inline: s.bar_inline,
-        scheme: s.scheme,
-        engine: s.engine.as_ref(),
-    };
+    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_ref());
     s.overlays.ensure_window(o, &mut placer)
 }
 
@@ -418,12 +420,7 @@ pub(crate) fn place_hud_overlay(
     tx: &mut Tx,
 ) -> overlay::HudStep {
     let engine = s.engine.as_ref();
-    let mut placer = LivePlacer {
-        tx,
-        bar_inline: s.bar_inline,
-        scheme: s.scheme,
-        engine,
-    };
+    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, engine);
     s.overlays.step_hud(o, pres, || whole_window_of(engine), &mut placer)
 }
 
@@ -436,12 +433,7 @@ pub(crate) fn place_panel_overlay(
     clock: f64,
     tx: &mut Tx,
 ) -> overlay::PanelStep {
-    let mut placer = LivePlacer {
-        tx,
-        bar_inline: s.bar_inline,
-        scheme: s.scheme,
-        engine: s.engine.as_ref(),
-    };
+    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_ref());
     s.overlays.step_panel(o, pres, clock, &mut placer)
 }
 
@@ -555,12 +547,7 @@ fn overlay_logically_active(s: &State, o: Overlay) -> bool {
 /// [`OVERLAY_IDLE_CLOSE_SECS`], freeing their Metal swapchains during long sessions.
 fn reclaim_idle_overlays(s: &mut State, clock: f64, tx: &mut Tx) {
     let active = Overlay::ALL.map(|o| overlay_logically_active(s, o));
-    let mut placer = LivePlacer {
-        tx,
-        bar_inline: s.bar_inline,
-        scheme: s.scheme,
-        engine: s.engine.as_ref(),
-    };
+    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_ref());
     let _ = s.overlays.reclaim_idle(|o| active[o.index()], clock, OVERLAY_IDLE_CLOSE_SECS, &mut placer);
 }
 
@@ -1065,6 +1052,33 @@ fn sync_pinned_tabs(s: &mut State) {
     s.engine.host(Host::PinnedTabs(next));
 }
 
+fn clear_preview_cef(engine: &mut dyn lointain_engine::Engine, slot: &mut Option<(u32, lointain_engine::TabKey, [f64; 4])>) {
+    if let Some((host_window, _, _)) = slot.take() {
+        engine.host(Host::ShowPreview {
+            host_window,
+            tab: None,
+            rect: [0.0; 4],
+            corner_radius: link_preview::CARD_RADIUS as f64,
+        });
+    }
+}
+
+fn sync_preview_cef(
+    engine: &mut dyn lointain_engine::Engine,
+    slot: &mut Option<(u32, lointain_engine::TabKey, [f64; 4])>,
+    target: (u32, lointain_engine::TabKey, [f64; 4]),
+) {
+    if *slot != Some(target) {
+        *slot = Some(target);
+        engine.host(Host::ShowPreview {
+            host_window: target.0,
+            tab: Some(target.1),
+            rect: target.2,
+            corner_radius: link_preview::CARD_RADIUS as f64,
+        });
+    }
+}
+
 fn place_link_preview(s: &mut State, clock: f64, tx: &mut Tx) {
     if s.bar_inline {
         return;
@@ -1077,16 +1091,8 @@ fn place_link_preview(s: &mut State, clock: f64, tx: &mut Tx) {
         let cef = link_preview::cef_rect_in_overlay(area, win_w);
         (p.key, area, cef)
     });
-    if want_overlay.is_none()
-        && let Some((n, _, _)) = s.preview_cef_rect.take()
-    {
-        let place = Host::ShowPreview {
-            host_window: n,
-            tab: None,
-            rect: [0.0; 4],
-            corner_radius: link_preview::CARD_RADIUS as f64,
-        };
-        s.engine.host(place);
+    if want_overlay.is_none() {
+        clear_preview_cef(s.engine.as_mut(), &mut s.preview_cef_rect);
     }
     let area = want_overlay.map(|(_, area, _)| area);
     let step = place_panel_overlay(s, Overlay::Preview, overlay::PanelPresentation::plain(area), clock, tx);
@@ -1094,17 +1100,7 @@ fn place_link_preview(s: &mut State, clock: f64, tx: &mut Tx) {
         && step.attached
         && let Some(n) = step.window_number
     {
-        let target = (n, key, cef);
-        if s.preview_cef_rect != Some(target) {
-            s.preview_cef_rect = Some(target);
-            let place = Host::ShowPreview {
-                host_window: n,
-                tab: Some(key),
-                rect: cef,
-                corner_radius: link_preview::CARD_RADIUS as f64,
-            };
-            s.engine.host(place);
-        }
+        sync_preview_cef(s.engine.as_mut(), &mut s.preview_cef_rect, (n, key, cef));
     }
 }
 
@@ -1126,29 +1122,11 @@ fn place_quick_preview(s: &mut State, tx: &mut Tx) {
                 s.overlays.window_number(Overlay::Quick)
             };
             if let Some(n) = win_num {
-                let target = (n, key, cef);
-                if s.quick_cef_rect != Some(target) {
-                    s.quick_cef_rect = Some(target);
-                    let place = Host::ShowPreview {
-                        host_window: n,
-                        tab: Some(key),
-                        rect: cef,
-                        corner_radius: link_preview::CARD_RADIUS as f64,
-                    };
-                    s.engine.host(place);
-                }
+                sync_preview_cef(s.engine.as_mut(), &mut s.quick_cef_rect, (n, key, cef));
             }
         }
         None => {
-            if let Some((n, _, _)) = s.quick_cef_rect.take() {
-                let place = Host::ShowPreview {
-                    host_window: n,
-                    tab: None,
-                    rect: [0.0; 4],
-                    corner_radius: link_preview::CARD_RADIUS as f64,
-                };
-                s.engine.host(place);
-            }
+            clear_preview_cef(s.engine.as_mut(), &mut s.quick_cef_rect);
             if s.overlays.take_rect(Overlay::Quick).is_some()
                 && let Some(w) = s.overlays.window(Overlay::Quick)
             {

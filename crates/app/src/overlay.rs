@@ -361,6 +361,9 @@ impl<H> OverlaySlot<H> {
     }
 
     fn step_idle(&mut self, clock: f64, idle_close_secs: f64) -> Result<f64, ()> {
+        if !clock.is_finite() || !idle_close_secs.is_finite() || idle_close_secs < 0.0 {
+            return Ok(f64::INFINITY);
+        }
         if !self.idle_since.is_finite() {
             self.idle_since = clock;
             Ok(clock + idle_close_secs)
@@ -469,6 +472,16 @@ impl<H> OverlayRegistry<H> {
     #[inline]
     pub fn rect(&self, o: Overlay) -> Option<[f64; 4]> {
         self.slot(o).rect
+    }
+
+    #[inline]
+    pub fn is_exiting(&self, o: Overlay) -> bool {
+        self.slot(o).exit_until.is_some()
+    }
+
+    #[inline]
+    pub fn is_pending_show(&self, o: Overlay) -> bool {
+        self.slot(o).pending_show
     }
 
     /// Updates presentation state for a full-window click-through HUD (`Drag`, `Hover`, `Status`).
@@ -781,7 +794,8 @@ impl<H> OverlayRegistry<H> {
                 Some(r)
             }
             None => {
-                if let (Some(secs), Some(prev)) = (pres.exit_secs, prev_rect) {
+                let valid_exit = pres.exit_secs.filter(|s| s.is_finite() && *s > 0.0);
+                if let (Some(secs), Some(prev)) = (valid_exit, prev_rect) {
                     let until = *self.slot_mut(o).exit_until.get_or_insert(clock + secs);
                     if clock < until {
                         let rem_ms = ((until - clock) * 1000.0).ceil().max(16.0) as u64;
@@ -1854,6 +1868,7 @@ mod tests {
         assert_eq!(placer.places, vec![(Overlay::NavHistory, Some(r1), true)]);
         assert_eq!(placer.wakes_after, vec![WINDOW_OPEN_WAKE, WINDOW_READY_RETRY]);
         assert!(reg.is_overlay_shown_or_placed(Overlay::NavHistory), "pending_show counts as active for idle reclaim");
+        assert!(reg.is_pending_show(Overlay::NavHistory));
 
         // 3. Cancel before window_number binds -> must still issue place(None, false) so the materializing window hides!
         placer.clear_log();
@@ -2053,7 +2068,7 @@ mod tests {
             30.0,
             &mut placer,
         );
-        assert!(reg.slot(Overlay::Peek).exit_until.is_some());
+        assert!(reg.is_exiting(Overlay::Peek));
         placer.clear_log();
         let s_rm = reg.step_panel(
             Overlay::Peek,
@@ -2061,9 +2076,23 @@ mod tests {
             30.05,
             &mut placer,
         );
-        assert!(s_rm.placed_step && !s_rm.attached && reg.rect(Overlay::Peek).is_none());
+        assert!(s_rm.placed_step && !s_rm.attached && reg.rect(Overlay::Peek).is_none() && !reg.is_exiting(Overlay::Peek));
         assert_eq!(placer.places, vec![(Overlay::Peek, None, false)]);
         assert!(placer.wakes_after.is_empty());
+
+        // 6b. Degenerate exit_secs (0.0, negative, NaN) never arm exit_until or hang open.
+        for bad_secs in [0.0, -0.5, f64::NAN] {
+            let _ = reg.step_panel(Overlay::Toast, PanelPresentation::plain(Some(r)), 35.0, &mut placer);
+            placer.clear_log();
+            let step = reg.step_panel(
+                Overlay::Toast,
+                PanelPresentation { rect: None, exit_secs: Some(bad_secs), shadow_secs: None, shadow_until: None },
+                35.0,
+                &mut placer,
+            );
+            assert!(step.placed_step && !step.attached && reg.rect(Overlay::Toast).is_none() && !reg.is_exiting(Overlay::Toast));
+            assert!(placer.wakes_after.is_empty());
+        }
 
         // 7. Explicit shadow_until (Agent growing_until) preserves the longer deadline when combined with shadow_secs.
         let ar = [600.0, 760.0, 420.0, 42.0];
