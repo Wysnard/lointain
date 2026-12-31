@@ -112,7 +112,21 @@ pub struct Effects {
 pub struct Font {
     /// A family name the system knows ("" = the app default).
     pub family: String,
-    pub size: f32,
+    /// The six sizes of text, in points, by what it is for. Read them through [`Theme::enlarged`]'s
+    /// scale (`Look::font`).
+    pub note: f32,
+    pub detail: f32,
+    pub body: f32,
+    pub title: f32,
+    pub field: f32,
+    pub heading: f32,
+    /// How much larger the person asked text to be: Settings > Look > Text size. 1 at Default.
+    #[serde(skip, default = "one")]
+    pub scale: f32,
+}
+
+fn one() -> f32 {
+    1.0
 }
 
 #[derive(Debug, PartialEq)]
@@ -149,7 +163,12 @@ pub fn parse(src: &str, mode: Mode) -> Result<Theme, ThemeError> {
         ("[radius] page".into(), f.radius.page, 0.0, 40.0),
         ("[radius] control".into(), f.radius.control, 0.0, 24.0),
         ("[radius] bar".into(), f.radius.bar, 0.0, 40.0),
-        ("[font] size".into(), f.font.size, 10.0, 20.0),
+        ("[font] note".into(), f.font.note, 11.0, 20.0),
+        ("[font] detail".into(), f.font.detail, 11.0, 24.0),
+        ("[font] body".into(), f.font.body, 11.0, 24.0),
+        ("[font] title".into(), f.font.title, 11.0, 32.0),
+        ("[font] field".into(), f.font.field, 11.0, 32.0),
+        ("[font] heading".into(), f.font.heading, 11.0, 40.0),
         ("[motion] bar".into(), f.motion.bar, 0.0, 2.0),
         ("[motion] sidebar".into(), f.motion.sidebar, 0.0, 2.0),
         ("spaces (how many)".into(), f.spaces.len() as f32, 1.0, 64.0),
@@ -234,6 +253,18 @@ impl Theme {
     pub fn dark_theme() -> Theme {
         parse(AIR, Mode::Dark).expect("air.toml parses")
     }
+    /// This look with text `scale` times as large, and the sidebar's rows as much taller.
+    pub fn enlarged(mut self, scale: f32) -> Theme {
+        self.layout.row_height = grown(self.layout.row_height / self.font.scale, scale);
+        self.font.scale = scale;
+        self
+    }
+
+    /// The height of what holds text, `at_default` at the Default text size.
+    pub fn tall(&self, at_default: f32) -> f32 {
+        grown(at_default, self.font.scale)
+    }
+
     /// Private Night ([`night`]): a dark look that keeps its own violet, whatever the Space.
     pub fn is_private_night(&self) -> bool {
         self.mode == Mode::Night
@@ -277,6 +308,11 @@ pub fn night(base: &Theme) -> Theme {
     t.motion = base.motion.clone();
     t.radius = base.radius.clone();
     t
+}
+
+/// `h` at a text size, on a whole point so that lines stay sharp.
+fn grown(h: f32, scale: f32) -> f32 {
+    if scale == 1.0 { h } else { (h * scale).round() }
 }
 
 /// `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` to sRGB channels in 0..=1.

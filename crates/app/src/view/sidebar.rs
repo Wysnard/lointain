@@ -1,3 +1,4 @@
+use crate::look::Text;
 use lointain_core::url;
 use lointain_core::{FolderId, Section, TabId};
 use lointain_ui::button::IconButton;
@@ -170,7 +171,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
                     .key("site-info-not-secure")
                     .role("button")
                     .label("Not secure")
-                    .h(22.0)
+                    .h(l.tall(22.0))
                     .px(5.0)
                     .center_y()
                     .radius(5.0)
@@ -178,7 +179,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
                     .cursor(hand(s, Cursor::Pointer))
                     .shrink_by(0.0)
                     .on_press(|s: &mut State, tx: &mut rune::Tx| s.toggle_site_info(tx))
-                    .child(text("Not secure").font(l.font(11.0, 650.0)).color(warn_icon_color)),
+                    .child(text("Not secure").font(l.font(Text::Note, 650.0)).color(warn_icon_color)),
             );
         }
         if let Some(zb) = zoom_badge {
@@ -536,6 +537,12 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
 
 // ---- Height planning: rows, chrome & dock fit ---------------------------------------------------
 
+/// Where a panel that hangs from the address starts, `6pt` under it: below the toolbar, which a
+/// peeking sidebar does not have.
+pub(crate) fn under_address(l: &Look, peeking: bool) -> f32 {
+    (if peeking { 8.0 } else { 38.0 + 10.0 }) + l.tall(36.0) + 6.0
+}
+
 /// The height the sidebar plans for: the window's, else the page slot's bottom, else the default
 /// window's.
 fn sidebar_plan_height(s: &State, win_h: f32) -> f32 {
@@ -552,16 +559,16 @@ fn sidebar_chrome_min(s: &State, peeking: bool, has_tray: bool) -> f32 {
     let gap = 10.0_f32;
     let pt = if peeking { 8.0 } else { 0.0 };
     let pb = if peeking { 6.0 } else { 10.0 };
-    let foot = if s.sidebar_keys.is_on() { crate::sidebar_keys::LEGEND_HEIGHT } else { crate::spaces_footer::FOOTER_HEIGHT };
+    let foot = if s.sidebar_keys.is_on() { crate::sidebar_keys::legend_height(&s.theme) } else { crate::spaces_footer::FOOTER_HEIGHT };
     let mut outer = pt + pb + foot;
     if has_tray {
-        outer += 36.0 + gap;
+        outer += s.theme.tall(36.0) + gap;
     }
     if !peeking {
         outer += 38.0 + gap; // top toolbar
     }
-    outer += 36.0 + gap; // address bar
-    let tab_min = if s.b.current().tabs.is_empty() { 0.0 } else { 38.0 };
+    outer += s.theme.tall(36.0) + gap; // address bar
+    let tab_min = if s.b.current().tabs.is_empty() { 0.0 } else { s.theme.tall(38.0) };
     outer + tab_min + gap
 }
 
@@ -571,7 +578,7 @@ fn sidebar_chrome_min(s: &State, peeking: bool, has_tray: bool) -> f32 {
 /// Extensions scope still reaches every extension then.
 fn ext_dock_fits(s: &State, win_h: f32, peeking: bool, has_tray: bool) -> bool {
     let gap = 10.0_f32;
-    sidebar_chrome_min(s, peeking, has_tray) + gap + crate::extensions::DOCK_HEIGHT + gap <= sidebar_plan_height(s, win_h) + 0.5
+    sidebar_chrome_min(s, peeking, has_tray) + gap + crate::extensions::dock_height(&s.theme) + gap <= sidebar_plan_height(s, win_h) + 0.5
 }
 
 /// Plans the vertical sidebar layout for `win_h`: returns `(pins_scroll, downloads_budget)`.
@@ -597,12 +604,12 @@ fn sidebar_layout_plan(
     let grid_w = s.theme.layout.sidebar_width - 20.0 + 6.0;
     let per = drag::pins_per_row(grid_w).max(1);
     let sp = s.b.current();
-    let row_min = s.theme.layout.row_height.min(34.0);
+    let row_min = s.theme.layout.row_height.min(s.theme.tall(34.0));
 
     // 1. Fixed outer chrome (see `sidebar_chrome_min`), plus the extension dock when it shows.
     let mut outer = sidebar_chrome_min(s, peeking, has_tray);
     if has_ext_dock {
-        outer += crate::extensions::DOCK_HEIGHT + gap;
+        outer += crate::extensions::dock_height(&s.theme) + gap;
     }
 
     // 2. The least the Space's own part asks for with its pins in place: a row of each section of
@@ -617,7 +624,7 @@ fn sidebar_layout_plan(
     } else {
         22.0
     };
-    upper_min += header_h + gap;
+    upper_min += s.theme.tall(header_h) + gap;
     if sp.pinned.is_empty() {
         upper_min += gap; // empty pin placeholder still occupies a flex slot
     } else {
@@ -652,7 +659,7 @@ fn sidebar_layout_plan(
     // The pins scroll whenever that would overflow the window (even with no downloads) or leave
     // less room than the 44pt compact Downloads card when downloads exist.
     let crowded = if has_visible_downloads {
-        direct_dl_budget + 0.5 < crate::downloads::COMPACT_SUMMARY_H
+        direct_dl_budget + 0.5 < s.theme.tall(crate::downloads::COMPACT_SUMMARY_H)
     } else {
         direct_min_no_dl > h + 0.5
     };
@@ -661,9 +668,9 @@ fn sidebar_layout_plan(
         // Reserve a comfortable viewport for the list (this, over the minimum tab row already in
         // `outer`) and cap downloads to the compact summary card so it never steals rows from it.
         const LIST_MIN_H: f32 = 80.0;
-        let scroll_budget = (h - outer - (LIST_MIN_H + gap) - gap)
+        let scroll_budget = (h - outer - (s.theme.tall(LIST_MIN_H) + gap) - gap)
             .max(0.0)
-            .min(crate::downloads::COMPACT_SUMMARY_H);
+            .min(s.theme.tall(crate::downloads::COMPACT_SUMMARY_H));
         (true, scroll_budget)
     } else {
         (false, direct_dl_budget)
@@ -682,7 +689,7 @@ fn space_title(s: &State, l: &Look) -> El {
         let next_hue = s.b.spaces.iter().filter(|sp| !sp.private).count();
         let next_color = crate::look::color(s.theme.space_color(next_hue));
         let empty = edit.text.trim().is_empty();
-        let field = text_input(edit, l.font(12.5, 600.0))
+        let field = text_input(edit, l.font(Text::Detail, 600.0))
             .key("space-create-input")
             .single_line()
             .max_len(lointain_core::model::MAX_SPACE_NAME)
@@ -692,7 +699,7 @@ fn space_title(s: &State, l: &Look) -> El {
             .caret(l.primary, l.caret_trail())
             .grow(1.0)
             .min_w(0.0)
-            .h(24.0)
+            .h(l.tall(24.0))
             .align_y(rune::Align::Center)
             .autofocus()
             .on_edit(|s: &mut State| match &mut s.creating_space {
@@ -736,7 +743,7 @@ fn space_title(s: &State, l: &Look) -> El {
         && *ren_id == sp.id
     {
         let empty = edit.text.trim().is_empty();
-        let field = text_input(edit, l.font(12.5, 600.0))
+        let field = text_input(edit, l.font(Text::Detail, 600.0))
             .key("space-rename-input")
             .single_line()
             .max_len(lointain_core::model::MAX_SPACE_NAME)
@@ -746,7 +753,7 @@ fn space_title(s: &State, l: &Look) -> El {
             .caret(l.primary, l.caret_trail())
             .grow(1.0)
             .min_w(0.0)
-            .h(24.0)
+            .h(l.tall(24.0))
             .align_y(rune::Align::Center)
             .autofocus()
             .on_edit(|s: &mut State| match &mut s.renaming {
@@ -862,7 +869,7 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
         .caret(l.primary, l.caret_trail())
         .grow(1.0)
         .min_w(0.0)
-        .h(28.0)
+        .h(l.tall(28.0))
         .align_y(rune::Align::Center)
         .autofocus()
         .on_edit(|s: &mut State| &mut s.folder_editor.as_mut().expect("editor active").input)
@@ -906,7 +913,7 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
         wrap = wrap.child(
             text(msg.to_string())
                 .key("folder-editor-error")
-                .font(l.font(11.0, 500.0))
+                .font(l.font(Text::Note, 500.0))
                 .color(l.danger_tone().ink)
                 .pl(10.0)
                 .pt(3.0),
@@ -933,7 +940,7 @@ fn keep_slot(s: &State, l: &Look, h: f32) -> El {
         .border(1.0, border)
         .border_dash(4.0, 3.0)
         .transition(Transition::none())
-        .child(text("Drop to keep in this Space").font(l.font(11.5, 500.0)).color(if over { l.foreground } else { l.muted_foreground }))
+        .child(text("Drop to keep in this Space").font(l.font(Text::Note, 500.0)).color(if over { l.foreground } else { l.muted_foreground }))
 }
 
 /// Whether the New tab row is that place: a tab is dragged, and there is no kept row to drop it by.

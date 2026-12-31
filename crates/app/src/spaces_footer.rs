@@ -9,6 +9,7 @@
 //!   folders, and History rows; stops immediately on leave, boundary, drop, or cancel; keeps
 //!   hit-testing strictly bound to visible Space dots and never drops on arrows or hidden dots.
 
+use crate::look::Text;
 use std::time::Duration;
 
 use lointain_core::{Browser, SpaceId};
@@ -686,7 +687,7 @@ pub fn reorder_tooltip(s: &State, l: &Look) -> Option<El> {
         .radius(6.0)
         .fill(bg)
         .shade(l.shadow_chip)
-        .child(text(sp.name.clone()).font(l.font(11.5, 500.0)).color(ink));
+        .child(text(sp.name.clone()).font(l.font(Text::Note, 500.0)).color(ink));
     if let Some(edge) = border {
         pill = pill.edge(edge);
     }
@@ -776,7 +777,7 @@ pub fn help_look(l: &Look) -> HelpLook {
         .ring(1.0, ring_c)
         .radius(8.0)
         .padding(10.0, 6.0)
-        .font(l.font(12.0, 500.0))
+        .font(l.font(Text::Detail, 500.0))
         .gap(8.0)
         .margin(8.0)
         .delay(0.28)

@@ -10,6 +10,28 @@ use rune::{Color, TextStyle};
 use crate::wcag::wcag_contrast;
 use crate::{color, mix_oklab};
 
+/// What a piece of text is for, which says how large it is: six sizes and no other, each in
+/// `[font]` of `defaults/themes/air.toml`. All of them follow Settings > Look > Text size.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Text {
+    /// The smallest: a count, keys, a note under a setting, the word over a group.
+    Note,
+    /// A button, a line of a menu, what stands beside a title.
+    Detail,
+    /// The title of a row, a tab, a sentence to read.
+    Body,
+    /// The title of a card, a dialog or a pane.
+    Title,
+    /// What is typed in the command bar.
+    Field,
+    /// The title of a page.
+    Heading,
+}
+
+impl Text {
+    pub const ALL: [Text; 6] = [Text::Note, Text::Detail, Text::Body, Text::Title, Text::Field, Text::Heading];
+}
+
 /// The theme's tokens for one active space colour.
 #[derive(Clone)]
 pub struct Look {
@@ -74,7 +96,6 @@ pub struct Look {
     /// Normalized light pastel wash colour for the active space (clamped lightness and chroma on
     /// Air so dark or neon custom picks keep >= 4.5:1 WCAG AA contrast across all glass levels).
     pub wash: Color,
-    pub size: f32,
     pub border_page: (f32, Color),
     pub border_bar: (f32, Color),
     pub border_notice: (f32, Color),
@@ -224,7 +245,6 @@ impl Look {
             frost: paint(c.frost),
             space: paint(space),
             wash: paint(wash),
-            size: t.font.size,
             family: family(&t.font.family),
             fp: 0,
             query_tone: plain,
@@ -239,7 +259,7 @@ impl Look {
     }
 
     /// A hash of what the look draws with, for a memo's version: its colours, borders, shadows,
-    /// bar tones, text size, font family, and the theme's name (the private mark reads it). Not the
+    /// bar tones, text sizes (so every height [`Look::tall`] gives), font family, and the theme's name (the private mark reads it). Not the
     /// rest of the theme: a memo that reads another theme value (a radius, a row height, a space's
     /// palette colour) puts that in its own version. Worked out once, when the look is built.
     pub fn fingerprint(&self) -> u64 {
@@ -251,7 +271,8 @@ impl Look {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (&self.t.name, &self.t.font.family).hash(&mut h);
         (self.dark, self.deep).hash(&mut h);
-        self.size.to_bits().hash(&mut h);
+        let f = &self.t.font;
+        [f.note, f.detail, f.body, f.title, f.field, f.heading, f.scale].map(f32::to_bits).hash(&mut h);
         let colors = [self.sidebar, self.card, self.foreground, self.muted_foreground, self.border, self.primary, self.background, self.sheet, self.quiet, self.scrim, self.space, self.wash];
         let meant = [
             self.muted, self.accent, self.secondary, self.selected, self.input, self.raised, self.raised_quiet, self.primary_foreground,
@@ -348,8 +369,43 @@ impl Look {
         (Color::from_oklab([light, a * 0.25, b * 0.25, 1.0]), self.foreground.alpha(0.86))
     }
 
-    /// Text at `size` and `weight` in the theme's `[font] family` (the system font when empty).
-    pub fn font(&self, size: f32, weight: f32) -> TextStyle {
+    /// How large the text of a role is now, in points.
+    pub fn points(&self, text: Text) -> f32 {
+        let f = &self.t.font;
+        let at_default = match text {
+            Text::Note => f.note,
+            Text::Detail => f.detail,
+            Text::Body => f.body,
+            Text::Title => f.title,
+            Text::Field => f.field,
+            Text::Heading => f.heading,
+        };
+        at_default * f.scale
+    }
+
+    /// The height of what holds text, `at_default` at the Default text size: every row, field and
+    /// bar with words in it. The compiler can't tell one that forgot; `text_fits_at_the_largest_size`
+    /// (`crates/app/tests/ui_flows/text_size.rs`) reads every scene for it.
+    pub fn tall(&self, at_default: f32) -> f32 {
+        self.t.tall(at_default)
+    }
+
+    /// The size of a sign beside words. It grows half as much as they do, as a sign is seen and not
+    /// read, and by whole points, to stay sharp.
+    pub fn sign(&self, at_default: f32) -> f32 {
+        at_default + (at_default * (self.t.font.scale - 1.0) * 0.5).round()
+    }
+
+    /// Text by what it is for, at `weight`, in the theme's `[font] family` (the system font when
+    /// empty).
+    pub fn font(&self, text: Text, weight: f32) -> TextStyle {
+        self.fixed(self.points(text), weight)
+    }
+
+    /// Text at a size of its own, which the person's Text size does not change: a letter that is a
+    /// picture, the one great title of a page, a page of the web (the docs, the site). A view that
+    /// draws with it is in `FIXED` (lib.rs), with why.
+    pub fn fixed(&self, size: f32, weight: f32) -> TextStyle {
         let t = TextStyle::new(size, weight);
         match self.family {
             Some(f) => t.family(f),
@@ -358,19 +414,19 @@ impl Look {
     }
 
     pub fn body(&self) -> TextStyle {
-        self.font(self.size, 450.0)
+        self.font(Text::Body, 450.0)
     }
     pub fn strong(&self) -> TextStyle {
-        self.font(self.size, 600.0)
+        self.font(Text::Body, 600.0)
     }
     pub fn small(&self) -> TextStyle {
-        self.font(self.size - 1.5, 500.0)
+        self.font(Text::Note, 500.0)
     }
     pub fn label(&self) -> TextStyle {
-        self.font(self.size - 2.5, 650.0).tracking(0.06 * (self.size - 2.5))
+        self.font(Text::Note, 650.0).tracking(0.06 * self.points(Text::Note))
     }
     pub fn big(&self) -> TextStyle {
-        self.font(self.size + 5.0, 500.0).tracking(-0.01 * (self.size + 5.0))
+        self.font(Text::Field, 500.0).tracking(-0.01 * self.points(Text::Field))
     }
 
     /// The colour of the window's frame, the sidebar's too, at the window's transparency (`0.0` to

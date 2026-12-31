@@ -5,6 +5,7 @@
 //! cannot drift from it. Stories are grouped by what a component is, never by where it shows:
 //! the same button is in a dialog, in Settings and in the bar. A development tool: only in `tooling` builds.
 
+use crate::look::Text;
 use lointain_core::theme::{self, Theme};
 use lointain_ui::button::{Button, IconButton, Size, Variant};
 use lointain_ui::color_picker::{ColorPicker, Picked, Swatch};
@@ -532,7 +533,7 @@ fn glyphs() -> Story<Shown> {
     story("Foundations/Icons", "", GROUPS, |s, l| {
         let size = s.knobs.get(&SIZE);
         let cell = |&(name, glyph): &(&str, &'static Icon)| {
-            col().w(72.0).gap(8.0).center().child(icon(glyph, size).color(l.foreground)).child(text(name.to_string()).font(l.font(11.0, 450.0)).color(l.muted_foreground))
+            col().w(72.0).gap(8.0).center().child(icon(glyph, size).color(l.foreground)).child(text(name.to_string()).font(l.font(Text::Note, 450.0)).color(l.muted_foreground))
         };
         on(l.sidebar, 360.0, SHOWN.chunks(5).fold(col().gap(20.0), |c, five| c.child(five.iter().fold(row(), |r, g| r.child(cell(g))))))
     })

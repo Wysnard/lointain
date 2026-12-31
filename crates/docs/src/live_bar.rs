@@ -545,7 +545,7 @@ fn glyph_of(it: &Item) -> &'static Icon {
 
 /// How many of `rows` fit in the room there is, with the headings over them.
 fn fits(rows: &Rows, empty: bool) -> usize {
-    let room = Spacing::of(matches!(rows, Rows::Scoped(_)));
+    let room = Spacing::of(crate::theme_for(lointain_core::derive::Mode::Light), matches!(rows, Rows::Scoped(_)));
     let (mut y, mut last) = (2.0 * room.pad - room.gap, None);
     for i in 0..rows.len() {
         let (group, h) = match rows {
@@ -616,7 +616,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
     if let Some(i) = sel {
         field = field.active_descendant(format!("live-row-{i}"));
     }
-    let slot = bar::field_slot(field, completion.as_ref().map(|c| parts.completion(&b.typed.text, &c.suffix)));
+    let slot = bar::field_slot(l, field, completion.as_ref().map(|c| parts.completion(&b.typed.text, &c.suffix)));
     let mut head = bar::head();
     head = match &b.scope {
         Some(sc) => {
@@ -637,7 +637,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
             };
             let chip = parts.chip(lead, &name).key("live-scope");
             let chip = if leaves { chip.on_press(back) } else { chip };
-            head.child(bar::beside("scope", chip)).child(slot).child(bar::beside("back", IconButton::new(l, &icons::BACKSPACE, "Back").secondary().press(back).key("live-back")))
+            head.child(bar::beside(l, "scope", chip)).child(slot).child(bar::beside(l, "back", IconButton::new(l, &icons::BACKSPACE, "Back").secondary().press(back).key("live-back")))
         }
         None => {
             let glyph = match mode {
@@ -646,9 +646,9 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                 VisualMode::Command => &icons::COMMAND,
                 _ => &icons::SEARCH,
             };
-            let head = head.child(bar::beside("lead", parts.lead(glyph))).child(slot);
+            let head = head.child(bar::beside(l, "lead", parts.lead(glyph))).child(slot);
             let n = rows.len();
-            if b.typed.text.trim().is_empty() || n == 0 || b.agent || task { head } else { head.child(bar::beside("count", bar::count(l, if n < all { format!("{n} of {all} results") } else { format!("{n} result{}", if n == 1 { "" } else { "s" }) }))) }
+            if b.typed.text.trim().is_empty() || n == 0 || b.agent || task { head } else { head.child(bar::beside(l, "count", bar::count(l, if n < all { format!("{n} of {all} results") } else { format!("{n} result{}", if n == 1 { "" } else { "s" }) }))) }
         }
     };
 
@@ -808,7 +808,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
     let idle = if b.typed.focused { "Return says what it would do. The pages are made up." } else { "Click the bar and type. The pages are made up: Return only says what it would do." };
     let said = match &b.said {
         Some(words) => Notice::new(l, words).width(420.0).view(None),
-        None => text(idle).font(l.font(13.0, 400.0)).color(l.muted_foreground).wrap().max_w_full(),
+        None => text(idle).font(l.fixed(13.0, 400.0)).color(l.muted_foreground).wrap().max_w_full(),
     };
     // A press beside a row leaves the keys in the field without blurring on pointer_down.
     let keep = |e: El| e.preserve_focus_on_press(true).cursor(rune::Cursor::Default).on_press(|_: &mut Docs, tx: &mut Tx| tx.focus("live-bar", false));

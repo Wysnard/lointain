@@ -14,6 +14,7 @@
 //! CEF child windows; headless snapshots and tests (`s.bar_inline`) draw the identical layer
 //! inline in the main window.
 
+use crate::look::Text;
 use lointain_core::shelf::ShelfId;
 use lointain_core::{ArchivedSpace, Placement, Section, Space, SpaceId, Split, Tab, TabId};
 use lointain_ui::button::Button;
@@ -310,13 +311,13 @@ fn reset_body(sp: &Space, l: &Look, pal: &ConfirmPalette) -> El {
             ("What happens next", "You’ll be signed out of every site in this Space and open pages will reload."),
         ]
     };
-    let heading = |label: &'static str| text(label).font(l.font(13.0, 600.0)).color(pal.ink).wrap().w_full();
+    let heading = |label: &'static str| text(label).font(l.font(Text::Body, 600.0)).color(pal.ink).wrap().w_full();
     let mut body = col().key("confirm-body").w_full().gap(10.0);
     for &(label, detail) in groups {
         body = body.child(
             col().w_full().gap(3.0)
                 .child(heading(label))
-                .child(text(detail).font(l.font(13.0, 440.0)).color(pal.muted).wrap().w_full()),
+                .child(text(detail).font(l.font(Text::Body, 440.0)).color(pal.muted).wrap().w_full()),
         );
     }
     body.child(heading("Other Spaces are unaffected. This can’t be undone."))
@@ -628,7 +629,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let resetting = matches!(confirm, SpaceConfirm::SignOut { .. });
     let card_w = (win_w - 32.0).clamp(280.0, if resetting { 460.0 } else { 398.0 });
 
-    let paragraph = |body: String| text(body).key("confirm-body").font(l.font(13.0, 440.0)).color(pal.muted).wrap().w_full();
+    let paragraph = |body: String| text(body).key("confirm-body").font(l.font(Text::Body, 440.0)).color(pal.muted).wrap().w_full();
     let (title, body, primary_label, danger, space_name, space_dot) = match confirm {
         SpaceConfirm::Archive { space, .. } => {
             let Some(sp) = s.b.space(*space).filter(|sp| !sp.private) else {

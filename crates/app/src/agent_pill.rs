@@ -11,6 +11,7 @@
 //! (`moved`), to one place for every Space (`lointain_core::agent_place`). What its run says is
 //! `agent_rows.rs`; starting, adding to and ending a run is `agent_task.rs`.
 
+use crate::look::Text;
 use std::collections::{BTreeMap, VecDeque};
 #[cfg(any(test, debug_assertions))]
 use std::cell::Cell;
@@ -68,7 +69,7 @@ use lointain_core::keys::AgentKey;
 use lointain_core::{Folder, FolderId, SpaceId, TabId, url};
 use lointain_engine::Command;
 use lointain_engine::seam::Host;
-use lointain_ui::agent_pill::{self as ui_pill, AgentCard, AgentPill, CARD_W, HEAD_H, LINE_DOWN, MIN_H as PILL_H, PILL_W};
+use lointain_ui::agent_pill::{self as ui_pill, AgentCard, AgentPill, CARD_W, HEAD_H, PILL_W};
 use lointain_ui::button::{Button, IconButton};
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Transition, Tx, col, el, icon, row, text};
 
@@ -108,7 +109,7 @@ const GROW_SECS: f64 = 0.30;
 
 /// How wide the pill of an agent at work is: the first of these its line has room in, and never less
 /// than it was. It says something else every few seconds, and each change of size is seen.
-const ROOM: [f32; 3] = [320.0, 390.0, PILL_W];
+const ROOM: [f32; 3] = [332.0, 404.0, PILL_W];
 
 impl Growing {
     /// How large the box is at `clock` on its way to `to`, as Rune draws `GROW`.
@@ -537,6 +538,11 @@ pub fn unread(s: &State, space: SpaceId) -> Option<FolderId> {
     (phase(s, k.fid) == Some(Phase::Answered) && k.pill.shape(Phase::Answered) != Shape::Hidden).then_some(k.fid)
 }
 
+/// How tall the pill is, before it is laid out once.
+fn pill_h(s: &State) -> f32 {
+    s.theme.tall(ui_pill::MIN_H)
+}
+
 /// The room a notice leaves under it for the pill, or for the card: none where the person put it
 /// out of a notice's way. It is that of the box as it is laid out now, on `GROW` like the box, so
 /// the notice rides its upper edge up and down.
@@ -545,7 +551,7 @@ pub fn clearance(s: &State) -> f32 {
     let size = match (takes_over(s, fid, shape), s.pills.face) {
         (Some(was), _) => start_of(s, was),
         (None, Some((f, is, size))) if (f, is) == (fid, shape) => size,
-        _ => s.pills.measured.unwrap_or([PILL_W, PILL_H]),
+        _ => s.pills.measured.unwrap_or([PILL_W, pill_h(s)]),
     };
     over(s, size)
 }
@@ -1230,7 +1236,7 @@ pub fn overlay_rect(s: &State, card: [f32; 4]) -> Option<[f64; 4]> {
     let (fid, _, shape) = here(s)?;
     let at = |size: [f32; 2]| place(s).rect([size[0].min(card[2]), size[1].min(card[3])], card);
     // Until it is laid out once, room enough for it to find its own size.
-    let [x, y, w, h] = at(s.pills.measured.unwrap_or([width(shape, card[2]), if shape == Shape::Pill { PILL_H } else { 220.0 }]));
+    let [x, y, w, h] = at(s.pills.measured.unwrap_or([width(s, shape, card[2]), if shape == Shape::Pill { pill_h(s) } else { 220.0 }]));
     // On its way from the other shape, room for both.
     let other = before(s, fid, shape).map(|b| b.2).or(s.pills.between.map(|b| b.0));
     let Some([bx, by, bw, bh]) = other.map(at) else { return Some([x, y, w, h].map(f64::from)) };
@@ -1238,11 +1244,11 @@ pub fn overlay_rect(s: &State, card: [f32; 4]) -> Option<[f64; 4]> {
     Some([left, top, (x + w).max(bx + bw) - left, (y + h).max(by + bh) - top].map(f64::from))
 }
 
-fn width(shape: Shape, card_w: f32) -> f32 {
+fn width(s: &State, shape: Shape, card_w: f32) -> f32 {
     let room = card_w - 2.0 * crate::toast::SIDE_MARGIN;
     match shape {
         // On a small page the card is narrower too: it stays open beside what is read there.
-        Shape::Card => (card_w * 0.55).clamp(340.0, CARD_W).min(room).max(260.0),
+        Shape::Card => (card_w * 0.55).clamp(340.0, s.theme.tall(CARD_W)).min(room).max(260.0),
         _ => room.clamp(200.0, PILL_W),
     }
 }
@@ -1338,7 +1344,7 @@ fn next_agent(s: &mut State, tx: &mut Tx) {
 fn next_line(s: &State, l: &Look, when: &str) -> Option<El> {
     let next = s.pills.next.get(&s.b.active_space).filter(|q| !q.is_empty())?;
     let more = if next.len() > 1 { format!(" and {} more", next.len() - 1) } else { String::new() };
-    let line = text(format!("{when}: “{}”{more}", next[0])).key("agent-next").font(l.font(13.0, 440.0)).color(ui_pill::colors(l).muted).truncate().min_w(0.0).shrink_by(1.0);
+    let line = text(format!("{when}: “{}”{more}", next[0])).key("agent-next").font(l.font(Text::Body, 440.0)).color(ui_pill::colors(l).muted).truncate().min_w(0.0).shrink_by(1.0);
     let drop = IconButton::new(l, &icons::CLOSE, "Do not do this next").small().press(|s: &mut State, tx: &mut Tx| {
         let space = s.b.active_space;
         if let Some(q) = s.pills.next.get_mut(&space) {
@@ -1434,11 +1440,11 @@ fn head_left(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32) -> El {
 }
 
 /// The answer: its sentence, then the rest of it.
-fn answer(card: AgentCard, f: &Folder, first: First) -> El {
+fn answer(l: &Look, card: AgentCard, f: &Folder, first: First) -> El {
     let sentence = ending(f).0;
     let all = f.task.as_deref().filter(|t| t.has_more()).map(agent_task::answer_text);
     let rest = all.as_deref().map(|all| all.trim_start().strip_prefix(&sentence).map_or(all, str::trim_start));
-    card.answer(first.of(card.sentence(sentence.clone())), rest)
+    card.answer(first.of(l, card.sentence(sentence.clone())), rest)
 }
 
 /// Why it has no answer, and what to do about it.
@@ -1507,11 +1513,11 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, is: Shape, reduced_motio
         }
         s.pills.face = Some((fid, is, size));
         if is == Shape::Pill && phase(s, fid) == Some(Phase::Works) {
-            let was = s.pills.room.filter(|r| r.0 == fid).map_or(ROOM[0], |r| r.1);
-            let needs = ROOM.into_iter().find(|w| *w >= size[0]).unwrap_or(PILL_W);
+            let was = s.pills.room.filter(|r| r.0 == fid).map_or(s.theme.tall(ROOM[0]), |r| r.1);
+            let needs = ROOM.map(|w| s.theme.tall(w)).into_iter().find(|w| *w >= size[0]).unwrap_or(PILL_W);
             s.pills.room = Some((fid, was.max(needs)));
         }
-        if size[1] >= PILL_H {
+        if size[1] >= pill_h(s) {
             s.pills.risen = Some(fid);
             s.pills.measured = Some(size);
         }
@@ -1519,7 +1525,7 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, is: Shape, reduced_motio
     });
     // The card and the pill say the same words, a line apart: each comes with its own on the
     // other's, and moves the rest of the way as the box does.
-    let down = takes_over(s, fid, is).filter(|_| start.is_some()).map_or(0.0, |was| LINE_DOWN * left_of(s, was));
+    let down = takes_over(s, fid, is).filter(|_| start.is_some()).map_or(0.0, |was| ui_pill::line_down(l) * left_of(s, was));
     let inside = inside.offset(0.0, if is == Shape::Card { -down } else { down }).offset_motion(GROW);
     let sized = |e: El| match start {
         Some([w, h]) => e.size(w, h),
@@ -1535,7 +1541,7 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, is: Shape, reduced_motio
                 held = held.child(col().key("agent-cut").inert().absolute(0.0, HEAD_H).size(w, h).child(rest));
             }
             if let Some((f, phase)) = folder(s, fid).zip(phase(s, fid)) {
-                let up = down - LINE_DOWN;
+                let up = down - ui_pill::line_down(l);
                 held = held.child(col().key("agent-cut-head").inert().absolute(0.0, 0.0).w(w).offset(0.0, up).offset_motion(GROW).child(head_left(s, l, f, phase, w)));
             }
         }
@@ -1564,10 +1570,10 @@ enum First {
 }
 
 impl First {
-    fn of(self, line: El) -> El {
+    fn of(self, l: &Look, line: El) -> El {
         match self {
             First::Said => line,
-            First::Small => ui_pill::small(line),
+            First::Small => ui_pill::small(l, line),
             First::Unsaid => line.opacity(0.0),
             First::Closing => line.opacity(0.0).h(0.0),
         }
@@ -1682,7 +1688,7 @@ fn pill_face_el(s: &State, l: &Look, f: &Folder, fid: FolderId, phase: Phase, w:
     let time = run.as_ref().filter(|_| phase == Phase::Works).map(|r| r.time.as_str());
     let more_n = others_count(s, phase);
     let hint = s.keymap().hint("agent.open");
-    let room = if phase == Phase::Works { s.pills.room.filter(|r| r.0 == fid).map_or(ROOM[0], |r| r.1) } else { 0.0 };
+    let room = if phase == Phase::Works { s.pills.room.filter(|r| r.0 == fid).map_or(s.theme.tall(ROOM[0]), |r| r.1) } else { 0.0 };
     let ends = others(l, more_n).into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
     let m = el().size(17.0, 17.0).shrink_by(0.0).cursor(rune::Cursor::Grab);
     Some(handle(AgentPill::new(l, m, line.as_str()).time(time).keys(&hint).waits(matches!(phase, Phase::Asks(_))).shines(phase == Phase::Works && !reduced_motion).large(large).buttons(ends).width(w).room(room).face()).on_press(pressed))
@@ -1698,7 +1704,7 @@ struct CardInputs<'a> {
 fn floating(s: &State, l: &Look, on: [f32; 4], inline: bool, reduced_motion: bool, pre: Option<&CardInputs<'_>>) -> Option<El> {
     let (fid, phase, shape) = here(s)?;
     let f = folder(s, fid)?;
-    let w = width(shape, on[2]);
+    let w = width(s, shape, on[2]);
     // The first frame in the place of the other shape.
     let arrives = !reduced_motion && takes_over(s, fid, shape).is_some_and(|was| left_of(s, was) > 0.5);
     let first = if arrives && short(s, f, phase) { First::Small } else { First::Said };
@@ -1762,11 +1768,11 @@ fn laid(s: &State, inside: El, size: [f32; 2], on: [f32; 4], at: [f32; 2]) -> El
 fn layer(s: &State, l: &Look, on: [f32; 4], at: [f32; 2], inline: bool, up: f32, reduced_motion: bool) -> Option<El> {
     let (fid, phase, shape) = here(s)?;
     // The size it is drawn at: the other shape's as it takes its place, or its own, last laid out.
-    let own = s.pills.face.filter(|(f, is, _)| (*f, *is) == (fid, shape)).map(|f| f.2).or(s.pills.measured).unwrap_or([width(shape, on[2]), PILL_H]);
+    let own = s.pills.face.filter(|(f, is, _)| (*f, *is) == (fid, shape)).map(|f| f.2).or(s.pills.measured).unwrap_or([width(s, shape, on[2]), pill_h(s)]);
     let was_transition = before(s, fid, shape).filter(|_| !reduced_motion);
     if was_transition.is_none() {
         let f = folder(s, fid)?;
-        let w = width(shape, on[2]);
+        let w = width(s, shape, on[2]);
         let motion = !s.pills.held.is_some_and(|h| h.moved);
         let to = place(s);
         let risen = s.pills.risen == Some(fid);
@@ -1815,14 +1821,14 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     // The page, from the window's own corner: laid out in all of it, not in the window, which
     // follows its size. A longer line must not be cut to fit the last one.
     let Some([x, y, ..]) = s.pills.overlay_rect.or_else(|| overlay_rect(s, on)) else { return root };
-    root.children(layer(s, &l, on, [on[0] - x as f32, on[1] - y as f32], false, PILL_H, reduced_motion))
+    root.children(layer(s, &l, on, [on[0] - x as f32, on[1] - y as f32], false, pill_h(s), reduced_motion))
 }
 
 /// The same inside the main window, for headless runs.
 pub fn inline_layer(s: &State, cx: &Cx<State>) -> Option<El> {
     let l = crate::view::look(s);
     let on = page_area(s, cx.window_size());
-    layer(s, &l, on, [on[0], on[1]], true, PILL_H + crate::toast::BOTTOM_INSET + s.theme.layout.gutter, cx.system_reduced_motion())
+    layer(s, &l, on, [on[0], on[1]], true, pill_h(s) + crate::toast::BOTTOM_INSET + s.theme.layout.gutter, cx.system_reduced_motion())
 }
 
 fn page_area(s: &State, (win_w, win_h): (f32, f32)) -> [f32; 4] {
@@ -1846,12 +1852,12 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
         let said: Vec<El> = match phase {
             Phase::Works => {
                 let run = agent_rows::running(s, f);
-                let now = run.as_ref().map(|r| first.of(card.sentence(step(s, fid, r)).key("agent-now").max_lines(2)));
+                let now = run.as_ref().map(|r| first.of(l, card.sentence(step(s, fid, r)).key("agent-now").max_lines(2)));
                 let added = task.and_then(|t| card.added(&t.added, agent_task::heard(s, fid)));
                 now.into_iter().chain(added).chain(next_line(s, l, "Next")).collect()
             }
             Phase::Asks(_) => asked(s, fid).map(|(question, note)| card.asks(question, note)).into_iter().collect(),
-            Phase::Answered => [answer(card, f, first)].into_iter().chain(next_line(s, l, "Next, once you close this")).collect(),
+            Phase::Answered => [answer(l, card, f, first)].into_iter().chain(next_line(s, l, "Next, once you close this")).collect(),
             Phase::Failed => vec![failure(s, l, card, f)],
         };
         let list = rows(s);
@@ -1870,7 +1876,7 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
     } else if !live {
         let placeholder = card.prompt();
         let (words, ink) = if typed.text.is_empty() { (placeholder, pal.muted) } else { (typed.text.as_str(), pal.ink) };
-        let field = text(words.to_string()).font(l.font(14.0, 450.0)).color(ink).truncate().grow(1.0).min_w(0.0);
+        let field = text(words.to_string()).font(l.font(Text::Body, 450.0)).color(ink).truncate().grow(1.0).min_w(0.0);
         Some(card.say(field, typed, once_ready(|s, tx| {
             type_on(s, tx);
             send(s, tx);
@@ -2030,7 +2036,7 @@ mod tests {
     fn the_pill_finds_its_own_size_in_any_window() {
         use rune::{Env, Runtime};
         let mut sizes = vec![];
-        for window in [(120.0, PILL_H), (300.0, PILL_H), (PILL_W, 220.0)] {
+        for window in [(120.0, ui_pill::MIN_H), (300.0, ui_pill::MIN_H), (PILL_W, 220.0)] {
             let mut s = State::demo();
             let fid = agent_task::ask(&mut s, "Find a hall", 0.0).unwrap();
             agent_rows::say(&mut s, fid, "comparing the prices of four halls for 40 people in March");
@@ -2083,7 +2089,7 @@ mod tests {
             assert!(room >= box_h && room < box_h + 60.0, "the notice is {room} up, the box {box_h} tall: {tall:?}");
             tall.push(box_h);
         }
-        assert!(tall[0] > 200.0 && tall[29] < PILL_H + 1.0, "it shrinks: {tall:?}");
+        assert!(tall[0] > 200.0 && tall[29] < ui_pill::MIN_H + 1.0, "it shrinks: {tall:?}");
     }
 
     /// Live, a press on the pill is one in a window as large as the pill, placed as `place_agent`

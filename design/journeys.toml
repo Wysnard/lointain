@@ -1155,6 +1155,22 @@ mark = "ext-popup-panel"
 note = "It opens over the page, in the corner chosen in Settings."
 
 [[journey.row]]
+name = "Larger text"
+from = "Look"
+
+[[journey.row.step]]
+name = "Largest is on"
+scene = "settings-text-largest"
+mark = "settings-text-size"
+note = "Default, Large or Largest: everything Lointain writes follows at once, and rows grow with their words. Websites keep their size."
+
+[[journey.row.step]]
+name = "On its own pages"
+scene = "history-text-largest"
+mark = "history-list"
+note = "⌘+, ⌘- and ⌘0 change the same setting here. On a website they zoom the website."
+
+[[journey.row]]
 name = "It turns dark"
 from = "Look"
 

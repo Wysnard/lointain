@@ -3,8 +3,10 @@
 //! How it looks only. The caller says what matches, what a row and a key do, and keeps the text
 //! typed (the browser's `bar.rs`, the site's hero, the component docs).
 
+use crate::Text;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use lointain_core::theme::Theme;
 use rune::{Color, Cursor, El, Icon, ScrollSpec, Span, SystemMaterial, TextEdit, auto_grow, col, el, icon, rich, row, text, text_input};
 
 use crate::result_row::{beside_field, lead_slot, one_line};
@@ -28,8 +30,9 @@ pub const FOOT_H: f32 = 36.0;
 const AGENT_H: f32 = 42.0;
 
 /// How tall the [`agent_strip`] is with this many lines.
-pub fn agent_h(lines: usize) -> f32 {
-    if lines == 0 { 0.0 } else { AGENT_H + (lines - 1) as f32 * (AGENT_H - 8.0) }
+pub fn agent_h(l: &Look, lines: usize) -> f32 {
+    let one = l.tall(AGENT_H);
+    if lines == 0 { 0.0 } else { one + (lines - 1) as f32 * (one - 8.0) }
 }
 
 /// The height of the buttons for the tab on screen.
@@ -47,8 +50,8 @@ fn cap_colors(l: &Look) -> (Color, Color, Color) {
     (l.raised_quiet, l.border, l.muted_foreground)
 }
 
-fn cap(bg: Color, border: Color, child: El) -> El {
-    row().h(20.0).px(5.5).center_y().radius(5.0).fill(bg).border(1.0, border).child(child)
+fn cap(l: &Look, bg: Color, border: Color, child: El) -> El {
+    row().h(l.tall(20.0)).px(5.5).center_y().radius(5.0).fill(bg).border(1.0, border).child(child)
 }
 
 static RETURN_ICON: AtomicBool = AtomicBool::new(false);
@@ -62,11 +65,11 @@ pub fn draw_return_as_icon() {
 /// A small tactile key cap ("esc", "⌘T", "↵").
 pub fn key_cap(l: &Look, keys: &str) -> El {
     let (bg, border, ink) = cap_colors(l);
-    let words = |keys: &str| text(keys.to_string()).font(l.font(11.0, 500.0)).color(ink);
+    let words = |keys: &str| text(keys.to_string()).font(l.font(Text::Note, 500.0)).color(ink);
     match keys.strip_suffix('↵').filter(|_| RETURN_ICON.load(Ordering::Relaxed)) {
-        None => cap(bg, border, words(keys)),
-        Some("") => cap(bg, border, icon(&icons::RETURN, 12.0).color(ink)),
-        Some(held) => cap(bg, border, row().center_y().gap(1.0).child(words(held)).child(icon(&icons::RETURN, 12.0).color(ink))),
+        None => cap(l, bg, border, words(keys)),
+        Some("") => cap(l, bg, border, icon(&icons::RETURN, l.sign(12.0)).color(ink)),
+        Some(held) => cap(l, bg, border, row().center_y().gap(1.0).child(words(held)).child(icon(&icons::RETURN, l.sign(12.0)).color(ink))),
     }
 }
 
@@ -80,11 +83,12 @@ pub fn return_cap(l: &Look, danger: bool, chord: Option<&str>) -> El {
         cap_colors(l)
     };
     cap(
+        l,
         bg,
         border,
         match chord {
-            Some(keys) => text(keys.to_string()).font(l.font(11.0, 500.0)).color(ink),
-            None => icon(&icons::RETURN, 12.0).color(ink),
+            Some(keys) => text(keys.to_string()).font(l.font(Text::Note, 500.0)).color(ink),
+            None => icon(&icons::RETURN, l.sign(12.0)).color(ink),
         },
     )
 }
@@ -94,7 +98,7 @@ pub fn return_cap(l: &Look, danger: bool, chord: Option<&str>) -> El {
 /// all that is left to press.
 pub fn row_number(l: &Look, n: usize, lit: bool) -> El {
     let (weight, ink) = if lit { (650.0, l.foreground) } else { (450.0, l.quiet) };
-    row().w(22.0).shrink_by(0.0).center_y().child(text(format!("⌘{n}")).font(l.font(11.5, weight).features("'tnum' 1")).color(ink))
+    row().w(l.tall(22.0)).shrink_by(0.0).center_y().child(text(format!("⌘{n}")).font(l.font(Text::Note, weight).features("'tnum' 1")).color(ink))
 }
 
 /// A footer hint: a key cap and what it does.
@@ -104,7 +108,7 @@ pub fn hint(l: &Look, keys: &str, what: &str) -> El {
         .gap(6.0)
         .center_y()
         .child(key_cap(l, keys))
-        .child(text(what.to_string()).font(l.font(12.0, 450.0)).color(l.muted_foreground))
+        .child(text(what.to_string()).font(l.font(Text::Detail, 450.0)).color(l.muted_foreground))
 }
 
 // ---- The card -----------------------------------------------------------------------------------
@@ -242,11 +246,11 @@ pub struct Spacing {
 }
 
 impl Spacing {
-    pub const fn of(scoped: bool) -> Self {
+    pub fn of(t: &Theme, scoped: bool) -> Self {
         if scoped {
-            Spacing { pad: 6.0, gap: 1.0, row: SCOPED_ROW, heading: 22.0, rule: (4.0, 2.0) }
+            Spacing { pad: 6.0, gap: 1.0, row: t.tall(SCOPED_ROW), heading: t.tall(22.0), rule: (4.0, 2.0) }
         } else {
-            Spacing { pad: 9.0, gap: 2.0, row: RESULT_ROW, heading: 24.0, rule: (7.0, 5.0) }
+            Spacing { pad: 9.0, gap: 2.0, row: t.tall(RESULT_ROW), heading: t.tall(24.0), rule: (7.0, 5.0) }
         }
     }
 
@@ -272,8 +276,7 @@ impl<'a> BarParts<'a> {
         BarParts { l, scoped: false, danger: false, one_line: false }
     }
 
-    /// It is narrowed to one thing, which a `chip` names: smaller words to type, and rows of two
-    /// lines, closer together.
+    /// It is narrowed to one thing, which a `chip` names: rows of two lines, closer together.
     pub fn scoped(mut self, scoped: bool) -> Self {
         self.scoped = scoped;
         self
@@ -297,12 +300,12 @@ impl<'a> BarParts<'a> {
     }
 
     fn field_font(&self) -> rune::TextStyle {
-        if self.scoped { self.l.font(17.0, 450.0).tracking(-0.15) } else { self.l.font(19.0, 450.0).tracking(-0.2) }
+        self.l.font(Text::Field, 450.0).tracking(-0.2)
     }
 
     /// The room things take in the list.
     pub fn spacing(&self) -> Spacing {
-        Spacing::of(self.scoped)
+        Spacing::of(&self.l.t, self.scoped)
     }
 
     /// The icon before the field, which says what Return is about to do: search, a command, a
@@ -336,7 +339,7 @@ impl<'a> BarParts<'a> {
         field
             .label(label.to_string())
             .placeholder(placeholder, l.muted_foreground)
-            .placeholder_font(if self.scoped { l.font(15.5, 450.0) } else { font })
+            .placeholder_font(if self.scoped { l.font(Text::Title, 450.0) } else { font })
             .color(l.foreground)
             .caret(caret, l.caret_trail())
             .w_full()
@@ -363,7 +366,7 @@ impl<'a> BarParts<'a> {
     /// What the rows under it are: "Tabs", drawn in capitals.
     pub fn heading(&self, words: &str) -> El {
         let l = self.l;
-        let words = text(words.to_uppercase()).font(l.font(10.0, 600.0).tracking(0.9)).color(l.quiet);
+        let words = text(words.to_uppercase()).font(l.font(Text::Note, 600.0).tracking(0.9)).color(l.quiet);
         row().w_full().h(self.spacing().heading).px(12.0).center_y().child(words)
     }
 
@@ -384,23 +387,24 @@ pub fn head() -> El {
 
 /// A place in the head next to the field, level with its first line however many it has. `key`
 /// names it, as what is there comes and goes.
-pub fn beside(key: &'static str, part: El) -> El {
-    row().key(key).h(HEAD_H).shrink_by(0.0).center_y().child(part)
+pub fn beside(l: &Look, key: &'static str, part: El) -> El {
+    row().key(key).h(l.tall(HEAD_H)).shrink_by(0.0).center_y().child(part)
 }
 
 /// The room the field has, over its completion when there is one. Long text wraps, and the field
 /// grows with it to [`FIELD_LINES`], then scrolls. Give the field its key and handlers first.
-pub fn field_slot(field: El, completion: Option<El>) -> El {
-    let slot = col().key("input-slot").grow(1.0).shrink().min_w(0.0).min_h(HEAD_H).justify_center();
+pub fn field_slot(l: &Look, field: El, completion: Option<El>) -> El {
+    let head_h = l.tall(HEAD_H);
+    let slot = col().key("input-slot").grow(1.0).shrink().min_w(0.0).min_h(head_h).justify_center();
     let line = field.text.as_ref().map_or(0.0, |t| t.style.line_px());
-    let pad = (HEAD_H - line) / 2.0;
+    let pad = (head_h - line) / 2.0;
     let most = FIELD_LINES as f32 * line + 2.0 * pad;
     // While all of it shows, the room above and below is inside, for a click there to reach the
     // field. Full, it is outside: the caret's line would scroll to the very edge.
     let full = rune::memo::layout_size("input-slot").is_some_and(|size| size[1] > most - 1.0);
     let (inside, outside) = if full { (0.0, pad) } else { (pad, 0.0) };
     let room = |h: f32| h - 2.0 * outside;
-    let field = auto_grow(field, 1, FIELD_LINES).transition(rune::Transition::none()).py(inside).min_h(room(HEAD_H)).max_h(room(most));
+    let field = auto_grow(field, 1, FIELD_LINES).transition(rune::Transition::none()).py(inside).min_h(room(head_h)).max_h(room(most));
     let field = col().key("field-lines").w_full().py(outside).child(field);
     match completion {
         Some(c) => slot.child(col().key("field-rest").absolute(0.0, 0.0).w_full().h_full().clip_rounded(0.0).pt(pad).child(c)).child(field),
@@ -410,21 +414,21 @@ pub fn field_slot(field: El, completion: Option<El>) -> El {
 
 /// How many rows there are, at the end of the line: "8 results".
 pub fn count(l: &Look, words: impl Into<String>) -> El {
-    text(words.into()).font(l.font(12.0, 400.0)).color(l.quiet).shrink_by(0.0)
+    text(words.into()).font(l.font(Text::Detail, 400.0)).color(l.quiet).shrink_by(0.0)
 }
 
 /// Where the choice opens when it is not a new tab: "Beside this tab".
 pub fn place_badge(l: &Look, glyph: &'static Icon, words: &str) -> El {
     row()
         .shrink_by(0.0)
-        .h(22.0)
+        .h(l.tall(22.0))
         .px(8.0)
         .gap(6.0)
         .center_y()
         .radius(6.0)
         .fill(l.tint_lit(l.primary))
         .child(icon(glyph, 12.0).color(l.primary))
-        .child(text(words.to_string()).font(l.font(11.0, 650.0)).color(l.primary))
+        .child(text(words.to_string()).font(l.font(Text::Note, 650.0)).color(l.primary))
 }
 
 /// What a scope chip starts with.
@@ -442,10 +446,10 @@ pub enum ScopeLead {
 }
 
 fn scope_chip(l: &Look, tone: ModeTone, lead: ScopeLead, name: &str) -> El {
-    let words = || text(name.to_string()).font(l.font(13.0, 650.0)).color(tone.ink).truncate();
-    let rule = || el().w(1.0).h(12.0).fill(tone.border);
+    let words = || text(name.to_string()).font(l.font(Text::Body, 650.0)).color(tone.ink).truncate();
+    let rule = || el().w(1.0).h(l.tall(12.0)).fill(tone.border);
     let chip = |radius: f32, gap: f32| {
-        row().label(format!("Scope: {name}")).shrink_by(0.0).h(30.0).max_w(260.0).px(10.0).gap(gap).center_y().radius(radius).fill(tone.fill).border(1.0, tone.border)
+        row().label(format!("Scope: {name}")).shrink_by(0.0).h(l.tall(30.0)).max_w(260.0).px(10.0).gap(gap).center_y().radius(radius).fill(tone.fill).border(1.0, tone.border)
     };
     let leaves = |mark: El| {
         let cross = icon(&icons::CLOSE, 12.0).color(l.muted_foreground).shrink_by(0.0);
@@ -480,7 +484,7 @@ pub fn here(buttons: impl IntoIterator<Item = El>) -> El {
 
 /// What the list says when it has no rows.
 pub fn empty(l: &Look, words: impl Into<String>) -> El {
-    row().h(SCOPED_ROW).px(12.0).center_y().child(text(words.into()).font(l.body()).color(l.muted_foreground))
+    row().h(l.tall(SCOPED_ROW)).px(12.0).center_y().child(text(words.into()).font(l.body()).color(l.muted_foreground))
 }
 
 /// The fine 2pt mark flush at the selected row's leading edge, on a row `h` tall.
@@ -492,16 +496,16 @@ pub fn marker(ink: Color, h: f32) -> El {
 
 /// The lines for the person's agent, under the rows.
 pub fn agent_strip(l: &Look, lines: Vec<El>) -> El {
-    let strip = col().w_full().h(agent_h(lines.len())).px(8.0).justify_center().border_sides([1.0, 0.0, 0.0, 0.0], l.border);
+    let strip = col().w_full().h(agent_h(l, lines.len())).px(8.0).justify_center().border_sides([1.0, 0.0, 0.0, 0.0], l.border);
     lines.into_iter().fold(strip, |s, e| s.child(e))
 }
 
 /// A button that hands what is typed to the person's agent, with its key if there is one. Not a row of the list,
 /// so it has no number, and it is `lit` only while ⌥ is held.
 pub fn agent_line(l: &Look, mark: El, name: &str, detail: Option<&str>, keys: &str, lit: bool) -> El {
-    let title = text(name.to_string()).font(l.font(13.5, 580.0)).color(l.foreground).min_w(0.0).truncate();
-    let detail = detail.filter(|d| !d.is_empty()).map(|d| text(d.to_string()).font(l.font(12.0, 400.0)).color(l.quiet).truncate());
-    let h = AGENT_H - 9.0;
+    let title = text(name.to_string()).font(l.font(Text::Body, 580.0)).color(l.foreground).min_w(0.0).truncate();
+    let detail = detail.filter(|d| !d.is_empty()).map(|d| text(d.to_string()).font(l.font(Text::Detail, 400.0)).color(l.quiet).truncate());
+    let h = l.tall(AGENT_H) - 9.0;
     let button = row()
         .w_full()
         .h(h)
@@ -522,5 +526,5 @@ pub fn agent_line(l: &Look, mark: El, name: &str, detail: Option<&str>, keys: &s
 
 /// The line at the bottom that says what the keys do now: `hint`s, with the way out at its end.
 pub fn foot(l: &Look) -> El {
-    row().w_full().h(FOOT_H).px(16.0).gap(16.0).center_y().fill(l.muted).border_sides([1.0, 0.0, 0.0, 0.0], l.border)
+    row().w_full().h(l.tall(FOOT_H)).px(16.0).gap(16.0).center_y().fill(l.muted).border_sides([1.0, 0.0, 0.0, 0.0], l.border)
 }

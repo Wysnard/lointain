@@ -615,8 +615,8 @@ pub fn view(v: &LivePill, l: &Look, w: Width, moves: bool) -> El {
         (YOURS, "Your page. Your agent works beside it.")
     };
     let page = col().w_full().px(24.0).pt(26.0).gap(4.0)
-        .child(text(title).key("pill-page").font(l.font(19.0, 600.0)).color(l.foreground).truncate())
-        .child(text(about).key("pill-about").font(l.font(13.0, 400.0)).color(l.muted_foreground).wrap());
+        .child(text(title).key("pill-page").font(l.fixed(19.0, 600.0)).color(l.foreground).truncate())
+        .child(text(about).key("pill-about").font(l.fixed(13.0, 400.0)).color(l.muted_foreground).wrap());
     let sheet = el().w(0.0).grow(1.0).min_w(0.0).h_full().radius(10.0).clip_rounded(10.0).fill(l.background)
         .on_layout(|s: &mut Docs, r: [f32; 4]| pill(s).room = Some(r[2]))
         .child(page)

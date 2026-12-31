@@ -32,7 +32,7 @@ pub mod tab_row;
 pub mod window_buttons;
 pub mod wizard;
 
-pub use look::{Look, ModeTone, paint};
+pub use look::{Look, ModeTone, Text, paint};
 
 use rune::Color;
 
@@ -238,6 +238,59 @@ mod colour_guard {
                 out.push(path);
             }
         }
+    }
+
+    /// Text at a size of its own, which the person's Text size leaves alone: `(file, how many lines,
+    /// why)`. Everything else takes a [`crate::Text`], which `Look::font` asks for.
+    const FIXED: &[(&str, usize, &str)] = &[
+        ("ui/src/look.rs", 3, "`Look::font` and `Look::fixed` themselves"),
+        ("ui/src/horizon.rs", 1, "the wordmark, and the serif titles, as large as their picture asks"),
+        ("ui/src/wizard.rs", 1, "a step's great title, as large as the window allows"),
+        ("ui/src/code.rs", 1, "code on the docs' pages: the browser shows none"),
+        ("ui/src/color_picker.rs", 1, "the # that is the sign of a swatch"),
+        ("ui/src/folder_row.rs", 1, "the letter that stands for a page's icon"),
+        ("ui/src/tab_row.rs", 1, "the ! that stands for a page's icon"),
+        ("app/src/downloads.rs", 1, "the kind of a file, in its icon"),
+        ("app/src/downloads_drawer.rs", 1, "the kind of a file, in its icon"),
+        ("app/src/ext_manager.rs", 1, "the letter that stands for an extension's icon"),
+        ("app/src/extensions.rs", 1, "the letter that stands for an extension's icon"),
+        ("app/src/history/view.rs", 1, "the letter that stands for a site's icon"),
+        ("app/src/hover_preview.rs", 2, "the ! that stands for a page's icon"),
+        ("app/src/link_preview.rs", 4, "a made-up website, in the scenes"),
+        ("app/src/private.rs", 1, "the great title of the private page"),
+        ("app/src/start.rs", 1, "the Space's name, the great title of an empty Space"),
+        ("app/src/switcher.rs", 1, "a small picture of a page"),
+        ("app/src/welcome/view.rs", 1, "a small picture of the browser"),
+    ];
+
+    /// Whether `line` gives text a size that is no role.
+    fn sizes_its_own_text(line: &str) -> bool {
+        ["fixed(", "TextStyle::new(", "TextStyle { size"].iter().any(|c| line.contains(c)) || line.contains("size:") && line.contains("..") && line.contains(".font(")
+    }
+
+    #[test]
+    fn views_size_no_text_of_their_own() {
+        assert!(sizes_its_own_text("text(a).font(l.fixed(12.0, 400.0))") && sizes_its_own_text("TextStyle::new(11.0, 450.0)") && !sizes_its_own_text("l.font(Text::Note, 450.0)"));
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let mut files = Vec::new();
+        for dir in ["ui/src", "app/src"] {
+            sources(&crates.join(dir), &mut files);
+        }
+        let mut wrong = Vec::new();
+        for path in files {
+            let name = path.strip_prefix(crates).unwrap().to_str().unwrap().to_string();
+            if name == "ui/src/lib.rs" {
+                continue;
+            }
+            let src = std::fs::read_to_string(&path).unwrap();
+            let found = lines_that(&src, sizes_its_own_text);
+            let allowed = FIXED.iter().find(|(f, ..)| *f == name).map_or(0, |(_, n, _)| *n);
+            if found.len() != allowed {
+                let lines: Vec<_> = found.iter().map(|(n, l)| format!("  {n}: {l}")).collect();
+                wrong.push(format!("crates/{name}: {} lines size their own text, FIXED says {allowed}\n{}", found.len(), lines.join("\n")));
+            }
+        }
+        assert!(wrong.is_empty(), "say what the text is for, `l.font(Text::Body, ..)`, so that it follows the person's Text size:\n{}", wrong.join("\n"));
     }
 
     /// Whether `line` writes a colour out: a hex string, plain white or black, or red, green and blue.

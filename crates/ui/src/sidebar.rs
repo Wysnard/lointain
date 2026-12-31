@@ -5,6 +5,7 @@
 //! browser's `view/sidebar.rs`, `view/rows.rs`, `view/pins.rs` and `spaces_footer.rs`, the site's
 //! hero, the docs).
 
+use crate::Text;
 use rune::{Color, El, Icon, TextStyle, col, el, icon, row, spacer, text};
 
 use crate::labels::Dot;
@@ -14,7 +15,7 @@ use crate::{Edges, Look, icons};
 
 /// Air Refined sidebar text at rest (light mode; dark and Private Night keep the theme's body).
 pub fn regular(l: &Look) -> TextStyle {
-    l.font(l.size, 400.0)
+    l.font(Text::Body, 400.0)
 }
 
 /// `glyph` in the quiet ink, darker on Air while the pointer is on the control it is in.
@@ -135,7 +136,7 @@ pub fn rule(l: &Look) -> El {
 pub fn address(l: &Look, site: bool, badge: bool) -> El {
     row()
         .w_full()
-        .h(36.0)
+        .h(l.tall(36.0))
         .pl(if site { 4.0 } else { 10.0 })
         .pr(if badge { 5.0 } else { 10.0 })
         .gap(if site { 3.0 } else { 8.0 })
@@ -148,7 +149,7 @@ pub fn address(l: &Look, site: bool, badge: bool) -> El {
 
 /// The icon at the start of an address with nothing to say about its site.
 pub fn address_icon(l: &Look, glyph: &'static Icon) -> El {
-    quiet_glyph(l, glyph, 14.0, l.muted_foreground)
+    quiet_glyph(l, glyph, l.sign(14.0), l.muted_foreground)
 }
 
 /// The lock at the start of an address, a button to what the site may do.
@@ -182,7 +183,7 @@ pub fn address_words(l: &Look, words: &str, page: bool) -> El {
 
 /// The line with the Space's name: its colour, then `space_name`.
 pub fn space_title(l: &Look, colour: Color) -> El {
-    row().w_full().h(22.0).pl(6.0).pr(3.0).gap(5.0).center_y().child(Dot::new(l, colour).view())
+    row().w_full().h(l.tall(22.0)).pl(6.0).pr(3.0).gap(5.0).center_y().child(Dot::new(l, colour).view())
 }
 
 /// The Space's name, in capitals.
@@ -190,7 +191,7 @@ pub fn space_name(l: &Look, name: &str) -> El {
     row()
         .grow(1.0)
         .min_w(0.0)
-        .h(22.0)
+        .h(l.tall(22.0))
         .px(3.0)
         .center_y()
         .radius(5.0)
@@ -201,7 +202,7 @@ pub fn space_name(l: &Look, name: &str) -> El {
 /// How many Spaces there are, after the name, when their dots do not all fit at the foot.
 pub fn spaces_count(l: &Look, n: usize) -> El {
     row()
-        .h(22.0)
+        .h(l.tall(22.0))
         .px(6.0)
         .gap(3.0)
         .center_y()
@@ -209,7 +210,7 @@ pub fn spaces_count(l: &Look, n: usize) -> El {
         .radius(6.0)
         .fill(l.muted)
         .hover_fill(l.accent)
-        .child(text(n.to_string()).font(l.font(11.5, 550.0)).color(l.foreground))
+        .child(text(n.to_string()).font(l.font(Text::Note, 550.0)).color(l.foreground))
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(l.foreground))
 }
 
@@ -221,7 +222,7 @@ pub fn name_box(l: &Look, wrong: bool) -> El {
         (_, true) => l.ring,
         _ => l.quiet,
     };
-    let b = row().w_full().h(28.0).pl(6.0).pr(3.0).gap(6.0).center_y().radius(l.t.radius.control).fill(l.card).border(1.0, border);
+    let b = row().w_full().h(l.tall(28.0)).pl(6.0).pr(3.0).gap(6.0).center_y().radius(l.t.radius.control).fill(l.card).border(1.0, border);
     if l.dark { b } else { b.shade(l.shadow_control) }
 }
 
@@ -229,13 +230,13 @@ pub fn name_box(l: &Look, wrong: bool) -> El {
 
 /// One key and its word, in the key list at the sidebar's foot.
 pub fn key_hint(l: &Look, keys: &str, word: &str) -> El {
-    row().gap(5.0).center_y().shrink_by(0.0).child(crate::bar::key_cap(l, keys)).child(text(word.to_string()).font(l.font(11.5, 450.0)).color(l.muted_foreground))
+    row().gap(5.0).center_y().shrink_by(0.0).child(crate::bar::key_cap(l, keys)).child(text(word.to_string()).font(l.font(Text::Note, 450.0)).color(l.muted_foreground))
 }
 
 /// The key list, a `key_hint` for each, at the sidebar's foot while it has the keys.
 pub fn keys_foot(l: &Look, lines: Vec<Vec<El>>) -> El {
     let line = |hints: Vec<El>| row().w_full().gap(10.0).center_y().children(hints);
-    col().w_full().h(KEYS_FOOT_H).pt(7.0).gap(6.0).border_sides([1.0, 0.0, 0.0, 0.0], l.border).children(lines.into_iter().map(line).collect::<Vec<_>>())
+    col().w_full().min_h(l.tall(KEYS_FOOT_H)).pt(7.0).gap(6.0).border_sides([1.0, 0.0, 0.0, 0.0], l.border).children(lines.into_iter().map(line).collect::<Vec<_>>())
 }
 
 /// How tall the key list is.
@@ -253,12 +254,12 @@ pub fn new_tab(l: &Look, keys: &str) -> El {
         .radius(l.t.radius.control)
         .hover_group()
         .hover_fill(l.accent)
-        .child(quiet_glyph(l, &icons::PLUS, 16.0, l.muted_foreground))
+        .child(quiet_glyph(l, &icons::PLUS, l.sign(16.0), l.muted_foreground))
         .child(words);
     match keys {
         "" => r,
         _ if l.dark => r.child(chord(l, keys)),
-        _ => r.child(text(keys).font(l.font(11.0, 600.0)).color(l.quiet)),
+        _ => r.child(text(keys).font(l.font(Text::Note, 600.0)).color(l.quiet)),
     }
 }
 
@@ -267,7 +268,7 @@ pub fn chord(l: &Look, keys: &str) -> El {
     if keys.is_empty() {
         return el();
     }
-    row().h(20.0).px(6.0).center_y().radius(5.0).border(1.0, l.border).child(text(keys.to_string()).font(l.font(11.0, 600.0)).color(l.muted_foreground))
+    row().h(l.tall(20.0)).px(6.0).center_y().radius(5.0).border(1.0, l.border).child(text(keys.to_string()).font(l.font(Text::Note, 600.0)).color(l.muted_foreground))
 }
 
 // ---- The foot: Spaces ---------------------------------------------------------------------------

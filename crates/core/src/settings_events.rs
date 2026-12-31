@@ -245,6 +245,12 @@ fn apply_one(config: &mut Config, spec: &SettingSpec, val: &TomlValue, force_age
                 facts.push(SettingFact::ValueChanged("transparency"));
             }
         }
+        SettingId::TextSize => {
+            if let TomlValue::Str(v) = val && config.text_size != *v {
+                config.text_size = v.clone();
+                facts.push(SettingFact::ValueChanged("text_size"));
+            }
+        }
         SettingId::Extensions => {
             if let TomlValue::StrArray(v) = val && config.extensions != *v {
                 config.extensions = v.clone();
@@ -473,6 +479,9 @@ fn diff_and_swap(config: &mut Config, next: Config, facts: &mut Vec<SettingFact>
     if old.transparency != cur.transparency {
         facts.push(SettingFact::ValueChanged("transparency"));
     }
+    if old.text_size != cur.text_size {
+        facts.push(SettingFact::ValueChanged("text_size"));
+    }
     if old.pages.scheme != cur.pages.scheme {
         if old.pages.appearance() != cur.pages.appearance() {
             facts.push(SettingFact::PageSchemeChanged(cur.pages.appearance()));
@@ -588,6 +597,7 @@ mod tests {
     fn set_and_reload_produce_identical_config_and_facts_for_every_setting() {
         let samples: &[(&str, &str)] = &[
             ("transparency", "high"),
+            ("text_size", "largest"),
             ("extensions", "/tmp/ext-a, /tmp/ext-b"),
             ("restore_session", "false"),
             ("icon_labels", "true"),

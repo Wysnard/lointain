@@ -375,7 +375,7 @@ fn kind_mark(item: &Item, ul: &lointain_ui::Look) -> El {
         // The demo has no tab of its own to act on.
         Kind::Here => "",
     };
-    text(glyph).font(ul.font(13.0, 500.0)).color(ul.muted_foreground)
+    text(glyph).font(ul.fixed(13.0, 500.0)).color(ul.muted_foreground)
 }
 
 /// The browser's command bar (`lointain_ui::bar`) floating over the page, at the sizes of a small

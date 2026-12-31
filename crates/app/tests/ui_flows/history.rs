@@ -1243,8 +1243,8 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
         assert_inside(&format!("stacked-480 {btn} opt"), menu, opt);
         assert_inside(&format!("stacked-480 {btn} opt in root"), root, opt);
         assert!(
-            (menu[0] - b[0]).abs() <= 4.0,
-            "stacked-480 {btn}: menu x={} must anchor directly under button x={}",
+            (menu[0] - b[0]).abs() <= 4.0 || (menu[0] + menu[2] - b[0] - b[2]).abs() <= 4.0,
+            "stacked-480 {btn}: menu x={} must anchor directly under button x={}, by its left or its right edge",
             menu[0],
             b[0]
         );
@@ -1329,8 +1329,8 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
             let b = find_el(&els, btn).rect;
             let menu = find_el(&els, &format!("{btn}-menu")).rect;
             assert!(
-                (menu[0] - b[0]).abs() <= 4.0,
-                "{scene} {size:?} {btn}: menu x={} off from button x={}",
+                (menu[0] - b[0]).abs() <= 4.0 || (menu[0] + menu[2] - b[0] - b[2]).abs() <= 4.0,
+                "{scene} {size:?} {btn}: menu x={} off from button x={}, by its left and its right edge",
                 menu[0],
                 b[0]
             );

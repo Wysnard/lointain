@@ -902,15 +902,18 @@ fn run_theme(dir: &Path, parsed: &ParsedCli, tc: &ThemeCmd, timeout: Duration, j
             let out = serde_json::json!({
                 "transparency": loaded.config.transparency,
                 "pages_scheme": loaded.config.pages.scheme,
+                "text_size": loaded.config.text_size,
             });
             emit(json, &out, || {
                 println!("transparency: {}", loaded.config.transparency);
                 println!("pages.scheme: {}", loaded.config.pages.scheme);
+                println!("text_size: {}", loaded.config.text_size);
             });
             Ok(0)
         }
         ThemeCmd::Transparency(level) => save_theme_setting(&path, "transparency", "transparency", level, |c| &c.transparency, json),
         ThemeCmd::Scheme(mode) => save_theme_setting(&path, "pages.scheme", "pages_scheme", mode, |c| &c.pages.scheme, json),
+        ThemeCmd::TextSize(size) => save_theme_setting(&path, "text_size", "text_size", size, |c| &c.text_size, json),
         ThemeCmd::SpaceColor(color) => {
             let data = call_target(dir, parsed, &IpcRequest::SpaceColor { color: color.clone() }, timeout)?;
             emit(json, &data, || {
@@ -926,7 +929,7 @@ fn run_theme(dir: &Path, parsed: &ParsedCli, tc: &ThemeCmd, timeout: Duration, j
     }
 }
 
-/// Saves one appearance setting for `theme transparency|scheme`: `key` is its
+/// Saves one appearance setting for `theme transparency|scheme|text-size`: `key` is its
 /// config key, `json_key` its name in the `--json` answer, `read` where it sits in `Config`.
 fn save_theme_setting(path: &Path, key: &str, json_key: &str, value: &str, read: fn(&Config) -> &String, json: bool) -> Result<i32, String> {
     let (spec, tv) = settings_schema::parse_assignment(key, value)?;
@@ -1670,6 +1673,7 @@ mod tests {
             ("extensions", "/tmp/ext-a, /tmp/ext-b"),
             ("restore_session", "false"),
             ("icon_labels", "true"),
+            ("text_size", "large"),
             ("search.name", "Kagi"),
             ("search.url", "https://kagi.com/search?q={}"),
             ("search.suggest", "off"),

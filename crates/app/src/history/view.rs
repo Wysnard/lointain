@@ -1,3 +1,4 @@
+use crate::look::Text;
 use lointain_core::TabId;
 use lointain_core::history::{
     ClearRange, DateFilter, HistoryGroup, HistoryRow, HistorySort, LocalDate, TimelineGroup, TimelineItem, site_badge,
@@ -59,7 +60,7 @@ pub(crate) fn site_glyph(s: &State, l: &Look, host: &str, size: f32) -> El {
         .radius(radius)
         .fill(own.map_or_else(|| l.badge_for(host), color))
         .shrink_by(0.0)
-        .child(text(letter).font(rune::TextStyle::new((size * 0.6).max(10.0), 650.0)).color(l.on_dark))
+        .child(text(letter).font(l.fixed((size * 0.6).max(10.0), 650.0)).color(l.on_dark))
 }
 
 // ---- Main view ---------------------------------------------------------------------------------
@@ -82,7 +83,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
             s.slot.map(|r| r[3]).unwrap_or(840.0)
         }
     });
-    let mut fit = Fit::of(card_w);
+    let mut fit = Fit::of(l, card_w);
     if !s.history_ui.listing.shown.as_ref().is_some_and(Shown::has_spaces) {
         fit.space = 0.0;
     }
@@ -109,7 +110,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
                 .growth(GrowthSpec::default())
                 .virtual_rows(
                     count,
-                    ROW_H,
+                    l.tall(ROW_H),
                     |s: &State, i| match s.history_ui.listing.shown.as_ref().and_then(|sh| sh.line_key(i)) {
                         Some(key) => format!("item-{key}").into(),
                         None => format!("item-{i}").into(),
@@ -145,7 +146,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
         .grow(1.0)
         .min_h(0.0);
     if s.history_ui.on_shelf {
-        body = body.child(super::shelf::view(s, l, Fit::of(card_w)));
+        body = body.child(super::shelf::view(s, l, Fit::of(l, card_w)));
     } else {
         body = body.child(toolbar).children(range_bar);
         if s.b.in_private() {
@@ -228,7 +229,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
     } else if compact {
         search_box.grow(1.0).min_w(130.0).max_w(215.0)
     } else {
-        search_box.w(240.0)
+        search_box.w(l.tall(240.0))
     };
     if !s.history_ui.search.text.is_empty() {
         search_box = search_box.child(
@@ -255,14 +256,14 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
     let switch = super::shelf::switch(s, l).shrink_by(0.0);
 
     let title = text("History")
-        .font(l.font(if compact { 14.0 } else { 15.0 }, 640.0).tracking(-0.25))
+        .font(l.font(Text::Title, 640.0).tracking(-0.25))
         .color(l.foreground)
         .shrink_by(0.0);
 
     if stacked {
         let top_row = row()
             .w_full()
-            .h(if short { 26.0 } else { 30.0 })
+            .h(l.tall(if short { 26.0 } else { 30.0 }))
             .gap(7.0)
             .center_y()
             .child(badge)
@@ -285,7 +286,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
     row()
         .key("history-header")
         .w_full()
-        .h(if short { 40.0 } else { 53.0 })
+        .h(l.tall(if short { 40.0 } else { 53.0 }))
         .px(if compact { 10.0 } else { 16.0 })
         .gap(if compact { 6.0 } else { 9.0 })
         .center_y()
@@ -361,7 +362,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
                 };
                 tx.animated();
             })
-            .child(text("Filters").font(l.font(11.5, 500.0)).color(l.foreground));
+            .child(text("Filters").font(l.font(Text::Note, 500.0)).color(l.foreground));
         if active_count > 0 {
             filters_btn = filters_btn.child(Badge::new(l, active_count.to_string()).view().key("history-filters-count").shrink_by(0.0));
         }
@@ -441,7 +442,7 @@ fn custom_range_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bo
             .gap(5.0)
             .center_y()
             .child(make_field("history-from-input", "From date", &s.history_ui.from, from_bad, true))
-            .child(text("to").font(l.font(11.0, 450.0)).color(muted_ink(l)).shrink_by(0.0))
+            .child(text("to").font(l.font(Text::Note, 450.0)).color(muted_ink(l)).shrink_by(0.0))
             .child(make_field("history-to-input", "To date", &s.history_ui.to, to_bad, false));
         let mut wrap = col()
             .key("history-range-bar")
@@ -452,7 +453,7 @@ fn custom_range_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bo
             .shrink_by(0.0)
             .child(inputs);
         if from_bad || to_bad {
-            wrap = wrap.child(text("Use YYYY-MM-DD").font(l.font(11.0, 450.0)).color(danger_hover_ink(l)));
+            wrap = wrap.child(text("Use YYYY-MM-DD").font(l.font(Text::Note, 450.0)).color(danger_hover_ink(l)));
         }
         return wrap;
     }
@@ -466,10 +467,10 @@ fn custom_range_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bo
         .center_y()
         .shrink_by(0.0)
         .child(make_field("history-from-input", "From date", &s.history_ui.from, from_bad, true))
-        .child(text("to").font(l.font(12.0, 450.0)).color(muted_ink(l)))
+        .child(text("to").font(l.font(Text::Detail, 450.0)).color(muted_ink(l)))
         .child(make_field("history-to-input", "To date", &s.history_ui.to, to_bad, false));
     if from_bad || to_bad {
-        bar = bar.child(text("Use YYYY-MM-DD").font(l.font(11.0, 450.0)).color(danger_hover_ink(l)));
+        bar = bar.child(text("Use YYYY-MM-DD").font(l.font(Text::Note, 450.0)).color(danger_hover_ink(l)));
     }
     bar
 }
@@ -494,14 +495,14 @@ fn private_notice(l: &Look, compact: bool) -> El {
                 .child(
                     text("History from regular browsing")
                         .key("history-private-heading")
-                        .font(l.font(12.0, 600.0))
+                        .font(l.font(Text::Detail, 600.0))
                         .color(l.foreground)
                         .wrap(),
                 )
                 .child(
                     text("Private visits aren’t saved.")
                         .key("history-private-sub")
-                        .font(l.font(11.5, 450.0))
+                        .font(l.font(Text::Note, 450.0))
                         .color(muted_ink(l))
                         .wrap(),
                 ),
@@ -552,13 +553,13 @@ fn group_heading(s: &State, l: &Look, sec: &TimelineGroup, group: usize, compact
                     .center_y()
                     .child(
                         text(sec.label.clone())
-                            .font(l.font(12.0, 620.0).tracking(-0.2))
+                            .font(l.font(Text::Detail, 620.0).tracking(-0.2))
                             .color(l.foreground)
                             .truncate()
                             .grow(1.0)
                             .min_w(0.0),
                     )
-                    .child(text(count_text).font(l.font(11.5, 400.0)).color(muted_ink(l)).shrink_by(0.0)),
+                    .child(text(count_text).font(l.font(Text::Detail, 400.0)).color(muted_ink(l)).shrink_by(0.0)),
             )
             .child(row().w_full().child(make_select_group().ml(-7.0)))
     } else {
@@ -566,7 +567,7 @@ fn group_heading(s: &State, l: &Look, sec: &TimelineGroup, group: usize, compact
             .key(format!("history-group-{}", sec.key))
             .w_full()
             // The same with and without its button: Select moves no row.
-            .h(38.0)
+            .h(l.tall(38.0))
             .pt(14.0)
             .pb(8.0)
             .px(4.0)
@@ -574,13 +575,13 @@ fn group_heading(s: &State, l: &Look, sec: &TimelineGroup, group: usize, compact
             .center_y()
             .child(
                 text(sec.label.clone())
-                    .font(l.font(if compact { 12.0 } else { 13.0 }, 620.0).tracking(-0.2))
+                    .font(l.font(if compact { Text::Detail } else { Text::Body }, 620.0).tracking(-0.2))
                     .color(l.foreground)
                     .truncate()
                     .min_w(0.0)
                     .shrink(),
             )
-            .child(text(count_text).font(l.font(11.5, 400.0)).color(muted_ink(l)).shrink_by(0.0));
+            .child(text(count_text).font(l.font(Text::Detail, 400.0)).color(muted_ink(l)).shrink_by(0.0));
         if s.history_ui.multi {
             h = h.child(spacer()).child(make_select_group());
         }
@@ -605,15 +606,17 @@ pub(super) struct Fit {
 }
 
 impl Fit {
-    fn of(card_w: f32) -> Fit {
+    fn of(l: &Look, card_w: f32) -> Fit {
+        // Larger text has the room of a narrower pane.
+        let room = card_w / l.t.font.scale;
         Fit {
-            compact: card_w < 580.0,
-            narrow: card_w < 440.0,
-            stacked: card_w < 410.0,
+            compact: room < 580.0,
+            narrow: room < 440.0,
+            stacked: room < 410.0,
             // The list fills the pane. In a wide one the columns take a share of it, so they
             // don't all crowd at the far edge from their titles.
-            site: if card_w >= 900.0 { (card_w * 0.22).max(200.0) } else if card_w >= 580.0 { 150.0 } else if card_w >= 440.0 { 110.0 } else { 0.0 },
-            space: if card_w >= 740.0 { (card_w * 0.12).max(SPACE_W) } else if card_w >= 440.0 { 26.0 } else { 0.0 },
+            site: if room >= 900.0 { (card_w * 0.22).max(l.tall(200.0)) } else if room >= 580.0 { l.tall(150.0) } else if room >= 440.0 { l.tall(110.0) } else { 0.0 },
+            space: if room >= 740.0 { (card_w * 0.12).max(l.tall(SPACE_W)) } else if room >= 440.0 { 26.0 } else { 0.0 },
         }
     }
 }
@@ -634,7 +637,7 @@ fn space_of(s: &State, item: &HistoryRow) -> Option<(String, Color)> {
 /// The columns at the right of a row: the site (By website, when it was), and the Space, as its
 /// dot alone where there is no room for the name.
 fn columns(s: &State, l: &Look, item: &HistoryRow, by_date: bool, fit: Fit) -> El {
-    let quiet = |words: String| text(words).font(l.font(11.5, 400.0)).color(muted_ink(l)).truncate().shrink();
+    let quiet = |words: String| text(words).font(l.font(Text::Detail, 400.0)).color(muted_ink(l)).truncate().shrink();
     let first = match item.stamp {
         _ if by_date => item.host.clone(),
         Some(st) => {
@@ -649,7 +652,7 @@ fn columns(s: &State, l: &Look, item: &HistoryRow, by_date: bool, fit: Fit) -> E
         out = out.child(match space_of(s, item) {
             // Imported, or its Space is gone.
             None => space.child(quiet("—".into())),
-            Some((name, ink)) => space.child(Dot::new(l, ink).view()).children((fit.space >= SPACE_W).then(|| quiet(name))),
+            Some((name, ink)) => space.child(Dot::new(l, ink).view()).children((fit.space >= l.tall(SPACE_W)).then(|| quiet(name))),
         });
     }
     out
@@ -658,7 +661,7 @@ fn columns(s: &State, l: &Look, item: &HistoryRow, by_date: bool, fit: Fit) -> E
 /// The time at the start of a line.
 fn time_of(l: &Look, item: &HistoryRow) -> El {
     let words = item.stamp.map(|st| st.time_hhmm()).unwrap_or_default();
-    row().key("time").w(41.0).pr(5.0).center_y().justify_end().shrink_by(0.0).child(text(words).font(l.font(11.0, 450.0)).color(muted_ink(l)))
+    row().key("time").w(l.tall(43.0)).pr(5.0).center_y().justify_end().shrink_by(0.0).child(text(words).font(l.font(Text::Detail, 450.0)).color(muted_ink(l)))
 }
 
 /// Where a right click fell, in points of the History card.
@@ -710,7 +713,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         .press_on_return()
         .w_full()
         .min_w(0.0)
-        .h(ROW_H)
+        .h(l.tall(ROW_H))
         .px(5.0)
         .gap(if compact { 5.0 } else { 7.0 })
         .center_y()
@@ -788,7 +791,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         .center_y()
         .child(
             text(item.title.clone())
-                .font(l.font(if compact { 12.0 } else { 12.5 }, 480.0))
+                .font(l.font(Text::Body, 480.0))
                 .color(l.foreground)
                 .truncate()
                 .shrink(),
@@ -874,7 +877,7 @@ fn bulk_footer(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
         tx.animated();
     }).key("history-select-all");
     let count_lbl = text(format!("{sel_count} selected"))
-        .font(l.font(12.0, 450.0))
+        .font(l.font(Text::Detail, 450.0))
         .color(muted_ink(l))
         .shrink_by(0.0);
 
@@ -930,7 +933,7 @@ fn bulk_footer(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
         let mut r = row()
             .key("history-bulk-foot")
             .w_full()
-            .min_h(if short { 36.0 } else { 44.0 })
+            .min_h(l.tall(if short { 36.0 } else { 44.0 }))
             .px(if compact { 10.0 } else { 15.0 })
             .py(if short { 4.0 } else { 6.0 })
             .gap(8.0)
@@ -1001,7 +1004,7 @@ fn filters_menu(s: &State, l: &Look, button: El) -> El {
         }
         rows.push(MenuItem::new(l, e.label()).checked(picked).press(move |s: &mut State, tx: &mut Tx| pick_filter(s, e, tx)).key(e.key()));
     }
-    Popup::under("history-filters-btn").within("history-root").mount(button.on_key(super::on_key), menu::card(l, rows, None).w(210.0), |s: &mut State, tx: &mut Tx| {
+    Popup::under("history-filters-btn").within("history-root").mount(button.on_key(super::on_key), menu::card(l, rows, None).w(l.tall(210.0)), |s: &mut State, tx: &mut Tx| {
         s.history_ui.filters = None;
         if tx.by_keys() {
             // Opened with the mouse too: the keys go on from the button.
@@ -1030,7 +1033,7 @@ fn context_menu(root: El, l: &Look, ctx: &RowContextMenu, card_w: f32) -> El {
         s.history_ui.context = None;
         tx.animated();
     };
-    let card = card.view(on_context_key, close).modal_scope("history-root").w((card_w - 20.0).min(248.0));
+    let card = card.view(on_context_key, close).modal_scope("history-root").w((card_w - 20.0).min(l.tall(248.0)));
     if let Some(row) = &ctx.row {
         return root.portal(MENUS, Popup::under(row.clone()).within("history-root").place(card));
     }
@@ -1041,7 +1044,7 @@ fn context_menu(root: El, l: &Look, ctx: &RowContextMenu, card_w: f32) -> El {
 // ---- Modals & dialogs ---------------------------------------------------------------------------
 
 fn modal_layer(s: &State, l: &Look, modal: &HistoryModal, card_w: f32, card_h: f32) -> El {
-    let dialog_w = 330.0f32.min((card_w - 16.0).max(180.0));
+    let dialog_w = l.tall(330.0).min((card_w - 16.0).max(180.0));
     let short_modal = card_h < 320.0;
     let max_dialog_h = (card_h - 12.0).max(120.0);
     // Two buttons side by side fit a narrow pane only when small.
@@ -1068,7 +1071,7 @@ fn modal_layer(s: &State, l: &Look, modal: &HistoryModal, card_w: f32, card_h: f
 type Asked = (String, El, Vec<El>);
 
 fn note(l: &Look, words: impl Into<String>) -> El {
-    text(words.into()).font(l.font(12.5, 440.0)).color(muted_ink(l)).wrap().w_full()
+    text(words.into()).font(l.font(Text::Detail, 440.0)).color(muted_ink(l)).wrap().w_full()
 }
 
 fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short_modal: bool, max_dialog_h: f32, btn: Size) -> Asked {
@@ -1110,9 +1113,9 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short
                     .border(1.0, l.border)
                     .shrink_by(0.0),
             )
-            .child(text(sp.name.clone()).font(l.font(if short_modal { 12.5 } else { 13.0 }, 480.0)).color(l.foreground).truncate().grow(1.0));
+            .child(text(sp.name.clone()).font(l.font(if short_modal { Text::Detail } else { Text::Body }, 480.0)).color(l.foreground).truncate().grow(1.0));
         if all_kept {
-            r = r.child(text("Kept").font(l.font(11.5, 450.0)).color(muted_ink(l)).shrink_by(0.0));
+            r = r.child(text("Kept").font(l.font(Text::Note, 450.0)).color(muted_ink(l)).shrink_by(0.0));
         }
         list = list.child(r);
     }
@@ -1146,7 +1149,7 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short
                     tx.animated();
                 })
                 .child(icon(&icons::PLUS, 14.0).color(muted_ink(l)))
-                .child(text("New Space…").font(l.font(if short_modal { 12.5 } else { 13.0 }, 480.0)).color(l.foreground)),
+                .child(text("New Space…").font(l.font(if short_modal { Text::Detail } else { Text::Body }, 480.0)).color(l.foreground)),
         );
     }
 
@@ -1207,7 +1210,7 @@ fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, err
 
     let mut c = col().w_full().gap(6.0).child(input_box);
     if let Some(err) = error {
-        c = c.child(text(err.to_string()).font(l.font(11.5, 450.0)).color(danger_hover_ink(l)));
+        c = c.child(text(err.to_string()).font(l.font(Text::Note, 450.0)).color(danger_hover_ink(l)));
     }
     let create = Button::new(l, "Create and keep")
         .size(btn)

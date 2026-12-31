@@ -1,6 +1,7 @@
 //! Menus: the card that floats, its rows, the line between groups and the word over one. The tab
 //! and page menus, a dropdown's options and the lists behind a toolbar button are all made of these.
 
+use crate::Text;
 use rune::{Color, Cursor, El, Icon, KeyEvent, PointerEvent, ScrollSpec, Transition, Tx, col, el, icon, row, text};
 
 use crate::behaviour::{List, ListKeys};
@@ -8,7 +9,7 @@ use crate::{Edges, Look, icons, mix_oklab};
 
 /// The height of a row, of the line between two groups with the room around it, and the room
 /// between the card's edge and its rows. A menu that must know its height before it is drawn adds
-/// these up.
+/// these up, the row's `Look::tall`.
 pub const ROW_H: f32 = 31.0;
 pub const LINE_H: f32 = 11.0;
 pub const PAD: f32 = 6.0;
@@ -172,13 +173,13 @@ impl<'a> MenuItem<'a> {
         let lit = self.lit && !self.disabled;
         let hot = if self.danger { c.danger_ink } else { c.ink };
         let shade = |rest: Color| if lit && self.danger { hot } else { rest };
-        let end = |g: &'static Icon| icon(g, 13.0).color(shade(c.muted)).group_color(if self.danger { hot } else { c.muted }).shrink_by(0.0);
+        let end = |g: &'static Icon| icon(g, l.sign(13.0)).color(shade(c.muted)).group_color(if self.danger { hot } else { c.muted }).shrink_by(0.0);
         let mut r = row()
             .role("menuitem")
             .label(self.words.clone())
             .aria_disabled(self.disabled)
             .w_full()
-            .h(ROW_H)
+            .h(l.tall(ROW_H))
             .px(9.0)
             .gap(10.0)
             .center_y()
@@ -192,17 +193,17 @@ impl<'a> MenuItem<'a> {
         if let Some(lead) = self.lead {
             r = r.child(lead);
         } else if let Some(g) = self.glyph {
-            r = r.child(icon(g, 15.0).color(shade(c.muted)).group_color(if self.danger { hot } else { c.muted }).shrink_by(0.0));
+            r = r.child(icon(g, l.sign(15.0)).color(shade(c.muted)).group_color(if self.danger { hot } else { c.muted }).shrink_by(0.0));
         }
         // The words take the room themselves: a spacer would cost the row a second gap, and cut
         // "Let go of Space…" short of its key.
-        r = r.child(text(self.words).font(l.font(12.5, 450.0)).color(shade(c.ink)).group_color(hot).truncate().min_w(0.0).grow(1.0));
+        r = r.child(text(self.words).font(l.font(Text::Detail, 450.0)).color(shade(c.ink)).group_color(hot).truncate().min_w(0.0).grow(1.0));
         if self.checked {
             r = r.child(end(&icons::CHECK));
         }
         // After the check, so the words at the ends of the rows line up.
         if !self.keys.is_empty() {
-            r = r.child(text(self.keys).font(l.font(12.0, 400.0)).color(shade(c.muted)).group_color(if self.danger { hot } else { c.muted }).shrink_by(0.0));
+            r = r.child(text(self.keys).font(l.font(Text::Detail, 400.0)).color(shade(c.muted)).group_color(if self.danger { hot } else { c.muted }).shrink_by(0.0));
         }
         if self.submenu {
             r = r.child(end(&icons::CHEVRON_RIGHT));

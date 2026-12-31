@@ -7,6 +7,7 @@
 //! links without opening pages, duplicating links, or leaking Private data. **Move in**
 //! there does the welcome's whole import, for whoever skipped it or changes browser later: `move_in.rs`.
 
+use crate::look::Text;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc;
@@ -825,10 +826,10 @@ pub fn entry_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool) ->
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text("Move in from another browser").font(l.font(13.0, 600.0)).color(l.foreground))
+                .child(text("Move in from another browser").font(l.font(Text::Body, 600.0)).color(l.foreground))
                 .child(
                     text("Spaces, pins, folders, tabs and history")
-                        .font(l.font(12.0, 450.0))
+                        .font(l.font(Text::Detail, 450.0))
                         .color(l.muted_foreground)
                         .wrap(),
                 ),
@@ -892,10 +893,10 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .w_full()
                 .min_w(0.0)
                 .gap(4.0)
-                .child(text("Move in from another browser").font(l.font(21.0, 650.0).tracking(-0.5)).color(l.foreground))
+                .child(text("Move in from another browser").font(l.font(Text::Heading, 650.0).tracking(-0.5)).color(l.foreground))
                 .child(
                     text("Each thing goes to its place in Lointain. No page is opened.")
-                        .font(l.font(13.0, 450.0))
+                        .font(l.font(Text::Body, 450.0))
                         .color(l.muted_foreground)
                         .wrap(),
                 ),
@@ -974,8 +975,8 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text("Your other browser").font(l.font(13.0, 600.0)).color(l.foreground))
-                .child(text(source_sub).font(l.font(11.5, 450.0)).color(l.muted_foreground).wrap()),
+                .child(text("Your other browser").font(l.font(Text::Body, 600.0)).color(l.foreground))
+                .child(text(source_sub).font(l.font(Text::Note, 450.0)).color(l.muted_foreground).wrap()),
         );
     let source_row = row().w_full().min_w(0.0).gap(12.0).center_y().child(source_left).child(source_controls);
 
@@ -1004,8 +1005,8 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text("Destination").font(l.font(13.0, 600.0)).color(l.foreground))
-                .child(text("The Space they go into").font(l.font(11.5, 450.0)).color(l.muted_foreground)),
+                .child(text("Destination").font(l.font(Text::Body, 600.0)).color(l.foreground))
+                .child(text("The Space they go into").font(l.font(Text::Note, 450.0)).color(l.muted_foreground)),
         );
     let dest_row = if narrow {
         col().w_full().min_w(0.0).gap(10.0).child(dest_left).child(dest_btn)
@@ -1032,7 +1033,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                         })
                         .key("settings-import-only"),
                 )
-                .child(text(if open { "Close it to bring everything instead" } else { "Choose folders, or a file you exported" }).font(l.font(12.0, 450.0)).color(l.muted_foreground).grow(1.0).min_w(0.0).truncate()),
+                .child(text(if open { "Close it to bring everything instead" } else { "Choose folders, or a file you exported" }).font(l.font(Text::Detail, 450.0)).color(l.muted_foreground).grow(1.0).min_w(0.0).truncate()),
         );
         if !open {
             return out;
@@ -1045,7 +1046,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     out = out.child(
         Card::new(l).padding(pad).gap(12.0).view()
             .key("settings-import-only-card")
-            .child(row().w_full().min_w(0.0).gap(12.0).center_y().child(text(words).font(l.font(12.0, 450.0)).color(l.muted_foreground).wrap().grow(1.0).min_w(0.0)).child(file_btn))
+            .child(row().w_full().min_w(0.0).gap(12.0).center_y().child(text(words).font(l.font(Text::Detail, 450.0)).color(l.muted_foreground).wrap().grow(1.0).min_w(0.0)).child(file_btn))
             .child(card::hairline(l))
             .child(dest_row),
     );
@@ -1057,7 +1058,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .center_y()
         .child(
             text(st.source.section_heading().to_uppercase())
-                .font(l.font(10.5, 650.0).tracking(0.8))
+                .font(l.font(Text::Note, 650.0).tracking(0.8))
                 .color(l.muted_foreground)
                 .grow(1.0)
                 .min_w(0.0),
@@ -1085,7 +1086,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                     }
                     tx.animated();
                 })
-                .child(text(toggle_label).font(l.font(11.5, 550.0)).color(l.muted_foreground)),
+                .child(text(toggle_label).font(l.font(Text::Note, 550.0)).color(l.muted_foreground)),
         );
     }
 
@@ -1209,13 +1210,13 @@ fn folder_choice_row(l: &Look, r: f32, idx: usize, folder: &FolderPreview) -> El
         .child(icon(&icons::FOLDER, 16.0).color(l.muted_foreground))
         .child(
             text(folder.name.clone())
-                .font(l.font(13.0, if checked { 550.0 } else { 450.0 }))
+                .font(l.font(Text::Body, if checked { 550.0 } else { 450.0 }))
                 .color(if checked { l.foreground } else { l.muted_foreground })
                 .grow(1.0)
                 .min_w(0.0)
                 .truncate(),
         )
-        .child(text(links_label(folder.len())).font(l.font(12.0, 450.0)).color(l.muted_foreground))
+        .child(text(links_label(folder.len())).font(l.font(Text::Detail, 450.0)).color(l.muted_foreground))
 }
 
 fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool, undo: bool) -> El {
@@ -1264,8 +1265,8 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool, undo: boo
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(2.0)
-                        .child(text(f.name.clone()).font(l.font(13.0, 600.0)).color(l.foreground).truncate())
-                        .child(text(detail).font(l.font(12.0, 450.0)).color(l.muted_foreground)),
+                        .child(text(f.name.clone()).font(l.font(Text::Body, 600.0)).color(l.foreground).truncate())
+                        .child(text(detail).font(l.font(Text::Detail, 450.0)).color(l.muted_foreground)),
                 ),
         );
     }
@@ -1282,10 +1283,10 @@ fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool, undo: boo
                 .gap(4.0)
                 .child(
                     text(format!("Kept in {}", outcome.space_name))
-                        .font(l.font(21.0, 650.0).tracking(-0.5))
+                        .font(l.font(Text::Heading, 650.0).tracking(-0.5))
                         .color(l.foreground),
                 )
-                .child(text(subtitle).font(l.font(13.0, 450.0)).color(l.muted_foreground).wrap()),
+                .child(text(subtitle).font(l.font(Text::Body, 450.0)).color(l.muted_foreground).wrap()),
         );
     if !outcome.unread.is_empty() {
         done_col = done_col.child(

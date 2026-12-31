@@ -11,13 +11,14 @@
 //! - Previews strictly read already-cached thumbnails from [`crate::hover_preview`]: never triggers
 //!   CDP screenshots, never shows private page thumbnails, and never wakes sleeping tabs.
 
+use crate::look::Text;
 use std::time::Duration;
 
 use lointain_core::{SpaceId, TabId};
 use lointain_engine::Command;
 use lointain_engine::seam::Host;
 use rune::{
-    Align, Color, Cx, El, Key, KeyEvent, SurfaceFit, TextStyle, Tx, col, el, row, spacer, text,
+    Align, Color, Cx, El, Key, KeyEvent, SurfaceFit, Tx, col, el, row, spacer, text,
 };
 
 use crate::look::{Edges, Look};
@@ -559,14 +560,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .fill(pal.foot_bg)
         .child(
             text(left_hint)
-                .font(l.font(12.0, 450.0))
+                .font(l.font(Text::Detail, 450.0))
                 .color(pal.muted)
                 .truncate(),
         )
         .child(spacer())
         .child(
             text("Release Control to switch")
-                .font(l.font(12.0, 450.0))
+                .font(l.font(Text::Detail, 450.0))
                 .color(pal.muted)
                 .truncate(),
         );
@@ -627,7 +628,7 @@ fn card_desktop(s: &State, l: &Look, pal: &Palette, id: TabId, idx: usize, selec
                 .child(
                     text(title)
                         .key(format!("switcher-title-{idx}"))
-                        .font(l.font(12.0, if selected { 600.0 } else { 500.0 }))
+                        .font(l.font(Text::Detail, if selected { 600.0 } else { 500.0 }))
                         .color(pal.ink)
                         .truncate()
                         .grow(1.0)
@@ -684,7 +685,7 @@ fn card_compact(s: &State, l: &Look, pal: &Palette, id: TabId, idx: usize, selec
                         .child(
                             text(title)
                                 .key(format!("switcher-title-{idx}"))
-                                .font(l.font(12.5, if selected { 600.0 } else { 500.0 }))
+                                .font(l.font(Text::Detail, if selected { 600.0 } else { 500.0 }))
                                 .color(pal.ink)
                                 .truncate()
                                 .grow(1.0)
@@ -693,7 +694,7 @@ fn card_compact(s: &State, l: &Look, pal: &Palette, id: TabId, idx: usize, selec
                 )
                 .child(
                     text(meta)
-                        .font(l.font(11.5, 450.0))
+                        .font(l.font(Text::Note, 450.0))
                         .color(pal.muted)
                         .truncate()
                         .min_w(0.0),
@@ -771,10 +772,7 @@ fn thumb_box(
         .gap(if compact { 4.0 } else { 6.0 })
         .child(
             text(heading)
-                .font(TextStyle {
-                    line_height: if compact { 13.0 } else { 16.0 },
-                    ..l.font(if compact { 11.0 } else { 13.5 }, 600.0)
-                })
+                .font(l.fixed(if compact { 11.0 } else { 13.5 }, 600.0).lh(if compact { 13.0 } else { 16.0 }))
                 .color(pal.thumb_heading)
                 .truncate()
                 .min_w(0.0),
@@ -787,14 +785,14 @@ fn thumb_box(
         if asleep {
             content = content.child(
                 text("Sleeping")
-                    .font(l.font(10.5, 500.0))
+                    .font(l.font(Text::Note, 500.0))
                     .color(pal.muted)
                     .mt(2.0),
             );
         } else if private {
             content = content.child(
                 text("Private")
-                    .font(l.font(10.5, 500.0))
+                    .font(l.font(Text::Note, 500.0))
                     .color(pal.muted)
                     .mt(2.0),
             );

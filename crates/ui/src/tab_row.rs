@@ -4,6 +4,7 @@
 //! title, the key, the close button. The caller puts in the ones it wants, in its own order, and
 //! says what each does.
 
+use crate::Text;
 use rune::{Color, Cursor, El, Icon, Transition, el, icon, row, text};
 
 use crate::sidebar::regular;
@@ -163,7 +164,7 @@ impl<'a> TabRow<'a> {
             return None;
         }
         let l = self.l;
-        let glyph = icon(&icons::RETURN_ORIGIN, 13.5).color(match (self.private, l.dark) {
+        let glyph = icon(&icons::RETURN_ORIGIN, l.sign(13.5)).color(match (self.private, l.dark) {
             (true, _) => l.private_ink,
             (false, true) => l.foreground,
             (false, false) => l.foreground,
@@ -176,7 +177,7 @@ impl<'a> TabRow<'a> {
     pub fn title(&self, icon: El, words: impl Into<String>) -> Option<El> {
         if self.failed && !self.half {
             let l = self.l;
-            let sign = row().size(16.0, 16.0).center().radius(4.0).fill(l.muted).child(text("!").font(l.font(11.0, 800.0)).color(l.primary));
+            let sign = row().size(16.0, 16.0).center().radius(4.0).fill(l.muted).child(text("!").font(l.fixed(11.0, 800.0)).color(l.primary));
             return self.title_after(if self.rests() { sign.opacity(0.48) } else if self.loading { sign.opacity(0.45) } else { sign }, words);
         }
         let fade = match (self.rests(), self.loading || self.failed) {
@@ -191,7 +192,7 @@ impl<'a> TabRow<'a> {
     pub fn title_after(&self, lead: El, words: impl Into<String>) -> Option<El> {
         let l = self.l;
         let font = match (self.half, self.active, l.dark) {
-            (true, on, _) => l.font(12.0, if on { 600.0 } else { 450.0 }),
+            (true, on, _) => l.font(Text::Detail, if on { 600.0 } else { 450.0 }),
             (_, true, _) => l.strong(),
             (_, false, true) => l.body(),
             (_, false, false) => regular(l),
@@ -219,7 +220,7 @@ impl<'a> TabRow<'a> {
         }
         let ink = if !l.dark && !self.lit() { l.quiet } else { l.muted_foreground };
         let (w, h, glyph, radius) = if self.half { (18.0, 18.0, 11.0, 5.0) } else { (22.0, 23.0, 14.0, 6.0) };
-        let glyph = icon(if self.kept { &icons::MINUS } else { &icons::CLOSE }, glyph).color(ink);
+        let glyph = icon(if self.kept { &icons::MINUS } else { &icons::CLOSE }, l.sign(glyph)).color(ink);
         Some(rune_headless::Button::new(
             row()
                 .size(w, h)
@@ -340,7 +341,7 @@ pub fn keys_on(r: El, l: &Look, current: bool) -> El {
 }
 
 pub(crate) fn number_text(l: &Look, keys: &str) -> El {
-    text(keys.to_string()).font(l.font(11.0, 650.0).features("'tnum' 1")).color(l.foreground)
+    text(keys.to_string()).font(l.font(Text::Note, 650.0).features("'tnum' 1")).color(l.foreground)
 }
 
 /// The room over the first row of a list.

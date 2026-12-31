@@ -6,6 +6,10 @@
 # button at the foot of the sidebar, or "colour" in the command bar.
 transparency = "medium"
 
+# How large Lointain's own text is: "default", "large" or "largest". Websites are not changed: zoom
+# them with Command and + or -. On Lointain's own pages those keys change this.
+text_size = "default"
+
 # Unpacked Chrome extensions to load at startup (folders with a manifest.json).
 # ~ is your home folder; relative paths are under this config folder.
 # Changes here apply at the next launch. You can also use chrome://extensions.

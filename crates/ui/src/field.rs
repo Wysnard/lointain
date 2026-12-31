@@ -12,7 +12,7 @@ type OnKey<S> = Box<dyn Fn(&mut S, &KeyEvent, &mut Tx) -> bool>;
 
 /// The box a field and a dropdown share: a faint fill and a hairline, at a button's height.
 pub(crate) fn frame(l: &Look, size: Size) -> El {
-    edges(l, size).h(size.height())
+    edges(l, size).h(l.tall(size.height()))
 }
 
 /// The same with the height left to what is in it.
@@ -201,10 +201,10 @@ impl<'a, S: 'static> Field<'a, S> {
         let input = build_input(l, self.value, style, self.key, self.label, self.placeholder, false, self.error, self.disabled, self.autofocus, self.change, self.enter, self.keys, f)
             .grow(1.0)
             .align_y(Align::Center)
-            .h(size.height() - 4.0);
+            .h(l.tall(size.height()) - 4.0);
         let mut b = frame(l, size).min_w(0.0);
         if let Some(g) = self.lead {
-            b = b.child(icon(g, size.icon()).color(l.muted_foreground).shrink_by(0.0));
+            b = b.child(icon(g, l.sign(size.icon())).color(l.muted_foreground).shrink_by(0.0));
         }
         finish_box(b.child(input), l, self.error, self.disabled)
     }
@@ -278,7 +278,7 @@ impl<'a, S: 'static> TextArea<'a, S> {
     /// The text area. `f` says where the caller keeps the text.
     pub fn edit(self, f: impl for<'b> Fn(&'b mut S) -> &'b mut TextEdit + 'static) -> El {
         let size = Size::Medium;
-        let line = (size.text() * 1.45).round();
+        let line = (self.l.points(size.text()) * 1.45).round();
         let style = self.l.font(size.text(), 450.0).lh(line);
         let input = build_input(self.l, self.value, style, self.key, self.label, self.placeholder, true, self.error, self.disabled, self.autofocus, self.change, None, self.keys, f)
             .align_y(Align::Start)

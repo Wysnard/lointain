@@ -9,6 +9,8 @@
 //! Separate from the clickable Link Preview feature (`crate::link_preview`): never navigates,
 //! fetches, steals focus, intercepts pointer/keyboard events, or triggers idle polling/redraws.
 
+use lointain_core::theme::Theme;
+use lointain_ui::Text;
 use lointain_core::TabId;
 use lointain_core::link_status::{FormattedLink, format_link_url};
 use lointain_engine::seam::Host;
@@ -34,7 +36,6 @@ pub const PAD_X: f32 = 10.0;
 /// Vertical padding inside the pill (`7pt`).
 pub const PAD_Y: f32 = 7.0;
 /// Text size (`12pt`).
-pub const FONT_SIZE: f32 = 12.0;
 /// Maximum pill width on wide viewports so ultra-long URLs stay compact and subtle.
 pub const MAX_DESKTOP_W: f32 = 560.0;
 /// Approximate pill height (`12pt` text + `14pt` vertical padding + line leading) for dodge-zone math.
@@ -167,13 +168,13 @@ pub fn pill_max_width(pane_w: f32) -> f32 {
 
 /// Computes the bottom-left pointer-overlap dodge rect `[x, y, w, h]` in browser-window top-left
 /// content coordinates for `pane` and `formatted`.
-pub fn dodge_zone_for_pane(pane: [f32; 4], formatted: &FormattedLink) -> [f64; 4] {
+pub fn dodge_zone_for_pane(pane: [f32; 4], formatted: &FormattedLink, t: &Theme) -> [f64; 4] {
     let [px, py, pw, ph] = pane;
     let max_w = pill_max_width(pw);
     let chars = formatted.host.chars().count() + formatted.rest.chars().count();
-    let est_w = ((chars as f32 * 6.8) + PAD_X * 2.0).clamp(72.0_f32.min(max_w), max_w);
+    let est_w = ((chars as f32 * 6.8 * t.font.scale) + PAD_X * 2.0).clamp(72.0_f32.min(max_w), max_w);
     let zone_w = (INSET + est_w + DODGE_MARGIN).min(pw * 0.65).max(0.0);
-    let zone_h = (INSET + PILL_H + DODGE_MARGIN).min(ph * 0.5).max(0.0);
+    let zone_h = (INSET + t.tall(PILL_H) + DODGE_MARGIN).min(ph * 0.5).max(0.0);
     [
         px as f64,
         (py + ph - zone_h).max(py) as f64,
@@ -206,7 +207,7 @@ pub fn on_status(s: &mut State, tab: TabId, raw_url: String, pointer: Option<[f3
         && let Some(card) = current_card_rect(s)
         && let Some(pane) = pane_rect_for(s, tab, card)
     {
-        point_in_rect(pt, dodge_zone_for_pane(pane, &formatted))
+        point_in_rect(pt, dodge_zone_for_pane(pane, &formatted, &s.theme))
     } else if let Some(cur) = s.link_status.active()
         && cur.tab == tab
     {
@@ -270,7 +271,7 @@ pub fn place_overlay(s: &mut State, tx: &mut rune::Tx) {
         }
         let card = current_card_rect(s)?;
         let pane = pane_rect_for(s, a.tab, card)?;
-        Some((a.tab, pane, dodge_zone_for_pane(pane, &a.formatted)))
+        Some((a.tab, pane, dodge_zone_for_pane(pane, &a.formatted, &s.theme)))
     });
 
     let want_zone = active_pane.map(|(tab, _, z)| (tab.0, z));
@@ -320,7 +321,7 @@ fn pill_in_pane(s: &State, win_size: (f32, f32)) -> Option<El> {
     let card = s.slot.map(|r| crate::card_rect(s, r)).unwrap_or_else(|| crate::initial_card_rect(s, win_size));
     let pane = pane_rect_for(s, active.tab, card)?;
     let max_w = pill_max_width(pane[2]);
-    if max_w < 36.0 || pane[3] < PILL_H + INSET * 2.0 {
+    if max_w < 36.0 || pane[3] < s.theme.tall(PILL_H) + INSET * 2.0 {
         return None;
     }
 
@@ -335,7 +336,7 @@ fn pill_in_pane(s: &State, win_size: (f32, f32)) -> Option<El> {
 
     let host_el = text(active.formatted.host.clone())
         .key(HOST_KEY)
-        .font(l.font(FONT_SIZE, 550.0))
+        .font(l.font(Text::Note, 550.0))
         .color(p.host_ink)
         .truncate()
         .max_w(host_max)
@@ -361,7 +362,7 @@ fn pill_in_pane(s: &State, win_size: (f32, f32)) -> Option<El> {
         pill = pill.child(
             text(active.formatted.rest.clone())
                 .key(REST_KEY)
-                .font(l.font(FONT_SIZE, 450.0))
+                .font(l.font(Text::Note, 450.0))
                 .color(p.rest_ink)
                 .truncate()
                 .min_w(0.0)
@@ -420,7 +421,7 @@ mod tests {
 
         let pane = [252.0, 8.0, 460.0, 464.0];
         let fmt = format_link_url("https://www.valgardena.it/en/hiking/seceda-ridge-trail/").unwrap();
-        let z = dodge_zone_for_pane(pane, &fmt);
+        let z = dodge_zone_for_pane(pane, &fmt, &Theme::default_theme());
         assert!(z[0] >= pane[0] as f64);
         assert!(z[1] >= pane[1] as f64);
         assert!(z[0] + z[2] <= (pane[0] + pane[2]) as f64 + 0.01);

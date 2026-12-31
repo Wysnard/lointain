@@ -9,6 +9,7 @@
 //!   `NSDraggingSession` with `Copy` only and `within_app` enabled for CEF web upload areas and
 //!   Finder/external apps), while preserving website input and strict private isolation.
 
+use crate::look::Text;
 use lointain_engine::DownloadState;
 use lointain_ui::field::Field;
 use lointain_ui::button::{Button, IconButton};
@@ -188,7 +189,7 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
     let titlebar = row()
         .key("downloads-titlebar")
         .w_full()
-        .h(34.0)
+        .h(l.tall(34.0))
         .gap(5.0)
         .center_y()
         .child(action_icon_button(
@@ -198,7 +199,7 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
             "Back to tabs",
             |s, tx| s.close_downloads_drawer(tx),
         ))
-        .child(text("Downloads").font(l.font(15.0, 620.0)).color(l.foreground).truncate())
+        .child(text("Downloads").font(l.font(Text::Title, 620.0)).color(l.foreground).truncate())
         .child(spacer())
         .child(action_icon_button(
             l,
@@ -263,7 +264,7 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
                 list_rows.push(
                     text(group.heading())
                         .key(format!("dl-group-{:?}", group))
-                        .font(l.font(10.0, 600.0).tracking(0.8))
+                        .font(l.font(Text::Note, 600.0).tracking(0.8))
                         .color(pal.soft)
                         .mt(if last_group.is_none() { 4.0 } else { 9.0 })
                         .mb(3.0)
@@ -294,7 +295,7 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
     };
     let tabs_btn = row()
         .key("downloads-tabs-btn")
-        .h(28.0)
+        .h(l.tall(28.0))
         .px(6.0)
         .gap(6.0)
         .center_y()
@@ -309,18 +310,18 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.close_downloads_drawer(tx))
         .child(icon(&icons::SIDEBAR, 15.0).color(l.muted_foreground))
-        .child(text("Tabs").font(l.font(12.0, 550.0)).color(l.foreground));
+        .child(text("Tabs").font(l.font(Text::Detail, 550.0)).color(l.foreground));
 
     let count_el = text(count_label)
         .key("downloads-count")
-        .font(l.font(11.0, 400.0).features("'tnum' 1"))
+        .font(l.font(Text::Note, 400.0).features("'tnum' 1"))
         .color(pal.soft)
         .shrink_by(0.0);
 
     let mut footer = row()
         .key("downloads-footer")
         .w_full()
-        .h(36.0)
+        .h(l.tall(36.0))
         .pt(5.0)
         .gap(6.0)
         .center_y()
@@ -388,7 +389,7 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
         .fill(pal.doc_bg)
         .border(1.0, pal.line)
         .shrink_by(0.0)
-        .child(text(ext).font(l.font(9.0, 650.0).tracking(0.2)).color(ext_col));
+        .child(text(ext).font(l.fixed(9.0, 650.0).tracking(0.2)).color(ext_col));
 
     let status_text = match item.state {
         DownloadState::Failed => "Failed".to_string(),
@@ -403,13 +404,13 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
         .gap(1.5)
         .child(
             text(downloads::short_name(&item.name, 22))
-                .font(l.font(12.5, 500.0))
+                .font(l.font(Text::Detail, 500.0))
                 .color(l.foreground)
                 .truncate(),
         )
         .child(
             text(status_text)
-                .font(l.font(11.0, 400.0).features("'tnum' 1"))
+                .font(l.font(Text::Note, 400.0).features("'tnum' 1"))
                 .color(status_color)
                 .truncate(),
         );
@@ -540,7 +541,7 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
     let mut r = row()
         .key(format!("dl-row-{id}"))
         .w_full()
-        .min_h(if going || paused { 48.0 } else { 42.0 })
+        .min_h(l.tall(if going || paused { 48.0 } else { 42.0 }))
         .px(6.0)
         .py(if going || paused { 5.0 } else { 4.0 })
         .gap(10.0)

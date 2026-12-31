@@ -1,5 +1,6 @@
 //! The wizard: a few steps to go through in order, one page at a time, over a foot that never moves.
 
+use crate::Text;
 use rune::{Cursor, El, Icon, ScrollSpec, Tx, col, el, row, spacer, text};
 
 use crate::behaviour::wizard::onward;
@@ -126,13 +127,14 @@ impl Fit {
 /// The step's title.
 pub fn title(l: &Look, fit: Fit, words: impl Into<String>) -> El {
     let size = fit.title_size();
-    text(words.into()).font(l.font(size, 520.0).tracking(-0.045 * size).lh(size * 1.09)).color(l.foreground).wrap()
+    text(words.into()).font(l.fixed(size, 520.0).tracking(-0.045 * size).lh(size * 1.09)).color(l.foreground).wrap()
 }
 
 /// A sentence or two under the title: what the step is for.
 pub fn lead(l: &Look, fit: Fit, words: impl Into<String>) -> El {
-    let size = if fit.short { 14.0 } else { 16.0 };
-    text(words.into()).font(l.font(size, 420.0).tracking(-0.01 * size).lh(size * 1.55)).color(l.muted_foreground).wrap().w_full()
+    let role = if fit.short { Text::Body } else { Text::Title };
+    let size = l.points(role);
+    text(words.into()).font(l.font(role, 420.0).tracking(-0.01 * size).lh(size * 1.55)).color(l.muted_foreground).wrap().w_full()
 }
 
 /// The two, one after the other, with their room before what the step holds. Give them to the step's
@@ -284,6 +286,7 @@ impl<'a> Wizard<'a> {
     }
 
     fn header<S: 'static>(&self, name: Option<El>, f: impl Fn(&mut S, Move, &mut Tx) + Clone + 'static) -> El {
+        let skip_w = self.l.tall(SKIP_W);
         let (l, wide, tight) = (self.l, self.fit.w > 550.0, self.fit.w < 340.0);
         let mut steps = row().key(self.part("stepper")).role("tablist").gap(if tight { 2.0 } else { 10.0 }).center_y();
         let all = self.names_fit(wide);
@@ -300,7 +303,7 @@ impl<'a> Wizard<'a> {
             // belong to the step on screen. The names are pressed, or reached with Tab.
             let mut tab = row()
                 .key(self.part(&format!("step-{i}")))
-                .h(28.0)
+                .h(l.tall(28.0))
                 .px(6.0)
                 .center_y()
                 .radius(7.0)
@@ -309,7 +312,7 @@ impl<'a> Wizard<'a> {
                 .aria_disabled(blocked)
                 .focus_selected(on)
                 .label(name.clone())
-                .child(text(name.clone()).font(l.font(12.0, if on { 620.0 } else { 450.0 })).color(if on { l.foreground } else { l.muted_foreground }));
+                .child(text(name.clone()).font(l.font(Text::Detail, if on { 620.0 } else { 450.0 })).color(if on { l.foreground } else { l.muted_foreground }));
             if blocked {
                 tab = tab.opacity(0.45);
             } else {
@@ -321,42 +324,46 @@ impl<'a> Wizard<'a> {
             steps = steps.child(tab);
         }
         if !all {
-            steps = steps.child(text(format!("{} of {}", self.at + 1, self.steps.len())).key(self.part("place")).font(l.font(12.0, 450.0)).color(l.muted_foreground));
+            steps = steps.child(text(format!("{} of {}", self.at + 1, self.steps.len())).key(self.part("place")).font(l.font(Text::Detail, 450.0)).color(l.muted_foreground));
         }
         let skip = match &self.skip {
             Some(words) => {
                 let skip = Button::new(self.buttons, words.clone()).small().quiet().press(move |s: &mut S, tx: &mut Tx| f(s, Move::Skip, tx)).key(self.part("skip"));
-                if wide { skip.w(SKIP_W) } else { skip }
+                if wide { skip.w(skip_w) } else { skip }
             }
-            None => el().w(if wide { SKIP_W } else { 0.0 }),
+            None => el().w(if wide { skip_w } else { 0.0 }),
         };
         // It also clears macOS's window buttons.
-        let across = el().w(if wide { SKIP_W } else { 0.0 });
-        let header = row().key(self.part("header")).w_full().h(HEADER_H).px(if wide { 18.0 } else { EDGE }).center_y();
+        let across = el().w(if wide { skip_w } else { 0.0 });
+        let header = row().key(self.part("header")).w_full().h(l.tall(HEADER_H)).px(if wide { 18.0 } else { EDGE }).center_y();
         let header = if self.window { header.window_drag() } else { header };
-        let name = name.filter(|_| wide).map(|name| row().key(self.part("name")).absolute(SKIP_W, 0.0).h(HEADER_H).center_y().inert().child(name));
+        let name = name.filter(|_| wide).map(|name| row().key(self.part("name")).absolute(skip_w, 0.0).h(l.tall(HEADER_H)).center_y().inert().child(name));
         header.children(name).child(across).child(spacer()).child(steps).child(spacer()).child(skip)
     }
 
     /// Whether every name has its room at the top, by the length of the words: when not, only the one
     /// on screen shows, with its place among them.
     fn names_fit(&self, wide: bool) -> bool {
-        let words = |words: &str, per: f32| words.chars().count() as f32 * per;
+        let skip_w = self.buttons.tall(SKIP_W);
+        // The guesses are for 13 pt.
+        let grown = self.buttons.points(Text::Detail) / 13.0;
+        let words = |words: &str, per: f32| words.chars().count() as f32 * per * grown;
         let between = if wide { 46.0 } else if self.fit.w < 340.0 { 2.0 } else { 10.0 };
         let names: f32 = self.steps.iter().map(|name| words(name, 6.6) + 12.0).sum::<f32>() + between * self.steps.len().saturating_sub(1) as f32;
-        let ends = if wide { (SKIP_W + 18.0) * 2.0 } else { self.skip.as_ref().map_or(0.0, |s| words(s, 7.0) + 20.0) + EDGE * 2.0 };
+        let ends = if wide { (skip_w + 18.0) * 2.0 } else { self.skip.as_ref().map_or(0.0, |s| words(s, 7.0) + 20.0) + EDGE * 2.0 };
         names + ends <= self.fit.w
     }
 
     fn foot<S: 'static>(&self, f: impl Fn(&mut S, Move, &mut Tx) + Clone + 'static) -> El {
         let (at, go, on) = (self.at, f.clone(), onward(self.at, self.steps.len()));
         let (back_w, next_w) = self.fit.foot;
+        let (back_w, next_w) = (self.buttons.tall(back_w), next_w * self.buttons.t.font.scale);
         let back = if at > 0 {
             let back = Button::new(self.buttons, "Back").large();
             let back = if self.fit.arrows { back.icon(&ARROW_LEFT) } else { back };
             back.press(move |s: &mut S, tx: &mut Tx| f(s, Move::To(at - 1), tx)).key(self.part("back")).w(back_w)
         } else {
-            el().key(self.part("back-placeholder")).w(back_w).h(Size::Large.height())
+            el().key(self.part("back-placeholder")).w(back_w).h(self.buttons.tall(Size::Large.height()))
         };
         let next = Button::new(self.buttons, self.next.clone()).large().primary_if(!self.step_first).disabled(self.waits);
         let next = if self.fit.arrows { next.trailing_icon(&ARROW_RIGHT) } else { next };

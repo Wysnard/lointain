@@ -1,5 +1,6 @@
 //! The dialog: a question that waits for an answer, over a faded page.
 
+use crate::Text;
 use rune::{El, Icon, Transition, Tx, col, el, icon, row, text};
 
 use crate::{Edges, Look};
@@ -29,7 +30,7 @@ impl<'a> Dialog<'a> {
     /// What will happen, in a sentence or two.
     pub fn words(self, words: impl Into<String>) -> Self {
         let (l, key) = (self.l, format!("{}-body", self.key));
-        self.body(text(words.into()).key(key).font(l.font(13.0, 440.0)).color(l.muted_foreground).wrap().w_full())
+        self.body(text(words.into()).key(key).font(l.font(Text::Body, 440.0)).color(l.muted_foreground).wrap().w_full())
     }
 
     /// Something other than words between the title and the buttons.
@@ -100,7 +101,7 @@ impl<'a> Dialog<'a> {
             }
             c = c.child(if let Some(t) = self.tag { head.child(t) } else { head });
         }
-        c = c.child(text(self.title).key(format!("{}-title", self.key)).font(l.font(if compact { 13.5 } else { 16.0 }, 620.0)).color(l.foreground).wrap().w_full().shrink_by(0.0));
+        c = c.child(text(self.title).key(format!("{}-title", self.key)).font(l.font(if compact { Text::Body } else { Text::Title }, 620.0)).color(l.foreground).wrap().w_full().shrink_by(0.0));
         if let Some(body) = self.about {
             c = c.child(body);
         }

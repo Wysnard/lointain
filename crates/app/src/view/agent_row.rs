@@ -1,6 +1,7 @@
 //! What an agent's folder wears: its agent's mark, with the time while its run goes and how it ended
 //! after. What the agent says and what is said to it are the pill's (`agent_pill.rs`).
 
+use crate::look::Text;
 use std::time::Duration;
 
 use lointain_core::agent_task::Outcome;
@@ -38,7 +39,7 @@ pub fn mark(l: &Look, fid: FolderId, f: &Folder, run: Option<&Running>) -> Optio
         base = base.child(
             text(t)
                 .key(format!("folder-clock-{}", fid.0))
-                .font(l.font(11.0, 450.0).features("'tnum' 1"))
+                .font(l.font(Text::Note, 450.0).features("'tnum' 1"))
                 .color(l.muted_foreground)
                 .shrink_by(0.0)
                 // The clock ticks only while someone can see it.

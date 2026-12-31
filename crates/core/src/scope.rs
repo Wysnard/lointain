@@ -1364,6 +1364,8 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                         ("pages.scheme", "system") => "Follows your Mac",
                         ("pages.scheme", "light") => "Lointain and websites, light",
                         ("pages.scheme", "dark") => "Lointain and websites, dark",
+                        ("text_size", "large") => "15% larger",
+                        ("text_size", "largest") => "30% larger",
                         _ => "",
                     };
                     choice_row(*label, subtitle, set(raw), active)

@@ -3,6 +3,7 @@
 //! The colours come from a small reader of our own ([`marks`]) for what this project shows: Rust,
 //! TOML and shell. It names what stands out and leaves the rest in ink.
 
+use crate::Text;
 use std::ops::Range;
 
 use rune::{Color, El, Span, TextStyle, Tx, col, el, rich, row, text};
@@ -145,7 +146,7 @@ impl<'a> CodeBlock<'a> {
             (Some(title), copy) => {
                 // Several on one page: a screen reader says which.
                 let copy = copy.map(|(copied, b)| b.label(format!("{} {title}", if copied { "Copied" } else { "Copy" })));
-                let name = text(title).font(l.font(12.5, 500.0)).color(l.muted_foreground).truncate().min_w(0.0).grow(1.0);
+                let name = text(title).font(l.font(Text::Detail, 500.0)).color(l.muted_foreground).truncate().min_w(0.0).grow(1.0);
                 let bar = row().w_full().min_w(0.0).h(40.0).pl(PAD_X).pr(12.0).gap(12.0).center_y().child(name);
                 block = block.child(if let Some(b) = copy { bar.child(b) } else { bar }).child(hairline(l));
             }

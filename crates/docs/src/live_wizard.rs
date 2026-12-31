@@ -137,7 +137,7 @@ fn page(v: &LiveWizard, l: &Look, fit: Fit) -> El {
         _ => ("Ready to go", "Here’s your trip."),
     };
     let place = PLACES.iter().find(|p| p.0 == v.place).map_or("", |p| p.1);
-    let fact = |name: &str, what: &str| ControlRow::new(l, name).control(text(what.to_string()).font(l.font(14.0, 450.0)).color(l.foreground));
+    let fact = |name: &str, what: &str| ControlRow::new(l, name).control(text(what.to_string()).font(l.fixed(14.0, 450.0)).color(l.foreground));
     let rows = match v.at {
         0 => vec![
             ControlRow::new(l, "Place").control(Segmented::new(l, "trip-place").options(PLACES).current(v.place).pick(|s: &mut Docs, id, _| s.play.wizard.place = id)),
@@ -178,8 +178,8 @@ fn picture(v: &LiveWizard, l: &Look, fit: Fit) -> El {
     let (pad, nights) = (10.0, v.nights.parse::<u32>().unwrap_or(0));
     let (w_in, h_in) = (w - pad * 2.0, h - pad * 2.0);
     let name = PLACES.iter().find(|p| p.0 == v.place).map_or("", |p| p.1);
-    let bold = |words: &str| text(words.to_string()).font(l.font(14.0, 620.0)).color(l.foreground);
-    let quiet = |words: String| text(words).font(l.font(12.0, 450.0)).color(l.muted_foreground);
+    let bold = |words: &str| text(words.to_string()).font(l.fixed(14.0, 620.0)).color(l.foreground);
+    let quiet = |words: String| text(words).font(l.fixed(12.0, 450.0)).color(l.muted_foreground);
     let inside = match v.at {
         0 => col().gap(8.0).child(postcard(v, l, w_in, h_in - 26.0)).child(row().w_full().h(18.0).center_y().child(bold(name)).child(spacer()).child(quiet(format!("{nights} nights")))),
         1 => {
@@ -189,7 +189,7 @@ fn picture(v: &LiveWizard, l: &Look, fit: Fit) -> El {
                 let trip = (10..10 + nights).contains(&d);
                 let (fill, ink) = if trip && v.connected { (l.foreground, l.background) } else if trip { (l.accent, l.foreground) } else { (l.background, l.muted_foreground) };
                 let side = across.min(down) - 3.0;
-                row().w(across).h(down).center().child(row().size(side, side).center().radius(side / 2.0).fill(fill).child(text(d.to_string()).font(l.font(11.0, if trip { 620.0 } else { 450.0 })).color(ink)))
+                row().w(across).h(down).center().child(row().size(side, side).center().radius(side / 2.0).fill(fill).child(text(d.to_string()).font(l.fixed(11.0, if trip { 620.0 } else { 450.0 })).color(ink)))
             };
             let week = |n: u32| row().children((n * 7 + 1..=n * 7 + 7).filter(|d| *d <= 31).map(day).collect::<Vec<_>>());
             col().gap(8.0).child(bold("July")).child(col().children((0..5).map(week).collect::<Vec<_>>()))

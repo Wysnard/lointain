@@ -88,6 +88,17 @@ sidebar = 0.24
 [effects]
 bar_blur = true
 
+# The sizes of text, by what it is for (`Text` in crates/ui/src/look.rs). These are at the Default of
+# Settings > Look > Text size, which makes all of them larger together.
 [font]
 family = ""
-size = 13.0
+# Counts, times, keys, a word over a group: 12 is the smallest there is.
+note = 12.0
+# Buttons, menus, what stands beside a title.
+detail = 13.0
+# A tab, a row, a sentence.
+body = 14.0
+title = 16.0
+# What is typed in the command bar.
+field = 19.0
+heading = 22.0

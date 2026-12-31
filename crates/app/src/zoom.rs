@@ -10,6 +10,7 @@
 //!   after `1.5s` of inactivity, restarting the timer on repeat and staying open while hovered
 //!   or keyboard-focused. Badge click toggles manually. Escape and outside clicks dismiss.
 
+use crate::look::Text;
 use std::time::Duration;
 
 use lointain_core::TabId;
@@ -23,10 +24,6 @@ use crate::icons;
 use crate::look::Look;
 use crate::state::State;
 
-/// Exact top offset inside the docked `252pt` sidebar: `38pt` top row + `10pt` gap + `36pt` address + `6pt` gap.
-pub const PANEL_TOP: f32 = 90.0;
-/// Exact top offset inside the peeking sidebar (omits 38pt top row): `8pt` top pad + `36pt` address + `6pt` gap.
-pub const PANEL_TOP_PEEK: f32 = 50.0;
 /// Horizontal inset inside the `252pt` sidebar (`252 - 10 - 10 = 232pt` panel width).
 pub const PANEL_INSET_X: f32 = 10.0;
 /// Expected compact popover width matching `zoom.html` (`232pt`).
@@ -192,10 +189,20 @@ impl State {
         true
     }
 
-    /// Dispatches a real CEF zoom step (`dir`: `1` = in, `-1` = out, `0` = reset) on the active
+    /// On a page of Lointain's own (Settings, History), a step of Settings > Look > Text size.
+    /// Elsewhere it dispatches a real CEF zoom step (`dir`: `1` = in, `-1` = out, `0` = reset) on the active
     /// non-native tab. When `reveal` is true (keyboard shortcut), briefly reveals the zoom popover
     /// and restarts its 1.5s inactivity timer.
     pub fn step_zoom(&mut self, dir: i32, reveal: bool, tx: &mut Tx) {
+        if self.b.current().active.is_some_and(|id| self.is_native_tab(id)) {
+            // Lointain's own page: its text is the interface's, which has a size of its own.
+            let (now, to) = (self.config().text_size.as_str(), self.config().text_size_step(dir));
+            if now != to {
+                crate::settings::set_text_size(self, to);
+                tx.animated();
+            }
+            return;
+        }
         let Some((id, _)) = active_zoom(self) else { return };
         self.engine.send(Command::Zoom { tab: id.0, dir });
         if reveal && !self.bar.open {
@@ -334,7 +341,7 @@ pub fn badge(s: &State, l: &Look) -> Option<El> {
             .controls("zoom-popover")
             .focusable(true)
             .press_on_return()
-            .h(23.0)
+            .h(l.tall(23.0))
             .px(7.0)
             .radius(6.0)
             .center()
@@ -346,7 +353,7 @@ pub fn badge(s: &State, l: &Look) -> Option<El> {
             .child(
                 text(label)
                     .key("zoom-badge-text")
-                    .font(l.font(11.0, 550.0).features("'tnum' 1"))
+                    .font(l.font(Text::Note, 550.0).features("'tnum' 1"))
                     .color(l.foreground),
             ),
     )
@@ -373,7 +380,7 @@ pub fn strip_badge(s: &State, l: &Look) -> Option<El> {
             .controls("zoom-popover")
             .focusable(true)
             .press_on_return()
-            .h(23.0)
+            .h(l.tall(23.0))
             .px(7.0)
             .radius(6.0)
             .center()
@@ -384,7 +391,7 @@ pub fn strip_badge(s: &State, l: &Look) -> Option<El> {
             .on_press(|s: &mut State, tx: &mut rune::Tx| s.toggle_zoom_popover(tx))
             .child(
                 text(label)
-                    .font(l.font(11.0, 550.0).features("'tnum' 1"))
+                    .font(l.font(Text::Note, 550.0).features("'tnum' 1"))
                     .color(l.foreground),
             ),
     )
@@ -399,7 +406,7 @@ pub fn panel(s: &State, l: &Look, peeking: bool) -> Option<El> {
     }
     let z = s.zoom_of(pop.tab);
     let at_default = z.percent == 100;
-    let panel_top = if peeking { PANEL_TOP_PEEK } else { PANEL_TOP };
+    let panel_top = crate::view::sidebar::under_address(l, peeking);
     let pct_text = format!("{}%", z.percent);
 
     let less_btn = IconButton::new(l, &icons::MINUS, "Zoom out").disabled(!z.can_out).press(|s: &mut State, tx: &mut rune::Tx| s.step_zoom(-1, false, tx)).key("zoom-out");
@@ -409,13 +416,13 @@ pub fn panel(s: &State, l: &Look, peeking: bool) -> Option<El> {
         .role("status")
         .label(format!("Page zoom {pct_text}"))
         .w(49.0)
-        .h(28.0)
+        .h(l.tall(28.0))
         .center()
         .shrink_by(0.0)
         .child(
             text(pct_text)
                 .key("zoom-percent-text")
-                .font(l.font(13.0, 550.0).features("'tnum' 1"))
+                .font(l.font(Text::Body, 550.0).features("'tnum' 1"))
                 .color(l.foreground),
         );
 

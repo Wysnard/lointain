@@ -3,6 +3,7 @@
 //! outside and the keys behave as theirs do. The agent's words are drawn as plain text under
 //! its mark, never as links or markup.
 
+use crate::look::Text;
 use lointain_core::FolderId;
 use lointain_ui::button::Button;
 use rune::{Cx, El, ScrollSpec, Transition, Tx, col, el, row, spacer, text};
@@ -35,20 +36,20 @@ pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(1.0)
-                .child(text("Answer").key("answer-title").font(l.font(14.0, 620.0)).color(pal.ink).truncate().w_full())
-                .child(text(format!("In {}", sp.name)).font(l.font(11.5, 450.0)).color(pal.muted).truncate().w_full()),
+                .child(text("Answer").key("answer-title").font(l.font(Text::Title, 620.0)).color(pal.ink).truncate().w_full())
+                .child(text(format!("In {}", sp.name)).font(l.font(Text::Note, 450.0)).color(pal.muted).truncate().w_full()),
         );
     let asked = col()
         .w_full()
         .gap(2.0)
-        .child(text("You asked").font(l.font(11.0, 600.0)).color(pal.muted))
-        .child(text(t.words.clone()).key("answer-task").font(l.font(12.5, 440.0).lh(18.0)).color(pal.ink).wrap().wrap_anywhere().max_lines(3).w_full());
+        .child(text("You asked").font(l.font(Text::Note, 600.0)).color(pal.muted))
+        .child(text(t.words.clone()).key("answer-task").font(l.font(Text::Detail, 440.0).lh(l.tall(18.0))).color(pal.ink).wrap().wrap_anywhere().max_lines(3).w_full());
     // A list's dashes are drawn as points; Copy keeps the words as they came.
     let answer = crate::agent_task::answer_text(t).lines().map(|line| line.strip_prefix("- ").map_or_else(|| line.to_string(), |item| format!("•  {item}"))).collect::<Vec<_>>().join("\n");
     let said = col()
         .w_full()
         .gap(4.0)
-        .child(text("Your agent answered").font(l.font(11.0, 600.0)).color(pal.muted))
+        .child(text("Your agent answered").font(l.font(Text::Note, 600.0)).color(pal.muted))
         .child(
             col()
                 .key("answer-scroll")
@@ -61,7 +62,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
                 .px(12.0)
                 .py(2.0)
                 .border_sides([0.0, 0.0, 0.0, 2.0], l.input)
-                .child(text(answer).key("answer-text").font(l.font(13.5, 440.0).lh(20.0)).color(pal.ink).wrap().wrap_anywhere().w_full().selectable(true)),
+                .child(text(answer).key("answer-text").font(l.font(Text::Body, 440.0).lh(l.tall(20.0))).color(pal.ink).wrap().wrap_anywhere().w_full().selectable(true)),
         );
     let close = Button::new(&l, "Close").press(|s: &mut State, tx: &mut Tx| {
         s.cancel_confirm(tx);

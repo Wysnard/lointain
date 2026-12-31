@@ -2,6 +2,7 @@
 //! that each know when they show: what Return does on the selected row only, its number on the
 //! others. The caller gives `view` all of them, in its own order.
 
+use crate::Text;
 use rune::{Color, Cursor, El, Span, col, el, icon, rich, row, text};
 
 use crate::bar::{RESULT_ROW, SCOPED_ROW, key_cap, marker, return_cap, row_number, row_radius};
@@ -123,20 +124,20 @@ impl<'a> ResultRow<'a> {
     pub fn words(&self, detail: &str) -> Option<El> {
         let l = self.l;
         let ink = if self.danger && self.selected { l.danger_tone().ink } else { self.ink.unwrap_or(l.foreground) };
-        let font = l.font(14.0, if self.selected { 600.0 } else { 450.0 });
+        let font = l.font(Text::Title, if self.selected { 600.0 } else { 450.0 });
         let title = match self.hits {
             Some(at) => rich(self.title.clone(), spans(&self.title, at, l.foreground)).font(font).color(l.muted_foreground),
             None => text(self.title.clone()).font(font).color(ink),
         };
         let title = title.truncate();
-        let detail = (!detail.is_empty()).then(|| text(detail.to_string()).font(l.font(12.0, 400.0)).color(l.quiet).truncate());
+        let detail = (!detail.is_empty()).then(|| text(detail.to_string()).font(l.font(Text::Detail, 400.0)).color(l.quiet).truncate());
         Some(if self.two_lines { col().grow(1.0).min_w(0.0).gap(1.0).child(title).children(detail) } else { one_line(title.min_w(0.0).shrink_by(1.0), detail) })
     }
 
     /// A word at its end until it is selected: "Switch to tab".
     pub fn note(&self, words: Option<&str>) -> Option<El> {
         let l = self.l;
-        let font = if self.two_lines { l.font(11.0, 500.0) } else { l.font(11.5, 480.0) };
+        let font = if self.two_lines { l.font(Text::Note, 500.0) } else { l.font(Text::Note, 480.0) };
         words.filter(|_| !self.selected).map(|w| text(w.to_string()).font(font).color(l.muted_foreground).shrink_by(0.0))
     }
 
@@ -145,7 +146,7 @@ impl<'a> ResultRow<'a> {
     pub fn value(&self, words: Option<&str>) -> Option<El> {
         let l = self.l;
         let ink = if self.selected { l.foreground } else { l.muted_foreground };
-        words.map(|w| text(w.to_string()).key("row-value").font(l.font(12.5, 500.0)).color(ink).truncate().max_w(VALUE_W).shrink_by(0.0))
+        words.map(|w| text(w.to_string()).key("row-value").font(l.font(Text::Detail, 500.0)).color(ink).truncate().max_w(VALUE_W).shrink_by(0.0))
     }
 
     /// Says that it is what is set now, when it is. The selected row of one line has a check where
@@ -167,7 +168,7 @@ impl<'a> ResultRow<'a> {
     /// Its number, or as much room on a row past the ninth: for a list whose `value`s stand in one
     /// column.
     pub fn digit_or_room(&self) -> Option<El> {
-        self.digit().or_else(|| (!self.selected).then(|| el().w(NUMBER_W).shrink_by(0.0)))
+        self.digit().or_else(|| (!self.selected).then(|| el().w(self.l.tall(NUMBER_W)).shrink_by(0.0)))
     }
 
     /// What Right does, on a selected row that leads on. A button named `label`: a press on it does
@@ -181,14 +182,14 @@ impl<'a> ResultRow<'a> {
                 .center_y()
                 .cursor(Cursor::Pointer)
                 .child(key_cap(l, "→"))
-                .child(text("Options").font(l.font(11.5, 450.0)).color(l.muted_foreground));
+                .child(text("Options").font(l.font(Text::Note, 450.0)).color(l.muted_foreground));
             beside_field(cue).label(label).build()
         })
     }
 
     /// The line between what Right does and what Return does, on a row that says both.
     pub fn rule(&self) -> Option<El> {
-        (self.selected && self.leads_on && !self.current).then(|| el().w(1.0).h(12.0).fill(self.l.border).shrink_by(0.0))
+        (self.selected && self.leads_on && !self.current).then(|| el().w(1.0).h(self.l.tall(12.0)).fill(self.l.border).shrink_by(0.0))
     }
 
     /// What Return does, on the selected row: the verb, and its key. `chord` is what is held with
@@ -204,7 +205,7 @@ impl<'a> ResultRow<'a> {
         let mut cue = row().key("row-action").shrink_by(0.0).gap(8.0).center_y();
         if !verb.is_empty() {
             let (weight, ink) = if self.danger { (600.0, l.danger_tone().ink) } else { (450.0, l.muted_foreground) };
-            cue = cue.child(text(verb.to_string()).font(l.font(12.0, weight)).color(ink));
+            cue = cue.child(text(verb.to_string()).font(l.font(Text::Detail, weight)).color(ink));
         }
         Some(cue.child(return_cap(l, self.danger, chord)))
     }
@@ -213,7 +214,7 @@ impl<'a> ResultRow<'a> {
     /// it from the start to the end. One that is `None` is left out.
     pub fn face(&self, parts: impl IntoIterator<Item = Option<El>>) -> El {
         let l = self.l;
-        let (h, px) = if self.two_lines { (SCOPED_ROW, 12.0) } else { (RESULT_ROW, 13.0) };
+        let (h, px) = if self.two_lines { (l.tall(SCOPED_ROW), 12.0) } else { (l.tall(RESULT_ROW), 13.0) };
         let h = self.height.unwrap_or(h);
         let mut r = row().cursor(Cursor::Pointer).w_full().h(h).px(px).gap(12.0).center_y().radius(row_radius(l.t.radius.bar));
         if let Some(n) = self.number {
@@ -262,14 +263,14 @@ pub(crate) fn one_line(title: El, detail: Option<El>) -> El {
 
 fn current_pill(l: &Look) -> El {
     row()
-        .h(20.0)
+        .h(l.tall(20.0))
         .px(7.0)
         .gap(4.0)
         .center_y()
         .radius(10.0)
         .fill(l.muted)
         .child(icon(&icons::CHECK, 11.0).color(l.muted_foreground))
-        .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted_foreground))
+        .child(text("Current").font(l.font(Text::Note, 600.0)).color(l.muted_foreground))
 }
 
 #[cfg(test)]
@@ -316,7 +317,7 @@ mod tests {
         let t = Theme::default_theme();
         let l = Look::new(&t, t.space_color(0));
         let press = |s: &mut Shown| s.pressed += 1;
-        let field = rune::text_input(&s.typed, l.font(13.0, 400.0)).key("typed").w(200.0).h(30.0).on_edit(|s: &mut Shown| &mut s.typed);
+        let field = rune::text_input(&s.typed, l.font(Text::Body, 400.0)).key("typed").w(200.0).h(30.0).on_edit(|s: &mut Shown| &mut s.typed);
         let options = ResultRow::new(&l, "Work").selected(true).leads_on(true).options("Space options").unwrap();
         let chip = crate::bar::BarParts::new(&l).chip(ScopeLead::Dot(l.space), "Work");
         let line = agent_line(&l, el(), "Ask your agent", None, "", false);

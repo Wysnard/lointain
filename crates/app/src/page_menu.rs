@@ -13,6 +13,7 @@
 
 use std::time::Duration;
 
+use lointain_core::theme::Theme;
 use lointain_core::TabId;
 use lointain_core::link_preview::is_web_url;
 use lointain_core::url;
@@ -1034,12 +1035,12 @@ fn lines(list: &[Entry]) -> List<'_> {
     List::menu(list.iter().map(|e| ListItem { words: &e.label, disabled: !e.enabled, submenu: e.submenu }))
 }
 
-pub fn menu_width(win_w: f32) -> f32 {
-    MENU_W.min((win_w - EDGE_PAD * 2.0).max(188.0))
+pub fn menu_width(t: &Theme, win_w: f32) -> f32 {
+    t.tall(MENU_W).min((win_w - EDGE_PAD * 2.0).max(188.0))
 }
 
-pub fn menu_height(list: &[Entry], win_h: f32) -> f32 {
-    let rows_h = list.len() as f32 * ITEM_H;
+pub fn menu_height(t: &Theme, list: &[Entry], win_h: f32) -> f32 {
+    let rows_h = list.len() as f32 * t.tall(ITEM_H);
     let seps_h = list.iter().filter(|e| e.sep_before).count() as f32 * SEP_H;
     let natural = CARD_PAD * 2.0 + rows_h + seps_h;
     natural.min((win_h - EDGE_PAD * 2.0).max(100.0))
@@ -1500,8 +1501,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let reduced_transparency = cx.system_reduced_transparency();
     let blur = s.theme.effects.bar_blur && !reduced_transparency;
 
-    let w = menu_width(win_w);
-    let h = menu_height(&list, win_h);
+    let w = menu_width(&s.theme, win_w);
+    let h = menu_height(&s.theme, &list, win_h);
     let [left, top, _, _] = card_rect(menu.ctx.pos, w, h, win_w, win_h);
 
     let menu_label = if !menu.ctx.link_url.is_empty() {

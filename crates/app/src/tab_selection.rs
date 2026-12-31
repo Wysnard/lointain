@@ -11,6 +11,7 @@
 //!   identity, kept-link close invariants, private isolation, and targeted Undo without clobbering
 //!   unrelated work.
 
+use crate::look::Text;
 use std::collections::{BTreeMap, HashSet};
 
 use lointain_core::{Browser, CloseOutcome, Placement, Section, Space, SpaceId, Split, TabId, TabKind};
@@ -230,7 +231,7 @@ pub fn tray(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
 
     let count_text = text(format!("{count} selected"))
         .key("selection-count")
-        .font(l.font(12.0, 520.0))
+        .font(l.font(Text::Detail, 520.0))
         .color(l.foreground)
         .truncate()
         .min_w(0.0);
@@ -240,7 +241,7 @@ pub fn tray(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
         .role("toolbar")
         .label(format!("{count} selected"))
         .w_full()
-        .h(36.0)
+        .h(l.tall(36.0))
         .pl(if compact { 8.0 } else { 12.0 })
         .pr(if compact { 4.0 } else { 6.0 })
         .gap(1.0)
