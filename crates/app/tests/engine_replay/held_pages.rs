@@ -901,18 +901,20 @@ fn download_survives_held_page_closure_and_preserves_retry_jar() {
     assert_eq!(rt.state.held.tabs(), vec![t]);
     assert_eq!(rt.state.download_jars.get(&701).copied(), Some(work_jar), "forget_tab preserves download_jars");
 
-    // Even if the held page expires (and engine moves it to LINGERING on CloseTab), subsequent
-    // download progress and terminal updates keep flowing and Retry still knows Work's jar.
+    // Even if the held page expires (in live CEF `close_tab` moves the page to a LINGERING key
+    // in `[1 << 60, HELD_BASE)` while DOWNLOAD_TABS still references it), subsequent download
+    // updates arriving under that lingering key keep flowing and Retry still knows Work's jar.
     rt.state.dismiss_toast();
     rt.frame(lointain::held::HELD_FOR + 1.0);
     assert!(rt.state.held.is_empty());
 
+    let lingering_key: lointain_engine::TabKey = 1 << 60;
     deliver(
         &mut rt,
         &replay,
         Event::Download(Download {
             id: 701,
-            tab: HELD_BASE + 1,
+            tab: lingering_key,
             name: "report.pdf".into(),
             path: "/tmp/report.pdf".into(),
             received: 500,
@@ -968,40 +970,38 @@ fn download_survives_held_page_closure_and_preserves_retry_jar() {
 }
 
 /// Characterization of `set_newer_page_aside` + `give_page` cleanup parity when a kept link is
-/// closed (with `zoom = None`, `nav = Some(back: true)`), reopened (acquiring `zoom = 150%` and
-/// `nav = Some(forward: true)`), and then undone back to the older held page.
-/// Documents for A2/A3 that `set_newer_page_aside` currently removes `nav` (restoring `h.nav`),
-/// whereas `zoom` is NOT cleared before `give_page` runs `self.zoom.extend(h.zoom)` (because
-/// `hold_or_close` already removed `id` from `created`, making `give_page`'s `let_page_go` a no-op).
+/// closed before its first `Event::Loading` / `Event::Zoom` (so `secure` and `zoom` are naturally
+/// `None` on the held page), reopened via real events (acquiring `nav`, `secure = true`,
+/// `zoom = 150%`, plus an in-flight `pending` navigation), and then undone back to the older held
+/// page. Documents for A2/A3 that `set_newer_page_aside` currently removes only `nav` (whereas
+/// `zoom`, `secure`, and `pending` survive because `hold_or_close` already removed `created`,
+/// making `give_page`'s defensive `let_page_go` a no-op).
 #[test]
 fn kept_link_swap_characterizes_set_newer_page_aside_cleanup_parity() {
     let (mut rt, replay) = live();
     let t = open(&mut rt, "https://kept.example/start");
     rt.state.b.keep_tab(t).unwrap();
-    rt.update(|s, _| {
-        s.nav.insert(t, lointain::state::Nav { back: true, forward: false });
-        // Explicitly leave `zoom`, `secure`, and `pending` absent on the older page.
-        s.zoom.remove(&t);
-        s.secure.remove(&t);
-        s.pending.remove(&t);
-    });
+    // Naturally absent `zoom` and `secure` (no Zoom/Loading event delivered yet).
+    assert!(rt.state.zoom.get(&t).is_none() && rt.state.secure.get(&t).is_none());
     rt.state.close(t);
     answer(&mut rt, &replay, 1, "typing");
 
-    // Reopen the kept link as a newer page with different `nav` plus `zoom`, `secure`, `pending`.
+    // Reopen the kept link and populate `nav`, `secure`, `zoom`, and `pending` through real flows.
     rt.state.select(t);
     settle(&mut rt);
-    rt.update(|s, _| {
-        s.nav.insert(t, lointain::state::Nav { back: false, forward: true });
-        s.zoom.insert(t, lointain::zoom::ZoomLevel { percent: 150, can_in: true, can_out: true });
-        s.secure.insert(t, true);
-        s.pending.insert(t, "https://kept.example/pending".into());
-    });
+    deliver(&mut rt, &replay, Event::Loading { tab: t.0, loading: false, back: false, forward: true, secure: true });
+    deliver(&mut rt, &replay, Event::Zoom { tab: t.0, percent: 150, can_in: true, can_out: true });
+    rt.state.navigate_active("https://kept.example/pending");
+    settle(&mut rt);
+    assert_eq!(rt.state.nav.get(&t).map(|n| (n.back, n.forward)), Some((false, true)));
+    assert_eq!(rt.state.secure.get(&t).copied(), Some(true));
+    assert_eq!(rt.state.zoom.get(&t).copied(), Some(lointain::zoom::ZoomLevel { percent: 150, can_in: true, can_out: true }));
+    assert_eq!(rt.state.pending.get(&t).map(String::as_str), Some("https://kept.example/pending"));
 
     // Undo sets the newer page aside (`set_newer_page_aside`) and gives back held page 1 (`give_page`).
     undo(&mut rt);
     settle(&mut rt);
-    assert_eq!(rt.state.nav.get(&t).map(|n| (n.back, n.forward)), Some((true, false)), "nav cleared by set_newer_page_aside and restored from held page 1");
+    assert_eq!(rt.state.nav.get(&t).map(|n| (n.back, n.forward)), None, "nav cleared by set_newer_page_aside (and held page 1 had nav=None)");
     // Current discrepancies characterized for A2/A3: newer page's `zoom`, `secure`, and `pending`
     // survive because `set_newer_page_aside` only clears `nav` (and `hold_or_close` already
     // removed `created`, making `give_page`'s `let_page_go` a no-op) while held page 1 had None.

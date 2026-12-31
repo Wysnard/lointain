@@ -985,9 +985,10 @@ mod tests {
         assert!(!same_origin(r"https://evil.com\@trusted.com/", "https://trusted.com/"));
     }
 
-    /// Held pages freeze only when they report typed text or a beforeunload guard — never when
-    /// playing media (which the app immediately closes), never for ordinary live tabs, and never
-    /// when `ask_busy` returns early for a running download (`DOWNLOAD_TABS`).
+    /// `handle_site_cdp_result` freeze scheduling for `SiteCdpOp::Busy`: held pages answering
+    /// `"typing"` schedule `freeze_later`, whereas held pages answering `"playing"` and ordinary
+    /// live tabs do not. Also verifies `rekey_site_cdp` and `forget_site_cdp_for_tab` move/clear
+    /// both `PENDING_SITE_CDP` and `PENDING_CLEAR_OPS`.
     #[test]
     fn held_page_freeze_policy_skips_playing_normal_tabs_and_rekeys_clear_ops() {
         let _turn = crate::tests::KEYS.lock().unwrap_or_else(|e| e.into_inner());

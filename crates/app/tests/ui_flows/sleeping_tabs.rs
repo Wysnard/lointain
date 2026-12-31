@@ -1405,24 +1405,27 @@ fn late_page_events_for_asleep_kept_closed_and_closed_tabs_are_ignored() {
 }
 
 /// Cleanup parity matrix across `put_to_sleep`, `forget_tab(keep_icon = true)` (kept-link close),
-/// `forget_tab(keep_icon = false)` (regular tab close), and `hold_or_close`.
-/// Characterizes what every per-tab map on `State` clears vs preserves today — including known
-/// parity gaps (`put_to_sleep` currently leaves `hint_questions`, `transient_download_tabs`,
-/// `link_status`, and `find.tab` untouched) so Track A A2/A3 can unify lifecycle cleanup cleanly.
+/// `forget_tab(keep_icon = false)` (regular tab close, plus a failed tab for `recovery`), and
+/// `hold_or_close`. Seeds every asserted per-tab map (`created`, `page_jars`, `nav`, `secure`,
+/// `recovery`, `pending`, `zoom`, `favicons`, `favicon_origin`, `transient_download_tabs`,
+/// `hint_questions`, `find.tab`, `link_status`, `site_info`, `zoom_popover`, `nav_history`,
+/// `hovered`, `focused_tab`, `hover_preview`, `audio`, `sleep`) before checking cleared vs
+/// preserved state — documenting current `put_to_sleep` parity gaps for Track A A2/A3.
 #[test]
 fn cleanup_parity_matrix_across_put_to_sleep_forget_tab_and_hold_or_close() {
     let (mut rt, replay) = awake(&[
         "https://sleep-target.example/login",
         "https://kept-target.example/login",
         "https://regular-target.example/login",
+        "https://broken-target.example/login",
         "https://active-stay.example/",
     ]);
-    let (sleep_id, kept_id, regular_id, _active_id) = (TabId(3), TabId(4), TabId(5), TabId(6));
+    let (sleep_id, kept_id, regular_id, broken_id, _active_id) = (TabId(3), TabId(4), TabId(5), TabId(6), TabId(7));
 
-    // Seed every per-tab map identically on sleep_id, kept_id, and regular_id.
+    // Seed per-tab maps identically across sleep_id, kept_id, regular_id, and broken_id.
     rt.update(|s, _| {
         s.b.keep_tab(kept_id).unwrap();
-        for (idx, id) in [sleep_id, kept_id, regular_id].into_iter().enumerate() {
+        for (idx, id) in [sleep_id, kept_id, regular_id, broken_id].into_iter().enumerate() {
             let origin = format!("https://site-{idx}.example");
             s.nav.insert(id, lointain::state::Nav { back: true, forward: true });
             s.secure.insert(id, true);
@@ -1436,6 +1439,10 @@ fn cleanup_parity_matrix_across_put_to_sleep_forget_tab_and_hold_or_close() {
             s.toggle_tab_mute(id);
             s.on_audio_event(id.0, true);
         }
+        // Seed `recovery` on `sleep_id` (put_to_sleep clears it) and `broken_id` (forget_tab clears it;
+        // kept_id and regular_id stay unfailed so `hold_or_close` also captures them into `held`).
+        s.recovery.insert(sleep_id, lointain::recovery::RecoveryState::unavailable("https://sleep-target.example/login"));
+        s.recovery.insert(broken_id, lointain::recovery::RecoveryState::unavailable("https://broken-target.example/login"));
         s.sleep.toggle_keep_awake(sleep_id);
         s.hovered = Some(regular_id);
         s.focused_tab = Some(regular_id);
@@ -1452,6 +1459,7 @@ fn cleanup_parity_matrix_across_put_to_sleep_forget_tab_and_hold_or_close() {
             formatted: lointain_core::link_status::format_link_url("https://hover.example/").unwrap(),
             dodge_right: false,
         });
+        assert!(s.recovery.contains_key(&sleep_id), "precondition: recovery seeded before sleep");
         assert!(s.sleep_tab(sleep_id, tx.clock()));
         // Before `poll` runs, `put_to_sleep` itself did not clear `find.tab` or `link_status`.
         assert_eq!(s.find.tab, Some(sleep_id), "current A1 parity: put_to_sleep itself leaves find.tab to poll");
@@ -1462,7 +1470,7 @@ fn cleanup_parity_matrix_across_put_to_sleep_forget_tab_and_hold_or_close() {
     assert!(!rt.state.page_jars.contains_key(&sleep_id));
     assert!(!rt.state.nav.contains_key(&sleep_id));
     assert!(!rt.state.secure.contains_key(&sleep_id));
-    assert!(!rt.state.recovery.contains_key(&sleep_id));
+    assert!(!rt.state.recovery.contains_key(&sleep_id), "put_to_sleep clears seeded recovery");
     assert!(!rt.state.pending.contains_key(&sleep_id));
     assert!(!rt.state.zoom.contains_key(&sleep_id));
     assert!(!rt.state.audio.is_playing(sleep_id), "sleep clears playing state");
@@ -1481,14 +1489,42 @@ fn cleanup_parity_matrix_across_put_to_sleep_forget_tab_and_hold_or_close() {
     assert!(rt.state.hint_questions.values().any(|t| *t == sleep_id), "current A1 parity: put_to_sleep leaves hint_questions");
 
     // 2. Path B: closing a kept tab runs `hold_or_close` + `forget_tab(kept_id, keep_icon = true)`.
-    rt.state.find.tab = Some(kept_id);
-    rt.state.link_status.active = Some(lointain::link_status::ActiveStatus {
-        tab: kept_id,
-        raw_url: "https://hover.example/".into(),
-        formatted: lointain_core::link_status::format_link_url("https://hover.example/").unwrap(),
-        dodge_right: false,
+    //    Open site_info, zoom_popover, and nav_history on kept_id before closing to verify forget_tab closes them.
+    select(&mut rt, kept_id.0);
+    rt.update(|s, tx| {
+        s.find.tab = Some(kept_id);
+        s.link_status.active = Some(lointain::link_status::ActiveStatus {
+            tab: kept_id,
+            raw_url: "https://hover.example/".into(),
+            formatted: lointain_core::link_status::format_link_url("https://hover.example/").unwrap(),
+            dodge_right: false,
+        });
+        s.toggle_site_info(tx);
+        s.open_zoom_popover(kept_id, false, tx);
+        s.nav_history.seed_open(kept_id, lointain::nav_history::NavDirection::Back, [0.0, 0.0, 20.0, 20.0], false, vec![], 0);
+        // Re-open site_info alongside zoom_popover & nav_history (simulating any open tab-bound popover).
+        s.site_info.get_or_insert_with(|| lointain::site_info::SiteInfo {
+            tab: kept_id,
+            origin: "https://kept-target.example".into(),
+            url: "https://kept-target.example/login".into(),
+            host: "kept-target.example".into(),
+            private: false,
+            secure: true,
+            req: 1,
+            step: lointain::site_info::Step::Overview,
+            open_perm: None,
+            options: Default::default(),
+            permissions: None,
+            cookies: None,
+            storage_bytes: None,
+            clearing: false,
+            cleared: false,
+            error: None,
+            space: None,
+        });
+        assert!(s.site_info.is_some() && s.zoom_popover.is_some() && s.nav_history.open.is_some());
+        s.close(kept_id);
     });
-    rt.state.close(kept_id);
     settle(&mut rt);
     assert!(!rt.state.created.contains(&kept_id) && !rt.state.page_jars.contains_key(&kept_id));
     assert!(!rt.state.transient_download_tabs.contains(&kept_id));
@@ -1496,6 +1532,7 @@ fn cleanup_parity_matrix_across_put_to_sleep_forget_tab_and_hold_or_close() {
     assert!(!rt.state.hint_questions.values().any(|t| *t == kept_id));
     assert_eq!(rt.state.find.tab, None);
     assert_eq!(rt.state.link_status.active, None);
+    assert!(rt.state.site_info.is_none() && rt.state.zoom_popover.is_none() && rt.state.nav_history.open.is_none(), "forget_tab closes tab-bound popovers");
     assert!(!rt.state.audio.is_playing(kept_id) && !rt.state.audio.is_tab_muted(kept_id), "forget_tab drops tab audio state (held page saved a copy)");
     assert!(rt.state.favicons.contains_key(&kept_id) && rt.state.favicon_origin.contains_key(&kept_id), "keep_icon=true preserves favicon");
     assert!(rt.state.held.tabs().contains(&kept_id), "hold_or_close captured live page before forget_tab");
@@ -1521,44 +1558,113 @@ fn cleanup_parity_matrix_across_put_to_sleep_forget_tab_and_hold_or_close() {
     assert_eq!(rt.state.focused_tab, None);
     assert!(!rt.state.audio.is_playing(regular_id) && !rt.state.audio.is_tab_muted(regular_id));
     assert!(rt.state.held.tabs().contains(&regular_id), "hold_or_close captured live page before forget_tab");
+
+    // 4. Closing a failed tab (`broken_id`) clears seeded `recovery` and does NOT hold it.
+    assert!(rt.state.recovery.contains_key(&broken_id));
+    rt.state.close(broken_id);
+    settle(&mut rt);
+    assert!(!rt.state.recovery.contains_key(&broken_id), "forget_tab clears seeded recovery");
+    assert!(!rt.state.held.tabs().contains(&broken_id), "failed tab is never held");
     let _ = replay;
     assert_state_invariants(&rt.state, "cleanup-parity-matrix");
 }
 
-/// Late auxiliary Chromium events (`NavHistory`, `SitePermissions`, `SiteCookies`, `SiteStorage`,
-/// `SiteDataCleared`, `CookiesElsewhere`, `Found`, `LinkStatus`, `Busy`) arriving for a slept or
-/// closed tab must be ignored without sending commands, opening popovers, posting toasts, or
-/// corrupting the active tab.
+/// Real in-flight auxiliary requests (`CookiesElsewhere`, `InspectSite` -> `SitePermissions`/
+/// `SiteCookies`/`SiteStorage`/`SiteDataCleared`, `NavHistory`, `Find`, `AskBusy`, `LinkStatus`)
+/// asked BEFORE sleeping or closing a tab must be rejected when their matching responses arrive
+/// late after sleep or close.
 #[test]
 fn late_auxiliary_events_for_slept_or_closed_tabs_are_ignored() {
-    let (mut rt, replay) = awake(&[HOME, NEXT, THIRD]);
+    let (mut rt, replay) = awake(&["https://github.com/login", NEXT, THIRD]);
     let (slept_id, closed_id, active_id) = (TabId(3), TabId(4), TabId(5));
-    rt.update(|s, tx| {
-        assert!(s.sleep_tab(slept_id, tx.clock()));
+
+    // 1. Real in-flight `CookiesElsewhere` on `slept_id`, then put `slept_id` to sleep.
+    //    Even though `put_to_sleep` leaves `hint_questions` populated, `on_cookies_elsewhere`
+    //    must reject the matching late answer via `has_live_page(slept_id) == false`.
+    let before = mark(&replay);
+    deliver(&mut rt, &replay, Event::Loaded(slept_id.0));
+    let hint_req = sent_since(&replay, before)
+        .into_iter()
+        .find_map(|c| match c {
+            Command::CookiesElsewhere { tab, req, .. } if tab == slept_id.0 => Some(req),
+            _ => None,
+        })
+        .expect("sign-in page sent real CookiesElsewhere request");
+    assert!(rt.state.hint_questions.contains_key(&hint_req));
+
+    // Put `slept_id` to sleep (explicitly, while `active_id` stays in view).
+    rt.update(|s, tx| assert!(s.sleep_tab(slept_id, tx.clock())));
+    settle(&mut rt);
+    assert!(asleep(&rt, slept_id.0));
+    assert!(rt.state.hint_questions.contains_key(&hint_req), "put_to_sleep leaves hint_questions behind");
+
+    // 2. Real in-flight `InspectSite`, `NavHistory`, `Find`, and `AskBusy` on `closed_id`, then close it.
+    select(&mut rt, closed_id.0);
+    deliver(&mut rt, &replay, Event::Loading { tab: closed_id.0, loading: false, back: true, forward: false, secure: true });
+    let before_site = mark(&replay);
+    rt.update(|s, tx| s.toggle_site_info(tx));
+    settle(&mut rt);
+    let (site_req, site_origin) = sent_since(&replay, before_site)
+        .into_iter()
+        .find_map(|c| match c {
+            Command::InspectSite { tab, origin, req, .. } if tab == closed_id.0 => Some((req, origin)),
+            _ => None,
+        })
+        .expect("toggle_site_info sent real InspectSite request");
+
+    let before_nav = mark(&replay);
+    rt.update(|s, tx| lointain::nav_history::open(s, lointain::nav_history::NavDirection::Back, [0.0, 0.0, 20.0, 20.0], false, true, tx));
+    settle(&mut rt);
+    let nav_req = sent_since(&replay, before_nav)
+        .into_iter()
+        .find_map(|c| match c {
+            Command::NavHistory { tab, req } if tab == closed_id.0 => Some(req),
+            _ => None,
+        })
+        .expect("nav_history::open sent real NavHistory request");
+
+    // Switch back to `active_id`, advance past `sleep_after` so `sleep::poll` sends a real `AskBusy`
+    // for `closed_id`, open find targeting `closed_id`, and then close `closed_id`.
+    select(&mut rt, active_id.0);
+    let before_busy = mark(&replay);
+    pass(&mut rt, 120.0 * MIN);
+    let busy_req = sent_since(&replay, before_busy)
+        .into_iter()
+        .find_map(|c| match c {
+            Command::AskBusy { tab, req } if tab == closed_id.0 => Some(req),
+            _ => None,
+        })
+        .expect("sleep::poll sent real AskBusy request for closed_id");
+
+    rt.update(|s, _| {
+        s.find.tab = Some(closed_id);
+        s.find.searched = "needle".into();
         s.close(closed_id);
         s.dismiss_toast();
     });
     settle(&mut rt);
+    assert!(rt.state.b.tab(closed_id).is_none());
+    assert!(rt.state.find.tab.is_none() && rt.state.find.found.is_none());
 
+    // 3. Deliver every matching late response for `slept_id` and `closed_id`.
     let before_cmds = mark(&replay);
-    for id in [slept_id, closed_id] {
-        let k = id.0;
-        for ev in [
-            Event::NavHistory { tab: k, req: 1, current_index: 0, entries: vec![] },
-            Event::SitePermissions { tab: k, origin: "https://stale.example".into(), req: 2, permissions: None, error: None },
-            Event::SiteCookies { tab: k, origin: "https://stale.example".into(), req: 3, count: Some(5) },
-            Event::SiteStorage { tab: k, origin: "https://stale.example".into(), req: 4, bytes: Some(1024) },
-            Event::SiteDataCleared { tab: k, origin: "https://stale.example".into(), req: 5, ok: true, cookies_deleted: Some(1), storage_cleared: true, error: None },
-            Event::CookiesElsewhere { tab: k, req: 6, jars: vec![1] },
-            Event::Found { tab: k, count: 4, active: 1, last: true },
-            Event::LinkStatus { tab: k, url: "https://stale-hover.example/".into(), pointer: None },
-            Event::Busy { tab: k, req: 7, busy: false },
-        ] {
-            deliver(&mut rt, &replay, ev);
-        }
-    }
+    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: slept_id.0, req: hint_req, jars: vec![1] });
+    deliver(&mut rt, &replay, Event::Found { tab: slept_id.0, count: 4, active: 1, last: true });
+    deliver(&mut rt, &replay, Event::LinkStatus { tab: slept_id.0, url: "https://stale-hover.example/".into(), pointer: None });
+
+    deliver(&mut rt, &replay, Event::NavHistory { tab: closed_id.0, req: nav_req, current_index: 0, entries: vec![lointain_engine::NavHistoryEntry { id: 1, url: NEXT.into(), title: "Next".into() }] });
+    deliver(&mut rt, &replay, Event::SitePermissions { tab: closed_id.0, origin: site_origin.clone(), req: site_req, permissions: Some(Default::default()), error: None });
+    deliver(&mut rt, &replay, Event::SiteCookies { tab: closed_id.0, origin: site_origin.clone(), req: site_req, count: Some(5) });
+    deliver(&mut rt, &replay, Event::SiteStorage { tab: closed_id.0, origin: site_origin.clone(), req: site_req, bytes: Some(1024) });
+    deliver(&mut rt, &replay, Event::SiteDataCleared { tab: closed_id.0, origin: site_origin, req: site_req, ok: true, cookies_deleted: Some(1), storage_cleared: true, error: None });
+    deliver(&mut rt, &replay, Event::Found { tab: closed_id.0, count: 7, active: 2, last: true });
+    deliver(&mut rt, &replay, Event::LinkStatus { tab: closed_id.0, url: "https://closed-hover.example/".into(), pointer: None });
+    deliver(&mut rt, &replay, Event::Busy { tab: closed_id.0, req: busy_req, busy: false });
+
     assert_eq!(sent_since(&replay, before_cmds), vec![], "late auxiliary events must send zero commands");
-    assert!(rt.state.visible_toast().is_none(), "late auxiliary events must post no toasts");
+    assert!(rt.state.visible_toast().is_none(), "late CookiesElsewhere must not post a sign-in hint toast");
+    assert!(!rt.state.hint_questions.contains_key(&hint_req), "matching late CookiesElsewhere consumes stale hint_questions entry");
+    assert!(rt.state.find.tab.is_none() && rt.state.find.found.is_none(), "late Found must not populate find.found");
     assert!(rt.state.site_info.is_none() && rt.state.nav_history.open.is_none());
     assert!(rt.state.link_status.active.is_none());
     assert_eq!(rt.state.b.current().active, Some(active_id));

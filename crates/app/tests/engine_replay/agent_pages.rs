@@ -608,7 +608,10 @@ fn closing_and_undoing_an_agent_run_tab_resyncs_run_tabs_and_preserves_run_left_
     settle(&mut rt);
     assert_eq!(told(&replay), Vec::<u64>::new(), "held run tab leaves Host::RunTabs");
 
-    // 2. Undo promotes the held page back and `sync_run_tabs` immediately restores `Host::RunTabs`.
+    // 2. Undo promotes the held page back and `sync_run_tabs` restores `Host::RunTabs` on the
+    //    following `poll`. Note for A4: between `Command::PromoteTab` and `poll`'s `Host::RunTabs`
+    //    resync, engine `HELD_RUN_TABS` has already dropped the held key while `RUN_TABS` does not
+    //    yet contain `agent_tab` (tracked in `engine::tests::run_tab_restrictions_follow_hold_promote_and_close`).
     let sent_before = replay.borrow().sent.len();
     rt.update(|s, _| s.undo_move());
     settle(&mut rt);
