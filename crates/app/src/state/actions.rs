@@ -109,6 +109,12 @@ impl State {
                 self.open_welcome();
                 tx.animated();
             }
+            Action::NewTab => self.open_bar(BarMode::NewTab, tx),
+            Action::MuteTab => {
+                if let Some(t) = active {
+                    self.toggle_tab_mute(t);
+                }
+            }
             Action::CloseTab => {
                 if let Some(t) = active {
                     self.close(t);
@@ -195,6 +201,24 @@ impl State {
                 }
             }
             Action::CopyUrl => self.copy_active_url(false, tx),
+            Action::FindInPage => {
+                if self.settings_active() {
+                    tx.focus("settings-search", false);
+                } else if self.history_active() {
+                    // Its right-click menu holds the focus for as long as it is open.
+                    self.history_ui.context = None;
+                    tx.focus_when_shown(crate::history::SEARCH_KEY, false);
+                } else {
+                    crate::find::open(self, tx);
+                }
+            }
+            Action::Shortcuts => {
+                if self.bar.open && self.bar.mode == BarMode::Find {
+                    crate::find::close(self, tx);
+                }
+                self.open_settings_section(crate::settings::Section::Shortcuts);
+                tx.focus_when_shown("settings-search", false);
+            }
             Action::OpenConfig => {
                 let now = std::time::Instant::now();
                 if self.config_opened_at.is_some_and(|t| now.duration_since(t) < std::time::Duration::from_millis(800)) {
@@ -246,6 +270,20 @@ impl State {
                 if self.history_active() {
                     tx.focus_when_shown(crate::history::SEARCH_KEY, false);
                 }
+            }
+            Action::ClearHistory => {
+                self.run(Action::History, tx);
+                if self.history_active() {
+                    crate::history::ask_to_clear(self);
+                }
+            }
+            Action::ImportBookmarks => {
+                if self.bar.open && self.bar.mode == BarMode::Find {
+                    crate::find::close(self, tx);
+                }
+                self.open_settings_section(crate::settings::Section::General);
+                crate::bookmark_import::open(self);
+                tx.focus_when_shown(crate::bookmark_import::SOURCE_KEY, tx.focus_visible());
             }
             Action::Downloads => self.open_downloads_drawer(tx),
             Action::ChromiumSettings => self.open_tab("chrome://settings"),
@@ -884,17 +922,6 @@ impl State {
                 }
                 self.open_bar(BarMode::Edit, tx);
             }
-            "find.open" => {
-                if self.settings_active() {
-                    tx.focus("settings-search", false);
-                } else if self.history_active() {
-                    // Its right-click menu holds the focus for as long as it is open.
-                    self.history_ui.context = None;
-                    tx.focus_when_shown(crate::history::SEARCH_KEY, false);
-                } else {
-                    crate::find::open(self, tx);
-                }
-            }
             "tab.reopen" => self.reopen(),
             "tab.next" => self.cycle_tab(1),
             "tab.prev" => self.cycle_tab(-1),
@@ -905,13 +932,6 @@ impl State {
                 if let Some(e) = self.extensions.iter().find(|e| e.page.is_some()).map(|e| e.id.clone()) {
                     crate::extensions::toggle_popup(self, &e);
                 }
-            }
-            "keys.open" => {
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::close(self, tx);
-                }
-                self.open_settings_section(crate::settings::Section::Shortcuts);
-                tx.focus_when_shown("settings-search", false);
             }
             n if tab_number(n).is_some() => self.nth_tab(tab_number(n).unwrap()), // sweep: allow, the argument's type comes from the call, so it cannot be planted; three_tabs_next_previous_and_last checks ⌘1 and ⌘9
             n if space_number(n).is_some() => self.nth_space(space_number(n).unwrap()),

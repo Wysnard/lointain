@@ -317,8 +317,10 @@ sidebar.focus        Move the keys to the sidebar
 appearance.open      Colour and transparency
 settings.open        Settings
 welcome.open         Welcome and setup
+bar.open             New tab
 tab.close            Close tab
 tab.pin              Pin or unpin tab
+tab.mute             Mute tab
 tab.keep             Keep tab
 tab.return_original  Return to original URL
 tab.update_saved     Update saved URL
@@ -337,12 +339,16 @@ page.reload          Reload page
 page.back            Go back
 page.forward         Go forward
 page.copy_url        Copy page URL
+find.open            Find in page
+keys.open            Keyboard shortcuts
 config.open          Open config folder
 extensions.load      Load unpacked extension
 extensions.manage    Manage extensions
 extensions.developer_mode Toggle extension developer mode
 extensions.shortcuts Extension keyboard shortcuts
 history.open         History
+history.clear        Clear history
+bookmarks.import     Import bookmarks
 downloads.open       Downloads
 chromium.settings    Chromium settings
 chromium.passwords   Saved passwords
@@ -434,12 +440,20 @@ stdout:
     "title": "Welcome and setup"
   },
   {
+    "id": "bar.open",
+    "title": "New tab"
+  },
+  {
     "id": "tab.close",
     "title": "Close tab"
   },
   {
     "id": "tab.pin",
     "title": "Pin or unpin tab"
+  },
+  {
+    "id": "tab.mute",
+    "title": "Mute tab"
   },
   {
     "id": "tab.keep",
@@ -514,6 +528,14 @@ stdout:
     "title": "Copy page URL"
   },
   {
+    "id": "find.open",
+    "title": "Find in page"
+  },
+  {
+    "id": "keys.open",
+    "title": "Keyboard shortcuts"
+  },
+  {
     "id": "config.open",
     "title": "Open config folder"
   },
@@ -536,6 +558,14 @@ stdout:
   {
     "id": "history.open",
     "title": "History"
+  },
+  {
+    "id": "history.clear",
+    "title": "Clear history"
+  },
+  {
+    "id": "bookmarks.import",
+    "title": "Import bookmarks"
   },
   {
     "id": "downloads.open",
@@ -1368,6 +1398,7 @@ space.forget-unused    (unbound)      Forget unused logins…
 appearance.open        (unbound)      Colour and transparency
 welcome.open           (unbound)      Welcome and setup
 tab.pin                (unbound)      Pin or unpin tab
+tab.mute               (unbound)      Mute tab
 tab.return_original    (unbound)      Return to original URL
 tab.update_saved       (unbound)      Update saved URL
 folder.new_kept        (unbound)      New kept folder
@@ -1382,6 +1413,8 @@ extensions.load        (unbound)      Load unpacked extension
 extensions.manage      (unbound)      Manage extensions
 extensions.developer_mode (unbound)      Toggle extension developer mode
 extensions.shortcuts   (unbound)      Extension keyboard shortcuts
+history.clear          (unbound)      Clear history
+bookmarks.import       (unbound)      Import bookmarks
 downloads.open         (unbound)      Downloads
 chromium.settings      (unbound)      Chromium settings
 chromium.passwords     (unbound)      Saved passwords
@@ -1874,6 +1907,12 @@ stdout:
   {
     "chords": [],
     "glyphs": "",
+    "id": "tab.mute",
+    "title": "Mute tab"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
     "id": "tab.return_original",
     "title": "Return to original URL"
   },
@@ -1954,6 +1993,18 @@ stdout:
     "glyphs": "",
     "id": "extensions.shortcuts",
     "title": "Extension keyboard shortcuts"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "history.clear",
+    "title": "Clear history"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "bookmarks.import",
+    "title": "Import bookmarks"
   },
   {
     "chords": [],

@@ -10,7 +10,7 @@ mod tabs;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use lointain_core::commands::{self, Action, HistoryEntry, Item, ModCommand, Sources, Target};
+use lointain_core::commands::{self, Action, HistoryEntry, Item, Sources, Target};
 use lointain_core::config::{Appearance, Config};
 use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget, PickSearchOutcome};
 use lointain_core::session;
@@ -23,9 +23,6 @@ use lointain_engine::seam::Host;
 use rune::{TextEdit, Tx};
 
 use crate::files;
-
-/// The bar's "Keyboard shortcuts" command (opens Settings → Shortcuts).
-const KEYS_COMMAND: &str = "lointain:keys";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BarMode {

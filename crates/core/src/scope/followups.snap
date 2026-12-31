@@ -3523,6 +3523,8 @@ Command | Welcome and setup | Unbound | Rebind | EnterScope(ShortcutEdit("welcom
     = 
 Command | Pin or unpin tab | Unbound | Rebind | EnterScope(ShortcutEdit("tab.pin")) | None | Some("KEYBOARD SHORTCUTS") | false
     = 
+Command | Mute tab | Unbound | Rebind | EnterScope(ShortcutEdit("tab.mute")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
 Command | Return to original URL | Unbound | Rebind | EnterScope(ShortcutEdit("tab.return_original")) | None | Some("KEYBOARD SHORTCUTS") | false
     = 
 Command | Update saved URL | Unbound | Rebind | EnterScope(ShortcutEdit("tab.update_saved")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3551,15 +3553,13 @@ Command | Toggle extension developer mode | Unbound | Rebind | EnterScope(Shortc
     = 
 Command | Extension keyboard shortcuts | Unbound | Rebind | EnterScope(ShortcutEdit("extensions.shortcuts")) | None | Some("KEYBOARD SHORTCUTS") | false
     = 
+Command | Clear history | Unbound | Rebind | EnterScope(ShortcutEdit("history.clear")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
+Command | Import bookmarks | Unbound | Rebind | EnterScope(ShortcutEdit("bookmarks.import")) | None | Some("KEYBOARD SHORTCUTS") | false
+    = 
 Command | Downloads | Unbound | Rebind | EnterScope(ShortcutEdit("downloads.open")) | None | Some("KEYBOARD SHORTCUTS") | false
     = 
 Command | Chromium settings | Unbound | Rebind | EnterScope(ShortcutEdit("chromium.settings")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = 
-Command | Saved passwords | Unbound | Rebind | EnterScope(ShortcutEdit("chromium.passwords")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = 
-Command | Print | Unbound | Rebind | EnterScope(ShortcutEdit("page.print")) | None | Some("KEYBOARD SHORTCUTS") | false
-    = 
-Command | Developer tools | Unbound | Rebind | EnterScope(ShortcutEdit("page.dev_tools")) | None | Some("KEYBOARD SHORTCUTS") | false
     = 
 ## shortcuts "reload"
 Command | Reload page |  | Rebind | EnterScope(ShortcutEdit("page.reload")) | None | Some("KEYBOARD SHORTCUTS") | false
