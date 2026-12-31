@@ -276,10 +276,14 @@ fn save_origins(dir: &Path, origins: &Origins) {
     }
 }
 
-/// The person brought some bookmarks of `source` by themselves.
-pub fn brought_by_hand<'a>(s: &mut State, source: &str, urls: impl IntoIterator<Item = &'a str>) {
+/// The person brought some bookmarks of `source` by themselves; from a `list` of all its Spaces, for Arc.
+pub fn brought_by_hand<'a>(s: &mut State, source: &str, list: bool, urls: impl IntoIterator<Item = &'a str>) {
     let mut origins = load_origins(&s.dir);
-    origins.brought_by_hand(source, urls);
+    if list {
+        origins.brought_as_list(source, urls);
+    } else {
+        origins.brought_by_hand(source, urls);
+    }
     save_origins(&s.dir, &origins);
     s.bookmark_import.origins = origins;
 }

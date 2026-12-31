@@ -8445,3 +8445,11 @@ ts	id	event	commit	hash	note	result
 2026-12-31T07:46:54Z	bookmark-import	sync	0815bfea	68112239e89dfdc4	judge round 7: links of another browser are no earlier import, and what stays out can be asked for	holds
 2026-12-31T07:46:54Z	import-sources	run	0815bfea	48a33a7cb1b90a80	exit 0, 0.2 s	holds
 2026-12-31T07:46:54Z	import-sources	sync	0815bfea	48a33a7cb1b90a80	judge round 7: links of another browser are no earlier import, and what stays out can be asked for	holds
+2026-12-31T08:01:46Z	duplicate-and-import	mutate	b9f0ba91	949d6e6afc540bb9	killed 28, survived 1, invalid 0. 29 planted. Report in verify/mutation/duplicate-and-import.txt	killed 28 of 29
+2026-12-31T08:05:02Z	duplicate-and-import	mutate	b9f0ba91	0fad4a03a119c1c4	killed 29, survived 0, invalid 0. 29 planted. Report in verify/mutation/duplicate-and-import.txt	killed 29 of 29
+2026-12-31T08:05:02Z	duplicate-and-import	run	b9f0ba91	0fad4a03a119c1c4	exit 0, 0.5 s	holds
+2026-12-31T08:05:03Z	duplicate-and-import	sync	b9f0ba91	0fad4a03a119c1c4	judge round 8: a page another source brought for itself is not this one's	holds
+2026-12-31T08:05:03Z	bookmark-import	run	b9f0ba91	68112239e89dfdc4	exit 0, 0.2 s	holds
+2026-12-31T08:05:03Z	bookmark-import	sync	b9f0ba91	68112239e89dfdc4	judge round 8: a page another source brought for itself is not this one's	holds
+2026-12-31T08:05:03Z	import-sources	run	b9f0ba91	48a33a7cb1b90a80	exit 0, 0.2 s	holds
+2026-12-31T08:05:03Z	import-sources	sync	b9f0ba91	48a33a7cb1b90a80	judge round 8: a page another source brought for itself is not this one's	holds

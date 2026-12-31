@@ -67,12 +67,6 @@
  },
  {
   "file": "crates/core/src/import.rs",
-  "find": "true if everywhere.contains(&key_of(url)) => Before::Here,",
-  "replace": "true if false => Before::Here,",
-  "why": "what was sorted into another Space comes twice"
- },
- {
-  "file": "crates/core/src/import.rs",
   "find": "Before::Removed => summary.removed += 1,",
   "replace": "Before::Removed => {}",
   "why": "archived tabs that were removed are not said"
@@ -82,12 +76,6 @@
   "find": "std::iter::once(kind as u8)",
   "replace": "std::iter::once({ let _ = kind; 0u8 })",
   "why": "a page that came as a tab never comes as a bookmark"
- },
- {
-  "file": "crates/core/src/import.rs",
-  "find": "settled: origins.space(b, source).is_some(), again }",
-  "replace": "settled: true, again }",
-  "why": "a Space that is gone can never start over"
  },
  {
   "file": "crates/core/src/import.rs",
@@ -154,5 +142,35 @@
   "find": "!sp.private && !noted(sp) &&",
   "replace": "!sp.private && { let _ = noted; true } &&",
   "why": "a Space of another browser is taken for this one's"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": " && !of_others.contains(&id)) => Before::Here",
+  "replace": ") => Before::Here",
+  "why": "a Space let go of comes back without what another Space has too"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "pages.contains(&key) &&",
+  "replace": "false &&",
+  "why": "what was sorted into another Space comes twice"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "**at == jar && own != Some(&jar)",
+  "replace": "**at == jar",
+  "why": "what two sources brought to one Space counts as gone"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "origins.brought.get(&as_list(&bundle.home.source))",
+  "replace": "origins.brought.get(&bundle.home.source)",
+  "why": "links of the main profile stay out of another profile"
+ },
+ {
+  "file": "crates/core/src/import.rs",
+  "find": "settled: origins.space(b, &source).is_some(),",
+  "replace": "settled: true,",
+  "why": "a Space that is gone can never start over"
  }
 ]
