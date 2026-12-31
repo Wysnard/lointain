@@ -814,6 +814,7 @@ fn several_words_find_a_page_in_any_order() {
 fn words_apart_come_after_what_matches_as_typed() {
     let mut b = browser();
     b.new_space("My Work Stuff");
+    b.switch_space(b.spaces[0].id).unwrap(); // where there is a page to zoom
     let h = [("https://zoom.example/in", "In depth: zoom"), ("https://stuff.example/", "Stuff for work"), ("https://bookmarks.example/", "Bookmarks import, explained")]
         .map(|(url, title)| HistoryEntry { url: url.into(), title: title.into(), visits: 200, last: NOW });
     let first = |q: &str| rank(q, &src(&b, &h)).into_iter().find(|i| i.kind != Kind::Search).unwrap();
@@ -998,4 +999,106 @@ fn the_empty_bar_offers_what_fits_the_tab_on_screen() {
 
     b.open_private("Private");
     assert!(got(&b).is_empty(), "no tab, nothing to do to it");
+}
+
+/// What Return does for everyday words: the first row, with the tab on screen a website and no split.
+#[test]
+fn everyday_words_lead_with_the_everyday_command() {
+    let mut b = browser();
+    let t = b.current().tabs[0];
+    b.select_tab(t).unwrap();
+    // As the app offers it: one more command that has "dark" in its title.
+    let mods = [ModCommand { id: "setting:open:pages.scheme".into(), title: "Light or dark: System".into(), keywords: "dark mode light mode".into() }, ModCommand { id: "move-tab:2".into(), title: "Move tab to Work".into(), keywords: "move send tab space workspace".into() }];
+    let top = |b: &Browser, q: &str| rank(q, &Sources { mods: &mods, ..src(b, &[]) }).remove(0).target;
+    // Pages in daily use whose title starts with the word, has it or goes on from it.
+    let visited = |q: &str| -> Vec<HistoryEntry> {
+        let title = |i: usize| match i % 3 { 0 => format!("{q} explained"), 1 => format!("How to {q} a thing"), _ => format!("{q}le tennis") };
+        (0..30).map(|i| HistoryEntry { url: format!("https://{i}.example/"), title: title(i), visits: 200, last: NOW }).collect()
+    };
+    for (q, a) in [
+        ("page", Action::FindInPage),
+        ("new", Action::NewTab),
+        ("tab", Action::CloseTab),
+        ("tabs", Action::CloseTab),
+        ("new tab", Action::NewTab),
+        ("close", Action::CloseTab),
+        ("sidebar", Action::ToggleSidebar),
+        ("shortcuts", Action::Shortcuts),
+        ("shortcut", Action::Shortcuts),
+        ("keyboard", Action::Shortcuts),
+        ("find", Action::FindInPage),
+        ("find in page", Action::FindInPage),
+        ("find on page", Action::FindInPage),
+        ("mute", Action::MuteTab),
+        ("mute tab", Action::MuteTab),
+        ("unmute", Action::MuteTab),
+        ("unmute tab", Action::MuteTab),
+        ("clear", Action::ClearHistory),
+        ("clear history", Action::ClearHistory),
+        ("clear browsing data", Action::ClearHistory),
+        ("delete history", Action::ClearHistory),
+        ("import", Action::ImportBookmarks),
+        ("import bookmarks", Action::ImportBookmarks),
+        ("bookmarks", Action::ImportBookmarks),
+        ("bookmark", Action::KeepTab),
+        ("bookmark this page", Action::KeepTab),
+        ("extension", Action::Extensions),
+        ("extensions", Action::Extensions),
+        ("split", Action::SplitWith),
+        // The commands for many tabs still answer to their own words.
+        ("sleep", Action::SleepOthers),
+        ("suspend", Action::SleepOthers),
+    ] {
+        assert_eq!(top(&b, q), Target::Action(a), "{q}");
+        let r = rank(q, &src(&b, &visited(q)));
+        // "extension" and "sleep" are no everyday names: with pages they search, and stay listed.
+        let everyday = !["extension", "extensions", "sleep", "suspend"].contains(&q);
+        assert!(if everyday { r[0].target == Target::Action(a) } else { r.iter().any(|i| i.target == Target::Action(a)) }, "{q}, with pages: {r:#?}");
+    }
+    // What does not lead is still listed, after the search.
+    for (q, a) in [("book", Action::ImportBookmarks), ("memory", Action::SleepOthers), ("sideb", Action::ToggleSidebar)] {
+        assert!(rank(q, &src(&b, &[])).iter().any(|i| i.target == Target::Action(a)), "{q}");
+    }
+    assert_eq!(top(&b, "dark"), Target::Mod("setting:open:pages.scheme".into()));
+    // Nothing duplicates a tab, and searches that only begin like a command are searches.
+    for q in ["duplicate", "duplicate tab", "news", "find a flat in lyon", "clear skin", "new tab chrome", "mute swan", "import duty", "dark matter", "history of rome", "chrome", "safari", "word", "text", "volume", "sound", "data", "blank", "book", "boo", "ta", "short", "pass", "sideb", "silence", "erase", "other", "memory", "background", "discard", "open a", "search in", "delete browsing", "for", "the", "and", "with"] {
+        assert!(matches!(top(&b, q), Target::Search(_)), "{q}");
+    }
+
+    // On a kept tab "bookmark" is the same command, as its key is; the import does not take its place.
+    b.keep_tab(t).unwrap();
+    assert_eq!(top(&b, "bookmark"), Target::Action(Action::KeepTab));
+    assert!(matches!(top(&b, "bookmark this page"), Target::Search(_)), "it is one");
+    b.release_tab(t).unwrap();
+
+    // With a split on screen, its commands are there, and still do not lead for "tabs".
+    let has = |b: &Browser, q: &str, a: Action| rank(q, &src(b, &[])).iter().any(|i| i.target == Target::Action(a));
+    assert!(!has(&b, "separate", Action::Unsplit) && !has(&b, "swap", Action::SwapSplit));
+    let other = b.current().tabs[1];
+    b.split(t, other, crate::model::Side::Right).unwrap();
+    assert!(has(&b, "separate", Action::Unsplit) && has(&b, "swap", Action::SwapSplit));
+    assert_eq!(top(&b, "tabs"), Target::Action(Action::CloseTab));
+}
+
+/// A command with nothing to act on is not offered: a page of Lointain's own has no sound and no
+/// text to find, and private browsing keeps no bookmarks.
+#[test]
+fn commands_with_nothing_to_act_on_are_not_offered() {
+    let mut b = browser();
+    let has = |b: &Browser, q: &str, a: Action| rank(q, &src(b, &[])).iter().any(|i| i.target == Target::Action(a));
+    // A website that is no kept link gone elsewhere.
+    b.select_tab(b.current().tabs[0]).unwrap();
+    assert!(!has(&b, "return", Action::ReturnToOriginal) && !has(&b, "update", Action::UpdateSavedUrl));
+    let s = b.active_space;
+    let t = b.new_tab(s, url::HISTORY_URL).unwrap();
+    b.select_tab(t).unwrap();
+    assert!(!has(&b, "mute", Action::MuteTab) && !has(&b, "find", Action::FindInPage));
+    assert!(has(&b, "close", Action::CloseTab) && has(&b, "import", Action::ImportBookmarks));
+    for (q, a) in [("reload", Action::Reload), ("print", Action::Print), ("copy", Action::CopyUrl), ("zoom", Action::ZoomIn), ("developer", Action::DevTools)] {
+        assert!(!has(&b, q, a), "{q}, on a page of Lointain's own");
+    }
+    b.open_private("Private");
+    for (q, a) in [("page", Action::Reload), ("split", Action::SplitWith), ("move", Action::MoveTabUp), ("back", Action::Back), ("import", Action::ImportBookmarks), ("mute", Action::MuteTab), ("find", Action::FindInPage), ("close", Action::CloseTab), ("sleep", Action::SleepOthers)] {
+        assert!(!has(&b, q, a), "{q}, in private browsing with no tab");
+    }
 }
