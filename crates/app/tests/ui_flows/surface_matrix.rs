@@ -1684,3 +1684,352 @@ fn supporting_surfaces_coexistence_and_teardown() {
         }
     }
 }
+
+// ---- Stage 3 Depth: 91-pair summary, navigation/private teardown & deterministic sequence -------
+
+#[test]
+fn unordered_91_pairs_classification_and_asymmetry_summary() {
+    // Classify all C(14, 2) = 91 unordered pairs `{a, b}` (`a < b`) from the 182 ordered
+    // transitions in `expected_direct_outcome`:
+    //   - CleanBothWays: neither `a -> b` nor `b -> a` overlaps.
+    //   - IntentionalPauseOnly: overlaps ONLY because `sidebar_keys` pauses under a sidebar/transient
+    //     surface (never accidental).
+    //   - UnreachableDirectOnly: overlaps ONLY in a direction blocked by a full-window modal scrim
+    //     in real UI (never reachable via user input, worth guarding in B2).
+    //   - AccidentalOverlapB2: at least one direction is a genuine real-UI / shortcut / CEF-event
+    //     overlap that Track B2 should eliminate.
+    let mut clean_both_ways = 0usize;
+    let mut intentional_pause_only = 0usize;
+    let mut unreachable_direct_only = 0usize;
+    let mut accidental_b2 = 0usize;
+    let mut asymmetric_b2 = 0usize;
+
+    for (i, &a) in Surface::ALL.iter().enumerate() {
+        for &b in &Surface::ALL[i + 1..] {
+            let ab = expected_direct_outcome(a, b);
+            let ba = expected_direct_outcome(b, a);
+            let overlaps = |o: Outcome| {
+                matches!(
+                    o,
+                    Outcome::IntentionalSidebarKeysPause
+                        | Outcome::UnreachableDirectOverlap
+                        | Outcome::AccidentalOverlapB2
+                )
+            };
+            if ab == Outcome::AccidentalOverlapB2 || ba == Outcome::AccidentalOverlapB2 {
+                accidental_b2 += 1;
+                if ab != ba {
+                    asymmetric_b2 += 1;
+                }
+            } else if ab == Outcome::UnreachableDirectOverlap || ba == Outcome::UnreachableDirectOverlap {
+                unreachable_direct_only += 1;
+            } else if ab == Outcome::IntentionalSidebarKeysPause || ba == Outcome::IntentionalSidebarKeysPause {
+                intentional_pause_only += 1;
+            } else {
+                assert!(!overlaps(ab) && !overlaps(ba));
+                clean_both_ways += 1;
+            }
+        }
+    }
+
+    assert_eq!(
+        clean_both_ways + intentional_pause_only + unreachable_direct_only + accidental_b2,
+        91,
+        "C(14, 2) = 91 unordered pairs"
+    );
+    // Exact pinned breakdown of all 91 pairs on origin/main:
+    //   36 clean both ways + 6 intentional sidebar_keys pause + 16 unreachable direct-call only
+    //   + 33 genuine accidental B2 pairs (27 of which are asymmetric: one direction cleans up or
+    //     is scrim-blocked while the reverse forgets!).
+    assert_eq!(clean_both_ways, 36);
+    assert_eq!(intentional_pause_only, 6);
+    assert_eq!(unreachable_direct_only, 16);
+    assert_eq!(accidental_b2, 33);
+    assert_eq!(asymmetric_b2, 27);
+
+    // Characterize `open_tab_menu_at` (headless scene/test helper) vs real `open_menu_beside`:
+    // `open_tab_menu_at` ONLY cancels `hover_preview` and skips cross-surface teardown!
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        let mut tx = Tx::default();
+        rt.state.toggle_site_info(&mut tx);
+        assert!(rt.state.site_info.is_some());
+        rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], format!("tab-{}", tab.0), true);
+        assert!(
+            rt.state.tab_menu.is_some() && rt.state.site_info.is_some(),
+            "open_tab_menu_at is a low-level scene helper and skips site_info teardown (unlike open_menu_beside)"
+        );
+    }
+}
+
+#[test]
+fn space_tab_switch_and_private_boundary_teardown() {
+    // 1. `select(other_tab)` teardown vs gaps (`folder_editor` / `confirm` / `bar` stay open).
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let active = rt.state.b.current().active.unwrap();
+        let other = rt.state.b.current().tabs.iter().copied().find(|&t| t != active).unwrap();
+        let sp = rt.state.b.active_space;
+        let mut tx = Tx::default();
+
+        rt.state.open_link_preview(Some(active), "https://example.org/lp", false, &mut tx);
+        let lp_key = rt.state.link_preview.as_ref().unwrap().key;
+        rt.state.page_menu = Some(lointain::page_menu::PageMenu {
+            ctx: page_menu_at(41, active.0),
+            tab: active,
+            section: lointain::page_menu::Section::Root,
+            keys: Default::default(),
+            blurred: None,
+        });
+        rt.state.seed_zoom(125, true, true, true);
+        rt.state.renaming = Some((sp, rune::TextEdit::new("Personal")));
+        rt.state.folder_editor = Some(lointain::state::FolderEditor {
+            folder: None,
+            section: Section::Regular,
+            initial_tabs: vec![],
+            input: rune::TextEdit::new("Draft"),
+            error: None,
+        });
+
+        rt.state.select(other);
+        assert!(rt.state.link_preview.is_none(), "select closes link_preview");
+        assert!(rt.state.page_menu.is_none(), "select dismisses page_menu");
+        assert!(rt.state.zoom_popover.is_none(), "select closes zoom_popover");
+        assert!(rt.state.renaming.is_none(), "select clears renaming");
+        assert!(
+            rt.state.folder_editor.is_some(),
+            "CHARACTERIZED B2 TARGET: State::select forgets to clear folder_editor"
+        );
+        let r = replay.borrow();
+        assert!(r.sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == lp_key)));
+        assert!(r.sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 41 })));
+    }
+
+    // 2. `switch_space(other_space)` clears editors & popovers, intentionally preserves `peek`,
+    //    and leaves `confirm` untouched (B2 coordinator should decide explicit policy).
+    {
+        let mut rt = main_runtime(|s| {
+            s.sidebar = false;
+            s.sidebar_shown = 0.0;
+        }, STANDARD);
+        let sp1 = rt.state.b.spaces[0].id;
+        let sp2 = rt.state.b.spaces[1].id;
+        rt.state.peek.show_sticky();
+        rt.state.folder_editor = Some(lointain::state::FolderEditor {
+            folder: None,
+            section: Section::Regular,
+            initial_tabs: vec![],
+            input: rune::TextEdit::new("Folder"),
+            error: None,
+        });
+        rt.state.confirm = Some(lointain::confirm::SpaceConfirm::Archive {
+            space: sp1,
+            return_focus: None,
+        });
+
+        rt.state.switch_space(sp2);
+        assert!(rt.state.folder_editor.is_none(), "switch_space clears folder_editor");
+        assert!(rt.state.peek.is_visible(), "switch_space keeps peek visible so user can browse spaces while peeking");
+        assert!(
+            rt.state.confirm.is_some(),
+            "CHARACTERIZED B2 TARGET: switch_space does not call dismiss_confirm_quiet()"
+        );
+    }
+
+    // 3. `open_private()` vs `end_private()` boundary teardown.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let active = rt.state.b.current().active.unwrap();
+        let mut tx = Tx::default();
+        rt.state.open_link_preview(Some(active), "https://normal.example/doc", false, &mut tx);
+        rt.state.open_private();
+        assert!(rt.state.b.in_private());
+        assert!(
+            rt.state.link_preview.is_some(),
+            "CHARACTERIZED B2 TARGET: open_private forgets close_link_preview_quiet()"
+        );
+
+        // Open a private tab, a private link_preview, a private Find, and a page_menu, then end_private.
+        rt.state.open_tab("https://secret.example/");
+        let priv_tab = rt.state.b.current().active.unwrap();
+        rt.state.open_link_preview(Some(priv_tab), "https://secret.example/preview", true, &mut tx);
+        let priv_lp_key = rt.state.link_preview.as_ref().unwrap().key;
+        rt.state.open_bar(BarMode::Find, &mut tx);
+        rt.state.bar.query = rune::TextEdit::new("secret");
+        rt.state.page_menu = Some(lointain::page_menu::PageMenu {
+            ctx: page_menu_at(99, priv_tab.0),
+            tab: priv_tab,
+            section: lointain::page_menu::Section::Root,
+            keys: Default::default(),
+            blurred: None,
+        });
+
+        rt.state.end_private();
+        assert!(!rt.state.b.in_private());
+        assert!(rt.state.link_preview.is_none(), "end_private closes private link_preview");
+        assert!(!rt.state.bar.open && rt.state.bar.query.text.is_empty(), "end_private closes and wipes bar");
+        assert!(rt.state.find.searched.is_empty(), "end_private wipes private find query");
+        assert!(
+            rt.state.page_menu.is_some(),
+            "CHARACTERIZED B2 TARGET: end_private forgets dismiss_page_menu_quiet()"
+        );
+        assert!(
+            replay.borrow().sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == priv_lp_key)),
+            "end_private closes private link_preview ephemeral page"
+        );
+    }
+}
+
+#[test]
+fn deterministic_real_ui_surface_sequence_preserves_invariants_and_idle_redraws() {
+    let (mut s, replay, _guard) = replay_state();
+    s.open_tab("https://alpha.example/");
+    s.open_tab("https://beta.example/");
+    s.open_tab("https://gamma.example/");
+    for t in s.b.current().tabs.clone() {
+        if let Some(tab) = s.b.tab_mut(t) {
+            tab.loading = false;
+        }
+        s.secure.insert(t, true);
+        s.nav.entry(t).or_default().back = true;
+    }
+    let mut rt = runtime_for(s, STANDARD);
+
+    let mut opened_page_menus: Vec<u64> = Vec::new();
+    let mut opened_preview_keys: Vec<u64> = Vec::new();
+    let mut next_req: u64 = 100;
+
+    // Deterministic xorshift64 over 120 realistic user & Chromium events.
+    let mut rng: u64 = 0xB1_50FA_CE20_2601;
+    let mut next_u64 = || {
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        rng
+    };
+
+    for step in 0..120 {
+        let active_tab = rt.state.b.current().active.unwrap();
+        let active_space = rt.state.b.active_space;
+        match next_u64() % 18 {
+            0 => send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() }),
+            1 => send_key(&mut rt, Key::Command('l'), Mods { cmd: true, ..Mods::default() }),
+            2 => send_key(&mut rt, Key::Command('f'), Mods { cmd: true, ..Mods::default() }),
+            3 => send_key(&mut rt, Key::Command('s'), Mods { cmd: true, alt: true, ..Mods::default() }),
+            4 => press(&mut rt, Key::Escape),
+            5 => {
+                replay.borrow_mut().deliver(Event::SwitcherStep { reverse: false });
+                rt.frame(0.05);
+            }
+            6 => {
+                replay.borrow_mut().deliver(Event::SwitcherStep { reverse: false });
+                rt.frame(0.20);
+            }
+            7 => {
+                replay.borrow_mut().deliver(Event::SwitcherCancel);
+                rt.frame(1.0 / 60.0);
+            }
+            8 => {
+                replay.borrow_mut().deliver(Event::SwitcherCommit);
+                rt.frame(1.0 / 60.0);
+            }
+            9 => {
+                next_req += 1;
+                opened_page_menus.push(next_req);
+                replay.borrow_mut().deliver(Event::PageContextMenu(page_menu_at(next_req, active_tab.0)));
+                rt.frame(1.0 / 60.0);
+            }
+            10 => {
+                replay.borrow_mut().deliver(Event::LinkPreview {
+                    from: active_tab.0,
+                    url: format!("https://preview.example/{step}"),
+                    private: false,
+                });
+                rt.frame(1.0 / 60.0);
+                if let Some(p) = &rt.state.link_preview {
+                    opened_preview_keys.push(p.key);
+                }
+            }
+            11 => {
+                rt.update(|s, tx| s.toggle_site_info(tx));
+                rt.frame(1.0 / 60.0);
+            }
+            12 => {
+                send_key(&mut rt, Key::Command('='), Mods { cmd: true, ..Mods::default() });
+            }
+            13 => {
+                rt.update(|s, tx| {
+                    nav_history::open(s, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, false, tx);
+                    if let Some(req) = s.nav_history.open.as_ref().map(|m| m.req) {
+                        s.on_nav_history_event(active_tab.0, req, 1, nav_entries());
+                    }
+                });
+                rt.frame(1.0 / 60.0);
+            }
+            14 => {
+                rt.update(|s, tx| {
+                    let _ = s.open_archive_space_popup(active_space, None, tx);
+                });
+                rt.frame(1.0 / 60.0);
+            }
+            15 => {
+                rt.update(|s, tx| s.press_space_name("space-name", Some([10.0, 88.0, 200.0, 28.0]), tx));
+                rt.frame(1.0 / 60.0);
+            }
+            16 => {
+                rt.update(|s, tx| s.open_downloads_drawer(tx));
+                rt.frame(1.0 / 60.0);
+            }
+            _ => {
+                rt.update(|s, tx| s.start_space_rename(active_space, tx));
+                rt.frame(1.0 / 60.0);
+            }
+        }
+        assert_state_invariants(&rt.state, &format!("deterministic sequence step {step}"));
+    }
+
+    // Unwind every Escape-dismissible surface in bounded steps.
+    for _ in 0..25 {
+        press(&mut rt, Key::Escape);
+    }
+    assert!(!rt.state.bar.open);
+    assert!(rt.state.confirm.is_none());
+    assert!(!rt.state.switcher.is_active());
+    assert!(rt.state.tab_menu.is_none());
+    assert!(rt.state.page_menu.is_none());
+    assert!(rt.state.link_preview.is_none());
+    assert!(rt.state.site_info.is_none());
+    assert!(rt.state.zoom_popover.is_none());
+    assert!(!rt.state.nav_history.is_open());
+    assert!(!rt.state.downloads_drawer.open);
+    assert!(rt.state.renaming.is_none());
+    assert!(!rt.state.sidebar_keys.is_on());
+
+    // Every PageContextMenu opened during the sequence MUST have been cancelled exactly once.
+    {
+        let r = replay.borrow();
+        for req in opened_page_menus {
+            let cancels = r.sent.iter().filter(|c| matches!(c, Command::PageMenuCancel { req: q } if *q == req)).count();
+            assert_eq!(cancels, 1, "PageContextMenu req={req} must be cancelled exactly once (got {cancels})");
+        }
+        for key in opened_preview_keys {
+            assert!(
+                r.sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == key)),
+                "LinkPreview ephemeral page {key} must be closed"
+            );
+        }
+    }
+
+    // Settled idle state MUST produce zero redraws across 10 frames (perf_gate invariant).
+    for _ in 0..10 {
+        rt.frame(1.0 / 60.0);
+    }
+    let before = redraws();
+    for _ in 0..10 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(redraws(), before, "settled state after 120 surface transitions must have zero idle redraws");
+}
