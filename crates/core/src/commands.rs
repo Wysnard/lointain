@@ -204,7 +204,7 @@ impl Action {
     pub const UNLISTED: [Action; 2] = [Action::ReleaseTab, Action::ReleaseFolder];
     /// What people reach for most, the likeliest first: among commands that match what was typed
     /// equally well, these come first, in this order.
-    const EVERYDAY: [Action; 16] = [
+    const EVERYDAY: [Action; 18] = [
         Action::CloseTab,
         Action::NewTab,
         Action::Reload,
@@ -221,6 +221,8 @@ impl Action {
         Action::MuteTab,
         Action::ImportBookmarks,
         Action::NewSpace,
+        Action::ChromiumSettings,
+        Action::Extensions,
     ];
     /// Its place in [`Action::EVERYDAY`]; every other command shares the one after the last.
     fn everyday(self) -> usize {
@@ -386,7 +388,7 @@ impl Action {
             Action::ArchiveSpace => &["archive this space", "archive space"],
             Action::LetGoFolder => &["archive this folder", "archive folder"],
             Action::Shelf => &["archived spaces", "archived folders"],
-            Action::KeepTab => &["keep link"],
+            Action::KeepTab => &["keep link", "bookmark", "bookmark tab", "bookmark this tab", "bookmark this page"],
             Action::ReleaseTab => &["move to regular tabs"],
             Action::ReleaseFolder => &["move folder to regular tabs"],
             Action::CloseFolderTabs => &["close all tabs in this folder"],
@@ -398,6 +400,8 @@ impl Action {
             _ => &[],
         }
     }
+    /// One of these typed whole runs the command on Return, before a web search. So none is a word
+    /// people search for by itself ("chrome", "volume").
     pub fn keywords(self) -> &'static str {
         match self {
             Action::NewSpace => "create workspace profile",
@@ -415,9 +419,9 @@ impl Action {
             Action::Appearance => "color colors colour colours appearance theme glass translucent palette look",
             Action::Settings => "preferences customize options config shortcuts search",
             Action::Welcome => "onboarding setup migrate import browser",
-            Action::NewTab => "create blank tabs",
+            Action::NewTab => "tabs",
             Action::CloseTab => "remove tabs",
-            Action::MuteTab => "unmute silence sound audio volume quiet",
+            Action::MuteTab => "unmute silence",
             Action::PinTab => "favorite tile",
             Action::KeepTab => "keep link preserve bookmark save marker",
             Action::ReleaseTab => "keep link release unkeep unpreserve bookmark move to regular tabs",
@@ -437,7 +441,7 @@ impl Action {
             Action::Reload => "refresh",
             Action::Back | Action::Forward => "history navigate",
             Action::CopyUrl => "link clipboard share",
-            Action::FindInPage => "search text word",
+            Action::FindInPage => "",
             Action::Shortcuts => "keys.toml rebind hotkeys shortcuts keyboard bindings",
             Action::OpenConfig => "settings preferences options customize toml",
             Action::LoadExtension => "addon plugin install unpacked",
@@ -445,8 +449,8 @@ impl Action {
             Action::ExtensionDeveloperMode => "addon plugin extensions developer mode unpacked reload inspect",
             Action::ExtensionShortcuts => "addon plugin extensions keyboard shortcuts keys commands hotkeys",
             Action::History => "visited pages past lointain://history chrome://history",
-            Action::ClearHistory => "erase wipe delete remove browsing data visited pages",
-            Action::ImportBookmarks => "favorites favourites bring safari chrome firefox arc brave html",
+            Action::ClearHistory => "erase delete remove browsing",
+            Action::ImportBookmarks => "favorites favourites",
             Action::Downloads => "files saved chrome://downloads",
             Action::ChromiumSettings => "privacy cookies site permissions autofill chrome://settings",
             Action::SavedPasswords => "passwords and privacy chromium logins export password manager",
@@ -1523,10 +1527,11 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         }
         // A query byte the command's words lack fails `command_score_prepared`'s own subsequence
         // check; the masks say so without scanning the words.
-        if pq.is_ascii && entry.words_is_ascii && pq.ascii_req_mask & !entry.words_ascii_mask != 0 {
+        let other = other_title_score(ql, entry.other_titles);
+        if other.is_none() && pq.is_ascii && entry.words_is_ascii && pq.ascii_req_mask & !entry.words_ascii_mask != 0 {
             continue;
         }
-        if let Some((s, hits)) = other_title_score(ql, entry.other_titles).or_else(|| command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower)) {
+        if let Some((s, hits)) = other.or_else(|| command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower)) {
             // A native tab with the same title must not bury its own open command.
             // Keep an exact Space match ahead so web search still leads in that case.
             let s = if matches!(entry.action, Action::Settings | Action::History) && ql == entry.title_lower {
@@ -1804,13 +1809,13 @@ fn command_score_prepared(pq: &PreparedQuery, title: &str, title_lower: &str, wo
         }
     }
     let found = score_prepared(pq, title, true);
-    // "tab" finds Sleep other tabs too, but under the titles that have the word as typed. Not the
-    // other way round, as "news" is no New tab: a plural people type is one of the keywords.
+    // "extension" is a word of Manage extensions as much as of a title that has it in the singular.
+    // Not the other way round, as "news" is no New tab: a plural people type is a keyword.
     if ql.len() >= 3
         && found.as_ref().is_none_or(|(s, _)| *s < PREFIX - 100)
         && title_lower.split(|c: char| !c.is_alphanumeric()).any(|w| w.strip_suffix('s') == Some(ql))
     {
-        return Some((WORD + 50, found.map(|(_, hits)| hits).unwrap_or_default()));
+        return Some((WORD + 75, found.map(|(_, hits)| hits).unwrap_or_default()));
     }
     found
         .filter(|(s, _)| pq.dense(*s))

@@ -1,0 +1,23 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib -- commands::tests::everyday_words commands::tests::commands_with_nothing
+# defect: crates/core/src/commands.rs:1789 compare: < becomes <=
+# exit: 101
+# digest: b151febf1c8f1630
+FAIL  everyday-words. a planted defect made the check fail at crates/core/src/commands.rs:1789: compare: < becomes <= (exit 101)
+error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found `<=`
+    --> crates/core/src/commands.rs:1789:107
+     |
+1789 | fn command_score_prepared(pq: &PreparedQuery, title: &str, title_lower: &str, words_lower: &str) -> Option<=(i64, Vec<usize>)> {
+     |                                                                                                           ^^ expected one of 7 possible tokens
+
+error[E0277]: the size for values of type `str` cannot be known at compilation time
+   --> crates/core/src/config_edit.rs:337:32
+    |
+337 |     ids.fold(src.to_string(), |src, id| set_key_binding(&src, id, None))
+    |                                ^^^ doesn't have a size known at compile-time
+    |
+    = help: the trait `Sized` is not implemented for `str`
+    = note: all function arguments must have a statically known size
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `lointain-core` (lib test) due to 2 previous errors
