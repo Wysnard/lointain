@@ -35,11 +35,22 @@ __THEME__
         background: var(--sidebar);
         transition: box-shadow 180ms ease;
       }
-      [data-rune-static] #top a:focus-visible {
+      [data-rune-static] #top a:focus-visible,
+      html.header-scrolled [data-rune-a11y] #top :is(a, button):focus-visible {
         outline: 2px solid var(--rune-focus);
         outline-offset: 1px;
         border-radius: 6px;
       }
+      [data-rune-static] #wordmark,
+      html.header-scrolled [data-rune-a11y] #top #wordmark {
+        transition: opacity 120ms ease;
+      }
+      @media (hover: hover) {
+        [data-rune-static] #wordmark:hover,
+        html.header-scrolled [data-rune-a11y] #top #wordmark:hover { opacity: 0.78; }
+      }
+      [data-rune-static] #wordmark:active,
+      html.header-scrolled [data-rune-a11y] #top #wordmark:active { opacity: 0.62; }
       html.header-scrolled:not([data-header-surface="solid"]) [data-rune-static] #top,
       html.header-scrolled:not([data-header-surface="solid"]) [data-rune-a11y] #top {
         background: color-mix(in srgb, var(--sidebar) 94%, transparent) !important;
@@ -48,7 +59,9 @@ __THEME__
         box-shadow: var(--shadow-near);
       }
       @media (prefers-reduced-motion: reduce) {
-        [data-rune-static] #top { transition: none; }
+        [data-rune-static] #top,
+        [data-rune-static] #wordmark,
+        html.header-scrolled [data-rune-a11y] #top #wordmark { transition: none; }
       }
       html.header-scrolled[data-header-surface="solid"] [data-rune-static] #top,
       html.header-scrolled[data-header-surface="solid"] [data-rune-a11y] #top {
@@ -259,7 +272,9 @@ __THEME__
       .dj-empty { padding: 18px 12px; text-align: center; color: var(--muted-foreground); font-size: 13px; }
       #dj-foot { padding: 7px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted-foreground); display: flex; justify-content: space-between; align-items: center; }
       /* Rune lays real links and words over its drawing: those under the open colour menu would take its presses. */
-      [data-rune-a11y]:has([role=dialog][aria-label="Theme"]) * { pointer-events: none !important; }
+      [data-rune-a11y]:has([role=dialog][aria-label="Theme"]) *,
+      html.header-scrolled [data-rune-a11y]:has([role=dialog][aria-label="Theme"]) #top,
+      html.header-scrolled [data-rune-a11y]:has([role=dialog][aria-label="Theme"]) #top :is(a, button) { pointer-events: none !important; }
       /* The HTML is drawn in a grey: its grounds take the colour picked last time. */
       html.tinted:not(.night) div[data-rune-static] { background: var(--sidebar) !important; }
       html.tinted:not(.night) div[data-rune-static] main { background: var(--background) !important; }
