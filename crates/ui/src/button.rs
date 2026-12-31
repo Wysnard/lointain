@@ -10,7 +10,7 @@
 
 use rune::{Color, Cursor, El, Icon, Tx, icon, row, text};
 
-use crate::{Look, mix_oklab};
+use crate::{Look, Text, mix_oklab};
 
 /// How big a button is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -41,11 +41,10 @@ impl Size {
         }
     }
 
-    pub(crate) fn text(self) -> f32 {
+    pub(crate) fn text(self) -> Text {
         match self {
-            Size::Small => 12.0,
-            Size::Medium => 12.5,
-            Size::Large => 14.0,
+            Size::Small | Size::Medium => Text::Detail,
+            Size::Large => Text::Body,
         }
     }
 
@@ -207,9 +206,9 @@ impl<'a> Button<'a> {
     pub fn face(self) -> El {
         let Button { l, size, .. } = self;
         let c = colors(l, self.variant, self.danger);
-        let glyph = |g: &'static Icon| icon(g, size.icon()).color(c.ink).shrink_by(0.0);
+        let glyph = |g: &'static Icon| icon(g, l.sign(size.icon())).color(c.ink).shrink_by(0.0);
         let mut b = row()
-            .h(size.height())
+            .h(l.tall(size.height()))
             .px(size.pad())
             .gap(6.0)
             .center()
@@ -225,7 +224,7 @@ impl<'a> Button<'a> {
         b = b.children(self.mark);
         b = b.child(text(self.words).font(l.font(size.text(), if self.selected { 600.0 } else { 550.0 })).color(c.ink).truncate().min_w(0.0));
         if !self.keys.is_empty() {
-            b = b.child(text(self.keys).font(l.font(size.text() - 1.0, 450.0)).color(l.quiet).shrink_by(0.0));
+            b = b.child(text(self.keys).font(l.font(Text::Note, 450.0)).color(l.quiet).shrink_by(0.0));
         }
         if let Some(g) = self.trail {
             b = b.child(glyph(g));
@@ -320,7 +319,7 @@ impl<'a> IconButton<'a> {
             .shrink_by(0.0)
             .radius(if self.small { (control - 3.0).max(0.0) } else { Size::Small.radius(control) })
             .fill(if self.open { c.hover } else { c.fill })
-            .child(icon(self.glyph, size).color(rest).group_color(if self.disabled { rest } else { lit }));
+            .child(icon(self.glyph, l.sign(size)).color(rest).group_color(if self.disabled { rest } else { lit }));
         let face = if self.disabled { face.opacity(0.40) } else { face.hover_group().hover_fill(c.hover).cursor(Cursor::Pointer) };
         rune_headless::Button::new(face).label(self.label).disabled(self.disabled).on_press(f).build()
     }

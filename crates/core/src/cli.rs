@@ -223,6 +223,7 @@ pub enum ThemeCmd {
     Show,
     Transparency(String),
     Scheme(String),
+    TextSize(String),
     SpaceColor(String),
 }
 
@@ -1026,12 +1027,13 @@ fn parse_theme(args: &[String]) -> Result<ThemeCmd, String> {
         None | Some("show") => Ok(ThemeCmd::Show),
         Some("transparency") | Some("glass") => Ok(ThemeCmd::Transparency(arg_at(args, 1, "usage: lointain theme transparency <none|low|medium|high>")?)),
         Some("scheme") | Some("pages") => Ok(ThemeCmd::Scheme(arg_at(args, 1, "usage: lointain theme scheme <system|light|dark>")?)),
+        Some("text-size") | Some("text") => Ok(ThemeCmd::TextSize(arg_at(args, 1, "usage: lointain theme text-size <default|large|largest>")?)),
         Some("space-color") | Some("color") | Some("colour") => Ok(ThemeCmd::SpaceColor(arg_at(
             args,
             1,
             "usage: lointain theme color <grey|blue|pink|green|sand|lilac|stone|#rrggbb|none>",
         )?)),
-        Some(other) => Err(format!("unknown theme subcommand '{other}' (expected show, transparency, scheme, color)")),
+        Some(other) => Err(format!("unknown theme subcommand '{other}' (expected show, transparency, scheme, text-size, color)")),
     }
 }
 
@@ -1197,7 +1199,7 @@ APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
-  theme [cmd]          show | transparency <level> | scheme <mode> | color <name|hex|none>
+  theme [cmd]          show | transparency <level> | scheme <mode> | text-size <size> | color <name|hex|none>
   extensions [cmd]     list | add <folder> | remove <folder> | pin <id> | unpin <id>
                        Live, through Chromium (same as Settings → Extensions):
                        info [ext] | settings [ext] | enable <ext> | disable <ext>

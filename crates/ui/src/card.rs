@@ -1,6 +1,7 @@
 //! What a page is laid out with: the card, the row with a control at its end, the line between two
 //! things, and what a list says when it has nothing to show.
 
+use crate::Text;
 use rune::{El, Icon, col, el, icon, row, text};
 
 use crate::Look;
@@ -132,7 +133,7 @@ impl<'a> Card<'a> {
 
 /// A card's title, for words that take its place.
 pub fn heading(l: &Look, words: impl Into<String>) -> El {
-    text(words.into()).font(l.font(13.5, 650.0)).color(l.foreground)
+    text(words.into()).font(l.font(Text::Body, 650.0)).color(l.foreground)
 }
 
 // ---- Divider ------------------------------------------------------------------------------------
@@ -185,7 +186,7 @@ impl<'a> ControlRow<'a> {
     /// The row, with `control` at its end.
     pub fn control(self, control: El) -> El {
         let l = self.l;
-        let font = if self.note.is_some() { l.font(13.0, 550.0) } else { l.body() };
+        let font = if self.note.is_some() { l.font(Text::Body, 550.0) } else { l.body() };
         let mut words = col().min_w(0.0).gap(2.0).child(text(self.title).font(font).color(l.foreground).wrap());
         if let Some(note) = self.note {
             words = words.child(text(note).font(l.small()).color(l.muted_foreground).wrap());
@@ -243,7 +244,7 @@ impl<'a> EmptyState<'a> {
     /// The empty state, in the middle of the width it is given.
     pub fn view(self) -> El {
         let EmptyState { l, compact, .. } = self;
-        let (gap, glyph, title, words) = if compact { (6.0, 22.0, 13.0, 11.5) } else { (10.0, 26.0, 14.0, 12.0) };
+        let (gap, glyph, title, words) = if compact { (6.0, 22.0, Text::Body, Text::Note) } else { (10.0, 26.0, Text::Title, Text::Detail) };
         let mut c = col().w_full().min_w(0.0).items_center().gap(gap);
         if let Some(g) = self.icon {
             c = c.child(icon(g, glyph).color(l.quiet));

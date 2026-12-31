@@ -20,7 +20,10 @@ use crate::look::Look;
 use crate::state::State;
 
 /// The key list's height at the foot of the sidebar, in the Spaces footer's place.
-pub const LEGEND_HEIGHT: f32 = lointain_ui::sidebar::KEYS_FOOT_H;
+pub fn legend_height(t: &lointain_core::theme::Theme) -> f32 {
+    let height = t.tall(lointain_ui::sidebar::KEYS_FOOT_H);
+    if t.font.scale > 1.0 { height + t.tall(20.0) } else { height }
+}
 
 /// How long after our own step a page taking the keys is Chromium's doing (a page just shown).
 const GRAB_SECS: f64 = 2.0;
@@ -594,5 +597,8 @@ pub fn legend(s: &State, l: &Look) -> El {
     let back = if on.back == Back::Page && s.b.current().active.is_some_and(|t| !s.is_native_tab(t)) { "Page" } else { "Back" };
     let hint = |k: &str, w: &str| lointain_ui::sidebar::key_hint(l, k, w);
     let letters = vec![hint("K", keep), hint("L", let_go)];
-    lointain_ui::sidebar::keys_foot(l, vec![vec![hint("↑↓", "Move"), hint("↵", open), hint("esc", back)], letters]).key("sidebar-keys").role("group").label("Sidebar keys")
+    let (moves, out) = (vec![hint("↑↓", "Move"), hint("↵", open)], vec![hint("esc", back)]);
+    // Larger words leave no room for three of them in a line.
+    let lines = if s.theme.font.scale > 1.0 { vec![moves, letters, out] } else { vec![moves.into_iter().chain(out).collect(), letters] };
+    lointain_ui::sidebar::keys_foot(l, lines).key("sidebar-keys").role("group").label("Sidebar keys")
 }

@@ -8,6 +8,7 @@
 //! reload, inspect, errors and loading an unpacked folder (Chromium loads it at once). Before Chromium answers (or in a headless scene with no
 //! snapshot), the rows come from the files on disk and the controls that need Chromium wait.
 
+use crate::look::Text;
 use lointain_core::ext_manage::{ExtCommand, ExtInfo, ExtOp, HostAccess, keybinding_glyphs, site_label, site_pattern};
 
 use lointain_ui::field::Field;
@@ -48,7 +49,7 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
         open_store(s, CHROME_WEB_STORE);
         tx.animated();
     }).key("settings-ext-store");
-    let keys_btn = Button::new(l, "Keyboard shortcuts").small().icon(&icons::KEYBOARD).press(|s: &mut State, tx| {
+    let keys_btn = Button::new(l, "Keyboard shortcuts").small().press(|s: &mut State, tx| {
         s.ext_manager.shortcuts = true;
         s.ext_manager.recording_shortcut = None;
         tx.animated();
@@ -172,13 +173,13 @@ fn developer_tools(s: &State, l: &Look) -> El {
             tools = tools.child(
                 row()
                     .key(key)
-                    .h(24.0)
+                    .h(l.tall(24.0))
                     .pl(8.0)
                     .gap(4.0)
                     .center_y()
                     .radius(6.0)
                     .fill(l.muted)
-                    .child(text(display_path(&abs)).font(l.font(11.5, 500.0)).color(l.foreground).truncate().max_w(260.0))
+                    .child(text(display_path(&abs)).font(l.font(Text::Note, 500.0)).color(l.foreground).truncate().max_w(260.0))
                     .child(
                         IconButton::new(l, &icons::CLOSE, format!("Don't load {raw}")).small().press(move |s: &mut State, tx: &mut Tx| {
                             crate::ext_manager::forget_unpacked(s, &folder);
@@ -213,11 +214,11 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, compact: bool, narrow: bool, stack
         .min_w(0.0)
         .gap(6.0)
         .center_y()
-        .child(text(m.name.clone()).font(l.font(13.0, 550.0)).color(if enabled { l.foreground } else { l.muted_foreground }).truncate().min_w(0.0).shrink());
+        .child(text(m.name.clone()).font(l.font(Text::Body, 550.0)).color(if enabled { l.foreground } else { l.muted_foreground }).truncate().min_w(0.0).shrink());
     if let Some(i) = m.info
         && !i.version.is_empty()
     {
-        title_line = title_line.child(text(i.version.clone()).font(l.font(11.0, 450.0)).color(l.muted_foreground).shrink_by(0.0));
+        title_line = title_line.child(text(i.version.clone()).font(l.font(Text::Note, 450.0)).color(l.muted_foreground).shrink_by(0.0));
     }
     let kind = match m.ext {
         Some(e) if e.popup => Some("Popup"),
@@ -243,7 +244,7 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, compact: bool, narrow: bool, stack
         .min_w(0.0)
         .gap(1.0)
         .child(title_line)
-        .child(text(summary).key(format!("settings-ext-summary-{}", m.id)).font(l.font(11.5, 450.0)).color(l.muted_foreground).truncate());
+        .child(text(summary).key(format!("settings-ext-summary-{}", m.id)).font(l.font(Text::Note, 450.0)).color(l.muted_foreground).truncate());
 
     let mut ctrls: Vec<El> = vec![];
     if let Some(e) = m.ext
@@ -343,7 +344,7 @@ fn details(s: &State, l: &Look, m: &RowModel, narrow: bool, dev: bool) -> El {
         d = d.child(site_access(s, l, i, access));
     }
     if !i.permissions.is_empty() {
-        let mut list = col().w_full().min_w(0.0).gap(3.0).child(text("Permissions").font(l.font(12.0, 600.0)).color(l.foreground));
+        let mut list = col().w_full().min_w(0.0).gap(3.0).child(text("Permissions").font(l.font(Text::Detail, 600.0)).color(l.foreground));
         for p in &i.permissions {
             list = list.child(text(format!("• {p}")).font(l.small()).color(l.muted_foreground).wrap());
         }
@@ -385,8 +386,8 @@ fn switch_row(l: &Look, title: &str, note: &str, key: String, on: bool, f: impl 
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(1.0)
-                .child(text(title.to_string()).font(l.font(12.5, 540.0)).color(l.foreground).wrap())
-                .child(text(note.to_string()).font(l.font(11.5, 430.0)).color(l.muted_foreground).wrap()),
+                .child(text(title.to_string()).font(l.font(Text::Detail, 540.0)).color(l.foreground).wrap())
+                .child(text(note.to_string()).font(l.font(Text::Note, 430.0)).color(l.muted_foreground).wrap()),
         )
         .child(Switch::new(l, label).on(on).press(move |s: &mut State, tx| {
             f(s);
@@ -409,7 +410,7 @@ fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
             .focusable(true)
             .focus_selected(on)
             .label(a.label())
-            .h(26.0)
+            .h(l.tall(26.0))
             .px(10.0)
             .center()
             .radius((r - 2.0).max(4.0))
@@ -420,7 +421,7 @@ fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
                 }
                 tx.animated();
             })
-            .child(text(a.label()).font(l.font(11.5, if on { 600.0 } else { 500.0 })).color(if on { l.foreground } else { l.muted_foreground }));
+            .child(text(a.label()).font(l.font(Text::Note, if on { 600.0 } else { 500.0 })).color(if on { l.foreground } else { l.muted_foreground }));
         if on {
             b = b.fill(l.raised).shade(l.shadow_control);
         } else {
@@ -433,7 +434,7 @@ fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
         .w_full()
         .min_w(0.0)
         .gap(8.0)
-        .child(text("Site access").font(l.font(12.0, 600.0)).color(l.foreground))
+        .child(text("Site access").font(l.font(Text::Detail, 600.0)).color(l.foreground))
         .child(row().w_full().min_w(0.0).flex_wrap().child(seg));
 
     if current == HostAccess::OnSpecificSites {
@@ -453,7 +454,7 @@ fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
                     .gap(10.0)
                     .center_y()
                     .child(icon(&icons::GLOBE, 13.0).color(l.muted_foreground))
-                    .child(text(site_label(&site)).font(l.font(12.0, 500.0)).color(l.foreground).truncate().grow(1.0).min_w(0.0))
+                    .child(text(site_label(&site)).font(l.font(Text::Detail, 500.0)).color(l.foreground).truncate().grow(1.0).min_w(0.0))
                     .child(Switch::new(l, format!("Allow on {}", site_label(&site))).on(granted).press(move |s: &mut State, tx| {
                         let now = s.ext_bridge.snapshot.as_ref().and_then(|x| x.item(&id)).is_some_and(|i| i.hosts.iter().any(|h| h.site == pattern && h.granted));
                         let op = if now { ExtOp::RevokeSite { id: id.clone(), site: pattern.clone() } } else { ExtOp::AllowSite { id: id.clone(), site: pattern.clone() } };
@@ -514,9 +515,9 @@ pub fn add_typed_site(s: &mut State, id: &str) {
 /// Developer mode's details: the id, the folder, errors, reload and inspect.
 fn developer_details(l: &Look, i: &ExtInfo) -> El {
     let mut c = col().key(format!("settings-ext-dev-{}", i.id)).w_full().min_w(0.0).gap(6.0).padding(10.0).radius(8.0).fill(l.muted);
-    c = c.child(row().gap(6.0).center_y().child(text("ID").font(l.font(11.5, 600.0)).color(l.muted_foreground)).child(text(i.id.clone()).font(l.font(11.5, 500.0)).color(l.foreground)));
+    c = c.child(row().gap(6.0).center_y().child(text("ID").font(l.font(Text::Note, 600.0)).color(l.muted_foreground)).child(text(i.id.clone()).font(l.font(Text::Note, 500.0)).color(l.foreground)));
     if let Some(p) = &i.path {
-        c = c.child(row().gap(6.0).center_y().min_w(0.0).child(text("Folder").font(l.font(11.5, 600.0)).color(l.muted_foreground)).child(text(p.clone()).font(l.font(11.5, 500.0)).color(l.foreground).truncate().min_w(0.0)));
+        c = c.child(row().gap(6.0).center_y().min_w(0.0).child(text("Folder").font(l.font(Text::Note, 600.0)).color(l.muted_foreground)).child(text(p.clone()).font(l.font(Text::Note, 500.0)).color(l.foreground).truncate().min_w(0.0)));
     }
     let id = i.id.clone();
     let mut tools = row().w_full().min_w(0.0).gap(6.0).flex_wrap().center_y();
@@ -576,11 +577,12 @@ fn footer(s: &State, l: &Look, i: &ExtInfo) -> El {
                 row()
                     .key(format!("settings-ext-remove-asking-{id}"))
                     .min_w(0.0)
+                    .max_w_full()
                     .shrink()
                     .gap(6.0)
                     .center_y()
                     .child(icon(&icons::ALERT, 13.0).color(l.danger_ink))
-                    .child(text(ask).font(l.font(12.0, 550.0)).color(l.foreground).wrap()),
+                    .child(text(ask).font(l.font(Text::Detail, 550.0)).color(l.foreground).wrap().min_w(0.0).shrink()),
             )
             .child(
                 Button::new(l, "Keep it").press(|s: &mut State, tx| {
@@ -649,7 +651,7 @@ pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool) -
                     .pb(4.0)
                     .gap(8.0)
                     .center_y()
-                    .child(text(i.name.clone()).font(l.font(13.0, 600.0)).color(l.foreground).truncate().min_w(0.0)),
+                    .child(text(i.name.clone()).font(l.font(Text::Body, 600.0)).color(l.foreground).truncate().min_w(0.0)),
             );
         for c in &i.commands {
             body = body.child(command_row(s, l, i, c, narrow));
@@ -670,13 +672,13 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
     if recording {
         keys = keys.child(
             row()
-                .h(26.0)
+                .h(l.tall(26.0))
                 .px(11.0)
                 .center_y()
                 .radius(13.0)
                 .fill(l.card)
                 .border(1.0, accent)
-                .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(11.5, 550.0)).color(super::view::accent_words(l))),
+                .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(Text::Note, 550.0)).color(super::view::accent_words(l))),
         );
     } else if c.keybinding.is_empty() {
         keys = keys.child(text("Not set").font(l.small()).color(l.quiet));
@@ -709,8 +711,8 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
         .grow(1.0)
         .min_w(0.0)
         .gap(1.0)
-        .child(text(c.title()).font(l.font(12.5, 520.0)).color(l.foreground).truncate())
-        .child(text(if c.action { "Opens its popup".to_string() } else { c.name.clone() }).font(l.font(11.0, 450.0)).color(l.muted_foreground).truncate());
+        .child(text(c.title()).font(l.font(Text::Detail, 520.0)).color(l.foreground).truncate())
+        .child(text(if c.action { "Opens its popup".to_string() } else { c.name.clone() }).font(l.font(Text::Note, 450.0)).color(l.muted_foreground).truncate());
     let mut out = col()
         .key(format!("settings-ext-command-{key}"))
         .w_full()
@@ -737,7 +739,7 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
                 .checked(on)
                 .focusable(true)
                 .label(label)
-                .h(24.0)
+                .h(l.tall(24.0))
                 .px(9.0)
                 .center()
                 .radius((r - 2.0).max(4.0))
@@ -749,7 +751,7 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
                     }
                     tx.animated();
                 })
-                .child(text(label).font(l.font(11.0, if on { 600.0 } else { 500.0 })).color(if on { l.foreground } else { l.muted_foreground }));
+                .child(text(label).font(l.font(Text::Note, if on { 600.0 } else { 500.0 })).color(if on { l.foreground } else { l.muted_foreground }));
             if on {
                 b = b.fill(l.raised).shade(l.shadow_control);
             } else {
@@ -757,7 +759,7 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
             }
             seg = seg.child(b);
         }
-        out = out.child(row().w_full().min_w(0.0).gap(8.0).center_y().child(text("Works").font(l.font(11.5, 500.0)).color(l.muted_foreground)).child(seg));
+        out = out.child(row().w_full().min_w(0.0).gap(8.0).center_y().child(text("Works").font(l.font(Text::Note, 500.0)).color(l.muted_foreground)).child(seg));
     }
     out
 }

@@ -259,7 +259,7 @@ examples! {
     /// The switch goes at the end of the row, after the words that say what is on.
     fn switch_row(l, s) {
         row().w_full().max_w(420.0).gap(16.0).center_y()
-            .child(text("Swipe between Spaces").font(l.font(13.5, 500.0)).color(l.foreground).grow(1.0))
+            .child(text("Swipe between Spaces").font(l.fixed(13.5, 500.0)).color(l.foreground).grow(1.0))
             .child(Switch::new(l, "Swipe between Spaces").on(s.swipe).press(|s: &mut State, _| s.swipe = !s.swipe))
     }
 
@@ -274,14 +274,14 @@ examples! {
     /// Named for what is on
     fn do_name_what_is_on(l, s) {
         row().gap(16.0).center_y()
-            .child(text("Show downloads in the sidebar").font(l.font(13.5, 500.0)).color(l.foreground))
+            .child(text("Show downloads in the sidebar").font(l.fixed(13.5, 500.0)).color(l.foreground))
             .child(Switch::new(l, "Show downloads in the sidebar").on(s.pdfs).press(|s: &mut State, _| s.pdfs = !s.pdfs))
     }
 
     /// Named for what is off
     fn dont_name_a_negative(l, s) {
         row().gap(16.0).center_y()
-            .child(text("Don’t hide downloads").font(l.font(13.5, 500.0)).color(l.foreground))
+            .child(text("Don’t hide downloads").font(l.fixed(13.5, 500.0)).color(l.foreground))
             .child(Switch::new(l, "Don't hide downloads").on(s.pdfs).press(|s: &mut State, _| s.pdfs = !s.pdfs))
     }
 
@@ -438,7 +438,7 @@ examples! {
     fn field_error(l, s) {
         col().gap(6.0)
             .child(Field::new(l, "hex", "Colour", &s.hex).mono(true).error(s.hex.text.len() != 7).edit(|s: &mut State| &mut s.hex).w(160.0))
-            .child(text("Use six letters or digits, like #A1B2C3").font(l.font(12.0, 450.0)).color(l.muted_foreground))
+            .child(text("Use six letters or digits, like #A1B2C3").font(l.fixed(12.0, 450.0)).color(l.muted_foreground))
     }
 
     /// Size
@@ -474,7 +474,7 @@ examples! {
     fn text_area_error(l, s) {
         col().gap(6.0)
             .child(TextArea::new(l, "note-err", "Your words", &s.bad_note).placeholder("What happened?").error(s.bad_note.text.trim().is_empty()).edit(|s: &mut State| &mut s.bad_note).w(300.0))
-            .child(text("Write a few words first.").font(l.font(12.0, 450.0)).color(l.muted_foreground))
+            .child(text("Write a few words first.").font(l.fixed(12.0, 450.0)).color(l.muted_foreground))
     }
 
     /// Disabled
@@ -490,7 +490,7 @@ examples! {
     /// A label that stays
     fn do_label_the_field(l, s) {
         col().gap(6.0)
-            .child(text("Home page").font(l.font(13.0, 550.0)).color(l.foreground))
+            .child(text("Home page").font(l.fixed(13.0, 550.0)).color(l.foreground))
             .child(Field::new(l, "home", "Home page", &s.home).placeholder("https://example.com").edit(|s: &mut State| &mut s.home).w(220.0))
     }
 
@@ -511,7 +511,7 @@ examples! {
             row().gap(12.0).h(34.0).center_y()
                 .role("checkbox").checked(on).label(name).focusable(true).press_on_return()
                 .child(Checkbox::new(l, name).on(on).face())
-                .child(text(name).font(l.font(13.5, 500.0)).color(l.foreground))
+                .child(text(name).font(l.fixed(13.5, 500.0)).color(l.foreground))
         };
         col()
             .child(line("Hiking routes", s.swipe).on_press(|s: &mut State| s.swipe = !s.swipe))
@@ -541,7 +541,7 @@ examples! {
                 .edit(|s: &mut State| &mut s.tried))
             .child(row().gap(8.0).center_y()
                 .child(Dot::new(l, color(&s.kept)).size(12.0).view())
-                .child(text("Italy trip").font(l.font(13.5, 500.0)).color(l.foreground)))
+                .child(text("Italy trip").font(l.fixed(13.5, 500.0)).color(l.foreground)))
     }
 
     /// Under swatches
@@ -1059,7 +1059,7 @@ examples! {
     fn plain_popover(l, _) {
         let zoom = row().padding(8.0).gap(2.0).center_y()
             .child(IconButton::new(l, &icons::MINUS, "Zoom out").press(open))
-            .child(row().w(52.0).center().child(text("125%").font(l.font(13.0, 550.0)).color(l.foreground)))
+            .child(row().w(52.0).center().child(text("125%").font(l.fixed(13.0, 550.0)).color(l.foreground)))
             .child(IconButton::new(l, &icons::PLUS, "Zoom in").press(open))
             .child(Button::new(l, "Reset").small().press(open));
         Popover::new(l, "Page zoom").body(zoom).view()
@@ -1402,9 +1402,9 @@ examples! {
             .key("query")
             .on_edit(|s: &mut State| &mut s.query);
         let head = bar::head()
-            .child(bar::beside("lead", parts.lead(&icons::SEARCH)))
-            .child(bar::field_slot(field, None))
-            .child(bar::beside("count", bar::count(l, "2 results")));
+            .child(bar::beside(l, "lead", parts.lead(&icons::SEARCH)))
+            .child(bar::field_slot(l, field, None))
+            .child(bar::beside(l, "count", bar::count(l, "2 results")));
         let row = |row: ResultRow, detail, glyph, verb| {
             let mark = icon(glyph, 16.0).color(l.muted_foreground);
             row.view([row.lead(mark), row.words(detail), row.digit(), row.action(verb, None)])
@@ -1447,10 +1447,10 @@ examples! {
                 true
             });
         let mut head = bar::head()
-            .child(bar::beside("lead", parts.lead(&icons::SEARCH)))
-            .child(bar::field_slot(field, None));
+            .child(bar::beside(l, "lead", parts.lead(&icons::SEARCH)))
+            .child(bar::field_slot(l, field, None));
         if let Some(i) = s.opened {
-            head = head.child(bar::beside("count", bar::count(l, format!("Opened {}", PAGES[i]))));
+            head = head.child(bar::beside(l, "count", bar::count(l, format!("Opened {}", PAGES[i]))));
         }
         let rows = PAGES.iter().enumerate().map(|(i, title)| {
             let row = ResultRow::new(l, *title).selected(i == s.pick);
@@ -1523,9 +1523,9 @@ examples! {
             .key("filter-space")
             .on_edit(|s: &mut State| &mut s.filter_space);
         let head = bar::head()
-            .child(bar::beside("scope", parts.chip(ScopeLead::Dot(l.space), "Italy trip")))
-            .child(bar::field_slot(field, None))
-            .child(bar::beside("back", IconButton::new(l, &icons::BACKSPACE, "Back").press(open)));
+            .child(bar::beside(l, "scope", parts.chip(ScopeLead::Dot(l.space), "Italy trip")))
+            .child(bar::field_slot(l, field, None))
+            .child(bar::beside(l, "back", IconButton::new(l, &icons::BACKSPACE, "Back").press(open)));
         let row = |row: ResultRow, detail, glyph| {
             let row = row.two_lines(true);
             let mark = icon(glyph, 16.0).color(l.muted_foreground);
@@ -1546,8 +1546,8 @@ examples! {
             .key("confirm")
             .on_edit(|s: &mut State| &mut s.confirm);
         let head = bar::head()
-            .child(bar::beside("scope", parts.chip(ScopeLead::Command(&icons::TRASH), "Reset settings")))
-            .child(bar::field_slot(field, None));
+            .child(bar::beside(l, "scope", parts.chip(ScopeLead::Command(&icons::TRASH), "Reset settings")))
+            .child(bar::field_slot(l, field, None));
         let reset = ResultRow::new(l, "Reset all settings to defaults").two_lines(true).selected(true).danger(true);
         let bin = icon(&icons::TRASH, 17.0).color(l.danger_tone().ink);
         let cancel = ResultRow::new(l, "Cancel").two_lines(true);

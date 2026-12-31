@@ -12,6 +12,7 @@
 //! - Records targeted atomic Undo (`UndoKind::BulkMoveTabs`) restoring original positions, folder
 //!   membership, splits, and focus without clobbering unrelated work.
 
+use crate::look::Text;
 use std::collections::HashSet;
 
 use lointain_core::{FolderId, Placement, Section, Space, SpaceId, Split, TabId};
@@ -264,8 +265,8 @@ pub fn stacked_lifted_badge(
     // Compact numeric count badge at top-right (`right: -6px; top: -6px` in `drag.html`).
     let count_pill = row()
         .key("lifted-count")
-        .min_w(16.0)
-        .h(16.0)
+        .min_w(l.tall(16.0))
+        .h(l.tall(16.0))
         .px(3.5)
         .center()
         .radius(8.0)
@@ -276,7 +277,7 @@ pub fn stacked_lifted_badge(
         .transition(Transition::none())
         .child(
             text(count.to_string())
-                .font(l.font(10.0, 680.0))
+                .font(l.font(Text::Note, 680.0))
                 .color(pill_fg),
         );
 

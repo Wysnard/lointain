@@ -60,7 +60,7 @@ APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
-  theme [cmd]          show | transparency <level> | scheme <mode> | color <name|hex|none>
+  theme [cmd]          show | transparency <level> | scheme <mode> | text-size <size> | color <name|hex|none>
   extensions [cmd]     list | add <folder> | remove <folder> | pin <id> | unpin <id>
                        Live, through Chromium (same as Settings → Extensions):
                        info [ext] | settings [ext] | enable <ext> | disable <ext>
@@ -136,7 +136,7 @@ APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
-  theme [cmd]          show | transparency <level> | scheme <mode> | color <name|hex|none>
+  theme [cmd]          show | transparency <level> | scheme <mode> | text-size <size> | color <name|hex|none>
   extensions [cmd]     list | add <folder> | remove <folder> | pin <id> | unpin <id>
                        Live, through Chromium (same as Settings → Extensions):
                        info [ext] | settings [ext] | enable <ext> | disable <ext>
@@ -212,7 +212,7 @@ APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
-  theme [cmd]          show | transparency <level> | scheme <mode> | color <name|hex|none>
+  theme [cmd]          show | transparency <level> | scheme <mode> | text-size <size> | color <name|hex|none>
   extensions [cmd]     list | add <folder> | remove <folder> | pin <id> | unpin <id>
                        Live, through Chromium (same as Settings → Extensions):
                        info [ext] | settings [ext] | enable <ext> | disable <ext>
@@ -676,6 +676,10 @@ stdout:
 # button at the foot of the sidebar, or "colour" in the command bar.
 transparency = "medium"
 
+# How large Lointain's own text is: "default", "large" or "largest". Websites are not changed: zoom
+# them with Command and + or -. On Lointain's own pages those keys change this.
+text_size = "default"
+
 # Unpacked Chrome extensions to load at startup (folders with a manifest.json).
 # ~ is your home folder; relative paths are under this config folder.
 # Changes here apply at the next launch. You can also use chrome://extensions.
@@ -751,6 +755,7 @@ exit: Some(0)
 stdout:
 {
   "transparency": "medium",
+  "text_size": "default",
   "search": {
     "name": "DuckDuckGo",
     "url": "https://duckduckgo.com/?q={}",
@@ -810,6 +815,7 @@ downloads.preview_pdfs   On                       [bool (true|false)]
 history.keep_days        1 year                   [days (whole number, 0 = forever)]
 transparency             Medium                   [none|low|medium|high]
 pages.scheme             System                   [system|light|dark]
+text_size                Default                  [default|large|largest]
 icon_labels              Off                      [bool (true|false)]
 sidebar.side             Left                     [left|right]
 sidebar.visible          On                       [bool (true|false)]
@@ -888,6 +894,15 @@ stdout:
     "title": "Light or dark",
     "type": "system|light|dark",
     "value": "system"
+  },
+  {
+    "description": "How large Lointain's own text is. Websites keep their size",
+    "display": "Default",
+    "key": "text_size",
+    "section": "LOOK",
+    "title": "Text size",
+    "type": "default|large|largest",
+    "value": "default"
   },
   {
     "description": "Show short text captions on icon pickers in Settings and Welcome",
@@ -1072,19 +1087,19 @@ stderr:
 $ lointain --json config get spaces
 exit: Some(1)
 stdout:
-{"ok":false,"error":"unknown config key 'spaces'. Run `lointain config list` to see all 25 keys."}
+{"ok":false,"error":"unknown config key 'spaces'. Run `lointain config list` to see all 26 keys."}
 stderr:
 
 $ lointain config get nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys.
 
 $ lointain --json config get nope.key
 exit: Some(1)
 stdout:
-{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys."}
+{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys."}
 stderr:
 
 $ lointain config set transparency high
@@ -1145,6 +1160,7 @@ stdout:
       "max_awake": 0,
       "sleep_after": 120
     },
+    "text_size": "default",
     "transparency": "high"
   },
   "key": "pages.scheme",
@@ -1231,6 +1247,7 @@ stdout:
       "max_awake": 0,
       "sleep_after": 120
     },
+    "text_size": "default",
     "transparency": "medium"
   },
   "reset": "transparency",
@@ -1242,7 +1259,7 @@ $ lointain config reset nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys.
 
 $ lointain --json config reset
 exit: Some(0)
@@ -1298,6 +1315,7 @@ stdout:
       "max_awake": 0,
       "sleep_after": 120
     },
+    "text_size": "default",
     "transparency": "medium"
   },
   "preserved": [
@@ -2220,6 +2238,7 @@ exit: Some(0)
 stdout:
 transparency: medium
 pages.scheme: system
+text_size: default
 stderr:
 
 $ lointain --json theme show
@@ -2227,6 +2246,7 @@ exit: Some(0)
 stdout:
 {
   "pages_scheme": "system",
+  "text_size": "default",
   "transparency": "medium"
 }
 stderr:

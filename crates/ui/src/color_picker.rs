@@ -1,6 +1,7 @@
 //! The colour picker: any colour at all, by eye or by its code, and the round swatches that offer a
 //! few good ones beside it.
 
+use crate::Text;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
@@ -406,7 +407,7 @@ impl<'a, S: 'static> ColorPicker<'a, S> {
             return all;
         }
         let wrong = text("Enter 3 or 6 hex digits.").key(format!("{key}-error")).role("alert");
-        all.child(wrong.font(l.font(11.0, 500.0)).color(l.danger_ink).px(2.0))
+        all.child(wrong.font(l.font(Text::Note, 500.0)).color(l.danger_ink).px(2.0))
     }
 }
 
@@ -483,7 +484,7 @@ impl<'a> Swatch<'a> {
             } else {
                 l.on_dark
             };
-            dot = dot.child(text("#").font(l.font(sign, 580.0)).color(ink));
+            dot = dot.child(text("#").font(l.fixed(sign, 580.0)).color(ink));
         }
         // A shade deeper than the colour. A grey's own would be too faint to see.
         let lab = colour.to_oklab();
@@ -497,7 +498,7 @@ impl<'a> Swatch<'a> {
             .hover_fill(l.accent)
             .child(dot);
         b = if named {
-            let words = text(label.clone()).font(l.font(12.0, if on { 650.0 } else { 500.0 })).color(l.foreground);
+            let words = text(label.clone()).font(l.font(Text::Detail, if on { 650.0 } else { 500.0 })).color(l.foreground);
             let b = b.pl(6.0).pr(10.0).gap(6.0).child(words);
             if on { b.fill(l.tint_lit(colour)).border(line, ring) } else { b.fill(l.muted).border(1.0, l.border) }
         } else {

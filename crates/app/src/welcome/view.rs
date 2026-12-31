@@ -1,3 +1,4 @@
+use crate::look::Text;
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::button::Button;
 use lointain_ui::wizard::{self, Fit, Wizard};
@@ -87,7 +88,7 @@ fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
     let subtitle = wizard::lead(l, fit, "Explore the browser before you set it up. Choose a feature to see it in action.");
 
     let choice_py = fit.pick(13.0, 10.0, 8.0);
-    let choice_font = l.font(if fit.narrow { 14.0 } else { 15.0 }, 520.0);
+    let choice_font = l.font(if fit.narrow { Text::Body } else { Text::Title }, 520.0);
 
     let mut choices = col().key("welcome-demo-choices").role("radiogroup").label("Feature demonstrations").w_full().gap(2.0);
     for demo in DemoView::ALL.into_iter().take(demos(s)) {
@@ -137,7 +138,7 @@ fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
                     el().w_full().pl(47.0).pr(14.0).pb(if fit.short { 8.0 } else { 12.0 }).child(
                         text(AGENT_STATEMENT)
                             .key("welcome-agent-statement")
-                            .font(l.font(13.0, 440.0).lh(13.0 * 1.45))
+                            .font(l.font(Text::Detail, 440.0).lh(l.tall(19.0)))
                             .color(l.foreground)
                             .wrap()
                             .w_full(),
@@ -161,7 +162,7 @@ fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
         .pt(if fit.tiny { 8.0 } else { 14.0 })
         .child(
             text(s.welcome.demo.tip(&bar_hint))
-                .font(l.font(13.0, 420.0).lh(13.0 * 1.45))
+                .font(l.font(Text::Detail, 420.0).lh(l.tall(19.0)))
                 .color(l.muted_foreground)
                 .wrap()
                 .w_full(),
@@ -202,7 +203,7 @@ fn key_chip(l: &Look, keys: &str) -> El {
         .radius(5.0)
         .fill(l.card)
         .border(1.0, l.border)
-        .child(text(keys.to_string()).font(l.font(12.5, 450.0)).color(l.foreground))
+        .child(text(keys.to_string()).font(l.font(Text::Detail, 450.0)).color(l.foreground))
 }
 
 fn format_kbd_spaced(hint: &str) -> String {
@@ -216,8 +217,8 @@ fn format_kbd_spaced(hint: &str) -> String {
 // ---- Step 2: Make it yours (real search, 7 swatches, agent, passwords, import, default) ---------
 
 fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
-    let row_py = fit.pick(11.0, 9.0, 7.0);
-    let label_font = l.font(if fit.narrow { 14.0 } else { 15.0 }, 560.0);
+    let row_py = fit.pick(10.0, 9.0, 7.0);
+    let label_font = l.font(if fit.narrow { Text::Body } else { Text::Title }, 560.0);
 
     let heading = title(l, fit, "Make it yours");
 
@@ -340,7 +341,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
                     col()
                         .gap(4.0)
                         .child(text(format!("{space_name} Space")).font(label_font).color(l.foreground))
-                        .child(text(cur_colour_name).key("welcome-colour-name").font(l.font(13.0, 420.0)).color(l.muted_foreground)),
+                        .child(text(cur_colour_name).key("welcome-colour-name").font(l.font(Text::Detail, 420.0)).color(l.muted_foreground)),
                 )
                 .child(spacer())
                 .child(swatches),
@@ -411,7 +412,7 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
         .label(if can_undo { format!("Undo moving in from {}", source.name()) } else if needs_access { "Choose a bookmarks file".to_string() } else { format!("Move in from {}", source.name()) })
         .key("welcome-import-btn");
 
-    let note = text(note_text).key("welcome-import-note").font(l.font(13.0, 420.0)).color(note_color).wrap().w_full();
+    let note = text(note_text).key("welcome-import-note").font(l.font(Text::Detail, 420.0)).color(note_color).wrap().w_full();
     let allow = needs_access.then(|| {
         Button::new(l, "Allow…")
             .press(|s: &mut State, tx: &mut rune::Tx| {
@@ -423,10 +424,10 @@ fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
             .label("Allow Full Disk Access in System Settings")
             .key("welcome-import-allow")
     });
-    let import_controls = row().gap(8.0).center_y().child(source_trigger).children(allow).child(import_btn);
+    let import_controls = row().gap(8.0).center_y().flex_wrap().child(source_trigger).children(allow).child(import_btn);
     // What comes is a long line, so it has the whole width under the controls.
     let title = text("Move in from").font(label_font).color(l.foreground);
-    let rows = if fit.narrow {
+    let rows = if fit.narrow || l.t.font.scale > 1.0 {
         col().w_full().gap(10.0).child(col().w_full().min_w(0.0).gap(4.0).child(title).child(note)).child(import_controls)
     } else {
         col().w_full().gap(4.0).child(row().w_full().gap(8.0).center_y().child(title).child(spacer()).child(import_controls)).child(note)
@@ -459,7 +460,7 @@ fn choice_row(l: &Look, fit: Fit, py: f32, name: &'static str, note: El, control
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(4.0)
-                    .child(text(name).font(l.font(if fit.narrow { 14.0 } else { 15.0 }, 560.0)).color(l.foreground))
+                    .child(text(name).font(l.font(if fit.narrow { Text::Body } else { Text::Title }, 560.0)).color(l.foreground))
                     .child(note),
             )
             .child(controls.shrink_by(0.0)),
@@ -580,7 +581,7 @@ pub(crate) fn agent_button(setup: &Setup) -> &'static str {
 
 /// What a press here leads to, or led to, under the row it belongs to.
 fn more(l: &Look, key: &str, py: f32, words: String, color: Option<Color>) -> El {
-    let say = text(words).key(format!("{key}-say")).role("status").font(l.font(13.0, 420.0).lh(13.0 * 1.45));
+    let say = text(words).key(format!("{key}-say")).role("status").font(l.font(Text::Detail, 420.0).lh(l.tall(19.0)));
     row().key(format!("{key}-more")).w_full().pb(py).gap(12.0).center_y().child(say.color(color.unwrap_or(l.muted_foreground)).wrap().grow(1.0).min_w(0.0))
 }
 
@@ -591,7 +592,7 @@ fn agent_row(s: &State, l: &Look, fit: Fit, py: f32) -> El {
     // Of an agent nobody chose nothing is left to do.
     let need = setup.need().filter(|_| chosen);
     let ready = chosen && setup.ready();
-    let note_font = l.font(13.0, 420.0);
+    let note_font = l.font(Text::Detail, 420.0);
 
     let look = l.clone();
     let options = Provider::ALL.map(|p| {
@@ -676,7 +677,7 @@ fn password_row(s: &State, l: &Look, fit: Fit, py: f32) -> El {
         Some(_) => "Its Web Store page opens after setup",
         None => "Lointain saves no passwords itself",
     };
-    let note = text(note).key("welcome-passwords-note").font(l.font(13.0, 420.0)).color(l.muted_foreground).wrap().w_full();
+    let note = text(note).key("welcome-passwords-note").font(l.font(Text::Detail, 420.0)).color(l.muted_foreground).wrap().w_full();
     choice_row(l, fit, py, "Password manager", note, pick)
 }
 
@@ -699,7 +700,7 @@ fn default_row(s: &State, l: &Look, fit: Fit, py: f32) -> El {
         _ => (words, mark),
     };
     let note = row().w_full().gap(6.0).center_y().children(mark.map(|m| m.shrink_by(0.0))).child(
-        text(words).key("welcome-default-note").font(l.font(13.0, 420.0)).color(if is_default { l.good_ink } else if bad { l.danger_tone().ink } else { l.muted_foreground }).wrap().grow(1.0).w(0.0).min_w(0.0),
+        text(words).key("welcome-default-note").font(l.font(Text::Detail, 420.0)).color(if is_default { l.good_ink } else if bad { l.danger_tone().ink } else { l.muted_foreground }).wrap().grow(1.0).w(0.0).min_w(0.0),
     );
     let settings = (*now == DefaultBrowserStatus::NotBundled).then(|| {
         Button::new(l, "System Settings…").quiet().press(|s: &mut State, tx: &mut rune::Tx| {
@@ -982,7 +983,7 @@ fn arrived_preview(s: &State, sp: &lointain_core::Space, fig_w: f32, fig_h: f32)
     let l = &Look::new(&s.theme, sp.color(&s.theme));
     let side = fig_w * 0.197;
     let dot = |sp: &lointain_core::Space, size: f32| lointain_ui::labels::Dot::new(l, l.space_of(sp)).size(size * k).view();
-    let words = |t: String, size: f32, ink: Color| text(t).font(l.font(size * k, 460.0)).color(ink).truncate();
+    let words = |t: String, size: f32, ink: Color| text(t).font(l.fixed(size * k, 460.0)).color(ink).truncate();
     let line = |mark: El, t: String| row().w_full().h(34.0 * k).px(10.0 * k).gap(9.0 * k).center_y().child(mark).child(words(t, 13.5, l.foreground).grow(1.0).min_w(0.0));
     // Nothing was opened, so no site has shown its icon yet.
     let site = |size: f32| icon(&icons::GLOBE, size * k).color(l.muted_foreground);

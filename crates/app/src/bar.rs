@@ -13,6 +13,7 @@ use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Transition, Tx, col, el, icon, 
 
 // How the bar looks is `lointain_ui::bar`, shared with the site and the component docs. Here is
 // what it shows: the rows, the verbs, the keys, and the memos that keep a redraw cheap.
+use lointain_ui::Text;
 use lointain_ui::bar::{self as ui_bar, BarParts, CommandBar, Glass, SCOPED_ROW, ScopeLead, Spacing, hint};
 use lointain_ui::result_row::ResultRow;
 use lointain_ui::button::{Button, IconButton};
@@ -376,16 +377,16 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         field = field.active_descendant("bar-ask");
     }
 
-    let input_slot = ui_bar::field_slot(field, completion.as_ref().map(|c| parts.completion(&s.bar.query.text, &c.suffix)));
+    let input_slot = ui_bar::field_slot(&l, field, completion.as_ref().map(|c| parts.completion(&s.bar.query.text, &c.suffix)));
 
     let look_key = bar_look_hash(s, &l);
 
     let mut head = ui_bar::head();
     if let Some(sc) = scoped {
-        head = head.child(ui_bar::beside("head-scope", scope_chip(s, &l, look_key, sc, parts, tone.unwrap_or_else(|| l.quiet_tone())))).child(input_slot);
+        head = head.child(ui_bar::beside(&l, "head-scope", scope_chip(s, &l, look_key, sc, parts, tone.unwrap_or_else(|| l.quiet_tone())))).child(input_slot);
     } else {
         let glyph = if for_agent { icons::agent_el(&l, crate::agent_task::spoken_to(s).name(), 20.0) } else { leading_glyph(s, &l, vmode, items.get(sel), parts, tone) };
-        head = head.child(ui_bar::beside("head-lead", glyph)).child(input_slot);
+        head = head.child(ui_bar::beside(&l, "head-lead", glyph)).child(input_slot);
     }
 
     let can_scope_mode = matches!(s.bar.mode, BarMode::NewTab | BarMode::Edit | BarMode::NewSplit);
@@ -394,11 +395,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if scoped.is_some() {
         let on_shelf = followups.iter().filter(|f| matches!(f.target, FollowupTarget::Restore(_))).count();
         if on_shelf > 0 {
-            head = head.child(ui_bar::beside("head-shelf-count", memo("shelf-count", (on_shelf, look_key), || {
+            head = head.child(ui_bar::beside(&l, "head-shelf-count", memo("shelf-count", (on_shelf, look_key), || {
                 ui_bar::count(&l, format!("{on_shelf} item{}", if on_shelf == 1 { "" } else { "s" }))
             })));
         }
-        head = head.child(ui_bar::beside("head-scope-back", memo("scope-back", look_key, || {
+        head = head.child(ui_bar::beside(&l, "head-scope-back", memo("scope-back", look_key, || {
             IconButton::new(&l, &icons::BACKSPACE, "Back").secondary().press(|s: &mut State, tx: &mut rune::Tx| {
                 s.pop_bar_scope();
                 tx.instant();
@@ -407,7 +408,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else if !s.bar.query.text.trim().is_empty() && count > 0 && !lointain_core::agent_task::reads_as_task(&s.bar.query.text) {
         // Holding ⌥ hides it and leaves its room, so the words never wrap anew. Long ones have the
         // whole line.
-        let count = ui_bar::beside("head-bar-count", memo("bar-count", (count, look_key), || {
+        let count = ui_bar::beside(&l, "head-bar-count", memo("bar-count", (count, look_key), || {
             ui_bar::count(&l, format!("{count} result{}", if count == 1 { "" } else { "s" }))
         }));
         head = head.child(if for_agent { count.opacity(0.0).a11y_hidden() } else { count });
@@ -430,7 +431,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         _ => None,
     };
     if let Some(b) = badge {
-        head = head.child(ui_bar::beside("head-mode-badge", memo("mode-badge", (b, look_key), || ui_bar::place_badge(&l, &icons::SPLIT, b))));
+        head = head.child(ui_bar::beside(&l, "head-mode-badge", memo("mode-badge", (b, look_key), || ui_bar::place_badge(&l, &icons::SPLIT, b))));
     }
 
     let bar_w = s
@@ -452,10 +453,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let bottom = s.slot.map(|r| r[1] + r[3]).unwrap_or(800.0);
     let asks = crate::agent_task::words_in_bar(s);
     let busy = busy_here(s);
-    let ask_h = ui_bar::agent_h(if asks.is_none() { 0 } else if busy { 2 } else { 1 });
+    let ask_h = ui_bar::agent_h(&l, if asks.is_none() { 0 } else if busy { 2 } else { 1 });
     // It grows with the words: as tall as it was last drawn.
-    let head_h = cx.layout_size("input-slot").map_or(ui_bar::HEAD_H, |s| s[1]);
-    let room = (bottom - top - head_h - 1.0 - 1.0 - ui_bar::FOOT_H - ask_h - 6.0).max(SCOPED_ROW * 2.0 + 12.0);
+    let head_h = cx.layout_size("input-slot").map_or(l.tall(ui_bar::HEAD_H), |s| s[1]);
+    let room = (bottom - top - head_h - 1.0 - 1.0 - l.tall(ui_bar::FOOT_H) - ask_h - 6.0).max(l.tall(SCOPED_ROW) * 2.0 + 12.0);
     let space = parts.spacing();
     let (list_gap, row_h) = (space.gap, space.row);
     let mut list = parts.list();
@@ -468,7 +469,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         Vec::new()
     };
     let here = items.iter().filter(|it| it.kind == Kind::Here).count();
-    let here_h = if bar_w < 560.0 && here > 3 { ui_bar::HERE_H * 2.0 + 6.0 } else { ui_bar::HERE_H };
+    let here_line = l.tall(ui_bar::HERE_H);
+    // They wrap where they do not fit: as tall as they were last drawn, and a guess before that.
+    let guess = if bar_w < 580.0 * s.theme.font.scale && here > 3 { here_line * 2.0 + 6.0 } else { here_line };
+    let here_h = cx.layout_size("bar-here").map_or(guess, |s| s[1]);
     // Where each row starts in the list, headings and all, to know which are in view.
     let tops = row_tops(s, &items, &followups, &dup_tabs, space, here_h);
     let in_view = rows_in_view(&tops, row_h, s.bar.scrolled, room);
@@ -568,7 +572,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             if item.kind == Kind::Here {
                 // Drawn together, with the first of them.
                 if i == 0 || items[i - 1].kind != Kind::Here {
-                    list = list.child(here_row(s, &l, look_key, &items, sel, here_h));
+                    list = list.child(here_row(s, &l, look_key, &items, sel));
                     extra_h += here_h - (row_h + list_gap) * here as f32 + list_gap;
                 }
                 continue;
@@ -671,7 +675,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             show_unscoped_alt,
             show_unscoped_private,
             (tab_verb.as_deref(), held, for_agent),
-            (held_verb, numbered, new_tab_differs, private_differs),
+            (held_verb, numbered, new_tab_differs, private_differs, bar_w.to_bits()),
         ),
         || {
             let mut f = ui_bar::foot(&l);
@@ -722,11 +726,19 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 }
                 f = f.child(el().grow(1.0)).child(esc());
             } else {
+                // The way out always shows: of the others, the last two give way at a larger text size.
+                let about = |keys: &str, words: &str| keys.chars().count() as f32 * l.points(Text::Note) + words.chars().count() as f32 * l.points(Text::Detail) * 0.56 + 33.0;
+                let mut left = bar_w - 32.0 - about("esc", "Close") - tab_verb.as_deref().map_or(0.0, |v| about("→", v));
+                left -= if count > 1 { about("↑↓", "Scroll") } else { 0.0 } + if sel < count { about("↵", enter_verb) } else { 0.0 };
+                let mut fits = |keys: &str, words: &str| {
+                    left -= about(keys, words);
+                    l.t.font.scale == 1.0 || left >= 0.0
+                };
                 if show_unscoped_alt {
-                    if new_tab_differs && selected_destination != Some("Open new tab") {
+                    if new_tab_differs && selected_destination != Some("Open new tab") && fits("⌘↵", "New tab") {
                         f = f.child(hint(&l, "⌘↵", "New tab"));
                     }
-                    if show_unscoped_private {
+                    if show_unscoped_private && fits("⇧⌘↵", "Private") {
                         f = f.child(hint(&l, "⇧⌘↵", "Private"));
                     }
                 }
@@ -1000,7 +1012,7 @@ pub fn suggestions_heading(provider: &str) -> String {
 }
 
 /// The buttons for the tab on screen, side by side: options of the list like its rows.
-fn here_row(s: &State, l: &Look, look_key: u64, items: &[Item], sel: usize, h: f32) -> El {
+fn here_row(s: &State, l: &Look, look_key: u64, items: &[Item], sel: usize) -> El {
     ui_bar::here(items.iter().enumerate().filter(|(_, it)| it.kind == Kind::Here).filter_map(|(i, item)| {
         let Target::Action(a) = item.target else { return None };
         let keys = s.item_keys(item);
@@ -1018,7 +1030,7 @@ fn here_row(s: &State, l: &Look, look_key: u64, items: &[Item], sel: usize, h: f
             }
             p
         }))
-    })).key("bar-here").h(h)
+    })).key("bar-here")
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -1,5 +1,6 @@
 //! The notice: a pill that says what just happened, and offers to take it back.
 
+use crate::Text;
 use rune::{Color, Cursor, El, Icon, Tx, el, icon, row, text};
 
 use crate::{Edges, Look, icons, mix_oklab};
@@ -94,8 +95,8 @@ impl<'a> Notice<'a> {
     /// One thing to do about it, such as Undo.
     pub fn action<S: 'static>(mut self, words: &str, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         let c = self.c;
-        self.action_w = 25.0 + words.chars().count() as f32 * 7.2;
-        let b = row().h(28.0).px(8.0).fill(c.action_fill).hover_fill(c.action_hover).child(text(words.to_string()).font(self.l.font(12.5, 600.0)).color(c.action));
+        self.action_w = 25.0 + words.chars().count() as f32 * 0.56 * self.l.points(Text::Detail);
+        let b = row().h(self.l.tall(28.0)).px(8.0).fill(c.action_fill).hover_fill(c.action_hover).child(text(words.to_string()).font(self.l.font(Text::Detail, 600.0)).color(c.action));
         self.action = Some(self.control(b, words, f).key("toast-action"));
         self
     }
@@ -138,7 +139,7 @@ impl<'a> Notice<'a> {
         // instead of pushing them out.
         let words_w = (self.width - 18.0 - lead_w - GAP - self.action_w - 26.0 - GAP).max(100.0);
         let mut p = row()
-            .min_h(MIN_H)
+            .min_h(l.tall(MIN_H))
             .max_w(self.width)
             .pl(12.0)
             .pr(if self.dismiss.is_some() || self.action.is_some() { 6.0 } else { 14.0 })
@@ -156,7 +157,7 @@ impl<'a> Notice<'a> {
             Some(_) => p.fill(c.fill).edge((1.0, c.edge)),
             None => p.fill(c.fill).edge((1.0, c.edge)).shade(c.shadow),
         };
-        p = p.child(lead.shrink_by(0.0)).child(text(self.words).font(l.font(13.0, 500.0)).color(c.ink).wrap().max_w(words_w).min_w(0.0));
+        p = p.child(lead.shrink_by(0.0)).child(text(self.words).font(l.font(Text::Body, 500.0)).color(c.ink).wrap().max_w(words_w).min_w(0.0));
         for b in [self.action, self.dismiss].into_iter().flatten() {
             p = p.child(b);
         }

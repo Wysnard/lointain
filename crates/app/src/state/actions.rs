@@ -418,7 +418,7 @@ impl State {
         self.shown = None;
     }
 
-    /// Air in the light or in the dark, as the person picked: with System, as the Mac is now. Asked
+    /// Air in the light or in the dark, at the person's text size, as they picked: with System, as the Mac is now. Asked
     /// before every frame, so the window turns in the same frame as its glass; it answers true, and
     /// works, only when that changes.
     pub fn follow_appearance(&mut self) -> bool {
@@ -427,10 +427,11 @@ impl State {
             Appearance::Dark => true,
             Appearance::System => self.engine.system_dark() || crate::scenes::dark_mac(),
         };
-        if dark == self.theme.dark() {
+        let scale = self.config().text_scale();
+        if dark == self.theme.dark() && scale == self.theme.font.scale {
             return false;
         }
-        self.theme = if dark { Theme::dark_theme() } else { Theme::default_theme() };
+        self.theme = if dark { Theme::dark_theme() } else { Theme::default_theme() }.enlarged(scale);
         self.apply_theme();
         true
     }

@@ -1,6 +1,7 @@
 //! A folder's row in the sidebar's list, what a closed one shows of its pages, and the line that
 //! ties the tabs of an open one to it. Its parts read one state, as a `TabRow`'s do.
 
+use crate::Text;
 use rune::{Color, Cursor, El, col, el, icon, row, text};
 
 use crate::tab_row::{held_over, keys_on, page_colours, rest, shell};
@@ -98,7 +99,7 @@ impl<'a> FolderRow<'a> {
     fn icon(&self) -> El {
         let l = self.l;
         let tint = self.colour.map_or(l.muted_foreground, |c| l.deeper(c));
-        icon(if self.open { &icons::FOLDER_OPEN } else { &icons::FOLDER_CLOSED }, 18.0).color(tint).shrink_by(0.0)
+        icon(if self.open { &icons::FOLDER_OPEN } else { &icons::FOLDER_CLOSED }, l.sign(16.0) + 2.0).color(tint).shrink_by(0.0)
     }
 
     /// The icon and the name, in the room that is left.
@@ -113,7 +114,7 @@ impl<'a> FolderRow<'a> {
             .gap(9.0)
             .center_y()
             .child(self.icon())
-            .child(text(words.into()).font(l.font(l.size, 550.0)).color(ink).truncate().grow(1.0)))
+            .child(text(words.into()).font(l.font(Text::Body, 550.0)).color(ink).truncate().grow(1.0)))
     }
 
     /// The button that opens its menu, while the row is lit: at its end, before the page icons of a
@@ -139,7 +140,7 @@ impl<'a> FolderRow<'a> {
         let chips: Vec<El> = pages.into_iter().enumerate().map(chip).collect();
         let alone = chips.is_empty();
         let r = row().center_y().shrink_by(0.0).mr(4.0).children(chips);
-        let count = |words: String| text(words).font(l.font(11.0, 500.0).features("'tnum' 1")).color(l.muted_foreground).shrink_by(0.0);
+        let count = |words: String| text(words).font(l.font(Text::Note, 500.0).features("'tnum' 1")).color(l.muted_foreground).shrink_by(0.0);
         match more {
             0 if alone => None,
             0 => Some(r),
@@ -165,7 +166,7 @@ impl<'a> FolderRow<'a> {
     pub fn empty(&self) -> El {
         let l = self.l;
         let ink = if self.over { l.foreground } else { l.quiet };
-        row().w_full().h(28.0).pl(36.0).center_y().radius(6.0).child(text("Drag tabs here").font(l.font(11.5, 440.0)).color(ink))
+        row().w_full().h(l.tall(28.0)).pl(36.0).center_y().radius(6.0).child(text("Drag tabs here").font(l.font(Text::Note, 440.0)).color(ink))
     }
 
     /// The box its name is typed in, in its row's place: the icon where the row has it, then a text
@@ -217,5 +218,5 @@ pub fn peek_shown(name: &str, tabs: usize, room: f32) -> usize {
 pub fn page_letter(l: &Look, site: &str, colour: Color, size: f32) -> El {
     let (fill, ink) = page_colours(l, colour);
     let letter: String = site.trim_start_matches("www.").chars().next().into_iter().flat_map(char::to_uppercase).collect();
-    row().size(size, size).center().radius(size * 0.28).fill(fill).child(text(letter).font(l.font(size * 0.68, 650.0)).color(ink))
+    row().size(size, size).center().radius(size * 0.28).fill(fill).child(text(letter).font(l.fixed(size * 0.68, 650.0)).color(ink))
 }

@@ -117,6 +117,7 @@ pub enum SettingId {
     SavePasswords,
     Transparency,
     PagesScheme,
+    TextSize,
     IconLabels,
     SidebarSide,
     SidebarVisible,
@@ -200,6 +201,12 @@ pub const PAGE_SCHEME_CHOICES: &[(&str, &str)] = &[
     ("system", "System"),
     ("light", "Light"),
     ("dark", "Dark"),
+];
+
+pub const TEXT_SIZE_CHOICES: &[(&str, &str)] = &[
+    ("default", "Default"),
+    ("large", "Large"),
+    ("largest", "Largest"),
 ];
 
 pub const SIDEBAR_SIDE_CHOICES: &[(&str, &str)] = &[
@@ -419,6 +426,17 @@ pub const SETTINGS: &[SettingSpec] = &[
         keywords: "dark mode light mode night system mac theme page colour color scheme appearance websites window",
         section: SettingSection::Look,
         kind: SettingKind::Enum(PAGE_SCHEME_CHOICES),
+    },
+    SettingSpec {
+        id: SettingId::TextSize,
+        key: "text_size",
+        table: None,
+        field: "text_size",
+        title: "Text size",
+        description: "How large Lointain's own text is. Websites keep their size",
+        keywords: "font bigger larger smaller zoom enlarge read reading accessibility type letters interface",
+        section: SettingSection::Look,
+        kind: SettingKind::Enum(TEXT_SIZE_CHOICES),
     },
     SettingSpec {
         id: SettingId::IconLabels,
@@ -864,6 +882,7 @@ pub fn default_value(spec: &SettingSpec) -> TomlValue {
 pub fn value_of(cfg: &Config, spec: &SettingSpec) -> TomlValue {
     match spec.id {
         SettingId::Transparency => TomlValue::Str(cfg.transparency.clone()),
+        SettingId::TextSize => TomlValue::Str(cfg.text_size.clone()),
         SettingId::Extensions => TomlValue::StrArray(cfg.extensions.clone()),
         SettingId::RestoreSession => TomlValue::Bool(cfg.restore_session),
         SettingId::IconLabels => TomlValue::Bool(cfg.icon_labels),
@@ -1120,6 +1139,7 @@ mod tests {
     fn every_setting_round_trips_through_config_edit_and_config_parse() {
         let samples: &[(&str, &str)] = &[
             ("transparency", "high"),
+            ("text_size", "largest"),
             ("extensions", "/tmp/ext-a, /tmp/ext-b"),
             ("restore_session", "false"),
             ("icon_labels", "true"),
@@ -1179,6 +1199,7 @@ mod tests {
         let bad_cases: &[(&str, &str)] = &[
             ("unknown.key", "1"),
             ("transparency", "ultra"),
+            ("text_size", "18"),
             ("pages.scheme", "neon"),
             ("private.look", "night"),
             ("sidebar.side", "top"),

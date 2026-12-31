@@ -62,7 +62,7 @@ pub fn overlay_rect(card: [f32; 4], measured: Option<[f32; 2]>, cap: f32) -> [f6
     let [cx, cy, cw, ch] = card;
     let max_w = max_pill_width(cw, cap);
     let [pw, ph] = match measured {
-        Some([w, h]) => [w.clamp(120.0, max_w), h.clamp(PILL_MIN_H, 160.0)],
+        Some([w, h]) => [w.clamp(120.0, max_w), h.clamp(PILL_MIN_H, 220.0)],
         None => [max_w, 88.0],
     };
     let x = cx + (cw - pw) * 0.5;
@@ -134,7 +134,7 @@ pub fn edge(s: &State) -> Option<f32> {
 
 /// How tall the notice is, as last laid out.
 fn height(s: &State) -> f32 {
-    s.toast_measured_size.map_or(PILL_MIN_H, |m| m[1])
+    s.toast_measured_size.map_or(s.theme.tall(PILL_MIN_H), |m| m[1])
 }
 
 /// The toast pill element itself, shared by both the live overlay window (`inline: false`) and

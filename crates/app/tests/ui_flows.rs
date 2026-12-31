@@ -123,5 +123,7 @@ mod tab_search;
 mod tab_numbers;
 #[path = "ui_flows/tab_selection.rs"]
 mod tab_selection;
+#[path = "ui_flows/text_size.rs"]
+mod text_size;
 #[path = "ui_flows/zoom.rs"]
 mod zoom;

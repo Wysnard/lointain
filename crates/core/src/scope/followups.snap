@@ -1567,6 +1567,8 @@ Command | Window transparency | How much shows through the frame and right-click
     = Medium
 Command | Light or dark | Light or dark for Lointain and websites, or as your Mac is | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
     = System
+Command | Text size | How large Lointain's own text is. Websites keep their size | Choose | EnterScope(SettingEdit("text_size")) | None | Some("LOOK") | false
+    = Default
 Command | Show icon labels | Show short text captions on icon pickers in Settings and Welcome | Turn on | SetConfig { key: "icon_labels", raw: "true" } | None | Some("LOOK") | false
     = Off
 Command | Sidebar side | Place the sidebar on the left or right edge of the window | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("LOOK") | false
@@ -1642,6 +1644,8 @@ Command | Extension popup corner | Open extension popups at top right or top lef
     = Top right
 Command | Search engine URL | Where a search goes, with {} for your words | Edit | EnterScope(SettingEdit("search.url")) | None | Some("SEARCH") | false
     = https://duckduckgo.com/?q={}
+Command | Text size | How large Lointain's own text is. Websites keep their size | Choose | EnterScope(SettingEdit("text_size")) | None | Some("LOOK") | false
+    = Default
 Command | Extension dock in sidebar | Show installed extensions in a dock above the Spaces bar | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | None | Some("EXTENSIONS") | false
     = On
 Command | Offer to save passwords | Kept in the Space you type them in. A password manager does it better | Turn on | SetConfig { key: "privacy.save_passwords", raw: "true" } | None | Some("SPACES AND LOGINS") | false
@@ -1675,6 +1679,8 @@ Command | Offer to save passwords | Kept in the Space you type them in. A passwo
     = Off
 Command | Agent for your tasks | The agent your tasks go to: Claude Code or Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
     = Claude Code
+Command | Text size | How large Lointain's own text is. Websites keep their size | Choose | EnterScope(SettingEdit("text_size")) | None | Some("LOOK") | false
+    = Default
 Command | Window transparency | How much shows through the frame and right-click menus | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
     = Medium
 ## settings default "search"
@@ -1712,6 +1718,8 @@ Command | Pinned dock extensions | The extensions the dock shows, in order, by t
     = All
 Command | Agent for your tasks | The agent your tasks go to: Claude Code or Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
     = Claude Code
+Command | Text size | How large Lointain's own text is. Websites keep their size | Choose | EnterScope(SettingEdit("text_size")) | None | Some("LOOK") | false
+    = Default
 Command | Sleep tabs after | How long a tab stays out of view before its page is let go | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
     = 2 h
 Command | Offer to save passwords | Kept in the Space you type them in. A password manager does it better | Turn on | SetConfig { key: "privacy.save_passwords", raw: "true" } | None | Some("SPACES AND LOGINS") | false
@@ -1721,6 +1729,8 @@ Command | Extension dock in sidebar | Show installed extensions in a dock above 
 Command | Keep history for | Older visits are deleted for good, at the next start or about a day later | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
     = 1 year
 ## settings default "zzzz"
+Command | Text size | How large Lointain's own text is. Websites keep their size | Choose | EnterScope(SettingEdit("text_size")) | None | Some("LOOK") | false
+    = Default
 ## setting_edit default downloads.sidebar ""
 Command | On |  | Current | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Current") | None | false
 Command | Off |  | Apply | SetConfig { key: "downloads.sidebar", raw: "false" } | None | None | false
@@ -1829,6 +1839,23 @@ Command | System | Follows your Mac | Current | SetConfig { key: "pages.scheme",
 ## setting_edit default pages.scheme "two"
 Command | System | Follows your Mac | Current | SetConfig { key: "pages.scheme", raw: "system" } | Some("Current") | None | false
 ## setting_edit default pages.scheme "bad value"
+## setting_edit default text_size ""
+Command | Default |  | Current | SetConfig { key: "text_size", raw: "default" } | Some("Current") | None | false
+Command | Large | 15% larger | Apply | SetConfig { key: "text_size", raw: "large" } | None | None | false
+Command | Largest | 30% larger | Apply | SetConfig { key: "text_size", raw: "largest" } | None | None | false
+## setting_edit default text_size "on"
+## setting_edit default text_size "off"
+## setting_edit default text_size "auto"
+## setting_edit default text_size "90"
+## setting_edit default text_size "3 h"
+## setting_edit default text_size "30 m"
+## setting_edit default text_size "never"
+## setting_edit default text_size "soonish"
+## setting_edit default text_size "Kagi"
+## setting_edit default text_size "duck"
+## setting_edit default text_size "https://x.example/?q={}"
+## setting_edit default text_size "two"
+## setting_edit default text_size "bad value"
 ## setting_edit default icon_labels ""
 Command | On |  | Apply | SetConfig { key: "icon_labels", raw: "true" } | None | None | false
 Command | Off |  | Current | SetConfig { key: "icon_labels", raw: "false" } | Some("Current") | None | false
@@ -2385,6 +2412,8 @@ Command | Window transparency | How much shows through the frame and right-click
     = High
 Command | Light or dark | Light or dark for Lointain and websites, or as your Mac is | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
     = Dark
+Command | Text size | How large Lointain's own text is. Websites keep their size | Choose | EnterScope(SettingEdit("text_size")) | None | Some("LOOK") | false
+    = Largest
 Command | Show icon labels | Show short text captions on icon pickers in Settings and Welcome | Turn off | SetConfig { key: "icon_labels", raw: "false" } | None | Some("LOOK") | false
     = On
 Command | Sidebar side | Place the sidebar on the left or right edge of the window | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("LOOK") | false
@@ -2456,6 +2485,8 @@ Command | Keep history for | Older visits are deleted for good, at the next star
     = 14 days
 Command | Window transparency | How much shows through the frame and right-click menus | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
     = High
+Command | Text size | How large Lointain's own text is. Websites keep their size | Choose | EnterScope(SettingEdit("text_size")) | None | Some("LOOK") | false
+    = Largest
 Command | Search engine URL | Where a search goes, with {} for your words | Edit | EnterScope(SettingEdit("search.url")) | None | Some("SEARCH") | false
     = https://kagi.com/search?q={}
 Command | Extension dock in sidebar | Show installed extensions in a dock above the Spaces bar | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | None | Some("EXTENSIONS") | false
@@ -2485,6 +2516,8 @@ Command | Pinned dock extensions | The extensions the dock shows, in order, by t
     = one, two, three
 Command | Offer to save passwords | Kept in the Space you type them in. A password manager does it better | Turn off | SetConfig { key: "privacy.save_passwords", raw: "false" } | None | Some("SPACES AND LOGINS") | false
     = On
+Command | Text size | How large Lointain's own text is. Websites keep their size | Choose | EnterScope(SettingEdit("text_size")) | None | Some("LOOK") | false
+    = Largest
 Command | Agent for your tasks | The agent your tasks go to: Claude Code or Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
     = Codex
 Command | Window transparency | How much shows through the frame and right-click menus | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
@@ -2522,6 +2555,8 @@ Command | Unpacked extensions | Folders loaded when Lointain starts. A change wa
     = one, two, three
 Command | Agent for your tasks | The agent your tasks go to: Claude Code or Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
     = Codex
+Command | Text size | How large Lointain's own text is. Websites keep their size | Choose | EnterScope(SettingEdit("text_size")) | None | Some("LOOK") | false
+    = Largest
 Command | Pinned dock extensions | The extensions the dock shows, in order, by their ids | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
     = one, two, three
 Command | Sleep tabs after | How long a tab stays out of view before its page is let go | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
@@ -2533,6 +2568,8 @@ Command | Extension dock in sidebar | Show installed extensions in a dock above 
 Command | Keep history for | Older visits are deleted for good, at the next start or about a day later | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
     = 14 days
 ## settings changed "zzzz"
+Command | Text size | How large Lointain's own text is. Websites keep their size | Choose | EnterScope(SettingEdit("text_size")) | None | Some("LOOK") | false
+    = Largest
 ## setting_edit changed downloads.sidebar ""
 Command | On |  | Apply | SetConfig { key: "downloads.sidebar", raw: "true" } | None | None | false
 Command | Off |  | Current | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("Current") | None | false
@@ -2660,6 +2697,25 @@ Command | Reset Light or dark to default | Currently Dark | Reset | SetConfig { 
 ## setting_edit changed pages.scheme "two"
 Command | System | Follows your Mac | Apply | SetConfig { key: "pages.scheme", raw: "system" } | None | None | false
 ## setting_edit changed pages.scheme "bad value"
+## setting_edit changed text_size ""
+Command | Default |  | Apply | SetConfig { key: "text_size", raw: "default" } | None | None | false
+Command | Large | 15% larger | Apply | SetConfig { key: "text_size", raw: "large" } | None | None | false
+Command | Largest | 30% larger | Current | SetConfig { key: "text_size", raw: "largest" } | Some("Current") | None | false
+Command | Reset Text size to default | Currently Largest | Reset | SetConfig { key: "text_size", raw: "default" } | None | Some("ACTIONS") | false
+## setting_edit changed text_size "on"
+Command | Reset Text size to default | Currently Largest | Reset | SetConfig { key: "text_size", raw: "default" } | None | Some("ACTIONS") | false
+## setting_edit changed text_size "off"
+## setting_edit changed text_size "auto"
+## setting_edit changed text_size "90"
+## setting_edit changed text_size "3 h"
+## setting_edit changed text_size "30 m"
+## setting_edit changed text_size "never"
+## setting_edit changed text_size "soonish"
+## setting_edit changed text_size "Kagi"
+## setting_edit changed text_size "duck"
+## setting_edit changed text_size "https://x.example/?q={}"
+## setting_edit changed text_size "two"
+## setting_edit changed text_size "bad value"
 ## setting_edit changed icon_labels ""
 Command | On |  | Current | SetConfig { key: "icon_labels", raw: "true" } | Some("Current") | None | false
 Command | Off |  | Apply | SetConfig { key: "icon_labels", raw: "false" } | None | None | false

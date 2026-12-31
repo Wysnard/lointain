@@ -1,6 +1,7 @@
 //! Settings → General → Move in: what will come from the other browser, said before it is asked for,
 //! and the Spaces that came. Reading it is `migrate.rs`; the page around this is `bookmark_import.rs`.
 
+use crate::look::Text;
 use lointain_core::SpaceId;
 use lointain_core::import::{Arrived, BrowserKind, ImportSummary, Part, thousands};
 use lointain_ui::button::Button;
@@ -93,7 +94,7 @@ fn left_behind(summary: &ImportSummary) -> Option<String> {
 }
 
 fn line(l: &Look, words: impl Into<String>) -> El {
-    text(words.into()).font(l.font(12.5, 450.0)).color(l.muted_foreground).wrap()
+    text(words.into()).font(l.font(Text::Detail, 450.0)).color(l.muted_foreground).wrap()
 }
 
 // ---- Before ------------------------------------------------------------------------------------
@@ -105,7 +106,7 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
     let card = Card::new(l).padding(pad).gap(12.0).view().key("settings-import-everything-card");
     let head = |title: String, words: El| {
         row().w_full().min_w(0.0).gap(11.0).child(icons::brand_el(icons::browser_pixels(kind), 34.0, 9.0)).child(
-            col().grow(1.0).min_w(0.0).gap(4.0).child(text(title).font(l.font(14.0, 600.0)).color(l.foreground).wrap()).child(words),
+            col().grow(1.0).min_w(0.0).gap(4.0).child(text(title).font(l.font(Text::Title, 600.0)).color(l.foreground).wrap()).child(words),
         )
     };
     if st.browsers.iter().any(|b| b.kind == kind && b.needs_permission) {
@@ -170,7 +171,7 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
     // The button stands beside the title, in sight in the smallest window too.
     let head = row().w_full().min_w(0.0).gap(11.0).center_y()
         .child(icons::brand_el(icons::browser_pixels(kind), 34.0, 9.0))
-        .child(text(title).font(l.font(14.0, 600.0)).color(l.foreground).wrap().grow(1.0).min_w(0.0))
+        .child(text(title).font(l.font(Text::Title, 600.0)).color(l.foreground).wrap().grow(1.0).min_w(0.0))
         .child(button(new));
     let mut card = card.child(head).child(words);
 
@@ -245,7 +246,7 @@ pub fn plan_card(s: &State, l: &Look, kind: BrowserKind, pad: f32, narrow: bool)
             None if kind == BrowserKind::Safari => "Favorites, bookmarks and Reading List".to_string(),
             None => "Bookmarks, pins and tabs of its main profile".to_string(),
         };
-        let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text("Goes into").font(l.font(13.0, 600.0)).color(l.foreground)).child(line(l, why));
+        let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text("Goes into").font(l.font(Text::Body, 600.0)).color(l.foreground)).child(line(l, why));
         let line = if narrow { col().w_full().gap(10.0).child(words).child(row().child(control)) } else { row().w_full().gap(12.0).center_y().child(words).child(control) };
         card = card.child(card::hairline(l)).child(line);
     }
@@ -315,15 +316,15 @@ pub fn moved_view(s: &State, l: &Look, moved: &Moved, compact: bool) -> El {
     out = out.children(locked(l, moved.kind, &moved.locked));
     out = out.child(
         col().w_full().min_w(0.0).gap(4.0)
-            .child(text(title).font(l.font(21.0, 650.0).tracking(-0.5)).color(l.foreground).wrap())
+            .child(text(title).font(l.font(Text::Heading, 650.0).tracking(-0.5)).color(l.foreground).wrap())
             .child(line(l, subtitle)),
     );
 
     let entry = |mark: El, title: String, words: String| {
         row().w_full().min_w(0.0).gap(11.0).center_y().child(mark).child(
             col().grow(1.0).min_w(0.0).gap(2.0)
-                .child(text(title).font(l.font(13.0, 600.0)).color(l.foreground).truncate())
-                .child(text(words).font(l.font(12.0, 450.0)).color(l.muted_foreground).wrap()),
+                .child(text(title).font(l.font(Text::Body, 600.0)).color(l.foreground).truncate())
+                .child(text(words).font(l.font(Text::Detail, 450.0)).color(l.muted_foreground).wrap()),
         )
     };
     if !came.is_empty() {

@@ -628,6 +628,8 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     #[cfg(feature = "tooling")]
     scenes::dress(s);
+    #[cfg(feature = "tooling")]
+    scenes::text_size(s);
     changed |= s.follow_appearance();
     follow_theme_appearance(s, tx);
     bar_numbers::poll(s, clock);
@@ -1410,7 +1412,7 @@ fn place_nav_history_overlay(s: &mut State, tx: &mut Tx) {
     }
     let want_rect = if s.nav_history.is_visible() && !s.bar_inline {
         s.nav_history.open.as_ref().map(|m| {
-            let r = nav_history::compute_panel_rect(m.anchor, m.items.len(), s.nav_history.win_size.get());
+            let r = nav_history::compute_panel_rect(m.anchor, m.items.len(), s.nav_history.win_size.get(), &s.theme);
             [r[0] as f64, r[1] as f64, r[2] as f64, r[3] as f64]
         })
     } else if !s.bar_inline {

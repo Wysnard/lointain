@@ -6,6 +6,7 @@
 //! (`lointain_core::theme::night`). Cut: drop this file, its three calls in view.rs, and
 //! `Action::NewPrivate`/`EndPrivate`.
 
+use crate::look::Text;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
 
@@ -261,7 +262,7 @@ pub fn title(s: &State, l: &Look) -> El {
         .key("private-title")
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_space_menu(s.b.active_space, p, "private-name".into(), tx))
         .w_full()
-        .h(34.0)
+        .h(l.tall(34.0))
         .pl(10.0)
         .pr(5.0)
         .gap(7.0)
@@ -284,7 +285,7 @@ pub fn title(s: &State, l: &Look) -> El {
                     }
                 })
                 .on_press(|s: &mut State, tx: &mut rune::Tx| s.press_space_name("private-name", s.space_name_rect, tx))
-                .h(24.0)
+                .h(l.tall(24.0))
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(7.0)
@@ -314,7 +315,7 @@ fn end_button(s: &State, l: &Look) -> El {
         .key("private-end")
         .role("button")
         .label("End private browsing")
-        .h(24.0)
+        .h(l.tall(24.0))
         .px(9.0)
         .gap(5.0)
         .center_y()
@@ -334,8 +335,8 @@ fn end_button(s: &State, l: &Look) -> El {
             }
         })
         .child(icon(&icons::CLOSE, 11.0).color(ink))
-        .child(text(label).font(l.font(11.5, 650.0)).color(ink))
-        .child(if hint.is_empty() { el() } else { text(hint).font(l.font(11.0, 600.0)).color(l.muted_foreground) })
+        .child(text(label).font(l.font(Text::Note, 650.0)).color(ink))
+        .child(if hint.is_empty() { el() } else { text(hint).font(l.font(Text::Note, 600.0)).color(l.muted_foreground) })
 }
 
 /// The private space with no page: Private Night Alpine Dusk — subtle violet Alps fading up from
@@ -396,14 +397,14 @@ fn start_with_horizon<'a>(
     let heading = text("Private browsing")
         .key("private-heading")
         .role("heading")
-        .font(l.font(if compact { 28.0 } else { 34.0 }, 350.0).tracking(-0.6).lh(if compact { 33.6 } else { 40.8 }))
+        .font(l.fixed(if compact { 28.0 } else { 34.0 }, 350.0).tracking(-0.6).lh(if compact { 33.6 } else { 40.8 }))
         .color(l.foreground)
         .mt(if compact { 10.0 } else { 18.0 })
         .mb(if compact { 7.0 } else { 10.0 });
 
     let subtitle = text("Private tabs stay out of your history.\nSign-ins are separate and clear when you end the session.")
         .key("private-subtitle")
-        .font(l.body().lh(l.size * 1.55))
+        .font(l.body().lh(l.points(Text::Body) * 1.55))
         .color(l.muted_foreground)
         .wrap()
         .align(rune::Align::Center)
@@ -414,13 +415,13 @@ fn start_with_horizon<'a>(
         el()
     } else {
         row()
-            .h(22.0)
+            .h(l.tall(22.0))
             .px(6.0)
             .center_y()
             .radius(5.0)
             .fill(l.muted)
             .border(1.0, l.border)
-            .child(text(go_keys).font(l.font(11.0, 600.0)).color(l.muted_foreground))
+            .child(text(go_keys).font(l.font(Text::Note, 600.0)).color(l.muted_foreground))
     };
 
     let go = row()
@@ -432,7 +433,7 @@ fn start_with_horizon<'a>(
         .tab_always(true)
         .w_full()
         .max_w(360.0)
-        .h(46.0)
+        .h(l.tall(46.0))
         .px(14.0)
         .gap(11.0)
         .mt(if compact { 16.0 } else { 26.0 })
@@ -453,7 +454,7 @@ fn start_with_horizon<'a>(
     let info_open = s.private_info_open;
     let downloads_note = text("Downloads stay on your Mac.")
         .key("private-downloads-note")
-        .font(l.font(if compact { 11.5 } else { 12.0 }, 450.0))
+        .font(l.font(if compact { Text::Note } else { Text::Detail }, 450.0))
         .color(l.muted_foreground)
         .align(rune::Align::Center);
 
@@ -466,7 +467,7 @@ fn start_with_horizon<'a>(
         .focusable(true)
         .press_on_return()
         .tab_always(true)
-        .h(27.0)
+        .h(l.tall(27.0))
         .px(10.0)
         .gap(5.0)
         .mt(4.0)
@@ -483,7 +484,7 @@ fn start_with_horizon<'a>(
                 tx.animated();
             }
         })
-        .child(text("Who can see my activity?").font(l.font(12.0, 500.0)).color(ink))
+        .child(text("Who can see my activity?").font(l.font(Text::Detail, 500.0)).color(ink))
         .child(icon(if info_open { &icons::CHEVRON_UP } else { &icons::CHEVRON_DOWN }, 13.0).color(ink));
 
     // Out-of-flow disclosure card anchored below the trigger inside a zero-height slot so toggling
@@ -505,7 +506,7 @@ fn start_with_horizon<'a>(
             .shade(l.shadow_lifted)
             .child(
                 text("Sites you visit can still identify you. Your network provider or employer may also see which sites you visit.")
-                    .font(l.font(12.0, 450.0).lh(if short { 17.0 } else { 19.2 }))
+                    .font(l.font(Text::Detail, 450.0).lh(l.tall(if short { 18.0 } else { 19.0 })))
                     .color(l.muted_foreground)
                     .wrap()
                     .align(rune::Align::Start)
@@ -574,7 +575,7 @@ pub fn strip_badge(s: &State, l: &Look) -> El {
         .key("private-strip")
         .ml(8.0)
         .mr(10.0)
-        .h(28.0)
+        .h(l.tall(28.0))
         .pl(9.0)
         .pr(3.0)
         .gap(7.0)
@@ -600,7 +601,7 @@ pub fn away_badge(s: &State, l: &Look) -> El {
         .label("Back to private browsing")
         .ml(8.0)
         .mr(10.0)
-        .h(26.0)
+        .h(l.tall(26.0))
         .px(9.0)
         .gap(6.0)
         .center_y()
@@ -611,7 +612,7 @@ pub fn away_badge(s: &State, l: &Look) -> El {
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State| s.open_private())
         .child(icon(&icons::MASK, 13.0).color(l.private_ink))
-        .child(text(match n { 0 => "Private".to_string(), 1 => "Private · 1 tab".into(), _ => format!("Private · {n} tabs") }).font(l.font(11.5, 650.0)).color(l.muted_foreground))
+        .child(text(match n { 0 => "Private".to_string(), 1 => "Private · 1 tab".into(), _ => format!("Private · {n} tabs") }).font(l.font(Text::Note, 650.0)).color(l.muted_foreground))
 }
 
 /// The ending's own notice, in place of the plain one: the mask, "Private browsing ended",
@@ -641,7 +642,7 @@ pub fn ended_notice(s: &State, l: &Look, msg: &str) -> Option<El> {
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(1.0)
-                    .child(text("Private browsing ended").font(l.font(l.size - 0.5, 650.0)).color(l.foreground))
+                    .child(text("Private browsing ended").font(l.font(Text::Body, 650.0)).color(l.foreground))
                     .child(text(detail).font(l.small()).color(l.muted_foreground).wrap_anywhere().w_full()),
             ),
     )
@@ -661,7 +662,7 @@ pub fn ended_strip(l: &Look, msg: &str) -> Option<El> {
     Some(
         row()
             .key("notice-strip")
-            .h(28.0)
+            .h(l.tall(28.0))
             .pl(4.0)
             .pr(12.0)
             .gap(8.0)
@@ -671,7 +672,7 @@ pub fn ended_strip(l: &Look, msg: &str) -> Option<El> {
             .border(1.0, l.tint_edge(m))
             .transition(slide(0.0, -38.0))
             .child(row().size(20.0, 20.0).center().radius(10.0).fill(l.tint(m)).child(icon(&icons::MASK, 12.0).color(m)))
-            .child(text("Private browsing ended").font(l.font(l.size - 1.0, 650.0)).color(l.foreground))
+            .child(text("Private browsing ended").font(l.font(Text::Detail, 650.0)).color(l.foreground))
             .child(if detail.is_empty() { el() } else { text(format!("· {detail}")).font(l.small()).color(l.muted_foreground) }),
     )
 }

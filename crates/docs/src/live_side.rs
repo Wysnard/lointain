@@ -539,8 +539,8 @@ pub fn view(v: &LiveSide, l: &Look, w: Width) -> El {
         TabKind::Regular => "Closing it takes it off the list.",
     });
     let words = match page {
-        Some(t) => col().items_center().gap(6.0).child(text(t.label()).key("side-page").font(l.font(18.0, 600.0)).color(l.foreground).wrap().align(rune::Align::Center).max_w_full()).child(text(kind.unwrap_or_default()).font(l.font(13.0, 400.0)).color(l.muted_foreground).wrap().align(rune::Align::Center).max_w_full()),
-        None => col().items_center().child(text("No page is open in this Space.").key("side-page").font(l.font(13.0, 400.0)).color(l.muted_foreground)),
+        Some(t) => col().items_center().gap(6.0).child(text(t.label()).key("side-page").font(l.fixed(18.0, 600.0)).color(l.foreground).wrap().align(rune::Align::Center).max_w_full()).child(text(kind.unwrap_or_default()).font(l.fixed(13.0, 400.0)).color(l.muted_foreground).wrap().align(rune::Align::Center).max_w_full()),
+        None => col().items_center().child(text("No page is open in this Space.").key("side-page").font(l.fixed(13.0, 400.0)).color(l.muted_foreground)),
     };
     let card = col().w(0.0).grow(1.0).min_w(0.0).h_full().padding(20.0).center().radius(10.0).fill(l.background).role("status").child(words);
     window.w_full().child(bar).child(row().w(0.0).grow(1.0).min_w(0.0).h_full().py(8.0).pr(8.0).child(card))

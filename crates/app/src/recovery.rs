@@ -10,10 +10,11 @@
 //! Chromium certificate/security interstitials, `ERR_ABORTED` cancellations/downloads, and subframe
 //! errors are never replaced by this view.
 
+use crate::look::Text;
 use lointain_core::TabId;
 use lointain_core::url;
 use lointain_ui::button::Button;
-use rune::{El, Family, LiveRegion, Pixels, SurfaceFit, TextStyle, col, el, icon, row, text};
+use rune::{El, Family, LiveRegion, Pixels, SurfaceFit, col, el, icon, row, text};
 
 use crate::icons;
 use crate::look::Look;
@@ -322,7 +323,7 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
     let heading = text(rec.heading())
         .key(format!("recovery-heading-{}", id.0))
         .role("heading")
-        .font(l.font(21.0, 600.0).tracking(-0.6))
+        .font(l.font(Text::Heading, 600.0).tracking(-0.6))
         .color(l.foreground)
         .align(rune::Align::Center)
         .wrap()
@@ -331,7 +332,7 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
 
     let explanation = text(rec.explanation(tab_url))
         .key(format!("recovery-copy-{}", id.0))
-        .font(l.font(13.0, 450.0).lh(20.8))
+        .font(l.font(Text::Body, 450.0).lh(l.tall(21.0)))
         .color(l.muted_foreground)
         .align(rune::Align::Center)
         .wrap()
@@ -394,7 +395,7 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
                         .key(details_key)
                         .role("region")
                         .label("Technical details")
-                        .font(TextStyle::new(11.0, 450.0).family(Family::SystemMono).lh(16.0))
+                        .font(l.font(Text::Note, 450.0).family(Family::SystemMono).lh(l.tall(16.0)))
                         .color(detail_color)
                         .align(rune::Align::Center)
                         .wrap_anywhere()

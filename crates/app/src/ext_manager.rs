@@ -15,6 +15,7 @@
 //!   never broadens an extension's access beyond its declared manifest host permissions: the
 //!   choices it offers are Chromium's own, and Chromium refuses any other.
 
+use crate::look::Text;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -970,7 +971,7 @@ fn extension_tile(s: &State, e: &Extension, l: &Look, size: f32) -> El {
                 .radius(7.0)
                 .fill(crate::extensions::monogram_fill(l, &e.id))
                 .shrink_by(0.0)
-                .child(text(letter).font(l.font((size * 0.44).clamp(11.0, 14.0), 700.0)).color(l.on_dark))
+                .child(text(letter).font(l.fixed((size * 0.44).clamp(11.0, 14.0), 700.0)).color(l.on_dark))
         }
     }
 }
@@ -1022,7 +1023,7 @@ pub fn popup_panel(s: &State, l: &Look, card_w: f32) -> Option<El> {
         .gap(9.0)
         .center_y()
         .child(extension_tile(s, ext, l, 24.0))
-        .child(text(ext.name.clone()).font(l.font(13.5, 620.0)).color(l.foreground).truncate().grow(1.0))
+        .child(text(ext.name.clone()).font(l.font(Text::Body, 620.0)).color(l.foreground).truncate().grow(1.0))
         .child(
             IconButton::new(l, &icons::CLOSE, format!("Close {} popup", ext.name)).press(|s: &mut State, tx: &mut rune::Tx| {
                 s.popover = None;
@@ -1062,11 +1063,11 @@ pub fn popup_panel(s: &State, l: &Look, card_w: f32) -> Option<El> {
                 .gap(6.0)
                 .center_y()
                 .child(icon(&icons::LOCK, 12.0).color(l.muted_foreground))
-                .child(text(host).font(l.font(12.5, 540.0)).color(l.foreground).truncate()),
+                .child(text(host).font(l.font(Text::Detail, 540.0)).color(l.foreground).truncate()),
         )
         .child(
             text(format!("{} · {}", site_access.label(), site_access.detail()))
-                .font(l.font(12.0, 420.0))
+                .font(l.font(Text::Detail, 420.0))
                 .color(l.muted_foreground)
                 .wrap(),
         )

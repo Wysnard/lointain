@@ -6,8 +6,10 @@
 //! sidebar dismiss it. Headless snapshots and tests (`s.bar_inline`) draw the identical layer
 //! inline in the main window.
 
+use crate::look::Text;
 use std::time::Duration;
 
+use lointain_core::theme::Theme;
 use lointain_core::{FolderId, Section as FolderSection, Side, SpaceId, TabId, TabKind};
 use lointain_engine::Command;
 use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
@@ -236,15 +238,15 @@ pub struct Entry {
 // ---- Placement & move targets -------------------------------------------------------------------
 
 /// Menu width for the given window width.
-pub fn menu_width(win_w: f32) -> f32 {
-    let base = if win_w <= 550.0 { MENU_W_NARROW } else { MENU_W };
+pub fn menu_width(t: &Theme, win_w: f32) -> f32 {
+    let base = t.tall(if win_w <= 550.0 { MENU_W_NARROW } else { MENU_W });
     base.min((win_w - EDGE_PAD * 2.0).max(160.0))
 }
 
 /// Estimated total height of the menu card for `entries`, clamped to the window's usable height.
-pub fn menu_height(entries: &[Entry], win_h: f32) -> f32 {
+pub fn menu_height(t: &Theme, entries: &[Entry], win_h: f32) -> f32 {
     let seps = entries.iter().filter(|e| e.sep_before).count() as f32;
-    let raw = CARD_PAD * 2.0 + entries.len() as f32 * ITEM_H + seps * SEP_H;
+    let raw = CARD_PAD * 2.0 + entries.len() as f32 * t.tall(ITEM_H) + seps * SEP_H;
     raw.min((win_h - EDGE_PAD * 2.0).max(120.0))
 }
 
@@ -1694,13 +1696,13 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     let of_space = matches!(menu.target, MenuTarget::Space(_));
     let w = if of_space {
-        SPACE_MENU_W.min((win_w - EDGE_PAD * 2.0).max(160.0))
+        l.tall(SPACE_MENU_W).min((win_w - EDGE_PAD * 2.0).max(160.0))
     } else if menu.target == MenuTarget::Selection {
-        226.0_f32.min((win_w - EDGE_PAD * 2.0).max(160.0))
+        l.tall(226.0).min((win_w - EDGE_PAD * 2.0).max(160.0))
     } else {
-        menu_width(win_w)
+        menu_width(&s.theme, win_w)
     };
-    let h = menu_height(&list, win_h);
+    let h = menu_height(&s.theme, &list, win_h);
     let [left, top, _, _] = card_rect(menu.anchor, sidebar_on_right(s), w, h, win_w, win_h);
 
     let mut card = Menu::new(&l, "tab-menu", menu_label, lines(&list), &menu.keys, |s: &mut State, pos| {
@@ -1782,14 +1784,14 @@ fn colour_section(s: &State, l: &Look, c: &kit::Colors, sp: &lointain_core::Spac
         .w_full()
         .gap(6.0)
         .center_y()
-        .child(text("Colour").font(l.font(12.5, 450.0)).color(c.ink).grow(1.0))
-        .child(text(appearance::colour_name(&s.theme, &hex)).key("space-colour-name").font(l.font(11.5, 450.0)).color(c.muted).shrink_by(0.0));
+        .child(text("Colour").font(l.font(Text::Detail, 450.0)).color(c.ink).grow(1.0))
+        .child(text(appearance::colour_name(&s.theme, &hex)).key("space-colour-name").font(l.font(Text::Note, 450.0)).color(c.muted).shrink_by(0.0));
     let swatches = appearance::colour_swatches(s, l, Place::Menu, &hex, |b| b)
         .into_iter()
         .enumerate()
         .map(|(i, b)| if lit == Some(i) { b.outline(2.0, 1.0, l.primary) } else { b });
     let swatches = row().key("swatches").role("radiogroup").label(format!("Colour for {}", sp.name)).w_full().justify_between().center_y().children(swatches);
-    col().w_full().px(9.0).py(5.0).gap(8.0).child(head).child(swatches).children(appearance::colour_picker(s, l, Place::Menu, SPACE_MENU_W - 32.0))
+    col().w_full().px(9.0).py(5.0).gap(8.0).child(head).child(swatches).children(appearance::colour_picker(s, l, Place::Menu, l.tall(SPACE_MENU_W) - 32.0))
 }
 
 // ---- Tests --------------------------------------------------------------------------------------

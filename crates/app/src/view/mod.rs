@@ -1,6 +1,7 @@
 //! The browser window: the tinted frame, the sidebar, and the page card the Chromium window
 //! sits over.
 
+use crate::look::Text;
 use lointain_core::url;
 use lointain_core::TabId;
 use lointain_ui::button::IconButton;
@@ -18,7 +19,7 @@ pub(crate) mod agent_row;
 mod pins;
 pub(crate) mod row_motion;
 mod rows;
-mod sidebar;
+pub(crate) mod sidebar;
 
 pub use pins::LIFTED_SIZE;
 #[cfg(test)] pub(crate) use pins::{is_pulling_out, lifted_rect};
@@ -131,14 +132,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     };
     if on_right && v >= 0.999 {
         // Keep the top-left titlebar area draggable while the sidebar sits on the right.
-        root = root.child(row().key("right-drag-strip").absolute(0.0, 0.0).w_full().h(36.0).window_drag());
+        root = root.child(row().key("right-drag-strip").absolute(0.0, 0.0).w_full().h(l.tall(36.0)).window_drag());
     }
     if v < 0.999 {
         // Uncovered by the sidebar as it goes, and covered by it as it comes: never one through
         // the other, though both have buttons here.
         let (x, w) = (s.theme.layout.sidebar_width * v, win_w - s.theme.layout.sidebar_width * v);
         let strip = collapsed_strip(s, &l, v, win_w).absolute(if on_right { 0.0 } else { -x }, 0.0).w(win_w);
-        root = root.child(el().key("strip-slot").absolute(if on_right { 0.0 } else { x }, 0.0).w(w).h(38.0).clip_rounded(0.0).child(strip));
+        root = root.child(el().key("strip-slot").absolute(if on_right { 0.0 } else { x }, 0.0).w(w).h(l.tall(38.0)).clip_rounded(0.0).child(strip));
     }
     let mut page_slot = page_card(s, &l, reduced_transparency, reduced_motion, win_w, win_h, card_h);
     let card_w = (win_w - s.theme.layout.sidebar_width * v - g - lerp(g, 0.0)).max(1.0);
@@ -353,7 +354,7 @@ fn collapsed_strip(s: &State, l: &Look, v: f32, win_w: f32) -> El {
         .key("collapsed-strip")
         .absolute(0.0, 0.0)
         .w_full()
-        .h(38.0)
+        .h(l.tall(38.0))
         .center_y()
         .window_drag();
 
@@ -390,7 +391,7 @@ fn strip_space(s: &State, l: &Look, win_w: f32) -> El {
         .label(format!("Space {}", sp.name))
         .expanded(open)
         .ml(4.0)
-        .h(27.0)
+        .h(l.tall(27.0))
         .px(8.0)
         .gap(6.0)
         .center_y()
@@ -402,7 +403,7 @@ fn strip_space(s: &State, l: &Look, win_w: f32) -> El {
         .on_press(|s: &mut State, tx: &mut Tx| s.press_space_name(crate::tab_menu::STRIP_SPACE, None, tx))
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_space_menu(s.b.active_space, p, crate::tab_menu::STRIP_SPACE.into(), tx))
         .child(Dot::new(l, l.space).view().shrink_by(0.0))
-        .child(text(sp.name.clone()).font(l.font(12.0, 550.0)).color(l.foreground).truncate().min_w(0.0).shrink());
+        .child(text(sp.name.clone()).font(l.font(Text::Detail, 550.0)).color(l.foreground).truncate().min_w(0.0).shrink());
     if open {
         b = b.fill(l.secondary);
     }
@@ -428,10 +429,10 @@ fn strip_middle(s: &State, l: &Look, win_w: f32) -> El {
     if secure {
         r = r.child(icon(&icons::LOCK, 12.0).color(l.muted_foreground).label("Secure connection").shrink_by(0.0));
     } else if not_secure {
-        r = r.child(text("Not secure").font(l.font(11.0, 600.0)).color(l.danger_tone().ink).shrink_by(0.0));
+        r = r.child(text("Not secure").font(l.font(Text::Note, 600.0)).color(l.danger_tone().ink).shrink_by(0.0));
     }
     let host_color = l.foreground;
-    let mut host_el = text(host).font(l.font(12.0, 600.0)).color(host_color).truncate();
+    let mut host_el = text(host).font(l.font(Text::Detail, 600.0)).color(host_color).truncate();
     if show_title {
         host_el = host_el.shrink_by(0.0);
     } else {
@@ -439,7 +440,7 @@ fn strip_middle(s: &State, l: &Look, win_w: f32) -> El {
     }
     r = r.child(host_el);
     if show_title {
-        r = r.child(text(title).font(l.font(12.0, 450.0)).color(l.muted_foreground).truncate().min_w(0.0).shrink());
+        r = r.child(text(title).font(l.font(Text::Detail, 450.0)).color(l.muted_foreground).truncate().min_w(0.0).shrink());
     }
     r
 }

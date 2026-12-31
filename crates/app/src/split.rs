@@ -6,6 +6,7 @@
 //! zone is never drawn over the page: while a tab is dragged over the card, the page moves into
 //! the half it will keep, and the empty half is the zone.
 
+use crate::look::Text;
 use std::time::Duration;
 
 use lointain_core::{Axis, Side, Split, TabId};
@@ -567,7 +568,7 @@ fn divider(s: &State, l: &Look, sp: Split) -> El {
     let held = s.divider_held;
     let thickness = if held { 3.5 } else { 2.0 };
     let (bar, cursor) = match sp.axis {
-        Axis::Row => (el().w(thickness).h(36.0), Cursor::ResizeColumn),
+        Axis::Row => (el().w(thickness).h(l.tall(36.0)), Cursor::ResizeColumn),
         Axis::Column => (el().w(36.0).h(thickness), Cursor::ResizeRow),
     };
     let (rest, active) = grip_colors(s, l);
@@ -765,7 +766,7 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
             .edge(pill_border)
             .shade(l.shadow_float)
             .child(crate::view::favicon(s, l, dragged, 16.0))
-            .child(text(name).font(l.font(13.5, 500.0)).color(l.foreground).truncate().max_w(pill_text_max));
+            .child(text(name).font(l.font(Text::Body, 500.0)).color(l.foreground).truncate().max_w(pill_text_max));
 
         let body = col()
             .key("drop-ghost")
@@ -776,7 +777,7 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
             .gap(11.0)
             .opacity(content_alpha)
             .child(icon(drop_icon(side, kind), 22.0).color(cue_ink))
-            .child(text(drop_label(side, kind)).font(l.font(14.0, 600.0)).color(cue_ink))
+            .child(text(drop_label(side, kind)).font(l.font(Text::Title, 600.0)).color(cue_ink))
             .child(tab_card)
             .child(text(headline).font(l.small()).color(caption_ink).truncate().max_w(caption_max));
 

@@ -5,6 +5,7 @@
 //!
 //! Cut: drop this file, `pub mod start;` in `lib.rs`, and the single call in `view::single_card`.
 
+use crate::look::Text;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
 
@@ -333,7 +334,7 @@ fn view_with_horizon<'a>(
         .gap(10.0)
         .center_y()
         .px(16.0)
-        .h(44.0)
+        .h(l.tall(44.0))
         .radius(s.theme.radius.control + 4.0)
         .fill(l.muted)
         .hover_fill(l.accent)
@@ -361,7 +362,7 @@ fn view_with_horizon<'a>(
             .gap(22.0)
             .child(Dot::new(l, l.space).size(10.0).view())
             .child({
-                let name = text(s.b.current().name.clone()).font(l.font(34.0, 300.0).tracking(-0.6)).color(l.foreground).max_w(480.0).truncate();
+                let name = text(s.b.current().name.clone()).font(l.fixed(34.0, 300.0).tracking(-0.6)).color(l.foreground).max_w(480.0).truncate();
                 // Each Space is its own cookie jar: say so where a Space is met, quietly.
                 if s.b.in_private() {
                     name
@@ -370,7 +371,7 @@ fn view_with_horizon<'a>(
                         .items_center()
                         .gap(8.0)
                         .child(name)
-                        .child(text(format!("{} keeps its own logins", s.b.current().name)).key("start-logins").font(l.font(12.5, 450.0)).color(quiet).max_w(480.0).truncate())
+                        .child(text(format!("{} keeps its own logins", s.b.current().name)).key("start-logins").font(l.font(Text::Detail, 450.0)).color(quiet).max_w(480.0).truncate())
                 }
             })
             .child(hint)

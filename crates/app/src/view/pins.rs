@@ -1,3 +1,4 @@
+use crate::look::Text;
 use lointain_core::{SpaceId, TabId};
 use rune::{Color, Cursor, El, Transition, el, icon, row, text};
 
@@ -339,7 +340,7 @@ fn pin_slot(s: &State, l: &Look) -> El {
     let slot = row()
         .key("slot")
         .w_full()
-        .h(42.0)
+        .h(l.tall(42.0))
         .center()
         .radius(s.theme.radius.control)
         .fill(fill)
@@ -574,7 +575,7 @@ pub(super) fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>, win_size: (
             if n > 1 {
                 (
                     format!("{n} history pages"),
-                    text(n.to_string()).font(l.font(12.0, 700.0)).color(l.foreground),
+                    text(n.to_string()).font(l.font(Text::Detail, 700.0)).color(l.foreground),
                     false,
                 )
             } else if let Some((u, title)) = s.history_drag.first() {

@@ -1,7 +1,7 @@
 //! The theme's tokens: `lointain_ui`'s look, shared with the site (`site/`). The views keep
 //! reading them as `crate::look::…`; the tests that need Private Night (`private::night`) stay here.
 
-pub use lointain_ui::{Edges, Look, ModeTone, color, mix_oklab, wcag};
+pub use lointain_ui::{Edges, Look, ModeTone, Text, color, mix_oklab, wcag};
 
 #[cfg(test)]
 mod tests {

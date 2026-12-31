@@ -1,4 +1,5 @@
 pub(super) use lointain_ui::inputs::{Segmented, Switch, accent_words};
+use crate::look::Text;
 use lointain_ui::card::{self, Card, ControlRow, EmptyState};
 use lointain_ui::field::Field;
 use lointain_ui::labels::Message;
@@ -26,16 +27,18 @@ pub(super) fn display_path(path: &std::path::Path) -> String {
 /// Renders the Settings tab inside Lointain's page card (or inside one pane of a split).
 pub fn view(s: &State, l: &Look, reduced_transparency: bool, width_override: Option<f32>) -> El {
     let card_w = width_override.unwrap_or_else(|| s.slot.map(|r| r[2]).unwrap_or(1040.0));
-    let compact = card_w < 680.0;
-    let narrow = card_w < 420.0;
-    let content_w = if compact { card_w } else { (card_w - 204.0 - 1.0).max(0.0) };
+    // Larger text has the room of a narrower pane.
+    let room = card_w / l.t.font.scale;
+    let compact = room < 680.0;
+    let narrow = room < 420.0;
+    let content_w = if compact { card_w } else { (card_w - l.tall(204.0) - 1.0).max(0.0) };
     let query = s.settings.search.text.trim().to_ascii_lowercase();
     let searching = !query.is_empty();
 
     let divider = l.border;
     let header = header_bar(s, l, compact, narrow);
     let body = if compact {
-        let pills = compact_nav(s, l, narrow, card_w < 520.0);
+        let pills = compact_nav(s, l, narrow, room < 520.0);
         let content = content_pane(s, l, reduced_transparency, &query, searching, true, narrow, content_w);
         col().w_full().min_w(0.0).grow(1.0).min_h(0.0).child(pills).child(el().w_full().h(1.0).fill(divider)).child(content)
     } else {
@@ -100,7 +103,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     } else if compact {
         search_box.grow(1.0).min_w(0.0).max_w(220.0)
     } else {
-        search_box.w(240.0)
+        search_box.w(l.tall(240.0))
     };
     if !s.settings.search.text.is_empty() {
         search_box = search_box.child(
@@ -115,7 +118,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .key("settings-header")
         .w_full()
         .min_w(0.0)
-        .h(if compact { 44.0 } else { 50.0 })
+        .h(l.tall(if compact { 44.0 } else { 50.0 }))
         .px(if narrow { 10.0 } else if compact { 12.0 } else { 20.0 })
         .gap(if narrow { 8.0 } else { 12.0 })
         .center_y();
@@ -129,7 +132,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .gap(8.0)
         .center_y()
         .child(badge)
-        .child(text("Settings").font(l.font(if compact { 14.5 } else { 15.5 }, 650.0).tracking(-0.2)).color(l.foreground));
+        .child(text("Settings").font(l.font(Text::Title, 650.0).tracking(-0.2)).color(l.foreground));
     bar = bar.child(title_group);
 
     // Non-error confirmation pill in wide header (auto-fades after 3s in poll).
@@ -142,14 +145,14 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         bar = bar.child(
             row()
                 .key("settings-feedback")
-                .h(24.0)
+                .h(l.tall(24.0))
                 .px(10.0)
                 .gap(5.0)
                 .center_y()
                 .radius(12.0)
                 .fill(pill_bg)
                 .child(icon(&icons::CHECK, 11.5).color(l.ring))
-                .child(text(fb.msg.clone()).font(l.font(12.0, 500.0)).color(pill_fg).truncate()),
+                .child(text(fb.msg.clone()).font(l.font(Text::Detail, 500.0)).color(pill_fg).truncate()),
         );
     }
 
@@ -162,7 +165,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .role("tablist")
         .focus_group()
         .label("Settings sections")
-        .w(204.0)
+        .w(l.tall(204.0))
         .h_full()
         .px(10.0)
         .py(16.0)
@@ -178,7 +181,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
             .focus_selected(active)
             .label(sec.title().to_string())
             .w_full()
-            .h(34.0)
+            .h(l.tall(34.0))
             .px(10.0)
             .gap(10.0)
             .center_y()
@@ -217,7 +220,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
         } else {
             item.hover_fill(l.accent)
         };
-        rail = rail.child(item.child(icon(sec.icon(), 15.0).color(ic)).child(text(sec.title().to_string()).font(if active { l.strong() } else { l.body() }).color(fg).truncate()));
+        rail = rail.child(item.child(icon(sec.icon(), l.sign(15.0)).color(ic)).child(text(sec.title().to_string()).font(if active { l.strong() } else { l.body() }).color(fg).truncate()));
     }
 
     let config_btn = row()
@@ -226,7 +229,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .focusable(true)
         .label("Open config folder")
         .w_full()
-        .h(32.0)
+        .h(l.tall(32.0))
         .px(10.0)
         .gap(10.0)
         .center_y()
@@ -241,8 +244,8 @@ fn nav_rail(s: &State, l: &Look) -> El {
             }
             _ => false,
         })
-        .child(icon(&icons::FOLDER, 14.5).color(l.muted_foreground))
-        .child(text("Config folder").font(l.font(12.0, 450.0)).color(l.muted_foreground));
+        .child(icon(&icons::FOLDER, l.sign(14.5)).color(l.muted_foreground))
+        .child(text("Config folder").font(l.font(Text::Detail, 450.0)).color(l.muted_foreground));
 
     rail.child(spacer())
         .child(card::hairline(l).mx(8.0).mb(5.0))
@@ -260,7 +263,7 @@ fn compact_nav(s: &State, l: &Look, narrow: bool, icons: bool) -> El {
         .label("Settings sections")
         .w_full()
         .min_w(0.0)
-        .h(36.0)
+        .h(l.tall(36.0))
         .px(6.0)
         .gap(if icons { 4.0 } else { 0.0 })
         .justify_between()
@@ -274,7 +277,7 @@ fn compact_nav(s: &State, l: &Look, narrow: bool, icons: bool) -> El {
             .focusable(true)
             .focus_selected(active)
             .label(sec.title().to_string())
-            .h(26.0)
+            .h(l.tall(26.0))
             .px(if icons { 4.0 } else { 8.0 })
             .gap(5.0)
             .center()
@@ -299,7 +302,7 @@ fn compact_nav(s: &State, l: &Look, narrow: bool, icons: bool) -> El {
         let named = !icons || active && !narrow;
         pill = if named { pill.px(8.0).shrink_by(0.0) } else { pill.grow(1.0).min_w(0.0) };
         let name = text(sec.short_title().to_string())
-            .font(l.font(11.5, if active { 650.0 } else { 500.0 }))
+            .font(l.font(Text::Note, if active { 650.0 } else { 500.0 }))
             .color(if active { l.foreground } else { l.muted_foreground });
         pill = if icons {
             let ic = if active {
@@ -403,8 +406,8 @@ fn content_pane(
                     .w_full()
                     .min_w(0.0)
                     .gap(3.0)
-                    .child(text(sec.title().to_string()).font(l.font(22.0, 650.0).tracking(-0.5)).color(l.foreground))
-                    .child(text(sec.subtitle().to_string()).font(l.font(13.0, 450.0)).color(l.muted_foreground).wrap()),
+                    .child(text(sec.title().to_string()).font(l.font(Text::Heading, 650.0).tracking(-0.5)).color(l.foreground))
+                    .child(text(sec.subtitle().to_string()).font(l.font(Text::Body, 450.0)).color(l.muted_foreground).wrap()),
             );
         } else if narrow {
             inner = inner.child(text(sec.title().to_string()).font(l.strong()).color(l.foreground));
@@ -544,7 +547,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                         .focusable(true)
                         .focus_selected(selected)
                         .label(format!("Colour for {}", space.name))
-                        .h(26.0)
+                        .h(l.tall(26.0))
                         .px(if narrow { 6.0 } else { 11.0 })
                         .center()
                         .radius((r - 2.0).max(4.0))
@@ -556,7 +559,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                         })
                         .child(
                             text(space.name.clone())
-                                .font(l.font(if narrow { 11.0 } else { 12.0 }, if selected { 600.0 } else { 500.0 }))
+                                .font(l.font(if narrow { Text::Note } else { Text::Detail }, if selected { 600.0 } else { 500.0 }))
                                 .color(if selected { l.foreground } else { l.muted_foreground })
                                 .truncate(),
                         );
@@ -625,7 +628,15 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                 set_page_scheme(s, val);
                 tx.animated();
             });
-        rows.push(appearance_row(l, "Light or dark", Some("For Lointain, and for websites that have a dark version. System follows your Mac."), seg, compact || narrow));
+        rows.push(appearance_row(l, "Light or dark", Some("For Lointain and websites with a dark version. System follows your Mac."), seg, compact || narrow));
+    }
+
+    if finds(query, &["text_size"], "text size font bigger larger smaller zoom enlarge read letters accessibility appearance") {
+        let seg = Segmented::new(l, "settings-text-size").options(lointain_core::settings::TEXT_SIZE_CHOICES.iter().copied()).current(s.config().text_size.as_str()).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
+                set_text_size(s, val);
+                tx.animated();
+            });
+        rows.push(appearance_row(l, "Text size", Some("For Lointain itself. Websites keep theirs."), seg, compact || narrow));
     }
 
     if finds(query, &["icon_labels"], "icon labels minimalist compact captions text pickers appearance") {
@@ -821,17 +832,17 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
                     .gap(6.0)
                     .center_y()
                     .child(icon(&icons::MASK, 15.0).color(mark_c))
-                    .child(text("Private").font(l.font(13.0, 600.0)).color(page_ink)),
+                    .child(text("Private").font(l.font(Text::Body, 600.0)).color(page_ink)),
             )
             .child(
                 row()
-                    .h(24.0)
+                    .h(l.tall(24.0))
                     .px(10.0)
                     .center_y()
                     .radius(6.0)
                     .fill(l.muted)
                     .border(1.0, l.tint_edge(l.private))
-                    .child(text(go_label).font(l.font(11.0, 500.0)).color(page_muted)),
+                    .child(text(go_label).font(l.font(Text::Note, 500.0)).color(page_muted)),
             )
     } else {
         // The start screen of the Space, small: what a new tab shows with these settings, so one
@@ -851,18 +862,18 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
                     .gap(6.0)
                     .center_y()
                     .child(el().size(8.0, 8.0).radius(4.0).fill(preview_space).border(1.0, dot_outline))
-                    .child(text(sp.name.clone()).font(l.font(13.0, 600.0)).color(page_ink)),
+                    .child(text(sp.name.clone()).font(l.font(Text::Body, 600.0)).color(page_ink)),
             )
             .child(
                 row()
-                    .h(24.0)
+                    .h(l.tall(24.0))
                     .w(160.0)
                     .px(9.0)
                     .center_y()
                     .radius(6.0)
                     .fill(preview_look.muted)
                     .border(1.0, preview_look.border)
-                    .child(text(go_label).font(l.font(11.0, 500.0)).color(if l.deep { preview_look.quiet } else { preview_look.muted_foreground })),
+                    .child(text(go_label).font(l.font(Text::Note, 500.0)).color(if l.deep { preview_look.quiet } else { preview_look.muted_foreground })),
             )
     };
 
@@ -895,13 +906,13 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .child(
             text(words)
                 .key("settings-preview-words")
-                .font(l.font(11.5, 500.0))
+                .font(l.font(Text::Note, 500.0))
                 .color(l.muted_foreground)
                 .truncate()
                 .grow(1.0)
                 .min_w(0.0),
         )
-        .child(text("Live preview").font(l.font(11.5, 500.0)).color(l.quiet));
+        .child(text("Live preview").font(l.font(Text::Note, 500.0)).color(l.quiet));
 
     col()
         .key("settings-appearance-preview")
@@ -944,7 +955,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                 .label(format!("Search with {name}"))
                 .w_full()
                 .min_w(0.0)
-                .h(46.0)
+                .h(l.tall(46.0))
                 .px(12.0)
                 .gap(10.0)
                 .center_y()
@@ -971,8 +982,8 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(1.0)
-                        .child(text(name.to_string()).font(l.font(12.5, if active { 650.0 } else { 500.0 })).color(l.foreground).truncate())
-                        .child(text(host.to_string()).font(l.font(11.0, 450.0)).color(l.muted_foreground).truncate()),
+                        .child(text(name.to_string()).font(l.font(Text::Detail, if active { 650.0 } else { 500.0 })).color(l.foreground).truncate())
+                        .child(text(host.to_string()).font(l.font(Text::Note, 450.0)).color(l.muted_foreground).truncate()),
                 );
             if active {
                 tile = tile
@@ -1008,7 +1019,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                         .w_full()
                         .min_w(0.0)
                         .gap(4.0)
-                        .child(text("Engine name").font(l.font(11.5, 500.0)).color(l.muted_foreground))
+                        .child(text("Engine name").font(l.font(Text::Note, 500.0)).color(l.muted_foreground))
                         .child(name_box).children(name_err.map(|why| inline_err_text(l, why))),
                 )
                 .child(
@@ -1016,7 +1027,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                         .w_full()
                         .min_w(0.0)
                         .gap(4.0)
-                        .child(text("Search URL").font(l.font(11.5, 500.0)).color(l.muted_foreground))
+                        .child(text("Search URL").font(l.font(Text::Note, 500.0)).color(l.muted_foreground))
                         .child(url_box).children(url_err.map(|why| inline_err_text(l, why))),
                 )
         } else {
@@ -1025,8 +1036,8 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                 .w_full()
                 .min_w(0.0)
                 .gap(10.0)
-                .child(col().w(156.0).gap(4.0).child(text("Engine name").font(l.font(11.5, 500.0)).color(l.muted_foreground)).child(name_box).children(name_err.map(|why| inline_err_text(l, why))))
-                .child(col().grow(1.0).min_w(0.0).gap(4.0).child(text("Search URL").font(l.font(11.5, 500.0)).color(l.muted_foreground)).child(url_box).children(url_err.map(|why| inline_err_text(l, why))))
+                .child(col().w(l.tall(156.0)).gap(4.0).child(text("Engine name").font(l.font(Text::Note, 500.0)).color(l.muted_foreground)).child(name_box).children(name_err.map(|why| inline_err_text(l, why))))
+                .child(col().grow(1.0).min_w(0.0).gap(4.0).child(text("Search URL").font(l.font(Text::Note, 500.0)).color(l.muted_foreground)).child(url_box).children(url_err.map(|why| inline_err_text(l, why))))
         };
         let custom = col().w_full().min_w(0.0).gap(6.0)
             .child(custom_inputs)
@@ -1055,7 +1066,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
             .min_w(0.0)
             .gap(8.0)
             .child(ControlRow::new(l, "Search suggestions").note("Autocomplete suggestions in the command bar (always off in private browsing).").stacked(compact || narrow).control(sug_seg))
-            .child(text("Suggestions URL, if you want your own").font(l.font(11.5, 500.0)).color(l.muted_foreground))
+            .child(text("Suggestions URL, if you want your own").font(l.font(Text::Note, 500.0)).color(l.muted_foreground))
             .child(saves_on_leave(sug_input, FeedbackField::SearchSuggest));
         if let Some(msg) = sug_err {
             suggest_block = suggest_block.child(inline_err_text(l, msg));
@@ -1413,7 +1424,7 @@ fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: 
                 .center_y()
                 .min_w(0.0)
                 .child(el().size(8.0, 8.0).radius(4.0).fill(color(sp.color(&s.theme))).shrink_by(0.0))
-                .child(text(sp.name.clone()).font(l.font(13.0, 550.0)).color(l.foreground).truncate().min_w(0.0));
+                .child(text(sp.name.clone()).font(l.font(Text::Body, 550.0)).color(l.foreground).truncate().min_w(0.0));
             let info = col().min_w(0.0).child(title);
             row().w_full().min_w(0.0).gap(if narrow { 8.0 } else { 16.0 }).center_y().child(info.grow(1.0).min_w(0.0)).child(button.shrink_by(0.0))
         })
@@ -1437,7 +1448,7 @@ fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: 
             let info = col()
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text(label).font(l.font(13.0, 550.0)).color(l.foreground).truncate().min_w(0.0))
+                .child(text(label).font(l.font(Text::Body, 550.0)).color(l.foreground).truncate().min_w(0.0))
                 .child(text("No Space uses these logins now").font(l.small()).color(l.muted_foreground).truncate().min_w(0.0));
             row().w_full().min_w(0.0).gap(if narrow { 8.0 } else { 16.0 }).center_y().child(info.grow(1.0).min_w(0.0)).child(button.shrink_by(0.0))
         })
@@ -1633,13 +1644,13 @@ fn shortcut_group(id: &str) -> &'static str {
 
 pub(super) fn shortcut_cap(l: &Look, keys: &str, conflict: bool) -> El {
     row()
-        .h(22.0)
+        .h(l.tall(22.0))
         .px(7.0)
         .center_y()
         .radius(5.0)
         .fill(if conflict { l.danger_fill } else { l.muted })
         .border(1.0, if conflict { l.tint_edge(l.danger_ink) } else { l.border })
-        .child(text(keys.to_string()).font(l.font(11.5, 600.0)).color(if conflict { l.danger_ink } else { l.foreground }))
+        .child(text(keys.to_string()).font(l.font(Text::Note, 600.0)).color(if conflict { l.danger_ink } else { l.foreground }))
 }
 
 fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool) -> Vec<El> {
@@ -1700,14 +1711,14 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                 }
                 keys_view = keys_view.child(
                     row()
-                        .h(26.0)
+                        .h(l.tall(26.0))
                         .px(11.0)
                         .center_y()
                         .radius(13.0)
                         .fill(l.card)
                         .border(1.0, accent)
                         .shade(l.shadow_control)
-                        .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(11.5, 550.0)).color(accent_words(l))),
+                        .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(Text::Note, 550.0)).color(accent_words(l))),
                 );
             } else if current.is_empty() {
                 keys_view = keys_view.child(text("Unbound").font(l.small()).color(l.quiet));
@@ -1719,7 +1730,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
 
             let mut actions_row = row().gap(6.0).center_y();
             if is_builtin_quit {
-                actions_row = actions_row.child(text("Built-in").font(l.font(11.5, 500.0)).color(l.muted_foreground));
+                actions_row = actions_row.child(text("Built-in").font(l.font(Text::Note, 500.0)).color(l.muted_foreground));
             } else if recording && !has_conflict {
                 if !current.is_empty() {
                     let unb_id = id_owned.clone();
@@ -1762,10 +1773,10 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(1.0)
-                    .child(text(title.to_string()).font(l.font(13.0, 500.0)).color(l.foreground).truncate())
-                    .child(text(id.to_string()).font(l.font(10.5, 450.0)).color(l.muted_foreground).truncate())
+                    .child(text(title.to_string()).font(l.font(Text::Body, 500.0)).color(l.foreground).truncate())
+                    .child(text(id.to_string()).font(l.font(Text::Note, 450.0)).color(l.muted_foreground).truncate())
             } else {
-                col().grow(1.0).min_w(0.0).child(text(title.to_string()).font(if compact { l.small() } else { l.font(13.0, 500.0) }).color(l.foreground).truncate())
+                col().grow(1.0).min_w(0.0).child(text(title.to_string()).font(if compact { l.small() } else { l.font(Text::Body, 500.0) }).color(l.foreground).truncate())
             };
 
             let row_main = if narrow {
@@ -1850,7 +1861,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
         .gap(10.0)
         .flex_wrap()
         .center_y()
-        .child(text("Changes save automatically and apply right away.").font(l.font(12.0, 450.0)).color(l.muted_foreground).wrap().grow(1.0).min_w(0.0))
+        .child(text("Changes save automatically and apply right away.").font(l.font(Text::Detail, 450.0)).color(l.muted_foreground).wrap().grow(1.0).min_w(0.0))
         .child(open_keys_btn);
     cards.push(footer);
     cards
@@ -1906,5 +1917,5 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
 // ---- reusable primitives ------------------------------------------------------------------------
 
 pub(super) fn inline_err_text(l: &Look, msg: &str) -> El {
-    text(msg.to_string()).font(l.font(11.5, 550.0)).color(l.danger_ink).wrap()
+    text(msg.to_string()).font(l.font(Text::Note, 550.0)).color(l.danger_ink).wrap()
 }

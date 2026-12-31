@@ -16,6 +16,7 @@
 //! Private browsing never writes persistent state and isolates any in-session learning to that
 //! private session alone.
 
+use crate::look::Text;
 use std::cell::Cell;
 use std::time::Duration;
 
@@ -320,20 +321,20 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 }
 
 /// Estimated width (points) of the inline `Copy` + keycaps cluster.
-pub fn inline_hint_width(keycaps: &[String]) -> f32 {
+pub fn inline_hint_width(keycaps: &[String], scale: f32) -> f32 {
     if keycaps.is_empty() {
         return 0.0;
     }
-    let label_w = 28.0_f32; // "Copy" at 11pt + 2pt trailing margin
+    let label_w = 30.5_f32; // "Copy" at 12pt + 2pt trailing margin
     let mut caps_w = 0.0_f32;
     for (i, cap) in keycaps.iter().enumerate() {
         if i > 0 {
             caps_w += 2.0;
         }
         let chars = cap.chars().count();
-        caps_w += if chars > 1 { (chars as f32) * 6.5 + 8.0 } else { 18.0 };
+        caps_w += if chars > 1 { (chars as f32) * 7.0 + 8.0 } else { 18.0 };
     }
-    label_w + 2.0 + caps_w
+    (label_w + 2.0 + caps_w) * scale
 }
 
 /// Decides whether the copy-link hint fits inline at the trailing edge of `address-domain`
@@ -349,7 +350,7 @@ pub fn placement(
     if keycaps.is_empty() {
         return Placement::AboveAddress;
     }
-    let hint_w = inline_hint_width(&keycaps);
+    let hint_w = inline_hint_width(&keycaps, s.theme.font.scale);
     let active_tab = s.b.current().active;
     let measured_avail = s.copy_hint.domain_width.get();
     let measured_text = if s.copy_hint.measured_tab.get() == active_tab {
@@ -371,7 +372,7 @@ pub fn placement(
     let text_w = if measured_text > 1.0 {
         measured_text
     } else {
-        (addr.chars().count() as f32) * 6.8
+        (addr.chars().count() as f32) * 7.3 * s.theme.font.scale
     };
     if text_w + INLINE_MIN_GAP + hint_w <= avail_w {
         Placement::Inline
@@ -384,13 +385,13 @@ fn keycap_el(l: &Look, idx: usize, cap: String, cap_bg: Color) -> El {
     let wide = cap.chars().count() > 1;
     row()
         .key(format!("copy-hint-key-{idx}"))
-        .min_w(18.0)
-        .h(20.0)
+        .min_w(l.tall(18.0))
+        .h(l.tall(20.0))
         .px(if wide { 4.0 } else { 0.0 })
         .center()
         .radius(5.0)
         .fill(cap_bg)
-        .child(text(cap).font(l.font(11.0, 550.0)).color(l.foreground))
+        .child(text(cap).font(l.font(Text::Note, 550.0)).color(l.foreground))
 }
 
 /// Renders the inline `Copy` + keycaps hint pinned to the trailing edge of `address-domain`
@@ -426,7 +427,7 @@ pub fn inline_el(
         .child(
             text("Copy")
                 .key("copy-hint-label")
-                .font(l.font(11.0, 450.0))
+                .font(l.font(Text::Note, 450.0))
                 .color(l.muted_foreground)
                 .mr(2.0),
         );
@@ -460,7 +461,7 @@ pub fn panel(
         return None;
     }
 
-    let panel_top = if peeking { PANEL_TOP_PEEK } else { PANEL_TOP_ABOVE };
+    let panel_top = if peeking { PANEL_TOP_PEEK - 36.0 + l.tall(36.0) } else { PANEL_TOP_ABOVE + 31.0 - l.tall(31.0) };
     let cap_bg = l.accent;
 
     let aria_shortcut = keycaps.concat();
@@ -481,7 +482,7 @@ pub fn panel(
         .child(
             text("Copy link")
                 .key("copy-hint-label")
-                .font(l.font(11.5, 450.0))
+                .font(l.font(Text::Note, 450.0))
                 .color(l.muted_foreground)
                 .mr(5.0),
         );

@@ -7,6 +7,7 @@
 //! go (as a sleeping tab's is) and made again in the new jar when it is next in view. The move's
 //! toast says so: "Moved to Work · reloaded with Work's logins".
 
+use crate::look::Text;
 use lointain_core::{FolderId, JarId, Space, SpaceId, TabId};
 use lointain_engine::{Command, TabKey};
 use lointain_ui::button::Button;
@@ -556,14 +557,14 @@ pub fn logins_group(l: &Look, c: &lointain_ui::menu::Colors, sp: &Space, lit: bo
         .gap(10.0)
         .center_y()
         .child(icon(&icons::COOKIE, 15.0).color(c.muted).shrink_by(0.0))
-        .child(text("Logins").font(l.font(12.5, 450.0)).color(c.ink).truncate().grow(1.0).min_w(0.0))
+        .child(text("Logins").font(l.font(Text::Detail, 450.0)).color(c.ink).truncate().grow(1.0).min_w(0.0))
         .child(reset);
     col()
         .key("space-logins")
         .w_full()
         .gap(5.0)
         .child(head)
-        .child(text(jar_line(&sp.name)).key("space-logins-line").font(l.font(10.5, 450.0).lh(14.0)).color(c.muted).wrap().w_full())
+        .child(text(jar_line(&sp.name)).key("space-logins-line").font(l.font(Text::Note, 450.0).lh(l.tall(15.0))).color(c.muted).wrap().w_full())
 }
 
 #[cfg(test)]

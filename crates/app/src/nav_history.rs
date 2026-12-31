@@ -12,10 +12,12 @@
 //! - Renders in a non-activating floating overlay window above CEF in live runs (and inline in
 //!   headless runs), working with left/right sidebar, focused strip, peek, split, and short windows.
 
+use crate::look::Text;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::time::Duration;
 
+use lointain_core::theme::Theme;
 use lointain_core::TabId;
 use lointain_core::commands::Action;
 use lointain_core::url;
@@ -304,7 +306,8 @@ pub fn extract_direction_entries(dir: NavDirection, current_index: usize, entrie
 
 /// Computes the anchored popover rect `[x, y, w, h]` in browser-window top-left content points.
 /// Works with sidebar on left/right, focused strip, peek, split, and short windows (`720×480`).
-pub fn compute_panel_rect(anchor: [f32; 4], item_count: usize, win_size: (f32, f32)) -> [f32; 4] {
+pub fn compute_panel_rect(anchor: [f32; 4], item_count: usize, win_size: (f32, f32), t: &Theme) -> [f32; 4] {
+    let (caption_h, row_h) = (t.tall(CAPTION_HEIGHT), t.tall(ROW_HEIGHT));
     let (win_w, win_h) = (win_size.0.max(320.0), win_size.1.max(240.0));
     let w = PANEL_WIDTH.min((win_w - 16.0).max(200.0));
     let raw_x = if anchor[2] > 0.0 { anchor[0] - 6.0 } else { 8.0 };
@@ -315,8 +318,8 @@ pub fn compute_panel_rect(anchor: [f32; 4], item_count: usize, win_size: (f32, f
         38.0
     };
     let rows = item_count.max(1) as f32;
-    let natural_h = PANEL_PAD * 2.0 + CAPTION_HEIGHT + rows * ROW_HEIGHT;
-    let max_h = (win_h - top - 8.0).clamp(PANEL_PAD * 2.0 + CAPTION_HEIGHT + ROW_HEIGHT, 420.0);
+    let natural_h = PANEL_PAD * 2.0 + caption_h + rows * row_h;
+    let max_h = (win_h - top - 8.0).clamp(PANEL_PAD * 2.0 + caption_h + row_h, t.tall(420.0));
     let h = natural_h.min(max_h);
     [x.round(), top.round(), w.round(), h.round()]
 }
@@ -674,8 +677,8 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
         return None;
     }
 
-    let rect = compute_panel_rect(menu.anchor, menu.items.len(), win_size);
-    let list_max_h = (rect[3] - PANEL_PAD * 2.0 - CAPTION_HEIGHT).max(ROW_HEIGHT);
+    let rect = compute_panel_rect(menu.anchor, menu.items.len(), win_size, &s.theme);
+    let list_max_h = (rect[3] - PANEL_PAD * 2.0 - l.tall(CAPTION_HEIGHT)).max(l.tall(ROW_HEIGHT));
 
     let bg = l.glass(l.card);
     let hover_bg = l.accent;
@@ -685,13 +688,13 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
     let caption = row()
         .key("nav-history-caption")
         .w_full()
-        .h(CAPTION_HEIGHT)
+        .h(l.tall(CAPTION_HEIGHT))
         .px(10.0)
         .pt(3.0)
         .center_y()
         .child(
             text(menu.dir.caption())
-                .font(l.font(10.0, 650.0).tracking(1.0))
+                .font(l.font(Text::Note, 650.0).tracking(1.0))
                 .color(caption_color),
         );
 
@@ -706,7 +709,7 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
                 .center()
                 .shrink_by(0.0)
                 .fill(l.badge_for(if item.host.is_empty() { &item.title } else { &item.host }))
-                .child(text(item.monogram.clone()).font(l.font(11.5, 600.0)).color(l.on_dark)),
+                .child(text(item.monogram.clone()).font(l.font(Text::Note, 600.0)).color(l.on_dark)),
         };
 
         let labels = col()
@@ -715,14 +718,14 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
             .gap(2.0)
             .child(
                 text(item.title.clone())
-                    .font(l.font(13.0, 500.0))
+                    .font(l.font(Text::Body, 500.0))
                     .color(l.foreground)
                     .nowrap()
                     .truncate(),
             )
             .child(
                 text(item.host.clone())
-                    .font(l.font(11.0, 450.0))
+                    .font(l.font(Text::Note, 450.0))
                     .color(host_color)
                     .nowrap()
                     .truncate(),
@@ -742,7 +745,7 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
             // Inside the row: the list would cut it.
             .focus_ring(2.0, -2.0, l.primary)
             .w_full()
-            .h(ROW_HEIGHT)
+            .h(l.tall(ROW_HEIGHT))
             .px(10.0)
             .gap(10.0)
             .center_y()
@@ -840,17 +843,17 @@ mod tests {
     #[test]
     fn panel_rect_clamps_on_left_right_strip_and_short_windows() {
         // Left sidebar desktop
-        let r = compute_panel_rect([162.0, 5.0, 28.0, 28.0], 4, (1280.0, 1024.0));
+        let r = compute_panel_rect([162.0, 5.0, 28.0, 28.0], 4, (1280.0, 1024.0), &Theme::default_theme());
         assert_eq!(r[0], 156.0);
         assert_eq!(r[2], PANEL_WIDTH);
         assert_eq!(r[3], PANEL_PAD * 2.0 + CAPTION_HEIGHT + 4.0 * ROW_HEIGHT);
 
         // Right sidebar: must stay inside window right edge with 8pt margin
-        let r_right = compute_panel_rect([1190.0, 5.0, 28.0, 28.0], 3, (1280.0, 1024.0));
+        let r_right = compute_panel_rect([1190.0, 5.0, 28.0, 28.0], 3, (1280.0, 1024.0), &Theme::default_theme());
         assert!(r_right[0] + r_right[2] <= 1280.0 - 8.0);
 
         // Short 720x480 window with 14 entries: height clamped so it scrolls within viewport
-        let r_short = compute_panel_rect([105.0, 5.0, 27.0, 27.0], 14, (720.0, 480.0));
+        let r_short = compute_panel_rect([105.0, 5.0, 27.0, 27.0], 14, (720.0, 480.0), &Theme::default_theme());
         assert!(r_short[1] + r_short[3] <= 480.0 - 8.0);
         assert!(r_short[3] >= PANEL_PAD * 2.0 + CAPTION_HEIGHT + ROW_HEIGHT);
     }

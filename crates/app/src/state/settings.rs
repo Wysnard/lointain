@@ -246,6 +246,10 @@ impl State {
             SettingFact::DraftFieldChanged { field, old, new } => {
                 self.settings.sync_draft_field(field, &old, &new);
             }
+            // In the same frame as the choice, whichever way it came.
+            SettingFact::ValueChanged("text_size") => {
+                self.follow_appearance();
+            }
             SettingFact::ValueChanged("sidebar.pinned_extensions") => {
                 if !self.config().sidebar.pinned_extensions.is_empty() {
                     self.ext_manager.pins_cleared = false;
@@ -854,6 +858,7 @@ mod tests {
             ("history.keep_days", "90".into()),
             ("transparency", "high".into()),
             ("pages.scheme", "dark".into()),
+            ("text_size", "largest".into()),
             ("icon_labels", "true".into()),
             ("sidebar.side", "right".into()),
             ("sidebar.visible", "false".into()),
@@ -893,6 +898,7 @@ mod tests {
                 "privacy.save_passwords" => crate::settings::toggle_save_passwords(&mut s_ui),
                 "transparency" => crate::settings::set_transparency(&mut s_ui, raw),
                 "pages.scheme" => crate::settings::set_page_scheme(&mut s_ui, raw),
+                "text_size" => crate::settings::set_text_size(&mut s_ui, raw),
                 "icon_labels" => crate::settings::toggle_icon_labels(&mut s_ui),
                 "sidebar.side" => crate::settings::set_sidebar_side(&mut s_ui, raw),
                 "sidebar.visible" => crate::settings::toggle_sidebar_visible(&mut s_ui),
@@ -967,6 +973,9 @@ mod tests {
                         r_ui.borrow().sent.contains(&lointain_engine::Command::SetColorScheme(Some(true))),
                         "pages.scheme=dark must emit Command::SetColorScheme(Some(true))"
                     );
+                }
+                "text_size" => {
+                    assert_eq!((s_ui.theme.font.scale, s_ui.theme.layout.row_height), (1.3, 44.0), "the theme follows at once");
                 }
                 "sidebar.visible" => {
                     assert!(s_ui.sidebar, "sidebar.visible=false must not hide the live sidebar");

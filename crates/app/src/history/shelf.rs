@@ -3,6 +3,7 @@
 //! deletes it for good. Closed tabs are not here, for their pages are under Pages: they come back
 //! with ⇧⌘T and from the shelf in the command bar, which has everything (`crate::shelf`).
 
+use crate::look::Text;
 use lointain_core::shelf::{ShelfId, Shelved};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::card::EmptyState;
@@ -136,7 +137,7 @@ fn mark(s: &State, l: &Look, id: ShelfId) -> El {
 }
 
 fn quiet(l: &Look, words: impl Into<String>) -> El {
-    text(words.into()).font(l.font(11.5, 400.0)).color(row_colours(l).0).truncate().shrink()
+    text(words.into()).font(l.font(Text::Detail, 400.0)).color(row_colours(l).0).truncate().shrink()
 }
 
 /// One folder or Space: when it left, its name and what is in it, and the Space it came from.
@@ -162,7 +163,7 @@ fn line(s: &State, l: &Look, it: &Shelved, when: Option<String>, fit: Fit) -> El
         .press_on_return()
         .w_full()
         .min_w(0.0)
-        .h(ROW_H)
+        .h(l.tall(ROW_H))
         .px(5.0)
         .gap(if fit.compact { 5.0 } else { 7.0 })
         .center_y()
@@ -187,17 +188,17 @@ fn line(s: &State, l: &Look, it: &Shelved, when: Option<String>, fit: Fit) -> El
     let (_, pointed) = row_colours(l);
     r = if lit { r.fill(pointed) } else { r.hover_fill(pointed) };
     if !fit.narrow {
-        let when = text(when.unwrap_or_default()).font(l.font(11.0, 450.0)).color(row_colours(l).0);
-        r = r.child(row().key("time").w(41.0).pr(5.0).center_y().justify_end().shrink_by(0.0).child(when));
+        let when = text(when.unwrap_or_default()).font(l.font(Text::Detail, 450.0)).color(row_colours(l).0);
+        r = r.child(row().key("time").w(l.tall(43.0)).pr(5.0).center_y().justify_end().shrink_by(0.0).child(when));
     }
-    let name = text(it.name.clone()).font(l.font(if fit.compact { 12.0 } else { 12.5 }, 520.0)).color(l.foreground).truncate().shrink_by(0.01);
+    let name = text(it.name.clone()).font(l.font(Text::Body, 520.0)).color(l.foreground).truncate().shrink_by(0.01);
     r = r.child(mark(s, l, id)).child(row().key("title").grow(1.0).min_w(0.0).gap(9.0).center_y().child(name).child(quiet(l, inside)));
     if fit.space > 0.0 {
         let mut from = row().key("space").w(fit.space).shrink_by(0.0).gap(7.0).center_y();
         if let Some(sp) = it.space.and_then(|id| s.b.space(id)) {
             from = from.child(Dot::new(l, l.space_of(sp)).view());
         }
-        if fit.space >= SPACE_W {
+        if fit.space >= l.tall(SPACE_W) {
             from = from.children(it.from.as_ref().map(|name| quiet(l, name.clone())));
         }
         r = r.child(from);
@@ -239,8 +240,8 @@ pub(super) fn view(s: &State, l: &Look, fit: Fit) -> El {
         if before.replace(day) != Some(day) {
             let words = day.map_or("Earlier".into(), |d| d.day_heading(today));
             list = list.child(
-                row().w_full().h(38.0).pt(14.0).pb(8.0).px(4.0).center_y().child(
-                    text(words).font(l.font(if fit.compact { 12.0 } else { 13.0 }, 620.0).tracking(-0.2)).color(l.foreground).truncate(),
+                row().w_full().h(l.tall(38.0)).pt(14.0).pb(8.0).px(4.0).center_y().child(
+                    text(words).font(l.font(if fit.compact { Text::Detail } else { Text::Body }, 620.0).tracking(-0.2)).color(l.foreground).truncate(),
                 ),
             );
         }

@@ -10,6 +10,8 @@ pub struct Config {
     /// How much of the desktop shows through the window frame, blurred: "none", "low", "medium"
     /// or "high". The page itself always stays solid.
     pub transparency: String,
+    /// How large Lointain's own text is: "default", "large" or "largest". Websites keep theirs.
+    pub text_size: String,
     pub search: Search,
     /// Unpacked extension folders loaded at startup. `~` is your home folder; relative paths are
     /// under the config folder.
@@ -271,6 +273,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             transparency: "medium".into(),
+            text_size: "default".into(),
             search: Search::default(),
             extensions: vec![],
             sidebar: Sidebar::default(),
@@ -309,19 +312,42 @@ impl Default for Sidebar {
 /// The transparency levels, in order, and how much of the frame each lets through (0 = solid).
 pub const TRANSPARENCY: [(&str, f32); 4] = [("none", 0.0), ("low", 0.25), ("medium", 0.45), ("high", 0.65)];
 
+/// The sizes of Lointain's own text, in order, and how many times the default each is.
+pub const TEXT_SIZES: [(&str, f32); 3] = [("default", 1.0), ("large", 1.15), ("largest", 1.3)];
+
 impl Config {
     pub fn parse(src: &str) -> Result<Config, String> {
         let c: Config = toml::from_str(src).map_err(|e: toml::de::Error| e.message().to_string())?;
         if glass(&c.transparency).is_none() {
             return Err(format!("transparency = \"{}\" is not one of none, low, medium, high", c.transparency));
         }
+        if text_size(&c.text_size).is_none() {
+            return Err(format!("text_size = \"{}\" is not one of default, large, largest", c.text_size));
+        }
         Ok(c)
+    }
+
+    /// How many times its default size Lointain's own text is.
+    pub fn text_scale(&self) -> f32 {
+        text_size(&self.text_size).map_or(1.0, |i| TEXT_SIZES[i].1)
+    }
+
+    /// The text size one step larger (`1`) or smaller (`-1`) than now, or the default (`0`). At an
+    /// end it stays.
+    pub fn text_size_step(&self, dir: i32) -> &'static str {
+        let now = text_size(&self.text_size).unwrap_or(0);
+        let to = if dir == 0 { 0 } else { now.saturating_add_signed(dir.signum() as isize).min(TEXT_SIZES.len() - 1) };
+        TEXT_SIZES[to].0
     }
 
     /// How much of the desktop shows through the window frame: 0 (solid) to 1.
     pub fn glass(&self) -> f32 {
         glass(&self.transparency).unwrap_or(0.45)
     }
+}
+
+fn text_size(name: &str) -> Option<usize> {
+    TEXT_SIZES.iter().position(|(n, _)| n.eq_ignore_ascii_case(name.trim()))
 }
 
 fn glass(level: &str) -> Option<f32> {
@@ -331,6 +357,16 @@ fn glass(level: &str) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_size_steps_stop_at_both_ends_and_zero_is_the_default() {
+        let at = |name: &str| Config { text_size: name.into(), ..Config::default() };
+        assert_eq!(["default", "large", "largest"].map(|n| at(n).text_size_step(1)), ["large", "largest", "largest"]);
+        assert_eq!(["default", "large", "largest"].map(|n| at(n).text_size_step(-1)), ["default", "default", "large"]);
+        assert_eq!(at("largest").text_size_step(0), "default");
+        assert_eq!(Config::default().text_scale(), 1.0);
+        assert!(Config::parse("text_size = \"huge\"").is_err());
+    }
 
     /// Private browsing has one look now. A config.toml that still picks one loads, and says nothing.
     #[test]

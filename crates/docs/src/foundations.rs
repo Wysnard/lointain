@@ -5,7 +5,7 @@ use lointain_core::derive::{Colors, Mode, Shadows, hex};
 use lointain_core::theme::{self, Theme};
 use lointain_ui::button::Size;
 use lointain_ui::wcag::{blend, wcag_contrast};
-use lointain_ui::{Look, color, mix_oklab, paint, icons as set, menu, notice};
+use lointain_ui::{Look, Text, color, mix_oklab, paint, icons as set, menu, notice};
 use rune::{Color, Cursor, El, TextStyle, Tx, col, el, icon, row, text};
 
 use crate::Docs;
@@ -17,11 +17,11 @@ fn theme_of(s: &Docs) -> &'static Theme {
 }
 
 fn small(l: &Look, words: impl Into<String>) -> El {
-    text(words.into()).font(l.font(12.5, 400.0).lh(18.0)).color(l.muted_foreground).wrap().selectable(true)
+    text(words.into()).font(l.fixed(12.5, 400.0).lh(18.0)).color(l.muted_foreground).wrap().selectable(true)
 }
 
 fn name(l: &Look, words: impl Into<String>) -> El {
-    text(words.into()).font(l.font(14.0, 550.0)).color(l.foreground).selectable(true)
+    text(words.into()).font(l.fixed(14.0, 550.0)).color(l.foreground).selectable(true)
 }
 
 /// Cards side by side, as many as fit.
@@ -133,13 +133,29 @@ pub fn colour(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
 // ---- Type ---------------------------------------------------------------------------------------
 
 pub fn kind(_: &Docs, l: &Look, w: Width) -> Vec<Section> {
+    let mut sizes = col().w_full().mt(10.0);
+    for size in Text::ALL.into_iter().rev() {
+        let about = match size {
+            Text::Heading => "The title of a page",
+            Text::Field => "What is typed in the command bar",
+            Text::Title => "The title of a card, a dialog or a pane",
+            Text::Body => "The title of a row, a tab, a sentence to read",
+            Text::Detail => "A button, a line of a menu, what stands beside a title",
+            Text::Note => "A count, keys, a note under a setting: the smallest there is",
+        };
+        let facts = small(l, format!("Text::{size:?} · {} pt", l.points(size)));
+        let sample = text(about).font(l.font(size, 450.0)).color(l.foreground).wrap().min_w(0.0);
+        let body = if w == Width::Phone { col().gap(6.0).child(sample).child(facts) } else { row().w_full().gap(24.0).center_y().child(sample.w(0.0).grow(1.0)).child(facts.w(190.0).shrink_by(0.0)) };
+        sizes = sizes.child(line(l, format!("size-{size:?}"), body));
+    }
+    sizes = sizes.child(small(l, "These are at the Default of Settings, Look, Text size: Large is 15% more and Largest 30%, and rows grow with their words (`Look::tall`). `Look::font` takes one of the six and no number.").mt(12.0));
     let styles: [(&str, TextStyle, f32, f32, &str); 6] = [
         ("title", lointain_ui::horizon::title(28.0), 28.0, 400.0, "A page’s first title."),
-        ("big", l.big(), l.size + 5.0, 500.0, "What is typed in the command bar."),
-        ("strong", l.strong(), l.size, 600.0, "The one that is on, or the name of a group."),
-        ("body", l.body(), l.size, 450.0, "Everything else."),
-        ("small", l.small(), l.size - 1.5, 500.0, "What stands under or beside the main words."),
-        ("label", l.label(), l.size - 2.5, 650.0, "THE WORD OVER A GROUP."),
+        ("big", l.big(), l.points(Text::Field), 500.0, "What is typed in the command bar."),
+        ("strong", l.strong(), l.points(Text::Body), 600.0, "The one that is on, or the name of a group."),
+        ("body", l.body(), l.points(Text::Body), 450.0, "Everything else."),
+        ("small", l.small(), l.points(Text::Note), 500.0, "What stands under or beside the main words."),
+        ("label", l.label(), l.points(Text::Note), 650.0, "THE WORD OVER A GROUP."),
     ];
     let mut list = col().w_full().mt(10.0);
     for (n, style, size, weight, about) in styles {
@@ -151,10 +167,10 @@ pub fn kind(_: &Docs, l: &Look, w: Width) -> Vec<Section> {
     let mut weights = col().w_full().mt(10.0);
     for (weight, about) in [(400.0, "A detail"), (450.0, "Reading"), (550.0, "A button"), (600.0, "The one that is on")] {
         weights = weights.child(line(l, format!("weight-{weight}"), row().w_full().gap(24.0).center_y()
-            .child(text(about).font(l.font(18.0, weight)).color(l.foreground).grow(1.0))
+            .child(text(about).font(l.fixed(18.0, weight)).color(l.foreground).grow(1.0))
             .child(small(l, format!("{weight}")).w(60.0).shrink_by(0.0))));
     }
-    vec![("styles", "Styles", list), ("weights", "Weights", weights)]
+    vec![("sizes", "The six sizes", sizes), ("styles", "Styles", list), ("weights", "Weights", weights)]
 }
 
 // ---- Shape --------------------------------------------------------------------------------------
@@ -224,7 +240,7 @@ pub fn icons(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
             .hover_fill(l.accent)
             .on_press(move |_: &mut Docs, tx: &mut Tx| tx.copy_then(format!("icons::{n}"), move |s: &mut Docs, done, _| s.copied = done.is_ok().then_some(n)))
             .child(icon(glyph, 20.0).color(l.foreground))
-            .child(text(words).font(l.font(11.5, 450.0)).color(l.muted_foreground).truncate().max_w(130.0))
+            .child(text(words).font(l.fixed(11.5, 450.0)).color(l.muted_foreground).truncate().max_w(130.0))
     });
     vec![("all", "Every icon", grid(w, cards.collect()))]
 }

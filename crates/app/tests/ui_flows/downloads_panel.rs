@@ -273,10 +273,10 @@ fn dense_cramped_docked_and_peeking_sidebars_keep_footer_scroll_and_downloads_di
 #[test]
 fn downloads_panel_sizing_is_monotonic_non_greedy_and_handles_impossible_budget_fallback() {
     // Pure unit checks for fallback & zero-row semantics (catches M08 and dead-branch bugs).
-    assert_eq!(grouped_panel_height(0, 3), 0.0);
-    assert_eq!(panel_mode(480.0, COMPACT_SUMMARY_H - 1.0, 3), PanelMode::Hidden);
-    assert_eq!(panel_mode(480.0, COMPACT_SUMMARY_H, 3), PanelMode::CompactSummary);
-    assert_eq!(panel_mode(480.0, 0.0, 3), PanelMode::Hidden);
+    assert_eq!(grouped_panel_height(0, 3, 1.0), 0.0);
+    assert_eq!(panel_mode(480.0, COMPACT_SUMMARY_H - 1.0, 3, 1.0), PanelMode::Hidden);
+    assert_eq!(panel_mode(480.0, COMPACT_SUMMARY_H, 3, 1.0), PanelMode::CompactSummary);
+    assert_eq!(panel_mode(480.0, 0.0, 3, 1.0), PanelMode::Hidden);
 
     // Impossible viewport height for downloads (280pt tall with tray): compact card cleanly hides rather than pushing footer off-screen.
     let rt = run_scene("downloads-overflow", (720.0, 280.0), |s| {

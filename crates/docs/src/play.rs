@@ -86,7 +86,7 @@ fn chain(first: String, calls: &[(bool, &str)]) -> String {
 // ---- Controls -----------------------------------------------------------------------------------
 
 fn named(l: &Look, name: &str, control: El) -> El {
-    let words = text(name.to_string()).font(l.font(13.0, 450.0)).color(l.muted_foreground).w(76.0).shrink_by(0.0);
+    let words = text(name.to_string()).font(l.fixed(13.0, 450.0)).color(l.muted_foreground).w(76.0).shrink_by(0.0);
     row().gap(12.0).h(34.0).center_y().child(words).child(control)
 }
 
@@ -132,7 +132,7 @@ fn counted(l: &Look, live: El, presses: u32) -> El {
         1 => "Pressed once".to_string(),
         n => format!("Pressed {n} times"),
     };
-    row().gap(16.0).center_y().child(live).child(text(said).key("play-said").role("status").font(l.font(13.0, 400.0)).color(l.muted_foreground))
+    row().gap(16.0).center_y().child(live).child(text(said).key("play-said").role("status").font(l.fixed(13.0, 400.0)).color(l.muted_foreground))
 }
 
 fn press(s: &mut Docs, _: &mut Tx) {
@@ -223,7 +223,7 @@ pub fn window_buttons(s: &Docs, l: &Look) -> Shown {
 pub fn switch(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let live = Switch::new(l, "Swipe between Spaces").on(p.on).disabled(p.disabled).press(|s: &mut Docs, _| s.play.on = !s.play.on);
-    let said = text(if p.on { "On" } else { "Off" }).key("play-said").role("status").font(l.font(13.0, 400.0)).color(l.muted_foreground);
+    let said = text(if p.on { "On" } else { "Off" }).key("play-said").role("status").font(l.fixed(13.0, 400.0)).color(l.muted_foreground);
     Shown {
         live: row().gap(16.0).center_y().child(live.key("play-live")).child(said),
         code: chain("Switch::new(l, \"Swipe between Spaces\")".into(), &[(p.on, ".on(true)"), (p.disabled, ".disabled(true)"), (true, ".press(flip)")]),
@@ -373,7 +373,7 @@ pub fn color_picker(s: &Docs, l: &Look) -> Shown {
         (_, "") => "Nothing applied".into(),
         (_, hex) => format!("Applied {hex}"),
     };
-    let said = text(said).key("play-said").role("status").font(l.font(13.0, 400.0)).color(l.muted_foreground);
+    let said = text(said).key("play-said").role("status").font(l.fixed(13.0, 400.0)).color(l.muted_foreground);
     Shown {
         live: col().gap(12.0).child(live).child(said),
         code: chain("ColorPicker::new(l, \"colour\", \"Colour\", &s.colour)".into(), &[
@@ -422,7 +422,7 @@ pub fn swatch(s: &Docs, l: &Look) -> Shown {
 pub fn checkbox(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let live = Checkbox::new(l, "Hiking routes").on(p.on).disabled(p.disabled).press(|s: &mut Docs, _| s.play.on = !s.play.on);
-    let words = text("Hiking routes").font(l.font(13.5, 500.0)).color(l.foreground);
+    let words = text("Hiking routes").font(l.fixed(13.5, 500.0)).color(l.foreground);
     Shown {
         live: row().gap(12.0).center_y().child(live.key("play-live")).child(words),
         code: chain("Checkbox::new(l, \"Hiking routes\")".into(), &[(p.on, ".on(true)"), (p.disabled, ".disabled(true)"), (true, ".press(tick)")]),
@@ -599,7 +599,7 @@ pub fn popover(s: &Docs, l: &Look) -> Shown {
     let percent = 100 + p.presses.min(20) * 10;
     let body = row().padding(8.0).gap(2.0).center_y()
         .child(IconButton::new(l, &icons::MINUS, "Zoom out").disabled(percent == 100).press(|s: &mut Docs, _| s.play.presses = s.play.presses.min(20).saturating_sub(1)).key("play-less"))
-        .child(row().w(52.0).center().child(text(format!("{percent}%")).key("play-said").role("status").font(l.font(13.0, 550.0)).color(l.foreground)))
+        .child(row().w(52.0).center().child(text(format!("{percent}%")).key("play-said").role("status").font(l.fixed(13.0, 550.0)).color(l.foreground)))
         .child(IconButton::new(l, &icons::PLUS, "Zoom in").disabled(percent == 300).press(press).key("play-live"));
     Shown {
         live: Popover::new(l, "Page zoom").body(body).view(),
@@ -612,7 +612,7 @@ pub fn popover(s: &Docs, l: &Look) -> Shown {
 pub fn dot(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let size = if p.many { 12.0 } else { 8.0 };
-    let name = text("Italy trip").font(l.font(13.0, 500.0)).color(l.foreground);
+    let name = text("Italy trip").font(l.fixed(13.0, 500.0)).color(l.foreground);
     Shown {
         live: row().gap(8.0).center_y().child(Dot::new(l, color("#8CCB9B")).size(size).view().key("play-live")).child(name),
         code: chain("Dot::new(l, green)".into(), &[(p.many, ".size(12.0)"), (true, ".view()")]),
@@ -734,7 +734,7 @@ pub fn badge(s: &Docs, l: &Look) -> Shown {
 
 pub fn divider(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
-    let words = |w: &str| text(w.to_string()).font(l.font(13.5, 450.0)).color(l.foreground).py(10.0);
+    let words = |w: &str| text(w.to_string()).font(l.fixed(13.5, 450.0)).color(l.foreground).py(10.0);
     let names: &[&str] = if p.many { &["Personal", "Italy trip", "Reading"] } else { &["Personal", "Italy trip"] };
     let list: Vec<String> = names.iter().map(|n| format!("words({n:?})")).collect();
     Shown {
@@ -943,7 +943,7 @@ pub fn horizontal_list(s: &Docs, l: &Look) -> Shown {
     });
     let r = p.list.range(fit);
     let said = if fit.overflows() { format!("{} to {} of {}", r.start + 1, r.end, fit.total) } else { "All in view".into() };
-    let said = text(said).key("play-said").role("status").font(l.font(13.0, 400.0)).color(l.muted_foreground);
+    let said = text(said).key("play-said").role("status").font(l.fixed(13.0, 400.0)).color(l.muted_foreground);
     let line = if p.stretch { "let fit = Fit::with_arrows(dots.len(), 208.0, 28.0, 8.0);" } else { "let fit = Fit::with_arrows(dots.len(), 208.0, 28.0, 0.0);" };
     Shown {
         live: col().items_center().gap(14.0).child(live).child(said),
@@ -1004,7 +1004,7 @@ pub fn agent_pill(s: &Docs, l: &Look, w: Width) -> El {
         tx.animated();
     });
     let said = if v.waits() { "It waits for you" } else if v.is_over() { "Your agent is done" } else { "Your agent is at work" };
-    let turn = row().w_full().gap(12.0).center().child(next.key("pill-next").shrink_by(0.0)).child(text(said).key("pill-turn").font(l.font(13.0, 400.0)).color(l.muted_foreground));
+    let turn = row().w_full().gap(12.0).center().child(next.key("pill-next").shrink_by(0.0)).child(text(said).key("pill-turn").font(l.fixed(13.0, 400.0)).color(l.muted_foreground));
     let shows = live_pill::SHOWS.into_iter().fold(row().w_full().flex_wrap().gap(8.0).justify_center(), |r, (show, words)| {
         let on = v.shown() == Some(show);
         let b = Button::new(l, words).size(size).variant(if on { Variant::Secondary } else { Variant::Quiet }).press(move |s: &mut Docs, tx: &mut Tx| {

@@ -9,6 +9,7 @@
 //! the active tab's own CEF `RequestContext` (preserving normal vs. private profile isolation and
 //! never allowing permission grants on insecure origins).
 
+use crate::look::Text;
 use lointain_core::TabId;
 use lointain_core::url;
 use lointain_engine::{Command, PermissionSetting, SitePermission, SitePermissions};
@@ -24,8 +25,6 @@ use crate::state::State;
 
 /// Exact top offset inside the `252pt` sidebar: `38pt` top row + `10pt` gap + `36pt` address + `6pt` gap.
 pub const PANEL_TOP: f32 = 90.0;
-/// Exact top offset inside the peeking sidebar (which omits the 38pt top bar): `8pt` top pad + `36pt` address + `6pt` gap.
-pub const PANEL_TOP_PEEK: f32 = 50.0;
 /// Exact horizontal inset inside the `252pt` sidebar (`252 - 10 - 10 = 232pt` panel width).
 pub const PANEL_INSET_X: f32 = 10.0;
 /// Expected panel width matching Variant 01 (`232pt`).
@@ -598,7 +597,7 @@ fn perm_icon(p: SitePermission) -> &'static rune::Icon {
 /// (`10pt` left/right inset, `6pt` below the address pill).
 pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
     let info = s.site_info.as_ref()?;
-    let panel_top = if peeking { PANEL_TOP_PEEK } else { PANEL_TOP };
+    let panel_top = crate::view::sidebar::under_address(l, peeking);
     // Reserve bottom clearance so compact 720×480 windows never overlap the sidebar space footer.
     let max_panel_h = (win_h - panel_top - 56.0).max(160.0);
 
@@ -626,16 +625,16 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
         .child(
             text(info.host.clone())
                 .key("site-info-domain")
-                .font(l.font(13.0, 600.0))
+                .font(l.font(Text::Body, 600.0))
                 .color(l.foreground)
                 .truncate(),
         )
         .child(
             text(status_text)
                 .key("site-info-status")
-                .font(l.font(11.0, 450.0))
+                .font(l.font(Text::Note, 450.0))
                 .color(l.muted_foreground)
-                .truncate(),
+                .wrap(),
         );
 
     let close_btn = IconButton::new(l, &icons::CLOSE, "Close").press(|s: &mut State, tx: &mut rune::Tx| {
@@ -664,7 +663,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                 inner = inner.child(
                     text("Avoid entering passwords or payment details.")
                         .key("site-info-warning")
-                        .font(l.font(12.0, 450.0).lh(17.5))
+                        .font(l.font(Text::Detail, 450.0).lh(l.tall(18.0)))
                         .color(l.muted_foreground)
                         .wrap()
                         .w_full()
@@ -692,7 +691,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                 .pb(3.0)
                 .px(4.0)
                 .center_y()
-                .child(text("PERMISSIONS").font(l.font(10.0, 650.0).tracking(0.8)).color(l.muted_foreground))
+                .child(text("PERMISSIONS").font(l.font(Text::Note, 650.0).tracking(0.8)).color(l.muted_foreground))
                 .child(spacer())
                 .child(reset_btn);
             inner = inner.child(perm_head);
@@ -709,12 +708,11 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                         .role("button")
                         .label(format!("{} permission: Blocked", p.label()))
                         .aria_disabled(true)
-                        .h(24.0)
-                        .px(6.0)
+                        .h(l.tall(24.0))
                         .center_y()
                         .radius(6.0)
                         .opacity(0.45)
-                        .child(text("Blocked").font(l.font(12.0, 450.0)).color(l.muted_foreground))
+                        .child(text("Blocked").font(l.font(Text::Detail, 450.0)).color(l.muted_foreground))
                 } else if let Some(perms) = info.permissions {
                     let cur = perms.get(p);
                     let mut btn = row()
@@ -723,7 +721,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                         .label(format!("{} permission: {}", p.label(), cur.label()))
                         .expanded(is_open)
                         .focusable(true)
-                        .h(24.0)
+                        .h(l.tall(24.0))
                         .px(6.0)
                         .gap(3.0)
                         .center_y()
@@ -751,7 +749,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                         })
                         .child(
                             text(cur.label())
-                                .font(l.font(12.0, if is_open { 550.0 } else { 450.0 }))
+                                .font(l.font(Text::Detail, if is_open { 550.0 } else { 450.0 }))
                                 .color(if is_open { l.foreground } else { l.muted_foreground }),
                         )
                         .child(icon(&icons::CHEVRONS_UP_DOWN, 11.0).color(l.quiet));
@@ -769,22 +767,22 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                         .role("button")
                         .label(format!("{} permission: {}", p.label(), lbl))
                         .aria_disabled(true)
-                        .h(24.0)
+                        .h(l.tall(24.0))
                         .px(6.0)
                         .center_y()
                         .opacity(0.5)
-                        .child(text(lbl).font(l.font(11.5, 450.0)).color(l.muted_foreground))
+                        .child(text(lbl).font(l.font(Text::Note, 450.0)).color(l.muted_foreground))
                 };
 
                 let perm_row = row()
                     .key(row_key)
                     .w_full()
-                    .h(35.0)
+                    .h(l.tall(35.0))
                     .px(4.0)
                     .gap(8.0)
                     .center_y()
                     .child(icon(perm_icon(p), 15.0).color(icon_muted).shrink_by(0.0))
-                    .child(text(p.label()).font(l.font(12.0, 450.0)).color(l.foreground).truncate().grow(1.0).min_w(0.0))
+                    .child(text(p.label()).font(l.font(Text::Detail, 450.0)).color(l.foreground).truncate().grow(1.0).min_w(0.0))
                     .child(selector);
                 inner = inner.child(perm_row);
 
@@ -816,7 +814,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                             .role("menuitemradio")
                             .checked(selected)
                             .label(format!("{} {}", p.label(), opt.label()))
-                            .h(26.0);
+                            .h(l.tall(26.0));
                         menu = menu.child(opt_row);
                     }
                     inner = inner.child(menu);
@@ -828,7 +826,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                     text(err.clone())
                         .key("site-info-error")
                         .role("alert")
-                        .font(l.font(11.0, 480.0).lh(15.5))
+                        .font(l.font(Text::Note, 480.0).lh(l.tall(16.0)))
                         .color(danger_fg)
                         .wrap()
                         .w_full()
@@ -848,7 +846,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                 .focusable(true)
                 .press_on_return()
                 .w_full()
-                .h(35.0)
+                .h(l.tall(35.0))
                 .px(4.0)
                 .gap(8.0)
                 .center_y()
@@ -865,11 +863,11 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                     tx.animated();
                 })
                 .child(icon(&icons::COOKIE, 15.0).color(icon_muted).shrink_by(0.0))
-                .child(text(data_heading(info)).key("site-data-label").font(l.font(12.0, 450.0)).color(l.foreground).truncate().grow(1.0).min_w(0.0))
+                .child(text(data_heading(info)).key("site-data-label").font(l.font(Text::Detail, 450.0)).color(l.foreground).truncate().grow(1.0).min_w(0.0))
                 .child(
                     text(summary)
                         .key("site-data-summary")
-                        .font(l.font(11.5, 450.0))
+                        .font(l.font(Text::Note, 450.0))
                         .color(l.muted_foreground)
                         .shrink_by(0.0),
                 )
@@ -894,14 +892,14 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                 .child(
                     text(data_heading(info))
                         .key("site-data-heading")
-                        .font(l.font(13.0, 600.0))
+                        .font(l.font(Text::Body, 600.0))
                         .color(l.foreground)
                         .px(3.0),
                 )
                 .child(
                     text(data_detail_copy(info))
                         .key("site-data-detail")
-                        .font(l.font(12.0, 450.0).lh(18.0))
+                        .font(l.font(Text::Detail, 450.0).lh(l.tall(18.0)))
                         .color(l.muted_foreground)
                         .wrap()
                         .w_full()
@@ -915,7 +913,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                     text(err.clone())
                         .key("site-data-error")
                         .role("alert")
-                        .font(l.font(11.5, 480.0).lh(16.0))
+                        .font(l.font(Text::Note, 480.0).lh(l.tall(16.0)))
                         .color(danger_fg)
                         .wrap()
                         .w_full()

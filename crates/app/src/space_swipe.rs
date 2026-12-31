@@ -462,7 +462,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
         let t = s.b.tab(tid)?;
         let active = sp.active == Some(tid);
         let line = TabRow::new(l).active(active).kept(sp.is_preserved(tid)).away(t.is_away()).open(t.open).asleep(resting(tid));
-        let title = line.title(crate::view::favicon(s, l, tid, 16.0), t.label());
+        let title = line.title(crate::view::favicon(s, l, tid, l.sign(16.0)), t.label());
         Some(tab_row::cell(line.view([title, line.mark(), line.close().or_else(|| line.mark().and_then(|_| line.no_close()))]), first, nested))
     };
 

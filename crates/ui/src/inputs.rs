@@ -1,5 +1,6 @@
 //! What a person sets: the switch, the checkbox and the segmented control, and the inks they share.
 
+use crate::Text;
 use rune::{Color, Cursor, El, Icon, Transition, Tx, el, icon, row, text};
 
 use crate::{Edges, Look, icons};
@@ -203,11 +204,11 @@ impl<'a> Segmented<'a> {
             let glyph = icons.get(i);
             let words = match glyph {
                 Some(glyph) => icon(glyph, 15.0).color(ink).shrink_by(0.0),
-                None => text(label.clone()).font(l.font(if stretch { 11.0 } else { 12.0 }, if on { 600.0 } else { 500.0 })).color(ink).truncate(),
+                None => text(label.clone()).font(l.font(if stretch { Text::Note } else { Text::Detail }, if on { 600.0 } else { 500.0 })).color(ink).truncate(),
             };
             let mut b = row()
                 .key(format!("{key}-{val}"))
-                .h(26.0)
+                .h(l.tall(26.0))
                 // Stretched, the words are in the middle of what there is: room at their ends would
                 // only cut them short in a small pane.
                 .px(if stretch { 2.0 } else if glyph.is_some() { 7.5 } else { 11.0 })

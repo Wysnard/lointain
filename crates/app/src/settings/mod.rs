@@ -549,6 +549,10 @@ pub fn set_page_scheme(s: &mut State, scheme: &str) {
     apply_and_persist(s, "pages.scheme", TomlValue::Str(scheme.into()), &format!("Light or dark: {}", cap_title(scheme)));
 }
 
+pub fn set_text_size(s: &mut State, size: &str) {
+    apply_and_persist(s, "text_size", TomlValue::Str(size.into()), &format!("Text size: {}", cap_title(size)));
+}
+
 pub fn set_space_colour_for(s: &mut State, space_id: SpaceId, c: SpaceColor, label: &str) {
     if s.b.set_color(space_id, c).is_ok() {
         s.dirty = true;
@@ -1581,6 +1585,7 @@ mod tests {
             ("sidebar.popup", "left".into()),
             ("sidebar.pinned_extensions", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
             ("pages.scheme", "dark".into()),
+            ("text_size", "large".into()),
             ("downloads.folder", downloads_str.clone()),
             ("downloads.sidebar", "false".into()),
             ("downloads.preview_pdfs", "false".into()),

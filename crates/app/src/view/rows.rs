@@ -70,7 +70,7 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
     } else if let Some(ind) = s.audio.indicator(s, id) {
         line.title_after(audio_button(s, l, id, ind, 20.0, 14.0, format!("tab-audio-{}", id.0)), t.label())
     } else {
-        line.title(favicon(s, l, id, 15.0), t.label())
+        line.title(favicon(s, l, id, l.sign(15.0)), t.label())
     };
     let close = if number.is_some() { None } else { line.close() };
     let close = close.map(|b| b.key(format!("tab-close-{}", id.0)).label("Close tab").on_press(move |s: &mut State| s.close(id)));
@@ -228,7 +228,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
         (audio.is_some() || mark.is_some()).then(|| line.no_close()).flatten()
     };
 
-    let r = line.view([line.title(favicon(s, l, id, 16.0), t.label()), mark, audio, end]);
+    let r = line.view([line.title(favicon(s, l, id, l.sign(16.0)), t.label()), mark, audio, end]);
     let mut r = opens_tab(s, r, id).label(row_label);
     let needs_hover_anchor = s.hover_preview.needs_anchor(id);
     if chosen || needs_hover_anchor {

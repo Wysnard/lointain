@@ -9,6 +9,7 @@
 //! dormant tabs (`!s.created.contains(&id)`), native internal tabs, failed/loading tabs, and all
 //! private tabs are never woken or screenshotted; they render cleanly as text-only cards.
 
+use crate::look::Text;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -949,18 +950,18 @@ pub fn card_rect(
     [left, top, w, card_h]
 }
 
-fn estimate_card_height(tabs: &[TabId], has_shot: bool, is_split: bool, status_lines: usize) -> f32 {
+fn estimate_card_height(tabs: &[TabId], has_shot: bool, is_split: bool, status_lines: usize, scale: f32) -> f32 {
     // Card has 6pt outer padding (12pt vertical).
     if is_split && has_shot {
         // Side-by-side twin previews (`TWIN_SHOT_H`) with paired captions directly beneath.
-        let caption_h = 62.0 + if status_lines > 0 { 17.5 } else { 0.0 };
+        let caption_h = (65.0 + if status_lines > 0 { 18.0 } else { 0.0 }) * scale;
         12.0 + TWIN_SHOT_H + caption_h
     } else {
-        // Heading block: 6pt top + 7pt bottom + ~18-36pt title + 1.5pt gap + 15.5pt domain (~52pt avg).
+        // Heading block: 6pt top + 7pt bottom + ~19-38pt title + 1.5pt gap + 16pt domain (~54pt avg), at the Default text size.
         let info_h = 12.0
-            + tabs.len() as f32 * 52.0
+            + tabs.len() as f32 * 54.0 * scale
             + tabs.len().saturating_sub(1) as f32 * 5.0
-            + status_lines as f32 * 17.5;
+            + status_lines as f32 * 18.0 * scale;
         let shot_h = if has_shot { SHOT_H } else { 0.0 };
         info_h + shot_h
     }
@@ -1040,7 +1041,7 @@ fn kept_closed_cue(l: &Look, pal: Palette, idx: usize) -> El {
         .child(
             text("Kept · Closed")
                 .key(format!("hover-preview-kept-label-{idx}"))
-                .font(rune::TextStyle { line_height: 14.0, ..l.font(11.0, 400.0) })
+                .font(l.font(Text::Note, 400.0).lh(l.tall(16.0)))
                 .color(pal.muted)
                 .shrink_by(0.0),
         )
@@ -1092,7 +1093,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
         ]);
     // A sleeping tab is never woken for a preview: it shows what is still cached, and says so.
     let statuses: Vec<Option<String>> = tabs.iter().map(|&id| crate::sleep::status_line(s, id)).collect();
-    let est_h = estimate_card_height(&tabs, has_shot, is_split, statuses.iter().flatten().count());
+    let est_h = estimate_card_height(&tabs, has_shot, is_split, statuses.iter().flatten().count(), s.theme.font.scale);
     let [left, top, card_w, _] = card_rect(
         anchor,
         effective_sidebar_w,
@@ -1132,7 +1133,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
                         .center()
                         .radius(5.0)
                         .fill(l.selected)
-                        .child(text("!").font(l.font(12.0, 800.0)).color(l.primary))
+                        .child(text("!").font(l.fixed(12.5, 800.0)).color(l.primary))
                 } else {
                     favicon(s, &l, id, 20.0).opacity(0.65)
                 };
@@ -1157,7 +1158,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
                 .child(
                     text(t.label())
                         .key(format!("hover-preview-title-{idx}"))
-                        .font(rune::TextStyle { line_height: 16.0, ..l.font(12.0, 550.0) })
+                        .font(l.font(Text::Detail, 550.0).lh(l.tall(17.0)))
                         .color(pal.ink)
                         .wrap()
                         .max_lines(2)
@@ -1166,7 +1167,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
                 .child(
                     text(subtitle_for(s, id))
                         .key(format!("hover-preview-domain-{idx}"))
-                        .font(rune::TextStyle { line_height: 15.5, ..l.font(11.5, 400.0) })
+                        .font(l.font(Text::Note, 400.0).lh(l.tall(16.0)))
                         .color(pal.muted)
                         .truncate()
                         .mt(2.0)
@@ -1176,7 +1177,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
                 caption = caption.child(
                     text(status.clone())
                         .key(format!("hover-preview-status-{idx}"))
-                        .font(rune::TextStyle { line_height: 15.0, ..l.font(11.0, 400.0) })
+                        .font(l.font(Text::Note, 400.0).lh(l.tall(16.0)))
                         .color(pal.muted)
                         .truncate()
                         .mt(2.0)
@@ -1208,7 +1209,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
                     .center()
                     .radius(4.0)
                     .fill(l.selected)
-                    .child(text("!").font(l.font(11.0, 800.0)).color(l.primary))
+                    .child(text("!").font(l.fixed(11.0, 800.0)).color(l.primary))
             } else {
                 favicon(s, &l, id, 16.0)
             };
@@ -1222,7 +1223,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
                 .child(
                     text(t.label())
                         .key(format!("hover-preview-title-{idx}"))
-                        .font(rune::TextStyle { line_height: 18.0, ..l.font(13.0, 550.0) })
+                        .font(l.font(Text::Body, 550.0).lh(l.tall(19.0)))
                         .color(pal.ink)
                         .wrap()
                         .max_lines(2)
@@ -1231,7 +1232,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
                 .child(
                     text(subtitle_for(s, id))
                         .key(format!("hover-preview-domain-{idx}"))
-                        .font(rune::TextStyle { line_height: 15.5, ..l.font(11.5, 400.0) })
+                        .font(l.font(Text::Note, 400.0).lh(l.tall(16.0)))
                         .color(pal.muted)
                         .truncate()
                         .mt(1.5)
@@ -1241,7 +1242,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
                 info_text = info_text.child(
                     text(status.clone())
                         .key(format!("hover-preview-status-{idx}"))
-                        .font(rune::TextStyle { line_height: 15.5, ..l.font(11.5, 400.0) })
+                        .font(l.font(Text::Note, 400.0).lh(l.tall(16.0)))
                         .color(pal.muted)
                         .truncate()
                         .mt(2.0)

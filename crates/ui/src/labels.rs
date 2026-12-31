@@ -1,5 +1,6 @@
 //! Small marks that say something about what is beside them: the badge, the message and the dot.
 
+use crate::Text;
 use rune::{Color, El, Icon, el, icon, row, text};
 
 use crate::inputs::accent_words;
@@ -41,13 +42,13 @@ impl<'a> Badge<'a> {
     /// The badge.
     pub fn view(self) -> El {
         let Badge { l, large, .. } = self;
-        let (h, px, size) = if large { (24.0, 9.0, 11.5) } else { (18.0, 6.0, 10.5) };
+        let (h, px) = if large { (24.0, 9.0) } else { (18.0, 6.0) };
         let (ink, fill) = if self.strong { (accent_words(l), l.tint(l.ring)) } else { (l.muted_foreground, l.muted) };
-        let mut b = row().h(h).px(px).gap(6.0).center_y().radius(if large { 12.0 } else { 5.0 }).fill(fill).min_w(0.0);
+        let mut b = row().h(l.tall(h)).px(px).gap(6.0).center_y().radius(if large { 12.0 } else { 5.0 }).fill(fill).min_w(0.0);
         if let Some(c) = self.dot {
             b = b.child(el().size(8.0, 8.0).radius(4.0).fill(c).border(1.0, l.border).shrink_by(0.0));
         }
-        b.child(text(self.words).font(l.font(size, 540.0)).color(ink).truncate().min_w(0.0))
+        b.child(text(self.words).font(l.font(Text::Note, 540.0)).color(ink).truncate().min_w(0.0))
     }
 }
 
@@ -109,7 +110,7 @@ impl<'a> Message<'a> {
         if let Some(g) = glyph {
             m = m.child(icon(g, 14.5).color(if self.error { ink } else { l.ring }).shrink_by(0.0));
         }
-        m = m.child(text(self.words).font(l.font(12.5, 480.0)).color(ink).wrap().grow(1.0).w(0.0).min_w(120.0));
+        m = m.child(text(self.words).font(l.font(Text::Detail, 480.0)).color(ink).wrap().grow(1.0).w(0.0).min_w(120.0));
         if let Some(a) = self.action { m.child(a) } else { m }
     }
 }

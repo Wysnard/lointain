@@ -40,7 +40,7 @@ pub fn heading(l: &Look, id: &str, words: &str, level: u32) -> El {
         _ => (17.0, 24.0, 40.0),
     };
     // The horizon's serif, in the one title of the page.
-    let font = if level == 1 { horizon::title(size) } else { l.font(size, 600.0).tracking(-0.018 * size) };
+    let font = if level == 1 { horizon::title(size) } else { l.fixed(size, 600.0).tracking(-0.018 * size) };
     let e = text(words.to_string()).font(font.lh(lh)).color(l.foreground).wrap().selectable(true).mt(top);
     e.key(id.to_string()).role("heading").level(level)
 }
@@ -55,7 +55,7 @@ pub fn prose(l: &Look, words: &str, size: f32, ink: Color) -> El {
             spans.push(Span::new(start, plain.len()).mono().size(size - 1.5).color(l.foreground).bg(l.accent, 3.0));
         }
     }
-    rich(plain, spans).font(l.font(size, 400.0).lh((size * 1.6).round())).color(ink).wrap().selectable(true)
+    rich(plain, spans).font(l.fixed(size, 400.0).lh((size * 1.6).round())).color(ink).wrap().selectable(true)
 }
 
 /// How much of a long example shows before "Show all".
@@ -109,7 +109,7 @@ pub fn example(s: &Docs, l: &Look, w: Width, name: &'static str, label: &str, li
 
 /// What a component can be told, a row each.
 pub fn options(l: &Look, w: Width, name: &str, rows: &[source::Opt]) -> El {
-    let small = l.font(13.5, 400.0).lh(21.0);
+    let small = l.fixed(13.5, 400.0).lh(21.0);
     let line = |key: String, [name, choices, default, about]: [El; 4]| {
         let r = if w == Width::Phone {
             let kinds = row().gap(6.0).child(choices).child(text("· default").font(small).color(l.muted_foreground)).child(default);
@@ -122,7 +122,7 @@ pub fn options(l: &Look, w: Width, name: &str, rows: &[source::Opt]) -> El {
     };
     let mut t = col().key(format!("{name}-table")).role("table").label("Options").w_full().mt(12.0);
     if w != Width::Phone {
-        t = t.child(line("options-head".into(), ["Option", "Choices", "Default", "What it does"].map(|h| text(h).font(l.font(13.5, 600.0).lh(21.0)).color(l.foreground).role("columnheader"))));
+        t = t.child(line("options-head".into(), ["Option", "Choices", "Default", "What it does"].map(|h| text(h).font(l.fixed(13.5, 600.0).lh(21.0)).color(l.foreground).role("columnheader"))));
     }
     for o in rows {
         let cell = |t: &str| text(t.to_string()).font(small).color(l.muted_foreground).wrap().role("cell");

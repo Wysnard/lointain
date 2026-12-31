@@ -32,6 +32,18 @@ pub(crate) fn dress(s: &mut State) {
     }
 }
 
+/// Any scene at another text size: `LOINTAIN_SCENE_TEXT=largest`.
+#[cfg(feature = "tooling")]
+pub(crate) fn text_size(s: &mut State) {
+    static SIZE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let size = SIZE.get_or_init(|| rune::tooling::headless_run().and_then(|_| std::env::var("LOINTAIN_SCENE_TEXT").ok()));
+    if let Some(size) = size
+        && s.config().text_size != *size
+    {
+        let _ = s.set_setting("text_size", lointain_core::config_edit::TomlValue::Str(size.clone()));
+    }
+}
+
 /// Named starting states for headless snapshots (`--scene NAME`).
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     // ---- Demo & command bar ---------------------------------------------------------------------
@@ -3656,6 +3668,15 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("welcome-look-arc", |s| {
         s.welcome.seed_demo(welcome::Step::MakeItYours);
         s.welcome.selected_source = lointain_core::import::BrowserKind::Arc;
+    }),
+    // Text at its largest: where it is chosen, and a page of Lointain's own.
+    ("settings-text-largest", |s| {
+        s.open_settings_section(settings::Section::Look);
+        let _ = s.set_setting("text_size", lointain_core::config_edit::TomlValue::Str("largest".into()));
+    }),
+    ("history-text-largest", |s| {
+        (SCENES.iter().find(|(n, _)| *n == "history").expect("a scene of History").1)(s);
+        let _ = s.set_setting("text_size", lointain_core::config_edit::TomlValue::Str("largest".into()));
     }),
 ];
 

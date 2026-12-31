@@ -46,6 +46,7 @@ fn control(setting: &str) -> &'static str {
         "privacy.save_passwords" => "settings-toggle-save-passwords",
         "transparency" => "settings-glass-",
         "pages.scheme" => "settings-scheme-",
+        "text_size" => "settings-text-size-",
         "icon_labels" => "settings-toggle-icon-labels",
         "sidebar.side" => "settings-sidebar-side-",
         "sidebar.visible" => "settings-toggle-sidebar-visible",

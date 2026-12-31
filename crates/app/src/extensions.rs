@@ -9,6 +9,7 @@
 //! `extensions`, `extension_icons`, `ext_dock` and `popover` fields; in view.rs drop `extensions::dock`
 //! and `extensions::strip_buttons`. Content scripts and background pages keep working.
 
+use crate::look::Text;
 use std::path::Path;
 
 use lointain_core::TabId;
@@ -742,7 +743,7 @@ pub fn glyph(s: &State, l: &crate::look::Look, ext_id: &str, name: &str, size: f
         .center()
         .radius((size * 0.28).max(4.0))
         .fill(bg)
-        .child(text(letter).font(l.font((size * 0.56).max(9.5), 700.0)).color(fg))
+        .child(text(letter).font(l.fixed((size * 0.56).max(9.5), 700.0)).color(fg))
 }
 
 // ---- Bottom dock ---------------------------------------------------------------------------------
@@ -1027,14 +1028,19 @@ pub fn rest(s: &mut State, clock: f64, tx: &mut rune::Tx) -> bool {
 fn dock_chevron(l: &crate::look::Look, dir: isize, ready: bool, width: f32, still: bool) -> rune::El {
     let (key, label) = if dir < 0 { ("ext-dock-prev", "Previous extensions") } else { ("ext-dock-next", "Next extensions") };
     let look = if ready { ArrowLook::Ready } else { ArrowLook::Spent };
-    horizontal_list::arrow(l, dir, label, look).key(key).size(width, DOCK_HEAD_H).on_press(move |s: &mut State, tx: &mut rune::Tx| {
+    horizontal_list::arrow(l, dir, label, look).key(key).size(width, l.tall(DOCK_HEAD_H)).on_press(move |s: &mut State, tx: &mut rune::Tx| {
         on_dock_move(s, Move::Page(dir), still, tx);
     })
 }
 
 /// Width of the word EXTENSIONS in the heading's label style (73.7pt at the default 13pt type).
 fn heading_word_w(l: &crate::look::Look) -> f32 {
-    74.0 * (l.size - 2.5) / 10.5
+    74.0 * l.points(Text::Note) / 10.5
+}
+
+/// The dock's height at the person's text size: its heading has words, its buttons have none.
+pub fn dock_height(t: &lointain_core::theme::Theme) -> f32 {
+    DOCK_HEIGHT - DOCK_HEAD_H + t.tall(DOCK_HEAD_H)
 }
 
 /// The heading's left inset and whether it keeps the puzzle: the puzzle sits over the first
@@ -1078,7 +1084,7 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
         .key("ext-dock-manage")
         .role("button")
         .label("Manage extensions")
-        .h(DOCK_HEAD_H)
+        .h(l.tall(DOCK_HEAD_H))
         .px(HEAD_PAD)
         .gap(7.0)
         .center_y()
@@ -1107,7 +1113,7 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
             manage = manage.child(
                 text(words.clone())
                     .key("ext-dock-readout")
-                    .font(l.font(l.size - 1.5, 600.0))
+                    .font(l.font(Text::Note, 600.0))
                     .color(l.foreground)
                     .truncate()
                     .shrink(),
@@ -1122,7 +1128,7 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
     }
     // The heading itself is announced as what it does; the readout is a live label for sighted
     // users only (the buttons carry their own names).
-    let mut head = row().key("ext-dock-head").w_full().h(DOCK_HEAD_H).pl(pl).center_y().child(manage).child(spacer());
+    let mut head = row().key("ext-dock-head").w_full().h(l.tall(DOCK_HEAD_H)).pl(pl).center_y().child(manage).child(spacer());
     if w.overflowing() {
         head = head.child(
             row()
@@ -1245,7 +1251,7 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
         rune::col()
             .key("extensions")
             .w_full()
-            .h(DOCK_HEIGHT)
+            .h(dock_height(&s.theme))
             .shrink_by(0.0)
             // Its heading too: a swipe a hair above the row would change the Space.
             .on_wheel(move |s: &mut State, ev: rune::WheelEvent, tx: &mut Tx| on_dock_move(s, Move::Wheel(ev), reduced_motion, tx))
@@ -1296,7 +1302,7 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
                 .key("ext-strip-more")
                 .role("button")
                 .label(format!("{more} more extensions"))
-                .h(26.0)
+                .h(l.tall(26.0))
                 .px(6.0)
                 .center()
                 .radius((s.theme.radius.control - 3.0).max(4.0))
@@ -1305,7 +1311,7 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
                 .on_press(|s: &mut State, tx: &mut rune::Tx| {
                     open_bar_scope(s, tx);
                 })
-                .child(text(format!("+{more}")).font(l.font(11.0, 700.0)).color(l.muted_foreground)),
+                .child(text(format!("+{more}")).font(l.font(Text::Note, 700.0)).color(l.muted_foreground)),
         );
     }
     out

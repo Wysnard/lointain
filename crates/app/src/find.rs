@@ -8,6 +8,7 @@
 //! and `K::Find => {}`, and match `BarMode::NewTab` alone in `open_bar`; in poke.rs drop the
 //! `find`/`find-next` steps and the find line of `dump`.
 
+use crate::look::Text;
 use lointain_engine::Command;
 use lointain_ui::button::IconButton;
 use rune::{El, Key, KeyEvent, Tx, el, icon, row, text, text_input};
@@ -208,10 +209,10 @@ pub fn pill_rect(s: &State, win_w: f32, win_h: f32) -> [f32; 4] {
     let margin_x = 12.0_f32;
     let margin_y = 12.0_f32;
     let available = (w - margin_x * 2.0).min(win_w - 16.0);
-    let pill_w = PILL_MAX_WIDTH.min(available).max(PILL_MIN_WIDTH.min(win_w - 16.0).max(160.0));
+    let pill_w = s.theme.tall(PILL_MAX_WIDTH).min(available).max(PILL_MIN_WIDTH.min(win_w - 16.0).max(160.0));
     let left = (x + w - pill_w - margin_x).clamp(8.0, (win_w - pill_w - 8.0).max(8.0));
     let top = (y + margin_y).max(8.0);
-    [left, top, pill_w, PILL_HEIGHT]
+    [left, top, pill_w, s.theme.tall(PILL_HEIGHT)]
 }
 
 fn nav_button(
@@ -228,7 +229,7 @@ fn nav_button(
 
 /// The pill, placed at the page card's top right.
 pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: bool) -> El {
-    let field = text_input(&s.bar.query, l.font(14.0, 450.0))
+    let field = text_input(&s.bar.query, l.font(Text::Body, 450.0))
         .key(crate::bar::INPUT)
         .label("Find in page")
         .placeholder("Find in page", l.quiet)
@@ -236,7 +237,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .caret(l.primary, l.caret_trail())
         .grow(1.0)
         .min_w(0.0)
-        .h(28.0)
+        .h(l.tall(28.0))
         .pl(6.0)
         .pr(4.0)
         .align_y(rune::Align::Center)
@@ -251,7 +252,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         let count_row = row()
             .key("find-count")
             .role("status")
-            .h(22.0)
+            .h(l.tall(22.0))
             .px(7.0)
             .center_y()
             .radius(6.0)
@@ -260,7 +261,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
             None => Some(
                 count_row
                     .label("Searching")
-                    .child(text("…").font(l.font(12.0, 450.0)).color(l.muted_foreground).shrink_by(0.0)),
+                    .child(text("…").font(l.font(Text::Detail, 450.0)).color(l.muted_foreground).shrink_by(0.0)),
             ),
             Some(Found { count: 0, .. }) => {
                 let (warn_ink, warn_fill) = (l.warn_ink, l.warn_fill);
@@ -268,7 +269,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
                     count_row
                         .label("No matches")
                         .fill(warn_fill)
-                        .child(text("No matches").font(l.font(12.0, 550.0)).color(warn_ink).shrink_by(0.0)),
+                        .child(text("No matches").font(l.font(Text::Detail, 550.0)).color(warn_ink).shrink_by(0.0)),
                 )
             }
             Some(f) => {
@@ -280,14 +281,14 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
                         .child(
                             text(active.to_string())
                                 .key("find-count-active")
-                                .font(l.font(12.0, 600.0).features("'tnum' 1"))
+                                .font(l.font(Text::Detail, 600.0).features("'tnum' 1"))
                                 .color(active_color)
                                 .shrink_by(0.0),
                         )
                         .child(
                             text(format!(" / {}", f.count))
                                 .key("find-count-total")
-                                .font(l.font(12.0, 450.0).features("'tnum' 1"))
+                                .font(l.font(Text::Detail, 450.0).features("'tnum' 1"))
                                 .color(l.muted_foreground)
                                 .shrink_by(0.0),
                         ),

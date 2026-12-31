@@ -91,13 +91,13 @@ impl Look {
     }
     /// The app's UI text: its theme size at weight 400.
     pub fn ui(&self) -> TextStyle {
-        TextStyle::new(self.t.font.size, 400.0)
+        TextStyle::new(self.t.font.detail, 400.0)
     }
     pub fn ui_medium(&self) -> TextStyle {
-        TextStyle::new(self.t.font.size, 500.0)
+        TextStyle::new(self.t.font.detail, 500.0)
     }
     pub fn ui_strong(&self) -> TextStyle {
-        TextStyle::new(self.t.font.size, 600.0)
+        TextStyle::new(self.t.font.detail, 600.0)
     }
     /// Eyebrow and section tag text (weight 500, within Inter 400..=600).
     pub fn label(&self) -> TextStyle {

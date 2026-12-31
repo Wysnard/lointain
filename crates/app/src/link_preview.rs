@@ -11,6 +11,7 @@
 //!    `application:openURLs:`), warm or cold start. Always uses the normal (non-private) profile
 //!    and Air chrome so external links stay isolated from Private Night windows.
 
+use crate::look::Text;
 use lointain_core::link_preview::display_host;
 use lointain_core::{SpaceId, TabId};
 use lointain_engine::TabKey;
@@ -227,7 +228,7 @@ fn preview_header(
 ) -> El {
     let lead_icon = if private { &icons::MASK } else { &icons::PREVIEW_PAGE };
     let lead_color = if private { p.accent } else { p.muted };
-    let host_style = l.font(if compact { 11.5 } else { 12.0 }, 500.0);
+    let host_style = l.font(if compact { Text::Note } else { Text::Detail }, 500.0);
 
     let mut host_group = row()
         .grow(1.0)
@@ -251,7 +252,7 @@ fn preview_header(
 
     let open_btn = Button::new(l, "Open in tab").small().quiet().icon(&icons::OPEN_IN_TAB).press(on_promote).key("link-preview-open-in-tab");
 
-    let divider = el().w(1.0).h(18.0).fill(p.divider).mx(2.0).shrink_by(0.0);
+    let divider = el().w(1.0).h(l.tall(18.0)).fill(p.divider).mx(2.0).shrink_by(0.0);
 
     let close_btn = IconButton::new(l, &icons::CLOSE, "Close preview").press(on_close).key("link-preview-close");
 
@@ -302,21 +303,21 @@ fn demo_body(l: &Look, p: &Palette, demo: &DemoPreviewContent, private: bool) ->
             .child(el().grow(1.0))
             .child(
                 text(demo.kicker.clone())
-                    .font(l.font(10.0, 650.0).tracking(1.4))
+                    .font(l.fixed(10.0, 650.0).tracking(1.4))
                     .color(if private { p.accent } else if night { color("#A9CDBF") } else { color("#37564B") }),
             ),
     );
 
     body = body.child(
         text(demo.heading.clone())
-            .font(l.font(24.0, 500.0).tracking(-0.5))
+            .font(l.fixed(24.0, 500.0).tracking(-0.5))
             .color(p.ink)
             .wrap(),
     );
     if !demo.meta.is_empty() {
         body = body.child(
             text(demo.meta.clone())
-                .font(l.font(12.0, 500.0))
+                .font(l.fixed(12.0, 500.0))
                 .color(p.muted)
                 .wrap(),
         );
@@ -324,7 +325,7 @@ fn demo_body(l: &Look, p: &Palette, demo: &DemoPreviewContent, private: bool) ->
     for para in &demo.paragraphs {
         body = body.child(
             text(para.clone())
-                .font(l.font(13.5, 420.0))
+                .font(l.fixed(13.5, 420.0))
                 .color(if night { p.muted } else { color("#52615A") })
                 .wrap(),
         );

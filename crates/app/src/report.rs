@@ -8,6 +8,7 @@
 //!   most once a word in five seconds. A send that fails says so in the card, which keeps what was
 //!   written. Once it goes it can't be called back, so no button says it can.
 
+use crate::look::Text;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -23,7 +24,7 @@ use lointain_ui::card::{self, hairline};
 use lointain_ui::field::{Field, TextArea};
 use lointain_ui::inputs::Segmented;
 use lointain_ui::labels::Message;
-use rune::{Cx, El, Family, Icon, Key, KeyEvent, LiveRegion, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, text};
+use rune::{Cx, El, Family, Icon, Key, KeyEvent, LiveRegion, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 
 use crate::icons;
 use crate::look::{Edges, Look};
@@ -1116,17 +1117,17 @@ fn shown(s: &State) -> Option<&Card> {
     s.reports.card.as_ref().filter(|_| !s.welcome.open)
 }
 
-fn width(page_w: f32) -> f32 {
-    WIDTH.min(page_w - 2.0 * EDGE).max(200.0)
+fn width(s: &State, page_w: f32) -> f32 {
+    s.theme.tall(WIDTH).min(page_w - 2.0 * EDGE).max(200.0)
 }
 
 /// How far up from the page's foot it stands: over the agent's pill when that is in its way and
 /// there is room for both.
 fn lift(s: &State, page: [f32; 4], h: f32) -> f32 {
     let Some([x, y, w, _]) = crate::agent_pill::overlay_rect(s, page).map(|r| r.map(|v| v as f32)) else { return EDGE };
-    let left = page[0] + page[2] - EDGE - width(page[2]);
+    let left = page[0] + page[2] - EDGE - width(s, page[2]);
     let up = page[1] + page[3] - y + 8.0;
-    if x < left + width(page[2]) && x + w > left && up + h + EDGE <= page[3] { up.max(EDGE) } else { EDGE }
+    if x < left + width(s, page[2]) && x + w > left && up + h + EDGE <= page[3] { up.max(EDGE) } else { EDGE }
 }
 
 /// Its window over `page`, the page's place in the browser's window.
@@ -1134,13 +1135,13 @@ pub fn overlay_rect(s: &State, page: [f32; 4]) -> Option<[f64; 4]> {
     shown(s)?;
     // Until it is laid out once, about its size.
     let h = s.reports.measured.unwrap_or(440.0).min(page[3] - 2.0 * EDGE);
-    let w = width(page[2]);
+    let w = width(s, page[2]);
     Some([page[0] + page[2] - EDGE - w, page[1] + page[3] - lift(s, page, h) - h, w, h].map(|v| f64::from(v.round())))
 }
 
 /// How much of the page's width a notice leaves to it. None on a page too narrow for both.
 pub fn beside(s: &State, page_w: f32) -> f32 {
-    let w = width(page_w) + EDGE;
+    let w = width(s, page_w) + EDGE;
     if shown(s).is_some() && page_w - w >= 320.0 { w } else { 0.0 }
 }
 
@@ -1154,7 +1155,7 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     let page = s.slot.unwrap_or_else(|| crate::initial_card_rect(s, crate::WINDOW));
     // From the lower corner: while its window grows to its size, the buttons stay in place.
     let Some(c) = shown(s) else { return el().w_full().h_full() };
-    el().w_full().h_full().child(face(c, &l, width(page[2]), page[3] - 2.0 * EDGE, around(s, false)).pin(None, None, Some(0.0), Some(0.0)))
+    el().w_full().h_full().child(face(c, &l, width(s, page[2]), page[3] - 2.0 * EDGE, around(s, false)).pin(None, None, Some(0.0), Some(0.0)))
 }
 
 /// The same inside the main window, for headless runs.
@@ -1164,7 +1165,7 @@ pub fn inline_layer(s: &State, cx: &Cx<State>) -> Option<El> {
     let (win_w, win_h) = cx.window_size();
     let page = s.slot.unwrap_or_else(|| crate::initial_card_rect(s, (win_w, win_h)));
     let lift = lift(s, page, s.reports.measured.unwrap_or(0.0));
-    let c = face(c, &l, width(page[2]), page[3] - 2.0 * EDGE, around(s, true));
+    let c = face(c, &l, width(s, page[2]), page[3] - 2.0 * EDGE, around(s, true));
     Some(el().key("report-layer").w_full().h_full().child(c.pin(None, None, Some(win_w - page[0] - page[2] + EDGE), Some(win_h - page[1] - page[3] + lift))))
 }
 
@@ -1175,8 +1176,8 @@ fn part(l: &Look, glyph: &'static Icon, title: &str, about: String) -> El {
         .grow(1.0)
         .min_w(0.0)
         .gap(1.0)
-        .child(text(title.to_string()).font(l.font(12.5, 550.0)).color(l.foreground))
-        .child(text(about).font(l.font(11.5, 440.0)).color(l.muted_foreground).wrap());
+        .child(text(title.to_string()).font(l.font(Text::Detail, 550.0)).color(l.foreground))
+        .child(text(about).font(l.font(Text::Note, 440.0)).color(l.muted_foreground).wrap());
     row().w_full().gap(10.0).child(icon(glyph, 15.0).color(l.muted_foreground).mt(1.0).shrink_by(0.0)).child(words)
 }
 
@@ -1209,11 +1210,11 @@ fn sent(c: &Card, l: &Look, text_h: f32, hold_h: Option<f32>, private: bool) -> 
     let head = row()
         .w_full()
         .center_y()
-        .child(text("What will be sent").font(l.font(12.5, 600.0)).color(l.foreground).grow(1.0))
+        .child(text("What will be sent").font(l.font(Text::Detail, 600.0)).color(l.foreground).grow(1.0))
         .child(button.key("report-read").expanded(c.reading).controls("report-text"));
     let mut b = card::Card::new(l).inset(true).padding(12.0).gap(10.0).child(head);
     if c.reading {
-        let mono = TextStyle::new(11.0, 450.0).family(Family::SystemMono).lh(16.0);
+        let mono = l.font(Text::Note, 450.0).family(Family::SystemMono).lh(l.tall(16.0));
         let whole = text(c.text.clone()).key("report-text").font(mono).color(l.foreground).wrap_anywhere().selectable(true);
         let mut block = col()
             .key("report-scroll")
@@ -1252,7 +1253,7 @@ fn sent(c: &Card, l: &Look, text_h: f32, hold_h: Option<f32>, private: bool) -> 
         b = b.child(rows);
     }
     let promise = "No page addresses, titles or text typed in pages.";
-    b.child(hairline(l)).child(text(promise).font(l.font(11.5, 500.0)).color(l.muted_foreground).wrap()).view()
+    b.child(hairline(l)).child(text(promise).font(l.font(Text::Note, 500.0)).color(l.muted_foreground).wrap()).view()
 }
 
 /// What was wrong with a field is no longer said once it is being put right.
@@ -1277,8 +1278,8 @@ const TEXT_AROUND: f32 = 122.0;
 fn form(c: &Card, l: &Look, crash: bool, fields: f32, summary_h: f32, room: f32, private: bool) -> El {
     // The text is the one thing that scrolls. Where a low window has no room for a few lines of it
     // beside the fields, they fold away while it is read.
-    let room = room - TEXT_AROUND;
-    let some = (c.text.lines().count() as f32 * 16.0 + 16.0).min(summary_h);
+    let room = room - l.tall(TEXT_AROUND);
+    let some = (c.text.lines().count() as f32 * l.tall(16.0) + 16.0).min(summary_h);
     let fold = c.reading && room - fields - 10.0 < some;
     let text_h = if fold { room.max(48.0) } else { summary_h };
     let hold_h = (!fold && c.kind == Kind::Idea).then_some(summary_h);
@@ -1337,8 +1338,8 @@ fn around(s: &State, inline: bool) -> Around {
     Around {
         back: s.config().restore_session,
         crash: s.reports.crash_aside.is_some(),
-        fields: s.reports.fields.unwrap_or(112.0),
-        summary_h: s.reports.summary_h.unwrap_or(TEXT_H),
+        fields: s.reports.fields.unwrap_or(s.theme.tall(112.0)),
+        summary_h: s.reports.summary_h.unwrap_or(s.theme.tall(TEXT_H)),
         private: s.b.private_space().is_some(),
         inline,
     }
@@ -1351,7 +1352,7 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, su
         .gap(8.0)
         .center_y()
         .shrink_by(0.0)
-        .child(text(title).key("report-title").role("heading").font(l.font(14.0, 620.0)).color(l.foreground).grow(1.0))
+        .child(text(title).key("report-title").role("heading").font(l.font(Text::Title, 620.0)).color(l.foreground).grow(1.0))
         .child(IconButton::new(l, &icons::CLOSE, "Close").small().disabled(c.sending).press(close).key("report-close"));
     let mut b = col()
         .key("report-card")
@@ -1381,11 +1382,11 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, su
     }
     b = b.child(head);
     if c.kind == Kind::Crash {
-        b = b.child(text(if back { "Your tabs are back. A report helps us fix it." } else { "A report helps us fix it." }).font(l.font(13.0, 440.0).lh(19.0)).color(l.muted_foreground).wrap().w_full().shrink_by(0.0));
+        b = b.child(text(if back { "Your tabs are back. A report helps us fix it." } else { "A report helps us fix it." }).font(l.font(Text::Body, 440.0).lh(l.tall(19.0))).color(l.muted_foreground).wrap().w_full().shrink_by(0.0));
     }
     // On a low window the middle scrolls: the buttons are always in reach.
     // What the title, the line under it, a problem and the buttons take is left out of its height.
-    let rest = 116.0 + if c.kind == Kind::Crash { 31.0 } else { 0.0 } + c.problem.as_ref().map_or(0.0, |why| if why.len() < 48 { 46.0 } else { 66.0 });
+    let rest = l.tall(118.0 + if c.kind == Kind::Crash { 32.0 } else { 0.0 } + c.problem.as_ref().map_or(0.0, |why| if why.len() < 48 { 47.0 } else { 68.0 }));
     b = b.child(col().key("report-form").w_full().max_h((max_h - rest).max(80.0)).scroll(ScrollSpec::default()).scroll_edge_fade(18.0).child(form(c, l, crash, fields, summary_h, max_h - rest, private)));
     if let Some(why) = &c.problem {
         b = b.child(Message::new(l, why.clone()).error(true).view().key("report-problem").shrink_by(0.0));

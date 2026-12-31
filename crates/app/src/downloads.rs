@@ -8,6 +8,7 @@
 //! Downloads then fall back to Chromium's default handling. To hide the panel but keep the
 //! straight-to-folder downloads, set `[downloads] sidebar = false` in config.toml.
 
+use crate::look::Text;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
@@ -78,7 +79,7 @@ pub enum PanelMode {
 /// Conservative vertical height (points) of a grouped downloads panel with `rows` visible rows
 /// out of `visible_count` total visible downloads. Uses a single density independent of window
 /// height so resizing never oscillates between compact and grouped modes.
-pub fn grouped_panel_height(rows: usize, visible_count: usize) -> f32 {
+pub fn grouped_panel_height(rows: usize, visible_count: usize, scale: f32) -> f32 {
     if rows == 0 {
         return 0.0;
     }
@@ -86,7 +87,7 @@ pub fn grouped_panel_height(rows: usize, visible_count: usize) -> f32 {
     const ROW_H: f32 = 72.0;
     let seps_h = rows.saturating_sub(1) as f32;
     let more_h = if visible_count > rows { 30.0 } else { 0.0 };
-    HEAD_H + 2.0 + (rows as f32) * ROW_H + seps_h + more_h
+    (HEAD_H + (rows as f32) * ROW_H + more_h) * scale + 2.0 + seps_h
 }
 
 /// Extra vertical headroom (points) required before expanding from the 44pt compact summary card
@@ -97,17 +98,17 @@ const GROUPED_HEADROOM_H: f32 = 12.0;
 /// Chooses the downloads sidebar presentation for window height `win_h`, available vertical
 /// `budget` (after reserving the Spaces footer, selection tray, top chrome, and usable tab list),
 /// and `visible_count` visible downloads.
-pub fn panel_mode(win_h: f32, budget: f32, visible_count: usize) -> PanelMode {
+pub fn panel_mode(win_h: f32, budget: f32, visible_count: usize, scale: f32) -> PanelMode {
     if visible_count == 0 {
         return PanelMode::Hidden;
     }
     let max_rows = shown_for_height(win_h).min(visible_count);
     for rows in (1..=max_rows).rev() {
-        if grouped_panel_height(rows, visible_count) + GROUPED_HEADROOM_H <= budget + 0.5 {
+        if grouped_panel_height(rows, visible_count, scale) + GROUPED_HEADROOM_H <= budget + 0.5 {
             return PanelMode::Grouped(rows);
         }
     }
-    if budget + 0.5 >= COMPACT_SUMMARY_H {
+    if budget + 0.5 >= COMPACT_SUMMARY_H * scale {
         PanelMode::CompactSummary
     } else {
         PanelMode::Hidden
@@ -674,7 +675,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
     } else {
         s.slot.map(|r| r[1] + r[3]).unwrap_or(crate::WINDOW.1)
     };
-    let mode = panel_mode(h, budget, visible.len());
+    let mode = panel_mode(h, budget, visible.len(), s.theme.font.scale);
     let n = match mode {
         PanelMode::Hidden => return None,
         PanelMode::CompactSummary => {
@@ -710,7 +711,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
                 .center_y()
                 .child(
                     text(short_name(&lead.name, 16))
-                        .font(l.font(11.5, 560.0))
+                        .font(l.font(Text::Note, 560.0))
                         .color(l.foreground)
                         .truncate()
                         .grow(1.0)
@@ -720,7 +721,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
                 top_line = top_line.child(
                     text(format!("+{extra}"))
                         .key("downloads-summary-count")
-                        .font(l.font(10.0, 600.0))
+                        .font(l.font(Text::Note, 600.0))
                         .color(pal.soft)
                         .shrink_by(0.0),
                 );
@@ -734,7 +735,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
                 .child(top_line)
                 .child(
                     text(status_txt.clone())
-                        .font(l.font(10.5, 450.0).features("'tnum' 1"))
+                        .font(l.font(Text::Note, 450.0).features("'tnum' 1"))
                         .color(status_color)
                         .truncate()
                         .min_w(0.0),
@@ -765,7 +766,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
             let mut card = row()
                 .key("downloads-panel")
                 .w_full()
-                .h(COMPACT_SUMMARY_H)
+                .h(l.tall(COMPACT_SUMMARY_H))
                 .px(9.0)
                 .gap(8.0)
                 .center_y()
@@ -796,16 +797,18 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
     let mut head = row()
         .key("downloads-head")
         .w_full()
-        .h(30.0)
+        .h(l.tall(30.0))
         .px(6.0)
         .gap(7.0)
         .center_y()
         .child(icon(&icons::DOWNLOAD, 14.0).color(pal.soft))
         .child(text("DOWNLOADS").font(l.label()).color(pal.soft))
         .child(spacer());
+    // The sidebar keeps its width: at a larger text size its buttons say less.
+    let larger = s.theme.font.scale > 1.0;
     if finished > 0 {
         head = head.child(
-            Button::new(l, "Clear finished").small().quiet().press(move |s: &mut State, tx: &mut rune::Tx| {
+            Button::new(l, if larger { "Clear" } else { "Clear finished" }).small().quiet().press(move |s: &mut State, tx: &mut rune::Tx| {
                     if clear_finished(s) {
                         if reduced_motion {
                             tx.instant();
@@ -843,10 +846,11 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
     let more = visible.len().saturating_sub(n);
     if more > 0 {
         section = section.child(
-            Button::new(l, format!("Show all downloads ({more} more)"))
+            Button::new(l, if larger { format!("Show all ({more} more)") } else { format!("Show all downloads ({more} more)") })
                 .small()
                 .quiet()
                 .press(|s: &mut State, tx: &mut rune::Tx| s.open_downloads_drawer(tx))
+                .label(format!("Show all downloads ({more} more)"))
                 .key("downloads-more")
                 .tab_always(true)
                 .w_full()
@@ -878,7 +882,7 @@ fn meta_button(
 ) -> El {
     row()
         .key(key)
-        .h(20.0)
+        .h(l.tall(20.0))
         .px(5.0)
         .center_y()
         .radius(5.0)
@@ -890,7 +894,7 @@ fn meta_button(
         .hover_fill(pal.wash)
         .cursor(Cursor::Pointer)
         .on_press(on_press)
-        .child(text(text_label).font(l.font(11.0, 540.0)).color(l.foreground))
+        .child(text(text_label).font(l.font(Text::Note, 540.0)).color(l.foreground))
 }
 
 fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bool) -> El {
@@ -921,7 +925,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
         .fill(pal.wash)
         .shrink_by(0.0)
         .child(tile_icon)
-        .child(text(kind(&i.name)).font(l.font(8.0, 650.0).tracking(0.2)).color(if l.deep { l.command_tone().ink } else { pal.bar }));
+        .child(text(kind(&i.name)).font(l.fixed(8.0, 650.0).tracking(0.2)).color(if l.deep { l.command_tone().ink } else { pal.bar }));
 
     let path = i.path.clone();
     let close = IconButton::new(l, if going { &icons::CANCEL_CIRCLE } else { &icons::CLOSE }, if going { "Cancel download" } else { "Dismiss" }).small().press(move |s: &mut State, tx: &mut rune::Tx| {
@@ -940,7 +944,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
         .center_y()
         .child(
             text(short_name(&i.name, 22))
-                .font(l.font(12.5, 560.0))
+                .font(l.font(Text::Detail, 560.0))
                 .color(l.foreground)
                 .truncate()
                 .grow(1.0)
@@ -953,11 +957,11 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
         .w_full()
         .mt(2.0)
         .gap(3.0)
-        .min_h(18.0)
+        .min_h(l.tall(18.0))
         .center_y()
         .child(
             text(status_for(s, i))
-                .font(l.font(11.0, 450.0).features("'tnum' 1"))
+                .font(l.font(Text::Note, 450.0).features("'tnum' 1"))
                 .color(pal.soft)
                 .truncate()
                 .grow(1.0)
@@ -1015,7 +1019,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
                     l,
                     pal,
                     format!("download-finder-{id}"),
-                    "Show in Finder",
+                    if l.t.font.scale > 1.0 { "Finder" } else { "Show in Finder" },
                     "Show in Finder".into(),
                     move |_s, _tx| reveal(&p),
                 )
@@ -1039,7 +1043,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
     let mut r = row()
         .key(format!("download-{id}"))
         .w_full()
-        .min_h(66.0)
+        .min_h(l.tall(66.0))
         .py(10.0)
         .gap(9.0)
         .center_y()
