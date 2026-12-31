@@ -793,17 +793,28 @@ fn focus_returns_after_escape_confirm() {
     let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
     let sp = rt.state.b.active_space;
     let tab = rt.state.b.current().active.unwrap();
-    let mut tx = Tx::default();
+    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
 
-    assert!(rt.state.open_archive_space_popup(sp, Some("space-name".into()), &mut tx));
-    assert!(rt.state.cancel_confirm(&mut tx));
+    // Escape through `bar::on_key` (production confirm window handler) sets `restore_focus`,
+    // and the next frame's poll actually focuses `"space-name"`.
+    rt.update(|s, tx| {
+        tx.blur();
+        assert!(s.open_archive_space_popup(sp, Some("space-name".into()), tx));
+    });
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+    assert!(rt.state.confirm.is_none());
     assert_eq!(rt.state.restore_focus, Some(("space-name".into(), false)));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.restore_focus.is_none(), "poll consumes restore_focus on the next frame");
+    assert_eq!(focused_key(&rt).as_deref(), Some("space-name"), "poll applies restore_focus to space-name");
 
-    rt.state.restore_focus = None;
+    // Confirm with `return_focus: None` sends `Command::FocusPage(active_tab)` on Escape.
     let before = replay.borrow().sent.len();
-    assert!(rt.state.open_archive_space_popup(sp, None, &mut tx));
-    assert!(rt.state.cancel_confirm(&mut tx));
-    assert!(rt.state.restore_focus.is_none());
+    rt.update(|s, tx| assert!(s.open_archive_space_popup(sp, None, tx)));
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+    assert!(rt.state.confirm.is_none() && rt.state.restore_focus.is_none());
     assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
 }
 
@@ -812,18 +823,41 @@ fn focus_returns_after_escape_tab_menu() {
     let mut rt = main_runtime(|_| {}, STANDARD);
     let tab = rt.state.b.current().active.unwrap();
     let key = format!("tab-{}", tab.0);
-    let mut tx = Tx::default();
+    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
 
-    rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), true);
-    rt.state.close_tab_menu(&mut tx, true);
+    // Escape through `bar::on_key` (production tab_menu window handler) sets `restore_focus` with
+    // the keyboard ring flag and focuses `key` on the next frame.
+    rt.update(|s, tx| {
+        tx.blur();
+        s.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), true);
+    });
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+    assert!(rt.state.tab_menu.is_none());
     assert_eq!(rt.state.restore_focus, Some((key.clone(), true)));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.restore_focus.is_none());
+    assert_eq!(focused_key(&rt).as_deref(), Some(key.as_str()), "poll applies tab_menu restore_focus");
 
-    rt.state.restore_focus = None;
+    // Pointer-opened tab_menu: Escape via keyboard sets keyboard ring (`true`) on restore;
+    // direct pointer `close_tab_menu(_, true)` preserves `false`.
+    rt.update(|s, tx| {
+        tx.blur();
+        s.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), false);
+    });
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+    assert_eq!(rt.state.restore_focus, Some((key.clone(), true)));
+    rt.frame(1.0 / 60.0);
+    assert_eq!(focused_key(&rt).as_deref(), Some(key.as_str()));
+
+    let mut tx = Tx::default();
     rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), false);
     rt.state.close_tab_menu(&mut tx, true);
     assert_eq!(rt.state.restore_focus, Some((key.clone(), false)));
-
     rt.state.restore_focus = None;
+
+    // Quiet teardown (`close_tab_menu(_, false)` and `dismiss_tab_menu_quiet`) does NOT restore focus.
     rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), true);
     rt.state.close_tab_menu(&mut tx, false);
     assert!(rt.state.restore_focus.is_none());
@@ -831,6 +865,94 @@ fn focus_returns_after_escape_tab_menu() {
     rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key, true);
     rt.state.dismiss_tab_menu_quiet();
     assert!(rt.state.tab_menu.is_none() && rt.state.restore_focus.is_none());
+}
+
+#[test]
+fn focus_returns_after_escape_link_preview_overlay() {
+    // Production `preview_window` uses `lointain::link_preview::on_overlay_key` (`lib.rs:1861`).
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+    let tab = rt.state.b.current().active.unwrap();
+    rt.update(|s, tx| s.open_link_preview(Some(tab), "https://example.org/overlay-esc", false, tx));
+    let preview_key = rt.state.link_preview.as_ref().expect("link_preview open").key;
+    let before = replay.borrow().sent.len();
+    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
+    rt.update(|s, tx| assert!(lointain::link_preview::on_overlay_key(s, &esc, tx)));
+    assert!(rt.state.link_preview.is_none(), "on_overlay_key Escape must close link_preview");
+    let r = replay.borrow();
+    assert!(
+        r.sent[before..].iter().any(|c| matches!(c, Command::CloseTab(k) if *k == preview_key)),
+        "on_overlay_key Escape must close ephemeral preview tab"
+    );
+    assert!(
+        r.sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)),
+        "on_overlay_key Escape must return focus to source tab"
+    );
+}
+
+#[test]
+fn inline_rename_half_typed_text_commit_vs_discard() {
+    // Characterizes today's split behaviour when a person types a new Space name ("Zed") and then
+    // triggers another surface (B2 policy target: commit valid names consistently):
+    // - Clicking `site-info-button`, `new-space-button`, or a folder blur-commits "Zed".
+    // - Right-clicking a tab or receiving page `Event::Shortcut("bar.open")` discards "Zed".
+    let setup = || {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.bar_inline = true;
+        s.engine = engine;
+        let sp = s.b.active_space;
+        let fid = s.b.create_folder(sp, "Work", Section::Regular, &[]).unwrap();
+        let active = s.b.current().active.unwrap();
+        if let Some(t) = s.b.tab_mut(active) {
+            t.loading = false;
+        }
+        s.secure.insert(active, true);
+        let mut rt = runtime_for(s, STANDARD);
+        rt.update(|s, tx| s.start_space_rename(sp, tx));
+        rt.frame(1.0 / 60.0);
+        if let Some((_, edit)) = &mut rt.state.renaming {
+            *edit = rune::TextEdit::new("Zed");
+        }
+        (rt, replay, sp, active, fid)
+    };
+
+    // Clicking `site-info-button` blur-commits "Zed".
+    {
+        let (mut rt, _replay, sp, _active, _fid) = setup();
+        let r = rect_of(&rt, "site-info-button").expect("site-info-button");
+        click_point(&mut rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+        assert!(rt.state.renaming.is_none());
+        assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "clicking site-info commits half-typed Space name");
+    }
+
+    // Clicking `new-space-button` blur-commits "Zed".
+    {
+        let (mut rt, _replay, sp, _active, _fid) = setup();
+        let r = rect_of(&rt, "new-space-button").expect("new-space-button");
+        click_point(&mut rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+        assert!(rt.state.renaming.is_none());
+        assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "clicking new-space commits half-typed Space name");
+    }
+
+    // Right-clicking a tab row discards "Zed" today (B2 target: commit before opening menu).
+    {
+        let (mut rt, _replay, sp, active, _fid) = setup();
+        let orig = rt.state.b.space(sp).unwrap().name.clone();
+        right_click_key(&mut rt, &format!("tab-{}", active.0));
+        assert!(rt.state.renaming.is_none() && rt.state.tab_menu.is_some());
+        assert_eq!(rt.state.b.space(sp).unwrap().name, orig, "right-clicking tab currently discards half-typed rename");
+    }
+
+    // Page `Event::Shortcut("bar.open")` discards "Zed" today (B2 target: commit before opening bar).
+    {
+        let (mut rt, replay, sp, _active, _fid) = setup();
+        let orig = rt.state.b.space(sp).unwrap().name.clone();
+        replay.borrow_mut().deliver(Event::Shortcut("bar.open".into()));
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.renaming.is_none() && rt.state.bar.open);
+        assert_eq!(rt.state.b.space(sp).unwrap().name, orig, "page bar.open shortcut currently discards half-typed rename");
+    }
 }
 
 #[test]

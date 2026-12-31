@@ -17,8 +17,9 @@
 //!
 //! Legend:
 //! - `.`    same surface (skipped)
-//! - `ok`   exclusive: B replaces A cleanly (direct and at least one real route)
-//! - `ok-`  exclusive: direct replaces; real clicks hit A's backdrop/guard (`DismissedOnly`/`Blocked`)
+//! - `ok`   exclusive: a real window key/click (or visible-page event for `page_menu`/`link_preview`) replaces A cleanly
+//! - `ok!`  exclusive via Chromium event only: every window key/click is blocked or dismissed-only (or A covers the page so only a late event replaces A — e.g. `confirm -> bar` must become **refuse** in B2)
+//! - `ok-`  exclusive on direct call only: real clicks hit A's backdrop/guard (`DismissedOnly`/`Blocked`)
 //! - `ok*`  shortcut replaces: real `⌥⌘S` closes A and opens B (raw direct toggle ends on poll)
 //! - `ref`  refused: both direct and real routes keep A open and ignore B
 //! - `int`  intended coexistence: `sidebar_keys` pauses under A so closing A returns row focus
@@ -31,10 +32,10 @@
 //!
 //! | Overlap group | What hurts today | Wanted B2 result |
 //! |---|---|---|
-//! | Inline editors (`renaming`, `creating_space`, `folder_editor`) <-> sidebar popovers/menus (`site_info`, `zoom_popover`, `nav_history`, `tab_menu`) & page events (`page_menu`, `switcher`, `bar`, `find`) | Popover/menu drops onto the sidebar and collides with the open text field, splitting keyboard focus. | **Replace**: opening any popover, menu, or modal commits/closes the inline editor, and opening an editor closes any popover/menu/modal. |
+//! | Inline editors (`renaming`, `creating_space`, `folder_editor`) <-> sidebar popovers/menus (`site_info`, `zoom_popover`, `nav_history`, `tab_menu`) & page events (`page_menu`, `switcher`, `bar`, `find`) | Popover/menu drops onto the sidebar and collides with the open text field, splitting keyboard focus. Today clicking `site_info`/`new_space`/`folder` commits a half-typed Space name while right-clicking a tab or a page shortcut discards it. | **Commit valid name, then replace**: opening any popover, menu, or modal commits a non-empty inline edit (cancelling if empty) before opening the new surface; opening an editor closes any popover/menu/modal. |
 //! | Sidebar popovers (`zoom_popover`, `nav_history`, `site_info`) <-> other popovers & menus (`tab_menu`, `page_menu`, `site_info`) | Two popovers or a popover plus a context menu stay open together with competing Escape/focus targets. | **Replace**: at most one sidebar popover or context menu at a time; opening a new one closes the previous quietly with its cleanup (`Host::*`, `PageMenuCancel`). |
 //! | `link_preview` <-> sidebar menus, popovers, and inline editors (`tab_menu`, `site_info`, `zoom_popover`, `nav_history`, `renaming`, `creating_space`, `folder_editor`) | Settled explicitly as **accidental**: even when side-by-side visually, `link_preview` sits above all of them in `crate::on_key` (#4), so pressing Escape closes the preview instead of the sidebar menu/popover/editor just opened. | **Replace**: opening a sidebar menu, popover, or inline editor closes `link_preview` quietly (`Command::CloseTab`), matching `open_bar` and `open_page_menu`; opening `link_preview` closes open popovers/editors. |
-//! | Late/in-flight Chromium events (`ZoomMenu`, `LinkPreview`, `Shortcut`) while a page-covering modal (`bar`, `find`, `confirm`, `switcher`, `page_menu`) is open (`LATE`) | A late event from the page can open `zoom_popover`, `link_preview`, or `folder_editor` beside/under an active full-window modal. | **Refuse** while `confirm` or `switcher` is active (never disturb a confirmation or active Ctrl-Tab); **refuse** or **replace** cleanly for `bar`/`find`/`page_menu` (`PageMenu -> ZoomControls` already closes `page_menu` first). |
+//! | Late/in-flight Chromium events (`ZoomMenu`, `LinkPreview`, `Shortcut`) while a page-covering modal (`bar`, `find`, `confirm`, `switcher`, `page_menu`) is open (`LATE` and `confirm` `ok!` rows) | A late event from the page can pop `zoom_popover`/`link_preview`/`folder_editor` beside a full-window modal or discard an active `confirm` prompt (`confirm -> bar/find/switcher/link_preview`). | **Refuse**: drop late Chromium events while any page-covering modal (`bar`, `find`, `confirm`, `switcher`, `page_menu`) owns the window. Explicit `PageMenu -> ZoomControls` already closes `page_menu` before opening zoom. |
 //!
 //! # Reconciling the Earlier 31-Pair Exploratory Probe
 //!
@@ -95,20 +96,20 @@ use rune::{Key, KeyEvent, Mods, Tx};
 /// Parsed directly by every `matrix_from_*` test and `matrix_grid_is_well_formed_and_consistent`.
 const SURFACE_GRID: &str = "\
                  bar find conf swit tab_ page site zoom nav_ link side rena crea fold
-bar                .   ok   ok   ok  ok-   ok  unr LATE  ref LATE  ok*  ref  unr LATE
-find              ok    .   ok   ok  ok-   ok  unr LATE  ref LATE  ok*  ref  unr LATE
-confirm           ok   ok    .   ok  ok-   ok  unr LATE  unr LATE  ref  unr  unr LATE
-switcher          ok   ok   ok    .  ok-   ok  unr LATE  unr   ok   ok   ok  ok-   ok
-tab_menu          ok   ok   ok   ok    .   ok  ok-   ok  ok-   ok   ok   ok  ok-   ok
-page_menu         ok   ok   ok   ok  ok-    .  unr LATE  unr   ok   ok   ok  ok-   ok
+bar                .   ok  ok!  ok!  ok-  ok!  unr LATE  ref LATE  ok*  ref  unr LATE
+find              ok    .  ok!  ok!  ok-  ok!  unr LATE  ref LATE  ok*  ref  unr LATE
+confirm          ok!  ok!    .  ok!  ok-  ok!  unr LATE  unr LATE  ref  unr  unr LATE
+switcher         ok!  ok!  ok!    .  ok-  ok!  unr LATE  unr  ok!  ok!  ok!  ok-  ok!
+tab_menu         ok!  ok!  ok!  ok!    .  ok!  ok-  ok!  ok-  ok!  ok!  ok!  ok-  ok!
+page_menu        ok!  ok!  ok!  ok!  ok-    .  unr LATE  unr  ok!  ok!  ok!  ok-  ok!
 site_info         ok   ok   ok   ok  ok-  CEF    .   ok   ok   ok   ok   ok   ok   ok
 zoom_popover      ok   ok   ok   ok  WIN   ok   ok    .   ok   ok   ok   ok   ok  WIN
 nav_history       ok   ok   ok   ok  WIN   ok  WIN   ok    .  CEF   ok   ok   ok  WIN
 link_preview      ok   ok   ok   ok  WIN   ok  WIN  WIN  WIN    .   ok  WIN  WIN  WIN
 sidebar_keys      ok   ok   ok  int  int  int  int  int  int   ok    .   ok  ok-   ok
-renaming          ok   ok   ok  CEF   ok  unr  unr  CEF  WIN  CEF  ref    .   ok   ok
-creating_space    ok   ok   ok  CEF   ok  CEF  WIN  WIN  WIN  CEF  ref   ok    .   ok
-folder_editor    CEF  CEF   ok  CEF  WIN  CEF  WIN  WIN  WIN  CEF  ref   ok   ok    .
+renaming         ok!  ok!  ok!  CEF   ok  unr  unr  CEF  WIN  CEF  ref    .   ok   ok
+creating_space   ok!  ok!  ok!  CEF   ok  CEF  WIN  WIN  WIN  CEF  ref  ok!    .   ok
+folder_editor    CEF  CEF  ok!  CEF  WIN  CEF  WIN  WIN  WIN  CEF  ref   ok   ok    .
 ";
 
 // ---- Surface enum, Outcome tokens & grid parser -------------------------------------------------
@@ -155,11 +156,24 @@ enum Reach {
     CefLateEventRace,
 }
 
+/// How an exclusive replacement (`!A && B`) is reached in real UI.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReplaceVia {
+    /// `ok`: at least one real window key/click replaces `A` (or `b` is a page-originated event
+    /// like `page_menu`/`link_preview` while the page is visible).
+    Window,
+    /// `ok!`: NO window key/click replaces `A` (all `win:` routes are blocked or dismissed-only),
+    /// OR `A` covers the page so only a late Chromium event replaces `A`.
+    CefOnly,
+    /// `ok-`: direct call replaces `A`; every real route is `DismissedOnly` or `Blocked`.
+    DirectOnly,
+}
+
 /// Verified classification of an ordered transition `A -> B` (`A != B`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Outcome {
-    /// `ok` (`real_replaces: true`) or `ok-` (`real_replaces: false`).
-    Exclusive { real_replaces: bool },
+    /// `ok` (`Window`), `ok!` (`CefOnly`), or `ok-` (`DirectOnly`).
+    Exclusive(ReplaceVia),
     /// `ok*`: real `⌥⌘S` closes `bar`/`find` and enters `sidebar_keys`; raw direct toggle ends on poll.
     ShortcutReplaces,
     /// `ref`: direct and real routes keep `A` open and ignore `B`.
@@ -175,8 +189,9 @@ enum Outcome {
 impl Outcome {
     fn token(self) -> &'static str {
         match self {
-            Outcome::Exclusive { real_replaces: true } => "ok",
-            Outcome::Exclusive { real_replaces: false } => "ok-",
+            Outcome::Exclusive(ReplaceVia::Window) => "ok",
+            Outcome::Exclusive(ReplaceVia::CefOnly) => "ok!",
+            Outcome::Exclusive(ReplaceVia::DirectOnly) => "ok-",
             Outcome::ShortcutReplaces => "ok*",
             Outcome::RefusedByGuard => "ref",
             Outcome::IntentionalSidebarKeysPause => "int",
@@ -189,8 +204,9 @@ impl Outcome {
 
     fn from_token(tok: &str) -> Option<Self> {
         match tok {
-            "ok" => Some(Outcome::Exclusive { real_replaces: true }),
-            "ok-" => Some(Outcome::Exclusive { real_replaces: false }),
+            "ok" => Some(Outcome::Exclusive(ReplaceVia::Window)),
+            "ok!" => Some(Outcome::Exclusive(ReplaceVia::CefOnly)),
+            "ok-" => Some(Outcome::Exclusive(ReplaceVia::DirectOnly)),
             "ok*" => Some(Outcome::ShortcutReplaces),
             "ref" => Some(Outcome::RefusedByGuard),
             "int" => Some(Outcome::IntentionalSidebarKeysPause),
@@ -811,13 +827,26 @@ fn verify_row(a: Surface) {
             cells.push((route, cell));
         }
 
+        let has_win_routes = real_routes_for(b).iter().any(|r| r.starts_with("win:"));
         let win_overlap = cells.iter().any(|(r, c)| *c == RealCell::Overlapped && r.starts_with("win:"));
         let any_overlap = cells.iter().any(|(_, c)| *c == RealCell::Overlapped);
-        let any_replaced = cells.iter().any(|(_, c)| *c == RealCell::Replaced);
+        let win_replaced = cells.iter().any(|(r, c)| *c == RealCell::Replaced && r.starts_with("win:"));
+        let cef_replaced = cells.iter().any(|(r, c)| *c == RealCell::Replaced && !r.starts_with("win:"));
+        let any_replaced = win_replaced || cef_replaced;
 
         let actual = if !direct_a && direct_b {
             assert!(!any_overlap, "{label}: exclusive direct transition overlapped via real UI: {cells:?}");
-            Outcome::Exclusive { real_replaces: any_replaced }
+            if win_replaced {
+                Outcome::Exclusive(ReplaceVia::Window)
+            } else if cef_replaced {
+                if !has_win_routes && !covers_page {
+                    Outcome::Exclusive(ReplaceVia::Window)
+                } else {
+                    Outcome::Exclusive(ReplaceVia::CefOnly)
+                }
+            } else {
+                Outcome::Exclusive(ReplaceVia::DirectOnly)
+            }
         } else if direct_a && !direct_b {
             assert!(!any_overlap, "{label}: refused direct transition overlapped via real UI: {cells:?}");
             if any_replaced {
