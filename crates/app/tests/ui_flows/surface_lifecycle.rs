@@ -788,6 +788,21 @@ fn focus_runtime() -> rune::Runtime<State> {
 }
 
 #[test]
+fn focus_restore_field_applied_by_poll() {
+    // In production, `bar_window` sets `s.restore_focus` on its own `Tx`; the main window's
+    // `poll` (`crates/app/src/lib.rs:653`) is what actually applies `tx.focus(key, ring)`.
+    let mut rt = main_runtime(|_| {}, STANDARD);
+    rt.update(|_, tx| tx.blur());
+    rt.frame(1.0 / 60.0);
+    assert!(focused_key(&rt).is_none());
+
+    rt.state.restore_focus = Some(("space-name".into(), true));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.restore_focus.is_none(), "poll consumes restore_focus");
+    assert_eq!(focused_key(&rt).as_deref(), Some("space-name"), "poll focuses restore_focus key on main window");
+}
+
+#[test]
 fn focus_returns_after_escape_confirm() {
     let (engine, replay) = Replay::shared(vec![]);
     let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
