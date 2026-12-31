@@ -4095,7 +4095,7 @@ mod tests {
     use super::*;
 
     /// The page keys and the event queue are globals: tests that use them take turns.
-    static KEYS: Mutex<()> = Mutex::new(());
+    pub(crate) static KEYS: Mutex<()> = Mutex::new(());
 
     #[test]
     fn page_keys_match_exactly_and_ignore_lock_bits() {
@@ -4412,9 +4412,9 @@ mod tests {
     }
 
     /// Full engine per-tab table parity across `promote_tab` and `close_tab`: queued creation
-    /// entries, link status, zoom, mute, media access, load errors, downloads, audio trackers,
-    /// loading ground, and non-busy site CDP ops rekey cleanly on `promote_tab` and clean up on
-    /// `close_tab`.
+    /// entries, link status, zoom, mute, media access, load errors, left-page flag, downloads,
+    /// audio trackers, and non-busy site CDP ops rekey cleanly on `promote_tab` and clean up on
+    /// `close_tab` (while documenting `LEFT_TABS` and `DOWNLOAD_TABS` current cleanup parity).
     #[test]
     fn promote_tab_and_close_tab_rekey_and_clean_all_per_tab_engine_tables() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
@@ -5151,6 +5151,7 @@ mod left_page_tests {
 
     #[test]
     fn a_page_a_run_left_saves_nothing_until_the_person_acts_in_it() {
+        let _turn = crate::tests::KEYS.lock().unwrap_or_else(|e| e.into_inner());
         let key: TabKey = 987_654;
         set_left_tabs(vec![key]);
         assert!(saves_nothing(key));

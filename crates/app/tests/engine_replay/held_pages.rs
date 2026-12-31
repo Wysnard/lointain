@@ -980,29 +980,36 @@ fn kept_link_swap_characterizes_set_newer_page_aside_cleanup_parity() {
     rt.state.b.keep_tab(t).unwrap();
     rt.update(|s, _| {
         s.nav.insert(t, lointain::state::Nav { back: true, forward: false });
-        // Explicitly leave `zoom` absent on the older page.
+        // Explicitly leave `zoom`, `secure`, and `pending` absent on the older page.
         s.zoom.remove(&t);
+        s.secure.remove(&t);
+        s.pending.remove(&t);
     });
     rt.state.close(t);
     answer(&mut rt, &replay, 1, "typing");
 
-    // Reopen the kept link as a newer page with different `nav` and a `zoom` entry.
+    // Reopen the kept link as a newer page with different `nav` plus `zoom`, `secure`, `pending`.
     rt.state.select(t);
     settle(&mut rt);
     rt.update(|s, _| {
         s.nav.insert(t, lointain::state::Nav { back: false, forward: true });
         s.zoom.insert(t, lointain::zoom::ZoomLevel { percent: 150, can_in: true, can_out: true });
+        s.secure.insert(t, true);
+        s.pending.insert(t, "https://kept.example/pending".into());
     });
 
     // Undo sets the newer page aside (`set_newer_page_aside`) and gives back held page 1 (`give_page`).
     undo(&mut rt);
     settle(&mut rt);
     assert_eq!(rt.state.nav.get(&t).map(|n| (n.back, n.forward)), Some((true, false)), "nav cleared by set_newer_page_aside and restored from held page 1");
-    // Current discrepancy characterized for A2/A3: newer page's `zoom` survives because
-    // `set_newer_page_aside` did not clear `zoom` and `h.zoom` was `None`.
+    // Current discrepancies characterized for A2/A3: newer page's `zoom`, `secure`, and `pending`
+    // survive because `set_newer_page_aside` only clears `nav` (and `hold_or_close` already
+    // removed `created`, making `give_page`'s `let_page_go` a no-op) while held page 1 had None.
     assert_eq!(
         rt.state.zoom.get(&t).copied(),
         Some(lointain::zoom::ZoomLevel { percent: 150, can_in: true, can_out: true }),
         "current A1 parity discrepancy for A2/A3: set_newer_page_aside leaves zoom when restored held page has zoom=None"
     );
+    assert_eq!(rt.state.secure.get(&t).copied(), Some(true), "current A1 parity discrepancy for A2/A3: set_newer_page_aside leaves secure when restored held page has secure=None");
+    assert_eq!(rt.state.pending.get(&t).map(String::as_str), Some("https://kept.example/pending"), "current A1 parity discrepancy for A2/A3: set_newer_page_aside leaves pending");
 }

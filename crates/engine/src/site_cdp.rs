@@ -990,6 +990,8 @@ mod tests {
     /// when `ask_busy` returns early for a running download (`DOWNLOAD_TABS`).
     #[test]
     fn held_page_freeze_policy_skips_playing_normal_tabs_and_rekeys_clear_ops() {
+        let _turn = crate::tests::KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        take_events();
         let held_key: TabKey = HELD_BASE + 801;
         let normal_key: TabKey = 801;
         let promoted_key: TabKey = 802;
@@ -1006,6 +1008,19 @@ mod tests {
         assert!(handle_site_cdp_result(id_typing, true, r#"{"result":{"type":"string","value":"typing"}}"#));
         assert!(handle_site_cdp_result(id_playing, true, r#"{"result":{"type":"string","value":"playing"}}"#));
         assert!(handle_site_cdp_result(id_normal, true, r#"{"result":{"type":"string","value":"typing"}}"#));
+        let emitted = take_events();
+        assert_eq!(
+            emitted,
+            vec![
+                Event::BusyReason { tab: held_key, req: 1, why: "typing".into() },
+                Event::Busy { tab: held_key, req: 1, busy: true },
+                Event::BusyReason { tab: held_key + 1, req: 2, why: "playing".into() },
+                Event::Busy { tab: held_key + 1, req: 2, busy: true },
+                Event::BusyReason { tab: normal_key, req: 3, why: "typing".into() },
+                Event::Busy { tab: normal_key, req: 3, busy: true },
+            ],
+            "handle_site_cdp_result emits BusyReason + Busy pairs in order"
+        );
 
         #[cfg(target_os = "macos")]
         FREEZE_DUE.with(|d| {
