@@ -769,272 +769,280 @@ fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
     }
 }
 
-// ---- Focus restoration vs quiet teardown --------------------------------------------------------
+// ---- Focus restoration vs quiet teardown (one focused test per surface) -------------------------
+
+fn focused_key(rt: &rune::Runtime<State>) -> Option<String> {
+    rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key)
+}
+
+fn focus_runtime() -> rune::Runtime<State> {
+    main_runtime(|s| {
+        let active = s.b.current().active.unwrap();
+        if let Some(t) = s.b.tab_mut(active) {
+            t.loading = false;
+        }
+        s.secure.insert(active, true);
+        s.nav.entry(active).or_default().back = true;
+        s.seed_zoom(125, true, true, false);
+    }, STANDARD)
+}
 
 #[test]
-fn focus_restoration_vs_quiet_teardown() {
-    // 1. `confirm`
-    {
-        let (engine, replay) = Replay::shared(vec![]);
-        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
-        let sp = rt.state.b.active_space;
-        let tab = rt.state.b.current().active.unwrap();
-        let mut tx = Tx::default();
+fn focus_returns_after_escape_confirm() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+    let sp = rt.state.b.active_space;
+    let tab = rt.state.b.current().active.unwrap();
+    let mut tx = Tx::default();
 
-        assert!(rt.state.open_archive_space_popup(sp, Some("space-name".into()), &mut tx));
-        assert!(rt.state.cancel_confirm(&mut tx));
-        assert_eq!(rt.state.restore_focus, Some(("space-name".into(), false)));
+    assert!(rt.state.open_archive_space_popup(sp, Some("space-name".into()), &mut tx));
+    assert!(rt.state.cancel_confirm(&mut tx));
+    assert_eq!(rt.state.restore_focus, Some(("space-name".into(), false)));
 
-        rt.state.restore_focus = None;
-        let before = replay.borrow().sent.len();
-        assert!(rt.state.open_archive_space_popup(sp, None, &mut tx));
-        assert!(rt.state.cancel_confirm(&mut tx));
-        assert!(rt.state.restore_focus.is_none());
-        assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
-    }
+    rt.state.restore_focus = None;
+    let before = replay.borrow().sent.len();
+    assert!(rt.state.open_archive_space_popup(sp, None, &mut tx));
+    assert!(rt.state.cancel_confirm(&mut tx));
+    assert!(rt.state.restore_focus.is_none());
+    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
+}
 
-    // 2. `tab_menu`: keyboard ring vs pointer no-ring vs restore=false vs quiet.
-    {
-        let mut rt = main_runtime(|_| {}, STANDARD);
-        let tab = rt.state.b.current().active.unwrap();
-        let key = format!("tab-{}", tab.0);
-        let mut tx = Tx::default();
+#[test]
+fn focus_returns_after_escape_tab_menu() {
+    let mut rt = main_runtime(|_| {}, STANDARD);
+    let tab = rt.state.b.current().active.unwrap();
+    let key = format!("tab-{}", tab.0);
+    let mut tx = Tx::default();
 
-        rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), true);
-        rt.state.close_tab_menu(&mut tx, true);
-        assert_eq!(rt.state.restore_focus, Some((key.clone(), true)));
+    rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), true);
+    rt.state.close_tab_menu(&mut tx, true);
+    assert_eq!(rt.state.restore_focus, Some((key.clone(), true)));
 
-        rt.state.restore_focus = None;
-        rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), false);
-        rt.state.close_tab_menu(&mut tx, true);
-        assert_eq!(rt.state.restore_focus, Some((key.clone(), false)));
+    rt.state.restore_focus = None;
+    rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), false);
+    rt.state.close_tab_menu(&mut tx, true);
+    assert_eq!(rt.state.restore_focus, Some((key.clone(), false)));
 
-        rt.state.restore_focus = None;
-        rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), true);
-        rt.state.close_tab_menu(&mut tx, false);
-        assert!(rt.state.restore_focus.is_none());
+    rt.state.restore_focus = None;
+    rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), true);
+    rt.state.close_tab_menu(&mut tx, false);
+    assert!(rt.state.restore_focus.is_none());
 
-        rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key, true);
-        rt.state.dismiss_tab_menu_quiet();
-        assert!(rt.state.tab_menu.is_none() && rt.state.restore_focus.is_none());
-    }
+    rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key, true);
+    rt.state.dismiss_tab_menu_quiet();
+    assert!(rt.state.tab_menu.is_none() && rt.state.restore_focus.is_none());
+}
 
-    // 3. `sidebar_keys`: `Back::Page`, `Back::Ui("settings-search")`, and `end()` quiet teardown.
-    {
-        let (engine, replay) = Replay::shared(vec![]);
-        let mut rt = main_runtime(|s| {
-            s.engine = engine;
-            s.sidebar = false;
-            s.sidebar_shown = 0.0;
-        }, STANDARD);
-        let tab = rt.state.b.current().active.unwrap();
-        let mut tx = Tx::default();
+#[test]
+fn focus_returns_after_escape_sidebar_keys() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| {
+        s.engine = engine;
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+    }, STANDARD);
+    let tab = rt.state.b.current().active.unwrap();
+    let mut tx = Tx::default();
 
-        sidebar_keys::toggle(&mut rt.state, &mut tx);
-        assert!(rt.state.sidebar_keys.is_on() && rt.state.sidebar);
-        let before = replay.borrow().sent.len();
-        sidebar_keys::leave(&mut rt.state, &mut tx);
-        assert!(!rt.state.sidebar_keys.is_on() && !rt.state.sidebar);
-        assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
+    sidebar_keys::toggle(&mut rt.state, &mut tx);
+    assert!(rt.state.sidebar_keys.is_on() && rt.state.sidebar);
+    let before = replay.borrow().sent.len();
+    sidebar_keys::leave(&mut rt.state, &mut tx);
+    assert!(!rt.state.sidebar_keys.is_on() && !rt.state.sidebar);
+    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
 
-        sidebar_keys::toggle(&mut rt.state, &mut tx);
-        rt.state.downloads_drawer.open = true;
-        let before = replay.borrow().sent.len();
-        sidebar_keys::end(&mut rt.state);
-        assert!(!rt.state.sidebar_keys.is_on() && rt.state.sidebar);
-        assert!(!replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(_))));
-    }
-    {
-        let mut rt = main_runtime(|_| {}, STANDARD);
-        rt.update(|s, tx| {
-            s.open_settings();
-            tx.instant();
-        });
-        rt.frame(1.0 / 60.0);
-        let focused_key = |rt: &rune::Runtime<State>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
-        rt.click("settings-search");
-        rt.frame(1.0 / 60.0);
-        assert_eq!(focused_key(&rt).as_deref(), Some("settings-search"));
-        send_key(&mut rt, Key::Command('s'), Mods { cmd: true, alt: true, ..Mods::default() });
-        assert!(rt.state.sidebar_keys.is_on());
-        press(&mut rt, Key::Escape);
-        assert!(!rt.state.sidebar_keys.is_on());
-        assert_eq!(focused_key(&rt).as_deref(), Some("settings-search"));
-    }
+    sidebar_keys::toggle(&mut rt.state, &mut tx);
+    rt.state.downloads_drawer.open = true;
+    let before = replay.borrow().sent.len();
+    sidebar_keys::end(&mut rt.state);
+    assert!(!rt.state.sidebar_keys.is_on() && rt.state.sidebar);
+    assert!(!replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(_))));
 
-    // 4. `bar`: `close_bar` -> `FocusPage`; `from_space_header` -> `FocusUi`.
-    {
-        let (engine, replay) = Replay::shared(vec![]);
-        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
-        let tab = rt.state.b.current().active.unwrap();
-        let mut tx = Tx::default();
+    // `Back::Ui("settings-search")` round-trip via real `⌥⌘S` + Escape.
+    let mut rt = main_runtime(|_| {}, STANDARD);
+    rt.update(|s, tx| {
+        s.open_settings();
+        tx.instant();
+    });
+    rt.frame(1.0 / 60.0);
+    rt.click("settings-search");
+    rt.frame(1.0 / 60.0);
+    assert_eq!(focused_key(&rt).as_deref(), Some("settings-search"));
+    send_key(&mut rt, Key::Command('s'), Mods { cmd: true, alt: true, ..Mods::default() });
+    assert!(rt.state.sidebar_keys.is_on());
+    press(&mut rt, Key::Escape);
+    assert!(!rt.state.sidebar_keys.is_on());
+    assert_eq!(focused_key(&rt).as_deref(), Some("settings-search"));
+}
 
-        rt.state.open_bar(BarMode::NewTab, &mut tx);
-        let before = replay.borrow().sent.len();
-        rt.state.close_bar(&mut tx);
-        assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
+#[test]
+fn focus_returns_after_escape_bar() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+    let tab = rt.state.b.current().active.unwrap();
+    let mut tx = Tx::default();
 
-        rt.state.open_bar(BarMode::NewTab, &mut tx);
-        rt.state.enter_command_scope(lointain_core::scope::CommandScope::Spaces);
-        rt.state.bar.from_space_header = true;
-        let before = replay.borrow().sent.len();
-        press(&mut rt, Key::Escape);
-        assert!(!rt.state.bar.open);
-        assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusUi)));
-    }
+    rt.state.open_bar(BarMode::NewTab, &mut tx);
+    let before = replay.borrow().sent.len();
+    rt.state.close_bar(&mut tx);
+    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
 
-    // 5. `agent_pill`: Escape (`give_back`) returns keys to the page via `Command::FocusPage`;
-    //    `open_bar` (`leave_keys`) drops keys without sending `FocusPage` (card stays open);
-    //    `close_bar` arms `uncovered` settle guard so an immediate click on the collapsed pill is
-    //    ignored until settled.
-    {
-        let (engine, replay) = Replay::shared(vec![]);
-        let mut rt = run_scene("agent-pill", STANDARD, |s| s.engine = engine);
-        let active_tab = rt.state.b.current().active.unwrap();
-        send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
-        rt.frame(1.0 / 60.0);
-        rt.frame(1.0 / 60.0);
-        assert!(lointain::agent_pill::card_open(&rt.state) && lointain::agent_pill::has_keys(&rt.state));
+    rt.state.open_bar(BarMode::NewTab, &mut tx);
+    rt.state.enter_command_scope(lointain_core::scope::CommandScope::Spaces);
+    rt.state.bar.from_space_header = true;
+    let before = replay.borrow().sent.len();
+    press(&mut rt, Key::Escape);
+    assert!(!rt.state.bar.open);
+    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusUi)));
+}
 
-        // Explicit Escape from expanded card runs `give_back` and sends `Command::FocusPage(active_tab)`.
-        let before_esc = replay.borrow().sent.len();
-        press(&mut rt, Key::Escape);
-        assert!(!lointain::agent_pill::card_open(&rt.state) && !lointain::agent_pill::has_keys(&rt.state));
-        assert!(
-            replay.borrow().sent[before_esc..]
-                .iter()
-                .any(|c| matches!(c, Command::FocusPage(t) if *t == active_tab.0)),
-            "agent_pill::give_back on Escape must return focus to the active web page"
-        );
+#[test]
+fn focus_returns_after_escape_agent_pill() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = run_scene("agent-pill", STANDARD, |s| s.engine = engine);
+    let active_tab = rt.state.b.current().active.unwrap();
+    send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+    assert!(lointain::agent_pill::card_open(&rt.state) && lointain::agent_pill::has_keys(&rt.state));
 
-        // Re-open card, then open Command Bar (`leave_keys`): card stays open, keys dropped, NO FocusPage.
-        send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
-        rt.frame(1.0 / 60.0);
-        rt.frame(1.0 / 60.0);
-        assert!(lointain::agent_pill::card_open(&rt.state) && lointain::agent_pill::has_keys(&rt.state));
-        let before_bar = replay.borrow().sent.len();
-        send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
-        rt.frame(1.0 / 60.0);
-        assert!(rt.state.bar.open && !lointain::agent_pill::has_keys(&rt.state) && lointain::agent_pill::card_open(&rt.state));
-        assert!(
-            !replay.borrow().sent[before_bar..].iter().any(|c| matches!(c, Command::FocusPage(_))),
-            "leave_keys on bar open must not steal focus back to the page"
-        );
-        press(&mut rt, Key::Escape);
-        assert!(!rt.state.bar.open);
+    // Explicit Escape from expanded card runs `give_back` and sends `Command::FocusPage(active_tab)`.
+    let before_esc = replay.borrow().sent.len();
+    press(&mut rt, Key::Escape);
+    assert!(!lointain::agent_pill::card_open(&rt.state) && !lointain::agent_pill::has_keys(&rt.state));
+    assert!(
+        replay.borrow().sent[before_esc..]
+            .iter()
+            .any(|c| matches!(c, Command::FocusPage(t) if *t == active_tab.0)),
+        "agent_pill::give_back on Escape must return focus to the active web page"
+    );
 
-        // Collapse card to pill, open & close bar to trigger `uncovered`, and verify non-optional click guard.
-        send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
-        press(&mut rt, Key::Escape);
-        assert!(!lointain::agent_pill::card_open(&rt.state));
-        let pill_rect = rect_of(&rt, "agent-pill").expect("agent-pill laid out");
-        send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
-        press(&mut rt, Key::Escape);
-        click_point(&mut rt, pill_rect[0] + pill_rect[2] * 0.5, pill_rect[1] + pill_rect[3] * 0.5);
-        assert!(!lointain::agent_pill::card_open(&rt.state), "uncovered settle guard blocks immediate click");
-        rt.frame(0.5);
-        click_point(&mut rt, pill_rect[0] + pill_rect[2] * 0.5, pill_rect[1] + pill_rect[3] * 0.5);
-        assert!(lointain::agent_pill::card_open(&rt.state), "pill click opens card once settled");
-    }
+    // Re-open card, then open Command Bar (`leave_keys`): card stays open, keys dropped, NO FocusPage.
+    send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+    assert!(lointain::agent_pill::card_open(&rt.state) && lointain::agent_pill::has_keys(&rt.state));
+    let before_bar = replay.borrow().sent.len();
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.bar.open && !lointain::agent_pill::has_keys(&rt.state) && lointain::agent_pill::card_open(&rt.state));
+    assert!(
+        !replay.borrow().sent[before_bar..].iter().any(|c| matches!(c, Command::FocusPage(_))),
+        "leave_keys on bar open must not steal focus back to the page"
+    );
+    press(&mut rt, Key::Escape);
+    assert!(!rt.state.bar.open);
 
-    // 6. `site_info`, `zoom_popover`, `nav_history`, `renaming`, `creating_space`:
-    //    Explicit Escape returns focus to the triggering sidebar control; quiet teardown does NOT.
-    let focused_key = |rt: &rune::Runtime<State>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
-    {
-        let mut rt = main_runtime(|s| {
-            let active = s.b.current().active.unwrap();
-            if let Some(t) = s.b.tab_mut(active) {
-                t.loading = false;
-            }
-            s.secure.insert(active, true);
-            s.nav.entry(active).or_default().back = true;
-            s.seed_zoom(125, true, true, false);
-        }, STANDARD);
-        let active = rt.state.b.current().active.unwrap();
-        let active_space = rt.state.b.active_space;
+    // Collapse card to pill, open & close bar to trigger `uncovered`, and verify settle click guard.
+    send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
+    press(&mut rt, Key::Escape);
+    assert!(!lointain::agent_pill::card_open(&rt.state));
+    let pill_rect = rect_of(&rt, "agent-pill").expect("agent-pill laid out");
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    press(&mut rt, Key::Escape);
+    click_point(&mut rt, pill_rect[0] + pill_rect[2] * 0.5, pill_rect[1] + pill_rect[3] * 0.5);
+    assert!(!lointain::agent_pill::card_open(&rt.state), "uncovered settle guard blocks immediate click");
+    rt.frame(0.5);
+    click_point(&mut rt, pill_rect[0] + pill_rect[2] * 0.5, pill_rect[1] + pill_rect[3] * 0.5);
+    assert!(lointain::agent_pill::card_open(&rt.state), "pill click opens card once settled");
+}
 
-        // 6a. `site_info`: Escape focuses `"site-info-button"`; quiet `close_site_info` does not.
-        rt.update(|s, tx| s.toggle_site_info(tx));
-        rt.frame(1.0 / 60.0);
-        assert!(rt.state.site_info.is_some());
-        press(&mut rt, Key::Escape);
-        assert!(rt.state.site_info.is_none());
-        assert_eq!(focused_key(&rt).as_deref(), Some("site-info-button"), "site_info Escape restores site-info-button");
+#[test]
+fn focus_returns_after_escape_site_info() {
+    let mut rt = focus_runtime();
+    rt.update(|s, tx| s.toggle_site_info(tx));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.site_info.is_some());
+    press(&mut rt, Key::Escape);
+    assert!(rt.state.site_info.is_none());
+    assert_eq!(focused_key(&rt).as_deref(), Some("site-info-button"), "site_info Escape restores site-info-button");
 
-        rt.update(|_, tx| tx.blur());
-        rt.frame(1.0 / 60.0);
-        rt.update(|s, tx| s.toggle_site_info(tx));
-        rt.frame(1.0 / 60.0);
-        rt.state.close_site_info();
-        rt.frame(1.0 / 60.0);
-        assert_ne!(focused_key(&rt).as_deref(), Some("site-info-button"), "quiet close_site_info must not steal focus");
+    rt.update(|_, tx| tx.blur());
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, tx| s.toggle_site_info(tx));
+    rt.frame(1.0 / 60.0);
+    rt.state.close_site_info();
+    rt.frame(1.0 / 60.0);
+    assert_ne!(focused_key(&rt).as_deref(), Some("site-info-button"), "quiet close_site_info must not steal focus");
+}
 
-        // 6b. `zoom_popover`: keyboard-visible Escape focuses `"zoom-badge"` (when zoom != 100%);
-        //     quiet `close_zoom_popover` does not.
-        rt.update(|s, tx| {
-            tx.focus("nav-back", true); // marks focus_visible = true (keyboard session)
-            s.open_zoom_popover(active, false, tx);
-        });
-        rt.frame(1.0 / 60.0);
-        assert!(rt.state.zoom_popover.is_some());
-        press(&mut rt, Key::Escape);
-        assert!(rt.state.zoom_popover.is_none());
-        assert_eq!(focused_key(&rt).as_deref(), Some("zoom-badge"), "zoom_popover Escape restores zoom-badge");
+#[test]
+fn focus_returns_after_escape_zoom_popover() {
+    let mut rt = focus_runtime();
+    let active = rt.state.b.current().active.unwrap();
+    rt.update(|s, tx| {
+        tx.focus("nav-back", true);
+        s.open_zoom_popover(active, false, tx);
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.zoom_popover.is_some());
+    press(&mut rt, Key::Escape);
+    assert!(rt.state.zoom_popover.is_none());
+    assert_eq!(focused_key(&rt).as_deref(), Some("zoom-badge"), "zoom_popover Escape restores zoom-badge");
 
-        rt.update(|_, tx| tx.blur());
-        rt.frame(1.0 / 60.0);
-        rt.update(|s, tx| s.open_zoom_popover(active, false, tx));
-        rt.frame(1.0 / 60.0);
-        assert!(rt.state.close_zoom_popover());
-        rt.frame(1.0 / 60.0);
-        assert_ne!(focused_key(&rt).as_deref(), Some("zoom-badge"), "quiet close_zoom_popover must not steal focus");
+    rt.update(|_, tx| tx.blur());
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, tx| s.open_zoom_popover(active, false, tx));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.close_zoom_popover());
+    rt.frame(1.0 / 60.0);
+    assert_ne!(focused_key(&rt).as_deref(), Some("zoom-badge"), "quiet close_zoom_popover must not steal focus");
+}
 
-        // 6c. `nav_history`: keyboard-opened Escape restores `"nav-back"`; pointer-opened Escape
-        //     and quiet `close_nav_history` do not.
-        rt.update(|s, tx| {
-            tx.blur();
-            nav_history::open(s, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, true, tx);
-        });
-        let req_kb = rt.state.nav_history.open.as_ref().expect("nav_history open").req;
-        rt.state.on_nav_history_event(active.0, req_kb, 1, nav_entries());
-        rt.frame(1.0 / 60.0);
-        press(&mut rt, Key::Escape);
-        assert!(!rt.state.nav_history.is_open());
-        assert_eq!(focused_key(&rt).as_deref(), Some("nav-back"), "keyboard nav_history Escape restores nav-back");
+#[test]
+fn focus_returns_after_escape_nav_history() {
+    let mut rt = focus_runtime();
+    let active = rt.state.b.current().active.unwrap();
+    rt.update(|s, tx| {
+        tx.blur();
+        nav_history::open(s, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, true, tx);
+    });
+    let req_kb = rt.state.nav_history.open.as_ref().expect("nav_history open").req;
+    rt.state.on_nav_history_event(active.0, req_kb, 1, nav_entries());
+    rt.frame(1.0 / 60.0);
+    press(&mut rt, Key::Escape);
+    assert!(!rt.state.nav_history.is_open());
+    assert_eq!(focused_key(&rt).as_deref(), Some("nav-back"), "keyboard nav_history Escape restores nav-back");
 
-        rt.update(|s, tx| {
-            tx.blur();
-            nav_history::open(s, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, false, tx);
-        });
-        let req_ptr = rt.state.nav_history.open.as_ref().expect("nav_history open").req;
-        rt.state.on_nav_history_event(active.0, req_ptr, 1, nav_entries());
-        rt.frame(1.0 / 60.0);
-        press(&mut rt, Key::Escape);
-        assert!(!rt.state.nav_history.is_open());
-        assert_ne!(focused_key(&rt).as_deref(), Some("nav-back"), "pointer nav_history Escape must not focus nav-back");
+    rt.update(|s, tx| {
+        tx.blur();
+        nav_history::open(s, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, false, tx);
+    });
+    let req_ptr = rt.state.nav_history.open.as_ref().expect("nav_history open").req;
+    rt.state.on_nav_history_event(active.0, req_ptr, 1, nav_entries());
+    rt.frame(1.0 / 60.0);
+    press(&mut rt, Key::Escape);
+    assert!(!rt.state.nav_history.is_open());
+    assert_ne!(focused_key(&rt).as_deref(), Some("nav-back"), "pointer nav_history Escape must not focus nav-back");
+}
 
-        // 6d. `renaming`: Escape (`cancel_space_rename`) restores `"space-name"`.
-        rt.update(|s, tx| {
-            tx.blur();
-            s.start_space_rename(active_space, tx);
-        });
-        rt.frame(1.0 / 60.0);
-        assert!(rt.state.renaming.is_some());
-        press(&mut rt, Key::Escape);
-        assert!(rt.state.renaming.is_none());
-        assert_eq!(focused_key(&rt).as_deref(), Some("space-name"), "renaming Escape restores space-name");
+#[test]
+fn focus_returns_after_escape_renaming() {
+    let mut rt = focus_runtime();
+    let active_space = rt.state.b.active_space;
+    rt.update(|s, tx| {
+        tx.blur();
+        s.start_space_rename(active_space, tx);
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.renaming.is_some());
+    press(&mut rt, Key::Escape);
+    assert!(rt.state.renaming.is_none());
+    assert_eq!(focused_key(&rt).as_deref(), Some("space-name"), "renaming Escape restores space-name");
+}
 
-        // 6e. `creating_space`: Escape (`cancel_new_space`) restores `"new-space-button"`.
-        rt.update(|s, tx| {
-            tx.blur();
-            s.start_new_space(tx);
-        });
-        rt.frame(1.0 / 60.0);
-        assert!(rt.state.creating_space.is_some());
-        press(&mut rt, Key::Escape);
-        assert!(rt.state.creating_space.is_none());
-        assert_eq!(focused_key(&rt).as_deref(), Some("new-space-button"), "creating_space Escape restores new-space-button");
-    }
+#[test]
+fn focus_returns_after_escape_creating_space() {
+    let mut rt = focus_runtime();
+    rt.update(|s, tx| {
+        tx.blur();
+        s.start_new_space(tx);
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.creating_space.is_some());
+    press(&mut rt, Key::Escape);
+    assert!(rt.state.creating_space.is_none());
+    assert_eq!(focused_key(&rt).as_deref(), Some("new-space-button"), "creating_space Escape restores new-space-button");
 }
 
 // ---- Navigation, Space switch & Private boundary teardown ---------------------------------------
