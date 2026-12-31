@@ -417,9 +417,10 @@ fn strip_middle(s: &State, l: &Look, win_w: f32) -> El {
     let Some(t) = s.b.active_tab() else {
         return row().key("strip-middle").min_w(0.0);
     };
-    let shown = s.pages.pending(t.id).filter(|_| t.loading).unwrap_or(&t.url);
+    let meta = s.pages.meta(t.id);
+    let shown = meta.and_then(|m| m.pending.as_deref()).filter(|_| t.loading).unwrap_or(&t.url);
     let host = address_of(s, shown);
-    let secure_known = s.pages.secure(t.id);
+    let secure_known = meta.and_then(|m| m.secure);
     let secure = secure_known.unwrap_or(false) && shown == t.url;
     let web = shown.starts_with("http://") || shown.starts_with("https://");
     let not_secure = web && !t.loading && !secure && secure_known.is_some();

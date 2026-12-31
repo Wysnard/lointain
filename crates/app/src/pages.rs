@@ -63,10 +63,6 @@ pub struct LivePage {
 }
 
 impl LivePage {
-    pub fn new(jar: Option<JarId>) -> Self {
-        Self { jar, meta: PageMeta::default() }
-    }
-
     pub fn restored(jar: Option<JarId>, nav: Option<Nav>, secure: Option<bool>, zoom: Option<ZoomLevel>) -> Self {
         Self {
             jar,
@@ -280,26 +276,12 @@ impl Pages {
         self.meta_mut_or_detached(id).nav.get_or_insert_with(Nav::default)
     }
 
-    pub fn clear_nav(&mut self, id: TabId) {
-        if let Some(entry) = self.entries.get_mut(&id) {
-            entry.meta_mut().nav = None;
-            self.prune_if_empty_detached(id);
-        }
-    }
-
     pub fn secure(&self, id: TabId) -> Option<bool> {
         self.meta(id).and_then(|m| m.secure)
     }
 
     pub fn set_secure(&mut self, id: TabId, secure: bool) {
         self.meta_mut_or_detached(id).secure = Some(secure);
-    }
-
-    pub fn clear_secure(&mut self, id: TabId) {
-        if let Some(entry) = self.entries.get_mut(&id) {
-            entry.meta_mut().secure = None;
-            self.prune_if_empty_detached(id);
-        }
     }
 
     pub fn recovery(&self, id: TabId) -> Option<&RecoveryState> {
@@ -405,10 +387,6 @@ impl Pages {
         self.hint_questions.is_empty()
     }
 
-    pub fn clear_hint_questions(&mut self) {
-        self.hint_questions.clear();
-    }
-
     fn purge_hints(&mut self, id: TabId) {
         if !self.hint_questions.is_empty() {
             self.hint_questions.retain(|_, t| *t != id);
@@ -436,35 +414,40 @@ mod tests {
         let t = TabId(10);
 
         // Headless / pre-page metadata does NOT mark the tab live or assign a jar.
-        p.set_secure(t, true);
-        p.set_nav(t, Nav { back: true, forward: false });
+        p.set_recovery(t, RecoveryState::unavailable("https://detached.test/"));
+        p.set_pending(t, "https://detached.test/next".into());
         assert!(!p.is_live(t));
         assert_eq!(p.jar(t), None);
         assert_eq!(p.live_count(), 0);
-        assert_eq!(p.secure(t), Some(true));
-        assert_eq!(p.nav(t), Some(Nav { back: true, forward: false }));
+        assert!(p.is_failed(t));
+        assert_eq!(p.pending(t), Some("https://detached.test/next"));
 
         // `take_live` on a detached entry returns None and leaves detached metadata intact.
         assert!(p.take_live(t).is_none());
-        assert_eq!(p.secure(t), Some(true));
+        assert!(p.is_failed(t));
+        assert!(!p.set_live_jar(t, Some(JarId(5))), "detached entry cannot change live jar");
 
         // Clearing every field on a detached entry prunes the empty shell.
-        p.clear_secure(t);
-        p.clear_nav(t);
+        p.clear_recovery(t);
+        p.clear_pending(t);
         assert!(!p.has_any_state(t));
 
-        // Pre-page detached metadata (e.g. retrying recovery or pre-Ready pending) carries
-        // cleanly into `attach_live`.
+        // Pre-page detached metadata (e.g. retrying recovery, pre-Ready pending, or transient
+        // download) carries cleanly into `attach_live`.
         let mut rec = RecoveryState::unavailable("https://retry.test/");
         rec.retrying = true;
         p.set_recovery(t, rec.clone());
         p.set_pending(t, "https://retry.test/".into());
+        p.mark_transient_download(t);
         p.attach_live(t, Some(JarId(2)));
         assert!(p.is_live(t));
         assert_eq!(p.jar(t), Some(Some(JarId(2))));
         assert_eq!(p.recovery(t), Some(&rec));
         assert_eq!(p.pending(t), Some("https://retry.test/"));
+        assert!(p.is_transient_download(t));
         assert_eq!(p.open_non_original_jars(), BTreeSet::from([2]));
+        assert!(p.set_live_jar(t, Some(JarId(4))));
+        assert_eq!(p.open_non_original_jars(), BTreeSet::from([4]));
     }
 
     #[test]
@@ -566,11 +549,14 @@ mod tests {
                 3 => { let _ = p.take_live(id); }
                 4 => p.remove(id),
                 5 => p.set_nav(id, Nav { back: true, forward: false }),
-                6 => p.clear_nav(id),
+                6 => p.clear_pending(id),
                 7 => p.set_recovery(id, RecoveryState::unavailable("https://x.test/")),
                 8 => p.clear_recovery(id),
                 9 => p.set_pending(id, "https://p.test/".into()),
-                10 => { p.mark_transient_download(id); let _ = p.take_transient_download(id); }
+                10 => {
+                    p.set_zoom(id, ZoomLevel { percent: 125, can_in: true, can_out: true });
+                    p.clear_zoom(id);
+                }
                 _ => p.record_hint_question(step + 1000, id),
             }
             for &tid in &tabs {
@@ -582,6 +568,23 @@ mod tests {
             assert_eq!(p.live_count(), p.live_tabs().count());
             assert_eq!(p.has_live(), p.live_count() > 0);
         }
+        // `retain_live` and `clear_live` drop live pages and purge their hints while sparing detached entries.
+        p.attach_live(TabId(1), Some(JarId(1)));
+        p.attach_live(TabId(2), Some(JarId(2)));
+        p.record_hint_question(9001, TabId(1));
+        p.record_hint_question(9002, TabId(2));
+        p.remove(TabId(3));
+        p.set_pending(TabId(3), "https://detached.keep/".into());
+        p.retain_live(|id| id == TabId(1));
+        assert!(p.is_live(TabId(1)));
+        assert!(!p.is_live(TabId(2)));
+        assert!(!p.has_hint_question_req(9002));
+        assert_eq!(p.pending(TabId(3)), Some("https://detached.keep/"));
+        p.clear_live();
+        assert!(!p.has_live());
+        assert!(!p.has_hint_question_req(9001));
+        assert_eq!(p.pending(TabId(3)), Some("https://detached.keep/"));
+
         // Liveness: removing every tab reclaims all state completely.
         for &tid in &tabs {
             p.remove(tid);

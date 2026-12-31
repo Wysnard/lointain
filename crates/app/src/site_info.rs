@@ -86,7 +86,8 @@ pub struct ActiveSite {
 /// address pill reads them every frame.
 pub fn active_site_flags(s: &State) -> (bool, bool) {
     let Some(t) = s.b.active_tab() else { return (false, false) };
-    let shown = s.pages.pending(t.id).filter(|_| t.loading).unwrap_or(&t.url);
+    let meta = s.pages.meta(t.id);
+    let shown = meta.and_then(|m| m.pending.as_deref()).filter(|_| t.loading).unwrap_or(&t.url);
     // What `canonical_origin(shown)` checks: an http(s) scheme and a non-empty host.
     let Some((scheme, rest)) = shown.trim().split_once("://") else { return (false, false) };
     let https = scheme.eq_ignore_ascii_case("https");
@@ -97,7 +98,7 @@ pub fn active_site_flags(s: &State) -> (bool, bool) {
     if authority.rsplit('@').next().is_none_or(str::is_empty) {
         return (false, false);
     }
-    let secure_known = s.pages.secure(t.id);
+    let secure_known = meta.and_then(|m| m.secure);
     let secure = secure_known.unwrap_or(false) && shown == t.url && https;
     let not_secure = !t.loading && !secure && secure_known.is_some();
     (secure, not_secure)
@@ -107,9 +108,10 @@ pub fn active_site_flags(s: &State) -> (bool, bool) {
 /// non-web tabs (`lointain://`, `chrome://`, `file://`, `about:`, or empty start screen).
 pub fn active_site(s: &State) -> Option<ActiveSite> {
     let t = s.b.active_tab()?;
-    let shown = s.pages.pending(t.id).filter(|_| t.loading).unwrap_or(&t.url);
+    let meta = s.pages.meta(t.id);
+    let shown = meta.and_then(|m| m.pending.as_deref()).filter(|_| t.loading).unwrap_or(&t.url);
     let origin = lointain_engine::canonical_origin(shown)?;
-    let secure_known = s.pages.secure(t.id);
+    let secure_known = meta.and_then(|m| m.secure);
     let secure = secure_known.unwrap_or(false) && shown == t.url && origin.starts_with("https://");
     let not_secure = !t.loading && !secure && secure_known.is_some();
     let host = url::host(shown).unwrap_or_else(|| crate::view::address_of(s, shown));
