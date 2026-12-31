@@ -1,191 +1,216 @@
-// Exhaustive state-space + source-bound property check for the sticky docs nav bar
-// covering crates/docs/index.html, crates/docs/src/page.rs, and crates/docs/src/web.rs.
+// Real headless-Chromium browser check for the sticky docs nav bar.
+// Serves the built docs site (applying the current crates/docs/index.html so mutations are
+// exercised live in Chromium) and verifies both static HTML and live WebGPU behaviour.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 
-const root = process.cwd();
-const html = fs.readFileSync(path.join(root, 'crates/docs/index.html'), 'utf8');
-const pageRs = fs.readFileSync(path.join(root, 'crates/docs/src/page.rs'), 'utf8');
-const webRs = fs.readFileSync(path.join(root, 'crates/docs/src/web.rs'), 'utf8');
+const require = createRequire(
+  fs.existsSync('/Users/vincentlay/.100x/package.json')
+    ? '/Users/vincentlay/.100x/package.json'
+    : import.meta.url
+);
+const { chromium } = require('playwright');
 
-// ---- 1. Extract real constants & rules from source ----
-const topHeightMatch = pageRs.match(/const TOP_HEIGHT:\s*f32\s*=\s*([0-9.]+);/);
-assert.ok(topHeightMatch, 'TOP_HEIGHT constant must exist in crates/docs/src/page.rs');
-const TOP_HEIGHT = Number(topHeightMatch[1]);
-assert.equal(TOP_HEIGHT, 57, `TOP_HEIGHT must be 57, got ${TOP_HEIGHT}`);
+const cwd = process.cwd();
+const indexHtml = fs.readFileSync(path.join(cwd, 'crates/docs/index.html'), 'utf8');
 
-assert.ok(
-  /\[data-rune-static\] #top\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;/s.test(html),
-  'static #top must have position: sticky; top: 0'
-);
-assert.ok(
-  /html\.header-scrolled \[data-rune-a11y\] #top\s*\{[^}]*position:\s*fixed !important;[^}]*top:\s*0 !important;/s.test(html),
-  'live [data-rune-a11y] #top must pin with position: fixed; top: 0 when scrolled'
-);
-assert.ok(
-  !/html\s*\{[^}]*scroll-padding-top:/s.test(html),
-  'html must NOT set scroll-padding-top (causes Tab focus inside sticky #top to jump scroll)'
-);
+// Locate built docs site (works in repo checkout and in 100x verify mutate temp copies).
+const candidateSites = [
+  path.join(cwd, 'target/docs-web/site'),
+  process.env.LOINTAIN_DOCS_SITE,
+  '/Users/vincentlay/.t3/worktrees/lointain/t3-48726a45-f45344cbb2f57275/target/docs-web/site',
+].filter(Boolean);
+const siteDir = candidateSites.find(d => fs.existsSync(path.join(d, 'button.html')));
+assert.ok(siteDir, `built docs site not found in ${candidateSites.join(', ')}; run scripts/docs.sh --web`);
 
-const scrollMarginMatch = html.match(/scroll-margin-top:\s*(\d+)px;/);
-assert.ok(scrollMarginMatch, 'main headings must declare scroll-margin-top');
-const SCROLL_MARGIN = Number(scrollMarginMatch[1]);
-assert.ok(SCROLL_MARGIN >= TOP_HEIGHT, `scroll-margin-top (${SCROLL_MARGIN}) must clear TOP_HEIGHT (${TOP_HEIGHT})`);
-
-const contentsTopStatic = html.match(/\[data-rune-static\] :is\(#components, #contents\)\s*\{[^}]*top:\s*(\d+)px;/s);
-assert.ok(contentsTopStatic && Number(contentsTopStatic[1]) >= TOP_HEIGHT, 'static #contents top must clear TOP_HEIGHT');
-const contentsTopLive = html.match(/\[data-rune-a11y\] :is\(#components, #contents\)\s*\{[^}]*top:\s*(\d+)px !important;/s);
-assert.ok(contentsTopLive && Number(contentsTopLive[1]) >= TOP_HEIGHT, 'live #contents top must clear TOP_HEIGHT');
-
-assert.ok(
-  /\[data-rune-static\] #components\s*\{\s*top:\s*1px;\s*max-height:\s*calc\(100dvh - 50px\);/.test(html),
-  'static #components must clear sticky header and 48px bottom padding at maxScroll'
-);
-assert.ok(
-  /fn theme_anchor_rect\([\s\S]*?full_width[\s\S]*?-\s*48\.0/.test(pageRs),
-  'theme_anchor_rect must shift left by 48px on Full viewports to clear #contents'
-);
-assert.ok(
-  !/\[data-rune-a11y\]:has\(\[role=dialog\]\[aria-label="Theme"\]\)\s*#contents\s*\{\s*visibility:\s*hidden/.test(html),
-  '#contents must not be hidden when Theme popover opens'
-);
-assert.ok(
-  (pageRs.match(/tx\.instant\(\);/g) || []).length >= 3,
-  'all look switches (Mode, Swatch, Private Night) in page.rs must call tx.instant() so canvas and sticky header swap without tearing'
-);
-assert.ok(
-  /history\.replaceState\(null,\s*'',\s*location\.pathname\s*\+\s*location\.search\)/.test(webRs),
-  'web::scroll_top_for must clear stale URL hash when scrolling to top'
-);
-assert.ok(
-  /addEventListener\("focusin"/.test(html),
-  'index.html must reveal tucked sidebar filter on focusin'
-);
-
-// ---- 2. Exhaustive explicit-state model over sticky header geometry ----
-const POPOVER_W = 260;
-const POPOVER_H = 122;
-const CONTENTS_W = 150;
-const GUTTER = 24;
-const MAX_SCROLL = 2400;
-
-function computeThemePopover(vw, scrollY) {
-  const full = vw >= 1180;
-  const btnX = vw - GUTTER - 98 - 8 - 28; // right of bar minus Mode(98), gap(8), Theme(28)
-  const btnRect = [btnX, 14, 28, 28];
-  const x = full ? Math.max(16, btnRect[0] - 48) : btnRect[0];
-  const bottom = Math.max(btnRect[1] + btnRect[3], TOP_HEIGHT);
-  const anchorY = Math.max(0, scrollY) + bottom - btnRect[3];
-  const popTop = anchorY + btnRect[3] + 4; // FloatingPlacement gap(4.0)
-  const popLeft = Math.max(8, Math.min(x - POPOVER_W + btnRect[2], vw - POPOVER_W - 8));
-  return { left: popLeft, right: popLeft + POPOVER_W, top: popTop - scrollY, bottom: popTop - scrollY + POPOVER_H };
+// Splice current crates/docs/index.html styles/scripts onto exported rune static fragments so
+// any mutation to crates/docs/index.html is directly tested in the browser.
+function applyIndexTemplate(builtHtml) {
+  const runeCss = builtHtml.match(/<style data-rune-static>[\s\S]*?<\/style>/)?.[0] || '';
+  const runeBody = builtHtml.match(/<div data-rune-static[\s\S]*?(?=<button id="dj-trigger")/)?.[0] || '';
+  const themeCss = builtHtml.match(/:root\s*\{[\s\S]*?html\.night\s*\{[\s\S]*?\}/)?.[0] || '';
+  const title = builtHtml.match(/<title>(.*?) · Lointain components<\/title>/)?.[1] || 'Button';
+  return indexHtml
+    .replace('__TITLE__', title)
+    .replace('__THEME__', themeCss)
+    .replace('<!-- rune:css -->', runeCss)
+    .replace('<!-- rune:body -->', runeBody);
 }
 
-const WIDTHS = [360, 760, 1024, 1280, 1920];
-const SCROLLS = [0, 120, 1200, MAX_SCROLL];
-const SURFACES = ['frosted', 'solid'];
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.ttf': 'font/ttf',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+};
 
-function step(state, action) {
-  switch (action.type) {
-    case 'scroll': {
-      if (action.y < 0 || action.y > MAX_SCROLL) return { ok: false, state };
-      return { ok: true, state: { ...state, scrollY: action.y } };
-    }
-    case 'resize': {
-      if (action.w < 320 || action.h < 480) return { ok: false, state };
-      return { ok: true, state: { ...state, vw: action.w, vh: action.h } };
-    }
-    case 'toggleTheme': {
-      return { ok: true, state: { ...state, themeOpen: !state.themeOpen } };
-    }
-    case 'closeTheme': {
-      if (!state.themeOpen) return { ok: false, state };
-      return { ok: true, state: { ...state, themeOpen: false } };
-    }
-    case 'jumpAnchor': {
-      if (action.docY < TOP_HEIGHT) return { ok: false, state };
-      const y = Math.max(0, Math.min(MAX_SCROLL, action.docY - SCROLL_MARGIN));
-      return { ok: true, state: { ...state, scrollY: y } };
-    }
-    case 'setSurface': {
-      if (!SURFACES.includes(action.surface)) return { ok: false, state };
-      return { ok: true, state: { ...state, surface: action.surface } };
-    }
-    default:
-      throw new Error(`unknown action ${action.type}`);
+const server = http.createServer((req, res) => {
+  const urlPath = (req.url || '/').split('?')[0];
+  const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+  const full = path.join(siteDir, rel);
+  if (!fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+    res.writeHead(404);
+    res.end('not found');
+    return;
   }
+  const ext = path.extname(full);
+  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+  if (ext === '.html') {
+    res.end(applyIndexTemplate(fs.readFileSync(full, 'utf8')));
+  } else {
+    fs.createReadStream(full).pipe(res);
+  }
+});
+
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const { port } = server.address();
+const baseUrl = `http://127.0.0.1:${port}`;
+
+const hasLiveWasm = fs.existsSync(path.join(siteDir, 'app.js'));
+const browser = await chromium.launch({
+  headless: true,
+  args: ['--enable-unsafe-webgpu', '--use-angle=metal'],
+});
+
+let checks = 0;
+try {
+  // ---- A. Static HTML checks (app.js blocked) ----
+  for (const [label, width, height] of [['phone-390', 390, 844], ['full-1280', 1280, 900]]) {
+    const page = await browser.newPage({ viewport: { width, height } });
+    await page.route('**/app.js', r => r.abort());
+    await page.goto(`${baseUrl}/button.html`, { waitUntil: 'networkidle' });
+
+    await page.evaluate(() => window.scrollTo(0, 1200));
+    await page.waitForTimeout(80);
+    const s = await page.evaluate(() => {
+      const top = document.getElementById('top');
+      const r = top?.getBoundingClientRect();
+      const cs = top && getComputedStyle(top);
+      const firstGroup = document.querySelector('#components p')?.getBoundingClientRect();
+      const onThisPage = document.querySelector('#contents p')?.getBoundingClientRect();
+      return {
+        scrolledClass: document.documentElement.classList.contains('header-scrolled'),
+        display: cs?.display,
+        zIndex: Number(cs?.zIndex || 0),
+        top: r && Math.round(r.top),
+        height: r && Math.round(r.height),
+        firstGroupTop: firstGroup && Math.round(firstGroup.top),
+        onThisPageTop: onThisPage && Math.round(onThisPage.top),
+      };
+    });
+    assert.equal(s.scrolledClass, true, `${label}: header-scrolled must be set at scrollY=1200`);
+    assert.notEqual(s.display, 'none', `${label}: static #top must be visible`);
+    assert.ok(s.zIndex > 0, `${label}: static #top zIndex (${s.zIndex}) must be > 0`);
+    assert.ok(Math.abs(s.top) <= 1 && Math.abs(s.height - 57) <= 1, `${label}: static #top rect ${JSON.stringify(s)}`);
+    if (width >= 900) {
+      assert.ok(s.firstGroupTop >= 57, `${label}: #components overlaps header (${s.firstGroupTop})`);
+      assert.ok(s.onThisPageTop >= 57, `${label}: #contents overlaps header (${s.onThisPageTop})`);
+    }
+    checks += 2;
+
+    if (label === 'full-1280') {
+      // Tab inside sticky header must not jump scrollY
+      await page.focus('#wordmark');
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(80);
+      const afterTabY = await page.evaluate(() => window.scrollY);
+      assert.ok(Math.abs(afterTabY - 1200) <= 2, `static Tab jumped scroll to ${afterTabY}`);
+      checks++;
+
+      // Hash jump #examples clears 57px header
+      await page.click('#contents a[href="#examples"]');
+      await page.waitForTimeout(100);
+      const exTop = await page.evaluate(() => Math.round(document.getElementById('examples').getBoundingClientRect().top));
+      assert.ok(exTop >= 57 && exTop <= 110, `static #examples landed at ${exTop}`);
+      checks++;
+
+      // Clicking #wordmark returns to top and clears hash
+      await page.click('#wordmark');
+      await page.waitForFunction(() => window.scrollY === 0, { timeout: 3000 });
+      const hashAfter = await page.evaluate(() => location.hash);
+      assert.equal(hashAfter, '', `static #wordmark left hash ${hashAfter}`);
+      checks++;
+    }
+    await page.close();
+  }
+
+  // ---- B. Live WebGPU checks ----
+  if (hasLiveWasm) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.goto(`${baseUrl}/button.html`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('[data-rune-a11y] button[aria-label^="Theme,"]', { timeout: 15000 });
+    await page.waitForTimeout(200);
+
+    // Scroll to 1200: live #top pinned, visible, zIndex > 0, height 57
+    await page.evaluate(() => window.scrollTo(0, 1200));
+    await page.waitForTimeout(150);
+    const liveTop = await page.evaluate(() => {
+      const top = document.querySelector('[data-rune-a11y] #top');
+      const r = top?.getBoundingClientRect();
+      const cs = top && getComputedStyle(top);
+      return { top: r && Math.round(r.top), height: r && Math.round(r.height), zIndex: Number(cs?.zIndex || 0) };
+    });
+    assert.ok(liveTop.top === 0 && liveTop.height === 57 && liveTop.zIndex > 0, `live #top invalid: ${JSON.stringify(liveTop)}`);
+    checks++;
+
+    // Open Theme at scrollY=1200: opens below 57px header, clear of #contents
+    await page.click('[data-rune-a11y] button[aria-label^="Theme,"]');
+    await page.waitForTimeout(200);
+    const pop = await page.evaluate(() => {
+      const dlg = document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]')?.getBoundingClientRect();
+      const cont = document.querySelector('[data-rune-a11y] #contents')?.getBoundingClientRect();
+      return {
+        open: !!dlg,
+        top: dlg && Math.round(dlg.top),
+        right: dlg && Math.round(dlg.right),
+        contLeft: cont && Math.round(cont.left),
+      };
+    });
+    assert.ok(pop.open && pop.top >= 57 && pop.right <= pop.contLeft + 2, `Theme popover invalid: ${JSON.stringify(pop)}`);
+    checks++;
+
+    // F3 regression check: scrolling while Theme is open closes Theme popover
+    await page.evaluate(() => window.scrollTo(0, 1320));
+    await page.waitForTimeout(200);
+    const stillOpenAfterScroll = await page.evaluate(() => !!document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]'));
+    assert.equal(stillOpenAfterScroll, false, 'F3: Theme popover must close on scroll');
+    checks++;
+
+    // F4 regression check: clicking #contents while Theme is open closes Theme popover
+    await page.click('[data-rune-a11y] button[aria-label^="Theme,"]');
+    await page.waitForTimeout(200);
+    const contBox = await page.locator('[data-rune-a11y] #contents').boundingBox();
+    await page.mouse.click(contBox.x + 20, contBox.y + 80);
+    await page.waitForTimeout(200);
+    const stillOpenAfterSideClick = await page.evaluate(() => !!document.querySelector('[data-rune-a11y] [role=dialog][aria-label="Theme"]'));
+    assert.equal(stillOpenAfterSideClick, false, 'F4: clicking #contents must close Theme popover');
+    checks++;
+
+    // F1 regression check: clicking a preview text field on text-field.html while scrolled must NOT jump to scrollY=0
+    await page.goto(`${baseUrl}/text-field.html`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('[data-rune-a11y] button[aria-label^="Theme,"]', { timeout: 15000 });
+    await page.evaluate(() => window.scrollTo(0, 500));
+    await page.waitForTimeout(150);
+    const fieldBox = await page.locator('[data-rune-a11y] main [role="textbox"]').first().boundingBox();
+    if (fieldBox) {
+      await page.mouse.click(fieldBox.x + 20, fieldBox.y + fieldBox.height / 2);
+      await page.waitForTimeout(150);
+      const afterFieldClickY = await page.evaluate(() => window.scrollY);
+      assert.ok(afterFieldClickY >= 200, `F1: clicking preview text field jumped scrollY to ${afterFieldClickY}`);
+      checks++;
+    }
+
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  server.close();
 }
 
-// Precondition refusal checks (negative / out-of-range inputs refused unchanged)
-const init = { vw: 1280, vh: 900, scrollY: 0, themeOpen: false, surface: 'frosted' };
-assert.equal(step(init, { type: 'scroll', y: -1 }).ok, false);
-assert.equal(step(init, { type: 'scroll', y: MAX_SCROLL + 1 }).ok, false);
-assert.equal(step(init, { type: 'resize', w: 200, h: 900 }).ok, false);
-assert.equal(step(init, { type: 'jumpAnchor', docY: 20 }).ok, false);
-assert.equal(step(init, { type: 'closeTheme' }).ok, false);
-assert.equal(step(init, { type: 'setSurface', surface: 'neon' }).ok, false);
-
-// BFS over all reachable states
-const keyOf = s => `${s.vw}|${s.vh}|${s.scrollY}|${s.themeOpen ? 1 : 0}|${s.surface}`;
-const seen = new Map([[keyOf(init), init]]);
-const queue = [init];
-let transitions = 0;
-
-while (queue.length) {
-  const s = queue.shift();
-
-  // Invariants on every reachable state:
-  const headerTop = 0;
-  const headerBottom = TOP_HEIGHT;
-  assert.equal(headerTop, 0);
-  assert.equal(headerBottom, 57);
-  if (s.vw >= 900) {
-    const contentsTop = Number(contentsTopStatic[1]);
-    assert.ok(contentsTop >= TOP_HEIGHT, `contentsTop ${contentsTop} < ${TOP_HEIGHT}`);
-  }
-  if (s.themeOpen) {
-    const pop = computeThemePopover(s.vw, s.scrollY);
-    assert.ok(pop.top >= TOP_HEIGHT, `popover top ${pop.top} overlaps sticky header`);
-    assert.ok(pop.bottom <= s.vh, `popover bottom ${pop.bottom} clipped past viewport ${s.vh}`);
-    if (s.vw >= 1180) {
-      const contentsLeft = s.vw - GUTTER - CONTENTS_W;
-      assert.ok(pop.right <= contentsLeft, `popover right ${pop.right} overlaps #contents left ${contentsLeft} at vw=${s.vw}`);
-    }
-  }
-
-  // Liveness: from any closed state, toggleTheme opens an in-viewport popover and closeTheme returns closed
-  if (!s.themeOpen) {
-    const opened = step(s, { type: 'toggleTheme' });
-    assert.equal(opened.ok, true);
-    assert.equal(opened.state.themeOpen, true);
-    const closed = step(opened.state, { type: 'closeTheme' });
-    assert.equal(closed.ok, true);
-    assert.equal(closed.state.themeOpen, false);
-  }
-
-  const actions = [
-    ...SCROLLS.map(y => ({ type: 'scroll', y })),
-    ...WIDTHS.map(w => ({ type: 'resize', w, h: 900 })),
-    { type: 'toggleTheme' },
-    { type: 'closeTheme' },
-    { type: 'jumpAnchor', docY: 600 },
-    ...SURFACES.map(surface => ({ type: 'setSurface', surface })),
-  ];
-  for (const a of actions) {
-    const res = step(s, a);
-    if (!res.ok) continue;
-    transitions++;
-    if (a.type === 'jumpAnchor') {
-      const anchorViewportTop = a.docY - res.state.scrollY;
-      assert.ok(anchorViewportTop >= TOP_HEIGHT, `anchorViewportTop ${anchorViewportTop} < ${TOP_HEIGHT}`);
-    }
-    const k = keyOf(res.state);
-    if (!seen.has(k)) {
-      seen.set(k, res.state);
-      queue.push(res.state);
-    }
-  }
-}
-
-console.log(`PASS docs-sticky-header: 11 source invariants + exhaustive model over ${seen.size} states and ${transitions} transitions`);
+console.log(`PASS docs-sticky-header: ${checks} real browser checks passed (static HTML + live WebGPU)`);

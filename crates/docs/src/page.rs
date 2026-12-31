@@ -92,8 +92,8 @@ fn top(s: &Docs, l: &Look, w: Width, theme_rect: Option<[f32; 4]>, framed: impl 
         .focusable(true)
         .press_on_return()
         .on_press(|s: &mut Docs, tx: &mut Tx| {
-            if web::scroll_y() > 4.0 {
-                web::scroll_top();
+            if web::scroll_y() > 0.0 {
+                web::scroll_top_smooth();
             } else {
                 s.navigate(0, tx);
             }
