@@ -319,21 +319,6 @@ __THEME__
         }, true);
       })();
 
-      // Rune's canvas covers the part of the page in view. Going Back in a live page can leave it wholly
-      // off screen: Rune takes it for hidden and stops drawing. Put back in view, Rune draws and places
-      // it again. Before its first frame, Rune sees to that by itself (anomalyco/rune#13492).
-      let followTimer = 0;
-      function scheduleFollow() {
-        if (followTimer) clearTimeout(followTimer);
-        followTimer = setTimeout(() => {
-          followTimer = 0;
-          const canvas = document.querySelector("canvas"), box = canvas?.getBoundingClientRect();
-          if (!box || (box.top < innerHeight && box.bottom > 0)) return;
-          canvas.style.transform = `translateY(${scrollY}px)`;
-          dispatchEvent(new Event("scroll"));
-        }, 100);
-      }
-
       // In a page Rune forgets which option of a menu has the focus as soon as the mouse moves. The
       // options are real buttons laid over the drawing, so the browser's own focus moves on those.
       const all = role => [...document.querySelectorAll(`[data-rune-a11y] [role=${role}]`)];
@@ -379,8 +364,8 @@ __THEME__
         if (inside && getSelection().isCollapsed) document.querySelector("canvas").focus({ preventScroll: true });
       });
       const markScrolled = () => document.documentElement.classList.toggle("scrolled", scrollY > innerHeight);
-      addEventListener("scroll", () => { scheduleFollow(); markScrolled(); }, { passive: true });
-      addEventListener("runepresent", () => { attachA11yObserver(); scheduleFollow(); }, true);
+      addEventListener("scroll", markScrolled, { passive: true });
+      addEventListener("runepresent", attachA11yObserver, true);
     </script>
   </body>
 </html>
