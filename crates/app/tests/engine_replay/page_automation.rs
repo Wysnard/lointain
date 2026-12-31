@@ -4,6 +4,21 @@
 //!
 //! Added in Track D (PR D1) with zero production behavior changes so D2 (shared operation state
 //! machine) and D3 (consolidated agent authorization & validation policy) have an executable spec.
+//!
+//! ## Pinned Live vs Headless Drift Index (for PR D2)
+//! - Drift 1 & 2 (`Click`): live emits `was`/`marked` and runs post-click `state_js` (`checked`)
+//!   when `ticks == true`; headless omits all three (`drift_characterization_live_vs_headless`).
+//! - Drift 3 & 4 (`Type`): live runs `state_js` before Enter (`value` present, missing `tag` -> `""`);
+//!   headless batches `insertText` + Enter directly without `state_js` (`value` absent, missing `tag` -> `null`).
+//! - Drift 5 (`Text` fallback error): live `"text extraction failed"` vs headless `"selector not found"`.
+//! - Drift 6 (`Goto` nonexistent explicit tab): live errors `"tab 999 not found"`; headless silently creates tab 1.
+//! - Drift 7 (`page_tab` nonexistent explicit tab): live errors upfront with 0 CDP; headless dispatches CDP to tab 999.
+//! - Drift 8 (no active tab wording): live `"no active tab"` / `"no active tab to close"` vs headless
+//!   `"no active tab; run \`goto <url>\` first"` / `"no active tab"`.
+//! - Drift 9 (timeout wording): live `PAGE_TIMEOUT` (`"timed out waiting for page"`) across `Wait`/`Goto`/CDP
+//!   vs headless `"timed out waiting for condition"` / `"page load timed out"` / `"CDP command timed out"`.
+//! - Drift 10 (`Goto` `TabInfo.loading`): live returns `loading: true` (`on_loading` runs before `tab.loading = false`)
+//!   vs headless `loading: false` (`depth_goto_timeout_loading_drift_and_headless_url_redirects`).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -1077,6 +1092,45 @@ fn security_authorization_before_execution_and_boundaries() {
     task.rt.state.runs.bind_space(task.fid, work_sp);
     assert_eq!(task.send_agent(IpcRequest::Eval { tab: Some(sp_web), expr: "1".into() }).try_recv().unwrap().error.as_deref(), Some(lointain_core::agent_run::REFUSED));
 
+    // 2b. Folder-scoped CLI agent run cannot reach person's tab, native tab, other-space tab, or private space.
+    let cli_run = send_live(&mut rt, IpcRequest::Folder { cmd: FolderCmd::New { name: "Scoped".into(), agent: Some("claude".into()), space: None, kept: false } })
+        .try_recv()
+        .unwrap();
+    let cli_tok = RunToken::from(cli_run.data.unwrap()["token"].as_str().unwrap());
+    let before_scoped = cdp_calls(&replay).len();
+    for forbidden in [person_tab, settings_tab, other_space_tab] {
+        let resp = send_live(&mut rt, IpcRequest::AsAgent { token: cli_tok.clone(), req: Box::new(IpcRequest::Click { tab: Some(forbidden), target: "@e1".into() }) })
+            .try_recv()
+            .unwrap();
+        assert_eq!(resp.error.as_deref(), Some(lointain_core::agent_run::REFUSED));
+    }
+    assert_eq!(cdp_calls(&replay).len(), before_scoped, "out-of-scope tabs must emit zero CDP");
+
+    // 2c. Private boundary: explicit `--space Private` is refused; implicit start from Private routes
+    //     to a non-private space and never reaches private tabs.
+    let (priv_sp, _) = rt.state.b.open_private("Private");
+    let priv_tab = rt.state.b.new_tab(priv_sp, "https://secret-private.example/").unwrap().0;
+    let explicit_priv = send_live(&mut rt, IpcRequest::Folder { cmd: FolderCmd::New { name: "NoPriv".into(), agent: Some("claude".into()), space: Some("Private".into()), kept: false } })
+        .try_recv()
+        .unwrap();
+    assert!(!explicit_priv.ok && explicit_priv.error.unwrap().contains("private space"));
+    let implicit_priv = send_live(&mut rt, IpcRequest::Folder { cmd: FolderCmd::New { name: "Redirected".into(), agent: Some("claude".into()), space: None, kept: false } })
+        .try_recv()
+        .unwrap();
+    assert!(implicit_priv.ok);
+    let redir_fid = FolderId(implicit_priv.data.as_ref().unwrap()["id"].as_u64().unwrap());
+    let redir_tok = RunToken::from(implicit_priv.data.unwrap()["token"].as_str().unwrap());
+    assert_ne!(rt.state.b.folder_space(redir_fid), Some(priv_sp));
+    assert_eq!(
+        send_live(&mut rt, IpcRequest::AsAgent { token: redir_tok, req: Box::new(IpcRequest::Text { tab: Some(priv_tab), selector: None }) })
+            .try_recv()
+            .unwrap()
+            .error
+            .as_deref(),
+        Some(lointain_core::agent_run::REFUSED)
+    );
+    rt.state.end_private();
+
     // 3. MAX_RUN_TABS cap (100) enforced on FolderCmd::Open.
     let made = send_live(&mut rt, IpcRequest::Folder { cmd: FolderCmd::New { name: "Cap".into(), agent: Some("claude".into()), space: None, kept: false } })
         .try_recv()
@@ -1103,7 +1157,6 @@ fn security_authorization_before_execution_and_boundaries() {
     // And in dev builds (`dev = true`), all requests are admitted at the socket envelope.
     assert!(lointain_core::cli::answers(&IpcRequest::Status, true));
     assert!(lointain_core::cli::answers(&IpcRequest::Poke { step: "state?".into() }, true));
-    let _ = (settings_tab, other_space_tab);
 }
 
 #[test]
