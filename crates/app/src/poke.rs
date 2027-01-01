@@ -615,7 +615,7 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
             *p = None;
             POKE_STATE.store(1, Ordering::Release);
         } else if let Some(wake) = out.wake_after {
-            tx.wake_after(wake);
+            tx.wake_after_key(crate::wakes::POKES, wake);
         }
         out
     });
