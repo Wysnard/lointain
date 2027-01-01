@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --lib -- overlay::tests::the_bar overlay::tests::an_open_bar overlay::tests::a_bar_closed && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- command_bar::bar_window_on_key command_bar::rapid_cmd_t command_bar::unicode_and_multibyte command_bar::stale_bar_scopes find:: overlays::modal_collision random_sequences::randomized_rapid
-# defect: crates/app/src/overlay.rs:1104 edit: Skip ordering out a bar closed while still coming (before its window number arrives)
+# defect: crates/app/src/overlay.rs:1005 edit: Skip ordering out a bar closed while still coming or pending_show (before its window number arrives or after failed place)
 # exit: 101
-# digest: 760a799cdcb43a25
-FAIL  cmd-t-bar-overlay-and-battle-invariants. a planted defect made the check fail at crates/app/src/overlay.rs:1104: edit: Skip ordering out a bar closed while still coming (before its window number arrives) (exit 101)
+# digest: e45c4f969fd10e58
+FAIL  cmd-t-bar-overlay-and-battle-invariants. a planted defect made the check fail at crates/app/src/overlay.rs:1005: edit: Skip ordering out a bar closed while still coming or pending_show (before its window number arrives or after failed place) (exit 101)
 running 3 tests
 .. 2/3
 overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up --- FAILED
@@ -12,16 +12,14 @@ failures:
 
 ---- overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up stdout ----
 
-thread 'overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up' (44266491) panicked at crates/app/src/overlay.rs:1222:9:
-assertion `left == right` failed: closed, it must not come up later
-  left: None
- right: Some(false)
+thread 'overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up' (48968249) panicked at crates/app/src/overlay.rs:1831:9:
+closed, it must not come up later
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
     overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up
 
-test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 346 filtered out; finished in 0.00s
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 368 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain --lib`

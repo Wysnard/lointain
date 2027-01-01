@@ -3050,3 +3050,33 @@ fn giving_the_keys_back_to_a_kept_folder_draft_scrolls_its_field_into_view() {
     }
     assert!(field_y(&rt).is_some_and(|y| y >= 0.0 && y < size.1), "field has the keys on screen, at {:?}", field_y(&rt));
 }
+
+/// The agent's card is another place the keys go: once it has had them, the draft stops asking.
+#[test]
+fn a_kept_folder_draft_gives_up_its_claim_when_the_agent_card_takes_the_keys() {
+    let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+    let sp = rt.state.b.active_space;
+    rt.state.b.create_folder(sp, "Work", Section::Regular, &[]).expect("seed Work folder");
+    // Each way the card comes to have the keys: asked for, and its own window gaining focus.
+    for (case, take) in [
+        ("opened", (|s: &mut State, tx: &mut Tx| lointain::agent_pill::open(s, tx)) as fn(&mut State, &mut Tx)),
+        ("its window focused", |s, tx| {
+            lointain::agent_pill::on_focus(s, false, tx);
+            lointain::agent_pill::open(s, tx);
+            // The folder field is asked for again before the card's window is said to have the keys.
+            s.start_folder_editor(None, Section::Regular, vec![], tx);
+            assert!(s.has_kept_folder_editor_in_active_space(), "precondition: the draft holds the claim");
+            lointain::agent_pill::on_focus(s, true, tx);
+        }),
+    ] {
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
+        rt.update(|s, tx| {
+            s.commit_folder_editor(tx);
+        });
+        assert!(rt.state.has_kept_folder_editor_in_active_space(), "{case}: a fresh draft has the keys");
+        rt.update(take);
+        assert!(rt.state.folder_editor.is_some(), "{case}: the draft stays");
+        assert!(!rt.state.has_kept_folder_editor_in_active_space(), "{case}: the card has the keys now");
+    }
+}

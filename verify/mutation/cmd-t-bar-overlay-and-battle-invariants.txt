@@ -1,6 +1,6 @@
 $ sh verify/cargo-test.sh -q -p lointain --lib -- overlay::tests::the_bar overlay::tests::an_open_bar overlay::tests::a_bar_closed && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- command_bar::bar_window_on_key command_bar::rapid_cmd_t command_bar::unicode_and_multibyte command_bar::stale_bar_scopes find:: overlays::modal_collision random_sequences::randomized_rapid
 mutate cmd-t-bar-overlay-and-battle-invariants
-files crates/app/src/overlay.rs, crates/app/src/bar.rs, crates/app/src/state/bar.rs, crates/core/src/url.rs
+files crates/app/src/overlay.rs, crates/app/src/bar.rs, crates/app/src/confirm.rs, crates/core/src/url.rs
 planted 4 edits from the list you wrote.
 killed    4. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
@@ -13,7 +13,7 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/overlay.rs:1104  edit: Skip ordering out a bar closed while still coming (before its window number arrives). exit 101
+  killed    crates/app/src/overlay.rs:1005  edit: Skip ordering out a bar closed while still coming or pending_show (before its window number arrives or after failed place). exit 101
   killed    crates/app/src/bar.rs:1623  edit: Reintroduce bar::on_key swallowing Cmd+T when bar is closed. exit 101
-  killed    crates/app/src/state/bar.rs:870  edit: Reintroduce open_bar leaving active confirm modal open. exit 101
+  killed    crates/app/src/confirm.rs:514  edit: Reintroduce open_bar leaving active confirm modal open. exit 101
   killed    crates/core/src/url.rs:94  edit: Reintroduce UTF-8 byte-boundary panic in url::is_pdf_path. exit 101

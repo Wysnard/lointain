@@ -214,5 +214,17 @@
     "find": "        if key == \"folder-editor-input\" {\n            tx.scroll_into_view(key.clone());\n        }\n",
     "replace": "",
     "why": "gives the keys to a folder field scrolled out of sight"
+  },
+  {
+    "file": "crates/app/src/agent_pill.rs",
+    "find": "    crate::sidebar_keys::end(s);\n    s.folder_editor_lost_keys();\n",
+    "replace": "    crate::sidebar_keys::end(s);\n",
+    "why": "keeps the draft's claim after the agent card asks for the keys"
+  },
+  {
+    "file": "crates/app/src/agent_pill.rs",
+    "find": "        (s.pills.keys, s.pills.wants_keys) = (true, false);\n        s.folder_editor_lost_keys();\n",
+    "replace": "        (s.pills.keys, s.pills.wants_keys) = (true, false);\n",
+    "why": "keeps the draft's claim after the agent card's window gets the keys"
   }
 ]

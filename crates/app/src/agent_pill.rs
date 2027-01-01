@@ -676,6 +676,7 @@ fn wanted_open(s: &mut State) {
 /// Gives the card the keys: at once in the browser's window, and live when its own is up.
 fn take_keys(s: &mut State, tx: &mut Tx) {
     crate::sidebar_keys::end(s);
+    s.folder_editor_lost_keys();
     s.pills.took_keys = now(s, tx);
     s.pills.wants_keys = true;
     if s.bar_inline {
@@ -752,6 +753,7 @@ pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
     let theirs = std::mem::take(&mut s.pills.asked_keys) | s.pills.wants_keys | (focused && std::mem::take(&mut s.pills.away));
     if focused && theirs && card_open(s) {
         (s.pills.keys, s.pills.wants_keys) = (true, false);
+        s.folder_editor_lost_keys();
         if let Some(k) = front_mut(s) {
             k.typed.focused = true;
         }
