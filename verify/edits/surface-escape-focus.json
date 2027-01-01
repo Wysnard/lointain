@@ -1,0 +1,152 @@
+[
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "        EscapeLayer::ShortcutRecording,\n        EscapeLayer::SidebarKeys,\n        EscapeLayer::SiteInfo,",
+    "replace": "        EscapeLayer::ShortcutRecording,\n        EscapeLayer::SiteInfo,\n        EscapeLayer::SidebarKeys,",
+    "why": "reorders SidebarKeys after SiteInfo in EscapeLayer::ORDER"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "        if self.tab_menu.is_none() && self.page_menu.is_none() && crate::agent_pill::has_keys(self) && !self.bar.open {\n            mask |= EscapeLayer::AgentPill.bit();\n        }",
+    "replace": "        if false && self.tab_menu.is_none() && self.page_menu.is_none() && crate::agent_pill::has_keys(self) && !self.bar.open {\n            mask |= EscapeLayer::AgentPill.bit();\n        }",
+    "why": "drops AgentPill from escape_layers_mask so Escape skips the open agent card"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            if (ime_mask & bit) != 0 {\n                return EscapeDecision::BlockedByIme(layer);\n            }",
+    "replace": "            if false && (ime_mask & bit) != 0 {\n                return EscapeDecision::BlockedByIme(layer);\n            }",
+    "why": "drops BlockedByIme guard in decide_escape"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "        if self.folder_editor.as_ref().is_some_and(|ed| ed.input.preedit().is_some()) {\n            mask |= EscapeLayer::FolderEditor.bit();\n        }",
+    "replace": "        if false && self.folder_editor.as_ref().is_some_and(|ed| ed.input.preedit().is_some()) {\n            mask |= EscapeLayer::FolderEditor.bit();\n        }",
+    "why": "drops window-level FolderEditor IME preedit protection"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "        if self.tab_menu.is_none()\n            && self.page_menu.is_none()\n            && !self.bar.open\n            && crate::agent_pill::has_keys(self)\n            && crate::agent_pill::has_preedit(self)\n        {\n            mask |= EscapeLayer::AgentPill.bit();\n        }",
+    "replace": "        if false && self.tab_menu.is_none()\n            && self.page_menu.is_none()\n            && !self.bar.open\n            && crate::agent_pill::has_keys(self)\n            && crate::agent_pill::has_preedit(self)\n        {\n            mask |= EscapeLayer::AgentPill.bit();\n        }",
+    "why": "drops window-level AgentPill IME preedit protection"
+  },
+  {
+    "file": "crates/app/src/view/rows.rs",
+    "find": "            if let Some(m) = &mut s.tab_menu\n                && m.anchors_tab(id)\n                && m.anchor.iter().zip(rect).any(|(a, b)| (a - b).abs() > 0.5)\n            {\n                m.anchor = rect;\n            }\n            s.hover_preview.set_anchor(id, rect);",
+    "replace": "            if false\n                && let Some(m) = &mut s.tab_menu\n                && m.anchors_tab(id)\n                && m.anchor.iter().zip(rect).any(|(a, b)| (a - b).abs() > 0.5)\n            {\n                m.anchor = rect;\n            }\n            s.hover_preview.set_anchor(id, rect);",
+    "why": "drops on_layout TabMenu anchor sync in kept_tab_row when inline folder commit shifts sidebar rows"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "    if req.quiet {\n        return FocusTarget::None;\n    }",
+    "replace": "    if false && req.quiet {\n        return FocusTarget::None;\n    }",
+    "why": "allows quiet teardown to steal focus in decide_focus_restore"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "    if req.kept_folder_editor && cross_window {\n        return FocusTarget::UiElement {\n            key: \"folder-editor-input\".into(),\n            ring: false,\n            cross_window: true,\n        };\n    }",
+    "replace": "    if false && req.kept_folder_editor && cross_window {\n        return FocusTarget::UiElement {\n            key: \"folder-editor-input\".into(),\n            ring: false,\n            cross_window: true,\n        };\n    }",
+    "why": "drops kept duplicate FolderEditor focus restoration when an overlying modal closes"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "    pub fn has_kept_folder_editor_in_active_space(&self) -> bool {\n        !self.welcome.open\n            && (self.sidebar || self.peek.is_visible())\n            && self",
+    "replace": "    pub fn has_kept_folder_editor_in_active_space(&self) -> bool {\n        !self.welcome.open\n            && true\n            && self",
+    "why": "drops hidden-sidebar visibility guard, causing dead focus on off-screen folder-editor-input"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "    if req.only_live_page_focus && req.bar_inline {\n        return FocusTarget::None;\n    }",
+    "replace": "    if false && req.only_live_page_focus && req.bar_inline {\n        return FocusTarget::None;\n    }",
+    "why": "drops inline-vs-live page focus gating in decide_focus_restore"
+  },
+  {
+    "file": "crates/app/src/state/bar.rs",
+    "find": "        let picked = item.as_ref().and_then(|it| self.picked_page(it));\n        self.close_bar_for_action(tx);",
+    "replace": "        let picked = item.as_ref().and_then(|it| self.picked_page(it));\n        self.close_bar(tx);",
+    "why": "uses cancel close_bar on Bar navigation commit, hijacking focus back to kept folder draft"
+  },
+  {
+    "file": "crates/app/src/state/bar.rs",
+    "find": "        let mode = self.bar.mode;\n        self.close_bar_for_action(tx);",
+    "replace": "        let mode = self.bar.mode;\n        self.close_bar(tx);",
+    "why": "uses cancel close_bar on Bar followup commit, hijacking focus back to kept folder draft"
+  },
+  {
+    "file": "crates/app/src/state/tabs.rs",
+    "find": "        };\n        self.close_bar_for_action(tx);\n        if !self.b.in_private() {",
+    "replace": "        };\n        self.close_bar(tx);\n        if !self.b.in_private() {",
+    "why": "uses cancel close_bar on private navigation commit, hijacking focus back to kept folder draft"
+  },
+  {
+    "file": "crates/app/src/bar.rs",
+    "find": "    if active {\n        crate::sync_bar_overlay(s, true, tx);\n    } else {\n        s.close_bar_for_action(tx);\n    }",
+    "replace": "    if active {\n        crate::sync_bar_overlay(s, true, tx);\n    } else {\n        s.close_bar(tx);\n    }",
+    "why": "uses cancel close_bar on Bar app-blur settle, hijacking focus back to kept folder draft"
+  },
+  {
+    "file": "crates/app/src/bar.rs",
+    "find": "                    \"sidebar.focus\" => {\n                        if !tx.key_repeat() {\n                            s.close_bar_for_action(tx);",
+    "replace": "                    \"sidebar.focus\" => {\n                        if !tx.key_repeat() {\n                            s.close_bar(tx);",
+    "why": "uses cancel close_bar on sidebar.focus from Bar, hijacking focus back to kept folder draft"
+  },
+  {
+    "file": "crates/app/src/bar.rs",
+    "find": "                            if s.settings_active() || s.history_active() {\n                                s.close_bar_for_action(tx);",
+    "replace": "                            if s.settings_active() || s.history_active() {\n                                s.close_bar(tx);",
+    "why": "uses cancel close_bar on find.open over Settings from Bar, hijacking focus back to kept folder draft"
+  },
+  {
+    "file": "crates/app/src/agent_pill.rs",
+    "find": "    if s.bar.open {\n        s.close_bar_for_action(tx);\n    }",
+    "replace": "    if s.bar.open {\n        s.close_bar(tx);\n    }",
+    "why": "uses cancel close_bar in agent_pill::open, hijacking focus back to kept folder draft"
+  },
+  {
+    "file": "crates/app/src/agent_task.rs",
+    "find": "    if done {\n        s.close_bar_for_action(tx);\n    }",
+    "replace": "    if done {\n        s.close_bar(tx);\n    }",
+    "why": "uses cancel close_bar in agent_task::ask_from_bar, hijacking focus back to kept folder draft"
+  },
+  {
+    "file": "crates/app/src/page_menu.rs",
+    "find": "    if s.engine.app_active() {\n        crate::sync_bar_overlay(s, true, tx);\n    } else {\n        s.close_page_menu_for_blur(tx);\n    }",
+    "replace": "    if s.engine.app_active() {\n        crate::sync_bar_overlay(s, true, tx);\n    } else {\n        s.close_page_menu(tx);\n    }",
+    "why": "uses cancel close_page_menu on app-blur settle, hijacking focus back to kept folder draft"
+  },
+  {
+    "file": "crates/app/src/switcher.rs",
+    "find": "            if s.engine.app_active() {\n                crate::sync_bar_overlay(s, true, tx);\n                false\n            } else {\n                cancel_for_blur(s, tx);\n                true\n            }",
+    "replace": "            if s.engine.app_active() {\n                crate::sync_bar_overlay(s, true, tx);\n                false\n            } else {\n                cancel(s, tx);\n                true\n            }",
+    "why": "uses cancel instead of cancel_for_blur on Switcher app-blur settle, hijacking focus back to kept folder draft"
+  },
+  {
+    "file": "crates/app/src/state/actions.rs",
+    "find": "            Action::Shortcuts => {\n                self.dismiss_for_teardown_tx(crate::surfaces::Teardown::OpenNativePage, tx);\n                self.open_settings_section(crate::settings::Section::Shortcuts);",
+    "replace": "            Action::Shortcuts => {\n                if self.bar.open && self.bar.mode == BarMode::Find { crate::find::close(self, tx); }\n                self.open_settings_section(crate::settings::Section::Shortcuts);",
+    "why": "reverts Action::Shortcuts to cancel find::close, hijacking Settings focus to kept folder draft"
+  },
+  {
+    "file": "crates/app/src/tab_menu.rs",
+    "find": "    pub fn anchors_tab(&self, id: TabId) -> bool {\n        self.target == MenuTarget::Tab(id) || (self.target == MenuTarget::Selection && self.tab == id)\n    }",
+    "replace": "    pub fn anchors_tab(&self, id: TabId) -> bool {\n        self.target == MenuTarget::Tab(id)\n    }",
+    "why": "drops MenuTarget::Selection anchor tracking when inline folder commit shifts sidebar rows"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "        Teardown::WindowBlur => Surface::NavHistory.bit(),",
+    "replace": "        Teardown::WindowBlur => 0,",
+    "why": "drops NavHistory dismissal on WindowBlur teardown"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "        Teardown::SidebarHide => {\n            Surface::SiteInfo.bit()\n                | Surface::NavHistory.bit()\n                | Surface::Renaming.bit()\n                | Surface::CreatingSpace.bit()\n        }",
+    "replace": "        Teardown::SidebarHide => {\n            Surface::SiteInfo.bit()\n                | Surface::NavHistory.bit()\n                | Surface::CreatingSpace.bit()\n        }",
+    "why": "drops Renaming dismissal on SidebarHide teardown"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "                    if (layer as u8) > (EscapeLayer::CopyHint as u8) && !cleared_pending_copy_hint {\n                        cleared_pending_copy_hint = true;\n                        if self.copy_hint.is_active() && !self.copy_hint.is_visible() {\n                            let _ = self.copy_hint.dismiss_escape();\n                        }\n                    }",
+    "replace": "                    if false && (layer as u8) > (EscapeLayer::CopyHint as u8) && !cleared_pending_copy_hint {\n                        cleared_pending_copy_hint = true;\n                        if self.copy_hint.is_active() && !self.copy_hint.is_visible() {\n                            let _ = self.copy_hint.dismiss_escape();\n                        }\n                    }",
+    "why": "drops quiet pending copy_hint clear when Escape falls through to lower layers"
+  }
+]

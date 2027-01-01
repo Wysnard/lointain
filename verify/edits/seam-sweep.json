@@ -5755,111 +5755,123 @@
  },
  {
   "file": "crates/app/src/switcher.rs",
+  "find": "    cancel_with_focus(s, tx, true);",
+  "replace": "    { let _ = (&(s), &(tx), &(true),); };",
+  "why": "crates/app/src/switcher.rs:244 cancel_with_focus(s, tx, true) does nothing"
+ },
+ {
+  "file": "crates/app/src/switcher.rs",
+  "find": "    cancel_with_focus(s, tx, false);",
+  "replace": "    { let _ = (&(s), &(tx), &(false),); };",
+  "why": "crates/app/src/switcher.rs:251 cancel_with_focus(s, tx, false) does nothing"
+ },
+ {
+  "file": "crates/app/src/switcher.rs",
   "find": "    let was_visible = s.switcher.is_visible();\n    reset_overlay(s, was_visible);\n    s.restore_focus_on_close(",
   "replace": "    let was_visible = s.switcher.is_visible();\n    { let _ = (&(s), &(was_visible),); };\n    s.restore_focus_on_close(",
-  "why": "crates/app/src/switcher.rs:248 reset_overlay(s, was_visible) does nothing"
+  "why": "crates/app/src/switcher.rs:259 reset_overlay(s, was_visible) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
   "find": "    let was_visible = s.switcher.is_visible();\n    reset_overlay(s, was_visible);\n}",
   "replace": "    let was_visible = s.switcher.is_visible();\n    { let _ = (&(s), &(was_visible),); };\n}",
-  "why": "crates/app/src/switcher.rs:265 reset_overlay(s, was_visible) does nothing"
+  "why": "crates/app/src/switcher.rs:277 reset_overlay(s, was_visible) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
   "find": "    s.switcher = Switcher::default();\n    s.engine.host(Host::SwitcherActive(false));\n    if was_visible {",
   "replace": "    s.switcher = Switcher::default();\n    { let _ = (&(Host::SwitcherActive(false)),); };\n    if was_visible {",
-  "why": "crates/app/src/switcher.rs:270 s.engine.host(Host::SwitcherActive(false)) does nothing"
+  "why": "crates/app/src/switcher.rs:282 s.engine.host(Host::SwitcherActive(false)) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
-  "find": "        Key::Escape => {\n            cancel(s, tx);\n            true",
-  "replace": "        Key::Escape => {\n            { let _ = (&(s), &(tx),); };\n            true",
-  "why": "crates/app/src/switcher.rs:334 cancel(s, tx) does nothing"
+  "find": "            cancel(s, tx);",
+  "replace": "            { let _ = (&(s), &(tx),); };",
+  "why": "crates/app/src/switcher.rs:346 cancel(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
   "find": "            commit(s, tx);",
   "replace": "            { let _ = (&(s), &(tx),); };",
-  "why": "crates/app/src/switcher.rs:338 commit(s, tx) does nothing"
+  "why": "crates/app/src/switcher.rs:350 commit(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
   "find": "            step(s, ev.mods.shift, tx);",
   "replace": "            { let _ = (&(s), &(ev.mods.shift), &(tx),); };",
-  "why": "crates/app/src/switcher.rs:342 step(s, ev.mods.shift, tx) does nothing"
+  "why": "crates/app/src/switcher.rs:354 step(s, ev.mods.shift, tx) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
   "find": "        Key::Left | Key::Up if !ev.mods.cmd && !ev.mods.alt => {\n            if matches!(s.switcher.phase, Phase::Armed { .. }) {\n                reveal(s, tx);\n            }\n            step(s, true, tx);",
   "replace": "        Key::Left | Key::Up if !ev.mods.cmd && !ev.mods.alt => {\n            if matches!(s.switcher.phase, Phase::Armed { .. }) {\n                { let _ = (&(s), &(tx),); };\n            }\n            step(s, true, tx);",
-  "why": "crates/app/src/switcher.rs:347 reveal(s, tx) does nothing"
+  "why": "crates/app/src/switcher.rs:359 reveal(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
   "find": "            step(s, true, tx);",
   "replace": "            { let _ = (&(s), &(true), &(tx),); };",
-  "why": "crates/app/src/switcher.rs:349 step(s, true, tx) does nothing"
+  "why": "crates/app/src/switcher.rs:361 step(s, true, tx) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
   "find": "        Key::Right | Key::Down if !ev.mods.cmd && !ev.mods.alt => {\n            if matches!(s.switcher.phase, Phase::Armed { .. }) {\n                reveal(s, tx);\n            }\n            step(s, false, tx);",
   "replace": "        Key::Right | Key::Down if !ev.mods.cmd && !ev.mods.alt => {\n            if matches!(s.switcher.phase, Phase::Armed { .. }) {\n                { let _ = (&(s), &(tx),); };\n            }\n            step(s, false, tx);",
-  "why": "crates/app/src/switcher.rs:354 reveal(s, tx) does nothing"
+  "why": "crates/app/src/switcher.rs:366 reveal(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
   "find": "            step(s, false, tx);",
   "replace": "            { let _ = (&(s), &(false), &(tx),); };",
-  "why": "crates/app/src/switcher.rs:356 step(s, false, tx) does nothing"
+  "why": "crates/app/src/switcher.rs:368 step(s, false, tx) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
-  "find": "        Phase::Armed { since } => {\n            if s.switcher.space != Some(s.b.active_space) {\n                cancel(s, tx);\n                return true;\n            }",
+  "find": "        Phase::Armed { since } => {\n            if s.switcher.space != Some(s.b.active_space) {\n                cancel_for_blur(s, tx);\n                return true;\n            }",
   "replace": "        Phase::Armed { since } => {\n            if s.switcher.space != Some(s.b.active_space) {\n                { let _ = (&(s), &(tx),); };\n                return true;\n            }",
-  "why": "crates/app/src/switcher.rs:380 cancel(s, tx) does nothing"
+  "why": "crates/app/src/switcher.rs:392 cancel_for_blur(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
   "find": "            if elapsed >= HOLD_DELAY_SECS {\n                reveal(s, tx);\n                true",
   "replace": "            if elapsed >= HOLD_DELAY_SECS {\n                { let _ = (&(s), &(tx),); };\n                true",
-  "why": "crates/app/src/switcher.rs:390 reveal(s, tx) does nothing"
+  "why": "crates/app/src/switcher.rs:402 reveal(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
-  "find": "        Phase::Visible { blurred } => {\n            if s.switcher.space != Some(s.b.active_space) {\n                cancel(s, tx);\n                return true;\n            }",
+  "find": "        Phase::Visible { blurred } => {\n            if s.switcher.space != Some(s.b.active_space) {\n                cancel_for_blur(s, tx);\n                return true;\n            }",
   "replace": "        Phase::Visible { blurred } => {\n            if s.switcher.space != Some(s.b.active_space) {\n                { let _ = (&(s), &(tx),); };\n                return true;\n            }",
-  "why": "crates/app/src/switcher.rs:399 cancel(s, tx) does nothing"
+  "why": "crates/app/src/switcher.rs:411 cancel_for_blur(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
-  "find": "            } else {\n                cancel(s, tx);\n                true",
+  "find": "            } else {\n                cancel_for_blur(s, tx);\n                true",
   "replace": "            } else {\n                { let _ = (&(s), &(tx),); };\n                true",
-  "why": "crates/app/src/switcher.rs:418 cancel(s, tx) does nothing"
+  "why": "crates/app/src/switcher.rs:430 cancel_for_blur(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
   "find": "        .on_press(|s: &mut State, tx: &mut rune::Tx| cancel(s, tx))",
   "replace": "        .on_press(|s: &mut State, tx: &mut rune::Tx| { let _ = (&(s), &(tx),); })",
-  "why": "crates/app/src/switcher.rs:591 cancel(s, tx) does nothing"
+  "why": "crates/app/src/switcher.rs:603 cancel(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
   "find": "        .on_secondary_press(|s: &mut State, _, tx: &mut rune::Tx| cancel(s, tx))",
   "replace": "        .on_secondary_press(|s: &mut State, _, tx: &mut rune::Tx| { let _ = (&(s), &(tx),); })",
-  "why": "crates/app/src/switcher.rs:592 cancel(s, tx) does nothing"
+  "why": "crates/app/src/switcher.rs:604 cancel(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
   "find": "        .cursor(rune::Cursor::Pointer)\n        .on_press(move |s: &mut State, tx: &mut rune::Tx| commit_tab(s, id, tx))\n        .child(thumb)",
   "replace": "        .cursor(rune::Cursor::Pointer)\n        .on_press(move |s: &mut State, tx: &mut rune::Tx| { let _ = (&(s), &(id), &(tx),); })\n        .child(thumb)",
-  "why": "crates/app/src/switcher.rs:611 commit_tab(s, id, tx) does nothing"
+  "why": "crates/app/src/switcher.rs:623 commit_tab(s, id, tx) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",
   "find": "        .cursor(rune::Cursor::Pointer)\n        .on_press(move |s: &mut State, tx: &mut rune::Tx| commit_tab(s, id, tx))\n        .child(thumb.shrink_by(0.0))",
   "replace": "        .cursor(rune::Cursor::Pointer)\n        .on_press(move |s: &mut State, tx: &mut rune::Tx| { let _ = (&(s), &(id), &(tx),); })\n        .child(thumb.shrink_by(0.0))",
-  "why": "crates/app/src/switcher.rs:664 commit_tab(s, id, tx) does nothing"
+  "why": "crates/app/src/switcher.rs:676 commit_tab(s, id, tx) does nothing"
  },
  {
   "file": "crates/app/src/tab_menu.rs",

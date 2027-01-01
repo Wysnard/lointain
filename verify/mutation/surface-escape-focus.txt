@@ -1,0 +1,40 @@
+$ sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_lifecycle:: surface_matrix::
+mutate surface-escape-focus
+files crates/app/src/surfaces.rs, crates/app/src/view/rows.rs, crates/app/src/state/bar.rs, crates/app/src/state/tabs.rs, crates/app/src/bar.rs, crates/app/src/agent_pill.rs, crates/app/src/agent_task.rs, crates/app/src/page_menu.rs, crates/app/src/switcher.rs, crates/app/src/state/actions.rs, crates/app/src/tab_menu.rs
+planted 25 edits from the list you wrote.
+killed    25. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     25 of 25 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/app/src/surfaces.rs:486  edit: reorders SidebarKeys after SiteInfo in EscapeLayer::ORDER. exit 101
+  killed    crates/app/src/surfaces.rs:1112  edit: drops AgentPill from escape_layers_mask so Escape skips the open agent card. exit 101
+  killed    crates/app/src/surfaces.rs:569  edit: drops BlockedByIme guard in decide_escape. exit 101
+  killed    crates/app/src/surfaces.rs:1193  edit: drops window-level FolderEditor IME preedit protection. exit 101
+  killed    crates/app/src/surfaces.rs:1179  edit: drops window-level AgentPill IME preedit protection. exit 101
+  killed    crates/app/src/view/rows.rs:239  edit: drops on_layout TabMenu anchor sync in kept_tab_row when inline folder commit shifts sidebar rows. exit 101
+  killed    crates/app/src/surfaces.rs:720  edit: allows quiet teardown to steal focus in decide_focus_restore. exit 101
+  killed    crates/app/src/surfaces.rs:730  edit: drops kept duplicate FolderEditor focus restoration when an overlying modal closes. exit 101
+  killed    crates/app/src/surfaces.rs:1455  edit: drops hidden-sidebar visibility guard, causing dead focus on off-screen folder-editor-input. exit 101
+  killed    crates/app/src/surfaces.rs:737  edit: drops inline-vs-live page focus gating in decide_focus_restore. exit 101
+  killed    crates/app/src/state/bar.rs:1022  edit: uses cancel close_bar on Bar navigation commit, hijacking focus back to kept folder draft. exit 101
+  killed    crates/app/src/state/bar.rs:433  edit: uses cancel close_bar on Bar followup commit, hijacking focus back to kept folder draft. exit 101
+  killed    crates/app/src/state/tabs.rs:543  edit: uses cancel close_bar on private navigation commit, hijacking focus back to kept folder draft. exit 101
+  killed    crates/app/src/bar.rs:1665  edit: uses cancel close_bar on Bar app-blur settle, hijacking focus back to kept folder draft. exit 101
+  killed    crates/app/src/bar.rs:1524  edit: uses cancel close_bar on sidebar.focus from Bar, hijacking focus back to kept folder draft. exit 101
+  killed    crates/app/src/bar.rs:1533  edit: uses cancel close_bar on find.open over Settings from Bar, hijacking focus back to kept folder draft. exit 101
+  killed    crates/app/src/agent_pill.rs:617  edit: uses cancel close_bar in agent_pill::open, hijacking focus back to kept folder draft. exit 101
+  killed    crates/app/src/agent_task.rs:226  edit: uses cancel close_bar in agent_task::ask_from_bar, hijacking focus back to kept folder draft. exit 101
+  killed    crates/app/src/page_menu.rs:1476  edit: uses cancel close_page_menu on app-blur settle, hijacking focus back to kept folder draft. exit 101
+  killed    crates/app/src/switcher.rs:426  edit: uses cancel instead of cancel_for_blur on Switcher app-blur settle, hijacking focus back to kept folder draft. exit 101
+  killed    crates/app/src/state/actions.rs:209  edit: reverts Action::Shortcuts to cancel find::close, hijacking Settings focus to kept folder draft. exit 101
+  killed    crates/app/src/tab_menu.rs:132  edit: drops MenuTarget::Selection anchor tracking when inline folder commit shifts sidebar rows. exit 101
+  killed    crates/app/src/surfaces.rs:785  edit: drops NavHistory dismissal on WindowBlur teardown. exit 101
+  killed    crates/app/src/surfaces.rs:804  edit: drops Renaming dismissal on SidebarHide teardown. exit 101
+  killed    crates/app/src/surfaces.rs:1257  edit: drops quiet pending copy_hint clear when Escape falls through to lower layers. exit 101

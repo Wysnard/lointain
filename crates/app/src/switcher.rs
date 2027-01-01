@@ -241,6 +241,17 @@ pub fn commit_tab(s: &mut State, id: TabId, tx: &mut Tx) {
 
 /// Cancels the switcher without changing the active tab or waking any sleeping tab.
 pub fn cancel(s: &mut State, tx: &mut Tx) {
+    cancel_with_focus(s, tx, true);
+}
+
+/// Cancels the switcher on app blur or Space mismatch without restoring focus back to a kept
+/// duplicate `FolderEditor` (matching `bar::settle_focus`, `tab_menu::settle_focus`, and
+/// `page_menu::settle_focus`).
+fn cancel_for_blur(s: &mut State, tx: &mut Tx) {
+    cancel_with_focus(s, tx, false);
+}
+
+fn cancel_with_focus(s: &mut State, tx: &mut Tx, allow_kept_folder: bool) {
     if !s.switcher.is_active() {
         return;
     }
@@ -249,7 +260,8 @@ pub fn cancel(s: &mut State, tx: &mut Tx) {
     s.restore_focus_on_close(
         crate::surfaces::FocusClose::new(crate::surfaces::Surface::Switcher)
             .quiet(!was_visible)
-            .only_live_page_focus(),
+            .only_live_page_focus()
+            .allow_kept_folder(allow_kept_folder),
         tx,
     );
     tx.animated();
@@ -377,7 +389,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         Phase::Idle => false,
         Phase::Armed { since } => {
             if s.switcher.space != Some(s.b.active_space) {
-                cancel(s, tx);
+                cancel_for_blur(s, tx);
                 return true;
             }
             if since.is_nan() {
@@ -396,7 +408,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
         Phase::Visible { blurred } => {
             if s.switcher.space != Some(s.b.active_space) {
-                cancel(s, tx);
+                cancel_for_blur(s, tx);
                 return true;
             }
             let Some(at) = blurred else { return false };
@@ -415,7 +427,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 crate::sync_bar_overlay(s, true, tx);
                 false
             } else {
-                cancel(s, tx);
+                cancel_for_blur(s, tx);
                 true
             }
         }

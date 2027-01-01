@@ -888,16 +888,10 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
         })
         .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
             Key::Enter => {
-                if s.folder_editor.as_ref().is_some_and(|ed| ed.input.preedit().is_some()) {
-                    return false;
-                }
                 s.commit_folder_editor(tx);
                 true
             }
             Key::Escape => {
-                if s.folder_editor.as_ref().is_some_and(|ed| ed.input.preedit().is_some()) {
-                    return false;
-                }
                 s.cancel_folder_editor();
                 tx.animated();
                 true
