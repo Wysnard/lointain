@@ -73,8 +73,6 @@ pub struct Held {
     icon: Option<rune::Pixels>,
     icon_origin: Option<String>,
     sound: crate::audio::TabSound,
-    /// It saved nothing when it closed, for a run's sake.
-    ran: bool,
 }
 
 impl Held {
@@ -99,7 +97,6 @@ impl From<Held> for RestoredPage {
             icon: h.icon,
             icon_origin: h.icon_origin,
             sound: h.sound,
-            ran: h.ran,
         }
     }
 }
@@ -226,7 +223,6 @@ impl State {
             icon: self.favicons.get(&id).cloned(),
             icon_origin: self.favicon_origin.get(&id).cloned(),
             sound: self.audio.sound_of(id),
-            ran: self.tasks.saves_nothing(id),
         });
         Some(key)
     }

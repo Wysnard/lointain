@@ -48,7 +48,6 @@ pub(crate) struct RestoredPage {
     pub icon: Option<rune::Pixels>,
     pub icon_origin: Option<String>,
     pub sound: crate::audio::TabSound,
-    pub ran: bool,
 }
 
 impl State {
@@ -242,9 +241,6 @@ impl State {
         }
         self.hover_preview.on_tab_navigated(id);
         self.sleep.woke(id);
-        if r.ran {
-            self.tasks.came_back(id);
-        }
         self.audio.restore_sound(id, r.sound);
         self.sync_tab_audio_mute(id);
         if crate::sleep::in_view(self).contains(&Some(id)) {
@@ -842,7 +838,6 @@ mod tests {
                 icon: None,
                 icon_origin: None,
                 sound: crate::audio::TabSound::default(),
-            ran: false,
             },
         );
         let sent = replay.borrow().sent[from..].to_vec();
@@ -881,7 +876,6 @@ mod tests {
                 icon: None,
                 icon_origin: None,
                 sound: crate::audio::TabSound::default(),
-            ran: false,
             },
         );
         let sent2 = replay.borrow().sent[from2..].to_vec();

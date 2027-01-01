@@ -142,9 +142,9 @@ pub(crate) fn is_silenced_key(key: TabKey) -> bool {
 /// window of their own, and out of view ask the person for nothing.
 static RUN_TABS: Mutex<std::collections::BTreeSet<TabKey>> = Mutex::new(std::collections::BTreeSet::new());
 /// The pages that save nothing until the person clicks or types in them, or sends them somewhere
-/// (`true` once they have): those a run left that the person has been shown since
-/// ([`seam::Host::RunLeft`]), whose download may still be on its way, and the kept pages of closed
-/// tabs that saved nothing, which the app's list does not name.
+/// (`true` once they have): those a run has let go of, whose download may still be on its way,
+/// and the kept pages of closed tabs that saved nothing. A tab's entry outlives its close, so it
+/// saves nothing again when it is back.
 static LEFT_TABS: Mutex<std::collections::BTreeMap<TabKey, bool>> = Mutex::new(std::collections::BTreeMap::new());
 
 pub(crate) fn record_load_error(key: TabKey, err: String) {
@@ -160,20 +160,9 @@ pub fn last_load_error(key: TabKey) -> Option<String> {
     page::existing(key, |p| p.load_error.clone()).flatten()
 }
 
-pub(crate) fn set_left_tabs(tabs: Vec<TabKey>) {
-    let mut left = LEFT_TABS.lock().unwrap();
-    left.retain(|k, _| is_held_key(*k) || tabs.contains(k));
-    for t in tabs {
-        left.entry(t).or_insert(false);
-    }
-}
-
-/// The person did something with `key`'s page: what it saves from here on is theirs. Not while a
-/// run works in it: then the navigation is the agent's.
+/// The person did something with `key`'s page: what it saves from here on is theirs.
 pub(crate) fn person_acted(key: TabKey) {
-    if !is_run_tab(key)
-        && let Some(acted) = LEFT_TABS.lock().unwrap().get_mut(&key)
-    {
+    if let Some(acted) = LEFT_TABS.lock().unwrap().get_mut(&key) {
         *acted = true;
     }
 }
@@ -205,10 +194,11 @@ pub(crate) fn saves_nothing(key: TabKey) -> bool {
 }
 
 pub(crate) fn set_run_tabs(tabs: Vec<TabKey>) {
-    // A page a run works in has no past of its own in the left list: when the run ends it starts
-    // there untouched.
-    LEFT_TABS.lock().unwrap().retain(|k, _| !tabs.contains(k));
-    *RUN_TABS.lock().unwrap() = tabs.into_iter().collect();
+    let mut run = RUN_TABS.lock().unwrap();
+    // Noted afresh at every change, so a page the list drops starts out untouched, whatever was
+    // noted of it before or while the run had it.
+    LEFT_TABS.lock().unwrap().extend(run.iter().map(|&key| (key, false)));
+    *run = tabs.into_iter().collect();
 }
 
 /// Whether an agent's run works in `key`'s page.
@@ -217,8 +207,8 @@ pub fn is_run_tab(key: TabKey) -> bool {
 }
 
 /// What the left list says of a page goes with it. A page held for a closed tab keeps saving
-/// nothing if it saved nothing, and the tab's own entry stays: the app still lists the tab, and
-/// the next page under it may be a new one.
+/// nothing if it saved nothing, and the tab's own entry stays for the next page under that id,
+/// which may be a new one.
 fn rekey_left_tab(from: TabKey, to: TabKey) {
     let restricted = saves_nothing(from);
     let mut left = LEFT_TABS.lock().unwrap();
@@ -2706,8 +2696,6 @@ thread_local! {
     static PENDING_SHADOWS: RefCell<std::collections::VecDeque<(String, Browser, u64)>> = const { RefCell::new(std::collections::VecDeque::new()) };
     /// Shadow browsers already handed off to Lointain via `Event::OpenTab`.
     static ADOPTED_SHADOWS: RefCell<std::collections::HashSet<i32>> = RefCell::new(std::collections::HashSet::new());
-    /// Lointain `TabKey` -> `(hidden shadow Browser, last mirrored URL)`.
-    /// Shadow `browser.identifier()` -> Lointain `TabKey`.
     /// The tab on screen and its rect (content points), from the last [`show`].
     static SHOWN: std::cell::Cell<Option<(Option<TabKey>, [f64; 4])>> = const { std::cell::Cell::new(None) };
     /// The split partner on screen and its rect, from the last [`show`].
@@ -4365,36 +4353,41 @@ mod tests {
         }
     }
 
-    /// A closed page that saved nothing (a run worked in it, or left it untouched) saves nothing
-    /// while it is held and once it is back, whatever the app's lists say meanwhile.
+    /// A page a run let go of saves nothing until the person acts in it, through a hold, a new
+    /// page under the tab's id (Undo) and a kept page under a new id (⇧⌘T).
     #[test]
     fn run_tab_restrictions_follow_hold_promote_and_close() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
-        let tab: TabKey = 501;
         let held_key: TabKey = HELD_BASE + 501;
-        let lists: [fn(Vec<TabKey>); 2] = [set_run_tabs, set_left_tabs];
-
-        for list in lists {
-            list(vec![tab]);
-            assert!(saves_nothing(tab));
-            promote_tab(tab, held_key);
-            list(vec![]);
-            assert!(!saves_nothing(tab) && saves_nothing(held_key), "the held page keeps it");
+        for (tab, touched) in [(501, false), (502, true)] {
+            let let_go = || {
+                set_run_tabs(vec![tab]);
+                person_acted(tab); // the agent's navigation
+                assert!(saves_nothing(tab));
+                set_run_tabs(vec![]);
+                assert!(saves_nothing(tab), "the run left it untouched");
+                if touched {
+                    person_acted(tab);
+                }
+                set_run_tabs(vec![]);
+                promote_tab(tab, held_key);
+                assert_eq!(saves_nothing(held_key), !touched, "the held page has the same");
+            };
+            let_go();
             promote_tab(held_key, tab);
-            assert!(saves_nothing(tab) && !saves_nothing(held_key), "and brings it back");
-            person_acted(tab);
-            assert_eq!(saves_nothing(tab), is_run_tab(tab), "the person lifts it");
-            set_left_tabs(vec![]);
+            assert_eq!(saves_nothing(tab), !touched, "Undo with the page kept");
+            let_go();
+            close_tab(held_key);
+            assert!(!saves_nothing(held_key), "a held page that goes takes it along");
+            assert_eq!(saves_nothing(tab), !touched, "Undo with a new page");
+            let_go();
+            promote_tab(held_key, tab + 100);
+            assert_eq!(saves_nothing(tab + 100), !touched, "⇧⌘T with the page kept");
         }
 
-        set_run_tabs(vec![tab]);
-        promote_tab(tab, held_key);
-        set_run_tabs(vec![]);
-        close_tab(held_key);
-        assert!(!saves_nothing(held_key), "a held page that goes takes it along");
-
-        // Brought back while its run still works: the agent's navigation lifts nothing, and the
-        // page is left untouched when the run ends.
+        // Closed while its run works, and brought back before the app lists the run's tabs again:
+        // the agent's navigation lifts nothing once the run lets go.
+        let tab = 503;
         set_run_tabs(vec![tab]);
         promote_tab(tab, held_key);
         set_run_tabs(vec![]);
@@ -4402,25 +4395,16 @@ mod tests {
         person_acted(tab); // the agent's `goto`, before the run is listed again
         set_run_tabs(vec![tab]);
         person_acted(tab); // and after
-        set_left_tabs(vec![tab]);
         set_run_tabs(vec![]);
-        assert!(saves_nothing(tab), "the run left it untouched");
+        assert!(saves_nothing(tab));
 
-        // Closed and brought back before the app listed the run's tabs again.
-        set_left_tabs(vec![]);
         set_run_tabs(vec![tab]);
         promote_tab(tab, held_key);
         promote_tab(held_key, tab);
-        person_acted(tab);
-        set_left_tabs(vec![tab]);
         set_run_tabs(vec![]);
         assert!(saves_nothing(tab));
-        set_left_tabs(vec![]);
     }
 
-    /// Calling `hold_tab` for a key with no live page cleans up queued state and immediately
-    /// answers `Busy(false)` under the held key so the app releases the held record instead of
-    /// stranding it.
     #[test]
     fn hold_tab_on_missing_page_emits_not_busy_immediately() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
@@ -4452,6 +4436,8 @@ mod tests {
         let keys = |pages: Vec<(TabKey, String, Jar)>| pages.into_iter().map(|(k, _, _)| k).collect::<Vec<_>>();
         assert_eq!(keys(take_unblocked()), vec![703, 704], "a held jar and one still opening keep their pages");
         assert_eq!((keys(take_unblocked()), queued()), (vec![], vec![701, 702]));
+        jar_ready(j1);
+        assert_eq!(queued(), vec![701, 702], "a held jar's profile coming up makes no page");
 
         drop_jar(j1);
         assert_eq!(queued(), vec![702]);
@@ -5134,21 +5120,6 @@ pub fn check_for_updates() -> Result<(), String> {
 #[cfg(test)]
 mod left_page_tests {
     use super::*;
-
-    #[test]
-    fn a_page_a_run_left_saves_nothing_until_the_person_acts_in_it() {
-        let _turn = crate::tests::KEYS.lock().unwrap_or_else(|e| e.into_inner());
-        let key: TabKey = 987_654;
-        set_left_tabs(vec![key]);
-        assert!(saves_nothing(key));
-        person_acted(key);
-        assert!(!saves_nothing(key));
-        // Told again, it stays the person's.
-        set_left_tabs(vec![key]);
-        assert!(!saves_nothing(key));
-        set_left_tabs(vec![]);
-        assert!(!saves_nothing(key));
-    }
 
     #[test]
     fn closing_page_saves_nothing_while_lingering_page_can_finish_downloads() {
