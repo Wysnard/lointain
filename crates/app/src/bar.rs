@@ -1523,7 +1523,7 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     }
                     "sidebar.focus" => {
                         if !tx.key_repeat() {
-                            s.close_bar(tx);
+                            s.close_bar_for_action(tx);
                             crate::sidebar_keys::toggle(s, tx);
                         }
                         return true;
@@ -1531,7 +1531,7 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     "find.open" => {
                         if !tx.key_repeat() {
                             if s.settings_active() || s.history_active() {
-                                s.close_bar(tx);
+                                s.close_bar_for_action(tx);
                                 s.shortcut("find.open", tx);
                             } else {
                                 crate::find::open(s, tx);
@@ -1665,7 +1665,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if active {
         crate::sync_bar_overlay(s, true, tx);
     } else {
-        s.close_bar(tx);
+        s.close_bar_for_action(tx);
     }
     true
 }

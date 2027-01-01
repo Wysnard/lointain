@@ -604,13 +604,18 @@ pub fn toggle(s: &mut State, tx: &mut Tx) {
     }
 }
 
+/// True when the active Space's front agent card holds an active IME composition preedit.
+pub fn has_preedit(s: &State) -> bool {
+    front(s).is_some_and(|k| k.typed.preedit().is_some())
+}
+
 /// The person opens the card: what they type next goes there.
 pub fn open(s: &mut State, tx: &mut Tx) {
     if here(s).is_none() {
         return;
     }
     if s.bar.open {
-        s.close_bar(tx);
+        s.close_bar_for_action(tx);
     }
     wanted_open(s);
     if let Some(k) = front_mut(s) {

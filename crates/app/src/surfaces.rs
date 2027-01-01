@@ -4,7 +4,7 @@
 //! Every surface keeps its own typed state struct on [`State`]; this module owns the interaction
 //! rules between them in pure, Rune-free policy tables:
 //! - Open collision & boundary rules ([`policy`], [`decide_open`], [`boundary_reaction`])
-//! - Escape precedence & IME preedit protection ([`ESCAPE_ORDER`], [`decide_escape`])
+//! - Escape precedence & IME preedit protection ([`EscapeLayer::ORDER`], [`decide_escape`])
 //! - Explicit-close focus restoration vs quiet teardown ([`decide_focus_restore`])
 //! - Window blur & interaction teardown rules ([`teardown_mask`])
 //!
@@ -445,14 +445,14 @@ pub enum EscapeLayer {
     CreatingSpace = 8,
     FolderEditor = 9,
     ShortcutRecording = 10,
-    SiteInfo = 11,
-    ZoomPopover = 12,
-    NavHistory = 13,
-    DownloadsDrawer = 14,
-    CopyHint = 15,
-    HoverPreview = 16,
-    Drag = 17,
-    SidebarKeys = 18,
+    SidebarKeys = 11,
+    SiteInfo = 12,
+    ZoomPopover = 13,
+    NavHistory = 14,
+    DownloadsDrawer = 15,
+    CopyHint = 16,
+    HoverPreview = 17,
+    Drag = 18,
     TabSelection = 19,
     Peek = 20,
     Settings = 21,
@@ -462,9 +462,16 @@ pub enum EscapeLayer {
 }
 
 impl EscapeLayer {
-    /// Complete Escape precedence order from highest priority (`Confirm`) to lowest (`PrivateInfo`).
+    /// Complete Escape & surface key-routing precedence order from highest priority (`Confirm`)
+    /// to lowest (`PrivateInfo`).
     ///
-    /// Note: `welcome::on_key` intentionally passes Escape through and is therefore excluded.
+    /// Note:
+    /// - `welcome::on_key` sits between `FolderEditor` and `ShortcutRecording` for non-Escape keys
+    ///   and intentionally passes Escape through.
+    /// - `SidebarKeys` sits immediately after `ShortcutRecording` (before `SiteInfo`, `CopyHint`,
+    ///   and `HoverPreview`) matching `crates/app/src/lib.rs`'s original order; while paused under
+    ///   `SiteInfo`/`ZoomPopover`/`NavHistory`/`Drag` or overtaken by `DownloadsDrawer`,
+    ///   `sidebar_keys::listening` is false so those layers unwind first.
     pub const ORDER: [EscapeLayer; 25] = [
         EscapeLayer::Confirm,
         EscapeLayer::Switcher,
@@ -477,6 +484,7 @@ impl EscapeLayer {
         EscapeLayer::CreatingSpace,
         EscapeLayer::FolderEditor,
         EscapeLayer::ShortcutRecording,
+        EscapeLayer::SidebarKeys,
         EscapeLayer::SiteInfo,
         EscapeLayer::ZoomPopover,
         EscapeLayer::NavHistory,
@@ -484,7 +492,6 @@ impl EscapeLayer {
         EscapeLayer::CopyHint,
         EscapeLayer::HoverPreview,
         EscapeLayer::Drag,
-        EscapeLayer::SidebarKeys,
         EscapeLayer::TabSelection,
         EscapeLayer::Peek,
         EscapeLayer::Settings,
@@ -1163,10 +1170,19 @@ impl State {
     }
 
     /// Bitmask of Escape layers currently holding an active IME composition preedit.
+    /// Covers every layer for which [`EscapeLayer::supports_ime_preedit`] is true.
     pub fn escape_ime_mask(&self) -> u32 {
         let mut mask = 0u32;
         if self.bar.open && self.bar.query.preedit().is_some() {
             mask |= EscapeLayer::Bar.bit();
+        }
+        if self.tab_menu.is_none()
+            && self.page_menu.is_none()
+            && !self.bar.open
+            && crate::agent_pill::has_keys(self)
+            && crate::agent_pill::has_preedit(self)
+        {
+            mask |= EscapeLayer::AgentPill.bit();
         }
         if self.renaming.as_ref().is_some_and(|(_, ed)| ed.preedit().is_some()) {
             mask |= EscapeLayer::Renaming.bit();
@@ -1322,67 +1338,127 @@ impl State {
         }
     }
 
-    /// Routes non-Escape keys to active surfaces in the exact same precedence order as
-    /// [`EscapeLayer::ORDER`]. Returns `Some(true)` if consumed, `Some(false)` if an active inline
-    /// editor owns non-Escape typing and must block global shortcuts, or `None` to continue to
-    /// window/keymap shortcuts.
+    /// Routes non-Escape keys by walking the exact same single [`EscapeLayer::ORDER`] table as
+    /// [`State::handle_escape`] (with `welcome::on_key` checked between `FolderEditor` and
+    /// `ShortcutRecording`, since Welcome intentionally passes Escape through).
+    ///
+    /// Returns `Some(true)` if consumed, `Some(false)` if an active inline editor owns non-Escape
+    /// typing and must block global shortcuts, or `None` to continue to window/keymap shortcuts.
     pub fn handle_surface_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> Option<bool> {
-        if self.confirm.is_some() && crate::confirm::on_key(self, ev, tx) {
-            return Some(true);
-        }
-        if self.switcher.is_active() && crate::switcher::on_key(self, ev, tx) {
-            return Some(true);
-        }
-        if self.tab_menu.is_none() && self.page_menu.is_none() && crate::agent_pill::key_beside(self, ev, tx) {
-            return Some(true);
-        }
-        if self.tab_menu.is_some() && crate::tab_menu::on_key(self, ev, tx) {
-            return Some(true);
-        }
-        if self.page_menu.is_some() && crate::page_menu::on_key(self, ev, tx) {
-            return Some(true);
-        }
-        if self.renaming.is_some() || self.creating_space.is_some() || self.folder_editor.is_some() {
-            return Some(false);
-        }
-        if crate::welcome::on_key(self, ev, tx) {
-            return Some(true);
-        }
-        if (self.settings.recording_key.is_some() || self.ext_manager.recording_shortcut.is_some())
-            && crate::settings::on_key(self, ev, tx)
-        {
-            return Some(true);
-        }
-        if crate::sidebar_keys::on_key(self, ev, tx) {
-            return Some(true);
-        }
-        if crate::site_info::on_key(self, ev, tx) {
-            return Some(true);
-        }
-        if crate::zoom::on_key(self, ev, tx) {
-            return Some(true);
-        }
-        if crate::nav_history::on_key(self, ev, tx) {
-            return Some(true);
-        }
-        if crate::settings::on_key(self, ev, tx) {
-            return Some(true);
-        }
-        if crate::history::on_key(self, ev, tx) {
-            return Some(true);
+        for layer in EscapeLayer::ORDER {
+            match layer {
+                EscapeLayer::Confirm => {
+                    if self.confirm.is_some() && crate::confirm::on_key(self, ev, tx) {
+                        return Some(true);
+                    }
+                }
+                EscapeLayer::Switcher => {
+                    if self.switcher.is_active() && crate::switcher::on_key(self, ev, tx) {
+                        return Some(true);
+                    }
+                }
+                EscapeLayer::TabMenu => {
+                    if self.tab_menu.is_some() && crate::tab_menu::on_key(self, ev, tx) {
+                        return Some(true);
+                    }
+                }
+                EscapeLayer::PageMenu => {
+                    if self.page_menu.is_some() && crate::page_menu::on_key(self, ev, tx) {
+                        return Some(true);
+                    }
+                }
+                EscapeLayer::AgentPill => {
+                    if self.tab_menu.is_none()
+                        && self.page_menu.is_none()
+                        && crate::agent_pill::key_beside(self, ev, tx)
+                    {
+                        return Some(true);
+                    }
+                }
+                EscapeLayer::Renaming => {
+                    if self.renaming.is_some() {
+                        return Some(false);
+                    }
+                }
+                EscapeLayer::CreatingSpace => {
+                    if self.creating_space.is_some() {
+                        return Some(false);
+                    }
+                }
+                EscapeLayer::FolderEditor => {
+                    if self.folder_editor.is_some() {
+                        return Some(false);
+                    }
+                    // Welcome sits right after inline editors for non-Escape keys and passes
+                    // Escape through (so it is not an `EscapeLayer`).
+                    if crate::welcome::on_key(self, ev, tx) {
+                        return Some(true);
+                    }
+                }
+                EscapeLayer::ShortcutRecording => {
+                    if (self.settings.recording_key.is_some() || self.ext_manager.recording_shortcut.is_some())
+                        && crate::settings::on_key(self, ev, tx)
+                    {
+                        return Some(true);
+                    }
+                }
+                EscapeLayer::SidebarKeys => {
+                    if crate::sidebar_keys::on_key(self, ev, tx) {
+                        return Some(true);
+                    }
+                }
+                EscapeLayer::SiteInfo => {
+                    if crate::site_info::on_key(self, ev, tx) {
+                        return Some(true);
+                    }
+                }
+                EscapeLayer::ZoomPopover => {
+                    if crate::zoom::on_key(self, ev, tx) {
+                        return Some(true);
+                    }
+                }
+                EscapeLayer::NavHistory => {
+                    if crate::nav_history::on_key(self, ev, tx) {
+                        return Some(true);
+                    }
+                }
+                EscapeLayer::Settings => {
+                    if crate::settings::on_key(self, ev, tx) {
+                        return Some(true);
+                    }
+                }
+                EscapeLayer::History => {
+                    if crate::history::on_key(self, ev, tx) {
+                        return Some(true);
+                    }
+                }
+                EscapeLayer::Bar
+                | EscapeLayer::LinkPreview
+                | EscapeLayer::DownloadsDrawer
+                | EscapeLayer::CopyHint
+                | EscapeLayer::HoverPreview
+                | EscapeLayer::Drag
+                | EscapeLayer::TabSelection
+                | EscapeLayer::Peek
+                | EscapeLayer::Toast
+                | EscapeLayer::PrivateInfo => {}
+            }
         }
         None
     }
 
     // ---- Focus restoration & teardown execution -------------------------------------------------
 
-    /// True when a kept duplicate `FolderEditor` belongs to the active Space and should regain
-    /// keyboard focus when an overlying modal (`Bar`, `Find`, `Confirm`, `Switcher`, `PageMenu`,
-    /// `LinkPreview`, or `TabMenu`) closes explicitly.
+    /// True when a kept duplicate `FolderEditor` belongs to the active Space AND its sidebar field
+    /// is actually on screen (sidebar docked or peeking, not covered by Welcome), so closing an
+    /// overlying modal can safely restore focus to `"folder-editor-input"` instead of dead focus.
     pub fn has_kept_folder_editor_in_active_space(&self) -> bool {
-        self.folder_editor
-            .as_ref()
-            .is_some_and(|ed| ed.space == self.b.active_space)
+        !self.welcome.open
+            && (self.sidebar || self.peek.is_visible())
+            && self
+                .folder_editor
+                .as_ref()
+                .is_some_and(|ed| ed.space == self.b.active_space)
     }
 
     /// Evaluates [`decide_focus_restore`] from a [`FocusClose`] builder and executes the resulting
@@ -2085,10 +2161,11 @@ mod tests {
             EscapeDecision::Handle(EscapeLayer::AgentPill)
         );
 
-        // IME preedit on any composing layer (including FolderEditor) blocks Escape without
-        // falling through to lower layers like Toast.
+        // IME preedit on every composing layer (including AgentPill and FolderEditor) blocks
+        // Escape without falling through to lower layers like Toast.
         for layer in [
             EscapeLayer::Bar,
+            EscapeLayer::AgentPill,
             EscapeLayer::Renaming,
             EscapeLayer::CreatingSpace,
             EscapeLayer::FolderEditor,

@@ -431,7 +431,7 @@ impl State {
             return;
         }
         let mode = self.bar.mode;
-        self.close_bar(tx);
+        self.close_bar_for_action(tx);
         match target {
             FollowupTarget::Prompt | FollowupTarget::Cancel | FollowupTarget::PickSearch(_) | FollowupTarget::EnterScope(_) => {}
             FollowupTarget::Search(u) => {
@@ -915,14 +915,21 @@ impl State {
     }
 
     pub fn close_bar(&mut self, tx: &mut Tx) {
-        self.close_bar_with_focus(tx, false);
+        self.close_bar_with_focus(tx, false, true);
+    }
+
+    /// Closes the command bar because the user committed an action/navigation or another surface
+    /// / app blur took over — preserves page focus without restoring focus back to a kept
+    /// duplicate `FolderEditor`.
+    pub(crate) fn close_bar_for_action(&mut self, tx: &mut Tx) {
+        self.close_bar_with_focus(tx, false, false);
     }
 
     pub(crate) fn close_space_picker(&mut self, tx: &mut Tx) {
-        self.close_bar_with_focus(tx, self.sidebar);
+        self.close_bar_with_focus(tx, self.sidebar, true);
     }
 
-    fn close_bar_with_focus(&mut self, tx: &mut Tx, focus_header: bool) {
+    fn close_bar_with_focus(&mut self, tx: &mut Tx, focus_header: bool, allow_kept_folder: bool) {
         if !self.bar.open {
             return;
         }
@@ -943,7 +950,9 @@ impl State {
         crate::suggest::clear(self);
         crate::sync_bar_overlay(self, false, tx);
         self.restore_focus_on_close(
-            crate::surfaces::FocusClose::new(surface).when_shown_if(focus_header, "show-all-spaces", false),
+            crate::surfaces::FocusClose::new(surface)
+                .when_shown_if(focus_header, "show-all-spaces", false)
+                .allow_kept_folder(allow_kept_folder),
             tx,
         );
         tx.animated();
@@ -1011,7 +1020,7 @@ impl State {
             return;
         }
         let picked = item.as_ref().and_then(|it| self.picked_page(it));
-        self.close_bar(tx);
+        self.close_bar_for_action(tx);
         let Some(item) = item else { return };
         let splitting = matches!(mode, BarMode::SplitWith | BarMode::NewSplit);
         match item.target {

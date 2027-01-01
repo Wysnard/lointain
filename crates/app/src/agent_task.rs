@@ -224,7 +224,7 @@ pub fn ask_from_bar(s: &mut State, next: bool, tx: &mut Tx) {
     };
     // Refused, the words stay in the bar.
     if done {
-        s.close_bar(tx);
+        s.close_bar_for_action(tx);
     }
     tx.animated();
 }

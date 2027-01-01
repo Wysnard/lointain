@@ -541,7 +541,7 @@ impl State {
             // Commands, spaces and mods have no page to open privately: run them as Enter does.
             return self.choose(item, false, tx);
         };
-        self.close_bar(tx);
+        self.close_bar_for_action(tx);
         if !self.b.in_private() {
             self.enter_private();
         }

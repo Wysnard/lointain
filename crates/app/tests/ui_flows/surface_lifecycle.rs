@@ -2361,6 +2361,110 @@ fn kept_duplicate_folder_editor_regains_focus_when_overlying_modal_closes() {
     let mut tx = Tx::default();
     rt.state.close_tab_menu(&mut tx, false);
     assert!(rt.state.restore_focus.is_none(), "close_tab_menu(_, false) never sets restore_focus");
+
+    // 6. Pass 1 F1 regression: when the sidebar is hidden (and not peeking) while a duplicate
+    //    FolderEditor draft stays in state, closing Bar via Escape MUST send FocusPage to the
+    //    active tab and NEVER queue `restore_focus` for an off-screen `folder-editor-input`.
+    {
+        rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
+        assert!(!rt.state.sidebar && !rt.state.peek.is_visible() && rt.state.folder_editor.is_some());
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.state.restore_focus = None;
+        let before = replay.borrow().sent.len();
+        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+        assert!(!rt.state.bar.open);
+        assert!(rt.state.restore_focus.is_none(), "hidden sidebar must not aim restore_focus at off-screen folder-editor-input");
+        assert!(
+            replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)),
+            "closing Bar with hidden sidebar must restore focus to the active web page"
+        );
+        // Restore sidebar for next sub-case.
+        rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
+        assert!(rt.state.sidebar);
+    }
+
+    // 7. Pass 1 F6 regression: committing a navigation in Bar (`⌘L`, address, `Return`) over a
+    //    kept duplicate FolderEditor MUST NOT queue `restore_focus` for `folder-editor-input` or
+    //    emit `Command::FocusUi` before `FocusPage`.
+    {
+        rt.update(|s, tx| s.open_bar(BarMode::Edit, tx));
+        rt.state.bar.query = rune::TextEdit::new("https://example.org/navigated");
+        rt.state.restore_focus = None;
+        let before = replay.borrow().sent.len();
+        rt.update(|s, tx| {
+            let items = s.results();
+            let pick = s.picked(&items).map(|i| items[i].clone());
+            s.choose(pick, false, tx);
+        });
+        assert!(!rt.state.bar.open);
+        assert!(rt.state.restore_focus.is_none(), "committing a bar navigation must not restore focus to kept duplicate folder draft");
+        let sent = &replay.borrow().sent[before..];
+        assert!(
+            !sent.iter().any(|c| matches!(c, Command::FocusUi)),
+            "committing a bar navigation must not emit FocusUi before FocusPage: {sent:?}"
+        );
+        assert!(
+            sent.iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)),
+            "committing a bar navigation must focus the navigated page"
+        );
+    }
+}
+
+#[test]
+fn sidebar_keys_beats_copy_hint_and_hover_preview_and_agent_pill_ime_blocks_toast_escape() {
+    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
+
+    // 1. Pass 1 F2 regression: with `sidebar_keys` actively listening (no welcome/drag/popover
+    //    pausing it) and a visible `copy_hint` + `hover_preview`, a SINGLE window-level Escape
+    //    leaves `sidebar_keys` first (verbatim B2 order: `SidebarKeys` before `SiteInfo`/`CopyHint`/`HoverPreview`).
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let active = rt.state.b.current().active.unwrap();
+        let other = rt.state.b.current().tabs.iter().copied().find(|&t| t != active).unwrap();
+        rt.update(|s, tx| sidebar_keys::toggle(s, tx));
+        assert!(sidebar_keys::listening(&rt.state));
+        rt.state.copy_hint.show_for_scene(active, rt.state.b.tab(active).unwrap().url.clone());
+        rt.state.hover_preview.show_at(
+            lointain::hover_preview::PreviewTarget::Tab(other),
+            other,
+            [10.0, 200.0, 200.0, 32.0],
+        );
+
+        let mut tx = Tx::default();
+        assert!(lointain::on_key(&mut rt.state, &esc, &mut tx));
+        assert!(
+            !rt.state.sidebar_keys.is_on() && rt.state.copy_hint.is_visible() && rt.state.hover_preview.is_visible(),
+            "first Escape must leave listening sidebar_keys before copy_hint/hover_preview"
+        );
+        assert!(lointain::on_key(&mut rt.state, &esc, &mut tx));
+        assert!(!rt.state.copy_hint.is_active() && rt.state.hover_preview.is_visible(), "second Escape clears copy_hint");
+        assert!(lointain::on_key(&mut rt.state, &esc, &mut tx));
+        assert!(!rt.state.hover_preview.is_visible(), "third Escape clears hover_preview");
+    }
+
+    // 2. Pass 1 F5 regression: window-level `crate::on_key(Escape)` while `agent_pill` holds active
+    //    IME composition preedit must return `false` without collapsing the card or dismissing a toast below.
+    {
+        let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+        send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+        assert!(lointain::agent_pill::card_open(&rt.state) && lointain::agent_pill::has_keys(&rt.state));
+        rt.ime(rune::Ime::Preedit("しつもん".into(), None, vec![]));
+        rt.frame(1.0 / 60.0);
+        assert!(lointain::agent_pill::has_preedit(&rt.state));
+        rt.state.notify_success("Toast below composing agent card");
+
+        let mut tx = Tx::default();
+        assert!(
+            !lointain::on_key(&mut rt.state, &esc, &mut tx),
+            "window-level Escape must return false while agent_pill holds IME preedit"
+        );
+        assert!(
+            lointain::agent_pill::card_open(&rt.state) && rt.state.visible_toast().is_some(),
+            "agent_pill IME preedit must protect both the card and any lower toast"
+        );
+    }
 }
 
 #[test]
