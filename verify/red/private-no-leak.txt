@@ -2,14 +2,27 @@
 # command: sh verify/cargo-test.sh -q -p lointain --test whole_app -- private_props::
 # defect: crates/app/src/state/events.rs:227 edit: a private site's icon is kept
 # exit: 101
-# digest: 0e5f3a116c5dea9b
+# digest: b2d1378c78442dfb
 FAIL  private-no-leak. a planted defect made the check fail at crates/app/src/state/events.rs:227: edit: a private site's icon is kept (exit 101)
 lointain: link from another app: https://open37.example/p
 lointain: link from another app: https://open6.example/p
 lointain: link from another app: https://open11.example/p
 
-thread 'private_props::nothing_private_survives_or_leaks_9' (48809311) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
+thread 'private_props::nothing_private_survives_or_leaks_9' (49501866) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
 after seed 21: ⇧⌘N → no folder → close nothing → esc → find secret words → outside link https://open6.example/p → ⇧⌘T → no load → no popup → no failure → outside link https://open11.example/p → key tab.reopen → popup opens https://secret13.example/p → esc → TabId(4) opens a tab https://secret15.example/p → TabId(4) loads https://secret16.example/p: a private site's icon is kept
+
+---- private_props::nothing_private_survives_or_leaks_3 stdout ----
+lointain: link from another app: https://open2.example/p
+lointain: link from another app: https://open24.example/p
+lointain: link from another app: https://open41.example/p
+lointain: link from another app: https://open59.example/p
+lointain: link from another app: https://open5.example/p
+lointain: link from another app: https://open9.example/p
+lointain: link from another app: https://open14.example/p
+lointain: link from another app: https://open27.example/p
+
+thread 'private_props::nothing_private_survives_or_leaks_3' (49501860) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
+after seed 15: find open words → ⇧⌘N → bar https://secret3.example/p ⇧⌘↵ → TabId(4) fails https://secret4.example/p → outside link https://open5.example/p → open https://secret6.example/p → bar https://secret7.example/p ⌘↵ → open https://secret8.example/p → outside link https://open9.example/p → esc → bar https://secret7.example/p ⇧⌘↵ → open https://secret12.example/p → close TabId(8) → outside link https://open14.example/p → key space.next → close TabId(7) → TabId(9) opens a tab https://secret17.example/p → let go of a folder with Some(TabId(10)) → closed page 1729382256910270467 busy=true → TabId(6) opens a tab https://secret20.example/p → bar https://secret21.example/p ↵ → bar https://secret21.example/p ⇧⌘↵ → ⇧⌘N → ⇧⌘N → ⇧⌘N → outside link https://open27.example/p → TabId(14) fails https://secret28.example/p, then loads → bar https://open29.example/p ↵ → ⌘L https://open30.example/p → closed page 1729382256910270467 busy=true → ⇧⌘T → TabId(14) opens a tab https://secret33.example/p → let go of a folder with Some(TabId(16)) → popup opens https://secret35.example/p → TabId(15) loads https://open36.example/p → drag TabId(15) to SpaceId(1) → switch to SpaceId(2) → ⇧⌘N → switch to SpaceId(1) → popup opens https://secret42.example/p → esc → key space.prev → TabId(15) loads https://open45.example/p → ⇧⌘N → bar https://secret47.example/p ⌘↵ → bar https://secret48.example/p ⇧⌘↵ → TabId(9) fails https://secret49.example/p, then loads → TabId(14) opens a tab https://secret50.example/p → bar https://secret51.example/p ⌘↵ → ⌘L https://secret52.example/p → TabId(15) fails https://open53.example/p, then loads → key space.next → let go of a folder with Some(TabId(15)) → TabId(6) loads https://secret56.example/p: a private site's icon is kept
 
 ---- private_props::nothing_private_survives_or_leaks_1 stdout ----
 lointain: link from another app: https://open1.example/p
@@ -22,7 +35,7 @@ lointain: link from another app: https://open49.example/p
 lointain: link from another app: https://open7.example/p
 lointain: link from another app: https://open22.example/p
 
-thread 'private_props::nothing_private_survives_or_leaks_1' (48809301) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
+thread 'private_props::nothing_private_survives_or_leaks_1' (49501856) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
 after seed 25: key private.open → no popup → ⇧⌘N → no failure → no failure → outside link https://open7.example/p → no closed page → ⇧⌘N → esc → ⇧⌘N → switch to SpaceId(2) → switch to SpaceId(2) → switch to SpaceId(1) → key tab.reopen → no closed page → find open words → key private.end → esc → no folder → outside link https://open22.example/p → open https://open23.example/p → ⇧⌘N → TabId(5) fails https://open25.example/p, then loads → open https://secret26.example/p → ⇧⌘N → TabId(7) loads https://secret28.example/p: a private site's icon is kept
 
 ---- private_props::nothing_private_survives_or_leaks_2 stdout ----
@@ -34,21 +47,8 @@ lointain: link from another app: https://open27.example/p
 lointain: link from another app: https://open46.example/p
 lointain: link from another app: https://open55.example/p
 
-thread 'private_props::nothing_private_survives_or_leaks_2' (48809304) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
+thread 'private_props::nothing_private_survives_or_leaks_2' (49501859) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
 after seed 14: esc → open https://open2.example/p → end private → TabId(3) loads https://open4.example/p → close TabId(3) → close nothing → esc → ⇧⌘T → drag TabId(4) to SpaceId(2) → close TabId(4) → esc → key space.next → outside link https://open13.example/p → outside link https://open14.example/p → open https://open15.example/p → open https://open16.example/p → close TabId(5) → TabId(6) opens a tab https://open18.example/p → esc → open https://open20.example/p → popup opens https://open21.example/p → popup opens https://open22.example/p → end private → closed page 1729382256910270467 busy=true → bar https://secret25.example/p ⇧⌘↵ → bar https://secret26.example/p ↵ → outside link https://open27.example/p → open https://secret28.example/p → closed page 1729382256910270467 busy=false → drag TabId(7) to SpaceId(2) → TabId(10) opens a tab https://open31.example/p → closed page 1729382256910270467 busy=true → esc → open https://open34.example/p → ⇧⌘N → key space.next → no folder → switch to SpaceId(1) → bar https://secret39.example/p ⇧⌘↵ → bar https://secret40.example/p ⌘↵ → bar https://secret41.example/p ⇧⌘↵ → key space.next → switch to SpaceId(2) → ⌘L https://open45.example/p → outside link https://open46.example/p → closed page 1729382256910270467 busy=true → popup opens https://secret48.example/p → TabId(6) fails https://open49.example/p → TabId(13) opens a tab https://secret50.example/p → open https://secret51.example/p → bar https://secret52.example/p ↵ → key tab.reopen → bar https://secret54.example/p ⌘↵ → outside link https://open55.example/p → esc → find secret words → ⌘L https://secret58.example/p → TabId(24) loads https://secret59.example/p: a private site's icon is kept
-
----- private_props::nothing_private_survives_or_leaks_3 stdout ----
-lointain: link from another app: https://open2.example/p
-lointain: link from another app: https://open24.example/p
-lointain: link from another app: https://open41.example/p
-lointain: link from another app: https://open59.example/p
-lointain: link from another app: https://open5.example/p
-lointain: link from another app: https://open9.example/p
-lointain: link from another app: https://open14.example/p
-lointain: link from another app: https://open27.example/p
-
-thread 'private_props::nothing_private_survives_or_leaks_3' (48809305) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
-after seed 15: find open words → ⇧⌘N → bar https://secret3.example/p ⇧⌘↵ → TabId(4) fails https://secret4.example/p → outside link https://open5.example/p → open https://secret6.example/p → bar https://secret7.example/p ⌘↵ → open https://secret8.example/p → outside link https://open9.example/p → esc → bar https://secret7.example/p ⇧⌘↵ → open https://secret12.example/p → close TabId(8) → outside link https://open14.example/p → key space.next → close TabId(7) → TabId(9) opens a tab https://secret17.example/p → let go of a folder with Some(TabId(10)) → closed page 1729382256910270467 busy=true → TabId(6) opens a tab https://secret20.example/p → bar https://secret21.example/p ↵ → bar https://secret21.example/p ⇧⌘↵ → ⇧⌘N → ⇧⌘N → ⇧⌘N → outside link https://open27.example/p → TabId(14) fails https://secret28.example/p, then loads → bar https://open29.example/p ↵ → ⌘L https://open30.example/p → closed page 1729382256910270467 busy=true → ⇧⌘T → TabId(14) opens a tab https://secret33.example/p → let go of a folder with Some(TabId(16)) → popup opens https://secret35.example/p → TabId(15) loads https://open36.example/p → drag TabId(15) to SpaceId(1) → switch to SpaceId(2) → ⇧⌘N → switch to SpaceId(1) → popup opens https://secret42.example/p → esc → key space.prev → TabId(15) loads https://open45.example/p → ⇧⌘N → bar https://secret47.example/p ⌘↵ → bar https://secret48.example/p ⇧⌘↵ → TabId(9) fails https://secret49.example/p, then loads → TabId(14) opens a tab https://secret50.example/p → bar https://secret51.example/p ⌘↵ → ⌘L https://secret52.example/p → TabId(15) fails https://open53.example/p, then loads → key space.next → let go of a folder with Some(TabId(15)) → TabId(6) loads https://secret56.example/p: a private site's icon is kept
 
 ---- private_props::nothing_private_survives_or_leaks_5 stdout ----
 lointain: link from another app: https://open18.example/p
@@ -62,7 +62,7 @@ lointain: link from another app: https://open58.example/p
 lointain: link from another app: https://open20.example/p
 lointain: link from another app: https://open5.example/p
 
-thread 'private_props::nothing_private_survives_or_leaks_5' (48809307) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
+thread 'private_props::nothing_private_survives_or_leaks_5' (49501862) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
 after seed 41: ⇧⌘N → open https://secret2.example/p → esc → bar https://secret2.example/p ⌘↵ → outside link https://open5.example/p → TabId(5) loads https://secret6.example/p: a private site's icon is kept
 
 ---- private_props::nothing_private_survives_or_leaks_4 stdout ----
@@ -77,7 +77,7 @@ lointain: link from another app: https://open12.example/p
 lointain: link from another app: https://open13.example/p
 lointain: link from another app: https://open15.example/p
 
-thread 'private_props::nothing_private_survives_or_leaks_4' (48809306) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
+thread 'private_props::nothing_private_survives_or_leaks_4' (49501861) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
 after seed 40: ⇧⌘N → ⇧⌘N → no popup → bar https://secret4.example/p ⇧⌘↵ → end private → outside link https://open6.example/p → bar https://secret7.example/p ⇧⌘↵ → key space.prev → ⇧⌘N → popup opens https://secret10.example/p → open https://secret11.example/p → outside link https://open12.example/p → outside link https://open13.example/p → end private → outside link https://open15.example/p → bar https://secret16.example/p ⇧⌘↵ → open https://secret17.example/p → TabId(11) loads https://secret18.example/p: a private site's icon is kept
 
 ---- private_props::nothing_private_survives_or_leaks_10 stdout ----
@@ -94,8 +94,22 @@ lointain: link from another app: https://open25.example/p
 lointain: link from another app: https://open55.example/p
 lointain: link from another app: https://open57.example/p
 
-thread 'private_props::nothing_private_survives_or_leaks_10' (48809302) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
+thread 'private_props::nothing_private_survives_or_leaks_10' (49501857) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
 after seed 58: no failure → open https://open2.example/p → TabId(3) opens a tab https://open3.example/p → ⌘L https://open4.example/p → bar https://open5.example/p ⌘↵ → ⇧⌘N → TabId(5) opens a tab https://open7.example/p → open https://open8.example/p → ⇧⌘N → esc → key tab.reopen → key space.next → esc → bar https://secret14.example/p ⇧⌘↵ → find secret words → close TabId(3) → ⇧⌘N → TabId(9) loads https://secret18.example/p: a private site's icon is kept
+
+---- private_props::nothing_private_survives_or_leaks_8 stdout ----
+lointain: link from another app: https://open4.example/p
+lointain: link from another app: https://open14.example/p
+lointain: link from another app: https://open15.example/p
+lointain: link from another app: https://open51.example/p
+lointain: link from another app: https://open43.example/p
+lointain: link from another app: https://open30.example/p
+lointain: link from another app: https://open54.example/p
+lointain: link from another app: https://open57.example/p
+lointain: link from another app: https://open22.example/p
+
+thread 'private_props::nothing_private_survives_or_leaks_8' (49501865) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
+after seed 56: ⇧⌘N → switch to SpaceId(2) → open https://open3.example/p → TabId(4) fails https://open4.example/p → ⇧⌘T → ⇧⌘N → TabId(4) loads https://open8.example/p → bar https://secret9.example/p ⇧⌘↵ → open https://secret10.example/p → ⇧⌘T → open https://secret12.example/p → ⌘L https://secret13.example/p → no closed page → popup opens https://secret15.example/p → open https://secret16.example/p → bar https://secret17.example/p ⌘↵ → switch to SpaceId(3) → TabId(5) opens a tab https://secret19.example/p → key space.prev → drag TabId(9) to SpaceId(2) → outside link https://open22.example/p → ⌘L https://open23.example/p → ⇧⌘N → popup opens https://open25.example/p → TabId(10) fails https://secret26.example/p → bar https://secret10.example/p ⇧⌘↵ → ⇧⌘N → TabId(11) loads https://secret29.example/p: a private site's icon is kept
 
 ---- private_props::nothing_private_survives_or_leaks_11 stdout ----
 lointain: link from another app: https://open24.example/p
@@ -111,22 +125,8 @@ lointain: link from another app: https://open35.example/p
 lointain: link from another app: https://open36.example/p
 lointain: link from another app: https://open58.example/p
 
-thread 'private_props::nothing_private_survives_or_leaks_11' (48809303) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
+thread 'private_props::nothing_private_survives_or_leaks_11' (49501858) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
 after seed 59: popup opens https://open1.example/p → TabId(3) fails https://open2.example/p → ⇧⌘N → no folder → no closed page → ⇧⌘N → ⇧⌘T → TabId(3) fails https://open9.example/p, then loads → ⇧⌘N → ⇧⌘N → ⇧⌘N → esc → no folder → bar https://secret15.example/p ↵ → TabId(3) loads https://open16.example/p → popup opens https://secret17.example/p → TabId(8) fails https://secret18.example/p → ⌘L https://secret19.example/p → find secret words → open https://secret21.example/p → TabId(9) fails https://secret22.example/p, then loads → let go of a folder with Some(TabId(9)) → find secret words → key space.prev → TabId(8) loads https://secret26.example/p: a private site's icon is kept
-
----- private_props::nothing_private_survives_or_leaks_8 stdout ----
-lointain: link from another app: https://open4.example/p
-lointain: link from another app: https://open14.example/p
-lointain: link from another app: https://open15.example/p
-lointain: link from another app: https://open51.example/p
-lointain: link from another app: https://open43.example/p
-lointain: link from another app: https://open30.example/p
-lointain: link from another app: https://open54.example/p
-lointain: link from another app: https://open57.example/p
-lointain: link from another app: https://open22.example/p
-
-thread 'private_props::nothing_private_survives_or_leaks_8' (48809310) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
-after seed 56: ⇧⌘N → switch to SpaceId(2) → open https://open3.example/p → TabId(4) fails https://open4.example/p → ⇧⌘T → ⇧⌘N → TabId(4) loads https://open8.example/p → bar https://secret9.example/p ⇧⌘↵ → open https://secret10.example/p → ⇧⌘T → open https://secret12.example/p → ⌘L https://secret13.example/p → no closed page → popup opens https://secret15.example/p → open https://secret16.example/p → bar https://secret17.example/p ⌘↵ → switch to SpaceId(3) → TabId(5) opens a tab https://secret19.example/p → key space.prev → drag TabId(9) to SpaceId(2) → outside link https://open22.example/p → ⌘L https://open23.example/p → ⇧⌘N → popup opens https://open25.example/p → TabId(10) fails https://secret26.example/p → bar https://secret10.example/p ⇧⌘↵ → ⇧⌘N → TabId(11) loads https://secret29.example/p: a private site's icon is kept
 
 ---- private_props::nothing_private_survives_or_leaks_6 stdout ----
 lointain: link from another app: https://open11.example/p
@@ -151,7 +151,7 @@ lointain: link from another app: https://open50.example/p
 lointain: link from another app: https://open10.example/p
 lointain: link from another app: https://open31.example/p
 
-thread 'private_props::nothing_private_survives_or_leaks_6' (48809308) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
+thread 'private_props::nothing_private_survives_or_leaks_6' (49501863) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
 after seed 78: ⇧⌘T → ⇧⌘T → no popup → no closed page → ⇧⌘T → esc → esc → bar https://open8.example/p ⌘↵ → ⇧⌘N → outside link https://open10.example/p → bar https://secret11.example/p ↵ → popup opens https://open12.example/p → TabId(3) opens a tab https://open13.example/p → esc → switch to SpaceId(4) → esc → bar https://secret17.example/p ⌘↵ → esc → ⌘L https://secret19.example/p → find secret words → TabId(3) fails https://open21.example/p → switch to SpaceId(4) → TabId(8) fails https://secret23.example/p, then loads → open https://secret24.example/p → no closed page → no closed page → esc → popup opens https://open28.example/p → find open words → TabId(5) opens a tab https://secret30.example/p → outside link https://open31.example/p → TabId(11) loads https://secret32.example/p: a private site's icon is kept
 
 ---- private_props::nothing_private_survives_or_leaks_0 stdout ----
@@ -183,7 +183,7 @@ lointain: link from another app: https://open16.example/p
 lointain: link from another app: https://open54.example/p
 lointain: link from another app: https://open18.example/p
 
-thread 'private_props::nothing_private_survives_or_leaks_0' (48809300) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
+thread 'private_props::nothing_private_survives_or_leaks_0' (49501855) panicked at crates/app/tests/whole_app/private_props.rs:107:5:
 after seed 108: no load → end private → end private → no popup → key tab.close → no drag → ⇧⌘N → ⇧⌘N → esc → bar https://open11.example/p ↵ → open https://open12.example/p → bar https://secret13.example/p ⇧⌘↵ → popup opens https://secret14.example/p → key private.end → TabId(4) loads https://open16.example/p → find open words → outside link https://open18.example/p → TabId(5) opens a tab https://open19.example/p → TabId(9) loads https://open20.example/p → ⇧⌘N → ⇧⌘T → no closed page → open https://secret24.example/p → find secret words → open https://secret26.example/p → no closed page → ⇧⌘T → key space.next → drag TabId(9) to SpaceId(1) → ⌘L https://open31.example/p → bar https://secret26.example/p ⇧⌘↵ → ⌘L https://secret33.example/p → TabId(5) fails https://open34.example/p → drag TabId(13) to SpaceId(2) → ⇧⌘T → TabId(11) loads https://secret37.example/p: a private site's icon is kept
 
 
@@ -201,6 +201,6 @@ failures:
     private_props::nothing_private_survives_or_leaks_8
     private_props::nothing_private_survives_or_leaks_9
 
-test result: FAILED. 1 passed; 12 failed; 0 ignored; 0 measured; 33 filtered out; finished in 1.74s
+test result: FAILED. 1 passed; 12 failed; 0 ignored; 0 measured; 33 filtered out; finished in 3.70s
 
 error: test failed, to rerun pass `-p lointain --test whole_app`

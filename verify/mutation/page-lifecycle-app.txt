@@ -1,11 +1,11 @@
-$ sh verify/cargo-test.sh -q -p lointain --test engine_replay -- held_pages::held_page_preserves_metadata held_pages::held_page_edge_cases held_pages::restoring_shelved_folder_or_reopening_tab held_pages::late_events_for_released held_pages::download_survives_held_page held_pages::kept_link_swap_clears_nav_on_undo held_pages::kept_link_swap_clears_newer_zoom_secure_and_pending held_pages::undo_clears_error_screen_over_a_restored_kept_link held_pages::undo_cancels_pending_sleep_on_replaced_kept_link held_pages::kept_link_swap_closes_stale_site_info_zoom_and_nav_history_popovers held_pages::undo_and_reopen_close_link_preview_opened_from_neighbor_tab held_pages::an_undo_elsewhere_leaves_the_link_preview held_pages::an_undo_that_changes_the_view held_pages::moving_the_page_under_a_link_preview held_pages::a_space_coming_back_closes incognito::end_private_tears_down_live_held incognito::known_bug_reopening_private_session_leaks_prior_sessions_download space_jars::a_link_preview_opens_in_its_spaces_jar space_jars::quick_preview_promoted_into_space space_jars::rehome_pages_recreates_only space_jars::rehome_pages_detaches_stale_popovers_on_visible_rehomed_tab space_jars::dropping_one_spaces_jar space_jars::moving_searched_tab_to_another_jar agent_pages::closing_and_undoing_an_agent_run_tab agent_pages::known_bug_undo_drops_finished_agent_run_tab_from_run_left_and_run_tabs && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- link_preview::preview_events_replacement link_preview::unified_preview_events_preserve_escape_open_tab_and_crash_report_boundaries sleeping_tabs::cleanup_parity_ sleeping_tabs::put_to_sleep_clears_transient_download_hint_questions_find_and_link_status sleeping_tabs::late_events_for_slept_tab sleeping_tabs::late_site_info_and_nav_history sleeping_tabs::late_find_link_status_and_busy
+$ sh verify/cargo-test.sh -q -p lointain --test engine_replay -- held_pages::held_page_preserves_metadata held_pages::held_page_edge_cases held_pages::restoring_shelved_folder_or_reopening_tab held_pages::late_events_for_released held_pages::download_survives_held_page held_pages::kept_link_swap_clears_nav_on_undo held_pages::kept_link_swap_clears_newer_zoom_secure_and_pending held_pages::undo_clears_error_screen_over_a_restored_kept_link held_pages::undo_cancels_pending_sleep_on_replaced_kept_link held_pages::kept_link_swap_closes_stale_site_info_zoom_and_nav_history_popovers held_pages::undo_and_reopen_close_link_preview_opened_from_neighbor_tab held_pages::an_undo_elsewhere_leaves_the_link_preview held_pages::an_undo_that_changes_the_view held_pages::moving_the_page_under_a_link_preview held_pages::a_space_coming_back_closes held_pages::a_split_keeps_a_link_preview incognito::end_private_tears_down_live_held incognito::known_bug_reopening_private_session_leaks_prior_sessions_download space_jars::a_link_preview_opens_in_its_spaces_jar space_jars::quick_preview_promoted_into_space space_jars::rehome_pages_recreates_only space_jars::rehome_pages_detaches_stale_popovers_on_visible_rehomed_tab space_jars::dropping_one_spaces_jar space_jars::moving_searched_tab_to_another_jar agent_pages::closing_and_undoing_an_agent_run_tab agent_pages::known_bug_undo_drops_finished_agent_run_tab_from_run_left_and_run_tabs && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- link_preview::preview_events_replacement link_preview::unified_preview_events_preserve_escape_open_tab_and_crash_report_boundaries sleeping_tabs::cleanup_parity_ sleeping_tabs::put_to_sleep_clears_transient_download_hint_questions_find_and_link_status sleeping_tabs::late_events_for_slept_tab sleeping_tabs::late_site_info_and_nav_history sleeping_tabs::late_find_link_status_and_busy
 mutate page-lifecycle-app
-files crates/app/src/held.rs, crates/app/src/page_lifecycle.rs, crates/app/src/agent_task.rs, crates/app/src/state/actions.rs, crates/app/src/state/events.rs, crates/app/src/pages.rs, crates/app/src/sleep.rs, crates/app/src/audio.rs, crates/app/src/shelf.rs, crates/app/src/drag.rs, crates/app/src/tab_menu.rs, crates/app/src/state/tabs.rs
-planted 34 edits from the list you wrote.
-killed    34. The check failed on a planted defect.
+files crates/app/src/held.rs, crates/app/src/page_lifecycle.rs, crates/app/src/agent_task.rs, crates/app/src/state/actions.rs, crates/app/src/state/events.rs, crates/app/src/pages.rs, crates/app/src/sleep.rs, crates/app/src/audio.rs, crates/app/src/shelf.rs, crates/app/src/drag.rs, crates/app/src/tab_menu.rs, crates/app/src/state/tabs.rs, crates/app/src/split.rs
+planted 36 edits from the list you wrote.
+killed    36. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     34 of 34 caught of the defects that ran, 100%.
+score     36 of 36 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -19,31 +19,33 @@ every defect
   killed    crates/app/src/held.rs:257  edit: dropping one Space's jar wrongly releases other Spaces' held pages. exit 101
   killed    crates/app/src/held.rs:434  edit: LoadFailed on a held page fails to release it. exit 101
   killed    crates/app/src/held.rs:415  edit: late events for released held keys leak past on_held_event. exit 101
-  killed    crates/app/src/page_lifecycle.rs:166  edit: detach_for_hold holds a failed recovery page instead of closing it. exit 101
-  killed    crates/app/src/page_lifecycle.rs:308  edit: forget_tab clears download_jars breaking Retry jar preservation. exit 101
+  killed    crates/app/src/page_lifecycle.rs:171  edit: detach_for_hold holds a failed recovery page instead of closing it. exit 101
+  killed    crates/app/src/page_lifecycle.rs:312  edit: forget_tab clears download_jars breaking Retry jar preservation. exit 101
   killed    crates/app/src/agent_task.rs:784  edit: agent_task fails to sync Host::RunTabs after close/undo. exit 101
   killed    crates/app/src/state/actions.rs:641  edit: replacing LinkPreview leaks previous preview without CloseTab. exit 101
-  killed    crates/app/src/page_lifecycle.rs:252  edit: promote_preview_page ignores jar mismatch. exit 101
-  killed    crates/app/src/page_lifecycle.rs:283  edit: rehome_pages drops visible moved tabs without recreating them in their new jar. exit 101
-  killed    crates/app/src/page_lifecycle.rs:385  edit: teardown_private_pages sends EndPrivate before closing held private pages. exit 101
+  killed    crates/app/src/page_lifecycle.rs:256  edit: promote_preview_page ignores jar mismatch. exit 101
+  killed    crates/app/src/page_lifecycle.rs:287  edit: rehome_pages drops visible moved tabs without recreating them in their new jar. exit 101
+  killed    crates/app/src/page_lifecycle.rs:389  edit: teardown_private_pages sends EndPrivate before closing held private pages. exit 101
   killed    crates/app/src/state/events.rs:47  edit: late Event::Url for a slept or closed tab is no longer ignored. exit 101
-  killed    crates/app/src/page_lifecycle.rs:126  edit: sleep_live_page leaks recovery state instead of clearing it. exit 101
+  killed    crates/app/src/page_lifecycle.rs:131  edit: sleep_live_page leaks recovery state instead of clearing it. exit 101
   killed    crates/app/src/page_lifecycle.rs:62  edit: detach_page_ui clears find.tab without resetting find.found/searched, breaking Find on cross-jar move and close. exit 101
   killed    crates/app/src/held.rs:93  edit: RestoredPage::from drops restored nav/secure/zoom metadata on PromoteTab. exit 101
   killed    crates/app/src/pages.rs:167  edit: take_live leaves pending hint_questions behind when a page sleeps or is held. exit 101
   killed    crates/app/src/page_lifecycle.rs:62  edit: detach_page_ui leaks hovered link_status on sleep/hold/close. exit 101
   killed    crates/app/src/page_lifecycle.rs:64  edit: detach_page_ui leaves stale site_info and zoom_popover open across Undo swap and rehome. exit 101
   killed    crates/app/src/sleep.rs:165  edit: Sleep::woke leaves newer page's pending snapping sleep alive after kept-link Undo swap. exit 101
-  killed    crates/app/src/page_lifecycle.rs:156  edit: detach_for_hold leaks failed page's owed History visit onto the restored draft. exit 101
-  killed    crates/app/src/page_lifecycle.rs:253  edit: promote_preview_page drops promoted preview's secure lock. exit 101
+  killed    crates/app/src/page_lifecycle.rs:161  edit: detach_for_hold leaks failed page's owed History visit onto the restored draft. exit 101
+  killed    crates/app/src/page_lifecycle.rs:257  edit: promote_preview_page drops promoted preview's secure lock. exit 101
   killed    crates/app/src/audio.rs:170  edit: restore_sound leaves newer page's speaker icon and mute on a silent restored draft. exit 101
-  killed    crates/app/src/page_lifecycle.rs:238  edit: install_restored_page leaves newer page's hover preview thumbnail on the restored draft. exit 101
-  killed    crates/app/src/page_lifecycle.rs:226  edit: install_restored_page leaves newer page's favicon when restored draft had none. exit 101
+  killed    crates/app/src/page_lifecycle.rs:242  edit: install_restored_page leaves newer page's hover preview thumbnail on the restored draft. exit 101
+  killed    crates/app/src/page_lifecycle.rs:230  edit: install_restored_page leaves newer page's favicon when restored draft had none. exit 101
   killed    crates/app/src/shelf.rs:198  edit: reopen_closed leaves neighbour LinkPreview open over reopened tab. exit 101
-  killed    crates/app/src/page_lifecycle.rs:106  edit: a LinkPreview outlives the page it came from leaving the view. exit 101
-  killed    crates/app/src/page_lifecycle.rs:106  edit: any move or Undo closes an open LinkPreview. exit 101
-  killed    crates/app/src/page_lifecycle.rs:110  edit: a LinkPreview that stays is not given the keys back. exit 101
+  killed    crates/app/src/page_lifecycle.rs:114  edit: a LinkPreview outlives the page it came from leaving the view. exit 101
+  killed    crates/app/src/page_lifecycle.rs:114  edit: any move or Undo closes an open LinkPreview. exit 101
+  killed    crates/app/src/page_lifecycle.rs:106  edit: a LinkPreview that stays is not given the keys back. exit 101
   killed    crates/app/src/drag.rs:726  edit: a move or Undo gives the keys to the page under an open LinkPreview. exit 101
   killed    crates/app/src/drag.rs:807  edit: an Undo that asks for no keys leaves them with the notice, not the LinkPreview. exit 101
   killed    crates/app/src/tab_menu.rs:1477  edit: a menu move of a background tab takes the keys from an open LinkPreview. exit 101
   killed    crates/app/src/state/tabs.rs:94  edit: a Space coming back leaves the LinkPreview open over it. exit 101
+  killed    crates/app/src/page_lifecycle.rs:214  edit: a page coming back beside the preview's own page closes the LinkPreview. exit 101
+  killed    crates/app/src/split.rs:192  edit: a split drop gives the keys to the page behind an open LinkPreview. exit 101

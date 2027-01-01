@@ -15,9 +15,9 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 every defect
   killed    crates/app/src/state/events.rs:227  edit: a private site's icon is kept. exit 101
   killed    crates/app/src/history_store.rs:479  edit: a private page that loads after a failure is recorded as a visit. exit 101
-  killed    crates/app/src/page_lifecycle.rs:386  edit: closed private pages kept for their text outlive the session. exit 101
+  killed    crates/app/src/page_lifecycle.rs:390  edit: closed private pages kept for their text outlive the session. exit 101
   killed    crates/app/src/state/tabs.rs:549  edit: ⇧⌘T can bring a private page back after the session. exit 101
-  killed    crates/app/src/page_lifecycle.rs:387  edit: Chromium is never told to drop the private jar. exit 101
+  killed    crates/app/src/page_lifecycle.rs:391  edit: Chromium is never told to drop the private jar. exit 101
   killed    crates/app/src/state/tabs.rs:551  edit: words searched on a private page stay for the next find. exit 101
   killed    crates/app/src/jars.rs:284  edit: a private page is made in the original profile. exit 101
   killed    crates/app/src/state/events.rs:274  edit: a private popup's link opens in a normal Space. exit 101

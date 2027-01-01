@@ -21,7 +21,7 @@ every defect
   killed    crates/app/src/state/events.rs:495  edit: live State::on_engine stops forwarding LoadFailed to ipc. exit 101
   killed    crates/app/src/state/events.rs:503  edit: live State::on_engine stops forwarding LoadFailedDetail to ipc. exit 101
   killed    crates/app/src/state/events.rs:439  edit: live State::on_engine stops forwarding Crashed to ipc. exit 101
-  killed    crates/app/src/page_lifecycle.rs:332  edit: live State::forget_tab stops failing person ops on tab close. exit 101
+  killed    crates/app/src/page_lifecycle.rs:336  edit: live State::forget_tab stops failing person ops on tab close. exit 101
   killed    crates/app/src/cli.rs:1335  edit: HeadlessWorld::drain_into drops Event::Url redirect updates. exit 101
   killed    crates/app/src/cli.rs:1369  edit: HeadlessWorld::drain_into drops Event::OpenTab (Drift 18). exit 101
   killed    crates/app/src/cli.rs:1388  edit: HeadlessWorld::drain_into drops LoadFailedDetail (Drift 19). exit 101
@@ -33,7 +33,7 @@ every defect
   killed    crates/app/src/cli.rs:1675  edit: HeadlessWorld Open silently drops private=true (Drift 15). exit 101
   killed    crates/app/src/cli.rs:1575  edit: HeadlessWorld validate_space silently ignores unknown space (Drift 14). exit 101
   killed    crates/app/src/cli.rs:1642  edit: HeadlessWorld page_tab stops rejecting native lointain:// tabs (Drift 17). exit 101
-  killed    crates/app/src/page_lifecycle.rs:135  edit: live State::sleep_live_page stops failing in-flight ops with retry hint (F4). exit 101
+  killed    crates/app/src/page_lifecycle.rs:140  edit: live State::sleep_live_page stops failing in-flight ops with retry hint (F4). exit 101
   killed    crates/app/src/ipc.rs:2128  edit: live target_engine_tab stops refusing page ops on already-crashed tab (F2). exit 101
   killed    crates/app/src/cli.rs:1643  edit: HeadlessWorld page_tab stops refusing page ops on already-crashed tab (F2). exit 101
   killed    crates/app/src/state/events.rs:500  edit: live LoadFailedDetail skips stale-failure check and fails active goto B (F5). exit 101
