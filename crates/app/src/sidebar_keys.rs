@@ -174,31 +174,23 @@ pub fn toggle(s: &mut State, tx: &mut Tx) {
         leave(s, tx);
         return;
     }
-    if s.welcome.open || s.confirm.is_some() {
+    if s.welcome.open {
         return;
     }
-    let Some(row) = start_row(s) else {
+    if start_row(s).is_none() {
         s.notify("No tabs in the sidebar yet");
         return;
-    };
+    }
     let page_has_keys = s.b.current().active.is_some_and(|t| s.engine.page_is_key(t.0));
     let back = match tx.focused() {
         Some(k) if !page_has_keys && !tx.focus_within("sidebar") && !tx.focus_within("sidebar-peek") && !tx.focus_within("bar-root") => Back::Ui(k.to_string()),
         _ => Back::Page,
     };
-    s.close_link_preview_quiet();
-    s.hover_preview.dismiss_hard();
-    s.dismiss_tab_menu_quiet();
-    s.dismiss_page_menu_quiet();
-    crate::switcher::dismiss_quiet(s);
-    s.close_appearance_picker();
-    s.close_site_info();
-    s.close_zoom_popover();
-    s.close_nav_history();
-    s.copy_hint.dismiss();
+    if !s.prepare_open(crate::surfaces::Surface::SidebarKeys, crate::surfaces::OpenOrigin::WindowUi, tx) {
+        return;
+    }
+    let Some(row) = start_row(s) else { return };
     s.clear_tab_selection();
-    s.downloads_drawer.open = false;
-    s.peek.hide_now();
     let revealed = !s.sidebar;
     if revealed {
         s.landed = None;

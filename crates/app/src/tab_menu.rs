@@ -819,26 +819,8 @@ impl State {
 
     /// Opens a menu for the element at `at`, in the points of the window it is in.
     fn open_menu_beside(&mut self, target: MenuTarget, tab: TabId, at: [f32; 4], keyboard: bool, return_key: String, tx: &mut Tx) {
-        self.hover_preview.cancel_for_menu();
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.renaming = None;
-        self.clear_new_space();
-        self.cancel_drag();
-        self.dismiss_confirm_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        if self.bar.open {
-            if self.bar.mode == crate::state::BarMode::Find {
-                crate::find::stop_active(self);
-            }
-            self.bar.open = false;
-            self.bar.card_rect = None;
-            crate::bar::sync_card_rect(self);
-            self.bar.scope = None;
-            self.bar.saved_query.clear();
-            self.bar.pop_swallow_repeat = false;
-            crate::suggest::clear(self);
+        if !self.prepare_open(crate::surfaces::Surface::TabMenu, crate::surfaces::OpenOrigin::WindowUi, tx) {
+            return;
         }
         self.engine.send(Command::ClosePopover);
         let anchor = crate::sidebar_peek::to_main_rect(self, at);
@@ -877,26 +859,8 @@ impl State {
         if self.ordered_selected_tabs().is_empty() {
             return;
         }
-        self.hover_preview.cancel_for_menu();
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.renaming = None;
-        self.clear_new_space();
-        self.cancel_drag();
-        self.dismiss_confirm_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        if self.bar.open {
-            if self.bar.mode == crate::state::BarMode::Find {
-                crate::find::stop_active(self);
-            }
-            self.bar.open = false;
-            self.bar.card_rect = None;
-            crate::bar::sync_card_rect(self);
-            self.bar.scope = None;
-            self.bar.saved_query.clear();
-            self.bar.pop_swallow_repeat = false;
-            crate::suggest::clear(self);
+        if !self.prepare_open(crate::surfaces::Surface::TabMenu, crate::surfaces::OpenOrigin::WindowUi, tx) {
+            return;
         }
         let mut menu = TabMenu::new(MenuTarget::Selection, TabId(0), section, anchor, return_key.into(), keyboard);
         let l = look(self);
@@ -975,26 +939,8 @@ impl State {
 
     /// Opens the sidebar folder context menu from its overflow `…` button.
     pub fn open_folder_menu_button(&mut self, fid: FolderId, return_key: String, tx: &mut Tx) {
-        self.hover_preview.cancel_for_menu();
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.renaming = None;
-        self.clear_new_space();
-        self.cancel_drag();
-        self.dismiss_confirm_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        if self.bar.open {
-            if self.bar.mode == crate::state::BarMode::Find {
-                crate::find::stop_active(self);
-            }
-            self.bar.open = false;
-            self.bar.card_rect = None;
-            crate::bar::sync_card_rect(self);
-            self.bar.scope = None;
-            self.bar.saved_query.clear();
-            self.bar.pop_swallow_repeat = false;
-            crate::suggest::clear(self);
+        if !self.prepare_open(crate::surfaces::Surface::TabMenu, crate::surfaces::OpenOrigin::WindowUi, tx) {
+            return;
         }
         let anchor = crate::sidebar_peek::to_main_rect(self, [10.0, 120.0, 232.0, 34.0]);
         self.open_folder_menu_at(fid, Section::Root, anchor, return_key, false);
@@ -1006,28 +952,10 @@ impl State {
 
     /// Opens a blank-sidebar / section creation context menu (`New kept folder` / `New regular folder`).
     pub fn open_sidebar_menu(&mut self, section: FolderSection, p: PointerEvent, tx: &mut Tx) {
-        self.hover_preview.cancel_for_menu();
-        let anchor = crate::sidebar_peek::to_main_rect(self, [p.window_x.max(0.0), p.window_y.max(0.0), 1.0, 1.0]);
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.renaming = None;
-        self.clear_new_space();
-        self.cancel_drag();
-        self.dismiss_confirm_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        if self.bar.open {
-            if self.bar.mode == crate::state::BarMode::Find {
-                crate::find::stop_active(self);
-            }
-            self.bar.open = false;
-            self.bar.card_rect = None;
-            crate::bar::sync_card_rect(self);
-            self.bar.scope = None;
-            self.bar.saved_query.clear();
-            self.bar.pop_swallow_repeat = false;
-            crate::suggest::clear(self);
+        if !self.prepare_open(crate::surfaces::Surface::TabMenu, crate::surfaces::OpenOrigin::WindowUi, tx) {
+            return;
         }
+        let anchor = crate::sidebar_peek::to_main_rect(self, [p.window_x.max(0.0), p.window_y.max(0.0), 1.0, 1.0]);
         self.engine.send(Command::ClosePopover);
         let mut menu = TabMenu::new(MenuTarget::Sidebar(section), TabId(0), Section::Root, anchor, String::new(), false);
         let l = look(self);

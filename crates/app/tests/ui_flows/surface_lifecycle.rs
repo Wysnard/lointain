@@ -907,10 +907,9 @@ fn focus_returns_after_escape_link_preview_overlay() {
 
 #[test]
 fn inline_rename_half_typed_text_commit_vs_discard() {
-    // Characterizes today's split behaviour when a person types a new Space name ("Zed") and then
-    // triggers another surface (B2 policy target: commit valid names consistently):
-    // - Clicking `site-info-button`, `new-space-button`, or a folder blur-commits "Zed".
-    // - Right-clicking a tab or receiving page `Event::Shortcut("bar.open")` discards "Zed".
+    // Verifies B2's consistent inline-editor policy when a person types a valid name ("Zed") and
+    // triggers another surface: every surface transition commits valid non-empty edits cleanly
+    // (cancelling quietly if empty) before opening the next surface.
     let setup = || {
         let (engine, replay) = Replay::shared(vec![]);
         let mut s = State::demo();
@@ -932,7 +931,7 @@ fn inline_rename_half_typed_text_commit_vs_discard() {
         (rt, replay, sp, active, fid)
     };
 
-    // Clicking `site-info-button` blur-commits "Zed".
+    // Clicking `site-info-button` commits "Zed".
     {
         let (mut rt, _replay, sp, _active, _fid) = setup();
         let r = rect_of(&rt, "site-info-button").expect("site-info-button");
@@ -941,7 +940,7 @@ fn inline_rename_half_typed_text_commit_vs_discard() {
         assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "clicking site-info commits half-typed Space name");
     }
 
-    // Clicking `new-space-button` blur-commits "Zed".
+    // Clicking `new-space-button` commits "Zed".
     {
         let (mut rt, _replay, sp, _active, _fid) = setup();
         let r = rect_of(&rt, "new-space-button").expect("new-space-button");
@@ -950,23 +949,52 @@ fn inline_rename_half_typed_text_commit_vs_discard() {
         assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "clicking new-space commits half-typed Space name");
     }
 
-    // Right-clicking a tab row discards "Zed" today (B2 target: commit before opening menu).
+    // Right-clicking a tab row commits "Zed" before opening `tab_menu`.
     {
         let (mut rt, _replay, sp, active, _fid) = setup();
-        let orig = rt.state.b.space(sp).unwrap().name.clone();
         right_click_key(&mut rt, &format!("tab-{}", active.0));
         assert!(rt.state.renaming.is_none() && rt.state.tab_menu.is_some());
-        assert_eq!(rt.state.b.space(sp).unwrap().name, orig, "right-clicking tab currently discards half-typed rename");
+        assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "right-clicking tab commits half-typed rename");
     }
 
-    // Page `Event::Shortcut("bar.open")` discards "Zed" today (B2 target: commit before opening bar).
+    // Page `Event::Shortcut("bar.open")` commits "Zed" before opening `bar`.
     {
         let (mut rt, replay, sp, _active, _fid) = setup();
-        let orig = rt.state.b.space(sp).unwrap().name.clone();
         replay.borrow_mut().deliver(Event::Shortcut("bar.open".into()));
         rt.frame(1.0 / 60.0);
         assert!(rt.state.renaming.is_none() && rt.state.bar.open);
-        assert_eq!(rt.state.b.space(sp).unwrap().name, orig, "page bar.open shortcut currently discards half-typed rename");
+        assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "page bar.open shortcut commits half-typed rename");
+    }
+
+    // Empty inline rename cancels quietly without changing Space name.
+    {
+        let (mut rt, replay, sp, _active, _fid) = setup();
+        let orig = rt.state.b.space(sp).unwrap().name.clone();
+        if let Some((_, edit)) = &mut rt.state.renaming {
+            *edit = rune::TextEdit::new("   ");
+        }
+        replay.borrow_mut().deliver(Event::Shortcut("bar.open".into()));
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.renaming.is_none() && rt.state.bar.open);
+        assert_eq!(rt.state.b.space(sp).unwrap().name, orig, "empty inline rename cancels quietly");
+    }
+
+    // Non-empty folder rename commits before opening bar; empty new-folder cancels quietly.
+    {
+        let (mut rt, _replay, sp, _active, fid) = setup();
+        let mut tx = Tx::default();
+        rt.state.cancel_space_rename(&mut tx);
+        rt.state.start_folder_editor(Some(fid), Section::Regular, vec![], &mut tx);
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Projects");
+        rt.state.open_bar(BarMode::NewTab, &mut tx);
+        assert!(rt.state.folder_editor.is_none() && rt.state.bar.open);
+        assert_eq!(rt.state.b.space(sp).unwrap().folder(fid).unwrap().name, "Projects");
+
+        let count_before = rt.state.b.space(sp).unwrap().folders.len();
+        rt.state.start_folder_editor(None, Section::Regular, vec![], &mut tx);
+        rt.state.open_bar(BarMode::NewTab, &mut tx);
+        assert!(rt.state.folder_editor.is_none() && rt.state.bar.open);
+        assert_eq!(rt.state.b.space(sp).unwrap().folders.len(), count_before, "empty new-folder editor cancels quietly");
     }
 }
 
@@ -1216,7 +1244,7 @@ fn space_tab_switch_and_private_boundary_teardown() {
 
         rt.state.select(other);
         assert!(rt.state.link_preview.is_none() && rt.state.page_menu.is_none() && rt.state.zoom_popover.is_none() && rt.state.renaming.is_none());
-        assert!(rt.state.folder_editor.is_some(), "CHARACTERIZED B2 TARGET: State::select forgets folder_editor");
+        assert!(rt.state.folder_editor.is_none(), "Boundary::TabSwitch cleanly dismisses folder_editor");
         let r = replay.borrow();
         assert!(r.sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == lp_key)));
         assert!(r.sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 41 })));
@@ -1243,20 +1271,21 @@ fn space_tab_switch_and_private_boundary_teardown() {
         rt.state.switch_space(sp2);
         assert!(rt.state.folder_editor.is_none());
         assert!(rt.state.peek.is_visible(), "switch_space preserves peek by design");
-        assert!(rt.state.confirm.is_some(), "CHARACTERIZED B2 TARGET: switch_space does not call dismiss_confirm_quiet()");
+        assert!(rt.state.confirm.is_none(), "Boundary::SpaceSwitch quietly dismisses confirm");
     }
 
-    // 3. `open_private()` vs `end_private()` (clean non-stacked checks + next-frame `settle_focus`).
+    // 3. `open_private()` vs `end_private()` (synchronous boundary teardown via `surfaces.rs`).
     {
         let (engine, replay) = Replay::shared(vec![]);
         let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
         let active = rt.state.b.current().active.unwrap();
         let mut tx = Tx::default();
         rt.state.open_link_preview(Some(active), "https://normal.example/doc", false, &mut tx);
+        let normal_lp_key = rt.state.link_preview.as_ref().unwrap().key;
         rt.state.open_private();
         assert!(rt.state.b.in_private());
-        assert!(rt.state.link_preview.is_some(), "CHARACTERIZED B2 TARGET: open_private forgets close_link_preview_quiet()");
-        rt.state.close_link_preview_quiet();
+        assert!(rt.state.link_preview.is_none(), "Boundary::OpenPrivate quietly closes link_preview");
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == normal_lp_key)));
 
         // Private Find + private LinkPreview wiped cleanly by `end_private()`.
         rt.state.open_tab("https://secret.example/");
@@ -1268,23 +1297,20 @@ fn space_tab_switch_and_private_boundary_teardown() {
         assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == priv_lp_key)));
 
         // Clean separate `page_menu` + `end_private()` check:
-        // Synchronously `end_private()` omits `dismiss_page_menu_quiet()`, leaving `page_menu`
-        // open until the very next frame when `page_menu::settle_focus` sees its tab disappeared
-        // and closes it + emits `PageMenuCancel`.
+        // Synchronously tears down `page_menu` and emits `PageMenuCancel { req: 99 }` immediately
+        // without waiting for next-frame `page_menu::settle_focus`.
         rt.state.open_private();
         rt.state.open_tab("https://secret2.example/");
         let priv_tab2 = rt.state.b.current().active.unwrap();
         assert!(rt.state.open_page_menu(page_menu_at(99, priv_tab2.0), &mut tx));
         rt.state.end_private();
         assert!(
-            rt.state.page_menu.is_some(),
-            "CHARACTERIZED B2 TARGET: end_private does not synchronously call dismiss_page_menu_quiet()"
+            rt.state.page_menu.is_none(),
+            "Boundary::EndPrivate synchronously dismisses page_menu"
         );
-        rt.frame(1.0 / 60.0);
-        assert!(rt.state.page_menu.is_none(), "next-frame page_menu::settle_focus closes orphaned private page_menu");
         assert!(
             replay.borrow().sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 99 })),
-            "next-frame settle_focus sends PageMenuCancel for orphaned private page_menu"
+            "Boundary::EndPrivate synchronously emits PageMenuCancel"
         );
     }
 }

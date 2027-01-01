@@ -41,13 +41,20 @@ pub struct Find {
 }
 
 pub fn open(s: &mut State, tx: &mut Tx) {
+    let _ = open_from(s, crate::surfaces::OpenOrigin::WindowUi, tx);
+}
+
+pub(crate) fn open_from(s: &mut State, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) -> bool {
     let keep = s.find.searched.clone();
-    s.open_bar(BarMode::Find, tx);
+    if !s.open_bar_from(BarMode::Find, origin, tx) {
+        return false;
+    }
     // Reopening keeps the last words, selected, like every browser.
     let mut q = rune::TextEdit::new(&keep);
     q.set_selection(0, keep.len());
     s.bar.query = q;
     s.find.searched.clear();
+    true
 }
 
 /// Toggles Find in page from the collapsed top strip's search button (focusing Settings search

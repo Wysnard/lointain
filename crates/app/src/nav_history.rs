@@ -414,18 +414,18 @@ pub fn open(s: &mut State, dir: NavDirection, anchor: [f32; 4], strip: bool, key
         s.close_nav_history();
         return;
     };
-    if s.drag.is_some() || s.divider_held || s.bar.open || !can_navigate(s, tab, dir) {
+    if s.drag.is_some() || s.divider_held || !can_navigate(s, tab, dir) {
         s.close_nav_history();
         return;
     }
-
-    // Dismiss competing transient popovers so overlays never stack.
-    s.dismiss_tab_menu_quiet();
-    s.close_appearance_picker();
-    s.close_site_info();
-    s.close_zoom_popover();
-    s.private_info_open = false;
-    s.hover_preview.dismiss_hard();
+    if !s.prepare_open(crate::surfaces::Surface::NavHistory, crate::surfaces::OpenOrigin::WindowUi, tx) {
+        s.close_nav_history();
+        return;
+    }
+    let Some(tab) = s.b.current().active.filter(|&t| can_navigate(s, t, dir)) else {
+        s.close_nav_history();
+        return;
+    };
 
     s.nav_history.pending_open = None;
     s.nav_history.leave_due = None;

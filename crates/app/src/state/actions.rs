@@ -611,7 +611,14 @@ impl State {
     /// Opens a live floating Link Preview above the originating content area.
     /// Never creates a sidebar tab, history visit, or session entry until promoted.
     pub fn open_link_preview(&mut self, from: Option<TabId>, url: &str, private: bool, tx: &mut Tx) {
+        self.open_link_preview_from(from, url, private, crate::surfaces::OpenOrigin::WindowUi, tx);
+    }
+
+    pub(crate) fn open_link_preview_from(&mut self, from: Option<TabId>, url: &str, private: bool, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) {
         if url::is_internal(url) || !lointain_core::link_preview::is_web_url(url) {
+            return;
+        }
+        if !self.prepare_open(crate::surfaces::Surface::LinkPreview, origin, tx) {
             return;
         }
         let opener = from
@@ -632,13 +639,6 @@ impl State {
 
         // Replace any existing in-app preview cleanly without leaking its CEF browser.
         self.close_link_preview_quiet();
-        self.peek.hide_now();
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.close_site_info();
-        self.close_zoom_popover();
 
         let key = self.alloc_preview_key();
         let clean = url::strip_pdf_navpanes(url);
@@ -890,6 +890,17 @@ impl State {
 
     /// Runs a key's command by its keys.toml id (`bar.open`, `tab.3`, or any bar action id).
     pub fn shortcut(&mut self, id: &str, tx: &mut Tx) {
+        self.shortcut_from(id, crate::surfaces::OpenOrigin::WindowUi, tx);
+    }
+
+    pub(crate) fn shortcut_from(&mut self, id: &str, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) {
+        // Closing the open bar with its own shortcut (`bar.open`) is allowed even when Chromium
+        // delivered the key just as the bar took focus (`the_bar_key_from_the_page_closes_the_bar`).
+        // Any other late Chromium page shortcut is refused while a page-covering modal is active.
+        let closing_open_bar = id == "bar.open" && self.bar.open && self.bar.mode != BarMode::Find;
+        if origin == crate::surfaces::OpenOrigin::ChromiumEvent && self.has_page_covering_modal() && !closing_open_bar {
+            return;
+        }
         // A question on screen is answered first: nothing is kept or let go under it.
         if self.confirm.is_some() && (lointain_core::keys::page_first(id) || matches!(id, "space.let_go" | "agent.open")) {
             return;
@@ -946,10 +957,9 @@ impl State {
 
     /// Opens the in-place Downloads sidebar view without leaving the current web page.
     pub fn open_downloads_drawer(&mut self, tx: &mut rune::Tx) {
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
+        if !self.prepare_open(crate::surfaces::Surface::DownloadsDrawer, crate::surfaces::OpenOrigin::WindowUi, tx) {
+            return;
+        }
         if !self.sidebar {
             self.sidebar = true;
             self.sidebar_shown = 1.0;

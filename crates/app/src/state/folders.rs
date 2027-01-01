@@ -99,14 +99,9 @@ impl State {
 
     /// Opens the inline folder create or rename editor in the sidebar and focuses its text input.
     pub fn start_folder_editor(&mut self, folder: Option<FolderId>, section: Section, initial_tabs: Vec<TabId>, tx: &mut Tx) {
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.renaming = None;
-        self.clear_new_space();
-        self.close_appearance_picker();
-        self.close_site_info();
+        if !self.prepare_open(crate::surfaces::Surface::FolderEditor, crate::surfaces::OpenOrigin::WindowUi, tx) {
+            return;
+        }
         if !self.sidebar && !self.peek.is_visible() {
             self.sidebar = true;
             self.sidebar_anim = None;
@@ -228,23 +223,16 @@ impl State {
     /// Starts inline Space rename in the sidebar header for the current normal Space, preselecting
     /// its existing name and focusing the input.
     pub fn start_space_rename(&mut self, sid: SpaceId, tx: &mut Tx) {
-        if self.b.in_private() || sid != self.b.active_space {
+        if self.b.in_private() || sid != self.b.active_space || !self.b.space(sid).is_some_and(|s| !s.private) {
             return;
         }
-        let Some(sp) = self.b.space(sid).filter(|s| !s.private) else {
+        if !self.prepare_open(crate::surfaces::Surface::Renaming, crate::surfaces::OpenOrigin::WindowUi, tx) {
+            return;
+        }
+        let Some(sp) = self.b.space(sid).filter(|s| !s.private && sid == self.b.active_space) else {
             return;
         };
         let current_name = sp.name.clone();
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
-        self.folder_editor = None;
-        self.clear_new_space();
         if !self.sidebar && !self.peek.is_visible() {
             self.sidebar = true;
             self.sidebar_anim = None;
@@ -349,17 +337,9 @@ impl State {
     /// Starts inline New Space creation in the sidebar header (opened by footer `+`).
     /// Creates no Space until committed so Escape or blur leaves zero phantom Spaces.
     pub fn start_new_space(&mut self, tx: &mut Tx) {
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
-        self.folder_editor = None;
-        self.renaming = None;
-        self.renaming_focused = false;
+        if !self.prepare_open(crate::surfaces::Surface::CreatingSpace, crate::surfaces::OpenOrigin::WindowUi, tx) {
+            return;
+        }
         if !self.sidebar && !self.peek.is_visible() {
             self.sidebar = true;
             self.sidebar_anim = None;
@@ -385,18 +365,8 @@ impl State {
             return false;
         };
         self.clear_new_space();
-        self.link_status.clear();
-        self.close_link_preview_quiet();
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
+        self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);
         self.tab_selection.reset_all();
-        self.private_info_open = false;
         self.end_armed = None;
         self.b.new_space(&clean);
         crate::spaces_footer::reveal_active(self);

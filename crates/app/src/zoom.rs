@@ -97,14 +97,19 @@ impl State {
     /// - `auto_dismiss = true` (keyboard shortcuts): sets/restarts the 1.5s inactivity timer.
     /// - `auto_dismiss = false` (badge click / context menu): stays open until explicitly dismissed.
     pub fn open_zoom_popover(&mut self, tab: TabId, auto_dismiss: bool, tx: &mut Tx) {
+        let _ = self.open_zoom_popover_from(tab, auto_dismiss, crate::surfaces::OpenOrigin::WindowUi, tx);
+    }
+
+    pub(crate) fn open_zoom_popover_from(&mut self, tab: TabId, auto_dismiss: bool, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) -> bool {
         if self.is_native_tab(tab) {
-            return;
+            return false;
         }
-        self.dismiss_tab_menu_quiet();
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_nav_history();
-        self.private_info_open = false;
+        if !self.prepare_open(crate::surfaces::Surface::ZoomPopover, origin, tx) {
+            return false;
+        }
+        if self.b.tab(tab).is_none() || self.is_native_tab(tab) {
+            return false;
+        }
 
         let now = tx.clock();
         if let Some(pop) = &mut self.zoom_popover
@@ -119,7 +124,7 @@ impl State {
             }
             self.sync_zoom_host();
             tx.animated();
-            return;
+            return true;
         }
 
         let mut revealed_peek = false;
@@ -143,6 +148,7 @@ impl State {
         });
         self.sync_zoom_host();
         tx.animated();
+        true
     }
 
     /// Toggles the Zoom popover for the active non-native tab (used by clicking the zoom badge).
@@ -240,14 +246,13 @@ impl State {
     /// Focuses/selects the clicked split pane when needed and reveals the zoom popover.
     pub fn on_zoom_menu(&mut self, tab: u64, tx: &mut Tx) -> bool {
         let id = TabId(tab);
-        if self.b.tab(id).is_none() || self.is_native_tab(id) {
+        if self.b.tab(id).is_none() || self.is_native_tab(id) || self.has_page_covering_modal() {
             return false;
         }
         if self.b.current().active != Some(id) {
             self.page_focused(id);
         }
-        self.open_zoom_popover(id, false, tx);
-        true
+        self.open_zoom_popover_from(id, false, crate::surfaces::OpenOrigin::ChromiumEvent, tx)
     }
 
     /// Seeds real zoom state + optional open popover for deterministic headless scenes and tests.

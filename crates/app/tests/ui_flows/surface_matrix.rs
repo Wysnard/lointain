@@ -1,8 +1,9 @@
 //! Surface coordination matrix and taxonomy for `crates/app`.
 //!
-//! Track B roadmap context: B1 (this suite) characterizes current behaviour with zero production
-//! edits; B2 introduces the app-level surface coordinator; B3 migrates callers and unifies
-//! Escape and focus restoration.
+//! Track B roadmap context: B1 characterized baseline behaviour; B2 (`crates/app/src/surfaces.rs`)
+//! introduced the single app-level surface coordinator eliminating all 36 real-UI overlap pairs
+//! (`21 WIN + 16 CEF + 11 LATE`) and all 13 `unr` direct-call overlaps; B3 migrates any remaining
+//! callers and unifies Escape precedence and focus restoration.
 //!
 //! Companion module `tests/ui_flows/surface_lifecycle.rs` covers pending-vs-visible phases,
 //! full Escape precedence + IME guards, dismissal-vs-cancellation cleanup, per-surface focus
@@ -94,22 +95,24 @@ use rune::{Key, KeyEvent, Mods, Tx};
 
 /// Single source of truth for all 182 ordered transitions (row A -> col B).
 /// Parsed directly by every `matrix_from_*` test and `matrix_grid_is_well_formed_and_consistent`.
+/// Post-B2 (`crates/app/src/surfaces.rs`): 0 `WIN`, 0 `CEF`, 0 `LATE`, 0 `unr`; all 6 intentional
+/// `sidebar_keys` pause pairs (`int`) preserved.
 const SURFACE_GRID: &str = "\
                  bar find conf swit tab_ page site zoom nav_ link side rena crea fold
-bar                .   ok  ok!  ok!  ok-  ok!  unr LATE  ref LATE  ok*  ref  unr LATE
-find              ok    .  ok!  ok!  ok-  ok!  unr LATE  ref LATE  ok*  ref  unr LATE
-confirm          ok!  ok!    .  ok!  ok-  ok!  unr LATE  unr LATE  ref  unr  unr LATE
-switcher         ok!  ok!  ok!    .  ok-  ok!  unr LATE  unr  ok!  ok!  ok!  ok-  ok!
-tab_menu         ok!  ok!  ok!  ok!    .  ok!  ok-  ok!  ok-  ok!  ok!  ok!  ok-  ok!
-page_menu        ok!  ok!  ok!  ok!  ok-    .  unr LATE  unr  ok!  ok!  ok!  ok-  ok!
-site_info         ok   ok   ok   ok  ok-  CEF    .   ok   ok   ok   ok   ok   ok   ok
-zoom_popover      ok   ok   ok   ok  WIN   ok   ok    .   ok   ok   ok   ok   ok  WIN
-nav_history       ok   ok   ok   ok  WIN   ok  WIN   ok    .  CEF   ok   ok   ok  WIN
-link_preview      ok   ok   ok   ok  WIN   ok  WIN  WIN  WIN    .   ok  WIN  WIN  WIN
+bar                .   ok  ok!  ok-  ok-  ok-  ok-  ref  ref  ok-   ok  ok-  ok-  ok-
+find              ok    .  ok!  ok-  ok-  ok-  ok-  ref  ref  ok-   ok  ok-  ok-  ok-
+confirm          ok-  ok-    .  ok-  ok-  ok-  ref  ref  ref  ref  ref  ref  ref  ref
+switcher         ok-  ok-  ok!    .  ok-  ok-  ok-  ok-  ok-  ok-  ok-  ok-  ok-  ok-
+tab_menu         ok-  ok-  ok!  ok-    .  ok-  ok-  ok-  ok-  ok-  ok-  ok-  ok-  ok-
+page_menu        ok-  ok-  ok!  ok-  ok-    .  ok-  ok-  ok-  ok-  ok-  ok-  ok-  ok-
+site_info         ok   ok   ok   ok  ok-   ok    .   ok   ok   ok   ok   ok   ok   ok
+zoom_popover      ok   ok   ok   ok   ok   ok   ok    .   ok   ok   ok   ok   ok   ok
+nav_history       ok   ok   ok   ok   ok   ok   ok   ok    .   ok   ok   ok   ok   ok
+link_preview      ok   ok   ok   ok   ok   ok   ok   ok   ok    .   ok   ok   ok   ok
 sidebar_keys      ok   ok   ok  int  int  int  int  int  int   ok    .   ok  ok-   ok
-renaming         ok!  ok!  ok!  CEF   ok  unr  unr  CEF  WIN  CEF  ref    .   ok   ok
-creating_space   ok!  ok!  ok!  CEF   ok  CEF  WIN  WIN  WIN  CEF  ref  ok!    .   ok
-folder_editor    CEF  CEF  ok!  CEF  WIN  CEF  WIN  WIN  WIN  CEF  ref   ok   ok    .
+renaming         ok!  ok!  ok!  ok!   ok   ok   ok   ok   ok   ok  ok!    .   ok   ok
+creating_space   ok!  ok!  ok!  ok!   ok   ok   ok   ok   ok   ok  ok!  ok!    .   ok
+folder_editor    ok!  ok!  ok!  ok!   ok   ok   ok   ok   ok   ok  ok!   ok   ok    .
 ";
 
 // ---- Surface enum, Outcome tokens & grid parser -------------------------------------------------
@@ -951,9 +954,13 @@ fn matrix_grid_is_well_formed_and_consistent() {
         }
     }
     assert_eq!(pairs, 91, "C(14, 2) = 91 unordered pairs");
-    // The 6 intended `sidebar_keys` pause pairs stay stable across B2.
+    // Post-B2 invariants: zero accidental overlaps (WIN/CEF/LATE), zero unreachable direct overlaps (unr),
+    // and all 6 intended `sidebar_keys` pause pairs preserved.
     assert_eq!(pause_pairs, 6, "6 intentional sidebar_keys pause pairs");
-    assert!(win_pairs + cef_pairs + late_pairs <= 91);
+    assert_eq!(win_pairs, 0, "B2 coordinator must leave 0 WIN overlap pairs");
+    assert_eq!(cef_pairs, 0, "B2 coordinator must leave 0 CEF overlap pairs");
+    assert_eq!(late_pairs, 0, "B2 coordinator must leave 0 LATE overlap pairs");
+    assert_eq!(directed.get("unr").copied().unwrap_or(0), 0, "B2 coordinator must leave 0 unreachable direct overlaps");
 }
 
 // ---- Real-shortcut & scene-helper contrasts -----------------------------------------------------

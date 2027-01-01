@@ -380,7 +380,7 @@ impl State {
                     self.dirty = true;
                 }
             }
-            E::Shortcut(s) => self.shortcut(&s, tx),
+            E::Shortcut(s) => self.shortcut_from(&s, crate::surfaces::OpenOrigin::ChromiumEvent, tx),
             E::PopoverClosed => self.popover = None,
             E::DownloadRefused { tab } => crate::agent_task::refused(self, TabId(tab)),
             E::Download(d) => {
@@ -636,7 +636,7 @@ impl State {
                 }
             }
             E::LinkPreview { from, url, private } => {
-                self.open_link_preview(Some(TabId(from)), &url, private, tx);
+                self.open_link_preview_from(Some(TabId(from)), &url, private, crate::surfaces::OpenOrigin::ChromiumEvent, tx);
             }
             E::LinkPreviewEscape { key } => {
                 if self.link_preview.as_ref().is_some_and(|p| p.key == key) {
@@ -724,7 +724,7 @@ impl State {
                 return self.close_nav_history();
             }
             E::SwitcherStep { reverse } => {
-                crate::switcher::step(self, reverse, tx);
+                crate::switcher::step_from(self, reverse, crate::surfaces::OpenOrigin::ChromiumEvent, tx);
             }
             E::SwitcherCommit => {
                 crate::switcher::commit(self, tx);
@@ -736,7 +736,7 @@ impl State {
                 return crate::tab_numbers::on_held(self, held, tx);
             }
             E::PageContextMenu(ctx) => {
-                return self.open_page_menu(ctx, tx);
+                return self.open_page_menu_from(ctx, crate::surfaces::OpenOrigin::ChromiumEvent, tx);
             }
             E::PageContextMenuDismiss { req } => {
                 return self.on_page_menu_dismissed(req, tx);

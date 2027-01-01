@@ -237,11 +237,13 @@ impl State {
             tx.animated();
             return;
         }
+        if active_site(self).is_none() {
+            return;
+        }
+        if !self.prepare_open(crate::surfaces::Surface::SiteInfo, crate::surfaces::OpenOrigin::WindowUi, tx) {
+            return;
+        }
         let Some(site) = active_site(self) else { return };
-        self.dismiss_tab_menu_quiet();
-        self.close_appearance_picker();
-        self.close_zoom_popover();
-        self.private_info_open = false;
         self.engine.send(Command::ClosePopover);
 
         self.site_info_req = self.site_info_req.wrapping_add(1).max(1);

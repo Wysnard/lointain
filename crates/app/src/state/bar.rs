@@ -859,28 +859,14 @@ impl State {
     }
 
     pub fn open_bar(&mut self, mode: BarMode, tx: &mut Tx) {
-        if self.bar.open && self.bar.mode == BarMode::Find && mode != BarMode::Find {
-            crate::find::stop_active(self);
+        let _ = self.open_bar_from(mode, crate::surfaces::OpenOrigin::WindowUi, tx);
+    }
+
+    pub(crate) fn open_bar_from(&mut self, mode: BarMode, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) -> bool {
+        let surface = if mode == BarMode::Find { crate::surfaces::Surface::Find } else { crate::surfaces::Surface::Bar };
+        if !self.prepare_open(surface, origin, tx) {
+            return false;
         }
-        crate::agent_pill::leave_keys(self);
-        crate::sidebar_keys::end(self);
-        self.close_link_preview_quiet();
-        self.peek.hide_now();
-        self.hover_preview.dismiss_hard();
-        self.confirm = None;
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.renaming = None;
-        self.clear_new_space();
-        self.focused_tab = None;
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
-        self.open_menu.close();
-        self.copy_hint.dismiss();
-        self.private_info_open = false;
         let start = match mode {
             BarMode::Edit => self.b.active_tab().map(|t| t.url.clone()).unwrap_or_default(),
             BarMode::NewTab | BarMode::Find | BarMode::SplitWith | BarMode::NewSplit => String::new(),
@@ -918,6 +904,7 @@ impl State {
         self.bar.sel = self.first_sel();
         crate::sync_bar_overlay(self, false, tx);
         tx.animated();
+        true
     }
 
     pub fn close_bar(&mut self, tx: &mut Tx) {
