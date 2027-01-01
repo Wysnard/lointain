@@ -1000,10 +1000,15 @@ fn kept_link_swap_clears_nav_on_undo() {
     settle(&mut rt);
     deliver(&mut rt, &replay, Event::Loading { tab: t.0, loading: false, back: false, forward: true, secure: true });
     assert_eq!(rt.state.pages.nav(t).map(|n| (n.back, n.forward)), Some((false, true)));
+    // Hover a link with Find closed (`bar.open == false`, so `link_status::reconcile` will not
+    // clear it on its own): `hold_or_close` must clear the discarded newer page's link status.
+    deliver(&mut rt, &replay, Event::LinkStatus { tab: t.0, url: "https://newer-hover.example/".into(), pointer: None });
+    assert!(rt.state.link_status.active.is_some(), "link status active right before Undo");
 
     undo(&mut rt);
     settle(&mut rt);
     assert_eq!(rt.state.pages.nav(t).map(|n| (n.back, n.forward)), None, "set_newer_page_aside must clear newer page's nav on Undo");
+    assert_eq!(rt.state.link_status.active, None, "hold_or_close must clear newer page's link_status on kept-link Undo swap");
 }
 
 /// Regression (PR A2): when Undo swaps a kept link back to an older held page whose `zoom` or
@@ -1024,12 +1029,6 @@ fn kept_link_swap_clears_newer_zoom_secure_and_pending() {
     deliver(&mut rt, &replay, Event::Zoom { tab: t.0, percent: 150, can_in: true, can_out: true });
     rt.state.pages.mark_transient_download(t);
     rt.state.pages.record_hint_question(999, t);
-    rt.state.link_status.active = Some(lointain::link_status::ActiveStatus {
-        tab: t,
-        raw_url: "https://newer-hover.example/".into(),
-        formatted: lointain_core::link_status::format_link_url("https://newer-hover.example/").unwrap(),
-        dodge_right: false,
-    });
     rt.update(|s, tx| {
         lointain::find::open(s, tx);
         s.bar.query = rune::TextEdit::new("draft");
@@ -1040,6 +1039,15 @@ fn kept_link_swap_clears_newer_zoom_secure_and_pending() {
     assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 4, active: 2 }));
     rt.state.navigate_active("https://kept.example/pending");
     settle(&mut rt);
+    // Set hovered link status right before Undo (after opening Find / navigating) so `hold_or_close`
+    // itself is what clears it.
+    rt.state.link_status.active = Some(lointain::link_status::ActiveStatus {
+        tab: t,
+        raw_url: "https://newer-hover.example/".into(),
+        formatted: lointain_core::link_status::format_link_url("https://newer-hover.example/").unwrap(),
+        dodge_right: false,
+    });
+    assert!(rt.state.link_status.active.is_some(), "link status must still be active right before Undo");
 
     let sent = sent_by(&mut rt, &replay, undo);
     let mut leaked = Vec::new();
@@ -1067,6 +1075,12 @@ fn kept_link_swap_clears_newer_zoom_secure_and_pending() {
     assert!(
         leaked.is_empty(),
         "kept-link Undo swap must clear all newer page metadata atomically; leaked: {leaked:?}"
+    );
+    let stop_pos = sent.iter().position(|c| c == &Command::StopFinding(t.0));
+    let hold_pos = sent.iter().position(|c| matches!(c, Command::HoldTab { tab, .. } if *tab == t.0));
+    assert!(
+        matches!((stop_pos, hold_pos), (Some(s), Some(h)) if s < h),
+        "hold_or_close must send StopFinding before HoldTab so held pages keep no stale highlights: {sent:?}"
     );
     assert!(
         sent.contains(&Command::Find { tab: t.0, text: "draft".into(), forward: true, next: false }),

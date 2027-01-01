@@ -1,19 +1,19 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay -- held_pages::held_page_preserves_metadata held_pages::held_page_edge_cases held_pages::restoring_shelved_folder_or_reopening_tab held_pages::late_events_for_released held_pages::download_survives_held_page held_pages::kept_link_swap_clears_nav_on_undo held_pages::kept_link_swap_clears_newer_zoom_secure_and_pending held_pages::undo_clears_error_screen_over_a_restored_kept_link incognito::end_private_tears_down_live_held incognito::known_bug_reopening_private_session_leaks_prior_sessions_download space_jars::quick_preview_promoted_into_space space_jars::rehome_pages_recreates_only space_jars::dropping_one_spaces_jar space_jars::moving_searched_tab_to_another_jar agent_pages::closing_and_undoing_an_agent_run_tab agent_pages::known_bug_undo_drops_finished_agent_run_tab_from_run_left_and_run_tabs && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- link_preview::preview_events_replacement sleeping_tabs::cleanup_parity_ sleeping_tabs::put_to_sleep_clears_transient_download_hint_questions_find_and_link_status sleeping_tabs::late_events_for_slept_tab sleeping_tabs::late_site_info_and_nav_history sleeping_tabs::late_find_link_status_and_busy
-# defect: crates/app/src/held.rs:343 edit: held page restores into a tab in a different cookie jar
+# defect: crates/app/src/held.rs:349 edit: held page restores into a tab in a different cookie jar
 # exit: 101
-# digest: 3442982b1c204ba9
-FAIL  page-lifecycle-app. a planted defect made the check fail at crates/app/src/held.rs:343: edit: held page restores into a tab in a different cookie jar (exit 101)
+# digest: 473e2e69c85317c4
+FAIL  page-lifecycle-app. a planted defect made the check fail at crates/app/src/held.rs:349: edit: held page restores into a tab in a different cookie jar (exit 101)
 running 16 tests
 rune: unkeyed sibling shift under "inline-root/main-layer" (1 -> 2 unkeyed children; reused "inline-root/main-layer/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
-........ 8/16
+...... 6/16
 held_pages::restoring_shelved_folder_or_reopening_tab_into_different_jar_closes_held_page_and_opens_afresh --- FAILED
-.......
+.........
 failures:
 
 ---- held_pages::restoring_shelved_folder_or_reopening_tab_into_different_jar_closes_held_page_and_opens_afresh stdout ----
 
-thread 'held_pages::restoring_shelved_folder_or_reopening_tab_into_different_jar_closes_held_page_and_opens_afresh' (43772565) panicked at crates/app/tests/engine_replay/held_pages.rs:812:5:
+thread 'held_pages::restoring_shelved_folder_or_reopening_tab_into_different_jar_closes_held_page_and_opens_afresh' (44262954) panicked at crates/app/tests/engine_replay/held_pages.rs:812:5:
 jar mismatch must close held page: [PromoteTab { from: 1729382256910270465, to: 8 }, SetAudioMuted { tab: 8, muted: false }]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -21,6 +21,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     held_pages::restoring_shelved_folder_or_reopening_tab_into_different_jar_closes_held_page_and_opens_afresh
 
-test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 243 filtered out; finished in 0.08s
+test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 243 filtered out; finished in 0.32s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

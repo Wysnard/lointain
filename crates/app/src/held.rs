@@ -188,6 +188,7 @@ impl State {
             self.engine.send(Command::CloseTab(id.0));
             return None;
         };
+        let had_find = self.find.tab == Some(id);
         self.link_status.clear_tab(id);
         crate::find::on_page_gone(self, id);
         // The last private page takes the session with it: nothing of it may wait.
@@ -196,6 +197,9 @@ impl State {
         if session_over || broken {
             self.engine.send(Command::CloseTab(id.0));
             return None;
+        }
+        if had_find {
+            self.engine.send(Command::StopFinding(id.0));
         }
         self.held.seq += 1;
         let key = HELD_BASE + self.held.seq;

@@ -1689,31 +1689,37 @@
   "file": "crates/app/src/held.rs",
   "find": "        crate::find::on_page_gone(self, id);",
   "replace": "        { let _ = (&(self), &(id),); };",
-  "why": "crates/app/src/held.rs:192 crate::find::on_page_gone(self, id) does nothing"
+  "why": "crates/app/src/held.rs:193 crate::find::on_page_gone(self, id) does nothing"
  },
  {
   "file": "crates/app/src/held.rs",
   "find": "        if session_over || broken {\n            self.engine.send(Command::CloseTab(id.0));\n            return None;",
   "replace": "        if session_over || broken {\n            { let _ = (&(Command::CloseTab(id.0)),); };\n            return None;",
-  "why": "crates/app/src/held.rs:197 self.engine.send(Command::CloseTab(id.0)) does nothing"
+  "why": "crates/app/src/held.rs:198 self.engine.send(Command::CloseTab(id.0)) does nothing"
+ },
+ {
+  "file": "crates/app/src/held.rs",
+  "find": "            self.engine.send(Command::StopFinding(id.0));",
+  "replace": "            { let _ = (&(Command::StopFinding(id.0)),); };",
+  "why": "crates/app/src/held.rs:202 self.engine.send(Command::StopFinding(id.0)) does nothing"
  },
  {
   "file": "crates/app/src/held.rs",
   "find": "        self.engine.send(Command::HoldTab { tab: id.0, hold: key, req: self.held.seq });",
   "replace": "        { let _ = (&(Command::HoldTab { tab: id.0, hold: key, req: self.held.seq }),); };",
-  "why": "crates/app/src/held.rs:202 self.engine.send(Command::HoldTab { tab: id.0, hold: key, req: self.held.seq }) does nothing"
+  "why": "crates/app/src/held.rs:206 self.engine.send(Command::HoldTab { tab: id.0, hold: key, req: self.held.seq }) does nothing"
  },
  {
   "file": "crates/app/src/held.rs",
   "find": "        self.engine.send(Command::CloseTab(h.key));",
   "replace": "        { let _ = (&(Command::CloseTab(h.key)),); };",
-  "why": "crates/app/src/held.rs:230 self.engine.send(Command::CloseTab(h.key)) does nothing"
+  "why": "crates/app/src/held.rs:234 self.engine.send(Command::CloseTab(h.key)) does nothing"
  },
  {
   "file": "crates/app/src/held.rs",
   "find": "        self.engine.send(Command::PromoteTab { from: h.key, to: id.0 });",
   "replace": "        { let _ = (&(Command::PromoteTab { from: h.key, to: id.0 }),); };",
-  "why": "crates/app/src/held.rs:353 self.engine.send(Command::PromoteTab { from: h.key, to: id.0 }) does nothing"
+  "why": "crates/app/src/held.rs:357 self.engine.send(Command::PromoteTab { from: h.key, to: id.0 }) does nothing"
  },
  {
   "file": "crates/app/src/history/mod.rs",

@@ -943,4 +943,25 @@ fn moving_searched_tab_to_another_jar_clears_stale_find_count_and_searches_activ
         sent.contains(&Command::Find { tab: work_tab.0, text: "needle".into(), forward: true, next: false }),
         "Find must re-search the newly created page after clear_space_logins rehome: {sent:?}"
     );
+
+    // 4. Page self-close (`Event::Closed` -> `close_for_good` -> `forget_tab`, bypassing
+    //    `hold_or_close`) while Find is open must clear stale `find.found` and immediately search
+    //    the surviving neighbor tab.
+    let work_stay = rt.state.open_new_tab("https://work-stay.example/").unwrap();
+    rt.state.select(work_tab);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Found { tab: work_tab.0, count: 9, active: 4, last: true });
+    assert_eq!(rt.state.find.tab, Some(work_tab));
+    assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 9, active: 4 }));
+
+    let from = replay.borrow().sent.len();
+    deliver(&mut rt, &replay, Event::Closed(work_tab.0));
+    let sent = replay.borrow().sent[from..].to_vec();
+    assert_eq!(rt.state.b.current().active, Some(work_stay));
+    assert_eq!(rt.state.find.found, None, "Event::Closed via forget_tab must clear stale find.found");
+    assert_eq!(rt.state.find.tab, Some(work_stay), "Find must bind to surviving neighbor tab");
+    assert!(
+        sent.contains(&Command::Find { tab: work_stay.0, text: "needle".into(), forward: true, next: false }),
+        "Event::Closed while Find is open must immediately search surviving neighbor tab: {sent:?}"
+    );
 }

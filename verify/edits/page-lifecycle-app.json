@@ -106,5 +106,17 @@
     "find": "        let page = match occ.remove() {\n            PageEntry::Live(page) => page,\n            PageEntry::Detached(_) => unreachable!(\"checked is_live above\"),\n        };\n        self.purge_hints(id);\n        Some(page)",
     "replace": "        let page = match occ.remove() {\n            PageEntry::Live(page) => page,\n            PageEntry::Detached(_) => unreachable!(\"checked is_live above\"),\n        };\n        Some(page)",
     "why": "take_live leaves pending hint_questions behind when a page sleeps or is held"
+  },
+  {
+    "file": "crates/app/src/held.rs",
+    "find": "        let had_find = self.find.tab == Some(id);\n        self.link_status.clear_tab(id);\n        crate::find::on_page_gone(self, id);",
+    "replace": "        let had_find = self.find.tab == Some(id);\n        crate::find::on_page_gone(self, id);",
+    "why": "hold_or_close leaks hovered link_status on kept-link Undo swap"
+  },
+  {
+    "file": "crates/app/src/state/folders.rs",
+    "find": "        self.link_status.clear_tab(id);\n        crate::find::on_page_gone(self, id);",
+    "replace": "        self.link_status.clear_tab(id);\n        if self.find.tab == Some(id) {\n            self.find.tab = None;\n        }",
+    "why": "forget_tab clears find.tab without resetting find.found/searched on Event::Closed"
   }
 ]
