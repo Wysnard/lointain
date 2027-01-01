@@ -85,6 +85,8 @@ impl State {
             return;
         };
         self.settle_runs();
+        // Another Space comes up: a link preview stayed over the one left, as on any switch.
+        self.close_link_preview_quiet();
         let ids: Vec<TabId> = self.b.space(new_space_id).map(|s| s.ordered().collect()).unwrap_or_default();
         self.bring_back_shelved(id, &ids);
         self.closed_back_with_space(id, new_space_id);

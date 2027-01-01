@@ -847,7 +847,7 @@ fn dropping_one_spaces_jar_spares_other_spaces_live_and_held_pages() {
 }
 
 /// Regression (PR A2 Pass 1): moving the tab currently searched by an open Find pill into a Space
-/// with another cookie jar (which calls `rehome_pages` -> `sleep::let_page_go` -> `put_to_sleep`)
+/// with another cookie jar (which calls `rehome_pages` -> `sleep_live_page`)
 /// must immediately clear stale `find.found` counts and trigger a fresh `Command::Find` on the
 /// newly active tab — both on a direct move and after a delayed `AskBusy` move answer.
 #[test]

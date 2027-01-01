@@ -156,27 +156,51 @@
     "why": "install_restored_page leaves newer page's favicon when restored draft had none"
   },
   {
-    "file": "crates/app/src/page_lifecycle.rs",
-    "find": "            if self.preview_ground() == ground {\n                return;\n            }\n",
-    "replace": "",
-    "why": "an Undo that leaves the view alone closes the open LinkPreview"
-  },
-  {
-    "file": "crates/app/src/page_lifecycle.rs",
-    "find": "            self.close_link_preview_quiet();\n        } else if !wants_keys {",
-    "replace": "        } else if !wants_keys {",
-    "why": "an Undo that changes the view leaves the LinkPreview open over another page"
-  },
-  {
-    "file": "crates/app/src/drag.rs",
-    "find": "        self.keys_after_undo(ground, had_page, wants_keys);",
-    "replace": "        self.keys_after_undo(None, had_page, wants_keys);",
-    "why": "an Undo gives the keys to the page under an open LinkPreview"
-  },
-  {
     "file": "crates/app/src/shelf.rs",
     "find": "    pub(crate) fn reopen_closed(&mut self, i: usize) {\n        self.close_link_preview_quiet();\n        let c = self.closed.remove(i);",
     "replace": "    pub(crate) fn reopen_closed(&mut self, i: usize) {\n        let c = self.closed.remove(i);",
     "why": "reopen_closed leaves neighbour LinkPreview open over reopened tab"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "            Some(t) => crate::sleep::in_view(self).contains(&Some(t)),",
+    "replace": "            Some(_) => true,",
+    "why": "a LinkPreview outlives the page it came from leaving the view"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "            Some(t) => crate::sleep::in_view(self).contains(&Some(t)),",
+    "replace": "            Some(_) => false,",
+    "why": "any move or Undo closes an open LinkPreview"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "            self.engine.send(Command::FocusPage(p.key));\n        } else {",
+    "replace": "        } else {",
+    "why": "a LinkPreview that stays is not given the keys back"
+  },
+  {
+    "file": "crates/app/src/drag.rs",
+    "find": "        if self.keys_to_link_preview() {\n            return;\n        }\n",
+    "replace": "",
+    "why": "a move or Undo gives the keys to the page under an open LinkPreview"
+  },
+  {
+    "file": "crates/app/src/drag.rs",
+    "find": "        if self.undo_move_inner() || had_preview {",
+    "replace": "        if self.undo_move_inner() {",
+    "why": "an Undo that asks for no keys leaves them with the notice, not the LinkPreview"
+  },
+  {
+    "file": "crates/app/src/tab_menu.rs",
+    "find": "        if was_active_here || self.link_preview.is_some() {",
+    "replace": "        if was_active_here {",
+    "why": "a menu move of a background tab takes the keys from an open LinkPreview"
+  },
+  {
+    "file": "crates/app/src/state/tabs.rs",
+    "find": "        self.close_link_preview_quiet();\n        let ids: Vec<TabId> = self.b.space(new_space_id)",
+    "replace": "        let ids: Vec<TabId> = self.b.space(new_space_id)",
+    "why": "a Space coming back leaves the LinkPreview open over it"
   }
 ]

@@ -30,13 +30,12 @@
 //!   differences.
 
 use lointain_core::url;
-use lointain_core::{JarId, SpaceId, Tab, TabId};
+use lointain_core::{JarId, Tab, TabId};
 use lointain_engine::{Command, Event, TabKey};
 use rune::Tx;
 
 use crate::link_preview::PreviewPageMut;
 use crate::pages::LivePage;
-use crate::sleep::View;
 use crate::state::State;
 
 /// Metadata carried when promoting a held Chromium page back onto a tab (`held.rs`).
@@ -98,25 +97,21 @@ impl State {
         }
     }
 
-    /// What an open `LinkPreview` stands over: the Space and the pages in view. `None` without one.
-    pub(crate) fn preview_ground(&self) -> Option<(SpaceId, View)> {
-        self.link_preview.as_ref().map(|_| (self.b.active_space, crate::sleep::in_view(self)))
-    }
-
-    /// Where the keys go after an Undo. A `LinkPreview` that was open (`ground`) stays, with the
-    /// keys, while the same pages are under it. Otherwise it is closed and the page now on screen
-    /// takes them. Without one, that page takes them when the Undo asked (`wants_keys`).
-    pub(crate) fn keys_after_undo(&mut self, ground: Option<(SpaceId, View)>, had_page: bool, wants_keys: bool) {
-        if ground.is_some() {
-            if self.preview_ground() == ground {
-                return;
-            }
+    /// For after the sidebar changed (a move, a drop, an Undo). A `LinkPreview` belongs to the
+    /// page it was opened from: while that page is in view it stays and takes the keys, and once
+    /// it is out of view, whatever took it, the preview closes. True when one stays.
+    pub(crate) fn keys_to_link_preview(&mut self) -> bool {
+        let Some(p) = &self.link_preview else { return false };
+        let stays = match p.source_tab {
+            Some(t) => crate::sleep::in_view(self).contains(&Some(t)),
+            None => p.source_space == self.b.active_space,
+        };
+        if stays {
+            self.engine.send(Command::FocusPage(p.key));
+        } else {
             self.close_link_preview_quiet();
-        } else if !wants_keys {
-            return;
         }
-        // A preview that closed here had the keys: they are placed even with no page before or after.
-        self.keys_to_page(had_page || ground.is_some());
+        stays
     }
 
     // ---- 1. Sleep transition ----------------------------------------------------------------

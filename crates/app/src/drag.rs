@@ -719,8 +719,14 @@ impl State {
     }
 
     /// Gives the keys to the page on screen, making it first when needed; with no page here,
-    /// the browser takes them when a page had them (`had_page`).
+    /// the browser takes them when a page had them (`had_page`). A link preview over it comes
+    /// first ([`State::keys_to_link_preview`]).
     pub(crate) fn keys_to_page(&mut self, had_page: bool) {
+        let had_preview = self.link_preview.is_some();
+        if self.keys_to_link_preview() {
+            return;
+        }
+        let had_page = had_page || had_preview;
         match self.b.current().active {
             Some(a) if self.is_native_tab(a) => self.engine.send(lointain_engine::Command::FocusUi),
             Some(a) => {
@@ -795,11 +801,12 @@ impl State {
     /// restoring a Markers browser snapshot), closing any CEF pages no longer open and refocusing.
     pub fn undo_move(&mut self) {
         let moved_in = crate::migrate::can_take_back(self);
-        // An open link preview has the keys, and keeps them while the Undo leaves what is under it.
-        let ground = self.preview_ground();
+        // An open link preview had the keys: they are placed again even when the Undo asks for none.
+        let had_preview = self.link_preview.is_some();
         let had_page = self.b.current().active.is_some();
-        let wants_keys = self.undo_move_inner();
-        self.keys_after_undo(ground, had_page, wants_keys);
+        if self.undo_move_inner() || had_preview {
+            self.keys_to_page(had_page || had_preview);
+        }
         if moved_in {
             crate::migrate::taken_back(self);
         }

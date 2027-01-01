@@ -662,6 +662,8 @@ fn shelf_auto_expiry_releases_held_pages_and_drops_jar() {
     );
 }
 
+// ---- what a kept page carries and what ends its wait ----------------------------------------------------------
+
 /// Held pages snapshot and preserve full per-page metadata (`nav`, `secure`, `zoom`, `favicons`,
 /// `favicon_origin`, `audio`), absorb live Chromium updates while waiting under `HELD_BASE + n`
 /// without mutating any open tab, and restore the updated metadata on `PromoteTab`.
@@ -985,8 +987,10 @@ fn download_survives_held_page_closure_and_preserves_retry_jar() {
     assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Downloaded data.csv"));
 }
 
+// ---- a kept link taking an earlier page back ------------------------------------------------------------------
+
 /// Invariant: when Undo swaps a kept link back to an older held page (`set_newer_page_aside` +
-/// `give_page`), the newer page's `nav` state is cleared so back/forward buttons do not leak from
+/// `install_restored_page`), the newer page's `nav` state is cleared so back/forward buttons do not leak from
 /// the discarded page.
 #[test]
 fn kept_link_swap_clears_nav_on_undo() {
@@ -1042,7 +1046,7 @@ fn kept_link_swap_clears_newer_zoom_secure_and_pending() {
     rt.state.navigate_active("https://kept.example/pending");
     settle(&mut rt);
     // Seed newer page's icon and hover-preview thumbnail right before Undo (after `navigate_active`)
-    // so `give_page` itself must clear them when restoring the iconless, silent, unmuted draft.
+    // so `install_restored_page` itself must clear them when restoring the iconless, silent, unmuted draft.
     let newer_px = rune::Pixels::from_rgba(1, 1, vec![11, 22, 33, 255]);
     let newer_nav_gen = rt.state.hover_preview.nav_gen(t);
     let newer_url = rt.state.b.tab(t).unwrap().url.clone();
@@ -1203,7 +1207,7 @@ fn undo_cancels_pending_sleep_on_replaced_kept_link() {
     assert!(rt.state.sleep_tab(t, now), "out-of-view loaded kept link starts sleeping");
     assert!(rt.state.sleep.is_snapping(t), "newer page is waiting for its final Snapshot");
 
-    // Press Undo within the 2-second snapshot window: `give_page` -> `sleep.woke(t)` must cancel
+    // Press Undo within the 2-second snapshot window: `install_restored_page` -> `sleep.woke(t)` must cancel
     // the newer page's pending sleep (`snapping` and `asked`).
     let sent = sent_by(&mut rt, &replay, |rt| {
         assert_eq!(rt.state.visible_toast().and_then(|t| t.action.clone()), Some(lointain_core::toast::ToastAction::Undo), "Undo is on offer");
@@ -1230,7 +1234,7 @@ fn undo_cancels_pending_sleep_on_replaced_kept_link() {
 }
 
 /// Regression (PR A3): when Undo swaps a kept link back to an older held page (`set_newer_page_aside`
-/// + `give_page`), any tab-bound page popovers (`site_info`, `zoom_popover`, `nav_history`) open on
+/// + `install_restored_page`), any tab-bound page popovers (`site_info`, `zoom_popover`, `nav_history`) open on
 /// the replaced newer page are detached immediately via `detach_page_ui` so stale popovers never
 /// survive over the restored draft.
 #[test]
@@ -1292,6 +1296,8 @@ fn kept_link_swap_closes_stale_site_info_zoom_and_nav_history_popovers() {
     assert!(!rt.state.zoom_host_open, "zoom host flag must sync closed");
     assert!(replay.borrow().host.contains(&Host::NavHistoryOpen(false)), "nav_history host must sync closed");
 }
+
+// ---- the link preview through Undo, moves and what comes back --------------------------------------------------
 
 /// Regression (PR A3 Pass 1 finding 1): if a kept link is closed with typed text, reopened, and a
 /// LinkPreview is opened from that newer page, pressing Undo closes the LinkPreview before
@@ -1378,15 +1384,15 @@ fn undo_and_reopen_close_link_preview_opened_from_neighbor_tab() {
     );
 }
 
-/// An Undo that leaves what is under a link preview leaves the preview alone, keys and all:
-/// Spaces going back in order, a tab coming back from another Space, and a page returning out of
-/// view all happen behind it.
+/// What happens behind a link preview leaves it alone, keys and all: Spaces going back in order,
+/// a background tab moved away or coming back, a closed page returning out of view.
 #[test]
 fn an_undo_elsewhere_leaves_the_link_preview_open_with_the_keys() {
     let (mut rt, replay) = live();
     let a = open(&mut rt, "https://under-preview.example/");
     let b = open(&mut rt, "https://elsewhere.example/");
     let d = open(&mut rt, "https://behind.example/draft");
+    let e = open(&mut rt, "https://menu-moved.example/");
     rt.state.select(a);
     settle(&mut rt);
     let work = rt.state.b.new_space_background("Work");
@@ -1394,7 +1400,8 @@ fn an_undo_elsewhere_leaves_the_link_preview_open_with_the_keys() {
     let lp = rt.state.link_preview.as_ref().expect("preview open").key;
     let untouched = |rt: &Runtime<State>, sent: &[Command], what: &str| {
         assert_eq!(rt.state.link_preview.as_ref().map(|p| p.key), Some(lp), "{what}: the preview stays");
-        assert!(!sent.iter().any(|c| matches!(c, Command::FocusPage(_) | Command::FocusUi)), "{what}: it keeps the keys: {sent:?}");
+        let keys: Vec<&Command> = sent.iter().filter(|c| matches!(c, Command::FocusPage(_) | Command::FocusUi)).collect();
+        assert!(!keys.is_empty() && keys.iter().all(|c| **c == Command::FocusPage(lp)), "{what}: it has the keys, nothing under it: {sent:?}");
     };
 
     assert!(rt.state.commit_space_reorder(work, 0));
@@ -1402,14 +1409,22 @@ fn an_undo_elsewhere_leaves_the_link_preview_open_with_the_keys() {
     assert_eq!(rt.state.b.spaces.last().map(|s| s.id), Some(work), "the order is back");
     untouched(&rt, &sent, "reorder Spaces");
 
-    rt.state.drop_tab(b, lointain::drag::Spot::Space(work));
-    let req = lointain::jars::MOVE_REQ_BASE + 1;
-    deliver(&mut rt, &replay, Event::Busy { tab: b.0, req, busy: false });
+    let sent = sent_by(&mut rt, &replay, |rt| {
+        rt.state.drop_tab(b, lointain::drag::Spot::Space(work));
+        deliver(rt, &replay, Event::Busy { tab: b.0, req: lointain::jars::MOVE_REQ_BASE + 1, busy: false });
+    });
     assert_eq!(rt.state.b.tab(b).map(|t| t.space), Some(work), "moved");
-    assert!(rt.state.link_preview.is_some(), "the move itself leaves the preview");
+    untouched(&rt, &sent, "a background tab moved to another Space");
     let sent = sent_by(&mut rt, &replay, undo);
     assert_ne!(rt.state.b.tab(b).map(|t| t.space), Some(work), "moved back");
     untouched(&rt, &sent, "a background tab back from another Space");
+
+    let sent = sent_by(&mut rt, &replay, |rt| {
+        rt.state.move_tab_to_space_by_id(e, work);
+        deliver(rt, &replay, Event::Busy { tab: e.0, req: lointain::jars::MOVE_REQ_BASE + 2, busy: false });
+    });
+    assert_eq!(rt.state.b.tab(e).map(|t| t.space), Some(work), "moved from its menu");
+    untouched(&rt, &sent, "a background tab moved from its menu");
 
     rt.state.close(d);
     answer(&mut rt, &replay, 1, "typing");
@@ -1417,6 +1432,63 @@ fn an_undo_elsewhere_leaves_the_link_preview_open_with_the_keys() {
     let sent = sent_by(&mut rt, &replay, undo);
     assert!(sent.iter().any(|c| matches!(c, Command::PromoteTab { to, .. } if *to == d.0)), "its page is back: {sent:?}");
     untouched(&rt, &sent, "a background tab closed and brought back");
+}
+
+/// A link preview belongs to the page it was opened from: moved to another Space, by a drag or
+/// from its menu, that page takes the preview with it, and the keys go to the page then in view.
+/// Undo brings the page back with no preview to lose.
+#[test]
+fn moving_the_page_under_a_link_preview_away_closes_it() {
+    for how in ["drag", "menu"] {
+        let (mut rt, replay) = live();
+        let b = open(&mut rt, "https://left-behind.example/");
+        let a = open(&mut rt, "https://under-preview.example/");
+        let work = rt.state.b.new_space_background("Work");
+        deliver(&mut rt, &replay, Event::LinkPreview { from: a.0, url: "https://preview.example/".into(), private: false });
+        let lp = rt.state.link_preview.as_ref().expect("preview open").key;
+
+        let sent = sent_by(&mut rt, &replay, |rt| {
+            match how {
+                "drag" => rt.state.drop_tab(a, lointain::drag::Spot::Space(work)),
+                _ => rt.state.move_tab_to_space_by_id(a, work),
+            }
+            deliver(rt, &replay, Event::Busy { tab: a.0, req: lointain::jars::MOVE_REQ_BASE + 1, busy: false });
+        });
+        assert_eq!(rt.state.b.tab(a).map(|t| t.space), Some(work), "{how}: moved");
+        assert!(rt.state.link_preview.is_none() && sent.contains(&Command::CloseTab(lp)), "{how}: no preview over another page: {sent:?}");
+        let keys = sent.iter().rev().find(|c| matches!(c, Command::FocusPage(_) | Command::FocusUi));
+        assert_eq!(keys, Some(&Command::FocusPage(b.0)), "{how}: the page now in view has the keys: {sent:?}");
+
+        let sent = sent_by(&mut rt, &replay, undo);
+        assert_ne!(rt.state.b.tab(a).map(|t| t.space), Some(work), "{how}: moved back");
+        assert!(rt.state.link_preview.is_none() && !sent.contains(&Command::CloseTab(lp)), "{how}: nothing left to close: {sent:?}");
+    }
+}
+
+/// A Space brought back by ⇧⌘T closes a preview left over the Space on screen, also when none of
+/// its pages was kept.
+#[test]
+fn a_space_coming_back_closes_the_link_preview() {
+    let (mut rt, replay) = live();
+    let a = open(&mut rt, "https://under-preview.example/");
+    let home = rt.state.b.active_space;
+    let work = rt.state.b.new_space_background("Work");
+    rt.state.switch_space(work);
+    open(&mut rt, "https://in-work.example/");
+    rt.state.switch_space(home);
+    rt.state.archive_space(work);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Busy { tab: HELD_BASE + 1, req: 1, busy: false });
+    assert!(rt.state.b.space(work).is_none() && rt.state.held.is_empty(), "let go, and no page kept");
+    deliver(&mut rt, &replay, Event::LinkPreview { from: a.0, url: "https://preview.example/".into(), private: false });
+    let lp = rt.state.link_preview.as_ref().expect("preview open").key;
+
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.reopen());
+    assert!(rt.state.link_preview.is_none(), "another Space is in view");
+    assert_ne!(rt.state.b.active_space, home, "its Space is back and on screen");
+    let closed = sent.iter().position(|x| x == &Command::CloseTab(lp));
+    let made = sent.iter().position(|x| matches!(x, Command::CreateTab { url, .. } if url == "https://in-work.example/"));
+    assert!(closed.is_some() && made.is_some() && closed < made, "closed before the Space's page is made: {sent:?}");
 }
 
 /// An Undo that puts another page in view closes the preview before that page is made and takes
