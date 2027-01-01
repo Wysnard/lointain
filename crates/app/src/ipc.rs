@@ -880,14 +880,14 @@ fn step_page_active(
     op: PageOp,
     origin: Instant,
     read_run: Option<(lointain_core::FolderId, TabId, String)>,
-    type_guard: Option<TypeGuard>,
+    mut type_guard: Option<TypeGuard>,
     reply: mpsc::Sender<IpcResponse>,
     event: OpEvent<'_>,
     now: Instant,
 ) -> (Option<ActiveOp>, Option<Duration>) {
     if let OpEvent::CdpResult { id, .. } = event
         && let Some(stage) = op.type_guard_stage(id)
-        && let Some(guard) = type_guard
+        && let Some(guard) = type_guard.take()
     {
         if guard.caller.load(Ordering::Acquire) {
             return (None, None);
@@ -899,12 +899,7 @@ fn step_page_active(
         };
         match agent_policy::check_type_origin_drift(&guard.pin, &current_url, text, s.runs.egress(guard.fid)) {
             OriginDrift::Unchanged => {
-                let now_ms = now.saturating_duration_since(origin).as_millis().min(u64::MAX as u128) as u64;
-                let is_snapshot = op.is_snapshot();
-                let (next, effects) = op.step(event, now_ms, &mut next_cdp_id);
-                let wake = apply_page_effects(s, effects, is_snapshot, &read_run, &reply);
-                let active = next.map(|op| ActiveOp::Page { op, origin, read_run, type_guard: Some(guard), reply });
-                return (active, wake);
+                type_guard = Some(guard);
             }
             OriginDrift::Rehold { hold, new_pin } if stage == TypeGuardStage::BeforeInsertText => {
                 let held = hold_egress_op(s, guard.fid, hold, Some(new_pin), guard.req, guard.caller, reply);
@@ -1209,17 +1204,9 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                             if let Some(g) = s.runs.egress_mut(fid) {
                                 g.consume_confirmation(&egress_key);
                             }
-                            let (mut resp, changed) = agent_folder(s, fid, cmd, tx.clock());
-                            if changed {
+                            if finish_agent_folder(s, fid, cmd, tx.clock(), reply) {
                                 s.dirty = true;
                             }
-                            if let Some(data) = resp.data.as_mut().filter(|d| d.is_object()) {
-                                let added = crate::agent_task::take_added(s, fid);
-                                if !added.is_empty() {
-                                    data["added"] = serde_json::json!(added);
-                                }
-                            }
-                            let _ = reply.send(resp);
                         }
                         IpcRequest::Goto { tab: Some(id), url, timeout_ms } => {
                             if let Some(g) = s.runs.egress_mut(fid) {
@@ -1380,35 +1367,16 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                         let _ = reply.send(IpcResponse::err(e));
                         return false;
                     }
-                    if let Some(egress) = s.runs.egress(fid).and_then(|g| g.check(&lointain_core::agent_egress::EgressAction::Open { url: nav_url.clone() })) {
+                    if let Some(egress) = agent_policy::check_open_egress(s.runs.egress(fid), &nav_url) {
                         let _serving = Serving::start(token.0, None);
                         let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
                         let op = hold_egress_op(s, fid, egress, None, Box::new(IpcRequest::Folder { cmd: FolderCmd::Open { url: nav_url } }), caller, reply);
                         push_op(op);
                         return true;
                     }
-                    let (mut resp, changed) = agent_folder(s, fid, FolderCmd::Open { url: nav_url }, tx.clock());
-                    if let Some(data) = resp.data.as_mut().filter(|d| d.is_object()) {
-                        let added = crate::agent_task::take_added(s, fid);
-                        if !added.is_empty() {
-                            data["added"] = serde_json::json!(added);
-                        }
-                    }
-                    let _ = reply.send(resp);
-                    changed
+                    finish_agent_folder(s, fid, FolderCmd::Open { url: nav_url }, tx.clock(), reply)
                 }
-                IpcRequest::Folder { cmd } => {
-                    let (mut resp, changed) = agent_folder(s, fid, cmd, tx.clock());
-                    // What the person added since goes with whatever it asked.
-                    if let Some(data) = resp.data.as_mut().filter(|d| d.is_object()) {
-                        let added = crate::agent_task::take_added(s, fid);
-                        if !added.is_empty() {
-                            data["added"] = serde_json::json!(added);
-                        }
-                    }
-                    let _ = reply.send(resp);
-                    changed
-                }
+                IpcRequest::Folder { cmd } => finish_agent_folder(s, fid, cmd, tx.clock(), reply),
                 IpcRequest::Goto { tab: Some(id), url, timeout_ms } => {
                     let _serving = Serving::start(token.0, tab);
                     // G1: Reject dangerous explicit schemes before `resolve_url`.
@@ -1420,7 +1388,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                         }
                     };
                     if is_task
-                        && let Some(egress) = s.runs.egress(fid).and_then(|g| g.check(&lointain_core::agent_egress::EgressAction::Open { url: nav_url.clone() }))
+                        && let Some(egress) = agent_policy::check_open_egress(s.runs.egress(fid), &nav_url)
                     {
                         let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
                         let op = hold_egress_op(s, fid, egress, None, Box::new(IpcRequest::Goto { tab: Some(id), url: nav_url, timeout_ms }), caller, reply);
@@ -1444,7 +1412,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                     let pin = TypeOriginPin::from_url(&page_url);
                     let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
                     let req = IpcRequest::Type { tab: Some(id), target, text: text.clone(), clear, submit };
-                    if let Some(egress) = s.runs.egress(fid).and_then(|g| g.check(&lointain_core::agent_egress::EgressAction::Type { page_url, text })) {
+                    if let Some(egress) = agent_policy::check_type_egress(s.runs.egress(fid), &page_url, &text) {
                         let op = hold_egress_op(s, fid, egress, Some(pin), Box::new(req), caller, reply);
                         push_op(op);
                         return true;
@@ -1873,6 +1841,25 @@ fn navigate_out_of_view(s: &mut State, id: TabId, url: &str) {
         t.loading = true;
     }
     s.dirty = true;
+}
+
+/// Runs an agent folder command, attaches any late instructions added by the person, and sends the reply.
+fn finish_agent_folder(
+    s: &mut State,
+    fid: lointain_core::FolderId,
+    cmd: FolderCmd,
+    clock: f64,
+    reply: mpsc::Sender<IpcResponse>,
+) -> bool {
+    let (mut resp, changed) = agent_folder(s, fid, cmd, clock);
+    if let Some(data) = resp.data.as_mut().filter(|d| d.is_object()) {
+        let added = crate::agent_task::take_added(s, fid);
+        if !added.is_empty() {
+            data["added"] = serde_json::json!(added);
+        }
+    }
+    let _ = reply.send(resp);
+    changed
 }
 
 /// An agent run's own folder steps, on folder `fid` its token reaches (checked by `agent_policy::authorize`).

@@ -320,6 +320,16 @@ pub enum OriginDrift {
     FailClosed(&'static str),
 }
 
+/// Checks whether an agent `Open` or `Goto` to `url` must be held by [`EgressGuard`].
+pub fn check_open_egress(egress: Option<&EgressGuard>, url: &str) -> Option<EgressHold> {
+    egress.and_then(|g| g.check(&EgressAction::Open { url: url.to_string() }))
+}
+
+/// Checks whether an agent `Type` of `text` on `page_url` must be held by [`EgressGuard`].
+pub fn check_type_egress(egress: Option<&EgressGuard>, page_url: &str, text: &str) -> Option<EgressHold> {
+    egress.and_then(|g| g.check(&EgressAction::Type { page_url: page_url.to_string(), text: text.to_string() }))
+}
+
 /// Rechecks `pin` against `current_url` for a bar-task `Type` op (closing G4).
 pub fn check_type_origin_drift(
     pin: &TypeOriginPin,
@@ -331,12 +341,7 @@ pub fn check_type_origin_drift(
     if current_origin == pin.expected_origin {
         return OriginDrift::Unchanged;
     }
-    if let Some(mut again) = egress.and_then(|g| {
-        g.check(&EgressAction::Type {
-            page_url: current_url.to_string(),
-            text: text.to_string(),
-        })
-    }) {
+    if let Some(mut again) = check_type_egress(egress, current_url, text) {
         again.question = agent_text(&format!("It moved. {}", again.question), MAX_QUESTION);
         return OriginDrift::Rehold {
             hold: again,
@@ -456,6 +461,8 @@ pub fn decide_weigh(
     let price = what.target.price();
     WeighDecision::HoldRisk { what, question, price, consume_link_key }
 }
+
+// ---- Unit tests -----------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
