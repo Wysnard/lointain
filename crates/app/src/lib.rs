@@ -2021,6 +2021,45 @@ mod overlay_caller_tests {
         s.split_hover.grip = true;
         assert!(overlay_logically_active(&s, Overlay::NavHistory), "split hover keeps shared NavHistory overlay warm");
     }
+
+    #[test]
+    fn apply_overlay_host_effect_maps_every_effect_to_exact_host_call() {
+        use overlay::OverlayHostEffect as E;
+        let mut replay = lointain_engine::seam::Replay::new(vec![]);
+        let q_rect = [120.0, 80.0, 560.0, 680.0];
+        let effects = [
+            E::ExcludeFromParent(10),
+            E::DressOverlay(11),
+            E::BarOverlay(12, true),
+            E::BarOverlay(12, false),
+            E::AgentKeys(13),
+            E::PeekWindow(Some(14)),
+            E::PeekWindow(None),
+            E::NavHistoryWindow(Some(15)),
+            E::NavHistoryWindow(None),
+            E::QuickWindow(16, Some(q_rect)),
+            E::QuickWindow(16, None),
+        ];
+        for fx in effects {
+            apply_overlay_host_effect(&mut replay, fx);
+        }
+        assert_eq!(
+            replay.host,
+            vec![
+                Host::ExcludeFromParent(10),
+                Host::DressOverlay(11),
+                Host::Overlay(12, true),
+                Host::Overlay(12, false),
+                Host::AgentKeys(13),
+                Host::PeekWindow(Some(14)),
+                Host::PeekWindow(None),
+                Host::NavHistoryWindow(Some(15)),
+                Host::NavHistoryWindow(None),
+                Host::QuickWindow(16, Some(q_rect)),
+                Host::QuickWindow(16, None),
+            ]
+        );
+    }
 }
 
 #[cfg(test)]

@@ -8756,3 +8756,9 @@ ts	id	event	commit	hash	note	result
 2027-01-01T09:09:43Z	cmd-t-bar-overlay-and-battle-invariants	run	5b851eee	a972671fbbbd243a	exit 0, 15.6 s	holds
 2027-01-01T09:12:01Z	cmd-t-bar-overlay-and-battle-invariants	mutate	5b851eee	a972671fbbbd243a	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/cmd-t-bar-overlay-and-battle-invariants.txt	killed 4 of 4
 2027-01-01T09:12:01Z	cmd-t-bar-overlay-and-battle-invariants	sync	5b851eee	a972671fbbbd243a	PR C3 Pass 2: updated bar close mutation to sync_bar; 4/4 mutations killed	holds
+2027-01-01T09:32:09Z	overlay-registry	run	5fd2e957	e8f7b49cc941fb30	exit 0, 7.6 s	holds
+2027-01-01T09:35:49Z	overlay-registry	mutate	5fd2e957	e8f7b49cc941fb30	killed 52, survived 0, invalid 0. 52 planted. Report in verify/mutation/overlay-registry.txt	killed 52 of 52
+2027-01-01T09:35:49Z	overlay-registry	sync	5fd2e957	e8f7b49cc941fb30	PR C3 Pass 2 fixes: restack_above preserves z-order without BarOverlay focus steal, stack_rank derived from STACK_ORDER, apply_overlay_host_effect tested+mutated; 52/52 mutations killed	holds
+2027-01-01T09:35:49Z	cmd-t-bar-overlay-and-battle-invariants	run	5fd2e957	9ecf1d58b8c97548	exit 0, 7 s	holds
+2027-01-01T09:39:34Z	cmd-t-bar-overlay-and-battle-invariants	mutate	5fd2e957	9ecf1d58b8c97548	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/cmd-t-bar-overlay-and-battle-invariants.txt	killed 4 of 4
+2027-01-01T09:39:34Z	cmd-t-bar-overlay-and-battle-invariants	sync	5fd2e957	9ecf1d58b8c97548	PR C3 Pass 2 fixes: synced on final overlay.rs; 4/4 mutations killed	holds

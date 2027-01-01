@@ -7,8 +7,11 @@
 //!
 //! Every overlay's presentation category ([`OverlayKind`]), z-order tier ([`StackTier`]),
 //! keyboard-focus rule ([`FocusPolicy`]), and engine host window registration ([`HostBinding`])
-//! is declared once in [`Overlay::policy`]. Adding an ordinary overlay primarily requires adding
-//! its descriptor entry, window spec/frame, and local geometry/view.
+//! is declared once in [`Overlay::policy`] (with total child z-order in [`Overlay::STACK_ORDER`]).
+//! Adding an ordinary overlay requires adding its `Overlay` variant, policy/stack row, the
+//! exhaustive match arms enforced by the compiler (`key`, `frame`, `overlay_logically_active`,
+//! `place_child_overlays`), and its view plus local geometry—with stacking, re-raising, focus
+//! dominance, exit fades, resize tracking, and idle reclamation handled centrally.
 //!
 //! [`OverlayRegistry`] is the single source of truth for every overlay's native window handle,
 //! exclusion flag, attachment status, last shown/rect state, exit-fade deadline, idle-reclamation
@@ -247,23 +250,18 @@ impl Overlay {
     }
 
     /// Position in [`Overlay::STACK_ORDER`] (`0` closest to Chromium pages, `9` for `Bar`), or
-    /// `None` for standalone [`Overlay::Quick`]. Defines a strict total z-order across all child
-    /// overlays so within-tier order never depends on arrival history.
+    /// `None` for standalone [`Overlay::Quick`]. Derived directly from [`Overlay::STACK_ORDER`] so
+    /// total z-order has a single source of truth and within-tier order never depends on history.
     #[inline]
     pub const fn stack_rank(self) -> Option<usize> {
-        match self {
-            Overlay::Preview => Some(0),
-            Overlay::Peek => Some(1),
-            Overlay::NavHistory => Some(2),
-            Overlay::Agent => Some(3),
-            Overlay::Report => Some(4),
-            Overlay::Toast => Some(5),
-            Overlay::Hover => Some(6),
-            Overlay::Status => Some(7),
-            Overlay::Drag => Some(8),
-            Overlay::Bar => Some(9),
-            Overlay::Quick => None,
+        let mut i = 0;
+        while i < Self::STACK_ORDER.len() {
+            if Self::STACK_ORDER[i] as usize == self as usize {
+                return Some(i);
+            }
+            i += 1;
         }
+        None
     }
 
     /// Stacking tier in the main window's child stack, or `None` for standalone [`Overlay::Quick`].
@@ -940,13 +938,13 @@ impl<H> OverlayRegistry<H> {
                         && let Some(w) = self.slot(Overlay::Bar).window.as_ref()
                     {
                         let rect = *cached_bounds.get_or_insert_with(|| placer.window_bounds());
-                        let placed = placer.place(Overlay::Bar, w, Some(rect), true);
-                        let number = placed.then(|| w.window_number()).flatten();
-                        if placed {
+                        // Re-order Bar back on top without re-emitting `BarOverlay(n, true)`
+                        // (`makeKeyWindow()`): `BAR_OVERLAY_WINDOW` is already set, non-activating
+                        // lower overlays never take keys from Bar, and calling `makeKeyWindow()`
+                        // here would steal keyboard focus from another app if a notice arrives
+                        // while a confirm dialog is left open in the background.
+                        if placer.place(Overlay::Bar, w, Some(rect), true) {
                             self.bar.over = Some(rect);
-                            if let Some(n) = number {
-                                placer.host(OverlayHostEffect::BarOverlay(n, true));
-                            }
                         } else {
                             self.slot_mut(Overlay::Bar).attached = false;
                         }
@@ -3111,9 +3109,10 @@ mod tests {
         let _ = reg.sync_bar(true, false, &mut placer);
         let n_bar = reg.window_number(Overlay::Bar).unwrap();
 
-        // 2. Now raise lowest-tier Peek (Surface): Peek raises, then EVERY attached higher tier
-        //    automatically re-raises in strict ascending StackTier order (NavHistory -> Agent ->
-        //    Toast -> Hover -> Bar), with Bar keeping modal focus via BarOverlay(n_bar, true)!
+        // 2. Now raise lowest-tier Peek (Surface): Peek raises, then EVERY attached higher overlay
+        //    automatically re-raises in strict ascending STACK_ORDER (NavHistory -> Agent -> Toast
+        //    -> Hover -> Bar), WITHOUT re-emitting BarOverlay(n, true) so a background notice never
+        //    calls makeKeyWindow() and steals keyboard focus from another app!
         placer.clear_log();
         let peek_step = reg.step_panel(Overlay::Peek, PanelPresentation::plain(Some(peek_r)), 2.0, &mut placer);
         assert!(peek_step.placed_step && peek_step.raised && peek_step.attached);
@@ -3131,11 +3130,10 @@ mod tests {
         );
         assert_eq!(
             placer.host_effects,
-            vec![
-                OverlayHostEffect::PeekWindow(Some(n_peek)),
-                OverlayHostEffect::BarOverlay(n_bar, true),
-            ]
+            vec![OverlayHostEffect::PeekWindow(Some(n_peek))],
+            "restack_above must re-order Bar without calling BarOverlay(n, true) / makeKeyWindow()"
         );
+        let _ = n_bar;
 
         // 3. Steady frame across all attached overlays -> ZERO place calls, ZERO host calls, ZERO raises!
         placer.clear_log();
@@ -3169,7 +3167,10 @@ mod tests {
                 (Overlay::Bar, Some(whole), true),
             ]
         );
-        assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(n_bar, true)]);
+        assert!(
+            placer.host_effects.is_empty(),
+            "Toast raising under an open Bar/confirm must re-order Bar without stealing keyboard focus"
+        );
 
         // 5b. Within-tier total order: Toast arriving mid-drag keeps Drag (rank 8) above Toast (rank 5),
         //     and Agent (rank 3) arriving while Report (rank 4) is up keeps Report above Agent!
@@ -3221,7 +3222,7 @@ mod tests {
                 (Overlay::Bar, Some(full), true),
             ]
         );
-        assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(n_bar, true)]);
+        assert!(placer.host_effects.is_empty(), "Status HUD restack must not re-emit BarOverlay");
         assert!(!reg.bar_outgrown(full), "restack_above updated bar.over to fresh bounds");
         // Subsequent sync_bar at the same resized bounds does zero duplicate work!
         placer.clear_log();

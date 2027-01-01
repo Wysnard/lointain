@@ -211,9 +211,21 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "                        if placed {\n                            self.bar.over = Some(rect);\n                            if let Some(n) = number {\n                                placer.host(OverlayHostEffect::BarOverlay(n, true));\n                            }",
-    "replace": "                        if placed {\n                            self.bar.over = Some(rect);\n                            if false && let Some(n) = number {\n                                placer.host(OverlayHostEffect::BarOverlay(n, true));\n                            }",
-    "why": "Skip emitting BarOverlay(n, true) when restack_above re-raises Bar"
+    "find": "                        if placer.place(Overlay::Bar, w, Some(rect), true) {\n                            self.bar.over = Some(rect);\n                        } else {",
+    "replace": "                        if false && placer.place(Overlay::Bar, w, Some(rect), true) {\n                            self.bar.over = Some(rect);\n                        } else {",
+    "why": "Skip re-raising Bar on top in restack_above when a lower overlay rises"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "                        if placer.place(Overlay::Bar, w, Some(rect), true) {\n                            self.bar.over = Some(rect);\n                        } else {\n                            self.slot_mut(Overlay::Bar).attached = false;\n                        }",
+    "replace": "                        if placer.place(Overlay::Bar, w, Some(rect), true) {\n                            let n = w.window_number();\n                            self.bar.over = Some(rect);\n                            if let Some(n) = n { placer.host(OverlayHostEffect::BarOverlay(n, true)); }\n                        } else {\n                            self.slot_mut(Overlay::Bar).attached = false;\n                        }",
+    "why": "Reintroduce BarOverlay(n, true) / makeKeyWindow() focus steal from another app inside restack_above"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "        E::PeekWindow(up) => Host::PeekWindow(up),\n        E::NavHistoryWindow(up) => Host::NavHistoryWindow(up),",
+    "replace": "        E::PeekWindow(up) => Host::NavHistoryWindow(up),\n        E::NavHistoryWindow(up) => Host::PeekWindow(up),",
+    "why": "Swap PeekWindow and NavHistoryWindow mapping inside apply_overlay_host_effect"
   },
   {
     "file": "crates/app/src/overlay.rs",

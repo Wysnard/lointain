@@ -743,7 +743,7 @@ run_20() {
 }
 
 run_21() {
-  echo "run 21: what floats over the page comes up over it, takes the mouse or not, and goes"
+  echo "run 21: what floats over the page comes up over it, takes the mouse or not, stacks in order, and goes"
   rm -rf "$home"
   local page="file://$PWD/crates/app/tests/pages/home.html" name what
   LOINTAIN_EXTENSIONS="" launch 22 "3:open=$page,4:go=$page?two,5:overlay=status,5.8:overlay=status,6.5:overlays?=a,7:overlay=gone,8:overlay=hover,8.8:overlay=hover,9.5:overlays?=b,10:overlay=gone,10.5:overlay=nav,11.5:overlays?=c,12:overlay=gone,12.5:overlay=preview,14:overlays?=d,14.5:overlay=gone,15.5:overlay=peek,16.4:overlay=peek,17.2:overlays?=e,17.5:overlay=gone,18:key=cmd+w,19:overlays?=f"
@@ -757,6 +757,71 @@ run_21() {
   up e Peek false "the sidebar's peek too"
   up f Toast false "a notice too"
   if grep -E '\[poke\] overlay f ' "$log" | grep -v ' Toast ' | grep -q 'shown=true'; then bad "one stayed: $(grep -E '\[poke\] overlay f .*shown=true' "$log")"; else ok "each is gone once closed"; fi
+
+  # Multi-overlay z-order proof: read real WindowServer front-to-back order with two overlays up at once.
+  local sdir="$out/sessions-21" sname="stack21" spid
+  rm -rf "$sdir"
+  if LOINTAIN_SESSIONS_DIR="$sdir" LOINTAIN_EXTENSIONS="" scripts/session.sh start "$sname" "$page" >/dev/null 2>&1; then
+    runs=$((runs + 1))
+    spid=$(cat "$sdir/$sname/pid" 2>/dev/null || true)
+    [ -n "$spid" ] && echo "$spid" >>"$out/apps"
+    check_stack() { # TAG FRONT_TITLE BACK_TITLE WHAT
+      local dump f_id b_id res
+      dump=$(LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "windows=$1" 2>&1 || true)
+      f_id=$(printf '%s\n' "$dump" | grep -F "[win $1] " | grep -F "title=\"$2\"" | grep -F "vis=true" | sed -n 's/.*#\([0-9][0-9]*\) .*/\1/p' | head -n 1)
+      b_id=$(printf '%s\n' "$dump" | grep -F "[win $1] " | grep -F "title=\"$3\"" | grep -F "vis=true" | sed -n 's/.*#\([0-9][0-9]*\) .*/\1/p' | head -n 1)
+      if [ -z "$f_id" ] || [ -z "$b_id" ] || [ -z "$spid" ]; then
+        bad "$4 (front=#$f_id back=#$b_id): $(printf '%s\n' "$dump" | grep -F "[win $1] " | grep -F 'title="Lointain ')"
+        return
+      fi
+      res=$(swift -e '
+        import CoreGraphics
+        let pid = Int32(CommandLine.arguments[1])!
+        let fId = Int(CommandLine.arguments[2])!
+        let bId = Int(CommandLine.arguments[3])!
+        let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        var fi: Int? = nil, bi: Int? = nil
+        for (i, w) in all.enumerated() {
+          if (w[kCGWindowOwnerPID as String] as? Int32) == pid,
+             let num = w[kCGWindowNumber as String] as? Int {
+            if num == fId && fi == nil { fi = i }
+            if num == bId && bi == nil { bi = i }
+          }
+        }
+        if let f = fi, let b = bi, f < b { print("OK \(f) < \(b)") }
+        else { print("BAD front=\(String(describing: fi)) back=\(String(describing: bi))") }
+      ' "$spid" "$f_id" "$b_id" 2>&1 || true)
+      case "$res" in
+        OK\ *) ok "$4 (WindowServer ${res#OK })" ;;
+        *) bad "$4 (#$f_id vs #$b_id: $res)" ;;
+      esac
+    }
+    # Navigate first tab so Back list has history, open a second tab and close it -> Toast rises,
+    # then open Link Preview beneath Toast.
+    LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "wait-loaded" "go=$page?two" "wait-loaded" "open=$page?three" "wait-loaded" "key=cmd+w" >/dev/null 2>&1 || true
+    sleep 0.5
+    LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "overlay=preview" >/dev/null 2>&1 || true
+    sleep 0.5
+    check_stack g "Lointain toast" "Lointain link preview" "Toast stays in front when Link Preview opens beneath it"
+    # Close preview, open Back list (NavHistory), then raise Peek beneath both NavHistory and Toast.
+    LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "overlay=gone" "overlay=nav" >/dev/null 2>&1 || true
+    sleep 0.4
+    LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "overlay=peek" >/dev/null 2>&1 || true
+    sleep 0.5
+    LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "overlay=peek" >/dev/null 2>&1 || true
+    sleep 0.4
+    check_stack h "Lointain navigation history" "Lointain sidebar peek" "Back list stays in front when Peek rises beneath it"
+    check_stack h "Lointain toast" "Lointain navigation history" "Toast stays in front of Back list when Peek rises beneath both"
+    LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh stop "$sname" >/dev/null 2>&1 || true
+    if grep -qF 'background: took_focus=false showed_window=false' "$sdir/$sname/app.log" 2>/dev/null; then
+      ok "multi-overlay probe took no focus"
+    else
+      bad "multi-overlay probe focus check: $(tail -n 5 "$sdir/$sname/app.log" 2>/dev/null)"
+    fi
+    rm -rf "$sdir"
+  else
+    bad "multi-overlay session failed to start"
+  fi
 }
 
 run_22() {
