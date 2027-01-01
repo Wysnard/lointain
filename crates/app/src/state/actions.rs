@@ -586,7 +586,7 @@ impl State {
         self.hide_preview_overlay();
     }
 
-    pub(super) fn hide_preview_overlay(&mut self) {
+    pub(crate) fn hide_preview_overlay(&mut self) {
         if let Some((win_num, _, _)) = self.preview_cef_rect.take() {
             self.engine.host(Host::ShowPreview { host_window: win_num, tab: None, rect: [0.0; 4], corner_radius: crate::link_preview::CARD_RADIUS as f64 });
         }
@@ -597,7 +597,7 @@ impl State {
         }
     }
 
-    pub(super) fn hide_quick_window(&mut self) {
+    pub(crate) fn hide_quick_window(&mut self) {
         if let Some((win_num, _, _)) = self.quick_cef_rect.take() {
             self.engine.host(Host::ShowPreview { host_window: win_num, tab: None, rect: [0.0; 4], corner_radius: crate::link_preview::CARD_RADIUS as f64 });
         }

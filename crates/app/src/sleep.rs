@@ -192,6 +192,23 @@ impl Sleep {
         self.stale = true;
     }
 
+    /// Updates sleep bookkeeping when `id`'s live Chromium page goes to sleep: records `last_seen`,
+    /// clears pending timers/questions/snapshots, and marks sleep rules stale for next poll.
+    pub(crate) fn on_tab_slept(&mut self, id: TabId, clock: f64) {
+        let seen = self.away.remove(&id).unwrap_or(clock);
+        self.last_seen.insert(id, seen);
+        self.retry.remove(&id);
+        self.asked.remove(&id);
+        self.cap_asked.remove(&id);
+        self.snapping.remove(&id);
+        if self.snapping.is_empty() {
+            self.snap_armed = f64::INFINITY;
+        }
+        self.now = clock;
+        // One tab fewer to wait for: the earliest deadline is worked out again at the next poll.
+        self.stale = true;
+    }
+
     /// The tab is gone.
     pub fn forget(&mut self, id: TabId) {
         self.away.remove(&id);
@@ -203,6 +220,9 @@ impl Sleep {
         self.slept_by_cap.remove(&id);
         self.last_seen.remove(&id);
         self.snapping.remove(&id);
+        if self.snapping.is_empty() {
+            self.snap_armed = f64::INFINITY;
+        }
     }
 
     /// The tab is waiting for its last Snapshot before it sleeps (for tests).
