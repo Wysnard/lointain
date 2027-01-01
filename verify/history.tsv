@@ -10383,3 +10383,25 @@ ts	id	event	commit	hash	note	result
 2027-01-01T21:45:46Z	toast-notifications	sync	53831192	2bf80a83747b87cb	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
 2027-01-01T21:45:47Z	ui-idle-no-work	run	53831192	cdccd7501015c21e	exit 0, 4.4 s	holds
 2027-01-01T21:45:52Z	ui-idle-no-work	sync	53831192	cdccd7501015c21e	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T23:05:24Z	agent-card-stays	run	1b1b40bb	30ce16e065ac7d2c	exit 0, 54.9 s	holds
+2027-01-01T23:06:19Z	agent-card-stays	sync	1b1b40bb	30ce16e065ac7d2c	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T23:06:19Z	agent-words-kept	run	1b1b40bb	93e9c9fd2af33ff6	exit 0, 11.9 s	holds
+2027-01-01T23:06:31Z	agent-words-kept	sync	1b1b40bb	93e9c9fd2af33ff6	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T23:06:31Z	dark-follows-the-mac	run	1b1b40bb	e1f5aa1908a41438	exit 0, 0.7 s	holds
+2027-01-01T23:06:32Z	dark-follows-the-mac	sync	1b1b40bb	e1f5aa1908a41438	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T23:06:32Z	overlay-registry	run	1b1b40bb	e68bdf0df2ce7a8c	exit 0, 16.2 s	holds
+2027-01-01T23:06:48Z	overlay-registry	sync	1b1b40bb	e68bdf0df2ce7a8c	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T23:06:48Z	page-lifecycle-app	run	1b1b40bb	c838e10774dff48d	exit 0, 0.7 s	holds
+2027-01-01T23:06:49Z	page-lifecycle-app	sync	1b1b40bb	c838e10774dff48d	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T23:06:49Z	seam-host	run	1b1b40bb	d749b603b95c5281	exit 0, 0.3 s	holds
+2027-01-01T23:06:50Z	seam-host	sync	1b1b40bb	d749b603b95c5281	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T23:06:50Z	seam-sweep	run	1b1b40bb	d354296f90107636	exit 0, 20.1 s	holds
+2027-01-01T23:07:10Z	seam-sweep	sync	1b1b40bb	d354296f90107636	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T23:07:10Z	split-flows	run	1b1b40bb	8a016e6b415e98b7	exit 0, 0.5 s	holds
+2027-01-01T23:07:11Z	split-flows	sync	1b1b40bb	8a016e6b415e98b7	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T23:07:11Z	surface-coordination-matrix	run	1b1b40bb	4c72bcfb06b7282e	exit 0, 1.2 s	holds
+2027-01-01T23:07:12Z	surface-coordination-matrix	sync	1b1b40bb	4c72bcfb06b7282e	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T23:07:12Z	surface-escape-focus	run	1b1b40bb	54e772ae91054f19	exit 0, 19.3 s	holds
+2027-01-01T23:07:32Z	surface-escape-focus	sync	1b1b40bb	54e772ae91054f19	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T23:07:32Z	ui-idle-no-work	run	1b1b40bb	d9182ca701419a4a	exit 0, 3.8 s	holds
+2027-01-01T23:07:36Z	ui-idle-no-work	sync	1b1b40bb	d9182ca701419a4a	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
