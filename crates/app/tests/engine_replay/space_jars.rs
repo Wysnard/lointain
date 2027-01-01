@@ -921,4 +921,26 @@ fn moving_searched_tab_to_another_jar_clears_stale_find_count_and_searches_activ
         sent.contains(&Command::Find { tab: stay.0, text: "needle".into(), forward: true, next: false }),
         "Find must search the remaining active tab after direct cross-jar move: {sent:?}"
     );
+
+    // 3. In-place jar reset (`clear_space_logins` -> `rehome_pages` recreates the active tab in a
+    //    new jar while Find is open): clears stale `find.found` and immediately searches the
+    //    newly recreated page.
+    rt.state.switch_space(work);
+    let work_tab = rt.state.open_new_tab("https://work-reset.example/").unwrap();
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Found { tab: work_tab.0, count: 6, active: 1, last: true });
+    assert_eq!(rt.state.find.tab, Some(work_tab));
+    assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 6, active: 1 }));
+
+    let from = replay.borrow().sent.len();
+    assert!(rt.state.clear_space_logins(work));
+    settle(&mut rt);
+    let sent = replay.borrow().sent[from..].to_vec();
+    assert_eq!(rt.state.b.current().active, Some(work_tab));
+    assert_eq!(rt.state.find.found, None, "stale match count must clear when active tab rehomes in place");
+    assert_eq!(rt.state.find.tab, Some(work_tab));
+    assert!(
+        sent.contains(&Command::Find { tab: work_tab.0, text: "needle".into(), forward: true, next: false }),
+        "Find must re-search the newly created page after clear_space_logins rehome: {sent:?}"
+    );
 }

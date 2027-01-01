@@ -1024,11 +1024,24 @@ fn kept_link_swap_clears_newer_zoom_secure_and_pending() {
     deliver(&mut rt, &replay, Event::Zoom { tab: t.0, percent: 150, can_in: true, can_out: true });
     rt.state.pages.mark_transient_download(t);
     rt.state.pages.record_hint_question(999, t);
+    rt.state.link_status.active = Some(lointain::link_status::ActiveStatus {
+        tab: t,
+        raw_url: "https://newer-hover.example/".into(),
+        formatted: lointain_core::link_status::format_link_url("https://newer-hover.example/").unwrap(),
+        dodge_right: false,
+    });
+    rt.update(|s, tx| {
+        lointain::find::open(s, tx);
+        s.bar.query = rune::TextEdit::new("draft");
+    });
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Found { tab: t.0, count: 4, active: 2, last: true });
+    assert_eq!(rt.state.find.tab, Some(t));
+    assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 4, active: 2 }));
     rt.state.navigate_active("https://kept.example/pending");
     settle(&mut rt);
 
-    undo(&mut rt);
-    settle(&mut rt);
+    let sent = sent_by(&mut rt, &replay, undo);
     let mut leaked = Vec::new();
     if rt.state.pages.zoom(t).is_some() {
         leaked.push("zoom");
@@ -1045,9 +1058,19 @@ fn kept_link_swap_clears_newer_zoom_secure_and_pending() {
     if rt.state.pages.has_hint_question_for(t) {
         leaked.push("hint_questions");
     }
+    if rt.state.link_status.active.is_some() {
+        leaked.push("link_status");
+    }
+    if rt.state.find.found.is_some() {
+        leaked.push("find.found");
+    }
     assert!(
         leaked.is_empty(),
         "kept-link Undo swap must clear all newer page metadata atomically; leaked: {leaked:?}"
+    );
+    assert!(
+        sent.contains(&Command::Find { tab: t.0, text: "draft".into(), forward: true, next: false }),
+        "kept-link Undo swap with Find open must re-search the restored held page: {sent:?}"
     );
 }
 

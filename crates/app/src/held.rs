@@ -188,6 +188,8 @@ impl State {
             self.engine.send(Command::CloseTab(id.0));
             return None;
         };
+        self.link_status.clear_tab(id);
+        crate::find::on_page_gone(self, id);
         // The last private page takes the session with it: nothing of it may wait.
         let session_over = self.b.space(before.space).is_some_and(|s| s.private && s.is_empty());
         let broken = page.meta.recovery.is_some();

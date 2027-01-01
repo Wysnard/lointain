@@ -1530,6 +1530,7 @@ fn put_to_sleep_clears_transient_download_hint_questions_find_and_link_status() 
 
     let mut immediate_leftovers = Vec::new();
     rt.update(|s, tx| {
+        s.find.searched = "remembered".into();
         s.find.tab = Some(sleep_id);
         s.find.found = Some(lointain::find::Found { count: 4, active: 2 });
         s.link_status.active = Some(lointain::link_status::ActiveStatus {
@@ -1544,6 +1545,9 @@ fn put_to_sleep_clears_transient_download_hint_questions_find_and_link_status() 
         }
         if s.find.found.is_some() {
             immediate_leftovers.push("find.found");
+        }
+        if s.find.searched != "remembered" {
+            immediate_leftovers.push("find.searched_lost_when_closed");
         }
         if s.link_status.active.as_ref().map(|a| a.tab) == Some(sleep_id) {
             immediate_leftovers.push("link_status");
