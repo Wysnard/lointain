@@ -8,10 +8,10 @@ invalid   0. The edit left code that does not parse, so it was not run.
 score     31 of 35 caught of the defects that ran, 88.6%.
 
 survivors. Each is a defect the check did not notice.
-  crates/app/src/surfaces.rs:736  edit: a drag leaves the tab menu open
-  crates/app/src/surfaces.rs:739  edit: a Space reorder leaves the tab menu
-  crates/app/src/surfaces.rs:740  edit: a selection click leaves the tab menu
-  crates/app/src/surfaces.rs:754  edit: a teardown leaves the hover preview
+  crates/app/src/surfaces.rs:297  edit: a drag leaves the tab menu open
+  crates/app/src/surfaces.rs:300  edit: a Space reorder leaves the tab menu
+  crates/app/src/surfaces.rs:301  edit: a selection click leaves the tab menu
+  crates/app/src/surfaces.rs:315  edit: a teardown leaves the hover preview
 
 next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
@@ -21,27 +21,27 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/lib.rs:1405  edit: window Escape closes Find while an input method composes. exit 101
-  killed    crates/app/src/lib.rs:1408  edit: window Escape passes a composing agent card and closes what is under it. exit 101
-  killed    crates/app/src/lib.rs:1429  edit: window Escape cancels a name field mid-composition. exit 101
-  killed    crates/app/src/lib.rs:1462  edit: window Escape closes Downloads mid-composition. exit 101
-  survived  crates/app/src/surfaces.rs:736  edit: a drag leaves the tab menu open
-  killed    crates/app/src/surfaces.rs:737  edit: a dismissed peek leaves the folder editor. exit 101
-  killed    crates/app/src/surfaces.rs:738  edit: a background press leaves the site panel. exit 101
-  survived  crates/app/src/surfaces.rs:739  edit: a Space reorder leaves the tab menu
-  survived  crates/app/src/surfaces.rs:740  edit: a selection click leaves the tab menu
-  killed    crates/app/src/surfaces.rs:741  edit: a press in the page leaves the zoom popover. exit 101
-  killed    crates/app/src/surfaces.rs:742  edit: navigating leaves the Back and Forward list open. exit 101
-  killed    crates/app/src/surfaces.rs:743  edit: Settings opens with Find still up. exit 101
-  killed    crates/app/src/surfaces.rs:744  edit: hiding the sidebar keeps the Space rename. exit 101
-  survived  crates/app/src/surfaces.rs:754  edit: a teardown leaves the hover preview
-  killed    crates/app/src/surfaces.rs:757  edit: a teardown leaves the colour picker. exit 101
-  killed    crates/app/src/surfaces.rs:760  edit: a teardown leaves the copy hint. exit 101
-  killed    crates/app/src/surfaces.rs:763  edit: a dismissed peek keeps the tab selection. exit 101
-  killed    crates/app/src/surfaces.rs:780  edit: closing a menu or confirmation queues no element for the main window. exit 101
-  killed    crates/app/src/surfaces.rs:786  edit: keys go to a named tab that is no longer open, or nowhere on an empty Space. exit 101
-  killed    crates/app/src/surfaces.rs:772  edit: letting a folder go leaves its menu open. exit 101
-  killed    crates/app/src/surfaces.rs:743  edit: Settings comes up under the tab menu and the site panel. exit 101
+  killed    crates/app/src/lib.rs:1312  edit: window Escape closes Find while an input method composes. exit 101
+  killed    crates/app/src/lib.rs:1315  edit: window Escape passes a composing agent card and closes what is under it. exit 101
+  killed    crates/app/src/lib.rs:1336  edit: window Escape cancels a name field mid-composition. exit 101
+  killed    crates/app/src/lib.rs:1369  edit: window Escape closes Downloads mid-composition. exit 101
+  survived  crates/app/src/surfaces.rs:297  edit: a drag leaves the tab menu open
+  killed    crates/app/src/surfaces.rs:298  edit: a dismissed peek leaves the folder editor. exit 101
+  killed    crates/app/src/surfaces.rs:299  edit: a background press leaves the site panel. exit 101
+  survived  crates/app/src/surfaces.rs:300  edit: a Space reorder leaves the tab menu
+  survived  crates/app/src/surfaces.rs:301  edit: a selection click leaves the tab menu
+  killed    crates/app/src/surfaces.rs:302  edit: a press in the page leaves the zoom popover. exit 101
+  killed    crates/app/src/surfaces.rs:303  edit: navigating leaves the Back and Forward list open. exit 101
+  killed    crates/app/src/surfaces.rs:304  edit: Settings opens with Find still up. exit 101
+  killed    crates/app/src/surfaces.rs:305  edit: hiding the sidebar keeps the Space rename. exit 101
+  survived  crates/app/src/surfaces.rs:315  edit: a teardown leaves the hover preview
+  killed    crates/app/src/surfaces.rs:318  edit: a teardown leaves the colour picker. exit 101
+  killed    crates/app/src/surfaces.rs:321  edit: a teardown leaves the copy hint. exit 101
+  killed    crates/app/src/surfaces.rs:324  edit: a dismissed peek keeps the tab selection. exit 101
+  killed    crates/app/src/surfaces.rs:341  edit: closing a menu or confirmation queues no element for the main window. exit 101
+  killed    crates/app/src/surfaces.rs:347  edit: keys go to a named tab that is no longer open, or nowhere on an empty Space. exit 101
+  killed    crates/app/src/surfaces.rs:333  edit: letting a folder go leaves its menu open. exit 101
+  killed    crates/app/src/surfaces.rs:304  edit: Settings comes up under the tab menu and the site panel. exit 101
   killed    crates/app/src/settings/mod.rs:288  edit: Settings opens with whatever was over it. exit 101
   killed    crates/app/src/settings/mod.rs:306  edit: a Settings section opens with whatever was over it. exit 101
   killed    crates/app/src/state/tabs.rs:191  edit: a new tab leaves the old page's history list. exit 101
@@ -50,7 +50,7 @@ every defect
   killed    crates/app/src/history/mod.rs:590  edit: History comes up with whatever was over the page. exit 101
   killed    crates/app/src/state/mod.rs:759  edit: a retried page keeps the history list. exit 101
   killed    crates/app/src/split.rs:228  edit: a replaced split pane keeps the history list. exit 101
-  killed    crates/app/src/surfaces.rs:791  edit: a quiet close of the bar or Find lets the card under it take a press at once. exit 101
+  killed    crates/app/src/surfaces.rs:352  edit: a quiet close of the bar or Find lets the card under it take a press at once. exit 101
   killed    crates/app/src/agent_pill.rs:1207  edit: the wait after the bar goes is over before it begins. exit 101
   killed    crates/app/src/agent_pill.rs:646  edit: only a card already in front waits, not one the close brings up. exit 101
   killed    crates/app/src/state/tabs.rs:558  edit: ending private browsing over the bar lets the card take a press at once. exit 101

@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle::
 mutate surface-coordinator-policy
 files crates/app/src/surfaces.rs, crates/app/src/state/tabs.rs, crates/app/src/state/folders.rs
-planted 29 edits from the list you wrote.
-killed    29. The check failed on a planted defect.
+planted 39 edits from the list you wrote.
+killed    39. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     29 of 29 caught of the defects that ran, 100%.
+score     39 of 39 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -42,3 +42,13 @@ every defect
   killed    crates/app/src/surfaces.rs:233  edit: the selection's own menu loses the selection. exit 101
   killed    crates/app/src/state/tabs.rs:92  edit: drops pre-restore Boundary::SpaceSwitch dismissal in restore_archived_space so typed folder drafts are not saved before restoring. exit 101
   killed    crates/app/src/state/folders.rs:222  edit: ignores FolderEditor::space and writes the folder into whichever Space is active instead of the editor's owning Space. exit 101
+  killed    crates/app/src/surfaces.rs:140  edit: a sidebar menu stays over the Downloads drawer. exit 101
+  killed    crates/app/src/surfaces.rs:140  edit: the keys stay on tab rows the Downloads drawer covers. exit 101
+  killed    crates/app/src/surfaces.rs:93  edit: the zoom popover hides the peek it hangs on. exit 101
+  killed    crates/app/src/surfaces.rs:93  edit: a link preview comes up beside a peeking sidebar. exit 101
+  killed    crates/app/src/surfaces.rs:196  edit: an open Downloads drawer pins the peek. exit 101
+  killed    crates/app/src/surfaces.rs:205  edit: a half-typed new Space holds back a queued move. exit 101
+  killed    crates/app/src/surfaces.rs:130  edit: a page's late ⌘L takes what is typed in the bar. exit 101
+  killed    crates/app/src/surfaces.rs:130  edit: a page opens the Downloads drawer under the bar. exit 101
+  killed    crates/app/src/surfaces.rs:268  edit: entering private browsing hides the peeking sidebar. exit 101
+  killed    crates/app/src/surfaces.rs:240  edit: a question takes the keys of the agent's card. exit 101
