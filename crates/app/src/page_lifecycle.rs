@@ -618,4 +618,227 @@ mod tests {
         assert_eq!(s.on_preview_event(&Event::Closed(lp_key)), Some(false));
         assert!(replay.borrow().sent[before_stale..].is_empty());
     }
+
+    #[test]
+    fn detach_for_hold_stops_finding_before_hold_and_closes_broken_or_last_private() {
+        let (mut s, replay) = test_state();
+        let sp = s.b.active_space;
+        let healthy = s.b.new_tab(sp, "https://healthy.test/").unwrap();
+        let broken = s.b.new_tab(sp, "https://broken.test/").unwrap();
+        let detached = s.b.new_tab(sp, "https://detached.test/").unwrap();
+        s.pages.attach_live(healthy, s.b.tab_jar(healthy));
+        s.pages.set_nav(healthy, crate::state::Nav { back: true, forward: false });
+        s.pages.set_zoom(healthy, crate::zoom::ZoomLevel { percent: 125, can_in: true, can_out: true });
+        s.pages.attach_live(broken, s.b.tab_jar(broken));
+        s.pages.set_recovery(broken, crate::recovery::RecoveryState::unavailable("https://broken.test/"));
+
+        // 1. Healthy live page with active Find + popovers -> detaches popovers, sends StopFinding
+        //    (not CloseTab), returns Some(LivePage).
+        seed_popovers(&mut s, healthy);
+        s.visit_owed(healthy);
+        let tab_h = s.b.tab(healthy).cloned().unwrap();
+        let from = replay.borrow().sent.len();
+        let taken = s.detach_for_hold(&tab_h).expect("healthy live page is holdable");
+        assert_eq!(taken.jar, s.b.tab_jar(healthy));
+        assert_eq!(taken.meta.nav, Some(crate::state::Nav { back: true, forward: false }));
+        assert_eq!(taken.meta.zoom.map(|z| z.percent), Some(125));
+        assert!(!s.pages.has_any_state(healthy));
+        assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
+        assert!(s.find.tab.is_none() && s.link_status.active.is_none());
+        assert_eq!(replay.borrow().sent[from..], vec![Command::StopFinding(healthy.0)]);
+
+        // 2. Broken/recovery live page -> detaches popovers, sends CloseTab immediately, returns None.
+        seed_popovers(&mut s, broken);
+        let tab_b = s.b.tab(broken).cloned().unwrap();
+        let from = replay.borrow().sent.len();
+        assert!(s.detach_for_hold(&tab_b).is_none());
+        assert!(!s.pages.has_any_state(broken));
+        assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
+        assert_eq!(replay.borrow().sent[from..], vec![Command::CloseTab(broken.0)]);
+
+        // 3. Detached/non-live tab -> detaches popovers, sends CloseTab, returns None.
+        seed_popovers(&mut s, detached);
+        let tab_d = s.b.tab(detached).cloned().unwrap();
+        let from = replay.borrow().sent.len();
+        assert!(s.detach_for_hold(&tab_d).is_none());
+        assert!(s.site_info.is_none() && s.find.tab.is_none());
+        assert_eq!(replay.borrow().sent[from..], vec![Command::CloseTab(detached.0)]);
+
+        // 4. Last private page closing (space is now private & empty) -> CloseTab, never held.
+        s.open_private();
+        let p_sp = s.b.active_space;
+        let p_tab = s.b.new_tab(p_sp, "https://secret.test/").unwrap();
+        s.pages.attach_live(p_tab, None);
+        let tab_p = s.b.tab(p_tab).cloned().unwrap();
+        let _ = s.b.close_page(p_tab);
+        let from = replay.borrow().sent.len();
+        assert!(s.detach_for_hold(&tab_p).is_none());
+        assert_eq!(replay.borrow().sent[from..], vec![Command::CloseTab(p_tab.0)]);
+    }
+
+    #[test]
+    fn install_restored_page_detaches_stale_popovers_resets_meta_and_cancels_pending_sleep() {
+        let (mut s, replay) = test_state();
+        let sp = s.b.active_space;
+        let t = s.b.new_tab(sp, "https://newer.test/").unwrap();
+        s.pages.attach_live(t, s.b.tab_jar(t));
+        s.pages.set_recovery(t, crate::recovery::RecoveryState::unavailable("https://newer.test/"));
+        let px = rune::Pixels::from_rgba(1, 1, vec![9, 8, 7, 255]);
+        s.favicons.insert(t, px.clone());
+        s.favicon_origin.insert(t, "https://newer.test".into());
+        s.audio.seed_playing(t);
+        s.audio.seed_muted(t);
+        s.shown = Some((Some(t), [0.0, 0.0, 800.0, 600.0], None));
+        seed_popovers(&mut s, t);
+
+        let from_key = lointain_engine::HELD_BASE + 7;
+        let from = replay.borrow().sent.len();
+        s.install_restored_page(
+            t,
+            RestoredPage {
+                from: from_key,
+                page: LivePage::restored(s.b.tab_jar(t), Some(crate::state::Nav { back: true, forward: true }), Some(true), None),
+                url: "https://restored.test/draft".into(),
+                title: "Restored Draft".into(),
+                loading: false,
+                icon: None,
+                icon_origin: None,
+                sound: crate::audio::TabSound::default(),
+            },
+        );
+        let sent = replay.borrow().sent[from..].to_vec();
+        assert!(sent.contains(&Command::CloseTab(t.0)), "defensive drop of lingering live page: {sent:?}");
+        assert!(sent.contains(&Command::PromoteTab { from: from_key, to: t.0 }), "promoted held key: {sent:?}");
+        assert!(s.pages.is_live(t) && !s.pages.is_failed(t));
+        assert_eq!(s.pages.nav(t), Some(crate::state::Nav { back: true, forward: true }));
+        assert_eq!(s.pages.secure(t), Some(true));
+        assert_eq!(s.b.tab(t).map(|tab| (tab.url.as_str(), tab.title.as_str(), tab.loading)), Some(("https://restored.test/draft", "Restored Draft", false)));
+        assert!(!s.favicons.contains_key(&t) && !s.favicon_origin.contains_key(&t));
+        assert!(!s.audio.is_playing(t) && !s.audio.is_tab_muted(t));
+        assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
+        assert!(s.find.tab.is_none() && s.link_status.active.is_none());
+        assert!(s.shown.is_none(), "in-view restored tab invalidates shown");
+    }
+
+    #[test]
+    fn rehome_close_forget_and_teardown_private_enforce_lifecycle_invariants() {
+        let (mut s, replay) = test_state();
+        let work = s.b.spaces[1].id;
+        let work_jar = s.b.space_jar(work).unwrap();
+        s.b.switch_space(work).unwrap();
+        let vis = s.b.new_tab(work, "https://vis.test/").unwrap();
+        let bg = s.b.new_tab(work, "https://bg.test/").unwrap();
+        s.b.select_tab(vis).unwrap();
+        // Seed both as living in JarId::ORIGINAL while residing in Work (`work_jar`).
+        s.pages.attach_live(vis, Some(JarId::ORIGINAL));
+        s.pages.attach_live(bg, Some(JarId::ORIGINAL));
+        seed_popovers(&mut s, vis);
+
+        let from = replay.borrow().sent.len();
+        assert_eq!(s.rehome_mismatched_pages(), 2);
+        let sent = replay.borrow().sent[from..].to_vec();
+        assert!(sent.contains(&Command::CloseTab(vis.0)) && sent.contains(&Command::CloseTab(bg.0)));
+        assert!(sent.contains(&Command::CreateTab { tab: vis.0, url: "https://vis.test/".into(), jar: work_jar.0 }));
+        assert!(sent.contains(&Command::FocusPage(vis.0)));
+        assert!(!sent.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == bg.0)));
+        assert!(s.pages.is_live(vis) && !s.pages.is_live(bg));
+        assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
+        assert!(s.find.tab.is_none() && s.link_status.active.is_none());
+
+        // `close_and_forget_tab` closes live page, clears tab toast and maps, honors `keep_icon`.
+        let px = rune::Pixels::from_rgba(1, 1, vec![4, 5, 6, 255]);
+        s.favicons.insert(vis, px);
+        s.favicon_origin.insert(vis, "https://vis.test".into());
+        s.hinted.insert((vis, "vis.test".into()));
+        s.hovered = Some(vis);
+        s.focused_tab = Some(vis);
+        s.push_toast(lointain_core::toast::Toast::info("tab note").with_source(lointain_core::toast::ToastSource::Tab(vis.0)));
+        seed_popovers(&mut s, vis);
+        let from = replay.borrow().sent.len();
+        s.close_and_forget_tab(vis, false);
+        assert!(replay.borrow().sent[from..].contains(&Command::CloseTab(vis.0)));
+        assert!(!s.pages.has_any_state(vis) && !s.favicons.contains_key(&vis) && !s.favicon_origin.contains_key(&vis));
+        assert!(s.hinted.is_empty() && s.hovered.is_none() && s.focused_tab.is_none());
+        assert!(s.visible_toast().is_none(), "forget_tab_state clears tab-scoped toast");
+        assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
+
+        // `teardown_private_pages` closes private preview, live private tabs, and held private
+        // pages strictly before `Command::EndPrivate`, sparing normal QuickPreview.
+        let mut tx = Tx::default();
+        s.open_quick_preview("https://normal-quick.test/", &mut tx);
+        let qp_key = s.quick_preview.as_ref().unwrap().key;
+        s.open_private();
+        let p_sp = s.b.active_space;
+        let p1 = s.b.new_tab(p_sp, "https://p1.test/").unwrap();
+        let p2 = s.b.new_tab(p_sp, "https://p2.test/").unwrap();
+        s.pages.attach_live(p1, None);
+        s.pages.attach_live(p2, None);
+        let p2_tab = s.b.tab(p2).cloned().unwrap();
+        let _ = s.b.close_page(p2);
+        let held_key = s.hold_or_close(&p2_tab, 0).expect("private tab held while p1 remains");
+        s.open_link_preview(Some(p1), "https://p-preview.test/", true, &mut tx);
+        let pp_key = s.link_preview.as_ref().unwrap().key;
+
+        let from = replay.borrow().sent.len();
+        s.teardown_private_pages(&[p1]);
+        let sent = replay.borrow().sent[from..].to_vec();
+        let pos = |c: &Command| sent.iter().position(|x| x == c).unwrap_or_else(|| panic!("{c:?} missing in {sent:?}"));
+        let end_at = pos(&Command::EndPrivate);
+        assert!(pos(&Command::CloseTab(pp_key)) < end_at);
+        assert!(pos(&Command::CloseTab(p1.0)) < end_at);
+        assert!(pos(&Command::CloseTab(held_key)) < end_at);
+        assert!(!sent.contains(&Command::CloseTab(qp_key)), "normal QuickPreview spared");
+        assert!(s.link_preview.is_none() && s.quick_preview.is_some());
+        assert!(s.held.is_empty());
+    }
+
+    #[test]
+    fn dismiss_preview_by_key_and_crashed_detail_preserve_differences() {
+        let (mut s, replay) = test_state();
+        s.bar_inline = true;
+        let sp = s.b.active_space;
+        let tab = s.b.new_tab(sp, "https://origin.test/").unwrap();
+        s.pages.attach_live(tab, s.b.tab_jar(tab));
+        let mut tx = Tx::default();
+
+        // Unknown / stale preview key returns false and records no crash failure.
+        let stale_key = lointain_engine::LINK_PREVIEW_BASE + 99;
+        assert!(!s.dismiss_preview_by_key(stale_key, &mut tx));
+        assert_eq!(
+            s.on_preview_event(&Event::CrashedDetail { tab: stale_key, status: "crashed".into(), code: 11, error: String::new() }),
+            Some(false)
+        );
+        crate::report::open_feedback(&mut s, &mut tx);
+        assert!(
+            !s.reports.card.as_ref().unwrap().report().text.contains("RECENT FAILURES"),
+            "stale preview CrashedDetail must not record a failure"
+        );
+        s.reports.card = None;
+
+        // Live preview CrashedDetail records a whitelisted PageCrashed failure.
+        s.open_link_preview(Some(tab), "https://lp.test/", false, &mut tx);
+        let lp_key = s.link_preview.as_ref().unwrap().key;
+        assert_eq!(
+            s.on_preview_event(&Event::CrashedDetail { tab: lp_key, status: "crashed".into(), code: 11, error: String::new() }),
+            Some(false)
+        );
+        crate::report::open_feedback(&mut s, &mut tx);
+        assert!(
+            s.reports.card.as_ref().unwrap().report().text.contains("RECENT FAILURES"),
+            "live preview CrashedDetail must record a failure"
+        );
+
+        // `dismiss_preview_by_key` restores source-tab focus for LinkPreview and does not for QuickPreview.
+        s.open_quick_preview("https://qp.test/", &mut tx);
+        let qp_key = s.quick_preview.as_ref().unwrap().key;
+        let from_qp = replay.borrow().sent.len();
+        assert!(s.dismiss_preview_by_key(qp_key, &mut tx));
+        assert!(s.quick_preview.is_none());
+        assert_eq!(replay.borrow().sent[from_qp..], vec![Command::CloseTab(qp_key)]);
+
+        let from_lp = replay.borrow().sent.len();
+        assert!(s.dismiss_preview_by_key(lp_key, &mut tx));
+        assert!(s.link_preview.is_none());
+        assert_eq!(replay.borrow().sent[from_lp..], vec![Command::CloseTab(lp_key), Command::FocusPage(tab.0)]);
+    }
 }

@@ -1228,3 +1228,67 @@ fn undo_cancels_pending_sleep_on_replaced_kept_link() {
     );
     assert!(rt.state.pages.is_live(t), "restored draft remains live after snapshot timeout elapses");
 }
+
+/// Regression (PR A3): when Undo swaps a kept link back to an older held page (`set_newer_page_aside`
+/// + `give_page`), any tab-bound page popovers (`site_info`, `zoom_popover`, `nav_history`) open on
+/// the replaced newer page are detached immediately via `detach_page_ui` so stale popovers never
+/// survive over the restored draft.
+#[test]
+fn kept_link_swap_closes_stale_site_info_zoom_and_nav_history_popovers() {
+    let (mut rt, replay) = live();
+    let t = open(&mut rt, "https://kept-popovers.example/draft");
+    rt.state.b.keep_tab(t).unwrap();
+    rt.state.close(t);
+    answer(&mut rt, &replay, 1, "typing");
+
+    // Reopen the kept link, load a newer page with zoom + back history, and open all three
+    // tab-bound page popovers right before Undo.
+    rt.state.select(t);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Loading { tab: t.0, loading: false, back: true, forward: false, secure: true });
+    deliver(&mut rt, &replay, Event::Zoom { tab: t.0, percent: 150, can_in: true, can_out: true });
+    rt.update(|s, tx| {
+        s.open_zoom_popover(t, false, tx);
+        s.nav_history.seed_open(
+            t,
+            lointain::nav_history::NavDirection::Back,
+            [0.0, 0.0, 20.0, 20.0],
+            false,
+            vec![
+                lointain_engine::NavHistoryEntry { id: 1, url: "https://kept-popovers.example/prev".into(), title: "Prev".into() },
+                lointain_engine::NavHistoryEntry { id: 2, url: "https://kept-popovers.example/draft".into(), title: "Draft".into() },
+            ],
+            1,
+        );
+        s.sync_nav_history_host();
+        s.site_info = Some(lointain::site_info::SiteInfo {
+            tab: t,
+            origin: "https://kept-popovers.example".into(),
+            url: "https://kept-popovers.example/draft".into(),
+            host: "kept-popovers.example".into(),
+            private: false,
+            secure: true,
+            req: 1,
+            step: lointain::site_info::Step::Overview,
+            open_perm: None,
+            options: Default::default(),
+            permissions: None,
+            cookies: None,
+            storage_bytes: None,
+            clearing: false,
+            cleared: false,
+            error: None,
+            space: None,
+        });
+    });
+    settle(&mut rt);
+    assert!(rt.state.site_info.is_some() && rt.state.zoom_popover.is_some() && rt.state.nav_history.open.is_some());
+
+    undo(&mut rt);
+    settle(&mut rt);
+    assert!(rt.state.site_info.is_none(), "Undo swap must close stale site_info bound to replaced page");
+    assert!(rt.state.zoom_popover.is_none(), "Undo swap must close stale zoom_popover bound to replaced page");
+    assert!(rt.state.nav_history.open.is_none(), "Undo swap must close stale nav_history bound to replaced page");
+    assert!(!rt.state.zoom_host_open, "zoom host flag must sync closed");
+    assert!(replay.borrow().host.contains(&Host::NavHistoryOpen(false)), "nav_history host must sync closed");
+}
