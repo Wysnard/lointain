@@ -593,8 +593,7 @@ fn escape_nested_substeps_and_ime_preedit_guards() {
         rt.frame(1.0 / 60.0);
         press(&mut rt, Key::Escape);
         assert!(rt.state.folder_editor.is_some(), "focused Rune text_input protects folder_editor preedit");
-        // 5. IME preedit guards: `renaming`, `creating_space`, `bar`, `downloads_drawer`, `agent_pill`,
-        //    and `folder_editor` (both focused Rune `text_input` and direct window-level `crate::on_key`).
+        // Window-level `crate::on_key`, where the field no longer has the keys.
         rt.state.folder_editor.as_mut().unwrap().input.ime(&rune::Ime::Preedit("ふぉるだ".into(), None, vec![]));
         let mut tx = Tx::default();
         assert!(
@@ -2891,4 +2890,42 @@ fn cancelling_a_confirmation_makes_the_active_page_before_giving_it_the_keys() {
     let made = sent.iter().position(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == active.0));
     let focused = sent.iter().position(|c| matches!(c, Command::FocusPage(t) if *t == active.0));
     assert!(made.is_some() && made < focused, "no page to focus until it is made: {sent:?}");
+}
+
+/// The kept draft takes the keys back only where its field is drawn and this window can focus it.
+#[test]
+fn closing_the_bar_gives_the_page_the_keys_when_the_kept_folder_field_is_not_drawn() {
+    for (case, set) in [
+        ("Downloads view over the tab list", (|s: &mut State, tx: &mut Tx| s.open_downloads_drawer(tx)) as fn(&mut State, &mut Tx)),
+        ("peek in its own window", |s, _| {
+            s.sidebar = false;
+            s.peek.show_sticky();
+            s.bar_inline = false;
+        }),
+    ] {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let sp = rt.state.b.active_space;
+        let active = rt.state.b.current().active.unwrap();
+        rt.state.b.create_folder(sp, "Work", Section::Regular, &[]).expect("seed Work folder");
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
+        rt.update(|s, tx| {
+            s.commit_folder_editor(tx);
+        });
+        rt.update(set);
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        // Opening the bar may hide a peek; put the state under test back before closing it.
+        rt.update(set);
+        assert!(rt.state.bar.open && rt.state.folder_editor.is_some(), "{case}: precondition");
+        rt.state.restore_focus = None;
+        let before = replay.borrow().sent.len();
+        let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
+        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+        assert_eq!(rt.state.restore_focus, None, "{case}: no focus queued for a field that cannot take it");
+        assert!(
+            replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)),
+            "{case}: the page gets the keys back, as it does without a draft"
+        );
+    }
 }

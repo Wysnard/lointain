@@ -1,14 +1,14 @@
 [
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "        EscapeLayer::ShortcutRecording,\n        EscapeLayer::SidebarKeys,\n        EscapeLayer::SiteInfo,",
-    "replace": "        EscapeLayer::ShortcutRecording,\n        EscapeLayer::SiteInfo,\n        EscapeLayer::SidebarKeys,",
-    "why": "reorders SidebarKeys after SiteInfo in EscapeLayer::ORDER"
+    "find": "    SidebarKeys,\n    SiteInfo,\n",
+    "replace": "    SiteInfo,\n    SidebarKeys,\n",
+    "why": "reorders SidebarKeys after SiteInfo in the declared Escape order"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "        if self.tab_menu.is_none() && self.page_menu.is_none() && crate::agent_pill::has_keys(self) && !self.bar.open {\n            mask |= EscapeLayer::AgentPill.bit();\n        }",
-    "replace": "        if false && self.tab_menu.is_none() && self.page_menu.is_none() && crate::agent_pill::has_keys(self) && !self.bar.open {\n            mask |= EscapeLayer::AgentPill.bit();\n        }",
+    "find": "                self.tab_menu.is_none() && self.page_menu.is_none() && crate::agent_pill::has_keys(self) && !self.bar.open\n",
+    "replace": "                false && crate::agent_pill::has_keys(self) && !self.bar.open\n",
     "why": "drops AgentPill from escape_layers_mask so Escape skips the open agent card"
   },
   {
@@ -19,14 +19,14 @@
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "        if self.folder_editor.as_ref().is_some_and(|ed| ed.input.preedit().is_some()) {\n            mask |= EscapeLayer::FolderEditor.bit();\n        }",
-    "replace": "        if false && self.folder_editor.as_ref().is_some_and(|ed| ed.input.preedit().is_some()) {\n            mask |= EscapeLayer::FolderEditor.bit();\n        }",
+    "find": "            EscapeLayer::FolderEditor => self.folder_editor.as_ref().is_some_and(|ed| ed.input.preedit().is_some()),",
+    "replace": "            EscapeLayer::FolderEditor => false,",
     "why": "drops window-level FolderEditor IME preedit protection"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "        if self.tab_menu.is_none()\n            && self.page_menu.is_none()\n            && !self.bar.open\n            && crate::agent_pill::has_keys(self)\n            && crate::agent_pill::has_preedit(self)\n        {\n            mask |= EscapeLayer::AgentPill.bit();\n        }",
-    "replace": "        if false && self.tab_menu.is_none()\n            && self.page_menu.is_none()\n            && !self.bar.open\n            && crate::agent_pill::has_keys(self)\n            && crate::agent_pill::has_preedit(self)\n        {\n            mask |= EscapeLayer::AgentPill.bit();\n        }",
+    "find": "                self.is_escape_layer_active(layer) && crate::agent_pill::has_preedit(self)\n",
+    "replace": "                false && crate::agent_pill::has_preedit(self)\n",
     "why": "drops window-level AgentPill IME preedit protection"
   },
   {
@@ -49,8 +49,8 @@
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "    pub fn has_kept_folder_editor_in_active_space(&self) -> bool {\n        !self.welcome.open\n            && (self.sidebar || self.peek.is_visible())\n            && self",
-    "replace": "    pub fn has_kept_folder_editor_in_active_space(&self) -> bool {\n        !self.welcome.open\n            && true\n            && self",
+    "find": "            && (self.sidebar || (self.bar_inline && self.peek.is_visible()))\n",
+    "replace": "            && true\n",
     "why": "drops hidden-sidebar visibility guard, causing dead focus on off-screen folder-editor-input"
   },
   {
@@ -154,5 +154,17 @@
     "find": "                self.keys_to_page(self.b.current().active.is_some());\n            }\n            FocusTarget::PageOrUi",
     "replace": "                self.focus_active_page_or_ui(None, false);\n            }\n            FocusTarget::PageOrUi",
     "why": "skips making the active page before focusing it after a cancelled confirmation"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            && !self.downloads_drawer.open\n",
+    "replace": "            && true\n",
+    "why": "returns focus to a folder field the Downloads view covers"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "(self.bar_inline && self.peek.is_visible())",
+    "replace": "self.peek.is_visible()",
+    "why": "returns focus to a folder field in a peek window of its own"
   }
 ]

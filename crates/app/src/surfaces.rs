@@ -442,94 +442,62 @@ pub const fn boundary_hides_peek(boundary: Boundary) -> bool {
 
 // ---- Escape precedence, focus restoration & teardown tables -------------------------------------
 
-/// Every ordered Escape-handling layer in Lointain's main/peek window key dispatch, from highest
-/// priority (topmost modal) to lowest priority (private start info card).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum EscapeLayer {
-    Confirm = 0,
-    Switcher = 1,
-    Bar = 2,
-    LinkPreview = 3,
-    TabMenu = 4,
-    PageMenu = 5,
-    AgentPill = 6,
-    Renaming = 7,
-    CreatingSpace = 8,
-    FolderEditor = 9,
-    ShortcutRecording = 10,
-    SidebarKeys = 11,
-    SiteInfo = 12,
-    ZoomPopover = 13,
-    NavHistory = 14,
-    DownloadsDrawer = 15,
-    CopyHint = 16,
-    HoverPreview = 17,
-    Drag = 18,
-    TabSelection = 19,
-    Peek = 20,
-    Settings = 21,
-    History = 22,
-    Toast = 23,
-    PrivateInfo = 24,
+/// Declares [`EscapeLayer`] and [`EscapeLayer::ORDER`] from one list, so a layer cannot be in
+/// one and not the other. The exhaustive matches over the enum then make the compiler ask every
+/// question of a new layer.
+macro_rules! escape_layers {
+    ($($layer:ident),+ $(,)?) => {
+        /// Every Escape-handling layer in the main and peek windows' key dispatch, from highest
+        /// priority (topmost modal) to lowest (the private start info card).
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        #[repr(u8)]
+        pub enum EscapeLayer {
+            $($layer),+
+        }
+
+        impl EscapeLayer {
+            /// Escape and surface key-routing precedence, highest first: the order declared below.
+            pub const ORDER: &'static [EscapeLayer] = &[$(EscapeLayer::$layer),+];
+        }
+    };
 }
 
-impl EscapeLayer {
-    /// Complete Escape & surface key-routing precedence order from highest priority (`Confirm`)
-    /// to lowest (`PrivateInfo`).
-    ///
-    /// Note:
-    /// - `welcome::on_key` sits between `FolderEditor` and `ShortcutRecording` for non-Escape keys
-    ///   and intentionally passes Escape through.
-    /// - `SidebarKeys` sits immediately after `ShortcutRecording` (before `SiteInfo`, `CopyHint`,
-    ///   and `HoverPreview`) matching `crates/app/src/lib.rs`'s original order; while paused under
-    ///   `SiteInfo`/`ZoomPopover`/`NavHistory`/`Drag` or overtaken by `DownloadsDrawer`,
-    ///   `sidebar_keys::listening` is false so those layers unwind first.
-    pub const ORDER: [EscapeLayer; 25] = [
-        EscapeLayer::Confirm,
-        EscapeLayer::Switcher,
-        EscapeLayer::Bar,
-        EscapeLayer::LinkPreview,
-        EscapeLayer::TabMenu,
-        EscapeLayer::PageMenu,
-        EscapeLayer::AgentPill,
-        EscapeLayer::Renaming,
-        EscapeLayer::CreatingSpace,
-        EscapeLayer::FolderEditor,
-        EscapeLayer::ShortcutRecording,
-        EscapeLayer::SidebarKeys,
-        EscapeLayer::SiteInfo,
-        EscapeLayer::ZoomPopover,
-        EscapeLayer::NavHistory,
-        EscapeLayer::DownloadsDrawer,
-        EscapeLayer::CopyHint,
-        EscapeLayer::HoverPreview,
-        EscapeLayer::Drag,
-        EscapeLayer::TabSelection,
-        EscapeLayer::Peek,
-        EscapeLayer::Settings,
-        EscapeLayer::History,
-        EscapeLayer::Toast,
-        EscapeLayer::PrivateInfo,
-    ];
+// `welcome::on_key` sits between `FolderEditor` and `ShortcutRecording` for non-Escape keys and
+// passes Escape through. `SidebarKeys` comes right after `ShortcutRecording`: while paused under
+// `SiteInfo`, `ZoomPopover`, `NavHistory` or `Drag`, or overtaken by `DownloadsDrawer`, it is not
+// listening, so those layers unwind first.
+escape_layers![
+    Confirm,
+    Switcher,
+    Bar,
+    LinkPreview,
+    TabMenu,
+    PageMenu,
+    AgentPill,
+    Renaming,
+    CreatingSpace,
+    FolderEditor,
+    ShortcutRecording,
+    SidebarKeys,
+    SiteInfo,
+    ZoomPopover,
+    NavHistory,
+    DownloadsDrawer,
+    CopyHint,
+    HoverPreview,
+    Drag,
+    TabSelection,
+    Peek,
+    Settings,
+    History,
+    Toast,
+    PrivateInfo,
+];
 
+impl EscapeLayer {
     /// Compact bitmask bit for pure Escape precedence evaluation.
     pub const fn bit(self) -> u32 {
         1u32 << (self as u8)
-    }
-
-    /// True when this Escape layer can hold an active IME composition preedit that must block
-    /// Escape (returning `false` without dismissing the layer or falling through below it).
-    pub const fn supports_ime_preedit(self) -> bool {
-        matches!(
-            self,
-            EscapeLayer::Bar
-                | EscapeLayer::AgentPill
-                | EscapeLayer::Renaming
-                | EscapeLayer::CreatingSpace
-                | EscapeLayer::FolderEditor
-                | EscapeLayer::DownloadsDrawer
-        )
     }
 }
 
@@ -1104,113 +1072,86 @@ impl State {
 
     /// Bitmask of currently active Escape layers corresponding to [`EscapeLayer::ORDER`].
     pub fn escape_layers_mask(&self) -> u32 {
-        let mut mask = 0u32;
-        if self.confirm.is_some() {
-            mask |= EscapeLayer::Confirm.bit();
-        }
-        if self.switcher.is_active() {
-            mask |= EscapeLayer::Switcher.bit();
-        }
-        if self.bar.open {
-            mask |= EscapeLayer::Bar.bit();
-        }
-        if self.link_preview.is_some() {
-            mask |= EscapeLayer::LinkPreview.bit();
-        }
-        if self.tab_menu.is_some() {
-            mask |= EscapeLayer::TabMenu.bit();
-        }
-        if self.page_menu.is_some() {
-            mask |= EscapeLayer::PageMenu.bit();
-        }
-        if self.tab_menu.is_none() && self.page_menu.is_none() && crate::agent_pill::has_keys(self) && !self.bar.open {
-            mask |= EscapeLayer::AgentPill.bit();
-        }
-        if self.renaming.is_some() {
-            mask |= EscapeLayer::Renaming.bit();
-        }
-        if self.creating_space.is_some() {
-            mask |= EscapeLayer::CreatingSpace.bit();
-        }
-        if self.folder_editor.is_some() {
-            mask |= EscapeLayer::FolderEditor.bit();
-        }
-        if self.settings.recording_key.is_some() || self.ext_manager.recording_shortcut.is_some() {
-            mask |= EscapeLayer::ShortcutRecording.bit();
-        }
-        if self.site_info.is_some() {
-            mask |= EscapeLayer::SiteInfo.bit();
-        }
-        if self.zoom_popover.is_some() {
-            mask |= EscapeLayer::ZoomPopover.bit();
-        }
-        if self.nav_history.is_open() {
-            mask |= EscapeLayer::NavHistory.bit();
-        }
-        if self.downloads_drawer.open {
-            mask |= EscapeLayer::DownloadsDrawer.bit();
-        }
-        if self.copy_hint.is_visible() {
-            mask |= EscapeLayer::CopyHint.bit();
-        }
-        if self.hover_preview.is_visible() {
-            mask |= EscapeLayer::HoverPreview.bit();
-        }
-        if self.drag.is_some() || self.spaces_footer.reorder.is_some() {
-            mask |= EscapeLayer::Drag.bit();
-        }
-        if crate::sidebar_keys::listening(self) {
-            mask |= EscapeLayer::SidebarKeys.bit();
-        }
-        if !self.tab_selection.is_empty() {
-            mask |= EscapeLayer::TabSelection.bit();
-        }
-        if self.peek.is_visible() {
-            mask |= EscapeLayer::Peek.bit();
-        }
-        if self.settings_active() {
-            mask |= EscapeLayer::Settings.bit();
-        }
-        if self.history_active() {
-            mask |= EscapeLayer::History.bit();
-        }
-        if self.visible_toast().is_some() {
-            mask |= EscapeLayer::Toast.bit();
-        }
-        if self.private_info_open && self.b.in_private() && self.b.current().active.is_none() {
-            mask |= EscapeLayer::PrivateInfo.bit();
-        }
-        mask
+        self.mask_of(Self::is_escape_layer_active)
     }
 
     /// Bitmask of Escape layers currently holding an active IME composition preedit.
-    /// Covers every layer for which [`EscapeLayer::supports_ime_preedit`] is true.
     pub fn escape_ime_mask(&self) -> u32 {
-        let mut mask = 0u32;
-        if self.bar.open && self.bar.query.preedit().is_some() {
-            mask |= EscapeLayer::Bar.bit();
+        self.mask_of(Self::is_escape_layer_composing)
+    }
+
+    fn mask_of(&self, holds: fn(&Self, EscapeLayer) -> bool) -> u32 {
+        EscapeLayer::ORDER.iter().filter(|&&layer| holds(self, layer)).fold(0, |mask, layer| mask | layer.bit())
+    }
+
+    fn is_escape_layer_active(&self, layer: EscapeLayer) -> bool {
+        match layer {
+            EscapeLayer::Confirm => self.confirm.is_some(),
+            EscapeLayer::Switcher => self.switcher.is_active(),
+            EscapeLayer::Bar => self.bar.open,
+            EscapeLayer::LinkPreview => self.link_preview.is_some(),
+            EscapeLayer::TabMenu => self.tab_menu.is_some(),
+            EscapeLayer::PageMenu => self.page_menu.is_some(),
+            EscapeLayer::AgentPill => {
+                self.tab_menu.is_none() && self.page_menu.is_none() && crate::agent_pill::has_keys(self) && !self.bar.open
+            }
+            EscapeLayer::Renaming => self.renaming.is_some(),
+            EscapeLayer::CreatingSpace => self.creating_space.is_some(),
+            EscapeLayer::FolderEditor => self.folder_editor.is_some(),
+            EscapeLayer::ShortcutRecording => {
+                self.settings.recording_key.is_some() || self.ext_manager.recording_shortcut.is_some()
+            }
+            EscapeLayer::SidebarKeys => crate::sidebar_keys::listening(self),
+            EscapeLayer::SiteInfo => self.site_info.is_some(),
+            EscapeLayer::ZoomPopover => self.zoom_popover.is_some(),
+            EscapeLayer::NavHistory => self.nav_history.is_open(),
+            EscapeLayer::DownloadsDrawer => self.downloads_drawer.open,
+            EscapeLayer::CopyHint => self.copy_hint.is_visible(),
+            EscapeLayer::HoverPreview => self.hover_preview.is_visible(),
+            EscapeLayer::Drag => self.drag.is_some() || self.spaces_footer.reorder.is_some(),
+            EscapeLayer::TabSelection => !self.tab_selection.is_empty(),
+            EscapeLayer::Peek => self.peek.is_visible(),
+            EscapeLayer::Settings => self.settings_active(),
+            EscapeLayer::History => self.history_active(),
+            EscapeLayer::Toast => self.visible_toast().is_some(),
+            EscapeLayer::PrivateInfo => {
+                self.private_info_open && self.b.in_private() && self.b.current().active.is_none()
+            }
         }
-        if self.tab_menu.is_none()
-            && self.page_menu.is_none()
-            && !self.bar.open
-            && crate::agent_pill::has_keys(self)
-            && crate::agent_pill::has_preedit(self)
-        {
-            mask |= EscapeLayer::AgentPill.bit();
+    }
+
+    /// Whether `layer` has a field an input method is composing in. Escape then cancels the
+    /// composition and reaches no layer.
+    fn is_escape_layer_composing(&self, layer: EscapeLayer) -> bool {
+        match layer {
+            EscapeLayer::Bar => self.bar.open && self.bar.query.preedit().is_some(),
+            EscapeLayer::AgentPill => {
+                self.is_escape_layer_active(layer) && crate::agent_pill::has_preedit(self)
+            }
+            EscapeLayer::Renaming => self.renaming.as_ref().is_some_and(|(_, ed)| ed.preedit().is_some()),
+            EscapeLayer::CreatingSpace => self.creating_space.as_ref().is_some_and(|ed| ed.preedit().is_some()),
+            EscapeLayer::FolderEditor => self.folder_editor.as_ref().is_some_and(|ed| ed.input.preedit().is_some()),
+            EscapeLayer::DownloadsDrawer => self.downloads_drawer.open && self.downloads_drawer.query.preedit().is_some(),
+            EscapeLayer::Confirm
+            | EscapeLayer::Switcher
+            | EscapeLayer::LinkPreview
+            | EscapeLayer::TabMenu
+            | EscapeLayer::PageMenu
+            | EscapeLayer::ShortcutRecording
+            | EscapeLayer::SidebarKeys
+            | EscapeLayer::SiteInfo
+            | EscapeLayer::ZoomPopover
+            | EscapeLayer::NavHistory
+            | EscapeLayer::CopyHint
+            | EscapeLayer::HoverPreview
+            | EscapeLayer::Drag
+            | EscapeLayer::TabSelection
+            | EscapeLayer::Peek
+            | EscapeLayer::Settings
+            | EscapeLayer::History
+            | EscapeLayer::Toast
+            | EscapeLayer::PrivateInfo => false,
         }
-        if self.renaming.as_ref().is_some_and(|(_, ed)| ed.preedit().is_some()) {
-            mask |= EscapeLayer::Renaming.bit();
-        }
-        if self.creating_space.as_ref().is_some_and(|ed| ed.preedit().is_some()) {
-            mask |= EscapeLayer::CreatingSpace.bit();
-        }
-        if self.folder_editor.as_ref().is_some_and(|ed| ed.input.preedit().is_some()) {
-            mask |= EscapeLayer::FolderEditor.bit();
-        }
-        if self.downloads_drawer.open && self.downloads_drawer.query.preedit().is_some() {
-            mask |= EscapeLayer::DownloadsDrawer.bit();
-        }
-        mask
     }
 
     /// Shared Escape handler for the Command Bar and Find pill (used by both `bar::field_key` /
@@ -1359,7 +1300,7 @@ impl State {
     /// Returns `Some(true)` if consumed, `Some(false)` if an active inline editor owns non-Escape
     /// typing and must block global shortcuts, or `None` to continue to window/keymap shortcuts.
     pub fn handle_surface_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> Option<bool> {
-        for layer in EscapeLayer::ORDER {
+        for &layer in EscapeLayer::ORDER {
             match layer {
                 EscapeLayer::Confirm => {
                     if self.confirm.is_some() && crate::confirm::on_key(self, ev, tx) {
@@ -1463,16 +1404,14 @@ impl State {
 
     // ---- Focus restoration & teardown execution -------------------------------------------------
 
-    /// True when a kept duplicate `FolderEditor` belongs to the active Space AND its sidebar field
-    /// is actually on screen (sidebar docked or peeking, not covered by Welcome), so closing an
-    /// overlying modal can safely restore focus to `"folder-editor-input"` instead of dead focus.
+    /// True when a kept duplicate `FolderEditor` belongs to the active Space and its field is drawn
+    /// where this window can focus it: not under Welcome or the Downloads view (which replaces the
+    /// tab list), in the docked sidebar or an inline peek (a live peek is a window of its own).
     pub fn has_kept_folder_editor_in_active_space(&self) -> bool {
         !self.welcome.open
-            && (self.sidebar || self.peek.is_visible())
-            && self
-                .folder_editor
-                .as_ref()
-                .is_some_and(|ed| ed.space == self.b.active_space)
+            && !self.downloads_drawer.open
+            && (self.sidebar || (self.bar_inline && self.peek.is_visible()))
+            && self.folder_editor.as_ref().is_some_and(|ed| ed.space == self.b.active_space)
     }
 
     /// Evaluates [`decide_focus_restore`] from a [`FocusClose`] builder and executes the resulting
@@ -2153,15 +2092,25 @@ mod tests {
             assert_eq!(seen & layer.bit(), 0, "duplicate EscapeLayer {layer:?}");
             seen |= layer.bit();
         }
-        assert_eq!(EscapeLayer::ORDER.len(), 25);
-        assert_eq!(seen, (1u32 << 25) - 1);
+        assert_eq!(seen, (1u32 << EscapeLayer::ORDER.len()) - 1);
+        // The order a person unwinds in, spelled out so a reorder of the list above is noticed.
+        use EscapeLayer::*;
+        assert_eq!(
+            EscapeLayer::ORDER,
+            [
+                Confirm, Switcher, Bar, LinkPreview, TabMenu, PageMenu, AgentPill, Renaming, CreatingSpace,
+                FolderEditor, ShortcutRecording, SidebarKeys, SiteInfo, ZoomPopover, NavHistory,
+                DownloadsDrawer, CopyHint, HoverPreview, Drag, TabSelection, Peek, Settings, History, Toast,
+                PrivateInfo,
+            ]
+        );
 
         // Empty mask -> None.
         assert_eq!(decide_escape(0, 0), EscapeDecision::None);
 
         // Unwinding every layer in exact order from full stack.
         let mut mask = seen;
-        for &expected in &EscapeLayer::ORDER {
+        for &expected in EscapeLayer::ORDER {
             assert_eq!(decide_escape(mask, 0), EscapeDecision::Handle(expected));
             mask &= !expected.bit();
         }
@@ -2191,7 +2140,6 @@ mod tests {
             EscapeLayer::FolderEditor,
             EscapeLayer::DownloadsDrawer,
         ] {
-            assert!(layer.supports_ime_preedit());
             let active = layer.bit() | EscapeLayer::Toast.bit();
             assert_eq!(
                 decide_escape(active, layer.bit()),
