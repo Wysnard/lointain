@@ -97,7 +97,7 @@
  },
  {
   "file": "crates/app/src/agent_pill.rs",
-  "find": "        s.pills.settles = Some(now(s, tx) + SETTLE_SECS);\n",
+  "find": "        s.pills.settles = Some(f64::NAN);\n",
   "replace": "",
   "why": "a double click on the cross of Find closes the answer under it"
  },

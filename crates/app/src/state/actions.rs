@@ -589,7 +589,7 @@ impl State {
         if private && self.b.private_space().is_none() {
             return;
         }
-        if !self.prepare_open(crate::surfaces::Surface::LinkPreview, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::LinkPreview) {
             return;
         }
         let opener = from
@@ -893,7 +893,7 @@ impl State {
 
     /// Opens the in-place Downloads sidebar view without leaving the current web page.
     pub fn open_downloads_drawer(&mut self, tx: &mut rune::Tx) {
-        if !self.prepare_open(crate::surfaces::Surface::DownloadsDrawer, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::DownloadsDrawer) {
             return;
         }
         if !self.sidebar {

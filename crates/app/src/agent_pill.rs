@@ -219,7 +219,8 @@ pub struct Pills {
     away: bool,
     /// The shape changes by a key: nothing is under the pointer that a press was meant for.
     by_key: bool,
-    /// Until when a press on it does nothing (`SETTLE_SECS`), and since when it has this shape.
+    /// Until when a press on it does nothing (`SETTLE_SECS`; NaN until the first poll after the bar
+    /// went), and since when it has this shape.
     settles: Option<f64>,
     changed: Option<f64>,
     /// Where the person put it. It is at the page's foot until they have.
@@ -638,11 +639,11 @@ fn ready(s: &mut State, tx: &mut Tx) -> bool {
 }
 
 /// The bar or Find has gone from over it: the second press of a double click on theirs is not one on
-/// what was under them.
-pub fn uncovered(s: &mut State, tx: &mut Tx) {
+/// what was under them. A close may have no frame to hand, so the wait is counted from the next
+/// poll: closing them changes what is drawn, so one follows.
+pub fn uncovered(s: &mut State) {
     if here(s).is_some() {
-        s.pills.settles = Some(now(s, tx) + SETTLE_SECS);
-        tx.wake_after(std::time::Duration::from_secs_f64(SETTLE_SECS));
+        s.pills.settles = Some(f64::NAN);
     }
 }
 
@@ -1202,10 +1203,12 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     s.pills.by_key = false;
     if let Some(until) = s.pills.settles {
+        let until = if until.is_nan() { clock + SETTLE_SECS } else { until };
         if clock >= until {
             s.pills.settles = None;
             changed = true;
         } else {
+            s.pills.settles = Some(until);
             tx.wake_after(std::time::Duration::from_secs_f64(until - clock));
         }
     }

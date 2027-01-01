@@ -101,7 +101,7 @@ impl State {
     /// Re-triggering the exact same open editor keeps its draft intact; opening a different folder
     /// editor commits any non-empty open draft first so nothing is lost silently.
     pub fn start_folder_editor(&mut self, folder: Option<FolderId>, section: Section, initial_tabs: Vec<TabId>, tx: &mut Tx) {
-        if !self.prepare_open(crate::surfaces::Surface::FolderEditor, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::FolderEditor) {
             return;
         }
         if let Some(cur) = &self.folder_editor {
@@ -299,7 +299,7 @@ impl State {
         if self.b.in_private() || sid != self.b.active_space || !self.b.space(sid).is_some_and(|s| !s.private) {
             return;
         }
-        if !self.prepare_open(crate::surfaces::Surface::Renaming, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::Renaming) {
             return;
         }
         if self.renaming.as_ref().is_some_and(|(id, _)| *id == sid) {
@@ -425,7 +425,7 @@ impl State {
     /// Starts inline New Space creation in the sidebar header (opened by footer `+`).
     /// Creates no Space until committed so Escape or blur leaves zero phantom Spaces.
     pub fn start_new_space(&mut self, tx: &mut Tx) {
-        if !self.prepare_open(crate::surfaces::Surface::CreatingSpace, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::CreatingSpace) {
             return;
         }
         if !self.sidebar && !self.peek.is_visible() {

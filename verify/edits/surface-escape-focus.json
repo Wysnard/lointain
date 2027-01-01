@@ -172,5 +172,17 @@
     "find": "                self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);\n                self.ensure_engine_tab(id);",
     "replace": "                self.close_site_info();\n                self.ensure_engine_tab(id);",
     "why": "a replaced split pane keeps the history list"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "        self.bar.open = false;\n        crate::agent_pill::uncovered(self);\n",
+    "replace": "        self.bar.open = false;\n",
+    "why": "a quiet close of the bar or Find lets the card under it take a press at once"
+  },
+  {
+    "file": "crates/app/src/agent_pill.rs",
+    "find": "if until.is_nan() { clock + SETTLE_SECS } else { until };",
+    "replace": "if until.is_nan() { clock } else { until };",
+    "why": "the wait after the bar goes is over before it begins"
   }
 ]

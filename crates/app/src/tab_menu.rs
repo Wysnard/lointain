@@ -819,7 +819,7 @@ impl State {
 
     /// Opens a menu for the element at `at`, in the points of the window it is in.
     fn open_menu_beside(&mut self, mut target: MenuTarget, tab: TabId, at: [f32; 4], keyboard: bool, return_key: String, tx: &mut Tx) {
-        if !self.prepare_open(crate::surfaces::Surface::TabMenu, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::TabMenu) {
             return;
         }
         if target == MenuTarget::Selection && self.ordered_selected_tabs().is_empty() {
@@ -869,7 +869,7 @@ impl State {
         if self.ordered_selected_tabs().is_empty() {
             return;
         }
-        if !self.prepare_open(crate::surfaces::Surface::TabMenu, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::TabMenu) {
             return;
         }
         let mut menu = TabMenu::new(MenuTarget::Selection, TabId(0), section, anchor, return_key.into(), keyboard);
@@ -952,7 +952,7 @@ impl State {
         if self.b.current().folder(fid).is_none() {
             return;
         }
-        if !self.prepare_open(crate::surfaces::Surface::TabMenu, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::TabMenu) {
             return;
         }
         let anchor = crate::sidebar_peek::to_main_rect(self, [10.0, 120.0, 232.0, 34.0]);
@@ -965,7 +965,7 @@ impl State {
 
     /// Opens a blank-sidebar / section creation context menu (`New kept folder` / `New regular folder`).
     pub fn open_sidebar_menu(&mut self, section: FolderSection, p: PointerEvent, tx: &mut Tx) {
-        if !self.prepare_open(crate::surfaces::Surface::TabMenu, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::TabMenu) {
             return;
         }
         let anchor = crate::sidebar_peek::to_main_rect(self, [p.window_x.max(0.0), p.window_y.max(0.0), 1.0, 1.0]);

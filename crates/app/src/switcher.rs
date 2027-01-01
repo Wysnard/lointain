@@ -158,7 +158,7 @@ fn start(s: &mut State, reverse: bool, tx: &mut Tx) {
         s.engine.host(Host::SwitcherActive(false));
         return;
     }
-    if !s.prepare_open(crate::surfaces::Surface::Switcher, tx) {
+    if !s.prepare_open(crate::surfaces::Surface::Switcher) {
         s.engine.host(Host::SwitcherActive(false));
         return;
     }

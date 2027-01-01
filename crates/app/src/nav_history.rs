@@ -409,7 +409,7 @@ pub fn open(s: &mut State, dir: NavDirection, anchor: [f32; 4], strip: bool, key
         s.close_nav_history();
         return;
     }
-    if !s.prepare_open(crate::surfaces::Surface::NavHistory, tx) {
+    if !s.prepare_open(crate::surfaces::Surface::NavHistory) {
         s.close_nav_history();
         return;
     }

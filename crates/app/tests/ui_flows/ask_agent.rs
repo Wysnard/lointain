@@ -1010,6 +1010,24 @@ fn what_was_meant_for_something_else_never_answers_a_question() {
     assert_eq!(answer_of(&rx).as_deref(), Some("yes: Yes, book it"));
 }
 
+/// Settings closes Find without a frame of its own to hand; the card still waits.
+#[test]
+fn a_question_uncovered_by_settings_over_find_takes_no_press_at_once() {
+    let (mut rt, _, rx) = question_on_the_card(|_| {});
+    frames(&mut rt, 120);
+    rt.key(cmd('f'));
+    frames(&mut rt, 120);
+    assert!(rt.state.bar.open, "precondition: Find is over the card");
+    rt.key(cmd(','));
+    frames(&mut rt, 2);
+    assert!(!rt.state.bar.open && rt.state.settings_active() && has_key(&rt, "agent-yes"), "precondition: uncovered");
+    click(&mut rt, "agent-yes");
+    assert_eq!(answer_of(&rx), None, "the second press of a double click answers nothing");
+    frames(&mut rt, 60);
+    click(&mut rt, "agent-yes");
+    assert_eq!(answer_of(&rx).as_deref(), Some("yes: Yes, book it"));
+}
+
 #[test]
 fn an_answer_that_lands_under_a_key_stays_and_a_draft_stays_with_its_space() {
     let (mut rt, fid) = running();

@@ -615,8 +615,8 @@ impl State {
 
     /// Prepares `State` to open `next` using the current `self.surface_origin` (`ChromiumEvent`
     /// inside `State::on_engine`, `WindowUi` everywhere else) according to [`policy`].
-    pub fn prepare_open(&mut self, next: Surface, tx: &mut Tx) -> bool {
-        self.prepare_open_with_origin(next, self.surface_origin, tx)
+    pub fn prepare_open(&mut self, next: Surface) -> bool {
+        self.prepare_open_with_origin(next, self.surface_origin)
     }
 
     /// Prepares `State` to open `next` from an explicit `origin` according to [`policy`].
@@ -627,7 +627,7 @@ impl State {
     /// selection menu), quietly dismisses competing surfaces (preserving every cleanup hook), and
     /// updates supporting surfaces (`peek`, `hover_preview`, `appearance`, `agent_pill`,
     /// `copy_hint`, `open_menu`, `private_info_open`).
-    pub fn prepare_open_with_origin(&mut self, next: Surface, origin: OpenOrigin, tx: &mut Tx) -> bool {
+    pub fn prepare_open_with_origin(&mut self, next: Surface, origin: OpenOrigin) -> bool {
         let mask = self.active_surfaces_mask();
         let OpenPlan::Proceed { commit_inline, dismiss_quiet } = decide_open(mask, next, origin) else {
             return false;
@@ -646,10 +646,9 @@ impl State {
         }
 
         // 2. Quietly dismiss every competing surface with its exact cleanup hook.
-        let keep_bar_window_covered = matches!(next, Surface::Bar | Surface::Find);
         for s in Surface::ALL {
             if (dismiss_quiet & s.bit()) != 0 {
-                self.dismiss_surface_quiet(s, (!keep_bar_window_covered).then_some(&mut *tx));
+                self.dismiss_surface_quiet(s);
             }
         }
 
@@ -720,7 +719,7 @@ impl State {
                         boundary == Boundary::SpaceSwitch,
                     );
                 }
-                Reaction::DismissQuiet => self.dismiss_surface_quiet(s, None),
+                Reaction::DismissQuiet => self.dismiss_surface_quiet(s),
                 Reaction::Refuse | Reaction::Coexist => {}
             }
         }
@@ -747,7 +746,7 @@ impl State {
         let mut closed = false;
         for &s in surfaces {
             if self.is_surface_active(s) {
-                self.dismiss_surface_quiet(s, None);
+                self.dismiss_surface_quiet(s);
                 closed = true;
             }
         }
@@ -788,11 +787,9 @@ impl State {
         }
     }
 
-    fn dismiss_bar_quiet(&mut self, tx: Option<&mut Tx>) {
+    fn dismiss_bar_quiet(&mut self) {
         self.bar.open = false;
-        if let Some(tx) = tx {
-            crate::agent_pill::uncovered(self, tx);
-        }
+        crate::agent_pill::uncovered(self);
         self.bar.card_rect = None;
         crate::bar::sync_card_rect(self);
         self.bar.scope = None;
@@ -804,17 +801,17 @@ impl State {
         crate::sync_bar_overlay_no_tx(self);
     }
 
-    fn dismiss_surface_quiet(&mut self, surface: Surface, tx: Option<&mut Tx>) {
+    fn dismiss_surface_quiet(&mut self, surface: Surface) {
         match surface {
             Surface::Bar => {
                 if self.bar.open && self.bar.mode != BarMode::Find {
-                    self.dismiss_bar_quiet(tx);
+                    self.dismiss_bar_quiet();
                 }
             }
             Surface::Find => {
                 if self.bar.open && self.bar.mode == BarMode::Find {
                     crate::find::stop_active(self);
-                    self.dismiss_bar_quiet(tx);
+                    self.dismiss_bar_quiet();
                 }
             }
             Surface::Confirm => self.dismiss_confirm_quiet(),
@@ -1250,7 +1247,7 @@ mod tests {
         // Non-empty CreatingSpace draft cancels quietly with zero phantom Spaces.
         s.start_new_space(&mut tx);
         s.creating_space = Some(rune::TextEdit::new("Draft"));
-        assert!(s.prepare_open(Surface::SiteInfo, &mut tx));
+        assert!(s.prepare_open(Surface::SiteInfo));
         assert!(s.creating_space.is_none());
         assert_eq!(s.b.spaces.len(), spaces_before);
         assert_eq!(s.b.active_space, sp);
@@ -1258,7 +1255,7 @@ mod tests {
         // Non-empty Renaming commits in place without switching Space.
         s.start_space_rename(sp, &mut tx);
         s.renaming.as_mut().unwrap().1 = rune::TextEdit::new("Renamed");
-        assert!(s.prepare_open(Surface::SiteInfo, &mut tx));
+        assert!(s.prepare_open(Surface::SiteInfo));
         assert!(s.renaming.is_none());
         assert_eq!(s.b.space(sp).unwrap().name, "Renamed");
         assert_eq!(s.b.active_space, sp);
@@ -1266,7 +1263,7 @@ mod tests {
         // Non-empty FolderEditor commits in place without switching Space.
         s.start_folder_editor(None, lointain_core::Section::Regular, vec![], &mut tx);
         s.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Reading");
-        assert!(s.prepare_open(Surface::SiteInfo, &mut tx));
+        assert!(s.prepare_open(Surface::SiteInfo));
         assert!(s.folder_editor.is_none());
         assert!(s.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Reading"));
         assert_eq!(s.b.active_space, sp);

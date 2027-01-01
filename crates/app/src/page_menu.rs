@@ -1083,7 +1083,7 @@ impl State {
             self.engine.send(Command::PageMenuCancel { req: ctx.req });
             return false;
         }
-        if !self.prepare_open(crate::surfaces::Surface::PageMenu, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::PageMenu) {
             self.engine.send(Command::PageMenuCancel { req: ctx.req });
             return false;
         }

@@ -189,7 +189,7 @@ pub fn toggle(s: &mut State, tx: &mut Tx) {
         Some(k) if !page_has_keys && !tx.focus_within("sidebar") && !tx.focus_within("sidebar-peek") && !tx.focus_within("bar-root") => Back::Ui(k.to_string()),
         _ => Back::Page,
     };
-    if !s.prepare_open(crate::surfaces::Surface::SidebarKeys, tx) {
+    if !s.prepare_open(crate::surfaces::Surface::SidebarKeys) {
         return;
     }
     let Some(row) = start_row(s) else { return };

@@ -871,7 +871,7 @@ impl State {
 
     pub(crate) fn try_open_bar(&mut self, mode: BarMode, tx: &mut Tx) -> bool {
         let surface = if mode == BarMode::Find { crate::surfaces::Surface::Find } else { crate::surfaces::Surface::Bar };
-        if !self.prepare_open(surface, tx) {
+        if !self.prepare_open(surface) {
             return false;
         }
         let start = match mode {
@@ -927,7 +927,7 @@ impl State {
             return;
         }
         self.bar.open = false;
-        crate::agent_pill::uncovered(self, tx);
+        crate::agent_pill::uncovered(self);
         self.bar.card_rect = None;
         crate::bar::sync_card_rect(self);
         self.bar.scope = None;
