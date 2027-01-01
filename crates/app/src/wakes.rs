@@ -14,3 +14,5 @@ pub(crate) const COMMANDS: WakeKey = WakeKey::new(3);
 pub(crate) const CARD_PRESS: WakeKey = WakeKey::new(4);
 /// The welcome's answers still out (`welcome/mod.rs`).
 pub(crate) const WELCOME_JOBS: WakeKey = WakeKey::new(5);
+/// A dev poke waiting for its next step (`poke.rs`).
+pub(crate) const POKES: WakeKey = WakeKey::new(6);

@@ -331,7 +331,7 @@ impl HistoryStore {
     /// For a test that works while it holds the file locked: writes wait `limit` for it, not
     /// [`LOCKED`], however slow the work.
     pub fn wait_for_lock(&self, limit: Duration) {
-        let _ = self.ask(move |db, _| db.conn.busy_timeout(limit).map(Some)).rx.recv();
+        self.ask(move |db, _| db.conn.busy_timeout(limit).map(Some)).rx.recv().expect("the history thread takes the limit");
     }
 
     /// The newest pages, once everything sent before is written. Waits: for the start, and tests.
