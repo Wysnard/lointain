@@ -241,19 +241,16 @@ pub fn bench(url: &str, data_dir: PathBuf, secs: f64, ui_load_ms: f64) -> Result
 /// key code, `ch` the character, `mods` Chromium's modifier bits.
 /// `repeats`: how many times the key repeats before it is let go (a held key).
 ///
-/// The key is posted once Chromium's view of the page is its window's first responder. One that
-/// had to wait says so in a `[poke] keys late` line; those given up, in `[poke] keys lost`.
+/// The key is posted once the page takes keys: on screen, with Chromium's view first responder,
+/// and outside a background run in the key window. One that has to wait says why in a `[poke]
+/// keys late` line; those given up, in `[poke] keys lost`.
 pub fn send_key(key: TabKey, mac: u16, ch: char, mods: u32, repeats: u32) {
-    // Read before this call asks for focus: a page the app focused long ago should have the keys.
-    #[cfg(target_os = "macos")]
-    let had_them = page_takes_keys(key).is_ok();
-    #[cfg(not(target_os = "macos"))]
-    let had_them = false;
+    // Read before this call asks: a page asked long ago should take them by now.
+    let asked_before = FOCUS_ASKED.with(|a| a.borrow().get(&key).map(|t| t.elapsed()));
     focus_page(key);
     // Chromium gives its view the keys a moment after the focus call. Queued in order (a word
     // typed at once keeps every letter), each 150 ms after its focus call.
-    let typed = Typed { key, mac, ch, mods, repeats, asked: std::time::Instant::now(), had_them, waited_for: None };
-    PENDING_KEY.with(|p| p.borrow_mut().push_back(typed));
+    PENDING_KEY.with(|p| p.borrow_mut().push_back(Typed { key, mac, ch, mods, repeats, asked_before, waiting: None }));
     #[cfg(target_os = "macos")]
     mac::on_main_after(150, send_pending_key);
 }
@@ -277,37 +274,57 @@ pub fn hold_modifiers(key: TabKey, mods: u32, letter: Option<(u16, char)>) {
 }
 
 /// A key on its way to a page.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 struct Typed {
     key: TabKey,
     mac: u16,
     ch: char,
     mods: u32,
     repeats: u32,
-    asked: std::time::Instant,
-    had_them: bool,
-    /// Why it could not be posted the first time it was due.
-    waited_for: Option<String>,
+    /// How long before it was typed the page had last been asked to take the keys.
+    asked_before: Option<std::time::Duration>,
+    /// Since when it has waited for the page.
+    waiting: Option<std::time::Instant>,
 }
 
 thread_local! {
     static PENDING_KEY: std::cell::RefCell<std::collections::VecDeque<Typed>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
+    static FOCUS_ASKED: std::cell::RefCell<HashMap<TabKey, std::time::Instant>> = std::cell::RefCell::default();
 }
 
-/// How long after it was typed a key still waits for the page to take it.
+/// The app asks `key`'s page to take the keys: kept for [`send_key`]'s report.
+pub(crate) fn focus_asked(key: TabKey) {
+    FOCUS_ASKED.with(|a| a.borrow_mut().insert(key, std::time::Instant::now()));
+}
+
+/// How long a key waits for its page before it is given up.
 #[cfg(target_os = "macos")]
 const KEYS_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// `key`'s page window, when a key posted to it now reaches Chromium's view of the page; else
-/// why not, naming who has the keys there.
+/// `key`'s page window, if it is on screen.
+#[cfg(target_os = "macos")]
+fn shown_page(key: TabKey) -> Option<NsWindow> {
+    TABS.with(|t| t.borrow().get(&key).filter(|w| w.visible).and_then(|w| w.ns.clone()))
+}
+
+/// `key`'s page window, when a key posted to it now reaches the page as a person's would; else
+/// why not.
 #[cfg(target_os = "macos")]
 fn page_takes_keys(key: TabKey) -> Result<NsWindow, String> {
-    let page = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone())).ok_or("there is no page window")?;
+    let page = shown_page(key).ok_or("its page is not on screen")?;
     let hosted = mac::hosted::place(&page);
     let first = hosted.as_ref().map_or(&page, |(w, _)| w).firstResponder().ok_or("nothing is first responder")?;
     let chromiums = first.downcast_ref::<objc2_app_kit::NSView>().is_some_and(|v| {
         v.class().name().to_bytes().ends_with(b"RenderWidgetHostViewCocoa") && hosted.as_ref().is_none_or(|(_, view)| v.isDescendantOf(view))
     });
-    if chromiums { Ok(page) } else { Err(format!("first responder is {}", first.class().name().to_string_lossy())) }
+    if !chromiums {
+        return Err(format!("first responder is {}", first.class().name().to_string_lossy()));
+    }
+    // A background run has no key window: there the key goes to the page's window all the same.
+    if !is_background() && !mac::is_key(&page) {
+        return Err("its window is not key".into());
+    }
+    Ok(page)
 }
 
 extern "C" fn send_pending_key(_: *mut c_void) {
@@ -323,51 +340,56 @@ extern "C" fn send_pending_key(_: *mut c_void) {
     });
     #[cfg(target_os = "macos")]
     {
-        // A page in a window of the app's own gets the keys from this.
-        if let Some(ns) = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone())) {
-            mac::focus(&ns);
+        if let Some(page) = shown_page(key) {
+            mac::focus(&page);
         }
-        match page_takes_keys(key) {
-            Ok(ns) => {
+        let why = match page_takes_keys(key) {
+            Ok(page) => {
                 let Some(t) = PENDING_KEY.with(|p| p.borrow_mut().pop_front()) else { return };
-                if let Some(why) = t.waited_for {
-                    let ms = t.asked.elapsed().as_millis();
-                    eprintln!("[poke] keys late: page {key} took them after {ms} ms (at first: {why}; had them before they were typed: {})", t.had_them);
+                let mut loading = false;
+                with_browser(key, |b| loading = b.is_loading() != 0);
+                if loading {
+                    eprintln!("[poke] keys: {:?} posted to page {key} while it was loading", t.ch);
                 }
-                mac::post_key(&ns, t.mac, t.ch, t.mods, t.repeats);
+                mac::post_key(&page, t.mac, t.ch, t.mods, t.repeats);
+                return;
             }
-            Err(why) => {
-                let again = PENDING_KEY.with(|p| {
-                    let mut q = p.borrow_mut();
-                    let Some(t) = q.front_mut() else { return false };
-                    if t.asked.elapsed() < KEYS_WITHIN {
-                        t.waited_for.get_or_insert(why);
-                        return true;
-                    }
-                    // The first reason: a later one can be the script having moved on.
-                    let (why, had_them, before) = (t.waited_for.take().unwrap_or(why), t.had_them, q.len());
-                    q.retain(|t| t.key != key);
-                    eprintln!("[poke] keys lost: {} for page {key}: {why}; had them before they were typed: {had_them}", before - q.len());
-                    false
-                });
-                if again {
-                    give_keys_again(key);
-                    mac::on_main_after(50, send_pending_key);
-                }
+            Err(why) => why,
+        };
+        let again = PENDING_KEY.with(|p| {
+            let mut q = p.borrow_mut();
+            let Some(t) = q.front_mut() else { return false };
+            let Some(since) = t.waiting else {
+                t.waiting = Some(std::time::Instant::now());
+                let asked = t.asked_before.map_or("never asked to".into(), |d| format!("asked to {} ms before", d.as_millis()));
+                let background = if is_background() { ", in a background run" } else { "" };
+                eprintln!("[poke] keys late: page {key} does not take them yet: {why} ({asked} they were typed{background})");
+                return true;
+            };
+            if since.elapsed() < KEYS_WITHIN {
+                return true;
             }
+            let before = q.len();
+            q.retain(|t| t.key != key);
+            eprintln!("[poke] keys lost: {} for page {key}: {why}", before - q.len());
+            false
+        });
+        if again {
+            give_keys_again(key);
+            mac::on_main_after(50, send_pending_key);
         }
     }
 }
 
-/// Asks for the keys for `key`'s page again. Chromium takes its view back as its window becomes
-/// key, which none does in a background run: the view is made first responder here then, as
+/// Asks for the keys for `key`'s page again, once it is on screen. In a background run no window
+/// becomes key, so Chromium never takes its view back: the view is made first responder here, as
 /// `hosted::focus` does for a hosted page.
 #[cfg(target_os = "macos")]
 fn give_keys_again(key: TabKey) {
+    let Some(page) = shown_page(key) else { return };
     focus_page(key);
-    let Some(page) = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone())) else { return };
-    if mac::hosted::view_of(&page).is_none()
-        && !page.isKeyWindow()
+    if is_background()
+        && mac::hosted::view_of(&page).is_none()
         && let Some(view) = page.contentView().and_then(|v| mac::hosted::input_view(&v))
     {
         page.makeFirstResponder(Some(&view));

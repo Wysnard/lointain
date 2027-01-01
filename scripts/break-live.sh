@@ -172,6 +172,9 @@ open(sys.argv[2], "w").write(text)' defaults/config.toml "$dir/home/config.toml"
   else
     printf '%s\tok\t\n' "$NAME" >>"$summary"; echo "ok    $NAME"
   fi
+  # Keys that had to wait for their page, or met it loading: said even when the run passes.
+  grep -h '^\[poke\] keys' "$dir/all.log" 2>/dev/null | sed "s/^/        $NAME: /"
+  return 0
 }
 
 files=()
