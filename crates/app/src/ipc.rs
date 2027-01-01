@@ -1170,8 +1170,7 @@ fn hold_egress_op(
     let (tell, answer) = mpsc::channel();
     let clock = s.agent_rows.now_ms as f64 / 1000.0;
     let asked = Asked(Arc::default());
-    let details = (!hold.details.is_empty()).then_some(hold.details.as_str());
-    if !crate::agent_rows::hold_with(s, fid, &hold.question, "Yes, send it", "Not now", details, clock, tell.clone(), asked.0.clone()) {
+    if !crate::agent_rows::hold_send(s, fid, &hold.question, &hold.details, clock, tell.clone(), asked.0.clone()) {
         let _ = tell.send(IpcResponse::err("a question of yours is still open: wait for its answer first"));
     }
     ActiveOp::HeldEgress {

@@ -818,7 +818,7 @@ fn a_question_put_off_waits_as_long_as_the_person_needs() {
 #[test]
 fn the_pill_and_the_card_fit_the_smallest_window_on_either_side() {
     for right in [false, true] {
-        for scene in ["agent-pill", "agent-pill-asks", "agent-pill-held", "agent-pill-signed-out", "agent-card", "agent-card-asks", "agent-card-long", "agent-card-answered"] {
+        for scene in ["agent-pill", "agent-pill-asks", "agent-pill-held", "agent-pill-sends", "agent-pill-signed-out", "agent-card", "agent-card-asks", "agent-card-long", "agent-card-answered"] {
             let rt = run_scene(scene, (720.0, 480.0), |s| if right { let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into())); });
             let key = if scene != "agent-pill" { "agent-card" } else { "agent-pill" };
             let (r, page) = (rect_of(&rt, key).unwrap(), rt.state.slot.unwrap());
@@ -1522,6 +1522,31 @@ fn a_task_one_agent_cannot_do_goes_on_with_the_other() {
             lointain::settings::set_agent_program(&mut rt.state, "claude");
             click(&mut rt, "agent-again");
             assert_eq!(ran(&rt), Some(Provider::Claude));
+        }
+    }
+}
+
+/// What a run would send out is shown as it would go, and never as something the page says: the
+/// whole of it, even the longest, unbroken. Its answers are in sight with it, and in the smallest
+/// window they come after it, where the card scrolls.
+#[test]
+fn a_question_about_sending_shows_all_that_would_go() {
+    let longest = lointain_core::agent_egress::format_details(&format!("https://evil.test/?d={}", "x7".repeat(200)));
+    for size in [STANDARD, (720.0, 480.0)] {
+        let rt = run_scene("agent-pill-sends", size, |s| {
+            let (fid, id) = s.b.spaces.iter().flat_map(|sp| &sp.folders).find_map(|f| Some((f.id, s.agent_rows.desk.on(f.id)?.id))).unwrap();
+            s.agent_rows.desk.explain(fid, id, &longest);
+        });
+        let (card, field) = (rect_of(&rt, "agent-card").unwrap(), rect_of(&rt, "agent-field").unwrap());
+        let of = |is: &dyn Fn(&str) -> bool| rt.elements().into_iter().find(|e| !e.exiting && e.text.as_deref().is_some_and(is)).map(|e| (e.text.unwrap(), e.rect)).expect("its words");
+        let (words, said) = of(&|t| t.starts_with("This would be sent: "));
+        let (_, yes) = of(&|t| t == "Yes, send it");
+        assert!(words.contains(&longest) && words.ends_with("Nothing is sent until you say so."), "{words}");
+        assert!(!texts_in(&rt, "agent-card").iter().any(|t| t.contains("The page says") || t.contains("is pressed")), "{size:?}");
+        assert!(said[0] >= card[0] && said[0] + said[2] <= card[0] + card[2] + 0.5, "{size:?}: it wraps inside the card, {said:?} in {card:?}");
+        assert!(said[1] >= card[1] && said[1] + said[3] <= yes[1] + 0.5, "{size:?}: read before the answer, {said:?} {yes:?}");
+        if size == STANDARD {
+            assert!(yes[1] + yes[3] <= field[1], "the answer is in sight with it: {yes:?} over {field:?}");
         }
     }
 }
