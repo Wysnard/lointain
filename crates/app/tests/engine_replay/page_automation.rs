@@ -153,6 +153,25 @@ impl TaskHarness {
         settle(&mut self.rt);
     }
 
+    /// Chromium's answer to every sign-in probe sent so far: no cookie.
+    fn no_sign_ins(&mut self) {
+        let asked: Vec<(u64, String)> = self
+            .replay
+            .borrow()
+            .sent
+            .iter()
+            .filter_map(|c| match c {
+                Command::HasSessionCookies { url, req, .. } => Some((*req, url.clone())),
+                _ => None,
+            })
+            .collect();
+        for (req, url) in asked {
+            let origin = lointain_core::agent_egress::origin_of(&url).unwrap_or_default();
+            self.replay.borrow_mut().deliver(Event::SessionCookies { req, origin, has_httponly: Some(false) });
+        }
+        settle(&mut self.rt);
+    }
+
     fn session_cookies(&mut self, tab: u64, has_httponly: Option<bool>) {
         let (req, url) = self
             .replay
@@ -2338,6 +2357,8 @@ fn security_agent_press_eval_origin_and_disconnect_gates() {
     let cf_resp = rx_clean_focus.try_recv().expect("G4 untainted TypeFocus drift fails closed");
     assert_eq!(cf_resp.error.as_deref(), Some(lointain_core::agent_policy::TYPE_ORIGIN_MOVED));
     assert_eq!(cdp_calls(&t_clean.replay).len(), before_cf, "0 Input.insertText emitted on untainted origin drift");
+    // The refusal counts both pages as read until Chromium says neither is signed in.
+    t_clean.no_sign_ins();
 
     t_clean.rt.update(|s, _| s.b.tab_mut(TabId(t_clean.tab)).unwrap().url = "https://hall.example/search".into());
     let rx_clean_sub = t_clean.send_agent(IpcRequest::Type { tab: Some(t_clean.tab), target: "#q".into(), text: "hello".into(), clear: true, submit: true });
@@ -2645,6 +2666,7 @@ fn depth_agent_policy_edge_cases() {
     let rb_resp = rx_rb.try_recv().expect("StateReadback origin drift fails closed");
     assert_eq!(rb_resp.error.as_deref(), Some(lointain_core::agent_policy::TYPE_SUBMIT_ORIGIN_MOVED));
     assert_eq!(cdp_calls(&t2.replay).len(), before_ent, "0 Enter key events emitted after StateReadback drift");
+    t2.no_sign_ins();
 
     // 5. Caller disconnect during `TypeFocus` cancels before `Input.insertText`.
     let gone = Arc::new(AtomicBool::new(false));
@@ -3079,8 +3101,9 @@ fn security_a_click_typing_or_wait_answer_counts_as_a_read() {
 }
 
 /// What the page can say yes or no to without being carried out: a scroll to a selector, and a
-/// click answered by the weighing (no such element, a question already open, the person's no). Each
-/// is a read once answered, or a selector at a time would tell a page away.
+/// click answered by the weighing (no such element, a question already open, the person's no) or
+/// refused after it (the page moved, which says the element was there). Each is a read once answered,
+/// or a selector at a time would tell a page away.
 #[test]
 fn security_a_selector_scroll_or_a_refused_press_counts_as_a_read() {
     type Act = fn(&mut TaskHarness, u64) -> Receiver<IpcResponse>;
@@ -3092,7 +3115,21 @@ fn security_a_selector_scroll_or_a_refused_press_counts_as_a_read() {
     fn click_on(t: &mut TaskHarness, tab: u64) -> Receiver<IpcResponse> {
         t.send_agent(IpcRequest::Click { tab: Some(tab), target: "a[href^='n']".into() })
     }
-    let acts: [(&str, Act); 4] = [
+    /// A click weighed as harmless, whose page is at `to` by the time the element is pressed.
+    fn click_while_moving(t: &mut TaskHarness, tab: u64, to: &str, why: &str) -> Receiver<IpcResponse> {
+        let rx = click_on(t, tab);
+        t.reply_latest_eval(serde_json::json!({
+            "ok": true, "words": "Next", "link": false, "href": "", "card": false, "search": false, "message": false, "prices": [], "totals": []
+        }));
+        t.rt.update(|s, _| s.b.tab_mut(TabId(tab)).unwrap().url = to.into());
+        t.reply_latest_eval(serde_json::json!({ "ok": true, "x": 10, "y": 10, "done": false }));
+        let answer = rx.try_recv().expect("refused at once");
+        assert_eq!(answer.error.as_deref(), Some(why));
+        let (again, sent) = std::sync::mpsc::channel();
+        again.send(answer).unwrap();
+        sent
+    }
+    let acts: [(&str, Act); 6] = [
         ("a scroll to a selector", |t, tab| {
             let rx = t.send_agent(IpcRequest::Scroll { tab: Some(tab), dir: ScrollDir::Down, amount: 100, selector: Some("a[href^='~']".into()) });
             t.reply_latest_eval(serde_json::json!({ "ok": false, "error": "selector not found: a[href^='~']" }));
@@ -3115,6 +3152,15 @@ fn security_a_selector_scroll_or_a_refused_press_counts_as_a_read() {
             let rx = click_on(t, tab);
             t.reply_latest_eval(pay());
             t.answer_yes_no(false);
+            rx
+        }),
+        ("a click whose page moves on the same site", |t, tab| {
+            click_while_moving(t, tab, "https://bank.example/moved", lointain_core::agent_policy::CLICK_URL_MOVED)
+        }),
+        ("a click whose page moves to another site", |t, tab| {
+            let rx = click_while_moving(t, tab, "https://other.example/", lointain_core::agent_policy::CLICK_ORIGIN_MOVED);
+            // The page it ends on counts too.
+            assert!(t.rt.state.runs.egress(t.fid).unwrap().sensitive_origins().contains("https://other.example"));
             rx
         }),
     ];

@@ -962,6 +962,12 @@ fn step_page_active(
                 return (Some(held), Some(Duration::from_millis(50)));
             }
             ActionGuardDecision::FailClosed(msg) => {
+                // Refusing here says the press got this far, so the element was there: the page it
+                // was found on is read, and so is the one the tab shows now.
+                if let Some((token, _)) = SERVING.with(|r| r.borrow().clone()) {
+                    note_agent_read_url(s, guard.fid, TabId(op.tab()), &token, &guard.pin.expected_url);
+                }
+                note_refused_press(s, guard.fid, &guard.req);
                 let _ = reply.send(IpcResponse::err(msg));
                 return (None, None);
             }
