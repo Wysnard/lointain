@@ -733,7 +733,7 @@ fn settle_borrowed(s: &mut State, clock: f64, tx: &mut Tx) {
         }
         return give_back(s, tx);
     }
-    tx.wake_after(std::time::Duration::from_millis(30));
+    tx.wake_after_key(crate::wakes::CARD_PRESS, std::time::Duration::from_millis(30));
 }
 
 /// With no card to have them, the keys are the page's.
