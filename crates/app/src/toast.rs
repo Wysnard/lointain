@@ -245,7 +245,7 @@ pub fn inline_layer(s: &State, l: &Look, cx: &Cx<State>) -> Option<El> {
     )
 }
 
-/// View for the live non-activating toast overlay panel (`overlay::TOAST_KEY`).
+/// View for the live non-activating toast overlay panel (`Overlay::Toast`).
 pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     crate::motion::still(cx);
     if s.welcome.open {

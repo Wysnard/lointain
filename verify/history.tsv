@@ -10235,4 +10235,91 @@ ts	id	event	commit	hash	note	result
 2027-01-01T19:03:59Z	private-jars	run	46ba41b2	04d20379467ee6cb	exit 0, 5.4 s	holds
 2027-01-01T19:04:05Z	private-jars	sync	46ba41b2	04d20379467ee6cb	Read the change: the FocusPage and FocusUi arms keep the app's last focus request in one cell for the test tool's report; no command, event or trace changes; the check passes on it	holds
 2027-01-01T19:04:05Z	poke-truthful-gates	run	46ba41b2	d6480114d18d3b71	exit 0, 41.3 s	holds
+2027-01-01T19:55:23Z	surface-escape-focus	amend	1f9fbae8	c4b5425b1c618159	was {"property":"Each Teardown closes the surfaces and supporting hints it names, moving no keys; give_keys hands a closed surface's keys to the queued element or to a page that is on screen; Escape reaching the window while an input method composes in a name field, the agent card, the Downloads filter, the bar or Find closes nothing; the agent's card takes no press for a moment after the bar or Find goes from over it, however it went","covers":"crates/app/src/surfaces.rs,crates/app/src/lib.rs,crates/app/src/settings/mod.rs,crates/app/src/welcome/mod.rs,crates/app/src/history/mod.rs,crates/app/src/state/mod.rs,crates/app/src/state/tabs.rs,crates/app/src/state/folders.rs,crates/app/src/split.rs,crates/app/src/agent_pill.rs","command":"sh verify/cargo-test.sh -q -p lointain --test ui_flows --test engine_replay","level":"sampled"} evidence: Stop and the cross of what waits wait too	unchecked
+2027-01-01T19:55:24Z	ui-idle-no-work	amend	1f9fbae8	91223cb325bbccf5	was {"property":"With a page loaded and nothing changing, frames of the browser UI send no command to Chromium, no host call, and ask for no redraw; the same title or loading state again costs no redraw or session save, while a new title redraws once","covers":"crates/app/src/lib.rs,crates/app/src/state/events.rs","command":"sh verify/cargo-test.sh -q -p lointain --test perf_gate","level":"bounded"} evidence: An agent's task kept a wake due on every frame; the gate counts them now	unchecked
+2027-01-01T19:55:24Z	seam-sweep	run	1f9fbae8	540294e82ec38d43	exit 0, 102.3 s	holds
+2027-01-01T19:57:06Z	seam-sweep	sync	1f9fbae8	540294e82ec38d43	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:57:07Z	ui-idle-no-work	run	1f9fbae8	91223cb325bbccf5	exit 0, 5.7 s	holds
+2027-01-01T19:57:12Z	ui-idle-no-work	sync	1f9fbae8	91223cb325bbccf5	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:57:13Z	agent-run-tokens	run	1f9fbae8	0d32f15588e41910	exit 0, 42.4 s	holds
+2027-01-01T19:57:55Z	agent-run-tokens	sync	1f9fbae8	0d32f15588e41910	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:57:55Z	agent-ask-never-hangs	run	1f9fbae8	90f25b438c11624f	exit 0, 5.8 s	holds
+2027-01-01T19:58:01Z	agent-ask-never-hangs	sync	1f9fbae8	90f25b438c11624f	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:58:01Z	task-run-tabs	run	1f9fbae8	b67958a7b9b9e8fa	exit 0, 0.4 s	holds
+2027-01-01T19:58:02Z	task-run-tabs	sync	1f9fbae8	b67958a7b9b9e8fa	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:58:02Z	agent-words-kept	run	1f9fbae8	76948a0332878587	exit 0, 8.8 s	holds
+2027-01-01T19:58:11Z	agent-words-kept	sync	1f9fbae8	76948a0332878587	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:58:11Z	agent-card-stays	run	1f9fbae8	360d19dca243d02d	exit 0, 4 s	holds
+2027-01-01T19:58:15Z	agent-card-stays	sync	1f9fbae8	360d19dca243d02d	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:58:15Z	page-lifecycle-app	run	1f9fbae8	9f996f09348c86f7	exit 0, 0.7 s	holds
+2027-01-01T19:58:16Z	page-lifecycle-app	sync	1f9fbae8	9f996f09348c86f7	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:58:16Z	surface-coordination-matrix	run	1f9fbae8	3ad9c190754a6270	exit 0, 0.9 s	holds
+2027-01-01T19:58:17Z	surface-coordination-matrix	sync	1f9fbae8	3ad9c190754a6270	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:58:17Z	surface-escape-focus	run	1f9fbae8	c4b5425b1c618159	exit 0, 27.8 s	holds
+2027-01-01T19:58:45Z	surface-escape-focus	sync	1f9fbae8	c4b5425b1c618159	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T20:16:05Z	surface-escape-focus	mutate	1f9fbae8	c4b5425b1c618159	killed 31, survived 4, invalid 0. 35 planted. Report in verify/mutation/surface-escape-focus.txt	killed 31 of 35
+2027-01-01T20:17:57Z	ui-idle-no-work	mutate	1f9fbae8	91223cb325bbccf5	killed 4, survived 1, invalid 0. 5 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 4 of 5
+2027-01-01T20:30:15Z	ui-idle-no-work	amend	3e9005cd	c161cc6ab364e5c2	was {"property":"With a page loaded and nothing changing, frames of the browser UI send no command to Chromium, no host call, and ask for no redraw; the same title or loading state again costs no redraw or session save, while a new title redraws once; an agent's task, working or answered, has a wake due only when something of it is","covers":"crates/app/src/lib.rs,crates/app/src/state/events.rs,crates/app/src/agent_task.rs,crates/app/src/agent_rows.rs","command":"sh verify/cargo-test.sh -q -p lointain --test perf_gate","level":"bounded"} evidence: The run clock keeps its plain wake: measured, it adds no growing load, so only the task's changed	unchecked
+2027-01-01T20:30:16Z	seam-sweep	run	3e9005cd	6a61edef54d3464f	exit 0, 195.6 s	holds
+2027-01-01T20:33:32Z	seam-sweep	sync	3e9005cd	6a61edef54d3464f	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T20:33:33Z	ui-idle-no-work	run	3e9005cd	c161cc6ab364e5c2	exit 0, 9.5 s	holds
+2027-01-01T20:33:43Z	ui-idle-no-work	sync	3e9005cd	c161cc6ab364e5c2	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T20:33:43Z	task-run-tabs	run	3e9005cd	76a0640c5d1e848c	exit 0, 2.1 s	holds
+2027-01-01T20:33:46Z	task-run-tabs	sync	3e9005cd	76a0640c5d1e848c	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T20:33:46Z	agent-words-kept	run	3e9005cd	998f2cf41409fe62	exit 0, 15.5 s	holds
+2027-01-01T20:34:02Z	agent-words-kept	sync	3e9005cd	998f2cf41409fe62	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T20:34:02Z	page-lifecycle-app	run	3e9005cd	0dacb6bd25dde1dc	exit 0, 2.3 s	holds
+2027-01-01T20:34:04Z	page-lifecycle-app	sync	3e9005cd	0dacb6bd25dde1dc	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T20:38:43Z	ui-idle-no-work	mutate	3e9005cd	c161cc6ab364e5c2	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 4 of 4
+2027-01-01T21:02:48Z	ui-idle-no-work	mutate	3c227bd4	c161cc6ab364e5c2	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 4 of 4
+2027-01-01T21:03:04Z	ui-idle-no-work	run	3c227bd4	c161cc6ab364e5c2	exit 0, 87.7 s	holds
+2027-01-01T21:04:32Z	ui-idle-no-work	sync	3c227bd4	c161cc6ab364e5c2	Gate starts its task off the zero mark; check rerun green	holds
 2027-01-01T20:15:39Z	overlay-registry	amend	5c5b2ad7	34eb7956a27088ae	was {"property":"OverlayRegistry holds one private slot per Overlay (all 11, unique keys, one declarative Overlay::policy covering OverlayKind, Stacking, FocusPolicy and HostBinding); the window shown or raised last stays in front, except that the Bar is raised back over every child window and the hover card and toast over the sidebar peek (Overlay::stays_over, restack_over; the peek only marks those two and their own step raises them); PLACE_ORDER with Drag is every child window once with the Bar last; raising the Bar back never asks for its keys, which opening, refocus and a display resync with a confirm open and the app active do; Agent/Report keys are refused, without consuming the request, while a modal is active or the Bar is up; OverlayPlacer unifies lazy creation (respecting can_open), one-time ExcludeFromParent/DressOverlay attachment, HUD placement with window-resize re-placement and zero steady-frame work, child-panel placement with exit-fade keep-alive, pending_show cancellation, hide_panel after unattach, sync_bar with failed-first-place pending_show teardown, step_standalone/hide_standalone for Quick with deduplicated show retries, 64 fast 8ms retries then 250ms slow fallback only while window_number is missing, and idle reclamation closing handles with earliest wake; caller presentation builders preserve exit-fade, shadow deadlines, inline gates and logical activity; register_window/reclaim reset stale state including Bar and shadows; step_shadows ignores non-finite deadlines, is O(1) idle, and expires at clock>=until+later","covers":"crates/app/src/overlay.rs,crates/app/src/lib.rs,crates/app/src/sidebar_peek.rs,crates/app/src/link_status.rs,crates/app/src/report.rs,crates/app/src/state/actions.rs","command":"sh verify/cargo-test.sh -q -p lointain --lib -- overlay:: overlay_caller_tests overlay_window_tests toast_overlay_tests","level":"bounded"} evidence: The registry was cut to the same calls with less: 1,000,000 random steps of the old and the new one gave identical window, host and wake calls. The policy table, the host-effect enum and the kind guards are gone, so the sentence says what the code promises and not how it is laid out.	unchecked
+2027-01-01T20:33:16Z	overlay-registry	mutate	41f28927	34eb7956a27088ae	killed 62, survived 1, invalid 0. 63 planted. Report in verify/mutation/overlay-registry.txt	killed 62 of 63
+2027-01-01T20:40:49Z	cmd-t-bar-overlay-and-battle-invariants	mutate	41f28927	b780170ea8a2b7d1	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/cmd-t-bar-overlay-and-battle-invariants.txt	killed 4 of 4
+2027-01-01T20:52:01Z	agent-card-stays	mutate	41f28927	af7e7a18182f0378	killed 17, survived 1, invalid 0. 18 planted. Report in verify/mutation/agent-card-stays.txt	killed 17 of 18
+2027-01-01T21:33:54Z	overlay-registry	mutate	1c9f88b5	c090e57bd90a912f	killed 67, survived 0, invalid 0. 67 planted. Report in verify/mutation/overlay-registry.txt	killed 67 of 67
+2027-01-01T21:38:06Z	agent-card-stays	run	53831192	6f36f953f1b17a82	exit 0, 95.2 s	holds
+2027-01-01T21:39:42Z	agent-card-stays	sync	53831192	6f36f953f1b17a82	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:39:42Z	agent-words-kept	run	53831192	714d714692f3ccd7	exit 0, 36.3 s	holds
+2027-01-01T21:40:19Z	agent-words-kept	sync	53831192	714d714692f3ccd7	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:40:19Z	app-page-lifecycle	run	53831192	2d379a636dcf7fb3	exit 0, 54.9 s	holds
+2027-01-01T21:41:14Z	app-page-lifecycle	sync	53831192	2d379a636dcf7fb3	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:41:15Z	cmd-t-bar-overlay-and-battle-invariants	run	53831192	d79e993e9a955f59	exit 0, 1.8 s	holds
+2027-01-01T21:41:16Z	cmd-t-bar-overlay-and-battle-invariants	sync	53831192	d79e993e9a955f59	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:41:17Z	dark-follows-the-mac	run	53831192	eba4d94a302c3d57	exit 0, 1.8 s	holds
+2027-01-01T21:41:20Z	dark-follows-the-mac	sync	53831192	eba4d94a302c3d57	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:41:20Z	overlay-registry	run	53831192	c090e57bd90a912f	exit 0, 1.2 s	holds
+2027-01-01T21:41:21Z	overlay-registry	sync	53831192	c090e57bd90a912f	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:41:22Z	page-lifecycle-app	run	53831192	a1e8f6860d95f81d	exit 0, 1 s	holds
+2027-01-01T21:41:23Z	page-lifecycle-app	sync	53831192	a1e8f6860d95f81d	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:41:23Z	private-flow	run	53831192	a888e62b6a2af1fa	exit 0, 0.5 s	holds
+2027-01-01T21:41:24Z	private-flow	sync	53831192	a888e62b6a2af1fa	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:41:24Z	report-only-a-real-crash	run	53831192	4a4208012167d404	exit 0, 62 s	holds
+2027-01-01T21:42:26Z	report-only-a-real-crash	sync	53831192	4a4208012167d404	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:42:26Z	report-send-ends	run	53831192	020b6e2766f420e7	exit 0, 1.4 s	holds
+2027-01-01T21:42:28Z	report-send-ends	sync	53831192	020b6e2766f420e7	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:42:28Z	report-sent-as-shown	run	53831192	020b6e2766f420e7	exit 0, 1.4 s	holds
+2027-01-01T21:42:30Z	report-sent-as-shown	sync	53831192	020b6e2766f420e7	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:42:30Z	seam-app-side	run	53831192	0402f0d06d090a48	exit 0, 1.2 s	holds
+2027-01-01T21:42:32Z	seam-app-side	sync	53831192	0402f0d06d090a48	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:42:32Z	seam-events	run	53831192	c3213ea708890828	exit 0, 0.9 s	holds
+2027-01-01T21:42:33Z	seam-events	sync	53831192	c3213ea708890828	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:42:34Z	seam-flows	run	53831192	5027076885c8cc27	exit 0, 2.3 s	holds
+2027-01-01T21:42:37Z	seam-flows	sync	53831192	5027076885c8cc27	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:42:37Z	seam-host	run	53831192	4013b8d90f852072	exit 0, 1.6 s	holds
+2027-01-01T21:42:39Z	seam-host	sync	53831192	4013b8d90f852072	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:42:40Z	seam-open-page	run	53831192	54809896ac6c083a	exit 0, 1.2 s	holds
+2027-01-01T21:42:41Z	seam-open-page	sync	53831192	54809896ac6c083a	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:42:42Z	seam-sweep	run	53831192	181dbfe23b11b22f	exit 0, 45.9 s	holds
+2027-01-01T21:43:28Z	seam-sweep	sync	53831192	181dbfe23b11b22f	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:43:28Z	split-flows	run	53831192	0a43ecf556bb176f	exit 0, 2.1 s	holds
+2027-01-01T21:43:31Z	split-flows	sync	53831192	0a43ecf556bb176f	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:43:32Z	surface-coordination-matrix	run	53831192	fe81e6d5d862fd24	exit 0, 9.8 s	holds
+2027-01-01T21:43:43Z	surface-coordination-matrix	sync	53831192	fe81e6d5d862fd24	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:43:44Z	surface-escape-focus	run	53831192	d3bb354e9316fbd8	exit 0, 36.9 s	holds
+2027-01-01T21:44:21Z	surface-escape-focus	sync	53831192	d3bb354e9316fbd8	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:44:22Z	toast-notifications	run	53831192	2bf80a83747b87cb	exit 0, 83.8 s	holds
+2027-01-01T21:45:46Z	toast-notifications	sync	53831192	2bf80a83747b87cb	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-01T21:45:47Z	ui-idle-no-work	run	53831192	cdccd7501015c21e	exit 0, 4.4 s	holds
+2027-01-01T21:45:52Z	ui-idle-no-work	sync	53831192	cdccd7501015c21e	The overlay registry was cut to the same calls with less code; what this row covers behaves as before, and its check is green on the new code	holds
