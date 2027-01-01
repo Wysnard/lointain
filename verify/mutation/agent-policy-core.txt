@@ -2,15 +2,10 @@ $ sh verify/cargo-test.sh -q -p lointain-core --lib agent_policy::
 mutate agent-policy-core
 files crates/core/src/agent_policy.rs
 planted 24 edits from the list you wrote.
-killed    23. The check failed on a planted defect.
-survived  1. The check passed with the defect in place.
+killed    24. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     23 of 24 caught of the defects that ran, 95.8%.
-
-survivors. Each is a defect the check did not notice.
-  crates/core/src/agent_policy.rs:328  edit: a typed field's value reaches the agent without counting as a read
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     24 of 24 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -38,7 +33,7 @@ every defect
   killed    crates/core/src/agent_policy.rs:455  edit: a link yes survives a newly sensitive read. exit 101
   killed    crates/core/src/agent_policy.rs:456  edit: a link yes is never honoured, so a risky link asks for ever. exit 101
   killed    crates/core/src/agent_policy.rs:192  edit: a bar task runs its own script past every gate. exit 101
-  survived  crates/core/src/agent_policy.rs:328  edit: a typed field's value reaches the agent without counting as a read
+  killed    crates/core/src/agent_policy.rs:328  edit: a typed field's value reaches the agent without counting as a read. exit 101
   killed    crates/core/src/agent_policy.rs:395  edit: a navigation already under way to another origin is ignored. exit 101
   killed    crates/core/src/agent_policy.rs:611  edit: a link hold drops a typing's origin pin. exit 101
   killed    crates/core/src/agent_policy.rs:626  edit: a long host is cut from the right in the press question, hiding who owns the site. exit 101

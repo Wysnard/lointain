@@ -9299,3 +9299,15 @@ ts	id	event	commit	hash	note	result
 2027-01-01T12:48:27Z	agent-policy-core	run	a7f71163	9717c2b6926993e3	exit 0, 0.2 s	holds
 2027-01-01T12:48:27Z	agent-policy-core	sync	a7f71163	9717c2b6926993e3	PR D3 after review rounds 1 and 2, on main 9d37a5c2. Read the diff of the covered files against origin/main; the row's promise is unchanged	holds
 2027-01-01T13:00:52Z	seam-sweep	mutate	a7f71163	3a04eff98152ec44	killed 16, survived 20, invalid 0. 36 planted. Report in verify/mutation/seam-sweep.txt	killed 16 of 36
+2027-01-01T13:03:51Z	agent-policy-core	run	eda686d5	2488e7af3c5f7d61	exit 0, 0.2 s	holds
+2027-01-01T13:07:03Z	agent-policy-core	mutate	eda686d5	2488e7af3c5f7d61	killed 24, survived 0, invalid 0. 24 planted. Report in verify/mutation/agent-policy-core.txt	killed 24 of 24
+2027-01-01T13:07:03Z	agent-security-gates	run	eda686d5	552b7e5b45468aca	exit 0, 41.1 s	holds
+2027-01-01T13:13:04Z	agent-security-gates	mutate	eda686d5	552b7e5b45468aca	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/agent-security-gates.txt	killed 26 of 26
+2027-01-01T13:13:04Z	agent-policy-core	run	eda686d5	2488e7af3c5f7d61	exit 0, 1.2 s	holds
+2027-01-01T13:13:05Z	agent-policy-core	sync	eda686d5	2488e7af3c5f7d61	Only the unit tests in agent_policy.rs and one replay assertion changed since the last sync	holds
+2027-01-01T13:13:05Z	agent-security-gates	run	eda686d5	552b7e5b45468aca	exit 0, 2 s	holds
+2027-01-01T13:13:07Z	agent-security-gates	sync	eda686d5	552b7e5b45468aca	Only the unit tests in agent_policy.rs and one replay assertion changed since the last sync	holds
+2027-01-01T13:13:07Z	agent-held-press	run	eda686d5	82b2adfb64ab604e	exit 0, 39.3 s	holds
+2027-01-01T13:13:47Z	agent-held-press	sync	eda686d5	82b2adfb64ab604e	Only the unit tests in agent_policy.rs and one replay assertion changed since the last sync	holds
+2027-01-01T13:13:47Z	agent-run-tokens	run	eda686d5	605571ed53635268	exit 0, 26.8 s	holds
+2027-01-01T13:14:14Z	agent-run-tokens	sync	eda686d5	605571ed53635268	Only the unit tests in agent_policy.rs and one replay assertion changed since the last sync	holds

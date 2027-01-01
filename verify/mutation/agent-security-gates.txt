@@ -2,15 +2,10 @@ $ sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay
 mutate agent-security-gates
 files crates/core/src/agent_policy.rs, crates/app/src/ipc.rs, crates/core/src/agent_run.rs, crates/core/src/agent_risk.rs, crates/core/src/agent_egress.rs
 planted 26 edits from the list you wrote.
-killed    25. The check failed on a planted defect.
-survived  1. The check passed with the defect in place.
+killed    26. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     25 of 26 caught of the defects that ran, 96.2%.
-
-survivors. Each is a defect the check did not notice.
-  crates/core/src/agent_policy.rs:423  edit: the second question no longer says which site the tab left
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     26 of 26 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -43,4 +38,4 @@ every defect
   killed    crates/app/src/ipc.rs:1470  edit: a click is weighed on a page on its way to another origin. exit 101
   killed    crates/app/src/ipc.rs:941  edit: the mouse, text and Enter checkpoints ignore a navigation under way. exit 101
   killed    crates/app/src/ipc.rs:1101  edit: the weigh ignores a navigation under way. exit 101
-  survived  crates/core/src/agent_policy.rs:423  edit: the second question no longer says which site the tab left
+  killed    crates/core/src/agent_policy.rs:423  edit: the second question no longer says which site the tab left. exit 101
