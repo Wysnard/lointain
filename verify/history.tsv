@@ -9600,3 +9600,13 @@ ts	id	event	commit	hash	note	result
 2027-01-01T14:28:17Z	agent-held-press	sync	c8081551	772dfc3e1a478c49	ipc.rs: a press refused after the page moved is counted as a read; the row's promise is unchanged	holds
 2027-01-01T14:28:17Z	page-automation-live-headless	run	c8081551	2067577f139154a5	exit 0, 5.5 s	holds
 2027-01-01T14:28:23Z	page-automation-live-headless	sync	c8081551	2067577f139154a5	ipc.rs: a press refused after the page moved is counted as a read; the row's promise is unchanged	holds
+2027-01-01T14:52:09Z	seam-sweep	run	7cc146e7	0cf56caad1aa17b1	exit 0, 60.1 s	holds
+2027-01-01T14:53:10Z	seam-sweep	sync	7cc146e7	0cf56caad1aa17b1	Read the merge of main with #283 and #284 (agent policy gate in ipc.rs, agent cards): no transition of this change is touched; the check passes on the merged code	holds
+2027-01-01T14:53:10Z	folder-app-flows	run	7cc146e7	3c47bcb4311230ad	exit 0, 7 s	holds
+2027-01-01T14:53:17Z	folder-app-flows	sync	7cc146e7	3c47bcb4311230ad	Read the merge of main with #283 and #284 (agent policy gate in ipc.rs, agent cards): no transition of this change is touched; the check passes on the merged code	holds
+2027-01-01T14:53:17Z	agent-run-tokens	run	7cc146e7	89092a74261bf361	exit 0, 39.8 s	holds
+2027-01-01T14:53:57Z	agent-run-tokens	sync	7cc146e7	89092a74261bf361	Read the merge of main with #283 and #284 (agent policy gate in ipc.rs, agent cards): no transition of this change is touched; the check passes on the merged code	holds
+2027-01-01T14:53:57Z	page-automation-live-headless	run	7cc146e7	98238def52e79c53	exit 0, 4.2 s	holds
+2027-01-01T14:54:02Z	page-automation-live-headless	sync	7cc146e7	98238def52e79c53	Read the merge of main with #283 and #284 (agent policy gate in ipc.rs, agent cards): no transition of this change is touched; the check passes on the merged code	holds
+2027-01-01T14:54:02Z	surface-coordination-matrix	run	7cc146e7	404fdc3696d0f790	exit 0, 1 s	holds
+2027-01-01T14:54:03Z	surface-coordination-matrix	sync	7cc146e7	404fdc3696d0f790	Read the merge of main with #283 and #284 (agent policy gate in ipc.rs, agent cards): no transition of this change is touched; the check passes on the merged code	holds
