@@ -483,6 +483,21 @@ impl State {
         })
     }
 
+    /// True when any surface that intentionally pauses `sidebar_keys` (`Switcher`, `TabMenu`,
+    /// `PageMenu`, `SiteInfo`, `ZoomPopover`, `NavHistory`) is currently open (`sidebar_keys::paused`).
+    ///
+    /// Checks `nav_history.is_open()` rather than `pending_open` so hovering a Back/Forward arrow
+    /// before the menu opens does not pause sidebar keyboard navigation.
+    pub fn has_sidebar_keys_pausing_surface(&self) -> bool {
+        Surface::ALL.into_iter().any(|s| {
+            s.pauses_sidebar_keys()
+                && match s {
+                    Surface::NavHistory => self.nav_history.is_open(),
+                    _ => self.is_surface_active(s),
+                }
+        })
+    }
+
     /// True when any active surface should pause draining `queued_moves` in `poll_pending_move`.
     pub fn blocks_queued_moves(&self) -> bool {
         let mask = self.active_surfaces_mask();

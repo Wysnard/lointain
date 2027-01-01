@@ -38,11 +38,7 @@ impl State {
             self.renaming = None;
         }
         if was_active_space {
-            self.hover_preview.dismiss_hard();
-            self.dismiss_tab_menu_quiet();
-            self.close_appearance_picker();
-            self.close_site_info();
-            self.folder_editor = None;
+            self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);
             self.focused_tab = None;
             self.focused_folder = None;
             self.hovered_folder = None;
@@ -101,19 +97,10 @@ impl State {
             .filter_map(|tid| self.b.tab(tid).cloned())
             .collect();
 
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.folder_editor = None;
-        self.renaming = None;
-        self.clear_new_space();
+        self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);
         self.focused_tab = None;
         self.focused_folder = None;
         self.hovered_folder = None;
-        self.private_info_open = false;
         self.interrupt_drag(crate::drag::DragInterrupt::SwitchSpace);
         crate::spaces_footer::reveal_active(self);
 
@@ -523,12 +510,7 @@ impl State {
     /// Goes into the private session (made when none is open) with no focus handed over: the
     /// caller opens or shows a page next.
     pub(super) fn enter_private(&mut self) {
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
-        self.copy_hint.on_private_ended();
-        self.private_info_open = false;
+        self.dismiss_for_boundary(crate::surfaces::Boundary::OpenPrivate);
         let (_, new) = self.b.open_private("Private");
         crate::spaces_footer::reveal_active(self);
         if new {

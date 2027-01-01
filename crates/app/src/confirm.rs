@@ -334,7 +334,9 @@ impl State {
             self.notify("The last Space stays: make another one first");
             return false;
         }
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return false;
+        }
         self.confirm = Some(SpaceConfirm::Archive { space, return_focus });
         self.show_confirm_overlay(tx);
         true
@@ -348,7 +350,9 @@ impl State {
             self.end_private();
             return false;
         }
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return false;
+        }
         self.confirm = Some(SpaceConfirm::EndPrivate { return_focus });
         self.show_confirm_overlay(tx);
         true
@@ -360,7 +364,9 @@ impl State {
         if self.b.in_private() || self.shelf_name(item).is_none() {
             return false;
         }
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return false;
+        }
         self.confirm = Some(SpaceConfirm::DeleteShelved { item, return_filter, return_focus });
         self.show_confirm_overlay(tx);
         true
@@ -376,7 +382,9 @@ impl State {
             self.notify("The last Space stays: make another one first");
             return false;
         }
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return false;
+        }
         self.confirm = Some(SpaceConfirm::DeleteSpace { space, return_focus });
         self.show_confirm_overlay(tx);
         true
@@ -388,7 +396,9 @@ impl State {
         if !self.b.space(space).is_some_and(|s| !s.private) {
             return false;
         }
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return false;
+        }
         self.confirm = Some(SpaceConfirm::SignOut { space, return_focus });
         self.show_confirm_overlay(tx);
         true
@@ -400,21 +410,27 @@ impl State {
             self.notify("No unused logins: every set belongs to a Space");
             return;
         }
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return;
+        }
         self.confirm = Some(SpaceConfirm::ForgetJars { jars, return_focus });
         self.show_confirm_overlay(tx);
     }
 
     /// Asks before a move between Spaces reloads a busy page (see `jars.rs`).
     pub(crate) fn open_move_busy_popup(&mut self, op: crate::jars::MoveOp, title: String, why: String, dst: String, others: usize, tx: &mut Tx) {
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return;
+        }
         self.confirm = Some(SpaceConfirm::MoveBusy { op, title, why, dst, others });
         self.show_confirm_overlay(tx);
     }
 
     /// Opens the answer of the task on `fid` over the page.
     pub(crate) fn open_answer_popup(&mut self, fid: lointain_core::FolderId, tx: &mut Tx) {
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return;
+        }
         self.confirm = Some(SpaceConfirm::Answer { folder: fid });
         self.engine.send(lointain_engine::Command::FocusUi);
         crate::sync_bar_overlay(self, false, tx);
@@ -430,8 +446,8 @@ impl State {
         self.notify_success("Answer copied");
     }
 
-    fn prepare_for_confirm(&mut self, tx: &mut Tx) {
-        let _ = self.prepare_open(crate::surfaces::Surface::Confirm, crate::surfaces::OpenOrigin::WindowUi, tx);
+    fn prepare_for_confirm(&mut self, tx: &mut Tx) -> bool {
+        self.prepare_open(crate::surfaces::Surface::Confirm, crate::surfaces::OpenOrigin::WindowUi, tx)
     }
 
     fn show_confirm_overlay(&mut self, tx: &mut Tx) {

@@ -244,7 +244,7 @@ fn editing(s: &State) -> bool {
 
 /// Something of the sidebar's own is open over it: the keys are its until it closes.
 fn paused(s: &State) -> bool {
-    s.tab_menu.is_some() || s.page_menu.is_some() || s.switcher.is_active() || s.site_info.is_some() || s.zoom_popover.is_some() || s.nav_history.is_open() || s.drag.is_some()
+    s.has_sidebar_keys_pausing_surface() || s.drag.is_some()
 }
 
 /// Something that takes the keys for itself is open.

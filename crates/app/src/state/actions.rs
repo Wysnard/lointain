@@ -618,6 +618,9 @@ impl State {
         if url::is_internal(url) || !lointain_core::link_preview::is_web_url(url) {
             return;
         }
+        if private && self.b.private_space().is_none() {
+            return;
+        }
         if !self.prepare_open(crate::surfaces::Surface::LinkPreview, origin, tx) {
             return;
         }
@@ -919,20 +922,14 @@ impl State {
             "agent.open" | "agent.look" => crate::agent_pill::toggle(self, tx),
             "page.copy_url" => self.copy_active_url(true, tx),
             "bar.open" => {
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::stop_active(self);
-                    self.open_bar(BarMode::NewTab, tx);
-                } else if self.bar.open {
+                if self.bar.open && self.bar.mode != BarMode::Find {
                     self.close_bar(tx);
                 } else {
-                    self.open_bar(BarMode::NewTab, tx);
+                    let _ = self.open_bar_from(BarMode::NewTab, origin, tx);
                 }
             }
             "bar.edit" => {
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::stop_active(self);
-                }
-                self.open_bar(BarMode::Edit, tx);
+                let _ = self.open_bar_from(BarMode::Edit, origin, tx);
             }
             "tab.reopen" => self.reopen(),
             "tab.next" => self.cycle_tab(1),
