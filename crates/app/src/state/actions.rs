@@ -207,9 +207,7 @@ impl State {
                 }
             }
             Action::Shortcuts => {
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::close(self, tx);
-                }
+                self.dismiss_for_teardown_tx(crate::surfaces::Teardown::OpenNativePage, tx);
                 self.open_settings_section(crate::settings::Section::Shortcuts);
                 tx.focus_when_shown("settings-search", false);
             }
@@ -268,9 +266,7 @@ impl State {
                 }
             }
             Action::ImportBookmarks => {
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::close(self, tx);
-                }
+                self.dismiss_for_teardown_tx(crate::surfaces::Teardown::OpenNativePage, tx);
                 self.open_settings_section(crate::settings::Section::General);
                 crate::bookmark_import::open(self);
                 tx.focus_when_shown(crate::bookmark_import::SOURCE_KEY, tx.focus_visible());

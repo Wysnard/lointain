@@ -2383,30 +2383,167 @@ fn kept_duplicate_folder_editor_regains_focus_when_overlying_modal_closes() {
         assert!(rt.state.sidebar);
     }
 
-    // 7. Pass 1 F6 regression: committing a navigation in Bar (`⌘L`, address, `Return`) over a
-    //    kept duplicate FolderEditor MUST NOT queue `restore_focus` for `folder-editor-input` or
-    //    emit `Command::FocusUi` before `FocusPage`.
+    // 7. Pass 1 F6 + Pass 2 F3 regression: ALL 8 `close_bar_for_action` call sites (commit,
+    //    followup, private, blur settle, sidebar.focus, find.open on Settings, agent_pill::open,
+    //    agent_task::ask_from_bar) must close the bar over a kept duplicate FolderEditor WITHOUT
+    //    queuing `restore_focus` for `"folder-editor-input"` or emitting `Command::FocusUi` before
+    //    `FocusPage` (checked in live multi-window mode `bar_inline = false` too).
     {
-        rt.update(|s, tx| s.open_bar(BarMode::Edit, tx));
-        rt.state.bar.query = rune::TextEdit::new("https://example.org/navigated");
+        // 7a. `state/bar.rs::choose` (inline & live).
+        for inline in [true, false] {
+            rt.state.bar_inline = inline;
+            rt.update(|s, tx| s.open_bar(BarMode::Edit, tx));
+            rt.state.bar.query = rune::TextEdit::new("https://example.org/navigated");
+            rt.state.restore_focus = None;
+            let before = replay.borrow().sent.len();
+            rt.update(|s, tx| {
+                let items = s.results();
+                let pick = s.picked(&items).map(|i| items[i].clone());
+                s.choose(pick, false, tx);
+            });
+            assert!(!rt.state.bar.open);
+            assert!(rt.state.restore_focus.is_none(), "choose(inline={inline}) must not restore folder draft");
+            let sent = &replay.borrow().sent[before..];
+            assert!(!sent.iter().any(|c| matches!(c, Command::FocusUi)), "choose(inline={inline}) unexpected FocusUi: {sent:?}");
+            assert!(sent.iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)));
+        }
+        rt.state.bar_inline = false;
+
+        // 7b. `state/bar.rs::choose_followup`.
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.state.enter_search_query_edit(lointain_core::scope::SearchTarget::Site("DuckDuckGo"));
+        rt.state.bar.query = rune::TextEdit::new("lointain");
+        rt.state.restore_focus = None;
+        let before = replay.borrow().sent.len();
+        rt.update(|s, tx| {
+            let items = s.scope_items();
+            let pick = items.first().cloned();
+            s.choose_followup(pick, false, false, tx);
+        });
+        assert!(!rt.state.bar.open && rt.state.restore_focus.is_none(), "choose_followup must not restore folder draft");
+        assert!(!replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusUi)));
+        // Switch back to original active tab so later sub-cases check `active`.
+        rt.state.select(active);
+
+        // 7c. `state/tabs.rs::choose_private`.
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.state.bar.query = rune::TextEdit::new("https://example.org/private-check");
         rt.state.restore_focus = None;
         let before = replay.borrow().sent.len();
         rt.update(|s, tx| {
             let items = s.results();
             let pick = s.picked(&items).map(|i| items[i].clone());
-            s.choose(pick, false, tx);
+            s.choose_private(pick, tx);
         });
-        assert!(!rt.state.bar.open);
-        assert!(rt.state.restore_focus.is_none(), "committing a bar navigation must not restore focus to kept duplicate folder draft");
-        let sent = &replay.borrow().sent[before..];
-        assert!(
-            !sent.iter().any(|c| matches!(c, Command::FocusUi)),
-            "committing a bar navigation must not emit FocusUi before FocusPage: {sent:?}"
-        );
-        assert!(
-            sent.iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)),
-            "committing a bar navigation must focus the navigated page"
-        );
+        assert!(!rt.state.bar.open && rt.state.restore_focus.is_none(), "choose_private must not restore folder draft");
+        assert!(!replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusUi)));
+        rt.state.end_private();
+        // Re-seed kept duplicate folder draft in original Space after end_private boundary teardown.
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
+        rt.update(|s, tx| {
+            s.commit_folder_editor(tx);
+        });
+        assert!(rt.state.folder_editor.as_ref().is_some_and(|ed| ed.error.is_some()));
+
+        // 7d. `bar.rs::settle_focus` on app blur (`app_active == false`).
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.state.restore_focus = None;
+        replay.borrow_mut().world.app_active = false;
+        let before = replay.borrow().sent.len();
+        rt.update(|s, tx| {
+            lointain::bar::on_focus(s, false, tx);
+            lointain::bar::settle_focus(s, 0.0, tx);
+            assert!(lointain::bar::settle_focus(s, 1.0, tx));
+        });
+        replay.borrow_mut().world.app_active = true;
+        assert!(!rt.state.bar.open && rt.state.restore_focus.is_none(), "bar::settle_focus blur must not restore folder draft");
+        {
+            let r = replay.borrow();
+            let sent = &r.sent[before..];
+            assert!(!sent.iter().any(|c| matches!(c, Command::FocusUi)), "bar::settle_focus blur unexpected FocusUi: {sent:?}");
+            assert!(sent.iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)));
+        }
+
+        // 7e. `bar.rs::field_key` `"sidebar.focus"` (`⌥⌘S` while bar is open).
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.state.restore_focus = None;
+        let sidebar_chord = KeyEvent { key: Key::Command('s'), mods: Mods { cmd: true, alt: true, ..Mods::default() } };
+        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &sidebar_chord, tx)));
+        assert!(!rt.state.bar.open && rt.state.sidebar_keys.is_on(), "sidebar.focus must close bar and enter sidebar_keys");
+        assert!(rt.state.restore_focus.is_none(), "sidebar.focus must not queue folder-editor-input");
+        rt.update(|s, tx| lointain::sidebar_keys::leave(s, tx));
+
+        // 7f. `bar.rs::field_key` `"find.open"` (`⌘F` while Settings is active).
+        rt.update(|s, tx| s.run(lointain_core::commands::Action::Settings, tx));
+        assert!(rt.state.settings_active());
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.state.restore_focus = None;
+        let find_chord = KeyEvent { key: Key::Command('f'), mods: Mods { cmd: true, ..Mods::default() } };
+        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &find_chord, tx)));
+        assert!(!rt.state.bar.open && rt.state.restore_focus.is_none(), "find.open on Settings must not queue folder-editor-input");
+        rt.state.select(active);
+
+        // 7g. `agent_task.rs::ask_from_bar` and 7h. `agent_pill.rs::open`.
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.state.bar.query = rune::TextEdit::new("Check the timetable");
+        rt.state.restore_focus = None;
+        let before = replay.borrow().sent.len();
+        rt.update(|s, tx| lointain::agent_task::ask_from_bar(s, false, tx));
+        assert!(!rt.state.bar.open && rt.state.restore_focus.is_none(), "ask_from_bar must not restore folder draft");
+        assert!(!replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusUi)));
+
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.state.restore_focus = None;
+        rt.update(|s, tx| lointain::agent_pill::open(s, tx));
+        assert!(!rt.state.bar.open && lointain::agent_pill::card_open(&rt.state));
+        assert!(rt.state.restore_focus.is_none(), "agent_pill::open must not restore folder draft");
+
+        // 8. Pass 2 F2 regression: switching apps while PageMenu is open over a kept duplicate
+        //    FolderEditor must send `FocusPage(active)` and NEVER `FocusUi` or `restore_focus`.
+        rt.update(|s, tx| assert!(s.open_page_menu(page_menu_at(88, active.0), tx)));
+        rt.state.restore_focus = None;
+        replay.borrow_mut().world.app_active = false;
+        let before = replay.borrow().sent.len();
+        rt.update(|s, tx| {
+            lointain::page_menu::on_focus(s, false, tx);
+            lointain::page_menu::settle_focus(s, 0.0, tx);
+            assert!(lointain::page_menu::settle_focus(s, 1.0, tx));
+        });
+        replay.borrow_mut().world.app_active = true;
+        assert!(rt.state.page_menu.is_none() && rt.state.restore_focus.is_none(), "page_menu blur settle must not restore folder draft");
+        {
+            let r = replay.borrow();
+            let sent = &r.sent[before..];
+            assert!(!sent.iter().any(|c| matches!(c, Command::FocusUi)), "page_menu blur settle unexpected FocusUi: {sent:?}");
+            assert!(sent.iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)));
+        }
+
+        // 9. Pass 2 F1 regression: running `Action::Shortcuts` or `Action::ImportBookmarks` while
+        //    Find is open over a kept duplicate FolderEditor must use quiet `Teardown::OpenNativePage`
+        //    (focusing `settings-search` / `bookmark-import-source`, NEVER `folder-editor-input`).
+        for (action, expected_key) in [
+            (lointain_core::commands::Action::Shortcuts, "settings-search"),
+            (lointain_core::commands::Action::ImportBookmarks, "settings-import-source"),
+        ] {
+            rt.state.select(active);
+            rt.state.bar_inline = true;
+            rt.update(|s, tx| lointain::find::open(s, tx));
+            rt.state.bar.query = rune::TextEdit::new("needle");
+            rt.frame(1.0 / 60.0);
+            rt.state.restore_focus = None;
+            let before = replay.borrow().sent.len();
+            rt.update(|s, tx| s.run(action, tx));
+            assert!(!rt.state.bar.open && rt.state.settings_active());
+            assert!(rt.state.restore_focus.is_none(), "{action:?} must not queue folder-editor-input");
+            assert!(
+                replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::StopFinding(t) if *t == active.0)),
+                "{action:?} must still emit StopFinding when closing Find"
+            );
+            rt.frame(1.0 / 60.0);
+            rt.frame(1.0 / 60.0);
+            assert_eq!(focused_key(&rt).as_deref(), Some(expected_key), "{action:?} must focus {expected_key}, not folder-editor-input");
+        }
     }
 }
 

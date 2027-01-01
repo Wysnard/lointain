@@ -1118,15 +1118,26 @@ impl State {
     }
 
     /// Closes the open page context menu, cancelling the pending CEF callback and restoring focus
-    /// to the right-clicked page pane (or active target).
+    /// to the right-clicked page pane (or active target, or a visible kept duplicate `FolderEditor`).
     pub fn close_page_menu(&mut self, tx: &mut Tx) {
+        self.close_page_menu_with_focus(tx, true);
+    }
+
+    /// Closes the open page context menu on app blur or stale target without restoring focus back
+    /// to a kept duplicate `FolderEditor` (matching `bar::settle_focus` and `tab_menu::settle_focus`).
+    pub(crate) fn close_page_menu_for_blur(&mut self, tx: &mut Tx) {
+        self.close_page_menu_with_focus(tx, false);
+    }
+
+    fn close_page_menu_with_focus(&mut self, tx: &mut Tx, allow_kept_folder: bool) {
         let Some(menu) = self.page_menu.take() else { return };
         self.engine.send(Command::PageMenuCancel { req: menu.ctx.req });
         crate::sync_bar_overlay(self, false, tx);
         self.restore_focus_on_close(
             crate::surfaces::FocusClose::new(crate::surfaces::Surface::PageMenu)
                 .preferred_tab(menu.tab)
-                .only_live_page_focus(),
+                .only_live_page_focus()
+                .allow_kept_folder(allow_kept_folder),
             tx,
         );
         tx.animated();
@@ -1443,7 +1454,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let Some(menu) = &s.page_menu else { return false };
     let target_valid = s.b.tab(menu.tab).is_some() && s.b.current().contains(menu.tab);
     if !target_valid {
-        s.close_page_menu(tx);
+        s.close_page_menu_for_blur(tx);
         return true;
     }
     let Some(at) = menu.blurred else { return false };
@@ -1465,7 +1476,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if s.engine.app_active() {
         crate::sync_bar_overlay(s, true, tx);
     } else {
-        s.close_page_menu(tx);
+        s.close_page_menu_for_blur(tx);
     }
     true
 }
