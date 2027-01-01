@@ -683,6 +683,10 @@ pub enum Teardown {
     OpenNativePage,
     /// `⌘`-click or `⇧`-click multi-tab selection in the sidebar (`tab_selection.rs`).
     SelectionClick,
+    /// Chromium page took key focus via click (`Event::PageFocused` in `state/events.rs`).
+    PageFocused,
+    /// Chromium opened a new foreground tab in the active Space (`Event::OpenTab` in `state/events.rs`).
+    ForegroundTabOpened,
 }
 
 /// Pure, Rune-free table mapping each [`Teardown`] trigger to the exact bitmask of coordinated
@@ -725,6 +729,9 @@ pub const fn teardown_mask(trigger: Teardown) -> u16 {
             Surface::SiteInfo.bit() | Surface::TabMenu.bit() | Surface::Find.bit()
         }
         Teardown::SelectionClick => Surface::TabMenu.bit(),
+        Teardown::PageFocused | Teardown::ForegroundTabOpened => {
+            Surface::SiteInfo.bit() | Surface::ZoomPopover.bit()
+        }
     }
 }
 
@@ -1417,7 +1424,7 @@ impl State {
                 closed |= self.clear_tab_selection();
                 closed |= self.cancel_space_reorder();
             }
-            Teardown::SpaceReorderStart => {
+            Teardown::SpaceReorderStart | Teardown::PageFocused => {
                 closed |= self.hover_preview.dismiss_hard();
                 self.close_appearance_picker();
                 closed |= self.copy_hint.dismiss_clear_interaction();
@@ -1432,7 +1439,7 @@ impl State {
             Teardown::SidebarBackgroundClick | Teardown::OpenNativePage => {
                 self.close_appearance_picker();
             }
-            Teardown::TabNavigate | Teardown::NavHistoryJump => {}
+            Teardown::TabNavigate | Teardown::NavHistoryJump | Teardown::ForegroundTabOpened => {}
         }
 
         closed
@@ -1452,6 +1459,17 @@ impl State {
         crate::sidebar_peek::on_main_focus(self, focused, tx);
     }
 
+    /// Quietly dismisses sidebar popovers (`site_info`, `zoom_popover`) bound to tab `id`
+    /// (used when a tab crashes or fails to load).
+    pub fn dismiss_tab_popovers(&mut self, id: TabId) {
+        if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
+            self.close_site_info();
+        }
+        if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
+            self.close_zoom_popover();
+        }
+    }
+
     /// Quietly dismisses every surface targeting tab `id` (used when closing or forgetting a tab).
     pub fn dismiss_surfaces_for_tab(&mut self, id: TabId) {
         if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
@@ -1460,12 +1478,7 @@ impl State {
         if self.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id)) {
             self.dismiss_tab_menu_quiet();
         }
-        if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
-            self.close_site_info();
-        }
-        if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
-            self.close_zoom_popover();
-        }
+        self.dismiss_tab_popovers(id);
         self.nav_history.forget_tab(id);
         self.sync_nav_history_host();
         self.hover_preview.on_tab_closed(id);
@@ -2170,5 +2183,13 @@ mod tests {
             Surface::SiteInfo.bit() | Surface::TabMenu.bit() | Surface::Find.bit()
         );
         assert_eq!(teardown_mask(Teardown::SelectionClick), Surface::TabMenu.bit());
+        assert_eq!(
+            teardown_mask(Teardown::PageFocused),
+            Surface::SiteInfo.bit() | Surface::ZoomPopover.bit()
+        );
+        assert_eq!(
+            teardown_mask(Teardown::ForegroundTabOpened),
+            Surface::SiteInfo.bit() | Surface::ZoomPopover.bit()
+        );
     }
 }

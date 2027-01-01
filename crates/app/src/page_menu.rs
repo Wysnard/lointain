@@ -1159,13 +1159,7 @@ impl State {
     }
 
     fn focus_page_menu_target(&mut self, tab: TabId) {
-        if self.b.tab(tab).is_some() && !self.is_native_tab(tab) && self.b.current().contains(tab) {
-            self.engine.send(Command::FocusPage(tab.0));
-        } else if let Some(t) = self.b.current().active && !self.is_native_tab(t) {
-            self.engine.send(Command::FocusPage(t.0));
-        } else {
-            self.engine.send(Command::FocusUi);
-        }
+        self.focus_active_page_or_ui(Some(tab), true);
     }
 
     fn open_url_for_pane(&mut self, source_tab: TabId, target_url: &str) {

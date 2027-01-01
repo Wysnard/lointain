@@ -15,7 +15,6 @@ use crate::look::Text;
 use std::time::Duration;
 
 use lointain_core::{SpaceId, TabId};
-use lointain_engine::Command;
 use lointain_engine::seam::Host;
 use rune::{
     Align, Color, Cx, El, Key, KeyEvent, SurfaceFit, Tx, col, el, row, spacer, text,
@@ -280,13 +279,7 @@ fn reset_overlay(s: &mut State, was_visible: bool) {
 }
 
 fn focus_active_target(s: &mut State) {
-    if let Some(t) = s.b.current().active
-        && !s.is_native_tab(t)
-    {
-        s.engine.send(Command::FocusPage(t.0));
-    } else {
-        s.engine.send(Command::FocusUi);
-    }
+    s.focus_active_page_or_ui(None, true);
 }
 
 fn prune_closed(s: &mut State) {

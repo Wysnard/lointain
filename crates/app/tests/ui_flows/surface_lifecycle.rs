@@ -2302,14 +2302,134 @@ fn kept_duplicate_folder_editor_regains_focus_when_overlying_modal_closes() {
     rt.frame(1.0 / 60.0);
     assert_eq!(focused_key(&rt).as_deref(), Some("folder-editor-input"));
 
-    // 4. Quiet teardown (`dismiss_confirm_quiet`) does NOT set `restore_focus`.
+    // 4. Opening Find, Switcher, and PageMenu over the kept duplicate FolderEditor and closing via
+    //    Escape also restore `"folder-editor-input"` (and Find still sends StopFinding).
+    {
+        rt.update(|s, tx| {
+            tx.blur();
+            lointain::find::open(s, tx);
+        });
+        rt.state.bar.query = rune::TextEdit::new("needle");
+        rt.frame(1.0 / 60.0);
+        let before = replay.borrow().sent.len();
+        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+        assert!(!rt.state.bar.open);
+        assert_eq!(rt.state.restore_focus, Some(("folder-editor-input".into(), false)));
+        assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::StopFinding(t) if *t == active.0)));
+        rt.frame(1.0 / 60.0);
+        assert_eq!(focused_key(&rt).as_deref(), Some("folder-editor-input"));
+    }
+    {
+        rt.update(|s, tx| {
+            tx.blur();
+            lointain::switcher::step(s, false, tx);
+        });
+        rt.frame(0.0);
+        rt.frame(0.25);
+        assert!(rt.state.switcher.is_visible() && rt.state.folder_editor.is_some());
+        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+        assert!(!rt.state.switcher.is_active());
+        assert_eq!(rt.state.restore_focus, Some(("folder-editor-input".into(), false)));
+        rt.frame(1.0 / 60.0);
+        assert_eq!(focused_key(&rt).as_deref(), Some("folder-editor-input"));
+    }
+    {
+        rt.update(|s, tx| {
+            tx.blur();
+            assert!(s.open_page_menu(page_menu_at(77, active.0), tx));
+        });
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.page_menu.is_some() && rt.state.folder_editor.is_some());
+        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+        assert!(rt.state.page_menu.is_none());
+        assert_eq!(rt.state.restore_focus, Some(("folder-editor-input".into(), false)));
+        rt.frame(1.0 / 60.0);
+        assert_eq!(focused_key(&rt).as_deref(), Some("folder-editor-input"));
+    }
+
+    // 5. Quiet teardown (`dismiss_confirm_quiet` and `close_tab_menu(_, false)`) NEVER sets `restore_focus`.
     rt.update(|s, tx| {
         tx.blur();
         assert!(s.open_archive_space_popup(sp, None, tx));
     });
     rt.state.restore_focus = None;
     rt.state.dismiss_confirm_quiet();
-    assert!(rt.state.restore_focus.is_none(), "quiet teardown never steals or sets restore_focus");
+    assert!(rt.state.restore_focus.is_none(), "quiet confirm teardown never steals or sets restore_focus");
+
+    rt.state.open_tab_menu_at(active, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], format!("tab-{}", active.0), false);
+    rt.state.restore_focus = None;
+    let mut tx = Tx::default();
+    rt.state.close_tab_menu(&mut tx, false);
+    assert!(rt.state.restore_focus.is_none(), "close_tab_menu(_, false) never sets restore_focus");
+}
+
+#[test]
+fn window_blur_and_native_page_and_sidebar_hide_teardowns_route_through_surfaces() {
+    // 1. `crate::on_focus(false)` runs `Teardown::WindowBlur`: clears nav_history, link_status,
+    //    copy_hint, drag, and spaces_footer.reorder without dismissing unrelated modals.
+    {
+        let mut rt = focus_runtime();
+        let active = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| {
+            nav_history::open(s, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, false, tx);
+            lointain::copy_hint::on_hover(s, true, tx);
+        });
+        rt.state.link_status.set_demo(active, "https://example.org/link", false);
+        rt.state.drag = Some(lointain::drag::Drag {
+            item: lointain::drag::DragItem::Tab(active),
+            tab: active,
+            over: None,
+            last: None,
+            at: Some([40.0, 180.0]),
+            grab: [0.0, 0.0],
+        });
+        let mut tx = Tx::default();
+        lointain::on_focus(&mut rt.state, false, &mut tx);
+        assert!(!rt.state.nav_history.is_open() && rt.state.nav_history.pending_open.is_none());
+        assert!(!rt.state.link_status.is_visible());
+        assert!(!rt.state.copy_hint.is_active());
+        assert!(rt.state.drag.is_none());
+    }
+
+    // 2. `Action::Settings` / `Action::History` run `Teardown::OpenNativePage`: quietly close
+    //    Find (emitting `Command::StopFinding`), SiteInfo, and appearance picker.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let active = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| lointain::find::open(s, tx));
+        rt.state.bar.query = rune::TextEdit::new("find-me");
+        rt.frame(1.0 / 60.0);
+        rt.state.appearance.open = true;
+        let before = replay.borrow().sent.len();
+        rt.update(|s, tx| s.run(lointain_core::commands::Action::Settings, tx));
+        assert!(rt.state.settings_active());
+        assert!(!rt.state.bar.open && !rt.state.appearance.open && rt.state.site_info.is_none());
+        assert!(
+            replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::StopFinding(t) if *t == active.0)),
+            "OpenNativePage must emit StopFinding when closing Find"
+        );
+    }
+
+    // 3. `Action::ToggleSidebar` hiding sidebar runs `Teardown::SidebarHide`: clears SiteInfo,
+    //    NavHistory, Renaming, CreatingSpace, appearance, and hover_preview.
+    {
+        let mut rt = focus_runtime();
+        let sp = rt.state.b.active_space;
+        let active = rt.state.b.current().active.unwrap();
+        rt.state.renaming = Some((sp, rune::TextEdit::new("Personal")));
+        rt.state.creating_space = Some(rune::TextEdit::new("Draft"));
+        rt.state.appearance.open = true;
+        rt.state.hover_preview.show_at(
+            lointain::hover_preview::PreviewTarget::Tab(active),
+            active,
+            [10.0, 200.0, 200.0, 32.0],
+        );
+        rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
+        assert!(!rt.state.sidebar);
+        assert!(rt.state.renaming.is_none() && rt.state.creating_space.is_none());
+        assert!(!rt.state.appearance.open && !rt.state.hover_preview.is_visible());
+    }
 }
 
 #[test]

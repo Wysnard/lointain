@@ -374,8 +374,7 @@ impl State {
                     }
                     self.ensure_engine_tab(id);
                     if foreground && space == self.b.active_space {
-                        self.close_site_info();
-                        self.close_zoom_popover();
+                        self.dismiss_for_teardown(crate::surfaces::Teardown::ForegroundTabOpened);
                     } else if !foreground && let Some(b) = before {
                         let _ = self.b.select_tab(b);
                     }
@@ -444,21 +443,14 @@ impl State {
                     // `FocusPage` calls from sidebar controls (e.g. clicking a Space dot or closing
                     // a tab) must keep peek open while the pointer remains on the sidebar.
                     let dismissed_peek = !self.peek.in_card && self.peek.hide_now();
-                    let dismissed_hover = self.hover_preview.dismiss_hard();
-                    let dismissed_copy_hint = self.copy_hint.dismiss_clear_interaction();
                     let cleared_focus = self.focused_tab.take().is_some();
-                    self.close_appearance_picker();
-                    let closed_site = self.close_site_info();
-                    let closed_zoom = self.close_zoom_popover();
+                    let closed_surfaces = self.dismiss_for_teardown(crate::surfaces::Teardown::PageFocused);
                     // A click in the other page of a split: it takes the keys and the sidebar.
                     // Only when its window has them: Chromium also focuses a page it has just
                     // made (a restored split's second page), which must not take them.
                     return self.page_focused(TabId(k))
-                        || closed_site
-                        || closed_zoom
+                        || closed_surfaces
                         || cleared_focus
-                        || dismissed_hover
-                        || dismissed_copy_hint
                         || dismissed_peek;
                 } else {
                     // Chromium's focus news alone changes nothing on screen: no redraw.
@@ -487,12 +479,7 @@ impl State {
                 self.hover_preview.on_tab_navigated(id);
                 self.audio.on_tab_crashed(id);
                 self.toast.clear_source(lointain_core::toast::ToastSource::Tab(k));
-                if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
-                    self.close_site_info();
-                }
-                if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
-                    self.close_zoom_popover();
-                }
+                self.dismiss_tab_popovers(id);
                 if let Some(t) = self.b.tab_mut(id) {
                     let url = t.url.clone();
                     t.loading = false;
@@ -582,12 +569,7 @@ impl State {
                 }
                 self.hover_preview.on_tab_navigated(id);
                 // Not a visit worth finding again: keep it out of history, and mark the tab.
-                if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
-                    self.close_site_info();
-                }
-                if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
-                    self.close_zoom_popover();
-                }
+                self.dismiss_tab_popovers(id);
                 self.visit_failed(id, &u);
                 let target_url = if !u.is_empty() {
                     u

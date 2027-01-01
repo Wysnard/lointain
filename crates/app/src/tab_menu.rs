@@ -1073,13 +1073,7 @@ impl State {
     }
 
     fn focus_active_target(&mut self) {
-        if let Some(t) = self.b.current().active
-            && !self.is_native_tab(t)
-        {
-            self.engine.send(Command::FocusPage(t.0));
-        } else {
-            self.engine.send(Command::FocusUi);
-        }
+        self.focus_active_page_or_ui(None, true);
     }
 
     /// Switches between root and submenu sections in place.
