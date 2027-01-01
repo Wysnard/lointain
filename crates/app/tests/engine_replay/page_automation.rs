@@ -1434,7 +1434,7 @@ fn drift_14_unknown_space_on_tabs_and_open() {
 
 /// Drift 15 [unified]: `Open { private: true }` opens private tab live and fails closed in headless.
 #[test]
-fn drift_15_open_private_silently_dropped_headless() {
+fn drift_15_open_private_refused_headless_parity() {
     let (mut rt, _) = app(vec![]);
     let (mut h_engine, h_replay) = Replay::shared(vec![]);
     let mut world = HeadlessWorld::new("https://search.example/?q={}".into());
@@ -1510,7 +1510,7 @@ fn drift_17_page_commands_on_native_lointain_tab() {
 
 /// Drift 18 [unified]: `Event::OpenTab` (`target=_blank` / `window.open`) creates a tab in both live and headless.
 #[test]
-fn drift_18_event_open_tab_dropped_headless() {
+fn drift_18_event_open_tab_tracked_parity() {
     let (mut rt, live_replay) = app(vec![]);
     let (mut h_engine, h_replay) = Replay::shared(vec![]);
     let mut world = HeadlessWorld::new("https://search.example/?q={}".into());
@@ -1540,14 +1540,15 @@ fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
     let live_tab = open_live_tab(&mut rt, "https://origin.example/");
     assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://origin.example/", "Origin").ok);
 
-    // 1. Mid-Goto LoadFailedDetail + LoadFailed + loading=false: BOTH fail fast with "page load failed: ERR_NAME_NOT_RESOLVED".
+    // 1. Mid-Goto in real Chromium order (LoadFailed(url) BEFORE LoadFailedDetail{error}) + loading=false:
+    // BOTH fail fast with "page load failed: ERR_NAME_NOT_RESOLVED".
     let live_fail_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://down.example/".into(), timeout_ms: 2000 });
     live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: false });
-    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: live_tab, url: "https://down.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
     live_replay.borrow_mut().deliver(Event::LoadFailed(live_tab, "https://down.example/".into()));
+    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: live_tab, url: "https://down.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
     live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: false });
     settle(&mut rt);
-    let live_fail = live_fail_rx.try_recv().expect("live Goto fails fast on LoadFailed");
+    let live_fail = live_fail_rx.try_recv().expect("live Goto fails fast on LoadFailed -> LoadFailedDetail");
     assert_eq!(live_fail.error.as_deref(), Some("page load failed: ERR_NAME_NOT_RESOLVED"));
     assert!(rt.state.recovery.contains_key(&TabId(live_tab)) && !rt.state.b.tab(TabId(live_tab)).unwrap().loading);
 
@@ -1560,15 +1561,15 @@ fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
             if head_fail_turn == 1 {
                 let mut r = r_hf.borrow_mut();
                 r.deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: false });
+                r.deliver(Event::LoadFailed(1, "https://down.example/".into()));
                 r.deliver(Event::LoadFailedDetail { tab: 1, url: "https://down.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
-                r.deliver(Event::LoadFailed(1, "ERR_NAME_NOT_RESOLVED".into()));
             } else if head_fail_turn == 2 {
                 r_hf.borrow_mut().deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: false });
             }
         },
         IpcRequest::Goto { tab: Some(1), url: "https://down.example/".into(), timeout_ms: 1000 },
     );
-    assert_eq!(head_fail_resp.error, live_fail.error, "Drift 19 parity: headless Goto fails fast identically on LoadFailed");
+    assert_eq!(head_fail_resp.error, live_fail.error, "Drift 19 parity: headless Goto fails fast identically on real LoadFailed -> LoadFailedDetail");
     assert!(!world.tab_info(1).unwrap().loading);
 
     // 2. Mid-Goto Crashed: BOTH fail fast with "tab crashed".
@@ -2366,12 +2367,20 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     );
     assert_eq!(head_click_crash.error.as_deref(), Some("tab crashed"));
 
-    // 2. Live IPC Close on a tab with an in-flight person Eval fails the Eval fast with "tab closed".
+    // 2. Window-initiated close (Cmd+W / tab X via State::close, plus Space delete and IPC Close)
+    // fails in-flight person Eval and Wait ops fast with "tab closed" (never hanging until timeout).
     let live_tab2 = open_live_tab(&mut rt, "https://second.example/");
     let eval_rx = send_live(&mut rt, IpcRequest::Eval { tab: Some(live_tab2), expr: "1+1".into() });
     let closed = send_live(&mut rt, IpcRequest::Close { tab: Some(live_tab2) }).try_recv().unwrap();
     assert!(closed.ok);
     assert_eq!(eval_rx.try_recv().expect("person Eval fails fast on IPC Close").error.as_deref(), Some("tab closed"));
+
+    let live_tab3 = open_live_tab(&mut rt, "https://window-close.example/");
+    let win_eval_rx = send_live(&mut rt, IpcRequest::Eval { tab: Some(live_tab3), expr: "2+2".into() });
+    let win_wait_rx = send_live(&mut rt, IpcRequest::Wait { tab: Some(live_tab3), spec: WaitSpec::Selector { selector: "#never".into() }, timeout_ms: 60_000 });
+    rt.state.close(TabId(live_tab3));
+    assert_eq!(win_eval_rx.try_recv().expect("person Eval fails fast on State::close (Cmd+W / tab X)").error.as_deref(), Some("tab closed"));
+    assert_eq!(win_wait_rx.try_recv().expect("person Wait fails fast on State::close (Cmd+W / tab X)").error.as_deref(), Some("tab closed"));
 
     // 3. Headless OpenTab respects foreground=false, drops private=true and lointain:// URLs.
     let h_before_open = h_replay.borrow().sent.len();
@@ -2398,36 +2407,58 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     let (head_hist, _) = world.handle_ipc(h_engine.as_mut(), &mut || {}, IpcRequest::Open { url: "lointain://history".into(), space: None, private: false, background: false });
     assert_eq!(head_hist.error.as_deref(), Some("cannot open native lointain:// tab in headless mode"));
 
-    // 5. WaitSpec::Ms { ms: 0 } completes cleanly with 0 turns headless and 0 CDP in both adapters.
+    // 5. WaitSpec::Ms { ms: 0 } completes synchronously with 0 turns headless and 0 CDP in both adapters.
     let mut turns = 0usize;
     let (head_ms0, _) = world.handle_ipc(h_engine.as_mut(), &mut || turns += 1, IpcRequest::Wait { tab: None, spec: WaitSpec::Ms { ms: 0 }, timeout_ms: 500 });
     assert!(head_ms0.ok && head_ms0.data.unwrap()["waited_ms"] == 0 && turns == 0);
     let live_ms0_rx = send_live(&mut rt, IpcRequest::Wait { tab: None, spec: WaitSpec::Ms { ms: 0 }, timeout_ms: 500 });
-    let live_ms0 = wait_for_reply(&mut rt, &live_ms0_rx, Duration::from_secs(1));
+    let live_ms0 = live_ms0_rx.try_recv().expect("WaitSpec::Ms { ms: 0 } completes synchronously");
     assert!(live_ms0.ok && live_ms0.data.unwrap()["waited_ms"] == 0);
 
-    // 6. Real Chromium LoadFailed-before-LoadFailedDetail order fails GotoWait fast in both live and headless.
-    let live_lf_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(web_tab), url: "https://fail-first.example/".into(), timeout_ms: 2000 });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: web_tab, loading: true, back: false, forward: false, secure: false });
-    live_replay.borrow_mut().deliver(Event::LoadFailed(web_tab, "https://fail-first.example/".into()));
-    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: web_tab, url: "https://fail-first.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
+    // 6. Real Chromium LoadFailed -> LoadFailedDetail gives ERR_CONNECTION_REFUSED, while stale
+    // failures for the previous URL are ignored in BOTH live and headless.
+    let stale_tab = open_live_tab(&mut rt, "https://old.example/");
+    let live_stale_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(stale_tab), url: "https://new.example/".into(), timeout_ms: 2000 });
+    // Stale failure from old.example arrives first -> must NOT fail the new Goto!
+    live_replay.borrow_mut().deliver(Event::LoadFailed(stale_tab, "https://old.example/".into()));
+    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: stale_tab, url: "https://old.example/".into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() });
     settle(&mut rt);
-    assert_eq!(live_lf_rx.try_recv().expect("live fails fast on LoadFailed").error.as_deref(), Some("page load failed: https://fail-first.example/"));
+    assert!(live_stale_rx.try_recv().is_err(), "stale LoadFailed/Detail for prev_url must not fail new Goto live");
+    // Now real navigation finishes -> Goto succeeds!
+    live_replay.borrow_mut().deliver(Event::Loading { tab: stale_tab, loading: true, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Url(stale_tab, "https://new.example/".into()));
+    live_replay.borrow_mut().deliver(Event::Loading { tab: stale_tab, loading: false, back: false, forward: false, secure: true });
+    settle(&mut rt);
+    let live_stale_ok = live_stale_rx.try_recv().expect("live Goto succeeds after ignoring stale failure");
+    assert!(live_stale_ok.ok && live_stale_ok.data.unwrap()["url"] == "https://new.example/");
 
-    let mut sent_lf = false;
-    let r_lf = h_replay.clone();
-    let (head_lf, _) = world.handle_ipc(
+    // Same stale-failure scenario in headless (tab 1 is currently at https://app.example/).
+    let mut stale_turn = 0usize;
+    let r_st = h_replay.clone();
+    let (head_stale_ok, _) = world.handle_ipc(
         h_engine.as_mut(),
         &mut || {
-            if !sent_lf {
-                sent_lf = true;
-                let mut r = r_lf.borrow_mut();
-                r.deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: false });
-                r.deliver(Event::LoadFailed(1, "https://fail-first.example/".into()));
-                r.deliver(Event::LoadFailedDetail { tab: 1, url: "https://fail-first.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
+            stale_turn += 1;
+            if stale_turn == 1 {
+                let mut r = r_st.borrow_mut();
+                r.deliver(Event::LoadFailed(1, "https://app.example/".into()));
+                r.deliver(Event::LoadFailedDetail { tab: 1, url: "https://app.example/".into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() });
+            } else if stale_turn == 2 {
+                let mut r = r_st.borrow_mut();
+                r.deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: true });
+                r.deliver(Event::Url(1, "https://new.example/".into()));
+                r.deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: true });
             }
         },
-        IpcRequest::Goto { tab: Some(1), url: "https://fail-first.example/".into(), timeout_ms: 1000 },
+        IpcRequest::Goto { tab: Some(1), url: "https://new.example/".into(), timeout_ms: 1000 },
     );
-    assert_eq!(head_lf.error.as_deref(), Some("page load failed: https://fail-first.example/"));
+    assert!(head_stale_ok.ok && head_stale_ok.data.unwrap()["url"] == "https://new.example/", "headless Goto ignores stale LoadFailed/Detail for prev_url");
+
+    // 7. LoadFailed without LoadFailedDetail followed by Loading(false) fails with fallback URL (never ok: true).
+    let live_nodet_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(stale_tab), url: "https://nodetail.example/".into(), timeout_ms: 2000 });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: stale_tab, loading: true, back: false, forward: false, secure: false });
+    live_replay.borrow_mut().deliver(Event::LoadFailed(stale_tab, "https://nodetail.example/".into()));
+    live_replay.borrow_mut().deliver(Event::Loading { tab: stale_tab, loading: false, back: false, forward: false, secure: false });
+    settle(&mut rt);
+    assert_eq!(live_nodet_rx.try_recv().expect("live fails on LoadFailed + Loading(false)").error.as_deref(), Some("page load failed: https://nodetail.example/"));
 }

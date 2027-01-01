@@ -27,6 +27,10 @@ pub const GOTO_MIN_TIMEOUT_MS: u64 = 1_000;
 /// `Loading { loading: true }` (guards against stale pre-navigation `loading: false` signals).
 pub const GOTO_GRACE_MS: u64 = 150;
 
+/// Grace window after `OpEvent::LoadFailed` to wait for Chromium's paired `LoadFailedDetail`
+/// (which carries the canonical `ERR_*` symbol) before failing with the fallback URL.
+pub const LOAD_FAIL_DETAIL_WAIT_MS: u64 = 50;
+
 /// Minimum allowed timeout for condition `Wait`.
 pub const WAIT_MIN_TIMEOUT_MS: u64 = 500;
 
@@ -35,9 +39,6 @@ pub const WAIT_POLL_INTERVAL_MS: u64 = 100;
 
 /// Default timer wakeup cadence while an async page op is in flight.
 pub const POLL_WAKE_MS: u64 = 50;
-
-/// Initial wakeup cadence for a condition `Wait` op.
-pub const WAIT_INITIAL_WAKE_MS: u64 = 10;
 
 /// Fallback error when `text_js` returns `{ ok: false }` without an explicit message.
 pub const TEXT_FALLBACK_ERROR: &str = "text extraction failed";
@@ -61,7 +62,7 @@ pub enum PageRequest {
     Click { target: String },
     Type { target: String, text: String, clear: bool, submit: bool },
     Press { key: String },
-    Goto { timeout_ms: u64 },
+    Goto { timeout_ms: u64, prev_url: Option<String>, target_url: Option<String> },
     Wait { spec: WaitSpec, timeout_ms: u64 },
     Eval { expr: String },
     Snapshot { interactive_only: bool },
@@ -109,7 +110,15 @@ pub enum PageOp {
     StateReadback { cdp_id: u64, tab: u64, enter: bool, data: serde_json::Value, deadline_ms: u64 },
     TypeFinish { cdp_id: u64, tab: u64, data: serde_json::Value, deadline_ms: u64 },
     PressFinish { cdp_id: u64, tab: u64, key: String, deadline_ms: u64 },
-    GotoWait { tab: u64, saw_loading: bool, started_ms: u64, deadline_ms: u64 },
+    GotoWait {
+        tab: u64,
+        saw_loading: bool,
+        started_ms: u64,
+        deadline_ms: u64,
+        prev_url: Option<String>,
+        target_url: Option<String>,
+        pending_fail: Option<(String, u64)>,
+    },
     WaitPoll { tab: u64, spec: WaitSpec, pending_cdp: Option<u64>, next_check_ms: u64, deadline_ms: u64 },
 }
 
@@ -128,10 +137,37 @@ pub enum OpEffect {
 pub enum OpEvent<'a> {
     CdpResult { id: u64, ok: bool, result: &'a str },
     Loading { tab: u64, loading: bool },
-    LoadFailed { tab: u64, error: &'a str },
+    /// Chromium's `Event::LoadFailed(tab, url)`, emitted immediately before `LoadFailedDetail`.
+    LoadFailed { tab: u64, url: &'a str },
+    /// Chromium's `Event::LoadFailedDetail` carrying the canonical `ERR_*` symbol (e.g. `ERR_CONNECTION_REFUSED`).
+    LoadFailedDetail { tab: u64, url: &'a str, error: &'a str },
     Crashed { tab: u64 },
     Closed { tab: u64 },
-    Tick { now_ms: u64 },
+    /// Monotonic clock tick using the `now_ms` argument passed to [`PageOp::step`].
+    Tick,
+}
+
+fn urls_match(a: &str, b: &str) -> bool {
+    a.trim().trim_end_matches('/') == b.trim().trim_end_matches('/')
+}
+
+/// True when a load failure for `fail_url` belongs to the tab's previous URL rather than the
+/// in-flight navigation (`target_url`), matching live `State::on_engine`'s `stale_superseded` guard.
+fn is_stale_load_fail(prev_url: Option<&str>, target_url: Option<&str>, fail_url: &str) -> bool {
+    if fail_url.trim().is_empty() {
+        return false;
+    }
+    let Some(prev) = prev_url.filter(|p| !p.trim().is_empty()) else {
+        return false;
+    };
+    let matches_prev = urls_match(prev, fail_url);
+    let matches_target = target_url.is_some_and(|t| urls_match(t, fail_url));
+    matches_prev && !matches_target
+}
+
+fn format_load_failed(detail: &str) -> String {
+    let trimmed = detail.trim();
+    if trimmed.is_empty() { "page load failed".to_string() } else { format!("page load failed: {trimmed}") }
 }
 
 /// Rejects native `lointain://` tabs before any CDP command is emitted.
@@ -260,16 +296,27 @@ impl PageOp {
                 let deadline_ms = now_ms.saturating_add(PRESS_TIMEOUT_MS);
                 (Some(PageOp::PressFinish { cdp_id, tab, key, deadline_ms }), effects)
             }
-            PageRequest::Goto { timeout_ms } => {
+            PageRequest::Goto { timeout_ms, prev_url, target_url } => {
                 let clamped = timeout_ms.clamp(GOTO_MIN_TIMEOUT_MS, MAX_OP_MS);
                 let deadline_ms = now_ms.saturating_add(clamped);
                 (
-                    Some(PageOp::GotoWait { tab, saw_loading: false, started_ms: now_ms, deadline_ms }),
+                    Some(PageOp::GotoWait {
+                        tab,
+                        saw_loading: false,
+                        started_ms: now_ms,
+                        deadline_ms,
+                        prev_url,
+                        target_url,
+                        pending_fail: None,
+                    }),
                     vec![OpEffect::WakeAfterMs(POLL_WAKE_MS)],
                 )
             }
             PageRequest::Wait { spec: WaitSpec::Ms { ms }, .. } => {
                 let ms = ms.min(MAX_OP_MS);
+                if ms == 0 {
+                    return (None, vec![OpEffect::Complete(IpcResponse::ok(serde_json::json!({ "waited_ms": 0 })))]);
+                }
                 let deadline_ms = now_ms.saturating_add(ms);
                 (
                     Some(PageOp::WaitPoll {
@@ -285,21 +332,22 @@ impl PageOp {
             PageRequest::Wait { spec, timeout_ms } => {
                 let clamped = timeout_ms.clamp(WAIT_MIN_TIMEOUT_MS, MAX_OP_MS);
                 let deadline_ms = now_ms.saturating_add(clamped);
+                let (cid, eff) = eval_cdp(tab, &wait_condition_js(&spec), next_id);
                 (
                     Some(PageOp::WaitPoll {
                         tab,
                         spec,
-                        pending_cdp: None,
+                        pending_cdp: Some(cid),
                         next_check_ms: now_ms,
                         deadline_ms,
                     }),
-                    vec![OpEffect::WakeAfterMs(WAIT_INITIAL_WAKE_MS)],
+                    vec![eff, OpEffect::WakeAfterMs(POLL_WAKE_MS)],
                 )
             }
         }
     }
 
-    /// Advances this operation by one [`OpEvent`].
+    /// Advances this operation by one [`OpEvent`] at monotonic timestamp `now_ms`.
     /// Returns `(None, effects)` when the operation reaches a terminal state (`Complete` or `CompleteGoto`).
     pub fn step(self, event: OpEvent<'_>, now_ms: u64, next_id: &mut impl FnMut() -> u64) -> (Option<Self>, Vec<OpEffect>) {
         match event {
@@ -315,33 +363,77 @@ impl PageOp {
                 }
                 (Some(self), Vec::new())
             }
-            OpEvent::LoadFailed { tab, error } => match self {
-                PageOp::GotoWait { tab: t, .. } if t == tab => {
-                    let trimmed = error.trim();
-                    let msg = if trimmed.is_empty() {
-                        "page load failed".to_string()
+            OpEvent::LoadFailed { tab, url } => match self {
+                PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms, prev_url, target_url, mut pending_fail } if t == tab => {
+                    if is_stale_load_fail(prev_url.as_deref(), target_url.as_deref(), url) {
+                        return (
+                            Some(PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms, prev_url, target_url, pending_fail }),
+                            Vec::new(),
+                        );
+                    }
+                    // Hold briefly for Chromium's paired `LoadFailedDetail` (which arrives right
+                    // after `LoadFailed` with the canonical `ERR_*` symbol).
+                    pending_fail = Some((url.to_string(), now_ms));
+                    (
+                        Some(PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms, prev_url, target_url, pending_fail }),
+                        vec![OpEffect::WakeAfterMs(LOAD_FAIL_DETAIL_WAIT_MS)],
+                    )
+                }
+                other => (Some(other), Vec::new()),
+            },
+            OpEvent::LoadFailedDetail { tab, url, error } => match self {
+                PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms, prev_url, target_url, pending_fail } if t == tab => {
+                    if is_stale_load_fail(prev_url.as_deref(), target_url.as_deref(), url) {
+                        return (
+                            Some(PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms, prev_url, target_url, pending_fail }),
+                            Vec::new(),
+                        );
+                    }
+                    let fallback = pending_fail.as_ref().map(|(u, _)| u.as_str()).unwrap_or("");
+                    let detail = if !error.trim().is_empty() {
+                        error
+                    } else if !url.trim().is_empty() {
+                        url
                     } else {
-                        format!("page load failed: {trimmed}")
+                        fallback
                     };
-                    (None, vec![OpEffect::Complete(IpcResponse::err(msg))])
+                    (None, vec![OpEffect::Complete(IpcResponse::err(format_load_failed(detail)))])
                 }
                 other => (Some(other), Vec::new()),
             },
             OpEvent::Loading { tab, loading } => match self {
-                PageOp::GotoWait { tab: t, mut saw_loading, started_ms, deadline_ms } if t == tab => {
+                PageOp::GotoWait { tab: t, mut saw_loading, started_ms, deadline_ms, prev_url, target_url, pending_fail } if t == tab => {
                     if loading {
                         saw_loading = true;
-                        (Some(PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms }), Vec::new())
+                        (
+                            Some(PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms, prev_url, target_url, pending_fail }),
+                            Vec::new(),
+                        )
+                    } else if let Some((fallback, _)) = pending_fail {
+                        // A `LoadFailed` already arrived for this navigation without a detail event;
+                        // never report `CompleteGoto` when Chromium finishes loading its error page.
+                        (None, vec![OpEffect::Complete(IpcResponse::err(format_load_failed(&fallback)))])
                     } else if saw_loading || now_ms.saturating_sub(started_ms) > GOTO_GRACE_MS {
                         (None, vec![OpEffect::CompleteGoto { tab: t }])
                     } else {
-                        (Some(PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms }), Vec::new())
+                        (
+                            Some(PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms, prev_url, target_url, pending_fail }),
+                            Vec::new(),
+                        )
                     }
                 }
                 other => (Some(other), Vec::new()),
             },
-            OpEvent::Tick { now_ms: tick_ms } => {
-                if tick_ms >= self.deadline_ms() {
+            OpEvent::Tick => {
+                if let PageOp::GotoWait { pending_fail: Some((ref fallback, failed_at)), deadline_ms, .. } = self {
+                    let waited = now_ms.saturating_sub(failed_at);
+                    if waited >= LOAD_FAIL_DETAIL_WAIT_MS || now_ms >= deadline_ms {
+                        return (None, vec![OpEffect::Complete(IpcResponse::err(format_load_failed(fallback)))]);
+                    }
+                    let rem = LOAD_FAIL_DETAIL_WAIT_MS.saturating_sub(waited).max(1);
+                    return (Some(self), vec![OpEffect::WakeAfterMs(rem)]);
+                }
+                if now_ms >= self.deadline_ms() {
                     return match self {
                         PageOp::WaitPoll { spec: WaitSpec::Ms { ms }, .. } => {
                             (None, vec![OpEffect::Complete(IpcResponse::ok(serde_json::json!({ "waited_ms": ms })))])
@@ -351,7 +443,7 @@ impl PageOp {
                 }
                 match self {
                     PageOp::WaitPoll { tab, spec: WaitSpec::Ms { ms }, deadline_ms, .. } => {
-                        let wake = deadline_ms.saturating_sub(tick_ms).min(POLL_WAKE_MS);
+                        let wake = deadline_ms.saturating_sub(now_ms).min(POLL_WAKE_MS);
                         (
                             Some(PageOp::WaitPoll {
                                 tab,
@@ -364,7 +456,7 @@ impl PageOp {
                         )
                     }
                     PageOp::WaitPoll { tab, spec, pending_cdp: None, next_check_ms, deadline_ms } => {
-                        if tick_ms >= next_check_ms {
+                        if now_ms >= next_check_ms {
                             let expr = wait_condition_js(&spec);
                             let (cid, eff) = eval_cdp(tab, &expr, next_id);
                             (
@@ -378,7 +470,7 @@ impl PageOp {
                                 vec![eff, OpEffect::WakeAfterMs(POLL_WAKE_MS)],
                             )
                         } else {
-                            let wake = next_check_ms.saturating_sub(tick_ms).min(POLL_WAKE_MS);
+                            let wake = next_check_ms.saturating_sub(now_ms).min(POLL_WAKE_MS);
                             (
                                 Some(PageOp::WaitPoll {
                                     tab,
@@ -861,14 +953,15 @@ mod tests {
     #[test]
     fn goto_wait_grace_window_load_failed_and_timeout_clamping() {
         let mut next_id = id_gen();
+        let goto = |timeout_ms| PageRequest::Goto { timeout_ms, prev_url: None, target_url: None };
         // Clamping: below 1000 -> 1000; above 60000 -> 60000.
-        let (op_min, _) = PageOp::start(4, PageRequest::Goto { timeout_ms: 50 }, 100, &mut next_id);
+        let (op_min, _) = PageOp::start(4, goto(50), 100, &mut next_id);
         assert_eq!(op_min.unwrap().deadline_ms(), 1_100);
-        let (op_max, _) = PageOp::start(4, PageRequest::Goto { timeout_ms: 999_999 }, 100, &mut next_id);
+        let (op_max, _) = PageOp::start(4, goto(999_999), 100, &mut next_id);
         assert_eq!(op_max.unwrap().deadline_ms(), 60_100);
 
         // Drift 13: premature loading=false at <= 150ms without prior loading=true is ignored.
-        let (op, _) = PageOp::start(4, PageRequest::Goto { timeout_ms: 2000 }, 1000, &mut next_id);
+        let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
         let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1100, &mut next_id);
         assert!(op.is_some() && effs.is_empty());
         // Still ignored at exact boundary 150ms (`>` 150ms required).
@@ -882,18 +975,68 @@ mod tests {
         assert!(matches!(effs.as_slice(), [OpEffect::CompleteGoto { tab: 4 }]));
 
         // After 150ms grace, loading=false completes even without prior loading=true.
-        let (op, _) = PageOp::start(4, PageRequest::Goto { timeout_ms: 2000 }, 1000, &mut next_id);
+        let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
         let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1151, &mut next_id);
         assert!(op.is_none());
         assert!(matches!(effs.as_slice(), [OpEffect::CompleteGoto { tab: 4 }]));
 
-        // Drift 19: LoadFailed fails GotoWait fast; unrelated tab is ignored.
-        let (op, _) = PageOp::start(4, PageRequest::Goto { timeout_ms: 2000 }, 1000, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 99, error: "ERR_OTHER" }, 1010, &mut next_id);
+        // Drift 19 (real Chromium order): LoadFailed(url) holds briefly, then LoadFailedDetail returns ERR_*!
+        let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 99, url: "https://other.example/" }, 1010, &mut next_id);
         assert!(op.is_some() && effs.is_empty());
-        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, error: "ERR_NAME_NOT_RESOLVED" }, 1020, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, url: "https://down.example/" }, 1020, &mut next_id);
+        assert!(op.is_some(), "LoadFailed holds briefly for paired LoadFailedDetail");
+        assert!(completed(&effs).is_none());
+        let (op, effs) = op.unwrap().step(
+            OpEvent::LoadFailedDetail { tab: 4, url: "https://down.example/", error: "ERR_NAME_NOT_RESOLVED" },
+            1021,
+            &mut next_id,
+        );
         assert!(op.is_none());
         assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: ERR_NAME_NOT_RESOLVED"));
+
+        // LoadFailed without LoadFailedDetail fails on Loading(false) (never succeeds!) or after 50ms Tick.
+        let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
+        let (op, _) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, url: "https://nodetail.example/" }, 1020, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1025, &mut next_id);
+        assert!(op.is_none());
+        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: https://nodetail.example/"));
+
+        let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
+        let (op, _) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, url: "https://tickfail.example/" }, 1020, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::Tick, 1050, &mut next_id);
+        assert!(op.is_some() && completed(&effs).is_none(), "still waiting inside 50ms detail window");
+        let (op, effs) = op.unwrap().step(OpEvent::Tick, 1070, &mut next_id);
+        assert!(op.is_none());
+        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: https://tickfail.example/"));
+
+        // Stale LoadFailed / LoadFailedDetail matching prev_url (not target_url) is ignored!
+        let (op, _) = PageOp::start(
+            4,
+            PageRequest::Goto {
+                timeout_ms: 2000,
+                prev_url: Some("https://old.example/".into()),
+                target_url: Some("https://new.example/".into()),
+            },
+            1000,
+            &mut next_id,
+        );
+        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, url: "https://old.example" }, 1010, &mut next_id);
+        assert!(op.is_some() && effs.is_empty());
+        let (op, effs) = op.unwrap().step(
+            OpEvent::LoadFailedDetail { tab: 4, url: "https://old.example/", error: "ERR_CONNECTION_REFUSED" },
+            1011,
+            &mut next_id,
+        );
+        assert!(op.is_some() && effs.is_empty());
+        // Redirect failure (neither prev nor target) STILL fails fast!
+        let (op, effs) = op.unwrap().step(
+            OpEvent::LoadFailedDetail { tab: 4, url: "https://redirect.example/", error: "ERR_CONNECTION_REFUSED" },
+            1015,
+            &mut next_id,
+        );
+        assert!(op.is_none());
+        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: ERR_CONNECTION_REFUSED"));
     }
 
     #[test]
@@ -908,7 +1051,7 @@ mod tests {
             PageRequest::Click { target: "@e1".into() },
             PageRequest::Type { target: "#q".into(), text: "a".into(), clear: false, submit: false },
             PageRequest::Press { key: "Enter".into() },
-            PageRequest::Goto { timeout_ms: 1000 },
+            PageRequest::Goto { timeout_ms: 1000, prev_url: None, target_url: None },
             PageRequest::Wait { spec: WaitSpec::Selector { selector: "#x".into() }, timeout_ms: 1000 },
         ];
         for req in reqs {
@@ -938,7 +1081,7 @@ mod tests {
         assert!(op.is_some() && effs.is_empty());
         let (op, effs) = op.unwrap().step(OpEvent::Crashed { tab: 0 }, 160, &mut next_id);
         assert!(op.is_some() && effs.is_empty());
-        let (op, effs) = op.unwrap().step(OpEvent::Tick { now_ms: 300 }, 300, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::Tick, 300, &mut next_id);
         assert!(op.is_none());
         assert_eq!(completed(&effs).unwrap().data.as_ref().unwrap()["waited_ms"], 200);
     }
@@ -962,25 +1105,23 @@ mod tests {
         let op = op.unwrap();
         assert_eq!(op.deadline_ms(), 10_100);
         assert_eq!(cdp_effects(&effs).len(), 2);
-        let (op, effs) = op.step(OpEvent::Tick { now_ms: 10_100 }, 10_100, &mut next_id);
+        let (op, effs) = op.step(OpEvent::Tick, 10_100, &mut next_id);
         assert!(op.is_none());
         assert_eq!(completed(&effs).unwrap().error.as_deref(), Some(PAGE_TIMEOUT));
 
-        // WaitPoll: clamps to [500, 60_000], polls every 100ms, terminates on match or deadline.
-        let (op, _) = PageOp::start(2, PageRequest::Wait { spec: WaitSpec::Text { text: "hi".into() }, timeout_ms: 100 }, 1000, &mut next_id);
+        // WaitPoll: clamps to [500, 60_000], emits initial CDP immediately in start(), polls every 100ms.
+        let (op, effs) = PageOp::start(2, PageRequest::Wait { spec: WaitSpec::Text { text: "hi".into() }, timeout_ms: 100 }, 1000, &mut next_id);
         let op = op.unwrap();
         assert_eq!(op.deadline_ms(), 1500);
-        // First tick at 1000 fires CDP eval.
-        let (op, effs) = op.step(OpEvent::Tick { now_ms: 1000 }, 1000, &mut next_id);
         let cid1 = cdp_effects(&effs)[0].0;
         // Returns false -> next check at 1010 + 100 = 1110.
-        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: cid1, ok: true, result: &eval_json(serde_json::json!(false)) }, 1010, &mut next_id);
+        let (op, effs) = op.step(OpEvent::CdpResult { id: cid1, ok: true, result: &eval_json(serde_json::json!(false)) }, 1010, &mut next_id);
         assert!(effs.is_empty());
         // Tick at 1050 does not fire CDP yet.
-        let (op, effs) = op.unwrap().step(OpEvent::Tick { now_ms: 1050 }, 1050, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::Tick, 1050, &mut next_id);
         assert!(cdp_effects(&effs).is_empty());
         // Tick at 1110 fires second CDP eval.
-        let (op, effs) = op.unwrap().step(OpEvent::Tick { now_ms: 1110 }, 1110, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::Tick, 1110, &mut next_id);
         let cid2 = cdp_effects(&effs)[0].0;
         // Returns true -> completes!
         let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: cid2, ok: true, result: &eval_json(serde_json::json!(true)) }, 1120, &mut next_id);
@@ -989,7 +1130,7 @@ mod tests {
 
         // WaitPoll timeout produces PAGE_TIMEOUT at deadline_ms.
         let (op, _) = PageOp::start(2, PageRequest::Wait { spec: WaitSpec::Selector { selector: "#never".into() }, timeout_ms: 500 }, 0, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::Tick { now_ms: 500 }, 500, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::Tick, 500, &mut next_id);
         assert!(op.is_none());
         assert_eq!(completed(&effs).unwrap().error.as_deref(), Some(PAGE_TIMEOUT));
     }
@@ -1021,15 +1162,17 @@ mod tests {
     fn depth_edge_cases_empty_load_failed_state_readback_fallback_and_ms_bounds() {
         let mut next_id = id_gen();
 
-        // Empty / whitespace LoadFailed produces clean "page load failed" without trailing colon.
-        let (op, _) = PageOp::start(4, PageRequest::Goto { timeout_ms: 1000 }, 0, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, error: "   " }, 5, &mut next_id);
+        // Empty / whitespace LoadFailedDetail produces clean "page load failed" without trailing colon.
+        let (op, _) = PageOp::start(4, PageRequest::Goto { timeout_ms: 1000, prev_url: None, target_url: None }, 0, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::LoadFailedDetail { tab: 4, url: "   ", error: "   " }, 5, &mut next_id);
         assert!(op.is_none());
         assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed"));
 
-        // Non-GotoWait ops ignore LoadFailed completely.
+        // Non-GotoWait ops ignore LoadFailed and LoadFailedDetail completely.
         let (op, _) = PageOp::start(4, PageRequest::Eval { expr: "1".into() }, 0, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, error: "ERR_ABORTED" }, 5, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, url: "https://x.example/" }, 5, &mut next_id);
+        assert!(op.is_some() && effs.is_empty());
+        let (op, effs) = op.unwrap().step(OpEvent::LoadFailedDetail { tab: 4, url: "https://x.example/", error: "ERR_ABORTED" }, 6, &mut next_id);
         assert!(op.is_some() && effs.is_empty());
 
         // Click checkbox StateReadback failure still completes ok without `checked`.
@@ -1064,11 +1207,10 @@ mod tests {
         let resp = completed(&effs).unwrap();
         assert!(resp.ok && resp.data.as_ref().unwrap().get("value").is_none());
 
-        // WaitSpec::Ms clamps above MAX_OP_MS (60_000) and handles ms=0 cleanly on Tick(0).
+        // WaitSpec::Ms clamps above MAX_OP_MS (60_000) and completes synchronously for ms=0.
         let (op_cap, _) = PageOp::start(4, PageRequest::Wait { spec: WaitSpec::Ms { ms: 999_999 }, timeout_ms: 500 }, 50, &mut next_id);
         assert_eq!(op_cap.unwrap().deadline_ms(), 60_050);
-        let (op_zero, _) = PageOp::start(4, PageRequest::Wait { spec: WaitSpec::Ms { ms: 0 }, timeout_ms: 500 }, 50, &mut next_id);
-        let (op_zero, effs) = op_zero.unwrap().step(OpEvent::Tick { now_ms: 50 }, 50, &mut next_id);
+        let (op_zero, effs) = PageOp::start(4, PageRequest::Wait { spec: WaitSpec::Ms { ms: 0 }, timeout_ms: 500 }, 50, &mut next_id);
         assert!(op_zero.is_none());
         assert_eq!(completed(&effs).unwrap().data.as_ref().unwrap()["waited_ms"], 0);
 

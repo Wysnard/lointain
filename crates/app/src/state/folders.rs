@@ -819,5 +819,6 @@ impl State {
         self.hover_preview.on_tab_closed(id);
         self.sleep.forget(id);
         self.audio.forget_tab(id);
+        crate::ipc::on_closed(self, id.0);
     }
 }

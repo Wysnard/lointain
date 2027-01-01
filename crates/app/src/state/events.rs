@@ -614,7 +614,7 @@ impl State {
                 if !self.has_live_page(id) {
                     return false;
                 }
-                crate::ipc::on_load_failed_detail(self, tab, &error, &url);
+                crate::ipc::on_load_failed_detail(self, tab, &url, code, &error);
                 if let Some(rec) = self.recovery.get_mut(&id) {
                     return rec.apply_load_detail(&url, code, &error);
                 }
@@ -687,7 +687,6 @@ impl State {
                 if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() {
                     self.close_for_good(TabId(k));
                 }
-                crate::ipc::on_closed(self, k);
             }
             E::Peek(sig) => {
                 return crate::sidebar_peek::on_signal(self, sig, tx);

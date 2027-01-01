@@ -834,14 +834,16 @@ pub fn on_loading(s: &mut State, tab: u64, loading: bool) {
 }
 
 /// Called from `State::on_engine` when `Event::LoadFailed` arrives.
-pub fn on_load_failed(s: &mut State, tab: u64, error: &str) {
-    dispatch_page_event(s, OpEvent::LoadFailed { tab, error });
+pub fn on_load_failed(s: &mut State, tab: u64, url: &str) {
+    dispatch_page_event(s, OpEvent::LoadFailed { tab, url });
 }
 
 /// Called from `State::on_engine` when `Event::LoadFailedDetail` arrives.
-pub fn on_load_failed_detail(s: &mut State, tab: u64, error: &str, url: &str) {
-    let msg = if error.is_empty() { url } else { error };
-    dispatch_page_event(s, OpEvent::LoadFailed { tab, error: msg });
+pub fn on_load_failed_detail(s: &mut State, tab: u64, url: &str, code: i32, error: &str) {
+    if code != 0 && lointain_engine::is_ignored_load_error(code, error) {
+        return;
+    }
+    dispatch_page_event(s, OpEvent::LoadFailedDetail { tab, url, error });
 }
 
 /// Called from `State::on_engine` when `Event::Crashed` arrives.
@@ -849,7 +851,8 @@ pub fn on_crashed(s: &mut State, tab: u64) {
     dispatch_page_event(s, OpEvent::Crashed { tab });
 }
 
-/// Called from `State::on_engine` on `Event::Closed` (and IPC `Close`).
+/// Called from `State::forget_tab` whenever a tab's page closes (Cmd+W, tab X, Space delete,
+/// End Private, folder close, IPC `Close`, or `Event::Closed` via `close_for_good`).
 pub fn on_closed(s: &mut State, tab: u64) {
     dispatch_page_event(s, OpEvent::Closed { tab });
 }
@@ -972,10 +975,8 @@ fn hold_egress_op(
 
 /// Starts a click or a typing that was looked at first.
 fn press_op(s: &mut State, req: IpcRequest, reply: mpsc::Sender<IpcResponse>) -> ActiveOp {
-    let (tab, page_req) = match req {
-        IpcRequest::Type { tab: Some(tab), target, text, clear, submit } => (tab, PageRequest::Type { target, text, clear, submit }),
-        IpcRequest::Click { tab: Some(tab), target } => (tab, PageRequest::Click { target }),
-        other => unreachable!("only a click or a typing is weighed: {other:?}"),
+    let Ok((Some(tab), page_req)) = PageRequest::try_from_ipc(req) else {
+        unreachable!("only a click or a typing with a tab is weighed");
     };
     start_page_op_raw(s, tab, page_req, reply).0.expect("Click and Type always start async PageOp")
 }
@@ -989,8 +990,7 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
     };
     step_ops(|op, next_ops| {
         if let ActiveOp::Page { op, origin, read_run, reply } = op {
-            let now_ms = now.saturating_duration_since(origin).as_millis().min(u64::MAX as u128) as u64;
-            let (next, w) = step_page_active(s, op, origin, read_run, reply, OpEvent::Tick { now_ms }, now);
+            let (next, w) = step_page_active(s, op, origin, read_run, reply, OpEvent::Tick, now);
             if let Some(d) = w {
                 note_wake(d);
             }
@@ -1050,8 +1050,14 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                             }
                             let resolved = resolve_url(&url, &s.config().search.url);
                             let nav_url = lointain_core::agent_egress::parse_web_url(&resolved).map(|p| p.normalized).unwrap_or(resolved);
+                            let prev_url = s.b.tab(TabId(id)).map(|t| t.url.clone());
                             navigate_out_of_view(s, TabId(id), &nav_url);
-                            let (active, d) = start_page_op_raw(s, id, PageRequest::Goto { timeout_ms }, reply);
+                            let (active, d) = start_page_op_raw(
+                                s,
+                                id,
+                                PageRequest::Goto { timeout_ms, prev_url, target_url: Some(nav_url) },
+                                reply,
+                            );
                             if let Some(w) = d {
                                 note_wake(w);
                             }
@@ -1207,8 +1213,9 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                         push_op(op);
                         return true;
                     }
+                    let prev_url = s.b.tab(TabId(id)).map(|t| t.url.clone());
                     navigate_out_of_view(s, TabId(id), &nav_url);
-                    start_page_op(s, tx, id, PageRequest::Goto { timeout_ms }, reply);
+                    start_page_op(s, tx, id, PageRequest::Goto { timeout_ms, prev_url, target_url: Some(nav_url) }, reply);
                     true
                 }
                 // Typing into a field on a different origin after reading a sensitive origin can leak
@@ -1263,20 +1270,21 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
         // Async page automation ops:
         IpcRequest::Goto { tab, url, timeout_ms } => {
             let resolved = resolve_url(&url, &s.config().search.url);
-            let target_tab = match tab {
+            let (target_tab, prev_url) = match tab {
                 Some(id) => {
-                    if s.b.tab(TabId(id)).is_none() {
+                    let Some(prev) = s.b.tab(TabId(id)).map(|t| t.url.clone()) else {
                         let _ = reply.send(IpcResponse::err(format!("tab {id} not found")));
                         return false;
-                    }
+                    };
                     s.select(TabId(id));
                     s.navigate_active(&resolved);
-                    s.b.current().active.map(|t| t.0).unwrap_or(id)
+                    (s.b.current().active.map(|t| t.0).unwrap_or(id), Some(prev))
                 }
                 None => {
+                    let prev = s.b.current().active.and_then(|id| s.b.tab(id)).map(|t| t.url.clone());
                     s.navigate_active(&resolved);
                     match s.b.current().active {
-                        Some(id) => id.0,
+                        Some(id) => (id.0, prev),
                         None => {
                             let _ = reply.send(IpcResponse::err("failed to open tab"));
                             return false;
@@ -1290,7 +1298,13 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 let _ = reply.send(IpcResponse::ok(tab_info(s, TabId(target_tab))));
                 return true;
             }
-            start_page_op(s, tx, target_tab, PageRequest::Goto { timeout_ms }, reply);
+            start_page_op(
+                s,
+                tx,
+                target_tab,
+                PageRequest::Goto { timeout_ms, prev_url, target_url: Some(resolved) },
+                reply,
+            );
             true
         }
         other => match PageRequest::try_from_ipc(other) {
@@ -1422,7 +1436,6 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                 None => return (IpcResponse::err("no active tab to close"), false),
             };
             s.close(id);
-            on_closed(s, id.0);
             (IpcResponse::ok(serde_json::json!({ "closed": id.0 })), true)
         }
         IpcRequest::SpacesList => {

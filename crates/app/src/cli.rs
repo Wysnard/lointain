@@ -1248,7 +1248,8 @@ struct HeadlessTab {
 enum HeadlessOpEvent {
     CdpResult { id: u64, ok: bool, result: String },
     Loading { tab: u64, loading: bool },
-    LoadFailed { tab: u64, error: String },
+    LoadFailed { tab: u64, url: String },
+    LoadFailedDetail { tab: u64, url: String, error: String },
     Crashed { tab: u64 },
     Closed { tab: u64 },
 }
@@ -1329,21 +1330,23 @@ impl HeadlessWorld {
                     let id = self.alloc_tab(url.clone(), foreground);
                     engine.send(Command::CreateTab { tab: id, url, jar: 0 });
                 }
-                Event::LoadFailed(tab, info) => {
+                Event::LoadFailed(tab, url) => {
                     if let Some(t) = self.tabs.get_mut(&tab) {
                         t.loading = false;
                     }
                     if let Some(q) = out.as_deref_mut() {
-                        q.push(HeadlessOpEvent::LoadFailed { tab, error: info });
+                        q.push(HeadlessOpEvent::LoadFailed { tab, url });
                     }
                 }
-                Event::LoadFailedDetail { tab, url, error, .. } => {
+                Event::LoadFailedDetail { tab, url, code, error } => {
+                    if code != 0 && lointain_engine::is_ignored_load_error(code, &error) {
+                        continue;
+                    }
                     if let Some(t) = self.tabs.get_mut(&tab) {
                         t.loading = false;
                     }
                     if let Some(q) = out.as_deref_mut() {
-                        let msg = if error.is_empty() { url } else { error };
-                        q.push(HeadlessOpEvent::LoadFailed { tab, error: msg });
+                        q.push(HeadlessOpEvent::LoadFailedDetail { tab, url, error });
                     }
                 }
                 Event::Crashed(tab) => {
@@ -1393,17 +1396,6 @@ impl HeadlessWorld {
         if let Some(resp) = self.apply_effects(engine, turn, effects) {
             return resp;
         }
-        // Condition `Wait` starts with `pending_cdp: None` and `next_check_ms: 0`; tick once before
-        // the first `turn()` so the initial CDP evaluation is dispatched immediately.
-        if matches!(op_opt, Some(PageOp::WaitPoll { pending_cdp: None, .. }))
-            && let Some(op) = op_opt.take()
-        {
-            let (next, effects) = op.step(OpEvent::Tick { now_ms: 0 }, 0, &mut ipc::next_cdp_id);
-            if let Some(resp) = self.apply_effects(engine, turn, effects) {
-                return resp;
-            }
-            op_opt = next;
-        }
         let mut batch = Vec::new();
         while let Some(op) = op_opt.take() {
             turn();
@@ -1416,7 +1408,8 @@ impl HeadlessWorld {
                 let op_ev = match &ev {
                     HeadlessOpEvent::CdpResult { id, ok, result } => OpEvent::CdpResult { id: *id, ok: *ok, result },
                     HeadlessOpEvent::Loading { tab, loading } => OpEvent::Loading { tab: *tab, loading: *loading },
-                    HeadlessOpEvent::LoadFailed { tab, error } => OpEvent::LoadFailed { tab: *tab, error },
+                    HeadlessOpEvent::LoadFailed { tab, url } => OpEvent::LoadFailed { tab: *tab, url },
+                    HeadlessOpEvent::LoadFailedDetail { tab, url, error } => OpEvent::LoadFailedDetail { tab: *tab, url, error },
                     HeadlessOpEvent::Crashed { tab } => OpEvent::Crashed { tab: *tab },
                     HeadlessOpEvent::Closed { tab } => OpEvent::Closed { tab: *tab },
                 };
@@ -1428,7 +1421,7 @@ impl HeadlessWorld {
             }
             if let Some(cur) = still {
                 let now_ms = origin.elapsed().as_millis().min(u64::MAX as u128) as u64;
-                let (next, effects) = cur.step(OpEvent::Tick { now_ms }, now_ms, &mut ipc::next_cdp_id);
+                let (next, effects) = cur.step(OpEvent::Tick, now_ms, &mut ipc::next_cdp_id);
                 if let Some(resp) = self.apply_effects(engine, turn, effects) {
                     return resp;
                 }
@@ -1461,8 +1454,20 @@ impl HeadlessWorld {
     }
 
     pub fn wait_load(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), tab: u64, timeout: Duration) -> Result<(), String> {
+        self.wait_load_for(engine, turn, tab, timeout, None, None)
+    }
+
+    fn wait_load_for(
+        &mut self,
+        engine: &mut dyn Engine,
+        turn: &mut dyn FnMut(),
+        tab: u64,
+        timeout: Duration,
+        prev_url: Option<String>,
+        target_url: Option<String>,
+    ) -> Result<(), String> {
         let timeout_ms = timeout.as_millis().min(u64::MAX as u128) as u64;
-        let resp = self.run_page_op(engine, turn, tab, PageRequest::Goto { timeout_ms });
+        let resp = self.run_page_op(engine, turn, tab, PageRequest::Goto { timeout_ms, prev_url, target_url });
         if resp.ok { Ok(()) } else { Err(resp.error.unwrap_or_else(|| lointain_core::cli::PAGE_TIMEOUT.into())) }
     }
 
@@ -1503,27 +1508,28 @@ impl HeadlessWorld {
         if lointain_core::url::is_internal(&url) {
             return Err("cannot open native lointain:// tab in headless mode".into());
         }
-        let id = match tab {
+        let (id, prev_url) = match tab {
             Some(id) => {
-                if !self.tabs.contains_key(&id) {
+                let Some(prev) = self.tabs.get(&id).map(|t| t.url.clone()) else {
                     return Err(format!("tab {id} not found"));
-                }
-                self.navigate_existing(engine, id, url);
-                id
+                };
+                self.navigate_existing(engine, id, url.clone());
+                (id, Some(prev))
             }
             None => match self.active.filter(|id| self.tabs.contains_key(id)) {
                 Some(id) => {
-                    self.navigate_existing(engine, id, url);
-                    id
+                    let prev = self.tabs.get(&id).map(|t| t.url.clone());
+                    self.navigate_existing(engine, id, url.clone());
+                    (id, prev)
                 }
                 None => {
                     let id = self.alloc_tab(url.clone(), true);
-                    engine.send(Command::CreateTab { tab: id, url, jar: 0 });
-                    id
+                    engine.send(Command::CreateTab { tab: id, url: url.clone(), jar: 0 });
+                    (id, None)
                 }
             },
         };
-        self.wait_load(engine, turn, id, timeout)?;
+        self.wait_load_for(engine, turn, id, timeout, prev_url, Some(url))?;
         Ok(id)
     }
 
