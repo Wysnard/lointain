@@ -770,20 +770,36 @@ fn start_page_op(s: &mut State, tx: &mut Tx, tab: u64, req: PageRequest, reply: 
     }
 }
 
+/// Steps a single [`ActiveOp::Page`] with `event` at `now`, executing its emitted effects and
+/// returning the updated op (if still in flight) plus any wakeup cadence.
+fn step_page_active(
+    s: &mut State,
+    op: PageOp,
+    origin: Instant,
+    read_run: Option<(lointain_core::FolderId, TabId, String)>,
+    reply: mpsc::Sender<IpcResponse>,
+    event: OpEvent<'_>,
+    now: Instant,
+) -> (Option<ActiveOp>, Option<Duration>) {
+    let now_ms = now.saturating_duration_since(origin).as_millis().min(u64::MAX as u128) as u64;
+    let is_snapshot = op.is_snapshot();
+    let (next, effects) = op.step(event, now_ms, &mut next_cdp_id);
+    let wake = apply_page_effects(s, effects, is_snapshot, &read_run, &reply);
+    let active = next.map(|op| ActiveOp::Page { op, origin, read_run, reply });
+    (active, wake)
+}
+
 /// Forwards an engine event to every in-flight [`ActiveOp::Page`].
 fn dispatch_page_event(s: &mut State, event: OpEvent<'_>) {
     if !HAS_ACTIVE_OPS.get() {
         return;
     }
     drop_lapsed_ops(s);
+    let now = Instant::now();
     step_ops(|op, next_ops| match op {
         ActiveOp::Page { op, origin, read_run, reply } => {
-            let now_ms = origin.elapsed().as_millis().min(u64::MAX as u128) as u64;
-            let is_snapshot = op.is_snapshot();
-            let (next, effects) = op.step(event, now_ms, &mut next_cdp_id);
-            let _ = apply_page_effects(s, effects, is_snapshot, &read_run, &reply);
-            if let Some(op) = next {
-                next_ops.push(ActiveOp::Page { op, origin, read_run, reply });
+            if let (Some(next), _) = step_page_active(s, op, origin, read_run, reply, event, now) {
+                next_ops.push(next);
             }
         }
         other => next_ops.push(other),
@@ -796,6 +812,7 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
         return;
     }
     drop_lapsed_ops(s);
+    let now = Instant::now();
     step_ops(|op, next_ops| match op {
         ActiveOp::Weigh { cdp_id, fid, req, yes, caller, reply, .. } if cdp_id == id => {
             if let Some(next) = weighed(s, fid, req, resolved_target(ok, result), yes, caller, reply) {
@@ -803,12 +820,8 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
             }
         }
         ActiveOp::Page { op, origin, read_run, reply } => {
-            let now_ms = origin.elapsed().as_millis().min(u64::MAX as u128) as u64;
-            let is_snapshot = op.is_snapshot();
-            let (next, effects) = op.step(OpEvent::CdpResult { id, ok, result }, now_ms, &mut next_cdp_id);
-            let _ = apply_page_effects(s, effects, is_snapshot, &read_run, &reply);
-            if let Some(op) = next {
-                next_ops.push(ActiveOp::Page { op, origin, read_run, reply });
+            if let (Some(next), _) = step_page_active(s, op, origin, read_run, reply, OpEvent::CdpResult { id, ok, result }, now) {
+                next_ops.push(next);
             }
         }
         other => next_ops.push(other),
@@ -977,13 +990,12 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
     step_ops(|op, next_ops| {
         if let ActiveOp::Page { op, origin, read_run, reply } = op {
             let now_ms = now.saturating_duration_since(origin).as_millis().min(u64::MAX as u128) as u64;
-            let is_snapshot = op.is_snapshot();
-            let (next, effects) = op.step(OpEvent::Tick { now_ms }, now_ms, &mut next_cdp_id);
-            if let Some(d) = apply_page_effects(s, effects, is_snapshot, &read_run, &reply) {
+            let (next, w) = step_page_active(s, op, origin, read_run, reply, OpEvent::Tick { now_ms }, now);
+            if let Some(d) = w {
                 note_wake(d);
             }
             if let Some(op) = next {
-                next_ops.push(ActiveOp::Page { op, origin, read_run, reply });
+                next_ops.push(op);
             }
             return;
         }
@@ -1281,61 +1293,23 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
             start_page_op(s, tx, target_tab, PageRequest::Goto { timeout_ms }, reply);
             true
         }
-        IpcRequest::Snapshot { tab, interactive_only } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            start_page_op(s, tx, tid, PageRequest::Snapshot { interactive_only }, reply);
-            false
-        }
-        IpcRequest::Eval { tab, expr } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            start_page_op(s, tx, tid, PageRequest::Eval { expr }, reply);
-            false
-        }
-        IpcRequest::Text { tab, selector } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            start_page_op(s, tx, tid, PageRequest::Text { selector }, reply);
-            false
-        }
-        IpcRequest::Scroll { tab, dir, amount, selector } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            start_page_op(s, tx, tid, PageRequest::Scroll { dir, amount, selector }, reply);
-            false
-        }
-        IpcRequest::Screenshot { tab, full_page } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            start_page_op(s, tx, tid, PageRequest::Screenshot { full_page }, reply);
-            false
-        }
-        IpcRequest::Click { tab, target } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            start_page_op(s, tx, tid, PageRequest::Click { target }, reply);
-            false
-        }
-        IpcRequest::Type { tab, target, text, clear, submit } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            start_page_op(s, tx, tid, PageRequest::Type { target, text, clear, submit }, reply);
-            false
-        }
-        IpcRequest::Press { tab, key } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            start_page_op(s, tx, tid, PageRequest::Press { key }, reply);
-            false
-        }
-        IpcRequest::Wait { tab, spec, timeout_ms } => {
-            let tid = if matches!(spec, WaitSpec::Ms { .. }) {
-                0
-            } else {
-                let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-                tid
-            };
-            start_page_op(s, tx, tid, PageRequest::Wait { spec, timeout_ms }, reply);
-            false
-        }
-        other => {
-            let (resp, changed) = handle_sync_request(s, tx, other);
-            let _ = reply.send(resp);
-            changed
-        }
+        other => match PageRequest::try_from_ipc(other) {
+            Ok((tab, page_req)) => {
+                let tid = if page_req.needs_tab() {
+                    let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
+                    tid
+                } else {
+                    0
+                };
+                start_page_op(s, tx, tid, page_req, reply);
+                false
+            }
+            Err(sync_req) => {
+                let (resp, changed) = handle_sync_request(s, tx, sync_req);
+                let _ = reply.send(resp);
+                changed
+            }
+        },
     }
 }
 

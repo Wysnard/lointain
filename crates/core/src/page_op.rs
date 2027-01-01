@@ -6,7 +6,8 @@
 //! deterministically testable in `lointain-core`.
 
 use crate::cli::{
-    CdpKeySpec, IpcResponse, PAGE_TIMEOUT, ScrollDir, WaitSpec, focus_target_js, parse_key_combo, resolve_target_js, scroll_js, snapshot_js, state_js, text_js, wait_condition_js,
+    CdpKeySpec, IpcRequest, IpcResponse, PAGE_TIMEOUT, ScrollDir, WaitSpec, focus_target_js, parse_key_combo, resolve_target_js, scroll_js, snapshot_js, state_js, text_js,
+    wait_condition_js,
 };
 
 /// Maximum lifetime of any page automation operation (60 s, matching the IPC socket timeout).
@@ -67,6 +68,31 @@ pub enum PageRequest {
     Text { selector: Option<String> },
     Scroll { dir: ScrollDir, amount: i32, selector: Option<String> },
     Screenshot { full_page: bool },
+}
+
+impl PageRequest {
+    /// Extracts `(tab, PageRequest)` when `req` is one of the 9 CDP/wait page automation requests
+    /// (`Click`, `Type`, `Press`, `Wait`, `Eval`, `Snapshot`, `Text`, `Scroll`, `Screenshot`).
+    /// `Goto` is handled by each adapter first because it resolves URLs and creates/navigates tabs.
+    pub fn try_from_ipc(req: IpcRequest) -> Result<(Option<u64>, Self), IpcRequest> {
+        match req {
+            IpcRequest::Snapshot { tab, interactive_only } => Ok((tab, PageRequest::Snapshot { interactive_only })),
+            IpcRequest::Eval { tab, expr } => Ok((tab, PageRequest::Eval { expr })),
+            IpcRequest::Text { tab, selector } => Ok((tab, PageRequest::Text { selector })),
+            IpcRequest::Scroll { tab, dir, amount, selector } => Ok((tab, PageRequest::Scroll { dir, amount, selector })),
+            IpcRequest::Screenshot { tab, full_page } => Ok((tab, PageRequest::Screenshot { full_page })),
+            IpcRequest::Click { tab, target } => Ok((tab, PageRequest::Click { target })),
+            IpcRequest::Type { tab, target, text, clear, submit } => Ok((tab, PageRequest::Type { target, text, clear, submit })),
+            IpcRequest::Press { tab, key } => Ok((tab, PageRequest::Press { key })),
+            IpcRequest::Wait { tab, spec, timeout_ms } => Ok((tab, PageRequest::Wait { spec, timeout_ms })),
+            other => Err(other),
+        }
+    }
+
+    /// False only for `WaitSpec::Ms`, which is a pure timer independent of any tab.
+    pub fn needs_tab(&self) -> bool {
+        !matches!(self, PageRequest::Wait { spec: WaitSpec::Ms { .. }, .. })
+    }
 }
 
 /// Pure in-flight page automation operation (shared by live `ipc.rs` and headless `cli.rs`).
@@ -1064,5 +1090,15 @@ mod tests {
         assert_eq!((cdp[0].2, cdp[0].3["captureBeyondViewport"].as_bool()), ("Page.captureScreenshot", Some(true)));
         let (op_shot, effs) = op_shot.unwrap().step(OpEvent::CdpResult { id: cdp[0].0, ok: true, result: r#"{"data":"UE5H"}"# }, 10, &mut next_id);
         assert!(op_shot.is_none() && completed(&effs).unwrap().data.as_ref().unwrap()["data_base64"] == "UE5H");
+
+        // PageRequest::try_from_ipc converts all 9 CDP/wait ops and returns non-page/Goto ops untouched.
+        let (tab, pr) = PageRequest::try_from_ipc(IpcRequest::Wait { tab: Some(3), spec: WaitSpec::Ms { ms: 5 }, timeout_ms: 500 }).unwrap();
+        assert_eq!(tab, Some(3));
+        assert!(!pr.needs_tab());
+        let (tab, pr) = PageRequest::try_from_ipc(IpcRequest::Click { tab: Some(3), target: "@e1".into() }).unwrap();
+        assert_eq!(tab, Some(3));
+        assert!(pr.needs_tab());
+        assert!(PageRequest::try_from_ipc(IpcRequest::Status).is_err());
+        assert!(PageRequest::try_from_ipc(IpcRequest::Goto { tab: None, url: "https://a.example/".into(), timeout_ms: 1000 }).is_err());
     }
 }

@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use lointain_core::cli::{
     Cmd, ConfigCmd, ExtAction, ExtCmd, FolderCmd, FolderInfo, HELP_OVERVIEW, IpcRequest, IpcResponse, KeysCmd, ParsedCli, SessionCmd,
-    SnapshotResult, SpaceCmd, SpaceInfo, StatusInfo, TabInfo, ThemeCmd, WaitSpec, decode_base64, format_snapshot_human,
+    SnapshotResult, SpaceCmd, SpaceInfo, StatusInfo, TabInfo, ThemeCmd, decode_base64, format_snapshot_human,
 };
 use lointain_core::commands::Action;
 use lointain_core::config::Config;
@@ -1489,6 +1489,15 @@ impl HeadlessWorld {
         }
     }
 
+    fn navigate_existing(&mut self, engine: &mut dyn Engine, id: u64, url: String) {
+        self.active = Some(id);
+        if let Some(t) = self.tabs.get_mut(&id) {
+            t.url = url.clone();
+            t.loading = true;
+        }
+        engine.send(Command::Navigate { tab: id, url });
+    }
+
     pub fn open_or_goto(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), tab: Option<u64>, raw_url: &str, timeout: Duration) -> Result<u64, String> {
         let url = ipc::resolve_url(raw_url, &self.search_url);
         if lointain_core::url::is_internal(&url) {
@@ -1499,21 +1508,12 @@ impl HeadlessWorld {
                 if !self.tabs.contains_key(&id) {
                     return Err(format!("tab {id} not found"));
                 }
-                self.active = Some(id);
-                if let Some(t) = self.tabs.get_mut(&id) {
-                    t.url = url.clone();
-                    t.loading = true;
-                }
-                engine.send(Command::Navigate { tab: id, url });
+                self.navigate_existing(engine, id, url);
                 id
             }
             None => match self.active.filter(|id| self.tabs.contains_key(id)) {
                 Some(id) => {
-                    if let Some(t) = self.tabs.get_mut(&id) {
-                        t.url = url.clone();
-                        t.loading = true;
-                    }
-                    engine.send(Command::Navigate { tab: id, url });
+                    self.navigate_existing(engine, id, url);
                     id
                 }
                 None => {
@@ -1606,43 +1606,13 @@ impl HeadlessWorld {
                 let id = self.open_or_goto(engine, turn, tab, &url, Duration::from_millis(timeout_ms))?;
                 Ok(IpcResponse::ok(self.tab_info(id)))
             }
-            IpcRequest::Snapshot { tab, interactive_only } => {
-                let id = self.page_tab(tab)?;
-                Ok(self.run_page_op(engine, turn, id, PageRequest::Snapshot { interactive_only }))
-            }
-            IpcRequest::Eval { tab, expr } => {
-                let id = self.page_tab(tab)?;
-                Ok(self.run_page_op(engine, turn, id, PageRequest::Eval { expr }))
-            }
-            IpcRequest::Text { tab, selector } => {
-                let id = self.page_tab(tab)?;
-                Ok(self.run_page_op(engine, turn, id, PageRequest::Text { selector }))
-            }
-            IpcRequest::Scroll { tab, dir, amount, selector } => {
-                let id = self.page_tab(tab)?;
-                Ok(self.run_page_op(engine, turn, id, PageRequest::Scroll { dir, amount, selector }))
-            }
-            IpcRequest::Screenshot { tab, full_page } => {
-                let id = self.page_tab(tab)?;
-                Ok(self.run_page_op(engine, turn, id, PageRequest::Screenshot { full_page }))
-            }
-            IpcRequest::Click { tab, target } => {
-                let id = self.page_tab(tab)?;
-                Ok(self.run_page_op(engine, turn, id, PageRequest::Click { target }))
-            }
-            IpcRequest::Type { tab, target, text, clear, submit } => {
-                let id = self.page_tab(tab)?;
-                Ok(self.run_page_op(engine, turn, id, PageRequest::Type { target, text, clear, submit }))
-            }
-            IpcRequest::Press { tab, key } => {
-                let id = self.page_tab(tab)?;
-                Ok(self.run_page_op(engine, turn, id, PageRequest::Press { key }))
-            }
-            IpcRequest::Wait { tab, spec, timeout_ms } => {
-                let id = if matches!(spec, WaitSpec::Ms { .. }) { 0 } else { self.page_tab(tab)? };
-                Ok(self.run_page_op(engine, turn, id, PageRequest::Wait { spec, timeout_ms }))
-            }
-            _ => Err("command is only supported on the live Lointain app".into()),
+            other => match PageRequest::try_from_ipc(other) {
+                Ok((tab, page_req)) => {
+                    let id = if page_req.needs_tab() { self.page_tab(tab)? } else { 0 };
+                    Ok(self.run_page_op(engine, turn, id, page_req))
+                }
+                Err(_) => Err("command is only supported on the live Lointain app".into()),
+            },
         }
     }
 }
