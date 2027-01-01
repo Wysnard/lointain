@@ -19,7 +19,7 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "note_agent_read_url(s, fid, tab, &tok, snap_url);",
+  "find": "note_agent_read_url(s, *fid, *tab, tok, snap_url);",
   "replace": "let _ = (fid, tab, tok, snap_url);",
   "why": "snapshot returned URL fails to taint EgressGuard on mid-read navigation"
  },

@@ -1,43 +1,26 @@
 # made by 100x verify mutate
-# command: sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- page_automation::live_ page_automation::headless_ page_automation::drift_ page_automation::depth_headless_
-# defect: crates/app/src/ipc.rs:805 edit: live Click skips post-click checkbox state_js readback
+# command: sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- page_automation::live_ page_automation::headless_ page_automation::drift_ page_automation::depth_headless_ page_automation::depth_shared_
+# defect: crates/app/src/ipc.rs:1360 edit: live Goto stops rejecting nonexistent explicit tab id
 # exit: 101
-# digest: 87e53229d38c454c
-FAIL  page-automation-live-headless. a planted defect made the check fail at crates/app/src/ipc.rs:805: edit: live Click skips post-click checkbox state_js readback (exit 101)
-running 32 tests
-....... 7/32
-page_automation::drift_02_click_checkbox_state_readback --- FAILED
-... 11/32
-page_automation::live_click_resolves_dispatches_mouse_events_and_reads_back_checkbox_state --- FAILED
-... 15/32
-page_automation::live_operation_deadlines_and_shared_step_budgets --- FAILED
-................
+# digest: 4db291a4bf7a9d5c
+FAIL  page-automation-live-headless. a planted defect made the check fail at crates/app/src/ipc.rs:1360: edit: live Goto stops rejecting nonexistent explicit tab id (exit 101)
+running 34 tests
+.rune: `poll` blocked 8 ms (CPU 1 ms) on the main thread: move IO off it with `rune::Latest` or a thread. (debug builds only; RUNE_PERF_WARN=0 silences)
+ 1/34
+page_automation::drift_06_goto_nonexistent_explicit_tab --- FAILED
+................................
 failures:
 
----- page_automation::drift_02_click_checkbox_state_readback stdout ----
+---- page_automation::drift_06_goto_nonexistent_explicit_tab stdout ----
 
-thread 'page_automation::drift_02_click_checkbox_state_readback' (41095005) panicked at crates/app/tests/engine_replay/page_automation.rs:1085:5:
-assertion `left == right` failed: Drift 2: live populates `checked` via state_js (if D2 unified this, convert to a parity assertion)
-  left: None
- right: Some(true)
+thread 'page_automation::drift_06_goto_nonexistent_explicit_tab' (45976002) panicked at crates/app/tests/engine_replay/page_automation.rs:1235:10:
+called `Result::unwrap()` on an `Err` value: Empty
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
----- page_automation::live_click_resolves_dispatches_mouse_events_and_reads_back_checkbox_state stdout ----
-
-thread 'page_automation::live_click_resolves_dispatches_mouse_events_and_reads_back_checkbox_state' (41095432) panicked at crates/app/tests/engine_replay/page_automation.rs:307:5:
-still waiting on post-click state_js readback
-
----- page_automation::live_operation_deadlines_and_shared_step_budgets stdout ----
-
-thread 'page_automation::live_operation_deadlines_and_shared_step_budgets' (41095475) panicked at crates/app/tests/engine_replay/page_automation.rs:686:9:
-no operation in flight: Click State readback
-
 
 failures:
-    page_automation::drift_02_click_checkbox_state_readback
-    page_automation::live_click_resolves_dispatches_mouse_events_and_reads_back_checkbox_state
-    page_automation::live_operation_deadlines_and_shared_step_budgets
+    page_automation::drift_06_goto_nonexistent_explicit_tab
 
-test result: FAILED. 29 passed; 3 failed; 0 ignored; 0 measured; 251 filtered out; finished in 2.54s
+test result: FAILED. 33 passed; 1 failed; 0 ignored; 0 measured; 251 filtered out; finished in 3.80s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

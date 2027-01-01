@@ -191,7 +191,6 @@ impl State {
                     self.toast.clear_source(lointain_core::toast::ToastSource::Keychain)
                 };
                 let cleared_status = if loading { self.link_status.clear_tab(id) } else { false };
-                crate::ipc::on_loading(self, tab, loading);
                 if !loading {
                     self.visit_loaded(id);
                 }
@@ -205,11 +204,12 @@ impl State {
                     && (loading || self.pending.get(&id).is_none())
                     && !(!loading && self.recovery.get(&id).is_some_and(|r| r.retrying))
                     && !(loading && self.nothing_loaded && self.first_load.is_none());
-                if unchanged {
-                    return false;
-                }
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = loading;
+                }
+                crate::ipc::on_loading(self, tab, loading);
+                if unchanged {
+                    return false;
                 }
                 if !loading
                     && let Some(r) = self.recovery.get_mut(&id)
@@ -502,6 +502,7 @@ impl State {
                     }
                     self.recovery.insert(id, next);
                 }
+                crate::ipc::on_crashed(self, k);
             }
             E::CrashedDetail { tab, status, code, error } => {
                 let id = TabId(tab);
@@ -565,20 +566,8 @@ impl State {
                     return true;
                 }
                 let id = TabId(k);
-                if !self.has_live_page(id) {
+                if !self.has_live_page(id) || self.is_stale_load_failure(id, &u) {
                     return false;
-                }
-                if !u.is_empty() {
-                    let cur_url = self.b.tab(id).map(|t| t.url.as_str()).unwrap_or("");
-                    let loading = self.b.tab(id).is_some_and(|t| t.loading);
-                    let pend = self.pending.get(&id).map(String::as_str);
-                    let matches_cur = crate::recovery::urls_match(cur_url, &u);
-                    let matches_pend = pend.is_some_and(|p| crate::recovery::urls_match(p, &u));
-                    let stale_idle = !loading && pend.is_none() && !cur_url.is_empty() && !matches_cur;
-                    let stale_superseded = pend.is_some() && matches_cur && !matches_pend;
-                    if stale_idle || stale_superseded {
-                        return false;
-                    }
                 }
                 self.hover_preview.on_tab_navigated(id);
                 // Not a visit worth finding again: keep it out of history, and mark the tab.
@@ -601,18 +590,21 @@ impl State {
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = false;
                 }
+                let err_label = target_url.clone();
                 let mut next = crate::recovery::RecoveryState::unavailable(target_url);
                 if let Some(prev) = self.recovery.get(&id) {
                     next.details_open = prev.details_open;
                 }
                 self.recovery.insert(id, next);
+                crate::ipc::on_load_failed(self, k, &err_label);
                 self.dirty = true;
             }
             E::LoadFailedDetail { tab, url, code, error } => {
                 let id = TabId(tab);
-                if !self.has_live_page(id) {
+                if !self.has_live_page(id) || self.is_stale_load_failure(id, &url) {
                     return false;
                 }
+                crate::ipc::on_load_failed_detail(self, tab, &url, code, &error);
                 if let Some(rec) = self.recovery.get_mut(&id) {
                     return rec.apply_load_detail(&url, code, &error);
                 }
@@ -748,5 +740,26 @@ impl State {
         })();
         self.surface_origin = prev_origin;
         dirty
+    }
+
+    /// True when a `LoadFailed` / `LoadFailedDetail` pair for `id` refers to an old superseded
+    /// navigation or an idle tab's non-current address (shared URL normalization with `page_op`).
+    fn is_stale_load_failure(&self, id: TabId, url: &str) -> bool {
+        if url.is_empty() {
+            return false;
+        }
+        let cur_url = self.b.tab(id).map(|t| t.url.as_str()).unwrap_or("");
+        let loading = self.b.tab(id).is_some_and(|t| t.loading);
+        let pend = self.pending.get(&id).map(String::as_str);
+        let matches_cur = lointain_core::page_op::urls_match(cur_url, url);
+        let matches_pend = pend.is_some_and(|p| lointain_core::page_op::urls_match(p, url));
+        let matches_rec = self.recovery.get(&id).is_some_and(|r| {
+            r.kind != crate::recovery::RecoveryKind::Crashed
+                && !r.url.is_empty()
+                && lointain_core::page_op::urls_match(&r.url, url)
+        });
+        let stale_idle = !loading && pend.is_none() && !matches_rec && !cur_url.is_empty() && !matches_cur;
+        let stale_superseded = pend.is_some() && matches_cur && !matches_pend;
+        stale_idle || stale_superseded
     }
 }

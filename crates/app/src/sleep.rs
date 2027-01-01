@@ -314,7 +314,7 @@ pub fn ago(secs: f64) -> String {
 
 /// Lets `id`'s page go now and keeps its row, as sleeping does (a tab whose page must be made
 /// again in another cookie jar, `jars.rs`). False when the tab has no page.
-pub(crate) fn let_page_go(s: &mut State, id: TabId) -> bool {
+pub fn let_page_go(s: &mut State, id: TabId) -> bool {
     let now = s.sleep.now();
     put_to_sleep(s, id, now)
 }
@@ -344,6 +344,7 @@ fn put_to_sleep(s: &mut State, id: TabId, clock: f64) -> bool {
     s.zoom.remove(&id);
     s.forget_tab_visits(id);
     s.audio.on_tab_slept(id);
+    crate::ipc::on_slept(s, id.0);
     if let Some(t) = s.b.tab_mut(id) {
         t.loading = false;
     }
