@@ -1,0 +1,807 @@
+//! Consolidated, pure browser-agent security and validation policy.
+//!
+//! Single auditable decision layer for every browser-agent IPC request (zero Rune, zero Chromium,
+//! zero wall-clock I/O). `crates/app/src/ipc.rs` delegates all policy checks here and only applies
+//! the resulting state/engine effects:
+//!
+//! 1. **Stage 1 — Outer & Inner Authorization**: release-mode envelope check (`allows_envelope`),
+//!    single-layer `WithTimeout` unwrapping (`unwrap_agent_request`), shape-before-token reach
+//!    checking (`request_shape_tab`, `authorize`), `MAX_RUN_TABS` enforcement (`check_tab_limit`),
+//!    and bar-task `Press` refusal (`check_task_allowed`, closing G3).
+//! 2. **Stage 2 — Scheme-Safe URL Resolution (G1)**: rejects explicit dangerous/non-web schemes
+//!    (including WHATWG control/whitespace obfuscation and arbitrary non-`http(s)` `scheme://`)
+//!    *before* `url::interpret` (`has_forbidden_agent_scheme`, `resolve_agent_url`), while
+//!    preserving `hotel.example`, `localhost:3000`, `example.com:8080`, `site:example.com halls`,
+//!    and `about:blank`.
+//! 3. **Stage 3 — Unified Read Classification & Tab Redaction (G2)**: every `Verb::Read` command
+//!    (`Text`, `Snapshot`, `Screenshot`, and raw IPC `Eval`) taints `EgressGuard` (`is_agent_read`),
+//!    and unread pre-existing tabs are redacted to origin in `folders tabs` (`redact_unread_tab_url`).
+//! 4. **Stage 4 — Outbound Action Gate, Origin Pinning & Weigh Revalidation (G4, G5)**: pins the
+//!    expected origin across `HeldEgress`, `Weigh`, `TypeFocus`, `TypeInsert`, and `StateReadback`
+//!    (`TypeOriginPin`, `check_type_origin_drift`), checks caller disconnect on `Weigh` (`decide_weigh`),
+//!    and preserves every existing `Held` revalidation invariant (target identity, URL, amounts,
+//!    risky-to-harmless fail-closed, `Type { submit: true }` double gate, one-shot link confirmation).
+//!
+//! ## Honest limit
+//! Same-origin JavaScript DOM mutations or cross-origin navigations triggered synchronously inside
+//! Chromium *after* `Input.insertText` has already been dispatched cannot be recalled from the
+//! browser main thread; origin pinning stops every transition *before* `Input.insertText` and
+//! *before* `Enter`.
+
+use crate::agent_egress::{self, EgressAction, EgressGuard, EgressHold};
+use crate::agent_risk::{self, Risk, Target};
+use crate::agent_row::{MAX_QUESTION, Verb, agent_text};
+use crate::agent_run::{self, Runs};
+use crate::cli::{FolderCmd, IpcRequest, WaitSpec};
+use crate::model::{Browser, FolderId, TabId};
+use crate::url::{self, Typed};
+
+/// Error returned when a bar task attempts a raw IPC `Press` (closing G3; matches MCP, which
+/// exposes no `press` tool because `Press` has no target selector and can submit forms or
+/// exfiltrate data one keystroke at a time).
+pub const AGENT_PRESS_REFUSED: &str = "raw key presses are not permitted for browser tasks: use `click` or `type` instead";
+
+/// Error returned when a tab navigates to another origin mid-flight during `Type` and the run
+/// cannot be re-held (e.g., untainted run or post-`insertText` before `Enter`, closing G4).
+pub const TYPE_ORIGIN_MOVED: &str = "not typed: the page moved to another origin";
+
+/// Error returned when a held risky target mutates into a non-risky element while awaiting approval.
+pub const ELEMENT_CHANGED_HARMLESS: &str = "not pressed: the element changed while waiting for your answer";
+
+/// Schemes without `://` that an agent must never navigate to or turn into a search query (G1).
+/// `about:` is handled separately so exact `about:blank` remains allowed.
+const FORBIDDEN_NON_AUTHORITY_SCHEMES: &[&str] = &[
+    "javascript",
+    "data",
+    "vbscript",
+    "blob",
+    "file",
+    "chrome",
+    "chrome-extension",
+    "chrome-untrusted",
+    "devtools",
+    "lointain",
+    "view-source",
+    "filesystem",
+    "mailto",
+    "tel",
+    "sms",
+    "ftp",
+    "ftps",
+    "ws",
+    "wss",
+    "intent",
+    "magnet",
+];
+
+// ---- Stage 1: Outer & Inner Authorization ---------------------------------------------------
+
+/// Whether the live IPC socket accepts `req` in a `dev` or release (`!dev`) build.
+/// Released builds admit only `AsAgent` envelopes; inner shape and token scope are then enforced
+/// by [`authorize`].
+pub fn allows_envelope(req: &IpcRequest, dev: bool) -> bool {
+    dev || matches!(req, IpcRequest::AsAgent { .. })
+}
+
+/// Unwraps at most one `IpcRequest::WithTimeout` wrapper inside `IpcRequest::AsAgent`.
+/// A nested `WithTimeout(WithTimeout(..))` stays wrapped so [`request_shape_tab`] refuses it with
+/// [`agent_run::AGENT_REACH`].
+pub fn unwrap_agent_request(req: IpcRequest) -> (IpcRequest, Option<u64>) {
+    match req {
+        IpcRequest::WithTimeout { timeout_ms, req } => (*req, Some(timeout_ms)),
+        other => (other, None),
+    }
+}
+
+/// Checks whether `req`'s *shape* is within any agent run's reach, returning the targeted tab (if
+/// any) or [`agent_run::AGENT_REACH`]. Always runs *before* token validation so a disallowed shape
+/// reveals nothing about whether a token exists.
+pub fn request_shape_tab(req: &IpcRequest) -> Result<Option<TabId>, &'static str> {
+    match req {
+        IpcRequest::Folder {
+            cmd: FolderCmd::Open { .. }
+                | FolderCmd::Tabs
+                | FolderCmd::Say { .. }
+                | FolderCmd::Ask { .. }
+                | FolderCmd::Done
+                | FolderCmd::Stop
+                | FolderCmd::DoneWith { .. }
+                | FolderCmd::StopWith { .. }
+                | FolderCmd::FinishWith { .. },
+        } => Ok(None),
+        IpcRequest::Wait { spec: WaitSpec::Ms { .. }, .. } => Ok(None),
+        IpcRequest::Goto { tab: Some(t), .. }
+        | IpcRequest::Snapshot { tab: Some(t), .. }
+        | IpcRequest::Eval { tab: Some(t), .. }
+        | IpcRequest::Text { tab: Some(t), .. }
+        | IpcRequest::Scroll { tab: Some(t), .. }
+        | IpcRequest::Screenshot { tab: Some(t), .. }
+        | IpcRequest::Click { tab: Some(t), .. }
+        | IpcRequest::Type { tab: Some(t), .. }
+        | IpcRequest::Press { tab: Some(t), .. }
+        | IpcRequest::Wait { tab: Some(t), .. } => Ok(Some(TabId(*t))),
+        _ => Err(agent_run::AGENT_REACH),
+    }
+}
+
+/// Verified agent folder and optional target tab produced by [`authorize`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AuthorizedAgent {
+    pub fid: FolderId,
+    pub tab: Option<TabId>,
+}
+
+/// Authorizes an unwrapped agent request against `runs` and `browser`:
+/// 1. Shape check first (`AGENT_REACH`, independent of token validity).
+/// 2. Constant-time live token lookup, non-private space check, running-folder check, and bound-space check (`REFUSED`).
+/// 3. Tab scope check (`REFUSED`): own folder tab or bound-Space open web tab (`may_visit`).
+pub fn authorize(runs: &Runs, browser: &Browser, token: &str, req: &IpcRequest) -> Result<AuthorizedAgent, &'static str> {
+    let tab = request_shape_tab(req)?;
+    let fid = runs.folder(token, browser).ok_or(agent_run::REFUSED)?;
+    if let Some(t) = tab
+        && !runs.accessible(fid, t, browser)
+    {
+        return Err(agent_run::REFUSED);
+    }
+    Ok(AuthorizedAgent { fid, tab })
+}
+
+/// Pre-execution policy gate for bar tasks (`is_task`): refuses raw IPC `Press` (closing G3)
+/// before any run-log update, download blocking, or CDP emission.
+pub fn check_task_allowed(req: &IpcRequest, is_task: bool) -> Result<(), &'static str> {
+    if is_task && matches!(req, IpcRequest::Press { .. }) {
+        return Err(AGENT_PRESS_REFUSED);
+    }
+    Ok(())
+}
+
+/// Enforces [`agent_run::MAX_RUN_TABS`] before opening a new tab for an agent run.
+pub fn check_tab_limit(runs: &Runs, fid: FolderId) -> Result<(), String> {
+    if runs.tabs_of(fid).count() >= agent_run::MAX_RUN_TABS {
+        return Err(format!("a run holds at most {} tabs: hand the folder back first", agent_run::MAX_RUN_TABS));
+    }
+    Ok(())
+}
+
+/// What a page command does, as the run's pill/row words it.
+pub fn verb_of(req: &IpcRequest) -> Option<Verb> {
+    Some(match req {
+        IpcRequest::Goto { .. } => Verb::Open,
+        IpcRequest::Snapshot { .. } | IpcRequest::Eval { .. } | IpcRequest::Text { .. } | IpcRequest::Screenshot { .. } => Verb::Read,
+        IpcRequest::Click { .. } => Verb::Click,
+        IpcRequest::Type { .. } | IpcRequest::Press { .. } => Verb::Type,
+        IpcRequest::Scroll { .. } => Verb::Scroll,
+        IpcRequest::Wait { .. } => Verb::Wait,
+        _ => return None,
+    })
+}
+
+// ---- Stage 2: Scheme-Safe URL Resolution (G1) -----------------------------------------------
+
+fn is_rfc3986_scheme(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    !bytes.is_empty()
+        && bytes[0].is_ascii_alphabetic()
+        && bytes.iter().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+}
+
+/// True when `raw` begins with an explicit non-web / dangerous scheme that must be rejected
+/// *before* `url::interpret` (which would otherwise treat `javascript:alert(1)` as a search query).
+///
+/// Strips leading/trailing whitespace and C0 controls plus embedded `\t`/`\r`/`\n` (matching
+/// WHATWG URL preprocessing) when checking scheme prefixes so obfuscated forms like
+/// `java\tscript:alert(1)` are caught, while preserving `hotel.example`, `localhost:3000`,
+/// `example.com:8080`, `[::1]:8080`, `site:example.com halls`, and exact `about:blank`.
+pub fn has_forbidden_agent_scheme(raw: &str) -> bool {
+    let trimmed = raw.trim_matches(|c: char| c.is_whitespace() || c.is_control());
+    let Some(colon) = trimmed.find(':') else {
+        return false;
+    };
+    let before = &trimmed[..colon];
+    // A literal space or URL delimiter before `:` means this is a search query, path, or IPv6 literal,
+    // not a scheme prefix (`\t`/`\r`/`\n` are NOT spaces and are stripped below per WHATWG).
+    if before.bytes().any(|b| matches!(b, b' ' | b'/' | b'\\' | b'?' | b'#')) {
+        return false;
+    }
+    let scheme: String = before
+        .chars()
+        .filter(|&c| !c.is_control())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    if !is_rfc3986_scheme(&scheme) {
+        return false;
+    }
+    let after = &trimmed[colon + 1..];
+    let after_no_tabs: String = after.chars().filter(|&c| !matches!(c, '\t' | '\r' | '\n')).collect();
+    let has_authority_slashes = after_no_tabs.len() >= 2
+        && after_no_tabs.as_bytes()[..2].iter().all(|&b| b == b'/' || b == b'\\');
+    if has_authority_slashes {
+        return scheme != "http" && scheme != "https";
+    }
+    if scheme == "about" {
+        let compact: String = trimmed
+            .chars()
+            .filter(|&c| !matches!(c, '\t' | '\r' | '\n'))
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        return compact != "about:blank";
+    }
+    FORBIDDEN_NON_AUTHORITY_SCHEMES.contains(&scheme.as_str())
+}
+
+/// Resolves a URL supplied by an agent (`FolderCmd::Open`), enforcing scheme safety *before*
+/// `url::interpret` and [`agent_run::may_visit`] after (closing G1) while keeping exact resolved
+/// spelling (e.g. `hotel.example` -> `https://hotel.example`).
+pub fn resolve_agent_url(raw: &str, search_template: &str) -> Result<String, &'static str> {
+    let trimmed = raw.trim();
+    if has_forbidden_agent_scheme(trimmed) {
+        return Err(agent_run::AGENT_ADDRESSES);
+    }
+    let resolved = match url::interpret(trimmed) {
+        Some(Typed::Url(u)) => u,
+        Some(Typed::Search(q)) => url::search_url(search_template, &q),
+        None => trimmed.to_string(),
+    };
+    if !agent_run::may_visit(&resolved) {
+        return Err(agent_run::AGENT_ADDRESSES);
+    }
+    Ok(resolved)
+}
+
+/// Like [`resolve_agent_url`], additionally applying WHATWG URL canonicalization via
+/// [`agent_egress::parse_web_url`] for `Goto` and bar-task egress-checked navigations.
+pub fn resolve_agent_url_normalized(raw: &str, search_template: &str) -> Result<String, &'static str> {
+    let resolved = resolve_agent_url(raw, search_template)?;
+    let nav_url = agent_egress::parse_web_url(&resolved).map(|p| p.normalized).unwrap_or(resolved);
+    if !agent_run::may_visit(&nav_url) {
+        return Err(agent_run::AGENT_ADDRESSES);
+    }
+    Ok(nav_url)
+}
+
+// ---- Stage 3: Unified Read Classification & Tab Redaction (G2) ------------------------------
+
+/// True for every agent page-read operation that exposes page content to the agent and must taint
+/// [`EgressGuard`] (and probe `HttpOnly` cookies): `Text`, `Snapshot`, `Screenshot`, and raw IPC
+/// `Eval` (closing G2 — matches `verb_of(req) == Some(Verb::Read)`).
+pub fn is_agent_read(req: &IpcRequest) -> bool {
+    matches!(
+        req,
+        IpcRequest::Text { .. }
+            | IpcRequest::Snapshot { .. }
+            | IpcRequest::Screenshot { .. }
+            | IpcRequest::Eval { .. }
+    )
+}
+
+/// For bar tasks, redacts path/query/fragment from the person's unread pre-existing tabs in
+/// `folders tabs` so tokens or sensitive URLs never leak before the tab is read (M4).
+/// Returns `Some(redacted_origin)` when `raw_url` should be replaced, or `None` to leave as-is.
+pub fn redact_unread_tab_url(is_task: bool, is_own_tab: bool, egress: Option<&EgressGuard>, raw_url: &str) -> Option<String> {
+    if !is_task || is_own_tab {
+        return None;
+    }
+    let origin = agent_egress::origin_of(raw_url)?;
+    let already_read = egress.is_some_and(|g| g.read_origins().contains(&origin));
+    (!already_read).then_some(origin)
+}
+
+// ---- Stage 4: Outbound Gate, Origin Pinning & Weigh Revalidation (G4, G5) -------------------
+
+/// The press the person was asked about: a yes covers this button on this page URL at the amounts
+/// shown, and no other.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeldPress {
+    pub target: Target,
+    pub url: String,
+}
+
+/// Origin pinned at the moment a bar-task `Type` request passed or received egress approval.
+/// Carried across `HeldEgress`, `Weigh`, `TypeFocus`, `TypeInsert`, and `StateReadback` (closing G4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypeOriginPin {
+    pub expected_origin: Option<String>,
+}
+
+impl TypeOriginPin {
+    pub fn from_url(url: &str) -> Self {
+        Self { expected_origin: agent_egress::origin_of(url) }
+    }
+}
+
+/// Result of rechecking a [`TypeOriginPin`] against the tab's current URL before proceeding.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OriginDrift {
+    /// Tab is still on the pinned origin; safe to continue.
+    Unchanged,
+    /// Tab moved to a different origin and the tainted `EgressGuard` requires a fresh prompt.
+    Rehold { hold: EgressHold, new_pin: TypeOriginPin },
+    /// Tab moved to a different origin and must fail closed immediately (0 typing / Enter CDP).
+    FailClosed(&'static str),
+}
+
+/// Rechecks `pin` against `current_url` for a bar-task `Type` op (closing G4).
+pub fn check_type_origin_drift(
+    pin: &TypeOriginPin,
+    current_url: &str,
+    text: &str,
+    egress: Option<&EgressGuard>,
+) -> OriginDrift {
+    let current_origin = agent_egress::origin_of(current_url);
+    if current_origin == pin.expected_origin {
+        return OriginDrift::Unchanged;
+    }
+    if let Some(mut again) = egress.and_then(|g| {
+        g.check(&EgressAction::Type {
+            page_url: current_url.to_string(),
+            text: text.to_string(),
+        })
+    }) {
+        again.question = agent_text(&format!("It moved. {}", again.question), MAX_QUESTION);
+        return OriginDrift::Rehold {
+            hold: again,
+            new_pin: TypeOriginPin { expected_origin: current_origin },
+        };
+    }
+    OriginDrift::FailClosed(TYPE_ORIGIN_MOVED)
+}
+
+/// Pure decision produced by [`decide_weigh`] for an agent `Click` or `Type { submit: true }`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WeighDecision {
+    /// Caller disconnected while weighing (closing G5): drop silently with 0 action CDP.
+    Cancelled,
+    /// Fail closed with `String` error and 0 action CDP.
+    FailClosed(String),
+    /// Hold for cross-origin egress confirmation (link click or mid-weigh `Type` origin drift).
+    HoldEgress { hold: EgressHold, pin: Option<TypeOriginPin> },
+    /// Hold for human risk approval (pays, sends, deletes, card form, or changed button/URL/price).
+    HoldRisk {
+        what: HeldPress,
+        question: String,
+        price: Option<String>,
+        consume_link_key: Option<String>,
+    },
+    /// Safe to execute the action (`press_op`), consuming `consume_link_key` if present.
+    Proceed { consume_link_key: Option<String> },
+}
+
+/// Pure post-weigh policy evaluation for `Click` and `Type { submit: true }`.
+///
+/// Enforces in order:
+/// 1. Caller disconnect check (G5).
+/// 2. Mid-weigh `Type` origin drift check (G4).
+/// 3. Strict `Target` JSON parsing (fail-closed on CDP error, missing element, or schema mismatch).
+/// 4. Cross-origin `LinkClick` egress check (and one-shot link confirmation key extraction).
+/// 5. Risk classification, post-approval `HeldPress` revalidation (target + URL + amounts +
+///    risky-to-harmless fail-closed), and one-shot `ask` grant consumption.
+pub fn decide_weigh(
+    caller_gone: bool,
+    said: Result<serde_json::Value, String>,
+    current_url: String,
+    type_context: Option<(&TypeOriginPin, &str)>,
+    yes: Option<&HeldPress>,
+    egress: Option<&EgressGuard>,
+    take_grant: impl FnOnce(Risk, &str, &Target) -> bool,
+) -> WeighDecision {
+    if caller_gone {
+        return WeighDecision::Cancelled;
+    }
+
+    // G4: Recheck origin pinning for `Type` before trusting the weighed target or proceeding.
+    if let Some((pin, text)) = type_context {
+        match check_type_origin_drift(pin, &current_url, text, egress) {
+            OriginDrift::Unchanged => {}
+            OriginDrift::Rehold { hold, new_pin } => {
+                return WeighDecision::HoldEgress { hold, pin: Some(new_pin) };
+            }
+            OriginDrift::FailClosed(msg) => {
+                return WeighDecision::FailClosed(msg.to_string());
+            }
+        }
+    }
+
+    let target = match said {
+        Ok(v) => match agent_risk::parse_target_strict(v) {
+            Ok(t) => t,
+            Err(e) => return WeighDecision::FailClosed(format!("not pressed: could not inspect element ({e})")),
+        },
+        Err(e) => {
+            let msg = if e.starts_with("element not found") {
+                e
+            } else {
+                format!("not pressed: could not check element safety ({e})")
+            };
+            return WeighDecision::FailClosed(msg);
+        }
+    };
+
+    let host = url::host(&current_url).unwrap_or_default();
+    let what = HeldPress { target, url: current_url };
+
+    // Cross-origin link click after reading a sensitive origin: ask first.
+    let mut consume_link_key = None;
+    if what.target.link && !what.target.href.is_empty() {
+        let action = EgressAction::LinkClick { href: what.target.href.clone() };
+        if let Some(hold) = egress.and_then(|g| g.check(&action)) {
+            return WeighDecision::HoldEgress { hold, pin: None };
+        }
+        let key_tail = agent_egress::parse_web_url(&what.target.href)
+            .map(|p| p.normalized)
+            .unwrap_or_else(|| what.target.href.trim().to_string());
+        consume_link_key = Some(format!("link|{key_tail}"));
+    }
+
+    let Some(risk) = agent_risk::risk(&what.target) else {
+        if yes.is_some_and(|prev| prev != &what) {
+            return WeighDecision::FailClosed(ELEMENT_CHANGED_HARMLESS.to_string());
+        }
+        return WeighDecision::Proceed { consume_link_key };
+    };
+
+    if yes == Some(&what) || (yes.is_none() && take_grant(risk, &host, &what.target)) {
+        return WeighDecision::Proceed { consume_link_key };
+    }
+
+    let on = if host.is_empty() { "this page".to_string() } else { agent_text(&host, 32) };
+    let words = agent_text(&what.target.words, 40);
+    let mut question = match (what.target.message, words.is_empty()) {
+        (true, _) => format!("Send this message on {on}?"),
+        (_, true) => format!("Send the form on {on}?"),
+        (_, false) => format!("Press “{words}” on {on}?"),
+    };
+    if yes.is_some() {
+        question = format!("It changed. {question}");
+    }
+    let price = what.target.price();
+    WeighDecision::HoldRisk { what, question, price, consume_link_key }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::RunToken;
+
+    fn make_run() -> (Browser, Runs, FolderId, String, TabId) {
+        let mut b = Browser::default();
+        let sp = b.active_space;
+        let fid = b.create_agent_folder(sp, "Task", "claude").unwrap();
+        let tab = b.new_tab_in_folder(sp, fid, "https://hall.example/").unwrap();
+        let mut runs = Runs::default();
+        let tok = runs.start(fid, &[0x55; 32]);
+        runs.opened(fid, tab);
+        (b, runs, fid, tok, tab)
+    }
+
+    fn strict_btn(words: &str) -> serde_json::Value {
+        serde_json::json!({
+            "ok": true,
+            "words": words,
+            "link": false,
+            "href": "",
+            "card": false,
+            "search": false,
+            "message": false,
+            "prices": [],
+            "totals": []
+        })
+    }
+
+    #[test]
+    fn stage1_envelope_unwrap_shape_before_token_and_boundaries() {
+        let (mut b, mut runs, fid, tok, tab) = make_run();
+        let bad = "not-a-token";
+
+        // Release vs dev envelope check.
+        assert!(!allows_envelope(&IpcRequest::Status, false));
+        assert!(!allows_envelope(&IpcRequest::Click { tab: Some(1), target: "@e1".into() }, false));
+        assert!(allows_envelope(&IpcRequest::Status, true));
+        assert!(allows_envelope(
+            &IpcRequest::AsAgent { token: RunToken::from(bad), req: Box::new(IpcRequest::Status) },
+            false
+        ));
+
+        // Single-layer WithTimeout unwrapping; nested WithTimeout stays wrapped -> AGENT_REACH.
+        let (inner, ms) = unwrap_agent_request(IpcRequest::WithTimeout {
+            timeout_ms: 4_000,
+            req: Box::new(IpcRequest::Eval { tab: Some(tab.0), expr: "1".into() }),
+        });
+        assert_eq!(ms, Some(4_000));
+        assert!(matches!(inner, IpcRequest::Eval { tab: Some(_), .. }));
+
+        let (nested, _) = unwrap_agent_request(IpcRequest::WithTimeout {
+            timeout_ms: 4_000,
+            req: Box::new(IpcRequest::WithTimeout {
+                timeout_ms: 2_000,
+                req: Box::new(IpcRequest::Eval { tab: Some(tab.0), expr: "1".into() }),
+            }),
+        });
+        assert_eq!(authorize(&runs, &b, bad, &nested), Err(agent_run::AGENT_REACH));
+        assert_eq!(authorize(&runs, &b, &tok, &nested), Err(agent_run::AGENT_REACH));
+
+        // Shape checked BEFORE token validity.
+        for bad_shape in [
+            IpcRequest::Status,
+            IpcRequest::Close { tab: Some(tab.0) },
+            IpcRequest::Eval { tab: None, expr: "1".into() },
+            IpcRequest::Poke { step: "state?".into() },
+        ] {
+            assert_eq!(authorize(&runs, &b, bad, &bad_shape), Err(agent_run::AGENT_REACH));
+        }
+
+        // Valid shape + bad token -> REFUSED.
+        assert_eq!(
+            authorize(&runs, &b, bad, &IpcRequest::Click { tab: Some(tab.0), target: "@e1".into() }),
+            Err(agent_run::REFUSED)
+        );
+        // Valid shape + valid token + own tab -> Ok.
+        assert_eq!(
+            authorize(&runs, &b, &tok, &IpcRequest::Click { tab: Some(tab.0), target: "@e1".into() }),
+            Ok(AuthorizedAgent { fid, tab: Some(tab) })
+        );
+        // Person's tab outside space-bound task -> REFUSED.
+        let person_tab = b.new_tab(b.active_space, "https://bank.example/").unwrap();
+        assert_eq!(
+            authorize(&runs, &b, &tok, &IpcRequest::Text { tab: Some(person_tab.0), selector: None }),
+            Err(agent_run::REFUSED)
+        );
+        // Space-bound task reaches web tab in bound Space, refuses native & other-Space tabs.
+        let sp = b.active_space;
+        runs.bind_space(fid, sp);
+        assert_eq!(
+            authorize(&runs, &b, &tok, &IpcRequest::Text { tab: Some(person_tab.0), selector: None }),
+            Ok(AuthorizedAgent { fid, tab: Some(person_tab) })
+        );
+        let native_tab = b.new_tab(sp, "lointain://settings").unwrap();
+        assert_eq!(
+            authorize(&runs, &b, &tok, &IpcRequest::Text { tab: Some(native_tab.0), selector: None }),
+            Err(agent_run::REFUSED)
+        );
+
+        // Private space is always refused.
+        let (priv_sp, _) = b.open_private("Private");
+        let pfid = b.create_agent_folder(priv_sp, "P", "claude").unwrap();
+        let ptab = b.new_tab_in_folder(priv_sp, pfid, "https://priv.example/").unwrap();
+        let ptok = runs.start(pfid, &[0x99; 32]);
+        runs.opened(pfid, ptab);
+        runs.bind_space(pfid, priv_sp);
+        assert_eq!(authorize(&runs, &b, &ptok, &IpcRequest::Folder { cmd: FolderCmd::Tabs }), Err(agent_run::REFUSED));
+
+        // G3: bar task refuses raw Press; non-task CLI run permits it.
+        let press = IpcRequest::Press { tab: Some(tab.0), key: "Enter".into() };
+        assert_eq!(check_task_allowed(&press, true), Err(AGENT_PRESS_REFUSED));
+        assert_eq!(check_task_allowed(&press, false), Ok(()));
+        assert_eq!(check_task_allowed(&IpcRequest::Click { tab: Some(tab.0), target: "@e1".into() }, true), Ok(()));
+
+        // MAX_RUN_TABS cap (boundary 99 vs 100).
+        let mut cap_runs = Runs::default();
+        let cap_fid = FolderId(99);
+        let _ = cap_runs.start(cap_fid, &[0x11; 32]);
+        for i in 0..(agent_run::MAX_RUN_TABS - 1) {
+            cap_runs.opened(cap_fid, TabId(1000 + i as u64));
+        }
+        assert!(check_tab_limit(&cap_runs, cap_fid).is_ok());
+        cap_runs.opened(cap_fid, TabId(9999));
+        assert!(check_tab_limit(&cap_runs, cap_fid).is_err());
+    }
+
+    #[test]
+    fn stage2_g1_rejects_dangerous_schemes_and_preserves_host_port_and_search_operators() {
+        let search = "https://search.example/?q={}";
+        for blocked in [
+            "javascript:alert(1)",
+            "JAVASCRIPT:alert(1)",
+            "  javascript: alert(1)",
+            "java\tscript:alert(1)",
+            "java\nscript:alert(1)",
+            "\x01javascript:alert(1)",
+            "javascript://comment%0aalert(1)",
+            "data:text/html,<script>alert(1)</script>",
+            "DATA:text/plain,secret",
+            "vbscript:msgbox(1)",
+            "file:///etc/passwd",
+            "file:/etc/passwd",
+            "chrome://extensions",
+            "chrome:settings",
+            "chrome-extension://abcdef/popup.html",
+            "chrome-untrusted://media-app/",
+            "devtools://devtools/bundled/inspector.html",
+            "lointain://settings",
+            "lointain:settings",
+            "blob:https://example.com/1234",
+            "view-source:https://example.com",
+            "about:srcdoc",
+            "about:settings",
+            "about:blank?x=1",
+            "ftp://files.example/a",
+            "ws://evil.test/sock",
+            "wss://evil.test/sock",
+            "mailto:victim@example.com",
+            "custom+scheme://evil.test/x",
+            "file:\\\\etc\\passwd",
+            "/tmp/secret.txt",
+        ] {
+            assert_eq!(
+                resolve_agent_url(blocked, search),
+                Err(agent_run::AGENT_ADDRESSES),
+                "must reject {blocked:?}"
+            );
+        }
+
+        // G1 preservation controls: bare hosts, host:port, IPv6, search operators, web URLs, about:blank.
+        assert_eq!(resolve_agent_url("hotel.example", search).as_deref(), Ok("https://hotel.example"));
+        for (input, expected) in [
+            ("hotel.example", "https://hotel.example/"),
+            ("localhost:3000", "http://localhost:3000/"),
+            ("example.com:8080", "https://example.com:8080/"),
+            ("example.com:8080/rooms?n=2", "https://example.com:8080/rooms?n=2"),
+            ("127.0.0.1:8080", "http://127.0.0.1:8080/"),
+            ("[::1]:8080", "http://[::1]:8080/"),
+            ("site:example.com halls", "https://search.example/?q=site%3Aexample.com+halls"),
+            ("site:https://example.com halls", "https://search.example/?q=site%3Ahttps%3A%2F%2Fexample.com+halls"),
+            ("https://example.com/path", "https://example.com/path"),
+            ("http://example.com:80/a", "http://example.com/a"),
+            ("about:blank", "about:blank"),
+            ("ABOUT:BLANK", "ABOUT:BLANK"),
+        ] {
+            let got = resolve_agent_url_normalized(input, search).unwrap_or_else(|e| panic!("must preserve {input:?}: {e}"));
+            assert_eq!(got, expected, "input={input:?}");
+        }
+    }
+
+    #[test]
+    fn stage3_g2_read_classification_matches_verb_read_and_redacts_unread_tabs() {
+        for read_req in [
+            IpcRequest::Text { tab: Some(1), selector: None },
+            IpcRequest::Snapshot { tab: Some(1), interactive_only: false },
+            IpcRequest::Screenshot { tab: Some(1), full_page: false },
+            IpcRequest::Eval { tab: Some(1), expr: "document.title".into() },
+        ] {
+            assert!(is_agent_read(&read_req), "must taint egress: {read_req:?}");
+            assert_eq!(verb_of(&read_req), Some(Verb::Read));
+        }
+        for non_read in [
+            IpcRequest::Click { tab: Some(1), target: "@e1".into() },
+            IpcRequest::Type { tab: Some(1), target: "#x".into(), text: "a".into(), clear: true, submit: false },
+            IpcRequest::Goto { tab: Some(1), url: "https://a.example".into(), timeout_ms: 1000 },
+            IpcRequest::Scroll { tab: Some(1), dir: crate::cli::ScrollDir::Down, amount: 100, selector: None },
+            IpcRequest::Press { tab: Some(1), key: "Enter".into() },
+        ] {
+            assert!(!is_agent_read(&non_read));
+        }
+
+        // Unread pre-existing tab redaction (M4).
+        let mut g = EgressGuard::default();
+        assert_eq!(
+            redact_unread_tab_url(true, false, Some(&g), "https://bank.example/inbox?token=SECRET").as_deref(),
+            Some("https://bank.example")
+        );
+        assert_eq!(redact_unread_tab_url(true, true, Some(&g), "https://bank.example/inbox?token=SECRET"), None);
+        assert_eq!(redact_unread_tab_url(false, false, Some(&g), "https://bank.example/inbox?token=SECRET"), None);
+        g.note_read("https://bank.example/home", true);
+        assert_eq!(redact_unread_tab_url(true, false, Some(&g), "https://bank.example/inbox?token=SECRET"), None);
+    }
+
+    #[test]
+    fn stage4_g4_g5_origin_drift_disconnect_and_weigh_revalidation() {
+        let mut tainted = EgressGuard::default();
+        tainted.note_read("https://bank.example/account", true);
+        let pin = TypeOriginPin::from_url("https://evil.test/form");
+
+        // Same origin -> Unchanged (even on path change).
+        assert_eq!(
+            check_type_origin_drift(&pin, "https://evil.test/other", "SECRET", Some(&tainted)),
+            OriginDrift::Unchanged
+        );
+        // Cross-origin drift on tainted run -> Rehold with "It moved.".
+        match check_type_origin_drift(&pin, "https://attacker2.test/steal", "SECRET", Some(&tainted)) {
+            OriginDrift::Rehold { hold, new_pin } => {
+                assert!(hold.question.starts_with("It moved.") && hold.question.contains("attacker2.test"), "{}", hold.question);
+                assert_eq!(new_pin.expected_origin.as_deref(), Some("https://attacker2.test"));
+            }
+            other => panic!("expected Rehold, got {other:?}"),
+        }
+        // Cross-origin drift on untainted run -> FailClosed.
+        assert_eq!(
+            check_type_origin_drift(&pin, "https://attacker2.test/steal", "SECRET", Some(&EgressGuard::default())),
+            OriginDrift::FailClosed(TYPE_ORIGIN_MOVED)
+        );
+        // Drift from unparseable/blank origin (None) to an origin -> FailClosed or Rehold!
+        let blank_pin = TypeOriginPin::from_url("about:blank");
+        assert!(matches!(
+            check_type_origin_drift(&blank_pin, "https://attacker2.test/steal", "SECRET", Some(&tainted)),
+            OriginDrift::Rehold { .. }
+        ));
+
+        // G5: caller disconnected during weigh -> Cancelled even for harmless or previously-approved target!
+        let decision = decide_weigh(
+            true,
+            Ok(strict_btn("Next")),
+            "https://hall.example/".into(),
+            None,
+            None,
+            None,
+            |_, _, _| false,
+        );
+        assert_eq!(decision, WeighDecision::Cancelled);
+
+        // G4 inside decide_weigh: mid-weigh origin drift on Type re-holds when tainted.
+        let drift_dec = decide_weigh(
+            false,
+            Ok(strict_btn("Search")),
+            "https://attacker2.test/steal".into(),
+            Some((&pin, "TOKEN")),
+            None,
+            Some(&tainted),
+            |_, _, _| false,
+        );
+        assert!(matches!(drift_dec, WeighDecision::HoldEgress { .. }), "{drift_dec:?}");
+
+        // Risky-to-harmless mutation after approval fails closed.
+        let prev = HeldPress {
+            target: agent_risk::parse_target_strict(strict_btn("Confirm booking")).unwrap(),
+            url: "https://hall.example/".into(),
+        };
+        let mutated = decide_weigh(
+            false,
+            Ok(strict_btn("Continue")),
+            "https://hall.example/".into(),
+            None,
+            Some(&prev),
+            None,
+            |_, _, _| false,
+        );
+        assert_eq!(mutated, WeighDecision::FailClosed(ELEMENT_CHANGED_HARMLESS.to_string()));
+
+        // URL change with identical button words re-holds with "It changed.".
+        match decide_weigh(
+            false,
+            Ok(strict_btn("Confirm booking")),
+            "https://other-hall.example/".into(),
+            None,
+            Some(&prev),
+            None,
+            |_, _, _| false,
+        ) {
+            WeighDecision::HoldRisk { question, .. } => {
+                assert_eq!(question, "It changed. Press “Confirm booking” on other-hall.example?");
+            }
+            other => panic!("expected HoldRisk, got {other:?}"),
+        }
+
+        // Cross-origin risky link click: first holds egress; once confirmed, consumes link key and STILL holds Risk::Pays!
+        let risky_link = serde_json::json!({
+            "ok": true, "words": "Pay now", "link": true, "href": "https://evil-pay.test/charge?d=1",
+            "card": false, "search": false, "message": false, "prices": ["£50"], "totals": []
+        });
+        let first = decide_weigh(
+            false,
+            Ok(risky_link.clone()),
+            "https://hall.example/".into(),
+            None,
+            None,
+            Some(&tainted),
+            |_, _, _| false,
+        );
+        let key = match first {
+            WeighDecision::HoldEgress { hold, .. } => hold.key,
+            other => panic!("expected HoldEgress, got {other:?}"),
+        };
+        tainted.confirm(&key);
+        match decide_weigh(
+            false,
+            Ok(risky_link),
+            "https://hall.example/".into(),
+            None,
+            None,
+            Some(&tainted),
+            |_, _, _| false,
+        ) {
+            WeighDecision::HoldRisk { question, consume_link_key, .. } => {
+                assert_eq!(question, "Press “Pay now” on hall.example?");
+                assert_eq!(consume_link_key.as_deref(), Some(key.as_str()));
+            }
+            other => panic!("expected HoldRisk with consume_link_key, got {other:?}"),
+        }
+    }
+}

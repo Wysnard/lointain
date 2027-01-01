@@ -10,6 +10,8 @@ use crate::cli::{
     wait_condition_js,
 };
 
+// ---- Constants and operation types -----------------------------------------------------------
+
 /// Maximum lifetime of any page automation operation (60 s, matching the IPC socket timeout).
 pub const MAX_OP_MS: u64 = 60_000;
 
@@ -53,6 +55,16 @@ pub const NO_ACTIVE_TAB: &str = "no active tab; run `goto <url>` first";
 /// interstitials (`chrome-error://chromewebdata/` from TLS/certificate or blocked-port errors
 /// where the engine suppresses `LoadFailed`) without modifying `crates/engine`.
 pub const GOTO_VERIFY_JS: &str = "(() => { const h = String(location.href || ''); if (!h.startsWith('chrome-error://')) return { ok: true }; const c = (document.querySelector('.error-code') || document.querySelector('#main-message'))?.textContent?.trim() || 'chrome-error'; return { ok: false, error: c }; })()";
+
+/// Guard point in a `Type` [`PageOp`] where the live agent policy layer must re-verify origin
+/// pinning before emitting typing or submission CDP commands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypeGuardStage {
+    /// Immediately after `focus_target_js` (`TypeFocus`) and before `Input.insertText`.
+    BeforeInsertText,
+    /// After `Input.insertText` (`TypeInsert` / `StateReadback`) and before `Enter` (`submit: true`).
+    BeforeSubmitEnter,
+}
 
 /// How a `Runtime.evaluate` answer becomes an [`IpcResponse`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -274,6 +286,22 @@ impl PageOp {
     /// True when this operation is an in-flight `Snapshot` evaluation.
     pub fn is_snapshot(&self) -> bool {
         matches!(self, PageOp::Eval { kind: EvalKind::Snapshot, .. })
+    }
+
+    /// Classifies an incoming `CdpResult` on a `Type` state machine step so the live agent policy
+    /// layer can enforce origin pinning immediately before `Input.insertText` (`TypeFocus`) and
+    /// before `Enter` (`TypeInsert { submit: true }` / `StateReadback { enter: true }`).
+    pub fn type_guard_stage(&self, cdp_id: u64) -> Option<TypeGuardStage> {
+        match self {
+            PageOp::TypeFocus { cdp_id: id, .. } if *id == cdp_id => Some(TypeGuardStage::BeforeInsertText),
+            PageOp::TypeInsert { cdp_id: id, submit: true, .. }
+            | PageOp::StateReadback { cdp_id: id, enter: true, .. }
+                if *id == cdp_id =>
+            {
+                Some(TypeGuardStage::BeforeSubmitEnter)
+            }
+            _ => None,
+        }
     }
 
     /// Starts a [`PageOp`] for `req` on `tab` at monotonic timestamp `now_ms` using default budgets.
@@ -869,6 +897,8 @@ pub fn decode_screenshot_response(ok: bool, raw: &str) -> IpcResponse {
     };
     IpcResponse::ok(serde_json::json!({ "data_base64": data }))
 }
+
+// ---- Unit tests ------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {

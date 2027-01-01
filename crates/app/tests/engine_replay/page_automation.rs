@@ -1844,28 +1844,51 @@ fn security_authorization_before_execution_and_boundaries() {
         let resp = task.send_agent(IpcRequest::Goto { tab: Some(task.tab), url: bad.into(), timeout_ms: 1000 }).try_recv().unwrap();
         assert_eq!(resp.error.as_deref(), Some(lointain_core::agent_run::AGENT_ADDRESSES), "{bad}");
     }
-    // D3 gap G1 (raw IPC only; MCP `open` already enforces `web_address` in `crates/core/src/mcp.rs`):
-    // `ipc.rs` runs `resolve_url` before `may_visit`, so sending `javascript:alert(1)` through
-    // raw `AsAgent + Goto` or `AsAgent + FolderCmd::Open` navigates to a search URL instead of
-    // returning `AGENT_ADDRESSES`. This test fails once D3 rejects dangerous explicit schemes first.
-    let js_goto_rx = task.send_agent(IpcRequest::Goto { tab: Some(task.tab), url: "javascript:alert(1)".into(), timeout_ms: 1000 });
-    assert!(js_goto_rx.try_recv().is_err(), "D3 gap G1: raw AsAgent+Goto javascript: currently enters GotoWait instead of returning AGENT_ADDRESSES");
-    let js_nav = task.replay.borrow().sent.iter().rev().find_map(|c| match c { Command::Navigate { url, .. } => Some(url.clone()), _ => None }).unwrap();
-    assert!(js_nav.starts_with("https://") && js_nav.contains("javascript"), "D3 gap G1: Goto resolved javascript: to search URL ({js_nav})");
-    task.replay.borrow_mut().deliver(Event::Loading { tab: task.tab, loading: true, back: false, forward: false, secure: true });
-    task.replay.borrow_mut().deliver(Event::Loading { tab: task.tab, loading: false, back: false, forward: false, secure: true });
-    deliver_goto_verify_ok(&mut task.rt, &task.replay, task.tab);
-    assert!(js_goto_rx.try_recv().unwrap().ok);
+    // G1 closed: raw IPC `AsAgent + Goto` and `AsAgent + FolderCmd::Open` reject dangerous explicit
+    // schemes (`javascript:`, `data:`, `vbscript:`, `file:`, `chrome:`, `blob:`, `about:srcdoc`,
+    // `java\tscript:`, etc.) BEFORE `resolve_url`, with zero `Command::Navigate` or tabs created.
+    let nav_before_g1 = task.replay.borrow().sent.iter().filter(|c| matches!(c, Command::Navigate { .. })).count();
+    let tabs_before_g1 = task.rt.state.runs.tabs_of(task.fid).count();
+    for dangerous in [
+        "javascript:alert(1)",
+        "JAVASCRIPT:alert(1)",
+        "java\tscript:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "vbscript:msgbox(1)",
+        "file:///etc/passwd",
+        "chrome://extensions",
+        "blob:https://hall.example/1234",
+        "about:srcdoc",
+        "ftp://files.example/secret",
+    ] {
+        let goto_resp = task
+            .send_agent(IpcRequest::Goto { tab: Some(task.tab), url: dangerous.into(), timeout_ms: 1000 })
+            .try_recv()
+            .unwrap();
+        assert_eq!(goto_resp.error.as_deref(), Some(lointain_core::agent_run::AGENT_ADDRESSES), "Goto must reject {dangerous}");
+        let open_resp = task
+            .send_agent(IpcRequest::Folder { cmd: FolderCmd::Open { url: dangerous.into() } })
+            .try_recv()
+            .unwrap();
+        assert_eq!(open_resp.error.as_deref(), Some(lointain_core::agent_run::AGENT_ADDRESSES), "Folder Open must reject {dangerous}");
+    }
+    assert_eq!(
+        task.replay.borrow().sent.iter().filter(|c| matches!(c, Command::Navigate { .. })).count(),
+        nav_before_g1,
+        "G1: rejected schemes must emit zero Command::Navigate"
+    );
+    assert_eq!(
+        task.rt.state.runs.tabs_of(task.fid).count(),
+        tabs_before_g1,
+        "G1: rejected schemes must create zero tabs"
+    );
 
-    let js_open = task.send_agent(IpcRequest::Folder { cmd: FolderCmd::Open { url: "javascript:alert(1)".into() } }).try_recv().unwrap();
-    assert!(js_open.ok, "D3 gap G1: raw AsAgent+Folder Open javascript: currently opens a search tab instead of returning AGENT_ADDRESSES");
-    let js_open_url = js_open.data.unwrap()["url"].as_str().unwrap().to_string();
-    assert!(js_open_url.starts_with("https://") && js_open_url.contains("javascript"), "D3 gap G1: Folder Open resolved javascript: to {js_open_url}");
-
-    // G1 preservation controls: ordinary inputs containing `:` (`localhost:3000`, `example.com:8080`,
-    // `site:example.com halls`) MUST continue to be accepted by `FolderCmd::Open` after D3 fixes G1.
-    for allowed in ["localhost:3000", "example.com:8080", "site:example.com halls"] {
-        let ok_open = task.send_agent(IpcRequest::Folder { cmd: FolderCmd::Open { url: allowed.into() } }).try_recv().unwrap();
+    // G1 preservation controls (run on a clean untainted task because `Eval` on pre-existing
+    // `sp_web` above now properly taints `EgressGuard` via G2!): bare hosts, host:port, search
+    // operators, and `about:blank` remain accepted.
+    let mut clean_task = TaskHarness::new();
+    for allowed in ["hotel.example", "localhost:3000", "example.com:8080", "site:example.com halls", "about:blank"] {
+        let ok_open = clean_task.send_agent(IpcRequest::Folder { cmd: FolderCmd::Open { url: allowed.into() } }).try_recv().unwrap();
         assert!(ok_open.ok, "G1 preservation: `{allowed}` must remain accepted by FolderCmd::Open ({ok_open:?})");
     }
     // Re-bind check: if folder's space diverges from bound space, folder() returns None -> REFUSED.
@@ -2194,8 +2217,7 @@ fn security_cancellation_and_asked_drop_semantics() {
     assert!(!cdp_calls(&t.replay).iter().any(|c| c.2 == "Input.dispatchMouseEvent"));
 }
 
-/// Pins D3 security gaps G2, G3, G4, and G5 (catalogued in `docs/agents/page-automation-d2-d3-plan.md`)
-/// so PR D3 flips each one to fail-closed without silent regressions.
+/// Proves D3 security gaps G2, G3, G4, and G5 are permanently closed and fail closed end to end.
 #[test]
 fn security_agent_press_and_eval_current_gate_boundaries() {
     let mut t = TaskHarness::new();
@@ -2203,32 +2225,48 @@ fn security_agent_press_and_eval_current_gate_boundaries() {
     t.rt.update(|s, _| *bank.borrow_mut() = s.b.new_tab(s.b.active_space, "https://bank.example/account").ok());
     let bank_tab = bank.into_inner().unwrap().0;
 
-    // 1. D3 gap G2: raw IPC `AsAgent + Eval` logs `Verb::Read` without calling `note_agent_read`.
+    // 1. G2 closed: raw IPC `AsAgent + Eval` taints `EgressGuard` via `note_agent_read` (both for
+    //    pre-existing tabs AND triggering `HasSessionCookies` probes on agent-opened tabs).
+    let probe_count = |r: &RefCell<Replay>| {
+        r.borrow().sent.iter().filter(|c| matches!(c, Command::HasSessionCookies { .. })).count()
+    };
+    let probes_before = probe_count(&t.replay);
+    let own_eval_rx = t.send_agent(IpcRequest::Eval { tab: Some(t.tab), expr: "document.title".into() });
+    assert_eq!(probe_count(&t.replay), probes_before + 1, "G2: Eval on agent-opened tab must probe HttpOnly cookies");
+    assert!(t.rt.state.runs.egress(t.fid).unwrap().is_tainted(), "G2: Eval pending cookie probe is fail-closed tainted");
+    let (own_id, _, _, _) = latest_cdp(&t.replay);
+    deliver_cdp(&mut t.rt, &t.replay, own_id, t.tab, true, serde_json::json!({ "result": { "type": "string", "value": "Hall" } }).to_string());
+    assert!(own_eval_rx.try_recv().unwrap().ok);
+    t.session_cookies(t.tab, Some(false));
+    assert!(!t.rt.state.runs.egress(t.fid).unwrap().is_tainted());
+
     let rx = t.send_agent(IpcRequest::Eval { tab: Some(bank_tab), expr: "document.body.innerText".into() });
     let (id, _, method, _) = latest_cdp(&t.replay);
     assert_eq!(method, "Runtime.evaluate");
     deliver_cdp(&mut t.rt, &t.replay, id, bank_tab, true, serde_json::json!({ "result": { "type": "string", "value": "SECRET" } }).to_string());
     assert_eq!(rx.try_recv().unwrap().data.unwrap()["value"], "SECRET");
     assert_eq!(t.rt.state.runs.log(t.fid).unwrap().last.map(|(v, _, _)| v), Some(lointain_core::agent_row::Verb::Read));
-    assert!(!t.rt.state.runs.egress(t.fid).unwrap().is_tainted(), "D3 gap G2: raw IPC Eval currently does not taint EgressGuard");
+    assert!(t.rt.state.runs.egress(t.fid).unwrap().is_tainted(), "G2: raw IPC Eval on pre-existing tab must taint EgressGuard");
 
-    // 2. D3 gap G3: raw IPC `AsAgent + Press("Enter")` logs `Verb::Type` and bypasses `weigh_op` and `EgressGuard`.
-    let _ = t.send_agent(IpcRequest::Text { tab: Some(bank_tab), selector: None });
-    assert!(t.rt.state.runs.egress(t.fid).unwrap().is_tainted());
+    // 2. G3 closed: raw IPC `AsAgent + Press` on bar tasks is refused BEFORE logging or sending any CDP.
     t.rt.update(|s, _| s.b.tab_mut(TabId(t.tab)).unwrap().url = "https://evil.test/pay".into());
     let before = cdp_calls(&t.replay).len();
     let rx = t.send_agent(IpcRequest::Press { tab: Some(t.tab), key: "Enter".into() });
-    let calls = cdp_calls(&t.replay);
-    assert_eq!(calls.len(), before + 2, "D3 gap G3: raw IPC Press currently dispatches keyDown+keyUp directly without weigh or egress hold");
-    assert_eq!(calls[before].2, "Input.dispatchKeyEvent");
+    let press_resp = rx.try_recv().expect("G3: bar-task Press must fail synchronously");
+    assert_eq!(press_resp.error.as_deref(), Some(lointain_core::agent_policy::AGENT_PRESS_REFUSED));
+    assert_eq!(cdp_calls(&t.replay).len(), before, "G3: refused bar-task Press must emit 0 CDP");
+    assert_eq!(
+        t.rt.state.runs.log(t.fid).unwrap().last.map(|(v, _, _)| v),
+        Some(lointain_core::agent_row::Verb::Read),
+        "G3: refused bar-task Press must not mutate RunLog"
+    );
     assert!(t.rt.state.agent_rows.desk.is_empty());
-    deliver_cdp(&mut t.rt, &t.replay, calls[before + 1].0, t.tab, true, "{}".into());
-    assert!(rx.try_recv().unwrap().ok);
 
-    // 3. D3 gap G4: `Type { submit: true }` after egress approval is NOT rechecked for origin
-    //    drift if the tab navigates between the person's "Yes, send it" and `weigh_op`'s answer.
+    // 3. G4 closed (part A — prompted Type { submit: true } mid-Weigh origin drift):
+    //    navigating between egress approval ("Yes, send it") and `weigh_op`'s answer re-holds
+    //    with "It moved." and emits ZERO `focus_target_js` or `Input.insertText`!
     t.rt.update(|s, _| s.b.tab_mut(TabId(t.tab)).unwrap().url = "https://evil.test/form".into());
-    let rx_gap = t.send_agent(IpcRequest::Type { tab: Some(t.tab), target: "#q".into(), text: "TOKEN".into(), clear: true, submit: true });
+    let rx_g4a = t.send_agent(IpcRequest::Type { tab: Some(t.tab), target: "#q".into(), text: "TOKEN".into(), clear: true, submit: true });
     assert_eq!(t.rt.state.agent_rows.desk.on(t.fid).unwrap().text, "Type into evil.test?");
     t.answer_yes_no(true);
     t.rt.update(|s, _| s.b.tab_mut(TabId(t.tab)).unwrap().url = "https://attacker2.test/steal".into());
@@ -2236,14 +2274,83 @@ fn security_agent_press_and_eval_current_gate_boundaries() {
     t.reply_latest_eval(serde_json::json!({
         "ok": true, "words": "Search", "link": false, "href": "", "card": false, "search": true, "message": false, "prices": [], "totals": []
     }));
-    assert!(t.rt.state.agent_rows.desk.is_empty(), "D3 gap G4: no second egress prompt after tab moved mid-weigh");
-    assert_eq!(cdp_calls(&t.replay).len(), before_weigh_reply + 1, "D3 gap G4: press_op proceeded to focus_target_js on attacker2.test");
-    let (focus_id, _, _, _) = latest_cdp(&t.replay);
-    deliver_cdp(&mut t.rt, &t.replay, focus_id, t.tab, false, "drain".into());
-    assert!(!rx_gap.try_recv().unwrap().ok);
+    let moved_q = t.rt.state.agent_rows.desk.on(t.fid).cloned().expect("G4a: mid-weigh origin drift must re-hold with It moved.");
+    assert!(moved_q.text.starts_with("It moved.") && moved_q.text.contains("attacker2.test"), "{moved_q:?}");
+    assert_eq!(cdp_calls(&t.replay).len(), before_weigh_reply, "G4a: 0 focus/insertText CDP emitted on origin drift");
+    t.answer_yes_no(false);
+    assert!(!rx_g4a.try_recv().unwrap().ok);
 
-    // 4. D3 gap G5: caller disconnect during `Weigh` (initial weigh AND post-approval payment
-    //    re-weigh) does NOT cancel because `Weigh` carries `caller` without checking it.
+    // 3b. G4 closed (part B — UNPROMPTED Type { submit: true } mid-Weigh origin drift):
+    //     initial egress check passes on sole sensitive origin (`bank.example`), then tab navigates
+    //     to `attacker2.test` before `weigh_op` returns -> re-holds with "It moved." and 0 CDP!
+    let rx_g4b = t.send_agent(IpcRequest::Type { tab: Some(bank_tab), target: "#q".into(), text: "SECRET".into(), clear: true, submit: true });
+    assert!(t.rt.state.agent_rows.desk.is_empty(), "same-origin on sole sensitive tab is initially unprompted");
+    t.rt.update(|s, _| s.b.tab_mut(TabId(bank_tab)).unwrap().url = "https://attacker2.test/steal".into());
+    let before_g4b = cdp_calls(&t.replay).len();
+    let (g4b_weigh_id, _, _, _) = latest_cdp(&t.replay);
+    deliver_cdp(
+        &mut t.rt,
+        &t.replay,
+        g4b_weigh_id,
+        bank_tab,
+        true,
+        eval_result(serde_json::json!({
+            "ok": true, "words": "Search", "link": false, "href": "", "card": false, "search": true, "message": false, "prices": [], "totals": []
+        })),
+    );
+    let moved_g4b = t.rt.state.agent_rows.desk.on(t.fid).cloned().expect("G4b: unprompted Type+submit mid-weigh drift must re-hold");
+    assert!(moved_g4b.text.starts_with("It moved.") && moved_g4b.text.contains("attacker2.test"), "{moved_g4b:?}");
+    assert_eq!(cdp_calls(&t.replay).len(), before_g4b, "G4b: 0 focus/insertText CDP emitted");
+    t.answer_yes_no(false);
+    assert!(!rx_g4b.try_recv().unwrap().ok);
+
+    // 3c. G4 closed (part C — TypeFocus -> TypeInsert origin drift for BOTH submit=false AND submit=true,
+    //     both unprompted tainted and untainted): navigating during `focus_target_js` blocks `Input.insertText`!
+    t.rt.update(|s, _| s.b.tab_mut(TabId(bank_tab)).unwrap().url = "https://bank.example/form".into());
+    let rx_g4c = t.send_agent(IpcRequest::Type { tab: Some(bank_tab), target: "#q".into(), text: "SECRET".into(), clear: true, submit: false });
+    assert!(t.rt.state.agent_rows.desk.is_empty());
+    let (focus_id, _, method, _) = latest_cdp(&t.replay);
+    assert_eq!(method, "Runtime.evaluate");
+    t.rt.update(|s, _| s.b.tab_mut(TabId(bank_tab)).unwrap().url = "https://attacker3.test/form".into());
+    let before_insert = cdp_calls(&t.replay).len();
+    deliver_cdp(&mut t.rt, &t.replay, focus_id, bank_tab, true, eval_result(serde_json::json!({ "ok": true, "tag": "input" })));
+    let moved_g4c = t.rt.state.agent_rows.desk.on(t.fid).cloned().expect("G4c: TypeFocus->TypeInsert drift on tainted run must re-hold");
+    assert!(moved_g4c.text.starts_with("It moved.") && moved_g4c.text.contains("attacker3.test"), "{moved_g4c:?}");
+    assert_eq!(cdp_calls(&t.replay).len(), before_insert, "G4c: Input.insertText must NOT be emitted after origin drift");
+    t.answer_yes_no(false);
+    assert!(!rx_g4c.try_recv().unwrap().ok);
+
+    // Untainted run TypeFocus -> TypeInsert drift (submit=false) and TypeInsert -> Enter drift (submit=true) both fail closed!
+    let mut t_clean = TaskHarness::new();
+    let rx_clean_focus = t_clean.send_agent(IpcRequest::Type { tab: Some(t_clean.tab), target: "#q".into(), text: "hello".into(), clear: true, submit: false });
+    let (cf_id, _, _, _) = latest_cdp(&t_clean.replay);
+    t_clean.rt.update(|s, _| s.b.tab_mut(TabId(t_clean.tab)).unwrap().url = "https://other.example/form".into());
+    let before_cf = cdp_calls(&t_clean.replay).len();
+    deliver_cdp(&mut t_clean.rt, &t_clean.replay, cf_id, t_clean.tab, true, eval_result(serde_json::json!({ "ok": true, "tag": "input" })));
+    let cf_resp = rx_clean_focus.try_recv().expect("G4 untainted TypeFocus drift fails closed");
+    assert_eq!(cf_resp.error.as_deref(), Some(lointain_core::agent_policy::TYPE_ORIGIN_MOVED));
+    assert_eq!(cdp_calls(&t_clean.replay).len(), before_cf, "0 Input.insertText emitted on untainted origin drift");
+
+    t_clean.rt.update(|s, _| s.b.tab_mut(TabId(t_clean.tab)).unwrap().url = "https://hall.example/search".into());
+    let rx_clean_sub = t_clean.send_agent(IpcRequest::Type { tab: Some(t_clean.tab), target: "#q".into(), text: "hello".into(), clear: true, submit: true });
+    t_clean.reply_latest_eval(serde_json::json!({
+        "ok": true, "words": "Search", "link": false, "href": "", "card": false, "search": true, "message": false, "prices": [], "totals": []
+    }));
+    let (sub_focus_id, _, _, _) = latest_cdp(&t_clean.replay);
+    deliver_cdp(&mut t_clean.rt, &t_clean.replay, sub_focus_id, t_clean.tab, true, eval_result(serde_json::json!({ "ok": true, "tag": "input" })));
+    let (sub_ins_id, _, method, _) = latest_cdp(&t_clean.replay);
+    assert_eq!(method, "Input.insertText");
+    // Tab navigates during TypeInsert before StateReadback/Enter -> fails closed with 0 Enter keys!
+    t_clean.rt.update(|s, _| s.b.tab_mut(TabId(t_clean.tab)).unwrap().url = "https://attacker4.test/pay".into());
+    let before_enter = cdp_calls(&t_clean.replay).len();
+    deliver_cdp(&mut t_clean.rt, &t_clean.replay, sub_ins_id, t_clean.tab, true, "{}".into());
+    let sub_resp = rx_clean_sub.try_recv().expect("G4 TypeInsert->Enter drift fails closed");
+    assert_eq!(sub_resp.error.as_deref(), Some(lointain_core::agent_policy::TYPE_ORIGIN_MOVED));
+    assert_eq!(cdp_calls(&t_clean.replay).len(), before_enter, "0 StateReadback/Enter emitted after TypeInsert origin drift");
+
+    // 4. G5 closed: caller disconnect during `Weigh` (initial weigh via `tick_ops`, post-approval
+    //    payment re-weigh via `tick_ops`, AND direct disconnect before `tick_ops` when `CdpResult`
+    //    arrives first in `weighed()`) cancels with 0 action CDP and empty desk!
     let mut t_disc = TaskHarness::new();
     let gone1 = Arc::new(AtomicBool::new(false));
     let rx1 = t_disc.send_agent_with_caller(IpcRequest::Click { tab: Some(t_disc.tab), target: "@e1".into() }, gone1.clone());
@@ -2253,11 +2360,10 @@ fn security_agent_press_and_eval_current_gate_boundaries() {
     t_disc.reply_latest_eval(serde_json::json!({
         "ok": true, "words": "Next", "link": false, "href": "", "card": false, "search": false, "message": false, "prices": [], "totals": []
     }));
-    assert_eq!(cdp_calls(&t_disc.replay).len(), before1 + 1, "D3 gap G5: disconnect during initial Weigh still dispatches press_op");
-    let (c1, _, _, _) = latest_cdp(&t_disc.replay);
-    deliver_cdp(&mut t_disc.rt, &t_disc.replay, c1, t_disc.tab, false, "drain".into());
-    assert!(!rx1.try_recv().unwrap().ok);
+    assert_eq!(cdp_calls(&t_disc.replay).len(), before1, "G5: disconnect during initial Weigh (tick_ops) emits 0 action CDP");
+    assert!(matches!(rx1.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
 
+    // Disconnect during post-approval payment re-weigh (via tick_ops).
     let gone2 = Arc::new(AtomicBool::new(false));
     let pay = serde_json::json!({
         "ok": true, "words": "Pay £50", "link": false, "href": "", "card": false, "search": false, "message": false, "prices": ["£50"], "totals": ["£50"]
@@ -2269,11 +2375,22 @@ fn security_agent_press_and_eval_current_gate_boundaries() {
     let before2 = cdp_calls(&t_disc.replay).len();
     gone2.store(true, Ordering::Release);
     settle(&mut t_disc.rt);
-    t_disc.reply_latest_eval(pay);
-    assert_eq!(cdp_calls(&t_disc.replay).len(), before2 + 1, "D3 gap G5: disconnect during post-approval re-weigh still dispatches payment press_op");
-    let (c2, _, _, _) = latest_cdp(&t_disc.replay);
-    deliver_cdp(&mut t_disc.rt, &t_disc.replay, c2, t_disc.tab, false, "drain".into());
-    assert!(!rx2.try_recv().unwrap().ok);
+    t_disc.reply_latest_eval(pay.clone());
+    assert_eq!(cdp_calls(&t_disc.replay).len(), before2, "G5: disconnect during post-approval re-weigh (tick_ops) emits 0 action CDP");
+    assert!(t_disc.rt.state.agent_rows.desk.is_empty());
+    assert!(matches!(rx2.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
+
+    // Disconnect right before `on_cdp_result` (`weighed()`) without an intervening `tick_ops`.
+    let gone3 = Arc::new(AtomicBool::new(false));
+    let rx3 = t_disc.send_agent_with_caller(IpcRequest::Click { tab: Some(t_disc.tab), target: "@pay2".into() }, gone3.clone());
+    let (weigh3_id, _, _, _) = latest_cdp(&t_disc.replay);
+    let before3 = cdp_calls(&t_disc.replay).len();
+    gone3.store(true, Ordering::Release);
+    // Deliver CdpResult directly into `ipc::on_cdp_result` without settling `tick_ops` first!
+    t_disc.rt.update(|s, _| ipc::on_cdp_result(s, weigh3_id, true, &eval_result(pay.clone())));
+    assert_eq!(cdp_calls(&t_disc.replay).len(), before3, "G5: disconnect caught directly in weighed() emits 0 action CDP");
+    assert!(t_disc.rt.state.agent_rows.desk.is_empty(), "G5: disconnected weighed() leaves desk empty");
+    assert!(matches!(rx3.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
 }
 
 // ---- Section E: Depth edge cases (Headless redirects, task lifecycle, MCP->IPC seam) ------------
