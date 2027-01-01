@@ -170,6 +170,8 @@ pub enum OpEvent<'a> {
     LoadFailedDetail { tab: u64, url: &'a str, error: &'a str },
     Crashed { tab: u64 },
     Closed { tab: u64 },
+    /// Tab's Chromium page was put to sleep or rehomed while the tab itself remains open.
+    Slept { tab: u64 },
     /// Monotonic clock tick using the `now_ms` argument passed to [`PageOp::step`].
     Tick,
 }
@@ -181,11 +183,13 @@ fn canonical_url(raw: &str) -> String {
     raw.trim().trim_end_matches('/').to_string()
 }
 
-fn urls_match(a: &str, b: &str) -> bool {
+/// Compares two URLs after scheme/host/default-port normalization and trailing-slash trimming.
+pub fn urls_match(a: &str, b: &str) -> bool {
     canonical_url(a) == canonical_url(b)
 }
 
-fn format_load_failed(detail: &str) -> String {
+/// Formats a load-failure detail into the canonical `"page load failed: ..."` message.
+pub fn format_load_failed(detail: &str) -> String {
     let trimmed = detail.trim();
     if trimmed.is_empty() { "page load failed".to_string() } else { format!("page load failed: {trimmed}") }
 }
@@ -380,6 +384,12 @@ impl PageOp {
             OpEvent::Closed { tab } => {
                 if tab != 0 && self.tab() == tab {
                     return (None, vec![OpEffect::Complete(IpcResponse::err("tab closed"))]);
+                }
+                (Some(self), Vec::new())
+            }
+            OpEvent::Slept { tab } => {
+                if tab != 0 && self.tab() == tab {
+                    return (None, vec![OpEffect::Complete(IpcResponse::err("tab went to sleep: try again"))]);
                 }
                 (Some(self), Vec::new())
             }
@@ -1273,5 +1283,38 @@ mod tests {
         assert!(pr.needs_tab());
         assert!(PageRequest::try_from_ipc(IpcRequest::Status).is_err());
         assert!(PageRequest::try_from_ipc(IpcRequest::Goto { tab: None, url: "https://a.example/".into(), timeout_ms: 1000 }).is_err());
+
+        // OpEvent::Slept fails in-flight tab ops with retry hint while ignoring other tabs and WaitSpec::Ms (tab 0).
+        let (op_eval, _) = PageOp::start(4, PageRequest::Eval { expr: "1".into() }, 0, &mut next_id);
+        let (op_eval, effs) = op_eval.unwrap().step(OpEvent::Slept { tab: 99 }, 5, &mut next_id);
+        assert!(op_eval.is_some() && effs.is_empty());
+        let (op_eval, effs) = op_eval.unwrap().step(OpEvent::Slept { tab: 4 }, 10, &mut next_id);
+        assert!(op_eval.is_none());
+        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("tab went to sleep: try again"));
+        let (op_ms, _) = PageOp::start(4, PageRequest::Wait { spec: WaitSpec::Ms { ms: 200 }, timeout_ms: 500 }, 0, &mut next_id);
+        let (op_ms, effs) = op_ms.unwrap().step(OpEvent::Slept { tab: 4 }, 10, &mut next_id);
+        assert!(op_ms.is_some() && effs.is_empty());
+
+        // Decoder helpers: target_point, resolved_target, finished, and decode_eval_response variants.
+        let found = eval_json(serde_json::json!({ "ok": true, "x": 4.5, "y": 8, "tag": "a" }));
+        let v = resolved_target(true, &found).unwrap();
+        assert_eq!(target_point(&v), (4.5, 8.0));
+        assert_eq!(target_point(&serde_json::json!({})), (0.0, 0.0));
+        assert_eq!(resolved_target(true, &eval_json(serde_json::json!({ "ok": false, "error": "element not found: @e9" }))).unwrap_err(), "element not found: @e9");
+        assert_eq!(resolved_target(true, &eval_json(serde_json::json!({}))).unwrap_err(), "element not found");
+        assert_eq!(resolved_target(false, "boom").unwrap_err(), "CDP error: boom");
+        let done = finished(true, "", "click", serde_json::json!({ "clicked": true }));
+        assert!(done.ok && done.data.unwrap()["clicked"] == true);
+        assert_eq!(finished(false, "gone", "press", serde_json::Value::Null).error.as_deref(), Some("press failed: gone"));
+        let failed = eval_json(serde_json::json!({ "ok": false }));
+        assert_eq!(decode_eval_response(true, &failed, EvalKind::Text("selector not found")).error.as_deref(), Some("selector not found"));
+        assert_eq!(decode_eval_response(true, &failed, EvalKind::Text(TEXT_FALLBACK_ERROR)).error.as_deref(), Some("text extraction failed"));
+        assert_eq!(decode_eval_response(true, &failed, EvalKind::Scroll).error.as_deref(), Some("scroll failed"));
+        let text = eval_json(serde_json::json!({ "ok": true, "text": "Hi" }));
+        assert_eq!(decode_eval_response(true, &text, EvalKind::Text("x")).data.unwrap(), serde_json::json!({ "text": "Hi" }));
+        assert_eq!(decode_eval_response(true, &text, EvalKind::Raw).data.unwrap()["value"]["text"], "Hi");
+        assert_eq!(decode_eval_response(true, &text, EvalKind::Snapshot).data.unwrap()["text"], "Hi");
+        assert!(urls_match("https://Down.Example:443/path/", "https://down.example/path"));
+        assert!(!urls_match("https://a.example/", "https://b.example/"));
     }
 }

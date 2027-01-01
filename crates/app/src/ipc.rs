@@ -30,15 +30,11 @@ use std::time::{Duration, Instant};
 use lointain_core::cli::{FolderCmd, FolderInfo, IpcRequest, IpcResponse, SpaceInfo, StatusInfo, TabInfo, WaitSpec};
 use lointain_core::agent_row::Verb;
 use lointain_core::commands::Action;
-use lointain_core::page_op::{self, OpEffect, OpEvent, PageOp, PageRequest};
+use lointain_core::page_op::{self, OpEffect, OpEvent, PageOp, PageRequest, resolved_target};
 use lointain_core::url::{self, Typed};
 use lointain_core::{SpaceColor, TabId};
 use lointain_engine::Command;
 use rune::Tx;
-
-pub use lointain_core::page_op::{
-    EvalKind, decode_eval_response, decode_screenshot_response, extract_eval_value, finished, resolved_target, target_point,
-};
 
 use crate::state::State;
 
@@ -861,6 +857,12 @@ pub fn on_crashed(s: &mut State, tab: u64) {
 /// End Private, folder close, IPC `Close`, or `Event::Closed` via `close_for_good`).
 pub fn on_closed(s: &mut State, tab: u64) {
     dispatch_page_event(s, OpEvent::Closed { tab });
+}
+
+/// Called from `sleep::put_to_sleep` when a tab's Chromium page is released (sleeping or rehomed
+/// to another cookie jar) while the tab itself remains open.
+pub fn on_slept(s: &mut State, tab: u64) {
+    dispatch_page_event(s, OpEvent::Slept { tab });
 }
 
 /// Asks the page what an agent's press would do.
@@ -2045,6 +2047,10 @@ fn target_engine_tab(s: &mut State, tab: Option<u64>, reply: &mpsc::Sender<IpcRe
         let _ = reply.send(IpcResponse::err(msg));
         return None;
     }
+    if s.recovery.get(&id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
+        let _ = reply.send(IpcResponse::err("tab crashed"));
+        return None;
+    }
     s.ensure_engine_tab(id);
     Some(id.0)
 }
@@ -2062,63 +2068,6 @@ pub fn send_eval_cdp(engine: &mut dyn lointain_engine::Engine, tab: u64, express
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn eval_answer(value: serde_json::Value) -> String {
-        serde_json::json!({ "result": { "type": "object", "value": value } }).to_string()
-    }
-
-    #[test]
-    fn page_answers_decode_the_same_for_the_live_app_and_hidden_chromium() {
-        let found = eval_answer(serde_json::json!({ "ok": true, "x": 4.5, "y": 8, "tag": "a" }));
-        let v = resolved_target(true, &found).unwrap();
-        assert_eq!(target_point(&v), (4.5, 8.0));
-        assert_eq!(target_point(&serde_json::json!({})), (0.0, 0.0));
-        let missing = eval_answer(serde_json::json!({ "ok": false, "error": "element not found: @e9" }));
-        assert_eq!(resolved_target(true, &missing).unwrap_err(), "element not found: @e9");
-        assert_eq!(resolved_target(true, &eval_answer(serde_json::json!({}))).unwrap_err(), "element not found");
-        assert_eq!(resolved_target(false, "boom").unwrap_err(), "CDP error: boom");
-
-        let done = finished(true, "", "click", serde_json::json!({ "clicked": true }));
-        assert!(done.ok && done.data.unwrap()["clicked"] == true);
-        assert_eq!(finished(false, "gone", "press", serde_json::Value::Null).error.as_deref(), Some("press failed: gone"));
-
-        // A text script that fails without a message falls back to the caller's own words.
-        let failed = eval_answer(serde_json::json!({ "ok": false }));
-        assert_eq!(decode_eval_response(true, &failed, EvalKind::Text("selector not found")).error.as_deref(), Some("selector not found"));
-        assert_eq!(decode_eval_response(true, &failed, EvalKind::Text("text extraction failed")).error.as_deref(), Some("text extraction failed"));
-        assert_eq!(decode_eval_response(true, &failed, EvalKind::Scroll).error.as_deref(), Some("scroll failed"));
-        let text = eval_answer(serde_json::json!({ "ok": true, "text": "Hi" }));
-        assert_eq!(decode_eval_response(true, &text, EvalKind::Text("x")).data.unwrap(), serde_json::json!({ "text": "Hi" }));
-        assert_eq!(decode_eval_response(true, &text, EvalKind::Raw).data.unwrap()["value"]["text"], "Hi");
-        assert_eq!(decode_eval_response(true, &text, EvalKind::Snapshot).data.unwrap()["text"], "Hi");
-    }
-
-    #[test]
-    fn cdp_eval_and_screenshot_decoders_handle_exceptions_undefined_and_bad_payloads() {
-        // extract_eval_value: CDP failure, invalid JSON, JS exceptions (description > text > fallback), undefined -> null.
-        assert_eq!(extract_eval_value(false, "disconnected").unwrap_err(), "CDP error: disconnected");
-        assert!(extract_eval_value(true, "not-json").unwrap_err().starts_with("invalid CDP JSON: "));
-        let with_desc = serde_json::json!({
-            "exceptionDetails": { "text": "Uncaught", "exception": { "description": "TypeError: nope" } }
-        })
-        .to_string();
-        assert_eq!(extract_eval_value(true, &with_desc).unwrap_err(), "TypeError: nope");
-        let with_text = serde_json::json!({ "exceptionDetails": { "text": "SyntaxError" } }).to_string();
-        assert_eq!(extract_eval_value(true, &with_text).unwrap_err(), "SyntaxError");
-        let bare_exc = serde_json::json!({ "exceptionDetails": {} }).to_string();
-        assert_eq!(extract_eval_value(true, &bare_exc).unwrap_err(), "JavaScript exception");
-        let undef = serde_json::json!({ "result": { "type": "undefined" } }).to_string();
-        assert_eq!(extract_eval_value(true, &undef).unwrap(), serde_json::Value::Null);
-        let obj_no_val = serde_json::json!({ "result": { "type": "object", "className": "Window" } }).to_string();
-        assert_eq!(extract_eval_value(true, &obj_no_val).unwrap()["className"], "Window");
-
-        // decode_screenshot_response: ok, CDP error, invalid JSON, missing data field.
-        let ok_shot = decode_screenshot_response(true, r#"{"data":"iVBORw0KGgo="}"#);
-        assert!(ok_shot.ok && ok_shot.data.unwrap()["data_base64"] == "iVBORw0KGgo=");
-        assert_eq!(decode_screenshot_response(false, "not attached").error.as_deref(), Some("screenshot failed: not attached"));
-        assert_eq!(decode_screenshot_response(true, "{").error.as_deref(), Some("invalid screenshot JSON from Chromium"));
-        assert_eq!(decode_screenshot_response(true, "{}").error.as_deref(), Some("Chromium returned no screenshot data"));
-    }
 
     #[test]
     fn a_request_line_round_trips_and_bad_lines_answer_an_error() {

@@ -807,13 +807,13 @@
   "file": "crates/app/src/cli.rs",
   "find": "                    self.remove_tab(tab);",
   "replace": "                    { let _ = (&(tab),); };",
-  "why": "crates/app/src/cli.rs:1366 self.remove_tab(tab) does nothing"
+  "why": "crates/app/src/cli.rs:1388 self.remove_tab(tab) does nothing"
  },
  {
   "file": "crates/app/src/cli.rs",
   "find": "                self.remove_tab(id);",
   "replace": "                { let _ = (&(id),); };",
-  "why": "crates/app/src/cli.rs:1607 self.remove_tab(id) does nothing"
+  "why": "crates/app/src/cli.rs:1658 self.remove_tab(id) does nothing"
  },
  {
   "file": "crates/app/src/confirm.rs",
@@ -1887,217 +1887,217 @@
   "file": "crates/app/src/ipc.rs",
   "find": "        s.engine.send(Command::HasSessionCookies { tab: tab.0, url: url.to_string(), jar, req });",
   "replace": "        { let _ = (&(Command::HasSessionCookies { tab: tab.0, url: url.to_string(), jar, req }),); };",
-  "why": "crates/app/src/ipc.rs:586 s.engine.send(Command::HasSessionCookies { tab: tab.0, url: url.to_string(), jar, req }) does nothing"
+  "why": "crates/app/src/ipc.rs:582 s.engine.send(Command::HasSessionCookies { tab: tab.0, url: url.to_string(), jar, req }) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                s.engine.send(Command::Cdp { id, tab, method, params });",
   "replace": "                { let _ = (&(Command::Cdp { id, tab, method, params }),); };",
-  "why": "crates/app/src/ipc.rs:716 s.engine.send(Command::Cdp { id, tab, method, params }) does nothing"
+  "why": "crates/app/src/ipc.rs:712 s.engine.send(Command::Cdp { id, tab, method, params }) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    crate::agent_task::block(s, tab, fid);",
   "replace": "                    { let _ = (&(s), &(tab), &(fid),); };",
-  "why": "crates/app/src/ipc.rs:1151 crate::agent_task::block(s, tab, fid) does nothing"
+  "why": "crates/app/src/ipc.rs:1153 crate::agent_task::block(s, tab, fid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                crate::agent_rows::note(s, fid, tab, verb, tx.clock());",
   "replace": "                { let _ = (&(s), &(fid), &(tab), &(verb), &(tx.clock()),); };",
-  "why": "crates/app/src/ipc.rs:1153 crate::agent_rows::note(s, fid, tab, verb, tx.clock()) does nothing"
+  "why": "crates/app/src/ipc.rs:1155 crate::agent_rows::note(s, fid, tab, verb, tx.clock()) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    crate::agent_rows::ask(s, fid, &question, yes.as_deref(), no.as_deref(), wait_secs, tx.clock(), reply, gone);",
   "replace": "                    { let _ = (&(s), &(fid), &(&question), &(yes.as_deref()), &(no.as_deref()), &(wait_secs), &(tx.clock()), &(reply), &(gone),); };",
-  "why": "crates/app/src/ipc.rs:1165 crate::agent_rows::ask(s, fid, &question, yes.as_deref(), no.as_deref(), wait_secs, tx.clock(), reply, gone) does nothing"
+  "why": "crates/app/src/ipc.rs:1167 crate::agent_rows::ask(s, fid, &question, yes.as_deref(), no.as_deref(), wait_secs, tx.clock(), reply, gone) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                        crate::agent_rows::explain(s, fid, &d);",
   "replace": "                        { let _ = (&(s), &(fid), &(&d),); };",
-  "why": "crates/app/src/ipc.rs:1167 crate::agent_rows::explain(s, fid, &d) does nothing"
+  "why": "crates/app/src/ipc.rs:1169 crate::agent_rows::explain(s, fid, &d) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.select(TabId(id));",
   "replace": "                    { let _ = (&(TabId(id)),); };",
-  "why": "crates/app/src/ipc.rs:1286 s.select(TabId(id)) does nothing"
+  "why": "crates/app/src/ipc.rs:1288 s.select(TabId(id)) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.select(TabId(id));\n                    s.navigate_active(&resolved);\n                    (s.b.current().active.map(|t| t.0).unwrap_or(id), prev)",
   "replace": "                    s.select(TabId(id));\n                    { let _ = (&(&resolved),); };\n                    (s.b.current().active.map(|t| t.0).unwrap_or(id), prev)",
-  "why": "crates/app/src/ipc.rs:1287 s.navigate_active(&resolved) does nothing"
+  "why": "crates/app/src/ipc.rs:1289 s.navigate_active(&resolved) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    let prev = s.b.current().active.and_then(|id| superseded_url(s, id));\n                    s.navigate_active(&resolved);\n                    match s.b.current().active {",
   "replace": "                    let prev = s.b.current().active.and_then(|id| superseded_url(s, id));\n                    { let _ = (&(&resolved),); };\n                    match s.b.current().active {",
-  "why": "crates/app/src/ipc.rs:1292 s.navigate_active(&resolved) does nothing"
+  "why": "crates/app/src/ipc.rs:1294 s.navigate_active(&resolved) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.open_private();",
   "replace": "                    {};",
-  "why": "crates/app/src/ipc.rs:1388 s.open_private() does nothing"
+  "why": "crates/app/src/ipc.rs:1390 s.open_private() does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    Some(sid) => s.switch_space(sid),",
   "replace": "                    Some(sid) => { let _ = (&(sid),); },",
-  "why": "crates/app/src/ipc.rs:1392 s.switch_space(sid) does nothing"
+  "why": "crates/app/src/ipc.rs:1394 s.switch_space(sid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.switch_space(prev_space);",
   "replace": "                    { let _ = (&(prev_space),); };",
-  "why": "crates/app/src/ipc.rs:1401 s.switch_space(prev_space) does nothing"
+  "why": "crates/app/src/ipc.rs:1403 s.switch_space(prev_space) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.select(prev);",
   "replace": "                    { let _ = (&(prev),); };",
-  "why": "crates/app/src/ipc.rs:1403 s.select(prev) does nothing"
+  "why": "crates/app/src/ipc.rs:1405 s.select(prev) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "            s.select(id);",
   "replace": "            { let _ = (&(id),); };",
-  "why": "crates/app/src/ipc.rs:1436 s.select(id) does nothing"
+  "why": "crates/app/src/ipc.rs:1438 s.select(id) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "            s.close(id);",
   "replace": "            { let _ = (&(id),); };",
-  "why": "crates/app/src/ipc.rs:1445 s.close(id) does nothing"
+  "why": "crates/app/src/ipc.rs:1447 s.close(id) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                s.switch_space(sid);",
   "replace": "                { let _ = (&(sid),); };",
-  "why": "crates/app/src/ipc.rs:1467 s.switch_space(sid) does nothing"
+  "why": "crates/app/src/ipc.rs:1469 s.switch_space(sid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.end_private();",
   "replace": "                    {};",
-  "why": "crates/app/src/ipc.rs:1498 s.end_private() does nothing"
+  "why": "crates/app/src/ipc.rs:1500 s.end_private() does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                                s.engine.send(Command::CloseTab(t.0));",
   "replace": "                                { let _ = (&(Command::CloseTab(t.0)),); };",
-  "why": "crates/app/src/ipc.rs:1507 s.engine.send(Command::CloseTab(t.0)) does nothing"
+  "why": "crates/app/src/ipc.rs:1509 s.engine.send(Command::CloseTab(t.0)) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                            s.forget_tab(t, false);",
   "replace": "                            { let _ = (&(t), &(false),); };",
-  "why": "crates/app/src/ipc.rs:1509 s.forget_tab(t, false) does nothing"
+  "why": "crates/app/src/ipc.rs:1511 s.forget_tab(t, false) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                s.run(a, tx);",
   "replace": "                { let _ = (&(a), &(tx),); };",
-  "why": "crates/app/src/ipc.rs:1524 s.run(a, tx) does nothing"
+  "why": "crates/app/src/ipc.rs:1526 s.run(a, tx) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "    s.leave_failed_load(id);",
   "replace": "    { let _ = (&(id),); };",
-  "why": "crates/app/src/ipc.rs:1696 s.leave_failed_load(id) does nothing"
+  "why": "crates/app/src/ipc.rs:1698 s.leave_failed_load(id) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "    s.leave_failed_load(id);\n    s.ensure_engine_tab(id);\n    s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) });",
   "replace": "    s.leave_failed_load(id);\n    { let _ = (&(id),); };\n    s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) });",
-  "why": "crates/app/src/ipc.rs:1697 s.ensure_engine_tab(id) does nothing"
+  "why": "crates/app/src/ipc.rs:1699 s.ensure_engine_tab(id) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "    s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) });",
   "replace": "    { let _ = (&(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) }),); };",
-  "why": "crates/app/src/ipc.rs:1698 s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) }) does nothing"
+  "why": "crates/app/src/ipc.rs:1700 s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) }) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    crate::agent_task::block(s, id, fid);",
   "replace": "                    { let _ = (&(s), &(id), &(fid),); };",
-  "why": "crates/app/src/ipc.rs:1726 crate::agent_task::block(s, id, fid) does nothing"
+  "why": "crates/app/src/ipc.rs:1728 crate::agent_task::block(s, id, fid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    crate::agent_rows::note(s, fid, id, Verb::Open, clock);",
   "replace": "                    { let _ = (&(s), &(fid), &(id), &(Verb::Open), &(clock),); };",
-  "why": "crates/app/src/ipc.rs:1727 crate::agent_rows::note(s, fid, id, Verb::Open, clock) does nothing"
+  "why": "crates/app/src/ipc.rs:1729 crate::agent_rows::note(s, fid, id, Verb::Open, clock) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.ensure_engine_tab(id);",
   "replace": "                    { let _ = (&(id),); };",
-  "why": "crates/app/src/ipc.rs:1729 s.ensure_engine_tab(id) does nothing"
+  "why": "crates/app/src/ipc.rs:1731 s.ensure_engine_tab(id) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "            crate::agent_task::handed_back(s, fid, answer, stopped);",
   "replace": "            { let _ = (&(s), &(fid), &(answer), &(stopped),); };",
-  "why": "crates/app/src/ipc.rs:1786 crate::agent_task::handed_back(s, fid, answer, stopped) does nothing"
+  "why": "crates/app/src/ipc.rs:1788 crate::agent_task::handed_back(s, fid, answer, stopped) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                crate::agent_task::announce(s, fid);",
   "replace": "                { let _ = (&(s), &(fid),); };",
-  "why": "crates/app/src/ipc.rs:1793 crate::agent_task::announce(s, fid) does nothing"
+  "why": "crates/app/src/ipc.rs:1795 crate::agent_task::announce(s, fid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.settle_runs();",
   "replace": "                    {};",
-  "why": "crates/app/src/ipc.rs:1912 s.settle_runs() does nothing"
+  "why": "crates/app/src/ipc.rs:1914 s.settle_runs() does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                FolderCmd::Keep { .. } => s.convert_folder(fid, Section::Kept),",
   "replace": "                FolderCmd::Keep { .. } => { let _ = (&(fid), &(Section::Kept),); },",
-  "why": "crates/app/src/ipc.rs:1964 s.convert_folder(fid, Section::Kept) does nothing"
+  "why": "crates/app/src/ipc.rs:1966 s.convert_folder(fid, Section::Kept) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                FolderCmd::Release { .. } => s.convert_folder(fid, Section::Regular),",
   "replace": "                FolderCmd::Release { .. } => { let _ = (&(fid), &(Section::Regular),); },",
-  "why": "crates/app/src/ipc.rs:1965 s.convert_folder(fid, Section::Regular) does nothing"
+  "why": "crates/app/src/ipc.rs:1967 s.convert_folder(fid, Section::Regular) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                FolderCmd::Close { .. } => s.close_folder_tabs(fid),",
   "replace": "                FolderCmd::Close { .. } => { let _ = (&(fid),); },",
-  "why": "crates/app/src/ipc.rs:1966 s.close_folder_tabs(fid) does nothing"
+  "why": "crates/app/src/ipc.rs:1968 s.close_folder_tabs(fid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.let_go_folder(fid);",
   "replace": "                    { let _ = (&(fid),); };",
-  "why": "crates/app/src/ipc.rs:1969 s.let_go_folder(fid) does nothing"
+  "why": "crates/app/src/ipc.rs:1971 s.let_go_folder(fid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.duplicate_folder(fid);",
   "replace": "                    { let _ = (&(fid),); };",
-  "why": "crates/app/src/ipc.rs:1978 s.duplicate_folder(fid) does nothing"
+  "why": "crates/app/src/ipc.rs:1980 s.duplicate_folder(fid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.split_in_folder(fid);",
   "replace": "                    { let _ = (&(fid),); };",
-  "why": "crates/app/src/ipc.rs:1990 s.split_in_folder(fid) does nothing"
+  "why": "crates/app/src/ipc.rs:1992 s.split_in_folder(fid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "    }\n    s.ensure_engine_tab(id);\n    Some(id.0)",
   "replace": "    }\n    { let _ = (&(id),); };\n    Some(id.0)",
-  "why": "crates/app/src/ipc.rs:2048 s.ensure_engine_tab(id) does nothing"
+  "why": "crates/app/src/ipc.rs:2054 s.ensure_engine_tab(id) does nothing"
  },
  {
   "file": "crates/app/src/jars.rs",
@@ -4863,67 +4863,67 @@
   "file": "crates/app/src/state/events.rs",
   "find": "                        self.open_quick_preview(&u, tx);",
   "replace": "                        { let _ = (&(&u), &(tx),); };",
-  "why": "crates/app/src/state/events.rs:627 self.open_quick_preview(&u, tx) does nothing"
+  "why": "crates/app/src/state/events.rs:615 self.open_quick_preview(&u, tx) does nothing"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                        self.open_tab(&u);",
   "replace": "                        { let _ = (&(&u),); };",
-  "why": "crates/app/src/state/events.rs:637 self.open_tab(&u) does nothing"
+  "why": "crates/app/src/state/events.rs:625 self.open_tab(&u) does nothing"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                        self.engine.send(Command::Activate);",
   "replace": "                        { let _ = (&(Command::Activate),); };",
-  "why": "crates/app/src/state/events.rs:638 self.engine.send(Command::Activate) does nothing"
+  "why": "crates/app/src/state/events.rs:626 self.engine.send(Command::Activate) does nothing"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                self.open_link_preview(Some(TabId(from)), &url, private, tx);",
   "replace": "                { let _ = (&(Some(TabId(from))), &(&url), &(private), &(tx),); };",
-  "why": "crates/app/src/state/events.rs:643 self.open_link_preview(Some(TabId(from)), &url, private, tx) does nothing"
+  "why": "crates/app/src/state/events.rs:631 self.open_link_preview(Some(TabId(from)), &url, private, tx) does nothing"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                    self.hide_preview_overlay();",
   "replace": "                    {};",
-  "why": "crates/app/src/state/events.rs:664 self.hide_preview_overlay() does nothing"
+  "why": "crates/app/src/state/events.rs:652 self.hide_preview_overlay() does nothing"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                        self.engine.send(Command::FocusPage(id.0));",
   "replace": "                        { let _ = (&(Command::FocusPage(id.0)),); };",
-  "why": "crates/app/src/state/events.rs:668 self.engine.send(Command::FocusPage(id.0)) does nothing"
+  "why": "crates/app/src/state/events.rs:656 self.engine.send(Command::FocusPage(id.0)) does nothing"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                    self.hide_quick_window();",
   "replace": "                    {};",
-  "why": "crates/app/src/state/events.rs:674 self.hide_quick_window() does nothing"
+  "why": "crates/app/src/state/events.rs:662 self.hide_quick_window() does nothing"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                    self.close_for_good(TabId(k));",
   "replace": "                    { let _ = (&(TabId(k)),); };",
-  "why": "crates/app/src/state/events.rs:688 self.close_for_good(TabId(k)) does nothing"
+  "why": "crates/app/src/state/events.rs:676 self.close_for_good(TabId(k)) does nothing"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                crate::switcher::step(self, reverse, tx);",
   "replace": "                { let _ = (&(self), &(reverse), &(tx),); };",
-  "why": "crates/app/src/state/events.rs:731 crate::switcher::step(self, reverse, tx) does nothing"
+  "why": "crates/app/src/state/events.rs:719 crate::switcher::step(self, reverse, tx) does nothing"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                crate::switcher::commit(self, tx);",
   "replace": "                { let _ = (&(self), &(tx),); };",
-  "why": "crates/app/src/state/events.rs:734 crate::switcher::commit(self, tx) does nothing"
+  "why": "crates/app/src/state/events.rs:722 crate::switcher::commit(self, tx) does nothing"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                crate::switcher::cancel(self, tx);",
   "replace": "                { let _ = (&(self), &(tx),); };",
-  "why": "crates/app/src/state/events.rs:737 crate::switcher::cancel(self, tx) does nothing"
+  "why": "crates/app/src/state/events.rs:725 crate::switcher::cancel(self, tx) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",

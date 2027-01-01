@@ -85,6 +85,12 @@
  },
  {
   "file": "crates/core/src/page_op.rs",
+  "find": "if tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(\"tab went to sleep: try again\"))]);",
+  "replace": "if false && tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(\"tab went to sleep: try again\"))]);",
+  "why": "OpEvent::Slept stops failing ops on sleeping tab"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
   "find": "let clamped = timeout_ms.clamp(WAIT_MIN_TIMEOUT_MS, MAX_OP_MS);",
   "replace": "let clamped = timeout_ms;",
   "why": "Wait stops clamping timeout to [500ms, 60s]"

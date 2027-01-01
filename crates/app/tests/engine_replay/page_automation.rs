@@ -1375,6 +1375,22 @@ fn drift_12_close_next_active_tab_deterministic_parity() {
 /// Drift 13 [unified]: premature `loading: false` before `loading: true` and 150 ms grace is ignored in both live and headless.
 #[test]
 fn drift_13_premature_loading_false_clock_independent() {
+    // Live side: immediate loading=false before loading=true (<150ms) is ignored until real loading=true -> loading=false.
+    let (mut rt, live_replay) = app(vec![]);
+    let live_tab = open_live_tab(&mut rt, "https://one.example/");
+    let live_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://early.example/".into(), timeout_ms: 1000 });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: true });
+    settle(&mut rt);
+    assert!(live_rx.try_recv().is_err(), "Drift 13 parity: live must ignore premature loading=false before loading=true");
+    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Title(live_tab, "Early Real".into()));
+    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: true });
+    settle(&mut rt);
+    let live_early = live_rx.try_recv().expect("Drift 13 parity: live completes on real loading=true -> loading=false");
+    let live_info: TabInfo = serde_json::from_value(live_early.data.unwrap()).unwrap();
+    assert_eq!((live_info.loading, live_info.title.as_str()), (false, "Early Real"));
+
+    // Headless side: identical premature loading=false ignored until real loading=true -> loading=false.
     let (mut h_engine, h_replay) = Replay::shared(vec![]);
     let mut world = HeadlessWorld::new("https://search.example/?q={}".into());
     assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://one.example/", "One").ok);
@@ -1600,13 +1616,16 @@ fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
     assert_eq!(head_crash_resp.error, live_crash.error, "Drift 19 parity: headless Goto fails fast identically on Crashed");
     assert!(!world.tab_info(1).unwrap().loading);
 
-    // 3. Mid-Eval Closed on a person tab: BOTH fail fast with "tab closed" and remove the tab.
-    let live_eval_rx = send_live(&mut rt, IpcRequest::Eval { tab: Some(live_tab), expr: "1".into() });
-    live_replay.borrow_mut().deliver(Event::Closed(live_tab));
+    // 3. Mid-Eval Closed on a healthy person tab: BOTH fail fast with "tab closed" and remove the tab.
+    let live_close_tab = open_live_tab(&mut rt, "https://healthy-live.example/");
+    let live_eval_rx = send_live(&mut rt, IpcRequest::Eval { tab: Some(live_close_tab), expr: "1".into() });
+    live_replay.borrow_mut().deliver(Event::Closed(live_close_tab));
     settle(&mut rt);
-    assert!(rt.state.b.tab(TabId(live_tab)).is_none());
+    assert!(rt.state.b.tab(TabId(live_close_tab)).is_none());
     assert_eq!(live_eval_rx.try_recv().expect("live Eval fails fast on Closed").error.as_deref(), Some("tab closed"));
 
+    // Recover headless tab 1 via Goto before testing mid-Eval Closed (since crashed tab 1 refuses Eval immediately per F2).
+    assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, Some(1), "https://healthy-head.example/", "Healthy").ok);
     let mut head_closed_sent = false;
     let r_hcl = h_replay.clone();
     let (head_closed_resp, _) = world.handle_ipc(
@@ -2511,4 +2530,119 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     settle(&mut rt);
     let live_b = goto_b_rx.try_recv().expect("live goto B succeeds after ignoring superseded A failure");
     assert!(live_b.ok && live_b.data.unwrap()["url"] == "https://b.example/");
+
+    // 9. Already-crashed tab refuses subsequent page ops immediately with "tab crashed" and 0 CDP
+    // in BOTH live and headless, then recovers after a new Goto (Round 1 F2).
+    let crash_tab = open_live_tab(&mut rt, "https://live-crash.example/");
+    live_replay.borrow_mut().deliver(Event::Crashed(crash_tab));
+    settle(&mut rt);
+    let live_cdp_before = cdp_calls(&live_replay).len();
+    let live_after_crash = send_live(&mut rt, IpcRequest::Eval { tab: Some(crash_tab), expr: "1+1".into() })
+        .try_recv()
+        .expect("live refuses Eval immediately on already-crashed tab");
+    assert_eq!(live_after_crash.error.as_deref(), Some("tab crashed"));
+    assert_eq!(cdp_calls(&live_replay).len(), live_cdp_before, "0 CDP emitted for already-crashed live tab");
+
+    let (mut h_eng2, h_rep2) = Replay::shared(vec![]);
+    let mut w2 = HeadlessWorld::new("https://search.example/?q={}".into());
+    assert!(headless_goto_ok(&mut w2, h_eng2.as_mut(), &h_rep2, None, "https://head-crash.example/", "Up").ok);
+    h_rep2.borrow_mut().deliver(Event::Crashed(1));
+    w2.drain(h_eng2.as_mut());
+    let h_cdp_before = cdp_calls(&h_rep2).len();
+    let (head_after_crash, _) = w2.handle_ipc(h_eng2.as_mut(), &mut || {}, IpcRequest::Eval { tab: Some(1), expr: "1+1".into() });
+    assert_eq!(head_after_crash.error.as_deref(), Some("tab crashed"));
+    assert_eq!(cdp_calls(&h_rep2).len(), h_cdp_before, "0 CDP emitted for already-crashed headless tab");
+    // A new Goto clears the crashed flag and restores page ops on headless.
+    assert!(headless_goto_ok(&mut w2, h_eng2.as_mut(), &h_rep2, Some(1), "https://recovered.example/", "Back").ok);
+    let mut ev_turn = 0usize;
+    let r_rec = h_rep2.clone();
+    let (head_rec_eval, _) = w2.handle_ipc(
+        h_eng2.as_mut(),
+        &mut || {
+            ev_turn += 1;
+            if ev_turn == 1 {
+                let cid = cdp_calls(&r_rec).last().unwrap().0;
+                r_rec.borrow_mut().deliver(Event::CdpResult { tab: 1, id: cid, ok: true, result: r#"{"result":{"type":"number","value":2}}"#.into() });
+            }
+        },
+        IpcRequest::Eval { tab: Some(1), expr: "1+1".into() },
+    );
+    assert!(head_rec_eval.ok && head_rec_eval.data.unwrap()["value"] == 2);
+
+    // 10. Live sleeping/rehomed tab fails in-flight person ops with "tab went to sleep: try again"
+    // while keeping the tab open in Browser (Round 1 F4).
+    let (mut rt_sleep, _) = app(vec![lointain_engine::seam::Step::Got(Event::Ready)]);
+    let sleep_tab = open_live_tab(&mut rt_sleep, "https://sleepy.example/");
+    let sleep_wait_rx = send_live(&mut rt_sleep, IpcRequest::Wait { tab: Some(sleep_tab), spec: WaitSpec::Selector { selector: "#never".into() }, timeout_ms: 5000 });
+    assert!(lointain::sleep::let_page_go(&mut rt_sleep.state, TabId(sleep_tab)));
+    let sleep_resp = sleep_wait_rx.try_recv().expect("sleeping tab fails in-flight wait immediately");
+    assert_eq!(sleep_resp.error.as_deref(), Some("tab went to sleep: try again"));
+    assert!(rt_sleep.state.b.tab(TabId(sleep_tab)).is_some(), "sleeping tab stays open in Browser");
+
+    // 11. Live single stale-failure decision for BOTH LoadFailed and LoadFailedDetail even AFTER
+    // `goto B` has started loading (Round 1 F5): late LoadFailed(O)+LoadFailedDetail(O) are both ignored.
+    let f5_tab = open_live_tab(&mut rt, "https://old-o.example/");
+    let f5_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(f5_tab), url: "https://new-b.example/".into(), timeout_ms: 2000 });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: f5_tab, loading: true, back: false, forward: false, secure: true });
+    settle(&mut rt);
+    // Late failure for O arrives AFTER B started loading (saw_loading == true, pending == Some(B)):
+    live_replay.borrow_mut().deliver(Event::LoadFailed(f5_tab, "https://old-o.example/".into()));
+    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: f5_tab, url: "https://old-o.example/".into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() });
+    settle(&mut rt);
+    assert!(f5_rx.try_recv().is_err(), "stale LoadFailed/Detail for O must not fail active goto B");
+    live_replay.borrow_mut().deliver(Event::Url(f5_tab, "https://new-b.example/".into()));
+    live_replay.borrow_mut().deliver(Event::Loading { tab: f5_tab, loading: false, back: false, forward: false, secure: true });
+    settle(&mut rt);
+    let f5_ok = f5_rx.try_recv().expect("live goto B succeeds after ignoring late O failure");
+    assert!(f5_ok.ok && f5_ok.data.unwrap()["url"] == "https://new-b.example/");
+
+    // 12. Headless 120 ms post-load settle honours Closed and Crashed instead of answering ok:true with null data (Round 1 F8).
+    let mut s_turn = 0usize;
+    let r_set = h_rep2.clone();
+    let (settle_closed, _) = w2.handle_ipc(
+        h_eng2.as_mut(),
+        &mut || {
+            s_turn += 1;
+            if s_turn == 1 {
+                let mut r = r_set.borrow_mut();
+                r.deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: true });
+                r.deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: true });
+            } else if s_turn == 2 {
+                // Delivered inside the 120 ms post-load settle window:
+                r_set.borrow_mut().deliver(Event::Closed(1));
+            }
+        },
+        IpcRequest::Goto { tab: Some(1), url: "https://closes-in-settle.example/".into(), timeout_ms: 1000 },
+    );
+    assert_eq!(settle_closed.error.as_deref(), Some("tab closed"), "Closed during settle must fail, never ok:true + null");
+
+    let mut s_turn2 = 0usize;
+    let r_set2 = h_rep2.clone();
+    let (settle_crashed, _) = w2.handle_ipc(
+        h_eng2.as_mut(),
+        &mut || {
+            s_turn2 += 1;
+            if s_turn2 == 1 {
+                let mut r = r_set2.borrow_mut();
+                r.deliver(Event::Loading { tab: 2, loading: true, back: false, forward: false, secure: true });
+                r.deliver(Event::Loading { tab: 2, loading: false, back: false, forward: false, secure: true });
+            } else if s_turn2 == 2 {
+                r_set2.borrow_mut().deliver(Event::Crashed(2));
+            }
+        },
+        IpcRequest::Goto { tab: None, url: "https://crashes-in-settle.example/".into(), timeout_ms: 1000 },
+    );
+    assert_eq!(settle_crashed.error.as_deref(), Some("tab crashed"), "Crashed during settle must fail, never ok:true");
+
+    // 13. Engine-side exception pin (Round 1 F1 / Track A follow-up): when Chromium suppresses
+    // `LoadFailed`/`LoadFailedDetail` (protected TLS/certificate or blocked-port errors in
+    // `crates/engine/src/handlers.rs:1286`) and emits only `Loading(true)` -> `Loading(false)`,
+    // both live and headless complete `Goto` on Chromium's error page until Track A emits an event.
+    let tls_tab = open_live_tab(&mut rt, "https://start.example/");
+    let live_tls_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(tls_tab), url: "https://127.0.0.1:47391/home.html".into(), timeout_ms: 1000 });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tls_tab, loading: true, back: false, forward: false, secure: false });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tls_tab, loading: false, back: false, forward: false, secure: false });
+    settle(&mut rt);
+    assert!(live_tls_rx.try_recv().unwrap().ok, "Track A engine gap F1 pinned live");
+    assert!(headless_goto_ok(&mut w2, h_eng2.as_mut(), &h_rep2, None, "https://127.0.0.1:47391/home.html", "127.0.0.1").ok, "Track A engine gap F1 pinned headless");
 }

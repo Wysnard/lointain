@@ -9,6 +9,7 @@ When to run one, and the rules on focus and on the installed app, are in `AGENTS
 | Drive and inspect one live app without restarting Chromium | `scripts/session.sh start --test-sites …` | No (background) |
 | Run automated end-to-end Chromium/AppKit regression checks | `scripts/check-live.sh [RUN_OR_TAG ...]` (`--list` for tags) | No (background) |
 | Verify `lointain mcp` page scripts (`crates/core/src/cli.rs`, `mcp.rs`) | `scripts/check-page-tools.sh` | No (background) |
+| Verify headless CLI (`--headless` & `--session`) against real hidden Chromium | `scripts/check-cli-headless.sh` | No (background) |
 | Run hostile user-shaped break-hunt scenarios | `scripts/break-live.sh [scenario ...]` | No (background) |
 | Test real keyboard focus into pages or foreground bar visuals | `LOINTAIN_E2E=1 scripts/check-live-focus.sh` (ask owner first) | **Yes** |
 
@@ -43,6 +44,7 @@ LOINTAIN_HOME=$(scripts/session.sh home) ...                        # only the f
   - **Crash report cap:** macOS keeps 25 `lointain-*.ips` files in `~/Library/Logs/DiagnosticReports` then stops writing new ones. Run 19 deletes only its own planted crash file; if it warns macOS wrote no file, move old files out (don't delete blindly).
 - **No check visits a real site.** Any script sourcing `scripts/test-sites.sh` (`check-traces.sh`, `check-live.sh`, `check-live-focus.sh`, `break-live.sh`, and `session.sh --test-sites`) routes all HTTP/HTTPS requests to `scripts/test-sites.py`, which serves `crates/app/tests/pages/sites/<site>.html` (and 404 for unknown hosts). `expired.badssl.com` serves an untrusted cert so Chromium refuses it. Only debug builds honor `LOINTAIN_TEST_SITES`. Do not point checks at live third-party sites.
 - **`scripts/check-page-tools.sh`:** verifies `lointain mcp` tool responses on `crates/app/tests/pages/tools` (~40 s, no network, no model) via `scripts/check-page-tools.py`. Run after changing page scripts in `crates/core/src/cli.rs` or `crates/core/src/mcp.rs`.
+- **`scripts/check-cli-headless.sh`:** verifies one-shot `--headless` and persistent `--session` CLI page automation against real hidden Chromium on a local fixture server (~15 s, no focus, no network). Run after changing `crates/core/src/page_op.rs` or `HeadlessWorld` in `crates/app/src/cli.rs`.
 - **`scripts/break-live.sh`:** live break hunt (~7 min for all scenarios, or name specific ones: `scripts/break-live.sh 34-leave-dialog-control`). Each `scripts/break-live/*.sh` runs hostile user-shaped steps (`click-ui`, `click-dialog`, `HOOK`, `KILL_AT`, `RELAUNCH`) against `crates/app/tests/pages/break/`. Fails on panic, crash, hang, focus taken, cut-short plan, step failure, or `check BAD`. Scenarios with `KNOWN="#N"` report `KNOWN` while the bug still reproduces. `scripts/break-live.sh planted/p1-stray-page planted/p2-crash` must both FAIL. Logs and shots go to `target/break-live/<name>/`.
 
 ## How background mode works

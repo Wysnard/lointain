@@ -118,5 +118,35 @@
   "find": "page_op::check_automatable_tab(&t.url)?;",
   "replace": "let _ = &t.url;",
   "why": "HeadlessWorld page_tab stops rejecting native lointain:// tabs (Drift 17)"
+ },
+ {
+  "file": "crates/app/src/sleep.rs",
+  "find": "crate::ipc::on_slept(s, id.0);",
+  "replace": "let _ = id.0;",
+  "why": "live sleep::put_to_sleep stops failing in-flight ops with retry hint (F4)"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "if s.recovery.get(&id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {",
+  "replace": "if false && s.recovery.get(&id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {",
+  "why": "live target_engine_tab stops refusing page ops on already-crashed tab (F2)"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "if t.crashed {",
+  "replace": "if false && t.crashed {",
+  "why": "HeadlessWorld page_tab stops refusing page ops on already-crashed tab (F2)"
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "if !self.has_live_page(id) || self.is_stale_load_failure(id, &url) {",
+  "replace": "if !self.has_live_page(id) {",
+  "why": "live LoadFailedDetail skips stale-failure check and fails active goto B (F5)"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "HeadlessOpEvent::Crashed { tab: t } if *t == tab => {",
+  "replace": "HeadlessOpEvent::Crashed { tab: t } if false && *t == tab => {",
+  "why": "HeadlessWorld CompleteGoto settle drops Crashed events (F8)"
  }
 ]

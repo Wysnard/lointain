@@ -1,18 +1,18 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- page_automation::live_ page_automation::headless_ page_automation::drift_ page_automation::depth_headless_ page_automation::depth_shared_
-# defect: crates/app/src/ipc.rs:1281 edit: live Goto stops rejecting nonexistent explicit tab id
+# defect: crates/app/src/ipc.rs:1283 edit: live Goto stops rejecting nonexistent explicit tab id
 # exit: 101
-# digest: a330d19024b64873
-FAIL  page-automation-live-headless. a planted defect made the check fail at crates/app/src/ipc.rs:1281: edit: live Goto stops rejecting nonexistent explicit tab id (exit 101)
+# digest: 076d34030dcd1035
+FAIL  page-automation-live-headless. a planted defect made the check fail at crates/app/src/ipc.rs:1283: edit: live Goto stops rejecting nonexistent explicit tab id (exit 101)
 running 33 tests
-. 1/33
+.. 2/33
 page_automation::drift_06_goto_nonexistent_explicit_tab --- FAILED
-...............................
+..............................
 failures:
 
 ---- page_automation::drift_06_goto_nonexistent_explicit_tab stdout ----
 
-thread 'page_automation::drift_06_goto_nonexistent_explicit_tab' (44192230) panicked at crates/app/tests/engine_replay/page_automation.rs:1206:10:
+thread 'page_automation::drift_06_goto_nonexistent_explicit_tab' (44739531) panicked at crates/app/tests/engine_replay/page_automation.rs:1206:10:
 called `Result::unwrap()` on an `Err` value: Empty
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
