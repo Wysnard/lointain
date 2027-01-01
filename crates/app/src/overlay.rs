@@ -878,19 +878,34 @@ impl<H> OverlayRegistry<H> {
 
     /// Re-raises every currently attached higher-tier child overlay (including [`Overlay::Bar`]
     /// when up and attached) in ascending [`Overlay::STACK_ORDER`] so raising a lower-tier overlay
-    /// never covers a higher tier. No-op for standalone [`Overlay::Quick`] or top-tier `Bar`.
+    /// never covers a higher tier. Full-window overlays (`FullWindowHud` and `Bar`) refresh to the
+    /// current `placer.window_bounds()` so a simultaneous resize + raise never flashes stale bounds.
+    /// No-op for standalone [`Overlay::Quick`] or top-tier `Bar`.
     fn restack_above(&mut self, raised: Overlay, placer: &mut impl OverlayPlacer<H>)
     where
         H: OverlayHandle,
     {
         let Some(base_tier) = raised.stack_tier() else { return };
+        let mut cached_bounds: Option<[f64; 4]> = None;
         for o in Overlay::STACK_ORDER {
             let Some(tier) = o.stack_tier() else { continue };
             if tier <= base_tier {
                 continue;
             }
             match o.kind() {
-                OverlayKind::FullWindowHud | OverlayKind::ChildPanel => {
+                OverlayKind::FullWindowHud => {
+                    if self.slot(o).attached
+                        && let Some(w) = self.slot(o).window.as_ref()
+                    {
+                        let rect = *cached_bounds.get_or_insert_with(|| placer.window_bounds());
+                        if placer.place(o, w, Some(rect), true) {
+                            self.slot_mut(o).rect = Some(rect);
+                        } else {
+                            self.slot_mut(o).attached = false;
+                        }
+                    }
+                }
+                OverlayKind::ChildPanel => {
                     if self.slot(o).attached
                         && let Some(rect) = self.slot(o).rect
                         && let Some(w) = self.slot(o).window.as_ref()
@@ -902,11 +917,14 @@ impl<H> OverlayRegistry<H> {
                 OverlayKind::SharedBar => {
                     if self.bar.up
                         && self.slot(Overlay::Bar).attached
-                        && let Some(rect) = self.bar.over
                         && let Some(w) = self.slot(Overlay::Bar).window.as_ref()
                     {
-                        if placer.place(Overlay::Bar, w, Some(rect), true) {
-                            if let Some(n) = w.window_number() {
+                        let rect = *cached_bounds.get_or_insert_with(|| placer.window_bounds());
+                        let placed = placer.place(Overlay::Bar, w, Some(rect), true);
+                        let number = placed.then(|| w.window_number()).flatten();
+                        if placed {
+                            self.bar.over = Some(rect);
+                            if let Some(n) = number {
                                 placer.host(OverlayHostEffect::BarOverlay(n, true));
                             }
                         } else {
@@ -1109,8 +1127,11 @@ impl<H> OverlayRegistry<H> {
                         waiting_for_window: false,
                     };
                 }
+                let was_pending = self.slot(o).pending_show;
                 let win_num = if let Some(w) = self.slot(o).window.as_ref() {
-                    placer.show_standalone(o, w, true);
+                    if !was_pending || w.window_number().is_some() {
+                        placer.show_standalone(o, w, true);
+                    }
                     w.window_number()
                 } else {
                     None
@@ -1129,7 +1150,7 @@ impl<H> OverlayRegistry<H> {
                     self.slot_mut(o).pending_show = true;
                     self.schedule_ready_retry(o, placer);
                     StandaloneStep {
-                        placed_step: true,
+                        placed_step: !was_pending,
                         window_number: None,
                         waiting_for_window: true,
                     }
@@ -3142,18 +3163,29 @@ mod tests {
         );
         assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(n_bar, true)]);
 
-        // 6. Raising a HUD (Status, Transient) while Bar (Modal) is open also keeps Bar on top!
+        // 6. Raising a HUD (Status, Transient) while Bar (Modal) is open also keeps Bar on top,
+        //    and picks up fresh window bounds on simultaneous resize + raise without a second place!
+        let full = [0.0, 0.0, 2560.0, 1080.0];
+        placer.bounds = full;
         placer.clear_log();
         let status_raise = reg.step_hud(Overlay::Status, HudPresentation::visible(true), &mut placer);
         assert!(status_raise.placed_step && status_raise.attached);
         assert_eq!(
             placer.places,
             vec![
-                (Overlay::Status, Some(whole), true),
-                (Overlay::Bar, Some(whole), true),
+                (Overlay::Status, Some(full), true),
+                (Overlay::Bar, Some(full), true),
             ]
         );
         assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(n_bar, true)]);
+        assert!(!reg.bar_outgrown(full), "restack_above updated bar.over to fresh bounds");
+        // Subsequent sync_bar at the same resized bounds does zero duplicate work!
+        placer.clear_log();
+        assert!(!reg.sync_bar(true, false, &mut placer).placed_step);
+        assert!(placer.places.is_empty() && placer.host_effects.is_empty());
+        placer.bounds = whole;
+        let _ = reg.sync_bar(true, false, &mut placer);
+        let _ = reg.step_hud(Overlay::Status, HudPresentation::visible(true), &mut placer);
 
         // 7. Page switch / display resync (`mark_all_child_unattached`) followed by ascending-tier
         //    frame placement raises EVERY visible overlay ONCE with ZERO duplicate Bar or child raises!
@@ -3293,7 +3325,7 @@ mod tests {
         assert_eq!(reg.step_standalone(Overlay::Quick, None, &mut placer), StandaloneStep::default());
         assert!(placer.opens.is_empty() && placer.standalone_shows.is_empty() && placer.host_effects.is_empty());
 
-        // 2. Open while unnumbered -> opens window, calls show_standalone(true), marks pending_show, schedules retry.
+        // 2. Open while unnumbered -> opens window, calls show_standalone(true) once, marks pending_show, schedules retry.
         let s1 = reg.step_standalone(Overlay::Quick, Some(f1), &mut placer);
         assert_eq!(s1, StandaloneStep { placed_step: true, window_number: None, waiting_for_window: true });
         assert_eq!(placer.opens, vec![Overlay::Quick]);
@@ -3301,6 +3333,23 @@ mod tests {
         assert!(placer.host_effects.is_empty());
         assert_eq!(placer.wakes_after, vec![WINDOW_OPEN_WAKE, WINDOW_READY_RETRY]);
         assert!(reg.is_overlay_shown_or_placed(Overlay::Quick));
+
+        // 2b. Retry while still unnumbered does NOT spam show_standalone(true), only schedules retry wake.
+        placer.clear_log();
+        let s1_retry = reg.step_standalone(Overlay::Quick, Some(f1), &mut placer);
+        assert_eq!(s1_retry, StandaloneStep { placed_step: false, window_number: None, waiting_for_window: true });
+        assert!(placer.standalone_shows.is_empty() && placer.host_effects.is_empty());
+        assert_eq!(placer.wakes_after, vec![WINDOW_READY_RETRY]);
+
+        // 2c. Cancelling while still pending_show orders the standalone window hidden cleanly.
+        placer.clear_log();
+        let s1_cancel = reg.step_standalone(Overlay::Quick, None, &mut placer);
+        assert_eq!(s1_cancel, StandaloneStep { placed_step: true, window_number: None, waiting_for_window: false });
+        assert_eq!(placer.standalone_shows, vec![(Overlay::Quick, false)]);
+        assert!(!reg.is_overlay_shown_or_placed(Overlay::Quick));
+
+        // Re-request show before binding window number.
+        let _ = reg.step_standalone(Overlay::Quick, Some(f1), &mut placer);
 
         // 3. Bind window number -> emits QuickWindow(n, Some(f1)) and records rect.
         let n_quick = placer.bind_window_number(Overlay::Quick);
