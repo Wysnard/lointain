@@ -106,5 +106,47 @@
   "find": "if egress.revocations() == self.revocations {",
   "replace": "if true {",
   "why": "a link yes survives a newly sensitive read"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "IpcRequest::Eval { .. } if is_task => Err(AGENT_EVAL_REFUSED),",
+  "replace": "IpcRequest::Eval { .. } if false => Err(AGENT_EVAL_REFUSED),",
+  "why": "a bar task runs its own script past every gate"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "                        note_agent_read_url(s, r.fid, r.tab, &r.tok, &r.url);\n",
+  "replace": "",
+  "why": "a click, typing or wait answer is not counted as a read"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "        let serving = tag.as_ref().map(|(token, tab)| Serving::start(token.clone(), *tab));",
+  "replace": "        let serving = tag.as_ref().map(|_| ());",
+  "why": "a press allowed by a yes serves no run, so its answer is not a read"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "if agent_policy::is_leaving(&page_url, s.pages.pending(TabId(id))) {\n                        let _ = reply.send(IpcResponse::err(agent_policy::TYPE_ORIGIN_MOVED));",
+  "replace": "if false {\n                        let _ = reply.send(IpcResponse::err(agent_policy::TYPE_ORIGIN_MOVED));",
+  "why": "typing is sent to a page on its way to another origin"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "if agent_policy::is_leaving(&page_url, s.pages.pending(TabId(id))) {\n                        let _ = reply.send(IpcResponse::err(agent_policy::CLICK_ORIGIN_MOVED));",
+  "replace": "if false {\n                        let _ = reply.send(IpcResponse::err(agent_policy::CLICK_ORIGIN_MOVED));",
+  "why": "a click is weighed on a page on its way to another origin"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "            s.pages.pending(TabId(op.tab())),\n",
+  "replace": "            None,\n",
+  "why": "the mouse, text and Enter checkpoints ignore a navigation under way"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "        pending_url.as_deref(),\n",
+  "replace": "        None,\n",
+  "why": "the weigh ignores a navigation under way"
  }
 ]

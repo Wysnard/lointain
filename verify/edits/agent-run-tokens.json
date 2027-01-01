@@ -67,8 +67,8 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "    fn drop(&mut self) {\n        SERVING.with(|r| *r.borrow_mut() = None);",
-  "replace": "    fn drop(&mut self) {",
+  "find": "        let before = self.0.take();\n        SERVING.with(|r| *r.borrow_mut() = before);",
+  "replace": "        let _ = self.0.take();",
   "why": "the run's tag stays for the person's next command"
  },
  {

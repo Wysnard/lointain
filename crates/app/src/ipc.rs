@@ -527,14 +527,16 @@ struct ActionGuard {
     caller: Arc<AtomicBool>,
 }
 
-/// Active bar-task read operation context used to re-taint `EgressGuard` on completion ONLY if the
-/// tab navigated to a different origin mid-read (avoiding duplicate cookie probes on same origin,
-/// while catching mid-read navigation on both successful answers and thrown JS exceptions).
+/// A bar task's operation whose answer holds something of the page. A read was noted at dispatch and
+/// is noted again on completion only if the tab went to another origin meanwhile (no second cookie
+/// probe otherwise). A click, a typing or a wait (`when_answered`) is a read once it is answered.
 struct ReadRun {
     fid: lointain_core::FolderId,
     tab: TabId,
     tok: String,
-    dispatch_origin: Option<String>,
+    /// The tab's address at dispatch.
+    url: String,
+    when_answered: bool,
 }
 
 enum ActiveOp {
@@ -701,18 +703,18 @@ fn note_agent_read(s: &mut State, fid: lointain_core::FolderId, tab: TabId, toke
 /// The run a request is being dispatched for, set for the length of one scope: dropped on every
 /// path out (an early refusal included), so no later op of the person's carries a run's tag or
 /// keeps a copy of its token.
-struct Serving;
+struct Serving(RunTag);
 
 impl Serving {
     fn start(token: String, tab: Option<TabId>) -> Serving {
-        SERVING.with(|r| *r.borrow_mut() = Some((token, tab)));
-        Serving
+        Serving(SERVING.with(|r| r.borrow_mut().replace((token, tab))))
     }
 }
 
 impl Drop for Serving {
     fn drop(&mut self) {
-        SERVING.with(|r| *r.borrow_mut() = None);
+        let before = self.0.take();
+        SERVING.with(|r| *r.borrow_mut() = before);
     }
 }
 
@@ -767,7 +769,10 @@ fn step_ops(mut step: impl FnMut(ActiveOp, &mut Vec<ActiveOp>)) {
     let ops = OPS.with(|o| std::mem::take(&mut *o.borrow_mut()));
     for (tag, op) in ops {
         let mut stepped = Vec::new();
+        // What a step starts (a press after its yes) serves the same run.
+        let serving = tag.as_ref().map(|(token, tab)| Serving::start(token.clone(), *tab));
         step(op, &mut stepped);
+        drop(serving);
         next_ops.extend(stepped.into_iter().map(|o| (tag.clone(), o)));
     }
     OPS.with(|o| o.borrow_mut().extend(next_ops));
@@ -825,7 +830,9 @@ fn apply_page_effects(
                 wake = Some(wake.map_or(d, |cur| cur.min(d)));
             }
             OpEffect::Complete(resp) => {
-                // Re-taint on completion for every read op (`Eval`, `Text`, `Screenshot`, `Snapshot`),
+                // A click, a typing or a wait answers with the page's words: the run has now read
+                // the page it was sent to, and the one it ends on.
+                // Re-taint on completion for every read op (`Text`, `Screenshot`, `Snapshot`),
                 // including error/exception answers (a thrown JS exception can carry page text),
                 // when the tab moved to a different origin since dispatch (G2). A snapshot also
                 // names the page it read, and that one is looked at again even on the same origin:
@@ -834,7 +841,11 @@ fn apply_page_effects(
                     && s.runs.folder(&r.tok, &s.b) == Some(r.fid)
                 {
                     let tab_url = s.b.tab(r.tab).map(|t| t.url.clone()).unwrap_or_default();
-                    let moved = agent_policy::should_retaint_on_read_complete(r.dispatch_origin.as_deref(), &tab_url);
+                    let sent_to = lointain_core::agent_egress::origin_of(&r.url);
+                    if r.when_answered {
+                        note_agent_read_url(s, r.fid, r.tab, &r.tok, &r.url);
+                    }
+                    let moved = agent_policy::should_retaint_on_read_complete(sent_to.as_deref(), &tab_url);
                     if moved {
                         note_agent_read_url(s, r.fid, r.tab, &r.tok, &tab_url);
                     }
@@ -871,12 +882,13 @@ fn start_page_op_raw(
 ) -> (Option<ActiveOp>, Option<Duration>) {
     let origin = Instant::now();
     let is_snapshot = matches!(req, PageRequest::Snapshot { .. });
-    let read_run = if agent_policy::is_page_request_read(&req) {
+    let when_answered = agent_policy::answer_carries_page_words(&req);
+    let read_run = if when_answered || agent_policy::is_page_request_read(&req) {
         SERVING.with(|r| r.borrow().clone()).and_then(|(tok, t)| {
             let fid = s.runs.folder(&tok, &s.b)?;
             let read_tab = t.unwrap_or(TabId(tab));
-            let dispatch_origin = s.b.tab(read_tab).and_then(|tb| lointain_core::agent_egress::origin_of(&tb.url));
-            crate::agent_rows::is_task(s, fid).then(|| ReadRun { fid, tab: read_tab, tok, dispatch_origin })
+            let url = s.b.tab(read_tab).map(|tb| tb.url.clone()).unwrap_or_default();
+            crate::agent_rows::is_task(s, fid).then(|| ReadRun { fid, tab: read_tab, tok, url, when_answered })
         })
     } else {
         None
@@ -926,6 +938,7 @@ fn step_page_active(
             stage,
             &guard.pin,
             &current_url,
+            s.pages.pending(TabId(op.tab())),
             text,
             guard.caller.load(Ordering::Acquire),
             click_already_done,
@@ -1080,10 +1093,12 @@ fn weighed(
     };
     let type_context = origin_pin.as_ref().zip(type_text);
     let egress = s.runs.egress(fid).map(|g| approval.as_ref().map_or_else(|| g.clone(), |a| a.seen_by(g)));
+    let pending_url = tab.and_then(|t| s.pages.pending(TabId(t))).map(str::to_string);
     let decision = agent_policy::decide_weigh(
         caller.load(Ordering::Acquire),
         said,
         current_url.clone(),
+        pending_url.as_deref(),
         type_context,
         yes.as_ref(),
         egress.as_ref(),
@@ -1419,6 +1434,10 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                         return false;
                     }
                     let page_url = s.b.tab(TabId(id)).map(|t| t.url.clone()).unwrap_or_default();
+                    if agent_policy::is_leaving(&page_url, s.pages.pending(TabId(id))) {
+                        let _ = reply.send(IpcResponse::err(agent_policy::TYPE_ORIGIN_MOVED));
+                        return false;
+                    }
                     let pin = TypeOriginPin::from_url(&page_url);
                     let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
                     let req = IpcRequest::Type { tab: Some(id), target, text: text.clone(), clear, submit };
@@ -1444,7 +1463,12 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 // `WeighDecision::Proceed` pins `ActionGuard` to the weighed page's URL/origin through `ClickResolve`.
                 page @ IpcRequest::Click { .. } if is_task => {
                     let _serving = Serving::start(token.0, tab);
-                    if target_engine_tab(s, tab.map(|t| t.0), &reply).is_none() {
+                    let Some(id) = target_engine_tab(s, tab.map(|t| t.0), &reply) else {
+                        return false;
+                    };
+                    let page_url = s.b.tab(TabId(id)).map(|t| t.url.clone()).unwrap_or_default();
+                    if agent_policy::is_leaving(&page_url, s.pages.pending(TabId(id))) {
+                        let _ = reply.send(IpcResponse::err(agent_policy::CLICK_ORIGIN_MOVED));
                         return false;
                     }
                     let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();

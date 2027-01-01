@@ -19,8 +19,8 @@
  },
  {
   "file": "crates/core/src/agent_policy.rs",
-  "find": "if is_task && matches!(req, IpcRequest::Press { .. }) {",
-  "replace": "if false && is_task && matches!(req, IpcRequest::Press { .. }) {",
+  "find": "IpcRequest::Press { .. } if is_task => Err(AGENT_PRESS_REFUSED),",
+  "replace": "IpcRequest::Press { .. } if false => Err(AGENT_PRESS_REFUSED),",
   "why": "G3 bar-task raw Press refusal is bypassed"
  },
  {
@@ -112,5 +112,29 @@
   "find": "            seen.confirm(&self.key);\n",
   "replace": "",
   "why": "a link yes is never honoured, so a risky link asks for ever"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "IpcRequest::Eval { .. } if is_task => Err(AGENT_EVAL_REFUSED),",
+  "replace": "IpcRequest::Eval { .. } if false => Err(AGENT_EVAL_REFUSED),",
+  "why": "a bar task runs its own script past every gate"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "PageRequest::Click { .. } | PageRequest::Type { .. } => true,",
+  "replace": "PageRequest::Click { .. } => true,",
+  "why": "a typed field's value reaches the agent without counting as a read"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "pending_url.is_some_and(|to| agent_egress::origin_of(to) != agent_egress::origin_of(current_url))",
+  "replace": "{ let _ = (current_url, pending_url); false }",
+  "why": "a navigation already under way to another origin is ignored"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "return WeighDecision::HoldEgress { hold, pin: type_context.map(|(pin, _)| pin.clone()) };",
+  "replace": "return WeighDecision::HoldEgress { hold, pin: None };",
+  "why": "a link hold drops a typing's origin pin"
  }
 ]

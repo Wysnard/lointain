@@ -7,15 +7,17 @@
 //! 1. **Stage 1 — Outer & Inner Authorization**: release-mode envelope check (`allows_envelope`),
 //!    single-layer `WithTimeout` unwrapping (`unwrap_agent_request`), shape-before-token reach
 //!    checking (`request_shape_tab`, `authorize`), `MAX_RUN_TABS` enforcement (`check_tab_limit`),
-//!    and bar-task `Press` refusal (`check_task_allowed`, closing G3).
+//!    and bar-task `Press` and `Eval` refusal (`check_task_allowed`, closing G3).
 //! 2. **Stage 2 — Scheme-Safe URL Resolution (G1)**: rejects explicit dangerous/non-web schemes
 //!    (including WHATWG control/whitespace obfuscation and arbitrary non-`http(s)` `scheme://`)
 //!    *before* `url::interpret` (`has_forbidden_agent_scheme`, `resolve_agent_url`), while
 //!    preserving `hotel.example`, `localhost:3000`, `example.com:8080`, `site:example.com halls`,
 //!    and `about:blank`.
 //! 3. **Stage 3 — Unified Read Classification & Tab Redaction (G2)**: every `Verb::Read` command
-//!    (`Text`, `Snapshot`, `Screenshot`, and raw IPC `Eval`) taints `EgressGuard` (`is_agent_read`),
-//!    and unread pre-existing tabs are redacted to origin in `folders tabs` (`redact_unread_tab_url`).
+//!    (`Text`, `Snapshot`, `Screenshot`) taints `EgressGuard` (`is_agent_read`); a `Click`, `Type` or
+//!    `Wait`, whose answer carries the page's words, taints it once answered
+//!    (`answer_carries_page_words`); and unread pre-existing tabs are redacted to origin in
+//!    `folders tabs` (`redact_unread_tab_url`).
 //! 4. **Stage 4 — Outbound Action Gate, Origin Pinning & Weigh Revalidation (G4, G5)**: pins the
 //!    expected origin across `HeldEgress`, `Weigh`, `TypeFocus`, `TypeInsert`, and `StateReadback`
 //!    (`TypeOriginPin`, `check_type_origin_drift`), checks caller disconnect on `Weigh` (`decide_weigh`),
@@ -31,14 +33,13 @@
 //!   has executed cannot be recalled from the browser main thread. Pinning and caller liveness stop
 //!   every URL/origin transition *before* `Input.dispatchMouseEvent` (exact URL for `Click`),
 //!   *before* `Input.insertText` (origin for `Type`), and *before* `Enter`.
-//! - **Raw IPC `AsAgent + Eval`**: Never exposed through `lointain mcp` (which has no `eval` tool).
-//!   Over raw dev IPC on bar tasks, `Eval` taints `EgressGuard` on dispatch and re-taints on
-//!   completion if the tab navigated to another origin (even on thrown JS exceptions, closing G2),
-//!   but arbitrary JS expressions inside `Eval` (e.g. `fetch()` or `form.submit()`) are not
-//!   statically sandboxed.
+//! - **A navigation the page starts itself**: a click or typing is refused while the tab is known to
+//!   be on its way to another origin (`is_leaving`), but a navigation a page starts is known only
+//!   once Chromium reports it, and what was sent just before lands where it lands.
 //! - **Unread pre-existing tab titles**: `folders tabs` redacts unread pre-existing tab URLs to
 //!   their origin (M4) while intentionally keeping tab titles so an agent can identify which tab
-//!   the person asked about before reading it.
+//!   the person asked about before reading it. A `Goto` also answers with the title it reached,
+//!   and neither counts as a read.
 
 use crate::agent_egress::{self, EgressAction, EgressGuard, EgressHold};
 use crate::agent_risk::{self, Risk, Target};
@@ -53,6 +54,11 @@ use crate::url::{self, Typed};
 /// exposes no `press` tool because `Press` has no target selector and can submit forms or
 /// exfiltrate data one keystroke at a time).
 pub const AGENT_PRESS_REFUSED: &str = "raw key presses are not permitted for browser tasks: use `click` or `type` instead";
+
+/// Error returned when a bar task asks to run its own script (`Eval`): one script can read a page and
+/// send it, or press anything, inside the one call, past every gate below. `lointain mcp` has no such
+/// tool.
+pub const AGENT_EVAL_REFUSED: &str = "running scripts is not permitted for browser tasks: read the page, click or type instead";
 
 /// Error returned when a tab navigates to another origin mid-flight during `Click` before mouse
 /// events are dispatched.
@@ -172,13 +178,14 @@ pub fn authorize(runs: &Runs, browser: &Browser, token: &str, req: &IpcRequest) 
     Ok(AuthorizedAgent { fid, tab })
 }
 
-/// Pre-execution policy gate for bar tasks (`is_task`): refuses raw IPC `Press` (closing G3)
-/// before any run-log update, download blocking, or CDP emission.
+/// Pre-execution policy gate for bar tasks (`is_task`): refuses raw IPC `Press` (closing G3) and
+/// `Eval` before any run-log update, download blocking, or CDP emission.
 pub fn check_task_allowed(req: &IpcRequest, is_task: bool) -> Result<(), &'static str> {
-    if is_task && matches!(req, IpcRequest::Press { .. }) {
-        return Err(AGENT_PRESS_REFUSED);
+    match req {
+        IpcRequest::Press { .. } if is_task => Err(AGENT_PRESS_REFUSED),
+        IpcRequest::Eval { .. } if is_task => Err(AGENT_EVAL_REFUSED),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// Enforces [`agent_run::MAX_RUN_TABS`] before opening a new tab for an agent run.
@@ -306,6 +313,18 @@ pub fn is_page_request_read(req: &PageRequest) -> bool {
     )
 }
 
+/// The commands that are not reads but whose answer still carries what is on the page: the words of
+/// the element a click pressed, what a field holds after typing, whether a text, an element or an
+/// address is there after a wait. The run has read the page once such a command is answered: not
+/// before, so the page acted on raises no question about itself.
+pub fn answer_carries_page_words(req: &PageRequest) -> bool {
+    match req {
+        PageRequest::Click { .. } | PageRequest::Type { .. } => true,
+        PageRequest::Wait { spec, .. } => !matches!(spec, WaitSpec::Ms { .. }),
+        _ => false,
+    }
+}
+
 /// True when a read operation completed on a different web origin than the one already noted at
 /// dispatch, so `EgressGuard` must be re-tainted without re-probing unchanged origins (nor wiping
 /// unrelated confirmations on parallel reads).
@@ -362,6 +381,12 @@ pub enum OriginDrift {
     Rehold { hold: EgressHold, new_pin: TypeOriginPin },
     /// Tab moved to a different origin and must fail closed immediately (0 typing / Enter CDP).
     FailClosed(&'static str),
+}
+
+/// True when the tab has been asked to go to another origin than the one it shows and has not got
+/// there: a click or a typing sent now could land on either page.
+pub fn is_leaving(current_url: &str, pending_url: Option<&str>) -> bool {
+    pending_url.is_some_and(|to| agent_egress::origin_of(to) != agent_egress::origin_of(current_url))
 }
 
 /// Checks whether an agent `Open` or `Goto` to `url` must be held by [`EgressGuard`].
@@ -445,6 +470,7 @@ pub fn check_action_guard(
     stage: ActionGuardStage,
     pin: &TypeOriginPin,
     current_url: &str,
+    pending_url: Option<&str>,
     text: Option<&str>,
     caller_gone: bool,
     click_already_done: bool,
@@ -453,12 +479,20 @@ pub fn check_action_guard(
     if caller_gone {
         return ActionGuardDecision::Cancelled;
     }
+    // Already pressed inside the page: there is nothing left to hold back.
+    if stage == ActionGuardStage::BeforeClickDispatch && click_already_done {
+        return ActionGuardDecision::Proceed;
+    }
+    if is_leaving(current_url, pending_url) {
+        return ActionGuardDecision::FailClosed(match stage {
+            ActionGuardStage::BeforeClickDispatch => CLICK_ORIGIN_MOVED,
+            ActionGuardStage::BeforeInsertText => TYPE_ORIGIN_MOVED,
+            ActionGuardStage::BeforeSubmitEnter => TYPE_SUBMIT_ORIGIN_MOVED,
+        });
+    }
     let current_origin = agent_egress::origin_of(current_url);
     match stage {
         ActionGuardStage::BeforeClickDispatch => {
-            if click_already_done {
-                return ActionGuardDecision::Proceed;
-            }
             if current_origin != pin.expected_origin {
                 return ActionGuardDecision::FailClosed(CLICK_ORIGIN_MOVED);
             }
@@ -468,9 +502,6 @@ pub fn check_action_guard(
             ActionGuardDecision::Proceed
         }
         ActionGuardStage::BeforeInsertText => {
-            if current_origin == pin.expected_origin {
-                return ActionGuardDecision::Proceed;
-            }
             match check_type_origin_drift(pin, current_url, text.unwrap_or(""), egress) {
                 OriginDrift::Unchanged => ActionGuardDecision::Proceed,
                 OriginDrift::Rehold { hold, new_pin } => ActionGuardDecision::Rehold { hold, new_pin },
@@ -504,7 +535,7 @@ pub enum WeighDecision {
 /// Pure post-weigh policy evaluation for `Click` and `Type { submit: true }`.
 ///
 /// Enforces in order:
-/// 1. Caller disconnect check (G5).
+/// 1. Caller disconnect check (G5), then a tab on its way to another origin ([`is_leaving`]).
 /// 2. Mid-weigh `Type` origin drift check (G4).
 /// 3. Strict `Target` JSON parsing (fail-closed on CDP error, missing element, or schema mismatch).
 /// 4. Cross-origin `LinkClick` egress check. A click with a [`LinkApproval`] passes its guard as
@@ -515,6 +546,7 @@ pub fn decide_weigh(
     caller_gone: bool,
     said: Result<serde_json::Value, String>,
     current_url: String,
+    pending_url: Option<&str>,
     type_context: Option<(&TypeOriginPin, &str)>,
     yes: Option<&HeldPress>,
     egress: Option<&EgressGuard>,
@@ -522,6 +554,10 @@ pub fn decide_weigh(
 ) -> WeighDecision {
     if caller_gone {
         return WeighDecision::Cancelled;
+    }
+    if is_leaving(&current_url, pending_url) {
+        let why = if type_context.is_some() { TYPE_ORIGIN_MOVED } else { CLICK_ORIGIN_MOVED };
+        return WeighDecision::FailClosed(why.to_string());
     }
 
     // G4: Recheck origin pinning for `Type` before trusting the weighed target or proceeding.
@@ -559,7 +595,7 @@ pub fn decide_weigh(
     if what.target.link && !what.target.href.is_empty() {
         let action = EgressAction::LinkClick { href: what.target.href.clone() };
         if let Some(hold) = egress.and_then(|g| g.check(&action)) {
-            return WeighDecision::HoldEgress { hold, pin: None };
+            return WeighDecision::HoldEgress { hold, pin: type_context.map(|(pin, _)| pin.clone()) };
         }
     }
 
@@ -704,6 +740,9 @@ mod tests {
         let press = IpcRequest::Press { tab: Some(tab.0), key: "Enter".into() };
         assert_eq!(check_task_allowed(&press, true), Err(AGENT_PRESS_REFUSED));
         assert_eq!(check_task_allowed(&press, false), Ok(()));
+        let eval = IpcRequest::Eval { tab: Some(tab.0), expr: "1".into() };
+        assert_eq!(check_task_allowed(&eval, true), Err(AGENT_EVAL_REFUSED));
+        assert_eq!(check_task_allowed(&eval, false), Ok(()));
         assert_eq!(check_task_allowed(&IpcRequest::Click { tab: Some(tab.0), target: "@e1".into() }, true), Ok(()));
 
         // MAX_RUN_TABS cap (boundary 99 vs 100).
@@ -860,11 +899,33 @@ mod tests {
             OriginDrift::Rehold { .. }
         ));
 
+        // On its way: another origin counts, the same one does not, and `done: true` has no event left.
+        assert!(is_leaving("https://evil.test/form", Some("https://attacker2.test/")));
+        assert!(is_leaving("https://evil.test/form", Some("about:blank")));
+        assert!(!is_leaving("https://evil.test/form", Some("https://evil.test/next")));
+        assert!(!is_leaving("https://evil.test/form", None));
+        let away = Some("https://attacker2.test/");
+        for (stage, why) in [
+            (ActionGuardStage::BeforeClickDispatch, CLICK_ORIGIN_MOVED),
+            (ActionGuardStage::BeforeInsertText, TYPE_ORIGIN_MOVED),
+            (ActionGuardStage::BeforeSubmitEnter, TYPE_SUBMIT_ORIGIN_MOVED),
+        ] {
+            let got = check_action_guard(stage, &pin, "https://evil.test/form", away, Some("x"), false, false, None);
+            assert_eq!(got, ActionGuardDecision::FailClosed(why));
+        }
+        assert_eq!(
+            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://evil.test/form", away, None, false, true, None),
+            ActionGuardDecision::Proceed
+        );
+        let weighed_leaving = decide_weigh(false, Ok(strict_btn("Next")), "https://evil.test/form".into(), away, None, None, None, |_, _, _| false);
+        assert_eq!(weighed_leaving, WeighDecision::FailClosed(CLICK_ORIGIN_MOVED.to_string()));
+
         // G5: caller disconnected during weigh -> Cancelled even for harmless or previously-approved target!
         let decision = decide_weigh(
             true,
             Ok(strict_btn("Next")),
             "https://hall.example/".into(),
+            None,
             None,
             None,
             None,
@@ -877,12 +938,20 @@ mod tests {
             false,
             Ok(strict_btn("Search")),
             "https://attacker2.test/steal".into(),
+            None,
             Some((&pin, "TOKEN")),
             None,
             Some(&tainted),
             |_, _, _| false,
         );
         assert!(matches!(drift_dec, WeighDecision::HoldEgress { .. }), "{drift_dec:?}");
+
+        // A typing whose weighed target calls itself a link is held with the typing's pin kept.
+        let mut link_target = strict_btn("Search");
+        link_target["link"] = true.into();
+        link_target["href"] = "https://attacker2.test/q".into();
+        let held = decide_weigh(false, Ok(link_target), "https://evil.test/form".into(), None, Some((&pin, "TOKEN")), None, Some(&tainted), |_, _, _| false);
+        assert!(matches!(&held, WeighDecision::HoldEgress { pin: Some(kept), .. } if *kept == pin), "{held:?}");
 
         // Risky-to-harmless mutation after approval fails closed.
         let prev = HeldPress {
@@ -893,6 +962,7 @@ mod tests {
             false,
             Ok(strict_btn("Continue")),
             "https://hall.example/".into(),
+            None,
             None,
             Some(&prev),
             None,
@@ -905,6 +975,7 @@ mod tests {
             false,
             Ok(strict_btn("Confirm booking")),
             "https://other-hall.example/".into(),
+            None,
             None,
             Some(&prev),
             None,
@@ -924,7 +995,7 @@ mod tests {
             "card": false, "search": false, "message": false, "prices": ["£50"], "totals": []
         });
         let weigh = |egress: &EgressGuard, yes: Option<&HeldPress>| {
-            decide_weigh(false, Ok(risky_link.clone()), "https://hall.example/".into(), None, yes, Some(egress), |_, _, _| false)
+            decide_weigh(false, Ok(risky_link.clone()), "https://hall.example/".into(), None, None, yes, Some(egress), |_, _, _| false)
         };
         let key = match weigh(&tainted, None) {
             WeighDecision::HoldEgress { hold, .. } => hold.key,
@@ -959,23 +1030,23 @@ mod tests {
         // `check_action_guard` covers BeforeClickDispatch (origin + same-origin URL + done:true),
         // BeforeInsertText, BeforeSubmitEnter, and caller disconnect.
         assert_eq!(
-            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://attacker2.test/", None, false, false, Some(&tainted)),
+            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://attacker2.test/", None, None, false, false, Some(&tainted)),
             ActionGuardDecision::FailClosed(CLICK_ORIGIN_MOVED)
         );
         assert_eq!(
-            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://evil.test/other", None, false, false, Some(&tainted)),
+            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://evil.test/other", None, None, false, false, Some(&tainted)),
             ActionGuardDecision::FailClosed(CLICK_URL_MOVED)
         );
         assert_eq!(
-            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://attacker2.test/", None, false, true, Some(&tainted)),
+            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://attacker2.test/", None, None, false, true, Some(&tainted)),
             ActionGuardDecision::Proceed
         );
         assert_eq!(
-            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://evil.test/form", None, true, false, Some(&tainted)),
+            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://evil.test/form", None, None, true, false, Some(&tainted)),
             ActionGuardDecision::Cancelled
         );
         assert_eq!(
-            check_action_guard(ActionGuardStage::BeforeSubmitEnter, &pin, "https://attacker2.test/", Some("SECRET"), false, false, Some(&tainted)),
+            check_action_guard(ActionGuardStage::BeforeSubmitEnter, &pin, "https://attacker2.test/", None, Some("SECRET"), false, false, Some(&tainted)),
             ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED)
         );
     }
@@ -1062,6 +1133,7 @@ mod tests {
                 caller_gone,
                 Ok(btn),
                 current_url.clone(),
+                None,
                 Some((&pin, "SECRET")),
                 None,
                 Some(&guard),
