@@ -124,5 +124,11 @@
     "find": "    let waiting = if is_held(jar) { Vec::new() } else { take_queued(jar) };\n",
     "replace": "    let waiting = take_queued(jar);\n",
     "why": "a held jar's profile coming up makes the pages that wait for release_jar"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    } else if is_held_key(from) {\n        left.remove(&to);\n",
+    "replace": "",
+    "why": "a kept page brought back is blocked for the page it replaces"
   }
 ]

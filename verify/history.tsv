@@ -9697,3 +9697,26 @@ ts	id	event	commit	hash	note	result
 2027-01-01T17:03:38Z	page-automation-live-headless	sync	51531574	109df712adfd7b75	Read the round 2 fix: the engine alone keeps the left list, worked out from what RunTabs drops, and Host::RunLeft and the app's copies are gone; a held jar's profile coming up makes no page; the check passes on it	holds
 2027-01-01T17:05:50Z	page-lifecycle-engine	mutate	51531574	d19dcb4da25bd9fc	killed 21, survived 0, invalid 0. 21 planted. Report in verify/mutation/page-lifecycle-engine.txt	killed 21 of 21
 2027-01-01T17:09:38Z	page-lifecycle-app	mutate	51531574	b4aed461506ca781	killed 36, survived 0, invalid 0. 36 planted. Report in verify/mutation/page-lifecycle-app.txt	killed 36 of 36
+2027-01-01T17:13:19Z	private-jars	run	04e4b6c8	56bd74b617565717	exit 0, 4.4 s	holds
+2027-01-01T17:13:24Z	private-jars	sync	04e4b6c8	56bd74b617565717	Read this branch's seam.rs, lib.rs and handlers.rs changes: none changes which jar a private page gets or when it is emptied; the check passes on it	holds
+2027-01-01T17:20:44Z	seam-replay	run	7ad27500	812965ebe9e8bd00	exit 0, 0.7 s	holds
+2027-01-01T17:20:45Z	seam-check	run	7ad27500	812965ebe9e8bd00	exit 0, 0.4 s	holds
+2027-01-01T17:20:45Z	seam-flows	run	7ad27500	c978dc7d9397f194	exit 0, 41.5 s	holds
+2027-01-01T17:21:27Z	seam-sweep	run	7ad27500	2443cbb53362dada	exit 0, 42.7 s	holds
+2027-01-01T17:22:10Z	private-no-leak	run	7ad27500	9ad2e5f591b4c967	exit 0, 14.3 s	holds
+2027-01-01T17:22:25Z	private-flow	run	7ad27500	72882814e705b2c8	exit 0, 0.8 s	holds
+2027-01-01T17:22:26Z	jar-move-hint	run	7ad27500	0840ba13d1328df1	exit 0, 18.6 s	holds
+2027-01-01T17:22:45Z	leave-site-dialogs	run	7ad27500	d847227cc4974ea1	exit 0, 2 s	holds
+2027-01-01T17:22:48Z	task-run-tabs	run	7ad27500	448aad8835002b54	exit 0, 1.7 s	holds
+2027-01-01T17:22:50Z	agent-words-kept	run	7ad27500	3147e82b950c0bc7	exit 0, 9.8 s	holds
+2027-01-01T17:23:00Z	engine-loading-and-scripts	run	7ad27500	ac95bfd322b418ea	exit 0, 0.4 s	holds
+2027-01-01T17:23:00Z	page-lifecycle-engine	run	7ad27500	f200a82c180eaf2b	exit 0, 0.3 s	holds
+2027-01-01T17:23:01Z	page-lifecycle-engine	sync	7ad27500	f200a82c180eaf2b	Read the round 3 fix in rekey_left_tab: a kept page coming back from hold decides what the tab's entry says, so the person's own page is not blocked for one it replaces; the check passes on it	holds
+2027-01-01T17:23:01Z	page-lifecycle-app	run	7ad27500	b4aed461506ca781	exit 0, 1.1 s	holds
+2027-01-01T17:23:03Z	app-page-lifecycle	run	7ad27500	e225bec470bc18db	exit 0, 0.5 s	holds
+2027-01-01T17:23:04Z	page-automation-live-headless	run	7ad27500	109df712adfd7b75	exit 0, 47.5 s	holds
+2027-01-01T17:28:18Z	page-lifecycle-engine	mutate	7ad27500	f200a82c180eaf2b	killed 22, survived 0, invalid 0. 22 planted. Report in verify/mutation/page-lifecycle-engine.txt	killed 22 of 22
+2027-01-01T17:34:55Z	private-jars	run	7ad27500	bf575f60a7138af7	exit 0, 5.6 s	holds
+2027-01-01T17:35:01Z	private-jars	sync	7ad27500	bf575f60a7138af7	Read this branch's seam.rs, lib.rs and handlers.rs changes: none changes which jar a private page gets or when it is emptied; the check passes on it	holds
+2027-01-01T17:42:27Z	page-lifecycle-engine	amend	7ad27500	f200a82c180eaf2b	was {"property":"Reserved engine TabKey ranges (CLOSING, LINGERING, HELD, LINK_PREVIEW, hidden helpers) are disjoint; one record holds what the engine knows of a page, which promote_tab moves and close_tab drops, and a closed page gets none; queued pages follow promote, close and drop_jar, and a poll leaves those a jar still keeps back; hold_tab on a missing page emits Busy(false); a page a run lets go of saves nothing until the person acts in it, whatever was done in it while the run had it, and held pages, a new page under the tab's id and a kept one under a new id keep what was noted; a held jar's profile coming up makes no page; a private session that ended reports no more downloads; event_tab_key purges every per-page event kind while sparing global events and Download; CLOSING saves nothing while LINGERING lets running downloads finish; and handle_site_cdp_result schedules freeze only for non-playing held busy answers","covers":"crates/engine/src/lib.rs,crates/engine/src/site_cdp.rs,crates/engine/src/loading.rs,crates/engine/src/page.rs,crates/engine/src/handlers.rs","command":"sh verify/cargo-test.sh -q -p lointain-engine --lib -- tests::reserved_key_ranges tests::run_tab_restrictions tests::what_is_known_of_a_page tests::silenced_closing_page tests::hold_tab_on_missing tests::drop_jar_and_end_private tests::lingering_page_silences tests::event_tab_key_purges tests::closing_page_saves_nothing site_cdp::tests::held_page_freeze_policy loading::tests::a_first_paint_is_told_from_the_rest","level":"bounded"} evidence: Review round 4: the claim did not say what the kept-link test and its planted edit prove	unchecked
+2027-01-01T17:42:27Z	page-lifecycle-engine	run	7ad27500	f200a82c180eaf2b	exit 0, 0.8 s	holds

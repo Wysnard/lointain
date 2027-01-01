@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-engine --lib -- tests::reserved_key_ranges tests::run_tab_restrictions tests::what_is_known_of_a_page tests::silenced_closing_page tests::hold_tab_on_missing tests::drop_jar_and_end_private tests::lingering_page_silences tests::event_tab_key_purges tests::closing_page_saves_nothing site_cdp::tests::held_page_freeze_policy loading::tests::a_first_paint_is_told_from_the_rest
 mutate page-lifecycle-engine
 files crates/engine/src/lib.rs, crates/engine/src/site_cdp.rs, crates/engine/src/page.rs
-planted 21 edits from the list you wrote.
-killed    21. The check failed on a planted defect.
+planted 22 edits from the list you wrote.
+killed    22. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     21 of 21 caught of the defects that ran, 100%.
+score     22 of 22 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -15,22 +15,23 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 every defect
   killed    crates/engine/src/lib.rs:127  edit: HELD and LINK_PREVIEW key ranges overlap at LINK_PREVIEW_BASE. exit 101
   killed    crates/engine/src/lib.rs:192  edit: CLOSING pages would no longer refuse new downloads. exit 101
-  killed    crates/engine/src/lib.rs:2075  edit: promote_tab forgets to rekey DOWNLOAD_TABS. exit 101
-  killed    crates/engine/src/lib.rs:2334  edit: hold_tab on a missing page never emits Busy(false). exit 101
-  killed    crates/engine/src/lib.rs:755  edit: emit fails to drop silenced events from CLOSING and LINGERING pages. exit 101
-  killed    crates/engine/src/lib.rs:710  edit: event_tab_key fails to purge LinkPreviewEscape for closed preview. exit 101
+  killed    crates/engine/src/lib.rs:2077  edit: promote_tab forgets to rekey DOWNLOAD_TABS. exit 101
+  killed    crates/engine/src/lib.rs:2336  edit: hold_tab on a missing page never emits Busy(false). exit 101
+  killed    crates/engine/src/lib.rs:757  edit: emit fails to drop silenced events from CLOSING and LINGERING pages. exit 101
+  killed    crates/engine/src/lib.rs:712  edit: event_tab_key fails to purge LinkPreviewEscape for closed preview. exit 101
   killed    crates/engine/src/site_cdp.rs:297  edit: held page freeze policy freezes playing held pages too. exit 101
   killed    crates/engine/src/lib.rs:216  edit: a page that saved nothing when closed saves again once held. exit 101
-  killed    crates/engine/src/lib.rs:2377  edit: close_tab leaks a held page's restriction. exit 101
-  killed    crates/engine/src/lib.rs:2073  edit: promote_tab leaves the page's record under its old key. exit 101
-  killed    crates/engine/src/lib.rs:2381  edit: close_tab keeps the page's record. exit 101
-  killed    crates/engine/src/lib.rs:2052  edit: a queued page is made under the key it no longer has. exit 101
-  killed    crates/engine/src/lib.rs:2375  edit: a closed page is still made. exit 101
-  killed    crates/engine/src/lib.rs:1822  edit: drop_jar leaves the dropped jar's pages queued. exit 101
-  killed    crates/engine/src/lib.rs:2082  edit: a poll takes the pages a held jar keeps back. exit 101
-  killed    crates/engine/src/lib.rs:1887  edit: an ended private session still reports its downloads. exit 101
+  killed    crates/engine/src/lib.rs:2380  edit: close_tab leaks a held page's restriction. exit 101
+  killed    crates/engine/src/lib.rs:2075  edit: promote_tab leaves the page's record under its old key. exit 101
+  killed    crates/engine/src/lib.rs:2384  edit: close_tab keeps the page's record. exit 101
+  killed    crates/engine/src/lib.rs:2054  edit: a queued page is made under the key it no longer has. exit 101
+  killed    crates/engine/src/lib.rs:2377  edit: a closed page is still made. exit 101
+  killed    crates/engine/src/lib.rs:1824  edit: drop_jar leaves the dropped jar's pages queued. exit 101
+  killed    crates/engine/src/lib.rs:2084  edit: a poll takes the pages a held jar keeps back. exit 101
+  killed    crates/engine/src/lib.rs:1889  edit: an ended private session still reports its downloads. exit 101
   killed    crates/engine/src/page.rs:44  edit: a closed page gets a record again. exit 101
   killed    crates/engine/src/page.rs:63  edit: a promoted preview is still taken for its window's preview. exit 101
   killed    crates/engine/src/lib.rs:200  edit: a page a run lets go of saves again. exit 101
   killed    crates/engine/src/lib.rs:200  edit: what was noted of a page while a run had it frees the page it lets go. exit 101
-  killed    crates/engine/src/lib.rs:1495  edit: a held jar's profile coming up makes the pages that wait for release_jar. exit 101
+  killed    crates/engine/src/lib.rs:1497  edit: a held jar's profile coming up makes the pages that wait for release_jar. exit 101
+  killed    crates/engine/src/lib.rs:221  edit: a kept page brought back is blocked for the page it replaces. exit 101
