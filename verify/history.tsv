@@ -9610,3 +9610,4 @@ ts	id	event	commit	hash	note	result
 2027-01-01T14:54:02Z	page-automation-live-headless	sync	7cc146e7	98238def52e79c53	Read the merge of main with #283 and #284 (agent policy gate in ipc.rs, agent cards): no transition of this change is touched; the check passes on the merged code	holds
 2027-01-01T14:54:02Z	surface-coordination-matrix	run	7cc146e7	404fdc3696d0f790	exit 0, 1 s	holds
 2027-01-01T14:54:03Z	surface-coordination-matrix	sync	7cc146e7	404fdc3696d0f790	Read the merge of main with #283 and #284 (agent policy gate in ipc.rs, agent cards): no transition of this change is touched; the check passes on the merged code	holds
+2027-01-01T15:26:21Z	seam-sweep	mutate	deaaac34	0cf56caad1aa17b1	killed 73, survived 27, invalid 0. 100 planted. Report in verify/mutation/seam-sweep.txt	killed 73 of 100
