@@ -6,7 +6,7 @@
   "why": "⇧⌘↵ opens a normal page"
  },
  {
-  "file": "crates/app/src/state/tabs.rs",
+  "file": "crates/app/src/page_lifecycle.rs",
   "find": "        self.engine.send(Command::EndPrivate);\n",
   "replace": "",
   "why": "ending never tells Chromium"
@@ -30,15 +30,15 @@
   "why": "Delete this space inside asks about the private Space instead of ending it"
  },
  {
-  "file": "crates/app/src/state/tabs.rs",
+  "file": "crates/app/src/page_lifecycle.rs",
   "find": "        self.release_held_private();\n",
   "replace": "",
   "why": "a closed private page kept for its text outlives the session"
  },
  {
-  "file": "crates/app/src/state/tabs.rs",
-  "find": "            if self.pages.is_live(*t) {\n                self.engine.send(Command::CloseTab(t.0));\n            }\n            self.forget_tab(*t, false);\n        }\n        // Nothing of",
-  "replace": "            self.forget_tab(*t, false);\n        }\n        // Nothing of",
+  "file": "crates/app/src/page_lifecycle.rs",
+  "find": "        for &t in closed {\n            self.close_and_forget_tab(t, false);\n        }",
+  "replace": "        for &t in closed {\n            self.forget_tab_state(t, false);\n        }",
   "why": "the session's open pages are never closed"
  }
 ]

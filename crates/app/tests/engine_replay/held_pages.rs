@@ -1358,4 +1358,22 @@ fn undo_and_reopen_close_link_preview_opened_from_neighbor_tab() {
         matches!((close_pos, promote_pos), (Some(c), Some(p)) if c < p),
         "neighbor LinkPreview must close before PromoteTab on reopen: {sent:?}"
     );
+
+    // 3. Plain (unheld) closed tab reopened via ⇧⌘T (`reopen_closed` without `install_restored_page`):
+    //    must still close an open LinkPreview from neighbor tab A before CreateTab/FocusPage.
+    let c = open(&mut rt, "https://plain-closed-c.example/");
+    rt.state.close(c);
+    deliver(&mut rt, &replay, Event::Busy { tab: HELD_BASE + 3, req: 3, busy: false });
+    assert!(rt.state.held.is_empty(), "plain closed tab was not held");
+    deliver(&mut rt, &replay, Event::LinkPreview { from: a.0, url: "https://preview-from-a-3.example/".into(), private: false });
+    let lp3 = rt.state.link_preview.as_ref().expect("third preview from A open").key;
+
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.reopen());
+    assert!(rt.state.link_preview.is_none(), "reopen (⇧⌘T) of unheld tab must close neighbor LinkPreview");
+    let close_pos = sent.iter().position(|c| c == &Command::CloseTab(lp3));
+    let create_pos = sent.iter().position(|c| matches!(c, Command::CreateTab { url, .. } if url == "https://plain-closed-c.example/"));
+    assert!(
+        matches!((close_pos, create_pos), (Some(c), Some(p)) if c < p),
+        "neighbor LinkPreview must close before CreateTab on unheld reopen: {sent:?}"
+    );
 }

@@ -1,0 +1,122 @@
+[
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if self.site_info.as_ref().is_some_and(|i| i.tab == id) {\n            self.close_site_info();\n        }",
+    "replace": "        if false && self.site_info.as_ref().is_some_and(|i| i.tab == id) {\n            self.close_site_info();\n        }",
+    "why": "detach_page_ui leaks site_info popover bound to departing tab"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {\n            self.close_zoom_popover();\n        }",
+    "replace": "        if false && self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {\n            self.close_zoom_popover();\n        }",
+    "why": "detach_page_ui leaks zoom_popover bound to departing tab"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if nav_on_tab {\n            self.close_nav_history();\n        }",
+    "replace": "        if false && nav_on_tab {\n            self.close_nav_history();\n        }",
+    "why": "detach_page_ui leaks nav_history popover bound to departing tab"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if self.site_info.as_ref().is_some_and(|i| i.tab == id) {\n            self.close_site_info();\n        }\n        if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {",
+    "replace": "        if self.site_info.is_some() {\n            self.close_site_info();\n        }\n        if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {",
+    "why": "detach_page_ui closes another tab's site_info popover"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if self.pages.take_live(id).is_none() {\n            return false;\n        }\n        self.engine.send(Command::CloseTab(id.0));",
+    "replace": "        let _ = self.pages.take_live(id);\n        self.engine.send(Command::CloseTab(id.0));",
+    "why": "sleep_live_page drops non-live guard and sends spurious CloseTab"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        self.audio.on_tab_slept(id);",
+    "replace": "        self.audio.forget_tab(id);",
+    "why": "sleep_live_page drops tab-lifetime mute state instead of preserving it"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if session_over || broken {\n            self.engine.send(Command::CloseTab(id.0));\n            return None;\n        }",
+    "replace": "        if session_over {\n            self.engine.send(Command::CloseTab(id.0));\n            return None;\n        }",
+    "why": "detach_for_hold holds broken recovery page instead of closing it"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if had_find {\n            self.engine.send(Command::StopFinding(id.0));\n        }",
+    "replace": "        let _ = had_find;",
+    "why": "detach_for_hold skips StopFinding before HoldTab"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if !self.sleep_live_page(id, now) {\n            self.detach_page_ui(id);\n        }",
+    "replace": "        let _ = self.sleep_live_page(id, now);",
+    "why": "install_restored_page skips detach_page_ui when no live page is attached"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if crate::sleep::in_view(self).contains(&Some(id)) {\n            self.close_link_preview_quiet();\n        } else {\n            self.close_link_preview_of_tab(id);\n        }",
+    "replace": "        let _ = id;",
+    "why": "install_restored_page leaves open LinkPreview over swapped/restored page"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        let view = crate::sleep::in_view(self);\n        for id in view.into_iter().flatten().filter(|id| moved.contains(id)) {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.0));\n        }",
+    "replace": "        for &id in &moved {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.0));\n        }",
+    "why": "rehome_mismatched_pages wakes background tabs instead of leaving them asleep"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));",
+    "replace": "",
+    "why": "forget_tab_state leaks tab-scoped toast after closing tab"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        self.release_held_private();\n        self.engine.send(Command::EndPrivate);",
+    "replace": "        self.engine.send(Command::EndPrivate);\n        self.release_held_private();",
+    "why": "teardown_private_pages sends EndPrivate before releasing held private pages"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if self.link_preview.as_ref().is_some_and(|p| p.private) {\n            self.close_link_preview_quiet();\n        }",
+    "replace": "",
+    "why": "teardown_private_pages leaks active private LinkPreview past EndPrivate"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if *p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") && !url::is_internal(&u) {",
+    "replace": "        if *p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") {",
+    "why": "on_preview_event allows internal lointain:// URLs into preview"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "            E::CrashedDetail { status, code, .. } => {\n                if self.has_live_preview(key) {\n                    self.record_page_crash(status, *code);\n                }\n                Some(false)\n            }",
+    "replace": "            E::CrashedDetail { status, code, .. } => {\n                self.record_page_crash(status, *code);\n                Some(false)\n            }",
+    "why": "on_preview_event records crash reports for stale preview keys"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "                if let Some(preview) = self.link_preview.take_if(|p| p.key == key) {\n                    self.hide_preview_overlay();\n                    self.restore_focus_after_link_preview(preview.source_tab);\n                    return Some(true);\n                }",
+    "replace": "                if let Some(_preview) = self.link_preview.take_if(|p| p.key == key) {\n                    self.hide_preview_overlay();\n                    return Some(true);\n                }",
+    "why": "on_preview_event Closed(LinkPreview) fails to restore focus"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        let target = source_tab\n            .filter(|id| self.b.tab(*id).is_some_and(|t| t.open && t.space == self.b.active_space))\n            .or(self.b.current().active);",
+    "replace": "        let target = self.b.current().active;\n        let _ = source_tab;",
+    "why": "restore_focus_after_link_preview ignores split-pane source_tab"
+  },
+  {
+    "file": "crates/app/src/link_preview.rs",
+    "find": "    pub(crate) fn page_mut(&mut self) -> PreviewPageMut<'_> {\n        PreviewPageMut {\n            url: &mut self.url,\n            title: &mut self.title,\n            loading: &mut self.loading,\n            secure: &mut self.secure,\n            failed: &mut self.failed,\n        }\n    }\n}\n\nimpl QuickPreview {",
+    "replace": "    pub(crate) fn page_mut(&mut self) -> PreviewPageMut<'_> {\n        PreviewPageMut {\n            url: &mut self.title,\n            title: &mut self.url,\n            loading: &mut self.loading,\n            secure: &mut self.secure,\n            failed: &mut self.failed,\n        }\n    }\n}\n\nimpl QuickPreview {",
+    "why": "LinkPreview::page_mut swaps url and title fields"
+  },
+  {
+    "file": "crates/app/src/link_preview.rs",
+    "find": "impl QuickPreview {\n    pub fn host_label(&self) -> String {\n        display_host(&self.url)\n    }\n\n    pub(crate) fn page_mut(&mut self) -> PreviewPageMut<'_> {\n        PreviewPageMut {\n            url: &mut self.url,\n            title: &mut self.title,\n            loading: &mut self.loading,\n            secure: &mut self.secure,\n            failed: &mut self.failed,\n        }\n    }\n}",
+    "replace": "impl QuickPreview {\n    pub fn host_label(&self) -> String {\n        display_host(&self.url)\n    }\n\n    pub(crate) fn page_mut(&mut self) -> PreviewPageMut<'_> {\n        PreviewPageMut {\n            url: &mut self.title,\n            title: &mut self.url,\n            loading: &mut self.loading,\n            secure: &mut self.secure,\n            failed: &mut self.failed,\n        }\n    }\n}",
+    "why": "QuickPreview::page_mut swaps url and title fields"
+  }
+]

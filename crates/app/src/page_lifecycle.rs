@@ -916,7 +916,9 @@ mod tests {
         let p2_tab = s.b.tab(p2).cloned().unwrap();
         let _ = s.b.close_page(p2);
         let held_key = s.hold_or_close(&p2_tab, 0).expect("private tab held while p1 remains");
-        s.open_link_preview(Some(p1), "https://p-preview.test/", true, &mut tx);
+        // Open a private LinkPreview with `source_tab: None` (not tied to `p1`), so only the
+        // explicit private-preview teardown step closes it before `EndPrivate`.
+        s.open_link_preview(None, "https://p-preview.test/", true, &mut tx);
         let pp_key = s.link_preview.as_ref().unwrap().key;
 
         let from = replay.borrow().sent.len();
