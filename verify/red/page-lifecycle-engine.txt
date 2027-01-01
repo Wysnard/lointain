@@ -2,17 +2,17 @@
 # command: sh verify/cargo-test.sh -q -p lointain-engine --lib -- tests::reserved_key_ranges tests::run_tab_restrictions tests::what_is_known_of_a_page tests::silenced_closing_page tests::hold_tab_on_missing tests::drop_jar_and_end_private tests::lingering_page_silences tests::event_tab_key_purges tests::closing_page_saves_nothing site_cdp::tests::held_page_freeze_policy loading::tests::a_first_paint_is_told_from_the_rest
 # defect: crates/engine/src/lib.rs:127 edit: HELD and LINK_PREVIEW key ranges overlap at LINK_PREVIEW_BASE
 # exit: 101
-# digest: ec7c0a730fc07dda
+# digest: cbd0e0b9d3eefcc2
 FAIL  page-lifecycle-engine. a planted defect made the check fail at crates/engine/src/lib.rs:127: edit: HELD and LINK_PREVIEW key ranges overlap at LINK_PREVIEW_BASE (exit 101)
 running 11 tests
-.... 4/11
+... 3/11
 tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel --- FAILED
-......
+.......
 failures:
 
 ---- tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel stdout ----
 
-thread 'tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel' (52522088) panicked at crates/engine/src/lib.rs:4348:13:
+thread 'tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel' (52748945) panicked at crates/engine/src/lib.rs:4348:13:
 preview key 2305843009213693952 misclassified (silenced=false, lingering=false, held=true, preview=true, helper=false)
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 

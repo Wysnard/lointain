@@ -1,18 +1,11 @@
-$ sh verify/cargo-test.sh -q -p lointain --test engine_replay -- held_pages::held_page_preserves_metadata held_pages::held_page_edge_cases held_pages::restoring_shelved_folder_or_reopening_tab held_pages::late_events_for_released held_pages::download_survives_held_page held_pages::kept_link_swap_clears_nav_on_undo held_pages::kept_link_swap_clears_newer_zoom_secure_and_pending held_pages::undo_clears_error_screen_over_a_restored_kept_link held_pages::undo_cancels_pending_sleep_on_replaced_kept_link held_pages::kept_link_swap_closes_stale_site_info_zoom_and_nav_history_popovers held_pages::undo_and_reopen_close_link_preview_opened_from_neighbor_tab held_pages::an_undo_elsewhere_leaves_the_link_preview held_pages::an_undo_that_changes_the_view held_pages::moving_the_page_under_a_link_preview held_pages::a_space_coming_back_closes held_pages::a_split_keeps_a_link_preview incognito::end_private_tears_down_live_held space_jars::a_link_preview_opens_in_its_spaces_jar space_jars::quick_preview_promoted_into_space space_jars::rehome_pages_recreates_only space_jars::rehome_pages_detaches_stale_popovers_on_visible_rehomed_tab space_jars::dropping_one_spaces_jar space_jars::moving_searched_tab_to_another_jar agent_pages::closing_and_undoing_an_agent_run_tab agent_pages::undo_brings_a_finished_runs_untouched_tab_back && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- link_preview::preview_events_replacement link_preview::unified_preview_events_preserve_escape_open_tab_and_crash_report_boundaries sleeping_tabs::cleanup_parity_ sleeping_tabs::put_to_sleep_clears_transient_download_hint_questions_find_and_link_status sleeping_tabs::late_events_for_slept_tab sleeping_tabs::late_site_info_and_nav_history sleeping_tabs::late_find_link_status_and_busy
+$ sh verify/cargo-test.sh -q -p lointain --test engine_replay -- held_pages::held_page_preserves_metadata held_pages::held_page_edge_cases held_pages::restoring_shelved_folder_or_reopening_tab held_pages::late_events_for_released held_pages::download_survives_held_page held_pages::kept_link_swap_clears_nav_on_undo held_pages::kept_link_swap_clears_newer_zoom_secure_and_pending held_pages::undo_clears_error_screen_over_a_restored_kept_link held_pages::undo_cancels_pending_sleep_on_replaced_kept_link held_pages::kept_link_swap_closes_stale_site_info_zoom_and_nav_history_popovers held_pages::undo_and_reopen_close_link_preview_opened_from_neighbor_tab held_pages::an_undo_elsewhere_leaves_the_link_preview held_pages::an_undo_that_changes_the_view held_pages::moving_the_page_under_a_link_preview held_pages::a_space_coming_back_closes held_pages::a_split_keeps_a_link_preview incognito::end_private_tears_down_live_held space_jars::a_link_preview_opens_in_its_spaces_jar space_jars::quick_preview_promoted_into_space space_jars::rehome_pages_recreates_only space_jars::rehome_pages_detaches_stale_popovers_on_visible_rehomed_tab space_jars::dropping_one_spaces_jar space_jars::moving_searched_tab_to_another_jar agent_pages::closing_and_undoing_an_agent_run_tab agent_pages::a_finished_runs_untouched_tab_comes_back && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- link_preview::preview_events_replacement link_preview::unified_preview_events_preserve_escape_open_tab_and_crash_report_boundaries sleeping_tabs::cleanup_parity_ sleeping_tabs::put_to_sleep_clears_transient_download_hint_questions_find_and_link_status sleeping_tabs::late_events_for_slept_tab sleeping_tabs::late_site_info_and_nav_history sleeping_tabs::late_find_link_status_and_busy
 mutate page-lifecycle-app
 files crates/app/src/held.rs, crates/app/src/page_lifecycle.rs, crates/app/src/agent_task.rs, crates/app/src/state/actions.rs, crates/app/src/state/events.rs, crates/app/src/pages.rs, crates/app/src/sleep.rs, crates/app/src/audio.rs, crates/app/src/shelf.rs, crates/app/src/drag.rs, crates/app/src/tab_menu.rs, crates/app/src/state/tabs.rs, crates/app/src/split.rs
 planted 40 edits from the list you wrote.
-killed    37. The check failed on a planted defect.
-survived  3. The check passed with the defect in place.
+killed    40. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     37 of 40 caught of the defects that ran, 92.5%.
-
-survivors. Each is a defect the check did not notice.
-  crates/app/src/page_lifecycle.rs:245  edit: a page brought back forgets it saved nothing for a run
-  crates/app/src/held.rs:229  edit: a held page does not note that it saved nothing
-  crates/app/src/agent_task.rs:119  edit: a finished run's unseen tab comes back saving again
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     40 of 40 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -56,7 +49,7 @@ every defect
   killed    crates/app/src/state/tabs.rs:94  edit: a Space coming back leaves the LinkPreview open over it. exit 101
   killed    crates/app/src/page_lifecycle.rs:215  edit: a page coming back beside the preview's own page closes the LinkPreview. exit 101
   killed    crates/app/src/split.rs:192  edit: a split drop gives the keys to the page behind an open LinkPreview. exit 101
-  survived  crates/app/src/page_lifecycle.rs:245  edit: a page brought back forgets it saved nothing for a run
-  survived  crates/app/src/held.rs:229  edit: a held page does not note that it saved nothing
-  survived  crates/app/src/agent_task.rs:119  edit: a finished run's unseen tab comes back saving again
+  killed    crates/app/src/page_lifecycle.rs:245  edit: a page brought back forgets it saved nothing for a run. exit 101
+  killed    crates/app/src/held.rs:229  edit: a held page does not note that it saved nothing. exit 101
+  killed    crates/app/src/agent_task.rs:119  edit: a finished run's unseen tab comes back saving again. exit 101
   killed    crates/app/src/agent_task.rs:778  edit: a closed run tab brought back with a new page saves again. exit 101
