@@ -3127,7 +3127,7 @@ fn security_a_click_typing_or_wait_answer_counts_as_a_read() {
 }
 
 /// What the page can say yes or no to without being carried out: a scroll to a selector, and a
-/// click answered by the weighing (no such element, a question already open, the person's no) or
+/// click answered by the weighing (no such element, a question already open, the person's no, or "stop") or
 /// refused after it (the page moved, which says the element was there). Each is a read once answered,
 /// or a selector at a time would tell a page away.
 #[test]
@@ -3155,7 +3155,7 @@ fn security_a_selector_scroll_or_a_refused_press_counts_as_a_read() {
         again.send(answer).unwrap();
         sent
     }
-    let acts: [(&str, Act); 6] = [
+    let acts: [(&str, Act); 8] = [
         ("a scroll to a selector", |t, tab| {
             let rx = t.send_agent(IpcRequest::Scroll { tab: Some(tab), dir: ScrollDir::Down, amount: 100, selector: Some("a[href^='~']".into()) });
             t.reply_latest_eval(serde_json::json!({ "ok": false, "error": "selector not found: a[href^='~']" }));
@@ -3178,6 +3178,24 @@ fn security_a_selector_scroll_or_a_refused_press_counts_as_a_read() {
             let rx = click_on(t, tab);
             t.reply_latest_eval(pay());
             t.answer_yes_no(false);
+            rx
+        }),
+        ("a click stopped by words after the yes, as it is weighed again", |t, tab| {
+            let rx = click_on(t, tab);
+            t.reply_latest_eval(pay());
+            t.answer_yes_no(true);
+            assert!(lointain::agent_task::add(&mut t.rt.state, t.fid, "Stop"));
+            rx
+        }),
+        ("a click stopped by words in the frame of the yes", |t, tab| {
+            let rx = click_on(t, tab);
+            t.reply_latest_eval(pay());
+            let (fid, id) = (t.fid, t.rt.state.agent_rows.desk.on(t.fid).expect("asked").id);
+            t.rt.state.agent_rows.desk.see(fid, true, 0);
+            t.rt.update(|s, tx| {
+                assert!(lointain::agent_rows::answer(s, fid, id, true, tx.clock() + 60.0));
+                assert!(lointain::agent_task::add(s, fid, "Stop"));
+            });
             rx
         }),
         ("a click whose page moves on the same site", |t, tab| {
@@ -3738,7 +3756,53 @@ fn security_words_typed_after_a_yes_to_another_site_stop_the_press() {
     t.reply_latest_eval(pay_link(EVIL_PAY));
     assert_eq!(question(&t), "Send data to evil-pay.test?");
 
-    // A press nobody was asked about, and another run's, go on.
+    // Nor does a yes to where the words go, while the press is asked about.
+    let mut t = tainted_task();
+    let rx = t.send_agent(typing(t.tab, "#m", true));
+    t.answer_yes_no(true);
+    t.reply_latest_eval(pay_link(""));
+    assert_eq!(question(&t), "Press “Pay now” on hall.example?");
+    add(&mut t);
+    assert_eq!(rx.try_recv().unwrap().error.as_deref(), Some(spoken_since(BeforeClickDispatch)));
+    settle(&mut t.rt);
+    assert_eq!(question(&t), "", "nothing is left to say yes to");
+
+    // An agent that hung up gets no words: they are kept for its next command.
+    let mut t = TaskHarness::new();
+    let gone = Arc::new(AtomicBool::new(false));
+    let rx = t.send_agent_with_caller(click(&t), gone.clone());
+    t.reply_latest_eval(pay_link(""));
+    t.answer_yes_no(true);
+    gone.store(true, Ordering::Release);
+    add(&mut t);
+    assert!(rx.try_recv().is_err());
+    assert_eq!(lointain::agent_task::take_added(&mut t.rt.state, t.fid), ["Stop"]);
+
+    // What is said to another agent ends nothing here, whatever this one's operation waits for.
+    let elsewhere = |t: &mut TaskHarness| ipc::person_spoke(&mut t.rt.state, FolderId(t.fid.0 + 1000));
+    let yes_and_elsewhere = |t: &mut TaskHarness| {
+        let (fid, id) = (t.fid, t.rt.state.agent_rows.desk.on(t.fid).expect("asked").id);
+        t.rt.state.agent_rows.desk.see(fid, true, 0);
+        t.rt.update(|s, tx| {
+            assert!(lointain::agent_rows::answer(s, fid, id, true, tx.clock() + 60.0));
+            ipc::person_spoke(s, FolderId(fid.0 + 1000));
+        });
+        settle(&mut t.rt);
+    };
+    let mut t = tainted_task();
+    let _rx = t.send_agent(click(&t));
+    t.reply_latest_eval(pay_link(EVIL_PAY));
+    yes_and_elsewhere(&mut t);
+    on_to_the_press_question(&mut t);
+    elsewhere(&mut t);
+    yes_and_elsewhere(&mut t);
+    elsewhere(&mut t);
+    t.reply_latest_eval(pay_link(EVIL_PAY));
+    elsewhere(&mut t);
+    t.reply_latest_eval(found());
+    assert_eq!((question(&t).as_str(), mouse_events(&t)), ("", 3));
+
+    // A press nobody was asked about goes on.
     let mut t = TaskHarness::new();
     let rx = t.send_agent(typing(t.tab, "#q", true));
     add(&mut t);

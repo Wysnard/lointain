@@ -31,14 +31,14 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "            ActiveOp::Weigh { ref caller, .. } | ActiveOp::Held { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. }\n",
-  "replace": "            ActiveOp::Weigh { ref caller, .. } | ActiveOp::Held { ref caller, .. }\n",
+  "find": "off the desk.\n            gone if gone.caller_gone() => {}\n",
+  "replace": "off the desk.\n            gone if gone.caller_gone() && !matches!(gone, ActiveOp::HeldEgress { .. }) => {}\n",
   "why": "caller disconnect fails to cancel HeldEgress and release Asked"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "            ActiveOp::Weigh { ref caller, .. } | ActiveOp::Held { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. }\n",
-  "replace": "            ActiveOp::Held { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. }\n",
+  "find": "off the desk.\n            gone if gone.caller_gone() => {}\n",
+  "replace": "off the desk.\n            gone if gone.caller_gone() && !matches!(gone, ActiveOp::Weigh { .. }) => {}\n",
   "why": "G5 caller disconnect during ActiveOp::Weigh is ignored in tick_ops"
  },
  {
@@ -259,8 +259,8 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "ActiveOp::Held { answer, fid: on, what, origin_pin, asked, req, caller, deadline, reply, .. } if on == fid => match unless_yes(answer) {\n            // An earlier yes, to where the link leads, is asked for again.\n            Some(answer) => next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, approval: None,",
-  "replace": "ActiveOp::Held { answer, fid: on, what, origin_pin, asked, req, caller, deadline, reply, approval } if on == fid => match unless_yes(answer) {\n            // An earlier yes, to where the link leads, is asked for again.\n            Some(answer) => next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, approval,",
+  "find": "        ActiveOp::Held { answer, fid: on, what, origin_pin, asked, req, caller, deadline, reply, .. } if on == fid => match unless_yes(answer) {\n            // An earlier yes, to where the words go: it was asked before the press was.\n            Some(_) if let IpcRequest::Type { tab: Some(id), text, .. } = &*req\n                && let Some(url) = s.b.tab(TabId(*id)).map(|t| t.url.clone())\n                && agent_policy::check_type_egress(s.runs.egress(fid), &url, text).is_some() =>\n            {\n                note_refused_press(s, fid, &req);\n                reply_spoken(s, fid, not_done, &reply);\n            }\n            // One to where the link leads is asked for again.\n            Some(answer) => next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, approval: None,",
+  "replace": "        ActiveOp::Held { answer, fid: on, what, origin_pin, asked, req, caller, deadline, reply, approval } if on == fid => match unless_yes(answer) {\n            // An earlier yes, to where the words go: it was asked before the press was.\n            Some(_) if let IpcRequest::Type { tab: Some(id), text, .. } = &*req\n                && let Some(url) = s.b.tab(TabId(*id)).map(|t| t.url.clone())\n                && agent_policy::check_type_egress(s.runs.egress(fid), &url, text).is_some() =>\n            {\n                note_refused_press(s, fid, &req);\n                reply_spoken(s, fid, not_done, &reply);\n            }\n            // One to where the link leads is asked for again.\n            Some(answer) => next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, approval,",
   "why": "a yes to a link outlives words typed while the press is asked about"
  },
  {
@@ -286,5 +286,47 @@
   "find": "Box::new(req), origin_pin, None, None, true, caller, reply));",
   "replace": "Box::new(req), origin_pin, None, None, false, caller, reply));",
   "why": "\"stop\" does not stop a message the person let out to another site"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "        gone if gone.caller_gone() => {}\n        ActiveOp::Weigh { fid: on,",
+  "replace": "        ActiveOp::Weigh { fid: on,",
+  "why": "words typed as the agent hangs up are lost"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "&& agent_policy::check_type_egress(s.runs.egress(fid), &url, text).is_some() =>",
+  "replace": "&& false && agent_policy::check_type_egress(s.runs.egress(fid), &url, text).is_some() =>",
+  "why": "a yes to where the words go outlives words typed while the press is asked about"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "        ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on == fid => {\n",
+  "replace": "        ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on != fid || on == fid => {\n",
+  "why": "words to one agent stop another's press as it is weighed"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "caller, reply } if g.fid == fid =>",
+  "replace": "caller, reply } if g.fid == fid || g.fid != fid =>",
+  "why": "words to one agent stop another's press under way"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "deadline, reply, .. } if on == fid => match unless_yes(answer) {",
+  "replace": "deadline, reply, .. } if on == fid || on != fid => match unless_yes(answer) {",
+  "why": "words to one agent end a yes given to another's press"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "deadline, reply } if on == fid => match unless_yes(answer) {",
+  "replace": "deadline, reply } if on == fid || on != fid => match unless_yes(answer) {",
+  "why": "words to one agent end a yes to what another's sends"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "        ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on == fid => {\n            note_refused_press(s, fid, &req);\n",
+  "replace": "        ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on == fid => {\n",
+  "why": "a press stopped by words does not count as a read"
  }
 ]

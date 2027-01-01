@@ -7,8 +7,8 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "            ActiveOp::Weigh { ref caller, .. } | ActiveOp::Held { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. }\n",
-  "replace": "            ActiveOp::Weigh { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. }\n",
+  "find": "off the desk.\n            gone if gone.caller_gone() => {}\n",
+  "replace": "off the desk.\n            gone if gone.caller_gone() && !matches!(gone, ActiveOp::Held { .. }) => {}\n",
   "why": "a yes presses behind the back of an agent that left"
  },
  {
@@ -40,5 +40,11 @@
   "find": "    if let Some(l) = s.tasks.live.get_mut(&fid) {\n        l.granted = None;\n    }\n",
   "replace": "",
   "why": "a yes outlives \"stop, do not send it\" typed after it"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "agreed: agreed || approved,",
+  "replace": "agreed,",
+  "why": "\"stop\" does not stop a press the agent's own question covers"
  }
 ]

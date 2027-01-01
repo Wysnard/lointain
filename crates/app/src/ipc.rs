@@ -619,6 +619,15 @@ impl ActiveOp {
         }
     }
 
+    /// Whoever asked stopped waiting: nothing is done behind their back.
+    fn caller_gone(&self) -> bool {
+        match self {
+            ActiveOp::Page { caller, .. } => caller.as_ref(),
+            ActiveOp::Weigh { caller, .. } | ActiveOp::Held { caller, .. } | ActiveOp::HeldEgress { caller, .. } => Some(caller),
+        }
+        .is_some_and(|gone| gone.load(Ordering::Acquire))
+    }
+
     fn reply_timeout(self) {
         self.reply_err(lointain_core::cli::PAGE_TIMEOUT);
     }
@@ -780,12 +789,22 @@ pub fn person_spoke(s: &mut State, fid: lointain_core::FolderId) {
     }
     let not_done = agent_policy::spoken_since(page_op::ActionGuardStage::BeforeClickDispatch);
     step_ops(|op, next_ops| match op {
+        // Words sent there would reach nobody, and be lost.
+        gone if gone.caller_gone() => {}
         ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on == fid => {
             note_refused_press(s, fid, &req);
             reply_spoken(s, fid, not_done, &reply);
         }
         ActiveOp::Held { answer, fid: on, what, origin_pin, asked, req, caller, deadline, reply, .. } if on == fid => match unless_yes(answer) {
-            // An earlier yes, to where the link leads, is asked for again.
+            // An earlier yes, to where the words go: it was asked before the press was.
+            Some(_) if let IpcRequest::Type { tab: Some(id), text, .. } = &*req
+                && let Some(url) = s.b.tab(TabId(*id)).map(|t| t.url.clone())
+                && agent_policy::check_type_egress(s.runs.egress(fid), &url, text).is_some() =>
+            {
+                note_refused_press(s, fid, &req);
+                reply_spoken(s, fid, not_done, &reply);
+            }
+            // One to where the link leads is asked for again.
             Some(answer) => next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, approval: None, asked, req, caller, deadline, reply }),
             None => {
                 note_refused_press(s, fid, &req);
@@ -1357,8 +1376,7 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
         match op {
             // The agent stopped waiting (including during Weigh — G5): drop cleanly so no action
             // executes behind its back and any `Asked` question comes off the desk.
-            ActiveOp::Weigh { ref caller, .. } | ActiveOp::Held { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. }
-                if caller.load(Ordering::Acquire) => {}
+            gone if gone.caller_gone() => {}
             ActiveOp::HeldEgress { answer, fid, egress_key, origin_pin, asked, req, caller, deadline, reply } => match answer.try_recv() {
                 Err(mpsc::TryRecvError::Empty) => {
                     next_ops.push(ActiveOp::HeldEgress { answer, fid, egress_key, origin_pin, asked, req, caller, deadline, reply })

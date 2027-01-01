@@ -332,7 +332,7 @@ impl PageOp {
 
     /// Starts a [`PageOp`] for `req` on `tab` with an optional caller-specified timeout override
     /// (`timeout_override_ms`, clamped to `[WAIT_MIN_TIMEOUT_MS, MAX_OP_MS]`) for the 8 CDP ops. `only_on`: the only address a
-    /// click or a typing may act on ([`crate::agent_policy::TypeOriginPin::only_on`]).
+    /// click or a typing may act on ([`crate::agent_policy::TypeOriginPin::page`]).
     pub fn start_with_timeout(
         tab: u64,
         req: PageRequest,
