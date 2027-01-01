@@ -349,9 +349,33 @@
   },
   {
     "file": "crates/app/src/lib.rs",
-    "find": "s.drag.is_some_and(|d| view::lifted_crosses_sidebar(s, d)) && s.drop_preview.is_none()",
-    "replace": "s.drag.is_some()",
+    "find": "Some(d) if view::lifted_crosses_sidebar(s, d) && s.drop_preview.is_none() =>",
+    "replace": "Some(_) if s.drop_preview.is_none() =>",
     "why": "a card still in the sidebar is drawn twice"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "        Some(_) => overlay::Hud::Ready,",
+    "replace": "        Some(_) => overlay::Hud::Away,",
+    "why": "a card that leaves the sidebar waits for its window"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "    for o in Overlay::PLACE_ORDER {",
+    "replace": "    for o in Overlay::PLACE_ORDER.into_iter().rev() {",
+    "why": "the overlays are placed from the front"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        if hud != Hud::Away {",
+    "replace": "        if hud == Hud::Shown {",
+    "why": "a window that should be ready is made when it shows"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        Overlay::Preview,\n        Overlay::Peek,\n        Overlay::NavHistory,\n        Overlay::Hover,\n        Overlay::Status,\n        Overlay::Agent,\n        Overlay::Report,\n        Overlay::Toast,\n        Overlay::Bar,\n    ];",
+    "replace": "        Overlay::Peek,\n        Overlay::NavHistory,\n        Overlay::Hover,\n        Overlay::Status,\n        Overlay::Agent,\n        Overlay::Report,\n        Overlay::Preview,\n        Overlay::Toast,\n        Overlay::Bar,\n    ];",
+    "why": "a link preview covers the agent's card after a page switch"
   },
   {
     "file": "crates/app/src/sidebar_peek.rs",

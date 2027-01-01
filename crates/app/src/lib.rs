@@ -418,9 +418,9 @@ fn overlays<'a>(s: &'a mut State, tx: Option<&'a mut Tx>) -> (&'a mut overlay::O
     (&mut s.overlays, LivePlacer { tx, bar_inline: s.bar_inline, scheme: s.scheme, engine: s.engine.as_mut() })
 }
 
-pub(crate) fn place_hud_overlay(s: &mut State, o: Overlay, visible: bool, tx: &mut Tx) {
+pub(crate) fn place_hud_overlay(s: &mut State, o: Overlay, hud: overlay::Hud, tx: &mut Tx) {
     let (windows, mut placer) = overlays(s, Some(tx));
-    windows.step_hud(o, visible, &mut placer);
+    windows.step_hud(o, hud, &mut placer);
 }
 
 pub(crate) fn place_panel_overlay(s: &mut State, o: Overlay, pres: overlay::PanelPresentation, clock: f64, tx: &mut Tx) -> overlay::PanelStep {
@@ -438,7 +438,7 @@ fn place_child_overlays(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             Overlay::Preview => place_link_preview(s, clock, tx),
             Overlay::Peek => sidebar_peek::place_overlay(s, clock, tx),
             Overlay::NavHistory => place_nav_history_overlay(s, clock, tx),
-            Overlay::Hover => place_hud_overlay(s, o, hover_visible(s), tx),
+            Overlay::Hover => place_hud_overlay(s, o, overlay::Hud::when(hover_visible(s)), tx),
             Overlay::Status => link_status::place_overlay(s, tx),
             Overlay::Agent => changed |= place_agent(s, tx),
             Overlay::Report => changed |= place_report(s, clock, tx),
@@ -572,12 +572,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     changed |= spaces_footer::rest(s, clock, tx);
     sync_bar_overlay(s, false, tx);
-    if s.drag.is_some() {
-        // Made as a drag starts, for the moment it leaves the sidebar.
-        let (windows, mut placer) = overlays(s, Some(tx));
-        windows.ensure_window(Overlay::Drag, &mut placer);
-    }
-    place_hud_overlay(s, Overlay::Drag, drag_visible(s), tx);
+    place_hud_overlay(s, Overlay::Drag, drag_hud(s), tx);
     // A plain load first: an idle frame reads the flags without writing to them.
     if HAS_SUGGESTER.load(Ordering::Relaxed) && HAS_SUGGESTER.swap(false, Ordering::Acquire) {
         s.suggester = SUGGESTER.with(|c| c.borrow_mut().take());
@@ -1253,9 +1248,14 @@ pub(crate) fn whole_window(s: &State) -> [f64; 4] {
     whole_window_of(s.engine.as_ref())
 }
 
-/// The lifted card left the sidebar: it is drawn over the page.
-fn drag_visible(s: &State) -> bool {
-    s.drag.is_some_and(|d| view::lifted_crosses_sidebar(s, d)) && s.drop_preview.is_none()
+/// The lifted card is drawn over the page once it leaves the sidebar, in a window made as the drag
+/// starts.
+fn drag_hud(s: &State) -> overlay::Hud {
+    match s.drag {
+        Some(d) if view::lifted_crosses_sidebar(s, d) && s.drop_preview.is_none() => overlay::Hud::Shown,
+        Some(_) => overlay::Hud::Ready,
+        None => overlay::Hud::Away,
+    }
 }
 
 fn hover_visible(s: &State) -> bool {
@@ -1873,7 +1873,7 @@ mod overlay_caller_tests {
         s.bar_inline = false;
         s.hover_preview.dismiss_hard();
 
-        assert!(!drag_visible(&s));
+        assert_eq!(drag_hud(&s), overlay::Hud::Away);
         s.drag = Some(drag::Drag {
             item: drag::DragItem::Tab(tab),
             tab,
@@ -1882,10 +1882,32 @@ mod overlay_caller_tests {
             at: Some([40.0, 120.0]),
             grab: [10.0, 10.0],
         });
-        assert!(!drag_visible(&s), "a card in the sidebar is drawn there");
+        assert_eq!(drag_hud(&s), overlay::Hud::Ready, "a card in the sidebar is drawn there");
         s.drag.as_mut().unwrap().at = Some([s.theme.layout.sidebar_width + 40.0, 120.0]);
-        assert!(drag_visible(&s), "one that left it is drawn over the page");
+        assert_eq!(drag_hud(&s), overlay::Hud::Shown, "one that left it is drawn over the page");
         s.drag = None;
+    }
+
+    /// What is placed last is in front. The peek and the link's address each tell the engine where
+    /// they are as they are placed, which shows the order in a run without windows.
+    #[test]
+    fn the_overlays_are_placed_in_their_order() {
+        let (engine, replay) = lointain_engine::seam::Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.engine = engine;
+        s.slot = Some([0.0, 0.0, 1310.0, 840.0]);
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        let tab = s.b.current().active.expect("a page on screen");
+        let mut rt = rune::Runtime::new(s, agent_pill::overlay_view, (700.0, 480.0), rune::Env::new(true, 1.0));
+        rt.update(|s, tx| {
+            link_status::on_status(s, tab, "https://example.org/".into(), None);
+            replay.borrow_mut().host.clear();
+            place_child_overlays(s, 1.0, tx);
+        });
+        let r = replay.borrow();
+        let at = |f: fn(&Host) -> bool| r.host.iter().position(f).expect("told");
+        assert!(at(|h| matches!(h, Host::PeekZone(Some(_)))) < at(|h| matches!(h, Host::StatusDodgeZone(Some(_)))), "{:?}", r.host);
     }
 
     #[test]
