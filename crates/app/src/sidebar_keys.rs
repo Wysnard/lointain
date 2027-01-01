@@ -189,7 +189,7 @@ pub fn toggle(s: &mut State, tx: &mut Tx) {
         Some(k) if !page_has_keys && !tx.focus_within("sidebar") && !tx.focus_within("sidebar-peek") && !tx.focus_within("bar-root") => Back::Ui(k.to_string()),
         _ => Back::Page,
     };
-    if !s.prepare_open(crate::surfaces::Surface::SidebarKeys, tx) {
+    if !s.prepare_open(crate::surfaces::Surface::SidebarKeys) {
         return;
     }
     let Some(row) = start_row(s) else { return };
@@ -218,10 +218,9 @@ pub fn leave(s: &mut State, tx: &mut Tx) {
     let Some(on) = s.sidebar_keys.0.clone() else { return };
     end(s);
     tx.blur();
-    match (on.back, s.b.current().active) {
-        (Back::Ui(key), _) => tx.focus(key, true),
-        (Back::Page, Some(t)) if !s.is_native_tab(t) => s.engine.send(Command::FocusPage(t.into())),
-        _ => s.engine.send(Command::FocusUi),
+    match on.back {
+        Back::Ui(key) => tx.focus(key, true),
+        Back::Page => s.give_keys(crate::surfaces::Keys::Page(None), tx),
     }
     tx.animated();
 }

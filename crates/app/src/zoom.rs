@@ -101,7 +101,7 @@ impl State {
         if self.is_native_tab(tab) {
             return;
         }
-        if !self.prepare_open(crate::surfaces::Surface::ZoomPopover, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::ZoomPopover) {
             return;
         }
         if self.b.tab(tab).is_none() || self.is_native_tab(tab) {

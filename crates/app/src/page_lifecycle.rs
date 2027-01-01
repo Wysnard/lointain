@@ -74,11 +74,10 @@ impl State {
         }
     }
 
-    /// Restores focus after an in-app `LinkPreview` closes (either dismissed or self-closed),
-    /// targeting its still-open `source_tab` in the active Space, else the active tab, or
-    /// `Command::FocusUi` for native tabs and empty Spaces.
-    pub(crate) fn restore_focus_after_link_preview(&mut self, source_tab: Option<TabId>) {
-        let target = source_tab
+    /// Gives the keys to `tab`'s page if it is open in the active Space, else to the active tab's,
+    /// else (a native page, an empty Space) to Lointain's own UI.
+    pub(crate) fn focus_page_or_ui(&mut self, tab: Option<TabId>) {
+        let target = tab
             .filter(|id| self.b.tab(*id).is_some_and(|t| t.open && t.space == self.b.active_space))
             .or(self.b.current().active);
         match target {
@@ -427,7 +426,7 @@ impl State {
     ///   mutate through [`PreviewPageMut`].
     /// - `CrashedDetail` records a crash report only for a currently live preview.
     /// - `Closed` clears the matching preview and hides its window (`LinkPreview` also restores
-    ///   focus via [`Self::restore_focus_after_link_preview`], matching `dismiss_link_preview`;
+    ///   focus via [`Self::focus_page_or_ui`], matching `dismiss_link_preview`;
     ///   `QuickPreview` is standalone).
     /// - `PageFocused` is absorbed silently so preview focus never disrupts the main window.
     ///
@@ -497,7 +496,7 @@ impl State {
             E::Closed(_) => {
                 if let Some(preview) = self.link_preview.take_if(|p| p.key == key) {
                     self.hide_preview_overlay();
-                    self.restore_focus_after_link_preview(preview.source_tab);
+                    self.focus_page_or_ui(preview.source_tab);
                     return Some(true);
                 }
                 if self.quick_preview.as_ref().is_some_and(|q| q.key == key) {
@@ -701,7 +700,7 @@ mod tests {
         assert_eq!(replay.borrow().sent[before_lp..], vec![Command::FocusPage(tab.into())]);
 
         // Self-closing LinkPreview when active tab is native (Settings) or Space is empty restores
-        // focus via `restore_focus_after_link_preview`, matching `dismiss_link_preview` (including
+        // focus via `focus_page_or_ui`, matching `dismiss_link_preview` (including
         // targeting `source_tab` when open in the same Space in a split).
         let split_partner = s.b.new_tab(sp, "https://partner.test/").unwrap();
         s.pages.attach_live(split_partner, s.b.tab_jar(split_partner));

@@ -13,9 +13,9 @@
   },
   {
     "file": "crates/app/src/settings/mod.rs",
-    "find": "    pub fn open_settings(&mut self) {\n        self.close_appearance_picker();\n        self.settings.colour_space = None;",
-    "replace": "    pub fn open_settings(&mut self) {\n        {};\n        self.settings.colour_space = None;",
-    "why": "crates/app/src/settings/mod.rs:288 self.close_appearance_picker() does nothing"
+    "find": "                self.close(existing);",
+    "replace": "                { let _ = (&(existing),); };",
+    "why": "crates/app/src/settings/mod.rs:293 self.close(existing) does nothing"
   },
   {
     "file": "crates/app/src/extensions.rs",
@@ -61,9 +61,9 @@
   },
   {
     "file": "crates/app/src/switcher.rs",
-    "find": "            s.select(id);\n        } else if was_visible && !s.bar_inline {\n            focus_active_target(s);\n        }\n    } else if was_visible && !s.bar_inline {\n        focus_active_target(s);\n    }\n    tx.animated();\n}\n\n/// Commits a specific clicked tab card immediately and closes the switcher.",
-    "replace": "            s.select(id);\n        } else if was_visible && !s.bar_inline {\n            focus_active_target(s);\n        }\n    } else if was_visible && !s.bar_inline {\n        { let _ = (&(s),); };\n    }\n    tx.animated();\n}\n\n/// Commits a specific clicked tab card immediately and closes the switcher.",
-    "why": "crates/app/src/switcher.rs:222 focus_active_target(s) does nothing"
+    "find": "    let was_visible = s.switcher.is_visible();\n    reset_overlay(s, was_visible);\n    if s.b.tab(id).is_some() && s.b.current().contains(id) {",
+    "replace": "    let was_visible = s.switcher.is_visible();\n    { let _ = (&(s), &(was_visible),); };\n    if s.b.tab(id).is_some() && s.b.current().contains(id) {",
+    "why": "crates/app/src/switcher.rs:229 reset_overlay(s, was_visible) does nothing"
   },
   {
     "file": "crates/app/src/agent_pill.rs",
@@ -235,9 +235,9 @@
   },
   {
     "file": "crates/app/src/spaces_footer.rs",
-    "find": "                                    s.close_appearance_picker();",
-    "replace": "                                    {};",
-    "why": "crates/app/src/spaces_footer.rs:1118 s.close_appearance_picker() does nothing"
+    "find": "                                    s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));",
+    "replace": "                                    { let _ = (&(lointain_engine::seam::Host::PagesIgnoreMouse(true)),); };",
+    "why": "crates/app/src/spaces_footer.rs:1114 s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true)) does nothing"
   },
   {
     "file": "crates/app/src/agent_pill.rs",
@@ -379,9 +379,9 @@
   },
   {
     "file": "crates/app/src/state/bar.rs",
-    "find": "        } else {\n            self.engine.send(Command::FocusUi);\n        }",
-    "replace": "        } else {\n            { let _ = (&(Command::FocusUi),); };\n        }",
-    "why": "crates/app/src/state/bar.rs:925 self.engine.send(Command::FocusUi) does nothing"
+    "find": "        self.close_bar_with_focus(tx, self.sidebar);",
+    "replace": "        { let _ = (&(tx), &(self.sidebar),); };",
+    "why": "crates/app/src/state/bar.rs:922 self.close_bar_with_focus(tx, self.sidebar) does nothing"
   },
   {
     "file": "crates/app/src/drag.rs",
@@ -427,9 +427,9 @@
   },
   {
     "file": "crates/app/src/switcher.rs",
-    "find": "        if s.b.current().active != Some(id) {\n            s.select(id);\n        } else if was_visible && !s.bar_inline {\n            focus_active_target(s);\n        }\n    } else if was_visible && !s.bar_inline {\n        focus_active_target(s);",
-    "replace": "        if s.b.current().active != Some(id) {\n            s.select(id);\n        } else if was_visible && !s.bar_inline {\n            { let _ = (&(s),); };\n        }\n    } else if was_visible && !s.bar_inline {\n        focus_active_target(s);",
-    "why": "crates/app/src/switcher.rs:238 focus_active_target(s) does nothing"
+    "find": "        if s.b.current().active != Some(id) {\n            s.select(id);\n        } else if was_visible && !s.bar_inline {",
+    "replace": "        if s.b.current().active != Some(id) {\n            { let _ = (&(id),); };\n        } else if was_visible && !s.bar_inline {",
+    "why": "crates/app/src/switcher.rs:232 s.select(id) does nothing"
   },
   {
     "file": "crates/app/src/agent_pill.rs",

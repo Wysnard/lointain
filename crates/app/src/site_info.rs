@@ -245,7 +245,7 @@ impl State {
         if active_site(self).is_none() {
             return;
         }
-        if !self.prepare_open(crate::surfaces::Surface::SiteInfo, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::SiteInfo) {
             return;
         }
         let Some(site) = active_site(self) else { return };

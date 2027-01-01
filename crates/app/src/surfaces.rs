@@ -5,11 +5,49 @@
 //! rules between them in one readable, Rune-free policy table ([`policy`], [`decide_open`],
 //! [`boundary_reaction`]) and routes preparation ([`State::prepare_open`]) and navigation/session
 //! boundary teardown ([`State::dismiss_for_boundary`]) through it while preserving every
-//! surface-specific Chromium / Host cleanup hook verbatim.
+//! surface-specific Chromium / Host cleanup hook verbatim. What a lesser interaction closes
+//! ([`Teardown`]) and where the keys go after a close ([`Keys`]) are said here too.
 
+use lointain_core::{FolderId, TabId};
 use rune::Tx;
 
 use crate::state::{BarMode, State};
+
+// ---- What closes beside a replacement, and where the keys go --------------------------------------
+
+/// Something the person (or a page) did that closes a few surfaces, moving no keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Teardown {
+    /// A tab or folder is picked up in the sidebar.
+    Drag,
+    /// The peeking sidebar goes away.
+    PeekDismiss,
+    /// A press on the window's or the peek's background.
+    BackgroundPress,
+    /// A Space dot is dragged to reorder.
+    SpaceReorder,
+    /// ⌘ or ⇧ click picks more tabs.
+    SelectionClick,
+    /// A press in the page gave it the keys.
+    PageFocused,
+    /// The page under the tab changed by itself or from its history list.
+    PagePopovers,
+    /// The tab on screen goes somewhere else.
+    TabNavigate,
+    /// Settings, Welcome or History comes up.
+    NativePage,
+    /// The docked sidebar is hidden.
+    SidebarHide,
+}
+
+/// Where the keys go when what had them closes.
+pub(crate) enum Keys {
+    /// An element of the main window (with a focus ring or not): what closed was in another
+    /// window, so `poll` focuses it there.
+    Element(String, bool),
+    /// This tab's page if it is on screen, else the active tab's, else Lointain's own UI.
+    Page(Option<TabId>),
+}
 
 // ---- Typed surface model & pure policy table ----------------------------------------------------
 
@@ -577,8 +615,8 @@ impl State {
 
     /// Prepares `State` to open `next` using the current `self.surface_origin` (`ChromiumEvent`
     /// inside `State::on_engine`, `WindowUi` everywhere else) according to [`policy`].
-    pub fn prepare_open(&mut self, next: Surface, tx: &mut Tx) -> bool {
-        self.prepare_open_with_origin(next, self.surface_origin, tx)
+    pub fn prepare_open(&mut self, next: Surface) -> bool {
+        self.prepare_open_with_origin(next, self.surface_origin)
     }
 
     /// Prepares `State` to open `next` from an explicit `origin` according to [`policy`].
@@ -589,7 +627,7 @@ impl State {
     /// selection menu), quietly dismisses competing surfaces (preserving every cleanup hook), and
     /// updates supporting surfaces (`peek`, `hover_preview`, `appearance`, `agent_pill`,
     /// `copy_hint`, `open_menu`, `private_info_open`).
-    pub fn prepare_open_with_origin(&mut self, next: Surface, origin: OpenOrigin, tx: &mut Tx) -> bool {
+    pub fn prepare_open_with_origin(&mut self, next: Surface, origin: OpenOrigin) -> bool {
         let mask = self.active_surfaces_mask();
         let OpenPlan::Proceed { commit_inline, dismiss_quiet } = decide_open(mask, next, origin) else {
             return false;
@@ -608,10 +646,9 @@ impl State {
         }
 
         // 2. Quietly dismiss every competing surface with its exact cleanup hook.
-        let keep_bar_window_covered = matches!(next, Surface::Bar | Surface::Find);
         for s in Surface::ALL {
             if (dismiss_quiet & s.bit()) != 0 {
-                self.dismiss_surface_quiet(s, (!keep_bar_window_covered).then_some(&mut *tx));
+                self.dismiss_surface_quiet(s);
             }
         }
 
@@ -682,7 +719,7 @@ impl State {
                         boundary == Boundary::SpaceSwitch,
                     );
                 }
-                Reaction::DismissQuiet => self.dismiss_surface_quiet(s, None),
+                Reaction::DismissQuiet => self.dismiss_surface_quiet(s),
                 Reaction::Refuse | Reaction::Coexist => {}
             }
         }
@@ -691,11 +728,68 @@ impl State {
         self.private_info_open = false;
     }
 
-    fn dismiss_bar_quiet(&mut self, tx: Option<&mut Tx>) {
-        self.bar.open = false;
-        if let Some(tx) = tx {
-            crate::agent_pill::uncovered(self, tx);
+    /// Quietly closes what `why` closes. True when something went.
+    pub fn dismiss_for_teardown(&mut self, why: Teardown) -> bool {
+        use Surface::{CreatingSpace, Find, FolderEditor, NavHistory, Renaming, SiteInfo, TabMenu, ZoomPopover};
+        use Teardown as T;
+        let surfaces: &[Surface] = match why {
+            T::Drag => &[TabMenu, Renaming, CreatingSpace],
+            T::PeekDismiss => &[TabMenu, SiteInfo, ZoomPopover, NavHistory, Renaming, CreatingSpace, FolderEditor],
+            T::BackgroundPress => &[SiteInfo, ZoomPopover, NavHistory],
+            T::SpaceReorder => &[TabMenu, SiteInfo, ZoomPopover, NavHistory],
+            T::SelectionClick => &[TabMenu],
+            T::PageFocused | T::PagePopovers => &[SiteInfo, ZoomPopover],
+            T::TabNavigate => &[SiteInfo, NavHistory],
+            T::NativePage => &[SiteInfo, TabMenu, Find],
+            T::SidebarHide => &[SiteInfo, Renaming, CreatingSpace],
+        };
+        let mut closed = false;
+        for &s in surfaces {
+            if self.is_surface_active(s) {
+                self.dismiss_surface_quiet(s);
+                closed = true;
+            }
         }
+        if !matches!(why, T::BackgroundPress | T::PagePopovers | T::TabNavigate | T::NativePage) {
+            closed |= self.hover_preview.dismiss_hard();
+        }
+        if !matches!(why, T::Drag | T::SelectionClick | T::PagePopovers | T::TabNavigate) {
+            self.close_appearance_picker();
+        }
+        if matches!(why, T::SpaceReorder | T::PageFocused) {
+            closed |= self.copy_hint.dismiss_clear_interaction();
+        }
+        if why == T::PeekDismiss {
+            closed |= self.clear_tab_selection();
+            closed |= self.cancel_space_reorder();
+        }
+        closed
+    }
+
+    /// Quietly closes the menu of folder `fid`, which is going.
+    pub(crate) fn dismiss_surfaces_for_folder(&mut self, fid: FolderId) {
+        if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
+            self.dismiss_tab_menu_quiet();
+        }
+    }
+
+    /// Gives the keys back after a close.
+    pub(crate) fn give_keys(&mut self, to: Keys, tx: &mut Tx) {
+        match to {
+            Keys::Element(key, ring) => {
+                self.restore_focus = Some((key.clone(), ring));
+                if self.bar_inline {
+                    tx.focus(key, ring);
+                }
+            }
+            // The rule a closing link preview follows (`page_lifecycle.rs`).
+            Keys::Page(tab) => self.focus_page_or_ui(tab),
+        }
+    }
+
+    fn dismiss_bar_quiet(&mut self) {
+        self.bar.open = false;
+        crate::agent_pill::uncovered(self);
         self.bar.card_rect = None;
         crate::bar::sync_card_rect(self);
         self.bar.scope = None;
@@ -707,17 +801,17 @@ impl State {
         crate::sync_bar_overlay_no_tx(self);
     }
 
-    fn dismiss_surface_quiet(&mut self, surface: Surface, tx: Option<&mut Tx>) {
+    fn dismiss_surface_quiet(&mut self, surface: Surface) {
         match surface {
             Surface::Bar => {
                 if self.bar.open && self.bar.mode != BarMode::Find {
-                    self.dismiss_bar_quiet(tx);
+                    self.dismiss_bar_quiet();
                 }
             }
             Surface::Find => {
                 if self.bar.open && self.bar.mode == BarMode::Find {
                     crate::find::stop_active(self);
-                    self.dismiss_bar_quiet(tx);
+                    self.dismiss_bar_quiet();
                 }
             }
             Surface::Confirm => self.dismiss_confirm_quiet(),
@@ -1153,7 +1247,7 @@ mod tests {
         // Non-empty CreatingSpace draft cancels quietly with zero phantom Spaces.
         s.start_new_space(&mut tx);
         s.creating_space = Some(rune::TextEdit::new("Draft"));
-        assert!(s.prepare_open(Surface::SiteInfo, &mut tx));
+        assert!(s.prepare_open(Surface::SiteInfo));
         assert!(s.creating_space.is_none());
         assert_eq!(s.b.spaces.len(), spaces_before);
         assert_eq!(s.b.active_space, sp);
@@ -1161,7 +1255,7 @@ mod tests {
         // Non-empty Renaming commits in place without switching Space.
         s.start_space_rename(sp, &mut tx);
         s.renaming.as_mut().unwrap().1 = rune::TextEdit::new("Renamed");
-        assert!(s.prepare_open(Surface::SiteInfo, &mut tx));
+        assert!(s.prepare_open(Surface::SiteInfo));
         assert!(s.renaming.is_none());
         assert_eq!(s.b.space(sp).unwrap().name, "Renamed");
         assert_eq!(s.b.active_space, sp);
@@ -1169,7 +1263,7 @@ mod tests {
         // Non-empty FolderEditor commits in place without switching Space.
         s.start_folder_editor(None, lointain_core::Section::Regular, vec![], &mut tx);
         s.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Reading");
-        assert!(s.prepare_open(Surface::SiteInfo, &mut tx));
+        assert!(s.prepare_open(Surface::SiteInfo));
         assert!(s.folder_editor.is_none());
         assert!(s.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Reading"));
         assert_eq!(s.b.active_space, sp);

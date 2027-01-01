@@ -91,15 +91,15 @@
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "                if let Some(preview) = self.link_preview.take_if(|p| p.key == key) {\n                    self.hide_preview_overlay();\n                    self.restore_focus_after_link_preview(preview.source_tab);\n                    return Some(true);\n                }",
+    "find": "                if let Some(preview) = self.link_preview.take_if(|p| p.key == key) {\n                    self.hide_preview_overlay();\n                    self.focus_page_or_ui(preview.source_tab);\n                    return Some(true);\n                }",
     "replace": "                if let Some(_preview) = self.link_preview.take_if(|p| p.key == key) {\n                    self.hide_preview_overlay();\n                    return Some(true);\n                }",
     "why": "on_preview_event Closed(LinkPreview) fails to restore focus"
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        let target = source_tab\n            .filter(|id| self.b.tab(*id).is_some_and(|t| t.open && t.space == self.b.active_space))\n            .or(self.b.current().active);",
-    "replace": "        let target = self.b.current().active;\n        let _ = source_tab;",
-    "why": "restore_focus_after_link_preview ignores split-pane source_tab"
+    "find": "        let target = tab\n            .filter(|id| self.b.tab(*id).is_some_and(|t| t.open && t.space == self.b.active_space))\n            .or(self.b.current().active);",
+    "replace": "        let target = self.b.current().active;\n        let _ = tab;",
+    "why": "focus_page_or_ui ignores split-pane source_tab"
   },
   {
     "file": "crates/app/src/link_preview.rs",

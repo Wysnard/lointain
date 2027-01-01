@@ -188,7 +188,7 @@ impl State {
     pub fn open_new_tab(&mut self, url: &str) -> Option<TabId> {
         self.peek.hide_now();
         self.hover_preview.dismiss_hard();
-        self.close_site_info();
+        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
         self.private_info_open = false;
         let space = self.b.active_space;
         // Every extension manager's address is Settings → Extensions, the only one.
@@ -259,8 +259,7 @@ impl State {
 
     pub fn navigate_active(&mut self, url: &str) {
         self.link_status.clear();
-        self.close_site_info();
-        self.close_nav_history();
+        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
         // An extension manager's address or a Settings section: Settings, on that section.
         if url::is_extensions(url) || url::settings_target(url).is_some() {
             self.open_new_tab(url);
@@ -557,6 +556,7 @@ impl State {
         self.bar.pop_swallow_repeat = false;
         if self.bar.open {
             self.bar.open = false;
+            crate::agent_pill::uncovered(self);
             self.bar.card_rect = None;
             crate::bar::sync_card_rect(self);
             crate::sync_bar_overlay_no_tx(self);

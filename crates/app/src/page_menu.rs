@@ -1083,7 +1083,7 @@ impl State {
             self.engine.send(Command::PageMenuCancel { req: ctx.req });
             return false;
         };
-        if !self.prepare_open(crate::surfaces::Surface::PageMenu, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::PageMenu) {
             self.engine.send(Command::PageMenuCancel { req: ctx.req });
             return false;
         }
@@ -1124,7 +1124,7 @@ impl State {
         self.engine.send(Command::PageMenuCancel { req: menu.ctx.req });
         crate::sync_bar_overlay(self, false, tx);
         if !self.bar_inline {
-            self.focus_page_menu_target(menu.tab);
+            self.give_keys(crate::surfaces::Keys::Page(Some(menu.tab)), tx);
         }
         tx.animated();
     }
@@ -1148,16 +1148,6 @@ impl State {
         crate::sync_bar_overlay(self, false, tx);
         tx.animated();
         true
-    }
-
-    fn focus_page_menu_target(&mut self, tab: TabId) {
-        if self.b.tab(tab).is_some() && !self.is_native_tab(tab) && self.b.current().contains(tab) {
-            self.engine.send(Command::FocusPage(tab.into()));
-        } else if let Some(t) = self.b.current().active && !self.is_native_tab(t) {
-            self.engine.send(Command::FocusPage(t.into()));
-        } else {
-            self.engine.send(Command::FocusUi);
-        }
     }
 
     fn open_url_for_pane(&mut self, source_tab: TabId, target_url: &str) {
@@ -1245,35 +1235,35 @@ impl State {
                     self.engine.send(Command::PageMenuCancel { req });
                 }
                 if !self.bar_inline {
-                    self.focus_page_menu_target(tab);
+                    self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::Back => {
                 self.engine.send(Command::PageMenuCancel { req });
                 self.engine.send(Command::Back(tab.into()));
                 if !self.bar_inline {
-                    self.focus_page_menu_target(tab);
+                    self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::Forward => {
                 self.engine.send(Command::PageMenuCancel { req });
                 self.engine.send(Command::Forward(tab.into()));
                 if !self.bar_inline {
-                    self.focus_page_menu_target(tab);
+                    self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::Reload => {
                 self.engine.send(Command::PageMenuCancel { req });
                 self.engine.send(Command::Reload(tab.into()));
                 if !self.bar_inline {
-                    self.focus_page_menu_target(tab);
+                    self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::Stop => {
                 self.engine.send(Command::PageMenuCancel { req });
                 self.engine.send(Command::Stop(tab.into()));
                 if !self.bar_inline {
-                    self.focus_page_menu_target(tab);
+                    self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::CopyPageLink => {
@@ -1283,7 +1273,7 @@ impl State {
                     self.notify_success("Link copied");
                 }
                 if !self.bar_inline {
-                    self.focus_page_menu_target(tab);
+                    self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::FindInPage => {
@@ -1299,21 +1289,21 @@ impl State {
                 self.engine.send(Command::PageMenuCancel { req });
                 self.engine.send(Command::Zoom { tab: tab.into(), dir: 1 });
                 if !self.bar_inline {
-                    self.focus_page_menu_target(tab);
+                    self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::ZoomOut => {
                 self.engine.send(Command::PageMenuCancel { req });
                 self.engine.send(Command::Zoom { tab: tab.into(), dir: -1 });
                 if !self.bar_inline {
-                    self.focus_page_menu_target(tab);
+                    self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::ZoomReset => {
                 self.engine.send(Command::PageMenuCancel { req });
                 self.engine.send(Command::Zoom { tab: tab.into(), dir: 0 });
                 if !self.bar_inline {
-                    self.focus_page_menu_target(tab);
+                    self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::ZoomControls => {
@@ -1336,14 +1326,14 @@ impl State {
                 tx.copy(menu.ctx.link_url);
                 self.notify_success("Link copied");
                 if !self.bar_inline {
-                    self.focus_page_menu_target(tab);
+                    self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::DownloadLink => {
                 self.engine.send(Command::PageMenuCancel { req });
                 self.engine.send(Command::StartDownload { tab: tab.into(), url: menu.ctx.link_url });
                 if !self.bar_inline {
-                    self.focus_page_menu_target(tab);
+                    self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::OpenSourceNewTab => {
@@ -1355,14 +1345,14 @@ impl State {
                 tx.copy(menu.ctx.source_url);
                 self.notify_success("Link copied");
                 if !self.bar_inline {
-                    self.focus_page_menu_target(tab);
+                    self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::DownloadSource => {
                 self.engine.send(Command::PageMenuCancel { req });
                 self.engine.send(Command::StartDownload { tab: tab.into(), url: menu.ctx.source_url });
                 if !self.bar_inline {
-                    self.focus_page_menu_target(tab);
+                    self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::CopySelection => {
@@ -1370,7 +1360,7 @@ impl State {
                 tx.copy(menu.ctx.selection_text);
                 self.notify_success("Copied");
                 if !self.bar_inline {
-                    self.focus_page_menu_target(tab);
+                    self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::SearchSelection => {

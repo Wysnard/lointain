@@ -18,7 +18,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use lointain_core::TabId;
 use lointain_core::report::{self as rules, Crash, CrashFacts, Failure, Failures, Kind, Panic, ProcessKind, Recent, Report, Running, Setup, SignalCrash};
-use lointain_engine::{Command, Event};
+use lointain_engine::Event;
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::card::{self, hairline};
 use lointain_ui::field::{Field, TextArea};
@@ -1044,10 +1044,7 @@ fn give_back(s: &mut State, tx: &mut Tx) {
     if !had || s.bar.open {
         return;
     }
-    match s.b.current().active {
-        Some(t) if !s.is_native_tab(t) => s.engine.send(Command::FocusPage(t.into())), // sweep: allow, needs the report's overlay window, which a headless run has none of
-        _ => s.engine.send(Command::FocusUi), // sweep: allow, needs the report's overlay window, which a headless run has none of
-    }
+    s.focus_page_or_ui(None); // sweep: allow, needs the report's overlay window, which a headless run has none of
 }
 
 /// Its window has the keys, or has lost them. It keeps them only when the person asked, pressed it,

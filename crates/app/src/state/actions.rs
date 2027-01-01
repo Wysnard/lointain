@@ -75,12 +75,8 @@ impl State {
                 self.nav_history.suppress_until_leave = true;
                 self.sidebar = if was_peeking { true } else { !self.sidebar };
                 if !self.sidebar {
-                    self.hover_preview.dismiss_hard();
                     self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
-                    self.close_appearance_picker();
-                    self.close_site_info();
-                    self.renaming = None;
-                    self.clear_new_space();
+                    self.dismiss_for_teardown(crate::surfaces::Teardown::SidebarHide);
                 }
                 self.sidebar_anim = None;
             }
@@ -96,22 +92,12 @@ impl State {
                 }
             }
             Action::Settings => {
-                self.close_appearance_picker();
-                self.close_site_info();
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::close(self, tx);
-                }
                 self.open_settings();
                 if self.settings_active() {
                     tx.focus_when_shown("settings-search", false);
                 }
             }
             Action::Welcome => {
-                self.close_appearance_picker();
-                self.close_site_info();
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::close(self, tx);
-                }
                 self.open_welcome();
                 tx.animated();
             }
@@ -195,16 +181,14 @@ impl State {
             Action::Back => {
                 if let Some(t) = active.filter(|t| !self.is_native_tab(*t)) {
                     self.hover_preview.on_tab_navigated(t);
-                    self.close_site_info();
-                    self.close_nav_history();
+                    self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
                     self.engine.send(Command::Back(t.into()));
                 }
             }
             Action::Forward => {
                 if let Some(t) = active.filter(|t| !self.is_native_tab(*t)) {
                     self.hover_preview.on_tab_navigated(t);
-                    self.close_site_info();
-                    self.close_nav_history();
+                    self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
                     self.engine.send(Command::Forward(t.into()));
                 }
             }
@@ -221,9 +205,6 @@ impl State {
                 }
             }
             Action::Shortcuts => {
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::close(self, tx);
-                }
                 self.open_settings_section(crate::settings::Section::Shortcuts);
                 tx.focus_when_shown("settings-search", false);
             }
@@ -269,11 +250,6 @@ impl State {
                 }
             }
             Action::History => {
-                self.close_appearance_picker();
-                self.close_site_info();
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::close(self, tx);
-                }
                 self.open_history();
                 if self.history_active() {
                     tx.focus_when_shown(crate::history::SEARCH_KEY, false);
@@ -286,9 +262,6 @@ impl State {
                 }
             }
             Action::ImportBookmarks => {
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::close(self, tx);
-                }
                 self.open_settings_section(crate::settings::Section::General);
                 crate::bookmark_import::open(self);
                 tx.focus_when_shown(crate::bookmark_import::SOURCE_KEY, tx.focus_visible());
@@ -616,7 +589,7 @@ impl State {
         if private && self.b.private_space().is_none() {
             return;
         }
-        if !self.prepare_open(crate::surfaces::Surface::LinkPreview, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::LinkPreview) {
             return;
         }
         let opener = from
@@ -673,7 +646,7 @@ impl State {
         };
         self.engine.send(Command::CloseTab(preview.key));
         self.hide_preview_overlay();
-        self.restore_focus_after_link_preview(preview.source_tab);
+        self.focus_page_or_ui(preview.source_tab);
         tx.animated();
         true
     }
@@ -920,7 +893,7 @@ impl State {
 
     /// Opens the in-place Downloads sidebar view without leaving the current web page.
     pub fn open_downloads_drawer(&mut self, tx: &mut rune::Tx) {
-        if !self.prepare_open(crate::surfaces::Surface::DownloadsDrawer, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::DownloadsDrawer) {
             return;
         }
         if !self.sidebar {
