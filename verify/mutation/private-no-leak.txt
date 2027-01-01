@@ -1,6 +1,6 @@
 $ sh verify/cargo-test.sh -q -p lointain --test whole_app -- private_props::
 mutate private-no-leak
-files crates/app/src/state/events.rs, crates/app/src/history_store.rs, crates/app/src/state/tabs.rs, crates/app/src/jars.rs, crates/app/src/held.rs
+files crates/app/src/state/events.rs, crates/app/src/history_store.rs, crates/app/src/page_lifecycle.rs, crates/app/src/state/tabs.rs, crates/app/src/jars.rs, crates/app/src/held.rs
 planted 9 edits from the list you wrote.
 killed    9. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
@@ -13,12 +13,12 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/state/events.rs:249  edit: a private site's icon is kept. exit 101
-  killed    crates/app/src/history_store.rs:345  edit: a private page that loads after a failure is recorded as a visit. exit 101
-  killed    crates/app/src/state/tabs.rs:643  edit: closed private pages kept for their text outlive the session. exit 101
-  killed    crates/app/src/state/tabs.rs:645  edit: ⇧⌘T can bring a private page back after the session. exit 101
-  killed    crates/app/src/state/tabs.rs:644  edit: Chromium is never told to drop the private jar. exit 101
-  killed    crates/app/src/state/tabs.rs:647  edit: words searched on a private page stay for the next find. exit 101
-  killed    crates/app/src/jars.rs:288  edit: a private page is made in the original profile. exit 101
-  killed    crates/app/src/state/events.rs:276  edit: a private popup's link opens in a normal Space. exit 101
-  killed    crates/app/src/held.rs:243  edit: a private page that has not answered yet is left behind. exit 101
+  killed    crates/app/src/state/events.rs:225  edit: a private site's icon is kept. exit 101
+  killed    crates/app/src/history_store.rs:479  edit: a private page that loads after a failure is recorded as a visit. exit 101
+  killed    crates/app/src/page_lifecycle.rs:387  edit: closed private pages kept for their text outlive the session. exit 101
+  killed    crates/app/src/state/tabs.rs:595  edit: ⇧⌘T can bring a private page back after the session. exit 101
+  killed    crates/app/src/page_lifecycle.rs:388  edit: Chromium is never told to drop the private jar. exit 101
+  killed    crates/app/src/state/tabs.rs:597  edit: words searched on a private page stay for the next find. exit 101
+  killed    crates/app/src/jars.rs:292  edit: a private page is made in the original profile. exit 101
+  killed    crates/app/src/state/events.rs:272  edit: a private popup's link opens in a normal Space. exit 101
+  killed    crates/app/src/held.rs:253  edit: a private page that has not answered yet is left behind. exit 101

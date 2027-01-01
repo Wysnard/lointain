@@ -1,18 +1,19 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay -- private bar_around
-# defect: crates/app/src/state/tabs.rs:591 edit: ⇧⌘↵ opens a normal page
+# defect: crates/app/src/state/tabs.rs:559 edit: ⇧⌘↵ opens a normal page
 # exit: 101
-# digest: 56cade429d9530d8
-FAIL  private-flow. a planted defect made the check fail at crates/app/src/state/tabs.rs:591: edit: ⇧⌘↵ opens a normal page (exit 101)
-running 14 tests
-... 3/14
+# digest: c1c9678e352094a5
+FAIL  private-flow. a planted defect made the check fail at crates/app/src/state/tabs.rs:559: edit: ⇧⌘↵ opens a normal page (exit 101)
+running 16 tests
+..rune: unkeyed sibling shift under "inline-root/main-layer" (1 -> 2 unkeyed children; reused "inline-root/main-layer/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+.... 6/16
 incognito::open_privately_from_the_bar_and_outside_links_stay_normal --- FAILED
-..........
+.........
 failures:
 
 ---- incognito::open_privately_from_the_bar_and_outside_links_stay_normal stdout ----
 
-thread 'incognito::open_privately_from_the_bar_and_outside_links_stay_normal' (5311752) panicked at crates/app/tests/engine_replay/incognito.rs:119:5:
+thread 'incognito::open_privately_from_the_bar_and_outside_links_stay_normal' (47398628) panicked at crates/app/tests/engine_replay/incognito.rs:119:5:
 ⇧⌘↵ opened it privately
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -20,6 +21,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     incognito::open_privately_from_the_bar_and_outside_links_stay_normal
 
-test result: FAILED. 13 passed; 1 failed; 0 ignored; 0 measured; 216 filtered out; finished in 0.26s
+test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 250 filtered out; finished in 0.71s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

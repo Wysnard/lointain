@@ -1,6 +1,6 @@
 $ sh verify/cargo-test.sh -q -p lointain --test engine_replay -- private bar_around
 mutate private-flow
-files crates/app/src/state/tabs.rs, crates/app/src/state/actions.rs
+files crates/app/src/state/tabs.rs, crates/app/src/page_lifecycle.rs, crates/app/src/state/actions.rs
 planted 7 edits from the list you wrote.
 killed    7. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
@@ -13,10 +13,10 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/state/tabs.rs:591  edit: ⇧⌘↵ opens a normal page. exit 101
-  killed    crates/app/src/state/tabs.rs:644  edit: ending never tells Chromium. exit 101
-  killed    crates/app/src/state/tabs.rs:401  edit: the last ⌘W leaves the session open. exit 101
-  killed    crates/app/src/state/tabs.rs:544  edit: ⇧⌘N inside does not step back out. exit 101
-  killed    crates/app/src/state/actions.rs:34  edit: Delete this space inside asks about the private Space instead of ending it. exit 101
-  killed    crates/app/src/state/tabs.rs:643  edit: a closed private page kept for its text outlives the session. exit 101
-  killed    crates/app/src/state/tabs.rs:634  edit: the session's open pages are never closed. exit 101
+  killed    crates/app/src/state/tabs.rs:559  edit: ⇧⌘↵ opens a normal page. exit 101
+  killed    crates/app/src/page_lifecycle.rs:388  edit: ending never tells Chromium. exit 101
+  killed    crates/app/src/state/tabs.rs:387  edit: the last ⌘W leaves the session open. exit 101
+  killed    crates/app/src/state/tabs.rs:512  edit: ⇧⌘N inside does not step back out. exit 101
+  killed    crates/app/src/state/actions.rs:35  edit: Delete this space inside asks about the private Space instead of ending it. exit 101
+  killed    crates/app/src/page_lifecycle.rs:387  edit: a closed private page kept for its text outlives the session. exit 101
+  killed    crates/app/src/page_lifecycle.rs:383  edit: the session's open pages are never closed. exit 101

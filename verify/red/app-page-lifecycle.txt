@@ -1,47 +1,47 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --lib page_lifecycle::
-# defect: crates/app/src/page_lifecycle.rs:64 edit: detach_page_ui leaks site_info popover bound to departing tab
+# defect: crates/app/src/page_lifecycle.rs:65 edit: detach_page_ui leaks site_info popover bound to departing tab
 # exit: 101
-# digest: f2237ec11e99a07a
-FAIL  app-page-lifecycle. a planted defect made the check fail at crates/app/src/page_lifecycle.rs:64: edit: detach_page_ui leaks site_info popover bound to departing tab (exit 101)
+# digest: 9ef84ebcf58d3ba4
+FAIL  app-page-lifecycle. a planted defect made the check fail at crates/app/src/page_lifecycle.rs:65: edit: detach_page_ui leaks site_info popover bound to departing tab (exit 101)
 running 7 tests
-page_lifecycle::tests::rehome_close_forget_and_teardown_private_enforce_lifecycle_invariants --- FAILED
+page_lifecycle::tests::detach_page_ui_clears_matching_tab_popovers_and_spares_other_tabs --- FAILED
 page_lifecycle::tests::install_restored_page_detaches_stale_popovers_resets_meta_and_cancels_pending_sleep --- FAILED
+page_lifecycle::tests::rehome_close_forget_and_teardown_private_enforce_lifecycle_invariants --- FAILED
 page_lifecycle::tests::detach_for_hold_stops_finding_before_hold_and_closes_broken_or_last_private --- FAILED
 page_lifecycle::tests::sleep_live_page_noop_when_detached_and_detaches_popovers_when_live --- FAILED
-page_lifecycle::tests::detach_page_ui_clears_matching_tab_popovers_and_spares_other_tabs --- FAILED
 ..
 failures:
 
----- page_lifecycle::tests::rehome_close_forget_and_teardown_private_enforce_lifecycle_invariants stdout ----
+---- page_lifecycle::tests::detach_page_ui_clears_matching_tab_popovers_and_spares_other_tabs stdout ----
 
-thread 'page_lifecycle::tests::rehome_close_forget_and_teardown_private_enforce_lifecycle_invariants' (46661787) panicked at crates/app/src/page_lifecycle.rs:885:9:
-assertion failed: s.site_info.is_none() && s.zoom_popover.is_none() &&
-    s.nav_history.open.is_none()
+thread 'page_lifecycle::tests::detach_page_ui_clears_matching_tab_popovers_and_spares_other_tabs' (47201621) panicked at crates/app/src/page_lifecycle.rs:607:9:
+assertion failed: s.site_info.is_none()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- page_lifecycle::tests::install_restored_page_detaches_stale_popovers_resets_meta_and_cancels_pending_sleep stdout ----
 
-thread 'page_lifecycle::tests::install_restored_page_detaches_stale_popovers_resets_meta_and_cancels_pending_sleep' (46661785) panicked at crates/app/src/page_lifecycle.rs:826:9:
+thread 'page_lifecycle::tests::install_restored_page_detaches_stale_popovers_resets_meta_and_cancels_pending_sleep' (47201623) panicked at crates/app/src/page_lifecycle.rs:849:9:
+assertion failed: s.site_info.is_none() && s.zoom_popover.is_none() &&
+    s.nav_history.open.is_none()
+
+---- page_lifecycle::tests::rehome_close_forget_and_teardown_private_enforce_lifecycle_invariants stdout ----
+
+thread 'page_lifecycle::tests::rehome_close_forget_and_teardown_private_enforce_lifecycle_invariants' (47201625) panicked at crates/app/src/page_lifecycle.rs:908:9:
 assertion failed: s.site_info.is_none() && s.zoom_popover.is_none() &&
     s.nav_history.open.is_none()
 
 ---- page_lifecycle::tests::detach_for_hold_stops_finding_before_hold_and_closes_broken_or_last_private stdout ----
 
-thread 'page_lifecycle::tests::detach_for_hold_stops_finding_before_hold_and_closes_broken_or_last_private' (46661782) panicked at crates/app/src/page_lifecycle.rs:737:9:
+thread 'page_lifecycle::tests::detach_for_hold_stops_finding_before_hold_and_closes_broken_or_last_private' (47201620) panicked at crates/app/src/page_lifecycle.rs:760:9:
 assertion failed: s.site_info.is_none() && s.zoom_popover.is_none() &&
     s.nav_history.open.is_none()
 
 ---- page_lifecycle::tests::sleep_live_page_noop_when_detached_and_detaches_popovers_when_live stdout ----
 
-thread 'page_lifecycle::tests::sleep_live_page_noop_when_detached_and_detaches_popovers_when_live' (46661788) panicked at crates/app/src/page_lifecycle.rs:615:9:
+thread 'page_lifecycle::tests::sleep_live_page_noop_when_detached_and_detaches_popovers_when_live' (47201626) panicked at crates/app/src/page_lifecycle.rs:638:9:
 assertion failed: s.site_info.is_none() && s.zoom_popover.is_none() &&
     s.nav_history.open.is_none()
-
----- page_lifecycle::tests::detach_page_ui_clears_matching_tab_popovers_and_spares_other_tabs stdout ----
-
-thread 'page_lifecycle::tests::detach_page_ui_clears_matching_tab_popovers_and_spares_other_tabs' (46661783) panicked at crates/app/src/page_lifecycle.rs:584:9:
-assertion failed: s.site_info.is_none()
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
@@ -51,6 +51,6 @@ failures:
     page_lifecycle::tests::rehome_close_forget_and_teardown_private_enforce_lifecycle_invariants
     page_lifecycle::tests::sleep_live_page_noop_when_detached_and_detaches_popovers_when_live
 
-test result: FAILED. 2 passed; 5 failed; 0 ignored; 0 measured; 327 filtered out; finished in 0.01s
+test result: FAILED. 2 passed; 5 failed; 0 ignored; 0 measured; 327 filtered out; finished in 0.02s
 
 error: test failed, to rerun pass `-p lointain --lib`
