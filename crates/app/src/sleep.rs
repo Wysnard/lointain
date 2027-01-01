@@ -337,13 +337,6 @@ pub fn ago(secs: f64) -> String {
     }
 }
 
-/// Lets `id`'s page go now and keeps its row, as sleeping does (a tab whose page must be made
-/// again in another cookie jar, `jars.rs`). False when the tab has no page.
-pub(crate) fn let_page_go(s: &mut State, id: TabId) -> bool {
-    let now = s.sleep.now();
-    s.sleep_live_page(id, now)
-}
-
 /// What came of sending a tab to sleep.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Sent {

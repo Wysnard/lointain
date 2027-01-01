@@ -26,6 +26,7 @@
 use lointain_core::{ArchiveId, JarId, Tab, TabId};
 use lointain_engine::{Command, Event, HELD_BASE, TabKey};
 
+use crate::page_lifecycle::RestoredPage;
 use crate::state::{Nav, State};
 
 /// How long a closed tab's page waits, in seconds: long enough to miss it, short enough that what
@@ -81,6 +82,22 @@ impl Held {
 
     pub(crate) fn shelf(&self) -> Option<ArchiveId> {
         self.shelf
+    }
+}
+
+/// What a kept page puts back on the tab that takes it ([`State::install_restored_page`]).
+impl From<Held> for RestoredPage {
+    fn from(h: Held) -> Self {
+        Self {
+            from: h.key,
+            page: crate::pages::LivePage::restored(h.jar, h.nav, h.secure, h.zoom),
+            url: h.url,
+            title: h.title,
+            loading: h.loading,
+            icon: h.icon,
+            icon_origin: h.icon_origin,
+            sound: h.sound,
+        }
     }
 }
 
@@ -321,7 +338,7 @@ impl State {
                 None => Some(h.tab),
             };
             match id.filter(|id| self.fits(&h, *id)) {
-                Some(id) => self.give_page(h, id),
+                Some(id) => self.install_restored_page(id, h.into()),
                 None => self.let_held_go(h),
             }
         }
@@ -330,23 +347,6 @@ impl State {
     /// Whether tab `id` can show page `h`: it is open, in the page's own cookie jar.
     fn fits(&self, h: &Held, id: TabId) -> bool {
         self.b.tab(id).is_some_and(|t| t.open) && self.b.tab_jar(id) == h.jar
-    }
-
-    /// Makes the kept page `h` tab `id`'s page, as it was.
-    fn give_page(&mut self, h: Held, id: TabId) {
-        self.install_restored_page(
-            id,
-            crate::page_lifecycle::RestoredPage {
-                from: h.key,
-                page: crate::pages::LivePage::restored(h.jar, h.nav, h.secure, h.zoom),
-                url: h.url,
-                title: h.title,
-                loading: h.loading,
-                icon: h.icon,
-                icon_origin: h.icon_origin,
-                sound: h.sound,
-            },
-        );
     }
 
     /// Before a kept link takes an earlier page back: the page it was opened with since goes the
@@ -381,7 +381,7 @@ impl State {
         self.set_newer_page_aside(id);
         let _ = self.b.restore_kept_tab_open(id, h.url.clone(), h.title.clone());
         if self.fits(&h, id) {
-            self.give_page(h, id);
+            self.install_restored_page(id, h.into());
         } else {
             self.let_held_go(h);
         }
@@ -391,7 +391,7 @@ impl State {
     pub(crate) fn take_reopened_page(&mut self, id: TabId) -> bool {
         match self.held.reopening.take() {
             Some(h) if h.jar == self.b.tab_jar(id) => {
-                self.give_page(h, id);
+                self.install_restored_page(id, h.into());
                 true
             }
             Some(h) => {

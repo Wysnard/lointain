@@ -14,11 +14,11 @@
 //! - **Is restored / swapped** ([`State::install_restored_page`], [`State::promote_preview_page`]):
 //!   promotes a kept/preview Chromium page cleanly, replaces `Pages` atomically, resets sound,
 //!   hover preview, favicons, sleep pending state, and detaches any stale tab-bound popovers.
-//! - **Is rehomed across cookie jars** ([`State::rehome_mismatched_pages`],
+//! - **Is rehomed across cookie jars** ([`State::rehome_pages`],
 //!   [`State::rehome_tab_if_mismatched`]): tears down live pages whose jar no longer matches
 //!   their Space (detaching stale popovers on visible tabs too) and recreates only in-view tabs
 //!   while leaving background tabs asleep.
-//! - **Is forgotten / closed for good** ([`State::forget_tab_state`],
+//! - **Is forgotten / closed for good** ([`State::forget_tab`],
 //!   [`State::close_and_forget_tab`]): drops both page-lifetime and tab-lifetime state with zero
 //!   leftover drift (preserving favicons iff `keep_icon`).
 //! - **Is torn down on Private browsing end** ([`State::teardown_private_pages`]): closes any
@@ -30,15 +30,16 @@
 //!   differences.
 
 use lointain_core::url;
-use lointain_core::{JarId, Tab, TabId};
+use lointain_core::{JarId, SpaceId, Tab, TabId};
 use lointain_engine::{Command, Event, TabKey};
 use rune::Tx;
 
 use crate::link_preview::PreviewPageMut;
 use crate::pages::LivePage;
+use crate::sleep::View;
 use crate::state::State;
 
-/// Metadata carried when promoting a held Chromium page back onto a tab (`held::give_page`).
+/// Metadata carried when promoting a held Chromium page back onto a tab (`held.rs`).
 pub(crate) struct RestoredPage {
     pub from: TabKey,
     pub page: LivePage,
@@ -95,6 +96,27 @@ impl State {
         if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
             self.close_link_preview_quiet();
         }
+    }
+
+    /// What an open `LinkPreview` stands over: the Space and the pages in view. `None` without one.
+    pub(crate) fn preview_ground(&self) -> Option<(SpaceId, View)> {
+        self.link_preview.as_ref().map(|_| (self.b.active_space, crate::sleep::in_view(self)))
+    }
+
+    /// Where the keys go after an Undo. A `LinkPreview` that was open (`ground`) stays, with the
+    /// keys, while the same pages are under it. Otherwise it is closed and the page now on screen
+    /// takes them. Without one, that page takes them when the Undo asked (`wants_keys`).
+    pub(crate) fn keys_after_undo(&mut self, ground: Option<(SpaceId, View)>, had_page: bool, wants_keys: bool) {
+        if ground.is_some() {
+            if self.preview_ground() == ground {
+                return;
+            }
+            self.close_link_preview_quiet();
+        } else if !wants_keys {
+            return;
+        }
+        // A preview that closed here had the keys: they are placed even with no page before or after.
+        self.keys_to_page(had_page || ground.is_some());
     }
 
     // ---- 1. Sleep transition ----------------------------------------------------------------
@@ -244,11 +266,12 @@ impl State {
 
     // ---- 4. Rehome transition ---------------------------------------------------------------
 
-    /// **Rehome transition**: tears down every live page whose cookie jar no longer matches its
+    /// **Rehome transition**, after tabs move between Spaces (a drop, the bar's "Move tab to", an
+    /// Undo): tears down every live page whose cookie jar no longer matches its
     /// tab's Space jar (detaching stale tab-bound popovers on both visible and background tabs,
     /// leaving background tabs asleep), and immediately recreates and focuses any rehomed tabs
     /// currently in view (active tab + split partner) in their new jar. Returns the rehomed count.
-    pub(crate) fn rehome_mismatched_pages(&mut self) -> usize {
+    pub fn rehome_pages(&mut self) -> usize {
         let moved: Vec<TabId> = self
             .pages
             .live_jars()
@@ -283,7 +306,7 @@ impl State {
     /// for `id` (`favicons`, `favicon_origin` unless `keep_icon`, `hinted`, tab-scoped toasts,
     /// `hovered`, `focused_tab`, `tab_menu`, tab-bound page popovers, `nav_history` private icons,
     /// `hover_preview`, `sleep`, `audio`, and owed visits) with zero leftover drift.
-    pub(crate) fn forget_tab_state(&mut self, id: TabId, keep_icon: bool) {
+    pub(crate) fn forget_tab(&mut self, id: TabId, keep_icon: bool) {
         self.close_link_preview_of_tab(id);
         self.pages.remove(id);
         self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
@@ -312,12 +335,12 @@ impl State {
 
     /// **Immediate close + forget transition**: closes `id`'s live Chromium page (if present,
     /// without holding it) and clears all page- and tab-lifetime state via
-    /// [`Self::forget_tab_state`].
+    /// [`Self::forget_tab`].
     pub(crate) fn close_and_forget_tab(&mut self, id: TabId, keep_icon: bool) {
         if self.pages.take_live(id).is_some() {
             self.engine.send(Command::CloseTab(id.0));
         }
-        self.forget_tab_state(id, keep_icon);
+        self.forget_tab(id, keep_icon);
     }
 
     /// **Space-shelve transition**: holds every live page of a shelved Space in slot order (so
@@ -327,7 +350,7 @@ impl State {
             if self.pages.is_live(tab.id) {
                 self.hold_or_close(tab, slot);
             }
-            self.forget_tab_state(tab.id, false);
+            self.forget_tab(tab.id, false);
         }
     }
 
@@ -875,7 +898,7 @@ mod tests {
         seed_popovers(&mut s, vis);
 
         let from = replay.borrow().sent.len();
-        assert_eq!(s.rehome_mismatched_pages(), 2);
+        assert_eq!(s.rehome_pages(), 2);
         let sent = replay.borrow().sent[from..].to_vec();
         assert!(sent.contains(&Command::CloseTab(vis.0)) && sent.contains(&Command::CloseTab(bg.0)));
         assert!(sent.contains(&Command::CreateTab { tab: vis.0, url: "https://vis.test/".into(), jar: work_jar.0 }));
@@ -899,7 +922,7 @@ mod tests {
         assert!(replay.borrow().sent[from..].contains(&Command::CloseTab(vis.0)));
         assert!(!s.pages.has_any_state(vis) && !s.favicons.contains_key(&vis) && !s.favicon_origin.contains_key(&vis));
         assert!(s.hinted.is_empty() && s.hovered.is_none() && s.focused_tab.is_none());
-        assert!(s.visible_toast().is_none(), "forget_tab_state clears tab-scoped toast");
+        assert!(s.visible_toast().is_none(), "forget_tab clears tab-scoped toast");
         assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
 
         // `teardown_private_pages` closes private preview, live private tabs, and held private

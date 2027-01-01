@@ -45,7 +45,7 @@
     "file": "crates/app/src/page_lifecycle.rs",
     "find": "        self.pages.remove(id);\n        self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));\n        if !keep_icon {",
     "replace": "        self.pages.remove(id);\n        self.download_jars.clear();\n        self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));\n        if !keep_icon {",
-    "why": "forget_tab_state clears download_jars breaking Retry jar preservation"
+    "why": "forget_tab clears download_jars breaking Retry jar preservation"
   },
   {
     "file": "crates/app/src/agent_task.rs",
@@ -69,7 +69,7 @@
     "file": "crates/app/src/page_lifecycle.rs",
     "find": "        for id in view.into_iter().flatten().filter(|id| moved.contains(id)) {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.0));\n        }",
     "replace": "        let _ = view;",
-    "why": "rehome_mismatched_pages drops visible moved tabs without recreating them in their new jar"
+    "why": "rehome_pages drops visible moved tabs without recreating them in their new jar"
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
@@ -99,7 +99,7 @@
     "file": "crates/app/src/held.rs",
     "find": "            page: crate::pages::LivePage::restored(h.jar, h.nav, h.secure, h.zoom),",
     "replace": "            page: crate::pages::LivePage::restored(h.jar, None, None, None),",
-    "why": "give_page drops restored nav/secure/zoom metadata on PromoteTab"
+    "why": "RestoredPage::from drops restored nav/secure/zoom metadata on PromoteTab"
   },
   {
     "file": "crates/app/src/pages.rs",
@@ -156,10 +156,22 @@
     "why": "install_restored_page leaves newer page's favicon when restored draft had none"
   },
   {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "            if self.preview_ground() == ground {\n                return;\n            }\n",
+    "replace": "",
+    "why": "an Undo that leaves the view alone closes the open LinkPreview"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "            self.close_link_preview_quiet();\n        } else if !wants_keys {",
+    "replace": "        } else if !wants_keys {",
+    "why": "an Undo that changes the view leaves the LinkPreview open over another page"
+  },
+  {
     "file": "crates/app/src/drag.rs",
-    "find": "        self.dismiss_toast();\n        self.close_link_preview_quiet();\n        let had_page = self.b.current().active.is_some();",
-    "replace": "        self.dismiss_toast();\n        let had_page = self.b.current().active.is_some();",
-    "why": "undo_move_inner leaves neighbour LinkPreview open over restored tab"
+    "find": "        self.keys_after_undo(ground, had_page, wants_keys);",
+    "replace": "        self.keys_after_undo(None, had_page, wants_keys);",
+    "why": "an Undo gives the keys to the page under an open LinkPreview"
   },
   {
     "file": "crates/app/src/shelf.rs",

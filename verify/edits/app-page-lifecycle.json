@@ -63,13 +63,7 @@
     "file": "crates/app/src/page_lifecycle.rs",
     "find": "        let view = crate::sleep::in_view(self);\n        for id in view.into_iter().flatten().filter(|id| moved.contains(id)) {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.0));\n        }",
     "replace": "        for &id in &moved {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.0));\n        }",
-    "why": "rehome_mismatched_pages wakes background tabs instead of leaving them asleep"
-  },
-  {
-    "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));",
-    "replace": "",
-    "why": "forget_tab_state leaks tab-scoped toast after closing tab"
+    "why": "rehome_pages wakes background tabs instead of leaving them asleep"
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",

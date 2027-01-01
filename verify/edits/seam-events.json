@@ -26,7 +26,7 @@
  {
   "file": "crates/app/src/state/actions.rs",
   "find": "                for &t in &closed {\n                    self.close_and_forget_tab(t, false);\n                }",
-  "replace": "                for &t in &closed {\n                    self.forget_tab_state(t, false);\n                }",
+  "replace": "                for &t in &closed {\n                    self.forget_tab(t, false);\n                }",
   "why": "a deleted space's pages stay open in Chromium"
  },
  {

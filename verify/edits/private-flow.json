@@ -38,7 +38,7 @@
  {
   "file": "crates/app/src/page_lifecycle.rs",
   "find": "        for &t in closed {\n            self.close_and_forget_tab(t, false);\n        }",
-  "replace": "        for &t in closed {\n            self.forget_tab_state(t, false);\n        }",
+  "replace": "        for &t in closed {\n            self.forget_tab(t, false);\n        }",
   "why": "the session's open pages are never closed"
  }
 ]

@@ -1393,7 +1393,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // (the tightest sleep+wake race, proving `engine::close_tab` detaches the closing page).
         "sleep-wake" => {
             if let Some(t) = s.b.current().active {
-                let slept = crate::sleep::let_page_go(s, t);
+                let now = s.sleep.now();
+                let slept = s.sleep_live_page(t, now);
                 s.ensure_engine_tab(t);
                 eprintln!("[poke] sleep-wake tab={} slept={} created={}", t.0, slept, s.pages.is_live(t));
                 tx.animated();

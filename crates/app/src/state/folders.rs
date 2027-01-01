@@ -775,10 +775,4 @@ impl State {
         self.enter_command_scope(CommandScope::FolderColour);
         tx.instant();
     }
-
-    /// Drops all per-tab runtime state for `id`. Pass `keep_icon = true` when a kept or pinned
-    /// tab's page closed while its link remains in the sidebar.
-    pub(crate) fn forget_tab(&mut self, id: TabId, keep_icon: bool) {
-        self.forget_tab_state(id, keep_icon);
-    }
 }

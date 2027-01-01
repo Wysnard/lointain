@@ -318,13 +318,6 @@ impl State {
         self.mirror_page_opens(jar.map_or(0, |j| j.0));
     }
 
-    /// Lets go every page whose tab now belongs to a space with another jar, and makes the ones
-    /// in view again at once, in their new jar. Call after tabs move between spaces (a drop, the
-    /// bar's "Move tab to", an undo). Returns how many pages it reopened or let go.
-    pub fn rehome_pages(&mut self) -> usize {
-        self.rehome_mismatched_pages()
-    }
-
     /// A move's toast: "Moved to Work · reloaded with Work's logins" when a page was open (it
     /// reloads in the new space's jar), the plain note when none was (nothing reloaded).
     pub(crate) fn moved_note(&self, note: String, dst: SpaceId, reloaded: bool) -> String {
