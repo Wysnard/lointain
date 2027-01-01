@@ -2556,7 +2556,8 @@ fn depth_agent_policy_edge_cases() {
         .try_recv()
         .unwrap();
     let tok = RunToken::from(made.data.unwrap()["token"].as_str().unwrap());
-    for bad in ["javascript:alert(1)", "data:text/html,x", "blob:https://x.example/1"] {
+    // A bare path has no scheme to refuse: the address check alone keeps it out.
+    for bad in ["javascript:alert(1)", "data:text/html,x", "blob:https://x.example/1", "/tmp/secret.txt"] {
         let resp = send_live(&mut rt, IpcRequest::AsAgent { token: tok.clone(), req: Box::new(IpcRequest::Folder { cmd: FolderCmd::Open { url: bad.into() } }) })
             .try_recv()
             .unwrap();
@@ -2796,7 +2797,11 @@ fn tainted_task() -> TaskHarness {
     let mut t = TaskHarness::new();
     let bank = RefCell::new(None);
     t.rt.update(|s, _| *bank.borrow_mut() = s.b.new_tab(s.b.active_space, "https://bank.example/").ok());
-    let _ = t.send_agent(IpcRequest::Text { tab: Some(bank.into_inner().unwrap().0), selector: None });
+    let bank = bank.into_inner().unwrap().0;
+    let read = t.send_agent(IpcRequest::Text { tab: Some(bank), selector: None });
+    let (id, _, _, _) = latest_cdp(&t.replay);
+    deliver_cdp(&mut t.rt, &t.replay, id, bank, true, eval_result(serde_json::json!("statement")));
+    assert!(read.try_recv().is_ok());
     t
 }
 
@@ -2945,6 +2950,7 @@ fn security_an_approved_link_is_gone_on_every_path_where_the_press_does_not_happ
         assert!(!matches!(rx.try_recv(), Ok(resp) if resp.ok), "{path}: the click must not have gone through");
         assert_eq!(mouse_events(&t), 0, "{path}: no mouse event");
         assert!(t.rt.state.agent_rows.desk.is_empty(), "{path}: no question is left on the desk");
+        assert!(ipc::active_op_deadlines().is_empty(), "{path}: nothing is left in flight");
         asks_to_send_again(&mut t);
     }
 }

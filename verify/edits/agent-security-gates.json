@@ -67,9 +67,9 @@
  },
  {
   "file": "crates/core/src/agent_policy.rs",
-  "find": "    if !agent_run::may_visit(&nav_url) {\n        return Err(agent_run::AGENT_ADDRESSES);\n    }",
-  "replace": "    if false && !agent_run::may_visit(&nav_url) {\n        return Err(agent_run::AGENT_ADDRESSES);\n    }",
-  "why": "agent Goto bypasses post-normalization may_visit URL allowlist"
+  "find": "    if !agent_run::may_visit(&resolved) {",
+  "replace": "    if false && !agent_run::may_visit(&resolved) {",
+  "why": "an agent address that is no web page (a bare path) passes the may_visit allowlist"
  },
  {
   "file": "crates/core/src/agent_run.rs",

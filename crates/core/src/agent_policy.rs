@@ -759,6 +759,9 @@ mod tests {
                 Err(agent_run::AGENT_ADDRESSES),
                 "must reject {blocked:?}"
             );
+            // The scheme check says no by itself, not only the address check behind it (a path has
+            // no scheme: that one is the address check's).
+            assert_eq!(has_forbidden_agent_scheme(blocked), !blocked.starts_with('/'), "{blocked:?}");
         }
 
         // G1 preservation controls: bare hosts, host:port, IPv6, search operators, web URLs, about:blank.
