@@ -7,7 +7,7 @@
 //! explicitly in the user's task, `type` into a field on another origin, or a cross-origin link
 //! `click` not explicitly in the user's task) is held for the person's confirmation with the exact
 //! destination and data shown (head + tail when long). Each approval is keyed on the full
-//! normalized URL / payload and consumed once.
+//! normalized URL / payload and covers one transfer.
 
 use std::collections::BTreeSet;
 
@@ -67,6 +67,8 @@ pub struct EgressGuard {
     /// One-shot confirmations granted by the person; invalidated whenever a new sensitive origin
     /// is added.
     confirmed: BTreeSet<String>,
+    /// How many times a newly sensitive origin has taken every approval back.
+    revocations: u64,
 }
 
 impl EgressGuard {
@@ -94,7 +96,7 @@ impl EgressGuard {
         if pre_existing_tab {
             self.pre_existing_origins.insert(origin.clone());
             if !was_sensitive {
-                self.confirmed.clear();
+                self.revoke();
             }
             // Pre-existing tabs stay sensitive regardless of HttpOnly probe (covers localStorage
             // and api.* cookies), so no probe is needed to clear them.
@@ -106,7 +108,7 @@ impl EgressGuard {
         // Fail-closed while the probe is in flight.
         self.pending_origins.insert(origin.clone());
         if !was_sensitive {
-            self.confirmed.clear();
+            self.revoke();
         }
         Some(origin)
     }
@@ -123,7 +125,7 @@ impl EgressGuard {
                 self.pending_origins.remove(&origin);
                 let newly = self.cookie_sensitive_origins.insert(origin);
                 if newly {
-                    self.confirmed.clear();
+                    self.revoke();
                 }
             }
             Some(false) => {
@@ -134,6 +136,17 @@ impl EgressGuard {
                 self.pending_origins.insert(origin);
             }
         }
+    }
+
+    fn revoke(&mut self) {
+        self.confirmed.clear();
+        self.revocations += 1;
+    }
+
+    /// Goes up each time a newly sensitive origin takes every approval back, so an approval held
+    /// outside the guard (`agent_policy::LinkApproval`) can tell that it was.
+    pub fn revocations(&self) -> u64 {
+        self.revocations
     }
 
     fn is_origin_sensitive(&self, origin: &str) -> bool {

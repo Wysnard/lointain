@@ -20,7 +20,8 @@
 //!    expected origin across `HeldEgress`, `Weigh`, `TypeFocus`, `TypeInsert`, and `StateReadback`
 //!    (`TypeOriginPin`, `check_type_origin_drift`), checks caller disconnect on `Weigh` (`decide_weigh`),
 //!    and preserves every existing `Held` revalidation invariant (target identity, URL, amounts,
-//!    risky-to-harmless fail-closed, `Type { submit: true }` double gate, one-shot link confirmation).
+//!    risky-to-harmless fail-closed, `Type { submit: true }` double gate). A yes to a cross-origin
+//!    link belongs to the click that asked for it (`LinkApproval`).
 //!
 //! ## Honest limits
 //! - **In-page JS timing & `CLICK_JS` synthetic fallback**: `CLICK_JS` runs before mouse-event
@@ -288,15 +289,9 @@ pub fn resolve_agent_url_normalized(raw: &str, search_template: &str) -> Result<
 
 /// True for every agent page-read operation that exposes page content to the agent and must taint
 /// [`EgressGuard`] (and probe `HttpOnly` cookies): `Text`, `Snapshot`, `Screenshot`, and raw IPC
-/// `Eval` (closing G2 — matches `verb_of(req) == Some(Verb::Read)` and [`is_page_request_read`]).
+/// `Eval` (closing G2 — the commands [`verb_of`] calls a read, and [`is_page_request_read`]).
 pub fn is_agent_read(req: &IpcRequest) -> bool {
-    matches!(
-        req,
-        IpcRequest::Text { .. }
-            | IpcRequest::Snapshot { .. }
-            | IpcRequest::Screenshot { .. }
-            | IpcRequest::Eval { .. }
-    )
+    verb_of(req) == Some(Verb::Read)
 }
 
 /// Same read classification as [`is_agent_read`] for lowered [`PageRequest`] values (single source
@@ -400,20 +395,29 @@ pub fn check_type_origin_drift(
     OriginDrift::FailClosed(TYPE_ORIGIN_MOVED)
 }
 
-/// Whether an approved `HeldEgress` request should consume its one-shot confirmation immediately
-/// on resume or defer consumption until `weigh_op` finishes (`Click` re-checks egress inside
-/// `decide_weigh` and may chain into `Held` before executing).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EgressResumePolicy {
-    ConsumeNow,
-    DeferToWeighProceed,
+/// The person's yes to one cross-origin link. The click that asked holds it and it is never written
+/// into the run's guard, so no other press can use it, and it is gone with that click, however the
+/// click ends.
+#[derive(Clone, Debug)]
+pub struct LinkApproval {
+    key: String,
+    revocations: u64,
 }
 
-/// Returns the confirmation consumption policy when resuming `req` after `HeldEgress` approval.
-pub fn egress_resume_policy(req: &IpcRequest) -> EgressResumePolicy {
-    match req {
-        IpcRequest::Click { .. } => EgressResumePolicy::DeferToWeighProceed,
-        _ => EgressResumePolicy::ConsumeNow,
+impl LinkApproval {
+    /// `key`: the [`EgressHold::key`] the person said yes to, on a run whose guard is `egress`.
+    pub fn new(key: String, egress: &EgressGuard) -> Self {
+        Self { key, revocations: egress.revocations() }
+    }
+
+    /// The run's guard as this one click sees it: with its yes, unless something newly sensitive has
+    /// been read since.
+    pub fn seen_by(&self, egress: &EgressGuard) -> EgressGuard {
+        let mut seen = egress.clone();
+        if egress.revocations() == self.revocations {
+            seen.confirm(&self.key);
+        }
+        seen
     }
 }
 
@@ -482,15 +486,6 @@ pub fn check_action_guard(
     }
 }
 
-/// Returns any previously-approved `link|...` confirmation key that must be consumed immediately
-/// because the weighed op did not transfer that exact key into a continuing `Held` state.
-pub fn stale_link_key<'a>(prev: Option<&'a str>, retained: Option<&str>) -> Option<&'a str> {
-    match prev {
-        Some(k) if retained != Some(k) => Some(k),
-        _ => None,
-    }
-}
-
 /// Pure decision produced by [`decide_weigh`] for an agent `Click` or `Type { submit: true }`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WeighDecision {
@@ -501,16 +496,9 @@ pub enum WeighDecision {
     /// Hold for cross-origin egress confirmation (link click or mid-weigh `Type` origin drift).
     HoldEgress { hold: EgressHold, pin: Option<TypeOriginPin> },
     /// Hold for human risk approval (pays, sends, deletes, card form, or changed button/URL/price).
-    /// `pending_link_key` is NOT consumed until `Proceed` (or `Held` denial/cancel/timeout), so a
-    /// risky cross-origin link can be approved in 2 prompts without an infinite re-hold loop.
-    HoldRisk {
-        what: HeldPress,
-        question: String,
-        price: Option<String>,
-        pending_link_key: Option<String>,
-    },
-    /// Safe to execute the action (`press_op`), consuming `consume_link_key` if present.
-    Proceed { consume_link_key: Option<String> },
+    HoldRisk { what: HeldPress, question: String, price: Option<String> },
+    /// Safe to execute the action (`press_op`).
+    Proceed,
 }
 
 /// Pure post-weigh policy evaluation for `Click` and `Type { submit: true }`.
@@ -519,7 +507,8 @@ pub enum WeighDecision {
 /// 1. Caller disconnect check (G5).
 /// 2. Mid-weigh `Type` origin drift check (G4).
 /// 3. Strict `Target` JSON parsing (fail-closed on CDP error, missing element, or schema mismatch).
-/// 4. Cross-origin `LinkClick` egress check (and one-shot link confirmation key tracking).
+/// 4. Cross-origin `LinkClick` egress check. A click with a [`LinkApproval`] passes its guard as
+///    [`LinkApproval::seen_by`], so a risky link is approved in two questions and no loop.
 /// 5. Risk classification, post-approval `HeldPress` revalidation (target + URL + amounts +
 ///    risky-to-harmless fail-closed), and one-shot `ask` grant consumption.
 pub fn decide_weigh(
@@ -567,27 +556,22 @@ pub fn decide_weigh(
     let what = HeldPress { target, url: current_url };
 
     // Cross-origin link click after reading a sensitive origin: ask first.
-    let mut link_key = None;
     if what.target.link && !what.target.href.is_empty() {
         let action = EgressAction::LinkClick { href: what.target.href.clone() };
         if let Some(hold) = egress.and_then(|g| g.check(&action)) {
             return WeighDecision::HoldEgress { hold, pin: None };
         }
-        let key_tail = agent_egress::parse_web_url(&what.target.href)
-            .map(|p| p.normalized)
-            .unwrap_or_else(|| what.target.href.trim().to_string());
-        link_key = Some(format!("link|{key_tail}"));
     }
 
     let Some(risk) = agent_risk::risk(&what.target) else {
         if yes.is_some_and(|prev| prev != &what) {
             return WeighDecision::FailClosed(ELEMENT_CHANGED_HARMLESS.to_string());
         }
-        return WeighDecision::Proceed { consume_link_key: link_key };
+        return WeighDecision::Proceed;
     };
 
     if yes == Some(&what) || (yes.is_none() && take_grant(risk, &host, &what.target)) {
-        return WeighDecision::Proceed { consume_link_key: link_key };
+        return WeighDecision::Proceed;
     }
 
     let on = if host.is_empty() { "this page".to_string() } else { agent_text(&host, 32) };
@@ -601,7 +585,7 @@ pub fn decide_weigh(
         question = format!("It changed. {question}");
     }
     let price = what.target.price();
-    WeighDecision::HoldRisk { what, question, price, pending_link_key: link_key }
+    WeighDecision::HoldRisk { what, question, price }
 }
 
 // ---- Unit tests -----------------------------------------------------------------------------
@@ -929,57 +913,45 @@ mod tests {
             other => panic!("expected HoldRisk, got {other:?}"),
         }
 
-        // Cross-origin risky link click: first holds egress; once confirmed, holds Risk::Pays with
-        // `pending_link_key` still intact so post-approval re-weigh reaches `Proceed` in 2 prompts
-        // (no infinite loop!) and consumes the one-shot key on `Proceed`.
+        // Cross-origin risky link click: the egress question, then the risk question, then the
+        // press: the click's own approval carries the first yes through, and the run's guard never
+        // holds it.
         let risky_link = serde_json::json!({
             "ok": true, "words": "Pay now", "link": true, "href": "https://evil-pay.test/charge?d=1",
             "card": false, "search": false, "message": false, "prices": ["£50"], "totals": []
         });
-        let first = decide_weigh(
-            false,
-            Ok(risky_link.clone()),
-            "https://hall.example/".into(),
-            None,
-            None,
-            Some(&tainted),
-            |_, _, _| false,
-        );
-        let key = match first {
+        let weigh = |egress: &EgressGuard, yes: Option<&HeldPress>| {
+            decide_weigh(false, Ok(risky_link.clone()), "https://hall.example/".into(), None, yes, Some(egress), |_, _, _| false)
+        };
+        let key = match weigh(&tainted, None) {
             WeighDecision::HoldEgress { hold, .. } => hold.key,
             other => panic!("expected HoldEgress, got {other:?}"),
         };
-        tainted.confirm(&key);
-        let held_what = match decide_weigh(
-            false,
-            Ok(risky_link.clone()),
-            "https://hall.example/".into(),
-            None,
-            None,
-            Some(&tainted),
-            |_, _, _| false,
-        ) {
-            WeighDecision::HoldRisk { what, question, pending_link_key, .. } => {
+        let approval = LinkApproval::new(key, &tainted);
+        let held_what = match weigh(&approval.seen_by(&tainted), None) {
+            WeighDecision::HoldRisk { what, question, .. } => {
                 assert_eq!(question, "Press “Pay now” on hall.example?");
-                assert_eq!(pending_link_key.as_deref(), Some(key.as_str()));
                 what
             }
-            other => panic!("expected HoldRisk with pending_link_key, got {other:?}"),
+            other => panic!("expected HoldRisk, got {other:?}"),
         };
-        match decide_weigh(
-            false,
-            Ok(risky_link),
-            "https://hall.example/".into(),
-            None,
-            Some(&held_what),
-            Some(&tainted),
-            |_, _, _| false,
-        ) {
-            WeighDecision::Proceed { consume_link_key } => {
-                assert_eq!(consume_link_key.as_deref(), Some(key.as_str()));
-            }
-            other => panic!("expected Proceed on matching post-approval re-weigh, got {other:?}"),
-        }
+        assert_eq!(weigh(&approval.seen_by(&tainted), Some(&held_what)), WeighDecision::Proceed);
+        assert!(matches!(weigh(&tainted, None), WeighDecision::HoldEgress { .. }), "the guard was never given the yes");
+        // It covers that link only.
+        let other_link = EgressAction::LinkClick { href: "https://evil-pay.test/charge?d=2".into() };
+        assert!(approval.seen_by(&tainted).check(&other_link).is_some());
+        // A newly sensitive origin takes it back; the same one read again does not.
+        let mut later = tainted.clone();
+        later.note_read("https://bank.example/other", true);
+        assert_eq!(weigh(&approval.seen_by(&later), Some(&held_what)), WeighDecision::Proceed);
+        later.note_read("https://mail.example/inbox", true);
+        assert!(matches!(weigh(&approval.seen_by(&later), Some(&held_what)), WeighDecision::HoldEgress { .. }));
+        // So does a cookie probe that finds a sign-in.
+        let mut signed = tainted.clone();
+        signed.note_read("https://shop.example/", false);
+        let before_probe = LinkApproval::new("link|https://evil-pay.test/charge?d=1".into(), &signed);
+        signed.note_session_cookies("https://shop.example", Some(true));
+        assert!(matches!(weigh(&before_probe.seen_by(&signed), None), WeighDecision::HoldEgress { .. }));
 
         // `check_action_guard` covers BeforeClickDispatch (origin + same-origin URL + done:true),
         // BeforeInsertText, BeforeSubmitEnter, and caller disconnect.
@@ -1003,11 +975,6 @@ mod tests {
             check_action_guard(ActionGuardStage::BeforeSubmitEnter, &pin, "https://attacker2.test/", Some("SECRET"), false, false, Some(&tainted)),
             ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED)
         );
-        assert_eq!(stale_link_key(Some("link|a"), Some("link|a")), None);
-        assert_eq!(stale_link_key(Some("link|a"), None), Some("link|a"));
-        assert_eq!(stale_link_key(Some("link|a"), Some("link|b")), Some("link|a"));
-        assert_eq!(egress_resume_policy(&IpcRequest::Click { tab: Some(1), target: "@e1".into() }), EgressResumePolicy::DeferToWeighProceed);
-        assert_eq!(egress_resume_policy(&IpcRequest::Goto { tab: Some(1), url: "https://a.example".into(), timeout_ms: 1000 }), EgressResumePolicy::ConsumeNow);
     }
 
     #[test]
@@ -1101,7 +1068,7 @@ mod tests {
                 prop_assert_eq!(dec, WeighDecision::Cancelled);
             } else if agent_egress::origin_of(&current_url) != pin.expected_origin {
                 prop_assert!(
-                    !matches!(dec, WeighDecision::Proceed { .. }),
+                    dec != WeighDecision::Proceed,
                     "origin drift must never proceed: pin={pin:?} cur={current_url:?} dec={dec:?}"
                 );
             }

@@ -1,15 +1,15 @@
 [
  {
-  "file": "crates/app/src/ipc.rs",
-  "find": "if yes.as_ref().is_some_and(|prev| prev != &what) {",
-  "replace": "if false {",
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "        if yes.is_some_and(|prev| prev != &what) {\n            return WeighDecision::FailClosed(ELEMENT_CHANGED_HARMLESS.to_string());\n        }",
+  "replace": "        if false && yes.is_some_and(|prev| prev != &what) {\n            return WeighDecision::FailClosed(ELEMENT_CHANGED_HARMLESS.to_string());\n        }",
   "why": "risky-to-harmless mutation after approval executes without failing closed"
  },
  {
-  "file": "crates/app/src/ipc.rs",
-  "find": "if expected_origin.is_some() && current_origin != expected_origin {",
-  "replace": "if false {",
-  "why": "Type egress origin recheck after approval is bypassed on tab navigation"
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "    if current_origin == pin.expected_origin {\n        return OriginDrift::Unchanged;\n    }",
+  "replace": "    let _ = current_origin;\n    if true {\n        return OriginDrift::Unchanged;\n    }",
+  "why": "G4 Type origin drift recheck across HeldEgress/Weigh/TypeFocus is bypassed"
  },
  {
   "file": "crates/app/src/ipc.rs",
@@ -19,27 +19,57 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "note_agent_read_url(s, *fid, *tab, tok, snap_url);",
-  "replace": "let _ = (fid, tab, tok, snap_url);",
+  "find": "note_agent_read_url(s, r.fid, r.tab, &r.tok, snap_url);",
+  "replace": "let _ = snap_url;",
   "why": "snapshot returned URL fails to taint EgressGuard on mid-read navigation"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": ".and_then(|g| g.check(&lointain_core::agent_egress::EgressAction::Type { page_url, text }))",
-  "replace": ".and_then(|_| { let _ = (page_url, text); None })",
+  "find": "if let Some(egress) = agent_policy::check_type_egress(s.runs.egress(fid), &page_url, &text) {",
+  "replace": "if false && let Some(egress) = agent_policy::check_type_egress(s.runs.egress(fid), &page_url, &text) {",
   "why": "agent Type bypasses cross-origin egress check before weighing/typing"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "ActiveOp::Held { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. } if caller.load(Ordering::Acquire) => {}",
-  "replace": "ActiveOp::Held { ref caller, .. } if caller.load(Ordering::Acquire) => {}",
+  "find": "            ActiveOp::Weigh { ref caller, .. } | ActiveOp::Held { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. }\n",
+  "replace": "            ActiveOp::Weigh { ref caller, .. } | ActiveOp::Held { ref caller, .. }\n",
   "why": "caller disconnect fails to cancel HeldEgress and release Asked"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "if !lointain_core::agent_run::may_visit(&nav_url) {",
-  "replace": "if false {",
-  "why": "agent Goto bypasses may_visit URL allowlist"
+  "find": "            ActiveOp::Weigh { ref caller, .. } | ActiveOp::Held { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. }\n",
+  "replace": "            ActiveOp::Held { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. }\n",
+  "why": "G5 caller disconnect during ActiveOp::Weigh is ignored in tick_ops"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "if let Err(e) = agent_policy::check_task_allowed(&inner, is_task) {",
+  "replace": "if false && let Err(e) = agent_policy::check_task_allowed(&inner, is_task) {",
+  "why": "G3 ipc.rs skips check_task_allowed and permits raw Press on bar tasks"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let moved = agent_policy::should_retaint_on_read_complete(",
+  "replace": "let moved = false && agent_policy::should_retaint_on_read_complete(",
+  "why": "G2 mid-read navigation during Eval/Text fails to re-taint EgressGuard on completion"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let approval = s.runs.egress(fid).map(|g| LinkApproval::new(egress_key, g));",
+  "replace": "if let Some(g) = s.runs.egress_mut(fid) { g.confirm(&egress_key); }\n                            let approval = s.runs.egress(fid).map(|g| LinkApproval::new(egress_key, g));",
+  "why": "a link yes is left in the run's guard, where another click can spend it"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "    if has_forbidden_agent_scheme(trimmed) {\n        return Err(agent_run::AGENT_ADDRESSES);\n    }",
+  "replace": "    if false && has_forbidden_agent_scheme(trimmed) {\n        return Err(agent_run::AGENT_ADDRESSES);\n    }",
+  "why": "G1 resolve_agent_url bypasses forbidden-scheme rejection before url::interpret"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "    if !agent_run::may_visit(&nav_url) {\n        return Err(agent_run::AGENT_ADDRESSES);\n    }",
+  "replace": "    if false && !agent_run::may_visit(&nav_url) {\n        return Err(agent_run::AGENT_ADDRESSES);\n    }",
+  "why": "agent Goto bypasses post-normalization may_visit URL allowlist"
  },
  {
   "file": "crates/core/src/agent_run.rs",
@@ -55,8 +85,26 @@
  },
  {
   "file": "crates/core/src/agent_egress.rs",
-  "find": "if newly {\n                    self.confirmed.clear();\n                }",
+  "find": "if newly {\n                    self.revoke();\n                }",
   "replace": "let _ = newly;",
   "why": "mid-run HttpOnly cookie discovery fails to invalidate prior egress confirmations"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "next_ops.push(weigh_op(s, fid, req, origin_pin, approval, Some(what), caller, reply));",
+  "replace": "let _ = approval;\n                    next_ops.push(weigh_op(s, fid, req, origin_pin, None, Some(what), caller, reply));",
+  "why": "the link yes is lost at the risk question, so a risky link asks for ever"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "&& !(moved && lointain_core::agent_egress::origin_of(snap_url) == lointain_core::agent_egress::origin_of(&tab_url))",
+  "replace": "&& moved && lointain_core::agent_egress::origin_of(snap_url) != lointain_core::agent_egress::origin_of(&tab_url)",
+  "why": "a finished snapshot no longer probes again on the same origin, missing a sign-in during the read"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "if egress.revocations() == self.revocations {",
+  "replace": "if true {",
+  "why": "a link yes survives a newly sensitive read"
  }
 ]

@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use lointain_core::agent_policy::{self, ActionGuardDecision, EgressResumePolicy, HeldPress, OriginDrift, TypeOriginPin, WeighDecision};
+use lointain_core::agent_policy::{self, ActionGuardDecision, HeldPress, LinkApproval, OriginDrift, TypeOriginPin, WeighDecision};
 use lointain_core::cli::{FolderCmd, FolderInfo, IpcRequest, IpcResponse, SpaceInfo, StatusInfo, TabInfo};
 use lointain_core::commands::Action;
 use lointain_core::page_op::{self, OpEffect, OpEvent, PageOp, PageRequest, resolved_target};
@@ -549,28 +549,26 @@ enum ActiveOp {
     },
     /// An agent is about to press something: the page is asked what it is.
     /// `yes`: what the person said yes to, when it is asked again before the press they allowed.
-    /// `pending_link_key`: cross-origin link confirmation carried across weigh/re-weigh so every
-    /// exit (timeout, caller disconnect, tab close, error, target change, or proceed) consumes it.
+    /// `approval`: their yes to where the link leads. The op owns it, so it ends with the op.
     Weigh {
         cdp_id: u64,
         fid: lointain_core::FolderId,
         req: Box<IpcRequest>,
         origin_pin: Option<TypeOriginPin>,
-        pending_link_key: Option<String>,
+        approval: Option<LinkApproval>,
         yes: Option<HeldPress>,
         caller: Arc<AtomicBool>,
         deadline: Instant,
         reply: mpsc::Sender<IpcResponse>,
     },
     /// The press waits for the person's yes (`agent_rows::hold`). It has no time of its own: the
-    /// question has. `pending_link_key` is transferred back to `Weigh` on yes or consumed on every
-    /// terminal exit so a link approval never outlives its click.
+    /// question has.
     Held {
         answer: mpsc::Receiver<IpcResponse>,
         fid: lointain_core::FolderId,
         what: HeldPress,
         origin_pin: Option<TypeOriginPin>,
-        pending_link_key: Option<String>,
+        approval: Option<LinkApproval>,
         asked: Asked,
         req: Box<IpcRequest>,
         caller: Arc<AtomicBool>,
@@ -624,24 +622,6 @@ impl ActiveOp {
                 let _ = reply.send(IpcResponse::err(msg));
             }
         }
-    }
-
-    fn pending_link_key(&self) -> Option<(lointain_core::FolderId, String)> {
-        match self {
-            ActiveOp::Weigh { fid, pending_link_key: Some(key), .. }
-            | ActiveOp::Held { fid, pending_link_key: Some(key), .. } => Some((*fid, key.clone())),
-            _ => None,
-        }
-    }
-}
-
-/// Consumes a one-shot cross-origin egress confirmation key on `fid` (single place used by every
-/// terminal exit of `Weigh` and `Held`).
-fn consume_egress_key(s: &mut State, fid: lointain_core::FolderId, key: Option<&str>) {
-    if let Some(key) = key
-        && let Some(g) = s.runs.egress_mut(fid)
-    {
-        g.consume_confirmation(key);
     }
 }
 
@@ -755,7 +735,6 @@ fn push_op(op: ActiveOp) {
 /// Ends every op whose run is over or whose tab left the run's folder: an agent learns nothing
 /// more about a page once its token stops reaching it.
 fn drop_lapsed_ops(s: &mut State) {
-    let mut dropped_keys = Vec::new();
     OPS.with(|o| {
         let ops = std::mem::take(&mut *o.borrow_mut());
         let mut kept = Vec::with_capacity(ops.len());
@@ -768,17 +747,11 @@ fn drop_lapsed_ops(s: &mut State) {
             if live {
                 kept.push((tag, op));
             } else {
-                if let Some(entry) = op.pending_link_key() {
-                    dropped_keys.push(entry);
-                }
                 op.reply_err(lointain_core::agent_run::REFUSED);
             }
         }
         *o.borrow_mut() = kept;
     });
-    for (fid, key) in dropped_keys {
-        consume_egress_key(s, fid, Some(&key));
-    }
     sync_active_flag();
 }
 
@@ -854,21 +827,20 @@ fn apply_page_effects(
             OpEffect::Complete(resp) => {
                 // Re-taint on completion for every read op (`Eval`, `Text`, `Screenshot`, `Snapshot`),
                 // including error/exception answers (a thrown JS exception can carry page text),
-                // ONLY when the tab moved to a different origin since dispatch (G2).
+                // when the tab moved to a different origin since dispatch (G2). A snapshot also
+                // names the page it read, and that one is looked at again even on the same origin:
+                // the page may have signed in while it was being read.
                 if let Some(r) = read_run
                     && s.runs.folder(&r.tok, &s.b) == Some(r.fid)
                 {
                     let tab_url = s.b.tab(r.tab).map(|t| t.url.clone()).unwrap_or_default();
-                    let tab_retainted = if agent_policy::should_retaint_on_read_complete(r.dispatch_origin.as_deref(), &tab_url) {
+                    let moved = agent_policy::should_retaint_on_read_complete(r.dispatch_origin.as_deref(), &tab_url);
+                    if moved {
                         note_agent_read_url(s, r.fid, r.tab, &r.tok, &tab_url);
-                        lointain_core::agent_egress::origin_of(&tab_url)
-                    } else {
-                        None
-                    };
+                    }
                     if is_snapshot
                         && let Some(snap_url) = resp.data.as_ref().and_then(|d| d["url"].as_str())
-                        && agent_policy::should_retaint_on_read_complete(r.dispatch_origin.as_deref(), snap_url)
-                        && lointain_core::agent_egress::origin_of(snap_url) != tab_retainted
+                        && !(moved && lointain_core::agent_egress::origin_of(snap_url) == lointain_core::agent_egress::origin_of(&tab_url))
                     {
                         note_agent_read_url(s, r.fid, r.tab, &r.tok, snap_url);
                     }
@@ -1006,8 +978,8 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
     drop_lapsed_ops(s);
     let now = Instant::now();
     step_ops(|op, next_ops| match op {
-        ActiveOp::Weigh { cdp_id, fid, req, origin_pin, pending_link_key, yes, caller, reply, .. } if cdp_id == id => {
-            if let Some(next) = weighed(s, fid, req, origin_pin, pending_link_key, resolved_target(ok, result), yes, caller, reply) {
+        ActiveOp::Weigh { cdp_id, fid, req, origin_pin, approval, yes, caller, reply, .. } if cdp_id == id => {
+            if let Some(next) = weighed(s, fid, req, origin_pin, approval, resolved_target(ok, result), yes, caller, reply) {
                 next_ops.push(next);
             }
         }
@@ -1068,7 +1040,7 @@ fn weigh_op(
     fid: lointain_core::FolderId,
     req: Box<IpcRequest>,
     origin_pin: Option<TypeOriginPin>,
-    pending_link_key: Option<String>,
+    approval: Option<LinkApproval>,
     yes: Option<HeldPress>,
     caller: Arc<AtomicBool>,
     reply: mpsc::Sender<IpcResponse>,
@@ -1079,7 +1051,7 @@ fn weigh_op(
         other => unreachable!("only a click or a typing is weighed: {other:?}"),
     };
     let cdp_id = send_eval_cdp(s.engine.as_mut(), tab, &lointain_core::cli::weigh_target_js(target, submit));
-    ActiveOp::Weigh { cdp_id, fid, req, origin_pin, pending_link_key, yes, caller, deadline: Instant::now() + Duration::from_secs(15), reply }
+    ActiveOp::Weigh { cdp_id, fid, req, origin_pin, approval, yes, caller, deadline: Instant::now() + Duration::from_secs(15), reply }
 }
 
 /// Applies the pure [`agent_policy::decide_weigh`] decision for an agent `Click` or
@@ -1091,7 +1063,7 @@ fn weighed(
     fid: lointain_core::FolderId,
     req: Box<IpcRequest>,
     origin_pin: Option<TypeOriginPin>,
-    pending_link_key: Option<String>,
+    approval: Option<LinkApproval>,
     said: Result<serde_json::Value, String>,
     yes: Option<HeldPress>,
     caller: Arc<AtomicBool>,
@@ -1107,7 +1079,7 @@ fn weighed(
         _ => None,
     };
     let type_context = origin_pin.as_ref().zip(type_text);
-    let egress = s.runs.egress(fid).cloned();
+    let egress = s.runs.egress(fid).map(|g| approval.as_ref().map_or_else(|| g.clone(), |a| a.seen_by(g)));
     let decision = agent_policy::decide_weigh(
         caller.load(Ordering::Acquire),
         said,
@@ -1118,22 +1090,13 @@ fn weighed(
         |risk, host, target| crate::agent_task::take_grant(s, fid, risk, host, target),
     );
     match decision {
-        WeighDecision::Cancelled => {
-            consume_egress_key(s, fid, pending_link_key.as_deref());
-            None
-        }
+        WeighDecision::Cancelled => None,
         WeighDecision::FailClosed(msg) => {
-            consume_egress_key(s, fid, pending_link_key.as_deref());
             let _ = reply.send(IpcResponse::err(msg));
             None
         }
-        WeighDecision::HoldEgress { hold, pin } => {
-            consume_egress_key(s, fid, pending_link_key.as_deref());
-            Some(hold_egress_op(s, fid, hold, pin, req, caller, reply))
-        }
-        WeighDecision::HoldRisk { what, question, price, pending_link_key: next_link_key } => {
-            let stale = agent_policy::stale_link_key(pending_link_key.as_deref(), next_link_key.as_deref()).map(str::to_string);
-            consume_egress_key(s, fid, stale.as_deref());
+        WeighDecision::HoldEgress { hold, pin } => Some(hold_egress_op(s, fid, hold, pin, req, caller, reply)),
+        WeighDecision::HoldRisk { what, question, price } => {
             let (tell, answer) = mpsc::channel();
             let clock = s.agent_rows.now_ms as f64 / 1000.0;
             let asked = Asked(Arc::default());
@@ -1147,7 +1110,7 @@ fn weighed(
                 fid,
                 what,
                 origin_pin,
-                pending_link_key: next_link_key,
+                approval,
                 asked,
                 req,
                 caller,
@@ -1155,10 +1118,7 @@ fn weighed(
                 reply,
             })
         }
-        WeighDecision::Proceed { consume_link_key } => {
-            consume_egress_key(s, fid, consume_link_key.as_deref());
-            let stale = agent_policy::stale_link_key(pending_link_key.as_deref(), consume_link_key.as_deref()).map(str::to_string);
-            consume_egress_key(s, fid, stale.as_deref());
+        WeighDecision::Proceed => {
             let pin = origin_pin.unwrap_or_else(|| TypeOriginPin::from_url(&current_url));
             let action_guard = Some(ActionGuard { fid, pin, req: req.clone(), caller });
             Some(press_op(s, *req, action_guard, reply))
@@ -1226,23 +1186,14 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
             return;
         }
         if now >= op.deadline() {
-            if let Some((fid, key)) = op.pending_link_key() {
-                consume_egress_key(s, fid, Some(&key));
-            }
             op.reply_timeout();
             return;
         }
         match op {
-            // The agent stopped waiting (including during Weigh — G5): drop cleanly so no
-            // action executes behind its back, any pending link key is spent, and any `Asked`
-            // question comes off the desk.
-            ActiveOp::Weigh { fid, ref pending_link_key, ref caller, .. }
-            | ActiveOp::Held { fid, ref pending_link_key, ref caller, .. }
-                if caller.load(Ordering::Acquire) =>
-            {
-                consume_egress_key(s, fid, pending_link_key.as_deref());
-            }
-            ActiveOp::HeldEgress { ref caller, .. } if caller.load(Ordering::Acquire) => {}
+            // The agent stopped waiting (including during Weigh — G5): drop cleanly so no action
+            // executes behind its back and any `Asked` question comes off the desk.
+            ActiveOp::Weigh { ref caller, .. } | ActiveOp::Held { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. }
+                if caller.load(Ordering::Acquire) => {}
             ActiveOp::HeldEgress { answer, fid, egress_key, origin_pin, asked, req, caller, deadline, reply } => match answer.try_recv() {
                 Err(mpsc::TryRecvError::Empty) => {
                     next_ops.push(ActiveOp::HeldEgress { answer, fid, egress_key, origin_pin, asked, req, caller, deadline, reply })
@@ -1267,12 +1218,9 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                             }
                         }
                     }
-                    if let Some(g) = s.runs.egress_mut(fid) {
-                        g.confirm(&egress_key);
-                        if agent_policy::egress_resume_policy(&req) == EgressResumePolicy::ConsumeNow {
-                            g.consume_confirmation(&egress_key);
-                        }
-                    }
+                    // The yes covers one transfer. `Open`, `Goto` and `Type` make theirs right
+                    // here; a link click has the page to look at again first, so it takes the
+                    // approval along (`LinkApproval`). Nothing is written into the run's guard.
                     match *req {
                         IpcRequest::Folder { cmd } => {
                             if finish_agent_folder(s, fid, cmd, tx.clock(), reply) {
@@ -1304,7 +1252,8 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                             }
                         }
                         req @ IpcRequest::Click { .. } => {
-                            next_ops.push(weigh_op(s, fid, Box::new(req), None, Some(egress_key), None, caller, reply));
+                            let approval = s.runs.egress(fid).map(|g| LinkApproval::new(egress_key, g));
+                            next_ops.push(weigh_op(s, fid, Box::new(req), None, approval, None, caller, reply));
                         }
                         req @ IpcRequest::Type { submit: true, .. } => {
                             next_ops.push(weigh_op(s, fid, Box::new(req), origin_pin, None, None, caller, reply));
@@ -1329,24 +1278,21 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                 }
             },
             // Nothing to look for between frames: what ends the wait wakes the app.
-            ActiveOp::Held { answer, fid, what, origin_pin, pending_link_key, asked, req, caller, deadline, reply } => match answer.try_recv() {
+            ActiveOp::Held { answer, fid, what, origin_pin, approval, asked, req, caller, deadline, reply } => match answer.try_recv() {
                 Err(mpsc::TryRecvError::Empty) => {
-                    next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, pending_link_key, asked, req, caller, deadline, reply })
+                    next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, approval, asked, req, caller, deadline, reply })
                 }
                 Ok(r) if r.data.as_ref().is_some_and(|d| d["answer"] == "yes") => {
                     note_wake(Duration::from_millis(50));
-                    next_ops.push(weigh_op(s, fid, req, origin_pin, pending_link_key, Some(what), caller, reply));
+                    next_ops.push(weigh_op(s, fid, req, origin_pin, approval, Some(what), caller, reply));
                 }
                 Ok(IpcResponse { data: Some(d), .. }) if d["answer"] == "words" => {
-                    consume_egress_key(s, fid, pending_link_key.as_deref());
                     let _ = reply.send(IpcResponse::err(format!("not pressed: the person was asked and answered {:?}. Do what that says", d["label"].as_str().unwrap_or_default())));
                 }
                 Ok(IpcResponse { error: Some(e), .. }) => {
-                    consume_egress_key(s, fid, pending_link_key.as_deref());
                     let _ = reply.send(IpcResponse::err(format!("not pressed: {e}")));
                 }
                 _ => {
-                    consume_egress_key(s, fid, pending_link_key.as_deref());
                     let _ = reply.send(IpcResponse::err("not pressed: the person was asked and said no. Do not try it another way: go on without it, or finish and say so"));
                 }
             },
