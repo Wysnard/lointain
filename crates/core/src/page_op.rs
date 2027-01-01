@@ -96,6 +96,41 @@ impl PageRequest {
     }
 }
 
+/// State for an in-flight `Goto` navigation wait inside [`PageOp::GotoWait`].
+#[derive(Debug, Clone)]
+pub struct GotoWaitState {
+    pub tab: u64,
+    pub saw_loading: bool,
+    pub started_ms: u64,
+    pub deadline_ms: u64,
+    /// The URL superseded by this navigation (live: `State::pending` if a prior navigation had
+    /// not yet committed, else `tab.url`; headless: prior `tab.url`). Checked only while
+    /// `!saw_loading` so late failure events from the superseded navigation are ignored.
+    pub prev_url: Option<String>,
+    pub target_url: Option<String>,
+    /// Fallback URL and timestamp recorded on `OpEvent::LoadFailed` while waiting briefly for
+    /// Chromium's paired `OpEvent::LoadFailedDetail`.
+    pub pending_fail: Option<(String, u64)>,
+}
+
+impl GotoWaitState {
+    /// True only before this navigation starts loading (`!self.saw_loading`), when `fail_url`
+    /// matches `prev_url` and not `target_url` after scheme/host/default-port normalization.
+    /// Once `saw_loading` is true, any failure belongs to this navigation (including retries of
+    /// a down host or redirects back to `prev_url`).
+    fn is_stale_fail(&self, fail_url: &str) -> bool {
+        if self.saw_loading || fail_url.trim().is_empty() {
+            return false;
+        }
+        let Some(prev) = self.prev_url.as_deref().filter(|p| !p.trim().is_empty()) else {
+            return false;
+        };
+        let matches_prev = urls_match(prev, fail_url);
+        let matches_target = self.target_url.as_deref().is_some_and(|t| urls_match(t, fail_url));
+        matches_prev && !matches_target
+    }
+}
+
 /// Pure in-flight page automation operation (shared by live `ipc.rs` and headless `cli.rs`).
 /// Every variant carries `tab: u64` so [`OpEvent::Crashed`] / [`OpEvent::Closed`] fail fast on any
 /// in-flight op (except `WaitSpec::Ms`, which uses `tab: 0` because it is a pure timer).
@@ -110,15 +145,7 @@ pub enum PageOp {
     StateReadback { cdp_id: u64, tab: u64, enter: bool, data: serde_json::Value, deadline_ms: u64 },
     TypeFinish { cdp_id: u64, tab: u64, data: serde_json::Value, deadline_ms: u64 },
     PressFinish { cdp_id: u64, tab: u64, key: String, deadline_ms: u64 },
-    GotoWait {
-        tab: u64,
-        saw_loading: bool,
-        started_ms: u64,
-        deadline_ms: u64,
-        prev_url: Option<String>,
-        target_url: Option<String>,
-        pending_fail: Option<(String, u64)>,
-    },
+    GotoWait(GotoWaitState),
     WaitPoll { tab: u64, spec: WaitSpec, pending_cdp: Option<u64>, next_check_ms: u64, deadline_ms: u64 },
 }
 
@@ -147,22 +174,15 @@ pub enum OpEvent<'a> {
     Tick,
 }
 
-fn urls_match(a: &str, b: &str) -> bool {
-    a.trim().trim_end_matches('/') == b.trim().trim_end_matches('/')
+fn canonical_url(raw: &str) -> String {
+    if let Some(p) = crate::agent_egress::parse_web_url(raw) {
+        return p.normalized.trim_end_matches('/').to_string();
+    }
+    raw.trim().trim_end_matches('/').to_string()
 }
 
-/// True when a load failure for `fail_url` belongs to the tab's previous URL rather than the
-/// in-flight navigation (`target_url`), matching live `State::on_engine`'s `stale_superseded` guard.
-fn is_stale_load_fail(prev_url: Option<&str>, target_url: Option<&str>, fail_url: &str) -> bool {
-    if fail_url.trim().is_empty() {
-        return false;
-    }
-    let Some(prev) = prev_url.filter(|p| !p.trim().is_empty()) else {
-        return false;
-    };
-    let matches_prev = urls_match(prev, fail_url);
-    let matches_target = target_url.is_some_and(|t| urls_match(t, fail_url));
-    matches_prev && !matches_target
+fn urls_match(a: &str, b: &str) -> bool {
+    canonical_url(a) == canonical_url(b)
 }
 
 fn format_load_failed(detail: &str) -> String {
@@ -205,7 +225,7 @@ impl PageOp {
             | PageOp::StateReadback { tab, .. }
             | PageOp::TypeFinish { tab, .. }
             | PageOp::PressFinish { tab, .. }
-            | PageOp::GotoWait { tab, .. }
+            | PageOp::GotoWait(GotoWaitState { tab, .. })
             | PageOp::WaitPoll { tab, .. } => *tab,
         }
     }
@@ -222,7 +242,7 @@ impl PageOp {
             | PageOp::StateReadback { deadline_ms, .. }
             | PageOp::TypeFinish { deadline_ms, .. }
             | PageOp::PressFinish { deadline_ms, .. }
-            | PageOp::GotoWait { deadline_ms, .. }
+            | PageOp::GotoWait(GotoWaitState { deadline_ms, .. })
             | PageOp::WaitPoll { deadline_ms, .. } => *deadline_ms,
         }
     }
@@ -300,7 +320,7 @@ impl PageOp {
                 let clamped = timeout_ms.clamp(GOTO_MIN_TIMEOUT_MS, MAX_OP_MS);
                 let deadline_ms = now_ms.saturating_add(clamped);
                 (
-                    Some(PageOp::GotoWait {
+                    Some(PageOp::GotoWait(GotoWaitState {
                         tab,
                         saw_loading: false,
                         started_ms: now_ms,
@@ -308,7 +328,7 @@ impl PageOp {
                         prev_url,
                         target_url,
                         pending_fail: None,
-                    }),
+                    })),
                     vec![OpEffect::WakeAfterMs(POLL_WAKE_MS)],
                 )
             }
@@ -364,32 +384,23 @@ impl PageOp {
                 (Some(self), Vec::new())
             }
             OpEvent::LoadFailed { tab, url } => match self {
-                PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms, prev_url, target_url, mut pending_fail } if t == tab => {
-                    if is_stale_load_fail(prev_url.as_deref(), target_url.as_deref(), url) {
-                        return (
-                            Some(PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms, prev_url, target_url, pending_fail }),
-                            Vec::new(),
-                        );
+                PageOp::GotoWait(mut g) if g.tab == tab => {
+                    if g.is_stale_fail(url) {
+                        return (Some(PageOp::GotoWait(g)), Vec::new());
                     }
                     // Hold briefly for Chromium's paired `LoadFailedDetail` (which arrives right
                     // after `LoadFailed` with the canonical `ERR_*` symbol).
-                    pending_fail = Some((url.to_string(), now_ms));
-                    (
-                        Some(PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms, prev_url, target_url, pending_fail }),
-                        vec![OpEffect::WakeAfterMs(LOAD_FAIL_DETAIL_WAIT_MS)],
-                    )
+                    g.pending_fail = Some((url.to_string(), now_ms));
+                    (Some(PageOp::GotoWait(g)), vec![OpEffect::WakeAfterMs(LOAD_FAIL_DETAIL_WAIT_MS)])
                 }
                 other => (Some(other), Vec::new()),
             },
             OpEvent::LoadFailedDetail { tab, url, error } => match self {
-                PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms, prev_url, target_url, pending_fail } if t == tab => {
-                    if is_stale_load_fail(prev_url.as_deref(), target_url.as_deref(), url) {
-                        return (
-                            Some(PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms, prev_url, target_url, pending_fail }),
-                            Vec::new(),
-                        );
+                PageOp::GotoWait(g) if g.tab == tab => {
+                    if g.is_stale_fail(url) {
+                        return (Some(PageOp::GotoWait(g)), Vec::new());
                     }
-                    let fallback = pending_fail.as_ref().map(|(u, _)| u.as_str()).unwrap_or("");
+                    let fallback = g.pending_fail.as_ref().map(|(u, _)| u.as_str()).unwrap_or("");
                     let detail = if !error.trim().is_empty() {
                         error
                     } else if !url.trim().is_empty() {
@@ -402,32 +413,28 @@ impl PageOp {
                 other => (Some(other), Vec::new()),
             },
             OpEvent::Loading { tab, loading } => match self {
-                PageOp::GotoWait { tab: t, mut saw_loading, started_ms, deadline_ms, prev_url, target_url, pending_fail } if t == tab => {
+                PageOp::GotoWait(mut g) if g.tab == tab => {
                     if loading {
-                        saw_loading = true;
-                        (
-                            Some(PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms, prev_url, target_url, pending_fail }),
-                            Vec::new(),
-                        )
-                    } else if let Some((fallback, _)) = pending_fail {
+                        g.saw_loading = true;
+                        (Some(PageOp::GotoWait(g)), Vec::new())
+                    } else if let Some((fallback, _)) = g.pending_fail {
                         // A `LoadFailed` already arrived for this navigation without a detail event;
                         // never report `CompleteGoto` when Chromium finishes loading its error page.
                         (None, vec![OpEffect::Complete(IpcResponse::err(format_load_failed(&fallback)))])
-                    } else if saw_loading || now_ms.saturating_sub(started_ms) > GOTO_GRACE_MS {
-                        (None, vec![OpEffect::CompleteGoto { tab: t }])
+                    } else if g.saw_loading || now_ms.saturating_sub(g.started_ms) > GOTO_GRACE_MS {
+                        (None, vec![OpEffect::CompleteGoto { tab: g.tab }])
                     } else {
-                        (
-                            Some(PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms, prev_url, target_url, pending_fail }),
-                            Vec::new(),
-                        )
+                        (Some(PageOp::GotoWait(g)), Vec::new())
                     }
                 }
                 other => (Some(other), Vec::new()),
             },
             OpEvent::Tick => {
-                if let PageOp::GotoWait { pending_fail: Some((ref fallback, failed_at)), deadline_ms, .. } = self {
+                if let PageOp::GotoWait(ref g) = self
+                    && let Some((ref fallback, failed_at)) = g.pending_fail
+                {
                     let waited = now_ms.saturating_sub(failed_at);
-                    if waited >= LOAD_FAIL_DETAIL_WAIT_MS || now_ms >= deadline_ms {
+                    if waited >= LOAD_FAIL_DETAIL_WAIT_MS || now_ms >= g.deadline_ms {
                         return (None, vec![OpEffect::Complete(IpcResponse::err(format_load_failed(fallback)))]);
                     }
                     let rem = LOAD_FAIL_DETAIL_WAIT_MS.saturating_sub(waited).max(1);
@@ -1010,7 +1017,7 @@ mod tests {
         assert!(op.is_none());
         assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: https://tickfail.example/"));
 
-        // Stale LoadFailed / LoadFailedDetail matching prev_url (not target_url) is ignored!
+        // Stale LoadFailed / LoadFailedDetail matching prev_url BEFORE Loading(true) is ignored!
         let (op, _) = PageOp::start(
             4,
             PageRequest::Goto {
@@ -1029,14 +1036,38 @@ mod tests {
             &mut next_id,
         );
         assert!(op.is_some() && effs.is_empty());
-        // Redirect failure (neither prev nor target) STILL fails fast!
+        // Once Loading(true) arrives (new navigation started), even a failure whose URL equals
+        // prev_url (e.g. redirect back to a now-down current page) MUST fail fast, never succeed!
+        let (op, _) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: true }, 1015, &mut next_id);
+        let (op, _) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, url: "https://old.example/" }, 1016, &mut next_id);
         let (op, effs) = op.unwrap().step(
-            OpEvent::LoadFailedDetail { tab: 4, url: "https://redirect.example/", error: "ERR_CONNECTION_REFUSED" },
-            1015,
+            OpEvent::LoadFailedDetail { tab: 4, url: "https://old.example/", error: "ERR_CONNECTION_REFUSED" },
+            1017,
             &mut next_id,
         );
         assert!(op.is_none());
         assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: ERR_CONNECTION_REFUSED"));
+
+        // Case/default-port retry (`https://Down.example:443/` when prev_url is `https://down.example/`)
+        // matches target_url after normalization and NEVER gets dropped as stale!
+        let (op, _) = PageOp::start(
+            4,
+            PageRequest::Goto {
+                timeout_ms: 2000,
+                prev_url: Some("https://down.example/".into()),
+                target_url: Some("https://Down.example:443/".into()),
+            },
+            1000,
+            &mut next_id,
+        );
+        let (op, _) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, url: "https://down.example/" }, 1010, &mut next_id);
+        let (op, effs) = op.unwrap().step(
+            OpEvent::LoadFailedDetail { tab: 4, url: "https://down.example/", error: "ERR_NAME_NOT_RESOLVED" },
+            1011,
+            &mut next_id,
+        );
+        assert!(op.is_none());
+        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: ERR_NAME_NOT_RESOLVED"));
     }
 
     #[test]

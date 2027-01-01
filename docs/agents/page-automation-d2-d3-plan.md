@@ -48,7 +48,7 @@ Every row below has been unified in PR D2 (`crates/core/src/page_op.rs`, `crates
 | 16. `Goto lointain://settings` | Headless refuses `"cannot open native lointain:// tab in headless mode"`; live completes immediately with `TabInfo` (no `GotoWait`) | `HeadlessWorld` + `Live ipc.rs` | Tested | Opens native Rune tab, then `GotoWait` times out after 1 s (`PAGE_TIMEOUT`) | Forwards `lointain://settings` to Chromium |
 | 17. Page ops on `lointain://` tab | Refuse `"cannot run page automation on native lointain://... tab"` before CDP | Shared guard (`HeadlessWorld` + `Live ipc.rs`) | Tested | Refuses with 0 CDP | Sends CDP to Chromium |
 | 18. `Event::OpenTab` (`target=_blank`) | Handle `Event::OpenTab` in `HeadlessWorld::drain` (allocate tab + `Command::CreateTab`) | `HeadlessWorld` | Tested | Creates tab in `State::on_engine` | Dropped in `drain` `_ => {}` |
-| 19. `LoadFailed*`, `Crashed*`, `Closed` (incl. in-flight `Goto`) | Forward to `PageOp::step`: `LoadFailed` holds briefly for Chromium's paired `LoadFailedDetail` so callers get `"page load failed: {error}"` (falling back to URL after 50 ms or on `loading: false`, while ignoring stale failures for `prev_url`); `Crashed` fails any op on `tab` with `"tab crashed"`; closing a tab (`State::forget_tab` / `Event::Closed`) fails any person op on `tab` with `"tab closed"` while revoked agent ops fail fast with `agent_run::REFUSED` via `drop_lapsed_ops` (never leaking tab existence) | Shared `PageOp` + `HeadlessWorld` + `Live ipc.rs` + `State::forget_tab` | Tested | Updates `recovery` / removes tab, but in-flight `Goto` still replies `ok: true` on `LoadFailed` + `loading: false` and times out on `Closed` | Drops all 5 in `drain` `_ => {}` (stays `loading: true`; in-flight `Goto` replies `ok: true` on `LoadFailed` + `loading: false`) |
+| 19. `LoadFailed*`, `Crashed*`, `Closed` (incl. in-flight `Goto`) | Forward to `PageOp::step`: `LoadFailed` holds briefly for Chromium's paired `LoadFailedDetail` so callers get `"page load failed: {error}"` (falling back to URL after 50 ms or on `loading: false`, while ignoring pre-`saw_loading` stale failures matching the superseded URL `pending`/`tab.url` after URL normalization); `Crashed` fails any op on `tab` with `"tab crashed"`; closing or sleeping a tab (`State::forget_tab`, `sleep::put_to_sleep`, `Event::Closed`) fails any person op on `tab` with `"tab closed"` while revoked agent ops fail fast with `agent_run::REFUSED` via `drop_lapsed_ops` (never leaking tab existence) | Shared `PageOp` + `HeadlessWorld` + `Live ipc.rs` + `State::forget_tab` + `sleep::put_to_sleep` | Tested | Updates `recovery` / removes tab, but in-flight `Goto` still replies `ok: true` on `LoadFailed` + `loading: false` and times out on `Closed` | Drops all 5 in `drain` `_ => {}` (stays `loading: true`; in-flight `Goto` replies `ok: true` on `LoadFailed` + `loading: false`) |
 | 20. `Open` sync vs `wait_load` | Return synchronously after `Command::CreateTab` in both adapters. **Cost:** scripts calling `lointain --session x open <url>` followed immediately by `text`/`snapshot` may read an unfinished page unless they follow `open` with `wait` (since `goto` reuses the active tab). | `HeadlessWorld` | Tested | Synchronous (`Open` replies immediately without waiting for load) | Blocks up to 15 s in `wait_load` |
 
 ### Intentional environment differences to preserve
@@ -97,15 +97,7 @@ pub enum PageOp {
     StateReadback { cdp_id: u64, tab: u64, enter: bool, data: serde_json::Value, deadline_ms: u64 },
     TypeFinish { cdp_id: u64, tab: u64, data: serde_json::Value, deadline_ms: u64 },
     PressFinish { cdp_id: u64, tab: u64, key: String, deadline_ms: u64 },
-    GotoWait {
-        tab: u64,
-        saw_loading: bool,
-        started_ms: u64,
-        deadline_ms: u64,
-        prev_url: Option<String>,
-        target_url: Option<String>,
-        pending_fail: Option<(String, u64)>,
-    },
+    GotoWait(GotoWaitState),
     WaitPoll { tab: u64, spec: WaitSpec, pending_cdp: Option<u64>, next_check_ms: u64, deadline_ms: u64 },
 }
 

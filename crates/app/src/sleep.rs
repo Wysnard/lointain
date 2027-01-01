@@ -344,6 +344,7 @@ fn put_to_sleep(s: &mut State, id: TabId, clock: f64) -> bool {
     s.zoom.remove(&id);
     s.forget_tab_visits(id);
     s.audio.on_tab_slept(id);
+    crate::ipc::on_closed(s, id.0);
     if let Some(t) = s.b.tab_mut(id) {
         t.loading = false;
     }

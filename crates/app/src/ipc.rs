@@ -828,6 +828,12 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
     });
 }
 
+/// The URL being superseded on `id`: the in-flight `pending` navigation if one has not committed
+/// yet, else the tab's currently committed URL. Matches headless `tab.url` for O -> A -> B navs.
+fn superseded_url(s: &State, id: TabId) -> Option<String> {
+    s.pending.get(&id).cloned().or_else(|| s.b.tab(id).map(|t| t.url.clone()))
+}
+
 /// Called from `State::on_engine` when `Event::Loading` arrives (after `tab.loading` is updated).
 pub fn on_loading(s: &mut State, tab: u64, loading: bool) {
     dispatch_page_event(s, OpEvent::Loading { tab, loading });
@@ -1050,7 +1056,7 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                             }
                             let resolved = resolve_url(&url, &s.config().search.url);
                             let nav_url = lointain_core::agent_egress::parse_web_url(&resolved).map(|p| p.normalized).unwrap_or(resolved);
-                            let prev_url = s.b.tab(TabId(id)).map(|t| t.url.clone());
+                            let prev_url = superseded_url(s, TabId(id));
                             navigate_out_of_view(s, TabId(id), &nav_url);
                             let (active, d) = start_page_op_raw(
                                 s,
@@ -1213,7 +1219,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                         push_op(op);
                         return true;
                     }
-                    let prev_url = s.b.tab(TabId(id)).map(|t| t.url.clone());
+                    let prev_url = superseded_url(s, TabId(id));
                     navigate_out_of_view(s, TabId(id), &nav_url);
                     start_page_op(s, tx, id, PageRequest::Goto { timeout_ms, prev_url, target_url: Some(nav_url) }, reply);
                     true
@@ -1272,16 +1278,17 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
             let resolved = resolve_url(&url, &s.config().search.url);
             let (target_tab, prev_url) = match tab {
                 Some(id) => {
-                    let Some(prev) = s.b.tab(TabId(id)).map(|t| t.url.clone()) else {
+                    if s.b.tab(TabId(id)).is_none() {
                         let _ = reply.send(IpcResponse::err(format!("tab {id} not found")));
                         return false;
-                    };
+                    }
+                    let prev = superseded_url(s, TabId(id));
                     s.select(TabId(id));
                     s.navigate_active(&resolved);
-                    (s.b.current().active.map(|t| t.0).unwrap_or(id), Some(prev))
+                    (s.b.current().active.map(|t| t.0).unwrap_or(id), prev)
                 }
                 None => {
-                    let prev = s.b.current().active.and_then(|id| s.b.tab(id)).map(|t| t.url.clone());
+                    let prev = s.b.current().active.and_then(|id| superseded_url(s, id));
                     s.navigate_active(&resolved);
                     match s.b.current().active {
                         Some(id) => (id.0, prev),

@@ -2367,7 +2367,7 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     );
     assert_eq!(head_click_crash.error.as_deref(), Some("tab crashed"));
 
-    // 2. Window-initiated close (Cmd+W / tab X via State::close, plus Space delete and IPC Close)
+    // 2. Window-initiated close (Cmd+W / tab X via State::close, Space delete, and IPC Close)
     // fails in-flight person Eval and Wait ops fast with "tab closed" (never hanging until timeout).
     let live_tab2 = open_live_tab(&mut rt, "https://second.example/");
     let eval_rx = send_live(&mut rt, IpcRequest::Eval { tab: Some(live_tab2), expr: "1+1".into() });
@@ -2381,6 +2381,26 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     rt.state.close(TabId(live_tab3));
     assert_eq!(win_eval_rx.try_recv().expect("person Eval fails fast on State::close (Cmd+W / tab X)").error.as_deref(), Some("tab closed"));
     assert_eq!(win_wait_rx.try_recv().expect("person Wait fails fast on State::close (Cmd+W / tab X)").error.as_deref(), Some("tab closed"));
+
+    // Deleting a Space or ending Private browsing with an in-flight person Eval also fails fast via State::forget_tab.
+    let priv_tab_resp = send_live(&mut rt, IpcRequest::Open { url: "https://priv-close.example/".into(), space: None, private: true, background: false })
+        .try_recv()
+        .unwrap();
+    let priv_tab = priv_tab_resp.data.unwrap()["id"].as_u64().unwrap();
+    let priv_eval_rx = send_live(&mut rt, IpcRequest::Eval { tab: Some(priv_tab), expr: "3+3".into() });
+    rt.state.end_private();
+    assert_eq!(priv_eval_rx.try_recv().expect("person Eval fails fast on end_private").error.as_deref(), Some("tab closed"));
+
+    let sp_new = send_live(&mut rt, IpcRequest::SpaceNew { name: "TempSpace".into() }).try_recv().unwrap();
+    assert!(sp_new.ok);
+    let sp_open = send_live(&mut rt, IpcRequest::Open { url: "https://space-del.example/".into(), space: Some("TempSpace".into()), private: false, background: false })
+        .try_recv()
+        .unwrap();
+    let sp_tab = sp_open.data.unwrap()["id"].as_u64().unwrap();
+    let sp_eval_rx = send_live(&mut rt, IpcRequest::Eval { tab: Some(sp_tab), expr: "4+4".into() });
+    let sp_del = send_live(&mut rt, IpcRequest::SpaceDelete { target: "TempSpace".into() }).try_recv().unwrap();
+    assert!(sp_del.ok);
+    assert_eq!(sp_eval_rx.try_recv().expect("person Eval fails fast on SpaceDelete").error.as_deref(), Some("tab closed"));
 
     // 3. Headless OpenTab respects foreground=false, drops private=true and lointain:// URLs.
     let h_before_open = h_replay.borrow().sent.len();
@@ -2461,4 +2481,34 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     live_replay.borrow_mut().deliver(Event::Loading { tab: stale_tab, loading: false, back: false, forward: false, secure: false });
     settle(&mut rt);
     assert_eq!(live_nodet_rx.try_recv().expect("live fails on LoadFailed + Loading(false)").error.as_deref(), Some("page load failed: https://nodetail.example/"));
+
+    // 8. Retrying a down mixed-case URL (`https://Down.example/`) twice fails BOTH times (never ok: true),
+    // and superseding an uncommitted navigation (O -> goto A -> goto B) ignores A's late failure in BOTH live & headless.
+    for _ in 0..2 {
+        let retry_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(stale_tab), url: "https://Down.example/".into(), timeout_ms: 2000 });
+        live_replay.borrow_mut().deliver(Event::Loading { tab: stale_tab, loading: true, back: false, forward: false, secure: false });
+        live_replay.borrow_mut().deliver(Event::LoadFailed(stale_tab, "https://down.example/".into()));
+        live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: stale_tab, url: "https://down.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
+        live_replay.borrow_mut().deliver(Event::Url(stale_tab, "https://down.example/".into()));
+        live_replay.borrow_mut().deliver(Event::Loading { tab: stale_tab, loading: false, back: false, forward: false, secure: false });
+        settle(&mut rt);
+        assert_eq!(retry_rx.try_recv().expect("retry down mixed-case URL must fail").error.as_deref(), Some("page load failed: ERR_NAME_NOT_RESOLVED"));
+    }
+
+    // O -> goto A (uncommitted) -> goto B: A's late failure before B's Loading(true) must NOT fail B live!
+    let oab_tab = open_live_tab(&mut rt, "https://o.example/");
+    let _goto_a_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(oab_tab), url: "https://a.example/".into(), timeout_ms: 2000 });
+    // Before A commits or completes, caller issues goto B:
+    let goto_b_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(oab_tab), url: "https://b.example/".into(), timeout_ms: 2000 });
+    // A's late failure arrives before B's Loading(true):
+    live_replay.borrow_mut().deliver(Event::LoadFailed(oab_tab, "https://a.example/".into()));
+    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: oab_tab, url: "https://a.example/".into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() });
+    settle(&mut rt);
+    assert!(goto_b_rx.try_recv().is_err(), "superseded uncommitted A failure must not fail B live");
+    live_replay.borrow_mut().deliver(Event::Loading { tab: oab_tab, loading: true, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Url(oab_tab, "https://b.example/".into()));
+    live_replay.borrow_mut().deliver(Event::Loading { tab: oab_tab, loading: false, back: false, forward: false, secure: true });
+    settle(&mut rt);
+    let live_b = goto_b_rx.try_recv().expect("live goto B succeeds after ignoring superseded A failure");
+    assert!(live_b.ok && live_b.data.unwrap()["url"] == "https://b.example/");
 }
