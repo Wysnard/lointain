@@ -344,12 +344,6 @@ pub(crate) fn let_page_go(s: &mut State, id: TabId) -> bool {
     s.sleep_live_page(id, now)
 }
 
-/// Lets `id`'s page go and keeps its row: delegates to the unified Sleep lifecycle transition
-/// (`State::sleep_live_page`). False when the tab has no page.
-fn put_to_sleep(s: &mut State, id: TabId, clock: f64) -> bool {
-    s.sleep_live_page(id, clock)
-}
-
 /// What came of sending a tab to sleep.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Sent {
@@ -376,7 +370,7 @@ fn send_to_sleep(s: &mut State, id: TabId, clock: f64) -> Sent {
             s.sleep.snapping.insert(id, (request, clock + SNAPSHOT_WAIT_SECS));
             Sent::Snapping
         }
-        None if put_to_sleep(s, id, clock) => Sent::Asleep,
+        None if s.sleep_live_page(id, clock) => Sent::Asleep,
         None => Sent::No,
     }
 }
@@ -389,7 +383,7 @@ pub fn on_snapshot(s: &mut State, request: u64, ok: bool, bytes: usize, clock: f
     if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
         eprintln!("[sleep] tab={} snapshot ok={ok} bytes={bytes}", id.0);
     }
-    can_sleep(s, id) && put_to_sleep(s, id, clock)
+    can_sleep(s, id) && s.sleep_live_page(id, clock)
 }
 
 /// Tabs whose last Snapshot did not come in time sleep without it; the others get a wake at
@@ -399,7 +393,7 @@ fn finish_snapping(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let mut slept = false;
     for id in late {
         s.sleep.snapping.remove(&id);
-        slept |= can_sleep(s, id) && put_to_sleep(s, id, clock);
+        slept |= can_sleep(s, id) && s.sleep_live_page(id, clock);
     }
     let next = s.sleep.snapping.values().map(|(_, by)| *by).fold(f64::INFINITY, f64::min);
     if next.is_finite() && s.sleep.snap_armed != next {

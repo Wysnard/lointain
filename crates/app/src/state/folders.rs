@@ -598,7 +598,6 @@ impl State {
     /// went to the shelf, else as a closed tab of its own.
     fn drop_tab_pages(&mut self, ids: &[TabId], pages: &[lointain_core::Tab], went: Went) {
         for &id in ids {
-            self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
             if let Some((slot, tab)) = pages.iter().enumerate().find(|(_, t)| t.id == id) {
                 let had_page = !url::is_native(&tab.url) && (self.pages.is_live(id) || !self.engine_live);
                 let page = if had_page { self.hold_or_close(tab, slot) } else { None };

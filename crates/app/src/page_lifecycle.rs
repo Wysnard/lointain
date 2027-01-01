@@ -74,6 +74,16 @@ impl State {
         }
     }
 
+    /// Closes any active in-app `LinkPreview` whose `source_tab` is `id`. Called on close, hold,
+    /// restore/swap, and forget transitions — deliberately NOT in `detach_page_ui` or
+    /// `sleep_live_page`, because `rehome_pages` keeps an open `LinkPreview` alive so promotion
+    /// handles the jar mismatch (`space_jars::a_preview_promoted_into_another_jar_opens_afresh`).
+    pub(crate) fn close_link_preview_of_tab(&mut self, id: TabId) {
+        if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
+            self.close_link_preview_quiet();
+        }
+    }
+
     // ---- 1. Sleep transition ----------------------------------------------------------------
 
     /// **Sleep transition**: drops `id`'s live Chromium page while keeping its sidebar row and
@@ -112,6 +122,7 @@ impl State {
     pub(crate) fn detach_for_hold(&mut self, before: &Tab) -> Option<LivePage> {
         let id = before.id;
         let had_find = self.find.tab == Some(id);
+        self.close_link_preview_of_tab(id);
         self.detach_page_ui(id);
         self.forget_tab_visits(id);
         let Some(page) = self.pages.take_live(id) else {
@@ -131,6 +142,24 @@ impl State {
         Some(page)
     }
 
+    /// **Close-or-hold departure**: holds `before`'s live page when `hold` is true, or detaches
+    /// page UI and closes the Chromium page immediately when `had_page` is true (used by
+    /// `close_for_good` after `Event::Closed` or transient download auto-close).
+    pub(crate) fn close_or_hold_page(&mut self, before: &Tab, hold: bool, had_page: bool) -> Option<TabKey> {
+        if hold {
+            return self.hold_or_close(before, 0);
+        }
+        if had_page {
+            let id = before.id;
+            self.close_link_preview_of_tab(id);
+            self.detach_page_ui(id);
+            self.forget_tab_visits(id);
+            self.pages.take_live(id);
+            self.engine.send(Command::CloseTab(id.0));
+        }
+        None
+    }
+
     // ---- 3. Restore / Swap & preview promotion transitions ----------------------------------
 
     /// **Restore / Swap transition**: installs a promoted kept Chromium page onto `id`, tearing
@@ -143,6 +172,7 @@ impl State {
         // still drop any lingering live page and always detach tab-bound page popovers so stale
         // zoom/site_info/nav_history/find/link_status never leak onto the restored page.
         let now = self.sleep.now();
+        self.close_link_preview_of_tab(id);
         if !self.sleep_live_page(id, now) {
             self.detach_page_ui(id);
         }
@@ -237,9 +267,7 @@ impl State {
     /// `hovered`, `focused_tab`, `tab_menu`, tab-bound page popovers, `nav_history` private icons,
     /// `hover_preview`, `sleep`, `audio`, and owed visits) with zero leftover drift.
     pub(crate) fn forget_tab_state(&mut self, id: TabId, keep_icon: bool) {
-        if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
-            self.close_link_preview_quiet();
-        }
+        self.close_link_preview_of_tab(id);
         self.pages.remove(id);
         self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
         if !keep_icon {
@@ -356,7 +384,8 @@ impl State {
     ///   mutate through [`PreviewPageMut`].
     /// - `CrashedDetail` records a crash report only for a currently live preview.
     /// - `Closed` clears the matching preview and hides its window (`LinkPreview` also restores
-    ///   focus to the active main-window page; `QuickPreview` is standalone).
+    ///   focus via `FocusPage` on an active web tab or `FocusUi` on a native tab/empty Space;
+    ///   `QuickPreview` is standalone).
     /// - `PageFocused` is absorbed silently so preview focus never disrupts the main window.
     ///
     /// Returns `Some(redraw)` for every per-page event targeting a preview key (live or stale),
@@ -426,10 +455,9 @@ impl State {
                 if self.link_preview.as_ref().is_some_and(|p| p.key == key) {
                     self.link_preview = None;
                     self.hide_preview_overlay();
-                    if let Some(id) = self.b.current().active
-                        && !self.is_native_tab(id)
-                    {
-                        self.engine.send(Command::FocusPage(id.0));
+                    match self.b.current().active {
+                        Some(id) if !self.is_native_tab(id) => self.engine.send(Command::FocusPage(id.0)),
+                        _ => self.engine.send(Command::FocusUi),
                     }
                     return Some(true);
                 }
@@ -632,6 +660,25 @@ mod tests {
         assert!(s.link_preview.is_none());
         assert_eq!(replay.borrow().sent[before_lp..], vec![Command::FocusPage(tab.0)]);
 
+        // Self-closing LinkPreview when active tab is native (Settings) or Space is empty restores
+        // focus to the UI (`Command::FocusUi`) just like `dismiss_link_preview`.
+        let settings = s.b.new_tab(sp, lointain_core::url::SETTINGS_URL).unwrap();
+        s.b.select_tab(settings).unwrap();
+        s.open_link_preview(Some(tab), "https://lp-native.test/", false, &mut tx);
+        let lp_native_key = s.link_preview.as_ref().unwrap().key;
+        let before_native = replay.borrow().sent.len();
+        assert_eq!(s.on_preview_event(&Event::Closed(lp_native_key)), Some(true));
+        assert_eq!(replay.borrow().sent[before_native..], vec![Command::FocusUi]);
+
+        let work = s.b.spaces[1].id;
+        s.b.switch_space(work).unwrap();
+        assert!(s.b.current().active.is_none());
+        s.open_link_preview(None, "https://lp-empty.test/", false, &mut tx);
+        let lp_empty_key = s.link_preview.as_ref().unwrap().key;
+        let before_empty = replay.borrow().sent.len();
+        assert_eq!(s.on_preview_event(&Event::Closed(lp_empty_key)), Some(true));
+        assert_eq!(replay.borrow().sent[before_empty..], vec![Command::FocusUi]);
+
         // Stale preview keys return Some(false) with zero commands and zero failure reports.
         let before_stale = replay.borrow().sent.len();
         assert_eq!(s.on_preview_event(&Event::Url(lp_key, "https://stale.test/".into())), Some(false));
@@ -695,6 +742,23 @@ mod tests {
         let from = replay.borrow().sent.len();
         assert!(s.detach_for_hold(&tab_p).is_none());
         assert_eq!(replay.borrow().sent[from..], vec![Command::CloseTab(p_tab.0)]);
+
+        // 5. `close_or_hold_page(hold=false, had_page=true)` closes link_preview + detaches UI +
+        //    drops live page + sends CloseTab; `had_page=false` is a no-op.
+        let mut tx = Tx::default();
+        s.b.switch_space(sp).unwrap();
+        let immediate = s.b.new_tab(sp, "https://immediate.test/").unwrap();
+        s.pages.attach_live(immediate, s.b.tab_jar(immediate));
+        s.open_link_preview(Some(immediate), "https://imm-preview.test/", false, &mut tx);
+        let imm_preview_key = s.link_preview.as_ref().unwrap().key;
+        seed_popovers(&mut s, immediate);
+        let tab_i = s.b.tab(immediate).cloned().unwrap();
+        let from = replay.borrow().sent.len();
+        assert!(s.close_or_hold_page(&tab_i, false, false).is_none());
+        assert!(replay.borrow().sent[from..].is_empty(), "had_page=false sends no CloseTab");
+        assert!(s.close_or_hold_page(&tab_i, false, true).is_none());
+        assert!(s.link_preview.is_none() && s.site_info.is_none() && !s.pages.is_live(immediate));
+        assert_eq!(replay.borrow().sent[from..], vec![Command::CloseTab(imm_preview_key), Command::CloseTab(immediate.0)]);
     }
 
     #[test]
@@ -739,6 +803,38 @@ mod tests {
         assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
         assert!(s.find.tab.is_none() && s.link_status.active.is_none());
         assert!(s.shown.is_none(), "in-view restored tab invalidates shown");
+
+        // Fallback branch: even when NO live page is currently attached (e.g. `set_newer_page_aside`
+        // already took the live page), `install_restored_page` still detaches any tab-bound popovers
+        // and closes any LinkPreview opened from `t`.
+        let mut tx = Tx::default();
+        s.pages.take_live(t);
+        assert!(!s.pages.is_live(t));
+        seed_popovers(&mut s, t);
+        s.open_link_preview(Some(t), "https://over-swapped.test/", false, &mut tx);
+        let lp_key = s.link_preview.as_ref().unwrap().key;
+        // Re-seed popovers after `open_link_preview` (which dismisses site_info/zoom).
+        seed_popovers(&mut s, t);
+        let from2 = replay.borrow().sent.len();
+        s.install_restored_page(
+            t,
+            RestoredPage {
+                from: lointain_engine::HELD_BASE + 8,
+                page: LivePage::restored(s.b.tab_jar(t), None, None, None),
+                url: "https://restored.test/second".into(),
+                title: "Restored 2".into(),
+                loading: false,
+                icon: None,
+                icon_origin: None,
+                sound: crate::audio::TabSound::default(),
+            },
+        );
+        let sent2 = replay.borrow().sent[from2..].to_vec();
+        assert!(sent2.contains(&Command::CloseTab(lp_key)), "restored page swap closes LinkPreview: {sent2:?}");
+        assert!(!sent2.contains(&Command::CloseTab(t.0)), "no live page -> no spurious CloseTab(t)");
+        assert!(s.link_preview.is_none());
+        assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
+        assert!(s.find.tab.is_none() && s.link_status.active.is_none());
     }
 
     #[test]
@@ -849,13 +945,22 @@ mod tests {
             "live preview CrashedDetail must record a failure"
         );
 
-        // `dismiss_preview_by_key` restores source-tab focus for LinkPreview and does not for QuickPreview.
+        // `dismiss_preview_by_key` restores source-tab focus for LinkPreview and hides QuickPreview's
+        // host window without refocusing the main browser page.
         s.open_quick_preview("https://qp.test/", &mut tx);
         let qp_key = s.quick_preview.as_ref().unwrap().key;
+        s.quick_cef_rect = Some((7, qp_key, [0.0, 44.0, 560.0, 636.0]));
         let from_qp = replay.borrow().sent.len();
+        let host_before_qp = replay.borrow().host.len();
         assert!(s.dismiss_preview_by_key(qp_key, &mut tx));
-        assert!(s.quick_preview.is_none());
+        assert!(s.quick_preview.is_none() && s.quick_cef_rect.is_none());
         assert_eq!(replay.borrow().sent[from_qp..], vec![Command::CloseTab(qp_key)]);
+        assert!(
+            replay.borrow().host[host_before_qp..]
+                .iter()
+                .any(|h| matches!(h, lointain_engine::seam::Host::ShowPreview { host_window: 7, tab: None, .. })),
+            "close_quick_preview_quiet must hide the quick preview CEF host window"
+        );
 
         let from_lp = replay.borrow().sent.len();
         assert!(s.dismiss_preview_by_key(lp_key, &mut tx));

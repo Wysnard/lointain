@@ -366,9 +366,6 @@ impl State {
     }
 
     fn close_page_of(&mut self, id: TabId, hold: bool) {
-        if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
-            self.close_link_preview_quiet();
-        }
         let was_private = self.b.is_private(id);
         let was_settings = self.is_settings_tab(id);
         let was_native = self.is_native_tab(id);
@@ -376,9 +373,8 @@ impl State {
         let Some((before, kind)) = self.b.tab(id).cloned().zip(self.kind_of(id)) else { return };
         match self.b.close_page(id) {
             Ok(CloseOutcome::Removed) => {
-                self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                 self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
-                let page = self.close_or_hold(&before, hold && !was_native, !was_native);
+                let page = self.close_or_hold_page(&before, hold && !was_native, !was_native);
                 self.note_closed(&before, kind, false, page);
                 if was_settings {
                     self.settings.recording_key = None;
@@ -401,10 +397,9 @@ impl State {
                 self.dirty = true;
             }
             Ok(CloseOutcome::KeptClosed) => {
-                self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                 self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
                 let had_page = !was_native && (self.pages.is_live(id) || !self.engine_live);
-                let page = self.close_or_hold(&before, hold && had_page, had_page);
+                let page = self.close_or_hold_page(&before, hold && had_page, had_page);
                 self.note_closed(&before, kind, true, page);
                 self.forget_tab(id, true);
                 if let Some(cap) = capture {
@@ -417,17 +412,6 @@ impl State {
             }
             Err(_) => {}
         }
-    }
-
-    /// Closes the page of `before`: held for its text with `hold`, else gone, when it `had_page`.
-    fn close_or_hold(&mut self, before: &lointain_core::Tab, hold: bool, had_page: bool) -> Option<engine::TabKey> {
-        if hold {
-            return self.hold_or_close(before, 0);
-        }
-        if had_page {
-            self.engine.send(Command::CloseTab(before.id.0));
-        }
-        None
     }
 
     /// Explicitly removes any tab (regular, kept, or pinned — open or closed) from its Space,
@@ -450,10 +434,9 @@ impl State {
         let Some((before, kind)) = self.b.tab(id).cloned().zip(self.kind_of(id)) else { return };
         let snap = self.snapshot_undo(note.clone(), Some(id));
         if self.b.close_tab(id).is_ok() {
-            self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
             self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
             let had_page = !was_native && (self.pages.is_live(id) || (before.open && !self.engine_live));
-            let page = self.close_or_hold(&before, had_page, had_page);
+            let page = self.close_or_hold_page(&before, had_page, had_page);
             self.note_closed(&before, kind, false, page);
             self.forget_tab(id, false);
             self.prune_tab_selection();

@@ -1292,3 +1292,29 @@ fn kept_link_swap_closes_stale_site_info_zoom_and_nav_history_popovers() {
     assert!(!rt.state.zoom_host_open, "zoom host flag must sync closed");
     assert!(replay.borrow().host.contains(&Host::NavHistoryOpen(false)), "nav_history host must sync closed");
 }
+
+/// Regression (PR A3 Pass 1 finding 1): if a kept link is closed with typed text, reopened, and a
+/// LinkPreview is opened from that newer page, pressing Undo closes the LinkPreview before
+/// promoting and focusing the restored draft so keys never go underneath a lingering preview.
+#[test]
+fn kept_link_swap_closes_link_preview_opened_from_replaced_page() {
+    let (mut rt, replay) = live();
+    let t = open(&mut rt, "https://kept-preview.example/draft");
+    rt.state.b.keep_tab(t).unwrap();
+    rt.state.close(t);
+    answer(&mut rt, &replay, 1, "typing");
+
+    rt.state.select(t);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::LinkPreview { from: t.0, url: "https://preview-over-kept.example/".into(), private: false });
+    let preview_key = rt.state.link_preview.as_ref().expect("LinkPreview open over newer kept page").key;
+
+    let sent = sent_by(&mut rt, &replay, undo);
+    assert!(rt.state.link_preview.is_none(), "kept-link Undo swap must close LinkPreview bound to replaced page");
+    let close_pos = sent.iter().position(|c| c == &Command::CloseTab(preview_key));
+    let promote_pos = sent.iter().position(|c| matches!(c, Command::PromoteTab { to, .. } if *to == t.0));
+    assert!(
+        matches!((close_pos, promote_pos), (Some(c), Some(p)) if c < p),
+        "LinkPreview must close before restoring and focusing the swapped page: {sent:?}"
+    );
+}
