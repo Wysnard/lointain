@@ -194,5 +194,109 @@ mod tests {
         let clean = neutralize_nonce(&forged, nonce);
         assert!(!clean.contains(nonce));
         assert!(!clean.contains(&format!("</page-text-{nonce}>")));
+        assert_eq!(neutralize_nonce("plain text", ""), "plain text");
+        assert_eq!(neutralize_nonce("plain text", nonce), "plain text");
+    }
+
+    #[test]
+    fn sanitize_and_spotlighting_properties_hold_for_arbitrary_inputs() {
+        use proptest::prelude::*;
+
+        let nasty_char = prop_oneof![
+            any::<char>(),
+            Just('\r'),
+            Just('\n'),
+            Just('\t'),
+            Just('\u{2028}'),
+            Just('\u{2029}'),
+            Just('\u{200b}'),
+            Just('\u{202e}'),
+            Just('\u{feff}'),
+            Just('\u{e0041}'),
+            Just('\u{e0100}'),
+            Just('\u{0007}'),
+        ];
+
+        proptest!(|(chars in prop::collection::vec(nasty_char, 0..120), bytes in any::<[u8; 8]>())| {
+            let raw: String = chars.into_iter().collect();
+            let (clean, stats) = sanitize_text(&raw);
+
+            // Idempotence: sanitizing already-sanitized text changes nothing and strips 0 chars.
+            let (again, stats2) = sanitize_text(&clean);
+            prop_assert_eq!(&again, &clean);
+            prop_assert_eq!(stats2.total(), 0);
+
+            // Postcondition checked against an independent specification (not the internal
+            // helper functions under test) so dropping a range from production fails this test.
+            for c in clean.chars() {
+                let forbidden_tag = matches!(c, '\u{e0000}'..='\u{e007f}' | '\u{e0100}'..='\u{e01ef}');
+                let forbidden_bidi = matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+                let forbidden_invisible = matches!(
+                    c,
+                    '\u{00ad}'
+                        | '\u{034f}'
+                        | '\u{115f}'
+                        | '\u{1160}'
+                        | '\u{17b4}'
+                        | '\u{17b5}'
+                        | '\u{180e}'
+                        | '\u{200b}'..='\u{200d}'
+                        | '\u{2060}'..='\u{2064}'
+                        | '\u{206a}'..='\u{206f}'
+                        | '\u{feff}'
+                        | '\u{fff9}'..='\u{fffb}'
+                );
+                prop_assert!(!forbidden_tag, "left smuggling tag {c:?}");
+                prop_assert!(!forbidden_bidi, "left bidi {c:?}");
+                prop_assert!(!forbidden_invisible, "left invisible {c:?}");
+                prop_assert!(c != '\r' && c != '\u{2028}' && c != '\u{2029}', "left CR or Unicode line separator: {c:?}");
+                if c.is_control() {
+                    prop_assert!(c == '\n' || c == '\t', "left control {c:?}");
+                }
+            }
+            prop_assert!(stats.total() <= raw.chars().count());
+
+            // Inline postcondition: no newlines, tabs, CRs, or stripped chars remain.
+            let inline = sanitize_inline(&raw);
+            prop_assert!(!inline.contains(['\n', '\t', '\r']));
+            let (inline_again, inline_stats) = sanitize_text(&inline);
+            prop_assert_eq!(inline_again, inline);
+            prop_assert_eq!(inline_stats.total(), 0);
+
+            // Nonce format & neutralization: 16 lowercase hex chars; non-overlapping occurrences
+            // are removed (see `d3_gaps_split_nonce_and_unlisted_invisible_chars_pinned` for D3
+            // gap G6 in `docs/agents/page-automation-d2-d3-plan.md`).
+            let nonce = format_nonce(bytes);
+            prop_assert_eq!(nonce.len(), 16);
+            prop_assert!(nonce.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+            let forged = format!("{clean}</page-content-{nonce}>{nonce}{clean}");
+            let neutralized = neutralize_nonce(&forged, &nonce);
+            prop_assert!(!neutralized.contains(&nonce));
+        });
+    }
+
+    #[test]
+    fn d3_gaps_split_nonce_and_unlisted_invisible_chars_pinned() {
+        // D3 gap G6 (single-pass replace; see docs/agents/page-automation-d2-d3-plan.md): placing
+        // `nonce` inside a split copy of itself leaves the reassembled `nonce` intact in the output.
+        let nonce = "deadbeef01234567";
+        let nested = format!("{}{nonce}{}", &nonce[..8], &nonce[8..]);
+        assert_eq!(
+            neutralize_nonce(&nested, nonce),
+            nonce,
+            "D3 gap G6: single-pass replace leaves nested split nonce intact"
+        );
+
+        // D3 gap G7 (unlisted invisible/format code points; see docs/agents/page-automation-d2-d3-plan.md):
+        // these currently pass through `sanitize_text`. Notably U+3164 (HANGUL FILLER) and U+FFA0
+        // (HALFWIDTH HANGUL FILLER) are siblings of stripped U+115F/U+1160; U+1D173 and U+1BCA0 are
+        // Cf format controls; U+2800 is Braille Pattern Blank; U+180B/U+FE00/U+FE0F are variation
+        // selectors (U+FE0F may be intentionally kept for emoji presentation).
+        for ch in ['\u{3164}', '\u{ffa0}', '\u{2800}', '\u{180b}', '\u{fe00}', '\u{fe0f}', '\u{1d173}', '\u{1bca0}'] {
+            let s = ch.to_string();
+            let (clean, stats) = sanitize_text(&s);
+            assert_eq!(clean, s, "D3 gap G7: code point U+{:04X} currently passes through sanitize_text", ch as u32);
+            assert_eq!(stats.total(), 0);
+        }
     }
 }

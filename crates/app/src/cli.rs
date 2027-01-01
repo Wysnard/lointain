@@ -1238,15 +1238,15 @@ fn run_install_cli(target_dir: Option<&str>, json: bool) -> Result<i32, String> 
 
 // ---- Hidden Chromium automation: one-shot `--headless` & `--headless-daemon` --------------------
 
-#[cfg(target_os = "macos")]
 struct HeadlessTab {
     url: String,
     title: String,
     loading: bool,
 }
 
-#[cfg(target_os = "macos")]
-struct HeadlessWorld {
+/// Headless Chromium automation state machine used by one-shot `--headless` and `--session`
+/// daemons. Exposed for deterministic replay characterization tests across macOS and Linux.
+pub struct HeadlessWorld {
     tabs: HashMap<u64, HeadlessTab>,
     active: Option<u64>,
     next_tab: u64,
@@ -1254,13 +1254,12 @@ struct HeadlessWorld {
     cdp_results: HashMap<u64, (bool, String)>,
 }
 
-#[cfg(target_os = "macos")]
 impl HeadlessWorld {
-    fn new(search_url: String) -> Self {
+    pub fn new(search_url: String) -> Self {
         Self { tabs: HashMap::new(), active: None, next_tab: 1, search_url, cdp_results: HashMap::new() }
     }
 
-    fn drain(&mut self, engine: &mut dyn Engine) {
+    pub fn drain(&mut self, engine: &mut dyn Engine) {
         for e in engine.take_events() {
             match e {
                 Event::Url(t, u) => {
@@ -1286,7 +1285,7 @@ impl HeadlessWorld {
         }
     }
 
-    fn wait_ready(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), timeout: Duration) -> Result<(), String> {
+    pub fn wait_ready(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), timeout: Duration) -> Result<(), String> {
         let deadline = Instant::now() + timeout;
         while !engine.ready() {
             if Instant::now() > deadline {
@@ -1298,7 +1297,7 @@ impl HeadlessWorld {
         Ok(())
     }
 
-    fn wait_load(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), tab: u64, timeout: Duration) -> Result<(), String> {
+    pub fn wait_load(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), tab: u64, timeout: Duration) -> Result<(), String> {
         let start = Instant::now();
         let deadline = start + timeout;
         let mut saw_loading = false;
@@ -1322,7 +1321,7 @@ impl HeadlessWorld {
         Err("page load timed out".into())
     }
 
-    fn wait_cdp(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), id: u64, timeout: Duration) -> Result<(bool, String), String> {
+    pub fn wait_cdp(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), id: u64, timeout: Duration) -> Result<(bool, String), String> {
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline {
             if let Some(res) = self.cdp_results.remove(&id) {
@@ -1334,7 +1333,7 @@ impl HeadlessWorld {
         Err("CDP command timed out".into())
     }
 
-    fn tab_info(&self, id: u64) -> Option<TabInfo> {
+    pub fn tab_info(&self, id: u64) -> Option<TabInfo> {
         let t = self.tabs.get(&id)?;
         Some(TabInfo {
             id,
@@ -1349,7 +1348,7 @@ impl HeadlessWorld {
         })
     }
 
-    fn open_or_goto(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), tab: Option<u64>, raw_url: &str, timeout: Duration) -> Result<u64, String> {
+    pub fn open_or_goto(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), tab: Option<u64>, raw_url: &str, timeout: Duration) -> Result<u64, String> {
         let url = ipc::resolve_url(raw_url, &self.search_url);
         let id = match tab.or(self.active) {
             Some(id) if self.tabs.contains_key(&id) => {
@@ -1373,7 +1372,7 @@ impl HeadlessWorld {
         Ok(id)
     }
 
-    fn handle_ipc(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), req: IpcRequest) -> (IpcResponse, bool) {
+    pub fn handle_ipc(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), req: IpcRequest) -> (IpcResponse, bool) {
         if let IpcRequest::Shutdown = req {
             return (IpcResponse::ok(serde_json::json!({ "stopped": true })), true);
         }
