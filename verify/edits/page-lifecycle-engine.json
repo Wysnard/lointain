@@ -9,7 +9,7 @@
     "file": "crates/engine/src/lib.rs",
     "find": "pub(crate) fn saves_nothing(key: PageKey) -> bool {\n    key == PageKey::Closing || is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)\n}",
     "replace": "pub(crate) fn saves_nothing(key: PageKey) -> bool {\n    is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)\n}",
-    "why": "CLOSING pages would no longer refuse new downloads"
+    "why": "closing pages would no longer refuse new downloads"
   },
   {
     "file": "crates/engine/src/lib.rs",
@@ -27,7 +27,7 @@
     "file": "crates/engine/src/lib.rs",
     "find": "    if event_tab_key(&e).is_some_and(PageKey::is_silenced) {\n        return;\n    }",
     "replace": "    let _ = PageKey::is_silenced;",
-    "why": "emit fails to drop silenced events from CLOSING and LINGERING pages"
+    "why": "emit fails to drop silenced events from closing and lingering pages"
   },
   {
     "file": "crates/engine/src/lib.rs",
@@ -38,7 +38,7 @@
   {
     "file": "crates/engine/src/site_cdp.rs",
     "find": "                if tab.is_held() && why != \"playing\" {\n                    freeze_later(tab);\n                }",
-    "replace": "                if .is_held()) {\n                    freeze_later();\n                }",
+    "replace": "                if tab.is_held() {\n                    freeze_later(tab);\n                }",
     "why": "held page freeze policy freezes playing held pages too"
   },
   {
@@ -86,7 +86,7 @@
   {
     "file": "crates/engine/src/lib.rs",
     "find": "!matches!(*jar, Jar::Space(n @ 1..) if is_waiting(n) || (is_held(n) && !key.is_hidden_helper()))",
-    "replace": "!matches!(*jar, Jar::Space(n @ 1..) if is_waiting(n) &&  != 0)",
+    "replace": "!matches!(*jar, Jar::Space(n @ 1..) if is_waiting(n))",
     "why": "a poll takes the pages a held jar keeps back"
   },
   {

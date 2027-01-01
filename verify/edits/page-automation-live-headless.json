@@ -26,7 +26,7 @@
  {
   "file": "crates/app/src/state/events.rs",
   "find": "if let Some(t) = self.b.tab_mut(id) {\n                    t.loading = loading;\n                }\n                crate::ipc::on_loading(self, id, loading);",
-  "replace": "if let Some(t) = self.b.id_mut(id) {\n                    t.loading = loading;\n                }",
+  "replace": "if let Some(t) = self.b.tab_mut(id) {\n                    t.loading = loading;\n                }",
   "why": "live State::on_engine stops forwarding Event::Loading to ipc"
  },
  {
@@ -67,19 +67,19 @@
  },
  {
   "file": "crates/app/src/cli.rs",
-  "find": "q.push(HeadlessOpEvent::LoadFailedDetail { tab: number(tab), url, error });",
-  "replace": "let _ = (q, tab: number(tab), url, error);",
+  "find": "q.push(HeadlessOpEvent::LoadFailedDetail { tab, url, error });",
+  "replace": "let _ = (q, tab, url, error);",
   "why": "HeadlessWorld::drain_into drops LoadFailedDetail (Drift 19)"
  },
  {
   "file": "crates/app/src/cli.rs",
-  "find": "q.push(HeadlessOpEvent::Crashed { tab: number(tab) });",
+  "find": "q.push(HeadlessOpEvent::Crashed { tab });",
   "replace": "let _ = (q, tab);",
   "why": "HeadlessWorld::drain_into drops Crashed (Drift 19)"
  },
  {
   "file": "crates/app/src/cli.rs",
-  "find": "q.push(HeadlessOpEvent::Closed { tab: number(tab) });",
+  "find": "q.push(HeadlessOpEvent::Closed { tab });",
   "replace": "let _ = (q, tab);",
   "why": "HeadlessWorld::drain_into drops Closed (Drift 19)"
  },

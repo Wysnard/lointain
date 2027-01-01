@@ -86,7 +86,7 @@
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::Title(k, title) => {\n                let Some(id) = k.tab() else { return false };\n                if !title.is_empty() {\n                    self.pages.take_transient_download(id);\n                }\n                if !self.has_live_page(id) {\n                    return false;\n                }\n                // Pages repeat their title (players, feeds, chat counters): the same one again\n                // changes nothing, so it costs no redraw and no session save.\n                // A new address keeps the last page's title until this news: history must\n                // still get it for the new address.\n                let kept_out = self.b.is_private(id) || self.is_failed(id);\n                if self.b.tab(id).is_some_and(|t| t.title == title && (kept_out || session::titled(&self.history, &t.url, &title))) {\n                    return false;\n                }\n                if let Some(t) = self.b.tab_mut(id) {\n                    t.title = title.clone();\n                    if t.saved_url.is_some() && !t.is_away() && t.saved_title.is_none() && !title.trim().is_empty() {\n                        t.saved_title = Some(title.clone());\n                    }\n                    let u = t.url.clone();\n                    if !kept_out {\n                        self.retitle_history(id, &u, &title);\n                    }\n                    self.dirty = true;\n                }\n            }",
-  "replace": "            E::Title(, title) => {}",
+  "replace": "            E::Title(k, title) => {}",
   "why": "crates/app/src/state/events.rs:105 E::Title(k, title) ignored"
  },
  {
@@ -182,7 +182,7 @@
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::Favicon(k, u) => {\n                if self.live_page(k).is_none() {\n                    return false;",
-  "replace": "            E::Favicon(k, u) => {\n                if (self.live_page(k))) {\n                    return false;",
+  "replace": "            E::Favicon(k, u) => {\n                if self.live_page(k).is_some() {\n                    return false;",
   "why": "crates/app/src/state/events.rs:215 if !self.has_live_page(TabId(k)) turned round"
  },
  {
@@ -356,7 +356,7 @@
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::Loaded(k) => {\n                let Some(id) = k.tab() else { return false };\n                self.pages.take_transient_download(id);\n                if !self.has_live_page(id) {\n                    return false;\n                }\n                self.pages.clear_recovery(id);\n                self.visit_owed_is_due(id);\n                // A sign-in page: is the site signed in in another Space? (`jars.rs`)\n                self.ask_signed_in_elsewhere(id);\n            }",
-  "replace": "            E::Loaded() => {}",
+  "replace": "            E::Loaded(k) => {}",
   "why": "crates/app/src/state/events.rs:444 E::Loaded(k) ignored"
  },
  {
@@ -392,7 +392,7 @@
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::LoadFailedDetail { tab, url, code, error } => {\n                let Some(id) = self.live_page(tab) else { return false };\n                if self.is_stale_load_failure(id, &url) {\n                    return false;\n                }\n                crate::ipc::on_load_failed_detail(self, id, &url, code, &error);\n                if let Some(rec) = self.pages.recovery_mut(id) {\n                    return rec.apply_load_detail(&url, code, &error);\n                }\n                return false;\n            }",
-  "replace": "            E::LoadFailedDetail { id, url, code, error } => {}",
+  "replace": "            E::LoadFailedDetail { tab, url, code, error } => {}",
   "why": "crates/app/src/state/events.rs:490 E::LoadFailedDetail { tab, url, code, error } ignored"
  },
  {
@@ -590,7 +590,7 @@
  {
   "file": "crates/app/src/downloads.rs",
   "find": "            if from.is_some_and(|tab| s.pages.take_transient_download(tab)) {",
-  "replace": "            if !(from|tab| s.pages.take_transient_fromownloafrom(lointain_core::TabIfrom(from.tab))) {",
+  "replace": "            if !from.is_some_and(|tab| s.pages.take_transient_download(tab)) {",
   "why": "crates/app/src/downloads.rs:225 if d.tab != 0 && s.pages.take_transient_download(lointain_core::TabId(d.tab)) turned round"
  },
  {

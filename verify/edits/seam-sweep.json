@@ -787,7 +787,7 @@
  },
  {
   "file": "crates/app/src/cli.rs",
-  "find": "                    self.remove_tab(number(tab));",
+  "find": "                    self.remove_tab(tab);",
   "replace": "                    { let _ = (&(tab),); };",
   "why": "crates/app/src/cli.rs:1407 self.remove_tab(tab) does nothing"
  },
@@ -2000,7 +2000,7 @@
  {
   "file": "crates/app/src/jars.rs",
   "find": "            self.engine.send(Command::AskBusy { tab: (*t).into(), req });",
-  "replace": "            { let _ = (&(Command::AskBusy { tab: (*t)into(), req }),); };",
+  "replace": "            { let _ = (&(Command::AskBusy { tab: (*t).into(), req }),); };",
   "why": "crates/app/src/jars.rs:98 self.engine.send(Command::AskBusy { tab: t.0, req }) does nothing"
  },
  {
@@ -2366,7 +2366,7 @@
  {
   "file": "crates/app/src/page_menu.rs",
   "find": "        let Some(tab) = shown else {\n            self.engine.send(Command::PageMenuCancel { req: ctx.req });\n            return false;",
-  "replace": "        let Some.b.tab(tab) == shown else {\n            { let _ = (&(Command::PageMenuCancel { req: ctx.req }),); };\n            return false;",
+  "replace": "        let Some(tab) = shown else {\n            { let _ = (&(Command::PageMenuCancel { req: ctx.req }),); };\n            return false;",
   "why": "crates/app/src/page_menu.rs:1083 self.engine.send(Command::PageMenuCancel { req: ctx.req }) does nothing"
  },
  {
@@ -4976,7 +4976,7 @@
  {
   "file": "crates/app/src/state/mod.rs",
   "find": "                        self.engine.send(Command::Reload(TabId(*tab).into()));",
-  "replace": "                        { let _ = (&(Command::Reload(TabId(*tab)),); };",
+  "replace": "                        { let _ = (&(Command::Reload(TabId(*tab).into())),); };",
   "why": "crates/app/src/state/mod.rs:951 self.engine.send(Command::Reload(*tab)) does nothing"
  },
  {
