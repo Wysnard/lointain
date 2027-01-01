@@ -175,18 +175,6 @@
  },
  {
   "file": "crates/core/src/agent_policy.rs",
-  "find": "approved: false, weighed: false }",
-  "replace": "approved: true, weighed: false }",
-  "why": "typing nobody was asked about stops when a site changes its address"
- },
- {
-  "file": "crates/core/src/agent_policy.rs",
-  "find": "        return WeighDecision::Proceed { approved: true };",
-  "replace": "        return WeighDecision::Proceed { approved: false };",
-  "why": "a yes is forgotten once the press goes ahead"
- },
- {
-  "file": "crates/core/src/agent_policy.rs",
   "find": "if !pin.approved || says.is_none_or(",
   "replace": "if true || says.is_none_or(",
   "why": "the page's own word for its address is not looked at"
@@ -223,8 +211,32 @@
  },
  {
   "file": "crates/core/src/agent_policy.rs",
-  "find": "self.weighed.then(|| as_the_page_says(&self.expected_url))",
-  "replace": "self.approved.then(|| as_the_page_says(&self.expected_url))",
-  "why": "what was weighed as a search is typed in the chat that came after it"
+  "find": "expected_url: url.to_string(), approved: false, page: None }",
+  "replace": "expected_url: url.to_string(), approved: true, page: None }",
+  "why": "typing nobody was asked about stops when a site changes its address"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "return WeighDecision::Proceed { approved: true, page };",
+  "replace": "return WeighDecision::Proceed { approved: false, page };",
+  "why": "a yes is forgotten once the press goes ahead"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "url::strip_pdf_navpanes(page) != as_the_page_says(&current_url)",
+  "replace": "page != as_the_page_says(&current_url)",
+  "why": "no press is ever made on a page whose address ends in .pdf"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "    if page.as_deref().is_some_and(|page| url::strip",
+  "replace": "    if false && page.as_deref().is_some_and(|page| url::strip",
+  "why": "what another page said of a press counts for the one that came after it"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "page: page.or_else(|| Some(as_the_page_says(url)))",
+  "replace": "page: Some(as_the_page_says(url))",
+  "why": "the page's scripts are told another spelling of its address than its own"
  }
 ]

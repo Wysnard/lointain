@@ -91,8 +91,8 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "next_ops.push(weigh_op(s, fid, req, origin_pin, approval, Some(what), caller, reply));",
-  "replace": "let _ = approval;\n                    next_ops.push(weigh_op(s, fid, req, origin_pin, None, Some(what), caller, reply));",
+  "find": "next_ops.push(weigh_op(s, fid, req, origin_pin, approval, Some(what), true, caller, reply));",
+  "replace": "let _ = approval;\n                    next_ops.push(weigh_op(s, fid, req, origin_pin, None, Some(what), true, caller, reply));",
   "why": "the link yes is lost at the risk question, so a risky link asks for ever"
  },
  {
@@ -175,8 +175,8 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "                note_refused_press(s, guard.fid, &guard.req);\n                let _ = reply.send(IpcResponse::err(msg));",
-  "replace": "                let _ = reply.send(IpcResponse::err(msg));",
+  "find": "                note_refused_press(s, guard.fid, &guard.req);\n",
+  "replace": "",
   "why": "a press refused after the page moved does not count the page the tab shows now"
  },
  {
@@ -211,36 +211,6 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "let only_on = action_guard.as_ref().and_then(|g| g.pin.only_on());",
-  "replace": "let only_on: Option<String> = None;",
-  "why": "an approved press clicks or empties a field inside another page"
- },
- {
-  "file": "crates/app/src/ipc.rs",
-  "find": "let pin = TypeOriginPin::weighed(&current_url, approved);",
-  "replace": "let pin = TypeOriginPin::weighed(&current_url, false);",
-  "why": "an approved message may go to any page of the site"
- },
- {
-  "file": "crates/app/src/ipc.rs",
-  "find": "let pin = TypeOriginPin::weighed(&current_url, approved);",
-  "replace": "let pin = TypeOriginPin::weighed(&origin_pin.as_ref().map_or(current_url.clone(), |p| p.expected_url.clone()), approved);",
-  "why": "an approved message is held to the page the command came in on, not the one the person was shown"
- },
- {
-  "file": "crates/app/src/ipc.rs",
-  "find": "=> (*yes, *approval) = (None, None),",
-  "replace": "=> {}",
-  "why": "\"stop\" typed after the yes does not stop a press being weighed again"
- },
- {
-  "file": "crates/app/src/ipc.rs",
-  "find": "g.spoken |= g.pin.approved,",
-  "replace": "g.spoken |= false,",
-  "why": "\"stop\" typed after the yes does not stop the press, or its Enter"
- },
- {
-  "file": "crates/app/src/ipc.rs",
   "find": "if guard.spoken && !click_already_done =>",
   "replace": "if guard.spoken =>",
   "why": "the agent is told a click was not made when the page had made it"
@@ -250,5 +220,71 @@
   "find": "        let _theirs = OpTimeout(OP_TIMEOUT.replace(None));\n",
   "replace": "",
   "why": "an approved typing gets the time limit of the command that came after it"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let pin = TypeOriginPin::weighed(&current_url, page, approved);",
+  "replace": "let pin = TypeOriginPin::weighed(&current_url, page, false);",
+  "why": "an approved message may go to any page of the site"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let pin = TypeOriginPin::weighed(&current_url, page, approved);",
+  "replace": "let pin = TypeOriginPin::weighed(&origin_pin.as_ref().map_or(current_url.clone(), |p| p.expected_url.clone()), page, approved);",
+  "why": "an approved message is held to the page the command came in on, not the one the person was shown"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "g.pin.page.clone()",
+  "replace": "None::<String>",
+  "why": "a weighed press clicks or empties a field inside another page"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on == fid =>",
+  "replace": "ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on == fid && false =>",
+  "why": "\"stop\" typed after a yes does not stop a press being weighed"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "g.spoken |= g.agreed;",
+  "replace": "g.spoken |= g.pin.approved;",
+  "why": "\"stop\" stops only a yes to the press, not one to where its words or link go"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "g.spoken |= g.agreed;",
+  "replace": "g.spoken = true;",
+  "why": "words added while the agent works stop a press nobody was asked about"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "ActiveOp::Held { answer, fid: on, what, origin_pin, asked, req, caller, deadline, reply, .. } if on == fid => match unless_yes(answer) {\n            // An earlier yes, to where the link leads, is asked for again.\n            Some(answer) => next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, approval: None,",
+  "replace": "ActiveOp::Held { answer, fid: on, what, origin_pin, asked, req, caller, deadline, reply, approval } if on == fid => match unless_yes(answer) {\n            // An earlier yes, to where the link leads, is asked for again.\n            Some(answer) => next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, approval,",
+  "why": "a yes to a link outlives words typed while the press is asked about"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "Ok(resp) if is_yes(&resp) => None,",
+  "replace": "Ok(resp) if false && is_yes(&resp) => None,",
+  "why": "a yes and \"stop\" in one frame: the press is made"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "    if !added.is_empty() {\n        resp.data",
+  "replace": "    if false && !added.is_empty() {\n        resp.data",
+  "why": "the agent is told to follow words it is not given"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "None, approval, None, true, caller, reply));",
+  "replace": "None, approval, None, false, caller, reply));",
+  "why": "\"stop\" does not stop a link the person let out"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "Box::new(req), origin_pin, None, None, true, caller, reply));",
+  "replace": "Box::new(req), origin_pin, None, None, false, caller, reply));",
+  "why": "\"stop\" does not stop a message the person let out to another site"
  }
 ]
