@@ -1,9 +1,9 @@
 [
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        fx.place = (st.up || st.coming).then_some(false);",
-    "replace": "        fx.place = st.up.then_some(false);",
-    "why": "Skip ordering out a bar closed while still coming (before its window number arrives)"
+    "find": "            if !self.bar.up && !self.bar.coming && !self.slot(Overlay::Bar).pending_show {",
+    "replace": "            if !self.bar.up {",
+    "why": "Skip ordering out a bar closed while still coming or pending_show (before its window number arrives or after failed place)"
   },
   {
     "file": "crates/app/src/bar.rs",
@@ -12,9 +12,9 @@
     "why": "Reintroduce bar::on_key swallowing Cmd+T when bar is closed"
   },
   {
-    "file": "crates/app/src/state/bar.rs",
-    "find": "        self.confirm = None;\n        self.dismiss_tab_menu_quiet();",
-    "replace": "        self.dismiss_tab_menu_quiet();",
+    "file": "crates/app/src/confirm.rs",
+    "find": "        if self.confirm.take().is_some() {\n            crate::sync_bar_overlay_no_tx(self);",
+    "replace": "        if false && self.confirm.take().is_some() {\n            crate::sync_bar_overlay_no_tx(self);",
     "why": "Reintroduce open_bar leaving active confirm modal open"
   },
   {
