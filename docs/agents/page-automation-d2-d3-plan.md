@@ -5,7 +5,8 @@ Single source of truth for **PR D2** (shared page automation operation state mac
 ### Quick Run Commands
 
 ```sh
-# Fast characterization suite (~2.5 s)
+# Fast characterization & parity suite (~3 s)
+cargo test -p lointain-core --lib page_op::
 cargo test -p lointain --features tooling --test engine_replay -- page_automation::
 cargo test -p lointain --features tooling --test engine_replay -- page_automation::drift_
 cargo test -p lointain-core --lib page_sanitize::
@@ -14,18 +15,18 @@ cargo test -p lointain-core --lib page_sanitize::
 # 650 us default wall-clock budget and can flake on a busy Mac; set LOINTAIN_PERF_RANK_US=2500 as in scripts/ci-test.sh)
 LOINTAIN_PERF_RANK_US=2500 cargo test -p lointain-core
 cargo test -p lointain --features tooling --lib
-cargo test -p lointain --features tooling --test engine_replay --test ui_flows
+cargo test -p lointain --features tooling --test engine_replay --test ui_flows --test perf_gate
 cargo test -p lointain --features tooling --test whole_app -- cli_ipc
 cargo check --workspace --tests
 ```
 
 ---
 
-## 1. Live vs Headless Drift Disposition (20 Accidental + 6 Intentional)
+## 1. Live vs Headless Drift Disposition (20 Accidental Unified in PR D2 + 6 Intentional Preserved)
 
-### Accidental drift to unify in PR D2
+### Accidental drift unified in PR D2
 
-Every row has one firm target and one owner (`Shared PageOp`, `HeadlessWorld`, or `Live ipc.rs`). Section C of `page_automation.rs` has one standalone test per drift (`drift_01_*` .. `drift_20_*`) so D2 can flip them to parity assertions one at a time.
+Every row below has been unified in PR D2 (`crates/core/src/page_op.rs`, `crates/app/src/ipc.rs`, `crates/app/src/state/events.rs`, and `crates/app/src/cli.rs` `HeadlessWorld`). Section C of `page_automation.rs` (`drift_01_*` .. `drift_20_*`) now enforces live-vs-headless parity for all 20 rows.
 
 | # / Area | D2 Target | Where | Proof | Current Live (`ipc.rs`) | Current Headless (`cli.rs`) |
 |---|---|---|---|---|---|

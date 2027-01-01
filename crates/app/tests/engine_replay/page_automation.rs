@@ -2326,3 +2326,108 @@ fn depth_mcp_read_spotlighting_sanitization_and_egress_taint_end_to_end() {
     t.answer_yes_no(false);
     assert!(!rx.try_recv().unwrap().ok);
 }
+
+#[test]
+fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
+    let (mut rt, live_replay) = app(vec![]);
+    let (mut h_engine, h_replay) = Replay::shared(vec![]);
+    let mut world = HeadlessWorld::new("https://search.example/?q={}".into());
+    let live_tab = open_live_tab(&mut rt, "https://app.example/");
+    assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://app.example/", "App").ok);
+
+    // 1. Mid-substep Crashed during ClickFinish fails fast on BOTH live and headless.
+    let live_click_rx = send_live(&mut rt, IpcRequest::Click { tab: Some(live_tab), target: "#btn".into() });
+    let (res_id, _, _, _) = latest_cdp(&live_replay);
+    deliver_cdp(&mut rt, &live_replay, res_id, live_tab, true, eval_result(serde_json::json!({ "ok": true, "x": 5, "y": 5, "done": false })));
+    live_replay.borrow_mut().deliver(Event::Crashed(live_tab));
+    settle(&mut rt);
+    assert_eq!(live_click_rx.try_recv().expect("live ClickFinish fails fast on Crashed").error.as_deref(), Some("tab crashed"));
+
+    let mut stage = 0usize;
+    let r_cr = h_replay.clone();
+    let (head_click_crash, _) = world.handle_ipc(
+        h_engine.as_mut(),
+        &mut || {
+            let mut r = r_cr.borrow_mut();
+            if stage == 0 {
+                if let Some((id, tab)) = r.sent.iter().rev().find_map(|c| match c {
+                    Command::Cdp { id, tab, method, .. } if method == "Runtime.evaluate" => Some((*id, *tab)),
+                    _ => None,
+                }) {
+                    stage = 1;
+                    r.deliver(Event::CdpResult { id, tab, ok: true, result: eval_result(serde_json::json!({ "ok": true, "x": 5, "y": 5, "done": false })) });
+                }
+            } else if stage == 1 {
+                stage = 2;
+                r.deliver(Event::Crashed(1));
+            }
+        },
+        IpcRequest::Click { tab: Some(1), target: "#btn".into() },
+    );
+    assert_eq!(head_click_crash.error.as_deref(), Some("tab crashed"));
+
+    // 2. Live IPC Close on a tab with an in-flight person Eval fails the Eval fast with "tab closed".
+    let live_tab2 = open_live_tab(&mut rt, "https://second.example/");
+    let eval_rx = send_live(&mut rt, IpcRequest::Eval { tab: Some(live_tab2), expr: "1+1".into() });
+    let closed = send_live(&mut rt, IpcRequest::Close { tab: Some(live_tab2) }).try_recv().unwrap();
+    assert!(closed.ok);
+    assert_eq!(eval_rx.try_recv().expect("person Eval fails fast on IPC Close").error.as_deref(), Some("tab closed"));
+
+    // 3. Headless OpenTab respects foreground=false, drops private=true and lointain:// URLs.
+    let h_before_open = h_replay.borrow().sent.len();
+    h_replay.borrow_mut().deliver(Event::OpenTab { from: 1, url: "https://bg-popup.example/".into(), foreground: false, private: false });
+    h_replay.borrow_mut().deliver(Event::OpenTab { from: 1, url: "https://priv-popup.example/".into(), foreground: true, private: true });
+    h_replay.borrow_mut().deliver(Event::OpenTab { from: 1, url: "lointain://settings".into(), foreground: true, private: false });
+    world.drain(h_engine.as_mut());
+    assert!(world.tab_info(1).unwrap().active, "foreground=false popup must keep tab 1 active");
+    assert_eq!(world.tab_info(2).unwrap().url, "https://bg-popup.example/");
+    assert!(world.tab_info(3).is_none(), "private and internal OpenTab events must be dropped in headless");
+    assert_eq!(h_replay.borrow().sent.len(), h_before_open + 1);
+
+    // 4. Native lointain://history and explicit-tab Goto lointain://settings complete synchronously live and refuse headless.
+    let live_hist = send_live(&mut rt, IpcRequest::Goto { tab: None, url: "lointain://history".into(), timeout_ms: 1000 })
+        .try_recv()
+        .expect("live Goto lointain://history replies synchronously");
+    assert!(live_hist.ok && live_hist.data.unwrap()["url"] == "lointain://history");
+    let web_tab = open_live_tab(&mut rt, "https://web.example/");
+    let live_to_set = send_live(&mut rt, IpcRequest::Goto { tab: Some(web_tab), url: "lointain://settings".into(), timeout_ms: 1000 })
+        .try_recv()
+        .expect("live Goto Some(web_tab) -> lointain://settings replies synchronously");
+    assert!(live_to_set.ok && live_to_set.data.unwrap()["url"] == "lointain://settings");
+
+    let (head_hist, _) = world.handle_ipc(h_engine.as_mut(), &mut || {}, IpcRequest::Open { url: "lointain://history".into(), space: None, private: false, background: false });
+    assert_eq!(head_hist.error.as_deref(), Some("cannot open native lointain:// tab in headless mode"));
+
+    // 5. WaitSpec::Ms { ms: 0 } completes cleanly with 0 turns headless and 0 CDP in both adapters.
+    let mut turns = 0usize;
+    let (head_ms0, _) = world.handle_ipc(h_engine.as_mut(), &mut || turns += 1, IpcRequest::Wait { tab: None, spec: WaitSpec::Ms { ms: 0 }, timeout_ms: 500 });
+    assert!(head_ms0.ok && head_ms0.data.unwrap()["waited_ms"] == 0 && turns == 0);
+    let live_ms0_rx = send_live(&mut rt, IpcRequest::Wait { tab: None, spec: WaitSpec::Ms { ms: 0 }, timeout_ms: 500 });
+    let live_ms0 = wait_for_reply(&mut rt, &live_ms0_rx, Duration::from_secs(1));
+    assert!(live_ms0.ok && live_ms0.data.unwrap()["waited_ms"] == 0);
+
+    // 6. Real Chromium LoadFailed-before-LoadFailedDetail order fails GotoWait fast in both live and headless.
+    let live_lf_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(web_tab), url: "https://fail-first.example/".into(), timeout_ms: 2000 });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: web_tab, loading: true, back: false, forward: false, secure: false });
+    live_replay.borrow_mut().deliver(Event::LoadFailed(web_tab, "https://fail-first.example/".into()));
+    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: web_tab, url: "https://fail-first.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
+    settle(&mut rt);
+    assert_eq!(live_lf_rx.try_recv().expect("live fails fast on LoadFailed").error.as_deref(), Some("page load failed: https://fail-first.example/"));
+
+    let mut sent_lf = false;
+    let r_lf = h_replay.clone();
+    let (head_lf, _) = world.handle_ipc(
+        h_engine.as_mut(),
+        &mut || {
+            if !sent_lf {
+                sent_lf = true;
+                let mut r = r_lf.borrow_mut();
+                r.deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: false });
+                r.deliver(Event::LoadFailed(1, "https://fail-first.example/".into()));
+                r.deliver(Event::LoadFailedDetail { tab: 1, url: "https://fail-first.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
+            }
+        },
+        IpcRequest::Goto { tab: Some(1), url: "https://fail-first.example/".into(), timeout_ms: 1000 },
+    );
+    assert_eq!(head_lf.error.as_deref(), Some("page load failed: https://fail-first.example/"));
+}

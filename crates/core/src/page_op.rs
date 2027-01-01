@@ -990,4 +990,79 @@ mod tests {
         assert_eq!(decode_screenshot_response(true, "{").error.as_deref(), Some("invalid screenshot JSON from Chromium"));
         assert_eq!(decode_screenshot_response(true, "{}").error.as_deref(), Some("Chromium returned no screenshot data"));
     }
+
+    #[test]
+    fn depth_edge_cases_empty_load_failed_state_readback_fallback_and_ms_bounds() {
+        let mut next_id = id_gen();
+
+        // Empty / whitespace LoadFailed produces clean "page load failed" without trailing colon.
+        let (op, _) = PageOp::start(4, PageRequest::Goto { timeout_ms: 1000 }, 0, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, error: "   " }, 5, &mut next_id);
+        assert!(op.is_none());
+        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed"));
+
+        // Non-GotoWait ops ignore LoadFailed completely.
+        let (op, _) = PageOp::start(4, PageRequest::Eval { expr: "1".into() }, 0, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, error: "ERR_ABORTED" }, 5, &mut next_id);
+        assert!(op.is_some() && effs.is_empty());
+
+        // Click checkbox StateReadback failure still completes ok without `checked`.
+        let (op, effs) = PageOp::start(4, PageRequest::Click { target: "#cb".into() }, 0, &mut next_id);
+        let cid = cdp_effects(&effs)[0].0;
+        let (op, effs) = op.unwrap().step(
+            OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "ok": true, "x": 1, "y": 2, "ticks": true })) },
+            10,
+            &mut next_id,
+        );
+        let fin_id = cdp_effects(&effs).last().unwrap().0;
+        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: fin_id, ok: true, result: "{}" }, 20, &mut next_id);
+        let st_id = cdp_effects(&effs)[0].0;
+        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: st_id, ok: false, result: "context destroyed" }, 30, &mut next_id);
+        assert!(op.is_none());
+        let resp = completed(&effs).unwrap();
+        assert!(resp.ok && resp.data.as_ref().unwrap().get("checked").is_none());
+
+        // Type+submit StateReadback failure still dispatches Enter and preserves shared 15s deadline.
+        let (op, effs) = PageOp::start(4, PageRequest::Type { target: "#q".into(), text: "x".into(), clear: false, submit: true }, 100, &mut next_id);
+        let cid = cdp_effects(&effs)[0].0;
+        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "ok": true, "tag": "input" })) }, 110, &mut next_id);
+        let ins_id = cdp_effects(&effs)[0].0;
+        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: ins_id, ok: true, result: "{}" }, 120, &mut next_id);
+        let st_id = cdp_effects(&effs)[0].0;
+        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: st_id, ok: false, result: "gone" }, 130, &mut next_id);
+        let op = op.unwrap();
+        assert_eq!(op.deadline_ms(), 15_100);
+        let enter_up = cdp_effects(&effs).last().unwrap().0;
+        let (op, effs) = op.step(OpEvent::CdpResult { id: enter_up, ok: true, result: "{}" }, 140, &mut next_id);
+        assert!(op.is_none());
+        let resp = completed(&effs).unwrap();
+        assert!(resp.ok && resp.data.as_ref().unwrap().get("value").is_none());
+
+        // WaitSpec::Ms clamps above MAX_OP_MS (60_000) and handles ms=0 cleanly on Tick(0).
+        let (op_cap, _) = PageOp::start(4, PageRequest::Wait { spec: WaitSpec::Ms { ms: 999_999 }, timeout_ms: 500 }, 50, &mut next_id);
+        assert_eq!(op_cap.unwrap().deadline_ms(), 60_050);
+        let (op_zero, _) = PageOp::start(4, PageRequest::Wait { spec: WaitSpec::Ms { ms: 0 }, timeout_ms: 500 }, 50, &mut next_id);
+        let (op_zero, effs) = op_zero.unwrap().step(OpEvent::Tick { now_ms: 50 }, 50, &mut next_id);
+        assert!(op_zero.is_none());
+        assert_eq!(completed(&effs).unwrap().data.as_ref().unwrap()["waited_ms"], 0);
+
+        // Snapshot, Scroll, and Screenshot start/complete cleanly with 15s deadline.
+        let (op_snap, effs) = PageOp::start(4, PageRequest::Snapshot { interactive_only: true }, 0, &mut next_id);
+        let op_snap = op_snap.unwrap();
+        assert!(op_snap.is_snapshot() && op_snap.deadline_ms() == DEFAULT_CDP_TIMEOUT_MS);
+        let cid = cdp_effects(&effs)[0].0;
+        let (op_snap, effs) = op_snap.step(OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "url": "https://a.example/", "nodes": [] })) }, 10, &mut next_id);
+        assert!(op_snap.is_none() && completed(&effs).unwrap().ok);
+
+        let (op_scr, effs) = PageOp::start(4, PageRequest::Scroll { dir: ScrollDir::Down, amount: 200, selector: None }, 0, &mut next_id);
+        let cid = cdp_effects(&effs)[0].0;
+        let (op_scr, effs) = op_scr.unwrap().step(OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "ok": false })) }, 10, &mut next_id);
+        assert!(op_scr.is_none() && completed(&effs).unwrap().error.as_deref() == Some("scroll failed"));
+
+        let (op_shot, effs) = PageOp::start(4, PageRequest::Screenshot { full_page: true }, 0, &mut next_id);
+        let cdp = cdp_effects(&effs);
+        assert_eq!((cdp[0].2, cdp[0].3["captureBeyondViewport"].as_bool()), ("Page.captureScreenshot", Some(true)));
+        let (op_shot, effs) = op_shot.unwrap().step(OpEvent::CdpResult { id: cdp[0].0, ok: true, result: r#"{"data":"UE5H"}"# }, 10, &mut next_id);
+        assert!(op_shot.is_none() && completed(&effs).unwrap().data.as_ref().unwrap()["data_base64"] == "UE5H");
+    }
 }
