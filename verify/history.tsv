@@ -9390,3 +9390,78 @@ ts	id	event	commit	hash	note	result
 2027-01-01T13:05:17Z	surface-escape-focus	run	8fbaa450	5326342cde668cdc	exit 0, 1.9 s	holds
 2027-01-01T13:05:19Z	surface-escape-focus	sync	8fbaa450	5326342cde668cdc	PR B3 review round 1 fixes: kept-folder focus guard and Escape layer list; check rerun green	holds
 2027-01-01T13:14:09Z	surface-escape-focus	mutate	8fbaa450	5326342cde668cdc	killed 28, survived 0, invalid 0. 28 planted. Report in verify/mutation/surface-escape-focus.txt	killed 28 of 28
+2027-01-01T13:43:13Z	seam-open-page	run	07b718be	22cb6dc0c2069dec	exit 0, 55.2 s	holds
+2027-01-01T13:44:08Z	seam-open-page	sync	07b718be	22cb6dc0c2069dec	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:44:08Z	seam-find	run	07b718be	e9eb8cbeea50ffba	exit 0, 0.8 s	holds
+2027-01-01T13:44:09Z	seam-find	sync	07b718be	e9eb8cbeea50ffba	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:44:09Z	seam-flows	run	07b718be	55b0f745f027084c	exit 0, 1.6 s	holds
+2027-01-01T13:44:11Z	seam-flows	sync	07b718be	55b0f745f027084c	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:44:11Z	seam-app-side	run	07b718be	458e554bce401f6d	exit 0, 1.2 s	holds
+2027-01-01T13:44:12Z	seam-app-side	sync	07b718be	458e554bce401f6d	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:44:12Z	seam-host	run	07b718be	10d006c3b25bddd1	exit 0, 0.6 s	holds
+2027-01-01T13:44:13Z	seam-host	sync	07b718be	10d006c3b25bddd1	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:44:13Z	seam-events	run	07b718be	9b0429d62ad11d28	exit 0, 0.9 s	holds
+2027-01-01T13:44:14Z	seam-events	sync	07b718be	9b0429d62ad11d28	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:44:14Z	seam-sweep	run	07b718be	9f5bdcfe3a3be3ef	exit 0, 56.6 s	holds
+2027-01-01T13:45:11Z	seam-sweep	sync	07b718be	9f5bdcfe3a3be3ef	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:45:11Z	seam-events-sweep	run	07b718be	9fda9a0eaad97aa4	exit 0, 25.6 s	holds
+2027-01-01T13:45:37Z	seam-events-sweep	sync	07b718be	9fda9a0eaad97aa4	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:45:37Z	ui-idle-no-work	run	07b718be	f5c2784bbbd23cf1	exit 0, 6.1 s	holds
+2027-01-01T13:45:43Z	ui-idle-no-work	sync	07b718be	f5c2784bbbd23cf1	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:45:44Z	split-layout	run	07b718be	c447b292e8db7321	exit 0, 19 s	holds
+2027-01-01T13:46:03Z	split-layout	sync	07b718be	c447b292e8db7321	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:46:03Z	split-flows	run	07b718be	85a5721752cd8ec3	exit 0, 0.6 s	holds
+2027-01-01T13:46:03Z	split-flows	sync	07b718be	85a5721752cd8ec3	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:46:03Z	drag-flows	run	07b718be	b44201258c737725	exit 0, 1 s	holds
+2027-01-01T13:46:04Z	drag-flows	sync	07b718be	b44201258c737725	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:46:05Z	private-no-leak	run	07b718be	780001cd715d1005	exit 0, 25.4 s	holds
+2027-01-01T13:46:30Z	private-no-leak	sync	07b718be	780001cd715d1005	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:46:30Z	private-flow	run	07b718be	e1a3d8f28189ad7d	exit 0, 1.1 s	holds
+2027-01-01T13:46:32Z	private-flow	sync	07b718be	e1a3d8f28189ad7d	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:46:32Z	bar-scope	run	07b718be	bbdacc36aafa76c6	exit 0, 3.7 s	holds
+2027-01-01T13:46:36Z	bar-scope	sync	07b718be	bbdacc36aafa76c6	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:46:36Z	tab-row-memo	run	07b718be	2a4e0ef0e1ff9d28	exit 0, 0.3 s	holds
+2027-01-01T13:46:36Z	tab-row-memo	sync	07b718be	2a4e0ef0e1ff9d28	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:46:36Z	extensions-dock	run	07b718be	1248e5883d0bcd0b	exit 0, 1.8 s	holds
+2027-01-01T13:46:38Z	extensions-dock	sync	07b718be	1248e5883d0bcd0b	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:46:38Z	jar-move-hint	run	07b718be	cc25d696fe280330	exit 0, 6.9 s	holds
+2027-01-01T13:46:46Z	jar-move-hint	sync	07b718be	cc25d696fe280330	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:46:46Z	folder-app-flows	run	07b718be	2273bc182e677330	exit 0, 1.9 s	holds
+2027-01-01T13:46:48Z	folder-app-flows	sync	07b718be	2273bc182e677330	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:46:48Z	agent-run-tokens	run	07b718be	a42675c468d50d0e	exit 0, 8.1 s	holds
+2027-01-01T13:46:56Z	agent-run-tokens	sync	07b718be	a42675c468d50d0e	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:46:56Z	cmd-t-bar-overlay-and-battle-invariants	run	07b718be	69662bbd87cbd086	exit 0, 1 s	holds
+2027-01-01T13:46:57Z	cmd-t-bar-overlay-and-battle-invariants	sync	07b718be	69662bbd87cbd086	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:46:57Z	browser-break-scenarios	run	07b718be	6860598a91b01fb4	exit 0, 0.9 s	holds
+2027-01-01T13:46:58Z	browser-break-scenarios	sync	07b718be	6860598a91b01fb4	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:46:59Z	task-run-tabs	run	07b718be	08b3e58da853f7f0	exit 0, 0.6 s	holds
+2027-01-01T13:46:59Z	task-run-tabs	sync	07b718be	08b3e58da853f7f0	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:46:59Z	agent-words-kept	run	07b718be	14668548bce9ebbc	exit 0, 8.9 s	holds
+2027-01-01T13:47:08Z	agent-words-kept	sync	07b718be	14668548bce9ebbc	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:47:08Z	agent-card-stays	run	07b718be	3715255601f16dfd	exit 0, 7.9 s	holds
+2027-01-01T13:47:16Z	agent-card-stays	sync	07b718be	3715255601f16dfd	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:47:16Z	space-dots-under-pointer	run	07b718be	408de65d7756b00b	exit 0, 2.7 s	holds
+2027-01-01T13:47:19Z	space-dots-under-pointer	sync	07b718be	408de65d7756b00b	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:47:19Z	list-wiring	run	07b718be	773cd58c3bb704aa	exit 0, 1.9 s	holds
+2027-01-01T13:47:21Z	list-wiring	sync	07b718be	773cd58c3bb704aa	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:47:21Z	history-rows	run	07b718be	817bb14a82fadd73	exit 0, 0.4 s	holds
+2027-01-01T13:47:22Z	history-rows	sync	07b718be	817bb14a82fadd73	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:47:22Z	dark-screens	run	07b718be	c1623e19acb1aa6b	exit 0, 6.2 s	holds
+2027-01-01T13:47:28Z	dark-screens	sync	07b718be	c1623e19acb1aa6b	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:47:28Z	dark-follows-the-mac	run	07b718be	d1cdfa4bdc1c4184	exit 0, 0.7 s	holds
+2027-01-01T13:47:29Z	dark-follows-the-mac	sync	07b718be	d1cdfa4bdc1c4184	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:47:29Z	page-lifecycle-app	run	07b718be	18ad671f903f2fe5	exit 0, 0.8 s	holds
+2027-01-01T13:47:30Z	page-lifecycle-app	sync	07b718be	18ad671f903f2fe5	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:47:30Z	page-automation-live-headless	run	07b718be	2788730bd2dff0d1	exit 0, 4.9 s	holds
+2027-01-01T13:47:35Z	page-automation-live-headless	sync	07b718be	2788730bd2dff0d1	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:47:35Z	overlay-registry	run	07b718be	12018ebbf1450f34	exit 0, 0.5 s	holds
+2027-01-01T13:47:36Z	overlay-registry	sync	07b718be	12018ebbf1450f34	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:47:36Z	surface-coordination-matrix	run	07b718be	fdb87235ac3597ab	exit 0, 1.2 s	holds
+2027-01-01T13:47:37Z	surface-coordination-matrix	sync	07b718be	fdb87235ac3597ab	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:47:37Z	surface-coordinator-policy	run	07b718be	f7a7e2c4295b18e9	exit 0, 1.7 s	holds
+2027-01-01T13:47:39Z	surface-coordinator-policy	sync	07b718be	f7a7e2c4295b18e9	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T13:47:39Z	surface-escape-focus	run	07b718be	2776bd5c5cd06a82	exit 0, 1.7 s	holds
+2027-01-01T13:47:41Z	surface-escape-focus	sync	07b718be	2776bd5c5cd06a82	PR B3 on main 0f9fc71d: read the diff of the covered files (Escape, focus and teardown rules in surfaces.rs, agreeing with C3's key grants); check rerun green	holds
+2027-01-01T14:01:35Z	surface-escape-focus	mutate	07b718be	2776bd5c5cd06a82	killed 38, survived 0, invalid 0. 38 planted. Report in verify/mutation/surface-escape-focus.txt	killed 38 of 38
+2027-01-01T14:16:09Z	seam-sweep	mutate	07b718be	9f5bdcfe3a3be3ef	killed 25, survived 2, invalid 0. 27 planted. Report in verify/mutation/seam-sweep.txt	killed 25 of 27
+2027-01-01T14:20:24Z	seam-events-sweep	mutate	07b718be	9fda9a0eaad97aa4	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/seam-events-sweep.txt	killed 4 of 4

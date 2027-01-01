@@ -2,17 +2,17 @@
 # command: sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_lifecycle:: surface_matrix::
 # defect: crates/app/src/surfaces.rs:481 edit: reorders SidebarKeys after SiteInfo in the declared Escape order
 # exit: 101
-# digest: ce4a4a661103a9cc
+# digest: 9bf432a23e070fed
 FAIL  surface-escape-focus. a planted defect made the check fail at crates/app/src/surfaces.rs:481: edit: reorders SidebarKeys after SiteInfo in the declared Escape order (exit 101)
 running 11 tests
-....... 7/11
+..... 5/11
 surfaces::tests::escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards --- FAILED
-...
+.....
 failures:
 
 ---- surfaces::tests::escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards stdout ----
 
-thread 'surfaces::tests::escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards' (49700445) panicked at crates/app/src/surfaces.rs:2098:9:
+thread 'surfaces::tests::escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards' (50439355) panicked at crates/app/src/surfaces.rs:2109:9:
 assertion `left == right` failed
   left: [Confirm, Switcher, Bar, LinkPreview, TabMenu, PageMenu, AgentPill, Renaming, CreatingSpace, FolderEditor, ShortcutRecording, SiteInfo, SidebarKeys, ZoomPopover, NavHistory, DownloadsDrawer, CopyHint, HoverPreview, Drag, TabSelection, Peek, Settings, History, Toast, PrivateInfo]
  right: [Confirm, Switcher, Bar, LinkPreview, TabMenu, PageMenu, AgentPill, Renaming, CreatingSpace, FolderEditor, ShortcutRecording, SidebarKeys, SiteInfo, ZoomPopover, NavHistory, DownloadsDrawer, CopyHint, HoverPreview, Drag, TabSelection, Peek, Settings, History, Toast, PrivateInfo]
@@ -22,6 +22,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     surfaces::tests::escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards
 
-test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 354 filtered out; finished in 0.01s
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 363 filtered out; finished in 0.01s
 
 error: test failed, to rerun pass `-p lointain --lib`

@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_lifecycle:: surface_matrix::
 mutate surface-escape-focus
-files crates/app/src/surfaces.rs, crates/app/src/view/rows.rs, crates/app/src/state/bar.rs, crates/app/src/state/tabs.rs, crates/app/src/bar.rs, crates/app/src/agent_pill.rs, crates/app/src/agent_task.rs, crates/app/src/page_menu.rs, crates/app/src/switcher.rs, crates/app/src/state/actions.rs, crates/app/src/tab_menu.rs
-planted 28 edits from the list you wrote.
-killed    28. The check failed on a planted defect.
+files crates/app/src/surfaces.rs, crates/app/src/view/rows.rs, crates/app/src/state/bar.rs, crates/app/src/state/tabs.rs, crates/app/src/bar.rs, crates/app/src/agent_pill.rs, crates/app/src/agent_task.rs, crates/app/src/page_menu.rs, crates/app/src/switcher.rs, crates/app/src/state/actions.rs, crates/app/src/tab_menu.rs, crates/app/src/view/sidebar.rs, crates/app/src/lib.rs
+planted 38 edits from the list you wrote.
+killed    38. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     28 of 28 caught of the defects that ran, 100%.
+score     38 of 38 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -14,14 +14,14 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 
 every defect
   killed    crates/app/src/surfaces.rs:481  edit: reorders SidebarKeys after SiteInfo in the declared Escape order. exit 101
-  killed    crates/app/src/surfaces.rs:1096  edit: drops AgentPill from escape_layers_mask so Escape skips the open agent card. exit 101
+  killed    crates/app/src/surfaces.rs:1100  edit: drops AgentPill from escape_layers_mask so Escape skips the open agent card. exit 101
   killed    crates/app/src/surfaces.rs:550  edit: drops BlockedByIme guard in decide_escape. exit 101
-  killed    crates/app/src/surfaces.rs:1133  edit: drops window-level FolderEditor IME preedit protection. exit 101
-  killed    crates/app/src/surfaces.rs:1129  edit: drops window-level AgentPill IME preedit protection. exit 101
+  killed    crates/app/src/surfaces.rs:1137  edit: drops window-level FolderEditor IME preedit protection. exit 101
+  killed    crates/app/src/surfaces.rs:1133  edit: drops window-level AgentPill IME preedit protection. exit 101
   killed    crates/app/src/view/rows.rs:239  edit: drops on_layout TabMenu anchor sync in kept_tab_row when inline folder commit shifts sidebar rows. exit 101
   killed    crates/app/src/surfaces.rs:702  edit: allows quiet teardown to steal focus in decide_focus_restore. exit 101
   killed    crates/app/src/surfaces.rs:712  edit: drops kept duplicate FolderEditor focus restoration when an overlying modal closes. exit 101
-  killed    crates/app/src/surfaces.rs:1413  edit: drops hidden-sidebar visibility guard, causing dead focus on off-screen folder-editor-input. exit 101
+  killed    crates/app/src/surfaces.rs:1417  edit: drops hidden-sidebar visibility guard, causing dead focus on off-screen folder-editor-input. exit 101
   killed    crates/app/src/surfaces.rs:719  edit: drops inline-vs-live page focus gating in decide_focus_restore. exit 101
   killed    crates/app/src/state/bar.rs:1022  edit: uses cancel close_bar on Bar navigation commit, hijacking focus back to kept folder draft. exit 101
   killed    crates/app/src/state/bar.rs:433  edit: uses cancel close_bar on Bar followup commit, hijacking focus back to kept folder draft. exit 101
@@ -37,7 +37,17 @@ every defect
   killed    crates/app/src/tab_menu.rs:132  edit: drops MenuTarget::Selection anchor tracking when inline folder commit shifts sidebar rows. exit 101
   killed    crates/app/src/surfaces.rs:767  edit: drops NavHistory dismissal on WindowBlur teardown. exit 101
   killed    crates/app/src/surfaces.rs:786  edit: drops Renaming dismissal on SidebarHide teardown. exit 101
-  killed    crates/app/src/surfaces.rs:1212  edit: drops quiet pending copy_hint clear when Escape falls through to lower layers. exit 101
-  killed    crates/app/src/surfaces.rs:1461  edit: skips making the active page before focusing it after a cancelled confirmation. exit 101
-  killed    crates/app/src/surfaces.rs:1412  edit: returns focus to a folder field the Downloads view covers. exit 101
-  killed    crates/app/src/surfaces.rs:1413  edit: returns focus to a folder field in a peek window of its own. exit 101
+  killed    crates/app/src/surfaces.rs:1216  edit: drops quiet pending copy_hint clear when Escape falls through to lower layers. exit 101
+  killed    crates/app/src/surfaces.rs:1467  edit: skips making the active page before focusing it after a cancelled confirmation. exit 101
+  killed    crates/app/src/surfaces.rs:1416  edit: returns focus to a folder field the Downloads view covers. exit 101
+  killed    crates/app/src/surfaces.rs:1417  edit: returns focus to a folder field in a peek window of its own. exit 101
+  killed    crates/app/src/surfaces.rs:1418  edit: gives the keys to a forgotten draft after a page has had them. exit 101
+  killed    crates/app/src/surfaces.rs:1542  edit: keeps the draft's claim after a press in the page. exit 101
+  killed    crates/app/src/surfaces.rs:1559  edit: keeps the draft's claim after the page opens a foreground tab. exit 101
+  killed    crates/app/src/surfaces.rs:1070  edit: keeps the draft's claim across a tab switch. exit 101
+  killed    crates/app/src/surfaces.rs:1470  edit: keeps the draft's claim after the bar sends the keys to a page. exit 101
+  killed    crates/app/src/view/sidebar.rs:877  edit: loses the claim when the field is focused again. exit 101
+  killed    crates/app/src/view/sidebar.rs:882  edit: loses the claim when the field is typed in again. exit 101
+  killed    crates/app/src/lib.rs:687  edit: gives the keys to a folder field scrolled out of sight. exit 101
+  killed    crates/app/src/agent_pill.rs:678  edit: keeps the draft's claim after the agent card asks for the keys. exit 101
+  killed    crates/app/src/agent_pill.rs:755  edit: keeps the draft's claim after the agent card's window gets the keys. exit 101
