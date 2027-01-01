@@ -9,7 +9,6 @@
 //! ([`Teardown`]) and where the keys go after a close ([`Keys`]) are said here too.
 
 use lointain_core::{FolderId, TabId};
-use lointain_engine::Command;
 use rune::Tx;
 
 use crate::state::{BarMode, State};
@@ -784,13 +783,8 @@ impl State {
                     tx.focus(key, ring);
                 }
             }
-            Keys::Page(tab) => {
-                let on_screen = tab.filter(|&t| self.b.current().contains(t) && self.b.tab(t).is_some_and(|x| x.open));
-                match on_screen.or(self.b.current().active).filter(|&t| !self.is_native_tab(t)) {
-                    Some(t) => self.engine.send(Command::FocusPage(t.0)),
-                    None => self.engine.send(Command::FocusUi),
-                }
-            }
+            // The rule a closing link preview follows (`page_lifecycle.rs`).
+            Keys::Page(tab) => self.restore_focus_after_link_preview(tab),
         }
     }
 
