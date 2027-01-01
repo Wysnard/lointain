@@ -700,6 +700,15 @@ fn note_agent_read(s: &mut State, fid: lointain_core::FolderId, tab: TabId, toke
     note_agent_read_url(s, fid, tab, token, &url);
 }
 
+/// A weighed click or typing answered without being carried out still says something of the page (no
+/// such element, a button that would pay), so the run has read it.
+fn note_refused_press(s: &mut State, fid: lointain_core::FolderId, req: &IpcRequest) {
+    let (IpcRequest::Click { tab: Some(tab), .. } | IpcRequest::Type { tab: Some(tab), .. }) = req else { return };
+    if let Some((token, _)) = SERVING.with(|r| r.borrow().clone()) {
+        note_agent_read(s, fid, TabId(*tab), &token);
+    }
+}
+
 /// The run a request is being dispatched for, set for the length of one scope: dropped on every
 /// path out (an early refusal included), so no later op of the person's carries a run's tag or
 /// keeps a copy of its token.
@@ -1107,6 +1116,7 @@ fn weighed(
     match decision {
         WeighDecision::Cancelled => None,
         WeighDecision::FailClosed(msg) => {
+            note_refused_press(s, fid, &req);
             let _ = reply.send(IpcResponse::err(msg));
             None
         }
@@ -1201,6 +1211,9 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
             return;
         }
         if now >= op.deadline() {
+            if let ActiveOp::Weigh { fid, req, .. } | ActiveOp::Held { fid, req, .. } = &op {
+                note_refused_press(s, *fid, req);
+            }
             op.reply_timeout();
             return;
         }
@@ -1283,12 +1296,21 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                     }
                 }
                 Ok(IpcResponse { data: Some(d), .. }) if d["answer"] == "words" => {
+                    if matches!(*req, IpcRequest::Click { .. }) {
+                        note_refused_press(s, fid, &req);
+                    }
                     let _ = reply.send(IpcResponse::err(format!("not sent: the person was asked and answered {:?}. Do what that says", d["label"].as_str().unwrap_or_default())));
                 }
                 Ok(IpcResponse { error: Some(e), .. }) => {
+                    if matches!(*req, IpcRequest::Click { .. }) {
+                        note_refused_press(s, fid, &req);
+                    }
                     let _ = reply.send(IpcResponse::err(format!("not sent: {e}")));
                 }
                 _ => {
+                    if matches!(*req, IpcRequest::Click { .. }) {
+                        note_refused_press(s, fid, &req);
+                    }
                     let _ = reply.send(IpcResponse::err("not sent: the person was asked and said no. Do not try it another way: go on without it, or finish and say so"));
                 }
             },
@@ -1302,12 +1324,15 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                     next_ops.push(weigh_op(s, fid, req, origin_pin, approval, Some(what), caller, reply));
                 }
                 Ok(IpcResponse { data: Some(d), .. }) if d["answer"] == "words" => {
+                    note_refused_press(s, fid, &req);
                     let _ = reply.send(IpcResponse::err(format!("not pressed: the person was asked and answered {:?}. Do what that says", d["label"].as_str().unwrap_or_default())));
                 }
                 Ok(IpcResponse { error: Some(e), .. }) => {
+                    note_refused_press(s, fid, &req);
                     let _ = reply.send(IpcResponse::err(format!("not pressed: {e}")));
                 }
                 _ => {
+                    note_refused_press(s, fid, &req);
                     let _ = reply.send(IpcResponse::err("not pressed: the person was asked and said no. Do not try it another way: go on without it, or finish and say so"));
                 }
             },
@@ -1359,7 +1384,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 crate::agent_rows::note(s, fid, tab, verb, tx.clock());
             }
             // G2: Track read origins (and probe HttpOnly session cookies) on every read op
-            // (`Text`, `Snapshot`, `Screenshot`, AND raw IPC `Eval`).
+            // (`Text`, `Snapshot`, `Screenshot`; a bar task's `Eval` was refused above).
             if is_task
                 && agent_policy::is_agent_read(&inner)
                 && let Some(tab) = tab

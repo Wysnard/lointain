@@ -154,5 +154,17 @@
   "find": "Some(was) if !again.dest_host.is_empty() => {",
   "replace": "Some(was) if false && !again.dest_host.is_empty() => {",
   "why": "the second question no longer says which site the tab left"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "        note_agent_read(s, fid, TabId(*tab), &token);\n    }\n}",
+  "replace": "        let _ = (tab, token);\n    }\n}",
+  "why": "a click answered by the weighing without being carried out is not a read"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "            note_refused_press(s, fid, &req);\n            let _ = reply.send(IpcResponse::err(msg));",
+  "replace": "            let _ = reply.send(IpcResponse::err(msg));",
+  "why": "a click that finds nothing tells the agent so without counting as a read"
  }
 ]

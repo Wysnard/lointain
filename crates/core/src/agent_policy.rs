@@ -302,7 +302,8 @@ pub fn resolve_agent_url_normalized(raw: &str, search_template: &str) -> Result<
 
 /// True for every agent page-read operation that exposes page content to the agent and must taint
 /// [`EgressGuard`] (and probe `HttpOnly` cookies): `Text`, `Snapshot`, `Screenshot`, and raw IPC
-/// `Eval` (closing G2 — the commands [`verb_of`] calls a read, and [`is_page_request_read`]).
+/// `Eval` (closing G2 — the commands [`verb_of`] calls a read, and [`is_page_request_read`]). A bar
+/// task's `Eval` is refused before it gets here ([`check_task_allowed`]).
 pub fn is_agent_read(req: &IpcRequest) -> bool {
     verb_of(req) == Some(Verb::Read)
 }
@@ -321,12 +322,15 @@ pub fn is_page_request_read(req: &PageRequest) -> bool {
 
 /// The commands that are not reads but whose answer still carries what is on the page: the words of
 /// the element a click pressed, what a field holds after typing, whether a text, an element or an
-/// address is there after a wait. The run has read the page once such a command is answered: not
-/// before, so the page acted on raises no question about itself.
+/// address is there after a wait, whether anything matches a scroll's selector. The run has read the
+/// page once such a command is answered: not before, so the page acted on raises no question about
+/// itself. A click or typing the weighing answers without carrying it out counts the same way
+/// (`ipc.rs`, `note_refused_press`).
 pub fn answer_carries_page_words(req: &PageRequest) -> bool {
     match req {
         PageRequest::Click { .. } | PageRequest::Type { .. } => true,
         PageRequest::Wait { spec, .. } => !matches!(spec, WaitSpec::Ms { .. }),
+        PageRequest::Scroll { selector, .. } => selector.is_some(),
         _ => false,
     }
 }
@@ -420,6 +424,12 @@ pub fn check_type_origin_drift(
         // Both sites by name: this is the moment a second question looks like the first one again.
         let was = pin.expected_origin.as_deref().and_then(agent_egress::host_of);
         again.question = match was {
+            // The same host: it is how the page is reached that changed.
+            Some(was) if was == again.dest_host => {
+                let how = |origin: &str| if origin.starts_with("https:") { "https" } else { "http" };
+                let before = pin.expected_origin.as_deref().map_or("http", how);
+                format!("It moved. Type into {} over {}, not over {before}?", agent_egress::short_host(&was, 32), how(&again.dest_origin))
+            }
             Some(was) if !again.dest_host.is_empty() => {
                 format!("It moved. Type into {}, not {}?", agent_egress::short_host(&again.dest_host, 32), agent_egress::short_host(&was, 32))
             }
@@ -874,6 +884,7 @@ mod tests {
             (PageRequest::Wait { spec: WaitSpec::Url { contains: "a".into() }, timeout_ms: 1 }, true),
             (PageRequest::Wait { spec: WaitSpec::Ms { ms: 1 }, timeout_ms: 1 }, false),
             (PageRequest::Scroll { dir: crate::cli::ScrollDir::Down, amount: 1, selector: None }, false),
+            (PageRequest::Scroll { dir: crate::cli::ScrollDir::Down, amount: 1, selector: Some("#x".into()) }, true),
         ] {
             assert_eq!(answer_carries_page_words(&req), carries, "{req:?}");
         }
@@ -919,6 +930,12 @@ mod tests {
             check_type_origin_drift(&pin, "https://attacker2.test/steal", "SECRET", Some(&EgressGuard::default())),
             OriginDrift::FailClosed(TYPE_ORIGIN_MOVED)
         );
+        // The same host on another origin (http, then https): naming the hosts would read as a fault.
+        let plain = TypeOriginPin::from_url("http://shop.test/form");
+        match check_type_origin_drift(&plain, "https://shop.test/form", "SECRET", Some(&tainted)) {
+            OriginDrift::Rehold { hold, .. } => assert_eq!(hold.question, "It moved. Type into shop.test over https, not over http?"),
+            other => panic!("expected Rehold, got {other:?}"),
+        }
         // Drift from unparseable/blank origin (None) to an origin -> FailClosed or Rehold!
         let blank_pin = TypeOriginPin::from_url("about:blank");
         assert!(matches!(

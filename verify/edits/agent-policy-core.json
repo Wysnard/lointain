@@ -142,5 +142,17 @@
   "find": "agent_egress::short_host(&host, 32) };",
   "replace": "agent_text(&host, 32) };",
   "why": "a long host is cut from the right in the press question, hiding who owns the site"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "PageRequest::Scroll { selector, .. } => selector.is_some(),",
+  "replace": "PageRequest::Scroll { .. } => false,",
+  "why": "a scroll to a selector tells what is on the page without counting as a read"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "Some(was) if was == again.dest_host => {",
+  "replace": "Some(was) if false && was == again.dest_host => {",
+  "why": "a move from http to https on one host names it twice"
  }
 ]
