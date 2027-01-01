@@ -83,7 +83,7 @@ bad() {
   echo "  FAIL  $1 (log: target/check-focus-run-$((runs + 1)).log)"
   if [ -f "$log" ]; then
     local ctx
-    ctx=$(grep -E 'panicked at|TIMEOUT|deadline [0-9.]+s exceeded' "$log" 2>/dev/null | head -3)
+    ctx=$(grep -E 'panicked at|TIMEOUT|keys lost:|deadline [0-9.]+s exceeded' "$log" 2>/dev/null | head -3)
     if [ -n "$ctx" ]; then printf '%s\n' "$ctx" | sed 's/^/          /'; fi
     ctx=$(grep -F '[poke] ' "$log" 2>/dev/null | tail -5)
     if [ -n "$ctx" ]; then printf '%s\n' "$ctx" | sed 's/^/          /'; fi
@@ -142,8 +142,11 @@ launch() { # seconds poke [url]
   if ! grep -qxF '[poke] plan-end' "$log" 2>/dev/null; then
     [ -n "${ENDS_ITSELF:-}" ] || bad "the plan did not reach its end: the checks below read a log cut short"
   fi
-  poke_err=$(grep -E '^\[poke\] .*(TIMEOUT|FAILED|deadline [0-9.]+s exceeded)|^\[poke\] (unknown (wait|step)|malformed step) ' "$log" 2>/dev/null | head -1)
+  poke_err=$(grep -E '^\[poke\] .*(TIMEOUT|FAILED|keys lost:|deadline [0-9.]+s exceeded)|^\[poke\] (unknown (wait|step)|malformed step) ' "$log" 2>/dev/null | head -1)
   if [ -n "$poke_err" ]; then bad "poke step failed: $poke_err"; fi
+  # Keys a page was not ready for: said even when the run passes.
+  grep -h '^\[poke\] keys' "$log" 2>/dev/null | sed 's/^/          /'
+  return 0
 }
 
 [ -x dist/Lointain.app/Contents/MacOS/lointain ] || { echo "build first: scripts/bundle.sh"; exit 2; }

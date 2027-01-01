@@ -10220,3 +10220,18 @@ ts	id	event	commit	hash	note	result
 2027-01-01T19:00:15Z	surface-escape-focus	sync	a5d54823	31f8fa426cedad33	PR B3: the card's wait also when a close brings up another Space's card; covered code read, check rerun green	holds
 2027-01-01T19:12:03Z	surface-escape-focus	mutate	a5d54823	31f8fa426cedad33	killed 29, survived 4, invalid 0. 33 planted. Report in verify/mutation/surface-escape-focus.txt	killed 29 of 33
 2027-01-01T19:13:23Z	seam-sweep	mutate	a5d54823	dc26700a1c236c33	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/seam-sweep.txt	killed 1 of 1
+2027-01-01T18:59:25Z	seam-replay	run	254b5315	bfedb3e54be38d54	exit 0, 0.4 s	holds
+2027-01-01T18:59:26Z	seam-replay	sync	254b5315	bfedb3e54be38d54	Read the change: the FocusPage arm also records when the app asked, for the test tool's report, and poke says which keys a page never took; no command, event or trace changes; the check passes on it	holds
+2027-01-01T18:59:26Z	seam-check	run	254b5315	bfedb3e54be38d54	exit 0, 0.4 s	holds
+2027-01-01T18:59:26Z	seam-check	sync	254b5315	bfedb3e54be38d54	Read the change: the FocusPage arm also records when the app asked, for the test tool's report, and poke says which keys a page never took; no command, event or trace changes; the check passes on it	holds
+2027-01-01T18:59:26Z	private-jars	run	254b5315	035dc098138cb46a	exit 0, 4.4 s	holds
+2027-01-01T18:59:31Z	private-jars	sync	254b5315	035dc098138cb46a	Read the change: the FocusPage arm also records when the app asked, for the test tool's report, and poke says which keys a page never took; no command, event or trace changes; the check passes on it	holds
+2027-01-01T18:59:31Z	poke-truthful-gates	run	254b5315	d6480114d18d3b71	exit 0, 0.5 s	holds
+2027-01-01T18:59:32Z	poke-truthful-gates	sync	254b5315	d6480114d18d3b71	Read the change: the FocusPage arm also records when the app asked, for the test tool's report, and poke says which keys a page never took; no command, event or trace changes; the check passes on it	holds
+2027-01-01T19:03:57Z	seam-replay	run	46ba41b2	cd1f9bb53f1946bd	exit 0, 0.5 s	holds
+2027-01-01T19:03:58Z	seam-replay	sync	46ba41b2	cd1f9bb53f1946bd	Read the change: the FocusPage and FocusUi arms keep the app's last focus request in one cell for the test tool's report; no command, event or trace changes; the check passes on it	holds
+2027-01-01T19:03:58Z	seam-check	run	46ba41b2	cd1f9bb53f1946bd	exit 0, 0.4 s	holds
+2027-01-01T19:03:59Z	seam-check	sync	46ba41b2	cd1f9bb53f1946bd	Read the change: the FocusPage and FocusUi arms keep the app's last focus request in one cell for the test tool's report; no command, event or trace changes; the check passes on it	holds
+2027-01-01T19:03:59Z	private-jars	run	46ba41b2	04d20379467ee6cb	exit 0, 5.4 s	holds
+2027-01-01T19:04:05Z	private-jars	sync	46ba41b2	04d20379467ee6cb	Read the change: the FocusPage and FocusUi arms keep the app's last focus request in one cell for the test tool's report; no command, event or trace changes; the check passes on it	holds
+2027-01-01T19:04:05Z	poke-truthful-gates	run	46ba41b2	d6480114d18d3b71	exit 0, 41.3 s	holds
