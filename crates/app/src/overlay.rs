@@ -81,13 +81,13 @@ pub enum OverlayKind {
     Standalone,
 }
 
-/// Explicit z-order stacking tier for child overlays attached to the main browser window,
+/// Conceptual stacking group for child overlays attached to the main browser window,
 /// ordered from lowest (closest to Chromium page windows) to highest (always on top).
 ///
-/// Whenever a lower-tier child overlay raises, [`OverlayRegistry`] automatically re-raises every
-/// attached higher-tier overlay in ascending [`Overlay::STACK_ORDER`] so higher tiers (such as
-/// `Bar` over `Toast`/`Agent`/`Report`, or `Toast`/`Hover`/`NavHistory` over `Peek`) stay on top.
-/// Standalone windows (`Overlay::Quick`) sit outside this child stack (`stack_tier() == None`).
+/// [`Overlay::STACK_ORDER`] is the authoritative runtime z-order (`Overlay::stack_rank()` derives
+/// directly from it); `StackTier` groups overlays by role and is kept non-decreasing with
+/// `STACK_ORDER` by tests. Standalone windows (`Overlay::Quick`) sit outside the child stack
+/// (`stack_tier() == None`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StackTier {
     /// Floating page-level surfaces directly above Chromium pages (`Preview`, `Peek`).
@@ -988,20 +988,21 @@ impl<H> OverlayRegistry<H> {
             && self.window_number(o).is_some()
     }
 
-    /// Emits [`OverlayHostEffect::AgentKeys`] when `wants_keys` is true and [`Self::can_grant_keys`]
-    /// permits `o` to claim keyboard focus. Click-through HUDs, non-activating panels, standalone
-    /// windows, and any panel while `Bar` is active are always refused.
+    /// Checks [`Self::can_grant_keys`] first and only then invokes `wants_keys` (so a refused
+    /// request is never consumed while `Bar` is active); emits [`OverlayHostEffect::AgentKeys`]
+    /// when both hold. Click-through HUDs, non-activating panels, standalone windows, and any
+    /// panel while `Bar` is active are always refused without running `wants_keys`.
     pub fn grant_panel_keys(
         &self,
         o: Overlay,
         bar_active: bool,
-        wants_keys: bool,
+        wants_keys: impl FnOnce() -> bool,
         placer: &mut impl OverlayPlacer<H>,
     ) -> bool
     where
         H: OverlayHandle,
     {
-        if !wants_keys || !self.can_grant_keys(o, bar_active) {
+        if !self.can_grant_keys(o, bar_active) || !wants_keys() {
             return false;
         }
         if let Some(n) = self.window_number(o) {
@@ -1015,8 +1016,12 @@ impl<H> OverlayRegistry<H> {
     ///
     /// - Hidden steady frames and open attached steady frames with unchanged window bounds emit
     ///   zero `place` and zero `host` calls.
-    /// - Raising `Bar` (on open, refocus, or re-attach after page switch / display resync) places
-    ///   it over `placer.window_bounds()` with `raise = true` and emits `BarOverlay(n, true)`.
+    /// - Opening `Bar` (`!self.bar.up`) or explicit `refocus` places it with `raise = true` AND
+    ///   emits `BarOverlay(n, true)` to claim keyboard focus.
+    /// - Re-attaching an already-up `Bar` after a page switch or display resync (`!attached` while
+    ///   `self.bar.up && !refocus`) places it back on top (`raise = true`) WITHOUT re-emitting
+    ///   `BarOverlay(n, true)` (`makeKeyWindow()`), so a background page switch while a confirm
+    ///   dialog is open never steals keyboard focus from another app.
     /// - Resizing the browser window while `Bar` is already up repositions it with `raise = false`
     ///   and emits no redundant `BarOverlay` focus call.
     pub fn sync_bar(
@@ -1082,7 +1087,8 @@ impl<H> OverlayRegistry<H> {
         self.bar.coming = false;
 
         let target = placer.window_bounds();
-        let need_raise = !self.bar.up || refocus || !self.slot(Overlay::Bar).attached;
+        let claim_keys = !self.bar.up || refocus;
+        let need_raise = claim_keys || !self.slot(Overlay::Bar).attached;
         let outgrown = self.bar.outgrown(target);
         if !need_raise && !outgrown {
             return BarStep {
@@ -1103,7 +1109,9 @@ impl<H> OverlayRegistry<H> {
                 self.bar.over = Some(target);
                 self.slot_mut(Overlay::Bar).attached = true;
                 self.slot_mut(Overlay::Bar).pending_show = false;
-                placer.host(OverlayHostEffect::BarOverlay(n, true));
+                if claim_keys {
+                    placer.host(OverlayHostEffect::BarOverlay(n, true));
+                }
             } else {
                 // Keep `pending_show` armed so closing a bar whose first numbered place failed
                 // still orders out the window and emits `BarOverlay(n, false)`.
@@ -3233,39 +3241,58 @@ mod tests {
         let _ = reg.step_hud(Overlay::Status, HudPresentation::visible(true), &mut placer);
 
         // 7. Page switch / display resync (`mark_all_child_unattached`) followed by iterating
-        //    Overlay::STACK_ORDER directly raises EVERY visible overlay ONCE with ZERO duplicates!
+        //    Overlay::STACK_ORDER directly raises EVERY visible child overlay (all 10) ONCE with
+        //    ZERO duplicates AND ZERO BarOverlay(n, true) focus-stealing calls!
+        let preview_r = [252.0, 10.0, 1058.0, 840.0];
+        let _ = reg.step_panel(Overlay::Preview, PanelPresentation::plain(Some(preview_r)), 2.9, &mut placer);
+        let _ = reg.step_panel(Overlay::Report, PanelPresentation::plain(Some(report_r)), 2.9, &mut placer);
+        let _ = reg.step_hud(Overlay::Drag, HudPresentation::visible(true), &mut placer);
         reg.mark_all_child_unattached();
         placer.clear_log();
         for o in Overlay::STACK_ORDER {
             match o {
+                Overlay::Preview => { let _ = reg.step_panel(o, PanelPresentation::plain(Some(preview_r)), 3.0, &mut placer); }
                 Overlay::Peek => { let _ = reg.step_panel(o, PanelPresentation::plain(Some(peek_r)), 3.0, &mut placer); }
                 Overlay::NavHistory => { let _ = reg.step_panel(o, PanelPresentation::plain(Some(nav_r)), 3.0, &mut placer); }
                 Overlay::Agent => { let _ = reg.step_panel(o, PanelPresentation::plain(Some(moved_agent)), 3.0, &mut placer); }
+                Overlay::Report => { let _ = reg.step_panel(o, PanelPresentation::plain(Some(report_r)), 3.0, &mut placer); }
                 Overlay::Toast => { let _ = reg.step_panel(o, PanelPresentation::plain(Some(toast_r)), 3.0, &mut placer); }
-                Overlay::Hover | Overlay::Status => { let _ = reg.step_hud(o, HudPresentation::visible(true), &mut placer); }
+                Overlay::Hover | Overlay::Status | Overlay::Drag => { let _ = reg.step_hud(o, HudPresentation::visible(true), &mut placer); }
                 Overlay::Bar => { let _ = reg.sync_bar(true, false, &mut placer); }
-                _ => {}
+                Overlay::Quick => unreachable!(),
             }
         }
         assert_eq!(
             placer.places,
             vec![
+                (Overlay::Preview, Some(preview_r), true),
                 (Overlay::Peek, Some(peek_r), true),
                 (Overlay::NavHistory, Some(nav_r), true),
                 (Overlay::Agent, Some(moved_agent), true),
+                (Overlay::Report, Some(report_r), true),
                 (Overlay::Toast, Some(toast_r), true),
                 (Overlay::Hover, Some(whole), true),
                 (Overlay::Status, Some(whole), true),
+                (Overlay::Drag, Some(whole), true),
                 (Overlay::Bar, Some(whole), true),
             ],
-            "STACK_ORDER page-switch re-attachment must raise each visible overlay exactly once"
+            "STACK_ORDER page-switch re-attachment must raise all 10 child overlays exactly once"
         );
         let bar_overlay_calls = placer
             .host_effects
             .iter()
             .filter(|fx| matches!(fx, OverlayHostEffect::BarOverlay(_, true)))
             .count();
-        assert_eq!(bar_overlay_calls, 1, "BarOverlay(n, true) must fire exactly once on page switch");
+        assert_eq!(
+            bar_overlay_calls, 0,
+            "re-attaching an already-up Bar on page switch must NOT emit BarOverlay(n, true) / makeKeyWindow()"
+        );
+
+        // Explicit refocus (`refocus = true`) STILL claims keyboard focus via BarOverlay(n, true).
+        placer.clear_log();
+        let refocus_step = reg.sync_bar(true, true, &mut placer);
+        assert!(refocus_step.placed_step && refocus_step.raised && refocus_step.up);
+        assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(n_bar, true)]);
     }
 
     #[test]
@@ -3337,12 +3364,24 @@ mod tests {
         let n_report = reg.window_number(Overlay::Report).unwrap();
 
         // 1. With Bar inactive, ONLY OptIn panels (Agent, Report) may claim AgentKeys.
-        //    Click-through HUDs, non-activating panels, Bar, and Quick are ALWAYS refused.
+        //    Click-through HUDs, non-activating panels, Bar, and Quick are ALWAYS refused
+        //    WITHOUT invoking the `wants_keys` closure.
         for o in Overlay::ALL {
             let expected = matches!(o, Overlay::Agent | Overlay::Report);
             assert_eq!(reg.can_grant_keys(o, false), expected, "{o:?} opt-in focus eligibility");
             placer.clear_log();
-            assert_eq!(reg.grant_panel_keys(o, false, true, &mut placer), expected);
+            let mut called = false;
+            let granted = reg.grant_panel_keys(
+                o,
+                false,
+                || {
+                    called = true;
+                    true
+                },
+                &mut placer,
+            );
+            assert_eq!(granted, expected);
+            assert_eq!(called, expected, "{o:?}: wants_keys closure must only run when eligible");
             if expected {
                 let n = reg.window_number(o).unwrap();
                 assert_eq!(placer.host_effects, vec![OverlayHostEffect::AgentKeys(n)]);
@@ -3351,35 +3390,41 @@ mod tests {
             }
         }
 
-        // 2. When `wants_keys` is false, Agent and Report emit nothing.
+        // 2. When `wants_keys` returns false, Agent and Report emit nothing.
         placer.clear_log();
-        assert!(!reg.grant_panel_keys(Overlay::Agent, false, false, &mut placer));
-        assert!(!reg.grant_panel_keys(Overlay::Report, false, false, &mut placer));
+        assert!(!reg.grant_panel_keys(Overlay::Agent, false, || false, &mut placer));
+        assert!(!reg.grant_panel_keys(Overlay::Report, false, || false, &mut placer));
         assert!(placer.host_effects.is_empty());
 
         // 3. Modal Bar dominance: when `bar_active == true` OR `bar_is_up() == true`, neither Agent
-        //    nor Report can steal keyboard focus!
+        //    nor Report can steal keyboard focus AND their pending key request is NOT consumed!
         placer.clear_log();
+        let mut agent_req = true;
+        let mut report_req = true;
         assert!(!reg.can_grant_keys(Overlay::Agent, true));
         assert!(!reg.can_grant_keys(Overlay::Report, true));
-        assert!(!reg.grant_panel_keys(Overlay::Agent, true, true, &mut placer));
-        assert!(!reg.grant_panel_keys(Overlay::Report, true, true, &mut placer));
+        assert!(!reg.grant_panel_keys(Overlay::Agent, true, || std::mem::take(&mut agent_req), &mut placer));
+        assert!(!reg.grant_panel_keys(Overlay::Report, true, || std::mem::take(&mut report_req), &mut placer));
+        assert!(agent_req && report_req, "refused key requests while bar_active must NOT be consumed");
         assert!(placer.host_effects.is_empty());
 
         let _ = reg.sync_bar(true, false, &mut placer);
         placer.clear_log();
-        // Even if caller passes bar_active = false while Bar is still up, registry blocks it.
+        // Even if caller passes bar_active = false while Bar is still up, registry blocks it
+        // without consuming pending key requests.
         assert!(!reg.can_grant_keys(Overlay::Agent, false));
         assert!(!reg.can_grant_keys(Overlay::Report, false));
-        assert!(!reg.grant_panel_keys(Overlay::Agent, false, true, &mut placer));
-        assert!(!reg.grant_panel_keys(Overlay::Report, false, true, &mut placer));
+        assert!(!reg.grant_panel_keys(Overlay::Agent, false, || std::mem::take(&mut agent_req), &mut placer));
+        assert!(!reg.grant_panel_keys(Overlay::Report, false, || std::mem::take(&mut report_req), &mut placer));
+        assert!(agent_req && report_req, "refused key requests while bar_is_up must NOT be consumed");
         assert!(placer.host_effects.is_empty());
 
-        // Closing Bar restores opt-in focus eligibility for Agent and Report.
+        // Closing Bar restores opt-in focus eligibility and now consumes the preserved requests.
         let _ = reg.sync_bar(false, false, &mut placer);
         placer.clear_log();
-        assert!(reg.grant_panel_keys(Overlay::Agent, false, true, &mut placer));
-        assert!(reg.grant_panel_keys(Overlay::Report, false, true, &mut placer));
+        assert!(reg.grant_panel_keys(Overlay::Agent, false, || std::mem::take(&mut agent_req), &mut placer));
+        assert!(reg.grant_panel_keys(Overlay::Report, false, || std::mem::take(&mut report_req), &mut placer));
+        assert!(!agent_req && !report_req, "granted key requests are consumed once Bar closes");
         assert_eq!(
             placer.host_effects,
             vec![OverlayHostEffect::AgentKeys(n_agent), OverlayHostEffect::AgentKeys(n_report)]

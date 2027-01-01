@@ -474,26 +474,48 @@ pub(crate) fn place_panel_overlay(
     s.overlays.step_panel(o, pres, clock, &mut placer)
 }
 
+/// Runs `place_one` for every child overlay in exact ascending [`Overlay::STACK_ORDER`].
+fn place_child_overlays_with(
+    s: &mut State,
+    clock: f64,
+    tx: &mut Tx,
+    mut place_one: impl FnMut(&mut State, Overlay, f64, &mut Tx) -> bool,
+) -> bool {
+    let mut changed = false;
+    for o in Overlay::STACK_ORDER {
+        changed |= place_one(s, o, clock, tx);
+    }
+    changed
+}
+
 /// Places every child overlay in exact ascending [`Overlay::STACK_ORDER`] so a page switch or
 /// display resync re-attaches all visible overlays in one pass with zero duplicate raises.
 fn place_child_overlays(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
-    let mut changed = false;
-    for o in Overlay::STACK_ORDER {
-        match o {
-            Overlay::Preview => place_link_preview(s, clock, tx),
-            Overlay::Peek => sidebar_peek::place_overlay(s, clock, tx),
-            Overlay::NavHistory => place_nav_history_overlay(s, clock, tx),
-            Overlay::Agent => changed |= place_agent(s, tx),
-            Overlay::Report => changed |= place_report(s, clock, tx),
-            Overlay::Toast => place_toast(s, clock, tx),
-            Overlay::Hover => place_hover_overlay(s, tx),
-            Overlay::Status => link_status::place_overlay(s, tx),
-            Overlay::Drag => place_hud_overlay(s, Overlay::Drag, drag_presentation(s), tx),
-            Overlay::Bar => sync_bar_overlay(s, false, tx),
-            Overlay::Quick => unreachable!("standalone Quick is placed outside STACK_ORDER"),
-        }
+    place_child_overlays_with(s, clock, tx, |s, o, clock, tx| match o {
+        Overlay::Preview => { place_link_preview(s, clock, tx); false }
+        Overlay::Peek => { sidebar_peek::place_overlay(s, clock, tx); false }
+        Overlay::NavHistory => { place_nav_history_overlay(s, clock, tx); false }
+        Overlay::Agent => place_agent(s, tx),
+        Overlay::Report => place_report(s, clock, tx),
+        Overlay::Toast => { place_toast(s, clock, tx); false }
+        Overlay::Hover => { place_hover_overlay(s, tx); false }
+        Overlay::Status => { link_status::place_overlay(s, tx); false }
+        Overlay::Drag => { place_hud_overlay(s, Overlay::Drag, drag_presentation(s), tx); false }
+        Overlay::Bar => { sync_bar_overlay(s, false, tx); false }
+        Overlay::Quick => unreachable!("standalone Quick is placed outside STACK_ORDER"),
+    })
+}
+
+/// Grants opt-in keyboard focus (`Host::AgentKeys`) through [`OverlayRegistry::grant_panel_keys`],
+/// checking modal `Bar` dominance before running `wants_keys` so refused requests are never consumed.
+fn grant_overlay_keys(s: &mut State, o: Overlay, wants_keys: impl FnOnce(&mut State) -> bool, tx: &mut Tx) -> bool {
+    let bar_active = want_bar_overlay(s);
+    if !s.overlays.can_grant_keys(o, bar_active) {
+        return false;
     }
-    changed
+    let wants = wants_keys(s);
+    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
+    s.overlays.grant_panel_keys(o, bar_active, || wants, &mut placer)
 }
 
 fn apply_overlay_scheme(o: Overlay, w: &rune::WindowHandle, dark: bool, chrome_dark: bool) {
@@ -1144,12 +1166,7 @@ pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) -> bool {
     let pres = agent_presentation(s);
     let clock = tx.clock();
     let step = place_panel_overlay(s, Overlay::Agent, pres, clock, tx);
-    let bar_active = want_bar_overlay(s);
-    if s.overlays.can_grant_keys(Overlay::Agent, bar_active) {
-        let wants = agent_pill::asks_for_keys(s);
-        let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
-        s.overlays.grant_panel_keys(Overlay::Agent, bar_active, wants, &mut placer);
-    }
+    grant_overlay_keys(s, Overlay::Agent, agent_pill::asks_for_keys, tx);
     step.rect_changed
 }
 
@@ -1189,12 +1206,7 @@ fn report_presentation(s: &State) -> overlay::PanelPresentation {
 /// The report's card, in the page's corner. True when its window changed: it is drawn again.
 fn place_report(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let step = place_panel_overlay(s, Overlay::Report, report_presentation(s), clock, tx);
-    let bar_active = want_bar_overlay(s);
-    if s.overlays.can_grant_keys(Overlay::Report, bar_active) {
-        let wants = report::asks_for_keys(s);
-        let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
-        s.overlays.grant_panel_keys(Overlay::Report, bar_active, wants, &mut placer);
-    }
+    grant_overlay_keys(s, Overlay::Report, report::asks_for_keys, tx);
     step.rect_changed
 }
 
@@ -1849,7 +1861,7 @@ mod toast_overlay_tests {
     }
 
     #[test]
-    fn place_page_switch_unattaches_all_child_overlays_and_preserves_quick_and_bar() {
+    fn place_page_switch_unattaches_all_child_overlays_and_preserves_quick() {
         let mut s = State::demo();
         s.engine_live = true;
         s.slot = Some([252.0, 10.0, 1058.0, 840.0]);
@@ -1890,7 +1902,6 @@ mod toast_overlay_tests {
             assert_eq!(s.overlays.rect(o), Some(r), "{o:?} keeps its rect");
             assert!(!s.overlays.is_attached(o), "{o:?} must re-raise after page switch");
         }
-        assert!(!s.overlays.is_attached(Overlay::Bar), "Bar clears attached on page switch");
         assert_eq!(s.overlays.rect(Overlay::Quick), Some(r), "Quick standalone window keeps its rect on page switch");
     }
 }
@@ -2058,6 +2069,59 @@ mod overlay_caller_tests {
                 Host::QuickWindow(16, Some(q_rect)),
                 Host::QuickWindow(16, None),
             ]
+        );
+    }
+
+    #[test]
+    fn placement_loop_order_report_keys_and_quick_hide_hold() {
+        // 1. `place_child_overlays_with` visits every child overlay in exact ascending STACK_ORDER
+        //    and OR-combines changed flags.
+        let mut rt = rune::Runtime::new(State::demo(), agent_pill::overlay_view, (700.0, 480.0), rune::Env::new(true, 1.0));
+        let mut visited = Vec::new();
+        let mut changed = false;
+        rt.update(|st, tx| {
+            changed = place_child_overlays_with(st, 1.0, tx, |_s, o, _clock, _tx| {
+                visited.push(o);
+                o == Overlay::Report
+            });
+        });
+        assert_eq!(visited.as_slice(), &Overlay::STACK_ORDER, "child placement loop must follow STACK_ORDER");
+        assert!(changed);
+
+        // 2. `grant_overlay_keys` refuses without consuming `report::asks_for_keys` when ineligible
+        //    (e.g. Bar open or no window), and `report::asks_for_keys` consumes `wants_keys` only
+        //    when a report card is open.
+        rt.state.bar_inline = false;
+        rt.update(|st, tx| report::open_feedback(st, tx));
+        assert!(rt.state.reports.card.is_some());
+        rt.state.bar.open = true;
+        rt.update(|st, tx| {
+            assert!(!grant_overlay_keys(st, Overlay::Report, report::asks_for_keys, tx));
+        });
+        rt.state.bar.open = false;
+        assert!(
+            report::asks_for_keys(&mut rt.state),
+            "refused grant_overlay_keys must leave report key request unconsumed until Bar closes"
+        );
+        assert!(!report::asks_for_keys(&mut rt.state), "second call observes consumed request");
+        rt.update(|st, tx| report::open_feedback(st, tx));
+        rt.state.reports.card = None;
+        assert!(!report::asks_for_keys(&mut rt.state), "asks_for_keys returns false when no card is open");
+
+        // 3. `State::hide_quick_window` clears CEF preview rect (emitting ShowPreview None) and
+        //    clears Overlay::Quick rect via OverlayRegistry::hide_standalone.
+        let (engine, replay) = lointain_engine::seam::Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.engine = engine;
+        let q_rect = [200.0, 120.0, 560.0, 680.0];
+        s.quick_cef_rect = Some((77, 9, [0.0, 40.0, 560.0, 640.0]));
+        s.overlays.set_rect(Overlay::Quick, Some(q_rect));
+        s.hide_quick_window();
+        assert!(s.quick_cef_rect.is_none(), "hide_quick_window clears quick_cef_rect");
+        assert!(s.overlays.rect(Overlay::Quick).is_none(), "hide_quick_window clears Quick rect via hide_standalone");
+        assert!(
+            replay.borrow().host.iter().any(|h| matches!(h, Host::ShowPreview { host_window: 77, tab: None, .. })),
+            "hide_quick_window detaches Quick CEF preview host"
         );
     }
 }

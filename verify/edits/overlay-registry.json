@@ -235,9 +235,15 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        if !wants_keys || !self.can_grant_keys(o, bar_active) {\n            return false;\n        }",
-    "replace": "        if !wants_keys {\n            return false;\n        }",
-    "why": "Allow click-through or non-activating overlays to emit AgentKeys in grant_panel_keys"
+    "find": "        if !self.can_grant_keys(o, bar_active) || !wants_keys() {\n            return false;\n        }",
+    "replace": "        if !wants_keys() || !self.can_grant_keys(o, bar_active) {\n            return false;\n        }",
+    "why": "Consume wants_keys before checking can_grant_keys in grant_panel_keys"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "                if claim_keys {\n                    placer.host(OverlayHostEffect::BarOverlay(n, true));\n                }",
+    "replace": "                if need_raise {\n                    placer.host(OverlayHostEffect::BarOverlay(n, true));\n                }",
+    "why": "Reintroduce BarOverlay(n, true) / makeKeyWindow() focus steal on page-switch re-attach in sync_bar"
   },
   {
     "file": "crates/app/src/overlay.rs",
@@ -310,5 +316,23 @@
     "find": "    let want_overlay = (has_active_pane || crate::poke::overlay_forced(crate::Overlay::Status)) && !s.bar_inline;",
     "replace": "    let want_overlay = has_active_pane || crate::poke::overlay_forced(crate::Overlay::Status);",
     "why": "Drop bar_inline gate in link_status::hud_presentation caller"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "    for o in Overlay::STACK_ORDER {\n        changed |= place_one(s, o, clock, tx);\n    }",
+    "replace": "    for o in Overlay::STACK_ORDER.into_iter().rev() {\n        changed |= place_one(s, o, clock, tx);\n    }",
+    "why": "Reverse child overlay placement loop order in place_child_overlays_with"
+  },
+  {
+    "file": "crates/app/src/report.rs",
+    "find": "pub fn asks_for_keys(s: &mut State) -> bool {\n    s.reports.card.is_some() && std::mem::take(&mut s.reports.wants_keys)\n}",
+    "replace": "pub fn asks_for_keys(s: &mut State) -> bool {\n    std::mem::take(&mut s.reports.wants_keys)\n}",
+    "why": "Drop open-card guard in report::asks_for_keys"
+  },
+  {
+    "file": "crates/app/src/state/actions.rs",
+    "find": "        let engine = self.engine.as_mut();\n        self.overlays.hide_standalone(crate::Overlay::Quick, |fx| crate::apply_overlay_host_effect(engine, fx));",
+    "replace": "        let _ = self.engine.as_mut();",
+    "why": "Skip OverlayRegistry::hide_standalone in State::hide_quick_window"
   }
 ]
