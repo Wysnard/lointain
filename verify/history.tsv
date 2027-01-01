@@ -10235,3 +10235,27 @@ ts	id	event	commit	hash	note	result
 2027-01-01T19:03:59Z	private-jars	run	46ba41b2	04d20379467ee6cb	exit 0, 5.4 s	holds
 2027-01-01T19:04:05Z	private-jars	sync	46ba41b2	04d20379467ee6cb	Read the change: the FocusPage and FocusUi arms keep the app's last focus request in one cell for the test tool's report; no command, event or trace changes; the check passes on it	holds
 2027-01-01T19:04:05Z	poke-truthful-gates	run	46ba41b2	d6480114d18d3b71	exit 0, 41.3 s	holds
+2027-01-01T19:55:23Z	surface-escape-focus	amend	1f9fbae8	c4b5425b1c618159	was {"property":"Each Teardown closes the surfaces and supporting hints it names, moving no keys; give_keys hands a closed surface's keys to the queued element or to a page that is on screen; Escape reaching the window while an input method composes in a name field, the agent card, the Downloads filter, the bar or Find closes nothing; the agent's card takes no press for a moment after the bar or Find goes from over it, however it went","covers":"crates/app/src/surfaces.rs,crates/app/src/lib.rs,crates/app/src/settings/mod.rs,crates/app/src/welcome/mod.rs,crates/app/src/history/mod.rs,crates/app/src/state/mod.rs,crates/app/src/state/tabs.rs,crates/app/src/state/folders.rs,crates/app/src/split.rs,crates/app/src/agent_pill.rs","command":"sh verify/cargo-test.sh -q -p lointain --test ui_flows --test engine_replay","level":"sampled"} evidence: Stop and the cross of what waits wait too	unchecked
+2027-01-01T19:55:24Z	ui-idle-no-work	amend	1f9fbae8	91223cb325bbccf5	was {"property":"With a page loaded and nothing changing, frames of the browser UI send no command to Chromium, no host call, and ask for no redraw; the same title or loading state again costs no redraw or session save, while a new title redraws once","covers":"crates/app/src/lib.rs,crates/app/src/state/events.rs","command":"sh verify/cargo-test.sh -q -p lointain --test perf_gate","level":"bounded"} evidence: An agent's task kept a wake due on every frame; the gate counts them now	unchecked
+2027-01-01T19:55:24Z	seam-sweep	run	1f9fbae8	540294e82ec38d43	exit 0, 102.3 s	holds
+2027-01-01T19:57:06Z	seam-sweep	sync	1f9fbae8	540294e82ec38d43	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:57:07Z	ui-idle-no-work	run	1f9fbae8	91223cb325bbccf5	exit 0, 5.7 s	holds
+2027-01-01T19:57:12Z	ui-idle-no-work	sync	1f9fbae8	91223cb325bbccf5	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:57:13Z	agent-run-tokens	run	1f9fbae8	0d32f15588e41910	exit 0, 42.4 s	holds
+2027-01-01T19:57:55Z	agent-run-tokens	sync	1f9fbae8	0d32f15588e41910	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:57:55Z	agent-ask-never-hangs	run	1f9fbae8	90f25b438c11624f	exit 0, 5.8 s	holds
+2027-01-01T19:58:01Z	agent-ask-never-hangs	sync	1f9fbae8	90f25b438c11624f	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:58:01Z	task-run-tabs	run	1f9fbae8	b67958a7b9b9e8fa	exit 0, 0.4 s	holds
+2027-01-01T19:58:02Z	task-run-tabs	sync	1f9fbae8	b67958a7b9b9e8fa	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:58:02Z	agent-words-kept	run	1f9fbae8	76948a0332878587	exit 0, 8.8 s	holds
+2027-01-01T19:58:11Z	agent-words-kept	sync	1f9fbae8	76948a0332878587	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:58:11Z	agent-card-stays	run	1f9fbae8	360d19dca243d02d	exit 0, 4 s	holds
+2027-01-01T19:58:15Z	agent-card-stays	sync	1f9fbae8	360d19dca243d02d	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:58:15Z	page-lifecycle-app	run	1f9fbae8	9f996f09348c86f7	exit 0, 0.7 s	holds
+2027-01-01T19:58:16Z	page-lifecycle-app	sync	1f9fbae8	9f996f09348c86f7	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:58:16Z	surface-coordination-matrix	run	1f9fbae8	3ad9c190754a6270	exit 0, 0.9 s	holds
+2027-01-01T19:58:17Z	surface-coordination-matrix	sync	1f9fbae8	3ad9c190754a6270	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T19:58:17Z	surface-escape-focus	run	1f9fbae8	c4b5425b1c618159	exit 0, 27.8 s	holds
+2027-01-01T19:58:45Z	surface-escape-focus	sync	1f9fbae8	c4b5425b1c618159	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T20:16:05Z	surface-escape-focus	mutate	1f9fbae8	c4b5425b1c618159	killed 31, survived 4, invalid 0. 35 planted. Report in verify/mutation/surface-escape-focus.txt	killed 31 of 35
+2027-01-01T20:17:57Z	ui-idle-no-work	mutate	1f9fbae8	91223cb325bbccf5	killed 4, survived 1, invalid 0. 5 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 4 of 5
