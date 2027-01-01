@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --test ui_flows --test engine_replay
 mutate surface-escape-focus
-files crates/app/src/lib.rs, crates/app/src/surfaces.rs, crates/app/src/settings/mod.rs, crates/app/src/state/tabs.rs, crates/app/src/state/folders.rs
-planted 25 edits from the list you wrote.
-killed    21. The check failed on a planted defect.
+files crates/app/src/lib.rs, crates/app/src/surfaces.rs, crates/app/src/settings/mod.rs, crates/app/src/state/tabs.rs, crates/app/src/state/folders.rs, crates/app/src/welcome/mod.rs, crates/app/src/history/mod.rs, crates/app/src/state/mod.rs, crates/app/src/split.rs
+planted 29 edits from the list you wrote.
+killed    25. The check failed on a planted defect.
 survived  4. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     21 of 25 caught of the defects that ran, 84%.
+score     25 of 29 caught of the defects that ran, 86.2%.
 
 survivors. Each is a defect the check did not notice.
   crates/app/src/surfaces.rs:737  edit: a drag leaves the tab menu open
@@ -46,3 +46,7 @@ every defect
   killed    crates/app/src/settings/mod.rs:306  edit: a Settings section opens with whatever was over it. exit 101
   killed    crates/app/src/state/tabs.rs:191  edit: a new tab leaves the old page's history list. exit 101
   killed    crates/app/src/state/folders.rs:61  edit: going back to a kept tab's address leaves the history list. exit 101
+  killed    crates/app/src/welcome/mod.rs:676  edit: Welcome comes up with whatever was over the page. exit 101
+  killed    crates/app/src/history/mod.rs:590  edit: History comes up with whatever was over the page. exit 101
+  killed    crates/app/src/state/mod.rs:759  edit: a retried page keeps the history list. exit 101
+  killed    crates/app/src/split.rs:228  edit: a replaced split pane keeps the history list. exit 101
