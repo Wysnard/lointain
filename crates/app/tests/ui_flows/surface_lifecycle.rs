@@ -28,7 +28,7 @@ fn pending_vs_visible_states_distinguish_armed_loading_and_shown_phases() {
         let (engine, replay) = Replay::shared(vec![]);
         let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
         let tab = rt.state.b.current().active.unwrap();
-        rt.state.nav.entry(tab).or_default().back = true;
+        rt.state.pages.set_nav(tab, lointain::state::Nav { back: true, ..rt.state.pages.nav(tab).unwrap_or_default() });
 
         rt.update(|s, tx| nav_history::on_arrow_hover(s, NavDirection::Back, true, true, false, tx));
         assert!(rt.state.nav_history.pending_open.is_some());
@@ -295,7 +295,7 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
         space: None,
     });
     rt.state.seed_zoom(125, true, true, true);
-    rt.state.nav.entry(active_tab).or_default().back = true;
+    rt.state.pages.set_nav(active_tab, lointain::state::Nav { back: true, ..rt.state.pages.nav(active_tab).unwrap_or_default() });
     rt.state.nav_history.open = Some(nav_history::OpenNavMenu {
         tab: active_tab,
         dir: NavDirection::Back,
@@ -782,8 +782,8 @@ fn focus_runtime() -> rune::Runtime<State> {
         if let Some(t) = s.b.tab_mut(active) {
             t.loading = false;
         }
-        s.secure.insert(active, true);
-        s.nav.entry(active).or_default().back = true;
+        s.pages.set_secure(active, true);
+        s.pages.set_nav(active, lointain::state::Nav { back: true, ..s.pages.nav(active).unwrap_or_default() });
         s.seed_zoom(125, true, true, false);
     }, STANDARD)
 }
@@ -922,7 +922,7 @@ fn inline_rename_half_typed_text_commit_vs_discard() {
         if let Some(t) = s.b.tab_mut(active) {
             t.loading = false;
         }
-        s.secure.insert(active, true);
+        s.pages.set_secure(active, true);
         let mut rt = runtime_for(s, STANDARD);
         rt.update(|s, tx| s.start_space_rename(sp, tx));
         rt.frame(1.0 / 60.0);
@@ -1091,7 +1091,7 @@ fn creating_space_typed_draft_cancels_cleanly_on_replacement() {
         if let Some(t) = s.b.tab_mut(active) {
             t.loading = false;
         }
-        s.secure.insert(active, true);
+        s.pages.set_secure(active, true);
         s.seed_zoom(125, true, true, false);
         let mut rt = runtime_for(s, STANDARD);
         rt.update(|s, tx| s.start_new_space(tx));
@@ -1237,7 +1237,7 @@ fn hovering_back_arrow_while_typing_in_inline_editors_keeps_editor_and_full_name
         s.engine = engine;
         let sp = s.b.active_space;
         let active = s.b.current().active.unwrap();
-        s.nav.entry(active).or_default().back = true;
+        s.pages.set_nav(active, lointain::state::Nav { back: true, ..s.pages.nav(active).unwrap_or_default() });
         let rt = runtime_for(s, STANDARD);
         (rt, replay, sp, active)
     };
@@ -1792,7 +1792,7 @@ fn supporting_surfaces_coexistence_and_teardown() {
             s.sidebar_shown = 0.0;
         }, STANDARD);
         let tab = rt.state.b.current().active.unwrap();
-        rt.state.nav.entry(tab).or_default().back = true;
+        rt.state.pages.set_nav(tab, lointain::state::Nav { back: true, ..rt.state.pages.nav(tab).unwrap_or_default() });
         rt.state.drag = Some(lointain::drag::Drag {
             item: lointain::drag::DragItem::Tab(tab),
             tab,
@@ -2046,7 +2046,7 @@ fn link_preview_survives_zoom_and_back_hover_and_space_switch_commits_folder_dra
         let (engine, replay) = Replay::shared(vec![]);
         let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
         let active = rt.state.b.current().active.unwrap();
-        rt.state.nav.entry(active).or_default().back = true;
+        rt.state.pages.set_nav(active, lointain::state::Nav { back: true, ..rt.state.pages.nav(active).unwrap_or_default() });
         rt.state.seed_zoom(100, true, true, false);
         rt.update(|s, tx| s.open_link_preview(Some(active), "https://example.org/article", false, tx));
         let lp_key = rt.state.link_preview.as_ref().expect("link_preview open").key;
@@ -2068,7 +2068,7 @@ fn link_preview_survives_zoom_and_back_hover_and_space_switch_commits_folder_dra
         let (engine, replay) = Replay::shared(vec![]);
         let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
         let active = rt.state.b.current().active.unwrap();
-        rt.state.nav.entry(active).or_default().back = true;
+        rt.state.pages.set_nav(active, lointain::state::Nav { back: true, ..rt.state.pages.nav(active).unwrap_or_default() });
         rt.update(|s, tx| s.open_link_preview(Some(active), "https://example.org/read", false, tx));
         let lp_key = rt.state.link_preview.as_ref().expect("link_preview open").key;
         replay.borrow_mut().sent.clear();

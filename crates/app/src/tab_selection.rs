@@ -538,7 +538,7 @@ impl State {
                     kept_closed_any = true;
                     self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                     self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
-                    if !was_native && (self.created.contains(&id) || !self.engine_live) {
+                    if !was_native && (self.pages.is_live(id) || !self.engine_live) {
                         let page = self.hold_or_close(&tab_before, entries.len());
                         self.note_closed(&tab_before, kind, true, page);
                     }

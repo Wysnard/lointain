@@ -852,7 +852,7 @@ pub fn open_feedback(s: &mut State, tx: &mut Tx) {
 
 /// "Send a report", on the page of a tab that stopped working.
 pub fn open_page(s: &mut State, id: TabId, tx: &mut Tx) {
-    let Some(rec) = s.recovery.get(&id) else { return };
+    let Some(rec) = s.pages.recovery(id) else { return };
     let private = s.b.private_space().is_some();
     let helper = if private {
         s.reports.had_private = true;

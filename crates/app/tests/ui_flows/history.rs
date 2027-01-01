@@ -134,7 +134,7 @@ fn history_opens_via_shortcut_command_bar_and_url_with_normal_tab_lifecycle() {
     let hist_id = rt.state.b.current().active.unwrap();
     assert_eq!(rt.state.b.tab(hist_id).unwrap().url, url::HISTORY_URL);
     assert_eq!(rt.state.b.tab(hist_id).unwrap().title, "History");
-    assert!(!rt.state.created.contains(&hist_id), "History must never create a CEF tab");
+    assert!(!rt.state.pages.is_live(hist_id), "History must never create a CEF tab");
     assert_eq!(rt.state.history.len(), 0, "lointain://history must never record itself in history");
 
     // 2. Opening again via URL deduplicates in the same Space.
@@ -158,7 +158,7 @@ fn history_opens_via_shortcut_command_bar_and_url_with_normal_tab_lifecycle() {
     press_cmd(&mut rt, 't', true, &mut t);
     assert!(rt.state.history_active(), "Shift+Cmd+T reopens History tab");
     let reopened = rt.state.b.current().active.unwrap();
-    assert!(!rt.state.created.contains(&reopened), "reopened History must not create a CEF tab");
+    assert!(!rt.state.pages.is_live(reopened), "reopened History must not create a CEF tab");
 
     // 5. Session save/restore preserves lointain://history cleanly.
     let saved = session::save(&rt.state.b);
@@ -1023,7 +1023,7 @@ fn idle_frames_on_history_tab_trigger_zero_redraws_and_zero_engine_traffic() {
     let web = rt.state.b.new_tab(rt.state.b.active_space, "https://example.org").unwrap();
     rt.state.b.split(web, hist, Side::Right).unwrap();
     rt.frame(t + 0.1);
-    assert!(!rt.state.created.contains(&hist));
+    assert!(!rt.state.pages.is_live(hist));
 }
 
 #[test]

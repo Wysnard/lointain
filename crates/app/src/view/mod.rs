@@ -288,7 +288,7 @@ fn strip_button(
 /// sidebar/back/forward controls and private status on the left, optically centered host + title
 /// (with security cue) in the middle, and extension buttons + Find trigger on the right.
 fn collapsed_strip(s: &State, l: &Look, v: f32, win_w: f32) -> El {
-    let nav = s.b.current().active.and_then(|t| s.nav.get(&t)).copied().unwrap_or_default();
+    let nav = s.b.current().active.and_then(|t| s.pages.nav(t)).unwrap_or_default();
     let peeking = !s.sidebar && s.peek.is_visible();
     let sidebar_label = if peeking { "Pin sidebar" } else { "Show sidebar" };
     let mut sidebar_btn = strip_button(l, "strip-sidebar", &icons::SIDEBAR, sidebar_label, true, peeking, |s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx))
@@ -417,11 +417,13 @@ fn strip_middle(s: &State, l: &Look, win_w: f32) -> El {
     let Some(t) = s.b.active_tab() else {
         return row().key("strip-middle").min_w(0.0);
     };
-    let shown = s.pending.get(&t.id).filter(|_| t.loading).unwrap_or(&t.url);
+    let meta = s.pages.meta(t.id);
+    let shown = meta.and_then(|m| m.pending.as_deref()).filter(|_| t.loading).unwrap_or(&t.url);
     let host = address_of(s, shown);
-    let secure = s.secure.get(&t.id).copied().unwrap_or(false) && shown == &t.url;
+    let secure_known = meta.and_then(|m| m.secure);
+    let secure = secure_known.unwrap_or(false) && shown == t.url;
     let web = shown.starts_with("http://") || shown.starts_with("https://");
-    let not_secure = web && !t.loading && !secure && s.secure.contains_key(&t.id);
+    let not_secure = web && !t.loading && !secure && secure_known.is_some();
     let title = if t.title.is_empty() { String::new() } else { t.title.clone() };
     let show_title = win_w > 560.0 && !title.is_empty() && title != host;
 
@@ -872,8 +874,8 @@ mod tests {
             s.sidebar = false;
             s.sidebar_shown = 0.0;
             if let Some(id) = s.b.current().active {
-                s.secure.insert(id, true);
-                s.nav.insert(id, crate::state::Nav { back: true, forward: true });
+                s.pages.set_secure(id, true);
+                s.pages.set_nav(id, crate::state::Nav { back: true, forward: true });
             }
             s
         };

@@ -37,7 +37,7 @@ impl State {
         for (slot, page) in pages.iter().enumerate() {
             let t = &page.id;
             self.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
-            if self.created.contains(t) {
+            if self.pages.is_live(*t) {
                 self.hold_or_close(page, slot); // its key goes with the Space (`went_with`)
             }
             self.forget_tab(*t, false);
@@ -306,7 +306,7 @@ impl State {
                 // The tab's address changes when Chromium reports the page took it (that is
                 // also when it counts as a visit). A download link or a refused load leaves the
                 // page and its address as they were; the pill shows the typed one meanwhile.
-                self.pending.insert(id, clean);
+                self.pages.set_pending(id, clean);
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = true;
                 }
@@ -397,7 +397,7 @@ impl State {
             Ok(CloseOutcome::KeptClosed) => {
                 self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                 self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
-                let had_page = !was_native && (self.created.contains(&id) || !self.engine_live);
+                let had_page = !was_native && (self.pages.is_live(id) || !self.engine_live);
                 let page = self.close_or_hold(&before, hold && had_page, had_page);
                 self.note_closed(&before, kind, true, page);
                 self.forget_tab(id, true);
@@ -446,7 +446,7 @@ impl State {
         if self.b.close_tab(id).is_ok() {
             self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
             self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
-            let had_page = !was_native && (self.created.contains(&id) || (before.open && !self.engine_live));
+            let had_page = !was_native && (self.pages.is_live(id) || (before.open && !self.engine_live));
             let page = self.close_or_hold(&before, had_page, had_page);
             self.note_closed(&before, kind, false, page);
             self.forget_tab(id, false);
@@ -573,7 +573,7 @@ impl State {
         self.audio.on_private_ended(&closed);
         self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
         for t in &closed {
-            if self.created.remove(t) {
+            if self.pages.is_live(*t) {
                 self.engine.send(Command::CloseTab(t.0));
             }
             self.forget_tab(*t, false);
@@ -631,11 +631,10 @@ impl State {
         // A page whose tab now belongs to a space with another cookie jar (a move that did not
         // reopen it, such as a whole folder's) is let go here and made again in its own jar:
         // a page shown is always in its space's jar.
-        if self.created.contains(&id) && self.page_jars.get(&id).is_some_and(|jar| *jar != self.b.tab_jar(id)) {
-            self.page_jars.remove(&id);
+        if self.pages.jar(id).is_some_and(|jar| jar != self.b.tab_jar(id)) {
             crate::sleep::let_page_go(self, id);
         }
-        if !self.engine_live || self.created.contains(&id) || self.is_native_tab(id) {
+        if !self.engine_live || self.pages.is_live(id) || self.is_native_tab(id) {
             return;
         }
         if let Some(t) = self.b.tab(id) {

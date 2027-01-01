@@ -512,7 +512,7 @@ fn nested_escape_priorities_inside_peek_including_cef_escape_signal() {
     // 3. site_info -> peek (opened by clicking the address pill's site-info-button inside peek)
     let (mut rt, _) = runtime_with((1280.0, 1024.0), Env::new(true, 1.0), |s| {
         if let Some(active) = s.b.current().active {
-            s.secure.insert(active, true);
+            s.pages.set_secure(active, true);
         }
         s.peek.show_sticky();
     });

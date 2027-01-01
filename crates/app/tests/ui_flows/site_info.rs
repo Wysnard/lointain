@@ -46,8 +46,8 @@ fn open_web_tab(s: &mut State, url: &str, title: &str, secure: bool) -> TabId {
         t.loading = false;
     }
     s.b.select_tab(id).unwrap();
-    s.created.insert(id);
-    s.secure.insert(id, secure);
+    s.pages.attach_live(id, s.b.tab_jar(id));
+    s.pages.set_secure(id, secure);
     id
 }
 
@@ -366,8 +366,8 @@ fn private_browsing_isolates_site_info_and_closes_on_exit() {
         s.b.tab_mut(id).unwrap().title = "Bank of Example".into();
         s.b.tab_mut(id).unwrap().loading = false;
         s.b.select_tab(id).unwrap();
-        s.created.insert(id);
-        s.secure.insert(id, true);
+        s.pages.attach_live(id, s.b.tab_jar(id));
+        s.pages.set_secure(id, true);
         priv_tab = id;
     });
 

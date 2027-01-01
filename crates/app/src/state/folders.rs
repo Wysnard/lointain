@@ -60,7 +60,7 @@ impl State {
         self.hover_preview.on_tab_navigated(id);
         self.leave_failed_load(id);
         self.close_site_info();
-        if self.created.contains(&id) {
+        if self.pages.is_live(id) {
             let engine_url = url::with_pdf_navpanes_hidden(&orig);
             self.engine.send(Command::Navigate { tab: id.0, url: engine_url });
             if let Some(t) = self.b.tab_mut(id) {
@@ -529,7 +529,7 @@ impl State {
         if self.hold_move(crate::jars::MoveOp::MenuFolder(fid, dst), &tabs, dst) {
             return;
         }
-        let open_page = self.b.spaces.iter().filter_map(|sp| sp.folder(fid)).any(|f| f.tabs.iter().any(|t| self.created.contains(t)));
+        let open_page = self.b.spaces.iter().filter_map(|sp| sp.folder(fid)).any(|f| f.tabs.iter().any(|t| self.pages.is_live(*t)));
         let note = self.moved_note(format!("Moved to {dst_name}"), dst, open_page);
         let snap = self.snapshot_undo(note.clone(), None);
         let had_page = self.b.current().active.is_some();
@@ -658,7 +658,7 @@ impl State {
         for &id in ids {
             self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
             if let Some((slot, tab)) = pages.iter().enumerate().find(|(_, t)| t.id == id) {
-                let had_page = !url::is_native(&tab.url) && (self.created.contains(&id) || !self.engine_live);
+                let had_page = !url::is_native(&tab.url) && (self.pages.is_live(id) || !self.engine_live);
                 let page = if had_page { self.hold_or_close(tab, slot) } else { None };
                 match went {
                     Went::Tabs => self.note_closed(tab, lointain_core::TabKind::Regular, false, page),
@@ -838,24 +838,14 @@ impl State {
     /// Drops all per-tab runtime state for `id`. Pass `keep_icon = true` when a kept or pinned
     /// tab's page closed while its link remains in the sidebar.
     pub(crate) fn forget_tab(&mut self, id: TabId, keep_icon: bool) {
-        self.created.remove(&id);
-        self.page_jars.remove(&id);
-        self.transient_download_tabs.remove(&id);
-        self.nav.remove(&id);
+        self.pages.remove(id);
         if !keep_icon {
             self.favicons.remove(&id);
             self.favicon_origin.remove(&id);
         }
-        self.secure.remove(&id);
-        self.recovery.remove(&id);
-        self.pending.remove(&id);
-        self.zoom.remove(&id);
         self.hinted.retain(|(t, _)| *t != id);
-        self.hint_questions.retain(|_, t| *t != id);
         self.link_status.clear_tab(id);
-        if self.find.tab == Some(id) {
-            self.find.tab = None;
-        }
+        crate::find::on_page_gone(self, id);
         self.forget_tab_visits(id);
         if self.hovered == Some(id) {
             self.hovered = None;

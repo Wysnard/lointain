@@ -39,7 +39,7 @@ fn demo() -> Demo {
         let t = s.b.tab_mut(id).unwrap();
         t.title = title.into();
         t.loading = false;
-        s.created.insert(id);
+        s.pages.attach_live(id, s.b.tab_jar(id));
         id
     };
     let ids: Vec<TabId> = ["pin", "kept", "one", "two", "a", "b", "c"].into_iter().map(&mut open).collect();

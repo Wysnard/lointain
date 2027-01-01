@@ -32,8 +32,8 @@ fn app_with(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>
     let mut st = State::with(dir, Config::default(), Theme::default_theme(), b, vec![], engine);
     st.set_keymap(Default::default());
     st.bar_inline = true;
-    st.secure.insert(t1, true);
-    st.secure.insert(t2, true);
+    st.pages.set_secure(t1, true);
+    st.pages.set_secure(t2, true);
     tweak(&mut st);
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(st));
     let mut rt = App::new(lointain::spec()).headless_runtime(size, Env::new(true, 1.0));
@@ -105,7 +105,7 @@ fn page_shortcuts_follow_custom_and_unbound_keys() {
 fn plain_page_menu_matches_start7_and_executes_real_actions() {
     let (mut rt, replay) = app_with((1280.0, 800.0), |_| {});
     let tab = rt.state.b.current().active.unwrap();
-    rt.state.nav.insert(tab, Nav { back: true, forward: false });
+    rt.state.pages.set_nav(tab, Nav { back: true, forward: false });
 
     replay.borrow_mut().deliver(Event::PageContextMenu(plain_ctx(1, tab.0)));
     rt.frame(1.0 / 60.0);
@@ -222,7 +222,7 @@ fn split_view_exact_pane_targeting_for_non_active_pane() {
         let (left, right) = (tabs[0], tabs[1]);
         st.b.split(left, right, lointain_core::Side::Right).unwrap();
         st.b.select_tab(left).unwrap();
-        st.nav.insert(right, Nav { back: true, forward: true });
+        st.pages.set_nav(right, Nav { back: true, forward: true });
     });
     let tabs: Vec<_> = rt.state.b.current().ordered().collect();
     let (left, right) = (tabs[0], tabs[1]);
@@ -777,7 +777,7 @@ fn tab_switch_and_tab_close_cancel_open_page_menu() {
     let (mut rt, replay) = app_with((1280.0, 800.0), |s| {
         let sp = s.b.active_space;
         let t2 = s.b.new_tab(sp, "https://two.example/").unwrap();
-        s.created.insert(t2);
+        s.pages.attach_live(t2, s.b.tab_jar(t2));
     });
     let tabs = rt.state.b.current().tabs.clone();
     let (t1, t2) = (tabs[0], tabs[1]);

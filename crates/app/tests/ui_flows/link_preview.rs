@@ -468,7 +468,7 @@ fn promoting_a_preview_on_a_muted_site_mutes_the_new_tab() {
 }
 
 /// A Link Preview or Quick Preview crash is recorded in the session's failure report, even
-/// though preview keys are never in `State.created`.
+/// though preview keys are never live in `State.pages`.
 #[test]
 fn preview_crash_detail_is_recorded_in_session_reports() {
     use crate::common::info_of;
@@ -569,8 +569,8 @@ fn preview_events_replacement_self_close_and_late_events_stay_isolated_from_regu
     }
     assert_eq!(rt.state.b.tab(regular).unwrap().url, regular_snapshot.url);
     assert_eq!(rt.state.b.tab(regular).unwrap().title, regular_snapshot.title);
-    assert_eq!(rt.state.secure.get(&regular).copied(), Some(true));
-    assert!(!rt.state.zoom.contains_key(&regular) && !rt.state.audio.is_playing(regular));
+    assert_eq!(rt.state.pages.secure(regular), Some(true));
+    assert!(rt.state.pages.zoom(regular).is_none() && !rt.state.audio.is_playing(regular));
     assert_eq!(rt.state.history, history_before, "preview navigation never enters history");
 
     // 2. Replacing LinkPreview k0 with k1 closes k0 and uses fresh key k1.

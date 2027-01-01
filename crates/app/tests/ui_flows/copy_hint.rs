@@ -42,8 +42,8 @@ fn app_in(dir: PathBuf, size: (f32, f32), reduced_motion: bool, tweak: impl FnOn
 
     let mut s = State::with(dir, Config::default(), Theme::default_theme(), b, vec![], engine);
     s.set_keymap(Keymap::default());
-    s.secure.insert(t1, true);
-    s.secure.insert(t2, true);
+    s.pages.set_secure(t1, true);
+    s.pages.set_secure(t2, true);
     s.bar_inline = true;
     tweak(&mut s);
 
@@ -152,7 +152,7 @@ fn hover_domain_shows_hint_after_650ms_and_dismisses_on_leave_and_escape() {
 fn does_not_trigger_on_lock_or_zoom_and_does_not_interfere_with_clicks() {
     let (mut rt, _replay) = app(|s| {
         let active = s.b.current().active.unwrap();
-        s.zoom.insert(active, lointain::zoom::ZoomLevel { percent: 125, can_in: true, can_out: true });
+        s.pages.set_zoom(active, lointain::zoom::ZoomLevel { percent: 125, can_in: true, can_out: true });
     });
 
     // Hovering lock (site-info-button) does not arm copy hint.
@@ -370,7 +370,7 @@ fn cef_focused_shortcut_retires_hint_and_private_mode_never_persists() {
         s.b.tab_mut(pt).unwrap().title = "Secret".into();
         s.b.tab_mut(pt).unwrap().loading = false;
         s.b.select_tab(pt).unwrap();
-        s.secure.insert(pt, true);
+        s.pages.set_secure(pt, true);
     });
 
     hover_key(&mut rt, DOMAIN_KEY);
@@ -512,7 +512,7 @@ fn adaptive_inline_and_above_address_placement_without_overlap_or_layout_shift()
                 s.b.tab_mut(pt).unwrap().title = "Bank".into();
                 s.b.tab_mut(pt).unwrap().loading = false;
                 s.b.select_tab(pt).unwrap();
-                s.secure.insert(pt, true);
+                s.pages.set_secure(pt, true);
             } else {
                 let active = s.b.current().active.unwrap();
                 s.b.tab_mut(active).unwrap().url = url.into();
@@ -538,7 +538,7 @@ fn adaptive_inline_and_above_address_placement_without_overlap_or_layout_shift()
     let (mut rt, _) = app(|s| {
         let active = s.b.current().active.unwrap();
         s.b.tab_mut(active).unwrap().url = "https://www.figma.com/files".into();
-        s.zoom.insert(active, lointain::zoom::ZoomLevel { percent: 125, can_in: true, can_out: true });
+        s.pages.set_zoom(active, lointain::zoom::ZoomLevel { percent: 125, can_in: true, can_out: true });
     });
     hover_key(&mut rt, DOMAIN_KEY);
     advance(&mut rt, DELAY_SECS + 0.1);

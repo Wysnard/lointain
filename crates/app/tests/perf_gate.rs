@@ -141,7 +141,7 @@ fn an_idle_split_does_no_work() {
     let space = rt.state.b.active_space;
     // A second page, already made (as if Chromium had it), beside the first.
     let other = rt.state.b.new_tab(space, "http://127.0.0.1:47183/next.html").unwrap();
-    rt.state.created.insert(other);
+    rt.state.pages.attach_live(other, rt.state.b.tab_jar(other));
     rt.state.b.split(first, other, lointain_core::Side::Right).unwrap();
     for _ in 0..30 {
         rt.frame(1.0 / 60.0);
