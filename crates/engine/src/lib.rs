@@ -4180,7 +4180,7 @@ mod tests {
 
     /// Once a closing page is detached to `Closing` (or `Lingering`), its late `on_before_close`
     /// and callbacks emit nothing and never wipe a new page's mute/zoom state under the old key,
-    /// while a real self-close (or `SWEEPER`/`MANAGER` close) still emits `Event::Closed`.
+    /// while a real self-close (or `Sweeper`/`Manager` close) still emits `Event::Closed`.
     #[test]
     fn silenced_closing_page_does_not_corrupt_reused_tab_key_or_emit_closed() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
@@ -4211,7 +4211,7 @@ mod tests {
         assert_eq!(take_events(), vec![Event::Closed(tab(93))]);
         assert_eq!(page::existing(tab(93), |p| (p.muted, p.zoom)), Some((false, None)));
 
-        // Internal singletons (`SWEEPER`, `MANAGER`) still report `Closed` when destroyed.
+        // Internal singletons (`Sweeper`, `Manager`) still report `Closed` when destroyed.
         on_page_before_close(PageKey::Sweeper);
         on_page_before_close(PageKey::Manager);
         assert_eq!(take_events(), vec![Event::Closed(PageKey::Sweeper), Event::Closed(PageKey::Manager)]);
@@ -4278,7 +4278,7 @@ mod tests {
     }
 
     #[test]
-    fn hold_tab_on_missing_page_emits_not_busy_immediately() {
+    fn hold_tab_on_missing_page_emits_not_busy_and_a_reserved_number_gets_no_page() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         take_events();
         // A tab numbered where the manager is gets no page, queued or made.

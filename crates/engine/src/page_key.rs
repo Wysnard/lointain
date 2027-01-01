@@ -32,7 +32,7 @@ pub enum PageKey {
     /// that every change is made and enforced by Chromium. Never shown.
     Manager,
     /// A hidden window of Chrome's normal type, made when an extension popup opens so extensions
-    /// asking for one find it. It is never shown: a tab opened in it is handed to Lointain.
+    /// asking for one find it. It is kept hidden: a tab opened in it is handed to Lointain.
     Anchor,
     /// The extension popup panel.
     Popover,

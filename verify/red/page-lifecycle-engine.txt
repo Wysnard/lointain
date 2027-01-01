@@ -1,24 +1,26 @@
 # made by 100x verify mutate
-# command: sh verify/cargo-test.sh -q -p lointain-engine --lib -- tests::reserved_key_ranges tests::run_tab_restrictions tests::what_is_known_of_a_page tests::silenced_closing_page tests::hold_tab_on_missing tests::drop_jar_and_end_private tests::lingering_page_silences tests::event_tab_key_purges tests::closing_page_saves_nothing site_cdp::tests::held_page_freeze_policy loading::tests::a_first_paint_is_told_from_the_rest
-# defect: crates/engine/src/lib.rs:127 edit: HELD and LINK_PREVIEW key ranges overlap at LINK_PREVIEW_BASE
+# command: sh verify/cargo-test.sh -q -p lointain-engine --lib -- page_key::tests tests::run_tab_restrictions tests::what_is_known_of_a_page tests::silenced_closing_page tests::hold_tab_on_missing tests::drop_jar_and_end_private tests::lingering_page_silences tests::event_tab_key_purges tests::closing_page_saves_nothing site_cdp::tests::held_page_freeze_policy loading::tests::a_first_paint_is_told_from_the_rest
+# defect: crates/engine/src/page_key.rs:76 edit: a held page's number is read back as a lingering page
 # exit: 101
-# digest: f2e894c4ba9e07fd
-FAIL  page-lifecycle-engine. a planted defect made the check fail at crates/engine/src/lib.rs:127: edit: HELD and LINK_PREVIEW key ranges overlap at LINK_PREVIEW_BASE (exit 101)
+# digest: 7fef07cdc609447b
+FAIL  page-lifecycle-engine. a planted defect made the check fail at crates/engine/src/page_key.rs:76: edit: a held page's number is read back as a lingering page (exit 101)
 running 11 tests
-.. 2/11
-tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel --- FAILED
-........
+. 1/11
+page_key::tests::a_key_and_its_number_keep_the_kind --- FAILED
+.........
 failures:
 
----- tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel stdout ----
+---- page_key::tests::a_key_and_its_number_keep_the_kind stdout ----
 
-thread 'tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel' (53383351) panicked at crates/engine/src/lib.rs:4339:13:
-preview key 2305843009213693952 misclassified (silenced=false, lingering=false, held=true, preview=true, helper=false)
+thread 'page_key::tests::a_key_and_its_number_keep_the_kind' (58735236) panicked at crates/engine/src/page_key.rs:220:13:
+assertion `left == right` failed
+  left: (1729382256910270464, 1729382256910270464)
+ right: (1729382256910270464, 1729382256910270464)
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel
+    page_key::tests::a_key_and_its_number_keep_the_kind
 
 test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 112 filtered out; finished in 0.00s
 
