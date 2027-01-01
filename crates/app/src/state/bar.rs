@@ -942,9 +942,10 @@ impl State {
         self.bar.pop_swallow_repeat = false;
         crate::suggest::clear(self);
         crate::sync_bar_overlay(self, false, tx);
-        let when_shown = focus_header.then(|| ("show-all-spaces".into(), false));
-        let target = self.decide_focus_restore_for(surface, false, None, when_shown, None, false, true, true);
-        self.restore_focus_after_close(target, tx);
+        self.restore_focus_on_close(
+            crate::surfaces::FocusClose::new(surface).when_shown_if(focus_header, "show-all-spaces", false),
+            tx,
+        );
         tx.animated();
     }
 

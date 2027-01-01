@@ -649,17 +649,11 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Hit::Close => {
             s.close_nav_history();
             let explicit = menu.keyboard_driven.then(|| (menu.dir.button_key(menu.strip).into(), true));
-            let target = s.decide_focus_restore_for(
-                crate::surfaces::Surface::NavHistory,
-                false,
-                explicit,
-                None,
-                None,
-                false,
-                false,
-                false,
+            s.restore_focus_on_close(
+                crate::surfaces::FocusClose::new(crate::surfaces::Surface::NavHistory)
+                    .explicit_ui_opt(explicit),
+                tx,
             );
-            s.restore_focus_after_close(target, tx);
             true
         }
         _ => false,

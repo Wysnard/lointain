@@ -411,17 +411,11 @@ impl State {
     pub fn cancel_space_rename(&mut self, tx: &mut Tx) {
         self.renaming_focused = false;
         if self.renaming.take().is_some() {
-            let target = self.decide_focus_restore_for(
-                crate::surfaces::Surface::Renaming,
-                false,
-                Some(("space-name".into(), false)),
-                None,
-                None,
-                false,
-                false,
-                false,
+            self.restore_focus_on_close(
+                crate::surfaces::FocusClose::new(crate::surfaces::Surface::Renaming)
+                    .explicit_ui("space-name", false),
+                tx,
             );
-            self.restore_focus_after_close(target, tx);
             tx.animated();
         }
     }
@@ -477,17 +471,11 @@ impl State {
     /// Cancels an active inline New Space creation without creating any Space.
     pub fn cancel_new_space(&mut self, tx: &mut Tx) {
         if self.clear_new_space() {
-            let target = self.decide_focus_restore_for(
-                crate::surfaces::Surface::CreatingSpace,
-                false,
-                Some(("new-space-button".into(), false)),
-                None,
-                None,
-                false,
-                false,
-                false,
+            self.restore_focus_on_close(
+                crate::surfaces::FocusClose::new(crate::surfaces::Surface::CreatingSpace)
+                    .explicit_ui("new-space-button", false),
+                tx,
             );
-            self.restore_focus_after_close(target, tx);
             tx.animated();
         }
     }

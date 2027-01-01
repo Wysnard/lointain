@@ -668,17 +668,11 @@ impl State {
         self.hide_preview_overlay();
 
         // Restore focus to the originating tab (or kept duplicate folder editor / active page).
-        let target = self.decide_focus_restore_for(
-            crate::surfaces::Surface::LinkPreview,
-            false,
-            None,
-            None,
-            preview.source_tab,
-            false,
-            true,
-            true,
+        self.restore_focus_on_close(
+            crate::surfaces::FocusClose::new(crate::surfaces::Surface::LinkPreview)
+                .preferred_tab_opt(preview.source_tab),
+            tx,
         );
-        self.restore_focus_after_close(target, tx);
         tx.animated();
         true
     }

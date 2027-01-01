@@ -151,17 +151,11 @@ impl State {
         if self.zoom_popover.is_some() {
             self.close_zoom_popover_with_tx(tx);
             let explicit = self.zoom_of_active_differs().then(|| ("zoom-badge".into(), tx.focus_visible()));
-            let target = self.decide_focus_restore_for(
-                crate::surfaces::Surface::ZoomPopover,
-                false,
-                explicit,
-                None,
-                None,
-                false,
-                false,
-                false,
+            self.restore_focus_on_close(
+                crate::surfaces::FocusClose::new(crate::surfaces::Surface::ZoomPopover)
+                    .explicit_ui_opt(explicit),
+                tx,
             );
-            self.restore_focus_after_close(target, tx);
             return;
         }
         let Some((id, _)) = active_zoom(self) else { return };
@@ -321,17 +315,11 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             let show_badge = s.zoom_of(pop.tab).percent != 100;
             s.close_zoom_popover_with_tx(tx);
             let explicit = (show_badge && tx.focus_visible()).then(|| ("zoom-badge".into(), true));
-            let target = s.decide_focus_restore_for(
-                crate::surfaces::Surface::ZoomPopover,
-                false,
-                explicit,
-                None,
-                None,
-                false,
-                false,
-                false,
+            s.restore_focus_on_close(
+                crate::surfaces::FocusClose::new(crate::surfaces::Surface::ZoomPopover)
+                    .explicit_ui_opt(explicit),
+                tx,
             );
-            s.restore_focus_after_close(target, tx);
             true
         }
         Key::Tab => {

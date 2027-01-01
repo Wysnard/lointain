@@ -1047,17 +1047,13 @@ impl State {
             let ring = menu.keyboard || tx.focus_visible();
             (menu.return_key, ring)
         });
-        let target = self.decide_focus_restore_for(
-            crate::surfaces::Surface::TabMenu,
-            false,
-            explicit,
-            None,
-            None,
-            true,
-            true,
-            restore_tab_focus,
+        self.restore_focus_on_close(
+            crate::surfaces::FocusClose::new(crate::surfaces::Surface::TabMenu)
+                .explicit_ui_opt(explicit)
+                .only_live_page_focus()
+                .allow_kept_folder(restore_tab_focus),
+            tx,
         );
-        self.restore_focus_after_close(target, tx);
         tx.animated();
     }
 
@@ -1204,15 +1200,17 @@ impl State {
                         self.dirty = true;
                         self.undo = Some(snap);
                         self.notify_undo(if was_pinned { "Tab unpinned" } else { "Tab pinned" });
-                        if menu.keyboard {
+                        let explicit = menu.keyboard.then(|| {
                             let next_key = if was_pinned { format!("tab-{}", target.0) } else { format!("pin-{}", target.0) };
-                            self.restore_focus = Some((next_key.clone(), true));
-                            if self.bar_inline {
-                                tx.focus(next_key, true);
-                            }
-                        } else if !self.bar_inline {
-                            self.focus_active_target();
-                        }
+                            (next_key, true)
+                        });
+                        self.restore_focus_on_close(
+                            crate::surfaces::FocusClose::new(crate::surfaces::Surface::TabMenu)
+                                .explicit_ui_opt(explicit)
+                                .only_live_page_focus()
+                                .allow_kept_folder(false),
+                            tx,
+                        );
                     }
                 }
             }
@@ -1437,18 +1435,15 @@ impl State {
     }
 
     fn restore_menu_focus(&mut self, menu: &TabMenu, tx: &mut Tx) {
-        if menu.keyboard && !menu.return_key.is_empty() {
-            if self.can_return(menu) {
-                self.restore_focus = Some((menu.return_key.clone(), true));
-                if self.bar_inline {
-                    tx.focus(menu.return_key.clone(), true);
-                }
-                return;
-            }
-        }
-        if !self.bar_inline {
-            self.focus_active_target();
-        }
+        let explicit = (menu.keyboard && !menu.return_key.is_empty() && self.can_return(menu))
+            .then(|| (menu.return_key.clone(), true));
+        self.restore_focus_on_close(
+            crate::surfaces::FocusClose::new(crate::surfaces::Surface::TabMenu)
+                .explicit_ui_opt(explicit)
+                .only_live_page_focus()
+                .allow_kept_folder(false),
+            tx,
+        );
     }
 
     /// Moves `tab` into `dst` (retaining pinned/kept/regular type, never auto-keeping, with Undo),

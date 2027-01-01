@@ -1123,17 +1123,12 @@ impl State {
         let Some(menu) = self.page_menu.take() else { return };
         self.engine.send(Command::PageMenuCancel { req: menu.ctx.req });
         crate::sync_bar_overlay(self, false, tx);
-        let target = self.decide_focus_restore_for(
-            crate::surfaces::Surface::PageMenu,
-            false,
-            None,
-            None,
-            Some(menu.tab),
-            true,
-            true,
-            true,
+        self.restore_focus_on_close(
+            crate::surfaces::FocusClose::new(crate::surfaces::Surface::PageMenu)
+                .preferred_tab(menu.tab)
+                .only_live_page_focus(),
+            tx,
         );
-        self.restore_focus_after_close(target, tx);
         tx.animated();
     }
 

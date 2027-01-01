@@ -612,6 +612,88 @@ pub struct FocusRestoreRequest {
     pub bar_inline: bool,
 }
 
+/// Fluent builder for [`State::restore_focus_on_close`], replacing multi-boolean call sites with
+/// self-documenting focus-restoration rules.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FocusClose {
+    surface: Surface,
+    quiet: bool,
+    explicit_ui: Option<(String, bool)>,
+    when_shown_ui: Option<(String, bool)>,
+    preferred_tab: Option<TabId>,
+    only_live_page_focus: bool,
+    focus_ui_if_empty: bool,
+    allow_kept_folder_restore: bool,
+}
+
+impl FocusClose {
+    /// Starts an explicit close focus-restoration request for `surface`.
+    /// Defaults: `quiet = false`, `only_live_page_focus = false`, `focus_ui_if_empty = true`,
+    /// `allow_kept_folder_restore = true`.
+    pub fn new(surface: Surface) -> Self {
+        Self {
+            surface,
+            quiet: false,
+            explicit_ui: None,
+            when_shown_ui: None,
+            preferred_tab: None,
+            only_live_page_focus: false,
+            focus_ui_if_empty: true,
+            allow_kept_folder_restore: true,
+        }
+    }
+
+    pub fn quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
+        self
+    }
+
+    pub fn explicit_ui(mut self, key: impl Into<String>, ring: bool) -> Self {
+        self.explicit_ui = Some((key.into(), ring));
+        self
+    }
+
+    pub fn explicit_ui_opt(mut self, target: Option<(String, bool)>) -> Self {
+        self.explicit_ui = target;
+        self
+    }
+
+    pub fn when_shown_if(mut self, cond: bool, key: impl Into<String>, ring: bool) -> Self {
+        if cond {
+            self.when_shown_ui = Some((key.into(), ring));
+        }
+        self
+    }
+
+    pub fn preferred_tab(mut self, tab: TabId) -> Self {
+        self.preferred_tab = Some(tab);
+        self
+    }
+
+    pub fn preferred_tab_opt(mut self, tab: Option<TabId>) -> Self {
+        self.preferred_tab = tab;
+        self
+    }
+
+    /// Only emits `Command::FocusPage`/`Command::FocusUi` in live multi-window runs (`!bar_inline`).
+    pub fn only_live_page_focus(mut self) -> Self {
+        self.only_live_page_focus = true;
+        self
+    }
+
+    /// Leaves engine focus untouched when the Space has no active tab (matching `keys_to_page`).
+    pub fn keep_empty_focus(mut self) -> Self {
+        self.focus_ui_if_empty = false;
+        self
+    }
+
+    /// Controls whether a kept duplicate `FolderEditor` in the active Space should regain focus.
+    pub fn allow_kept_folder(mut self, allow: bool) -> Self {
+        self.allow_kept_folder_restore = allow;
+        self
+    }
+}
+
 /// Pure, Rune-free focus restoration rule for every closing surface:
 /// 1. Quiet teardown (`quiet == true`) ALWAYS returns [`FocusTarget::None`].
 /// 2. An explicit UI return key (e.g. `Confirm::return_focus`, `TabMenu::return_key`,
@@ -1303,29 +1385,21 @@ impl State {
             .is_some_and(|ed| ed.space == self.b.active_space)
     }
 
-    /// Builds a [`FocusRestoreRequest`] from current `State` and evaluates [`decide_focus_restore`].
-    pub fn decide_focus_restore_for(
-        &self,
-        surface: Surface,
-        quiet: bool,
-        explicit_ui: Option<(String, bool)>,
-        when_shown_ui: Option<(String, bool)>,
-        preferred_tab: Option<TabId>,
-        only_live_page_focus: bool,
-        focus_ui_if_empty: bool,
-        allow_kept_folder_restore: bool,
-    ) -> FocusTarget {
-        decide_focus_restore(FocusRestoreRequest {
-            surface,
-            quiet,
-            explicit_ui,
-            when_shown_ui,
-            preferred_tab,
-            kept_folder_editor: allow_kept_folder_restore && self.has_kept_folder_editor_in_active_space(),
-            only_live_page_focus,
-            focus_ui_if_empty,
+    /// Evaluates [`decide_focus_restore`] from a [`FocusClose`] builder and executes the resulting
+    /// [`FocusTarget`] through [`State::restore_focus_after_close`].
+    pub fn restore_focus_on_close(&mut self, close: FocusClose, tx: &mut Tx) {
+        let target = decide_focus_restore(FocusRestoreRequest {
+            surface: close.surface,
+            quiet: close.quiet,
+            explicit_ui: close.explicit_ui,
+            when_shown_ui: close.when_shown_ui,
+            preferred_tab: close.preferred_tab,
+            kept_folder_editor: close.allow_kept_folder_restore && self.has_kept_folder_editor_in_active_space(),
+            only_live_page_focus: close.only_live_page_focus,
+            focus_ui_if_empty: close.focus_ui_if_empty,
             bar_inline: self.bar_inline,
-        })
+        });
+        self.restore_focus_after_close(target, tx);
     }
 
     /// Executes a [`FocusTarget`] decided by [`decide_focus_restore`].

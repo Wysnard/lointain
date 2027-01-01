@@ -222,17 +222,12 @@ pub fn leave(s: &mut State, tx: &mut Tx) {
         Back::Ui(key) => Some((key, true)),
         Back::Page => None,
     };
-    let target = s.decide_focus_restore_for(
-        crate::surfaces::Surface::SidebarKeys,
-        false,
-        explicit,
-        None,
-        None,
-        false,
-        true,
-        false,
+    s.restore_focus_on_close(
+        crate::surfaces::FocusClose::new(crate::surfaces::Surface::SidebarKeys)
+            .explicit_ui_opt(explicit)
+            .allow_kept_folder(false),
+        tx,
     );
-    s.restore_focus_after_close(target, tx);
     tx.animated();
 }
 
