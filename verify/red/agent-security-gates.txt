@@ -1,27 +1,36 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- agent_pages:: page_automation::security_ page_automation::depth_agent_ page_automation::depth_mcp_
-# defect: crates/app/src/ipc.rs:1596 edit: goto takes an agent to any address
+# defect: crates/core/src/agent_policy.rs:736 edit: risky-to-harmless mutation after approval executes without failing closed
 # exit: 101
-# digest: a474246785446fb0
-FAIL  agent-security-gates. a planted defect made the check fail at crates/app/src/ipc.rs:1596: edit: goto takes an agent to any address (exit 101)
+# digest: ad666fa775a37617
+FAIL  agent-security-gates. a planted defect made the check fail at crates/core/src/agent_policy.rs:736: edit: risky-to-harmless mutation after approval executes without failing closed (exit 101)
 running 38 tests
-rune: paint keep (scroll): inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll/agent-folders/folder-block-4/folder-children-4/tab-cell-6/tab-6/#0/#0 would have copied what differs: instances, drawn rects, inh cold, atlas pages (set RUNE_PAINT_KEEP_STRICT=1 to panic)
-.................... 20/38
-page_automation::security_authorization_before_execution_and_boundaries --- FAILED
-..rune: unkeyed sibling shift under "inline-root/agent-layer/agent-laid/agent-card/agent-held/agent-face-card/#0/#1/agent-scroll" (2 -> 1 unkeyed children; reused "inline-root/agent-layer/agent-laid/agent-card/agent-held/agent-face-card/#0/#1/agent-scroll/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
-...............
+rune: `poll` blocked 9 ms (CPU 1 ms) on the main thread: move IO off it with `rune::Latest` or a thread. (debug builds only; RUNE_PERF_WARN=0 silences)
+..rune: paint keep (scroll): inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll/agent-folders/folder-block-4/folder-children-4/tab-cell-6/tab-6/#0/#0 would have copied what differs: instances, drawn rects, inh cold, atlas pages (set RUNE_PAINT_KEEP_STRICT=1 to panic)
+..................rune: unkeyed sibling shift under "inline-root/agent-layer/agent-laid/agent-card/agent-held/agent-face-card/#0/#1/agent-scroll" (2 -> 1 unkeyed children; reused "inline-root/agent-layer/agent-laid/agent-card/agent-held/agent-face-card/#0/#1/agent-scroll/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+....... 27/38
+page_automation::security_weigh_revalidation_type_submit_url_mutation_and_non_risky_mutation --- FAILED
+...... 34/38
+page_automation::security_an_approved_link_is_gone_on_every_path_where_the_press_does_not_happen --- FAILED
+...
 failures:
 
----- page_automation::security_authorization_before_execution_and_boundaries stdout ----
+---- page_automation::security_weigh_revalidation_type_submit_url_mutation_and_non_risky_mutation stdout ----
 
-thread 'page_automation::security_authorization_before_execution_and_boundaries' (59411611) panicked at crates/app/tests/engine_replay/page_automation.rs:1885:124:
-called `Result::unwrap()` on an `Err` value: Empty
+thread 'page_automation::security_weigh_revalidation_type_submit_url_mutation_and_non_risky_mutation' (59493533) panicked at crates/app/tests/engine_replay/page_automation.rs:2087:33:
+mutated-to-harmless fails closed: Empty
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
+---- page_automation::security_an_approved_link_is_gone_on_every_path_where_the_press_does_not_happen stdout ----
+
+thread 'page_automation::security_an_approved_link_is_gone_on_every_path_where_the_press_does_not_happen' (59493527) panicked at crates/app/tests/engine_replay/page_automation.rs:3008:9:
+the button is harmless after the second yes: nothing is left in flight
+
 
 failures:
-    page_automation::security_authorization_before_execution_and_boundaries
+    page_automation::security_an_approved_link_is_gone_on_every_path_where_the_press_does_not_happen
+    page_automation::security_weigh_revalidation_type_submit_url_mutation_and_non_risky_mutation
 
-test result: FAILED. 37 passed; 1 failed; 0 ignored; 0 measured; 290 filtered out; finished in 6.62s
+test result: FAILED. 36 passed; 2 failed; 0 ignored; 0 measured; 290 filtered out; finished in 6.79s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

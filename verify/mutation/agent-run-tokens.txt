@@ -1,16 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-core --lib agent_run && sh verify/cargo-test.sh -q -p lointain-core --lib cli:: && sh verify/cargo-test.sh -q -p lointain-core --test cli_parse && sh verify/cargo-test.sh -q -p lointain --test whole_app -- cli_ipc:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- folders:: sleeping_tabs::working_set && sh verify/cargo-test.sh -q -p lointain-core --lib agent_policy::
 mutate agent-run-tokens
 files crates/core/src/agent_run.rs, crates/core/src/agent_policy.rs, crates/app/src/ipc.rs, crates/app/src/state/events.rs, crates/app/src/sleep.rs, crates/core/src/model/archive.rs, crates/core/src/cli.rs, crates/app/src/agent_rows.rs
-planted 27 edits from the list you wrote.
+planted 26 edits from the list you wrote.
 killed    26. The check failed on a planted defect.
-survived  1. The check passed with the defect in place.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     26 of 27 caught of the defects that ran, 96.3%.
-
-survivors. Each is a defect the check did not notice.
-  crates/app/src/ipc.rs:1596  edit: goto takes an agent to any address
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     26 of 26 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -30,7 +25,6 @@ every defect
   killed    crates/core/src/agent_policy.rs:190  edit: the refusal says which part was wrong. exit 101
   killed    crates/app/src/ipc.rs:868  edit: a page step in flight outlives its run. exit 101
   killed    crates/app/src/ipc.rs:750  edit: the run's tag stays for the person's next command. exit 101
-  survived  crates/app/src/ipc.rs:1596  edit: goto takes an agent to any address
   killed    crates/core/src/agent_policy.rs:324  edit: folders open takes an agent to any address. exit 101
   killed    crates/app/src/ipc.rs:92  edit: every run gets the same token. exit 101
   killed    crates/app/src/ipc.rs:2224  edit: an agent run starts in private browsing. exit 101

@@ -10486,3 +10486,5 @@ ts	id	event	commit	hash	note	result
 2027-01-01T23:28:42Z	ui-idle-no-work	run	759f156d	4ee43b90b616451c	exit 0, 3.7 s	holds
 2027-01-01T23:28:46Z	ui-idle-no-work	sync	759f156d	4ee43b90b616451c	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
 2027-01-01T23:28:46Z	ui-idle-no-work	run	759f156d	4ee43b90b616451c	exit 0, 1 s	holds
+2027-01-01T23:37:24Z	agent-security-gates	mutate	f9536f8e	018a3b702c4f8053	killed 56, survived 0, invalid 0. 56 planted. Report in verify/mutation/agent-security-gates.txt	killed 56 of 56
+2027-01-01T23:43:04Z	agent-run-tokens	mutate	f9536f8e	a6d9d2cb4bb0769c	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/agent-run-tokens.txt	killed 26 of 26
