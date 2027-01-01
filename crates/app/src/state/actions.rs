@@ -365,11 +365,7 @@ impl State {
                 }
                 self.held.seal();
                 for &t in &closed {
-                    self.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
-                    if self.pages.is_live(t) {
-                        self.engine.send(Command::CloseTab(t.0));
-                    }
-                    self.forget_tab(t, false);
+                    self.close_and_forget_tab(t, false);
                 }
                 // Its logins go with it: cookies now, the jar's folder at the next start.
                 self.let_jar_go(jar);
@@ -726,7 +722,7 @@ impl State {
             }
             t.loading = preview.loading;
         }
-        self.promote_page(preview.key, id, preview.private, preview.jar, &clean, preview.secure);
+        self.promote_preview_page(preview.key, id, preview.private, preview.jar, &clean, preview.secure);
         if space != self.b.active_space {
             let _ = self.b.switch_space(space);
         }
@@ -802,23 +798,6 @@ impl State {
         }
     }
 
-    /// Turns a preview's live page (`from`) into tab `id`'s page, keeping its scroll and history,
-    /// when it lives in the tab's jar. Otherwise (the space it lands in has other logins) the
-    /// preview closes and the tab opens its address afresh in its own jar.
-    fn promote_page(&mut self, from: lointain_engine::TabKey, id: TabId, private: bool, jar: u64, url: &str, secure: bool) {
-        let made_in = if private { None } else { Some(lointain_core::JarId(jar)) };
-        if self.b.tab_jar(id) == made_in {
-            self.note_page_jar(id, made_in);
-            self.pages.set_secure(id, secure);
-            self.engine.send(Command::PromoteTab { from, to: id.0 });
-        } else {
-            self.engine.send(Command::CloseTab(from));
-            self.create_page(id, url::with_pdf_navpanes_hidden(url));
-        }
-        self.sleep.woke(id);
-        self.sync_tab_audio_mute(id);
-    }
-
     /// Promotes the standalone lightweight external window into a real tab in a normal (non-private)
     /// space of the main browser window, leaving any open Private session isolated and intact.
     pub fn promote_quick_preview(&mut self, tx: &mut Tx) -> Option<TabId> {
@@ -841,7 +820,7 @@ impl State {
             }
             t.loading = quick.loading;
         }
-        self.promote_page(quick.key, id, false, quick.jar, &clean, quick.secure);
+        self.promote_preview_page(quick.key, id, false, quick.jar, &clean, quick.secure);
         if space != self.b.active_space {
             let _ = self.b.switch_space(space);
         }

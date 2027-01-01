@@ -322,16 +322,7 @@ impl State {
     /// in view again at once, in their new jar. Call after tabs move between spaces (a drop, the
     /// bar's "Move tab to", an undo). Returns how many pages it reopened or let go.
     pub fn rehome_pages(&mut self) -> usize {
-        let moved: Vec<TabId> = self.pages.live_jars().filter(|&(id, jar)| self.b.tab(id).is_some() && self.b.tab_jar(id) != jar).map(|(id, _)| id).collect();
-        for &id in &moved {
-            crate::sleep::let_page_go(self, id);
-        }
-        let view = crate::sleep::in_view(self);
-        for id in view.into_iter().flatten().filter(|id| moved.contains(id)) {
-            self.ensure_engine_tab(id);
-            self.engine.send(Command::FocusPage(id.0));
-        }
-        moved.len()
+        self.rehome_mismatched_pages()
     }
 
     /// A move's toast: "Moved to Work · reloaded with Work's logins" when a page was open (it

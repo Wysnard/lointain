@@ -341,37 +341,13 @@ pub fn ago(secs: f64) -> String {
 /// again in another cookie jar, `jars.rs`). False when the tab has no page.
 pub(crate) fn let_page_go(s: &mut State, id: TabId) -> bool {
     let now = s.sleep.now();
-    put_to_sleep(s, id, now)
+    s.sleep_live_page(id, now)
 }
 
-/// Lets `id`'s page go and keeps its row: closes the page, and forgets what belonged to the
-/// page (back and forward, a failed load, a typed address). The title, the icon and a cached
-/// Snapshot stay. False when the tab has no page.
+/// Lets `id`'s page go and keeps its row: delegates to the unified Sleep lifecycle transition
+/// (`State::sleep_live_page`). False when the tab has no page.
 fn put_to_sleep(s: &mut State, id: TabId, clock: f64) -> bool {
-    if s.pages.take_live(id).is_none() {
-        return false;
-    }
-    s.engine.send(Command::CloseTab(id.0));
-    let z = &mut s.sleep;
-    let seen = z.away.remove(&id).unwrap_or(clock);
-    z.last_seen.insert(id, seen);
-    z.retry.remove(&id);
-    z.asked.remove(&id);
-    z.cap_asked.remove(&id);
-    z.now = clock;
-    // One tab fewer to wait for: the earliest deadline is worked out again at the next poll.
-    z.stale = true;
-    s.link_status.clear_tab(id);
-    crate::find::on_page_gone(s, id);
-    s.forget_tab_visits(id);
-    s.audio.on_tab_slept(id);
-    if let Some(t) = s.b.tab_mut(id) {
-        t.loading = false;
-    }
-    if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
-        eprintln!("[sleep] tab={} asleep", id.0);
-    }
-    true
+    s.sleep_live_page(id, clock)
 }
 
 /// What came of sending a tab to sleep.

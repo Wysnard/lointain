@@ -990,8 +990,7 @@ impl State {
                     .filter(|id| !browser.tab(*id).is_some_and(|t| t.open))
                     .collect();
                 for id in to_close {
-                    self.engine.send(lointain_engine::Command::CloseTab(id.0));
-                    self.forget_tab(id, browser.tab(id).is_some());
+                    self.close_and_forget_tab(id, browser.tab(id).is_some());
                 }
                 self.b = browser;
                 self.bring_back_held(None);

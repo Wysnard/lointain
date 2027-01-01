@@ -181,26 +181,8 @@ impl State {
     /// the kept page's key, for whatever can bring the tab back. Call before what the app knows of
     /// the tab is forgotten.
     pub(crate) fn hold_or_close(&mut self, before: &Tab, slot: usize) -> Option<TabKey> {
+        let page = self.detach_for_hold(before)?;
         let id = before.id;
-        // Atomically take the live page record (clearing all 9 page-lifetime fields including
-        // recovery, pending, zoom, secure, nav, transient_download, and hint_questions).
-        let Some(page) = self.pages.take_live(id) else {
-            self.engine.send(Command::CloseTab(id.0));
-            return None;
-        };
-        let had_find = self.find.tab == Some(id);
-        self.link_status.clear_tab(id);
-        crate::find::on_page_gone(self, id);
-        // The last private page takes the session with it: nothing of it may wait.
-        let session_over = self.b.space(before.space).is_some_and(|s| s.private && s.is_empty());
-        let broken = page.meta.recovery.is_some();
-        if session_over || broken {
-            self.engine.send(Command::CloseTab(id.0));
-            return None;
-        }
-        if had_find {
-            self.engine.send(Command::StopFinding(id.0));
-        }
         self.held.seq += 1;
         let key = HELD_BASE + self.held.seq;
         self.engine.send(Command::HoldTab { tab: id.0, hold: key, req: self.held.seq });
@@ -352,38 +334,19 @@ impl State {
 
     /// Makes the kept page `h` tab `id`'s page, as it was.
     fn give_page(&mut self, h: Held, id: TabId) {
-        // A tab has one page: a newer one is set aside before this (`set_newer_page_aside`).
-        crate::sleep::let_page_go(self, id); // sweep: allow, defensive: every caller set a newer page aside, so there is none
-        self.engine.send(Command::PromoteTab { from: h.key, to: id.0 });
-        self.pages.install_live(id, crate::pages::LivePage::restored(h.jar, h.nav, h.secure, h.zoom));
-        if let Some(t) = self.b.tab_mut(id) {
-            t.url = h.url;
-            t.title = h.title;
-            t.loading = h.loading;
-        }
-        match h.icon {
-            Some(i) => {
-                self.favicons.insert(id, i);
-            }
-            None => {
-                self.favicons.remove(&id);
-            }
-        }
-        match h.icon_origin {
-            Some(o) => {
-                self.favicon_origin.insert(id, o);
-            }
-            None => {
-                self.favicon_origin.remove(&id);
-            }
-        }
-        self.hover_preview.on_tab_navigated(id);
-        self.sleep.woke(id);
-        self.audio.restore_sound(id, h.sound);
-        self.sync_tab_audio_mute(id);
-        if crate::sleep::in_view(self).contains(&Some(id)) {
-            self.shown = None;
-        }
+        self.install_restored_page(
+            id,
+            crate::page_lifecycle::RestoredPage {
+                from: h.key,
+                page: crate::pages::LivePage::restored(h.jar, h.nav, h.secure, h.zoom),
+                url: h.url,
+                title: h.title,
+                loading: h.loading,
+                icon: h.icon,
+                icon_origin: h.icon_origin,
+                sound: h.sound,
+            },
+        );
     }
 
     /// Before a kept link takes an earlier page back: the page it was opened with since goes the
@@ -394,7 +357,6 @@ impl State {
         }
         let Some((tab, kind)) = self.b.tab(id).cloned().zip(self.kind_of(id)) else { return };
         let page = self.hold_or_close(&tab, 0);
-        self.forget_tab_visits(id);
         self.note_closed(&tab, kind, true, page);
         self.held.seal();
     }

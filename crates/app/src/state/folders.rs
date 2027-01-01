@@ -780,34 +780,6 @@ impl State {
     /// Drops all per-tab runtime state for `id`. Pass `keep_icon = true` when a kept or pinned
     /// tab's page closed while its link remains in the sidebar.
     pub(crate) fn forget_tab(&mut self, id: TabId, keep_icon: bool) {
-        self.pages.remove(id);
-        if !keep_icon {
-            self.favicons.remove(&id);
-            self.favicon_origin.remove(&id);
-        }
-        self.hinted.retain(|(t, _)| *t != id);
-        self.link_status.clear_tab(id);
-        crate::find::on_page_gone(self, id);
-        self.forget_tab_visits(id);
-        if self.hovered == Some(id) {
-            self.hovered = None;
-        }
-        if self.focused_tab == Some(id) {
-            self.focused_tab = None;
-        }
-        if self.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id)) {
-            self.dismiss_tab_menu_quiet();
-        }
-        if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
-            self.close_site_info();
-        }
-        if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
-            self.close_zoom_popover();
-        }
-        self.nav_history.forget_tab(id);
-        self.sync_nav_history_host();
-        self.hover_preview.on_tab_closed(id);
-        self.sleep.forget(id);
-        self.audio.forget_tab(id);
+        self.forget_tab_state(id, keep_icon);
     }
 }

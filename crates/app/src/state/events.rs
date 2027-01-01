@@ -26,6 +26,10 @@ impl State {
         if self.on_held_event(&e) {
             return self.on_shelf() && matches!(e, E::Busy { .. });
         }
+        // Nor is an ephemeral LinkPreview or QuickPreview page.
+        if let Some(redraw) = self.on_preview_event(&e) {
+            return redraw;
+        }
         match e {
             E::Ready => {
                 // Chromium's start-up may install its own link handler: take it back.
@@ -38,26 +42,6 @@ impl State {
             }
             E::Url(k, u) => {
                 let u = url::strip_pdf_navpanes(&u);
-                if let Some(p) = &mut self.link_preview
-                    && p.key == k
-                {
-                    if p.url != u && !u.is_empty() && !u.starts_with("chrome-error:") && !url::is_internal(&u) {
-                        p.url = u;
-                        p.failed = false;
-                        return true;
-                    }
-                    return false;
-                }
-                if let Some(q) = &mut self.quick_preview
-                    && q.key == k
-                {
-                    if q.url != u && !u.is_empty() && !u.starts_with("chrome-error:") && !url::is_internal(&u) {
-                        q.url = u;
-                        q.failed = false;
-                        return true;
-                    }
-                    return false;
-                }
                 let id = TabId(k);
                 if !self.has_live_page(id) {
                     return false;
@@ -117,28 +101,10 @@ impl State {
                 self.sync_site_info_on_navigation(id, &u);
             }
             E::Title(k, title) => {
-                if !title.is_empty() {
-                    self.pages.take_transient_download(TabId(k));
-                }
-                if let Some(p) = &mut self.link_preview
-                    && p.key == k
-                {
-                    if p.title != title {
-                        p.title = title;
-                        return true;
-                    }
-                    return false;
-                }
-                if let Some(q) = &mut self.quick_preview
-                    && q.key == k
-                {
-                    if q.title != title {
-                        q.title = title;
-                        return true;
-                    }
-                    return false;
-                }
                 let id = TabId(k);
+                if !title.is_empty() {
+                    self.pages.take_transient_download(id);
+                }
                 if !self.has_live_page(id) {
                     return false;
                 }
@@ -163,22 +129,6 @@ impl State {
                 }
             }
             E::Loading { tab, loading, back, forward, secure } => {
-                if let Some(p) = &mut self.link_preview
-                    && p.key == tab
-                {
-                    let changed = p.loading != loading || p.secure != secure;
-                    p.loading = loading;
-                    p.secure = secure;
-                    return changed;
-                }
-                if let Some(q) = &mut self.quick_preview
-                    && q.key == tab
-                {
-                    let changed = q.loading != loading || q.secure != secure;
-                    q.loading = loading;
-                    q.secure = secure;
-                    return changed;
-                }
                 let id = TabId(tab);
                 if !self.has_live_page(id) {
                     return false;
@@ -418,9 +368,6 @@ impl State {
             }
             E::Found { tab, count, active, last } => crate::find::on_found(self, tab, count, active, last),
             E::PageFocused(k) => {
-                if engine::is_preview_key(k) {
-                    return false;
-                }
                 if self.engine.page_is_key(k) && crate::sidebar_keys::page_took_keys(self, tx) {
                     return false;
                 }
@@ -465,20 +412,6 @@ impl State {
                 }
             }
             E::Crashed(k) => {
-                if let Some(p) = &mut self.link_preview
-                    && p.key == k
-                {
-                    p.loading = false;
-                    p.failed = true;
-                    return true;
-                }
-                if let Some(q) = &mut self.quick_preview
-                    && q.key == k
-                {
-                    q.loading = false;
-                    q.failed = true;
-                    return true;
-                }
                 let id = TabId(k);
                 if !self.has_live_page(id) {
                     return false;
@@ -504,10 +437,7 @@ impl State {
             }
             E::CrashedDetail { tab, status, code, error } => {
                 let id = TabId(tab);
-                let live_tab = self.has_live_page(id);
-                let live_preview = self.link_preview.as_ref().is_some_and(|p| p.key == tab)
-                    || self.quick_preview.as_ref().is_some_and(|q| q.key == tab);
-                if !live_tab && !live_preview {
+                if !self.has_live_page(id) {
                     return false;
                 }
                 let private = self.b.private_space().is_some();
@@ -518,28 +448,14 @@ impl State {
                         code: (code != 0).then_some(code),
                     },
                 );
-                if live_tab
-                    && let Some(rec) = self.pages.recovery_mut(id)
-                {
+                if let Some(rec) = self.pages.recovery_mut(id) {
                     return rec.apply_crash_detail(&status, code, &error);
                 }
                 return false;
             }
             E::Loaded(k) => {
-                self.pages.take_transient_download(TabId(k));
-                if let Some(p) = &mut self.link_preview
-                    && p.key == k
-                {
-                    p.failed = false;
-                    return false;
-                }
-                if let Some(q) = &mut self.quick_preview
-                    && q.key == k
-                {
-                    q.failed = false;
-                    return false;
-                }
                 let id = TabId(k);
+                self.pages.take_transient_download(id);
                 if !self.has_live_page(id) {
                     return false;
                 }
@@ -549,20 +465,6 @@ impl State {
                 self.ask_signed_in_elsewhere(id);
             }
             E::LoadFailed(k, u) => {
-                if let Some(p) = &mut self.link_preview
-                    && p.key == k
-                {
-                    p.loading = false;
-                    p.failed = true;
-                    return true;
-                }
-                if let Some(q) = &mut self.quick_preview
-                    && q.key == k
-                {
-                    q.loading = false;
-                    q.failed = true;
-                    return true;
-                }
                 let id = TabId(k);
                 if !self.has_live_page(id) {
                     return false;
@@ -640,13 +542,7 @@ impl State {
                 self.open_link_preview(Some(TabId(from)), &url, private, tx);
             }
             E::LinkPreviewEscape { key } => {
-                if self.link_preview.as_ref().is_some_and(|p| p.key == key) {
-                    return self.dismiss_link_preview(tx);
-                }
-                if self.quick_preview.as_ref().is_some_and(|q| q.key == key) {
-                    return self.dismiss_quick_preview(tx);
-                }
-                return false;
+                return self.dismiss_preview_by_key(key, tx);
             }
             E::LinkStatus { tab, url, pointer } => {
                 return crate::link_status::on_status(self, TabId(tab), url, pointer);
@@ -656,21 +552,6 @@ impl State {
             }
             E::Closed(k) => {
                 self.link_status.clear_tab(TabId(k));
-                if self.link_preview.as_ref().is_some_and(|p| p.key == k) {
-                    self.link_preview = None;
-                    self.hide_preview_overlay();
-                    if let Some(id) = self.b.current().active
-                        && !self.is_native_tab(id)
-                    {
-                        self.engine.send(Command::FocusPage(id.0));
-                    }
-                    return true;
-                }
-                if self.quick_preview.as_ref().is_some_and(|q| q.key == k) {
-                    self.quick_preview = None;
-                    self.hide_quick_window();
-                    return true;
-                }
                 // Only a tab that currently has a live page can close itself (`window.close()`,
                 // or an extension closing its shadow tab). An app-initiated `CloseTab` detaches
                 // the closing page in `crates/engine`, and any late or trace-replayed `Closed`

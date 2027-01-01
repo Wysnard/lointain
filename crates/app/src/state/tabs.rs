@@ -590,11 +590,6 @@ impl State {
     /// its closed tabs, and goes back to the space it was opened from.
     pub fn end_private(&mut self) {
         self.link_status.clear();
-        self.nav_history.clear_private_icons();
-        self.close_nav_history();
-        if self.link_preview.as_ref().is_some_and(|p| p.private) {
-            self.close_link_preview_quiet();
-        }
         self.peek.hide_now();
         self.dismiss_tab_menu_quiet();
         self.focused_tab = None;
@@ -619,18 +614,8 @@ impl State {
         let Some(pid) = self.b.private_space() else { return };
         let Ok(closed) = self.b.end_private() else { return };
         crate::spaces_footer::reveal_active(self);
-        self.hover_preview.on_private_ended(&closed);
-        self.audio.on_private_ended(&closed);
         self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
-        for t in &closed {
-            if self.pages.is_live(*t) {
-                self.engine.send(Command::CloseTab(t.0));
-            }
-            self.forget_tab(*t, false);
-        }
-        // Nothing of the session waits to come back either.
-        self.release_held_private();
-        self.engine.send(Command::EndPrivate);
+        self.teardown_private_pages(&closed);
         self.closed.retain(|c| c.tab.space != pid);
         // Words typed into find on a private page are not kept for the next ⌘F.
         self.find = Default::default();
@@ -681,9 +666,7 @@ impl State {
         // A page whose tab now belongs to a space with another cookie jar (a move that did not
         // reopen it, such as a whole folder's) is let go here and made again in its own jar:
         // a page shown is always in its space's jar.
-        if self.pages.jar(id).is_some_and(|jar| jar != self.b.tab_jar(id)) {
-            crate::sleep::let_page_go(self, id);
-        }
+        self.rehome_tab_if_mismatched(id);
         if !self.engine_live || self.pages.is_live(id) || self.is_native_tab(id) {
             return;
         }
