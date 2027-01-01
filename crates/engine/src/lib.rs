@@ -208,7 +208,7 @@ pub fn is_run_tab(key: TabKey) -> bool {
 
 /// What the left list says of a page goes with it. A page held for a closed tab keeps saving
 /// nothing if it saved nothing, and the tab's own entry stays for the next page under that id,
-/// which may be a new one.
+/// which may be a new one. A kept page that comes back brings its own past, even none.
 fn rekey_left_tab(from: TabKey, to: TabKey) {
     let restricted = saves_nothing(from);
     let mut left = LEFT_TABS.lock().unwrap();
@@ -218,6 +218,8 @@ fn rekey_left_tab(from: TabKey, to: TabKey) {
         }
     } else if let Some(acted) = left.remove(&from) {
         left.insert(to, acted);
+    } else if is_held_key(from) {
+        left.remove(&to);
     }
 }
 
@@ -2373,7 +2375,8 @@ pub fn hold_tab(key: TabKey, hold: TabKey, req: u64) {
 pub fn close_tab(key: TabKey) {
     // A page still waiting to be made never is.
     QUEUED.with(|q| q.borrow_mut().retain(|(k, _, _)| *k != key));
-    // A kept page that goes takes its restriction with it. A tab's own is the app's to lift.
+    // A kept page that goes takes its restriction with it. A tab's own stays, for the next page
+    // under its id.
     if is_held_key(key) {
         LEFT_TABS.lock().unwrap().remove(&key);
     }
@@ -4220,7 +4223,7 @@ mod tests {
         assert_eq!(queued(), Vec::<TabKey>::new(), "a closed page is never made");
         assert!(!PENDING_SITE_CDP.lock().unwrap().contains_key(&usage_id));
 
-        // A tab's place in the left list is the app's to lift, not a close's.
+        // A tab's place in the left list outlives its close.
         assert!(LEFT_TABS.lock().unwrap().remove(&to).is_some());
         DOWNLOAD_TABS.lock().unwrap().remove(&9901);
     }
@@ -4403,6 +4406,14 @@ mod tests {
         promote_tab(held_key, tab);
         set_run_tabs(vec![]);
         assert!(saves_nothing(tab));
+
+        // A kept link whose page was kept before a run used the tab: it comes back as it was.
+        let tab = 504;
+        promote_tab(tab, held_key);
+        set_run_tabs(vec![tab]);
+        set_run_tabs(vec![]);
+        promote_tab(held_key, tab);
+        assert!(!saves_nothing(tab), "the page that comes back decides");
     }
 
     #[test]
