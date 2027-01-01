@@ -675,7 +675,7 @@ fn deliver_fs_notes_for_window(w: &AnyObject, entering: bool) {
 /// Screen drags the parent window out of full screen on `Escape` and leaves its top-left traffic
 /// light buttons missing. Instead, tab windows stay `FullScreenAuxiliary`, ignore
 /// `toggleFullScreen:`, and Lointain sizes them to full screen via
-/// `DisplayHandler::on_fullscreen_mode_change`. Standalone `POPUP` windows keep their normal
+/// `DisplayHandler::on_fullscreen_mode_change`. Standalone `PageKey::Popup` windows keep their normal
 /// behaviour.
 fn keep_page_out_of_full_screen(child: &NSWindow) {
     use objc2::runtime::{AnyClass, Imp, Sel};

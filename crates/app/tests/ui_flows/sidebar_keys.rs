@@ -1,6 +1,7 @@
 //! The keys in the sidebar (`crates/app/src/sidebar_keys.rs`): where they start, what each does to
 //! a row, and that no letter lands anywhere else, however the sidebar loses them.
 
+use crate::common::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -48,7 +49,7 @@ fn demo() -> Demo {
     let folder = s.b.create_folder(sp, "Trip", Section::Regular, &ids[2..4]).unwrap();
     let loose = s.b.current().tabs.clone();
     s.b.select_tab(loose[0]).unwrap();
-    replay.borrow_mut().world = World { key_page: Some(loose[0].0), ..World::default() };
+    replay.borrow_mut().world = World { key_page: Some(loose[0].into()), ..World::default() };
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
     let mut rt = App::new(lointain::spec()).headless_runtime((1280.0, 900.0), Env::new(true, 1.0));
     rt.frame(0.0);
@@ -130,7 +131,7 @@ fn escape_gives_the_keys_back_to_the_page_and_the_same_key_does_too() {
     for again in [false, true] {
         let mut d = demo();
         d.enter();
-        let before = d.sent(Command::FocusPage(d.loose[0].0));
+        let before = d.sent(Command::FocusPage(d.loose[0].into()));
         if again {
             d.rt.key(KeyEvent { key: Key::Command('s'), mods: Mods { cmd: true, alt: true, ..Default::default() } });
             d.frames();
@@ -138,7 +139,7 @@ fn escape_gives_the_keys_back_to_the_page_and_the_same_key_does_too() {
             d.key(Key::Escape);
         }
         assert_eq!(d.row(), None);
-        assert_eq!(d.sent(Command::FocusPage(d.loose[0].0)), before + 1);
+        assert_eq!(d.sent(Command::FocusPage(d.loose[0].into())), before + 1);
         assert_eq!(d.focused(), None, "no row keeps the focus");
         assert!(has_key(&d.rt, "spaces"));
         d.letter("l");
@@ -170,7 +171,7 @@ fn return_opens_a_tab_and_opens_or_closes_a_folder() {
     d.key(Key::Down);
     d.key(Key::Enter);
     assert_eq!(d.rt.state.b.current().active, Some(d.loose[1]));
-    assert_eq!((d.row(), d.sent(Command::FocusPage(d.loose[1].0))), (None, 1), "its page has the keys");
+    assert_eq!((d.row(), d.sent(Command::FocusPage(d.loose[1].into()))), (None, 1), "its page has the keys");
 
     let mut d = demo();
     d.enter();
@@ -307,8 +308,8 @@ fn a_hidden_sidebar_shows_for_the_keys_and_hides_again() {
             }
             _ => {
                 let mut r = d.replay.borrow_mut();
-                r.world = World { key_page: Some(d.loose[0].0), pressed_ago: Some(0.02), ..World::default() };
-                r.deliver(Event::PageFocused(d.loose[0].0));
+                r.world = World { key_page: Some(d.loose[0].into()), pressed_ago: Some(0.02), ..World::default() };
+                r.deliver(Event::PageFocused(d.loose[0].into()));
                 drop(r);
                 d.frames();
             }
@@ -331,8 +332,8 @@ fn a_page_takes_the_keys_by_a_click_and_never_by_loading() {
     // We had just acted, or the page is loading: taken back.
     let focused_itself = |d: &mut Demo| {
         let ui = d.sent(Command::FocusUi);
-        d.replay.borrow_mut().world.key_page = Some(page);
-        d.replay.borrow_mut().deliver(Event::PageFocused(page));
+        d.replay.borrow_mut().world.key_page = Some(tab_page(page));
+        d.replay.borrow_mut().deliver(Event::PageFocused(tab_page(page)));
         d.rt.frame(1.0 / 60.0);
         d.replay.borrow_mut().world.key_page = None;
         d.frames();
@@ -350,8 +351,8 @@ fn a_page_takes_the_keys_by_a_click_and_never_by_loading() {
 
     let mut d = demo();
     d.enter();
-    d.replay.borrow_mut().world = World { key_page: Some(page), pressed_ago: Some(0.05), ..World::default() };
-    d.replay.borrow_mut().deliver(Event::PageFocused(page));
+    d.replay.borrow_mut().world = World { key_page: Some(tab_page(page)), pressed_ago: Some(0.05), ..World::default() };
+    d.replay.borrow_mut().deliver(Event::PageFocused(tab_page(page)));
     d.frames();
     assert_eq!(d.row(), None);
     d.letter("l");
@@ -400,7 +401,7 @@ fn letters_never_reach_a_row_once_the_keys_are_elsewhere() {
             "rename" => assert_eq!(d.rt.state.renaming.as_ref().unwrap().1.text, "lk"),
             "folder-rename" => assert_eq!(d.rt.state.folder_editor.as_ref().unwrap().input.text, "lk"),
             // Coming back to the app, the page has the keys.
-            "app" | "hide" => assert!(d.sent(Command::FocusPage(d.loose[0].0)) >= 1, "{how}"),
+            "app" | "hide" => assert!(d.sent(Command::FocusPage(d.loose[0].into())) >= 1, "{how}"),
             _ => {}
         }
     }
@@ -455,7 +456,7 @@ fn the_key_works_from_the_bar_and_from_find() {
         d.frames();
         assert!(!d.rt.state.bar.open && d.row() == Some(Row::Tab(d.loose[0])), "{open}");
         d.key(Key::Escape);
-        assert_eq!(d.replay.borrow().sent.last(), Some(&Command::FocusPage(d.loose[0].0)));
+        assert_eq!(d.replay.borrow().sent.last(), Some(&Command::FocusPage(d.loose[0].into())));
     }
 }
 

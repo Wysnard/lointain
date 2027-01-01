@@ -238,7 +238,7 @@ fn cached_previews_only_no_cdp_no_private_thumbnails_no_waking_sleeping_tabs() {
             "switcher must never trigger CDP screenshot captures: {sent_after:?}"
         );
         assert!(
-            !sent_after.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == sleeping.0)),
+            !sent_after.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == sleeping.into())),
             "previewing and canceling must never wake a sleeping tab: {sent_after:?}"
         );
     }

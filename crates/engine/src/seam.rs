@@ -25,7 +25,7 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Event, PermissionSetting, SitePermission, TabKey};
+use crate::{Event, PermissionSetting, SitePermission, PageKey};
 
 // ---- Commands, host calls and the Engine trait -------------------------------------------------
 
@@ -33,7 +33,7 @@ use crate::{Event, PermissionSetting, SitePermission, TabKey};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PopoverOver {
     /// The page of a tab on screen, which the popup sees as its current tab.
-    Page(TabKey),
+    Page(PageKey),
     /// The place of the page in a Space with none on screen (Settings, History, no tab), by the
     /// Space's jar. The popup's current tab is a blank one.
     Space(u64),
@@ -47,14 +47,14 @@ pub enum Command {
     /// profile). Added without raising [`TRACE_FORMAT`]: jar 0 is left out of a trace line, so
     /// older traces read the same and a first space's flow writes the same line as before.
     CreateTab {
-        tab: TabKey,
+        tab: PageKey,
         url: String,
         #[serde(default, skip_serializing_if = "is_original_jar")]
         jar: u64,
     },
     /// A tab in the private session: its own in-memory cookie jar and cache, shared only with
     /// the other private tabs of the same session, never with normal tabs or a later session.
-    CreatePrivateTab { tab: TabKey, url: String },
+    CreatePrivateTab { tab: PageKey, url: String },
     /// Ends the private session: its pages are closed already; its cookie jar is let go, so
     /// the next private tab starts a fresh one.
     EndPrivate,
@@ -62,12 +62,12 @@ pub enum Command {
     /// are closed already): its cookies are deleted at once, and its folder at the next start.
     /// Jar 0, the original profile, only loses its cookies.
     DropJar(u64),
-    Navigate { tab: TabKey, url: String },
-    CloseTab(TabKey),
-    Back(TabKey),
-    Forward(TabKey),
-    Reload(TabKey),
-    FetchFavicon { tab: TabKey, url: String },
+    Navigate { tab: PageKey, url: String },
+    CloseTab(PageKey),
+    Back(PageKey),
+    Forward(PageKey),
+    Reload(PageKey),
+    FetchFavicon { tab: PageKey, url: String },
     /// Light (`Some(false)`) or dark (`Some(true)`) pages, or `None` to follow the Mac.
     SetColorScheme(Option<bool>),
     /// Whether Chromium offers to save passwords, in every space's jar.
@@ -77,24 +77,24 @@ pub enum Command {
     ReleaseJar(u64),
     /// Find in page: a new search (`next: false`), or the next or previous match of the same
     /// one. Empty text stops finding.
-    Find { tab: TabKey, text: String, forward: bool, next: bool },
+    Find { tab: PageKey, text: String, forward: bool, next: bool },
     /// Ends find in page and clears its highlights.
-    StopFinding(TabKey),
+    StopFinding(PageKey),
     /// Gives a page the keyboard (after the bar closes, a tab opens or is picked).
-    FocusPage(TabKey),
+    FocusPage(PageKey),
     /// Gives the browser window the keyboard (no page to give it to).
     FocusUi,
     /// Zoom in (1), out (-1) or back to 100% (0).
-    Zoom { tab: TabKey, dir: i32 },
-    Print(TabKey),
-    DevTools(TabKey),
+    Zoom { tab: PageKey, dir: i32 },
+    Print(PageKey),
+    DevTools(PageKey),
     /// Stops a loading page.
-    Stop(TabKey),
+    Stop(PageKey),
     CancelDownload(u32),
     PauseDownload(u32),
     ResumeDownload(u32),
     /// Starts a download of `url` through `tab`'s host without navigating the page.
-    StartDownload { tab: TabKey, url: String },
+    StartDownload { tab: PageKey, url: String },
     /// Brings Lointain to the front (a link from another app).
     Activate,
     /// An extension's popup over a page, or over a Space with none on screen. [`Engine::open_popover`]
@@ -103,22 +103,22 @@ pub enum Command {
     ClosePopover,
     /// A Chrome DevTools Protocol command for page automation (`Runtime.evaluate`, `Input.*`,
     /// `Page.captureScreenshot`, …). Answered by [`Event::CdpResult`].
-    Cdp { id: u64, tab: TabKey, method: String, params: String },
+    Cdp { id: u64, tab: PageKey, method: String, params: String },
     /// Inspects origin-bound permissions and real site data (cookies + origin storage) for `tab`
     /// in its own RequestContext (normal or private).
-    InspectSite { tab: TabKey, origin: String, url: String, req: u64 },
+    InspectSite { tab: PageKey, origin: String, url: String, req: u64 },
     /// Sets one origin-bound permission in `tab`'s RequestContext and reads back the real state.
     SetSitePermission {
-        tab: TabKey,
+        tab: PageKey,
         origin: String,
         permission: SitePermission,
         setting: PermissionSetting,
         req: u64,
     },
     /// Resets Camera, Microphone, Location and Notifications for `origin` in `tab`'s RequestContext.
-    ResetSitePermissions { tab: TabKey, origin: String, req: u64 },
+    ResetSitePermissions { tab: PageKey, origin: String, req: u64 },
     /// Clears real cookies and origin-bound site storage for `origin` in `tab`'s RequestContext.
-    ClearSiteData { tab: TabKey, origin: String, url: String, req: u64 },
+    ClearSiteData { tab: PageKey, origin: String, url: String, req: u64 },
     /// Asks whether `tab`'s page is busy (playing sound or video, using the camera or the
     /// microphone, or the source of a running download), before the app lets it go to sleep.
     /// Answered by [`Event::Busy`] with the same `req`. A page that cannot answer (a dialog
@@ -126,34 +126,34 @@ pub enum Command {
     ///
     /// Added without raising [`TRACE_FORMAT`]: an older build refuses a trace line with a
     /// command or an event it does not know, with the line's number; it does not misread it.
-    AskBusy { tab: TabKey, req: u64 },
+    AskBusy { tab: PageKey, req: u64 },
     /// Which of `jars` (other Spaces' cookie jars) hold a cookie for `url`'s origin: answered by
     /// [`Event::CookiesElsewhere`] with the same `req`. Only presence is read; jars whose
     /// profile no page has opened this session are not looked at. Added without raising
     /// [`TRACE_FORMAT`].
-    CookiesElsewhere { tab: TabKey, url: String, jars: Vec<u64>, req: u64 },
+    CookiesElsewhere { tab: PageKey, url: String, jars: Vec<u64>, req: u64 },
     /// Whether `jar` holds at least one `HttpOnly` cookie for `url`'s origin: answered by
     /// [`Event::SessionCookies`] with the same `req`. Used by the agent egress gate.
-    HasSessionCookies { tab: TabKey, url: String, jar: u64, req: u64 },
+    HasSessionCookies { tab: PageKey, url: String, jar: u64, req: u64 },
     /// Mutes (`true`) or unmutes (`false`) `tab`'s audio output in Chromium
     /// (`CefBrowserHost::SetAudioMuted`). Answered with no event.
-    SetAudioMuted { tab: TabKey, muted: bool },
+    SetAudioMuted { tab: PageKey, muted: bool },
     /// The person closed `tab`, and Undo may bring it back: its live page goes on under the key
-    /// `hold` (from [`crate::HELD_BASE`] up), out of sight and muted, and is asked if it is busy.
+    /// `hold` (a [`crate::PageKey::Held`]), out of sight and muted, and is asked if it is busy.
     /// Answered as [`Command::AskBusy`] is, for `hold`. Then the app lets the page go
     /// ([`Command::CloseTab`] of `hold`) or gives it back ([`Command::PromoteTab`] from `hold`).
     /// Added without raising [`TRACE_FORMAT`], as `AskBusy` was.
-    HoldTab { tab: TabKey, hold: TabKey, req: u64 },
+    HoldTab { tab: PageKey, hold: PageKey, req: u64 },
     /// Gives a live page another key without reloading, preserving its WebContents, scroll
     /// position, navigation history, and DOM state: an ephemeral preview (`from`) made a real tab
     /// (`to`), or a closed tab's page brought back by Undo ([`Command::HoldTab`]).
-    PromoteTab { from: TabKey, to: TabKey },
+    PromoteTab { from: PageKey, to: PageKey },
     /// Reads the true per-tab Chromium navigation history stack for `tab` (`Page.getNavigationHistory`).
     /// Answered by [`Event::NavHistory`] with the same `req`.
-    NavHistory { tab: TabKey, req: u64 },
+    NavHistory { tab: PageKey, req: u64 },
     /// Jumps directly to a specific entry in `tab`'s Chromium navigation stack
     /// (`Page.navigateToHistoryEntry`), preserving both back and forward history in the same tab.
-    NavHistoryJump { tab: TabKey, entry_id: i32 },
+    NavHistoryJump { tab: PageKey, entry_id: i32 },
     /// Executes a native Chromium context-menu command (`RunContextMenuCallback::cont`) for the
     /// active page context menu request `req`.
     PageMenuCommand { req: u64, command_id: i32 },
@@ -161,7 +161,7 @@ pub enum Command {
     /// Chromium command.
     PageMenuCancel { req: u64 },
     /// Opens DevTools inspecting the DOM element at `(x, y)` (page DIPs) inside `tab`.
-    InspectElement { tab: TabKey, x: i32, y: i32 },
+    InspectElement { tab: PageKey, x: i32, y: i32 },
 }
 
 /// The windows and settings around the pages: where the page window sits, the bar's overlay,
@@ -172,7 +172,7 @@ pub enum Command {
 pub enum Host {
     /// Shows this tab's page window at this rect of the browser window (`None`: no page), and
     /// with a split its partner's beside it. The first is the focused page (the popup's).
-    Show(Option<TabKey>, [f64; 4], Option<(TabKey, [f64; 4])>),
+    Show(Option<PageKey>, [f64; 4], Option<(PageKey, [f64; 4])>),
     /// The command bar's window was put over the browser window, and takes the keys (`true`), or taken
     /// away.
     Overlay(u32, bool),
@@ -186,7 +186,7 @@ pub enum Host {
     /// Active bottom-left dodge zone `(tab, [x, y, w, h])` in browser-window top-left content
     /// coordinates while a hovered link status pill is visible (`None` when hidden). Used by
     /// AppKit `pointer_moved` to emit `Event::LinkStatusDodge` only on overlap transitions.
-    StatusDodgeZone(Option<(TabKey, [f64; 4])>),
+    StatusDodgeZone(Option<(PageKey, [f64; 4])>),
     /// Gives the keyboard to the agent's window: the person opened its card.
     AgentKeys(u32),
     /// What is drawn in this overlay window has moved: macOS takes its shadow again. It takes one by
@@ -209,7 +209,7 @@ pub enum Host {
     /// The pages agents' runs work in (all of them, each time): downloads refused, no window of
     /// their own, and nothing asked of the person while out of view. A page that leaves the
     /// list still saves nothing until the person clicks or types in it, or sends it somewhere.
-    RunTabs(Vec<TabKey>),
+    RunTabs(Vec<PageKey>),
     /// Moves the browser window (a restored place).
     SetWindowFrame([f64; 4]),
     CornerRadius(f64),
@@ -235,11 +235,11 @@ pub enum Host {
     /// Currently pinned tab keys (`Placement::Pinned`), sent only when the pinned set changes so
     /// CEF's synchronous navigation handlers can route outbound pinned-tab clicks to Link Preview
     /// without flashing or navigating the source page.
-    PinnedTabs(Vec<TabKey>),
+    PinnedTabs(Vec<PageKey>),
     /// Attaches a live CEF preview browser (`tab`) as a child of `host_window` (either the in-app
     /// Link Preview overlay or the standalone lightweight external window) at `rect` (top-left
     /// content-view coordinates of `host_window`) with bottom-rounded `corner_radius`.
-    ShowPreview { host_window: u32, tab: Option<TabKey>, rect: [f64; 4], corner_radius: f64 },
+    ShowPreview { host_window: u32, tab: Option<PageKey>, rect: [f64; 4], corner_radius: f64 },
     /// Shows (or hides) the standalone lightweight browser window for external macOS HTTP(S) URLs.
     QuickWindow(u32, Option<[f64; 4]>),
     /// Brings a specific Rune window to the front and gives it keyboard focus.
@@ -275,7 +275,7 @@ pub trait Engine {
     /// Lointain is the active app.
     fn app_active(&self) -> bool;
     /// This tab's page window has the keyboard.
-    fn page_is_key(&self, tab: TabKey) -> bool;
+    fn page_is_key(&self, tab: PageKey) -> bool;
     /// Seconds since a mouse button last went down in one of the app's windows, or None when none
     /// has. It tells a page that took the keys because the person clicked it from one Chromium
     /// focused by itself.
@@ -456,7 +456,7 @@ impl Engine for Cef {
         crate::app_active()
     }
 
-    fn page_is_key(&self, tab: TabKey) -> bool {
+    fn page_is_key(&self, tab: PageKey) -> bool {
         crate::page_is_key(tab)
     }
 
@@ -585,7 +585,7 @@ pub struct World {
     /// Lointain is the active app (default yes).
     pub app_active: bool,
     /// The tab whose page window has the keyboard.
-    pub key_page: Option<TabKey>,
+    pub key_page: Option<PageKey>,
     /// The browser window's frame; `None` (default) as when there is no window.
     pub window_frame: Option<[f64; 4]>,
     /// The browser window's size in full screen, where it has no `window_frame` (default: not in it).
@@ -703,7 +703,7 @@ impl Engine for SharedReplay {
         self.0.borrow().app_active()
     }
 
-    fn page_is_key(&self, tab: TabKey) -> bool {
+    fn page_is_key(&self, tab: PageKey) -> bool {
         self.0.borrow().page_is_key(tab)
     }
 
@@ -786,7 +786,7 @@ impl Engine for Replay {
         self.world.app_active
     }
 
-    fn page_is_key(&self, tab: TabKey) -> bool {
+    fn page_is_key(&self, tab: PageKey) -> bool {
         self.world.key_page == Some(tab)
     }
 
@@ -888,7 +888,7 @@ impl<E: Engine> Engine for Recorder<E> {
         self.inner.app_active()
     }
 
-    fn page_is_key(&self, tab: TabKey) -> bool {
+    fn page_is_key(&self, tab: PageKey) -> bool {
         self.inner.page_is_key(tab)
     }
 
@@ -1072,11 +1072,11 @@ pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), ti
             }
             Step::Got(want) if window_only(want) => {}
             // App-initiated `CloseTab` silences the closing page so live Chromium no longer echoes
-            // `Event::Closed(k)` (except internal singletons `SWEEPER` and `MANAGER`). Recorded
+            // `Event::Closed(k)` (except internal singletons `PageKey::Sweeper` and `PageKey::Manager`). Recorded
             // traces that predate silencing still keep their `Closed` line unedited.
             Step::Got(Event::Closed(k))
                 if matches!(after, Some(Command::CloseTab(t)) if t == *k)
-                    && !crate::is_hidden_helper(*k) => {}
+                    && !k.is_hidden_helper() => {}
             // Non-final Find progress (`last: false`) is timing-dependent in Chromium's PDFium
             // plugin (under load it can skip `count: 0, last: false` and emit the final match
             // directly). When the trace checks the final `last: true` result for the same tab
@@ -1121,7 +1121,7 @@ pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), ti
 }
 
 /// The tab whose page this command starts loading, if it starts a load.
-fn starts_load(c: &Command) -> Option<TabKey> {
+fn starts_load(c: &Command) -> Option<PageKey> {
     match c {
         Command::CreateTab { tab, .. } | Command::CreatePrivateTab { tab, .. } | Command::Navigate { tab, .. } | Command::Back(tab) | Command::Forward(tab) | Command::Reload(tab) => Some(*tab),
         _ => None,
@@ -1154,7 +1154,7 @@ pub fn record(commands: &[Command], engine: &mut dyn Engine, turn: impl FnMut(),
 pub fn record_expecting(commands: &[Command], engine: &mut dyn Engine, mut turn: impl FnMut(), quiet: std::time::Duration, max: std::time::Duration, failing_url: Option<&str>) -> Recording {
     struct Wait {
         ready: bool,
-        load: Option<TabKey>,
+        load: Option<PageKey>,
     }
     #[allow(clippy::too_many_arguments)]
     fn settle(rec: &mut Recording, engine: &mut dyn Engine, turn: &mut impl FnMut(), mut wait: Wait, after: &str, quiet: std::time::Duration, max: std::time::Duration, failing_url: Option<&str>) {
@@ -1196,6 +1196,7 @@ pub fn record_expecting(commands: &[Command], engine: &mut dyn Engine, mut turn:
 
 #[cfg(test)]
 mod tests {
+    use crate::page_key::tab;
     use super::*;
 
     const TRACE: &str = r#"
@@ -1209,7 +1210,7 @@ mod tests {
 "#;
 
     fn create() -> Command {
-        Command::CreateTab { tab: 1, url: "https://example.com/".into(), jar: 0 }
+        Command::CreateTab { tab: tab(1), url: "https://example.com/".into(), jar: 0 }
     }
 
     #[test]
@@ -1225,11 +1226,11 @@ mod tests {
         let mut r = Replay::new(parse_trace(TRACE).unwrap());
         r.take_events();
         r.send(create());
-        assert_eq!(r.take_events(), vec![Event::Url(1, "https://example.com/".into()), Event::Title(1, "Example Domain".into())]);
+        assert_eq!(r.take_events(), vec![Event::Url(tab(1), "https://example.com/".into()), Event::Title(tab(1), "Example Domain".into())]);
         assert!(!r.finished());
-        r.send(Command::Reload(1));
+        r.send(Command::Reload(tab(1)));
         assert!(!r.finished(), "not finished while an answer waits to be taken");
-        assert_eq!(r.take_events(), vec![Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: false }]);
+        assert_eq!(r.take_events(), vec![Event::Loading { tab: tab(1), loading: false, back: false, forward: false, secure: false }]);
         assert!(r.finished(), "every step played");
         assert!(r.mismatches.is_empty());
     }
@@ -1238,15 +1239,15 @@ mod tests {
     fn an_unexpected_command_is_a_mismatch_and_moves_nothing() {
         let mut r = Replay::new(parse_trace(TRACE).unwrap());
         r.take_events();
-        r.send(Command::Back(1));
-        assert_eq!(r.mismatches, vec![Mismatch { expected: Some(create()), got: Command::Back(1) }]);
+        r.send(Command::Back(tab(1)));
+        assert_eq!(r.mismatches, vec![Mismatch { expected: Some(create()), got: Command::Back(tab(1)) }]);
         assert_eq!(r.take_events(), vec![], "nothing released");
         assert_eq!(r.expected(), Some(&create()), "cursor did not move");
         // Past the end, every command is a mismatch too.
         r.send(create());
-        r.send(Command::Reload(1));
-        r.send(Command::Reload(1));
-        assert_eq!(r.mismatches.last(), Some(&Mismatch { expected: None, got: Command::Reload(1) }));
+        r.send(Command::Reload(tab(1)));
+        r.send(Command::Reload(tab(1)));
+        assert_eq!(r.mismatches.last(), Some(&Mismatch { expected: None, got: Command::Reload(tab(1)) }));
         assert_eq!(r.sent.len(), 4, "every command is kept");
     }
 
@@ -1270,7 +1271,7 @@ mod tests {
         rec.take_events();
         rec.send(create());
         rec.take_events();
-        rec.send(Command::Reload(1));
+        rec.send(Command::Reload(tab(1)));
         rec.take_events();
         let text = String::from_utf8(buf.0.borrow().clone()).unwrap();
         assert_eq!(parse_trace(&text).unwrap(), steps);
@@ -1301,8 +1302,8 @@ mod tests {
     fn check_allows_extra_events() {
         let steps = parse_trace(TRACE).unwrap();
         let mut noisy = steps.clone();
-        noisy.insert(3, Step::Got(Event::PageFocused(1)));
-        noisy.insert(3, Step::Got(Event::Title(1, "loading…".into())));
+        noisy.insert(3, Step::Got(Event::PageFocused(tab(1))));
+        noisy.insert(3, Step::Got(Event::Title(tab(1), "loading…".into())));
         let mut engine = Replay::new(noisy);
         assert_eq!(check(&steps, &mut engine, || {}, ms(50)).missing, None);
     }
@@ -1321,9 +1322,9 @@ mod tests {
         let mut engine = Replay::new(changed);
         let r = check(&steps, &mut engine, || {}, ms(50));
         let m = r.missing.expect("a changed title is caught");
-        assert!(matches!(m.expected, Event::Title(1, ref t) if t == "Example Domain"));
-        assert!(matches!(m.after, Some(Command::CreateTab { tab: 1, .. })));
-        assert!(r.received.contains(&Event::Title(1, "Renamed".into())));
+        assert!(matches!(m.expected, Event::Title(PageKey::Tab(lointain_core::TabId(1)), ref t) if t == "Example Domain"));
+        assert!(matches!(m.after, Some(Command::CreateTab { tab: PageKey::Tab(lointain_core::TabId(1)), .. })));
+        assert!(r.received.contains(&Event::Title(tab(1), "Renamed".into())));
     }
 
     /// Events out of the trace's order do not count as matching it.
@@ -1341,7 +1342,7 @@ mod tests {
     #[test]
     fn check_does_not_ask_for_focus_events() {
         let mut steps = parse_trace(TRACE).unwrap();
-        steps.push(Step::Got(Event::PageFocused(1)));
+        steps.push(Step::Got(Event::PageFocused(tab(1))));
         let mut engine = Replay::new(parse_trace(TRACE).unwrap());
         assert_eq!(check(&steps, &mut engine, || {}, ms(50)).missing, None);
     }
@@ -1397,12 +1398,12 @@ mod tests {
     fn unanswered_commands_are_named() {
         let steps = parse_trace(TRACE).unwrap();
         assert!(unanswered(&steps).is_empty(), "{:?}", unanswered(&steps));
-        assert!(!Command::Zoom { tab: 1, dir: 1 }.has_no_answer());
-        let mut more = vec![steps[0].clone(), Step::Sent(Command::FocusPage(1)), Step::Sent(Command::Zoom { tab: 1, dir: 1 })];
+        assert!(!Command::Zoom { tab: tab(1), dir: 1 }.has_no_answer());
+        let mut more = vec![steps[0].clone(), Step::Sent(Command::FocusPage(tab(1))), Step::Sent(Command::Zoom { tab: tab(1), dir: 1 })];
         more.extend(steps[1..].iter().cloned()); // a FocusPage right before CreateTab and its load
-        more.push(Step::Sent(Command::FocusPage(1)));
+        more.push(Step::Sent(Command::FocusPage(tab(1))));
         more.push(Step::Sent(Command::FocusUi));
-        more.push(Step::Got(Event::PageFocused(1)));
+        more.push(Step::Got(Event::PageFocused(tab(1))));
         assert_eq!(unanswered(&more), vec![("FocusPage".to_string(), 2), ("FocusUi".to_string(), 1)]);
     }
 
@@ -1412,20 +1413,20 @@ mod tests {
     fn check_does_not_match_pre_command_events_after_command() {
         let want = vec![
             Step::Got(Event::Ready),
-            Step::Sent(Command::Reload(1)),
-            Step::Got(Event::Title(1, "After".into())),
+            Step::Sent(Command::Reload(tab(1))),
+            Step::Got(Event::Title(tab(1), "After".into())),
         ];
         // Engine emits Title("After") BEFORE Reload is even sent, and emits nothing after Reload.
         let premature = vec![
             Step::Got(Event::Ready),
-            Step::Got(Event::Title(1, "After".into())),
-            Step::Sent(Command::Reload(1)),
+            Step::Got(Event::Title(tab(1), "After".into())),
+            Step::Sent(Command::Reload(tab(1))),
         ];
         let mut engine = Replay::new(premature);
         let r = check(&want, &mut engine, || {}, ms(20));
         assert_eq!(
             r.missing.as_ref().map(|m| &m.expected),
-            Some(&Event::Title(1, "After".into())),
+            Some(&Event::Title(tab(1), "After".into())),
             "pre-command Title must not satisfy post-command expectation"
         );
     }
@@ -1438,18 +1439,18 @@ mod tests {
         let want = vec![
             Step::Sent(Command::SetColorScheme(None)),
             Step::Got(Event::Ready),
-            Step::Sent(Command::CreateTab { tab: 3, url: "https://www.gnu.org".into(), jar: 0 }),
-            Step::Sent(Command::FocusPage(3)),
-            Step::Got(Event::Title(3, "GNU".into())),
+            Step::Sent(Command::CreateTab { tab: tab(3), url: "https://www.gnu.org".into(), jar: 0 }),
+            Step::Sent(Command::FocusPage(tab(3))),
+            Step::Got(Event::Title(tab(3), "GNU".into())),
         ];
         // Engine queues Ready before SetColorScheme, and queues Title right after CreateTab
         // before FocusPage is sent — matching real Chromium timing on `open-page-live.jsonl`.
         let actual = vec![
             Step::Got(Event::Ready),
             Step::Sent(Command::SetColorScheme(None)),
-            Step::Sent(Command::CreateTab { tab: 3, url: "https://www.gnu.org".into(), jar: 0 }),
-            Step::Got(Event::Title(3, "GNU".into())),
-            Step::Sent(Command::FocusPage(3)),
+            Step::Sent(Command::CreateTab { tab: tab(3), url: "https://www.gnu.org".into(), jar: 0 }),
+            Step::Got(Event::Title(tab(3), "GNU".into())),
+            Step::Sent(Command::FocusPage(tab(3))),
         ];
         let mut engine = Replay::new(actual);
         let r = check(&want, &mut engine, || {}, ms(50));
@@ -1470,14 +1471,14 @@ mod tests {
     fn check_fails_on_a_failed_load_it_was_not_shown() {
         let steps = parse_trace(TRACE).unwrap();
         let mut bad = steps.clone();
-        bad.insert(3, Step::Got(Event::LoadFailed(1, "https://example.com/".into())));
+        bad.insert(3, Step::Got(Event::LoadFailed(tab(1), "https://example.com/".into())));
         let mut engine = Replay::new(bad);
         let r = check(&steps, &mut engine, || {}, ms(50));
-        assert_eq!(r.trouble, Some(Event::LoadFailed(1, "https://example.com/".into())));
+        assert_eq!(r.trouble, Some(Event::LoadFailed(tab(1), "https://example.com/".into())));
         let mut crash = steps.clone();
-        crash.insert(3, Step::Got(Event::Crashed(1)));
+        crash.insert(3, Step::Got(Event::Crashed(tab(1))));
         let mut engine = Replay::new(crash);
-        assert_eq!(check(&steps, &mut engine, || {}, ms(50)).trouble, Some(Event::Crashed(1)));
+        assert_eq!(check(&steps, &mut engine, || {}, ms(50)).trouble, Some(Event::Crashed(tab(1))));
     }
 
     /// A crash after the trace's last event is seen too.
@@ -1485,9 +1486,9 @@ mod tests {
     fn check_sees_a_crash_after_the_last_event() {
         let steps = parse_trace(TRACE).unwrap();
         let mut late = steps.clone();
-        late.push(Step::Got(Event::Crashed(1)));
+        late.push(Step::Got(Event::Crashed(tab(1))));
         let mut engine = Replay::new(late);
-        assert_eq!(check(&steps, &mut engine, || {}, ms(50)).trouble, Some(Event::Crashed(1)));
+        assert_eq!(check(&steps, &mut engine, || {}, ms(50)).trouble, Some(Event::Crashed(tab(1))));
     }
 
     /// The busy question and its answer are trace steps like any other: a replay releases the
@@ -1497,7 +1498,7 @@ mod tests {
     fn the_busy_question_and_its_answer_replay_and_record() {
         let text = "{\"got\":\"Ready\"}\n{\"sent\":{\"AskBusy\":{\"tab\":4,\"req\":7}}}\n{\"got\":{\"Busy\":{\"tab\":4,\"req\":7,\"busy\":true}}}\n";
         let steps = parse_trace(text).unwrap();
-        let ask = Command::AskBusy { tab: 4, req: 7 };
+        let ask = Command::AskBusy { tab: tab(4), req: 7 };
         assert_eq!(steps[1], Step::Sent(ask.clone()));
         assert!(!ask.has_no_answer());
         assert!(unanswered(&steps).is_empty());
@@ -1505,11 +1506,11 @@ mod tests {
         let mut r = Replay::new(steps.clone());
         r.take_events();
         // Another request's number is not the expected question: nothing is released.
-        r.send(Command::AskBusy { tab: 4, req: 8 });
+        r.send(Command::AskBusy { tab: tab(4), req: 8 });
         assert_eq!(r.mismatches.len(), 1);
         assert_eq!(r.take_events(), vec![]);
         r.send(ask.clone());
-        assert_eq!(r.take_events(), vec![Event::Busy { tab: 4, req: 7, busy: true }]);
+        assert_eq!(r.take_events(), vec![Event::Busy { tab: tab(4), req: 7, busy: true }]);
         assert!(r.finished());
 
         // Written as read: the same lines come back from a recording of the replay.
@@ -1525,10 +1526,10 @@ mod tests {
     #[test]
     fn an_expected_failed_load_is_recorded() {
         let failing = "{\"got\":\"Ready\"}\n{\"sent\":{\"CreateTab\":{\"tab\":1,\"url\":\"http://127.0.0.1:1/\"}}}\n{\"got\":{\"LoadFailed\":[1,\"http://127.0.0.1:1/\"]}}\n{\"got\":{\"Loading\":{\"tab\":1,\"loading\":false,\"back\":false,\"forward\":false}}}\n";
-        let commands = vec![Command::CreateTab { tab: 1, url: "http://127.0.0.1:1/".into(), jar: 0 }];
+        let commands = vec![Command::CreateTab { tab: tab(1), url: "http://127.0.0.1:1/".into(), jar: 0 }];
         let rec = record_expecting(&commands, &mut Replay::new(parse_trace(failing).unwrap()), || {}, ms(1), ms(100), Some("http://127.0.0.1:1/"));
         assert!(rec.problems.is_empty(), "{:?}", rec.problems);
-        assert!(rec.steps.contains(&Step::Got(Event::LoadFailed(1, "http://127.0.0.1:1/".into()))));
+        assert!(rec.steps.contains(&Step::Got(Event::LoadFailed(tab(1), "http://127.0.0.1:1/".into()))));
         // Only that address may fail: another failed load is still a problem.
         let rec = record_expecting(&commands, &mut Replay::new(parse_trace(failing).unwrap()), || {}, ms(1), ms(100), Some("http://127.0.0.1:2/"));
         assert_eq!(rec.problems.len(), 1, "{:?}", rec.problems);
@@ -1538,16 +1539,16 @@ mod tests {
     fn check_allows_skipped_non_final_find_progress_when_final_matches() {
         let trace = vec![
             Step::Got(Event::Ready),
-            Step::Sent(Command::Find { tab: 3, text: "ALPHA".into(), forward: true, next: false }),
-            Step::Got(Event::Found { tab: 3, count: 0, active: 0, last: false }),
-            Step::Got(Event::Found { tab: 3, count: 1, active: 0, last: false }),
-            Step::Got(Event::Found { tab: 3, count: 1, active: 0, last: true }),
+            Step::Sent(Command::Find { tab: tab(3), text: "ALPHA".into(), forward: true, next: false }),
+            Step::Got(Event::Found { tab: tab(3), count: 0, active: 0, last: false }),
+            Step::Got(Event::Found { tab: tab(3), count: 1, active: 0, last: false }),
+            Step::Got(Event::Found { tab: tab(3), count: 1, active: 0, last: true }),
         ];
         // Engine skips the intermediate count:0 progress frame and emits only the final match.
         let mut ok_engine = Replay::new(vec![
             Step::Got(Event::Ready),
-            Step::Sent(Command::Find { tab: 3, text: "ALPHA".into(), forward: true, next: false }),
-            Step::Got(Event::Found { tab: 3, count: 1, active: 0, last: true }),
+            Step::Sent(Command::Find { tab: tab(3), text: "ALPHA".into(), forward: true, next: false }),
+            Step::Got(Event::Found { tab: tab(3), count: 1, active: 0, last: true }),
         ]);
         let r = check(&trace, &mut ok_engine, || {}, ms(50));
         assert!(r.missing.is_none() && r.trouble.is_none(), "skipped non-final Find must still pass when final matches: {r:?}");
@@ -1555,12 +1556,12 @@ mod tests {
         // Wrong final count still fails.
         let mut wrong_engine = Replay::new(vec![
             Step::Got(Event::Ready),
-            Step::Sent(Command::Find { tab: 3, text: "ALPHA".into(), forward: true, next: false }),
-            Step::Got(Event::Found { tab: 3, count: 2, active: 0, last: true }),
+            Step::Sent(Command::Find { tab: tab(3), text: "ALPHA".into(), forward: true, next: false }),
+            Step::Got(Event::Found { tab: tab(3), count: 2, active: 0, last: true }),
         ]);
         let r = check(&trace, &mut wrong_engine, || {}, ms(20));
         assert!(
-            matches!(r.missing, Some(Missing { expected: Event::Found { tab: 3, count: 1, active: 0, last: true }, .. })),
+            matches!(r.missing, Some(Missing { expected: Event::Found { tab: PageKey::Tab(lointain_core::TabId(3)), count: 1, active: 0, last: true }, .. })),
             "mismatched final Find result must fail: {r:?}"
         );
     }

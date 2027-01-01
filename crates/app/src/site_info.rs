@@ -9,6 +9,7 @@
 //! the active tab's own CEF `RequestContext` (preserving normal vs. private profile isolation and
 //! never allowing permission grants on insecure origins).
 
+use lointain_engine::PageKey;
 use crate::look::Text;
 use lointain_core::TabId;
 use lointain_core::url;
@@ -272,7 +273,7 @@ impl State {
             space: jar_space(self, site.tab),
         });
         let cmd = Command::InspectSite {
-            tab: site.tab.0,
+            tab: site.tab.into(),
             origin: site.origin,
             url: site.url,
             req,
@@ -327,7 +328,7 @@ impl State {
             info.error = None;
         }
         let cmd = Command::SetSitePermission {
-            tab: tab.0,
+            tab: tab.into(),
             origin,
             permission,
             setting,
@@ -354,7 +355,7 @@ impl State {
             info.error = None;
         }
         let cmd = Command::ResetSitePermissions {
-            tab: tab.0,
+            tab: tab.into(),
             origin,
             req,
         };
@@ -380,7 +381,7 @@ impl State {
             info.error = None;
         }
         let cmd = Command::ClearSiteData {
-            tab: tab.0,
+            tab: tab.into(),
             origin,
             url,
             req,
@@ -392,14 +393,14 @@ impl State {
     /// Applies an engine `SitePermissions` answer if it matches the open panel's tab, origin, and req.
     pub fn on_site_permissions(
         &mut self,
-        tab: u64,
+        page: PageKey,
         origin: &str,
         req: u64,
         permissions: Option<SitePermissions>,
         error: Option<String>,
     ) -> bool {
         let Some(info) = &mut self.site_info else { return false };
-        if info.tab.0 != tab || info.origin != origin || info.req != req {
+        if Some(info.tab) != page.tab() || info.origin != origin || info.req != req {
             return false;
         }
         info.permissions = permissions;
@@ -408,9 +409,9 @@ impl State {
     }
 
     /// Applies an engine `SiteCookies` answer if it matches the open panel's tab, origin, and req.
-    pub fn on_site_cookies(&mut self, tab: u64, origin: &str, req: u64, count: Option<u32>) -> bool {
+    pub fn on_site_cookies(&mut self, page: PageKey, origin: &str, req: u64, count: Option<u32>) -> bool {
         let Some(info) = &mut self.site_info else { return false };
-        if info.tab.0 != tab || info.origin != origin || info.req != req {
+        if Some(info.tab) != page.tab() || info.origin != origin || info.req != req {
             return false;
         }
         info.cookies = Some(count);
@@ -418,9 +419,9 @@ impl State {
     }
 
     /// Applies an engine `SiteStorage` answer if it matches the open panel's tab, origin, and req.
-    pub fn on_site_storage(&mut self, tab: u64, origin: &str, req: u64, bytes: Option<u64>) -> bool {
+    pub fn on_site_storage(&mut self, page: PageKey, origin: &str, req: u64, bytes: Option<u64>) -> bool {
         let Some(info) = &mut self.site_info else { return false };
-        if info.tab.0 != tab || info.origin != origin || info.req != req {
+        if Some(info.tab) != page.tab() || info.origin != origin || info.req != req {
             return false;
         }
         info.storage_bytes = Some(bytes);
@@ -430,7 +431,7 @@ impl State {
     /// Applies an engine `SiteDataCleared` answer if it matches the open panel's tab, origin, and req.
     pub fn on_site_data_cleared(
         &mut self,
-        tab: u64,
+        page: PageKey,
         origin: &str,
         req: u64,
         ok: bool,
@@ -439,7 +440,7 @@ impl State {
         error: Option<String>,
     ) -> bool {
         let Some(info) = &mut self.site_info else { return false };
-        if info.tab.0 != tab || info.origin != origin || info.req != req {
+        if Some(info.tab) != page.tab() || info.origin != origin || info.req != req {
             return false;
         }
         info.clearing = false;

@@ -133,6 +133,7 @@ pub(crate) fn termination_status_summary(status: TerminationStatus) -> &'static 
 
 #[cfg(test)]
 mod recovery_tests {
+    use crate::page_key::tab;
     use super::*;
 
     #[test]
@@ -171,7 +172,7 @@ mod recovery_tests {
     #[test]
     fn recovery_detail_events_round_trip_without_breaking_legacy_traces() {
         let d = Event::LoadFailedDetail {
-            tab: 3,
+            tab: tab(3),
             url: "https://fieldnotes.travel/".into(),
             code: -105,
             error: "ERR_NAME_NOT_RESOLVED".into(),
@@ -179,7 +180,7 @@ mod recovery_tests {
         assert_eq!(serde_json::from_str::<Event>(&serde_json::to_string(&d).unwrap()).unwrap(), d);
 
         let c = Event::CrashedDetail {
-            tab: 3,
+            tab: tab(3),
             status: "The page process crashed.".into(),
             code: 11,
             error: String::new(),
@@ -189,8 +190,8 @@ mod recovery_tests {
         // Legacy trace events still deserialize cleanly.
         assert_eq!(
             serde_json::from_str::<Event>(r#"{"LoadFailed":[3,"http://127.0.0.1:1/nothing.html"]}"#).unwrap(),
-            Event::LoadFailed(3, "http://127.0.0.1:1/nothing.html".into())
+            Event::LoadFailed(tab(3), "http://127.0.0.1:1/nothing.html".into())
         );
-        assert_eq!(serde_json::from_str::<Event>(r#"{"Crashed":3}"#).unwrap(), Event::Crashed(3));
+        assert_eq!(serde_json::from_str::<Event>(r#"{"Crashed":3}"#).unwrap(), Event::Crashed(tab(3)));
     }
 }

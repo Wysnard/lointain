@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use cef::{Browser, BrowserHost, BrowserView, ImplBrowser, ImplBrowserHost, ImplView, browser_view_get_for_browser};
 
 use crate::site_cdp::{PENDING_SITE_CDP, SiteCdpOp, next_site_cdp_id};
-use crate::{TabKey, page};
+use crate::{PageKey, page};
 
 const WHITE: u32 = 0xFF_FF_FF_FF;
 
@@ -31,7 +31,7 @@ pub fn set_loading_colour(colour: Option<[u8; 3]>) {
 }
 
 /// The ground of `key` as it is now, for Chromium to be given again when it changes it by itself.
-pub(crate) fn ground(key: TabKey) -> u32 {
+pub(crate) fn ground(key: PageKey) -> u32 {
     let waits = page::existing(key, |p| p.waiting.is_some()) == Some(true);
     match *COLOUR.lock().unwrap() {
         Some([r, g, b]) if waits => 0xFF << 24 | u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b),
@@ -40,7 +40,7 @@ pub(crate) fn ground(key: TabKey) -> u32 {
 }
 
 /// The page `key` was just made: nothing of its site is there yet.
-pub(crate) fn begin(key: TabKey, view: &BrowserView) {
+pub(crate) fn begin(key: PageKey, view: &BrowserView) {
     let colored = COLOUR.lock().unwrap().is_some();
     page::update(key, |p| p.waiting = Some(WaitingPage { arrived: false, colored, main_frame: None }));
     let ground = ground(key);
@@ -50,14 +50,14 @@ pub(crate) fn begin(key: TabKey, view: &BrowserView) {
 }
 
 /// Asks Chromium to say when the page first paints, in a dark window only: nothing waits in a light one.
-pub(crate) fn watch(key: TabKey, host: &BrowserHost) {
+pub(crate) fn watch(key: PageKey, host: &BrowserHost) {
     if COLOUR.lock().unwrap().is_some() {
         send(key, host, "Page.enable", serde_json::json!({}));
         send(key, host, "Page.setLifecycleEventsEnabled", serde_json::json!({ "enabled": true }));
     }
 }
 
-fn send(key: TabKey, host: &BrowserHost, method: &str, params: serde_json::Value) {
+fn send(key: PageKey, host: &BrowserHost, method: &str, params: serde_json::Value) {
     let id = next_site_cdp_id();
     PENDING_SITE_CDP.lock().unwrap().insert(id, SiteCdpOp::FirstPaint { tab: key });
     let msg = serde_json::json!({ "id": id, "method": method, "params": params }).to_string();
@@ -67,7 +67,7 @@ fn send(key: TabKey, host: &BrowserHost, method: &str, params: serde_json::Value
 }
 
 /// The site of `key` answered, at `url`. The empty page every tab starts on is not a site.
-pub(crate) fn arrived(key: TabKey, url: &str) {
+pub(crate) fn arrived(key: PageKey, url: &str) {
     if !url.is_empty() && url != "about:blank" {
         page::existing(key, |p| p.waiting.as_mut().map(|w| w.arrived = true));
     }
@@ -75,7 +75,7 @@ pub(crate) fn arrived(key: TabKey, url: &str) {
 
 /// Processes a DevTools `Page.*` event for `key`, recording the DevTools main-frame id from
 /// `Page.frameNavigated` and returning `true` when the main frame reports `firstPaint`.
-pub(crate) fn on_dev_tools_event(key: TabKey, method: &str, params: &[u8]) -> bool {
+pub(crate) fn on_dev_tools_event(key: PageKey, method: &str, params: &[u8]) -> bool {
     if method == "Page.frameNavigated" {
         if let Ok(v) = serde_json::from_slice::<serde_json::Value>(params)
             && v["frame"].get("parentId").is_none_or(|p| p.is_null())
@@ -112,7 +112,7 @@ fn should_reset(was: u32, was_colored: bool) -> bool {
 
 /// The page `key` painted, or its load ended with nothing to paint: if its site is there, its ground is
 /// white from now on, as the web expects (even if the window switched to light mode meanwhile).
-pub(crate) fn painted(key: TabKey, browser: &mut Browser, reason: &str) {
+pub(crate) fn painted(key: PageKey, browser: &mut Browser, reason: &str) {
     let was = ground(key);
     let Some(was_colored) = settle(key) else {
         return;
@@ -134,39 +134,40 @@ pub(crate) fn painted(key: TabKey, browser: &mut Browser, reason: &str) {
 }
 
 /// Stops waiting for a site that has arrived; returns `Some(was_colored)` when it was waited for.
-fn settle(key: TabKey) -> Option<bool> {
+fn settle(key: PageKey) -> Option<bool> {
     page::existing(key, |p| p.waiting.take_if(|w| w.arrived).map(|w| w.colored)).flatten()
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::page_key::tab;
     use super::*;
 
     #[test]
     fn a_page_waits_on_the_colour_until_its_site_has_painted() {
         const GREY: u32 = 0xFF_25_25_28;
-        assert_eq!(ground(7), WHITE);
-        page::update(7, |p| p.waiting = Some(WaitingPage { arrived: false, colored: true, main_frame: None }));
-        assert_eq!(ground(7), WHITE, "in the light");
+        assert_eq!(ground(tab(7)), WHITE);
+        page::update(tab(7), |p| p.waiting = Some(WaitingPage { arrived: false, colored: true, main_frame: None }));
+        assert_eq!(ground(tab(7)), WHITE, "in the light");
         set_loading_colour(Some([0x25, 0x25, 0x28]));
-        assert_eq!((ground(7), ground(8)), (GREY, WHITE), "only the page that waits");
-        arrived(7, "about:blank");
-        assert!(settle(7).is_none() && ground(7) == GREY, "the empty page it starts on paints too");
-        arrived(7, "https://dark.example/");
-        assert_eq!(ground(7), GREY, "it answered, and has drawn nothing yet");
-        page::rekey(7, 9);
-        assert_eq!((ground(7), ground(9)), (WHITE, GREY));
+        assert_eq!((ground(tab(7)), ground(tab(8))), (GREY, WHITE), "only the page that waits");
+        arrived(tab(7), "about:blank");
+        assert!(settle(tab(7)).is_none() && ground(tab(7)) == GREY, "the empty page it starts on paints too");
+        arrived(tab(7), "https://dark.example/");
+        assert_eq!(ground(tab(7)), GREY, "it answered, and has drawn nothing yet");
+        page::rekey(tab(7), tab(9));
+        assert_eq!((ground(tab(7)), ground(tab(9))), (WHITE, GREY));
         // Even if the app switches back to light mode before first paint, `settle` remembers it was colored
         // and `should_reset` still resets Chromium's background back to WHITE.
         set_loading_colour(None);
-        let was = ground(9);
-        let was_colored = settle(9).expect("settled after light-mode switch");
+        let was = ground(tab(9));
+        let was_colored = settle(tab(9)).expect("settled after light-mode switch");
         assert!(was_colored);
         assert!(should_reset(was, was_colored), "switched-to-light page must still reset to WHITE");
         assert!(!should_reset(WHITE, false), "uncolored light page needs no reset");
-        assert!(ground(9) == WHITE && settle(9).is_none());
-        arrived(9, "https://dark.example/next");
-        assert_eq!(ground(9), WHITE, "its next page is drawn over this one");
+        assert!(ground(tab(9)) == WHITE && settle(tab(9)).is_none());
+        arrived(tab(9), "https://dark.example/next");
+        assert_eq!(ground(tab(9)), WHITE, "its next page is drawn over this one");
     }
 
     #[test]
@@ -180,12 +181,12 @@ mod tests {
 
         // DevTools Page.frameNavigated learns the real DevTools main-frame id (ignoring subframes
         // that carry parentId), then filters firstPaint using that exact DevTools id.
-        page::update(42, |p| p.waiting = Some(WaitingPage { arrived: true, colored: true, main_frame: None }));
-        assert!(!on_dev_tools_event(42, "Page.frameNavigated", br#"{"frame":{"id":"DEVTOOLS_MAIN_HEX","url":"https://example.com"}}"#));
-        assert!(!on_dev_tools_event(42, "Page.frameNavigated", br#"{"frame":{"id":"SUBFRAME_HEX","parentId":"DEVTOOLS_MAIN_HEX","url":"https://ads.example"}}"#));
-        assert!(!on_dev_tools_event(42, "Page.lifecycleEvent", br#"{"frameId":"SUBFRAME_HEX","name":"firstPaint"}"#), "subframe paint ignored");
-        assert!(on_dev_tools_event(42, "Page.lifecycleEvent", br#"{"frameId":"DEVTOOLS_MAIN_HEX","name":"firstPaint"}"#), "main-frame paint accepted");
-        page::remove(42);
-        assert_eq!(ground(42), WHITE, "closed page returns WHITE ground");
+        page::update(tab(42), |p| p.waiting = Some(WaitingPage { arrived: true, colored: true, main_frame: None }));
+        assert!(!on_dev_tools_event(tab(42), "Page.frameNavigated", br#"{"frame":{"id":"DEVTOOLS_MAIN_HEX","url":"https://example.com"}}"#));
+        assert!(!on_dev_tools_event(tab(42), "Page.frameNavigated", br#"{"frame":{"id":"SUBFRAME_HEX","parentId":"DEVTOOLS_MAIN_HEX","url":"https://ads.example"}}"#));
+        assert!(!on_dev_tools_event(tab(42), "Page.lifecycleEvent", br#"{"frameId":"SUBFRAME_HEX","name":"firstPaint"}"#), "subframe paint ignored");
+        assert!(on_dev_tools_event(tab(42), "Page.lifecycleEvent", br#"{"frameId":"DEVTOOLS_MAIN_HEX","name":"firstPaint"}"#), "main-frame paint accepted");
+        page::remove(tab(42));
+        assert_eq!(ground(tab(42)), WHITE, "closed page returns WHITE ground");
     }
 }

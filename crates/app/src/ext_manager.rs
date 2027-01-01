@@ -798,7 +798,7 @@ pub fn remove(s: &mut State, id: &str, reply: Option<std::sync::mpsc::Sender<loi
 /// closes its dialog, which counts as no; the page opens again with the next change.
 pub fn stop_removal(s: &mut State) {
     if s.ext_manager.removing.take().is_some() && s.ext_bridge.busy().is_some_and(|op| op.waits_for_person()) {
-        s.engine.send(Command::CloseTab(lointain_engine::MANAGER));
+        s.engine.send(Command::CloseTab(lointain_engine::PageKey::Manager));
     }
     s.dirty = true;
 }

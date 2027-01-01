@@ -8,21 +8,21 @@ impl State {
         let dirty = (|| -> bool {
         use engine::Event as E;
         // Chromium's hidden extension manager page is no tab: its events go to the bridge. Nor is
-        // the page that clears Chromium's history.
+        // the page that clears Chromium's history, nor the one that brings the first Space's
+        // extensions to another.
         let page = match &e {
-            E::Url(k, _) | E::Title(k, _) | E::Favicon(k, _) | E::LoadFailed(k, _) | E::Crashed(k) | E::Closed(k) | E::PageFocused(k) => *k,
-            E::Loading { tab, .. } | E::CdpResult { tab, .. } | E::CrashedDetail { tab, .. } => *tab,
-            _ => 0,
+            E::Url(k, _) | E::Title(k, _) | E::Favicon(k, _) | E::LoadFailed(k, _) | E::Crashed(k) | E::Closed(k) | E::PageFocused(k) => Some(*k),
+            E::Loading { tab, .. } | E::CdpResult { tab, .. } | E::CrashedDetail { tab, .. } => Some(*tab),
+            _ => None,
         };
-        if page == engine::MANAGER {
-            return crate::ext_bridge::on_event(self, &e);
-        }
-        if page == engine::SWEEPER {
-            return crate::history_sweep::on_event(self, &e);
-        }
-        // Nor the one that brings the first Space's extensions to another.
-        if page == engine::MIRROR {
-            return crate::ext_mirror::on_event(self, &e);
+        match page {
+            Some(PageKey::Manager) => return crate::ext_bridge::on_event(self, &e),
+            Some(PageKey::Sweeper) => return crate::history_sweep::on_event(self, &e),
+            Some(PageKey::Mirror) => return crate::ext_mirror::on_event(self, &e),
+            // A tab's news, or a page's that the two below take, or one no row knows.
+            Some(PageKey::Tab(_) | PageKey::Held(_) | PageKey::Preview(_) | PageKey::Closing | PageKey::Lingering(_))
+            | Some(PageKey::Anchor | PageKey::Popover | PageKey::Stray | PageKey::Popup)
+            | None => {}
         }
         // Nor is a closed tab's page, waiting to come back. Only an open shelf shows what it says.
         if self.on_held_event(&e) {
@@ -44,10 +44,7 @@ impl State {
             }
             E::Url(k, u) => {
                 let u = url::strip_pdf_navpanes(&u);
-                let id = TabId(k);
-                if !self.has_live_page(id) {
-                    return false;
-                }
+                let Some(id) = self.live_page(k) else { return false };
                 if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) { // sweep: allow, debug logging only
                     eprintln!("[url] tab={k} {u}");
                 }
@@ -103,7 +100,7 @@ impl State {
                 self.sync_site_info_on_navigation(id, &u);
             }
             E::Title(k, title) => {
-                let id = TabId(k);
+                let Some(id) = k.tab() else { return false };
                 if !title.is_empty() {
                     self.pages.take_transient_download(id);
                 }
@@ -131,12 +128,9 @@ impl State {
                 }
             }
             E::Loading { tab, loading, back, forward, secure } => {
-                let id = TabId(tab);
-                if !self.has_live_page(id) {
-                    return false;
-                }
+                let Some(id) = self.live_page(tab) else { return false };
                 let cleared_toast = if loading {
-                    self.toast.clear_source(lointain_core::toast::ToastSource::Tab(tab))
+                    self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0))
                 } else {
                     self.toast.clear_source(lointain_core::toast::ToastSource::Keychain)
                 };
@@ -158,7 +152,7 @@ impl State {
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = loading;
                 }
-                crate::ipc::on_loading(self, tab, loading);
+                crate::ipc::on_loading(self, id, loading);
                 if unchanged {
                     return false;
                 }
@@ -212,17 +206,14 @@ impl State {
                 }
             }
             E::Favicon(k, u) => {
-                if !self.has_live_page(TabId(k)) {
+                if self.live_page(k).is_none() {
                     return false;
                 }
                 self.engine.send(Command::FetchFavicon { tab: k, url: u });
             }
             E::FaviconRgba(k, w, h, rgba) => {
                 // A private page's icon is drawn, never kept: no file, no icon for its site.
-                let id = TabId(k);
-                if !self.has_live_page(id) {
-                    return false;
-                }
+                let Some(id) = self.live_page(k) else { return false };
                 let host = self.b.tab(id).and_then(|t| url::host(&t.url));
                 let private = self.b.is_private(id);
                 if !private
@@ -270,7 +261,9 @@ impl State {
                 // Placed by the profile the asking page runs in (Chromium says), never by the
                 // space on screen: a private popup's link stays private, a normal page's stays
                 // normal. A private page asking after private browsing ended gets nothing.
-                let opener = self.b.tab(TabId(from)).map(|t| t.space).filter(|sp| self.b.space(*sp).is_some_and(|sp| sp.private == private));
+                // `from` is no tab's when an extension or a "new window" opened it (`Stray`).
+                let from = from.tab();
+                let opener = from.and_then(|f| self.b.tab(f)).map(|t| t.space).filter(|sp| self.b.space(*sp).is_some_and(|sp| sp.private == private));
                 let space = if private {
                     opener.or(self.b.private_space())
                 } else {
@@ -289,15 +282,15 @@ impl State {
                 // their tab and space, and the agent can drive (or hand back) what its page
                 // opened. A tab the person is looking at is theirs to click in: what they open
                 // from it goes where anything they open goes.
-                let watched = crate::sleep::in_view(self).contains(&Some(TabId(from)));
+                let watched = from.is_some_and(|f| crate::sleep::in_view(self).contains(&Some(f)));
                 let agent_folder = self
                     .b
                     .space(space)
-                    .and_then(|sp| sp.folder_of(TabId(from)))
+                    .and_then(|sp| sp.folder_of(from?))
                     .filter(|f| f.agent_running() && !watched)
                     .map(|f| (f.id, f.tabs.len()))
                     .or_else(|| {
-                        let fid = crate::agent_task::run_of(self, TabId(from))?;
+                        let fid = crate::agent_task::run_of(self, from?)?;
                         (!watched && self.runs.owns(fid) && self.b.folder_space(fid) == Some(space)).then(|| (fid, self.runs.tabs_of(fid).count()))
                     });
                 if let Some((fid, held)) = agent_folder {
@@ -317,7 +310,7 @@ impl State {
                 let before = self.b.current().active;
                 // Opened by a run's page the person is looking at: theirs to keep, but it saves
                 // nothing while the run goes.
-                let run = crate::agent_task::run_of(self, TabId(from));
+                let run = from.and_then(|f| crate::agent_task::run_of(self, f));
                 if let Ok(id) = self.b.new_tab(space, &clean) {
                     if let Some(fid) = run {
                         crate::agent_task::block(self, id, fid);
@@ -335,7 +328,11 @@ impl State {
             }
             E::Shortcut(s) => self.shortcut(&s, tx),
             E::PopoverClosed => self.popover = None,
-            E::DownloadRefused { tab } => crate::agent_task::refused(self, TabId(tab)),
+            E::DownloadRefused { tab } => {
+                if let Some(id) = tab.tab() {
+                    crate::agent_task::refused(self, id);
+                }
+            }
             E::Download(d) => {
                 // Chromium may deliver a final update after End Private cleared the list.
                 if d.private && self.b.private_space().is_none() {
@@ -347,7 +344,7 @@ impl State {
                 if let Some(changed) = crate::page_ground::on_cdp_result(self, id, ok, &result) {
                     return changed;
                 }
-                let snapshot = crate::hover_preview::on_cdp_result(self, id, TabId(tab), ok, &result);
+                let snapshot = tab.tab().and_then(|tab| crate::hover_preview::on_cdp_result(self, id, tab, ok, &result));
                 // A tab on its way to sleep was waiting for this picture of its page.
                 let slept = crate::sleep::on_snapshot(self, id, ok, result.len(), tx.clock());
                 if let Some(changed) = snapshot {
@@ -401,7 +398,7 @@ impl State {
                     // A click in the other page of a split: it takes the keys and the sidebar.
                     // Only when its window has them: Chromium also focuses a page it has just
                     // made (a restored split's second page), which must not take them.
-                    return self.page_focused(TabId(k))
+                    return k.tab().is_some_and(|id| self.page_focused(id))
                         || closed_site
                         || closed_zoom
                         || cleared_focus
@@ -414,13 +411,10 @@ impl State {
                 }
             }
             E::Crashed(k) => {
-                let id = TabId(k);
-                if !self.has_live_page(id) {
-                    return false;
-                }
+                let Some(id) = self.live_page(k) else { return false };
                 self.hover_preview.on_tab_navigated(id);
                 self.audio.on_tab_crashed(id);
-                self.toast.clear_source(lointain_core::toast::ToastSource::Tab(k));
+                self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                 if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
                     self.close_site_info();
                 }
@@ -436,13 +430,10 @@ impl State {
                     }
                     self.pages.set_recovery(id, next);
                 }
-                crate::ipc::on_crashed(self, k);
+                crate::ipc::on_crashed(self, id);
             }
             E::CrashedDetail { tab, status, code, error } => {
-                let id = TabId(tab);
-                if !self.has_live_page(id) {
-                    return false;
-                }
+                let Some(id) = self.live_page(tab) else { return false };
                 self.record_page_crash(&status, code);
                 if let Some(rec) = self.pages.recovery_mut(id) {
                     return rec.apply_crash_detail(&status, code, &error);
@@ -450,7 +441,7 @@ impl State {
                 return false;
             }
             E::Loaded(k) => {
-                let id = TabId(k);
+                let Some(id) = k.tab() else { return false };
                 self.pages.take_transient_download(id);
                 if !self.has_live_page(id) {
                     return false;
@@ -461,8 +452,8 @@ impl State {
                 self.ask_signed_in_elsewhere(id);
             }
             E::LoadFailed(k, u) => {
-                let id = TabId(k);
-                if !self.has_live_page(id) || self.is_stale_load_failure(id, &u) {
+                let Some(id) = self.live_page(k) else { return false };
+                if self.is_stale_load_failure(id, &u) {
                     return false;
                 }
                 self.hover_preview.on_tab_navigated(id);
@@ -492,15 +483,15 @@ impl State {
                     next.details_open = prev.details_open;
                 }
                 self.pages.set_recovery(id, next);
-                crate::ipc::on_load_failed(self, k, &err_label);
+                crate::ipc::on_load_failed(self, id, &err_label);
                 self.dirty = true;
             }
             E::LoadFailedDetail { tab, url, code, error } => {
-                let id = TabId(tab);
-                if !self.has_live_page(id) || self.is_stale_load_failure(id, &url) {
+                let Some(id) = self.live_page(tab) else { return false };
+                if self.is_stale_load_failure(id, &url) {
                     return false;
                 }
-                crate::ipc::on_load_failed_detail(self, tab, &url, code, &error);
+                crate::ipc::on_load_failed_detail(self, id, &url, code, &error);
                 if let Some(rec) = self.pages.recovery_mut(id) {
                     return rec.apply_load_detail(&url, code, &error);
                 }
@@ -526,31 +517,32 @@ impl State {
                 }
             }
             E::LinkPreview { from, url, private } => {
-                self.open_link_preview(Some(TabId(from)), &url, private, tx);
+                self.open_link_preview(from.tab(), &url, private, tx);
             }
             E::LinkPreviewEscape { key } => {
                 return self.dismiss_preview_by_key(key, tx);
             }
             E::LinkStatus { tab, url, pointer } => {
-                return crate::link_status::on_status(self, TabId(tab), url, pointer);
+                return tab.tab().is_some_and(|tab| crate::link_status::on_status(self, tab, url, pointer));
             }
             E::LinkStatusDodge { tab, dodge } => {
-                return crate::link_status::on_dodge(self, TabId(tab), dodge);
+                return tab.tab().is_some_and(|tab| crate::link_status::on_dodge(self, tab, dodge));
             }
             E::Closed(k) => {
-                self.link_status.clear_tab(TabId(k));
+                let Some(id) = k.tab() else { return false };
+                self.link_status.clear_tab(id);
                 // Only a tab that currently has a live page can close itself (`window.close()`,
                 // or an extension closing its shadow tab). An app-initiated `CloseTab` detaches
                 // the closing page in `crates/engine`, and any late or trace-replayed `Closed`
                 // for a sleeping, kept-closed, or removed tab does nothing and costs no redraw.
-                if !self.has_live_page(TabId(k)) {
+                if !self.has_live_page(id) {
                     return false;
                 }
                 // A page that closed itself (window.close() after a sign-in, say) closes its tab.
                 // Not while the app quits: the page on screen closes with the browser window
                 // then, and closing its tab would save a session without it.
-                if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() {
-                    self.close_for_good(TabId(k));
+                if !self.quitting && !rune::quitting() && self.b.tab(id).is_some() {
+                    self.close_for_good(id);
                 }
             }
             E::Peek(sig) => {
@@ -615,6 +607,11 @@ impl State {
         })();
         self.surface_origin = prev_origin;
         dirty
+    }
+
+    /// The tab whose live page `page` is, if it is one's.
+    fn live_page(&self, page: PageKey) -> Option<TabId> {
+        page.tab().filter(|id| self.has_live_page(*id))
     }
 
     /// True when a `LoadFailed` / `LoadFailedDetail` pair for `id` refers to an old superseded

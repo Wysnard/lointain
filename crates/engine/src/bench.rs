@@ -101,7 +101,7 @@ pub fn bench(url: &str, data_dir: PathBuf, secs: f64, ui_load_ms: f64) -> Result
             return Err("Chromium did not start within 20 s".into());
         }
     }
-    const KEY: TabKey = 1;
+    const KEY: PageKey = PageKey::Tab(TabId(1));
     create_tab(KEY, url);
     let (w, h) = (1100.0, 760.0);
     let Some(ns) = TABS.with(|t| t.borrow().get(&KEY).and_then(|w| w.ns.clone())) else {
@@ -130,7 +130,7 @@ pub fn bench(url: &str, data_dir: PathBuf, secs: f64, ui_load_ms: f64) -> Result
     // `LOINTAIN_BENCH_SPLIT=1`: a split view, a second heavy page (its video and canvas running)
     // beside the one scrolled, both drawing. The scrolled page keeps its size, so the numbers
     // compare with a single page's.
-    const OTHER: TabKey = 2;
+    const OTHER: PageKey = PageKey::Tab(TabId(2));
     let split = std::env::var("LOINTAIN_BENCH_SPLIT").is_ok_and(|v| v == "1");
     if split {
         create_tab(OTHER, url);
@@ -244,7 +244,7 @@ pub fn bench(url: &str, data_dir: PathBuf, secs: f64, ui_load_ms: f64) -> Result
 /// The key is posted once the page takes keys: on screen, with Chromium's view first responder,
 /// and outside a background run in the key window. `[poke] keys` lines say when a page did not
 /// as typing began, when a key then waits and why, and which are given up (`keys lost`).
-pub fn send_key(key: TabKey, mac: u16, ch: char, mods: u32, repeats: u32) {
+pub fn send_key(key: PageKey, mac: u16, ch: char, mods: u32, repeats: u32) {
     // Looked at before this call asks, as a person starting to type finds the page: asking first
     // could hide one that had lost the keys. A word's later keys are no news.
     #[cfg(target_os = "macos")]
@@ -277,7 +277,7 @@ pub fn press_in_key_window(mac: u16, ch: char, mods: u32, repeats: u32) {
 
 /// Modifiers going down or up over `key`'s page (`mods` as in [`send_key`], 0 for none), then a
 /// letter with them if there is one, through the app class as from a real keyboard. Live checks only.
-pub fn hold_modifiers(key: TabKey, mods: u32, letter: Option<(u16, char)>) {
+pub fn hold_modifiers(key: PageKey, mods: u32, letter: Option<(u16, char)>) {
     #[cfg(target_os = "macos")]
     if let Some(ns) = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone())) {
         mac::post_modifiers(&ns, mods, letter);
@@ -287,7 +287,7 @@ pub fn hold_modifiers(key: TabKey, mods: u32, letter: Option<(u16, char)>) {
 /// A key on its way to a page.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 struct Typed {
-    key: TabKey,
+    key: PageKey,
     mac: u16,
     ch: char,
     mods: u32,
@@ -298,11 +298,11 @@ struct Typed {
 
 thread_local! {
     static PENDING_KEY: std::cell::RefCell<std::collections::VecDeque<Typed>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
-    static FOCUS_ASKED: std::cell::Cell<Option<(TabKey, std::time::Instant)>> = const { std::cell::Cell::new(None) };
+    static FOCUS_ASKED: std::cell::Cell<Option<(PageKey, std::time::Instant)>> = const { std::cell::Cell::new(None) };
 }
 
 /// The app's last focus request, for [`send_key`]'s report: a page's, or (`None`) its own UI's.
-pub(crate) fn focus_asked(page: Option<TabKey>) {
+pub(crate) fn focus_asked(page: Option<PageKey>) {
     FOCUS_ASKED.set(page.map(|key| (key, std::time::Instant::now())));
 }
 
@@ -317,14 +317,14 @@ const KEYS_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// `key`'s page window, if it is on screen.
 #[cfg(target_os = "macos")]
-fn shown_page(key: TabKey) -> Option<NsWindow> {
+fn shown_page(key: PageKey) -> Option<NsWindow> {
     TABS.with(|t| t.borrow().get(&key).filter(|w| w.visible).and_then(|w| w.ns.clone()))
 }
 
 /// `key`'s page window, when a key posted to it now reaches the page as a person's would; else
 /// why not.
 #[cfg(target_os = "macos")]
-fn page_takes_keys(key: TabKey) -> Result<NsWindow, String> {
+fn page_takes_keys(key: PageKey) -> Result<NsWindow, String> {
     let page = shown_page(key).ok_or("its page is not on screen")?;
     let hosted = mac::hosted::place(&page);
     let first = hosted.as_ref().map_or(&page, |(w, _)| w).firstResponder().ok_or("nothing is first responder")?;
@@ -397,7 +397,7 @@ extern "C" fn send_pending_key(_: *mut c_void) {
 /// becomes key, so Chromium never takes its view back: the view is made first responder here, as
 /// `hosted::focus` does for a hosted page.
 #[cfg(target_os = "macos")]
-fn give_keys_again(key: TabKey) {
+fn give_keys_again(key: PageKey) {
     let Some(page) = shown_page(key) else { return };
     focus_page(key);
     if is_background()
@@ -534,7 +534,7 @@ pub fn move_pointer_to(at: (f64, f64)) {
 
 thread_local! {
     /// The live scroll drive: (tab, events left, events sent).
-    static DRIVE: std::cell::Cell<Option<(TabKey, u32, u32)>> = const { std::cell::Cell::new(None) };
+    static DRIVE: std::cell::Cell<Option<(PageKey, u32, u32)>> = const { std::cell::Cell::new(None) };
     /// When the drive's next event is due: ticks keep to a 120 Hz grid instead of drifting.
     static DRIVE_DUE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
 }
@@ -544,7 +544,7 @@ thread_local! {
 /// runs as it does for a person. The page's `__benchStart`/`__benchStop` (tests/pages/bench.html)
 /// run around it; with `LOINTAIN_PERF=1` the page's report and [`perf_line`] are printed at the
 /// end. Live perf checks only (`LOINTAIN_POKE=…:scroll=6`).
-pub fn drive_scroll(key: TabKey, secs: f64) {
+pub fn drive_scroll(key: PageKey, secs: f64) {
     #[cfg(target_os = "macos")]
     mac::stalls::reset();
     *LATENESS.lock().unwrap() = pump::Lateness::new();
@@ -604,7 +604,7 @@ extern "C" fn drive_tick(_: *mut c_void) {
 
 /// Clicks the middle of `key`'s page window through AppKit (test runs): what clicking the page
 /// does to an open extension popup.
-pub fn click_page(key: TabKey) {
+pub fn click_page(key: PageKey) {
     #[cfg(target_os = "macos")]
     ANCHOR_WIN.with(|a| {
         if let Some(a) = a.borrow_mut().take()
@@ -635,7 +635,7 @@ pub fn give_strip_back() {
 }
 
 /// Snapshot of fullscreen and traffic-light state for live checks (`LOINTAIN_POKE=…:fs?`).
-pub fn fullscreen_diagnostics(key: Option<TabKey>) -> String {
+pub fn fullscreen_diagnostics(key: Option<PageKey>) -> String {
     #[cfg(target_os = "macos")]
     {
         let p = parent();

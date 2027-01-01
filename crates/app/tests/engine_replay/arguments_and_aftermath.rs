@@ -1,3 +1,4 @@
+use crate::tab_page;
 use super::*;
 
 // ---- The call is made, but in the wrong case or with the wrong argument ---------------------
@@ -6,9 +7,9 @@ use super::*;
 #[test]
 fn a_page_that_loads_after_failing_is_no_longer_marked() {
     let (mut rt, replay) = after_open_page(&[], |_| {});
-    deliver(&mut rt, &replay, Event::LoadFailed(TAB, "https://www.gnu.org/".into()));
+    deliver(&mut rt, &replay, Event::LoadFailed(tab_page(TAB), "https://www.gnu.org/".into()));
     assert!(rt.state.is_failed(TabId(TAB)));
-    deliver(&mut rt, &replay, Event::Loaded(TAB));
+    deliver(&mut rt, &replay, Event::Loaded(tab_page(TAB)));
     assert!(!rt.state.is_failed(TabId(TAB)), "Loaded clears the mark");
     played_to_the_end(&replay, "loaded");
 }
@@ -23,7 +24,7 @@ fn a_crash_in_a_background_tab_is_quiet() {
         s.pages.attach_live(TabId(3), s.b.tab_jar(TabId(3)));
         s.b.tab_mut(TabId(3)).unwrap().loading = true;
     });
-    deliver(&mut rt, &replay, Event::Crashed(3));
+    deliver(&mut rt, &replay, Event::Crashed(tab_page(3)));
     assert!(rt.state.is_failed(TabId(3)));
     assert!(!rt.state.b.tab(TabId(3)).unwrap().loading, "its spinner stops");
     assert!(!texts(&rt).iter().any(|t| t.starts_with("This page stopped working")), "no warning over the page in front");
@@ -37,16 +38,16 @@ fn a_crash_in_a_background_tab_is_quiet() {
 #[test]
 fn tab_rows_never_go_stale() {
     rune::memo::set_verify_mode(rune::memo::MemoVerifyMode::STRICT);
-    let (mut rt, replay) = after_open_page(&[Command::FetchFavicon { tab: TAB, url: "https://www.fsf.org/favicon.ico".into() }, Command::ClosePopover], |_| {});
-    deliver(&mut rt, &replay, Event::FaviconRgba(TAB, 1, 1, vec![255, 0, 0, 255]));
-    deliver(&mut rt, &replay, Event::Url(TAB, "https://www.fsf.org/".into()));
-    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: true, back: true, forward: false, secure: false });
-    deliver(&mut rt, &replay, Event::Title(TAB, "Free Software Foundation".into()));
-    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: true, forward: false, secure: true });
+    let (mut rt, replay) = after_open_page(&[Command::FetchFavicon { tab: tab_page(TAB), url: "https://www.fsf.org/favicon.ico".into() }, Command::ClosePopover], |_| {});
+    deliver(&mut rt, &replay, Event::FaviconRgba(tab_page(TAB), 1, 1, vec![255, 0, 0, 255]));
+    deliver(&mut rt, &replay, Event::Url(tab_page(TAB), "https://www.fsf.org/".into()));
+    deliver(&mut rt, &replay, Event::Loading { tab: tab_page(TAB), loading: true, back: true, forward: false, secure: false });
+    deliver(&mut rt, &replay, Event::Title(tab_page(TAB), "Free Software Foundation".into()));
+    deliver(&mut rt, &replay, Event::Loading { tab: tab_page(TAB), loading: false, back: true, forward: false, secure: true });
     assert!(tab_row_texts(&rt, TAB).iter().any(|t| t == "Free Software Foundation"), "the row shows the new title: {:?}", tab_row_texts(&rt, TAB));
     // With no title the row says the address, so an address alone changes it.
-    deliver(&mut rt, &replay, Event::Title(TAB, String::new()));
-    deliver(&mut rt, &replay, Event::Url(TAB, "https://static.fsf.org/".into()));
+    deliver(&mut rt, &replay, Event::Title(tab_page(TAB), String::new()));
+    deliver(&mut rt, &replay, Event::Url(tab_page(TAB), "https://static.fsf.org/".into()));
     assert!(tab_row_texts(&rt, TAB).iter().any(|t| t.contains("static.fsf.org")), "{:?}", tab_row_texts(&rt, TAB));
     // Typing in the bar rebuilds the window with the rows reused.
     key(&mut rt, Key::Command('t'), true);
@@ -61,22 +62,22 @@ fn tab_rows_never_go_stale() {
 /// A page that moves to another site drops the last site's icon and fetches the new one.
 #[test]
 fn a_new_site_gets_its_own_icon() {
-    let (mut rt, replay) = after_open_page(&[Command::FetchFavicon { tab: TAB, url: "https://www.fsf.org/favicon.ico".into() }], |_| {});
-    deliver(&mut rt, &replay, Event::FaviconRgba(TAB, 1, 1, vec![255, 0, 0, 255]));
+    let (mut rt, replay) = after_open_page(&[Command::FetchFavicon { tab: tab_page(TAB), url: "https://www.fsf.org/favicon.ico".into() }], |_| {});
+    deliver(&mut rt, &replay, Event::FaviconRgba(tab_page(TAB), 1, 1, vec![255, 0, 0, 255]));
     assert!(rt.state.favicons.contains_key(&TabId(TAB)));
-    deliver(&mut rt, &replay, Event::Url(TAB, "https://www.fsf.org/".into()));
+    deliver(&mut rt, &replay, Event::Url(tab_page(TAB), "https://www.fsf.org/".into()));
     assert!(!rt.state.favicons.contains_key(&TabId(TAB)), "the old site's icon is gone");
-    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: true, forward: false, secure: true });
+    deliver(&mut rt, &replay, Event::Loading { tab: tab_page(TAB), loading: false, back: true, forward: false, secure: true });
     played_to_the_end(&replay, "new-site-icon");
 }
 
 /// Find's count for another tab is not shown on this one.
 #[test]
 fn find_ignores_counts_for_another_tab() {
-    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::Find { tab: TAB, text: "g".into(), forward: true, next: false }], |_| {});
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::Find { tab: tab_page(TAB), text: "g".into(), forward: true, next: false }], |_| {});
     key(&mut rt, Key::Command('f'), true);
     key(&mut rt, Key::Text("g".into()), false);
-    deliver(&mut rt, &replay, Event::Found { tab: 99, count: 7, active: 1, last: true });
+    deliver(&mut rt, &replay, Event::Found { tab: tab_page(99), count: 7, active: 1, last: true });
     assert_eq!(rt.state.find.found, None);
     played_to_the_end(&replay, "find-other-tab");
 }
@@ -86,14 +87,14 @@ fn find_ignores_counts_for_another_tab() {
 #[test]
 fn find_previous_no_matches_close_and_reopen() {
     use lointain::find::Found;
-    let f = |text: &str, forward: bool, next: bool| Command::Find { tab: TAB, text: text.into(), forward, next };
-    let more = [Command::ClosePopover, f("g", true, false), f("g", false, true), Command::StopFinding(TAB), Command::FocusPage(TAB), Command::ClosePopover, f("g", true, false)];
+    let f = |text: &str, forward: bool, next: bool| Command::Find { tab: tab_page(TAB), text: text.into(), forward, next };
+    let more = [Command::ClosePopover, f("g", true, false), f("g", false, true), Command::StopFinding(tab_page(TAB)), Command::FocusPage(tab_page(TAB)), Command::ClosePopover, f("g", true, false)];
     let (mut rt, replay) = after_open_page(&more, |_| {});
     key(&mut rt, Key::Command('f'), true);
     key(&mut rt, Key::Text("g".into()), false);
-    deliver(&mut rt, &replay, Event::Found { tab: TAB, count: 0, active: 0, last: true });
+    deliver(&mut rt, &replay, Event::Found { tab: tab_page(TAB), count: 0, active: 0, last: true });
     assert!(texts_in(&rt, "find").iter().any(|t| t == "No matches"), "{:?}", texts_in(&rt, "find"));
-    deliver(&mut rt, &replay, Event::Found { tab: TAB, count: 4, active: 2, last: true });
+    deliver(&mut rt, &replay, Event::Found { tab: tab_page(TAB), count: 4, active: 2, last: true });
     rt.key(KeyEvent { key: Key::Enter, mods: Mods { shift: true, ..Default::default() } });
     settle(&mut rt);
     key(&mut rt, Key::Command('f'), true);
@@ -110,7 +111,7 @@ fn find_previous_no_matches_close_and_reopen() {
 fn dismissing_a_finished_download_cancels_nothing() {
     use lointain_engine::{Download, DownloadState};
     let (mut rt, replay) = after_open_page(&[], |_| {});
-    let d = |state| Download { id: 9, tab: 0, name: "done.zip".into(), path: "/tmp/done.zip".into(), received: 5, total: 10, speed: 1, state, url: "https://www.gnu.org/done.zip".into(), private: false };
+    let d = |state| Download { id: 9, tab: None, name: "done.zip".into(), path: "/tmp/done.zip".into(), received: 5, total: 10, speed: 1, state, url: "https://www.gnu.org/done.zip".into(), private: false };
     deliver(&mut rt, &replay, Event::Download(d(DownloadState::Going)));
     deliver(&mut rt, &replay, Event::Download(d(DownloadState::Done)));
     assert_eq!(rt.state.downloads[0].state, DownloadState::Done, "the card follows Chromium's state");
@@ -126,9 +127,9 @@ fn new_tab_edit_and_cmd_enter() {
     // Addresses no open tab shows, so the bar's first result is to open them, not to switch.
     let (next, home, other) = (format!("http://{NEXT}"), format!("http://{HOME}"), "http://127.0.0.1:47183/other.html".to_string());
     let more = [
-        Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: next.clone(), jar: 0 }, Command::FocusPage(4),
-        Command::ClosePopover, Command::FocusPage(4), Command::Navigate { tab: 4, url: home.clone() }, Command::FocusPage(4),
-        Command::ClosePopover, Command::FocusPage(4), Command::CreateTab { tab: 5, url: other.clone(), jar: 0 }, Command::FocusPage(5),
+        Command::ClosePopover, Command::FocusPage(tab_page(TAB)), Command::CreateTab { tab: tab_page(4), url: next.clone(), jar: 0 }, Command::FocusPage(tab_page(4)),
+        Command::ClosePopover, Command::FocusPage(tab_page(4)), Command::Navigate { tab: tab_page(4), url: home.clone() }, Command::FocusPage(tab_page(4)),
+        Command::ClosePopover, Command::FocusPage(tab_page(4)), Command::CreateTab { tab: tab_page(5), url: other.clone(), jar: 0 }, Command::FocusPage(tab_page(5)),
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
     run_from_bar(&mut rt, NEXT);
@@ -156,10 +157,10 @@ fn new_tab_edit_and_cmd_enter() {
 fn three_tabs_next_previous_and_last() {
     let u = |p: &str| format!("http://127.0.0.1:47183/{p}.html");
     let steps = with(started(5, "127.0.0.1:47183/c.html"), &[
-        Command::CreateTab { tab: 3, url: u("a"), jar: 0 }, Command::FocusPage(3),
-        Command::CreateTab { tab: 4, url: u("b"), jar: 0 }, Command::FocusPage(4),
-        Command::FocusPage(3),
-        Command::FocusPage(5),
+        Command::CreateTab { tab: tab_page(3), url: u("a"), jar: 0 }, Command::FocusPage(tab_page(3)),
+        Command::CreateTab { tab: tab_page(4), url: u("b"), jar: 0 }, Command::FocusPage(tab_page(4)),
+        Command::FocusPage(tab_page(3)),
+        Command::FocusPage(tab_page(5)),
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&["127.0.0.1:47183/a.html", "127.0.0.1:47183/b.html", "127.0.0.1:47183/c.html"]));
     settle(&mut rt);
@@ -184,15 +185,15 @@ fn reopen_goes_to_the_tabs_space_and_deleted_spaces_reopen() {
     // its page otherwise (FocusPage 3 back in Personal).
     let more = [
         Command::FocusUi,
-        Command::CreateTab { tab: 4, url: next.clone(), jar: 1 },
-        Command::FocusPage(4),
+        Command::CreateTab { tab: tab_page(4), url: next.clone(), jar: 1 },
+        Command::FocusPage(tab_page(4)),
         hold(4, 1),
-        Command::FocusPage(3),
+        Command::FocusPage(tab_page(3)),
         // Reopening moves to the tab's space itself (Work, with its own jar) and gives the tab its
         // page back: it still waited behind Undo. Then the tab takes the keys.
-        Command::PromoteTab { from: lointain_engine::HELD_BASE + 1, to: 5 },
-        Command::SetAudioMuted { tab: 5, muted: false },
-        Command::FocusPage(5),
+        Command::PromoteTab { from: lointain_engine::PageKey::Held(HeldPage(1)), to: tab_page(5) },
+        Command::SetAudioMuted { tab: tab_page(5), muted: false },
+        Command::FocusPage(tab_page(5)),
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
     let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
@@ -215,12 +216,12 @@ fn a_deleted_spaces_pages_can_be_reopened() {
     // Personal's logins go with it (jar 0); the page reopens in Work, in Work's jar.
     let more = [
         Command::ClosePopover,
-        Command::FocusPage(TAB),
+        Command::FocusPage(tab_page(TAB)),
         Command::FocusUi,
-        Command::CloseTab(TAB),
+        Command::CloseTab(tab_page(TAB)),
         Command::DropJar(0),
-        Command::CreateTab { tab: 4, url: "https://www.gnu.org/".into(), jar: 1 },
-        Command::FocusPage(4),
+        Command::CreateTab { tab: tab_page(4), url: "https://www.gnu.org/".into(), jar: 1 },
+        Command::FocusPage(tab_page(4)),
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
     run_from_bar(&mut rt, "delete this space");
@@ -236,12 +237,12 @@ fn a_deleted_spaces_pages_can_be_reopened() {
 #[test]
 fn a_link_opens_in_its_tabs_space() {
     let url = format!("http://{NEXT}");
-    let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: 4, url: url.clone(), jar: 0 }], |_| {});
+    let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: tab_page(4), url: url.clone(), jar: 0 }], |_| {});
     let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
     rt.update(move |s, _| {
         let _ = s.b.switch_space(work);
     });
-    deliver(&mut rt, &replay, Event::OpenTab { from: TAB, url, foreground: false, private: false });
+    deliver(&mut rt, &replay, Event::OpenTab { from: tab_page(TAB), url, foreground: false, private: false });
     assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.space), rt.state.b.tab(TabId(TAB)).map(|t| t.space), "in the linking tab's space");
     played_to_the_end(&replay, "link-space");
 }
@@ -253,7 +254,7 @@ fn a_focus_event_from_a_page_without_the_keys_leaves_the_bar() {
     let (mut rt, replay) = app_with(then_sent("open-page.jsonl", &[Command::ClosePopover]), world, |_| {});
     open_from_bar(&mut rt, "www.gnu.org");
     key(&mut rt, Key::Command('t'), true);
-    deliver(&mut rt, &replay, Event::PageFocused(TAB));
+    deliver(&mut rt, &replay, Event::PageFocused(tab_page(TAB)));
     assert!(rt.state.bar.open && rt.state.bar.blurred.is_none(), "not the key page: not a focus grab");
     played_to_the_end(&replay, "focus-not-key");
 }
@@ -263,19 +264,19 @@ fn a_focus_event_from_a_page_without_the_keys_leaves_the_bar() {
 #[test]
 fn the_typed_address_waits_for_chromium() {
     let next = format!("http://{NEXT}");
-    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::Navigate { tab: TAB, url: next.clone() }, Command::FocusPage(TAB)], |_| {});
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(tab_page(TAB)), Command::Navigate { tab: tab_page(TAB), url: next.clone() }, Command::FocusPage(tab_page(TAB))], |_| {});
     key(&mut rt, Key::Command('l'), true);
     for c in NEXT.chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
     key(&mut rt, Key::Enter, false);
     assert_eq!(rt.state.pages.pending(TabId(TAB)), Some(next.as_str()), "the typed address shows while it loads");
-    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: false, forward: false, secure: true });
+    deliver(&mut rt, &replay, Event::Loading { tab: tab_page(TAB), loading: false, back: false, forward: false, secure: true });
     assert_eq!(rt.state.pages.pending(TabId(TAB)), None, "a load that ended elsewhere drops it");
     rt.update(|s, _| {
         s.pages.set_pending(TabId(TAB), "x".into());
     });
-    deliver(&mut rt, &replay, Event::Url(TAB, next.clone()));
+    deliver(&mut rt, &replay, Event::Url(tab_page(TAB), next.clone()));
     assert_eq!(rt.state.pages.pending(TabId(TAB)), None, "Chromium's address replaces it");
     played_to_the_end(&replay, "pending");
 }
@@ -286,9 +287,9 @@ fn a_tab_opened_before_chromium_is_ready_waits() {
     let steps = vec![
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://www.gnu.org".into(), jar: 0 }),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: "https://www.gnu.org".into(), jar: 0 }),
     ];
     let (mut rt, replay) = app(steps);
     key(&mut rt, Key::Command('t'), true);
@@ -306,7 +307,7 @@ fn a_tab_opened_before_chromium_is_ready_waits() {
 /// keys.toml's bar.open, pressed while the bar is open, closes it.
 #[test]
 fn the_bar_key_from_the_page_closes_the_bar() {
-    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB)], |_| {});
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(tab_page(TAB))], |_| {});
     key(&mut rt, Key::Command('t'), true);
     shortcut(&mut rt, &replay, "bar.open");
     assert!(!rt.state.bar.open);
@@ -344,7 +345,7 @@ fn a_saved_config_file_reaches_chromium() {
 /// A click outside find's pill closes find and clears the highlights.
 #[test]
 fn a_click_outside_closes_find() {
-    let more = [Command::ClosePopover, Command::Find { tab: TAB, text: "g".into(), forward: true, next: false }, Command::StopFinding(TAB), Command::FocusPage(TAB)];
+    let more = [Command::ClosePopover, Command::Find { tab: tab_page(TAB), text: "g".into(), forward: true, next: false }, Command::StopFinding(tab_page(TAB)), Command::FocusPage(tab_page(TAB))];
     let (mut rt, replay) = after_open_page(&more, |_| {});
     key(&mut rt, Key::Command('f'), true);
     key(&mut rt, Key::Text("g".into()), false);
@@ -365,11 +366,11 @@ fn picking_colour_and_transparency_from_the_bar_applies_and_saves() {
             "open-page.jsonl",
             &[
                 Command::ClosePopover,
-                Command::FocusPage(TAB),
+                Command::FocusPage(tab_page(TAB)),
                 Command::ClosePopover,
-                Command::FocusPage(TAB),
+                Command::FocusPage(tab_page(TAB)),
                 Command::ClosePopover,
-                Command::FocusPage(TAB),
+                Command::FocusPage(tab_page(TAB)),
             ],
         ),
     );
@@ -468,13 +469,13 @@ fn an_opened_page_is_saved_for_next_time() {
 fn a_download_from_start_to_finish() {
     use lointain_engine::{Download, DownloadState as D};
     let (mut rt, replay) = after_open_page(&[], |_| {});
-    let ev = |id: u32, name: &str, received: i64, total: i64, state| Event::Download(Download { id, tab: TAB, name: name.into(), path: if name.is_empty() { String::new() } else { format!("/tmp/{name}") }, received, total, speed: 100, state, url: format!("https://www.gnu.org/{id}"), private: false });
+    let ev = |id: u32, name: &str, received: i64, total: i64, state| Event::Download(Download { id, tab: Some(tab_page(TAB)), name: name.into(), path: if name.is_empty() { String::new() } else { format!("/tmp/{name}") }, received, total, speed: 100, state, url: format!("https://www.gnu.org/{id}"), private: false });
     deliver(&mut rt, &replay, ev(1, "", 0, 0, D::Going));
     assert!(rt.state.downloads.is_empty(), "a nameless first event makes no card");
     deliver(&mut rt, &replay, ev(1, "a.zip", 100, 1000, D::Going));
     let first = lointain::downloads::status(&rt.state.downloads[0]);
     // Chromium picks the final path once the name is settled: the card takes it.
-    replay.borrow_mut().deliver(Event::Download(Download { id: 1, tab: 0, name: "a.zip".into(), path: "/tmp/a (1).zip".into(), received: 300, total: 1000, speed: 100, state: D::Going, url: String::new(), private: false }));
+    replay.borrow_mut().deliver(Event::Download(Download { id: 1, tab: None, name: "a.zip".into(), path: "/tmp/a (1).zip".into(), received: 300, total: 1000, speed: 100, state: D::Going, url: String::new(), private: false }));
     settle(&mut rt);
     assert_eq!(rt.state.downloads[0].path, "/tmp/a (1).zip", "a new path replaces the old");
     deliver(&mut rt, &replay, ev(1, "a.zip", 600, 2000, D::Going));
@@ -503,7 +504,7 @@ fn a_download_from_start_to_finish() {
 fn downloads_can_stay_out_of_the_sidebar() {
     use lointain_engine::{Download, DownloadState};
     let (mut rt, replay) = after_open_page(&[], |s| { let _ = s.set_setting("downloads.sidebar", lointain_core::config_edit::TomlValue::Bool(false)); });
-    deliver(&mut rt, &replay, Event::Download(Download { id: 1, tab: 0, name: "a.zip".into(), path: "/tmp/a.zip".into(), received: 1, total: 2, speed: 1, state: DownloadState::Going, url: String::new(), private: false }));
+    deliver(&mut rt, &replay, Event::Download(Download { id: 1, tab: None, name: "a.zip".into(), path: "/tmp/a.zip".into(), received: 1, total: 2, speed: 1, state: DownloadState::Going, url: String::new(), private: false }));
     assert!(texts_in(&rt, "downloads").is_empty() && !texts(&rt).iter().any(|t| t == "a.zip"));
     played_to_the_end(&replay, "downloads-off");
 }
@@ -517,7 +518,7 @@ fn not_secure(rt: &Runtime<State>) -> bool {
 /// finished http(s) page Chromium did not call secure; never for chrome:// pages.
 #[test]
 fn the_address_pill_through_a_load() {
-    let (mut rt, replay) = app(then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB), Command::Navigate { tab: TAB, url: format!("http://{NEXT}") }, Command::FocusPage(TAB), Command::FetchFavicon { tab: TAB, url: "http://127.0.0.1:47183/favicon.ico".into() }, Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: "chrome://settings".into(), jar: 0 }, Command::FocusPage(4)]));
+    let (mut rt, replay) = app(then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(tab_page(TAB)), Command::Navigate { tab: tab_page(TAB), url: format!("http://{NEXT}") }, Command::FocusPage(tab_page(TAB)), Command::FetchFavicon { tab: tab_page(TAB), url: "http://127.0.0.1:47183/favicon.ico".into() }, Command::ClosePopover, Command::FocusPage(tab_page(TAB)), Command::CreateTab { tab: tab_page(4), url: "chrome://settings".into(), jar: 0 }, Command::FocusPage(tab_page(4))]));
     open_from_bar(&mut rt, "www.gnu.org");
     assert!(locked(&rt) && !not_secure(&rt), "a secure page: the lock");
     // A typed address the page has not taken yet: no lock, nothing said, while it loads.
@@ -529,12 +530,12 @@ fn the_address_pill_through_a_load() {
     assert!(!locked(&rt), "no lock for an address the page has not taken");
     assert!(!not_secure(&rt), "nothing said while it loads");
     // Chromium answers: an http page, finished, not secure.
-    deliver(&mut rt, &replay, Event::Url(TAB, format!("http://{NEXT}")));
-    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: true, forward: false, secure: false });
+    deliver(&mut rt, &replay, Event::Url(tab_page(TAB), format!("http://{NEXT}")));
+    deliver(&mut rt, &replay, Event::Loading { tab: tab_page(TAB), loading: false, back: true, forward: false, secure: false });
     assert!(!locked(&rt) && not_secure(&rt), "a finished http page: Not secure");
     // Chromium's own pages are never called not secure.
     run_from_bar(&mut rt, "chromium settings");
-    deliver(&mut rt, &replay, Event::Loading { tab: 4, loading: false, back: false, forward: false, secure: false });
+    deliver(&mut rt, &replay, Event::Loading { tab: tab_page(4), loading: false, back: false, forward: false, secure: false });
     assert!(!not_secure(&rt), "chrome:// is not a web page");
     played_to_the_end(&replay, "pill");
 }
@@ -542,7 +543,7 @@ fn the_address_pill_through_a_load() {
 /// Nothing is said about a page before Chromium reports on it.
 #[test]
 fn nothing_is_said_before_chromium_reports() {
-    let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::ClosePopover), Step::Sent(Command::FocusUi), Step::Sent(Command::CreateTab { tab: 3, url: "http://example.com".into(), jar: 0 }), Step::Sent(Command::FocusPage(3))];
+    let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::ClosePopover), Step::Sent(Command::FocusUi), Step::Sent(Command::CreateTab { tab: tab_page(3), url: "http://example.com".into(), jar: 0 }), Step::Sent(Command::FocusPage(tab_page(3)))];
     let (mut rt, replay) = app(steps);
     open_from_bar(&mut rt, "http://example.com");
     assert!(!not_secure(&rt) && !locked(&rt), "no event yet: neither lock nor warning");
@@ -589,7 +590,7 @@ fn arrow_keys_in_the_bar_pick_the_row() {
             other => panic!("row 3 is {other:?}"),
         }
     };
-    let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: third.clone(), jar: 0 }, Command::FocusPage(4)];
+    let more = [Command::ClosePopover, Command::FocusPage(tab_page(TAB)), Command::CreateTab { tab: tab_page(4), url: third.clone(), jar: 0 }, Command::FocusPage(tab_page(4))];
     let (mut rt, replay) = after_open_page(&more, history);
     key(&mut rt, Key::Command('t'), true);
     for c in "zebra".chars() {
@@ -614,12 +615,12 @@ fn arrow_keys_in_the_bar_pick_the_row() {
 /// Chromium closing a page in a background tab closes that tab, not the one in front.
 #[test]
 fn a_background_page_closing_itself_closes_its_own_tab() {
-    let (mut rt, replay) = app_with(with(started(4, NEXT), &[Command::CloseTab(3)]), World::default(), session(&[HOME, NEXT]));
+    let (mut rt, replay) = app_with(with(started(4, NEXT), &[Command::CloseTab(tab_page(3))]), World::default(), session(&[HOME, NEXT]));
     settle(&mut rt);
     rt.update(|s, _| {
         s.pages.attach_live(TabId(3), s.b.tab_jar(TabId(3)));
     });
-    deliver(&mut rt, &replay, Event::Closed(3));
+    deliver(&mut rt, &replay, Event::Closed(tab_page(3)));
     assert!(rt.state.b.tab(TabId(3)).is_none() && rt.state.b.tab(TabId(4)).is_some(), "the background tab closed, the front one stayed");
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
     played_to_the_end(&replay, "bg-closed");
@@ -632,12 +633,12 @@ fn reopen_brings_back_the_last_closed_first() {
     // Neither page holds anything: each goes as soon as it says so.
     let mut steps = with(started(4, NEXT), &[hold(4, 1)]);
     steps.extend(busy_with(1, ""));
-    steps = with(steps, &[Command::CreateTab { tab: 3, url: a.clone(), jar: 0 }, let_go(1), hold(3, 2)]);
+    steps = with(steps, &[Command::CreateTab { tab: tab_page(3), url: a.clone(), jar: 0 }, let_go(1), hold(3, 2)]);
     steps.extend(busy_with(2, ""));
     let steps = with(steps, &[
         let_go(2),
-        Command::CreateTab { tab: 5, url: a.clone(), jar: 0 }, Command::FocusPage(5),
-        Command::CreateTab { tab: 6, url: b.clone(), jar: 0 }, Command::FocusPage(6),
+        Command::CreateTab { tab: tab_page(5), url: a.clone(), jar: 0 }, Command::FocusPage(tab_page(5)),
+        Command::CreateTab { tab: tab_page(6), url: b.clone(), jar: 0 }, Command::FocusPage(tab_page(6)),
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
     settle(&mut rt);
@@ -654,8 +655,8 @@ fn reopen_brings_back_the_last_closed_first() {
 #[test]
 fn a_page_reached_by_a_link_goes_into_history() {
     let (mut rt, replay) = after_open_page(&[], |_| {});
-    deliver(&mut rt, &replay, Event::Url(TAB, "https://www.gnu.org/philosophy/".into()));
-    deliver(&mut rt, &replay, Event::Title(TAB, "Philosophy".into()));
+    deliver(&mut rt, &replay, Event::Url(tab_page(TAB), "https://www.gnu.org/philosophy/".into()));
+    deliver(&mut rt, &replay, Event::Title(tab_page(TAB), "Philosophy".into()));
     let h = rt.state.history.iter().find(|h| h.url == "https://www.gnu.org/philosophy/").cloned();
     assert_eq!(h.map(|h| h.title), Some("Philosophy".to_string()), "history has the page and its title");
     assert_eq!(rt.state.check_history(), Vec::<String>::new(), "and so has its database");
@@ -667,37 +668,37 @@ fn a_page_reached_by_a_link_goes_into_history() {
 /// its error page. Once it does load, it was visited.
 #[test]
 fn a_failed_load_takes_only_its_own_visit() {
-    let (mut rt, replay) = after_open_page(&[Command::FetchFavicon { tab: TAB, url: "https://nowhere.invalid/favicon.ico".into() }], |_| {});
+    let (mut rt, replay) = after_open_page(&[Command::FetchFavicon { tab: tab_page(TAB), url: "https://nowhere.invalid/favicon.ico".into() }], |_| {});
     let page = "https://www.gnu.org/";
     let past = |rt: &Runtime<State>, url: &str| rt.state.history.iter().find(|h| lointain_core::session::page_key(&h.url) == lointain_core::session::page_key(url)).map(|h| (h.visits, h.title.clone()));
-    let loading = |loading| Event::Loading { tab: TAB, loading, back: false, forward: false, secure: true };
+    let loading = |loading| Event::Loading { tab: tab_page(TAB), loading, back: false, forward: false, secure: true };
     let before = past(&rt, page).expect("the page that is open");
     deliver(&mut rt, &replay, loading(true));
-    deliver(&mut rt, &replay, Event::LoadFailed(TAB, page.into()));
-    deliver(&mut rt, &replay, Event::Title(TAB, "www.gnu.org".into()));
+    deliver(&mut rt, &replay, Event::LoadFailed(tab_page(TAB), page.into()));
+    deliver(&mut rt, &replay, Event::Title(tab_page(TAB), "www.gnu.org".into()));
     assert_eq!(past(&rt, page), Some(before.clone()), "reloaded offline: no visit was made, none goes, and its name stays");
 
     // A new address that fails, as Chromium tells it (failed-load.jsonl): the error page's address comes after.
     let dead = "https://nowhere.invalid/";
     deliver(&mut rt, &replay, loading(true));
-    deliver(&mut rt, &replay, Event::Url(TAB, dead.into()));
+    deliver(&mut rt, &replay, Event::Url(tab_page(TAB), dead.into()));
     assert_eq!(past(&rt, dead).map(|p| p.0), Some(1));
     // Chromium may say "loading" again meanwhile: the load has not ended, so its visit can still go.
     deliver(&mut rt, &replay, loading(true));
-    for e in [Event::LoadFailed(TAB, dead.into()), Event::Title(TAB, "nowhere.invalid".into()), Event::Url(TAB, dead.into()), loading(false)] {
+    for e in [Event::LoadFailed(tab_page(TAB), dead.into()), Event::Title(tab_page(TAB), "nowhere.invalid".into()), Event::Url(tab_page(TAB), dead.into()), loading(false)] {
         deliver(&mut rt, &replay, e);
     }
     assert_eq!(past(&rt, dead), None, "its only visit failed: no trace");
-    for e in [loading(true), Event::Url(TAB, dead.into()), Event::Title(TAB, "Somewhere".into()), Event::Loaded(TAB), loading(false)] {
+    for e in [loading(true), Event::Url(tab_page(TAB), dead.into()), Event::Title(tab_page(TAB), "Somewhere".into()), Event::Loaded(tab_page(TAB)), loading(false)] {
         deliver(&mut rt, &replay, e);
     }
     assert_eq!(past(&rt, dead), Some((1, "Somewhere".into())), "tried again, and there");
 
     // Back to a page visited before, which fails now: that visit goes, the earlier ones stay.
     deliver(&mut rt, &replay, loading(true));
-    deliver(&mut rt, &replay, Event::Url(TAB, page.into()));
+    deliver(&mut rt, &replay, Event::Url(tab_page(TAB), page.into()));
     assert_eq!(past(&rt, page).map(|p| p.0), Some(before.0 + 1));
-    deliver(&mut rt, &replay, Event::LoadFailed(TAB, page.into()));
+    deliver(&mut rt, &replay, Event::LoadFailed(tab_page(TAB), page.into()));
     assert_eq!(past(&rt, page), Some(before));
     assert_eq!(rt.state.check_history(), Vec::<String>::new(), "and the database says the same");
     played_to_the_end(&replay, "failed-history");
@@ -723,12 +724,12 @@ fn a_broken_config_file_keeps_the_last_good_one() {
 /// dots, not the last count.
 #[test]
 fn find_enter_on_nothing_and_a_new_search_waits() {
-    let more = [Command::ClosePopover, Command::Find { tab: TAB, text: "g".into(), forward: true, next: false }, Command::Find { tab: TAB, text: "gn".into(), forward: true, next: false }];
+    let more = [Command::ClosePopover, Command::Find { tab: tab_page(TAB), text: "g".into(), forward: true, next: false }, Command::Find { tab: tab_page(TAB), text: "gn".into(), forward: true, next: false }];
     let (mut rt, replay) = after_open_page(&more, |_| {});
     key(&mut rt, Key::Command('f'), true);
     key(&mut rt, Key::Enter, false);
     key(&mut rt, Key::Text("g".into()), false);
-    deliver(&mut rt, &replay, Event::Found { tab: TAB, count: 9, active: 1, last: true });
+    deliver(&mut rt, &replay, Event::Found { tab: tab_page(TAB), count: 9, active: 1, last: true });
     key(&mut rt, Key::Text("n".into()), false);
     assert_eq!(rt.state.find.found, None, "a new search forgets the last count");
     assert!(texts_in(&rt, "find").iter().any(|t| t == "…"), "waiting dots: {:?}", texts_in(&rt, "find"));
@@ -738,7 +739,7 @@ fn find_enter_on_nothing_and_a_new_search_waits() {
 /// The page window is not placed before Chromium is ready.
 #[test]
 fn no_page_window_is_placed_before_ready() {
-    let (mut rt, replay) = app(vec![Step::Sent(Command::ClosePopover), Step::Sent(Command::FocusUi), Step::Sent(Command::FocusPage(3))]);
+    let (mut rt, replay) = app(vec![Step::Sent(Command::ClosePopover), Step::Sent(Command::FocusUi), Step::Sent(Command::FocusPage(tab_page(3)))]);
     key(&mut rt, Key::Command('t'), true);
     for c in "www.gnu.org".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
@@ -773,10 +774,10 @@ fn the_keychain_hint_waits_for_the_first_load() {
         s.pages.attach_live(id, s.b.tab_jar(id));
     });
     settle(&mut rt);
-    replay.borrow_mut().deliver(Event::Loading { tab: 3, loading: true, back: false, forward: false, secure: false });
+    replay.borrow_mut().deliver(Event::Loading { tab: tab_page(3), loading: true, back: false, forward: false, secure: false });
     rt.frame(1.0 / 60.0);
     assert!(rt.state.first_load.is_some(), "the first load is timed");
-    replay.borrow_mut().deliver(Event::Loading { tab: 3, loading: false, back: false, forward: false, secure: false });
+    replay.borrow_mut().deliver(Event::Loading { tab: tab_page(3), loading: false, back: false, forward: false, secure: false });
     rt.frame(1.0 / 60.0);
     assert!(rt.state.first_load.is_none() && !rt.state.nothing_loaded, "a finished load ends the wait");
 
@@ -805,7 +806,7 @@ fn the_keychain_hint_waits_for_the_first_load() {
     }
     assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("Keychain")), "keychain hint must stay while page is still blank");
     // Once a page finishes loading, the keychain hint clears and redraws on the very next frame.
-    replay2.borrow_mut().deliver(Event::Loading { tab: 3, loading: false, back: false, forward: false, secure: false });
+    replay2.borrow_mut().deliver(Event::Loading { tab: tab_page(3), loading: false, back: false, forward: false, secure: false });
     rt.frame(1.0 / 60.0);
     assert!(rt.state.toast.is_empty(), "keychain hint must clear after first page finishes loading");
     assert!(texts_in(&rt, "notice").is_empty(), "keychain hint text must disappear from UI immediately on load");

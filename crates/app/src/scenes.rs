@@ -2628,7 +2628,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let src = s.b.current().active;
         s.link_preview = Some(crate::link_preview::LinkPreview {
             jar: 0,
-            key: lointain_engine::LINK_PREVIEW_BASE,
+            key: lointain_engine::PageKey::Preview(0),
             source_tab: src,
             source_space: sp,
             private: false,
@@ -2656,7 +2656,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let src = s.b.current().active;
         s.link_preview = Some(crate::link_preview::LinkPreview {
             jar: 0,
-            key: lointain_engine::LINK_PREVIEW_BASE,
+            key: lointain_engine::PageKey::Preview(0),
             source_tab: src,
             source_space: sp,
             private: false,
@@ -2682,7 +2682,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let src = s.b.current().active;
         s.link_preview = Some(crate::link_preview::LinkPreview {
             jar: 0,
-            key: lointain_engine::LINK_PREVIEW_BASE,
+            key: lointain_engine::PageKey::Preview(0),
             source_tab: src,
             source_space: pid,
             private: true,
@@ -2705,7 +2705,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar_inline = true;
         s.quick_preview = Some(crate::link_preview::QuickPreview {
             jar: 0,
-            key: lointain_engine::LINK_PREVIEW_BASE + 1,
+            key: lointain_engine::PageKey::Preview(1),
             url: "https://www.valgardena.it/en/seceda-ridge-trail".into(),
             title: "Seceda ridge trail".into(),
             loading: false,
@@ -3384,7 +3384,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.page_menu = Some(page_menu::PageMenu {
             ctx: lointain_engine::PageContextMenu {
                 req: 1,
-                tab: t.0,
+                tab: t.into(),
                 pos: [520.0, 200.0],
                 page_x: 260,
                 page_y: 180,
@@ -3415,7 +3415,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.page_menu = Some(page_menu::PageMenu {
             ctx: lointain_engine::PageContextMenu {
                 req: 2,
-                tab: t.0,
+                tab: t.into(),
                 pos: [520.0, 210.0],
                 page_x: 260,
                 page_y: 190,
@@ -3447,7 +3447,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.page_menu = Some(page_menu::PageMenu {
             ctx: lointain_engine::PageContextMenu {
                 req: 3,
-                tab: t.0,
+                tab: t.into(),
                 pos: [520.0, 200.0],
                 page_x: 260,
                 page_y: 180,
@@ -3478,7 +3478,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.page_menu = Some(page_menu::PageMenu {
             ctx: lointain_engine::PageContextMenu {
                 req: 4,
-                tab: t.0,
+                tab: t.into(),
                 pos: [520.0, 180.0],
                 page_x: 260,
                 page_y: 160,
@@ -3521,7 +3521,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.page_menu = Some(page_menu::PageMenu {
             ctx: lointain_engine::PageContextMenu {
                 req: 5,
-                tab: t.0,
+                tab: t.into(),
                 pos: [520.0, 200.0],
                 page_x: 260,
                 page_y: 180,
@@ -3561,7 +3561,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.page_menu = Some(page_menu::PageMenu {
             ctx: lointain_engine::PageContextMenu {
                 req: 6,
-                tab: right.0,
+                tab: right.into(),
                 pos: [860.0, 210.0],
                 page_x: 140,
                 page_y: 170,
@@ -3877,8 +3877,8 @@ fn demo_shelf(s: &mut State) {
         s.close(t); // sweep: allow, headless scene starting state, not app behaviour
         s.closed.last_mut().expect("just closed").closed_at = NOW - 60;
         let (tab, req) = (s.closed.last().and_then(|c| c.page).expect("a page kept for its text"), 1);
-        s.on_engine(lointain_engine::Event::BusyReason { tab, req, why: why.into() }, &mut Tx::default());
-        s.on_engine(lointain_engine::Event::Busy { tab, req, busy: !why.is_empty() }, &mut Tx::default());
+        s.on_engine(lointain_engine::Event::BusyReason { tab: tab.into(), req, why: why.into() }, &mut Tx::default());
+        s.on_engine(lointain_engine::Event::Busy { tab: tab.into(), req, busy: !why.is_empty() }, &mut Tx::default());
     }
     s.toast = Default::default();
 }

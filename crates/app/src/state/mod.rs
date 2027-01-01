@@ -18,7 +18,7 @@ use lointain_core::theme::Theme;
 use lointain_core::url;
 use lointain_core::{ArchiveId, Browser, CloseOutcome, FolderId, Placement, Section, SpaceId, TabId};
 use lointain_engine as engine;
-use lointain_engine::Command;
+use lointain_engine::{Command, PageKey};
 use lointain_engine::seam::Host;
 use rune::{TextEdit, Tx};
 
@@ -434,12 +434,12 @@ pub struct State {
     pub link_preview: Option<crate::link_preview::LinkPreview>,
     /// Active standalone lightweight window for external macOS HTTP(S) Open URLs (always normal profile).
     pub quick_preview: Option<crate::link_preview::QuickPreview>,
-    /// Monotonic sequence for ephemeral preview `TabKey`s (`LINK_PREVIEW_BASE + seq`).
+    /// Monotonic sequence for ephemeral preview `PageKey`s (`PageKey::Preview(seq)`).
     pub next_preview_key: u64,
-    pub preview_cef_rect: Option<(u32, engine::TabKey, [f64; 4])>,
-    pub quick_cef_rect: Option<(u32, engine::TabKey, [f64; 4])>,
+    pub preview_cef_rect: Option<(u32, engine::PageKey, [f64; 4])>,
+    pub quick_cef_rect: Option<(u32, engine::PageKey, [f64; 4])>,
     /// Last `Host::PinnedTabs` list sent to the engine (avoids idle host calls).
-    pub pinned_tabs_sent: Vec<engine::TabKey>,
+    pub pinned_tabs_sent: Vec<engine::PageKey>,
 }
 
 impl State {
@@ -769,9 +769,9 @@ impl State {
         if !failed_url.is_empty() && !cur_url.is_empty() && !crate::recovery::urls_match(&cur_url, &failed_url) {
             let engine_url = url::with_pdf_navpanes_hidden(&failed_url);
             self.pages.set_pending(id, failed_url);
-            self.engine.send(Command::Navigate { tab: id.0, url: engine_url });
+            self.engine.send(Command::Navigate { tab: id.into(), url: engine_url });
         } else {
-            self.engine.send(Command::Reload(id.0));
+            self.engine.send(Command::Reload(id.into()));
         }
     }
 
@@ -948,7 +948,7 @@ impl State {
                     if self.is_recovery_tab(TabId(*tab)) {
                         self.retry_recovery(TabId(*tab));
                     } else {
-                        self.engine.send(Command::Reload(*tab));
+                        self.engine.send(Command::Reload(TabId(*tab).into()));
                     }
                 }
             }

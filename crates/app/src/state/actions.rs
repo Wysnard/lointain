@@ -188,7 +188,7 @@ impl State {
                         self.retry_recovery(t);
                     } else {
                         self.hover_preview.on_tab_navigated(t);
-                        self.engine.send(Command::Reload(t.0));
+                        self.engine.send(Command::Reload(t.into()));
                     }
                 }
             }
@@ -197,7 +197,7 @@ impl State {
                     self.hover_preview.on_tab_navigated(t);
                     self.close_site_info();
                     self.close_nav_history();
-                    self.engine.send(Command::Back(t.0));
+                    self.engine.send(Command::Back(t.into()));
                 }
             }
             Action::Forward => {
@@ -205,7 +205,7 @@ impl State {
                     self.hover_preview.on_tab_navigated(t);
                     self.close_site_info();
                     self.close_nav_history();
-                    self.engine.send(Command::Forward(t.0));
+                    self.engine.send(Command::Forward(t.into()));
                 }
             }
             Action::CopyUrl => self.copy_active_url(false, tx),
@@ -306,12 +306,12 @@ impl State {
             }
             Action::Print => {
                 if let Some(id) = self.b.current().active.filter(|t| !self.is_native_tab(*t)) {
-                    self.engine.send(Command::Print(id.0));
+                    self.engine.send(Command::Print(id.into()));
                 }
             }
             Action::DevTools => {
                 if let Some(id) = self.b.current().active.filter(|t| !self.is_native_tab(*t)) {
-                    self.engine.send(Command::DevTools(id.0));
+                    self.engine.send(Command::DevTools(id.into()));
                 }
             }
             Action::SplitWith => self.open_split_bar(tx),
@@ -577,8 +577,8 @@ impl State {
 
     // ---- link preview & external lightweight window -----------------------------------------
 
-    fn alloc_preview_key(&mut self) -> engine::TabKey {
-        let key = engine::LINK_PREVIEW_BASE + self.next_preview_key;
+    fn alloc_preview_key(&mut self) -> engine::PageKey {
+        let key = engine::PageKey::Preview(self.next_preview_key);
         self.next_preview_key = self.next_preview_key.wrapping_add(1);
         key
     }
@@ -721,7 +721,7 @@ impl State {
         } else {
             self.private_pages += 1;
         }
-        self.engine.send(Command::FocusPage(id.0));
+        self.engine.send(Command::FocusPage(id.into()));
         tx.animated();
         Some(id)
     }
@@ -822,7 +822,7 @@ impl State {
         let _ = self.b.select_tab(id);
         self.record_visit(id, &clean, &quick.title);
         self.dirty = true;
-        self.engine.send(Command::FocusPage(id.0));
+        self.engine.send(Command::FocusPage(id.into()));
         self.engine.send(Command::Activate);
         tx.animated();
         Some(id)

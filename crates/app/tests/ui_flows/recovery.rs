@@ -6,6 +6,8 @@
 //! - stale events, background tabs, split view, focused mode, compact 720x480, Private Night
 //! - keyboard/a11y attributes and zero idle redraws / engine calls
 
+use lointain_engine::PageKey;
+use crate::common::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -51,10 +53,10 @@ fn started_steps(extra: &[Command]) -> Vec<Step> {
     let mut steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: TAB, url: SITE.into(), jar: 0 }),
-        Step::Got(Event::Loaded(TAB)),
-        Step::Got(Event::Loading { tab: TAB, loading: false, back: false, forward: false, secure: true }),
-        Step::Sent(Command::FetchFavicon { tab: TAB, url: "https://fieldnotes.travel/favicon.ico".into() }),
+        Step::Sent(Command::CreateTab { tab: tab_page(TAB), url: SITE.into(), jar: 0 }),
+        Step::Got(Event::Loaded(tab_page(TAB))),
+        Step::Got(Event::Loading { tab: tab_page(TAB), loading: false, back: false, forward: false, secure: true }),
+        Step::Sent(Command::FetchFavicon { tab: tab_page(TAB), url: "https://fieldnotes.travel/favicon.ico".into() }),
     ];
     for c in extra {
         steps.push(Step::Sent(c.clone()));
@@ -92,14 +94,14 @@ fn assert_replay_clean(replay: &Rc<RefCell<Replay>>) {
 
 #[test]
 fn unavailable_details_toggle_is_stationary_and_real_retry_clears_only_on_load() {
-    let (mut rt, replay) = make_app((1280.0, 1024.0), started_steps(&[Command::Reload(TAB), Command::Reload(TAB)]), |_| {});
+    let (mut rt, replay) = make_app((1280.0, 1024.0), started_steps(&[Command::Reload(tab_page(TAB)), Command::Reload(tab_page(TAB))]), |_| {});
 
     // Trigger real page unavailable with DNS error detail.
-    deliver(&mut rt, &replay, Event::LoadFailed(TAB, SITE.into()));
+    deliver(&mut rt, &replay, Event::LoadFailed(tab_page(TAB), SITE.into()));
     deliver(
         &mut rt,
         &replay,
-        Event::LoadFailedDetail { tab: TAB, url: SITE.into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() },
+        Event::LoadFailedDetail { tab: tab_page(TAB), url: SITE.into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() },
     );
 
     assert!(rt.state.is_recovery_tab(TabId(TAB)));
@@ -135,11 +137,11 @@ fn unavailable_details_toggle_is_stationary_and_real_retry_clears_only_on_load()
     assert!(texts(&rt).iter().any(|t| t == "Loading…"));
 
     // If retry fails again, Loading… resets back to Try again cleanly.
-    deliver(&mut rt, &replay, Event::LoadFailed(TAB, SITE.into()));
+    deliver(&mut rt, &replay, Event::LoadFailed(tab_page(TAB), SITE.into()));
     deliver(
         &mut rt,
         &replay,
-        Event::LoadFailedDetail { tab: TAB, url: SITE.into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() },
+        Event::LoadFailedDetail { tab: tab_page(TAB), url: SITE.into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() },
     );
     assert!(texts(&rt).iter().any(|t| t == "Try again"));
 
@@ -151,10 +153,10 @@ fn unavailable_details_toggle_is_stationary_and_real_retry_clears_only_on_load()
     assert!(texts(&rt).iter().any(|t| t == "Loading…"));
 
     // Genuine Loaded clears recovery and restores CEF page window.
-    deliver(&mut rt, &replay, Event::Loaded(TAB));
+    deliver(&mut rt, &replay, Event::Loaded(tab_page(TAB)));
     assert!(!rt.state.is_recovery_tab(TabId(TAB)));
     assert!(rect_of(&rt, "recovery-view-3").is_none());
-    assert!(matches!(replay.borrow().host.last(), Some(Host::Show(Some(TAB), _, None))));
+    assert!(matches!(replay.borrow().host.last(), Some(Host::Show(Some(PageKey::Tab(TabId(TAB))), _, None))));
     assert_replay_clean(&replay);
 }
 
@@ -163,11 +165,11 @@ fn offline_only_on_genuine_evidence_and_crashed_has_no_duplicate_toast() {
     let (mut rt, replay) = make_app((1280.0, 1024.0), started_steps(&[]), |_| {});
 
     // Connection refused is NOT offline.
-    deliver(&mut rt, &replay, Event::LoadFailed(TAB, SITE.into()));
+    deliver(&mut rt, &replay, Event::LoadFailed(tab_page(TAB), SITE.into()));
     deliver(
         &mut rt,
         &replay,
-        Event::LoadFailedDetail { tab: TAB, url: SITE.into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() },
+        Event::LoadFailedDetail { tab: tab_page(TAB), url: SITE.into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() },
     );
     assert_eq!(rt.state.pages.recovery(TabId(TAB)).map(|r| r.kind), Some(RecoveryKind::Unavailable));
     assert!(texts(&rt).iter().any(|t| t == "This page didn’t load"));
@@ -176,17 +178,17 @@ fn offline_only_on_genuine_evidence_and_crashed_has_no_duplicate_toast() {
     deliver(
         &mut rt,
         &replay,
-        Event::LoadFailedDetail { tab: TAB, url: SITE.into(), code: -106, error: "ERR_INTERNET_DISCONNECTED".into() },
+        Event::LoadFailedDetail { tab: tab_page(TAB), url: SITE.into(), code: -106, error: "ERR_INTERNET_DISCONNECTED".into() },
     );
     assert_eq!(rt.state.pages.recovery(TabId(TAB)).map(|r| r.kind), Some(RecoveryKind::Offline));
     assert!(texts(&rt).iter().any(|t| t == "You’re offline"));
 
     // Renderer crash shows unsaved changes warning and ZERO duplicate crash toast.
-    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    deliver(&mut rt, &replay, Event::Crashed(tab_page(TAB)));
     deliver(
         &mut rt,
         &replay,
-        Event::CrashedDetail { tab: TAB, status: "The page process crashed.".into(), code: 11, error: String::new() },
+        Event::CrashedDetail { tab: tab_page(TAB), status: "The page process crashed.".into(), code: 11, error: String::new() },
     );
     assert_eq!(rt.state.pages.recovery(TabId(TAB)).map(|r| r.kind), Some(RecoveryKind::Crashed));
     assert!(rt.state.toast.is_empty(), "no duplicate crash toast");
@@ -202,7 +204,7 @@ fn offline_only_on_genuine_evidence_and_crashed_has_no_duplicate_toast() {
 #[test]
 fn stale_events_and_background_tabs_are_isolated() {
     let mut steps = started_steps(&[]);
-    steps.push(Step::Sent(Command::FocusPage(4)));
+    steps.push(Step::Sent(Command::FocusPage(tab_page(4))));
     let (mut rt, replay) = make_app((1280.0, 1024.0), steps, |s| {
         let sp = s.b.active_space;
         let other = s.b.new_tab(sp, "https://other.example/").unwrap();
@@ -212,11 +214,11 @@ fn stale_events_and_background_tabs_are_isolated() {
     });
 
     // Stale LoadFailed for an unrelated old URL while tab 3 is idle on SITE is ignored.
-    deliver(&mut rt, &replay, Event::LoadFailed(TAB, "https://stale-old.example/".into()));
+    deliver(&mut rt, &replay, Event::LoadFailed(tab_page(TAB), "https://stale-old.example/".into()));
     assert!(!rt.state.is_recovery_tab(TabId(TAB)), "stale LoadFailed must be ignored");
 
     // Background tab 4 crashes quietly without affecting foreground tab 3.
-    deliver(&mut rt, &replay, Event::Crashed(4));
+    deliver(&mut rt, &replay, Event::Crashed(tab_page(4)));
     assert!(!rt.state.is_recovery_tab(TabId(TAB)));
     assert!(rt.state.is_recovery_tab(TabId(4)));
     assert!(rt.state.toast.is_empty());
@@ -235,8 +237,8 @@ fn stale_events_and_background_tabs_are_isolated() {
 #[test]
 fn split_view_hides_only_failed_pane_and_keeps_healthy_partner_visible() {
     let mut steps = started_steps(&[]);
-    steps.push(Step::Sent(Command::CreateTab { tab: 4, url: "https://healthy.example/".into(), jar: 0 }));
-    steps.push(Step::Sent(Command::Reload(TAB)));
+    steps.push(Step::Sent(Command::CreateTab { tab: tab_page(4), url: "https://healthy.example/".into(), jar: 0 }));
+    steps.push(Step::Sent(Command::Reload(tab_page(TAB))));
     let (mut rt, replay) = make_app((1280.0, 1024.0), steps, |s| {
         let sp = s.b.active_space;
         let partner = s.b.new_tab(sp, "https://healthy.example/").unwrap();
@@ -246,14 +248,14 @@ fn split_view_hides_only_failed_pane_and_keeps_healthy_partner_visible() {
     });
 
     // Fail only TAB (left pane); partner (tab 4, right pane) stays healthy.
-    deliver(&mut rt, &replay, Event::LoadFailed(TAB, SITE.into()));
+    deliver(&mut rt, &replay, Event::LoadFailed(tab_page(TAB), SITE.into()));
     assert!(rect_of(&rt, "recovery-view-3").is_some(), "failed left pane renders native recovery");
     // Host::Show must show ONLY healthy partner tab 4, never failed TAB.
     let last_show = replay.borrow().host.iter().rev().find_map(|h| match h {
         Host::Show(main, _, partner) => Some((*main, partner.map(|p| p.0))),
         _ => None,
     });
-    assert_eq!(last_show, Some((Some(4), None)), "only healthy split partner keeps its CEF window");
+    assert_eq!(last_show, Some((Some(tab_page(4)), None)), "only healthy split partner keeps its CEF window");
 
     // Clicking Try again inside the failed split pane sends Reload(TAB).
     click_key(&mut rt, "recovery-retry-3");
@@ -267,11 +269,11 @@ fn compact_720x480_focused_mode_private_night_and_zero_idle_work() {
         s.sidebar = false;
         s.sidebar_shown = 0.0;
     });
-    deliver(&mut rt, &replay, Event::LoadFailed(TAB, SITE.into()));
+    deliver(&mut rt, &replay, Event::LoadFailed(tab_page(TAB), SITE.into()));
     deliver(
         &mut rt,
         &replay,
-        Event::LoadFailedDetail { tab: TAB, url: SITE.into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() },
+        Event::LoadFailedDetail { tab: tab_page(TAB), url: SITE.into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() },
     );
     click_key(&mut rt, "recovery-details-toggle-3");
 
@@ -336,13 +338,13 @@ fn scenario_15_crash_recovery_reload_and_zoom_reentrancy() {
 
     // Deliver load failure, then renderer crash
     rt.state.on_engine(
-        Event::LoadFailed(tab.0, "https://unstable.example/app".into()),
+        Event::LoadFailed(tab.into(), "https://unstable.example/app".into()),
         &mut tx,
     );
     rt.frame(1.0 / 60.0);
     assert!(rt.state.is_recovery_tab(tab), "LoadFailed must show recovery state");
 
-    rt.state.on_engine(Event::Crashed(tab.0), &mut tx);
+    rt.state.on_engine(Event::Crashed(tab.into()), &mut tx);
     rt.frame(1.0 / 60.0);
     assert!(rt.state.is_recovery_tab(tab), "Crashed must stay in recovery state");
 
@@ -355,18 +357,18 @@ fn scenario_15_crash_recovery_reload_and_zoom_reentrancy() {
     {
         let cmds = &replay.borrow().sent[sent_before_reload..];
         assert!(
-            cmds.iter().any(|c| matches!(c, Command::Zoom { tab: k, .. } if *k == tab.0)),
+            cmds.iter().any(|c| matches!(c, Command::Zoom { tab: k, .. } if *k == tab.into())),
             "Cmd+= must emit Command::Zoom, got: {cmds:?}"
         );
         assert!(
             cmds.iter()
-                .any(|c| matches!(c, Command::Reload(k) | Command::Navigate { tab: k, .. } | Command::CreateTab { tab: k, .. } if *k == tab.0)),
+                .any(|c| matches!(c, Command::Reload(k) | Command::Navigate { tab: k, .. } | Command::CreateTab { tab: k, .. } if *k == tab.into())),
             "Cmd+R on recovery tab must trigger a reload/retry command"
         );
     }
 
     // Subsequent successful navigation clears recovery
-    rt.state.on_engine(Event::Url(tab.0, "https://stable.example/".into()), &mut tx);
+    rt.state.on_engine(Event::Url(tab.into(), "https://stable.example/".into()), &mut tx);
     rt.frame(1.0 / 60.0);
     assert!(!rt.state.is_recovery_tab(tab), "navigating to new URL must clear recovery");
     assert!(!replay.borrow().sent.is_empty());
@@ -378,23 +380,23 @@ fn scenario_15_crash_recovery_reload_and_zoom_reentrancy() {
 /// end the load with no `Url` and no `Loaded`, and the dead page is still there.
 #[test]
 fn a_crash_screen_stays_until_another_page_replaces_the_dead_one() {
-    let loading = |loading| Event::Loading { tab: TAB, loading, back: false, forward: false, secure: false };
+    let loading = |loading| Event::Loading { tab: tab_page(TAB), loading, back: false, forward: false, secure: false };
     let ways: [(&str, fn(&mut State, &str)); 2] = [
         ("typed address", |s, u| s.navigate_active(u)),
         ("back to the saved address", |s, _| s.return_to_original(TabId(TAB))),
     ];
     for (way, go) in ways {
         const NEXT: &str = "https://files.example/next";
-        let mut extra = vec![Command::Navigate { tab: TAB, url: NEXT.into() }];
+        let mut extra = vec![Command::Navigate { tab: tab_page(TAB), url: NEXT.into() }];
         if way == "typed address" {
-            extra.push(Command::FocusPage(TAB));
+            extra.push(Command::FocusPage(tab_page(TAB)));
         }
         let (mut rt, replay) = make_app((1280.0, 1024.0), started_steps(&extra), |s| {
             if let Some(t) = s.b.tab_mut(TabId(TAB)) {
                 t.saved_url = Some(NEXT.into());
             }
         });
-        deliver(&mut rt, &replay, Event::Crashed(TAB));
+        deliver(&mut rt, &replay, Event::Crashed(tab_page(TAB)));
         assert!(rect_of(&rt, "recovery-view-3").is_some(), "{way}");
 
         rt.update(|s, _| go(s, NEXT));
@@ -407,10 +409,10 @@ fn a_crash_screen_stays_until_another_page_replaces_the_dead_one() {
         assert!(matches!(replay.borrow().host.last(), Some(Host::Show(None, _, None))), "{way}: the dead page stays hidden");
 
         // The next page arrives: the screen goes, and the page shows.
-        deliver(&mut rt, &replay, Event::Url(TAB, NEXT.into()));
+        deliver(&mut rt, &replay, Event::Url(tab_page(TAB), NEXT.into()));
         assert!(rect_of(&rt, "recovery-view-3").is_none(), "{way}");
         assert!(!rt.state.is_failed(TabId(TAB)), "{way}");
-        assert!(matches!(replay.borrow().host.last(), Some(Host::Show(Some(TAB), _, None))), "{way}");
+        assert!(matches!(replay.borrow().host.last(), Some(Host::Show(Some(PageKey::Tab(TabId(TAB))), _, None))), "{way}");
     }
 }
 
@@ -420,14 +422,14 @@ fn a_crash_screen_stays_until_another_page_replaces_the_dead_one() {
 fn a_page_arriving_after_the_crash_takes_the_screens_place() {
     let (mut rt, replay) = make_app((1280.0, 1024.0), started_steps(&[]), |_| {});
     // The dead page's own last news (its address again, the load over) leaves the screen alone.
-    deliver(&mut rt, &replay, Event::Crashed(TAB));
-    deliver(&mut rt, &replay, Event::Url(TAB, SITE.into()));
-    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false });
+    deliver(&mut rt, &replay, Event::Crashed(tab_page(TAB)));
+    deliver(&mut rt, &replay, Event::Url(tab_page(TAB), SITE.into()));
+    deliver(&mut rt, &replay, Event::Loading { tab: tab_page(TAB), loading: false, back: false, forward: false, secure: false });
     assert!(texts(&rt).iter().any(|t| t == "This tab stopped working"));
     // Crashed again behind the screen: still one screen.
-    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    deliver(&mut rt, &replay, Event::Crashed(tab_page(TAB)));
     assert!(texts(&rt).iter().any(|t| t == "This tab stopped working"));
-    deliver(&mut rt, &replay, Event::Loaded(TAB));
+    deliver(&mut rt, &replay, Event::Loaded(tab_page(TAB)));
     assert!(rect_of(&rt, "recovery-view-3").is_none(), "a live page is never covered");
     assert_replay_clean(&replay);
 }
@@ -438,13 +440,13 @@ fn a_page_arriving_after_the_crash_takes_the_screens_place() {
 fn closing_a_crashed_tab_cleans_up_for_reopen_and_undo() {
     // 1. Kept crashed tab: close -> all page state cleaned (icon kept) -> click again reopens cleanly.
     let (mut rt, replay) = make_app((1280.0, 1024.0), started_steps(&[
-        Command::CloseTab(TAB),
-        Command::CreateTab { tab: TAB, url: SITE.into(), jar: 0 },
-        Command::FocusPage(TAB),
+        Command::CloseTab(tab_page(TAB)),
+        Command::CreateTab { tab: tab_page(TAB), url: SITE.into(), jar: 0 },
+        Command::FocusPage(tab_page(TAB)),
     ]), |s| {
         s.b.keep_tab(TabId(TAB)).unwrap();
     });
-    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    deliver(&mut rt, &replay, Event::Crashed(tab_page(TAB)));
     assert!(rt.state.is_recovery_tab(TabId(TAB)));
     rt.update(|s, _| s.close(TabId(TAB)));
     rt.frame(1.0 / 60.0);
@@ -452,7 +454,7 @@ fn closing_a_crashed_tab_cleans_up_for_reopen_and_undo() {
     assert!(rt.state.pages.jar(TabId(TAB)).is_none(), "closing a crashed kept tab must clear live jar");
     assert!(!rt.state.is_recovery_tab(TabId(TAB)));
     // Late Closed while closed does nothing.
-    deliver(&mut rt, &replay, Event::Closed(TAB));
+    deliver(&mut rt, &replay, Event::Closed(tab_page(TAB)));
     assert!(rt.state.b.tab(TabId(TAB)).is_some());
     // Reopen kept tab -> fresh live page, no recovery screen.
     rt.update(|s, _| s.select(TabId(TAB)));
@@ -463,11 +465,11 @@ fn closing_a_crashed_tab_cleans_up_for_reopen_and_undo() {
 
     // 2. Regular crashed tab: close -> all page state cleaned -> Undo restores tab and creates fresh page.
     let (mut rt, replay) = make_app((1280.0, 1024.0), started_steps(&[
-        Command::CloseTab(TAB),
-        Command::CreateTab { tab: TAB, url: SITE.into(), jar: 0 },
-        Command::FocusPage(TAB),
+        Command::CloseTab(tab_page(TAB)),
+        Command::CreateTab { tab: tab_page(TAB), url: SITE.into(), jar: 0 },
+        Command::FocusPage(tab_page(TAB)),
     ]), |_| {});
-    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    deliver(&mut rt, &replay, Event::Crashed(tab_page(TAB)));
     rt.update(|s, _| s.close(TabId(TAB)));
     rt.frame(1.0 / 60.0);
     assert!(rt.state.b.tab(TabId(TAB)).is_none());

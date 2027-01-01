@@ -216,14 +216,15 @@ pub fn on_event(s: &mut State, d: Download) {
             if !d.private { // sweep: allow, logging only: the line printed when a download starts
                 eprintln!("lointain: download started: {}", d.name);
             }
+            // The tab that started it, when it was a tab's page.
+            let from = d.tab.and_then(lointain_engine::PageKey::tab);
             if !d.private
-                && d.tab != 0
-                && let Some(jar) = s.b.tab_jar(lointain_core::TabId(d.tab))
+                && let Some(jar) = from.and_then(|tab| s.b.tab_jar(tab))
             {
                 s.download_jars.insert(d.id, jar);
             }
-            if d.tab != 0 && s.pages.take_transient_download(lointain_core::TabId(d.tab)) {
-                close_transient = Some(lointain_core::TabId(d.tab));
+            if from.is_some_and(|tab| s.pages.take_transient_download(tab)) {
+                close_transient = from;
             }
             s.downloads.push(Item {
                 id: d.id,
@@ -382,7 +383,7 @@ pub fn retry(s: &mut State, id: u32) -> bool {
         .filter(|&t| same_lane(t))
         .or_else(|| s.b.tabs.keys().copied().find(|&t| same_lane(t)));
     if let Some(tab) = host_tab {
-        s.engine.send(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() });
+        s.engine.send(engine::Command::StartDownload { tab: tab.into(), url: item.url.clone() });
     } else if s.b.in_private() == item.private && (item.private || s.b.space_jar(s.b.active_space) == want_jar) {
         s.open_tab(&item.url);
         if let Some(t) = s.b.current().active {
@@ -1059,6 +1060,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
 
 #[cfg(test)]
 mod tests {
+    use crate::tab_page;
     use super::*;
 
     fn item(received: i64, total: i64, speed: i64, state: DownloadState) -> Item {
@@ -1113,7 +1115,7 @@ mod tests {
             &mut s,
             Download {
                 id: 1,
-                tab: 0,
+                tab: None,
                 name: "public-done.zip".into(),
                 path: "/tmp/public-done.zip".into(),
                 received: 100,
@@ -1128,7 +1130,7 @@ mod tests {
             &mut s,
             Download {
                 id: 2,
-                tab: 0,
+                tab: None,
                 name: "public-going.zip".into(),
                 path: "/tmp/public-going.zip".into(),
                 received: 50,
@@ -1143,7 +1145,7 @@ mod tests {
             &mut s,
             Download {
                 id: 3,
-                tab: 0,
+                tab: None,
                 name: "secret-failed.pdf".into(),
                 path: "/tmp/secret-failed.pdf".into(),
                 received: 0,
@@ -1173,7 +1175,7 @@ mod tests {
             &mut s,
             Download {
                 id: 4,
-                tab: 0,
+                tab: None,
                 name: "shared.pdf".into(),
                 path: "/tmp/shared.pdf".into(),
                 received: 100,
@@ -1195,7 +1197,7 @@ mod tests {
             &mut s,
             Download {
                 id: 5,
-                tab: 0,
+                tab: None,
                 name: "normal-failed.pdf".into(),
                 path: "/tmp/normal-failed.pdf".into(),
                 received: 0,
@@ -1210,7 +1212,7 @@ mod tests {
             &mut s,
             Download {
                 id: 6,
-                tab: 0,
+                tab: None,
                 name: "shared.pdf".into(),
                 path: "/tmp/shared.pdf".into(),
                 received: 100,
@@ -1348,7 +1350,7 @@ mod tests {
             &mut s,
             Download {
                 id: 77,
-                tab: personal_src.0,
+                tab: Some(personal_src.into()),
                 name: "statement.pdf".into(),
                 path: "/tmp/statement.pdf".into(),
                 received: 0,
@@ -1379,11 +1381,11 @@ mod tests {
         let retry_tab = s.b.current().active.unwrap();
         assert_eq!(s.b.tab_jar(retry_tab), s.b.space_jar(personal));
         assert!(s.pages.is_transient_download(retry_tab), "Retry-opened tab is marked transient");
-        on_event(&mut s, Download { id: 1, tab: retry_tab.0, name: "personal.zip".into(), path: "/tmp/personal.zip".into(), received: 10, total: 10, speed: 0, state: DownloadState::Done, url: "https://personal.example/p.zip".into(), private: false });
+        on_event(&mut s, Download { id: 1, tab: Some(retry_tab.into()), name: "personal.zip".into(), path: "/tmp/personal.zip".into(), received: 10, total: 10, speed: 0, state: DownloadState::Done, url: "https://personal.example/p.zip".into(), private: false });
         assert!(s.b.tab(retry_tab).is_none(), "transient Retry tab auto-closes once its download begins");
         assert!(s.downloads.iter().any(|i| i.name == "personal.zip" && !i.private), "personal.zip recorded");
         // Mismatched private flag on existing normal id=1 must never overwrite personal.zip.
-        on_event(&mut s, Download { id: 1, tab: 999, name: "secret-gift.zip".into(), path: "/tmp/secret-gift.zip".into(), received: 10, total: 10, speed: 0, state: DownloadState::Done, url: String::new(), private: true });
+        on_event(&mut s, Download { id: 1, tab: Some(tab_page(999)), name: "secret-gift.zip".into(), path: "/tmp/secret-gift.zip".into(), received: 10, total: 10, speed: 0, state: DownloadState::Done, url: String::new(), private: true });
         assert!(s.downloads.iter().any(|i| i.name == "personal.zip" && !i.private), "personal.zip preserved");
         assert!(!s.downloads.iter().any(|i| i.name == "secret-gift.zip"), "private collision never leaks to normal row");
 
@@ -1394,7 +1396,7 @@ mod tests {
             &mut s,
             Download {
                 id: 78,
-                tab: temp_tab.0,
+                tab: Some(temp_tab.into()),
                 name: "temp.pdf".into(),
                 path: "/tmp/temp.pdf".into(),
                 received: 0,
@@ -1420,7 +1422,7 @@ mod tests {
             &mut s,
             Download {
                 id: 88,
-                tab: work_tab.0,
+                tab: Some(work_tab.into()),
                 name: "payslip.pdf".into(),
                 path: "/tmp/payslip.pdf".into(),
                 received: 0,
@@ -1435,12 +1437,12 @@ mod tests {
         // Retrying while on Personal MUST use Work's live tab (Work's jar), NEVER Personal's tab/jar.
         assert!(retry(&mut s, 88));
         assert!(
-            replay.borrow().sent.iter().any(|c| matches!(c, engine::Command::StartDownload { tab, url } if *tab == work_tab.0 && url == "https://work.example/payslip.pdf")),
+            replay.borrow().sent.iter().any(|c| matches!(c, engine::Command::StartDownload { tab, url } if *tab == work_tab.into() && url == "https://work.example/payslip.pdf")),
             "retry must target Work's live tab, sent: {:?}",
             replay.borrow().sent
         );
         assert!(
-            !replay.borrow().sent.iter().any(|c| matches!(c, engine::Command::StartDownload { tab, .. } if *tab == personal_tab.0)),
+            !replay.borrow().sent.iter().any(|c| matches!(c, engine::Command::StartDownload { tab, .. } if *tab == personal_tab.into())),
             "retry must never target Personal's tab"
         );
         // Back in Work with Work's live tab, retry also succeeds via Work's live tab (no F4 regression).
@@ -1456,9 +1458,9 @@ mod tests {
         let (engine2, replay2) = engine::seam::Replay::shared(vec![]);
         s.engine = engine2;
         for (dl_id, src_tab, label) in [
-            (89, closed_work_tab.0, "closed Work tab"),
-            (90, u64::MAX - 2, "popup/unknown tab"),
-            (91, 0, "missing tab id 0"),
+            (89, Some(closed_work_tab.into()), "closed Work tab"),
+            (90, Some(engine::PageKey::Popover), "the extension popup"),
+            (91, None, "no page"),
         ] {
             on_event(
                 &mut s,

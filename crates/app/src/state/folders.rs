@@ -62,7 +62,7 @@ impl State {
         self.close_site_info();
         if self.pages.is_live(id) {
             let engine_url = url::with_pdf_navpanes_hidden(&orig);
-            self.engine.send(Command::Navigate { tab: id.0, url: engine_url });
+            self.engine.send(Command::Navigate { tab: id.into(), url: engine_url });
             if let Some(t) = self.b.tab_mut(id) {
                 t.loading = true;
             }
@@ -597,7 +597,7 @@ impl State {
                     self.engine.send(Command::FocusUi);
                 } else {
                     self.ensure_engine_tab(active);
-                    self.engine.send(Command::FocusPage(active.0));
+                    self.engine.send(Command::FocusPage(active.into()));
                 }
             }
             self.dirty = true;
@@ -764,7 +764,7 @@ impl State {
                 self.close_site_info();
                 self.ensure_engine_tab(a);
                 self.ensure_engine_tab(b);
-                self.engine.send(Command::FocusPage(b.0));
+                self.engine.send(Command::FocusPage(b.into()));
                 self.dirty = true;
             }
             Err(lointain_core::Refused::TooFewTabs) => self.notify("A split needs two open tabs in this folder"),

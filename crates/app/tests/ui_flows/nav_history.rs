@@ -4,6 +4,7 @@
 //! true per-tab Chromium stack (nearest first, no global history), direct jump preserving stack,
 //! private isolation, stale guards, keyboard ArrowDown/Up/Enter/Escape & a11y, and zero idle polling.
 
+use crate::common::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -74,7 +75,7 @@ fn advance(rt: &mut Runtime<State>, secs: f64) {
 
 fn last_nav_req(replay: &Rc<RefCell<Replay>>) -> Option<(u64, u64)> {
     replay.borrow().sent.iter().rev().find_map(|c| match c {
-        Command::NavHistory { tab, req } => Some((*tab, *req)),
+        Command::NavHistory { tab, req } => Some((tab.tab().map_or(0, |t| t.0), *req)),
         _ => None,
     })
 }
@@ -99,7 +100,7 @@ fn hover_350ms_opens_140ms_switches_190ms_leave_grace_and_cancel_on_list_entry()
 
     // Deliver Chromium's real stack -> popover appears with Back entries nearest-first.
     replay.borrow_mut().deliver(Event::NavHistory {
-        tab: tab.0,
+        tab: tab.into(),
         req: req1,
         current_index: 3,
         entries: sample_stack(),
@@ -125,7 +126,7 @@ fn hover_350ms_opens_140ms_switches_190ms_leave_grace_and_cancel_on_list_entry()
     let (_, req2) = last_nav_req(&replay).expect("second NavHistory query after 140ms switch");
     assert_ne!(req2, req1);
     replay.borrow_mut().deliver(Event::NavHistory {
-        tab: tab.0,
+        tab: tab.into(),
         req: req2,
         current_index: 3,
         entries: sample_stack(),
@@ -155,7 +156,7 @@ fn ordinary_click_navigates_one_page_immediately_even_when_open_with_no_stray_me
     rt.pointer_down(bx, by);
     rt.pointer_up(bx, by);
     advance(&mut rt, 0.05);
-    assert!(replay.borrow().sent.contains(&Command::Back(tab.0)), "ordinary click sent Command::Back");
+    assert!(replay.borrow().sent.contains(&Command::Back(tab.into())), "ordinary click sent Command::Back");
     assert!(last_nav_req(&replay).is_none(), "quick click never queried nav history");
     advance(&mut rt, 0.50);
     assert!(rect_of(&rt, "nav-history-popover").is_none(), "no stray menu after quick click");
@@ -168,11 +169,11 @@ fn ordinary_click_navigates_one_page_immediately_even_when_open_with_no_stray_me
     });
     advance(&mut rt, 0.05);
     assert!(rect_of(&rt, "nav-history-popover").is_some());
-    let prev_backs = replay.borrow().sent.iter().filter(|c| **c == Command::Back(tab.0)).count();
+    let prev_backs = replay.borrow().sent.iter().filter(|c| **c == Command::Back(tab.into())).count();
     rt.pointer_down(bx, by);
     rt.pointer_up(bx, by);
     advance(&mut rt, 0.05);
-    let now_backs = replay.borrow().sent.iter().filter(|c| **c == Command::Back(tab.0)).count();
+    let now_backs = replay.borrow().sent.iter().filter(|c| **c == Command::Back(tab.into())).count();
     assert_eq!(now_backs, prev_backs + 1, "click while open sends exactly one Command::Back");
     assert!(rect_of(&rt, "nav-history-popover").is_none(), "menu closed immediately on click");
 }
@@ -222,8 +223,8 @@ fn selecting_entry_jumps_directly_in_same_tab_preserving_stack() {
     advance(&mut rt, 0.05);
 
     let sent = &replay.borrow().sent;
-    assert!(sent.contains(&Command::NavHistoryJump { tab: tab.0, entry_id: 10 }), "direct jump sent");
-    assert!(!sent.contains(&Command::Back(tab.0)), "no simulated repeated Back clicks");
+    assert!(sent.contains(&Command::NavHistoryJump { tab: tab.into(), entry_id: 10 }), "direct jump sent");
+    assert!(!sent.contains(&Command::Back(tab.into())), "no simulated repeated Back clicks");
     assert_eq!(rt.state.b.current().tabs.len(), tab_count_before, "no new tab opened");
     assert!(rect_of(&rt, "nav-history-popover").is_none(), "popover closed after jump");
 }
@@ -249,13 +250,13 @@ fn disabled_direction_never_opens_and_stale_or_private_guards_hold() {
     advance(&mut rt, 0.40);
     let (_, req) = last_nav_req(&replay).expect("Back queried");
     replay.borrow_mut().deliver(Event::NavHistory {
-        tab: tab.0,
+        tab: tab.into(),
         req: req + 999, // stale req
         current_index: 3,
         entries: sample_stack(),
     });
     replay.borrow_mut().deliver(Event::NavHistory {
-        tab: tab.0 + 999, // wrong tab
+        tab: tab_page(tab.0 + 999), // wrong tab
         req,
         current_index: 3,
         entries: sample_stack(),
@@ -265,7 +266,7 @@ fn disabled_direction_never_opens_and_stale_or_private_guards_hold() {
 
     // Real response opens it, then switching tabs closes it immediately.
     replay.borrow_mut().deliver(Event::NavHistory {
-        tab: tab.0,
+        tab: tab.into(),
         req,
         current_index: 3,
         entries: sample_stack(),
@@ -307,7 +308,7 @@ fn keyboard_arrow_down_navigation_enter_escape_and_a11y_roles() {
     advance(&mut rt, 0.02);
     let (_, req) = last_nav_req(&replay).expect("ArrowDown on focused Back queries immediately");
     replay.borrow_mut().deliver(Event::NavHistory {
-        tab: tab.0,
+        tab: tab.into(),
         req,
         current_index: 3,
         entries: sample_stack(),
@@ -329,7 +330,7 @@ fn keyboard_arrow_down_navigation_enter_escape_and_a11y_roles() {
     assert_eq!(rt.state.nav_history.open.as_ref().unwrap().keys.held(), Some(1));
     rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
     advance(&mut rt, 0.05);
-    assert!(replay.borrow().sent.contains(&Command::NavHistoryJump { tab: tab.0, entry_id: 20 }));
+    assert!(replay.borrow().sent.contains(&Command::NavHistoryJump { tab: tab.into(), entry_id: 20 }));
     assert!(rect_of(&rt, "nav-history-popover").is_none());
 
     // Escape dismisses open popover.
@@ -428,8 +429,8 @@ fn a_new_address_or_an_ended_load_closes_the_menu_of_that_tab_only() {
         });
         advance(&mut rt, 0.05);
         let news = |k: lointain_core::TabId| match ev {
-            "url" => Event::Url(k.0, "https://fieldnotes.travel/next".into()),
-            _ => Event::Loading { tab: k.0, loading: false, back: true, forward: true, secure: true },
+            "url" => Event::Url(k.into(), "https://fieldnotes.travel/next".into()),
+            _ => Event::Loading { tab: k.into(), loading: false, back: true, forward: true, secure: true },
         };
         replay.borrow_mut().deliver(news(other));
         advance(&mut rt, 0.05);
@@ -450,10 +451,10 @@ fn a_load_starting_in_the_menus_tab_closes_it_and_one_elsewhere_does_not() {
         tx.animated();
     });
     advance(&mut rt, 0.05);
-    replay.borrow_mut().deliver(Event::Loading { tab: other.0, loading: true, back: true, forward: true, secure: true });
+    replay.borrow_mut().deliver(Event::Loading { tab: other.into(), loading: true, back: true, forward: true, secure: true });
     advance(&mut rt, 0.05);
     assert!(rt.state.nav_history.is_open(), "a load in another tab leaves the menu open");
-    replay.borrow_mut().deliver(Event::Loading { tab: tab.0, loading: true, back: true, forward: true, secure: true });
+    replay.borrow_mut().deliver(Event::Loading { tab: tab.into(), loading: true, back: true, forward: true, secure: true });
     advance(&mut rt, 0.05);
     assert!(!rt.state.nav_history.is_open(), "a load in the menu's tab closes it");
 }

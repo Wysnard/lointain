@@ -1,3 +1,4 @@
+use crate::tab_page;
 use super::*;
 
 // ---- private browsing -------------------------------------------------------------------------
@@ -62,13 +63,13 @@ fn a_private_pages_new_tab_is_private_and_ending_closes_all() {
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
-        Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
-        Step::Sent(Command::FocusPage(4)),
-        Step::Sent(Command::CreatePrivateTab { tab: 5, url: format!("http://{NEXT}") }),
+        Step::Sent(Command::CreatePrivateTab { tab: tab_page(4), url: format!("http://{HOME}") }),
+        Step::Sent(Command::FocusPage(tab_page(4))),
+        Step::Sent(Command::CreatePrivateTab { tab: tab_page(5), url: format!("http://{NEXT}") }),
         Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusPage(4)),
-        Step::Sent(Command::CloseTab(4)),
-        Step::Sent(Command::CloseTab(5)),
+        Step::Sent(Command::FocusPage(tab_page(4))),
+        Step::Sent(Command::CloseTab(tab_page(4))),
+        Step::Sent(Command::CloseTab(tab_page(5))),
         Step::Sent(Command::EndPrivate),
         Step::Sent(Command::FocusUi),
     ];
@@ -76,7 +77,7 @@ fn a_private_pages_new_tab_is_private_and_ending_closes_all() {
     settle(&mut rt);
     private_key(&mut rt);
     open_from_bar(&mut rt, HOME);
-    deliver(&mut rt, &replay, Event::OpenTab { from: 4, url: format!("http://{NEXT}"), foreground: false, private: true });
+    deliver(&mut rt, &replay, Event::OpenTab { from: tab_page(4), url: format!("http://{NEXT}"), foreground: false, private: true });
     assert!(rt.state.b.is_private(TabId(5)), "the page's new tab joined the private space");
     key(&mut rt, Key::Command('t'), true);
     for c in "end private".chars() {
@@ -98,13 +99,13 @@ fn open_privately_from_the_bar_and_outside_links_stay_normal() {
         Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
-        Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
-        Step::Sent(Command::FocusPage(4)),
-        Step::Sent(Command::CreateTab { tab: lointain_engine::LINK_PREVIEW_BASE, url: format!("http://{NEXT}"), jar: 0 }),
-        Step::Sent(Command::FocusPage(lointain_engine::LINK_PREVIEW_BASE)),
+        Step::Sent(Command::CreatePrivateTab { tab: tab_page(4), url: format!("http://{HOME}") }),
+        Step::Sent(Command::FocusPage(tab_page(4))),
+        Step::Sent(Command::CreateTab { tab: lointain_engine::PageKey::Preview(0), url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(Command::FocusPage(lointain_engine::PageKey::Preview(0))),
         Step::Sent(Command::Activate),
-        Step::Sent(Command::PromoteTab { from: lointain_engine::LINK_PREVIEW_BASE, to: 5 }),
-        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::PromoteTab { from: lointain_engine::PageKey::Preview(0), to: tab_page(5) }),
+        Step::Sent(Command::FocusPage(tab_page(5))),
         Step::Sent(Command::Activate),
     ];
     let (mut rt, replay) = app(steps);
@@ -185,29 +186,29 @@ fn every_way_in_and_out_of_private_browsing() {
         Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
-        Step::Sent(Command::CreateTab { tab: 3, url: home.clone(), jar: 0 }),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: home.clone(), jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         // ⇧⌘N: an empty private space, the browser keeps the keys
         Step::Sent(Command::FocusUi),
         // "Go anywhere, privately", then a page
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
-        Step::Sent(Command::CreatePrivateTab { tab: 5, url: next.clone() }),
-        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::CreatePrivateTab { tab: tab_page(5), url: next.clone() }),
+        Step::Sent(Command::FocusPage(tab_page(5))),
         // ⇧⌘N out, ⇧⌘N back in
-        Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::FocusPage(tab_page(3))),
+        Step::Sent(Command::FocusPage(tab_page(5))),
         // End
-        Step::Sent(Command::CloseTab(5)),
+        Step::Sent(Command::CloseTab(tab_page(5))),
         Step::Sent(Command::EndPrivate),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         // ⇧⌘N, then Delete this Space inside
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::EndPrivate),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         // ⇧⌘↵ on "Colour and transparency"
         Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         // The command opens the bar again, on its own list.
         Step::Sent(Command::ClosePopover),
     ];
@@ -263,14 +264,14 @@ fn end_asks_with_several_tabs_and_an_empty_session_does_not_linger() {
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
-        Step::Sent(Command::CreatePrivateTab { tab: 5, url: format!("http://{HOME}") }),
-        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::CreatePrivateTab { tab: tab_page(5), url: format!("http://{HOME}") }),
+        Step::Sent(Command::FocusPage(tab_page(5))),
         Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusPage(5)),
-        Step::Sent(Command::CreatePrivateTab { tab: 6, url: format!("http://{NEXT}") }),
-        Step::Sent(Command::FocusPage(6)),
-        Step::Sent(Command::CloseTab(5)),
-        Step::Sent(Command::CloseTab(6)),
+        Step::Sent(Command::FocusPage(tab_page(5))),
+        Step::Sent(Command::CreatePrivateTab { tab: tab_page(6), url: format!("http://{NEXT}") }),
+        Step::Sent(Command::FocusPage(tab_page(6))),
+        Step::Sent(Command::CloseTab(tab_page(5))),
+        Step::Sent(Command::CloseTab(tab_page(6))),
         Step::Sent(Command::EndPrivate),
         Step::Sent(Command::FocusUi),
     ];
@@ -331,26 +332,26 @@ fn quick_new_tab_search_completion_and_suggestions() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://rust-lang.github.io/async-book/".into(), jar: 0 }),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: "https://rust-lang.github.io/async-book/".into(), jar: 0 }),
         // Multi-word search "rust async" opens search URL even with matching tab and history.
         Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::CreateTab { tab: 4, url: search_url, jar: 0 }),
-        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::FocusPage(tab_page(3))),
+        Step::Sent(Command::CreateTab { tab: tab_page(4), url: search_url, jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(4))),
         // Single-word "rust" matches the open tab first and switches to it.
         Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusPage(4)),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::FocusPage(tab_page(4))),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         // Inline completion "gi" -> Enter opens https://github.com.
         Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::CreateTab { tab: 5, url: "https://github.com".into(), jar: 0 }),
-        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::FocusPage(tab_page(3))),
+        Step::Sent(Command::CreateTab { tab: tab_page(5), url: "https://github.com".into(), jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(5))),
         // Typing "rust async", waiting for suggestions, pressing Down + Enter opens the suggestion search.
         Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusPage(5)),
-        Step::Sent(Command::CreateTab { tab: 6, url: suggestion_url, jar: 0 }),
-        Step::Sent(Command::FocusPage(6)),
+        Step::Sent(Command::FocusPage(tab_page(5))),
+        Step::Sent(Command::CreateTab { tab: tab_page(6), url: suggestion_url, jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(6))),
     ];
 
     let (mut rt, replay) = app_with(steps, World::default(), |s| {
@@ -428,35 +429,35 @@ fn tab_followups_for_query_and_commands() {
         // 1. Empty bar -> Right -> Google -> "rust async"
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://www.google.com/search?q=rust+async".into(), jar: 0 }),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: "https://www.google.com/search?q=rust+async".into(), jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         // 2. Empty bar -> Right -> Search in a split -> "cats" -> Enter (opens beside tab 3)
         Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::CreateTab { tab: 4, url: "https://duckduckgo.com/?q=cats".into(), jar: 0 }),
-        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::FocusPage(tab_page(3))),
+        Step::Sent(Command::CreateTab { tab: tab_page(4), url: "https://duckduckgo.com/?q=cats".into(), jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(4))),
         // 3. Empty bar -> Right -> Google -> "secret" -> ⇧⌘↵ (private search on Google)
         Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusPage(4)),
-        Step::Sent(Command::CreatePrivateTab { tab: 6, url: "https://www.google.com/search?q=secret".into() }),
-        Step::Sent(Command::FocusPage(6)),
+        Step::Sent(Command::FocusPage(tab_page(4))),
+        Step::Sent(Command::CreatePrivateTab { tab: tab_page(6), url: "https://www.google.com/search?q=secret".into() }),
+        Step::Sent(Command::FocusPage(tab_page(6))),
         // 4. Empty bar -> Right -> Private -> "rust async" (inside private already)
         Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusPage(6)),
-        Step::Sent(Command::CreatePrivateTab { tab: 7, url: "https://duckduckgo.com/?q=rust+async".into() }),
-        Step::Sent(Command::FocusPage(7)),
+        Step::Sent(Command::FocusPage(tab_page(6))),
+        Step::Sent(Command::CreatePrivateTab { tab: tab_page(7), url: "https://duckduckgo.com/?q=rust+async".into() }),
+        Step::Sent(Command::FocusPage(tab_page(7))),
         // 5. Command -> New space "Design"
         Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusPage(7)),
+        Step::Sent(Command::FocusPage(tab_page(7))),
         Step::Sent(Command::FocusUi),
         // 6. Empty bar -> Right -> "cats" -> Down (private fallback row) -> Enter
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
-        Step::Sent(Command::CreatePrivateTab { tab: 9, url: "https://duckduckgo.com/?q=cats".into() }),
-        Step::Sent(Command::FocusPage(9)),
+        Step::Sent(Command::CreatePrivateTab { tab: tab_page(9), url: "https://duckduckgo.com/?q=cats".into() }),
+        Step::Sent(Command::FocusPage(tab_page(9))),
         // 7. Switch back to Design -> Command -> Delete "Design" (confirmed via modal)
         Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusPage(9)),
+        Step::Sent(Command::FocusPage(tab_page(9))),
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
@@ -576,12 +577,12 @@ fn closing_last_private_tabs_via_folder_or_multi_select_ends_private_browsing() 
             Step::Got(Event::Ready),
             Step::Sent(Command::SetColorScheme(None)),
             Step::Sent(Command::FocusUi),
-            Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
-            Step::Sent(Command::FocusPage(4)),
-            Step::Sent(Command::CreatePrivateTab { tab: 5, url: format!("http://{NEXT}") }),
-            Step::Sent(Command::FocusPage(5)),
-            Step::Sent(Command::CloseTab(4)),
-            Step::Sent(Command::CloseTab(5)),
+            Step::Sent(Command::CreatePrivateTab { tab: tab_page(4), url: format!("http://{HOME}") }),
+            Step::Sent(Command::FocusPage(tab_page(4))),
+            Step::Sent(Command::CreatePrivateTab { tab: tab_page(5), url: format!("http://{NEXT}") }),
+            Step::Sent(Command::FocusPage(tab_page(5))),
+            Step::Sent(Command::CloseTab(tab_page(4))),
+            Step::Sent(Command::CloseTab(tab_page(5))),
             Step::Sent(Command::EndPrivate),
             Step::Sent(Command::FocusUi),
         ],
@@ -608,13 +609,13 @@ fn closing_last_private_tabs_via_folder_or_multi_select_ends_private_browsing() 
             Step::Got(Event::Ready),
             Step::Sent(Command::SetColorScheme(None)),
             Step::Sent(Command::FocusUi),
-            Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
-            Step::Sent(Command::FocusPage(4)),
-            Step::Sent(Command::CreatePrivateTab { tab: 5, url: format!("http://{NEXT}") }),
-            Step::Sent(Command::FocusPage(5)),
-            Step::Sent(Command::HoldTab { tab: 4, hold: lointain_engine::HELD_BASE + 1, req: 1 }),
-            Step::Sent(Command::CloseTab(5)),
-            Step::Sent(Command::CloseTab(lointain_engine::HELD_BASE + 1)),
+            Step::Sent(Command::CreatePrivateTab { tab: tab_page(4), url: format!("http://{HOME}") }),
+            Step::Sent(Command::FocusPage(tab_page(4))),
+            Step::Sent(Command::CreatePrivateTab { tab: tab_page(5), url: format!("http://{NEXT}") }),
+            Step::Sent(Command::FocusPage(tab_page(5))),
+            Step::Sent(Command::HoldTab { tab: tab_page(4), hold: lointain_engine::PageKey::Held(HeldPage(1)), req: 1 }),
+            Step::Sent(Command::CloseTab(tab_page(5))),
+            Step::Sent(Command::CloseTab(lointain_engine::PageKey::Held(HeldPage(1)))),
             Step::Sent(Command::EndPrivate),
             Step::Sent(Command::FocusUi),
         ],
@@ -647,7 +648,7 @@ fn closing_last_private_tabs_via_folder_or_multi_select_ends_private_browsing() 
 /// normal-space state intact.
 #[test]
 fn end_private_tears_down_live_held_and_preview_pages_before_end_private_while_preserving_normal_state() {
-    use lointain_engine::{Download, DownloadState, HELD_BASE, LINK_PREVIEW_BASE};
+    use lointain_engine::{Download, DownloadState, PageKey};
 
     let (mut rt, replay) = app(vec![Step::Got(Event::Ready)]);
     settle(&mut rt);
@@ -663,13 +664,13 @@ fn end_private_tears_down_live_held_and_preview_pages_before_end_private_while_p
     }
     deliver(&mut rt, &replay, Event::OpenUrl("https://external.example/article".into()));
     let quick_key = rt.state.quick_preview.as_ref().expect("normal QuickPreview open").key;
-    assert_eq!(quick_key, LINK_PREVIEW_BASE);
+    assert_eq!(quick_key, PageKey::Preview(0));
     deliver(
         &mut rt,
         &replay,
         Event::Download(Download {
             id: 801,
-            tab: normal_live.0,
+            tab: Some(normal_live.into()),
             name: "normal.pdf".into(),
             path: "/tmp/normal.pdf".into(),
             received: 50,
@@ -694,15 +695,15 @@ fn end_private_tears_down_live_held_and_preview_pages_before_end_private_while_p
         let Step::Got(e) = s else { unreachable!() };
         deliver(&mut rt, &replay, e);
     }
-    deliver(&mut rt, &replay, Event::LinkPreview { from: p_live2.0, url: "https://secret-preview.example/".into(), private: true });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: p_live2.into(), url: "https://secret-preview.example/".into(), private: true });
     let priv_preview_key = rt.state.link_preview.as_ref().expect("private LinkPreview open").key;
-    assert_eq!(priv_preview_key, LINK_PREVIEW_BASE + 1);
+    assert_eq!(priv_preview_key, PageKey::Preview(1));
     deliver(
         &mut rt,
         &replay,
         Event::Download(Download {
             id: 802,
-            tab: p_live1.0,
+            tab: Some(p_live1.into()),
             name: "secret.zip".into(),
             path: "/tmp/secret.zip".into(),
             received: 20,
@@ -726,10 +727,10 @@ fn end_private_tears_down_live_held_and_preview_pages_before_end_private_while_p
     let pos = |cmd: &Command| sent.iter().position(|c| c == cmd).unwrap_or_else(|| panic!("{cmd:?} missing in {sent:?}"));
     let end_idx = pos(&Command::EndPrivate);
     assert!(pos(&Command::CloseTab(priv_preview_key)) < end_idx, "private LinkPreview must close before EndPrivate: {sent:?}");
-    assert!(pos(&Command::CloseTab(p_live1.0)) < end_idx, "live private tab 1 must close before EndPrivate: {sent:?}");
-    assert!(pos(&Command::CloseTab(p_live2.0)) < end_idx, "live private tab 2 must close before EndPrivate: {sent:?}");
-    assert!(pos(&Command::CloseTab(HELD_BASE + 2)) < end_idx, "held private page must close before EndPrivate: {sent:?}");
-    assert!(!sent.contains(&Command::CloseTab(HELD_BASE + 1)), "normal held page must not close: {sent:?}");
+    assert!(pos(&Command::CloseTab(p_live1.into())) < end_idx, "live private tab 1 must close before EndPrivate: {sent:?}");
+    assert!(pos(&Command::CloseTab(p_live2.into())) < end_idx, "live private tab 2 must close before EndPrivate: {sent:?}");
+    assert!(pos(&Command::CloseTab(PageKey::Held(HeldPage(2)))) < end_idx, "held private page must close before EndPrivate: {sent:?}");
+    assert!(!sent.contains(&Command::CloseTab(PageKey::Held(HeldPage(1)))), "normal held page must not close: {sent:?}");
     assert!(!sent.contains(&Command::CloseTab(quick_key)), "normal QuickPreview must not close: {sent:?}");
 
     // 4. Zero private leakage; all normal-space state preserved.
@@ -749,7 +750,7 @@ fn end_private_tears_down_live_held_and_preview_pages_before_end_private_while_p
         &replay,
         Event::Download(Download {
             id: 802,
-            tab: p_live1.0,
+            tab: Some(p_live1.into()),
             name: "secret.zip".into(),
             path: "/tmp/secret.zip".into(),
             received: 80,

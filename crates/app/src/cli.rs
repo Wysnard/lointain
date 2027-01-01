@@ -13,13 +13,14 @@ use lointain_core::cli::{
     Cmd, ConfigCmd, ExtAction, ExtCmd, FolderCmd, FolderInfo, HELP_OVERVIEW, IpcRequest, IpcResponse, KeysCmd, ParsedCli, SessionCmd,
     SnapshotResult, SpaceCmd, SpaceInfo, StatusInfo, TabInfo, ThemeCmd, decode_base64, format_snapshot_human,
 };
+use lointain_core::TabId;
 use lointain_core::commands::Action;
 use lointain_core::config::Config;
 use lointain_core::config_edit::{self, TomlValue};
 use lointain_core::keys::Keymap;
 use lointain_core::page_op::{self, OpEffect, OpEvent, PageOp, PageRequest};
 use lointain_core::settings as settings_schema;
-use lointain_engine::{Command, Engine, Event};
+use lointain_engine::{Command, Engine, Event, PageKey};
 
 use crate::{extensions, files, ipc};
 
@@ -1294,6 +1295,11 @@ pub struct HeadlessWorld {
     search_url: String,
 }
 
+/// The number this world knows `page` by: it has tabs only, and 0 is no tab's.
+fn number(page: PageKey) -> u64 {
+    page.tab().map_or(0, |id| id.0)
+}
+
 impl HeadlessWorld {
     pub fn new(search_url: String) -> Self {
         Self { tabs: HashMap::new(), tab_order: Vec::new(), active: None, next_tab: 1, search_url }
@@ -1331,29 +1337,29 @@ impl HeadlessWorld {
         for e in engine.take_events() {
             match e {
                 Event::Url(t, u) => {
-                    if let Some(tab) = self.tabs.get_mut(&t) {
+                    if let Some(tab) = self.tabs.get_mut(&number(t)) {
                         tab.url = u;
                         tab.pending_url = None;
                     }
                 }
                 Event::Title(t, title) => {
-                    if let Some(tab) = self.tabs.get_mut(&t) {
+                    if let Some(tab) = self.tabs.get_mut(&number(t)) {
                         tab.title = title;
                     }
                 }
                 Event::Loading { tab, loading, .. } => {
-                    if let Some(t) = self.tabs.get_mut(&tab) {
+                    if let Some(t) = self.tabs.get_mut(&number(tab)) {
                         t.loading = loading;
                         if loading {
                             t.crashed = false;
                         }
                     }
                     if let Some(q) = out.as_deref_mut() {
-                        q.push(HeadlessOpEvent::Loading { tab, loading });
+                        q.push(HeadlessOpEvent::Loading { tab: number(tab), loading });
                     }
                 }
                 Event::Loaded(tab) => {
-                    if let Some(t) = self.tabs.get_mut(&tab) {
+                    if let Some(t) = self.tabs.get_mut(&number(tab)) {
                         t.crashed = false;
                     }
                 }
@@ -1367,46 +1373,46 @@ impl HeadlessWorld {
                         continue;
                     }
                     let id = self.alloc_tab(url.clone(), foreground);
-                    engine.send(Command::CreateTab { tab: id, url, jar: 0 });
+                    engine.send(Command::CreateTab { tab: TabId(id).into(), url, jar: 0 });
                 }
                 Event::LoadFailed(tab, url) => {
-                    if let Some(t) = self.tabs.get_mut(&tab) {
+                    if let Some(t) = self.tabs.get_mut(&number(tab)) {
                         t.loading = false;
                     }
                     if let Some(q) = out.as_deref_mut() {
-                        q.push(HeadlessOpEvent::LoadFailed { tab, url });
+                        q.push(HeadlessOpEvent::LoadFailed { tab: number(tab), url });
                     }
                 }
                 Event::LoadFailedDetail { tab, url, code, error } => {
                     if code != 0 && lointain_engine::is_ignored_load_error(code, &error) {
                         continue;
                     }
-                    if let Some(t) = self.tabs.get_mut(&tab) {
+                    if let Some(t) = self.tabs.get_mut(&number(tab)) {
                         t.loading = false;
                     }
                     if let Some(q) = out.as_deref_mut() {
-                        q.push(HeadlessOpEvent::LoadFailedDetail { tab, url, error });
+                        q.push(HeadlessOpEvent::LoadFailedDetail { tab: number(tab), url, error });
                     }
                 }
                 Event::Crashed(tab) => {
-                    if let Some(t) = self.tabs.get_mut(&tab) {
+                    if let Some(t) = self.tabs.get_mut(&number(tab)) {
                         t.loading = false;
                         t.crashed = true;
                     }
                     if let Some(q) = out.as_deref_mut() {
-                        q.push(HeadlessOpEvent::Crashed { tab });
+                        q.push(HeadlessOpEvent::Crashed { tab: number(tab) });
                     }
                 }
                 Event::CrashedDetail { tab, .. } => {
-                    if let Some(t) = self.tabs.get_mut(&tab) {
+                    if let Some(t) = self.tabs.get_mut(&number(tab)) {
                         t.loading = false;
                         t.crashed = true;
                     }
                 }
                 Event::Closed(tab) => {
-                    self.remove_tab(tab);
+                    self.remove_tab(number(tab));
                     if let Some(q) = out.as_deref_mut() {
-                        q.push(HeadlessOpEvent::Closed { tab });
+                        q.push(HeadlessOpEvent::Closed { tab: number(tab) });
                     }
                 }
                 _ => {}
@@ -1483,7 +1489,7 @@ impl HeadlessWorld {
         for eff in effects {
             match eff {
                 OpEffect::SendCdp { id, tab, method, params } => {
-                    engine.send(Command::Cdp { id, tab, method, params });
+                    engine.send(Command::Cdp { id, tab: TabId(tab).into(), method, params });
                 }
                 OpEffect::WakeAfterMs(_) => {}
                 OpEffect::Complete(resp) => return Some(resp),
@@ -1583,7 +1589,7 @@ impl HeadlessWorld {
             t.loading = true;
             t.crashed = false;
         }
-        engine.send(Command::Navigate { tab: id, url });
+        engine.send(Command::Navigate { tab: TabId(id).into(), url });
     }
 
     pub fn open_or_goto(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), tab: Option<u64>, raw_url: &str, timeout: Duration) -> Result<u64, String> {
@@ -1607,7 +1613,7 @@ impl HeadlessWorld {
                 }
                 None => {
                     let id = self.alloc_tab(url.clone(), true);
-                    engine.send(Command::CreateTab { tab: id, url: url.clone(), jar: 0 });
+                    engine.send(Command::CreateTab { tab: TabId(id).into(), url: url.clone(), jar: 0 });
                     (id, None, false)
                 }
             },
@@ -1682,7 +1688,7 @@ impl HeadlessWorld {
                 }
                 // Headless has no background-tab window UI (Intentional #3) and returns synchronously (Drift 20).
                 let id = self.alloc_tab(resolved.clone(), true);
-                engine.send(Command::CreateTab { tab: id, url: resolved, jar: 0 });
+                engine.send(Command::CreateTab { tab: TabId(id).into(), url: resolved, jar: 0 });
                 Ok(IpcResponse::ok(self.tab_info(id)))
             }
             IpcRequest::Tabs { space, all } => {
@@ -1706,7 +1712,7 @@ impl HeadlessWorld {
                     None => self.active.ok_or_else(|| "no active tab to close".to_string())?,
                 };
                 self.remove_tab(id);
-                engine.send(Command::CloseTab(id));
+                engine.send(Command::CloseTab(TabId(id).into()));
                 Ok(IpcResponse::ok(serde_json::json!({ "closed": id })))
             }
             IpcRequest::Goto { tab, url, timeout_ms } => {

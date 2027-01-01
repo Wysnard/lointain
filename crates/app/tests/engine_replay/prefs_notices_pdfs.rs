@@ -1,3 +1,4 @@
+use crate::tab_page;
 use super::*;
 
 /// Settings opens as a real tab (`lointain://settings`) via ⌘,, the sidebar gear button, and the
@@ -11,25 +12,25 @@ fn settings_opens_hides_and_restores_pages_every_way() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
         // 1. ⌘, opens Settings tab -> ClosePopover + FocusUi (no CreateTab!)
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
         // 2. ⌘W closes Settings tab -> FocusPage(4) (no CloseTab for internal tab!)
-        Step::Sent(C::FocusPage(4)),
+        Step::Sent(C::FocusPage(tab_page(4))),
         // 3. Gear button opens Settings tab -> ClosePopover + FocusUi
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
         // 4. Clicking tab-3 switches to tab-3 (Settings tab stays open in sidebar!) -> FocusPage(3)
-        Step::Sent(C::FocusPage(3)),
+        Step::Sent(C::FocusPage(tab_page(3))),
         // 5. Command bar "settings" switches back to existing Settings tab (no duplicate!):
         //    open_bar (ClosePopover), close_bar (FocusPage(3)), select existing Settings tab (FocusUi)
         Step::Sent(C::ClosePopover),
-        Step::Sent(C::FocusPage(3)),
+        Step::Sent(C::FocusPage(tab_page(3))),
         Step::Sent(C::FocusUi),
         // 6. ⌘W closes Settings tab -> FocusPage(4)
-        Step::Sent(C::FocusPage(4)),
+        Step::Sent(C::FocusPage(tab_page(4))),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
     let (mut rt, replay) = app_with(steps, world, |s| {
@@ -180,7 +181,7 @@ fn toast_completed_failed_and_system_scheme_flows() {
         Command::SetColorScheme(Some(false)),
         Command::SetColorScheme(Some(true)),
         Command::SetColorScheme(None),
-        Command::StartDownload { tab: TAB, url: dl_url.into() },
+        Command::StartDownload { tab: tab_page(TAB), url: dl_url.into() },
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
 
@@ -201,7 +202,7 @@ fn toast_completed_failed_and_system_scheme_flows() {
     // 3. Download failure shows a persistent Error toast with Retry button.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 9,
-        tab: TAB,
+        tab: Some(tab_page(TAB)),
         name: "report.pdf".into(),
         path: "/tmp/report.pdf".into(),
         received: 100,
@@ -242,7 +243,7 @@ fn toast_completed_failed_and_system_scheme_flows() {
     //     old failed error are cleared, and "Downloaded report.pdf" offers Show in Finder.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 10,
-        tab: TAB,
+        tab: Some(tab_page(TAB)),
         name: "report.pdf".into(),
         path: "/tmp/report.pdf".into(),
         received: 100,
@@ -254,7 +255,7 @@ fn toast_completed_failed_and_system_scheme_flows() {
     }));
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 10,
-        tab: TAB,
+        tab: Some(tab_page(TAB)),
         name: "report.pdf".into(),
         path: "/tmp/report.pdf".into(),
         received: 1000,
@@ -312,7 +313,7 @@ fn toast_private_download_error_never_leaks_after_end_private() {
     let more = [
         Command::FocusUi,
         Command::EndPrivate,
-        Command::FocusPage(TAB),
+        Command::FocusPage(tab_page(TAB)),
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
     rt.update(|s, _| s.open_private());
@@ -321,7 +322,7 @@ fn toast_private_download_error_never_leaks_after_end_private() {
 
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 42,
-        tab: 0,
+        tab: None,
         name: "private-report.pdf".into(),
         path: "/tmp/private-report.pdf".into(),
         received: 0,
@@ -342,7 +343,7 @@ fn toast_private_download_error_never_leaks_after_end_private() {
     // A late Chromium callback must not repopulate a closed private session.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 42,
-        tab: 0,
+        tab: None,
         name: "private-report.pdf".into(),
         path: "/tmp/private-report.pdf".into(),
         received: 500,
@@ -368,25 +369,25 @@ fn toast_private_download_error_never_leaks_after_end_private() {
 #[test]
 fn toast_crash_reload_and_clear_on_load_or_close() {
     let more = [
-        Command::Reload(TAB),
-        Command::CloseTab(TAB),
+        Command::Reload(tab_page(TAB)),
+        Command::CloseTab(tab_page(TAB)),
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
 
     // 1. Crash shows native in-pane recovery (no duplicate toast); clicking Reload sends Command::Reload(TAB).
-    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    deliver(&mut rt, &replay, Event::Crashed(tab_page(TAB)));
     assert!(rt.state.toast.is_empty(), "native crash recovery must not show a duplicate crash toast");
     assert!(rt.state.is_recovery_tab(TabId(TAB)));
     click_label(&mut rt, "Reload");
     assert!(rt.state.pages.recovery(TabId(TAB)).is_some_and(|r| r.retrying), "retry stays in Loading… until Chromium confirms");
 
     // 2. A successful load on the crashed tab clears its recovery state automatically.
-    deliver(&mut rt, &replay, Event::Loaded(TAB));
+    deliver(&mut rt, &replay, Event::Loaded(tab_page(TAB)));
     assert!(!rt.state.is_recovery_tab(TabId(TAB)), "successful load must clear crash recovery");
     assert!(!rt.state.is_failed(TabId(TAB)));
 
     // 3. Closing a crashed tab clears its recovery state cleanly.
-    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    deliver(&mut rt, &replay, Event::Crashed(tab_page(TAB)));
     assert!(rt.state.is_recovery_tab(TabId(TAB)));
     rt.update(|s, _| s.close(lointain_core::TabId(TAB)));
     settle(&mut rt);
@@ -405,13 +406,13 @@ fn toast_retry_from_settings_and_after_card_dismiss() {
     let more = [
         Command::ClosePopover,
         Command::FocusUi,
-        Command::StartDownload { tab: TAB, url: dl_url.into() },
+        Command::StartDownload { tab: tab_page(TAB), url: dl_url.into() },
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
 
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 21,
-        tab: TAB,
+        tab: Some(tab_page(TAB)),
         name: "archive.zip".into(),
         path: "/tmp/archive.zip".into(),
         received: 0,
@@ -433,7 +434,7 @@ fn toast_retry_from_settings_and_after_card_dismiss() {
     // A second failed download dismissed from the sidebar also clears its toast.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 22,
-        tab: TAB,
+        tab: Some(tab_page(TAB)),
         name: "other.zip".into(),
         path: "/tmp/other.zip".into(),
         received: 0,
@@ -451,7 +452,7 @@ fn toast_retry_from_settings_and_after_card_dismiss() {
     // "Clear finished" in the downloads sidebar also clears failed download toasts.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 23,
-        tab: TAB,
+        tab: Some(tab_page(TAB)),
         name: "clearme.zip".into(),
         path: "/tmp/clearme.zip".into(),
         received: 0,
@@ -484,11 +485,11 @@ fn toast_private_retry_from_settings_and_page_dismiss_chord() {
     let secret = "https://private.example/secret.pdf";
     let more = [
         Command::FocusUi,
-        Command::CreatePrivateTab { tab: 5, url: "https://private.example/".into() },
-        Command::FocusPage(5),
+        Command::CreatePrivateTab { tab: tab_page(5), url: "https://private.example/".into() },
+        Command::FocusPage(tab_page(5)),
         Command::ClosePopover,
         Command::FocusUi,
-        Command::StartDownload { tab: 5, url: secret.into() },
+        Command::StartDownload { tab: tab_page(5), url: secret.into() },
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
 
@@ -499,7 +500,7 @@ fn toast_private_retry_from_settings_and_page_dismiss_chord() {
 
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 51,
-        tab: 0,
+        tab: None,
         name: "secret.pdf".into(),
         path: "/tmp/secret.pdf".into(),
         received: 0,
@@ -537,20 +538,20 @@ fn toast_private_download_isolation_and_active_tab_retry_parity() {
     let normal_dl = "https://www.gnu.org/normal.zip";
     let more = [
         Command::FocusUi,
-        Command::CreatePrivateTab { tab: 5, url: "https://private.example/".into() },
-        Command::FocusPage(5),
-        Command::FocusPage(TAB),
-        Command::FocusPage(5),
-        Command::CloseTab(5),
+        Command::CreatePrivateTab { tab: tab_page(5), url: "https://private.example/".into() },
+        Command::FocusPage(tab_page(5)),
+        Command::FocusPage(tab_page(TAB)),
+        Command::FocusPage(tab_page(5)),
+        Command::CloseTab(tab_page(5)),
         Command::EndPrivate,
-        Command::FocusPage(TAB),
+        Command::FocusPage(tab_page(TAB)),
         Command::FocusUi,
         Command::EndPrivate,
-        Command::FocusPage(TAB),
+        Command::FocusPage(tab_page(TAB)),
         Command::FocusUi,
-        Command::CreatePrivateTab { tab: 8, url: "https://private.example/".into() },
-        Command::FocusPage(8),
-        Command::StartDownload { tab: TAB, url: normal_dl.into() },
+        Command::CreatePrivateTab { tab: tab_page(8), url: "https://private.example/".into() },
+        Command::FocusPage(tab_page(8)),
+        Command::StartDownload { tab: tab_page(TAB), url: normal_dl.into() },
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
 
@@ -567,7 +568,7 @@ fn toast_private_download_isolation_and_active_tab_retry_parity() {
     //    tagged private, hidden in Personal (both toast and sidebar card), and `⌃⌘.` in Personal must not destroy it.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 77,
-        tab: 0,
+        tab: None,
         name: "secret.pdf".into(),
         path: "/tmp/secret.pdf".into(),
         received: 0,
@@ -590,7 +591,7 @@ fn toast_private_download_isolation_and_active_tab_retry_parity() {
     assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("secret.pdf")));
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 88,
-        tab: TAB,
+        tab: Some(tab_page(TAB)),
         name: "normal.zip".into(),
         path: "/tmp/normal.zip".into(),
         received: 0,
@@ -641,11 +642,11 @@ fn download_clear_finished_and_retry_completion_respect_private_boundary() {
     let shared_url = "https://example.com/shared.pdf";
     let more = [
         Command::FocusUi,
-        Command::CreatePrivateTab { tab: 5, url: "https://private.example/".into() },
-        Command::FocusPage(5),
-        Command::FocusPage(TAB),
-        Command::FocusPage(5),
-        Command::StartDownload { tab: 5, url: shared_url.into() },
+        Command::CreatePrivateTab { tab: tab_page(5), url: "https://private.example/".into() },
+        Command::FocusPage(tab_page(5)),
+        Command::FocusPage(tab_page(TAB)),
+        Command::FocusPage(tab_page(5)),
+        Command::StartDownload { tab: tab_page(5), url: shared_url.into() },
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
 
@@ -660,7 +661,7 @@ fn download_clear_finished_and_retry_completion_respect_private_boundary() {
 
     let mk = |id, name: &str, state, url: &str, private| lointain_engine::Download {
         id,
-        tab: if private { 5 } else { TAB },
+        tab: if private { Some(tab_page(5)) } else { Some(tab_page(TAB)) },
         name: name.into(),
         path: format!("/tmp/{name}"),
         received: if state == lointain_engine::DownloadState::Done { 1000 } else { 200 },
@@ -739,7 +740,7 @@ fn pdf_previews_in_tab_with_title_find_and_zoom() {
     settle(&mut rt);
     assert_eq!(rt.state.find.found, Some(Found { count: 1, active: 0 }));
     // Intermediate (0, 0, last=false) update from Chromium PDF viewer must not flash "No matches".
-    replay.borrow_mut().deliver(lointain_engine::Event::Found { tab: TAB, count: 0, active: 0, last: false });
+    replay.borrow_mut().deliver(lointain_engine::Event::Found { tab: tab_page(TAB), count: 0, active: 0, last: false });
     settle(&mut rt);
     assert_eq!(rt.state.find.found, Some(Found { count: 1, active: 0 }));
     let count = texts_in(&rt, "find-count").concat();
@@ -760,7 +761,7 @@ fn pdf_previews_in_tab_with_title_find_and_zoom() {
 fn pdf_tab_receives_print_command() {
     use lointain_engine::Command as C;
     let mut steps = trace("pdf-preview.jsonl");
-    steps.push(Step::Sent(C::Print(TAB)));
+    steps.push(Step::Sent(C::Print(tab_page(TAB))));
     let (mut rt, replay) = app(steps);
     open_from_bar(&mut rt, "http://127.0.0.1:47183/sample.pdf");
     key(&mut rt, Key::Command('f'), true);
@@ -785,19 +786,19 @@ fn clicking_finished_pdf_download_previews_in_tab() {
     let steps = vec![
         Step::Got(E::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/Quarterly%20Report.pdf#navpanes=0".into(), jar: 0 }),
-        Step::Got(E::Loading { tab: TAB, loading: true, back: false, forward: false, secure: false }),
-        Step::Got(E::Url(TAB, "file:///tmp/Quarterly%20Report.pdf#navpanes=0".into())),
-        Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
-        Step::Got(E::Title(TAB, "Microsoft Word - Q4_Draft.docx".into())),
-        Step::Sent(C::FocusPage(TAB)),
-        Step::Sent(C::FocusPage(TAB)),
+        Step::Sent(C::CreateTab { tab: tab_page(TAB), url: "file:///tmp/Quarterly%20Report.pdf#navpanes=0".into(), jar: 0 }),
+        Step::Got(E::Loading { tab: tab_page(TAB), loading: true, back: false, forward: false, secure: false }),
+        Step::Got(E::Url(tab_page(TAB), "file:///tmp/Quarterly%20Report.pdf#navpanes=0".into())),
+        Step::Got(E::Loading { tab: tab_page(TAB), loading: false, back: false, forward: false, secure: false }),
+        Step::Got(E::Title(tab_page(TAB), "Microsoft Word - Q4_Draft.docx".into())),
+        Step::Sent(C::FocusPage(tab_page(TAB))),
+        Step::Sent(C::FocusPage(tab_page(TAB))),
     ];
     let (mut rt, replay) = app(steps);
     settle(&mut rt);
     replay.borrow_mut().deliver(E::Download(Download {
         id: 1,
-        tab: 0,
+        tab: None,
         name: "Quarterly Report.pdf".into(),
         path: "/tmp/Quarterly Report.pdf".into(),
         received: 4200,
@@ -831,7 +832,7 @@ fn clicking_finished_pdf_download_previews_in_tab() {
     settle(&mut rt_off);
     replay_off.borrow_mut().deliver(E::Download(Download {
         id: 2,
-        tab: 0,
+        tab: None,
         name: "Quarterly Report.pdf".into(),
         path: "/nonexistent-lointain-test/Quarterly Report.pdf".into(),
         received: 4200,
@@ -873,10 +874,10 @@ fn opening_local_pdf_from_another_app_previews_in_tab() {
     let steps = vec![
         Step::Got(E::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/From%20Finder.pdf#navpanes=0".into(), jar: 0 }),
-        Step::Got(E::Url(TAB, "file:///tmp/From%20Finder.pdf#navpanes=0".into())),
-        Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
-        Step::Sent(C::FocusPage(TAB)),
+        Step::Sent(C::CreateTab { tab: tab_page(TAB), url: "file:///tmp/From%20Finder.pdf#navpanes=0".into(), jar: 0 }),
+        Step::Got(E::Url(tab_page(TAB), "file:///tmp/From%20Finder.pdf#navpanes=0".into())),
+        Step::Got(E::Loading { tab: tab_page(TAB), loading: false, back: false, forward: false, secure: false }),
+        Step::Sent(C::FocusPage(tab_page(TAB))),
         Step::Sent(C::Activate),
     ];
     let (mut rt, replay) = app(steps);
@@ -897,10 +898,10 @@ fn typing_local_pdf_path_in_bar_opens_file_url_tab() {
         Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
-        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/My%20Doc.pdf#navpanes=0".into(), jar: 0 }),
-        Step::Got(E::Url(TAB, "file:///tmp/My%20Doc.pdf#navpanes=0".into())),
-        Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
-        Step::Sent(C::FocusPage(TAB)),
+        Step::Sent(C::CreateTab { tab: tab_page(TAB), url: "file:///tmp/My%20Doc.pdf#navpanes=0".into(), jar: 0 }),
+        Step::Got(E::Url(tab_page(TAB), "file:///tmp/My%20Doc.pdf#navpanes=0".into())),
+        Step::Got(E::Loading { tab: tab_page(TAB), loading: false, back: false, forward: false, secure: false }),
+        Step::Sent(C::FocusPage(tab_page(TAB))),
     ];
     let (mut rt, replay) = app(steps);
     open_from_bar(&mut rt, "/tmp/My Doc.pdf");
@@ -930,23 +931,23 @@ fn pdf_private_preview_stays_out_of_history() {
 }
 
 /// An SPA that calls `window.open("about:blank", "_blank")` and then navigates the window to a
-/// `blob:` PDF URL is adopted via `STRAY` into a real Lointain tab.
+/// `blob:` PDF URL is adopted via `PageKey::Stray` into a real Lointain tab.
 #[test]
 fn stray_popup_navigating_to_blob_pdf_opens_in_tab() {
-    use lointain_engine::{Command as C, Event as E, STRAY};
+    use lointain_engine::{Command as C, Event as E, PageKey};
     let blob = "blob:https://shop.sbb.ch/1bc82cbd-f0eb-4156-8732-342e91e3d738";
     let steps = vec![
         Step::Got(E::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: TAB, url: blob.into(), jar: 0 }),
-        Step::Got(E::Loading { tab: TAB, loading: true, back: false, forward: false, secure: true }),
-        Step::Got(E::Url(TAB, blob.into())),
-        Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: true }),
-        Step::Got(E::Title(TAB, "Billet CFF.pdf".into())),
+        Step::Sent(C::CreateTab { tab: tab_page(TAB), url: blob.into(), jar: 0 }),
+        Step::Got(E::Loading { tab: tab_page(TAB), loading: true, back: false, forward: false, secure: true }),
+        Step::Got(E::Url(tab_page(TAB), blob.into())),
+        Step::Got(E::Loading { tab: tab_page(TAB), loading: false, back: false, forward: false, secure: true }),
+        Step::Got(E::Title(tab_page(TAB), "Billet CFF.pdf".into())),
     ];
     let (mut rt, replay) = app(steps);
     settle(&mut rt);
-    replay.borrow_mut().deliver(E::OpenTab { from: STRAY, url: blob.into(), foreground: true, private: false });
+    replay.borrow_mut().deliver(E::OpenTab { from: PageKey::Stray, url: blob.into(), foreground: true, private: false });
     settle(&mut rt);
     let row = tab_row_texts(&rt, TAB);
     assert!(row.iter().any(|t| t == "Billet CFF.pdf"), "adopted blob PDF tab shows title; got {row:?}");
@@ -960,7 +961,7 @@ fn stray_popup_navigating_to_blob_pdf_opens_in_tab() {
 /// ⌘G / ⇧⌘G step matches, and closing clears highlights and restores focus to the page.
 #[test]
 fn collapsed_strip_find_trigger_and_compact_prev_next_close_buttons() {
-    let f = |text: &str, forward: bool, next: bool| Command::Find { tab: TAB, text: text.into(), forward, next };
+    let f = |text: &str, forward: bool, next: bool| Command::Find { tab: tab_page(TAB), text: text.into(), forward, next };
     let more = [
         Command::ClosePopover,
         f("g", true, false),
@@ -969,8 +970,8 @@ fn collapsed_strip_find_trigger_and_compact_prev_next_close_buttons() {
         f("g", true, true),
         f("g", false, true),
         f("", true, false),
-        Command::StopFinding(TAB),
-        Command::FocusPage(TAB),
+        Command::StopFinding(tab_page(TAB)),
+        Command::FocusPage(tab_page(TAB)),
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
     // Collapse the sidebar into Focused Mode.
@@ -991,13 +992,13 @@ fn collapsed_strip_find_trigger_and_compact_prev_next_close_buttons() {
 
     // Type a query -> Chromium searches; deliver 0 matches -> disabled prev/next stay silent.
     key(&mut rt, Key::Text("g".into()), false);
-    deliver(&mut rt, &replay, Event::Found { tab: TAB, count: 0, active: 0, last: true });
+    deliver(&mut rt, &replay, Event::Found { tab: tab_page(TAB), count: 0, active: 0, last: true });
     assert!(texts_in(&rt, "find").iter().any(|t| t == "No matches"));
     click_label(&mut rt, "Previous match");
     click_label(&mut rt, "Next match");
 
     // Deliver 3 matches -> counter reads "1 / 3" (accessible "1 of 3"); Next and Previous buttons step and preserve input focus.
-    deliver(&mut rt, &replay, Event::Found { tab: TAB, count: 3, active: 1, last: true });
+    deliver(&mut rt, &replay, Event::Found { tab: tab_page(TAB), count: 3, active: 1, last: true });
     assert_eq!(texts_in(&rt, "find-count").concat(), "1 / 3", "{:?}", texts_in(&rt, "find"));
     click_label(&mut rt, "Next match");
     assert!(rt.elements().iter().any(|e| e.focused && e.path.contains(lointain::bar::INPUT)), "Next keeps input focus");
@@ -1026,14 +1027,14 @@ fn collapsed_strip_find_trigger_and_compact_prev_next_close_buttons() {
 #[test]
 fn collapsed_strip_nav_controls_and_find_toggle() {
     let more = [
-        Command::Back(TAB),
-        Command::Forward(TAB),
+        Command::Back(tab_page(TAB)),
+        Command::Forward(tab_page(TAB)),
         Command::ClosePopover,
-        Command::StopFinding(TAB),
-        Command::FocusPage(TAB),
+        Command::StopFinding(tab_page(TAB)),
+        Command::FocusPage(tab_page(TAB)),
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
-    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: true, forward: true, secure: true });
+    deliver(&mut rt, &replay, Event::Loading { tab: tab_page(TAB), loading: false, back: true, forward: true, secure: true });
     rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
     for _ in 0..40 {
         rt.frame(1.0 / 60.0);
@@ -1105,22 +1106,22 @@ fn transient_download_tab_closes_only_if_no_page_titled_or_loaded() {
     let real_tab = TAB + 2;
     let (mut rt, replay) = after_open_page(
         &[
-            C::CreateTab { tab: dl_tab, url: "https://example.com/archive.zip".into(), jar: 0 },
-            C::CloseTab(dl_tab),
-            C::CreateTab { tab: real_tab, url: "https://example.com/docs".into(), jar: 0 },
+            C::CreateTab { tab: tab_page(dl_tab), url: "https://example.com/archive.zip".into(), jar: 0 },
+            C::CloseTab(tab_page(dl_tab)),
+            C::CreateTab { tab: tab_page(real_tab), url: "https://example.com/docs".into(), jar: 0 },
         ],
         |_| {},
     );
     // 1. OpenTab + empty Title + Download: tab never had a real title, so it auto-closes.
-    deliver(&mut rt, &replay, E::OpenTab { from: TAB, url: "https://example.com/archive.zip".into(), foreground: true, private: false });
+    deliver(&mut rt, &replay, E::OpenTab { from: tab_page(TAB), url: "https://example.com/archive.zip".into(), foreground: true, private: false });
     assert_eq!(rt.state.b.active_tab().map(|t| t.id), Some(lointain_core::TabId(dl_tab)));
-    deliver(&mut rt, &replay, E::Title(dl_tab, String::new()));
+    deliver(&mut rt, &replay, E::Title(tab_page(dl_tab), String::new()));
     deliver(
         &mut rt,
         &replay,
         E::Download(Download {
             id: 501,
-            tab: dl_tab,
+            tab: Some(tab_page(dl_tab)),
             name: "archive.zip".into(),
             path: "/tmp/archive.zip".into(),
             received: 100,
@@ -1136,15 +1137,15 @@ fn transient_download_tab_closes_only_if_no_page_titled_or_loaded() {
     assert_eq!(rt.state.download_jars.get(&501).copied(), Some(lointain_core::JarId(0)), "jar recorded before closing transient tab");
 
     // 2. OpenTab + non-empty Title + Download: tab showed a real page, so it must stay open.
-    deliver(&mut rt, &replay, E::OpenTab { from: TAB, url: "https://example.com/docs".into(), foreground: true, private: false });
+    deliver(&mut rt, &replay, E::OpenTab { from: tab_page(TAB), url: "https://example.com/docs".into(), foreground: true, private: false });
     assert_eq!(rt.state.b.active_tab().map(|t| t.id), Some(lointain_core::TabId(real_tab)));
-    deliver(&mut rt, &replay, E::Title(real_tab, "Docs".into()));
+    deliver(&mut rt, &replay, E::Title(tab_page(real_tab), "Docs".into()));
     deliver(
         &mut rt,
         &replay,
         E::Download(Download {
             id: 502,
-            tab: real_tab,
+            tab: Some(tab_page(real_tab)),
             name: "manual.pdf".into(),
             path: "/tmp/manual.pdf".into(),
             received: 100,

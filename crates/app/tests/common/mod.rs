@@ -2,6 +2,7 @@
 //! lookups, key and pointer drivers, and the headless runtime. A file whose helper differs (other
 //! frames, another panic message) keeps its own.
 
+use lointain_core::HeldPage;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -135,7 +136,7 @@ pub fn wait_for(timeout: Duration, mut f: impl FnMut() -> bool) -> bool {
 
 /// What closing `tab` sends when it has a page: its page waits, hidden, the `n`th to do so.
 pub fn hold(tab: u64, n: u64) -> Command {
-    Command::HoldTab { tab, hold: lointain_engine::HELD_BASE + n, req: n }
+    Command::HoldTab { tab: tab_page(tab), hold: lointain_engine::PageKey::Held(HeldPage(n)), req: n }
 }
 
 pub fn cmd(c: char) -> KeyEvent {
@@ -335,7 +336,7 @@ pub fn type_text_at(rt: &mut Runtime<State>, s: &str, t: &mut f64) {
 pub fn page_menu_at(req: u64, tab: u64) -> lointain_engine::PageContextMenu {
     lointain_engine::PageContextMenu {
         req,
-        tab,
+        tab: tab_page(tab),
         pos: [300.0, 200.0],
         page_x: 300,
         page_y: 200,
@@ -364,4 +365,10 @@ pub fn nav_entries() -> Vec<lointain_engine::NavHistoryEntry> {
         lointain_engine::NavHistoryEntry { id: 1, url: "https://prev.example/".into(), title: "Previous Page".into() },
         lointain_engine::NavHistoryEntry { id: 2, url: "https://current.example/".into(), title: "Current Page".into() },
     ]
+}
+
+/// Tab `n`'s page, as the engine names it.
+#[allow(dead_code)] // each test target uses its own part of this module
+pub fn tab_page(n: u64) -> lointain_engine::PageKey {
+    lointain_core::TabId(n).into()
 }

@@ -2,7 +2,7 @@ use super::*;
 
 impl State {
     pub(crate) fn focus_tab_surface(&mut self, id: TabId) {
-        self.engine.send(if self.is_native_tab(id) { Command::FocusUi } else { Command::FocusPage(id.0) });
+        self.engine.send(if self.is_native_tab(id) { Command::FocusUi } else { Command::FocusPage(id.into()) });
     }
     // ---- Spaces let go --------------------------------------------------------------------
 
@@ -295,7 +295,7 @@ impl State {
                 self.hover_preview.on_tab_navigated(id);
                 self.leave_failed_load(id);
                 self.ensure_engine_tab(id); // sweep: allow, defensive: the active tab has its page once Chromium is ready (Ready, select, open, close, switch, delete make it)
-                self.engine.send(Command::Navigate { tab: id.0, url: engine_url });
+                self.engine.send(Command::Navigate { tab: id.into(), url: engine_url });
                 // The tab's address changes when Chromium reports the page took it (that is
                 // also when it counts as a visit). A download link or a refused load leaves the
                 // page and its address as they were; the pill shows the typed one meanwhile.

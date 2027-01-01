@@ -321,7 +321,7 @@ pub fn dismiss(s: &mut State, tx: &mut Tx) -> bool {
         if let Some(t) = s.b.current().active
             && !s.is_native_tab(t)
         {
-            s.engine.send(lointain_engine::Command::FocusPage(t.0));
+            s.engine.send(lointain_engine::Command::FocusPage(t.into()));
         } else {
             s.engine.send(lointain_engine::Command::FocusUi);
         }

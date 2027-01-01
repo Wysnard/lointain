@@ -1045,7 +1045,7 @@ fn give_back(s: &mut State, tx: &mut Tx) {
         return;
     }
     match s.b.current().active {
-        Some(t) if !s.is_native_tab(t) => s.engine.send(Command::FocusPage(t.0)), // sweep: allow, needs the report's overlay window, which a headless run has none of
+        Some(t) if !s.is_native_tab(t) => s.engine.send(Command::FocusPage(t.into())), // sweep: allow, needs the report's overlay window, which a headless run has none of
         _ => s.engine.send(Command::FocusUi), // sweep: allow, needs the report's overlay window, which a headless run has none of
     }
 }

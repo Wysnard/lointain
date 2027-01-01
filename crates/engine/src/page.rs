@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use cef::{Browser, Registration};
 
-use crate::{TabKey, is_silenced_key};
+use crate::PageKey;
 
 #[derive(Default)]
 pub(crate) struct Page {
@@ -36,28 +36,28 @@ pub(crate) struct Page {
 }
 
 thread_local! {
-    static PAGES: RefCell<HashMap<TabKey, Page>> = RefCell::new(HashMap::new());
+    static PAGES: RefCell<HashMap<PageKey, Page>> = RefCell::new(HashMap::new());
 }
 
-/// Writes to `key`'s record, made if need be. A closed page ([`is_silenced_key`]) has none.
-pub(crate) fn update<R>(key: TabKey, f: impl FnOnce(&mut Page) -> R) -> Option<R> {
-    if is_silenced_key(key) {
+/// Writes to `key`'s record, made if need be. A closed page ([`PageKey::is_silenced`]) has none.
+pub(crate) fn update<R>(key: PageKey, f: impl FnOnce(&mut Page) -> R) -> Option<R> {
+    if key.is_silenced() {
         return None;
     }
     PAGES.with(|p| Some(f(p.borrow_mut().entry(key).or_default())))
 }
 
 /// `key`'s record, when there is one.
-pub(crate) fn existing<R>(key: TabKey, f: impl FnOnce(&mut Page) -> R) -> Option<R> {
+pub(crate) fn existing<R>(key: PageKey, f: impl FnOnce(&mut Page) -> R) -> Option<R> {
     PAGES.with(|p| p.borrow_mut().get_mut(&key).map(f))
 }
 
-pub(crate) fn each(mut f: impl FnMut(TabKey, &mut Page)) {
+pub(crate) fn each(mut f: impl FnMut(PageKey, &mut Page)) {
     PAGES.with(|p| p.borrow_mut().iter_mut().for_each(|(&k, page)| f(k, page)));
 }
 
 /// The page goes by `to` now. Its preview window no longer shows it.
-pub(crate) fn rekey(from: TabKey, to: TabKey) {
+pub(crate) fn rekey(from: PageKey, to: PageKey) {
     let moved = PAGES.with(|p| p.borrow_mut().remove(&from));
     if let Some(mut page) = moved {
         page.preview_host = None;
@@ -67,6 +67,6 @@ pub(crate) fn rekey(from: TabKey, to: TabKey) {
 }
 
 /// Forgets `key`'s page. The record is the caller's to drop: outside the borrow.
-pub(crate) fn remove(key: TabKey) -> Option<Page> {
+pub(crate) fn remove(key: PageKey) -> Option<Page> {
     PAGES.with(|p| p.borrow_mut().remove(&key))
 }

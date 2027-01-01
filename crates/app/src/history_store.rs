@@ -1221,6 +1221,7 @@ fn set_aside(path: &Path) -> std::io::Result<String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::tab_page;
     use std::collections::BTreeMap;
 
     use super::*;
@@ -1880,13 +1881,13 @@ mod tests {
         for (url, loads) in [("https://dead.example/", false), ("https://a.example/", true)] {
             s.open_tab(url);
             let tab = s.b.current().active.unwrap().0;
-            let loading = |loading| lointain_engine::Event::Loading { tab, loading, back: false, forward: false, secure: true };
+            let loading = |loading| lointain_engine::Event::Loading { tab: tab_page(tab), loading, back: false, forward: false, secure: true };
             tell(&mut s, loading(true));
             if loads {
                 tell(&mut s, loading(false));
             }
             assert_eq!(s.history.len(), 1);
-            tell(&mut s, lointain_engine::Event::LoadFailed(tab, url.into()));
+            tell(&mut s, lointain_engine::Event::LoadFailed(tab_page(tab), url.into()));
             assert_eq!(s.history.len(), usize::from(loads), "{url}");
         }
         assert!(s.check_history().is_empty());
@@ -1904,10 +1905,10 @@ mod tests {
             s.open_tab(url);
             let tab = s.b.current().active.unwrap().0;
             s.record_pick("typed", url);
-            let loading = |loading| E::Loading { tab, loading, back: false, forward: false, secure: true };
+            let loading = |loading| E::Loading { tab: tab_page(tab), loading, back: false, forward: false, secure: true };
             for e in std::iter::once(loading(true)).chain(then.iter().cloned().map(|e| match e {
-                E::Url(_, u) => E::Url(tab, u),
-                E::LoadFailed(_, u) => E::LoadFailed(tab, u),
+                E::Url(_, u) => E::Url(tab_page(tab), u),
+                E::LoadFailed(_, u) => E::LoadFailed(tab_page(tab), u),
                 other => other,
             })) {
                 s.on_engine(e, &mut rune::Tx::default());
@@ -1917,7 +1918,7 @@ mod tests {
             pages.sort();
             (pages, s.picks.len())
         };
-        let url = |u: &str| E::Url(0, u.into());
+        let url = |u: &str| E::Url(tab_page(0), u.into());
         let page = |u: &str, visits: u32| (u.to_string(), visits);
         assert_eq!(opened(old, &[], &[url(new), url(new)]).0, [page(new, 1)]);
         // Its earlier visits stay, and what was picked for it.
@@ -1928,7 +1929,7 @@ mod tests {
         assert_eq!(opened(old, &[], &[url(old), url(new)]).0, [page(new, 1), page(old, 1)]);
         assert_eq!(opened(old, &[], &[url(new), url(old)]).0, [page(new, 1), page(old, 1)]);
         // Redirected to an address that is dead.
-        assert_eq!(opened(old, &[], &[E::LoadFailed(0, new.into()), url(new)]).0, []);
+        assert_eq!(opened(old, &[], &[E::LoadFailed(tab_page(0), new.into()), url(new)]).0, []);
     }
 
     /// The list holds the newest pages; the database all of them. Clearing reaches both, and older

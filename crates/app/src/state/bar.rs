@@ -943,7 +943,7 @@ impl State {
         } else if let Some(t) = self.b.current().active
             && !self.is_native_tab(t)
         {
-            self.engine.send(Command::FocusPage(t.0));
+            self.engine.send(Command::FocusPage(t.into()));
         } else {
             self.engine.send(Command::FocusUi);
         }

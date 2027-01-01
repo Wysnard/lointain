@@ -1102,7 +1102,7 @@ mod tests {
         // Shortcut) MUST be refused cleanly without closing Confirm.
         let ctx = lointain_engine::PageContextMenu {
             req: 77,
-            tab: tab.0,
+            tab: tab.into(),
             pos: [200.0, 200.0],
             page_x: 200,
             page_y: 200,
@@ -1127,13 +1127,13 @@ mod tests {
         assert!(s.is_surface_active(Surface::Confirm));
 
         s.on_engine(
-            lointain_engine::Event::LinkPreview { from: tab.0, url: "https://example.com/p".into(), private: false },
+            lointain_engine::Event::LinkPreview { from: tab.into(), url: "https://example.com/p".into(), private: false },
             &mut tx,
         );
         assert!(s.link_preview.is_none());
         assert!(s.is_surface_active(Surface::Confirm));
 
-        assert!(!s.on_zoom_menu(tab.0, &mut tx));
+        assert!(!s.on_zoom_menu(tab.into(), &mut tx));
         assert!(s.zoom_popover.is_none());
         assert!(s.is_surface_active(Surface::Confirm));
 

@@ -703,7 +703,7 @@ fn give_back(s: &mut State, tx: &mut Tx) {
         s.pills.under = false;
     }
     match s.b.current().active {
-        Some(t) if !s.is_native_tab(t) => s.engine.send(Command::FocusPage(t.0)),
+        Some(t) if !s.is_native_tab(t) => s.engine.send(Command::FocusPage(t.into())),
         _ => s.engine.send(Command::FocusUi),
     }
 }

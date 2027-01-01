@@ -184,7 +184,7 @@ pub fn toggle(s: &mut State, tx: &mut Tx) {
         s.notify("No tabs in the sidebar yet");
         return;
     }
-    let page_has_keys = s.b.current().active.is_some_and(|t| s.engine.page_is_key(t.0));
+    let page_has_keys = s.b.current().active.is_some_and(|t| s.engine.page_is_key(t.into()));
     let back = match tx.focused() {
         Some(k) if !page_has_keys && !tx.focus_within("sidebar") && !tx.focus_within("sidebar-peek") && !tx.focus_within("bar-root") => Back::Ui(k.to_string()),
         _ => Back::Page,
@@ -220,7 +220,7 @@ pub fn leave(s: &mut State, tx: &mut Tx) {
     tx.blur();
     match (on.back, s.b.current().active) {
         (Back::Ui(key), _) => tx.focus(key, true),
-        (Back::Page, Some(t)) if !s.is_native_tab(t) => s.engine.send(Command::FocusPage(t.0)),
+        (Back::Page, Some(t)) if !s.is_native_tab(t) => s.engine.send(Command::FocusPage(t.into())),
         _ => s.engine.send(Command::FocusUi),
     }
     tx.animated();

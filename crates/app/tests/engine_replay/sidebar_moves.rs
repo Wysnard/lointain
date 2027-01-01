@@ -1,3 +1,4 @@
+use crate::tab_page;
 use super::*;
 
 // ---- dragging tabs in the sidebar (drag.rs) ------------------------------------------------
@@ -18,7 +19,7 @@ fn drawn_order(rt: &Runtime<State>) -> Vec<u64> {
 /// the page on screen gets the keys back (the press gave them to the browser window).
 #[test]
 fn dragging_a_tab_reorders_it() {
-    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5), Command::FocusPage(5)]), World::default(), three_tabs());
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(tab_page(5)), Command::FocusPage(tab_page(5))]), World::default(), three_tabs());
     settle(&mut rt);
     lift(&mut rt, "tab-5");
     let target = at(&rt, "tab-3", 0.5, 0.2);
@@ -37,7 +38,7 @@ fn dragging_a_tab_reorders_it() {
 /// A press that wobbles a few points is a click: it selects the tab and moves nothing.
 #[test]
 fn a_wobble_is_still_a_click() {
-    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }, Command::FocusPage(3)]);
+    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }, Command::FocusPage(tab_page(3))]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
     let (x, y) = at(&rt, "tab-3", 0.5, 0.5);
@@ -57,7 +58,7 @@ fn a_wobble_is_still_a_click() {
 /// With nothing pinned, a drag shows a place to pin; dropping there pins the tab.
 #[test]
 fn dragging_into_pins_pins_it() {
-    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), three_tabs());
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(tab_page(5))]), World::default(), three_tabs());
     settle(&mut rt);
     assert!(rt.elements().iter().all(|e| e.key.as_deref() != Some("pin-zone")), "no pin zone until a drag");
     lift(&mut rt, "tab-4");
@@ -81,7 +82,7 @@ fn dragging_a_pin_out_unpins_it() {
         three_tabs()(s);
         s.b.pin(TabId(3)).unwrap();
     };
-    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), pin_first);
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(tab_page(5))]), World::default(), pin_first);
     settle(&mut rt);
     lift(&mut rt, "pin-3");
     let target = at(&rt, "tab-5", 0.5, 0.2);
@@ -99,7 +100,7 @@ fn dragging_pins_reorders_them() {
         s.b.pin(TabId(3)).unwrap();
         s.b.pin(TabId(4)).unwrap();
     };
-    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5), Command::FocusPage(5)]), World::default(), pin_two);
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(tab_page(5)), Command::FocusPage(tab_page(5))]), World::default(), pin_two);
     settle(&mut rt);
     lift(&mut rt, "pin-4");
     let target = at(&rt, "pin-3", 0.2, 0.5);
@@ -119,7 +120,7 @@ fn dragging_pins_reorders_them() {
 /// the note says so.
 #[test]
 fn dropping_on_a_space_moves_the_tab() {
-    let steps = moved(started(5, THIRD), &[], 5, &[Command::CloseTab(5), Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }, Command::FocusPage(4)]);
+    let steps = moved(started(5, THIRD), &[], 5, &[Command::CloseTab(tab_page(5)), Command::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }, Command::FocusPage(tab_page(4))]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
     let home = rt.state.b.active_space;
@@ -188,10 +189,10 @@ fn escape_cancels_a_drag() {
 /// From the bar, "Move tab to Work" does what dropping the tab on Work's dot does.
 #[test]
 fn moving_a_tab_to_a_space_from_the_bar() {
-    let steps = moved(started(5, THIRD), &[Command::ClosePopover, Command::FocusPage(5)], 5, &[
-        Command::CloseTab(5),
-        Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 },
-        Command::FocusPage(4),
+    let steps = moved(started(5, THIRD), &[Command::ClosePopover, Command::FocusPage(tab_page(5))], 5, &[
+        Command::CloseTab(tab_page(5)),
+        Command::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 },
+        Command::FocusPage(tab_page(4)),
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
@@ -243,11 +244,11 @@ fn no_dead_zone_between_the_pins_and_the_rows() {
 #[test]
 fn switching_space_forgets_the_landed_tab() {
     let steps = moved(started(5, THIRD), &[], 5, &[
-        Command::CloseTab(5),
-        Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 },
-        Command::FocusPage(4),
-        Command::CreateTab { tab: 5, url: format!("http://{THIRD}"), jar: 1 },
-        Command::FocusPage(5),
+        Command::CloseTab(tab_page(5)),
+        Command::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 },
+        Command::FocusPage(tab_page(4)),
+        Command::CreateTab { tab: tab_page(5), url: format!("http://{THIRD}"), jar: 1 },
+        Command::FocusPage(tab_page(5)),
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
@@ -267,7 +268,7 @@ fn a_pin_moved_to_a_space_stays_pinned() {
         three_tabs()(s);
         s.b.pin(TabId(3)).unwrap();
     };
-    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), pin_first);
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(tab_page(5))]), World::default(), pin_first);
     settle(&mut rt);
     lift(&mut rt, "pin-3");
     let target = at(&rt, "space-2", 0.5, 0.5);
@@ -283,7 +284,7 @@ fn a_pin_moved_to_a_space_stays_pinned() {
 /// bar offers moving the tab only to the other spaces.
 #[test]
 fn new_tab_row_takes_the_top_slot_and_the_bar_skips_this_space() {
-    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), three_tabs());
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(tab_page(5))]), World::default(), three_tabs());
     settle(&mut rt);
     let titles: Vec<String> = lointain::moves::commands(&rt.state).into_iter().map(|c| c.title).collect();
     assert_eq!(titles, vec!["Move tab to Work".to_string()]);
@@ -399,9 +400,9 @@ fn letting_go_on_the_toolbar_changes_nothing() {
 #[test]
 fn a_drop_after_switching_space_by_key_gives_the_page_the_keys() {
     let steps = moved(started(5, THIRD), &[Command::FocusUi], 5, &[
-        Command::CloseTab(5),
-        Command::CreateTab { tab: 5, url: format!("http://{THIRD}"), jar: 1 },
-        Command::FocusPage(5),
+        Command::CloseTab(tab_page(5)),
+        Command::CreateTab { tab: tab_page(5), url: format!("http://{THIRD}"), jar: 1 },
+        Command::FocusPage(tab_page(5)),
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
@@ -421,11 +422,11 @@ fn a_drop_after_switching_space_by_key_gives_the_page_the_keys() {
 fn a_move_to_a_space_can_be_undone_from_its_note() {
     // Back in Personal, its page is made again in Personal's jar.
     let steps = moved(started(5, THIRD), &[], 5, &[
-        Command::CloseTab(5),
-        Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 },
-        Command::FocusPage(4),
-        Command::CreateTab { tab: 5, url: format!("http://{THIRD}"), jar: 0 },
-        Command::FocusPage(5),
+        Command::CloseTab(tab_page(5)),
+        Command::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 },
+        Command::FocusPage(tab_page(4)),
+        Command::CreateTab { tab: tab_page(5), url: format!("http://{THIRD}"), jar: 0 },
+        Command::FocusPage(tab_page(5)),
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
@@ -451,7 +452,7 @@ fn an_empty_list_still_shows_where_a_tab_lands() {
             s.b.pin(TabId(t)).unwrap();
         }
     };
-    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), all_pinned);
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(tab_page(5))]), World::default(), all_pinned);
     settle(&mut rt);
     lift(&mut rt, "pin-4");
     let (x, y) = at(&rt, "tab-list", 0.5, 0.1);
@@ -517,7 +518,7 @@ fn the_lifted_card_leaves_the_sidebar_and_hands_off_to_drop_preview() {
 /// The only tab of a space moved to another: no page is left here, so the browser takes the keys.
 #[test]
 fn moving_the_last_tab_away_gives_the_browser_the_keys() {
-    let steps = moved(started(3, HOME), &[], 3, &[Command::CloseTab(3), Command::FocusUi]);
+    let steps = moved(started(3, HOME), &[], 3, &[Command::CloseTab(tab_page(3)), Command::FocusUi]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
     settle(&mut rt);
     lift(&mut rt, "tab-3");
@@ -556,13 +557,13 @@ fn the_lifted_card_keeps_up_with_the_hand() {
 fn follow_the_tab_then_undo_from_its_new_space() {
     // Its page opens in Work's jar there, and is let go again when the undo takes it home.
     let steps = moved(started(5, THIRD), &[], 5, &[
-        Command::CloseTab(5),
-        Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 },
-        Command::FocusPage(4),
-        Command::CreateTab { tab: 5, url: format!("http://{THIRD}"), jar: 1 },
-        Command::FocusPage(5),
+        Command::CloseTab(tab_page(5)),
+        Command::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 },
+        Command::FocusPage(tab_page(4)),
+        Command::CreateTab { tab: tab_page(5), url: format!("http://{THIRD}"), jar: 1 },
+        Command::FocusPage(tab_page(5)),
         Command::FocusUi,
-        Command::CloseTab(5),
+        Command::CloseTab(tab_page(5)),
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
@@ -601,7 +602,7 @@ fn undo_after_the_old_list_shrank_puts_it_at_the_end() {
 fn a_drop_in_a_scrolled_list_lands_where_shown() {
     let urls: Vec<String> = (0..40).map(|i| format!("127.0.0.1:47183/t{i}.html")).collect();
     let refs: Vec<&str> = urls.iter().map(|s| s.as_str()).collect();
-    let (mut rt, replay) = app_with(with(started(42, &urls[39]), &[Command::FocusPage(42)]), World::default(), session(&refs));
+    let (mut rt, replay) = app_with(with(started(42, &urls[39]), &[Command::FocusPage(tab_page(42))]), World::default(), session(&refs));
     settle(&mut rt);
     let list = rect_of(&rt, "sidebar-scroll");
     for _ in 0..10 {
@@ -809,7 +810,7 @@ fn mid_drag_interruptions_clean_up_drag_and_mouse_ignore() {
         s.pages.attach_live(TabId(4), s.b.tab_jar(TabId(4)));
     });
     lift(&mut rt, "tab-4");
-    replay.borrow_mut().deliver(Event::Closed(4));
+    replay.borrow_mut().deliver(Event::Closed(tab_page(4)));
     settle(&mut rt);
     assert!(rt.state.drag.is_none(), "closing dragged tab cancels drag");
     assert_eq!(
@@ -937,8 +938,8 @@ fn escape_while_dragging_divider_restores_original_share() {
         vec![
             Step::Got(Event::Ready),
             Step::Sent(Command::SetColorScheme(None)),
-            Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
-            Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+            Step::Sent(Command::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }),
+            Step::Sent(Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
         ],
         world,
         |s| {
@@ -975,8 +976,8 @@ fn divider_held_during_space_switch_or_end_split_restores_mouse_ignore() {
         vec![
             Step::Got(Event::Ready),
             Step::Sent(Command::SetColorScheme(None)),
-            Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
-            Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+            Step::Sent(Command::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }),
+            Step::Sent(Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
         ],
         world,
         |s| {
@@ -1273,8 +1274,8 @@ fn window_focus_loss_mid_drag_cleans_up_tab_folder_and_split_divider() {
         vec![
             Step::Got(Event::Ready),
             Step::Sent(Command::SetColorScheme(None)),
-            Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
-            Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+            Step::Sent(Command::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }),
+            Step::Sent(Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
         ],
         world,
         |s| {

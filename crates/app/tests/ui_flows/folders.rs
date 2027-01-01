@@ -3,6 +3,7 @@
 //! and the bar's folder commands (keep, search in this folder, archive and restore, duplicate,
 //! split).
 
+use crate::common::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -558,8 +559,8 @@ fn a_tab_opened_by_an_agents_page_lands_in_its_folder_out_of_view() {
     });
     let token = rt.state.runs.start(f, &[7; 32]);
     let space = rt.state.b.active_space;
-    replay.borrow_mut().deliver(lointain_engine::Event::OpenTab { from: from.0, url: "https://popup.example/".into(), foreground: true, private: false });
-    replay.borrow_mut().deliver(lointain_engine::Event::OpenTab { from: from.0, url: "chrome://settings".into(), foreground: true, private: false });
+    replay.borrow_mut().deliver(lointain_engine::Event::OpenTab { from: from.into(), url: "https://popup.example/".into(), foreground: true, private: false });
+    replay.borrow_mut().deliver(lointain_engine::Event::OpenTab { from: from.into(), url: "chrome://settings".into(), foreground: true, private: false });
     frames(&mut rt);
     assert_eq!((rt.state.b.active_space, rt.state.b.current().active), (space, Some(mine)), "the person's tab and space stay");
     let folder = rt.state.b.current().folder(f).unwrap();
@@ -571,7 +572,7 @@ fn a_tab_opened_by_an_agents_page_lands_in_its_folder_out_of_view() {
     // anything they open goes, not hidden in the agent's folder (fresh review, m5).
     rt.state.select(from);
     frames(&mut rt);
-    replay.borrow_mut().deliver(lointain_engine::Event::OpenTab { from: from.0, url: "https://mine-too.example/".into(), foreground: true, private: false });
+    replay.borrow_mut().deliver(lointain_engine::Event::OpenTab { from: from.into(), url: "https://mine-too.example/".into(), foreground: true, private: false });
     frames(&mut rt);
     assert_eq!(rt.state.b.current().folder(f).unwrap().tabs.len(), 3, "not into the agent's folder");
     let opened = rt.state.b.current().active.unwrap();
@@ -580,7 +581,7 @@ fn a_tab_opened_by_an_agents_page_lands_in_its_folder_out_of_view() {
     // Once the run is handed back, the page's tabs open as anyone's would.
     let sp = rt.state.b.active_space;
     rt.state.b.hand_back_folder(sp, f).unwrap();
-    replay.borrow_mut().deliver(lointain_engine::Event::OpenTab { from: from.0, url: "https://after.example/".into(), foreground: true, private: false });
+    replay.borrow_mut().deliver(lointain_engine::Event::OpenTab { from: from.into(), url: "https://after.example/".into(), foreground: true, private: false });
     frames(&mut rt);
     assert_eq!(rt.state.b.current().folder(f).unwrap().tabs.len(), 3);
 }
@@ -705,7 +706,7 @@ fn agent_runs_and_folders_follow_the_spaces_cookie_jars() {
     let open = IpcRequest::AsAgent { token: token.clone().into(), req: Box::new(IpcRequest::Folder { cmd: FolderCmd::Open { url: "https://r.example/".into() } }) };
     let t: TabInfo = serde_json::from_value(lointain::ipc::answer_now(&mut rt.state, &mut tx, open).0.unwrap().data.unwrap()).unwrap();
     let made = replay.borrow().sent.iter().find_map(|c| match c {
-        Command::CreateTab { tab, jar, .. } if *tab == t.id => Some(*jar),
+        Command::CreateTab { tab, jar, .. } if *tab == tab_page(t.id) => Some(*jar),
         _ => None,
     });
     assert_eq!(made, Some(wjar.0), "the agent's page lives in its Space's jar");
@@ -725,7 +726,7 @@ fn agent_runs_and_folders_follow_the_spaces_cookie_jars() {
     assert!(lointain::ipc::answer_now(&mut rt.state, &mut tx, done).0.unwrap().ok);
     let before = replay.borrow().sent.len();
     rt.state.move_folder_to_space(f, personal);
-    let asked = replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::AskBusy { tab, .. } if *tab == t.id));
+    let asked = replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::AskBusy { tab, .. } if *tab == tab_page(t.id)));
     assert!(asked && rt.state.pending_move.is_some(), "the jar move asks the page first");
 }
 
@@ -941,7 +942,7 @@ fn tab_menu_kept_link_and_folder_actions_update_state_and_invariants() {
     if let Some(pending) = rt.state.pending_move.clone() {
         rt.update(|s, tx| {
             for tab in pending.waiting {
-                s.on_engine(lointain_engine::Event::Busy { tab: tab.0, req: pending.req, busy: false }, tx);
+                s.on_engine(lointain_engine::Event::Busy { tab: tab.into(), req: pending.req, busy: false }, tx);
             }
         });
         frames(&mut rt);

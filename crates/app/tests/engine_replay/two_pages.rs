@@ -1,3 +1,6 @@
+use lointain_core::TabId;
+use lointain_engine::PageKey;
+use crate::tab_page;
 use super::*;
 
 // ---- split view ---------------------------------------------------------------------------
@@ -9,7 +12,7 @@ fn chord(rt: &mut Runtime<State>, key: Key, mods: Mods) {
 
 /// The last page placement: (focused page, its rect, the split partner and its rect).
 fn last_show(r: &RefCell<Replay>) -> Option<(Option<u64>, [f64; 4], Option<(u64, [f64; 4])>)> {
-    r.borrow().host.iter().rev().find_map(|h| if let Host::Show(t, rect, p) = h { Some((*t, *rect, *p)) } else { None })
+    r.borrow().host.iter().rev().find_map(|h| if let Host::Show(t, rect, p) = h { Some((t.map(|k| k.tab().map_or(0, |t| t.0)), *rect, p.map(|(k, r)| (k.tab().map_or(0, |t| t.0), r)))) } else { None })
 }
 
 /// The rect of the element with this key, inside its 1 pt edge (where a page window sits).
@@ -59,18 +62,18 @@ fn a_split_from_the_keyboard() {
 
     // Chromium focusing a page whose window does not have the keys (it does so for a page it
     // has just made) moves nothing.
-    replay.borrow_mut().deliver(Event::PageFocused(3));
+    replay.borrow_mut().deliver(Event::PageFocused(tab_page(3)));
     settle(&mut rt);
     assert_eq!(rt.state.b.current().active, Some(TabId(4)), "a page focused by Chromium alone keeps nothing");
     // A click in the first page gives it the keys: its window is key, and Chromium says so.
-    replay.borrow_mut().world.key_page = Some(3);
-    replay.borrow_mut().deliver(Event::PageFocused(3));
+    replay.borrow_mut().world.key_page = Some(tab_page(3));
+    replay.borrow_mut().deliver(Event::PageFocused(tab_page(3)));
     settle(&mut rt);
     assert_eq!(rt.state.b.current().active, Some(TabId(3)));
     assert_eq!(last_show(&replay).unwrap().0, Some(3), "the focused page is the one placed first (the popup's)");
     assert!(last_show(&replay).unwrap().2.is_some(), "and the split stays");
-    replay.borrow_mut().world.key_page = Some(4);
-    replay.borrow_mut().deliver(Event::PageFocused(4));
+    replay.borrow_mut().world.key_page = Some(tab_page(4));
+    replay.borrow_mut().deliver(Event::PageFocused(tab_page(4)));
     settle(&mut rt);
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
 
@@ -93,7 +96,7 @@ fn drag_a_tab_onto_the_page_to_split() {
     // two-tabs.jsonl up to ⌘1 (the commands are the same), then the drop gives the second page
     // the keys.
     let mut steps: Vec<Step> = trace("two-tabs.jsonl").into_iter().take_while(|s| !matches!(s, Step::Sent(Command::Reload(_)))).collect();
-    steps.push(Step::Sent(Command::FocusPage(4)));
+    steps.push(Step::Sent(Command::FocusPage(tab_page(4))));
     let (mut rt, replay) = app_with(steps, world, |_| {});
     open_from_bar(&mut rt, HOME);
     run_from_bar(&mut rt, NEXT);
@@ -185,18 +188,18 @@ fn split_with_from_the_bar() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
         // "Split with…": the bar opens, then the pick.
         Step::Sent(C::ClosePopover),
-        Step::Sent(C::FocusPage(3)),
+        Step::Sent(C::FocusPage(tab_page(3))),
         Step::Sent(C::ClosePopover),
-        Step::Sent(C::FocusPage(3)),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
-        Step::Sent(C::FocusPage(4)),
+        Step::Sent(C::FocusPage(tab_page(3))),
+        Step::Sent(C::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::FocusPage(tab_page(4))),
         // "Separate split tabs".
         Step::Sent(C::ClosePopover),
-        Step::Sent(C::FocusPage(4)),
-        Step::Sent(C::FocusPage(4)),
+        Step::Sent(C::FocusPage(tab_page(4))),
+        Step::Sent(C::FocusPage(tab_page(4))),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
     let (mut rt, replay) = app_with(steps, world, two_restored);
@@ -247,9 +250,9 @@ fn a_restored_split_makes_both_pages() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
-        Step::Got(Event::PageFocused(3)),
+        Step::Sent(C::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
+        Step::Got(Event::PageFocused(tab_page(3))),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
     let (mut rt, replay) = app_with(steps, world, |s| {
@@ -274,10 +277,10 @@ fn a_tab_dropped_on_a_split_replaces_the_page_under_it() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
-        Step::Sent(C::CreateTab { tab: 5, url: format!("http://{THIRD}"), jar: 0 }),
-        Step::Sent(C::FocusPage(5)),
+        Step::Sent(C::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: tab_page(5), url: format!("http://{THIRD}"), jar: 0 }),
+        Step::Sent(C::FocusPage(tab_page(5))),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
     let (mut rt, replay) = app_with(steps, world, |s| {
@@ -320,7 +323,7 @@ fn drag_a_tab_out_of_sidebar_moves_lifted_card_horizontally() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
     ];
     let (mut rt, _replay) = app_with(steps, world, two_restored);
     settle(&mut rt);
@@ -357,10 +360,10 @@ fn a_tab_dropped_on_a_stacked_split_replaces_the_previewed_pane() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
-        Step::Sent(C::CreateTab { tab: 5, url: format!("http://{THIRD}"), jar: 0 }),
-        Step::Sent(C::FocusPage(5)),
+        Step::Sent(C::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: tab_page(5), url: format!("http://{THIRD}"), jar: 0 }),
+        Step::Sent(C::FocusPage(tab_page(5))),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
     let (mut rt, replay) = app_with(steps, world, |s| {
@@ -399,9 +402,9 @@ fn dragging_a_split_partner_onto_the_opposite_pane_swaps_the_split() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
-        Step::Sent(C::FocusPage(4)),
+        Step::Sent(C::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(C::FocusPage(tab_page(4))),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
     let (mut rt, replay) = app_with(steps, world, |s| {
@@ -438,9 +441,9 @@ fn dragging_a_split_tab_out_of_its_split_row_unsplits_it() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
-        Step::Sent(C::FocusPage(4)),
+        Step::Sent(C::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(C::FocusPage(tab_page(4))),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
     let (mut rt, replay) = app_with(steps, world, |s| {
@@ -487,9 +490,9 @@ fn dragging_outside_the_window_and_returning_still_completes_the_split() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
-        Step::Sent(C::FocusPage(4)),
+        Step::Sent(C::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::FocusPage(tab_page(4))),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
     let (mut rt, replay) = app_with(steps, world, two_restored);
@@ -532,7 +535,7 @@ fn cancelling_a_drag_over_the_page_clears_drop_preview() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
     ];
     let (mut rt, _replay) = app_with(steps, world, two_restored);
     settle(&mut rt);
@@ -596,9 +599,9 @@ fn dropping_a_pin_on_the_page_keeps_both_tabs_in_the_sidebar() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
-        Step::Sent(C::FocusPage(4)),
+        Step::Sent(C::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::FocusPage(tab_page(4))),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
     let (mut rt, replay) = app_with(steps, world, |s| {
@@ -633,8 +636,8 @@ fn split_view_cross_feature_find_nav_history_sleeping_move_and_native_tab() {
         vec![
             Step::Got(Event::Ready),
             Step::Sent(C::SetColorScheme(None)),
-            Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
-            Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+            Step::Sent(C::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }),
+            Step::Sent(C::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
         ],
         world,
         |s| {
@@ -653,13 +656,13 @@ fn split_view_cross_feature_find_nav_history_sleeping_move_and_native_tab() {
     }
     settle(&mut rt);
     assert!(
-        replay.borrow().sent.iter().any(|c| matches!(c, C::Find { tab: 4, text, .. } if text == "hi")),
+        replay.borrow().sent.iter().any(|c| matches!(c, C::Find { tab: PageKey::Tab(TabId(4)), text, .. } if text == "hi")),
         "Find in split must search active pane"
     );
     key(&mut rt, Key::Escape, false);
     settle(&mut rt);
     assert!(
-        replay.borrow().sent.iter().any(|c| matches!(c, C::StopFinding(4))),
+        replay.borrow().sent.iter().any(|c| matches!(c, C::StopFinding(PageKey::Tab(TabId(4))))),
         "Escape must StopFinding on the active split pane"
     );
 
@@ -700,10 +703,10 @@ fn split_view_cross_feature_find_nav_history_sleeping_move_and_native_tab() {
     // dissolves the split and rehomes the moved pane into the destination Space.
     rt.state.move_tab_to_space_by_id(TabId(4), sp1);
     let busy_req = replay.borrow().sent.iter().rev().find_map(|c| {
-        if let C::AskBusy { tab: 4, req } = c { Some(*req) } else { None }
+        if let C::AskBusy { tab: PageKey::Tab(TabId(4)), req } = c { Some(*req) } else { None }
     });
     if let Some(req) = busy_req {
-        replay.borrow_mut().deliver(Event::Busy { tab: 4, req, busy: false });
+        replay.borrow_mut().deliver(Event::Busy { tab: tab_page(4), req, busy: false });
     }
     settle(&mut rt);
     assert!(rt.state.b.space(sp0).unwrap().splits.is_empty(), "moving a split pane to another Space dissolves the split");

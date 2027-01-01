@@ -18,6 +18,7 @@ use lointain_core::agent_program;
 use lointain_core::agent_row::{Provider, YOUR_AGENT};
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
 use lointain_core::{Folder, FolderId, SpaceId, TabId};
+use lointain_engine::PageKey;
 use lointain_engine::seam::Host;
 use rune::Tx;
 
@@ -100,7 +101,7 @@ pub struct Tasks {
     /// touches it.
     tabs: BTreeMap<TabId, FolderId>,
     /// The list as the engine was last told it.
-    told: Vec<u64>,
+    told: Vec<PageKey>,
     /// Pages refused a download that their agent has not heard of.
     refused: BTreeSet<TabId>,
     /// Endings whose notice waits for the person to read them, or for their pill to come into view.
@@ -762,7 +763,7 @@ pub fn sync_tabs(s: &mut State) {
 }
 
 fn tell_engine(s: &mut State) {
-    let now: Vec<u64> = s.tasks.tabs.keys().map(|t| t.0).collect();
+    let now: Vec<PageKey> = s.tasks.tabs.keys().map(|&t| t.into()).collect();
     if now != s.tasks.told {
         s.tasks.told = now.clone();
         s.engine.host(Host::RunTabs(now));

@@ -275,7 +275,7 @@ fn focus_active_target(s: &mut State) {
     if let Some(t) = s.b.current().active
         && !s.is_native_tab(t)
     {
-        s.engine.send(Command::FocusPage(t.0));
+        s.engine.send(Command::FocusPage(t.into()));
     } else {
         s.engine.send(Command::FocusUi);
     }

@@ -1067,7 +1067,7 @@ impl State {
         if let Some(t) = self.b.current().active
             && !self.is_native_tab(t)
         {
-            self.engine.send(Command::FocusPage(t.0));
+            self.engine.send(Command::FocusPage(t.into()));
         } else {
             self.engine.send(Command::FocusUi);
         }
@@ -1179,7 +1179,7 @@ impl State {
                         if self.engine_live && !self.pages.is_live(target) {
                             self.ensure_engine_tab(target);
                         } else {
-                            self.engine.send(Command::Reload(target.0));
+                            self.engine.send(Command::Reload(target.into()));
                         }
                     }
                     self.restore_menu_focus(&menu, tx);
@@ -1246,7 +1246,7 @@ impl State {
                     if self.is_native_tab(other) {
                         self.engine.send(Command::FocusUi);
                     } else {
-                        self.engine.send(Command::FocusPage(other.0));
+                        self.engine.send(Command::FocusPage(other.into()));
                     }
                     self.dirty = true;
                 }
@@ -1959,8 +1959,8 @@ mod tests {
         click_key(&mut rt, &format!("tab-close-{}", bg.0));
         assert!(rt.state.b.tab(bg).is_none(), "inactive tab closed");
         assert_eq!(rt.state.b.current().active, Some(active), "active page stayed active");
-        assert!(replay.borrow().sent.contains(&Command::CloseTab(bg.0)));
-        assert!(!replay.borrow().sent.contains(&Command::FocusPage(bg.0)));
+        assert!(replay.borrow().sent.contains(&Command::CloseTab(bg.into())));
+        assert!(!replay.borrow().sent.contains(&Command::FocusPage(bg.into())));
     }
 
     /// From wherever a menu is, Escape again and again closes it, one level at a time, and no key
@@ -2046,8 +2046,8 @@ mod tests {
         click_key(&mut rt, "tab-menu-item-0");
         assert!(rt.state.tab_menu.is_none());
         assert_eq!(rt.state.b.current().active, Some(active));
-        assert!(replay.borrow().sent.contains(&Command::Reload(bg.0)));
-        assert!(!replay.borrow().sent.contains(&Command::Reload(active.0)));
+        assert!(replay.borrow().sent.contains(&Command::Reload(bg.into())));
+        assert!(!replay.borrow().sent.contains(&Command::Reload(active.into())));
 
         // 2. Right-click inactive tab -> Copy link (item 1) -> copies bg URL, active stays active.
         rclick_key(&mut rt, &format!("tab-{}", bg.0));

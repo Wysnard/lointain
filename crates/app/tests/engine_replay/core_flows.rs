@@ -1,3 +1,4 @@
+use crate::tab_page;
 use super::*;
 
 #[test]
@@ -60,7 +61,7 @@ fn a_command_the_trace_does_not_expect_is_caught() {
     // The wrong tab is created, then given focus: both off script, the first one named.
     assert_eq!(r.mismatches.len(), 2, "sent: {:#?}", r.sent);
     assert!(matches!(&r.mismatches[0].got, Command::CreateTab { url, .. } if url.contains("www.fsf.org")));
-    assert_eq!(r.mismatches[1].got, Command::FocusPage(TAB));
+    assert_eq!(r.mismatches[1].got, Command::FocusPage(tab_page(TAB)));
     assert!(!r.finished());
     assert!(!texts(&rt).iter().any(|t| t == TITLE), "no answer was played for the wrong command");
 }
@@ -134,7 +135,7 @@ fn zoom_from_the_bar() {
 /// side only.
 #[test]
 fn print_and_dev_tools_reach_the_page() {
-    let steps = then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB), Command::Print(TAB), Command::ClosePopover, Command::FocusPage(TAB), Command::DevTools(TAB)]);
+    let steps = then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(tab_page(TAB)), Command::Print(tab_page(TAB)), Command::ClosePopover, Command::FocusPage(tab_page(TAB)), Command::DevTools(tab_page(TAB))]);
     let (mut rt, replay) = app(steps);
     open_from_bar(&mut rt, "www.gnu.org");
     run_from_bar(&mut rt, "print");
@@ -174,7 +175,7 @@ fn the_page_window_sits_on_the_card() {
     let shown = |r: &RefCell<Replay>| r.borrow().host.iter().rev().find_map(|h| if let Host::Show(t, rect, _) = h { Some((*t, *rect)) } else { None });
     let slot = rt.state.slot.expect("the view laid out a page card");
     let whole = |s: [f32; 4]| s.map(|v| v as f64);
-    assert_eq!(shown(&replay), Some((Some(TAB), whole(slot))), "the page fills the card's place");
+    assert_eq!(shown(&replay), Some((Some(tab_page(TAB)), whole(slot))), "the page fills the card's place");
     let with_sidebar = shown(&replay).unwrap().1;
     key(&mut rt, Key::Command('s'), true);
     for _ in 0..90 {
@@ -212,12 +213,12 @@ fn the_window_comes_back_where_it_was() {
 #[test]
 fn the_bar_closes_only_when_another_app_took_focus() {
     for active in [true, false] {
-        let more: &[Command] = if active { &[Command::ClosePopover] } else { &[Command::ClosePopover, Command::FocusPage(TAB)] };
-        let world = World { app_active: active, key_page: Some(TAB), ..World::default() };
+        let more: &[Command] = if active { &[Command::ClosePopover] } else { &[Command::ClosePopover, Command::FocusPage(tab_page(TAB))] };
+        let world = World { app_active: active, key_page: Some(tab_page(TAB)), ..World::default() };
         let (mut rt, replay) = app_with(then_sent("open-page.jsonl", more), world, |_| {});
         open_from_bar(&mut rt, "www.gnu.org");
         key(&mut rt, Key::Command('t'), true);
-        replay.borrow_mut().deliver(Event::PageFocused(TAB));
+        replay.borrow_mut().deliver(Event::PageFocused(tab_page(TAB)));
         settle(&mut rt); // 10 frames: past the bar's 60 ms grace on the app clock, not the wall clock
         assert_eq!(rt.state.bar.open, active, "app active={active}");
         played_to_the_end(&replay, "bar-focus");
@@ -230,7 +231,7 @@ fn the_bar_closes_only_when_another_app_took_focus() {
 fn an_extension_popup_opens_over_the_page() {
     let id = "abcdefghijklmnopabcdefghijklmnop";
     let url = format!("chrome-extension://{id}/popup.html");
-    let steps = then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB), Command::OpenPopover { over: PopoverOver::Page(TAB), url: url.clone() }]);
+    let steps = then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(tab_page(TAB)), Command::OpenPopover { over: PopoverOver::Page(tab_page(TAB)), url: url.clone() }]);
     let ext = lointain::extensions::Extension { id: id.into(), name: "Hello Popup".into(), page: Some("popup.html".into()), popup: true, icon: None };
     let (mut rt, replay) = app_with(steps, World::default(), |s| {
         let _ = s.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("popover".into()));
@@ -251,7 +252,7 @@ fn a_download_shows_and_cancels() {
     use lointain_engine::{Download, DownloadState};
     let (mut rt, replay) = app(then_sent("open-page.jsonl", &[Command::CancelDownload(7)]));
     open_from_bar(&mut rt, "www.gnu.org");
-    let d = Download { id: 7, tab: 0, name: "Quarterly report.zip".into(), path: "/tmp/Quarterly report.zip".into(), received: 1_500_000, total: 6_000_000, speed: 500_000, state: DownloadState::Going, url: "https://www.gnu.org/report.zip".into(), private: false };
+    let d = Download { id: 7, tab: None, name: "Quarterly report.zip".into(), path: "/tmp/Quarterly report.zip".into(), received: 1_500_000, total: 6_000_000, speed: 500_000, state: DownloadState::Going, url: "https://www.gnu.org/report.zip".into(), private: false };
     replay.borrow_mut().deliver(Event::Download(d));
     settle(&mut rt);
     let card = texts_in(&rt, "downloads");
@@ -269,8 +270,8 @@ fn stop_a_loading_page() {
     // Stop right after the load starts: keep only what Chromium sent up to its first Loading.
     let first_loading = steps.iter().position(|s| matches!(s, Step::Got(Event::Loading { loading: true, .. }))).unwrap();
     steps.truncate(first_loading + 1);
-    steps.push(Step::Sent(Command::FocusPage(TAB)));
-    steps.push(Step::Sent(Command::Stop(TAB)));
+    steps.push(Step::Sent(Command::FocusPage(tab_page(TAB))));
+    steps.push(Step::Sent(Command::Stop(tab_page(TAB))));
     let (mut rt, replay) = app(steps);
     open_from_bar(&mut rt, "www.gnu.org");
     assert!(rt.state.b.tab(TabId(TAB)).is_some_and(|t| t.loading));
@@ -303,10 +304,10 @@ fn switching_tabs_makes_a_page_once_and_focuses_it() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 4, url: next.clone(), jar: 0 }),
-        Step::Sent(Command::CreateTab { tab: 3, url: home.clone(), jar: 0 }),
-        Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreateTab { tab: tab_page(4), url: next.clone(), jar: 0 }),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: home.clone(), jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(3))),
+        Step::Sent(Command::FocusPage(tab_page(4))),
     ];
     let (h, n) = (home.clone(), next.clone());
     let (mut rt, replay) = app_with(steps, World::default(), move |s| {
@@ -328,8 +329,8 @@ fn switching_tabs_makes_a_page_once_and_focuses_it() {
 fn a_link_opens_a_tab_in_front_or_behind() {
     for foreground in [true, false] {
         let url = format!("http://{NEXT}");
-        let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: 4, url: url.clone(), jar: 0 }], |_| {});
-        deliver(&mut rt, &replay, Event::OpenTab { from: TAB, url, foreground, private: false });
+        let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: tab_page(4), url: url.clone(), jar: 0 }], |_| {});
+        deliver(&mut rt, &replay, Event::OpenTab { from: tab_page(TAB), url, foreground, private: false });
         assert!(rt.state.b.tab(TabId(4)).is_some(), "the new tab is in the sidebar");
         assert_eq!(rt.state.b.current().active, Some(TabId(if foreground { 4 } else { TAB })), "foreground={foreground}");
         played_to_the_end(&replay, "open-tab");
@@ -341,14 +342,14 @@ fn a_link_opens_a_tab_in_front_or_behind() {
 #[test]
 fn a_link_from_another_app_opens_and_comes_forward() {
     let url = format!("http://{NEXT}");
-    let qk = lointain_engine::LINK_PREVIEW_BASE;
+    let qk = lointain_engine::PageKey::Preview(0);
     let (mut rt, replay) = after_open_page(
         &[
             Command::CreateTab { tab: qk, url: url.clone(), jar: 0 },
             Command::FocusPage(qk),
             Command::Activate,
-            Command::PromoteTab { from: qk, to: 4 },
-            Command::FocusPage(4),
+            Command::PromoteTab { from: qk, to: tab_page(4) },
+            Command::FocusPage(tab_page(4)),
             Command::Activate,
         ],
         |_| {},
@@ -369,8 +370,8 @@ fn a_link_from_another_app_to_a_file_opens_a_tab_and_comes_forward() {
     let file_url = "file:///tmp/Report.pdf";
     let (mut rt, replay) = after_open_page(
         &[
-            Command::CreateTab { tab: 4, url: format!("{file_url}#navpanes=0"), jar: 0 },
-            Command::FocusPage(4),
+            Command::CreateTab { tab: tab_page(4), url: format!("{file_url}#navpanes=0"), jar: 0 },
+            Command::FocusPage(tab_page(4)),
             Command::Activate,
         ],
         |_| {},
@@ -393,8 +394,8 @@ fn a_shortcut_from_the_page_runs() {
 /// A page that closed itself (window.close() after a sign-in) closes its tab.
 #[test]
 fn a_page_that_closes_itself_closes_its_tab() {
-    let (mut rt, replay) = after_open_page(&[Command::CloseTab(TAB)], |_| {});
-    deliver(&mut rt, &replay, Event::Closed(TAB));
+    let (mut rt, replay) = after_open_page(&[Command::CloseTab(tab_page(TAB))], |_| {});
+    deliver(&mut rt, &replay, Event::Closed(tab_page(TAB)));
     assert!(rt.state.b.tab(TabId(TAB)).is_none());
     played_to_the_end(&replay, "closed");
 }
@@ -404,7 +405,7 @@ fn a_page_that_closes_itself_closes_its_tab() {
 fn a_page_closed_by_quitting_keeps_its_tab() {
     let (mut rt, replay) = after_open_page(&[], |_| {});
     rt.state.quitting = true;
-    deliver(&mut rt, &replay, Event::Closed(TAB));
+    deliver(&mut rt, &replay, Event::Closed(tab_page(TAB)));
     assert!(rt.state.b.tab(TabId(TAB)).is_some(), "the tab stays for the next launch");
     played_to_the_end(&replay, "closed-at-quit");
 }
@@ -414,7 +415,7 @@ fn a_page_closed_by_quitting_keeps_its_tab() {
 #[test]
 fn a_failed_load_and_a_crash_are_marked() {
     let (mut rt, replay) = after_open_page(&[], |_| {});
-    deliver(&mut rt, &replay, Event::LoadFailed(TAB, "https://www.gnu.org/".into()));
+    deliver(&mut rt, &replay, Event::LoadFailed(tab_page(TAB), "https://www.gnu.org/".into()));
     assert!(rt.state.is_failed(TabId(TAB)));
     assert!(rt.state.is_recovery_tab(TabId(TAB)));
     let label = format!("{TITLE} (did not load)");
@@ -424,7 +425,7 @@ fn a_failed_load_and_a_crash_are_marked() {
 
     let (mut rt, replay) = after_open_page(&[], |_| {});
     assert!(!texts(&rt).iter().any(|t| t == "This tab stopped working"));
-    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    deliver(&mut rt, &replay, Event::Crashed(tab_page(TAB)));
     assert!(rt.state.is_failed(TabId(TAB)));
     assert!(rt.state.is_recovery_tab(TabId(TAB)));
     assert!(rt.state.toast.is_empty(), "must not emit a duplicate crash toast");
@@ -436,8 +437,8 @@ fn a_failed_load_and_a_crash_are_marked() {
 #[test]
 fn a_named_favicon_is_fetched() {
     let icon = "https://www.gnu.org/graphics/heckert_gnu.ico".to_string();
-    let (mut rt, replay) = after_open_page(&[Command::FetchFavicon { tab: TAB, url: icon.clone() }], |_| {});
-    deliver(&mut rt, &replay, Event::Favicon(TAB, icon));
+    let (mut rt, replay) = after_open_page(&[Command::FetchFavicon { tab: tab_page(TAB), url: icon.clone() }], |_| {});
+    deliver(&mut rt, &replay, Event::Favicon(tab_page(TAB), icon));
     played_to_the_end(&replay, "favicon");
 }
 
@@ -445,7 +446,7 @@ fn a_named_favicon_is_fetched() {
 #[test]
 fn deleting_a_space_closes_its_pages() {
     // And its logins: Personal has the original profile (jar 0), whose cookies are deleted.
-    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::FocusUi, Command::CloseTab(TAB), Command::DropJar(0)], |_| {});
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(tab_page(TAB)), Command::FocusUi, Command::CloseTab(tab_page(TAB)), Command::DropJar(0)], |_| {});
     run_from_bar(&mut rt, "delete this space");
     assert!(rt.state.b.tab(TabId(TAB)).is_some());
     rt.click("confirm-primary");
@@ -460,7 +461,7 @@ fn deleting_a_space_closes_its_pages() {
 fn an_extension_popup_picked_again_closes() {
     let id = "abcdefghijklmnopabcdefghijklmnop";
     let url = format!("chrome-extension://{id}/popup.html");
-    let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::OpenPopover { over: PopoverOver::Page(TAB), url }, Command::ClosePopover, Command::FocusPage(TAB), Command::ClosePopover];
+    let more = [Command::ClosePopover, Command::FocusPage(tab_page(TAB)), Command::OpenPopover { over: PopoverOver::Page(tab_page(TAB)), url }, Command::ClosePopover, Command::FocusPage(tab_page(TAB)), Command::ClosePopover];
     let ext = lointain::extensions::Extension { id: id.into(), name: "Hello Popup".into(), page: Some("popup.html".into()), popup: true, icon: None };
     let (mut rt, replay) = after_open_page(&more, |s| {
         let _ = s.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("popover".into()));
@@ -478,18 +479,18 @@ fn an_extension_popup_picked_again_closes() {
 #[test]
 fn find_closed_from_outside_clears_the_highlights() {
     use lointain_engine::Event as E;
-    let more = [Command::ClosePopover, Command::Find { tab: TAB, text: "g".into(), forward: true, next: false }, Command::FocusPage(TAB), Command::StopFinding(TAB)];
+    let more = [Command::ClosePopover, Command::Find { tab: tab_page(TAB), text: "g".into(), forward: true, next: false }, Command::FocusPage(tab_page(TAB)), Command::StopFinding(tab_page(TAB))];
     let (mut rt, replay) = after_open_page(&more, |_| {});
     {
         let mut r = replay.borrow_mut();
         r.world.app_active = false;
-        r.world.key_page = Some(TAB);
+        r.world.key_page = Some(tab_page(TAB));
     }
     key(&mut rt, Key::Command('f'), true);
     key(&mut rt, Key::Text("g".into()), false);
-    deliver(&mut rt, &replay, E::Found { tab: TAB, count: 4, active: 0, last: true });
+    deliver(&mut rt, &replay, E::Found { tab: tab_page(TAB), count: 4, active: 0, last: true });
     assert!(rt.state.find.found.is_some());
-    deliver(&mut rt, &replay, E::PageFocused(TAB));
+    deliver(&mut rt, &replay, E::PageFocused(tab_page(TAB)));
     assert!(!rt.state.bar.open, "another app took the keyboard: find closed");
     assert_eq!(rt.state.find.found, None);
     played_to_the_end(&replay, "find-outside");
