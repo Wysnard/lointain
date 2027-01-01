@@ -100,11 +100,12 @@ impl State {
         if self.is_native_tab(tab) {
             return;
         }
-        self.dismiss_tab_menu_quiet();
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_nav_history();
-        self.private_info_open = false;
+        if !self.prepare_open(crate::surfaces::Surface::ZoomPopover, tx) {
+            return;
+        }
+        if self.b.tab(tab).is_none() || self.is_native_tab(tab) {
+            return;
+        }
 
         let now = tx.clock();
         if let Some(pop) = &mut self.zoom_popover
@@ -237,17 +238,23 @@ impl State {
     }
 
     /// Handles a Zoom action triggered from `tab`'s native CEF right-click context menu.
+    /// Handles Chromium's native zoom menu click (`Event::ZoomMenu`).
     /// Focuses/selects the clicked split pane when needed and reveals the zoom popover.
     pub fn on_zoom_menu(&mut self, tab: u64, tx: &mut Tx) -> bool {
         let id = TabId(tab);
-        if self.b.tab(id).is_none() || self.is_native_tab(id) {
+        if self.b.tab(id).is_none()
+            || self.is_native_tab(id)
+            || self.would_refuse_open_with_origin(crate::surfaces::Surface::ZoomPopover, crate::surfaces::OpenOrigin::ChromiumEvent)
+        {
             return false;
         }
         if self.b.current().active != Some(id) {
             self.page_focused(id);
         }
+        let prev = std::mem::replace(&mut self.surface_origin, crate::surfaces::OpenOrigin::ChromiumEvent);
         self.open_zoom_popover(id, false, tx);
-        true
+        self.surface_origin = prev;
+        self.zoom_popover.is_some()
     }
 
     /// Seeds real zoom state + optional open popover for deterministic headless scenes and tests.

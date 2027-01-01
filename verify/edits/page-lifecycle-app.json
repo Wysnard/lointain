@@ -199,8 +199,8 @@
   },
   {
     "file": "crates/app/src/state/tabs.rs",
-    "find": "        self.close_link_preview_quiet();\n        let ids: Vec<TabId> = self.b.space(new_space_id)",
-    "replace": "        let ids: Vec<TabId> = self.b.space(new_space_id)",
+    "find": "        self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);\n        self.tab_selection.reset_all();\n        let Ok(new_space_id)",
+    "replace": "        self.tab_selection.reset_all();\n        let Ok(new_space_id)",
     "why": "a Space coming back leaves the LinkPreview open over it"
   }
 ]

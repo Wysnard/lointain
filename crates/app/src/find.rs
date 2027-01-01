@@ -42,7 +42,9 @@ pub struct Find {
 
 pub fn open(s: &mut State, tx: &mut Tx) {
     let keep = s.find.searched.clone();
-    s.open_bar(BarMode::Find, tx);
+    if !s.try_open_bar(BarMode::Find, tx) {
+        return;
+    }
     // Reopening keeps the last words, selected, like every browser.
     let mut q = rune::TextEdit::new(&keep);
     q.set_selection(0, keep.len());
@@ -177,14 +179,12 @@ pub fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     }
                     "bar.open" => {
                         if !tx.key_repeat() {
-                            stop_active(s);
                             s.open_bar(BarMode::NewTab, tx);
                         }
                         return true;
                     }
                     "bar.edit" => {
                         if !tx.key_repeat() {
-                            stop_active(s);
                             s.open_bar(BarMode::Edit, tx);
                         }
                         return true;

@@ -1,0 +1,42 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle:: overlays::modal_collision
+# defect: crates/app/src/surfaces.rs:267 edit: drops late Chromium event refusal while a page-covering WindowModal is active
+# exit: 101
+# digest: 873fd324a7a041e4
+FAIL  surface-coordinator-policy. a planted defect made the check fail at crates/app/src/surfaces.rs:267: edit: drops late Chromium event refusal while a page-covering WindowModal is active (exit 101)
+running 8 tests
+.... 4/8
+surfaces::tests::policy_table_covers_all_450_ordered_triples_with_zero_unintended_coexistence --- FAILED
+surfaces::tests::surface_phase_and_blocks_queued_moves_match_pending_and_visible_semantics --- FAILED
+. 7/8
+surfaces::tests::move_busy_confirm_replaces_bar_while_late_chromium_events_are_refused --- FAILED
+
+failures:
+
+---- surfaces::tests::policy_table_covers_all_450_ordered_triples_with_zero_unintended_coexistence stdout ----
+
+thread 'surfaces::tests::policy_table_covers_all_450_ordered_triples_with_zero_unintended_coexistence' (45701539) panicked at crates/app/src/surfaces.rs:771:25:
+assertion `left == right` failed: Bar -> Bar (ChromiumEvent) must refuse
+  left: Coexist
+ right: Refuse
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- surfaces::tests::surface_phase_and_blocks_queued_moves_match_pending_and_visible_semantics stdout ----
+
+thread 'surfaces::tests::surface_phase_and_blocks_queued_moves_match_pending_and_visible_semantics' (45701541) panicked at crates/app/src/surfaces.rs:1005:9:
+assertion failed: s.would_refuse_open_with_origin(Surface::Bar, OpenOrigin::ChromiumEvent)
+
+---- surfaces::tests::move_busy_confirm_replaces_bar_while_late_chromium_events_are_refused stdout ----
+
+thread 'surfaces::tests::move_busy_confirm_replaces_bar_while_late_chromium_events_are_refused' (45701538) panicked at crates/app/src/surfaces.rs:1110:9:
+assertion failed: !s.on_engine(lointain_engine::Event::PageContextMenu(ctx), &mut tx)
+
+
+failures:
+    surfaces::tests::move_busy_confirm_replaces_bar_while_late_chromium_events_are_refused
+    surfaces::tests::policy_table_covers_all_450_ordered_triples_with_zero_unintended_coexistence
+    surfaces::tests::surface_phase_and_blocks_queued_moves_match_pending_and_visible_semantics
+
+test result: FAILED. 5 passed; 3 failed; 0 ignored; 0 measured; 323 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p lointain --lib`

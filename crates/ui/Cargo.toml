@@ -1,6 +1,6 @@
 [package]
 name = "lointain-ui"
-description = "Lointain's design tokens as Rune colours and text styles, shared by the browser and the site."
+description = "Lointain's design tokens as Rune colours and text styles, shared by the browser and the component docs."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -16,5 +16,5 @@ lointain-core = { workspace = true }
 # own `rune` line (Cargo unifies the features).
 rune = { git = "https://github.com/anomalyco/rune", rev = "bb4fcf4eafeecd3fe3ded076e1ea8ca2c1c431a0", default-features = false, features = ["text-edit"] }
 # What Rune ships of behaviour with no look: `src/behaviour/` is built on it.
-# It turns on Rune's `text-full` and `virtual-list`: the site's download is about 2.8% larger for it.
+# It turns on Rune's `text-full` and `virtual-list`: a web page drawn by Rune is about 2.8% larger to download for it.
 rune-headless = { git = "https://github.com/anomalyco/rune", rev = "bb4fcf4eafeecd3fe3ded076e1ea8ca2c1c431a0" }

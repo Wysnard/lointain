@@ -11,7 +11,7 @@ use lointain_core::shelf::ShelfId;
 use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget, SearchTarget, VisualMode};
 use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Transition, Tx, col, el, icon, memo};
 
-// How the bar looks is `lointain_ui::bar`, shared with the site and the component docs. Here is
+// How the bar looks is `lointain_ui::bar`, shared with the component docs. Here is
 // what it shows: the rows, the verbs, the keys, and the memos that keep a redraw cheap.
 use lointain_ui::Text;
 use lointain_ui::bar::{self as ui_bar, BarParts, CommandBar, Glass, SCOPED_ROW, ScopeLead, Spacing, hint};
@@ -1689,7 +1689,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 /// Keeps `Host::BarCardRect` in sync with the open command bar card or Find pill (zero host calls
 /// on idle frames), so scroll events outside the card pass through to Chromium.
 pub fn sync_card_rect(s: &mut State) {
-    if s.bar_window.is_none() {
+    if !s.overlays.has_window(crate::Overlay::Bar) {
         return;
     }
     let want = s.bar.open.then(|| s.bar.card_rect.map(|r| r.map(f64::from))).flatten();

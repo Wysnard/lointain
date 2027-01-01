@@ -374,10 +374,10 @@ fn main() {
         // become active.
         app = app.open_inactive();
     }
-    // All 9 overlay windows (Bar, Drag, Hover, Status, Toast, Peek, Preview, Quick, NavHistory)
-    // are opened lazily on first use via `tx.open_shared_window` so startup and browsing allocate
-    // zero unused Metal swapchains and IOSurfaces. Under `LOINTAIN_MEM_AUDIT_PLANT=eager_overlays`
-    // (or `all` / `no_cap`), eagerly allocate all 9 as before.
+    // All 11 overlay windows (`Overlay::ALL`) are opened lazily on first use via
+    // `tx.open_shared_window` so startup and browsing allocate zero unused Metal swapchains and
+    // IOSurfaces. Under `LOINTAIN_MEM_AUDIT_PLANT=eager_overlays` (or `all` / `no_cap`), eagerly
+    // allocate all 11 as before.
     if engine::planted_memory_regression("eager_overlays") {
         for o in lointain::Overlay::ALL {
             let w = app.shared_window(o.spec());

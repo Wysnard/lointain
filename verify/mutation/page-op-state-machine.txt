@@ -1,0 +1,38 @@
+$ sh verify/cargo-test.sh -q -p lointain-core --lib page_op::
+mutate page-op-state-machine
+files crates/core/src/page_op.rs
+planted 23 edits from the list you wrote.
+killed    23. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     23 of 23 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/page_op.rs:616  edit: Type+submit ignores failed Input.insertText and still dispatches Enter. exit 101
+  killed    crates/core/src/page_op.rs:223  edit: check_automatable_tab allows generic native lointain:// URLs. exit 101
+  killed    crates/core/src/page_op.rs:600  edit: Click skips post-click checkbox state_js readback. exit 101
+  killed    crates/core/src/page_op.rs:578  edit: Click ignores meta.done shortcut and double-clicks. exit 101
+  killed    crates/core/src/page_op.rs:618  edit: Type skips state_js readback and Enter submission. exit 101
+  killed    crates/core/src/page_op.rs:609  edit: TypeFocus stops normalizing missing tag to empty string. exit 101
+  killed    crates/core/src/page_op.rs:44  edit: Text fallback error wording drifts. exit 101
+  killed    crates/core/src/page_op.rs:361  edit: Goto stops clamping timeout to [1s, 60s]. exit 101
+  killed    crates/core/src/page_op.rs:473  edit: GotoWait accepts premature loading:false before saw_loading or 150ms grace. exit 101
+  killed    crates/core/src/page_op.rs:138  edit: is_stale_fail ignores saw_loading and drops post-start retry/redirect failures. exit 101
+  killed    crates/core/src/page_op.rs:145  edit: is_stale_fail ignores normalized target_url match on down-host retry. exit 101
+  killed    crates/core/src/page_op.rs:469  edit: GotoWait ignores pending_fail on loading:false and falsely reports CompleteGoto. exit 101
+  killed    crates/core/src/page_op.rs:417  edit: OpEvent::Crashed stops failing ops on crashed tab. exit 101
+  killed    crates/core/src/page_op.rs:423  edit: OpEvent::Closed stops failing ops on closed tab. exit 101
+  killed    crates/core/src/page_op.rs:429  edit: OpEvent::Slept stops failing ops on sleeping tab. exit 101
+  killed    crates/core/src/page_op.rs:395  edit: Wait stops clamping timeout to [500ms, 60s]. exit 101
+  killed    crates/core/src/page_op.rs:357  edit: Press loses its 10s deadline budget. exit 101
+  killed    crates/core/src/page_op.rs:777  edit: Screenshot inverts captureBeyondViewport flag. exit 101
+  killed    crates/core/src/page_op.rs:789  edit: extract_eval_value ignores JS exceptionDetails. exit 101
+  killed    crates/core/src/page_op.rs:521  edit: GotoWait forgets early loading:false on an already-loading tab and times out (R2 F1). exit 101
+  killed    crates/core/src/page_op.rs:295  edit: start_with_timeout ignores caller timeout override for CDP ops (R2 F2). exit 101
+  killed    crates/core/src/page_op.rs:648  edit: GotoVerify ignores chrome-error:// failure and reports ok:true (R2 F3). exit 101
+  killed    crates/core/src/page_op.rs:663  edit: WaitPoll ignores SyntaxError on invalid CSS selector and hangs until timeout (R2 F9). exit 101

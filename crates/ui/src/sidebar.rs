@@ -2,8 +2,8 @@
 //! Space's name, New tab, the key list, the foot. What goes in its list has a file of its own:
 //! `tab_row.rs`, `folder_row.rs`, `pin_tile.rs`, `space_dot.rs`. Each piece is the shell and styling
 //! only; the caller adds the key, the label and what pressing, hovering or dragging does (the
-//! browser's `view/sidebar.rs`, `view/rows.rs`, `view/pins.rs` and `spaces_footer.rs`, the site's
-//! hero, the docs).
+//! browser's `view/sidebar.rs`, `view/rows.rs`, `view/pins.rs` and `spaces_footer.rs`, the
+//! docs).
 
 use crate::Text;
 use rune::{Color, El, Icon, TextStyle, col, el, icon, row, spacer, text};

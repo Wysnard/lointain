@@ -12,10 +12,22 @@ impl State {
         if self.b.in_private() {
             return;
         }
+        if !self.b.space(id).is_some_and(|s| !s.private) {
+            return;
+        }
+        if !self.b.can_archive_normal() {
+            self.notify("The last Space stays: make another one first");
+            return;
+        }
+        let was_active_space = self.b.active_space == id;
+        if was_active_space {
+            // Commit/dismiss transient surfaces BEFORE archiving so any open inline editor
+            // commits against the Space being archived and never leaks into the next Space.
+            self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);
+        }
         let Some(name) = self.b.space(id).filter(|s| !s.private).map(|s| s.name.clone()) else {
             return;
         };
-        let was_active_space = self.b.active_space == id;
         let now = session::unix_now_secs();
         let pages: Vec<lointain_core::Tab> = self.b.space(id).into_iter().flat_map(|s| s.ordered()).filter_map(|t| self.b.tab(t).cloned()).collect();
         let Ok((archive_id, _, restore_index)) = self.b.archive_space(id, now) else {
@@ -31,14 +43,10 @@ impl State {
             self.renaming = None;
         }
         if was_active_space {
-            self.hover_preview.dismiss_hard();
-            self.dismiss_tab_menu_quiet();
-            self.close_appearance_picker();
-            self.close_site_info();
-            self.folder_editor = None;
             self.focused_tab = None;
             self.focused_folder = None;
             self.hovered_folder = None;
+            self.tab_selection.reset_all();
             self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
             if let Some(t) = self.b.current().active {
                 if self.is_settings_tab(t) {
@@ -81,12 +89,14 @@ impl State {
         };
         let name = self.b.archived[archive_index].name.clone();
         let archived_at = self.b.archived[archive_index].archived_at;
+        // Commit/dismiss transient surfaces BEFORE switching active_space to the restored Space so
+        // typed folder drafts save into their original Space and never taint expected_space / Undo.
+        self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);
+        self.tab_selection.reset_all();
         let Ok(new_space_id) = self.b.restore_archived_space_at(id, None, true) else {
             return;
         };
         self.settle_runs();
-        // Another Space comes up: a link preview stayed over the one left, as on any switch.
-        self.close_link_preview_quiet();
         let ids: Vec<TabId> = self.b.space(new_space_id).map(|s| s.ordered().collect()).unwrap_or_default();
         self.bring_back_shelved(id, &ids);
         self.closed_back_with_space(id, new_space_id);
@@ -96,19 +106,9 @@ impl State {
             .filter_map(|tid| self.b.tab(tid).cloned())
             .collect();
 
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.folder_editor = None;
-        self.renaming = None;
-        self.clear_new_space();
         self.focused_tab = None;
         self.focused_folder = None;
         self.hovered_folder = None;
-        self.private_info_open = false;
         self.interrupt_drag(crate::drag::DragInterrupt::SwitchSpace);
         crate::spaces_footer::reveal_active(self);
 
@@ -311,24 +311,9 @@ impl State {
     }
 
     pub fn select(&mut self, id: TabId) {
-        crate::sidebar_keys::end(self);
-        self.link_status.clear();
         self.tab_selection.clear();
         self.tab_selection.anchor = Some(id);
-        self.close_link_preview_quiet();
-        self.peek.hide_now();
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.renaming = None;
-        self.clear_new_space();
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
-        self.copy_hint.on_private_ended();
-        self.private_info_open = false;
+        self.dismiss_for_boundary(crate::surfaces::Boundary::TabSwitch);
         if !self.is_settings_tab(id) {
             self.settings.recording_key = None;
             self.settings.reset_armed = false;
@@ -475,29 +460,13 @@ impl State {
     /// have their own cookie jar and leave nothing behind.
     /// ⇧⌘N again, from inside, goes back to the space it was opened from (the session stays).
     pub fn open_private(&mut self) {
-        self.link_status.clear();
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.renaming = None;
-        self.clear_new_space();
+        self.dismiss_for_boundary(crate::surfaces::Boundary::OpenPrivate);
         self.focused_tab = None;
         self.focused_folder = None;
         self.hovered_folder = None;
-        self.folder_editor = None;
-        self.renaming = None;
-        self.clear_new_space();
         self.drag_folder_hover = None;
         self.tab_selection.reset_all();
         self.undo = None;
-        self.dismiss_confirm_quiet();
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
-        self.copy_hint.on_private_ended();
-        self.private_info_open = false;
         self.settings.recording_key = None;
         self.settings.pending_conflict = None;
         self.settings.reset_armed = false;
@@ -532,12 +501,7 @@ impl State {
     /// Goes into the private session (made when none is open) with no focus handed over: the
     /// caller opens or shows a page next.
     pub(super) fn enter_private(&mut self) {
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
-        self.copy_hint.on_private_ended();
-        self.private_info_open = false;
+        self.dismiss_for_boundary(crate::surfaces::Boundary::OpenPrivate);
         let (_, new) = self.b.open_private("Private");
         crate::spaces_footer::reveal_active(self);
         if new {
@@ -567,25 +531,13 @@ impl State {
     /// Ends the private session: closes its pages, lets Chromium drop its cookie jar, forgets
     /// its closed tabs, and goes back to the space it was opened from.
     pub fn end_private(&mut self) {
-        self.link_status.clear();
-        self.peek.hide_now();
-        self.dismiss_tab_menu_quiet();
+        self.dismiss_for_boundary(crate::surfaces::Boundary::EndPrivate);
         self.focused_tab = None;
         self.focused_folder = None;
         self.hovered_folder = None;
-        self.folder_editor = None;
-        self.renaming = None;
-        self.clear_new_space();
         self.drag_folder_hover = None;
         self.tab_selection.reset_all();
         self.undo = None;
-        self.dismiss_confirm_quiet();
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
-        self.copy_hint.on_private_ended();
-        self.private_info_open = false;
         self.settings.recording_key = None;
         self.settings.pending_conflict = None;
         self.settings.reset_armed = false;
@@ -727,31 +679,15 @@ impl State {
     }
 
     pub fn switch_space(&mut self, id: SpaceId) {
-        self.link_status.clear();
-        self.close_link_preview_quiet();
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.renaming = None;
-        self.clear_new_space();
+        self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);
         self.focused_tab = None;
         self.focused_folder = None;
         self.hovered_folder = None;
-        self.folder_editor = None;
-        self.renaming = None;
-        self.clear_new_space();
         self.drag_folder_hover = None;
         self.tab_selection.reset_all();
         if self.b.in_private() || self.b.space(id).is_some_and(|s| s.private) {
             self.undo = None;
         }
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
-        self.copy_hint.on_private_ended();
-        self.private_info_open = false;
         self.settings.recording_key = None;
         self.settings.pending_conflict = None;
         self.settings.reset_armed = false;

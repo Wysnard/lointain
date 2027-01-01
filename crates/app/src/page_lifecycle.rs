@@ -131,6 +131,8 @@ impl State {
         self.detach_page_ui(id);
         self.forget_tab_visits(id);
         self.audio.on_tab_slept(id);
+        // An agent's operation waiting on this page is answered (`ipc.rs`).
+        crate::ipc::on_slept(self, id.0);
         if let Some(t) = self.b.tab_mut(id) {
             t.loading = false;
         }
@@ -326,6 +328,8 @@ impl State {
         self.hover_preview.on_tab_closed(id);
         self.sleep.forget(id);
         self.audio.forget_tab(id);
+        // An agent's operation waiting on this page is answered (`ipc.rs`).
+        crate::ipc::on_closed(self, id.0);
     }
 
     /// **Immediate close + forget transition**: closes `id`'s live Chromium page (if present,

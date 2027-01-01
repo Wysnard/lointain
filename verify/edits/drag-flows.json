@@ -31,7 +31,7 @@
  },
  {
   "file": "crates/app/src/drag.rs",
-  "find": "                self.landed = Some(tab);\n                self.keys_to_page(had_page);",
+  "find": "                self.landed = Some(tab);\n                keys = true;",
   "replace": "                self.landed = Some(tab);\n    ",
   "why": "undo from the new space leaves its page without the keys"
  },

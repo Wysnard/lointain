@@ -529,6 +529,7 @@ fn nested_escape_priorities_inside_peek_including_cef_escape_signal() {
     let (mut rt, _) = runtime_with((1280.0, 1024.0), Env::new(true, 1.0), |s| {
         s.peek.show_sticky();
         s.folder_editor = Some(lointain::state::FolderEditor {
+            space: s.b.active_space,
             folder: None,
             section: Section::Regular,
             initial_tabs: vec![],
