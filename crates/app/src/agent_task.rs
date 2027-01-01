@@ -31,7 +31,8 @@ const TOAST_CHARS: usize = 72;
 const MAX_STEP_MS: u64 = 10_000;
 /// How long a program that was told its run is over has to end by itself.
 const CLOSE_MS: u64 = 60_000;
-/// `poll` asks again on every frame: a plain wake would add a timer each time, and none would end.
+/// `poll` asks again on every frame: a plain wake would add a timer each time, and each one that
+/// fired would add another.
 const WAKE: WakeKey = WakeKey::new(1);
 /// How long a yes to the agent's question covers the press it was about.
 const GRANT_MS: u64 = 5 * 60 * 1000;
