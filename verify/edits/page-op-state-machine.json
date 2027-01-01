@@ -1,0 +1,110 @@
+[
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "let data = serde_json::json!({ \"typed\": true, \"tag\": tag });\n                    if ok {",
+  "replace": "let data = serde_json::json!({ \"typed\": true, \"tag\": tag });\n                    if true {",
+  "why": "Type+submit ignores failed Input.insertText and still dispatches Enter"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "if crate::url::is_internal(url) {",
+  "replace": "if false && crate::url::is_internal(url) {",
+  "why": "check_automatable_tab allows generic native lointain:// URLs"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "if ok && meta[\"ticks\"] == true {",
+  "replace": "if false && ok && meta[\"ticks\"] == true {",
+  "why": "Click skips post-click checkbox state_js readback"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "let (final_id, effects) = if v[\"done\"] == true {",
+  "replace": "let (final_id, effects) = if false && v[\"done\"] == true {",
+  "why": "Click ignores meta.done shortcut and double-clicks"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "let (cid, eff) = eval_cdp(tab, &state_js(&target), next_id);\n                        (Some(PageOp::StateReadback { cdp_id: cid, tab, enter: submit, data, deadline_ms }), vec![eff])",
+  "replace": "let _ = (tab, target, submit, deadline_ms);\n                        (None, vec![OpEffect::Complete(IpcResponse::ok(data))])",
+  "why": "Type skips state_js readback and Enter submission"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "let tag = v.get(\"tag\").and_then(|t| t.as_str()).unwrap_or(\"\").to_string();",
+  "replace": "let tag = v.get(\"tag\").and_then(|t| t.as_str()).unwrap_or(\"missing\").to_string();",
+  "why": "TypeFocus stops normalizing missing tag to empty string"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "pub const TEXT_FALLBACK_ERROR: &str = \"text extraction failed\";",
+  "replace": "pub const TEXT_FALLBACK_ERROR: &str = \"selector not found\";",
+  "why": "Text fallback error wording drifts"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "let clamped = timeout_ms.clamp(GOTO_MIN_TIMEOUT_MS, MAX_OP_MS);",
+  "replace": "let clamped = timeout_ms;",
+  "why": "Goto stops clamping timeout to [1s, 60s]"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "} else if g.saw_loading || now_ms.saturating_sub(g.started_ms) > GOTO_GRACE_MS {",
+  "replace": "} else {",
+  "why": "GotoWait accepts premature loading:false before saw_loading or 150ms grace"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "if self.saw_loading || fail_url.trim().is_empty() {",
+  "replace": "if fail_url.trim().is_empty() {",
+  "why": "is_stale_fail ignores saw_loading and drops post-start retry/redirect failures"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "let matches_target = self.target_url.as_deref().is_some_and(|t| urls_match(t, fail_url));",
+  "replace": "let matches_target = false;",
+  "why": "is_stale_fail ignores normalized target_url match on down-host retry"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "} else if let Some((fallback, _)) = g.pending_fail {",
+  "replace": "} else if false && let Some((fallback, _)) = g.pending_fail {",
+  "why": "GotoWait ignores pending_fail on loading:false and falsely reports CompleteGoto"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "if tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(\"tab crashed\"))]);",
+  "replace": "if false && tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(\"tab crashed\"))]);",
+  "why": "OpEvent::Crashed stops failing ops on crashed tab"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "if tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(\"tab closed\"))]);",
+  "replace": "if false && tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(\"tab closed\"))]);",
+  "why": "OpEvent::Closed stops failing ops on closed tab"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "let clamped = timeout_ms.clamp(WAIT_MIN_TIMEOUT_MS, MAX_OP_MS);",
+  "replace": "let clamped = timeout_ms;",
+  "why": "Wait stops clamping timeout to [500ms, 60s]"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "let deadline_ms = now_ms.saturating_add(PRESS_TIMEOUT_MS);",
+  "replace": "let deadline_ms = now_ms.saturating_add(DEFAULT_CDP_TIMEOUT_MS);",
+  "why": "Press loses its 10s deadline budget"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "let params = serde_json::json!({ \"format\": \"png\", \"captureBeyondViewport\": full_page }).to_string();",
+  "replace": "let params = serde_json::json!({ \"format\": \"png\", \"captureBeyondViewport\": !full_page }).to_string();",
+  "why": "Screenshot inverts captureBeyondViewport flag"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "if let Some(exc) = v.get(\"exceptionDetails\") {",
+  "replace": "if false && let Some(exc) = v.get(\"exceptionDetails\") {",
+  "why": "extract_eval_value ignores JS exceptionDetails"
+ }
+]
