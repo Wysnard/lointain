@@ -432,7 +432,7 @@ fn a_page_arriving_after_the_crash_takes_the_screens_place() {
     assert_replay_clean(&replay);
 }
 
-/// Closing a crashed kept tab or regular tab cleans all per-tab state (including `page_jars`),
+/// Closing a crashed kept tab or regular tab cleans all per-tab state (including `pages.jar`),
 /// and clicking the kept tab again or undoing the regular close brings it back cleanly.
 #[test]
 fn closing_a_crashed_tab_cleans_up_for_reopen_and_undo() {
@@ -449,7 +449,7 @@ fn closing_a_crashed_tab_cleans_up_for_reopen_and_undo() {
     rt.update(|s, _| s.close(TabId(TAB)));
     rt.frame(1.0 / 60.0);
     assert!(!rt.state.pages.is_live(TabId(TAB)));
-    assert!(rt.state.pages.jar(TabId(TAB)).is_none(), "closing a crashed kept tab must clear page_jars");
+    assert!(rt.state.pages.jar(TabId(TAB)).is_none(), "closing a crashed kept tab must clear live jar");
     assert!(!rt.state.is_recovery_tab(TabId(TAB)));
     // Late Closed while closed does nothing.
     deliver(&mut rt, &replay, Event::Closed(TAB));
@@ -471,7 +471,7 @@ fn closing_a_crashed_tab_cleans_up_for_reopen_and_undo() {
     rt.update(|s, _| s.close(TabId(TAB)));
     rt.frame(1.0 / 60.0);
     assert!(rt.state.b.tab(TabId(TAB)).is_none());
-    assert!(rt.state.pages.jar(TabId(TAB)).is_none(), "closing a crashed regular tab must clear page_jars");
+    assert!(rt.state.pages.jar(TabId(TAB)).is_none(), "closing a crashed regular tab must clear live jar");
     rt.update(|s, _| s.undo_move());
     rt.frame(1.0 / 60.0);
     assert!(rt.state.b.tab(TabId(TAB)).is_some(), "Undo restores crashed regular tab");

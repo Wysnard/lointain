@@ -664,7 +664,7 @@ fn split_view_cross_feature_find_nav_history_sleeping_move_and_native_tab() {
     );
 
     // 2. NavHistory popover on a split pane closes cleanly when switching to the partner pane.
-    rt.state.pages.nav_mut(TabId(4)).back = true;
+    rt.state.pages.set_nav(TabId(4), lointain::state::Nav { back: true, forward: false });
     rt.update(|s, tx| {
         lointain::nav_history::open(s, lointain::nav_history::NavDirection::Back, [280.0, 40.0, 28.0, 28.0], false, false, tx);
     });

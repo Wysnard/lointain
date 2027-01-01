@@ -337,9 +337,7 @@ fn put_to_sleep(s: &mut State, id: TabId, clock: f64) -> bool {
     // One tab fewer to wait for: the earliest deadline is worked out again at the next poll.
     z.stale = true;
     s.link_status.clear_tab(id);
-    if s.find.tab == Some(id) {
-        s.find.tab = None;
-    }
+    crate::find::on_page_gone(s, id);
     s.forget_tab_visits(id);
     s.audio.on_tab_slept(id);
     if let Some(t) = s.b.tab_mut(id) {

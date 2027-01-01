@@ -787,9 +787,7 @@ impl State {
         }
         self.hinted.retain(|(t, _)| *t != id);
         self.link_status.clear_tab(id);
-        if self.find.tab == Some(id) {
-            self.find.tab = None;
-        }
+        crate::find::on_page_gone(self, id);
         self.forget_tab_visits(id);
         if self.hovered == Some(id) {
             self.hovered = None;

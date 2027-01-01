@@ -535,7 +535,7 @@ fn deleting_a_space_by_dialog_or_ipc_cleans_all_per_tab_state() {
         let s = &rt.state;
         for id in [live_id, asleep_id, native_id] {
             assert!(!s.pages.is_live(id), "{route}: created leaked {id:?}");
-            assert!(s.pages.jar(id).is_none(), "{route}: page_jars leaked {id:?}");
+            assert!(s.pages.jar(id).is_none(), "{route}: live jar leaked {id:?}");
             assert!(s.pages.nav(id).is_none(), "{route}: nav leaked {id:?}");
             assert!(!s.favicons.contains_key(&id), "{route}: favicons leaked {id:?}");
             assert!(!s.favicon_origin.contains_key(&id), "{route}: favicon_origin leaked {id:?}");

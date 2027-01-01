@@ -1,0 +1,50 @@
+[
+  {
+    "file": "crates/app/src/pages.rs",
+    "find": "                PageEntry::Detached(meta) => {\n                    let meta = std::mem::take(meta);\n                    *occ.get_mut() = PageEntry::Live(LivePage { jar, meta });\n                    false\n                }",
+    "replace": "                PageEntry::Detached(_) => {\n                    *occ.get_mut() = PageEntry::Live(LivePage { jar, meta: PageMeta::default() });\n                    false\n                }",
+    "why": "attach_live drops pre-page detached metadata (retrying recovery / pending / transient_download)"
+  },
+  {
+    "file": "crates/app/src/pages.rs",
+    "find": "                PageEntry::Live(page) => {\n                    *page = LivePage { jar, meta: PageMeta::default() };\n                    true\n                }",
+    "replace": "                PageEntry::Live(page) => {\n                    page.jar = jar;\n                    true\n                }",
+    "why": "attach_live over an already-live page leaks old PageMeta instead of starting clean"
+  },
+  {
+    "file": "crates/app/src/pages.rs",
+    "find": "        if was_live {\n            self.purge_hints(id);\n        }",
+    "replace": "        let _ = was_live;",
+    "why": "attach_live replacing a live page forgets to purge pending hint_questions"
+  },
+  {
+    "file": "crates/app/src/pages.rs",
+    "find": "    pub fn install_live(&mut self, id: TabId, page: LivePage) {\n        self.purge_hints(id);\n        self.entries.insert(id, PageEntry::Live(page));\n    }",
+    "replace": "    pub fn install_live(&mut self, id: TabId, page: LivePage) {\n        self.entries.insert(id, PageEntry::Live(page));\n    }",
+    "why": "install_live forgets to purge pending hint_questions for replaced tab"
+  },
+  {
+    "file": "crates/app/src/pages.rs",
+    "find": "        if !occ.get().is_live() {\n            return None;\n        }",
+    "replace": "        if !occ.get().is_live() {\n            occ.remove();\n            return None;\n        }",
+    "why": "take_live wrongly removes detached headless metadata"
+  },
+  {
+    "file": "crates/app/src/pages.rs",
+    "find": "        let page = match occ.remove() {\n            PageEntry::Live(page) => page,\n            PageEntry::Detached(_) => unreachable!(\"checked is_live above\"),\n        };\n        self.purge_hints(id);\n        Some(page)",
+    "replace": "        let page = match occ.remove() {\n            PageEntry::Live(page) => page,\n            PageEntry::Detached(_) => unreachable!(\"checked is_live above\"),\n        };\n        Some(page)",
+    "why": "take_live forgets to purge pending hint_questions"
+  },
+  {
+    "file": "crates/app/src/pages.rs",
+    "find": "            if matches!(occ.get(), PageEntry::Detached(m) if m.is_empty()) {\n                occ.remove();\n            }",
+    "replace": "            let _ = occ.get();",
+    "why": "clearing all fields on a detached entry leaves an empty PageEntry::Detached shell"
+  },
+  {
+    "file": "crates/app/src/pages.rs",
+    "find": "        if self.hint_questions.get(&req) == Some(&id) {\n            self.hint_questions.remove(&req);\n            true\n        } else {\n            false\n        }",
+    "replace": "        self.hint_questions.remove(&req).is_some()",
+    "why": "take_hint_question consumes another tab's in-flight hint request"
+  }
+]

@@ -1303,7 +1303,7 @@ fn scenario_14_a_late_busy_answer_for_a_closed_tab_does_nothing() {
 }
 
 /// Late Chromium events for a sleeping, kept-closed, or removed tab must write nothing, send no
-/// commands, and cost zero redraws; sleeping also clears per-page state (secure, zoom, page_jars,
+/// commands, and cost zero redraws; sleeping also clears per-page state (`secure`, `zoom`, `jar`,
 /// pending visit) while keeping tab mute, icon, and sleep preferences.
 #[test]
 fn late_page_events_for_asleep_kept_closed_and_closed_tabs_are_ignored() {
@@ -1335,7 +1335,7 @@ fn late_page_events_for_asleep_kept_closed_and_closed_tabs_are_ignored() {
     assert!(!rt.state.pages.is_live(asleep_id));
     assert!(rt.state.pages.secure(asleep_id).is_none(), "sleep must clear secure");
     assert!(rt.state.pages.zoom(asleep_id).is_none(), "sleep must clear zoom");
-    assert!(rt.state.pages.jar(asleep_id).is_none(), "sleep must clear page_jars");
+    assert!(rt.state.pages.jar(asleep_id).is_none(), "sleep must clear live jar");
     assert!(rt.state.audio.is_tab_muted(asleep_id), "sleep preserves tab mute");
     assert!(rt.state.favicons.contains_key(&asleep_id), "sleep preserves tab icon");
     assert!(rt.state.favicons.contains_key(&kept_id), "kept-closed preserves tab icon");
@@ -1424,10 +1424,10 @@ fn seed_parity_tab_maps(s: &mut State, ids: &[TabId]) {
 fn leaked_page_maps(s: &State, id: TabId) -> Vec<&'static str> {
     let mut leaked = Vec::new();
     if s.pages.is_live(id) {
-        leaked.push("created");
+        leaked.push("live");
     }
     if s.pages.jar(id).is_some() {
-        leaked.push("page_jars");
+        leaked.push("jar");
     }
     if s.pages.nav(id).is_some() {
         leaked.push("nav");
@@ -1449,12 +1449,12 @@ fn leaked_page_maps(s: &State, id: TabId) -> Vec<&'static str> {
 
 /// Cleanup parity for `put_to_sleep` (`sleep_tab`): clears all page-lifetime state in `Pages`
 /// (`live`/`jar`, `nav`, `secure`, `recovery`, `pending`, `zoom`, `transient_download`,
-/// `hint_questions`), `find.tab`, `link_status`, and audio playing while keeping tab identity,
-/// favicon, `hinted`, mute, hover thumbnail, and keep-awake pin. (Immediate cleanup of
-/// `transient_download`, `hint_questions`, `find.tab`, and `link_status` is also pinned in
+/// `hint_questions`), `find.tab`/`find.found`, `link_status`, and audio playing while keeping tab
+/// identity, favicon, `hinted`, mute, hover thumbnail, and keep-awake pin. (Immediate cleanup of
+/// `transient_download`, `hint_questions`, `find`, and `link_status` is also pinned in
 /// `put_to_sleep_clears_transient_download_hint_questions_find_and_link_status`.)
 #[test]
-fn cleanup_parity_put_to_sleep_clears_page_state_and_characterizes_leftovers() {
+fn cleanup_parity_put_to_sleep_clears_all_page_state_and_preserves_tab_state() {
     let (mut rt, replay) = awake(&["https://sleep-target.example/login", "https://active-stay.example/"]);
     let (sleep_id, active_id) = (TabId(3), TabId(4));
     // Trigger the real sign-in hint flow while `sleep_id` is active so `hinted` is populated.
@@ -1531,6 +1531,7 @@ fn put_to_sleep_clears_transient_download_hint_questions_find_and_link_status() 
     let mut immediate_leftovers = Vec::new();
     rt.update(|s, tx| {
         s.find.tab = Some(sleep_id);
+        s.find.found = Some(lointain::find::Found { count: 4, active: 2 });
         s.link_status.active = Some(lointain::link_status::ActiveStatus {
             tab: sleep_id,
             raw_url: "https://hover.example/".into(),
@@ -1541,6 +1542,9 @@ fn put_to_sleep_clears_transient_download_hint_questions_find_and_link_status() 
         if s.find.tab == Some(sleep_id) {
             immediate_leftovers.push("find.tab");
         }
+        if s.find.found.is_some() {
+            immediate_leftovers.push("find.found");
+        }
         if s.link_status.active.as_ref().map(|a| a.tab) == Some(sleep_id) {
             immediate_leftovers.push("link_status");
         }
@@ -1549,7 +1553,7 @@ fn put_to_sleep_clears_transient_download_hint_questions_find_and_link_status() 
 
     let mut persistent_leftovers = Vec::new();
     if rt.state.pages.is_transient_download(sleep_id) {
-        persistent_leftovers.push("transient_download_tabs");
+        persistent_leftovers.push("transient_download");
     }
     if rt.state.pages.has_hint_question_for(sleep_id) {
         persistent_leftovers.push("hint_questions");
@@ -1626,7 +1630,7 @@ fn cleanup_parity_forget_tab_kept_link_closes_popovers_and_keeps_icon() {
 
     let mut leftovers = leaked_page_maps(&rt.state, kept_id);
     if rt.state.pages.is_transient_download(kept_id) {
-        leftovers.push("transient_download_tabs");
+        leftovers.push("transient_download");
     }
     if rt.state.pages.has_hint_question_for(kept_id) {
         leftovers.push("hint_questions");
@@ -1690,7 +1694,7 @@ fn cleanup_parity_forget_tab_regular_and_failed_tab_clears_all_maps() {
 
     let mut leftovers = leaked_page_maps(&rt.state, regular_id);
     if rt.state.pages.is_transient_download(regular_id) {
-        leftovers.push("transient_download_tabs");
+        leftovers.push("transient_download");
     }
     if rt.state.favicons.contains_key(&regular_id) {
         leftovers.push("favicons");

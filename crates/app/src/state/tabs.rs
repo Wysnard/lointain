@@ -623,7 +623,7 @@ impl State {
         self.audio.on_private_ended(&closed);
         self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
         for t in &closed {
-            if self.pages.take_live(*t).is_some() {
+            if self.pages.is_live(*t) {
                 self.engine.send(Command::CloseTab(t.0));
             }
             self.forget_tab(*t, false);

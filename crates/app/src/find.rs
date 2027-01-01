@@ -82,6 +82,19 @@ pub fn stop_active(s: &mut State) {
     s.find.found = None;
 }
 
+/// Clears active find tracking when `id`'s page is closed or put to sleep so Find never keeps
+/// stale match counts from the gone page and re-searches the active tab if the pill stays open.
+pub fn on_page_gone(s: &mut State, id: lointain_core::TabId) {
+    if s.find.tab != Some(id) {
+        return;
+    }
+    s.find.tab = None;
+    s.find.found = None;
+    if s.bar.open && s.bar.mode == BarMode::Find {
+        s.find.searched.clear();
+    }
+}
+
 /// Starts a new search when the field changed.
 pub fn poll(s: &mut State) -> bool {
     let finding = s.bar.open && s.bar.mode == BarMode::Find;

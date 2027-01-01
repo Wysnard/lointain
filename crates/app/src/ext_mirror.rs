@@ -540,7 +540,7 @@ mod tests {
         s.ext_mirror.failed.insert(99, (1, Instant::now() - Duration::from_secs(60)));
         assert_eq!(wake_in(&s), None, "closed Space failed jar must not schedule a wake");
 
-        // Failed jar 1 that IS open in page_jars schedules a bounded retry wake.
+        // Failed jar 1 that IS open in `pages` schedules a bounded retry wake.
         let t = s.b.current().active.unwrap();
         s.pages.attach_live(t, Some(lointain_core::JarId(1)));
         s.ext_mirror.failed.insert(1, (1, Instant::now()));

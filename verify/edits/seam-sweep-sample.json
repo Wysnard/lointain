@@ -1,8 +1,8 @@
 [
   {
     "file": "crates/app/src/held.rs",
-    "find": "            self.engine.send(Command::CloseTab(id.0));",
-    "replace": "            { let _ = (&(Command::CloseTab(id.0)),); };",
+    "find": "        if session_over || broken {\n            self.engine.send(Command::CloseTab(id.0));\n            return None;\n        }",
+    "replace": "        if session_over || broken {\n            { let _ = (&(Command::CloseTab(id.0)),); };\n            return None;\n        }",
     "why": "crates/app/src/held.rs:191 self.engine.send(Command::CloseTab(id.0)) does nothing"
   },
   {

@@ -210,12 +210,14 @@ impl Pages {
         self.entries.get(&id).is_some_and(PageEntry::is_live)
     }
 
-    /// True iff at least one tab owns a live Chromium page.
+    /// True iff at least one tab owns a live Chromium page (test inspection).
+    #[doc(hidden)]
     pub fn has_live(&self) -> bool {
         self.entries.values().any(PageEntry::is_live)
     }
 
-    /// Number of tabs currently owning a live Chromium page.
+    /// Number of tabs currently owning a live Chromium page (test inspection).
+    #[doc(hidden)]
     pub fn live_count(&self) -> usize {
         self.entries.values().filter(|e| e.is_live()).count()
     }
@@ -242,9 +244,10 @@ impl Pages {
         }
     }
 
-    /// Overrides the recorded cookie jar on an already-live page (used by tests to simulate a
-    /// stale-jar page before `rehome_pages` / `ensure_engine_tab`). Returns `false` if not live.
-    pub fn set_live_jar(&mut self, id: TabId, jar: Option<JarId>) -> bool {
+    /// Test-only helper: overrides the recorded cookie jar on an already-live page to simulate a
+    /// stale-jar page before `rehome_pages` / `ensure_engine_tab`. Returns `false` if not live.
+    #[doc(hidden)]
+    pub fn set_live_jar_for_test(&mut self, id: TabId, jar: Option<JarId>) -> bool {
         match self.entries.get_mut(&id) {
             Some(PageEntry::Live(p)) => {
                 p.jar = jar;
@@ -262,7 +265,9 @@ impl Pages {
             .collect()
     }
 
-    /// True iff `Pages` holds ANY entry (live or detached) or pending hint request for `id`.
+    /// True iff `Pages` holds ANY entry (live or detached) or pending hint request for `id`
+    /// (test inspection).
+    #[doc(hidden)]
     pub fn has_any_state(&self, id: TabId) -> bool {
         self.entries.contains_key(&id) || self.has_hint_question_for(id)
     }
@@ -296,10 +301,6 @@ impl Pages {
 
     pub fn set_nav(&mut self, id: TabId, nav: Nav) {
         self.meta_mut_or_detached(id).nav = Some(nav);
-    }
-
-    pub fn nav_mut(&mut self, id: TabId) -> &mut Nav {
-        self.meta_mut_or_detached(id).nav.get_or_insert_with(Nav::default)
     }
 
     pub fn secure(&self, id: TabId) -> Option<bool> {
@@ -396,10 +397,12 @@ impl Pages {
         self.hint_questions.values().any(|t| *t == id)
     }
 
+    #[doc(hidden)]
     pub fn has_hint_question_req(&self, req: u64) -> bool {
         self.hint_questions.contains_key(&req)
     }
 
+    #[doc(hidden)]
     pub fn hint_questions_empty(&self) -> bool {
         self.hint_questions.is_empty()
     }
@@ -442,7 +445,7 @@ mod tests {
         // `take_live` on a detached entry returns None and leaves detached metadata intact.
         assert!(p.take_live(t).is_none());
         assert!(p.is_failed(t));
-        assert!(!p.set_live_jar(t, Some(JarId(5))), "detached entry cannot change live jar");
+        assert!(!p.set_live_jar_for_test(t, Some(JarId(5))), "detached entry cannot change live jar");
 
         // Clearing every field on a detached entry prunes the empty shell.
         p.clear_recovery(t);
@@ -463,7 +466,7 @@ mod tests {
         assert_eq!(p.pending(t), Some("https://retry.test/"));
         assert!(p.is_transient_download(t));
         assert_eq!(p.open_non_original_jars(), BTreeSet::from([2]));
-        assert!(p.set_live_jar(t, Some(JarId(4))));
+        assert!(p.set_live_jar_for_test(t, Some(JarId(4))));
         assert_eq!(p.open_non_original_jars(), BTreeSet::from([4]));
     }
 

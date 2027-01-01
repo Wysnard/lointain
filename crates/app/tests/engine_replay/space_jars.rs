@@ -732,10 +732,10 @@ fn quick_preview_promoted_into_space_with_different_jar_closes_preview_and_opens
     played_to_the_end(&replay, "quick-preview-jar-mismatch");
 }
 
-/// `rehome_pages()` closes every live page whose tab's Space jar no longer matches `page_jars`,
+/// `rehome_pages()` closes every live page whose tab's Space jar no longer matches `pages.jar`,
 /// immediately recreates ONLY the ones currently in view (active tab + its split partner) in the
 /// new jar, and leaves background moved tabs asleep until selected. `ensure_engine_tab()` also
-/// defensively rehomes a tab whose `page_jars` disagrees with its Space jar.
+/// defensively rehomes a tab whose `pages.jar` disagrees with its Space jar.
 #[test]
 fn rehome_pages_recreates_only_in_view_and_split_pages_while_background_tabs_stay_asleep() {
     let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), |_| {});
@@ -755,7 +755,7 @@ fn rehome_pages_recreates_only_in_view_and_split_pages_while_background_tabs_sta
 
     // Simulate all four tabs still holding stale jar-0 pages while living in Work (jar 1).
     for id in [a, b, bg, defensive] {
-        rt.state.pages.set_live_jar(id, Some(lointain_core::JarId::ORIGINAL));
+        rt.state.pages.set_live_jar_for_test(id, Some(lointain_core::JarId::ORIGINAL));
     }
 
     // 1. Test `ensure_engine_tab` defensive jar-mismatch path on `defensive` first.
@@ -840,4 +840,85 @@ fn dropping_one_spaces_jar_spares_other_spaces_live_and_held_pages() {
     assert!(!sent.contains(&Command::CloseTab(HELD_BASE + 1)), "Personal held page spared: {sent:?}");
     assert!(rt.state.pages.is_live(p_live), "Personal live tab stays created");
     assert_eq!(rt.state.held.tabs(), vec![p_held], "Personal held page stays held");
+}
+
+/// Regression (PR A2 Pass 1): moving the tab currently searched by an open Find pill into a Space
+/// with another cookie jar (which calls `rehome_pages` -> `sleep::let_page_go` -> `put_to_sleep`)
+/// must immediately clear stale `find.found` counts and trigger a fresh `Command::Find` on the
+/// newly active tab — both on a direct move and after a delayed `AskBusy` move answer.
+#[test]
+fn moving_searched_tab_to_another_jar_clears_stale_find_count_and_searches_active_tab() {
+    let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), |_| {});
+    settle(&mut rt);
+    let personal = rt.state.b.spaces[0].id;
+    let work = rt.state.b.spaces[1].id;
+
+    let stay = rt.state.open_new_tab("https://stay.example/").unwrap();
+    let moved_delayed = rt.state.open_new_tab("https://moved-delayed.example/").unwrap();
+    let moved_direct = rt.state.open_new_tab("https://moved-direct.example/").unwrap();
+    settle(&mut rt);
+
+    // 1. Delayed move: start moving `moved_delayed` to Work (asks AskBusy), open Find and get
+    //    "3 of 5" while waiting, then answer not-busy so the move + `rehome_pages` runs.
+    rt.state.select(moved_delayed);
+    settle(&mut rt);
+    rt.update(|s, _| {
+        s.move_tab_to_space_by_id(moved_delayed, work);
+    });
+    settle(&mut rt);
+    let req = replay
+        .borrow()
+        .sent
+        .iter()
+        .rev()
+        .find_map(|c| match c {
+            Command::AskBusy { tab, req } if *tab == moved_delayed.0 => Some(*req),
+            _ => None,
+        })
+        .expect("AskBusy sent for delayed move");
+
+    rt.update(|s, tx| {
+        lointain::find::open(s, tx);
+        s.bar.query = rune::TextEdit::new("needle");
+    });
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Found { tab: moved_delayed.0, count: 5, active: 3, last: true });
+    assert_eq!(rt.state.find.tab, Some(moved_delayed));
+    assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 5, active: 3 }));
+
+    let from = replay.borrow().sent.len();
+    deliver(&mut rt, &replay, Event::Busy { tab: moved_delayed.0, req, busy: false });
+    let sent = replay.borrow().sent[from..].to_vec();
+    let now_active = rt.state.b.current().active.expect("neighbor active after move");
+    assert_ne!(now_active, moved_delayed);
+    assert_eq!(rt.state.b.active_space, personal);
+    assert_eq!(rt.state.find.found, None, "stale match count from moved tab must clear immediately");
+    assert_eq!(rt.state.find.tab, Some(now_active), "Find must bind to the newly active tab");
+    assert!(
+        sent.contains(&Command::Find { tab: now_active.0, text: "needle".into(), forward: true, next: false }),
+        "Find must immediately search the newly active tab after rehome_pages: {sent:?}"
+    );
+
+    // 2. Direct move (move_approved = true): Find has "2 of 4" on `moved_direct`, then moves it
+    //    directly into Work; Find clears stale count and searches `stay`.
+    rt.state.select(moved_direct);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Found { tab: moved_direct.0, count: 4, active: 2, last: true });
+    assert_eq!(rt.state.find.tab, Some(moved_direct));
+    assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 4, active: 2 }));
+
+    let from = replay.borrow().sent.len();
+    rt.update(|s, _| {
+        s.move_approved = true;
+        s.move_tab_to_space_by_id(moved_direct, work);
+    });
+    settle(&mut rt);
+    let sent = replay.borrow().sent[from..].to_vec();
+    assert_eq!(rt.state.b.current().active, Some(stay));
+    assert_eq!(rt.state.find.found, None, "stale match count from directly moved tab must clear");
+    assert_eq!(rt.state.find.tab, Some(stay));
+    assert!(
+        sent.contains(&Command::Find { tab: stay.0, text: "needle".into(), forward: true, next: false }),
+        "Find must search the remaining active tab after direct cross-jar move: {sent:?}"
+    );
 }
