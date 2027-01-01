@@ -9366,3 +9366,21 @@ ts	id	event	commit	hash	note	result
 2027-01-01T14:06:51Z	page-automation-live-headless	sync	5f6ef59b	02192cbd46a34b92	PR D3 after the three review rounds, on main 0f9fc71d. Read the diff of the covered files against origin/main; the row's promise is unchanged	holds
 2027-01-01T14:06:51Z	agent-policy-core	run	5f6ef59b	b55c22b8c02b0fd4	exit 0, 0.5 s	holds
 2027-01-01T14:06:52Z	agent-policy-core	sync	5f6ef59b	b55c22b8c02b0fd4	PR D3 after the three review rounds, on main 0f9fc71d. Read the diff of the covered files against origin/main; the row's promise is unchanged	holds
+2027-01-01T14:16:58Z	agent-security-gates	run	c8081551	aea4ecadcdf6e91f	exit 0, 49.2 s	holds
+2027-01-01T14:25:59Z	agent-security-gates	mutate	c8081551	aea4ecadcdf6e91f	killed 30, survived 0, invalid 0. 30 planted. Report in verify/mutation/agent-security-gates.txt	killed 30 of 30
+2027-01-01T14:25:59Z	agent-security-gates	run	c8081551	aea4ecadcdf6e91f	exit 0, 3.7 s	holds
+2027-01-01T14:26:03Z	agent-security-gates	sync	c8081551	aea4ecadcdf6e91f	ipc.rs: a press refused after the page moved is counted as a read; the row's promise is unchanged	holds
+2027-01-01T14:26:04Z	seam-sweep	run	c8081551	cff249180e3066f9	exit 0, 95.4 s	holds
+2027-01-01T14:27:39Z	seam-sweep	sync	c8081551	cff249180e3066f9	ipc.rs: a press refused after the page moved is counted as a read; the row's promise is unchanged	holds
+2027-01-01T14:27:39Z	folder-app-flows	run	c8081551	ab074956fe83c33e	exit 0, 11.2 s	holds
+2027-01-01T14:27:51Z	folder-app-flows	sync	c8081551	ab074956fe83c33e	ipc.rs: a press refused after the page moved is counted as a read; the row's promise is unchanged	holds
+2027-01-01T14:27:51Z	agent-run-tokens	run	c8081551	e6fb84a02e12f5ad	exit 0, 15.8 s	holds
+2027-01-01T14:28:07Z	agent-run-tokens	sync	c8081551	e6fb84a02e12f5ad	ipc.rs: a press refused after the page moved is counted as a read; the row's promise is unchanged	holds
+2027-01-01T14:28:07Z	cli-space-name-cap	run	c8081551	5347db9ea57e31ad	exit 0, 0.6 s	holds
+2027-01-01T14:28:08Z	cli-space-name-cap	sync	c8081551	5347db9ea57e31ad	ipc.rs: a press refused after the page moved is counted as a read; the row's promise is unchanged	holds
+2027-01-01T14:28:08Z	agent-ask-never-hangs	run	c8081551	2930fd4990e5ca14	exit 0, 8.2 s	holds
+2027-01-01T14:28:16Z	agent-ask-never-hangs	sync	c8081551	2930fd4990e5ca14	ipc.rs: a press refused after the page moved is counted as a read; the row's promise is unchanged	holds
+2027-01-01T14:28:16Z	agent-held-press	run	c8081551	772dfc3e1a478c49	exit 0, 0.6 s	holds
+2027-01-01T14:28:17Z	agent-held-press	sync	c8081551	772dfc3e1a478c49	ipc.rs: a press refused after the page moved is counted as a read; the row's promise is unchanged	holds
+2027-01-01T14:28:17Z	page-automation-live-headless	run	c8081551	2067577f139154a5	exit 0, 5.5 s	holds
+2027-01-01T14:28:23Z	page-automation-live-headless	sync	c8081551	2067577f139154a5	ipc.rs: a press refused after the page moved is counted as a read; the row's promise is unchanged	holds
