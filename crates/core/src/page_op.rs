@@ -1,0 +1,993 @@
+//! Pure page automation operation state machine shared by live (`crates/app/src/ipc.rs`) and
+//! headless (`crates/app/src/cli.rs` `HeadlessWorld`) adapters.
+//!
+//! Zero Rune, zero Chromium, zero wall-clock `Instant::now()`: every transition takes an explicit
+//! `now_ms: u64` clock and `next_id` generator so every step, timeout, budget, and failure path is
+//! deterministically testable in `lointain-core`.
+
+use crate::cli::{
+    CdpKeySpec, IpcResponse, PAGE_TIMEOUT, ScrollDir, WaitSpec, focus_target_js, parse_key_combo, resolve_target_js, scroll_js, snapshot_js, state_js, text_js, wait_condition_js,
+};
+
+/// Maximum lifetime of any page automation operation (60 s, matching the IPC socket timeout).
+pub const MAX_OP_MS: u64 = 60_000;
+
+/// Shared deadline budget for CDP operations (`Eval`, `Snapshot`, `Text`, `Scroll`, `Screenshot`,
+/// and multi-step `Click` / `Type` across all sub-steps).
+pub const DEFAULT_CDP_TIMEOUT_MS: u64 = 15_000;
+
+/// Deadline budget for `Press` (`Input.dispatchKeyEvent`).
+pub const PRESS_TIMEOUT_MS: u64 = 10_000;
+
+/// Minimum allowed timeout for `Goto`.
+pub const GOTO_MIN_TIMEOUT_MS: u64 = 1_000;
+
+/// Grace window before `GotoWait` accepts a `Loading { loading: false }` without first seeing
+/// `Loading { loading: true }` (guards against stale pre-navigation `loading: false` signals).
+pub const GOTO_GRACE_MS: u64 = 150;
+
+/// Minimum allowed timeout for condition `Wait`.
+pub const WAIT_MIN_TIMEOUT_MS: u64 = 500;
+
+/// Polling interval between condition `Wait` evaluations.
+pub const WAIT_POLL_INTERVAL_MS: u64 = 100;
+
+/// Default timer wakeup cadence while an async page op is in flight.
+pub const POLL_WAKE_MS: u64 = 50;
+
+/// Initial wakeup cadence for a condition `Wait` op.
+pub const WAIT_INITIAL_WAKE_MS: u64 = 10;
+
+/// Fallback error when `text_js` returns `{ ok: false }` without an explicit message.
+pub const TEXT_FALLBACK_ERROR: &str = "text extraction failed";
+
+/// How a `Runtime.evaluate` answer becomes an [`IpcResponse`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EvalKind {
+    /// `{ value }`: what the expression returned.
+    Raw,
+    /// The snapshot object as the page script built it.
+    Snapshot,
+    /// `{ text }`, or the script's error; the fallback message is used when the script gives none.
+    Text(&'static str),
+    /// The scroll position object, or the script's error.
+    Scroll,
+}
+
+/// Subset of `IpcRequest` handled by the shared multi-step page automation state machine.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PageRequest {
+    Click { target: String },
+    Type { target: String, text: String, clear: bool, submit: bool },
+    Press { key: String },
+    Goto { timeout_ms: u64 },
+    Wait { spec: WaitSpec, timeout_ms: u64 },
+    Eval { expr: String },
+    Snapshot { interactive_only: bool },
+    Text { selector: Option<String> },
+    Scroll { dir: ScrollDir, amount: i32, selector: Option<String> },
+    Screenshot { full_page: bool },
+}
+
+/// Pure in-flight page automation operation (shared by live `ipc.rs` and headless `cli.rs`).
+/// Every variant carries `tab: u64` so [`OpEvent::Crashed`] / [`OpEvent::Closed`] fail fast on any
+/// in-flight op (except `WaitSpec::Ms`, which uses `tab: 0` because it is a pure timer).
+#[derive(Debug, Clone)]
+pub enum PageOp {
+    Eval { cdp_id: u64, tab: u64, kind: EvalKind, deadline_ms: u64 },
+    Screenshot { cdp_id: u64, tab: u64, deadline_ms: u64 },
+    ClickResolve { cdp_id: u64, tab: u64, target: String, deadline_ms: u64 },
+    ClickFinish { cdp_id: u64, tab: u64, target: String, meta: serde_json::Value, deadline_ms: u64 },
+    TypeFocus { cdp_id: u64, tab: u64, target: String, text: String, submit: bool, deadline_ms: u64 },
+    TypeInsert { cdp_id: u64, tab: u64, target: String, submit: bool, tag: String, deadline_ms: u64 },
+    StateReadback { cdp_id: u64, tab: u64, enter: bool, data: serde_json::Value, deadline_ms: u64 },
+    TypeFinish { cdp_id: u64, tab: u64, data: serde_json::Value, deadline_ms: u64 },
+    PressFinish { cdp_id: u64, tab: u64, key: String, deadline_ms: u64 },
+    GotoWait { tab: u64, saw_loading: bool, started_ms: u64, deadline_ms: u64 },
+    WaitPoll { tab: u64, spec: WaitSpec, pending_cdp: Option<u64>, next_check_ms: u64, deadline_ms: u64 },
+}
+
+/// Side effect emitted by [`PageOp::start`] or [`PageOp::step`] for the adapter to execute.
+#[derive(Debug, Clone)]
+pub enum OpEffect {
+    SendCdp { id: u64, tab: u64, method: String, params: String },
+    WakeAfterMs(u64),
+    Complete(IpcResponse),
+    /// Emitted when `GotoWait` finishes loading so the adapter builds `TabInfo` from its tab store.
+    CompleteGoto { tab: u64 },
+}
+
+/// Engine or timer event fed into [`PageOp::step`].
+#[derive(Debug, Clone, Copy)]
+pub enum OpEvent<'a> {
+    CdpResult { id: u64, ok: bool, result: &'a str },
+    Loading { tab: u64, loading: bool },
+    LoadFailed { tab: u64, error: &'a str },
+    Crashed { tab: u64 },
+    Closed { tab: u64 },
+    Tick { now_ms: u64 },
+}
+
+/// Rejects native `lointain://` tabs before any CDP command is emitted.
+pub fn check_automatable_tab(url: &str) -> Result<(), String> {
+    if crate::url::is_settings(url) {
+        return Err("cannot run page automation on native lointain://settings tab".into());
+    }
+    if crate::url::is_history(url) {
+        return Err("cannot run page automation on native lointain://history tab".into());
+    }
+    if crate::url::is_internal(url) {
+        let kind = url
+            .trim()
+            .get("lointain://".len()..)
+            .unwrap_or("")
+            .split(['/', '?', '#'])
+            .next()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("internal");
+        return Err(format!("cannot run page automation on native lointain://{kind} tab"));
+    }
+    Ok(())
+}
+
+impl PageOp {
+    /// Tab ID targeted by this operation (`0` for pure `WaitSpec::Ms` timers).
+    pub fn tab(&self) -> u64 {
+        match self {
+            PageOp::Eval { tab, .. }
+            | PageOp::Screenshot { tab, .. }
+            | PageOp::ClickResolve { tab, .. }
+            | PageOp::ClickFinish { tab, .. }
+            | PageOp::TypeFocus { tab, .. }
+            | PageOp::TypeInsert { tab, .. }
+            | PageOp::StateReadback { tab, .. }
+            | PageOp::TypeFinish { tab, .. }
+            | PageOp::PressFinish { tab, .. }
+            | PageOp::GotoWait { tab, .. }
+            | PageOp::WaitPoll { tab, .. } => *tab,
+        }
+    }
+
+    /// Monotonic deadline timestamp in milliseconds.
+    pub fn deadline_ms(&self) -> u64 {
+        match self {
+            PageOp::Eval { deadline_ms, .. }
+            | PageOp::Screenshot { deadline_ms, .. }
+            | PageOp::ClickResolve { deadline_ms, .. }
+            | PageOp::ClickFinish { deadline_ms, .. }
+            | PageOp::TypeFocus { deadline_ms, .. }
+            | PageOp::TypeInsert { deadline_ms, .. }
+            | PageOp::StateReadback { deadline_ms, .. }
+            | PageOp::TypeFinish { deadline_ms, .. }
+            | PageOp::PressFinish { deadline_ms, .. }
+            | PageOp::GotoWait { deadline_ms, .. }
+            | PageOp::WaitPoll { deadline_ms, .. } => *deadline_ms,
+        }
+    }
+
+    /// True when this operation is an in-flight `Snapshot` evaluation.
+    pub fn is_snapshot(&self) -> bool {
+        matches!(self, PageOp::Eval { kind: EvalKind::Snapshot, .. })
+    }
+
+    /// Starts a [`PageOp`] for `req` on `tab` at monotonic timestamp `now_ms`.
+    /// Returns `(None, effects)` when the request completes or fails synchronously (e.g. invalid key).
+    pub fn start(tab: u64, req: PageRequest, now_ms: u64, next_id: &mut impl FnMut() -> u64) -> (Option<Self>, Vec<OpEffect>) {
+        match req {
+            PageRequest::Eval { expr } => {
+                let (cdp_id, eff) = eval_cdp(tab, &expr, next_id);
+                let deadline_ms = now_ms.saturating_add(DEFAULT_CDP_TIMEOUT_MS);
+                (Some(PageOp::Eval { cdp_id, tab, kind: EvalKind::Raw, deadline_ms }), vec![eff, OpEffect::WakeAfterMs(POLL_WAKE_MS)])
+            }
+            PageRequest::Snapshot { interactive_only } => {
+                let (cdp_id, eff) = eval_cdp(tab, &snapshot_js(interactive_only), next_id);
+                let deadline_ms = now_ms.saturating_add(DEFAULT_CDP_TIMEOUT_MS);
+                (
+                    Some(PageOp::Eval { cdp_id, tab, kind: EvalKind::Snapshot, deadline_ms }),
+                    vec![eff, OpEffect::WakeAfterMs(POLL_WAKE_MS)],
+                )
+            }
+            PageRequest::Text { selector } => {
+                let (cdp_id, eff) = eval_cdp(tab, &text_js(selector.as_deref()), next_id);
+                let deadline_ms = now_ms.saturating_add(DEFAULT_CDP_TIMEOUT_MS);
+                (
+                    Some(PageOp::Eval { cdp_id, tab, kind: EvalKind::Text(TEXT_FALLBACK_ERROR), deadline_ms }),
+                    vec![eff, OpEffect::WakeAfterMs(POLL_WAKE_MS)],
+                )
+            }
+            PageRequest::Scroll { dir, amount, selector } => {
+                let (cdp_id, eff) = eval_cdp(tab, &scroll_js(&dir, amount, selector.as_deref()), next_id);
+                let deadline_ms = now_ms.saturating_add(DEFAULT_CDP_TIMEOUT_MS);
+                (
+                    Some(PageOp::Eval { cdp_id, tab, kind: EvalKind::Scroll, deadline_ms }),
+                    vec![eff, OpEffect::WakeAfterMs(POLL_WAKE_MS)],
+                )
+            }
+            PageRequest::Screenshot { full_page } => {
+                let (cdp_id, eff) = screenshot_cdp(tab, full_page, next_id);
+                let deadline_ms = now_ms.saturating_add(DEFAULT_CDP_TIMEOUT_MS);
+                (Some(PageOp::Screenshot { cdp_id, tab, deadline_ms }), vec![eff, OpEffect::WakeAfterMs(POLL_WAKE_MS)])
+            }
+            PageRequest::Click { target } => {
+                let (cdp_id, eff) = eval_cdp(tab, &resolve_target_js(&target), next_id);
+                let deadline_ms = now_ms.saturating_add(DEFAULT_CDP_TIMEOUT_MS);
+                (
+                    Some(PageOp::ClickResolve { cdp_id, tab, target, deadline_ms }),
+                    vec![eff, OpEffect::WakeAfterMs(POLL_WAKE_MS)],
+                )
+            }
+            PageRequest::Type { target, text, clear, submit } => {
+                let (cdp_id, eff) = eval_cdp(tab, &focus_target_js(&target, clear), next_id);
+                let deadline_ms = now_ms.saturating_add(DEFAULT_CDP_TIMEOUT_MS);
+                (
+                    Some(PageOp::TypeFocus { cdp_id, tab, target, text, submit, deadline_ms }),
+                    vec![eff, OpEffect::WakeAfterMs(POLL_WAKE_MS)],
+                )
+            }
+            PageRequest::Press { key } => {
+                let spec = match parse_key_combo(&key) {
+                    Ok(s) => s,
+                    Err(e) => return (None, vec![OpEffect::Complete(IpcResponse::err(e))]),
+                };
+                let (cdp_id, mut effects) = press_cdp(tab, &spec, next_id);
+                effects.push(OpEffect::WakeAfterMs(POLL_WAKE_MS));
+                let deadline_ms = now_ms.saturating_add(PRESS_TIMEOUT_MS);
+                (Some(PageOp::PressFinish { cdp_id, tab, key, deadline_ms }), effects)
+            }
+            PageRequest::Goto { timeout_ms } => {
+                let clamped = timeout_ms.clamp(GOTO_MIN_TIMEOUT_MS, MAX_OP_MS);
+                let deadline_ms = now_ms.saturating_add(clamped);
+                (
+                    Some(PageOp::GotoWait { tab, saw_loading: false, started_ms: now_ms, deadline_ms }),
+                    vec![OpEffect::WakeAfterMs(POLL_WAKE_MS)],
+                )
+            }
+            PageRequest::Wait { spec: WaitSpec::Ms { ms }, .. } => {
+                let ms = ms.min(MAX_OP_MS);
+                let deadline_ms = now_ms.saturating_add(ms);
+                (
+                    Some(PageOp::WaitPoll {
+                        tab: 0,
+                        spec: WaitSpec::Ms { ms },
+                        pending_cdp: None,
+                        next_check_ms: deadline_ms,
+                        deadline_ms,
+                    }),
+                    vec![OpEffect::WakeAfterMs(ms.min(POLL_WAKE_MS))],
+                )
+            }
+            PageRequest::Wait { spec, timeout_ms } => {
+                let clamped = timeout_ms.clamp(WAIT_MIN_TIMEOUT_MS, MAX_OP_MS);
+                let deadline_ms = now_ms.saturating_add(clamped);
+                (
+                    Some(PageOp::WaitPoll {
+                        tab,
+                        spec,
+                        pending_cdp: None,
+                        next_check_ms: now_ms,
+                        deadline_ms,
+                    }),
+                    vec![OpEffect::WakeAfterMs(WAIT_INITIAL_WAKE_MS)],
+                )
+            }
+        }
+    }
+
+    /// Advances this operation by one [`OpEvent`].
+    /// Returns `(None, effects)` when the operation reaches a terminal state (`Complete` or `CompleteGoto`).
+    pub fn step(self, event: OpEvent<'_>, now_ms: u64, next_id: &mut impl FnMut() -> u64) -> (Option<Self>, Vec<OpEffect>) {
+        match event {
+            OpEvent::Crashed { tab } => {
+                if tab != 0 && self.tab() == tab {
+                    return (None, vec![OpEffect::Complete(IpcResponse::err("tab crashed"))]);
+                }
+                (Some(self), Vec::new())
+            }
+            OpEvent::Closed { tab } => {
+                if tab != 0 && self.tab() == tab {
+                    return (None, vec![OpEffect::Complete(IpcResponse::err("tab closed"))]);
+                }
+                (Some(self), Vec::new())
+            }
+            OpEvent::LoadFailed { tab, error } => match self {
+                PageOp::GotoWait { tab: t, .. } if t == tab => {
+                    let trimmed = error.trim();
+                    let msg = if trimmed.is_empty() {
+                        "page load failed".to_string()
+                    } else {
+                        format!("page load failed: {trimmed}")
+                    };
+                    (None, vec![OpEffect::Complete(IpcResponse::err(msg))])
+                }
+                other => (Some(other), Vec::new()),
+            },
+            OpEvent::Loading { tab, loading } => match self {
+                PageOp::GotoWait { tab: t, mut saw_loading, started_ms, deadline_ms } if t == tab => {
+                    if loading {
+                        saw_loading = true;
+                        (Some(PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms }), Vec::new())
+                    } else if saw_loading || now_ms.saturating_sub(started_ms) > GOTO_GRACE_MS {
+                        (None, vec![OpEffect::CompleteGoto { tab: t }])
+                    } else {
+                        (Some(PageOp::GotoWait { tab: t, saw_loading, started_ms, deadline_ms }), Vec::new())
+                    }
+                }
+                other => (Some(other), Vec::new()),
+            },
+            OpEvent::Tick { now_ms: tick_ms } => {
+                if tick_ms >= self.deadline_ms() {
+                    return match self {
+                        PageOp::WaitPoll { spec: WaitSpec::Ms { ms }, .. } => {
+                            (None, vec![OpEffect::Complete(IpcResponse::ok(serde_json::json!({ "waited_ms": ms })))])
+                        }
+                        _ => (None, vec![OpEffect::Complete(IpcResponse::err(PAGE_TIMEOUT))]),
+                    };
+                }
+                match self {
+                    PageOp::WaitPoll { tab, spec: WaitSpec::Ms { ms }, deadline_ms, .. } => {
+                        let wake = deadline_ms.saturating_sub(tick_ms).min(POLL_WAKE_MS);
+                        (
+                            Some(PageOp::WaitPoll {
+                                tab,
+                                spec: WaitSpec::Ms { ms },
+                                pending_cdp: None,
+                                next_check_ms: deadline_ms,
+                                deadline_ms,
+                            }),
+                            vec![OpEffect::WakeAfterMs(wake)],
+                        )
+                    }
+                    PageOp::WaitPoll { tab, spec, pending_cdp: None, next_check_ms, deadline_ms } => {
+                        if tick_ms >= next_check_ms {
+                            let expr = wait_condition_js(&spec);
+                            let (cid, eff) = eval_cdp(tab, &expr, next_id);
+                            (
+                                Some(PageOp::WaitPoll {
+                                    tab,
+                                    spec,
+                                    pending_cdp: Some(cid),
+                                    next_check_ms,
+                                    deadline_ms,
+                                }),
+                                vec![eff, OpEffect::WakeAfterMs(POLL_WAKE_MS)],
+                            )
+                        } else {
+                            let wake = next_check_ms.saturating_sub(tick_ms).min(POLL_WAKE_MS);
+                            (
+                                Some(PageOp::WaitPoll {
+                                    tab,
+                                    spec,
+                                    pending_cdp: None,
+                                    next_check_ms,
+                                    deadline_ms,
+                                }),
+                                vec![OpEffect::WakeAfterMs(wake)],
+                            )
+                        }
+                    }
+                    other => (Some(other), vec![OpEffect::WakeAfterMs(POLL_WAKE_MS)]),
+                }
+            }
+            OpEvent::CdpResult { id, ok, result } => match self {
+                PageOp::Eval { cdp_id, kind, .. } if cdp_id == id => {
+                    (None, vec![OpEffect::Complete(decode_eval_response(ok, result, kind))])
+                }
+                PageOp::Screenshot { cdp_id, .. } if cdp_id == id => {
+                    (None, vec![OpEffect::Complete(decode_screenshot_response(ok, result))])
+                }
+                PageOp::ClickResolve { cdp_id, tab, target, deadline_ms } if cdp_id == id => match resolved_target(ok, result) {
+                    Ok(v) => {
+                        let (final_id, effects) = if v["done"] == true {
+                            let (cid, eff) = eval_cdp(tab, "true", next_id);
+                            (cid, vec![eff])
+                        } else {
+                            let (x, y) = target_point(&v);
+                            click_cdp(tab, x, y, next_id)
+                        };
+                        (Some(PageOp::ClickFinish { cdp_id: final_id, tab, target, meta: v, deadline_ms }), effects)
+                    }
+                    Err(e) => (None, vec![OpEffect::Complete(IpcResponse::err(e))]),
+                },
+                PageOp::ClickFinish { cdp_id, tab, target, meta, deadline_ms } if cdp_id == id => {
+                    let data = serde_json::json!({
+                        "clicked": true,
+                        "x": meta.get("x"),
+                        "y": meta.get("y"),
+                        "tag": meta.get("tag"),
+                        "text": meta.get("text"),
+                        "was": meta.get("was"),
+                        "marked": meta.get("marked"),
+                    });
+                    // A box to tick reports whether it is ticked now; anything else is just clicked.
+                    if ok && meta["ticks"] == true {
+                        let (cid, eff) = eval_cdp(tab, &state_js(&target), next_id);
+                        (Some(PageOp::StateReadback { cdp_id: cid, tab, enter: false, data, deadline_ms }), vec![eff])
+                    } else {
+                        (None, vec![OpEffect::Complete(finished(ok, result, "click", data))])
+                    }
+                }
+                PageOp::TypeFocus { cdp_id, tab, target, text, submit, deadline_ms } if cdp_id == id => match resolved_target(ok, result) {
+                    Ok(v) => {
+                        let tag = v.get("tag").and_then(|t| t.as_str()).unwrap_or("").to_string();
+                        let (final_id, eff) = insert_text_cdp(tab, &text, next_id);
+                        (Some(PageOp::TypeInsert { cdp_id: final_id, tab, target, submit, tag, deadline_ms }), vec![eff])
+                    }
+                    Err(e) => (None, vec![OpEffect::Complete(IpcResponse::err(e))]),
+                },
+                PageOp::TypeInsert { cdp_id, tab, target, submit, tag, deadline_ms } if cdp_id == id => {
+                    let data = serde_json::json!({ "typed": true, "tag": tag });
+                    if ok {
+                        let (cid, eff) = eval_cdp(tab, &state_js(&target), next_id);
+                        (Some(PageOp::StateReadback { cdp_id: cid, tab, enter: submit, data, deadline_ms }), vec![eff])
+                    } else {
+                        (None, vec![OpEffect::Complete(finished(ok, result, "type", data))])
+                    }
+                }
+                PageOp::StateReadback { cdp_id, tab, enter, mut data, deadline_ms } if cdp_id == id => {
+                    // A page that cannot be asked (e.g. navigated immediately) leaves the state unsaid.
+                    if let Ok(state) = resolved_target(ok, result) {
+                        let key = if data["clicked"] == true { "checked" } else { "value" };
+                        data[key] = state[key].clone();
+                    }
+                    if enter {
+                        let spec = parse_key_combo("Enter").expect("Enter is a valid key");
+                        let (cid, effects) = press_cdp(tab, &spec, next_id);
+                        (Some(PageOp::TypeFinish { cdp_id: cid, tab, data, deadline_ms }), effects)
+                    } else {
+                        (None, vec![OpEffect::Complete(IpcResponse::ok(data))])
+                    }
+                }
+                PageOp::TypeFinish { cdp_id, data, .. } if cdp_id == id => {
+                    (None, vec![OpEffect::Complete(finished(ok, result, "type", data))])
+                }
+                PageOp::PressFinish { cdp_id, key, .. } if cdp_id == id => {
+                    (None, vec![OpEffect::Complete(finished(ok, result, "press", serde_json::json!({ "pressed": key })))])
+                }
+                PageOp::WaitPoll { tab, spec, pending_cdp: Some(cid), deadline_ms, .. } if cid == id => {
+                    if extract_eval_value(ok, result).ok().and_then(|v| v.as_bool()) == Some(true) {
+                        (
+                            None,
+                            vec![OpEffect::Complete(IpcResponse::ok(serde_json::json!({ "matched": true, "spec": spec })))],
+                        )
+                    } else {
+                        (
+                            Some(PageOp::WaitPoll {
+                                tab,
+                                spec,
+                                pending_cdp: None,
+                                next_check_ms: now_ms.saturating_add(WAIT_POLL_INTERVAL_MS),
+                                deadline_ms,
+                            }),
+                            Vec::new(),
+                        )
+                    }
+                }
+                other => (Some(other), Vec::new()),
+            },
+        }
+    }
+}
+
+// ---- CDP command builders --------------------------------------------------------------------
+
+/// Builds a `Runtime.evaluate` CDP effect (`returnByValue: true`, `awaitPromise: true`).
+pub fn eval_cdp(tab: u64, expression: &str, next_id: &mut impl FnMut() -> u64) -> (u64, OpEffect) {
+    let id = next_id();
+    let params = serde_json::json!({
+        "expression": expression,
+        "returnByValue": true,
+        "awaitPromise": true,
+    })
+    .to_string();
+    (id, OpEffect::SendCdp { id, tab, method: "Runtime.evaluate".into(), params })
+}
+
+/// Builds the three mouse events (`mouseMoved`, `mousePressed`, `mouseReleased`) for a click,
+/// returning the final `mouseReleased` CDP id and all three effects in order.
+pub fn click_cdp(tab: u64, x: f64, y: f64, next_id: &mut impl FnMut() -> u64) -> (u64, Vec<OpEffect>) {
+    let m1 = next_id();
+    let m2 = next_id();
+    let m3 = next_id();
+    let effects = vec![
+        OpEffect::SendCdp {
+            id: m1,
+            tab,
+            method: "Input.dispatchMouseEvent".into(),
+            params: serde_json::json!({ "type": "mouseMoved", "x": x, "y": y }).to_string(),
+        },
+        OpEffect::SendCdp {
+            id: m2,
+            tab,
+            method: "Input.dispatchMouseEvent".into(),
+            params: serde_json::json!({ "type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1 }).to_string(),
+        },
+        OpEffect::SendCdp {
+            id: m3,
+            tab,
+            method: "Input.dispatchMouseEvent".into(),
+            params: serde_json::json!({ "type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1 }).to_string(),
+        },
+    ];
+    (m3, effects)
+}
+
+/// Builds an `Input.insertText` CDP effect.
+pub fn insert_text_cdp(tab: u64, text: &str, next_id: &mut impl FnMut() -> u64) -> (u64, OpEffect) {
+    let id = next_id();
+    let params = serde_json::json!({ "text": text }).to_string();
+    (id, OpEffect::SendCdp { id, tab, method: "Input.insertText".into(), params })
+}
+
+/// Builds the `keyDown` and `keyUp` `Input.dispatchKeyEvent` effects for `spec`, returning the
+/// `keyUp` CDP id and both effects in order.
+pub fn press_cdp(tab: u64, spec: &CdpKeySpec, next_id: &mut impl FnMut() -> u64) -> (u64, Vec<OpEffect>) {
+    let down_id = next_id();
+    let mut down = serde_json::json!({
+        "type": "keyDown",
+        "modifiers": spec.modifiers,
+        "key": spec.key,
+        "code": spec.code,
+        "windowsVirtualKeyCode": spec.windows_vk,
+        "nativeVirtualKeyCode": spec.windows_vk,
+    });
+    if let Some(ref t) = spec.text {
+        down["text"] = serde_json::Value::String(t.clone());
+        down["unmodifiedText"] = serde_json::Value::String(t.clone());
+    }
+    let up_id = next_id();
+    let up = serde_json::json!({
+        "type": "keyUp",
+        "modifiers": spec.modifiers,
+        "key": spec.key,
+        "code": spec.code,
+        "windowsVirtualKeyCode": spec.windows_vk,
+        "nativeVirtualKeyCode": spec.windows_vk,
+    });
+    (
+        up_id,
+        vec![
+            OpEffect::SendCdp { id: down_id, tab, method: "Input.dispatchKeyEvent".into(), params: down.to_string() },
+            OpEffect::SendCdp { id: up_id, tab, method: "Input.dispatchKeyEvent".into(), params: up.to_string() },
+        ],
+    )
+}
+
+/// Builds a `Page.captureScreenshot` CDP effect.
+pub fn screenshot_cdp(tab: u64, full_page: bool, next_id: &mut impl FnMut() -> u64) -> (u64, OpEffect) {
+    let id = next_id();
+    let params = serde_json::json!({ "format": "png", "captureBeyondViewport": full_page }).to_string();
+    (id, OpEffect::SendCdp { id, tab, method: "Page.captureScreenshot".into(), params })
+}
+
+// ---- Response & exception decoders -----------------------------------------------------------
+
+/// Decodes a `Runtime.evaluate` response payload into its JS value or error description.
+pub fn extract_eval_value(ok: bool, raw: &str) -> Result<serde_json::Value, String> {
+    if !ok {
+        return Err(format!("CDP error: {raw}"));
+    }
+    let v: serde_json::Value = serde_json::from_str(raw).map_err(|e| format!("invalid CDP JSON: {e}"))?;
+    if let Some(exc) = v.get("exceptionDetails") {
+        let desc = exc
+            .pointer("/exception/description")
+            .or_else(|| exc.get("text"))
+            .and_then(|s| s.as_str())
+            .unwrap_or("JavaScript exception");
+        return Err(desc.to_string());
+    }
+    if let Some(val) = v.pointer("/result/value") {
+        return Ok(val.clone());
+    }
+    if v.pointer("/result/type").and_then(|t| t.as_str()) == Some("undefined") {
+        return Ok(serde_json::Value::Null);
+    }
+    Ok(v.get("result").cloned().unwrap_or(serde_json::Value::Null))
+}
+
+/// Extracts the element payload returned by `resolve_target_js` / `focus_target_js` / `state_js` /
+/// `weigh_target_js`, or its error message.
+pub fn resolved_target(ok: bool, raw: &str) -> Result<serde_json::Value, String> {
+    let v = extract_eval_value(ok, raw)?;
+    if v.get("ok").and_then(|b| b.as_bool()) == Some(true) {
+        Ok(v)
+    } else {
+        Err(v.get("error").and_then(|e| e.as_str()).unwrap_or("element not found").to_string())
+    }
+}
+
+/// Viewport coordinates from a resolved target payload (`(0.0, 0.0)` when absent).
+pub fn target_point(v: &serde_json::Value) -> (f64, f64) {
+    (v.get("x").and_then(|n| n.as_f64()).unwrap_or(0.0), v.get("y").and_then(|n| n.as_f64()).unwrap_or(0.0))
+}
+
+/// Formats the final response for a click, type, or press (`verb`): `data` when `ok`, else
+/// `<verb> failed: <raw>`.
+pub fn finished(ok: bool, raw: &str, verb: &str, data: serde_json::Value) -> IpcResponse {
+    if ok { IpcResponse::ok(data) } else { IpcResponse::err(format!("{verb} failed: {raw}")) }
+}
+
+/// Turns a `Runtime.evaluate` answer into the [`IpcResponse`] for a page command.
+pub fn decode_eval_response(ok: bool, raw: &str, kind: EvalKind) -> IpcResponse {
+    match extract_eval_value(ok, raw) {
+        Err(e) => IpcResponse::err(e),
+        Ok(val) => match kind {
+            EvalKind::Raw => IpcResponse::ok(serde_json::json!({ "value": val })),
+            EvalKind::Snapshot => IpcResponse::ok(val),
+            EvalKind::Text(no_error) => {
+                if val.get("ok").and_then(|b| b.as_bool()) == Some(false) {
+                    IpcResponse::err(val.get("error").and_then(|e| e.as_str()).unwrap_or(no_error))
+                } else {
+                    IpcResponse::ok(serde_json::json!({ "text": val.get("text").and_then(|t| t.as_str()).unwrap_or("") }))
+                }
+            }
+            EvalKind::Scroll => {
+                if val.get("ok").and_then(|b| b.as_bool()) == Some(false) {
+                    IpcResponse::err(val.get("error").and_then(|e| e.as_str()).unwrap_or("scroll failed"))
+                } else {
+                    IpcResponse::ok(val)
+                }
+            }
+        },
+    }
+}
+
+/// Decodes a `Page.captureScreenshot` response into `{ data_base64 }` or an error.
+pub fn decode_screenshot_response(ok: bool, raw: &str) -> IpcResponse {
+    if !ok {
+        return IpcResponse::err(format!("screenshot failed: {raw}"));
+    }
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return IpcResponse::err("invalid screenshot JSON from Chromium");
+    };
+    let Some(data) = v.get("data").and_then(|d| d.as_str()) else {
+        return IpcResponse::err("Chromium returned no screenshot data");
+    };
+    IpcResponse::ok(serde_json::json!({ "data_base64": data }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id_gen() -> impl FnMut() -> u64 {
+        let mut n = 0u64;
+        move || {
+            n += 1;
+            n
+        }
+    }
+
+    fn eval_json(v: serde_json::Value) -> String {
+        serde_json::json!({ "result": { "type": "object", "value": v } }).to_string()
+    }
+
+    fn cdp_effects(effs: &[OpEffect]) -> Vec<(u64, u64, &str, serde_json::Value)> {
+        effs.iter()
+            .filter_map(|e| match e {
+                OpEffect::SendCdp { id, tab, method, params } => {
+                    Some((*id, *tab, method.as_str(), serde_json::from_str(params).unwrap_or(serde_json::Value::Null)))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn completed(effs: &[OpEffect]) -> Option<&IpcResponse> {
+        effs.iter().find_map(|e| match e {
+            OpEffect::Complete(r) => Some(r),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn check_automatable_tab_rejects_all_native_and_internal_urls() {
+        assert!(check_automatable_tab("https://example.com").is_ok());
+        assert!(check_automatable_tab("http://127.0.0.1:8080/page").is_ok());
+        assert!(check_automatable_tab("about:blank").is_ok());
+        assert_eq!(
+            check_automatable_tab("lointain://settings").unwrap_err(),
+            "cannot run page automation on native lointain://settings tab"
+        );
+        assert_eq!(
+            check_automatable_tab("lointain://settings/extensions?id=abc").unwrap_err(),
+            "cannot run page automation on native lointain://settings tab"
+        );
+        assert_eq!(
+            check_automatable_tab("lointain://history").unwrap_err(),
+            "cannot run page automation on native lointain://history tab"
+        );
+        assert_eq!(
+            check_automatable_tab("lointain://custom/sub").unwrap_err(),
+            "cannot run page automation on native lointain://custom tab"
+        );
+    }
+
+    #[test]
+    fn click_full_flow_metadata_coords_done_and_checkbox_readback() {
+        let mut next_id = id_gen();
+        let (op, effs) = PageOp::start(7, PageRequest::Click { target: "#cb".into() }, 1000, &mut next_id);
+        let op = op.unwrap();
+        assert_eq!(op.tab(), 7);
+        assert_eq!(op.deadline_ms(), 16_000);
+        let cdp = cdp_effects(&effs);
+        assert_eq!(cdp.len(), 1);
+        assert_eq!(cdp[0].2, "Runtime.evaluate");
+
+        // Resolve returns checkbox with ticks=true, was=false, marked=true.
+        let meta = serde_json::json!({
+            "ok": true, "x": 12.5, "y": 34.0, "tag": "input", "text": "Agree",
+            "done": false, "ticks": true, "was": false, "marked": true
+        });
+        let (op, effs) = op.step(OpEvent::CdpResult { id: cdp[0].0, ok: true, result: &eval_json(meta) }, 1100, &mut next_id);
+        let op = op.unwrap();
+        assert_eq!(op.deadline_ms(), 16_000, "shared 15s budget never resets");
+        let mouse = cdp_effects(&effs);
+        assert_eq!(mouse.len(), 3);
+        assert_eq!(mouse[0].3["type"], "mouseMoved");
+        assert_eq!(mouse[1].3["type"], "mousePressed");
+        assert_eq!(mouse[2].3["type"], "mouseReleased");
+
+        // Intermediate mouseMoved/mousePressed CDP results are ignored.
+        let (op, effs) = op.step(OpEvent::CdpResult { id: mouse[0].0, ok: true, result: "{}" }, 1120, &mut next_id);
+        assert!(op.is_some() && effs.is_empty());
+        let op = op.unwrap();
+
+        // Final mouseReleased triggers state_js because ticks == true.
+        let (op, effs) = op.step(OpEvent::CdpResult { id: mouse[2].0, ok: true, result: "{}" }, 1150, &mut next_id);
+        let op = op.unwrap();
+        assert_eq!(op.deadline_ms(), 16_000);
+        let state_cdp = cdp_effects(&effs);
+        assert_eq!(state_cdp.len(), 1);
+        assert_eq!(state_cdp[0].2, "Runtime.evaluate");
+
+        let (op, effs) = op.step(
+            OpEvent::CdpResult { id: state_cdp[0].0, ok: true, result: &eval_json(serde_json::json!({ "ok": true, "checked": true })) },
+            1200,
+            &mut next_id,
+        );
+        assert!(op.is_none());
+        let resp = completed(&effs).unwrap();
+        assert!(resp.ok);
+        let d = resp.data.as_ref().unwrap();
+        assert_eq!(d["clicked"], true);
+        assert_eq!(d["x"], 12.5);
+        assert_eq!(d["y"], 34.0);
+        assert_eq!(d["was"], false);
+        assert_eq!(d["marked"], true);
+        assert_eq!(d["checked"], true);
+
+        // Missing x/y with done: true preserves null x/y and runs Runtime.evaluate("true").
+        let (op, effs) = PageOp::start(7, PageRequest::Click { target: "@e1".into() }, 2000, &mut next_id);
+        let cid = cdp_effects(&effs)[0].0;
+        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "ok": true, "done": true })) }, 2050, &mut next_id);
+        let done_cdp = cdp_effects(&effs);
+        assert_eq!(done_cdp.len(), 1);
+        assert_eq!(done_cdp[0].2, "Runtime.evaluate");
+        assert_eq!(done_cdp[0].3["expression"], "true");
+        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: done_cdp[0].0, ok: true, result: &eval_json(serde_json::json!(true)) }, 2100, &mut next_id);
+        assert!(op.is_none());
+        let d = completed(&effs).unwrap().data.as_ref().unwrap();
+        assert!(d["x"].is_null() && d["y"].is_null());
+        assert!(d["was"].is_null() && d["marked"].is_null());
+    }
+
+    #[test]
+    fn type_readback_tag_normalization_and_submit_fail_closed_on_insert_error() {
+        let mut next_id = id_gen();
+        // 1. Type with missing tag and submit: true runs focus -> insertText -> state_js -> Enter.
+        let (op, effs) = PageOp::start(
+            3,
+            PageRequest::Type { target: "#q".into(), text: "abc".into(), clear: true, submit: true },
+            500,
+            &mut next_id,
+        );
+        let op = op.unwrap();
+        assert_eq!(op.deadline_ms(), 15_500);
+        let cid = cdp_effects(&effs)[0].0;
+
+        let (op, effs) = op.step(OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "ok": true })) }, 550, &mut next_id);
+        let op = op.unwrap();
+        assert_eq!(op.deadline_ms(), 15_500);
+        let ins = cdp_effects(&effs);
+        assert_eq!(ins.len(), 1);
+        assert_eq!(ins[0].2, "Input.insertText");
+
+        let (op, effs) = op.step(OpEvent::CdpResult { id: ins[0].0, ok: true, result: "{}" }, 600, &mut next_id);
+        let op = op.unwrap();
+        let st = cdp_effects(&effs);
+        assert_eq!(st.len(), 1);
+        assert_eq!(st[0].2, "Runtime.evaluate");
+
+        let (op, effs) = op.step(
+            OpEvent::CdpResult { id: st[0].0, ok: true, result: &eval_json(serde_json::json!({ "ok": true, "value": "abc" })) },
+            650,
+            &mut next_id,
+        );
+        let op = op.unwrap();
+        let enter = cdp_effects(&effs);
+        assert_eq!(enter.len(), 2);
+        assert_eq!(enter[0].2, "Input.dispatchKeyEvent");
+        assert_eq!(enter[1].2, "Input.dispatchKeyEvent");
+
+        let (op, effs) = op.step(OpEvent::CdpResult { id: enter[1].0, ok: true, result: "{}" }, 700, &mut next_id);
+        assert!(op.is_none());
+        let d = completed(&effs).unwrap().data.as_ref().unwrap();
+        assert_eq!(d["typed"], true);
+        assert_eq!(d["tag"], "");
+        assert_eq!(d["value"], "abc");
+
+        // 2. Drift 4: failed Input.insertText with submit: true fails closed with 0 Enter keys!
+        let (op, effs) = PageOp::start(
+            3,
+            PageRequest::Type { target: "#q".into(), text: "abc".into(), clear: false, submit: true },
+            1000,
+            &mut next_id,
+        );
+        let cid = cdp_effects(&effs)[0].0;
+        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "ok": true, "tag": "input" })) }, 1010, &mut next_id);
+        let ins_id = cdp_effects(&effs)[0].0;
+        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: ins_id, ok: false, result: "insert rejected" }, 1020, &mut next_id);
+        assert!(op.is_none());
+        assert!(cdp_effects(&effs).is_empty(), "must emit zero Enter keys after insertText failure");
+        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("type failed: insert rejected"));
+    }
+
+    #[test]
+    fn goto_wait_grace_window_load_failed_and_timeout_clamping() {
+        let mut next_id = id_gen();
+        // Clamping: below 1000 -> 1000; above 60000 -> 60000.
+        let (op_min, _) = PageOp::start(4, PageRequest::Goto { timeout_ms: 50 }, 100, &mut next_id);
+        assert_eq!(op_min.unwrap().deadline_ms(), 1_100);
+        let (op_max, _) = PageOp::start(4, PageRequest::Goto { timeout_ms: 999_999 }, 100, &mut next_id);
+        assert_eq!(op_max.unwrap().deadline_ms(), 60_100);
+
+        // Drift 13: premature loading=false at <= 150ms without prior loading=true is ignored.
+        let (op, _) = PageOp::start(4, PageRequest::Goto { timeout_ms: 2000 }, 1000, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1100, &mut next_id);
+        assert!(op.is_some() && effs.is_empty());
+        // Still ignored at exact boundary 150ms (`>` 150ms required).
+        let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1150, &mut next_id);
+        assert!(op.is_some() && effs.is_empty());
+        // Real loading=true arms saw_loading, then loading=false completes immediately.
+        let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: true }, 1160, &mut next_id);
+        assert!(op.is_some() && effs.is_empty());
+        let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1170, &mut next_id);
+        assert!(op.is_none());
+        assert!(matches!(effs.as_slice(), [OpEffect::CompleteGoto { tab: 4 }]));
+
+        // After 150ms grace, loading=false completes even without prior loading=true.
+        let (op, _) = PageOp::start(4, PageRequest::Goto { timeout_ms: 2000 }, 1000, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1151, &mut next_id);
+        assert!(op.is_none());
+        assert!(matches!(effs.as_slice(), [OpEffect::CompleteGoto { tab: 4 }]));
+
+        // Drift 19: LoadFailed fails GotoWait fast; unrelated tab is ignored.
+        let (op, _) = PageOp::start(4, PageRequest::Goto { timeout_ms: 2000 }, 1000, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 99, error: "ERR_OTHER" }, 1010, &mut next_id);
+        assert!(op.is_some() && effs.is_empty());
+        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, error: "ERR_NAME_NOT_RESOLVED" }, 1020, &mut next_id);
+        assert!(op.is_none());
+        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: ERR_NAME_NOT_RESOLVED"));
+    }
+
+    #[test]
+    fn crashed_and_closed_fail_any_tab_op_fast_but_ignore_wait_ms_and_other_tabs() {
+        let mut next_id = id_gen();
+        let reqs: Vec<PageRequest> = vec![
+            PageRequest::Eval { expr: "1".into() },
+            PageRequest::Snapshot { interactive_only: false },
+            PageRequest::Text { selector: None },
+            PageRequest::Scroll { dir: ScrollDir::Down, amount: 100, selector: None },
+            PageRequest::Screenshot { full_page: false },
+            PageRequest::Click { target: "@e1".into() },
+            PageRequest::Type { target: "#q".into(), text: "a".into(), clear: false, submit: false },
+            PageRequest::Press { key: "Enter".into() },
+            PageRequest::Goto { timeout_ms: 1000 },
+            PageRequest::Wait { spec: WaitSpec::Selector { selector: "#x".into() }, timeout_ms: 1000 },
+        ];
+        for req in reqs {
+            // Crashed on target tab -> "tab crashed"; other tab ignored.
+            let (op, _) = PageOp::start(5, req.clone(), 0, &mut next_id);
+            let (op, effs) = op.unwrap().step(OpEvent::Crashed { tab: 9 }, 10, &mut next_id);
+            assert!(op.is_some() && effs.is_empty());
+            let (op, effs) = op.unwrap().step(OpEvent::Crashed { tab: 5 }, 20, &mut next_id);
+            assert!(op.is_none());
+            assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("tab crashed"));
+
+            // Closed on target tab -> "tab closed"; other tab ignored.
+            let (op, _) = PageOp::start(5, req, 0, &mut next_id);
+            let (op, effs) = op.unwrap().step(OpEvent::Closed { tab: 9 }, 10, &mut next_id);
+            assert!(op.is_some() && effs.is_empty());
+            let (op, effs) = op.unwrap().step(OpEvent::Closed { tab: 5 }, 20, &mut next_id);
+            assert!(op.is_none());
+            assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("tab closed"));
+        }
+
+        // WaitSpec::Ms uses tab=0 so Crashed/Closed on tab 5 (or even 0) never kills it.
+        let (op, _) = PageOp::start(5, PageRequest::Wait { spec: WaitSpec::Ms { ms: 200 }, timeout_ms: 500 }, 100, &mut next_id);
+        let op = op.unwrap();
+        assert_eq!(op.tab(), 0);
+        assert_eq!(op.deadline_ms(), 300);
+        let (op, effs) = op.step(OpEvent::Closed { tab: 5 }, 150, &mut next_id);
+        assert!(op.is_some() && effs.is_empty());
+        let (op, effs) = op.unwrap().step(OpEvent::Crashed { tab: 0 }, 160, &mut next_id);
+        assert!(op.is_some() && effs.is_empty());
+        let (op, effs) = op.unwrap().step(OpEvent::Tick { now_ms: 300 }, 300, &mut next_id);
+        assert!(op.is_none());
+        assert_eq!(completed(&effs).unwrap().data.as_ref().unwrap()["waited_ms"], 200);
+    }
+
+    #[test]
+    fn wait_poll_press_text_fallback_and_tick_timeout_liveness() {
+        let mut next_id = id_gen();
+
+        // Drift 5: Text fallback error is always "text extraction failed".
+        let (op, effs) = PageOp::start(2, PageRequest::Text { selector: None }, 0, &mut next_id);
+        let cid = cdp_effects(&effs)[0].0;
+        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "ok": false })) }, 10, &mut next_id);
+        assert!(op.is_none());
+        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("text extraction failed"));
+
+        // Press: 10s budget, invalid key fails synchronously with 0 CDP.
+        let (op, effs) = PageOp::start(2, PageRequest::Press { key: "badmod+x".into() }, 0, &mut next_id);
+        assert!(op.is_none() && cdp_effects(&effs).is_empty());
+        assert!(completed(&effs).unwrap().error.as_deref().unwrap().contains("unknown key modifier"));
+        let (op, effs) = PageOp::start(2, PageRequest::Press { key: "Enter".into() }, 100, &mut next_id);
+        let op = op.unwrap();
+        assert_eq!(op.deadline_ms(), 10_100);
+        assert_eq!(cdp_effects(&effs).len(), 2);
+        let (op, effs) = op.step(OpEvent::Tick { now_ms: 10_100 }, 10_100, &mut next_id);
+        assert!(op.is_none());
+        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some(PAGE_TIMEOUT));
+
+        // WaitPoll: clamps to [500, 60_000], polls every 100ms, terminates on match or deadline.
+        let (op, _) = PageOp::start(2, PageRequest::Wait { spec: WaitSpec::Text { text: "hi".into() }, timeout_ms: 100 }, 1000, &mut next_id);
+        let op = op.unwrap();
+        assert_eq!(op.deadline_ms(), 1500);
+        // First tick at 1000 fires CDP eval.
+        let (op, effs) = op.step(OpEvent::Tick { now_ms: 1000 }, 1000, &mut next_id);
+        let cid1 = cdp_effects(&effs)[0].0;
+        // Returns false -> next check at 1010 + 100 = 1110.
+        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: cid1, ok: true, result: &eval_json(serde_json::json!(false)) }, 1010, &mut next_id);
+        assert!(effs.is_empty());
+        // Tick at 1050 does not fire CDP yet.
+        let (op, effs) = op.unwrap().step(OpEvent::Tick { now_ms: 1050 }, 1050, &mut next_id);
+        assert!(cdp_effects(&effs).is_empty());
+        // Tick at 1110 fires second CDP eval.
+        let (op, effs) = op.unwrap().step(OpEvent::Tick { now_ms: 1110 }, 1110, &mut next_id);
+        let cid2 = cdp_effects(&effs)[0].0;
+        // Returns true -> completes!
+        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: cid2, ok: true, result: &eval_json(serde_json::json!(true)) }, 1120, &mut next_id);
+        assert!(op.is_none());
+        assert_eq!(completed(&effs).unwrap().data.as_ref().unwrap()["matched"], true);
+
+        // WaitPoll timeout produces PAGE_TIMEOUT at deadline_ms.
+        let (op, _) = PageOp::start(2, PageRequest::Wait { spec: WaitSpec::Selector { selector: "#never".into() }, timeout_ms: 500 }, 0, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::Tick { now_ms: 500 }, 500, &mut next_id);
+        assert!(op.is_none());
+        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some(PAGE_TIMEOUT));
+    }
+
+    #[test]
+    fn decoders_handle_exceptions_undefined_and_bad_screenshot_payloads() {
+        assert_eq!(extract_eval_value(false, "disconnected").unwrap_err(), "CDP error: disconnected");
+        assert!(extract_eval_value(true, "not-json").unwrap_err().starts_with("invalid CDP JSON: "));
+        let with_desc = serde_json::json!({
+            "exceptionDetails": { "text": "Uncaught", "exception": { "description": "TypeError: nope" } }
+        })
+        .to_string();
+        assert_eq!(extract_eval_value(true, &with_desc).unwrap_err(), "TypeError: nope");
+        let with_text = serde_json::json!({ "exceptionDetails": { "text": "SyntaxError" } }).to_string();
+        assert_eq!(extract_eval_value(true, &with_text).unwrap_err(), "SyntaxError");
+        let bare_exc = serde_json::json!({ "exceptionDetails": {} }).to_string();
+        assert_eq!(extract_eval_value(true, &bare_exc).unwrap_err(), "JavaScript exception");
+        let undef = serde_json::json!({ "result": { "type": "undefined" } }).to_string();
+        assert_eq!(extract_eval_value(true, &undef).unwrap(), serde_json::Value::Null);
+
+        let ok_shot = decode_screenshot_response(true, r#"{"data":"iVBORw0KGgo="}"#);
+        assert!(ok_shot.ok && ok_shot.data.unwrap()["data_base64"] == "iVBORw0KGgo=");
+        assert_eq!(decode_screenshot_response(false, "not attached").error.as_deref(), Some("screenshot failed: not attached"));
+        assert_eq!(decode_screenshot_response(true, "{").error.as_deref(), Some("invalid screenshot JSON from Chromium"));
+        assert_eq!(decode_screenshot_response(true, "{}").error.as_deref(), Some("Chromium returned no screenshot data"));
+    }
+}
