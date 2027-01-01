@@ -42,7 +42,8 @@
 #      stack and no address; after a force quit and after a quit it offers nothing
 #  20. one SIGTERM, SIGINT or SIGHUP ends the whole app, Chromium's processes too, through Lointain's own quit
 #  21. what floats over the page (a notice, a tab's preview, a link's address, the Back list, the
-#      sidebar's peek, Link Preview) comes up over it, takes the mouse or lets it through, and goes
+#      sidebar's peek, Link Preview) comes up over it, takes the mouse or lets it through, and goes,
+#      and with several up they stand in the right order, read from WindowServer
 #  22. an extension's popup with no page on screen: over Settings it opens as a popup and is told its
 #      tab is a blank one, never a page loaded out of sight; over a Space with no tab, whose
 #      profile was not open yet, it runs in that Space's jar
@@ -743,7 +744,7 @@ run_20() {
 }
 
 run_21() {
-  echo "run 21: what floats over the page comes up over it, takes the mouse or not, and goes"
+  echo "run 21: what floats over the page comes up over it, takes the mouse or not, stacks in order, and goes"
   rm -rf "$home"
   local page="file://$PWD/crates/app/tests/pages/home.html" name what
   LOINTAIN_EXTENSIONS="" launch 22 "3:open=$page,4:go=$page?two,5:overlay=status,5.8:overlay=status,6.5:overlays?=a,7:overlay=gone,8:overlay=hover,8.8:overlay=hover,9.5:overlays?=b,10:overlay=gone,10.5:overlay=nav,11.5:overlays?=c,12:overlay=gone,12.5:overlay=preview,14:overlays?=d,14.5:overlay=gone,15.5:overlay=peek,16.4:overlay=peek,17.2:overlays?=e,17.5:overlay=gone,18:key=cmd+w,19:overlays?=f"
@@ -757,6 +758,84 @@ run_21() {
   up e Peek false "the sidebar's peek too"
   up f Toast false "a notice too"
   if grep -E '\[poke\] overlay f ' "$log" | grep -v ' Toast ' | grep -q 'shown=true'; then bad "one stayed: $(grep -E '\[poke\] overlay f .*shown=true' "$log")"; else ok "each is gone once closed"; fi
+
+  # Multi-overlay z-order proof: read real WindowServer front-to-back order with several overlays up.
+  # The window shown last is in front; the toast goes back over the sidebar's peek when that rises.
+  local sdir="$out/sessions-21" sname="stack21" spid reader="$out/window-order-21"
+  rm -rf "$sdir"
+  # Built once, before anything that a clock takes away is on screen: it prints every window of one
+  # process, front first, in one reading.
+  if ! printf '%s\n' \
+    'import CoreGraphics' \
+    'let pid = Int32(CommandLine.arguments[1])!' \
+    'for w in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [] {' \
+    '  if (w[kCGWindowOwnerPID as String] as? Int32) == pid, let n = w[kCGWindowNumber as String] as? Int { print(n) }' \
+    '}' | swiftc -o "$reader" - 2>/dev/null; then
+    bad "could not build the window order reader"
+    return
+  fi
+  # A config file that does not parse raises a notice that stays until it is clicked, so no check
+  # races the four seconds an ordinary one lasts.
+  local shome
+  shome=$(LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh home "$sname" 2>/dev/null) || true
+  [ -n "$shome" ] && echo 'not a config file [' >"$shome/config.toml"
+  if LOINTAIN_SESSIONS_DIR="$sdir" LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_EXTENSIONS="" scripts/session.sh start "$sname" "$page" >/dev/null 2>&1; then
+    runs=$((runs + 1))
+    spid=$(cat "$sdir/$sname/pid" 2>/dev/null || true)
+    [ -n "$spid" ] && echo "$spid" >>"$out/apps"
+    check_stack() { # TAG "FRONT|BACK|WHAT"...   titles without "Lointain ", all read at once
+      local tag=$1 dump order pair front back what f b
+      shift
+      dump=$(LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "windows=$tag" 2>&1 || true)
+      order=$("$reader" "$spid" 2>/dev/null || true)
+      place_of() { # TITLE: its place from the front, 1 first, or nothing
+        local id
+        id=$(printf '%s\n' "$dump" | grep -F "[win $tag] " | grep -F "title=\"Lointain $1\"" | grep -F "vis=true" | sed -n 's/.*#\([0-9][0-9]*\) .*/\1/p' | head -n 1)
+        [ -n "$id" ] && printf '%s\n' "$order" | grep -n -x "$id" | cut -d: -f1
+      }
+      for pair in "$@"; do
+        IFS='|' read -r front back what <<<"$pair"
+        f=$(place_of "$front" || true)
+        b=$(place_of "$back" || true)
+        if [ -n "$f" ] && [ -n "$b" ] && [ "$f" -lt "$b" ]; then
+          ok "$what (WindowServer $f < $b)"
+        else
+          bad "$what ($front=${f:-not on screen} $back=${b:-not on screen}): $(printf '%s\n' "$dump" | grep -F "[win $tag] " | grep -F 'title="Lointain ')"
+        fi
+      done
+    }
+    poke() { LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "$@" >/dev/null 2>&1 || true; }
+    # A stand-in agent task, so its card stays open under what is opened over it.
+    poke "wait-loaded" "go=$page?two" "wait-loaded" "ask=sleep 60; finish Done."
+    sleep 1.2
+    poke "pill-open"
+    sleep 0.4
+    poke "overlay=preview"
+    sleep 0.6
+    check_stack g "link preview|toast|Link Preview opened after a notice is in front of it" \
+      "link preview|agent|and in front of the agent's card"
+    # The Back list, then the peek under it.
+    poke "overlay=gone" "overlay=nav"
+    sleep 0.6
+    check_stack h "navigation history|toast|the Back list opened after a notice is in front of it" \
+      "navigation history|agent|and in front of the agent's card"
+    poke "overlay=peek"
+    sleep 0.4
+    poke "overlay=peek"
+    sleep 0.4
+    check_stack i "toast|sidebar peek|a notice goes back over the sidebar's peek when that rises" \
+      "sidebar peek|navigation history|the peek, shown after the Back list, is in front of it" \
+      "sidebar peek|agent|and in front of the agent's card"
+    LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh stop "$sname" >/dev/null 2>&1 || true
+    if grep -qF 'background: took_focus=false showed_window=false' "$sdir/$sname/app.log" 2>/dev/null; then
+      ok "multi-overlay probe took no focus"
+    else
+      bad "multi-overlay probe focus check: $(tail -n 5 "$sdir/$sname/app.log" 2>/dev/null)"
+    fi
+    rm -rf "$sdir"
+  else
+    bad "multi-overlay session failed to start"
+  fi
 }
 
 run_22() {
