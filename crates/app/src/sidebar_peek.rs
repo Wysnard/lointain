@@ -499,8 +499,8 @@ pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
     }
 
     // 2. Place or detach the live interactive `Overlay::Peek` window (non-inline runs only).
-    //    `Host::PeekWindow` and higher-tier re-stacking (`NavHistory`, `Hover`, `Toast`, `Bar`)
-    //    are handled centrally by `OverlayRegistry::step_panel`.
+    //    `Host::PeekWindow`, and raising `Hover`, `Toast` and `Bar` back over the peek, are done by
+    //    `OverlayRegistry::step_panel`.
     let pres = panel_presentation(s);
     let _ = crate::place_panel_overlay(s, crate::Overlay::Peek, pres, clock, tx);
 }

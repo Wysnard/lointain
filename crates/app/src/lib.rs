@@ -474,7 +474,7 @@ pub(crate) fn place_panel_overlay(
     s.overlays.step_panel(o, pres, clock, &mut placer)
 }
 
-/// Runs `place_one` for every child overlay in exact ascending [`Overlay::STACK_ORDER`].
+/// Runs `place_one` for every overlay in [`Overlay::PLACE_ORDER`].
 fn place_child_overlays_with(
     s: &mut State,
     clock: f64,
@@ -482,27 +482,27 @@ fn place_child_overlays_with(
     mut place_one: impl FnMut(&mut State, Overlay, f64, &mut Tx) -> bool,
 ) -> bool {
     let mut changed = false;
-    for o in Overlay::STACK_ORDER {
+    for o in Overlay::PLACE_ORDER {
         changed |= place_one(s, o, clock, tx);
     }
     changed
 }
 
-/// Places every child overlay in exact ascending [`Overlay::STACK_ORDER`] so a page switch or
-/// display resync re-attaches all visible overlays in one pass with zero duplicate raises.
+/// Places the child overlays in [`Overlay::PLACE_ORDER`]: what is shown on the same frame stacks in
+/// that order, and the bar, synced here once more, goes back over what a page switch or a display
+/// change raised. True when a panel whose view reads its place moved.
 fn place_child_overlays(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     place_child_overlays_with(s, clock, tx, |s, o, clock, tx| match o {
         Overlay::Preview => { place_link_preview(s, clock, tx); false }
         Overlay::Peek => { sidebar_peek::place_overlay(s, clock, tx); false }
         Overlay::NavHistory => { place_nav_history_overlay(s, clock, tx); false }
+        Overlay::Hover => { place_hover_overlay(s, tx); false }
+        Overlay::Status => { link_status::place_overlay(s, tx); false }
         Overlay::Agent => place_agent(s, tx),
         Overlay::Report => place_report(s, clock, tx),
         Overlay::Toast => { place_toast(s, clock, tx); false }
-        Overlay::Hover => { place_hover_overlay(s, tx); false }
-        Overlay::Status => { link_status::place_overlay(s, tx); false }
-        Overlay::Drag => { place_hud_overlay(s, Overlay::Drag, drag_presentation(s), tx); false }
         Overlay::Bar => { sync_bar_overlay(s, false, tx); false }
-        Overlay::Quick => unreachable!("standalone Quick is placed outside STACK_ORDER"),
+        Overlay::Drag | Overlay::Quick => unreachable!("placed outside PLACE_ORDER"),
     })
 }
 
@@ -637,6 +637,8 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         changed = true;
     }
     changed |= spaces_footer::rest(s, clock, tx);
+    sync_bar_overlay(s, false, tx);
+    place_hud_overlay(s, Overlay::Drag, drag_presentation(s), tx);
     // A plain load first: an idle frame reads the flags without writing to them.
     if HAS_SUGGESTER.load(Ordering::Relaxed) && HAS_SUGGESTER.swap(false, Ordering::Acquire) {
         s.suggester = SUGGESTER.with(|c| c.borrow_mut().take());
@@ -803,7 +805,6 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     place_page(s);
     // Standalone external window (outside the main browser window's child stack).
     place_quick_preview(s, tx);
-    // Child overlays placed in exact ascending Overlay::STACK_ORDER.
     changed |= place_child_overlays(s, clock, tx);
     step_shadows(s, clock, tx);
     reclaim_idle_overlays(s, clock, tx);
@@ -1245,12 +1246,19 @@ fn mark_overlays_unattached(s: &mut State) {
     s.overlays.mark_all_child_unattached();
 }
 
+/// Marks child overlays unattached on display configuration changes, requesting a one-shot
+/// keyboard refocus on `Overlay::Bar` only when an active confirm dialog is open while Lointain
+/// is the frontmost app (other `Bar` modals already recover focus via `settle_focus`).
+fn handle_display_resync(s: &mut State) {
+    s.overlays.mark_display_resync(s.confirm.is_some() && s.engine.app_active());
+}
+
 fn place_page(s: &mut State) {
     if !s.engine_live {
         return;
     }
     if lointain_engine::take_overlays_need_resync() {
-        mark_overlays_unattached(s);
+        handle_display_resync(s);
     }
     if s.welcome.open {
         let hidden = (None, [0.0, 0.0, 1.0, 1.0], None);
@@ -2074,8 +2082,8 @@ mod overlay_caller_tests {
 
     #[test]
     fn placement_loop_order_report_keys_and_quick_hide_hold() {
-        // 1. `place_child_overlays_with` visits every child overlay in exact ascending STACK_ORDER
-        //    and OR-combines changed flags.
+        // 1. `place_child_overlays_with` visits `PLACE_ORDER` in order and OR-combines changed
+        //    flags.
         let mut rt = rune::Runtime::new(State::demo(), agent_pill::overlay_view, (700.0, 480.0), rune::Env::new(true, 1.0));
         let mut visited = Vec::new();
         let mut changed = false;
@@ -2085,7 +2093,7 @@ mod overlay_caller_tests {
                 o == Overlay::Report
             });
         });
-        assert_eq!(visited.as_slice(), &Overlay::STACK_ORDER, "child placement loop must follow STACK_ORDER");
+        assert_eq!(visited.as_slice(), &Overlay::PLACE_ORDER, "child placement loop must follow PLACE_ORDER");
         assert!(changed);
 
         // 2. `grant_overlay_keys` refuses without consuming `report::asks_for_keys` when ineligible
@@ -2122,6 +2130,35 @@ mod overlay_caller_tests {
         assert!(
             replay.borrow().host.iter().any(|h| matches!(h, Host::ShowPreview { host_window: 77, tab: None, .. })),
             "hide_quick_window detaches Quick CEF preview host"
+        );
+
+        // 4. `handle_display_resync` requests one-shot Bar refocus ONLY when a confirm dialog is
+        //    open AND Lointain is the active app (never in the background or for non-confirm modals).
+        let (engine, replay) = lointain_engine::seam::Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.engine = engine;
+        s.confirm = Some(confirm::SpaceConfirm::EndPrivate { return_focus: None });
+        replay.borrow_mut().world.app_active = false;
+        handle_display_resync(&mut s);
+        assert!(
+            !s.overlays.bar_refocus_on_resync(),
+            "background display resync with confirm open must NOT request keyboard focus"
+        );
+        replay.borrow_mut().world.app_active = true;
+        handle_display_resync(&mut s);
+        assert!(
+            s.overlays.bar_refocus_on_resync(),
+            "active display resync with confirm open must request one-shot Bar refocus"
+        );
+        let (engine2, replay2) = lointain_engine::seam::Replay::shared(vec![]);
+        let mut s2 = State::demo();
+        s2.engine = engine2;
+        s2.bar.open = true;
+        replay2.borrow_mut().world.app_active = true;
+        handle_display_resync(&mut s2);
+        assert!(
+            !s2.overlays.bar_refocus_on_resync(),
+            "display resync without confirm open leaves focus recovery to bar/menu settle_focus"
         );
     }
 }

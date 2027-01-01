@@ -758,60 +758,70 @@ run_21() {
   up f Toast false "a notice too"
   if grep -E '\[poke\] overlay f ' "$log" | grep -v ' Toast ' | grep -q 'shown=true'; then bad "one stayed: $(grep -E '\[poke\] overlay f .*shown=true' "$log")"; else ok "each is gone once closed"; fi
 
-  # Multi-overlay z-order proof: read real WindowServer front-to-back order with two overlays up at once.
-  local sdir="$out/sessions-21" sname="stack21" spid
+  # Multi-overlay z-order proof: read real WindowServer front-to-back order with several overlays up.
+  # The window shown last is in front; the toast goes back over the sidebar's peek when that rises.
+  local sdir="$out/sessions-21" sname="stack21" spid reader="$out/window-order-21"
   rm -rf "$sdir"
-  if LOINTAIN_SESSIONS_DIR="$sdir" LOINTAIN_EXTENSIONS="" scripts/session.sh start "$sname" "$page" >/dev/null 2>&1; then
+  # Built once, before anything that a clock takes away is on screen: it prints every window of one
+  # process, front first, in one reading.
+  if ! printf '%s\n' \
+    'import CoreGraphics' \
+    'let pid = Int32(CommandLine.arguments[1])!' \
+    'for w in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [] {' \
+    '  if (w[kCGWindowOwnerPID as String] as? Int32) == pid, let n = w[kCGWindowNumber as String] as? Int { print(n) }' \
+    '}' | swiftc -o "$reader" - 2>/dev/null; then
+    bad "could not build the window order reader"
+    return
+  fi
+  if LOINTAIN_SESSIONS_DIR="$sdir" LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_EXTENSIONS="" scripts/session.sh start "$sname" "$page" >/dev/null 2>&1; then
     runs=$((runs + 1))
     spid=$(cat "$sdir/$sname/pid" 2>/dev/null || true)
     [ -n "$spid" ] && echo "$spid" >>"$out/apps"
-    check_stack() { # TAG FRONT_TITLE BACK_TITLE WHAT
-      local dump f_id b_id res
-      dump=$(LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "windows=$1" 2>&1 || true)
-      f_id=$(printf '%s\n' "$dump" | grep -F "[win $1] " | grep -F "title=\"$2\"" | grep -F "vis=true" | sed -n 's/.*#\([0-9][0-9]*\) .*/\1/p' | head -n 1)
-      b_id=$(printf '%s\n' "$dump" | grep -F "[win $1] " | grep -F "title=\"$3\"" | grep -F "vis=true" | sed -n 's/.*#\([0-9][0-9]*\) .*/\1/p' | head -n 1)
-      if [ -z "$f_id" ] || [ -z "$b_id" ] || [ -z "$spid" ]; then
-        bad "$4 (front=#$f_id back=#$b_id): $(printf '%s\n' "$dump" | grep -F "[win $1] " | grep -F 'title="Lointain ')"
-        return
-      fi
-      res=$(swift -e '
-        import CoreGraphics
-        let pid = Int32(CommandLine.arguments[1])!
-        let fId = Int(CommandLine.arguments[2])!
-        let bId = Int(CommandLine.arguments[3])!
-        let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-        var fi: Int? = nil, bi: Int? = nil
-        for (i, w) in all.enumerated() {
-          if (w[kCGWindowOwnerPID as String] as? Int32) == pid,
-             let num = w[kCGWindowNumber as String] as? Int {
-            if num == fId && fi == nil { fi = i }
-            if num == bId && bi == nil { bi = i }
-          }
-        }
-        if let f = fi, let b = bi, f < b { print("OK \(f) < \(b)") }
-        else { print("BAD front=\(String(describing: fi)) back=\(String(describing: bi))") }
-      ' "$spid" "$f_id" "$b_id" 2>&1 || true)
-      case "$res" in
-        OK\ *) ok "$4 (WindowServer ${res#OK })" ;;
-        *) bad "$4 (#$f_id vs #$b_id: $res)" ;;
-      esac
+    check_stack() { # TAG "FRONT|BACK|WHAT"...   titles without "Lointain ", all read at once
+      local tag=$1 dump order pair front back what f b
+      shift
+      dump=$(LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "windows=$tag" 2>&1 || true)
+      order=$("$reader" "$spid" 2>/dev/null || true)
+      place_of() { # TITLE: its place from the front, 1 first, or nothing
+        local id
+        id=$(printf '%s\n' "$dump" | grep -F "[win $tag] " | grep -F "title=\"Lointain $1\"" | grep -F "vis=true" | sed -n 's/.*#\([0-9][0-9]*\) .*/\1/p' | head -n 1)
+        [ -n "$id" ] && printf '%s\n' "$order" | grep -n -x "$id" | cut -d: -f1
+      }
+      for pair in "$@"; do
+        IFS='|' read -r front back what <<<"$pair"
+        f=$(place_of "$front" || true)
+        b=$(place_of "$back" || true)
+        if [ -n "$f" ] && [ -n "$b" ] && [ "$f" -lt "$b" ]; then
+          ok "$what (WindowServer $f < $b)"
+        else
+          bad "$what ($front=${f:-not on screen} $back=${b:-not on screen}): $(printf '%s\n' "$dump" | grep -F "[win $tag] " | grep -F 'title="Lointain ')"
+        fi
+      done
     }
-    # Navigate first tab so Back list has history, open a second tab and close it -> Toast rises,
-    # then open Link Preview beneath Toast.
-    LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "wait-loaded" "go=$page?two" "wait-loaded" "open=$page?three" "wait-loaded" "key=cmd+w" >/dev/null 2>&1 || true
-    sleep 0.5
-    LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "overlay=preview" >/dev/null 2>&1 || true
-    sleep 0.5
-    check_stack g "Lointain toast" "Lointain link preview" "Toast stays in front when Link Preview opens beneath it"
-    # Close preview, open Back list (NavHistory), then raise Peek beneath both NavHistory and Toast.
-    LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "overlay=gone" "overlay=nav" >/dev/null 2>&1 || true
+    poke() { LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "$@" >/dev/null 2>&1 || true; }
+    # A stand-in agent task, so its card stays open under what is opened over it.
+    poke "wait-loaded" "go=$page?two" "wait-loaded" "ask=sleep 60; finish Done."
+    sleep 1.2
+    poke "pill-open" "open=$page?three" "wait-loaded" "key=cmd+w"
     sleep 0.4
-    LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "overlay=peek" >/dev/null 2>&1 || true
+    poke "overlay=preview"
+    sleep 0.6
+    check_stack g "link preview|toast|Link Preview opened after a notice is in front of it" \
+      "link preview|agent|and in front of the agent's card"
+    # A fresh notice, then the Back list, then the peek under both.
+    poke "overlay=gone" "open=$page?four" "wait-loaded" "key=cmd+w"
+    sleep 0.3
+    poke "overlay=nav"
     sleep 0.5
-    LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh poke "$sname" "overlay=peek" >/dev/null 2>&1 || true
+    check_stack h "navigation history|toast|the Back list opened after a notice is in front of it" \
+      "navigation history|agent|and in front of the agent's card"
+    poke "overlay=peek"
     sleep 0.4
-    check_stack h "Lointain navigation history" "Lointain sidebar peek" "Back list stays in front when Peek rises beneath it"
-    check_stack h "Lointain toast" "Lointain navigation history" "Toast stays in front of Back list when Peek rises beneath both"
+    poke "overlay=peek"
+    sleep 0.3
+    check_stack i "toast|sidebar peek|a notice goes back over the sidebar's peek when that rises" \
+      "sidebar peek|navigation history|the peek, shown after the Back list, is in front of it" \
+      "sidebar peek|agent|and in front of the agent's card"
     LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh stop "$sname" >/dev/null 2>&1 || true
     if grep -qF 'background: took_focus=false showed_window=false' "$sdir/$sname/app.log" 2>/dev/null; then
       ok "multi-overlay probe took no focus"

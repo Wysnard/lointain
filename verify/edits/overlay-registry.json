@@ -1,7 +1,7 @@
 [
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "    pub const fn is_child(self) -> bool {\n        self.stack_tier().is_some()\n    }",
+    "find": "    pub const fn is_child(self) -> bool {\n        self.stacking().is_some()\n    }",
     "replace": "    pub const fn is_child(self) -> bool {\n        true\n    }",
     "why": "Treat standalone Quick window as a child overlay"
   },
@@ -169,8 +169,8 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "    pub fn mark_all_child_unattached(&mut self) {\n        for o in Overlay::STACK_ORDER {\n            self.slot_mut(o).attached = false;\n        }\n    }",
-    "replace": "    pub fn mark_all_child_unattached(&mut self) {\n        for o in Overlay::STACK_ORDER {\n            if o == Overlay::Preview {\n                self.slot_mut(o).rect = None;\n            }\n            self.slot_mut(o).attached = false;\n        }\n    }",
+    "find": "    pub fn mark_all_child_unattached(&mut self) {\n        for o in Overlay::ALL.into_iter().filter(|o| o.is_child()) {\n            self.slot_mut(o).attached = false;\n        }\n    }",
+    "replace": "    pub fn mark_all_child_unattached(&mut self) {\n        for o in Overlay::ALL.into_iter().filter(|o| o.is_child()) {\n            if o == Overlay::Preview {\n                self.slot_mut(o).rect = None;\n            }\n            self.slot_mut(o).attached = false;\n        }\n    }",
     "why": "Clear Preview rect on mark_all_child_unattached (re-introduces hide-after-unattach bug)"
   },
   {
@@ -193,33 +193,33 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        let Some(base_rank) = raised.stack_rank() else { return };\n        let mut cached_bounds: Option<[f64; 4]> = None;\n        for &o in &Overlay::STACK_ORDER[base_rank + 1..] {",
-    "replace": "        let Some(_base_rank) = raised.stack_rank() else { return };\n        let mut cached_bounds: Option<[f64; 4]> = None;\n        for &o in &Overlay::STACK_ORDER[Overlay::STACK_ORDER.len()..] {",
-    "why": "Skip restack_above completely when a lower-tier overlay raises"
+    "find": "if !o.stays_over(raised) || !self.slot(o).attached {",
+    "replace": "if true || !o.stays_over(raised) {",
+    "why": "Raise nothing back after a raise"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        for &o in &Overlay::STACK_ORDER[base_rank + 1..] {\n            match o.kind() {",
-    "replace": "        for &o in &Overlay::STACK_ORDER[base_rank + 1..] {\n            if o.stack_tier() <= raised.stack_tier() {\n                continue;\n            }\n            match o.kind() {",
-    "why": "Skip within-tier restacking in restack_above so Toast can cover Drag or Agent can cover Report"
+    "find": "if !o.stays_over(raised) || !self.slot(o).attached {",
+    "replace": "if o == raised || !self.slot(o).attached {",
+    "why": "Raise every other child window after a raise, not only what stays over it"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "                        self.slot_mut(o).attached = false;\n                        self.emit_panel_host_binding(o, false, None, placer);",
-    "replace": "                        self.slot_mut(o).attached = false;",
-    "why": "Skip emitting detached PeekWindow/NavHistoryWindow(None) when restack_above place fails"
+    "find": "            Some(Stacking::OverPeek) => matches!(raised, Overlay::Peek),",
+    "replace": "            Some(Stacking::OverPeek) => false,",
+    "why": "Let the sidebar peek cover the toast and the hover card"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "                        if placer.place(Overlay::Bar, w, Some(rect), true) {\n                            self.bar.over = Some(rect);\n                        } else {",
-    "replace": "                        if false && placer.place(Overlay::Bar, w, Some(rect), true) {\n                            self.bar.over = Some(rect);\n                        } else {",
-    "why": "Skip re-raising Bar on top in restack_above when a lower overlay rises"
+    "find": "            Some(Stacking::OverAll) => raised.is_child() && !raised.is_bar(),",
+    "replace": "            Some(Stacking::OverAll) => false,",
+    "why": "Let a child window raised later cover the bar"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "                        if placer.place(Overlay::Bar, w, Some(rect), true) {\n                            self.bar.over = Some(rect);\n                        } else {\n                            self.slot_mut(Overlay::Bar).attached = false;\n                        }",
-    "replace": "                        if placer.place(Overlay::Bar, w, Some(rect), true) {\n                            let n = w.window_number();\n                            self.bar.over = Some(rect);\n                            if let Some(n) = n { placer.host(OverlayHostEffect::BarOverlay(n, true)); }\n                        } else {\n                            self.slot_mut(Overlay::Bar).attached = false;\n                        }",
-    "why": "Reintroduce BarOverlay(n, true) / makeKeyWindow() focus steal from another app inside restack_above"
+    "find": "            } else if o.is_bar() {\n                self.bar.over = Some(rect);\n",
+    "replace": "            } else if o.is_bar() {\n                self.bar.over = Some(rect);\n                if let Some(n) = self.window_number(o) {\n                    placer.host(OverlayHostEffect::BarOverlay(n, true));\n                }\n",
+    "why": "Ask for the bar's keys again when it only goes back on top"
   },
   {
     "file": "crates/app/src/lib.rs",
@@ -319,9 +319,9 @@
   },
   {
     "file": "crates/app/src/lib.rs",
-    "find": "    for o in Overlay::STACK_ORDER {\n        changed |= place_one(s, o, clock, tx);\n    }",
-    "replace": "    for o in Overlay::STACK_ORDER.into_iter().rev() {\n        changed |= place_one(s, o, clock, tx);\n    }",
-    "why": "Reverse child overlay placement loop order in place_child_overlays_with"
+    "find": "    for o in Overlay::PLACE_ORDER {\n        changed |= place_one(s, o, clock, tx);\n    }",
+    "replace": "    for o in Overlay::PLACE_ORDER.into_iter().rev() {\n        changed |= place_one(s, o, clock, tx);\n    }",
+    "why": "Reverse the order the child overlays are placed in"
   },
   {
     "file": "crates/app/src/report.rs",
@@ -334,5 +334,47 @@
     "find": "        let engine = self.engine.as_mut();\n        self.overlays.hide_standalone(crate::Overlay::Quick, |fx| crate::apply_overlay_host_effect(engine, fx));",
     "replace": "        let _ = self.engine.as_mut();",
     "why": "Skip OverlayRegistry::hide_standalone in State::hide_quick_window"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let claim_keys = !self.bar.up || refocus || self.bar.refocus_on_resync;",
+    "replace": "        let claim_keys = !self.bar.up || refocus;",
+    "why": "Drop one-shot display-resync confirm refocus in sync_bar"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "    s.overlays.mark_display_resync(s.confirm.is_some() && s.engine.app_active());",
+    "replace": "    s.overlays.mark_display_resync(s.confirm.is_some());",
+    "why": "Drop app_active guard in handle_display_resync so background display resync steals focus"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        if final_attached && (need_attach || o == Overlay::Peek) {",
+    "replace": "        if final_attached && need_attach {",
+    "why": "Leave the peek over the toast when it only moved"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        if final_attached && (need_attach || o == Overlay::Peek) {",
+    "replace": "        if final_attached {",
+    "why": "Restack after any panel that only moved"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "            if !placer.place(o, w, Some(rect), true) {\n                self.slot_mut(o).attached = false;\n",
+    "replace": "            if !placer.place(o, w, Some(rect), true) {\n",
+    "why": "Keep a window marked attached when raising it again failed"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "            } else if o.is_bar() {\n                self.bar.over = Some(rect);\n",
+    "replace": "            } else if o.is_bar() {\n",
+    "why": "Forget the bar's new size when a raise also resizes it"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        Overlay::Status,\n        Overlay::Agent,\n        Overlay::Report,\n        Overlay::Toast,\n        Overlay::Bar,\n",
+    "replace": "        Overlay::Status,\n        Overlay::Toast,\n        Overlay::Agent,\n        Overlay::Report,\n        Overlay::Bar,\n",
+    "why": "Place the agent's card after the toast, so a card shown on the same frame covers it"
   }
 ]
