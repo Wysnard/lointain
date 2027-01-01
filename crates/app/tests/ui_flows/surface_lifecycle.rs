@@ -1,0 +1,1457 @@
+//! Track B1 — Interactive surface lifecycle characterization:
+//! - Pending vs visible state phases (`nav_history`, `site_info`, `switcher`, `copy_hint`, `zoom_popover`, `peek`)
+//! - Complete `crate::on_key` Escape precedence chain (every layer including `agent_pill`, `welcome`,
+//!   shortcut recording, `settings`, and `history`)
+//! - Nested multi-Escape sub-steps & IME preedit guards
+//! - Dismissal vs cancellation cleanup & `pending_move`/`queued_moves`
+//! - Focus restoration vs quiet teardown
+//! - Navigation / Space switch / Private boundary teardown
+//! - Non-modal & supporting surface coexistence
+
+use crate::common::*;
+use lointain::nav_history::{self, NavDirection};
+use lointain::sidebar_keys;
+use lointain::sidebar_peek;
+use lointain::state::{BarMode, State};
+use lointain::tab_menu::{Section as TabMenuSection, entries as tab_menu_entries};
+use lointain_core::Section;
+use lointain_engine::seam::{Command, Host, Replay};
+use lointain_engine::{Event, PeekSignal, SitePermission};
+use rune::{Key, KeyEvent, Mods, Tx};
+
+// ---- Pending vs visible state lifecycle ---------------------------------------------------------
+
+#[test]
+fn pending_vs_visible_states_distinguish_armed_loading_and_shown_phases() {
+    // 1. `nav_history`: PendingOpen (350ms dwell) -> Open+Loading -> Visible (`Host::NavHistoryOpen`).
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        rt.state.nav.entry(tab).or_default().back = true;
+
+        rt.update(|s, tx| nav_history::on_arrow_hover(s, NavDirection::Back, true, true, false, tx));
+        assert!(rt.state.nav_history.pending_open.is_some());
+        assert!(!rt.state.nav_history.is_open() && !rt.state.nav_history.is_visible());
+        assert!(!replay.borrow().sent.iter().any(|c| matches!(c, Command::NavHistory { .. })));
+
+        assert!(rt.state.close_nav_history());
+        assert!(rt.state.nav_history.pending_open.is_none());
+
+        rt.update(|s, tx| nav_history::on_arrow_hover(s, NavDirection::Back, true, true, false, tx));
+        rt.frame(0.40);
+        assert!(rt.state.nav_history.is_open() && !rt.state.nav_history.is_visible());
+        let req = rt.state.nav_history.open.as_ref().unwrap().req;
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::NavHistory { tab: t, req: r } if *t == tab.0 && *r == req)));
+        assert!(!replay.borrow().host.iter().any(|h| matches!(h, Host::NavHistoryOpen(true))));
+
+        assert!(!rt.state.on_nav_history_event(tab.0, req + 99, 1, nav_entries()));
+        assert!(!rt.state.nav_history.is_visible());
+        assert!(rt.state.on_nav_history_event(tab.0, req, 1, nav_entries()));
+        assert!(rt.state.nav_history.is_visible());
+        assert!(replay.borrow().host.iter().any(|h| matches!(h, Host::NavHistoryOpen(true))));
+
+        assert!(rt.state.close_nav_history());
+        assert_eq!(
+            replay.borrow().host.iter().rev().find_map(|h| match h { Host::NavHistoryOpen(v) => Some(*v), _ => None }),
+            Some(false)
+        );
+    }
+
+    // 2. `site_info`: monotonic `site_info_req` + `Command::InspectSite`.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        rt.update(|s, tx| s.toggle_site_info(tx));
+        let req1 = rt.state.site_info_req;
+        assert!(req1 >= 1 && rt.state.site_info.as_ref().is_some_and(|i| i.req == req1 && i.permissions.is_none()));
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::InspectSite { req, .. } if *req == req1)));
+        rt.update(|s, tx| s.toggle_site_info(tx));
+        assert!(rt.state.site_info.is_none());
+        rt.update(|s, tx| s.toggle_site_info(tx));
+        assert!(rt.state.site_info_req > req1);
+    }
+
+    // 3. `switcher`: `Armed` (< 140ms) vs `Visible` (>= 140ms), plus `Host::SwitcherActive`.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let original = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| lointain::switcher::step(s, false, tx));
+        assert!(rt.state.switcher.is_active() && !rt.state.switcher.is_visible());
+        assert!(replay.borrow().host.iter().any(|h| matches!(h, Host::SwitcherActive(true))));
+        rt.update(|s, tx| lointain::switcher::commit(s, tx));
+        assert!(!rt.state.switcher.is_active() && rt.state.b.current().active != Some(original));
+        assert_eq!(
+            replay.borrow().host.iter().rev().find_map(|h| match h { Host::SwitcherActive(v) => Some(*v), _ => None }),
+            Some(false)
+        );
+    }
+
+    // 4. `copy_hint`: real hover arming -> Pending (< 650ms, does NOT swallow Escape) vs crossing
+    //    the real 650ms delay -> Visible (>= 650ms, consumes Escape and preserves toast below).
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        rt.state.notify_success("Toast below pending hint");
+        rt.update(|s, tx| lointain::copy_hint::on_hover(s, true, tx));
+        assert!(rt.state.copy_hint.is_pending() && !rt.state.copy_hint.is_visible());
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.copy_hint.is_active(), "pending copy_hint cleared on Escape");
+        assert!(rt.state.visible_toast().is_none(), "pending copy_hint does NOT swallow Escape");
+
+        // Leave and re-enter hover cleanly, then advance real virtual clock past 650ms DELAY_SECS.
+        rt.update(|s, tx| {
+            lointain::copy_hint::on_hover(s, false, tx);
+            s.notify_success("Toast below visible hint");
+            lointain::copy_hint::on_hover(s, true, tx);
+        });
+        assert!(rt.state.copy_hint.is_pending());
+        rt.frame(0.70);
+        assert!(rt.state.copy_hint.is_visible(), "crossing real 650ms delay transitions copy_hint to Visible");
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.copy_hint.is_active(), "Escape dismisses visible copy_hint");
+        assert!(rt.state.visible_toast().is_some(), "visible copy_hint consumes Escape, keeping toast alive");
+    }
+
+    // 5. `zoom_popover` 1.5s `auto_dismiss` timer expiry vs `Key::Tab` `keyboard_active` pause.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| s.open_zoom_popover(tab, true, tx));
+        rt.frame(1.6);
+        assert!(rt.state.zoom_popover.is_none(), "auto_dismiss zoom popover closes after 1.5s");
+
+        rt.update(|s, tx| s.open_zoom_popover(tab, true, tx));
+        press(&mut rt, Key::Tab);
+        assert!(rt.state.zoom_popover.as_ref().is_some_and(|p| p.keyboard_active && p.dismiss_at.is_none()));
+        rt.frame(2.0);
+        assert!(rt.state.zoom_popover.is_some(), "keyboard_active pauses zoom popover auto_dismiss");
+    }
+
+    // 6. `peek`: `PendingReveal` (190ms) -> `Visible` -> `PendingHide` (310ms) -> `Hidden`.
+    {
+        let mut rt = main_runtime(|s| {
+            s.sidebar = false;
+            s.sidebar_shown = 0.0;
+        }, STANDARD);
+        rt.update(|s, tx| {
+            sidebar_peek::on_signal(s, PeekSignal::EdgeEnter, tx);
+        });
+        assert!(rt.state.peek.is_pending_reveal() && !rt.state.peek.is_visible());
+        rt.frame(0.25);
+        assert!(rt.state.peek.is_visible());
+        rt.update(|s, tx| {
+            sidebar_peek::on_signal(s, PeekSignal::EdgeLeave, tx);
+        });
+        assert!(rt.state.peek.is_pending_hide());
+        rt.frame(0.40);
+        assert!(!rt.state.peek.is_active());
+    }
+}
+
+// ---- Complete crate::on_key Escape precedence chain ---------------------------------------------
+
+#[test]
+fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
+    // Exercises EVERY Escape layer in `crates/app/src/lib.rs::on_key` from top to bottom:
+    //   Part A: `link_preview` > `agent_pill` (gated on `tab_menu.is_none() && page_menu.is_none()`) > `renaming`,
+    //           and `tab_menu` / `page_menu` > `agent_pill`.
+    //   Part B (numbered 1-24 matching the assertions below):
+    //     1. confirm -> 2. switcher -> 3. bar -> 4. link_preview -> 5. tab_menu -> 6. page_menu ->
+    //     7. renaming -> 8. creating_space -> 9. folder_editor -> 10a/10b/10c. welcome (passes Esc
+    //     through!) -> shortcut recording (`ext_manager.recording_shortcut`, `settings.recording_key`) ->
+    //     11. site_info -> 12. zoom_popover -> 13. nav_history -> 14. downloads_drawer ->
+    //     15. copy_hint -> 16. hover_preview -> 17. drag (unpauses sidebar_keys) -> 18. sidebar_keys ->
+    //     19. tab_selection -> 20. peek -> 21. settings::on_key -> 22. history::on_key ->
+    //     23. toast -> 24. private_info_open.
+    let esc = |s: &mut State| {
+        let mut tx = Tx::default();
+        let ev = KeyEvent { key: Key::Escape, mods: Mods::default() };
+        assert!(lointain::on_key(s, &ev, &mut tx), "Escape must be consumed");
+    };
+
+    // Part A: `agent_pill` sits directly between `link_preview` and `tab_menu` — gated on
+    // `tab_menu.is_none() && page_menu.is_none()` (so `tab_menu`/`page_menu` beat `agent_pill`,
+    // while `agent_pill` beats `renaming` and everything below it).
+    {
+        let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+        send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+        assert!(lointain::agent_pill::card_open(&rt.state) && lointain::agent_pill::has_keys(&rt.state));
+        let tab = rt.state.b.current().active.unwrap();
+        let sp = rt.state.b.active_space;
+        // Stack `link_preview` above and `renaming` below; keep menus closed.
+        rt.state.link_preview = Some(lointain::link_preview::LinkPreview {
+            key: lointain_engine::LINK_PREVIEW_BASE + 90,
+            source_tab: Some(tab),
+            source_space: sp,
+            private: false,
+            jar: 0,
+            url: "https://example.org/p".into(),
+            title: "P".into(),
+            loading: false,
+            secure: true,
+            failed: false,
+            demo: None,
+        });
+        rt.state.renaming = Some((sp, rune::TextEdit::new("Personal")));
+        // 1st Esc closes `link_preview` before `agent_pill`.
+        esc(&mut rt.state);
+        assert!(rt.state.link_preview.is_none() && lointain::agent_pill::card_open(&rt.state));
+        // 2nd Esc shrinks `agent_pill` before `renaming`.
+        esc(&mut rt.state);
+        assert!(!lointain::agent_pill::card_open(&rt.state) && rt.state.renaming.is_some());
+
+        // When `tab_menu` or `page_menu` IS open, the menu beats `agent_pill` because `lib.rs` gates
+        // `agent_pill::key_beside` on `s.tab_menu.is_none() && s.page_menu.is_none()`.
+        rt.state.renaming = None;
+        send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
+        rt.frame(1.0 / 60.0);
+        assert!(lointain::agent_pill::card_open(&rt.state));
+        rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], format!("tab-{}", tab.0), true);
+        esc(&mut rt.state);
+        assert!(rt.state.tab_menu.is_none() && lointain::agent_pill::card_open(&rt.state), "tab_menu beats agent_pill");
+
+        rt.state.page_menu = Some(lointain::page_menu::PageMenu {
+            ctx: page_menu_at(61, tab.0),
+            tab,
+            section: lointain::page_menu::Section::Root,
+            keys: Default::default(),
+            blurred: None,
+        });
+        esc(&mut rt.state);
+        assert!(rt.state.page_menu.is_none() && lointain::agent_pill::card_open(&rt.state), "page_menu beats agent_pill");
+    }
+
+    // Part B: Full stack unwind across all remaining layers in `crate::on_key`.
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+    let active_tab = rt.state.b.current().active.unwrap();
+    let other_tab = rt.state.b.current().tabs.iter().copied().find(|&t| t != active_tab).unwrap();
+    let active_space = rt.state.b.active_space;
+    let preview_key = lointain_engine::LINK_PREVIEW_BASE + 77;
+
+    {
+        let mut tx = Tx::default();
+        sidebar_keys::toggle(&mut rt.state, &mut tx);
+        assert!(rt.state.sidebar_keys.is_on());
+    }
+    rt.state.confirm = Some(lointain::confirm::SpaceConfirm::Archive { space: active_space, return_focus: None });
+    lointain::switcher::show_for_scene(&mut rt.state, 1);
+    rt.state.bar.open = true;
+    rt.state.bar.mode = BarMode::NewTab;
+    rt.state.link_preview = Some(lointain::link_preview::LinkPreview {
+        key: preview_key,
+        source_tab: Some(active_tab),
+        source_space: active_space,
+        private: false,
+        jar: 0,
+        url: "https://example.org/p".into(),
+        title: "Preview".into(),
+        loading: false,
+        secure: true,
+        failed: false,
+        demo: None,
+    });
+    rt.state.open_tab_menu_at(active_tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], format!("tab-{}", active_tab.0), true);
+    rt.state.page_menu = Some(lointain::page_menu::PageMenu {
+        ctx: page_menu_at(55, active_tab.0),
+        tab: active_tab,
+        section: lointain::page_menu::Section::Root,
+        keys: Default::default(),
+        blurred: None,
+    });
+    rt.state.renaming = Some((active_space, rune::TextEdit::new("Personal")));
+    rt.state.creating_space = Some(rune::TextEdit::new("Draft"));
+    rt.state.folder_editor = Some(lointain::state::FolderEditor {
+        folder: None,
+        section: Section::Regular,
+        initial_tabs: vec![],
+        input: rune::TextEdit::new("Docs"),
+        error: None,
+    });
+    rt.state.welcome.open = true;
+    rt.state.settings.recording_key = Some("bar.open".into());
+    rt.state.ext_manager.recording_shortcut = Some(("ext-demo".into(), "_execute_action".into()));
+    rt.state.site_info = Some(lointain::site_info::SiteInfo {
+        tab: active_tab,
+        origin: "https://example.com".into(),
+        url: "https://example.com".into(),
+        host: "example.com".into(),
+        private: false,
+        secure: true,
+        req: 1,
+        step: lointain::site_info::Step::Overview,
+        open_perm: None,
+        options: Default::default(),
+        permissions: None,
+        cookies: None,
+        storage_bytes: None,
+        clearing: false,
+        cleared: false,
+        error: None,
+        space: None,
+    });
+    rt.state.seed_zoom(125, true, true, true);
+    rt.state.nav.entry(active_tab).or_default().back = true;
+    rt.state.nav_history.open = Some(nav_history::OpenNavMenu {
+        tab: active_tab,
+        dir: NavDirection::Back,
+        req: 1,
+        anchor: [162.0, 5.0, 28.0, 28.0],
+        strip: false,
+        items: vec![nav_history::NavItem {
+            entry_id: 1,
+            url: "https://prev.example/".into(),
+            title: "Prev".into(),
+            host: "prev.example".into(),
+            monogram: "P".into(),
+        }],
+        loading: false,
+        keys: Default::default(),
+        keyboard_driven: false,
+        popover_hovered: false,
+        arrow_hovered: None,
+    });
+    rt.state.downloads_drawer.open = true;
+    rt.state.copy_hint.show_for_scene(active_tab, rt.state.b.tab(active_tab).unwrap().url.clone());
+    rt.state.drag = Some(lointain::drag::Drag {
+        item: lointain::drag::DragItem::Tab(active_tab),
+        tab: active_tab,
+        over: None,
+        last: None,
+        at: Some([100.0, 250.0]),
+        grab: [0.0, 0.0],
+    });
+    rt.state.tab_selection.tabs.insert(other_tab);
+    rt.state.tab_selection.space = Some(active_space);
+    rt.state.notify_success("Saved");
+
+    esc(&mut rt.state);
+    assert!(rt.state.confirm.is_none() && rt.state.switcher.is_active(), "1: confirm");
+    esc(&mut rt.state);
+    assert!(!rt.state.switcher.is_active() && rt.state.bar.open, "2: switcher");
+    esc(&mut rt.state);
+    assert!(!rt.state.bar.open && rt.state.link_preview.is_some(), "3: bar");
+    esc(&mut rt.state);
+    assert!(rt.state.link_preview.is_none() && rt.state.tab_menu.is_some(), "4: link_preview");
+    assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == preview_key)));
+    esc(&mut rt.state);
+    assert!(rt.state.tab_menu.is_none() && rt.state.page_menu.is_some(), "5: tab_menu");
+    // Re-arm hover_preview (closing tab_menu cleared it via `on_menu_closed`) to prove step 16 ordering.
+    rt.state.hover_preview.show_at(lointain::hover_preview::PreviewTarget::Tab(other_tab), other_tab, [10.0, 200.0, 200.0, 32.0]);
+    esc(&mut rt.state);
+    assert!(rt.state.page_menu.is_none() && rt.state.renaming.is_some(), "6: page_menu");
+    assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 55 })));
+    esc(&mut rt.state);
+    assert!(rt.state.renaming.is_none() && rt.state.creating_space.is_some(), "7: renaming");
+    esc(&mut rt.state);
+    assert!(rt.state.creating_space.is_none() && rt.state.folder_editor.is_some(), "8: creating_space");
+    esc(&mut rt.state);
+    assert!(rt.state.folder_editor.is_none() && rt.state.welcome.open && rt.state.settings.recording_key.is_some(), "9: folder_editor");
+    // 10. `welcome::on_key` passes Escape through (does NOT close welcome) -> hits shortcut
+    //     recording (`ext_manager.recording_shortcut` first inside `settings::on_key`, then
+    //     `settings.recording_key`!).
+    esc(&mut rt.state);
+    assert!(
+        rt.state.welcome.open
+            && rt.state.ext_manager.recording_shortcut.is_none()
+            && rt.state.settings.recording_key.is_some(),
+        "10a: welcome passes Esc through to ext_manager.recording_shortcut first"
+    );
+    esc(&mut rt.state);
+    assert!(
+        rt.state.welcome.open && rt.state.settings.recording_key.is_none(),
+        "10b: welcome passes Esc through to settings.recording_key next"
+    );
+    // 10c: Verify `ext_manager.recording_shortcut` alone (with `settings.recording_key == None`
+    // and Settings active, as required by `settings::on_key`) still intercepts Escape BEFORE
+    // `site_info` and the rest of the stack.
+    let saved_url = rt.state.b.tab(active_tab).unwrap().url.clone();
+    rt.state.b.tab_mut(active_tab).unwrap().url = "lointain://settings".into();
+    assert!(rt.state.settings_active());
+    rt.state.ext_manager.recording_shortcut = Some(("ext-demo".into(), "_execute_action".into()));
+    esc(&mut rt.state);
+    assert!(
+        rt.state.ext_manager.recording_shortcut.is_none() && rt.state.site_info.is_some(),
+        "10c: ext_manager.recording_shortcut alone on Settings tab beats site_info"
+    );
+    rt.state.b.tab_mut(active_tab).unwrap().url = saved_url;
+    rt.state.welcome.open = false; // clear welcome so `sidebar_keys` is no longer overtaken later
+    esc(&mut rt.state);
+    assert!(rt.state.site_info.is_none() && rt.state.zoom_popover.is_some(), "11: site_info");
+    esc(&mut rt.state);
+    assert!(rt.state.zoom_popover.is_none() && rt.state.nav_history.is_open(), "12: zoom_popover");
+    esc(&mut rt.state);
+    assert!(!rt.state.nav_history.is_open() && rt.state.downloads_drawer.open, "13: nav_history");
+    esc(&mut rt.state);
+    assert!(!rt.state.downloads_drawer.open && rt.state.copy_hint.is_visible(), "14: downloads_drawer");
+    esc(&mut rt.state);
+    assert!(!rt.state.copy_hint.is_active() && rt.state.hover_preview.is_visible(), "15: copy_hint");
+    esc(&mut rt.state);
+    assert!(!rt.state.hover_preview.is_visible() && rt.state.drag.is_some(), "16: hover_preview");
+    esc(&mut rt.state);
+    assert!(rt.state.drag.is_none() && rt.state.sidebar_keys.is_on(), "17: drag (unpauses sidebar_keys)");
+    assert!(sidebar_keys::listening(&rt.state));
+    esc(&mut rt.state);
+    assert!(!rt.state.sidebar_keys.is_on() && !rt.state.tab_selection.is_empty(), "18: sidebar_keys");
+    esc(&mut rt.state);
+    assert!(rt.state.tab_selection.is_empty() && rt.state.visible_toast().is_some(), "19: tab_selection");
+    rt.state.sidebar = false;
+    rt.state.sidebar_shown = 0.0;
+    rt.state.peek.show_sticky();
+    esc(&mut rt.state);
+    assert!(!rt.state.peek.is_visible() && rt.state.visible_toast().is_some(), "20: peek");
+
+    // 21. `settings::on_key` sits between `peek` and `toast` when Settings tab is active.
+    rt.state.open_settings();
+    rt.state.settings.search = rune::TextEdit::new("zoom");
+    esc(&mut rt.state);
+    assert!(rt.state.settings.search.text.is_empty() && rt.state.visible_toast().is_some(), "21: settings::on_key beats toast");
+
+    // 22. `history::on_key` sits between `settings::on_key` and `toast` when History tab is active.
+    rt.state.open_history();
+    rt.state.history_ui.search = rune::TextEdit::new("rust");
+    esc(&mut rt.state);
+    assert!(rt.state.history_ui.search.text.is_empty() && rt.state.visible_toast().is_some(), "22: history::on_key beats toast");
+
+    // 23. `toast`
+    esc(&mut rt.state);
+    assert!(rt.state.visible_toast().is_none(), "23: toast");
+
+    // 24. `private_info_open` (empty private start screen, lowest Escape priority)
+    rt.state.open_private();
+    rt.state.private_info_open = true;
+    esc(&mut rt.state);
+    assert!(!rt.state.private_info_open, "24: private_info_open");
+}
+
+// ---- Nested Escape sub-steps & IME preedit guards -----------------------------------------------
+
+#[test]
+fn escape_nested_substeps_and_ime_preedit_guards() {
+    // 1. Command bar nested scope unwind: SearchQuery -> SearchPicker -> unscoped -> closed.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+        assert!(rt.state.enter_bar_scope());
+        rt.state.enter_search_query_edit(lointain_core::scope::SearchTarget::Site("Google"));
+        press(&mut rt, Key::Escape);
+        assert_eq!(rt.state.bar.scope, Some(lointain_core::scope::BarScope::SearchPicker));
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.bar.scope.is_none() && rt.state.bar.open);
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.bar.open);
+    }
+
+    // 2. `tab_menu` appearance picker & submenu unwind.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp = rt.state.b.active_space;
+        rt.state.open_space_menu_at(sp, [10.0, 88.0, 200.0, 28.0], "space-name", true);
+        rt.state.appearance.open = true;
+        rt.frame(1.0 / 60.0);
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.appearance.open && rt.state.tab_menu.is_some());
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.tab_menu.is_none());
+    }
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        rt.state.open_tab_menu_at(tab, TabMenuSection::MoveToSpace, [10.0, 120.0, 200.0, 28.0], format!("tab-{}", tab.0), true);
+        rt.frame(1.0 / 60.0);
+        press(&mut rt, Key::Escape);
+        assert_eq!(rt.state.tab_menu.as_ref().map(|m| m.section), Some(TabMenuSection::Root));
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.tab_menu.is_none());
+    }
+
+    // 3. `page_menu` Zoom submenu unwinds to Root before sending `PageMenuCancel`.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| {
+            assert!(s.open_page_menu(page_menu_at(88, tab.0), tx));
+            s.run_page_menu_action(lointain::page_menu::Action::OpenZoomSubmenu, tx);
+        });
+        rt.frame(1.0 / 60.0);
+        press(&mut rt, Key::Escape);
+        assert_eq!(rt.state.page_menu.as_ref().map(|m| &m.section), Some(&lointain::page_menu::Section::Root));
+        assert!(!replay.borrow().sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 88 })));
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.page_menu.is_none());
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 88 })));
+    }
+
+    // 4. `site_info` `open_perm` & `Step::SiteData` unwinds before closing.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        rt.update(|s, tx| s.toggle_site_info(tx));
+        rt.state.site_info.as_mut().unwrap().open_perm = Some(SitePermission::Camera);
+        rt.frame(1.0 / 60.0);
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.site_info.as_ref().unwrap().open_perm.is_none() && rt.state.site_info.is_some());
+        rt.state.site_info.as_mut().unwrap().step = lointain::site_info::Step::SiteData;
+        press(&mut rt, Key::Escape);
+        assert_eq!(rt.state.site_info.as_ref().unwrap().step, lointain::site_info::Step::Overview);
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.site_info.is_none());
+    }
+
+    // 5. IME preedit guards: `renaming`, `creating_space`, `bar`, `downloads_drawer`, `agent_pill`
+    //    vs missing window-level guard on `folder_editor`.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp = rt.state.b.active_space;
+        rt.update(|s, tx| s.start_space_rename(sp, tx));
+        rt.frame(1.0 / 60.0);
+        rt.state.renaming.as_mut().unwrap().1.ime(&rune::Ime::Preedit("にほん".into(), None, vec![]));
+        rt.frame(1.0 / 60.0);
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.renaming.is_some(), "IME preedit protects renaming");
+        rt.state.renaming.as_mut().unwrap().1.cancel_composition();
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.renaming.is_none());
+    }
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        rt.update(|s, tx| s.start_new_space(tx));
+        rt.frame(1.0 / 60.0);
+        rt.state.creating_space.as_mut().unwrap().ime(&rune::Ime::Preedit("しんき".into(), None, vec![]));
+        rt.frame(1.0 / 60.0);
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.creating_space.is_some(), "IME preedit protects creating_space");
+        rt.state.creating_space.as_mut().unwrap().cancel_composition();
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.creating_space.is_none());
+    }
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+        rt.state.bar.query.ime(&rune::Ime::Preedit("かんじ".into(), None, vec![]));
+        rt.frame(1.0 / 60.0);
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.bar.open, "IME preedit protects bar");
+        rt.state.bar.query.cancel_composition();
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.bar.open);
+    }
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        rt.update(|s, tx| s.open_downloads_drawer(tx));
+        rt.frame(1.0 / 60.0);
+        rt.click("downloads-search");
+        rt.frame(1.0 / 60.0);
+        rt.state.downloads_drawer.query.ime(&rune::Ime::Preedit("だうん".into(), None, vec![]));
+        rt.frame(1.0 / 60.0);
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.downloads_drawer.open, "IME preedit protects downloads_drawer");
+        rt.state.downloads_drawer.query.cancel_composition();
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.downloads_drawer.open);
+    }
+    {
+        let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+        send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+        rt.ime(rune::Ime::Preedit("しつもん".into(), None, vec![]));
+        rt.frame(1.0 / 60.0);
+        press(&mut rt, Key::Escape);
+        assert!(lointain::agent_pill::card_open(&rt.state), "IME preedit protects agent_pill");
+        rt.ime(rune::Ime::Preedit(String::new(), None, vec![]));
+        rt.frame(1.0 / 60.0);
+        press(&mut rt, Key::Escape);
+        assert!(!lointain::agent_pill::card_open(&rt.state));
+    }
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.frame(1.0 / 60.0);
+        rt.state.folder_editor.as_mut().unwrap().input.ime(&rune::Ime::Preedit("ふぉるだ".into(), None, vec![]));
+        rt.frame(1.0 / 60.0);
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.folder_editor.is_some(), "focused Rune text_input protects folder_editor preedit");
+        rt.state.folder_editor.as_mut().unwrap().input.ime(&rune::Ime::Preedit("ふぉるだ".into(), None, vec![]));
+        let mut tx = Tx::default();
+        assert!(lointain::on_key(&mut rt.state, &KeyEvent { key: Key::Escape, mods: Mods::default() }, &mut tx));
+        assert!(
+            rt.state.folder_editor.is_none(),
+            "CHARACTERIZED B3 TARGET: window-level crate::on_key lacks IME preedit guard on folder_editor"
+        );
+    }
+}
+
+// ---- Dismissal vs cancellation cleanup & queued_moves -------------------------------------------
+
+#[test]
+fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
+    // 1. `cancel_confirm` immediately drains `queued_moves`; `dismiss_confirm_quiet` defers to poll.
+    {
+        let (s, r, _g) = replay_state();
+        let mut rt = runtime_for(s, STANDARD);
+        let sp2 = rt.state.b.spaces[1].id;
+        let sp2_name = rt.state.b.space(sp2).unwrap().name.clone();
+        rt.state.open_tab("https://busy.example/");
+        let tab_a = rt.state.b.current().active.unwrap();
+        rt.state.open_tab("https://queued.example/");
+        let tab_b = rt.state.b.current().active.unwrap();
+        rt.frame(1.0 / 60.0);
+
+        rt.state.confirm = Some(lointain::confirm::SpaceConfirm::MoveBusy {
+            op: lointain::jars::MoveOp::Menu(tab_a, sp2),
+            title: "Busy".into(),
+            why: "typing".into(),
+            dst: sp2_name.clone(),
+            others: 0,
+        });
+        rt.state.queued_moves.push_back(lointain::jars::MoveOp::Menu(tab_b, sp2));
+
+        let mut tx = Tx::default();
+        assert!(rt.state.cancel_confirm(&mut tx));
+        assert!(rt.state.queued_moves.is_empty(), "cancel_confirm drains queued_moves immediately");
+        let req = rt
+            .state
+            .pending_move
+            .as_ref()
+            .expect("queued cross-jar tab_b move must arm pending_move")
+            .req;
+        r.borrow_mut().deliver(Event::Busy { tab: tab_b.0, req, busy: false });
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.b.tab(tab_b).unwrap().space, sp2);
+
+        rt.state.confirm = Some(lointain::confirm::SpaceConfirm::MoveBusy {
+            op: lointain::jars::MoveOp::Menu(tab_a, sp2),
+            title: "Busy".into(),
+            why: "typing".into(),
+            dst: sp2_name,
+            others: 0,
+        });
+        rt.state.queued_moves.push_back(lointain::jars::MoveOp::Menu(tab_a, sp2));
+        let sent_before = r.borrow().sent.len();
+        rt.state.dismiss_confirm_quiet();
+        assert_eq!(rt.state.queued_moves.len(), 1, "dismiss_confirm_quiet defers drain to poll");
+        assert!(!r.borrow().sent[sent_before..].iter().any(|c| matches!(c, Command::FocusPage(_) | Command::FocusUi)));
+    }
+
+    // 2. `cancel_confirm` on `DeleteShelved { return_filter: Some(...) }` restores shelf bar + filter.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp2 = rt.state.b.spaces[1].id;
+        rt.state.archive_space(sp2);
+        let item = lointain_core::shelf::ShelfId::Space(rt.state.b.archived[0].id);
+        let mut tx = Tx::default();
+        assert!(rt.state.open_delete_shelved_popup(item, Some("wor".into()), None, &mut tx));
+        assert!(rt.state.cancel_confirm(&mut tx));
+        assert!(rt.state.bar.open && rt.state.bar.query.text == "wor");
+    }
+
+    // 3. `page_menu`: CEF `Event::PageContextMenuDismiss` clears menu WITHOUT echoing `PageMenuCancel`.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        let mut tx = Tx::default();
+        assert!(rt.state.open_page_menu(page_menu_at(91, tab.0), &mut tx));
+        assert!(rt.state.on_page_menu_dismissed(91, &mut tx));
+        assert!(rt.state.page_menu.is_none());
+        assert!(!replay.borrow().sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 91 })));
+    }
+
+    // 4. `link_preview`: `dismiss_link_preview` focuses source tab, `close_link_preview_quiet` does not.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        let mut tx = Tx::default();
+
+        rt.state.open_link_preview(Some(tab), "https://example.org/a", false, &mut tx);
+        let k1 = rt.state.link_preview.as_ref().unwrap().key;
+        let sent_before = replay.borrow().sent.len();
+        rt.state.close_link_preview_quiet();
+        {
+            let r = replay.borrow();
+            assert!(r.sent[sent_before..].iter().any(|c| matches!(c, Command::CloseTab(k) if *k == k1)));
+            assert!(!r.sent[sent_before..].iter().any(|c| matches!(c, Command::FocusPage(_) | Command::FocusUi)));
+        }
+
+        rt.state.open_link_preview(Some(tab), "https://example.org/b", false, &mut tx);
+        let k2 = rt.state.link_preview.as_ref().unwrap().key;
+        let sent_before = replay.borrow().sent.len();
+        assert!(rt.state.dismiss_link_preview(&mut tx));
+        {
+            let r = replay.borrow();
+            assert!(r.sent[sent_before..].iter().any(|c| matches!(c, Command::CloseTab(k) if *k == k2)));
+            assert!(r.sent[sent_before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
+        }
+    }
+
+    // 5. `zoom_popover`: `revealed_peek` auto-hides peek on close and syncs `Host::ZoomPopoverOpen`.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| {
+            s.engine = engine;
+            s.sidebar = false;
+            s.sidebar_shown = 0.0;
+        }, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| s.open_zoom_popover(tab, false, tx));
+        assert!(rt.state.zoom_popover.as_ref().unwrap().revealed_peek && rt.state.peek.is_visible());
+        assert!(replay.borrow().host.iter().any(|h| matches!(h, Host::ZoomPopoverOpen(true))));
+        assert!(rt.state.close_zoom_popover());
+        assert!(!rt.state.peek.is_visible());
+        assert_eq!(
+            replay.borrow().host.iter().rev().find_map(|h| match h { Host::ZoomPopoverOpen(v) => Some(*v), _ => None }),
+            Some(false)
+        );
+    }
+
+    // 6. `bar` mode transitions + `find::poll` clearing highlights on original `find.tab` on tab switch.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        let other = rt.state.b.current().tabs.iter().copied().find(|&t| t != tab).unwrap();
+        for next_mode in [BarMode::NewTab, BarMode::Edit, BarMode::SplitWith, BarMode::NewSplit] {
+            let mut tx = Tx::default();
+            lointain::find::open(&mut rt.state, &mut tx);
+            rt.state.bar.query = rune::TextEdit::new("term");
+            rt.frame(1.0 / 60.0);
+            let before = replay.borrow().sent.len();
+            rt.state.open_bar(next_mode, &mut tx);
+            assert!(rt.state.bar.open && rt.state.bar.mode == next_mode);
+            assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.0)));
+        }
+        let mut tx = Tx::default();
+        lointain::find::open(&mut rt.state, &mut tx);
+        rt.state.bar.query = rune::TextEdit::new("switch-needle");
+        rt.frame(1.0 / 60.0);
+        let before = replay.borrow().sent.len();
+        rt.state.select(other);
+        rt.frame(1.0 / 60.0);
+        assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.0)));
+    }
+
+    // 7. `pending_move` 2s timeout opens `MoveBusy` ("not answering") and `poll_pending_move`
+    //    waits while `site_info` OR `link_preview` is open before draining `queued_moves`.
+    {
+        let (mut s, _r, _g) = replay_state();
+        let sp2 = s.b.spaces[1].id;
+        s.open_tab("https://slow.example/");
+        let slow_tab = s.b.current().active.unwrap();
+        s.open_tab("https://other.example/");
+        let other_tab = s.b.current().active.unwrap();
+        let mut rt = runtime_for(s, STANDARD);
+
+        rt.state.move_tab_to_space_by_id(slow_tab, sp2);
+        assert!(rt.state.pending_move.is_some());
+        rt.frame(0.05);
+        rt.frame(2.1);
+        assert!(rt.state.pending_move.is_none());
+        assert!(matches!(&rt.state.confirm, Some(lointain::confirm::SpaceConfirm::MoveBusy { why, .. }) if why == "not answering"));
+
+        // Blocked by `site_info`, then blocked by `link_preview`, then drains once both close.
+        rt.state.dismiss_confirm_quiet();
+        rt.state.queued_moves.push_back(lointain::jars::MoveOp::Menu(other_tab, sp2));
+        rt.update(|s, tx| s.toggle_site_info(tx));
+        rt.frame(0.05);
+        assert_eq!(rt.state.queued_moves.len(), 1, "poll_pending_move waits while site_info is open");
+        rt.update(|s, tx| s.open_link_preview(Some(other_tab), "https://example.org/lp", false, tx));
+        assert!(rt.state.site_info.is_none() && rt.state.link_preview.is_some());
+        rt.frame(0.05);
+        assert_eq!(rt.state.queued_moves.len(), 1, "poll_pending_move waits while link_preview is open");
+        rt.state.close_link_preview_quiet();
+        rt.frame(0.05);
+        assert!(rt.state.queued_moves.is_empty(), "poll_pending_move drains once link_preview closes");
+    }
+}
+
+// ---- Focus restoration vs quiet teardown (one focused test per surface) -------------------------
+
+fn focused_key(rt: &rune::Runtime<State>) -> Option<String> {
+    rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key)
+}
+
+fn focus_runtime() -> rune::Runtime<State> {
+    main_runtime(|s| {
+        let active = s.b.current().active.unwrap();
+        if let Some(t) = s.b.tab_mut(active) {
+            t.loading = false;
+        }
+        s.secure.insert(active, true);
+        s.nav.entry(active).or_default().back = true;
+        s.seed_zoom(125, true, true, false);
+    }, STANDARD)
+}
+
+#[test]
+fn focus_restore_field_applied_by_poll() {
+    // In production, `bar_window` sets `s.restore_focus` on its own `Tx`; the main window's
+    // `poll` (`crates/app/src/lib.rs:653`) is what actually applies `tx.focus(key, ring)`.
+    let mut rt = main_runtime(|_| {}, STANDARD);
+    rt.update(|_, tx| tx.blur());
+    rt.frame(1.0 / 60.0);
+    assert!(focused_key(&rt).is_none());
+
+    rt.state.restore_focus = Some(("space-name".into(), true));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.restore_focus.is_none(), "poll consumes restore_focus");
+    assert_eq!(focused_key(&rt).as_deref(), Some("space-name"), "poll focuses restore_focus key on main window");
+}
+
+#[test]
+fn focus_returns_after_escape_confirm() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+    let sp = rt.state.b.active_space;
+    let tab = rt.state.b.current().active.unwrap();
+    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
+
+    // Escape through `bar::on_key` (production confirm window handler) sets `restore_focus`,
+    // and the next frame's poll actually focuses `"space-name"`.
+    rt.update(|s, tx| {
+        tx.blur();
+        assert!(s.open_archive_space_popup(sp, Some("space-name".into()), tx));
+    });
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+    assert!(rt.state.confirm.is_none());
+    assert_eq!(rt.state.restore_focus, Some(("space-name".into(), false)));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.restore_focus.is_none(), "poll consumes restore_focus on the next frame");
+    assert_eq!(focused_key(&rt).as_deref(), Some("space-name"), "poll applies restore_focus to space-name");
+
+    // Confirm with `return_focus: None` sends `Command::FocusPage(active_tab)` on Escape.
+    let before = replay.borrow().sent.len();
+    rt.update(|s, tx| assert!(s.open_archive_space_popup(sp, None, tx)));
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+    assert!(rt.state.confirm.is_none() && rt.state.restore_focus.is_none());
+    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
+}
+
+#[test]
+fn focus_returns_after_escape_tab_menu() {
+    let mut rt = main_runtime(|_| {}, STANDARD);
+    let tab = rt.state.b.current().active.unwrap();
+    let key = format!("tab-{}", tab.0);
+    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
+
+    // Escape through `bar::on_key` (production tab_menu window handler) sets `restore_focus` with
+    // the keyboard ring flag and focuses `key` on the next frame.
+    rt.update(|s, tx| {
+        tx.blur();
+        s.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), true);
+    });
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+    assert!(rt.state.tab_menu.is_none());
+    assert_eq!(rt.state.restore_focus, Some((key.clone(), true)));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.restore_focus.is_none());
+    assert_eq!(focused_key(&rt).as_deref(), Some(key.as_str()), "poll applies tab_menu restore_focus");
+
+    // Pointer-opened tab_menu: Escape via keyboard sets keyboard ring (`true`) on restore;
+    // direct pointer `close_tab_menu(_, true)` preserves `false`.
+    rt.update(|s, tx| {
+        tx.blur();
+        s.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), false);
+    });
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+    assert_eq!(rt.state.restore_focus, Some((key.clone(), true)));
+    rt.frame(1.0 / 60.0);
+    assert_eq!(focused_key(&rt).as_deref(), Some(key.as_str()));
+
+    let mut tx = Tx::default();
+    rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), false);
+    rt.state.close_tab_menu(&mut tx, true);
+    assert_eq!(rt.state.restore_focus, Some((key.clone(), false)));
+    rt.state.restore_focus = None;
+
+    // Quiet teardown (`close_tab_menu(_, false)` and `dismiss_tab_menu_quiet`) does NOT restore focus.
+    rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key.clone(), true);
+    rt.state.close_tab_menu(&mut tx, false);
+    assert!(rt.state.restore_focus.is_none());
+
+    rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], key, true);
+    rt.state.dismiss_tab_menu_quiet();
+    assert!(rt.state.tab_menu.is_none() && rt.state.restore_focus.is_none());
+}
+
+#[test]
+fn focus_returns_after_escape_link_preview_overlay() {
+    // Production `preview_window` uses `lointain::link_preview::on_overlay_key` (`lib.rs:1861`).
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+    let tab = rt.state.b.current().active.unwrap();
+    rt.update(|s, tx| s.open_link_preview(Some(tab), "https://example.org/overlay-esc", false, tx));
+    let preview_key = rt.state.link_preview.as_ref().expect("link_preview open").key;
+    let before = replay.borrow().sent.len();
+    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
+    rt.update(|s, tx| assert!(lointain::link_preview::on_overlay_key(s, &esc, tx)));
+    assert!(rt.state.link_preview.is_none(), "on_overlay_key Escape must close link_preview");
+    let r = replay.borrow();
+    assert!(
+        r.sent[before..].iter().any(|c| matches!(c, Command::CloseTab(k) if *k == preview_key)),
+        "on_overlay_key Escape must close ephemeral preview tab"
+    );
+    assert!(
+        r.sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)),
+        "on_overlay_key Escape must return focus to source tab"
+    );
+}
+
+#[test]
+fn inline_rename_half_typed_text_commit_vs_discard() {
+    // Characterizes today's split behaviour when a person types a new Space name ("Zed") and then
+    // triggers another surface (B2 policy target: commit valid names consistently):
+    // - Clicking `site-info-button`, `new-space-button`, or a folder blur-commits "Zed".
+    // - Right-clicking a tab or receiving page `Event::Shortcut("bar.open")` discards "Zed".
+    let setup = || {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.bar_inline = true;
+        s.engine = engine;
+        let sp = s.b.active_space;
+        let fid = s.b.create_folder(sp, "Work", Section::Regular, &[]).unwrap();
+        let active = s.b.current().active.unwrap();
+        if let Some(t) = s.b.tab_mut(active) {
+            t.loading = false;
+        }
+        s.secure.insert(active, true);
+        let mut rt = runtime_for(s, STANDARD);
+        rt.update(|s, tx| s.start_space_rename(sp, tx));
+        rt.frame(1.0 / 60.0);
+        if let Some((_, edit)) = &mut rt.state.renaming {
+            *edit = rune::TextEdit::new("Zed");
+        }
+        (rt, replay, sp, active, fid)
+    };
+
+    // Clicking `site-info-button` blur-commits "Zed".
+    {
+        let (mut rt, _replay, sp, _active, _fid) = setup();
+        let r = rect_of(&rt, "site-info-button").expect("site-info-button");
+        click_point(&mut rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+        assert!(rt.state.renaming.is_none());
+        assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "clicking site-info commits half-typed Space name");
+    }
+
+    // Clicking `new-space-button` blur-commits "Zed".
+    {
+        let (mut rt, _replay, sp, _active, _fid) = setup();
+        let r = rect_of(&rt, "new-space-button").expect("new-space-button");
+        click_point(&mut rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+        assert!(rt.state.renaming.is_none());
+        assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "clicking new-space commits half-typed Space name");
+    }
+
+    // Right-clicking a tab row discards "Zed" today (B2 target: commit before opening menu).
+    {
+        let (mut rt, _replay, sp, active, _fid) = setup();
+        let orig = rt.state.b.space(sp).unwrap().name.clone();
+        right_click_key(&mut rt, &format!("tab-{}", active.0));
+        assert!(rt.state.renaming.is_none() && rt.state.tab_menu.is_some());
+        assert_eq!(rt.state.b.space(sp).unwrap().name, orig, "right-clicking tab currently discards half-typed rename");
+    }
+
+    // Page `Event::Shortcut("bar.open")` discards "Zed" today (B2 target: commit before opening bar).
+    {
+        let (mut rt, replay, sp, _active, _fid) = setup();
+        let orig = rt.state.b.space(sp).unwrap().name.clone();
+        replay.borrow_mut().deliver(Event::Shortcut("bar.open".into()));
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.renaming.is_none() && rt.state.bar.open);
+        assert_eq!(rt.state.b.space(sp).unwrap().name, orig, "page bar.open shortcut currently discards half-typed rename");
+    }
+}
+
+#[test]
+fn focus_returns_after_escape_sidebar_keys() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| {
+        s.engine = engine;
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+    }, STANDARD);
+    let tab = rt.state.b.current().active.unwrap();
+    let mut tx = Tx::default();
+
+    sidebar_keys::toggle(&mut rt.state, &mut tx);
+    assert!(rt.state.sidebar_keys.is_on() && rt.state.sidebar);
+    let before = replay.borrow().sent.len();
+    sidebar_keys::leave(&mut rt.state, &mut tx);
+    assert!(!rt.state.sidebar_keys.is_on() && !rt.state.sidebar);
+    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
+
+    sidebar_keys::toggle(&mut rt.state, &mut tx);
+    rt.state.downloads_drawer.open = true;
+    let before = replay.borrow().sent.len();
+    sidebar_keys::end(&mut rt.state);
+    assert!(!rt.state.sidebar_keys.is_on() && rt.state.sidebar);
+    assert!(!replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(_))));
+
+    // `Back::Ui("settings-search")` round-trip via real `⌥⌘S` + Escape.
+    let mut rt = main_runtime(|_| {}, STANDARD);
+    rt.update(|s, tx| {
+        s.open_settings();
+        tx.instant();
+    });
+    rt.frame(1.0 / 60.0);
+    rt.click("settings-search");
+    rt.frame(1.0 / 60.0);
+    assert_eq!(focused_key(&rt).as_deref(), Some("settings-search"));
+    send_key(&mut rt, Key::Command('s'), Mods { cmd: true, alt: true, ..Mods::default() });
+    assert!(rt.state.sidebar_keys.is_on());
+    press(&mut rt, Key::Escape);
+    assert!(!rt.state.sidebar_keys.is_on());
+    assert_eq!(focused_key(&rt).as_deref(), Some("settings-search"));
+}
+
+#[test]
+fn focus_returns_after_escape_bar() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+    let tab = rt.state.b.current().active.unwrap();
+    let mut tx = Tx::default();
+
+    rt.state.open_bar(BarMode::NewTab, &mut tx);
+    let before = replay.borrow().sent.len();
+    rt.state.close_bar(&mut tx);
+    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
+
+    rt.state.open_bar(BarMode::NewTab, &mut tx);
+    rt.state.enter_command_scope(lointain_core::scope::CommandScope::Spaces);
+    rt.state.bar.from_space_header = true;
+    let before = replay.borrow().sent.len();
+    press(&mut rt, Key::Escape);
+    assert!(!rt.state.bar.open);
+    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusUi)));
+}
+
+#[test]
+fn focus_returns_after_escape_agent_pill() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = run_scene("agent-pill", STANDARD, |s| s.engine = engine);
+    let active_tab = rt.state.b.current().active.unwrap();
+    send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+    assert!(lointain::agent_pill::card_open(&rt.state) && lointain::agent_pill::has_keys(&rt.state));
+
+    // Explicit Escape from expanded card runs `give_back` and sends `Command::FocusPage(active_tab)`.
+    let before_esc = replay.borrow().sent.len();
+    press(&mut rt, Key::Escape);
+    assert!(!lointain::agent_pill::card_open(&rt.state) && !lointain::agent_pill::has_keys(&rt.state));
+    assert!(
+        replay.borrow().sent[before_esc..]
+            .iter()
+            .any(|c| matches!(c, Command::FocusPage(t) if *t == active_tab.0)),
+        "agent_pill::give_back on Escape must return focus to the active web page"
+    );
+
+    // Re-open card, then open Command Bar (`leave_keys`): card stays open, keys dropped, NO FocusPage.
+    send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+    assert!(lointain::agent_pill::card_open(&rt.state) && lointain::agent_pill::has_keys(&rt.state));
+    let before_bar = replay.borrow().sent.len();
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.bar.open && !lointain::agent_pill::has_keys(&rt.state) && lointain::agent_pill::card_open(&rt.state));
+    assert!(
+        !replay.borrow().sent[before_bar..].iter().any(|c| matches!(c, Command::FocusPage(_))),
+        "leave_keys on bar open must not steal focus back to the page"
+    );
+    press(&mut rt, Key::Escape);
+    assert!(!rt.state.bar.open);
+
+    // Collapse card to pill, open & close bar to trigger `uncovered`, and verify settle click guard.
+    send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
+    press(&mut rt, Key::Escape);
+    assert!(!lointain::agent_pill::card_open(&rt.state));
+    let pill_rect = rect_of(&rt, "agent-pill").expect("agent-pill laid out");
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    press(&mut rt, Key::Escape);
+    click_point(&mut rt, pill_rect[0] + pill_rect[2] * 0.5, pill_rect[1] + pill_rect[3] * 0.5);
+    assert!(!lointain::agent_pill::card_open(&rt.state), "uncovered settle guard blocks immediate click");
+    rt.frame(0.5);
+    click_point(&mut rt, pill_rect[0] + pill_rect[2] * 0.5, pill_rect[1] + pill_rect[3] * 0.5);
+    assert!(lointain::agent_pill::card_open(&rt.state), "pill click opens card once settled");
+}
+
+#[test]
+fn focus_returns_after_escape_site_info() {
+    let mut rt = focus_runtime();
+    rt.update(|s, tx| s.toggle_site_info(tx));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.site_info.is_some());
+    press(&mut rt, Key::Escape);
+    assert!(rt.state.site_info.is_none());
+    assert_eq!(focused_key(&rt).as_deref(), Some("site-info-button"), "site_info Escape restores site-info-button");
+
+    rt.update(|_, tx| tx.blur());
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, tx| s.toggle_site_info(tx));
+    rt.frame(1.0 / 60.0);
+    rt.state.close_site_info();
+    rt.frame(1.0 / 60.0);
+    assert_ne!(focused_key(&rt).as_deref(), Some("site-info-button"), "quiet close_site_info must not steal focus");
+}
+
+#[test]
+fn focus_returns_after_escape_zoom_popover() {
+    let mut rt = focus_runtime();
+    let active = rt.state.b.current().active.unwrap();
+    rt.update(|s, tx| {
+        tx.focus("nav-back", true);
+        s.open_zoom_popover(active, false, tx);
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.zoom_popover.is_some());
+    press(&mut rt, Key::Escape);
+    assert!(rt.state.zoom_popover.is_none());
+    assert_eq!(focused_key(&rt).as_deref(), Some("zoom-badge"), "zoom_popover Escape restores zoom-badge");
+
+    rt.update(|_, tx| tx.blur());
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, tx| s.open_zoom_popover(active, false, tx));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.close_zoom_popover());
+    rt.frame(1.0 / 60.0);
+    assert_ne!(focused_key(&rt).as_deref(), Some("zoom-badge"), "quiet close_zoom_popover must not steal focus");
+}
+
+#[test]
+fn focus_returns_after_escape_nav_history() {
+    let mut rt = focus_runtime();
+    let active = rt.state.b.current().active.unwrap();
+    rt.update(|s, tx| {
+        tx.blur();
+        nav_history::open(s, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, true, tx);
+    });
+    let req_kb = rt.state.nav_history.open.as_ref().expect("nav_history open").req;
+    rt.state.on_nav_history_event(active.0, req_kb, 1, nav_entries());
+    rt.frame(1.0 / 60.0);
+    press(&mut rt, Key::Escape);
+    assert!(!rt.state.nav_history.is_open());
+    assert_eq!(focused_key(&rt).as_deref(), Some("nav-back"), "keyboard nav_history Escape restores nav-back");
+
+    rt.update(|s, tx| {
+        tx.blur();
+        nav_history::open(s, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, false, tx);
+    });
+    let req_ptr = rt.state.nav_history.open.as_ref().expect("nav_history open").req;
+    rt.state.on_nav_history_event(active.0, req_ptr, 1, nav_entries());
+    rt.frame(1.0 / 60.0);
+    press(&mut rt, Key::Escape);
+    assert!(!rt.state.nav_history.is_open());
+    assert_ne!(focused_key(&rt).as_deref(), Some("nav-back"), "pointer nav_history Escape must not focus nav-back");
+}
+
+#[test]
+fn focus_returns_after_escape_renaming() {
+    let mut rt = focus_runtime();
+    let active_space = rt.state.b.active_space;
+    rt.update(|s, tx| {
+        tx.blur();
+        s.start_space_rename(active_space, tx);
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.renaming.is_some());
+    press(&mut rt, Key::Escape);
+    assert!(rt.state.renaming.is_none());
+    assert_eq!(focused_key(&rt).as_deref(), Some("space-name"), "renaming Escape restores space-name");
+}
+
+#[test]
+fn focus_returns_after_escape_creating_space() {
+    let mut rt = focus_runtime();
+    rt.update(|s, tx| {
+        tx.blur();
+        s.start_new_space(tx);
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.creating_space.is_some());
+    press(&mut rt, Key::Escape);
+    assert!(rt.state.creating_space.is_none());
+    assert_eq!(focused_key(&rt).as_deref(), Some("new-space-button"), "creating_space Escape restores new-space-button");
+}
+
+// ---- Navigation, Space switch & Private boundary teardown ---------------------------------------
+
+#[test]
+fn space_tab_switch_and_private_boundary_teardown() {
+    // 1. `select(other_tab)`
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let active = rt.state.b.current().active.unwrap();
+        let other = rt.state.b.current().tabs.iter().copied().find(|&t| t != active).unwrap();
+        let sp = rt.state.b.active_space;
+        let mut tx = Tx::default();
+
+        rt.state.open_link_preview(Some(active), "https://example.org/lp", false, &mut tx);
+        let lp_key = rt.state.link_preview.as_ref().unwrap().key;
+        rt.state.page_menu = Some(lointain::page_menu::PageMenu {
+            ctx: page_menu_at(41, active.0),
+            tab: active,
+            section: lointain::page_menu::Section::Root,
+            keys: Default::default(),
+            blurred: None,
+        });
+        rt.state.seed_zoom(125, true, true, true);
+        rt.state.renaming = Some((sp, rune::TextEdit::new("Personal")));
+        rt.state.folder_editor = Some(lointain::state::FolderEditor {
+            folder: None,
+            section: Section::Regular,
+            initial_tabs: vec![],
+            input: rune::TextEdit::new("Draft"),
+            error: None,
+        });
+
+        rt.state.select(other);
+        assert!(rt.state.link_preview.is_none() && rt.state.page_menu.is_none() && rt.state.zoom_popover.is_none() && rt.state.renaming.is_none());
+        assert!(rt.state.folder_editor.is_some(), "CHARACTERIZED B2 TARGET: State::select forgets folder_editor");
+        let r = replay.borrow();
+        assert!(r.sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == lp_key)));
+        assert!(r.sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 41 })));
+    }
+
+    // 2. `switch_space(other_space)`
+    {
+        let mut rt = main_runtime(|s| {
+            s.sidebar = false;
+            s.sidebar_shown = 0.0;
+        }, STANDARD);
+        let sp1 = rt.state.b.spaces[0].id;
+        let sp2 = rt.state.b.spaces[1].id;
+        rt.state.peek.show_sticky();
+        rt.state.folder_editor = Some(lointain::state::FolderEditor {
+            folder: None,
+            section: Section::Regular,
+            initial_tabs: vec![],
+            input: rune::TextEdit::new("Folder"),
+            error: None,
+        });
+        rt.state.confirm = Some(lointain::confirm::SpaceConfirm::Archive { space: sp1, return_focus: None });
+
+        rt.state.switch_space(sp2);
+        assert!(rt.state.folder_editor.is_none());
+        assert!(rt.state.peek.is_visible(), "switch_space preserves peek by design");
+        assert!(rt.state.confirm.is_some(), "CHARACTERIZED B2 TARGET: switch_space does not call dismiss_confirm_quiet()");
+    }
+
+    // 3. `open_private()` vs `end_private()` (clean non-stacked checks + next-frame `settle_focus`).
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let active = rt.state.b.current().active.unwrap();
+        let mut tx = Tx::default();
+        rt.state.open_link_preview(Some(active), "https://normal.example/doc", false, &mut tx);
+        rt.state.open_private();
+        assert!(rt.state.b.in_private());
+        assert!(rt.state.link_preview.is_some(), "CHARACTERIZED B2 TARGET: open_private forgets close_link_preview_quiet()");
+        rt.state.close_link_preview_quiet();
+
+        // Private Find + private LinkPreview wiped cleanly by `end_private()`.
+        rt.state.open_tab("https://secret.example/");
+        let priv_tab = rt.state.b.current().active.unwrap();
+        rt.state.open_link_preview(Some(priv_tab), "https://secret.example/preview", true, &mut tx);
+        let priv_lp_key = rt.state.link_preview.as_ref().unwrap().key;
+        rt.state.end_private();
+        assert!(!rt.state.b.in_private() && rt.state.link_preview.is_none());
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == priv_lp_key)));
+
+        // Clean separate `page_menu` + `end_private()` check:
+        // Synchronously `end_private()` omits `dismiss_page_menu_quiet()`, leaving `page_menu`
+        // open until the very next frame when `page_menu::settle_focus` sees its tab disappeared
+        // and closes it + emits `PageMenuCancel`.
+        rt.state.open_private();
+        rt.state.open_tab("https://secret2.example/");
+        let priv_tab2 = rt.state.b.current().active.unwrap();
+        assert!(rt.state.open_page_menu(page_menu_at(99, priv_tab2.0), &mut tx));
+        rt.state.end_private();
+        assert!(
+            rt.state.page_menu.is_some(),
+            "CHARACTERIZED B2 TARGET: end_private does not synchronously call dismiss_page_menu_quiet()"
+        );
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.page_menu.is_none(), "next-frame page_menu::settle_focus closes orphaned private page_menu");
+        assert!(
+            replay.borrow().sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 99 })),
+            "next-frame settle_focus sends PageMenuCancel for orphaned private page_menu"
+        );
+    }
+}
+
+// ---- Non-modal & supporting surfaces coexistence and teardown -----------------------------------
+
+#[test]
+fn supporting_surfaces_coexistence_and_teardown() {
+    // 1. `peek`: `is_held_open` + cascading `sidebar_peek::dismiss`.
+    {
+        let mut rt = main_runtime(|s| {
+            s.sidebar = false;
+            s.sidebar_shown = 0.0;
+        }, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        let sp = rt.state.b.active_space;
+        rt.state.peek.show_sticky();
+        rt.state.peek.sticky = false;
+        rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], format!("tab-{}", tab.0), false);
+        assert!(sidebar_peek::is_held_open(&rt.state));
+
+        rt.state.tab_selection.tabs.insert(tab);
+        rt.state.tab_selection.space = Some(sp);
+        rt.state.folder_editor = Some(lointain::state::FolderEditor {
+            folder: None,
+            section: Section::Regular,
+            initial_tabs: vec![],
+            input: rune::TextEdit::new("X"),
+            error: None,
+        });
+        rt.state.renaming = Some((sp, rune::TextEdit::new("Y")));
+        rt.state.creating_space = Some(rune::TextEdit::new("Z"));
+        rt.state.seed_zoom(125, true, true, true);
+        rt.state.hover_preview.show_at(lointain::hover_preview::PreviewTarget::Tab(tab), tab, [10.0, 120.0, 200.0, 28.0]);
+
+        let mut tx = Tx::default();
+        assert!(sidebar_peek::dismiss(&mut rt.state, &mut tx));
+        assert!(!rt.state.peek.is_visible() && rt.state.tab_menu.is_none() && rt.state.tab_selection.is_empty());
+        assert!(rt.state.folder_editor.is_none() && rt.state.renaming.is_none() && rt.state.creating_space.is_none());
+        assert!(rt.state.zoom_popover.is_none() && !rt.state.hover_preview.is_visible());
+    }
+
+    // 2. `welcome`: closes `peek`, `appearance`, `open_menu`; blocks `sidebar_keys` and `peek`; Escape passes through.
+    {
+        let mut rt = main_runtime(|s| {
+            s.sidebar = false;
+            s.sidebar_shown = 0.0;
+        }, STANDARD);
+        rt.state.peek.show_sticky();
+        rt.state.appearance.open = true;
+        rt.state.open_menu.open("settings-dropdown");
+        rt.state.open_welcome();
+        assert!(rt.state.welcome.open && !rt.state.peek.is_visible() && !rt.state.appearance.open);
+        assert!(!rt.state.open_menu.is("settings-dropdown") && !sidebar_peek::can_reveal(&rt.state));
+        let mut tx = Tx::default();
+        sidebar_keys::toggle(&mut rt.state, &mut tx);
+        assert!(!rt.state.sidebar_keys.is_on());
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.welcome.open);
+    }
+
+    // 3. `downloads_drawer`: closes sidebar popovers, coexists with `bar`/`toast`, closed by `sidebar_keys::toggle`.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        rt.state.appearance.open = true;
+        rt.state.seed_zoom(110, true, true, true);
+        rt.update(|s, tx| {
+            s.toggle_site_info(tx);
+            s.open_downloads_drawer(tx);
+        });
+        assert!(rt.state.downloads_drawer.open && !rt.state.appearance.open && rt.state.site_info.is_none() && rt.state.zoom_popover.is_none());
+        rt.state.notify_success("Download ready");
+        send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+        assert!(rt.state.bar.open && rt.state.downloads_drawer.open && rt.state.visible_toast().is_some());
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.bar.open && rt.state.downloads_drawer.open);
+        let mut tx = Tx::default();
+        sidebar_keys::toggle(&mut rt.state, &mut tx);
+        assert!(rt.state.sidebar_keys.is_on() && !rt.state.downloads_drawer.open);
+    }
+
+    // 4. `drag` & `spaces_footer.reorder`: suppress `nav_history::open` / `peek::can_reveal`; cancel on Esc & blur.
+    {
+        let mut rt = main_runtime(|s| {
+            s.sidebar = false;
+            s.sidebar_shown = 0.0;
+        }, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        rt.state.nav.entry(tab).or_default().back = true;
+        rt.state.drag = Some(lointain::drag::Drag {
+            item: lointain::drag::DragItem::Tab(tab),
+            tab,
+            over: None,
+            last: None,
+            at: Some([80.0, 200.0]),
+            grab: [0.0, 0.0],
+        });
+        assert!(!sidebar_peek::can_reveal(&rt.state));
+        let mut tx = Tx::default();
+        nav_history::open(&mut rt.state, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, false, &mut tx);
+        assert!(!rt.state.nav_history.is_open());
+        lointain::on_focus(&mut rt.state, false, &mut tx);
+        assert!(rt.state.drag.is_none());
+
+        let sp = rt.state.b.spaces[0].id;
+        let mk_reorder = || lointain::spaces_footer::SpaceReorderDrag {
+            id: sp,
+            orig_index: 0,
+            target_index: 1,
+            start_x: 20.0,
+            start_y: 820.0,
+            rail_left: 10.0,
+            sb_x: 0.0,
+            grab_x: 10.0,
+            cur_x: 52.0,
+            dx: 32.0,
+            dy: 0.0,
+            rail_x: 42.0,
+            active: true,
+            invalid: false,
+            edge_dir: 0,
+            edge_since: f64::NAN,
+            edge_repeated: false,
+        };
+        rt.state.spaces_footer.reorder = Some(mk_reorder());
+        assert!(!sidebar_peek::can_reveal(&rt.state));
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.spaces_footer.reorder.is_none());
+        rt.state.spaces_footer.reorder = Some(mk_reorder());
+        lointain::on_focus(&mut rt.state, false, &mut tx);
+        assert!(rt.state.spaces_footer.reorder.is_none());
+    }
+
+    // 5. `tab_selection` coexists with `tab_menu` (MenuTarget::Selection).
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let tabs: Vec<_> = rt.state.b.current().tabs.iter().copied().take(2).collect();
+        let sp = rt.state.b.active_space;
+        for &t in &tabs {
+            rt.state.tab_selection.tabs.insert(t);
+        }
+        rt.state.tab_selection.space = Some(sp);
+        let mut tx = Tx::default();
+        rt.state.open_selection_menu_at(TabMenuSection::Root, [10.0, 300.0, 120.0, 28.0], "selection-move", true, &mut tx);
+        assert!(rt.state.tab_menu.is_some() && rt.state.tab_selection.len() == 2);
+        let l = lointain::view::look(&rt.state);
+        assert!(!tab_menu_entries(&rt.state, &l, rt.state.tab_menu.as_ref().unwrap()).is_empty());
+    }
+
+    // 6. `reports` card (always opened via `offer_crash` — never skips silently):
+    //    coexists with `bar`; Escape keeps written card open and closes unwritten card.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let mut tx = Tx::default();
+        lointain::report::offer_crash(&mut rt.state, "Synthetic crash report".into());
+        assert!(rt.state.reports.card.is_some(), "offer_crash must open report card");
+        rt.state.open_bar(BarMode::NewTab, &mut tx);
+        assert!(rt.state.reports.card.is_some(), "report card survives opening Command Bar");
+        rt.state.close_bar(&mut tx);
+
+        rt.state.reports.card.as_mut().unwrap().note = rune::TextEdit::new("Draft bug report");
+        let ev = KeyEvent { key: Key::Escape, mods: Mods::default() };
+        assert!(lointain::report::on_window_key(&mut rt.state, &ev, &mut tx));
+        assert!(rt.state.reports.card.is_some(), "written report card stays open on Escape");
+
+        rt.state.reports.card.as_mut().unwrap().note = rune::TextEdit::new("");
+        assert!(lointain::report::on_window_key(&mut rt.state, &ev, &mut tx));
+        assert!(rt.state.reports.card.is_none(), "unwritten report card closes on Escape");
+    }
+}
