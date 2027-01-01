@@ -196,13 +196,7 @@ pub fn is_held_open(s: &State) -> bool {
         || s.peek.sticky
         || s.drag.is_some()
         || s.spaces_footer.is_reordering()
-        || s.tab_menu.is_some()
-        || s.site_info.is_some()
-        || s.zoom_popover.is_some()
-        || s.nav_history.is_open()
-        || s.folder_editor.is_some()
-        || s.renaming.is_some()
-        || s.creating_space.is_some()
+        || s.has_peek_holding_surface()
         || s.hover_preview.is_visible()
         || !s.tab_selection.is_empty()
 }

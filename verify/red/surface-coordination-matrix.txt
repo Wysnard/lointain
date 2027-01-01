@@ -1,0 +1,53 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle:: overlays::modal_collision
+# defect: crates/app/src/page_menu.rs:1145 edit: quiet page menu dismissal drops Chromium PageMenuCancel callback cleanup
+# exit: 101
+# digest: 57565b48a8204388
+FAIL  surface-coordination-matrix. a planted defect made the check fail at crates/app/src/page_menu.rs:1145: edit: quiet page menu dismissal drops Chromium PageMenuCancel callback cleanup (exit 101)
+running 39 tests
+......... 9/39
+surface_lifecycle::space_tab_switch_and_private_boundary_teardown --- FAILED
+..rune: `.align(..)` at crates/app/src/switcher.rs:626:18 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to align flex children, use `.items_center()` (cross axis), `.justify_center()` (main axis), `.center()` (both), or `.self_center()` on the child. (debug builds only; RUNE_PERF_WARN=0 silences)
+rune: `.align(..)` at crates/app/src/switcher.rs:559:10 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to align flex children, use `.items_center()` (cross axis), `.justify_center()` (main axis), `.center()` (both), or `.self_center()` on the child. (debug builds only; RUNE_PERF_WARN=0 silences)
+...... 18/39
+surface_matrix::matrix_from_page_menu --- FAILED
+. 20/39
+surface_matrix::deterministic_real_ui_surface_sequence_preserves_invariants_and_idle_redraws --- FAILED
+. 22/39
+overlays::modal_collision_matrix_enforces_exclusivity_and_cleanup --- FAILED
+................
+failures:
+
+---- surface_lifecycle::space_tab_switch_and_private_boundary_teardown stdout ----
+
+thread 'surface_lifecycle::space_tab_switch_and_private_boundary_teardown' (39631715) panicked at crates/app/tests/ui_flows/surface_lifecycle.rs:1222:9:
+assertion failed: r.sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 41 }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- surface_matrix::matrix_from_page_menu stdout ----
+
+thread 'surface_matrix::matrix_from_page_menu' (39631733) panicked at crates/app/tests/ui_flows/surface_matrix.rs:774:38:
+page_menu -> bar: replacing page_menu must send PageMenuCancel { req: 1 }
+
+---- surface_matrix::deterministic_real_ui_surface_sequence_preserves_invariants_and_idle_redraws stdout ----
+
+thread 'surface_matrix::deterministic_real_ui_surface_sequence_preserves_invariants_and_idle_redraws' (39631717) panicked at crates/app/tests/ui_flows/surface_matrix.rs:1136:13:
+assertion `left == right` failed: PageContextMenu req=103 must be cancelled exactly once (got 0)
+  left: 0
+ right: 1
+
+---- overlays::modal_collision_matrix_enforces_exclusivity_and_cleanup stdout ----
+
+thread 'overlays::modal_collision_matrix_enforces_exclusivity_and_cleanup' (39631694) panicked at crates/app/tests/ui_flows/overlays.rs:84:17:
+page_menu -> bar: must cancel previous CEF page menu req=1
+
+
+failures:
+    overlays::modal_collision_matrix_enforces_exclusivity_and_cleanup
+    surface_lifecycle::space_tab_switch_and_private_boundary_teardown
+    surface_matrix::deterministic_real_ui_surface_sequence_preserves_invariants_and_idle_redraws
+    surface_matrix::matrix_from_page_menu
+
+test result: FAILED. 35 passed; 4 failed; 0 ignored; 0 measured; 624 filtered out; finished in 1.88s
+
+error: test failed, to rerun pass `-p lointain --test ui_flows`

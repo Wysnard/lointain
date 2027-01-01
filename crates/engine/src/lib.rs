@@ -4095,7 +4095,7 @@ mod tests {
     use super::*;
 
     /// The page keys and the event queue are globals: tests that use them take turns.
-    static KEYS: Mutex<()> = Mutex::new(());
+    pub(crate) static KEYS: Mutex<()> = Mutex::new(());
 
     #[test]
     fn page_keys_match_exactly_and_ignore_lock_bits() {
@@ -4223,8 +4223,15 @@ mod tests {
         assert_eq!(answer(b, true, r#"{"result":{"type":"boolean","value":false}}"#), Event::Busy { tab: 74, req: 6, busy: false });
     }
 
-    /// Per-tab engine metadata (media access, zoom, mute, load error, left-page flag, pending site
-    /// CDP) is cleared on `close_tab` and transferred cleanly across `promote_tab`.
+    /// Per-tab engine metadata (media access, zoom, mute, load error, left-page flag, link status,
+    /// preview host mapping, queued creation tables `PENDING`/`JAR_WAIT`/`HELD`, `DOWNLOAD_TABS`,
+    /// audio trackers, and non-busy `PENDING_SITE_CDP` ops) transfers cleanly across `promote_tab`
+    /// and cleans up on `close_tab`.
+    /// Note: CEF-handle tables (`AUDIO_CDP_REG`, `SHADOW_BY_TAB`) require live CEF objects;
+    /// `loading::WAITING` rekey and close cleanup are verified in `loading::tests`. On `close_tab`,
+    /// `LEFT_TABS` is owned by `Host::RunLeft`, and `DOWNLOAD_TABS` stays under `to` here only
+    /// because no live `TabWin` exists in `TABS` (with a live `TabWin`, `close_tab` moves the page
+    /// to `LINGERING` and rekeys `DOWNLOAD_TABS` to that `LINGERING` key).
     #[test]
     fn calls_and_per_tab_maps_follow_close_and_promote() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
@@ -4232,20 +4239,96 @@ mod tests {
         close_tab(81);
         assert!(!MEDIA_ACCESS.lock().unwrap().contains(&81), "a closed page holds no camera");
 
-        // Promote tab 82 -> 83 and confirm all per-tab maps rekey cleanly.
-        MEDIA_ACCESS.lock().unwrap().insert(82);
-        PENDING_MUTE.with(|m| m.borrow_mut().insert(82, true));
-        TAB_ZOOM.with(|z| z.borrow_mut().insert(82, (125, true, true)));
-        record_load_error(82, "ERR_TEST".into());
-        LEFT_TABS.lock().unwrap().insert(82, false);
-        promote_tab(82, 83);
-        assert!(!MEDIA_ACCESS.lock().unwrap().contains(&82) && MEDIA_ACCESS.lock().unwrap().contains(&83));
-        assert!(PENDING_MUTE.with(|m| !m.borrow().contains_key(&82) && m.borrow().get(&83) == Some(&true)));
-        assert!(TAB_ZOOM.with(|z| !z.borrow().contains_key(&82) && z.borrow().get(&83) == Some(&(125, true, true))));
-        assert_eq!(last_load_error(82), None);
-        assert_eq!(last_load_error(83).as_deref(), Some("ERR_TEST"));
-        assert!(!LEFT_TABS.lock().unwrap().contains_key(&82) && LEFT_TABS.lock().unwrap().get(&83) == Some(&false));
-        close_tab(83);
+        // Promote tab 82 -> 83 and confirm all pure-Rust per-tab tables rekey cleanly.
+        let from: TabKey = 82;
+        let to: TabKey = 83;
+        let jar: u64 = 77;
+        PENDING.with(|p| p.borrow_mut().push((from, "https://pending.example/".into(), Jar::Space(jar))));
+        JAR_WAIT.with(|w| w.borrow_mut().insert(jar, vec![(from, "https://wait.example/".into())]));
+        HELD.with(|h| h.borrow_mut().insert(jar, vec![(from, "https://held-jar.example/".into())]));
+        PREVIEW_HOST_TAB.with(|m| m.borrow_mut().insert(999, from));
+        LAST_LINK_STATUS.with(|m| m.borrow_mut().insert(from, "https://hover.example/".into()));
+        MEDIA_ACCESS.lock().unwrap().insert(from);
+        PENDING_MUTE.with(|m| m.borrow_mut().insert(from, true));
+        TAB_ZOOM.with(|z| z.borrow_mut().insert(from, (125, true, true)));
+        record_load_error(from, "ERR_TEST".into());
+        LEFT_TABS.lock().unwrap().insert(from, false);
+        DOWNLOAD_TABS.lock().unwrap().insert(9901, from);
+        assert_eq!(on_audio_cdp_event(from, "Media.playerEventsAdded", r#"{"playerId":"p1","events":[{"value":"\"kPlay\""}]}"#), Some(true));
+        let usage_id = SITE_CDP_BASE + 910_001;
+        let busy_id = SITE_CDP_BASE + 910_002;
+        PENDING_SITE_CDP.lock().unwrap().insert(usage_id, SiteCdpOp::Usage { tab: from, origin: "https://a.example".into(), req: 11 });
+        PENDING_SITE_CDP.lock().unwrap().insert(busy_id, SiteCdpOp::Busy { tab: from, req: 12 });
+
+        promote_tab(from, to);
+
+        PENDING.with(|p| assert!(p.borrow().iter().any(|(k, _, _)| *k == to) && !p.borrow().iter().any(|(k, _, _)| *k == from)));
+        JAR_WAIT.with(|w| assert_eq!(w.borrow().get(&jar).map(|v| v[0].0), Some(to)));
+        HELD.with(|h| assert_eq!(h.borrow().get(&jar).map(|v| v[0].0), Some(to)));
+        PREVIEW_HOST_TAB.with(|m| assert!(!m.borrow().contains_key(&999), "promote_tab detaches preview host mapping"));
+        LAST_LINK_STATUS.with(|m| assert!(!m.borrow().contains_key(&from) && m.borrow().get(&to).map(String::as_str) == Some("https://hover.example/")));
+        assert!(!MEDIA_ACCESS.lock().unwrap().contains(&from) && MEDIA_ACCESS.lock().unwrap().contains(&to));
+        assert!(PENDING_MUTE.with(|m| !m.borrow().contains_key(&from) && m.borrow().get(&to) == Some(&true)));
+        assert!(TAB_ZOOM.with(|z| !z.borrow().contains_key(&from) && z.borrow().get(&to) == Some(&(125, true, true))));
+        assert_eq!(last_load_error(from), None);
+        assert_eq!(last_load_error(to).as_deref(), Some("ERR_TEST"));
+        assert!(!LEFT_TABS.lock().unwrap().contains_key(&from) && LEFT_TABS.lock().unwrap().get(&to) == Some(&false));
+        assert_eq!(DOWNLOAD_TABS.lock().unwrap().get(&9901).copied(), Some(to), "running downloads follow promote_tab");
+        assert!(!PENDING_SITE_CDP.lock().unwrap().contains_key(&busy_id), "promote_tab drops in-flight Busy questions");
+        assert!(matches!(PENDING_SITE_CDP.lock().unwrap().get(&usage_id), Some(SiteCdpOp::Usage { tab, .. }) if *tab == to));
+        assert_eq!(on_audio_cdp_event(to, "Media.playerEventsAdded", r#"{"playerId":"p1","events":[{"value":"\"kPause\""}]}"#), Some(false));
+
+        // Seed PREVIEW_HOST_TAB again to verify close_tab clears it too.
+        PREVIEW_HOST_TAB.with(|m| m.borrow_mut().insert(998, to));
+        close_tab(to);
+
+        let mut leftovers = Vec::new();
+        if PENDING.with(|p| p.borrow().iter().any(|(k, _, _)| *k == to)) {
+            leftovers.push("PENDING");
+        }
+        if JAR_WAIT.with(|w| w.borrow().get(&jar).is_some_and(|v| !v.is_empty())) {
+            leftovers.push("JAR_WAIT");
+        }
+        if HELD.with(|h| h.borrow().get(&jar).is_some_and(|v| !v.is_empty())) {
+            leftovers.push("HELD");
+        }
+        if PREVIEW_HOST_TAB.with(|m| m.borrow().contains_key(&998)) {
+            leftovers.push("PREVIEW_HOST_TAB");
+        }
+        if LAST_LINK_STATUS.with(|m| m.borrow().contains_key(&to)) {
+            leftovers.push("LAST_LINK_STATUS");
+        }
+        if TAB_ZOOM.with(|z| z.borrow().contains_key(&to)) {
+            leftovers.push("TAB_ZOOM");
+        }
+        if PENDING_MUTE.with(|m| m.borrow().contains_key(&to)) {
+            leftovers.push("PENDING_MUTE");
+        }
+        if MEDIA_ACCESS.lock().unwrap().contains(&to) {
+            leftovers.push("MEDIA_ACCESS");
+        }
+        if last_load_error(to).is_some() {
+            leftovers.push("LAST_LOAD_ERROR");
+        }
+        if PENDING_SITE_CDP.lock().unwrap().contains_key(&usage_id) {
+            leftovers.push("PENDING_SITE_CDP");
+        }
+        assert_eq!(leftovers, Vec::<&str>::new(), "close_tab leaked engine per-tab tables");
+        // Current parity (PR A4): LEFT_TABS is managed by Host::RunLeft (not close_tab).
+        // DOWNLOAD_TABS stays keyed to `to` ONLY in this headless unit test because `TABS` has no
+        // live `TabWin`; with a live `TabWin`, `close_tab` moves the page to `LINGERING` and rekeys
+        // DOWNLOAD_TABS.
+        assert!(
+            LEFT_TABS.lock().unwrap().contains_key(&to),
+            "This A4 parity note looks updated: close_tab now cleans LEFT_TABS directly. Flip this assertion to assert!(!contains_key) and update verify/ledger.tsv."
+        );
+        assert_eq!(DOWNLOAD_TABS.lock().unwrap().get(&9901).copied(), Some(to), "headless no-TabWin path does not delete DOWNLOAD_TABS");
+
+        // Clean up global/thread-local test state.
+        JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));
+        HELD.with(|h| h.borrow_mut().remove(&jar));
+        LEFT_TABS.lock().unwrap().remove(&to);
+        DOWNLOAD_TABS.lock().unwrap().remove(&9901);
     }
 
     /// Closing a tab purges events already queued for that tab while keeping other tabs' events
@@ -4321,6 +4404,313 @@ mod tests {
         // page now occupies the original tab key.
         assert!(!is_preview_key(CLOSING) && !is_held_key(CLOSING));
         assert!(CLOSING < LINK_PREVIEW_BASE);
+    }
+
+    /// Reserved numeric key ranges must be strictly ordered and pairwise disjoint so normal tabs,
+    /// closing/lingering pages, held pages, previews, hidden helpers, and system sentinels never
+    /// collide or misclassify.
+    #[test]
+    fn reserved_key_ranges_are_disjoint_and_classify_every_sentinel() {
+        assert!(CLOSING < LINGERING_BASE);
+        assert!(LINGERING_BASE < HELD_BASE);
+        assert!(HELD_BASE < LINK_PREVIEW_BASE);
+        assert!(LINK_PREVIEW_BASE < MIRROR);
+        assert!(MIRROR < SWEEPER);
+        assert!(SWEEPER < MANAGER);
+        assert!(MANAGER < ANCHOR);
+        assert!(ANCHOR < POPOVER);
+        assert!(POPOVER < STRAY);
+        assert!(STRAY < POPUP);
+
+        // Normal tab key.
+        for k in [0, 1, 3, CLOSING - 1] {
+            assert!(!is_silenced_key(k) && !is_lingering_key(k) && !is_held_key(k) && !is_preview_key(k) && !is_hidden_helper(k), "normal key {k}");
+        }
+        // CLOSING sentinel.
+        assert!(is_silenced_key(CLOSING) && !is_lingering_key(CLOSING) && !is_held_key(CLOSING) && !is_preview_key(CLOSING) && !is_hidden_helper(CLOSING));
+        // LINGERING range.
+        for k in [LINGERING_BASE, LINGERING_BASE + 1, HELD_BASE - 1] {
+            assert!(is_silenced_key(k) && is_lingering_key(k) && !is_held_key(k) && !is_preview_key(k) && !is_hidden_helper(k), "lingering key {k}");
+        }
+        // HELD range.
+        for k in [HELD_BASE, HELD_BASE + 1, LINK_PREVIEW_BASE - 1] {
+            assert!(!is_silenced_key(k) && !is_lingering_key(k) && is_held_key(k) && !is_preview_key(k) && !is_hidden_helper(k), "held key {k}");
+        }
+        // LINK_PREVIEW range (stops before hidden helpers and ANCHOR/POPOVER).
+        for k in [LINK_PREVIEW_BASE, LINK_PREVIEW_BASE + 1, MIRROR - 1] {
+            assert!(
+                !is_silenced_key(k) && !is_lingering_key(k) && !is_held_key(k) && is_preview_key(k) && !is_hidden_helper(k),
+                "preview key {k} misclassified (silenced={}, lingering={}, held={}, preview={}, helper={})",
+                is_silenced_key(k),
+                is_lingering_key(k),
+                is_held_key(k),
+                is_preview_key(k),
+                is_hidden_helper(k),
+            );
+        }
+        // Hidden helpers.
+        for k in [MIRROR, SWEEPER, MANAGER] {
+            assert!(!is_silenced_key(k) && !is_lingering_key(k) && !is_held_key(k) && !is_preview_key(k) && is_hidden_helper(k), "helper key {k}");
+        }
+        // Non-helper system sentinels.
+        for k in [ANCHOR, POPOVER, STRAY, POPUP] {
+            assert!(!is_silenced_key(k) && !is_lingering_key(k) && !is_held_key(k) && !is_preview_key(k) && !is_hidden_helper(k), "sentinel key {k}");
+        }
+    }
+
+    /// Agent-owned page restrictions (`RUN_TABS`, `HELD_RUN_TABS`, `LEFT_TABS`, `saves_nothing`)
+    /// transfer into `HELD_RUN_TABS` when a tab is held, clear on `close_tab`, and unlock when
+    /// `person_acted` fires on an open left page. (Promoting a held page back drops `HELD_RUN_TABS`
+    /// without re-adding to `RUN_TABS`/`LEFT_TABS`; pinned separately in
+    /// `known_bug_promote_tab_drops_run_and_left_restrictions_after_hold` for PR A4.)
+    #[test]
+    fn run_tab_restrictions_follow_hold_promote_and_close() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        let tab: TabKey = 501;
+        let held_key: TabKey = HELD_BASE + 501;
+
+        // 1. Active run tab -> held -> app removes original from RUN_TABS -> held page stays
+        //    protected by HELD_RUN_TABS until closed.
+        set_run_tabs(vec![tab]);
+        assert!(is_run_tab(tab) && saves_nothing(tab));
+        promote_tab(tab, held_key);
+        set_run_tabs(vec![]);
+        assert!(!is_run_tab(tab) && !saves_nothing(tab));
+        assert!(is_run_tab(held_key) && saves_nothing(held_key), "HELD_RUN_TABS keeps held run page restricted");
+        close_tab(held_key);
+        assert!(!is_run_tab(held_key) && !saves_nothing(held_key), "close_tab clears HELD_RUN_TABS");
+
+        // 2. Open left page stays restricted until `person_acted` unlocks downloads.
+        set_left_tabs(vec![tab]);
+        assert!(saves_nothing(tab) && !is_run_tab(tab));
+        person_acted(tab);
+        assert!(!saves_nothing(tab), "person_acted unlocks downloads on an open left page");
+        set_left_tabs(vec![]);
+        set_run_tabs(vec![]);
+    }
+
+    /// Known P0 bug (owner: PR A4): promoting a held agent-owned or untouched left page back to a
+    /// regular tab key drops `HELD_RUN_TABS` without restoring `RUN_TABS` or `LEFT_TABS`. For an
+    /// active run this opens a transient unprotected window until the next `Host::RunTabs` poll;
+    /// for a finished run's untouched left page, `set_left_tabs(vec![])` already erased `held_key`
+    /// while held so `saves_nothing(restored)` is permanently `false` after Undo.
+    #[test]
+    fn known_bug_promote_tab_drops_run_and_left_restrictions_after_hold() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        let tab: TabKey = 505;
+        let held_key: TabKey = HELD_BASE + 505;
+        let restored: TabKey = 506;
+
+        // 1. Active run tab -> held -> promoted back: transient unprotected gap until Host::RunTabs.
+        set_run_tabs(vec![tab]);
+        promote_tab(tab, held_key);
+        set_run_tabs(vec![]);
+        promote_tab(held_key, restored);
+        assert!(!is_run_tab(held_key), "HELD_RUN_TABS cleared when promoted off held key");
+        assert!(
+            !saves_nothing(restored),
+            "This A4 bug looks fixed! Active run tab kept saves_nothing across promote_tab. Flip this assertion to assert!(saves_nothing(restored)), rename this test, and update verify/ledger.tsv."
+        );
+
+        // 2. Finished run's untouched left page -> held -> app sends Host::RunLeft([]) -> promoted
+        //    back -> download protection is permanently lost.
+        set_left_tabs(vec![tab]);
+        promote_tab(tab, held_key);
+        assert!(is_run_tab(held_key) && saves_nothing(held_key));
+        set_left_tabs(vec![]);
+        assert!(is_run_tab(held_key) && saves_nothing(held_key), "HELD_RUN_TABS keeps held key protected even after RunLeft([])");
+        promote_tab(held_key, restored);
+        assert!(
+            !saves_nothing(restored),
+            "This A4 P0 bug looks fixed! Finished-run untouched page kept saves_nothing after Close+Undo. Flip this assertion to assert!(saves_nothing(restored)), rename this test, and update verify/ledger.tsv."
+        );
+        set_left_tabs(vec![]);
+        set_run_tabs(vec![]);
+    }
+
+    /// Calling `hold_tab` for a key with no live page cleans up queued state and immediately
+    /// answers `Busy(false)` under the held key so the app releases the held record instead of
+    /// stranding it.
+    #[test]
+    fn hold_tab_on_missing_page_emits_not_busy_immediately() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        take_events();
+        let tab: TabKey = 610;
+        let held_key: TabKey = HELD_BASE + 610;
+        PENDING.with(|p| p.borrow_mut().push((tab, "https://missing.example/".into(), Jar::Space(0))));
+        hold_tab(tab, held_key, 42);
+        PENDING.with(|p| assert!(!p.borrow().iter().any(|(k, _, _)| *k == tab)));
+        assert_eq!(take_events(), vec![Event::Busy { tab: held_key, req: 42, busy: false }]);
+    }
+
+    /// `drop_jar` purges only that jar's queued pages (`PENDING`, `JAR_WAIT`, `HELD`), leaving
+    /// other spaces and private pages untouched; `end_private` bumps `PRIVATE_GEN` and purges
+    /// only `Jar::Private` pending pages.
+    #[test]
+    fn drop_jar_and_end_private_purge_only_matching_pending_queues() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        let (j1, j2) = (81u64, 82u64);
+        PENDING.with(|p| {
+            let mut p = p.borrow_mut();
+            p.push((701, "https://j1.example/".into(), Jar::Space(j1)));
+            p.push((702, "https://j2.example/".into(), Jar::Space(j2)));
+            p.push((703, "https://priv.example/".into(), Jar::Private));
+        });
+        JAR_WAIT.with(|w| {
+            let mut w = w.borrow_mut();
+            w.insert(j1, vec![(704, "https://w1.example/".into())]);
+            w.insert(j2, vec![(705, "https://w2.example/".into())]);
+        });
+        HELD.with(|h| {
+            let mut h = h.borrow_mut();
+            h.insert(j1, vec![(706, "https://h1.example/".into())]);
+            h.insert(j2, vec![(707, "https://h2.example/".into())]);
+        });
+
+        drop_jar(j1);
+        PENDING.with(|p| {
+            let keys: Vec<TabKey> = p.borrow().iter().map(|(k, _, _)| *k).collect();
+            assert!(!keys.contains(&701) && keys.contains(&702) && keys.contains(&703), "{keys:?}");
+        });
+        JAR_WAIT.with(|w| assert!(!w.borrow().contains_key(&j1) && w.borrow().contains_key(&j2)));
+        HELD.with(|h| assert!(!h.borrow().contains_key(&j1) && h.borrow().contains_key(&j2)));
+
+        let gen_before = PRIVATE_GEN.load(Ordering::Acquire);
+        end_private();
+        assert_eq!(PRIVATE_GEN.load(Ordering::Acquire), gen_before + 1);
+        PENDING.with(|p| {
+            let keys: Vec<TabKey> = p.borrow().iter().map(|(k, _, _)| *k).collect();
+            assert!(!keys.contains(&703) && keys.contains(&702), "{keys:?}");
+        });
+
+        // Clean up remaining test entries.
+        drop_jar(j2);
+    }
+
+    /// `emit()` drops per-page events addressed to `CLOSING` or `LINGERING` keys while letting
+    /// `Event::Download` through so lingering pages keep reporting download progress and
+    /// completion after their tab closed.
+    #[test]
+    fn lingering_page_silences_page_events_but_delivers_download_updates() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        take_events();
+        let lingering = LINGERING_BASE + 99;
+        emit(Event::Url(lingering, "https://dl.example/file".into()));
+        emit(Event::Title(lingering, "Downloading...".into()));
+        emit(Event::Loading { tab: lingering, loading: true, back: false, forward: false, secure: true });
+        emit(Event::Closed(lingering));
+        emit(Event::Url(CLOSING, "https://closing.example/".into()));
+        emit(Event::Download(Download {
+            id: 9902,
+            tab: lingering,
+            name: "archive.tar.gz".into(),
+            path: "/tmp/archive.tar.gz".into(),
+            received: 512,
+            total: 1024,
+            speed: 256,
+            state: DownloadState::Going,
+            url: "https://dl.example/archive.tar.gz".into(),
+            private: false,
+        }));
+        let got = take_events();
+        assert_eq!(got.len(), 1, "only Event::Download passes through silencing: {got:?}");
+        assert!(matches!(&got[0], Event::Download(d) if d.id == 9902 && d.tab == lingering));
+    }
+
+    /// `purge_queued_events` and `emit` silencing rely on `event_tab_key`: verify every per-page
+    /// `Event` variant as of A1 is keyed to its page and purged on `close_tab`, while global
+    /// events (`Shortcut`, `OpenUrl`, `PopoverClosed`, `CommandHeld`) and `Event::Download`
+    /// (which intentionally carries `None` so transfers survive tab closure) survive untouched.
+    #[test]
+    fn event_tab_key_purges_all_per_page_event_kinds_and_spares_global_events() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        take_events();
+        let tab: TabKey = 720;
+        let per_page = vec![
+            Event::Url(tab, "https://a.example/".into()),
+            Event::Title(tab, "Title".into()),
+            Event::Favicon(tab, "https://a.example/favicon.ico".into()),
+            Event::FaviconRgba(tab, 1, 1, vec![0, 0, 0, 255]),
+            Event::PageFocused(tab),
+            Event::Loading { tab, loading: false, back: true, forward: false, secure: true },
+            Event::Loaded(tab),
+            Event::LoadFailed(tab, "https://a.example/".into()),
+            Event::LoadFailedDetail { tab, url: "https://a.example/".into(), code: -105, error: "ERR".into() },
+            Event::Crashed(tab),
+            Event::CrashedDetail { tab, status: "crashed".into(), code: 11, error: String::new() },
+            Event::Closed(tab),
+            Event::Audio { tab, playing: true },
+            Event::Zoom { tab, percent: 125, can_in: true, can_out: true },
+            Event::ZoomMenu { tab },
+            Event::NavHistory { tab, req: 1, current_index: 0, entries: vec![] },
+            Event::SitePermissions { tab, origin: "https://a.example".into(), req: 2, permissions: None, error: None },
+            Event::SiteCookies { tab, origin: "https://a.example".into(), req: 3, count: Some(1) },
+            Event::SiteStorage { tab, origin: "https://a.example".into(), req: 4, bytes: Some(10) },
+            Event::SiteDataCleared { tab, origin: "https://a.example".into(), req: 5, ok: true, cookies_deleted: Some(1), storage_cleared: true, error: None },
+            Event::CookiesElsewhere { tab, req: 6, jars: vec![0] },
+            Event::Found { tab, count: 1, active: 1, last: true },
+            Event::LinkStatus { tab, url: "https://a.example/x".into(), pointer: None },
+            Event::LinkStatusDodge { tab, dodge: true },
+            Event::CdpResult { id: 7, tab, ok: true, result: "{}".into() },
+            Event::BusyReason { tab, req: 8, why: "typing".into() },
+            Event::Busy { tab, req: 8, busy: true },
+            Event::DownloadRefused { tab },
+            Event::OpenTab { from: tab, url: "https://a.example/pop".into(), foreground: true, private: false },
+            Event::LinkPreview { from: tab, url: "https://a.example/prev".into(), private: false },
+            Event::LinkPreviewEscape { key: tab },
+            Event::PageContextMenu(PageContextMenu {
+                req: 9,
+                tab,
+                pos: [10.0, 20.0],
+                page_x: 10,
+                page_y: 20,
+                private: false,
+                can_back: false,
+                can_forward: false,
+                is_loading: false,
+                zoom_percent: 100,
+                zoom_can_in: true,
+                zoom_can_out: true,
+                page_url: "https://a.example/".into(),
+                link_url: String::new(),
+                source_url: String::new(),
+                selection_text: String::new(),
+                is_editable: false,
+                has_image: false,
+                media_type: 0,
+                native_items: vec![],
+            }),
+        ];
+        for ev in per_page {
+            assert_eq!(event_tab_key(&ev), Some(tab), "missing event_tab_key arm: {ev:?}");
+            emit(ev);
+        }
+        let global = vec![
+            Event::Shortcut("bar.open".into()),
+            Event::OpenUrl("https://ext.example/".into()),
+            Event::PopoverClosed,
+            Event::CommandHeld { held: true },
+            // `Event::Download` carries a `tab` field yet intentionally returns `None` from
+            // `event_tab_key` so active downloads are never purged when their originating tab closes.
+            Event::Download(Download {
+                id: 7200,
+                tab,
+                name: "keep.bin".into(),
+                path: "/tmp/keep.bin".into(),
+                received: 1,
+                total: 2,
+                speed: 1,
+                state: DownloadState::Going,
+                url: "https://a.example/keep.bin".into(),
+                private: false,
+            }),
+        ];
+        for ev in &global {
+            assert_eq!(event_tab_key(ev), None, "global event must not carry a tab key: {ev:?}");
+            emit(ev.clone());
+        }
+        close_tab(tab);
+        assert_eq!(take_events(), global, "close_tab purges all per-page events and spares global events");
     }
 
     #[test]
@@ -4859,6 +5249,7 @@ mod left_page_tests {
 
     #[test]
     fn a_page_a_run_left_saves_nothing_until_the_person_acts_in_it() {
+        let _turn = crate::tests::KEYS.lock().unwrap_or_else(|e| e.into_inner());
         let key: TabKey = 987_654;
         set_left_tabs(vec![key]);
         assert!(saves_nothing(key));
