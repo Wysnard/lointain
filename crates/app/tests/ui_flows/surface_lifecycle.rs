@@ -2287,7 +2287,7 @@ fn archive_and_restore_space_commit_folder_in_original_space_and_keep_undo() {
 #[test]
 fn leaving_the_page_closes_its_back_history_list() {
     type Leave = fn(&mut State, &mut Tx);
-    let ways: [(&str, Leave); 5] = [
+    let ways: [(&str, Leave); 7] = [
         ("a new tab", |s, _| {
             s.open_new_tab("https://example.org/new");
         }),
@@ -2309,6 +2309,19 @@ fn leaving_the_page_closes_its_back_history_list() {
             let fid = s.b.create_folder(sp, "Pair", Section::Regular, &tabs).expect("folder of two");
             s.split_in_folder(fid);
         }),
+        ("a tab dropped on a split pane", |s, _| {
+            let active = s.b.current().active.unwrap();
+            let mut others = s.b.current().ordered().filter(|&t| t != active);
+            let (first, second) = (others.next().expect("a second tab"), others.next().expect("a third tab"));
+            drop(others);
+            s.b.split(active, first, lointain_core::Side::Right).expect("split");
+            s.drop_beside(second, lointain_core::Side::Right);
+        }),
+        ("a failed page tried again", |s, _| {
+            let tab = s.b.current().active.unwrap();
+            s.pages.set_recovery(tab, lointain::recovery::RecoveryState::unavailable("https://failed.example/"));
+            s.retry_recovery(tab);
+        }),
     ];
     for (case, leave) in ways {
         let mut rt = focus_runtime();
@@ -2319,11 +2332,18 @@ fn leaving_the_page_closes_its_back_history_list() {
     }
 }
 
-/// Settings has no page to find in and no sidebar menu or site panel to keep.
+/// Lointain's own pages have no page to find in and no sidebar menu or site panel to keep.
 #[test]
-fn settings_comes_up_with_nothing_over_it() {
+fn lointains_own_pages_come_up_with_nothing_over_them() {
     use lointain_core::commands::Action;
-    for action in [Action::Settings, Action::Extensions] {
+    // Welcome covers the window, so what follows it needs a runtime of its own.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        rt.update(|s, tx| lointain::find::open(s, tx));
+        rt.update(|s, tx| s.run(Action::Welcome, tx));
+        assert!(rt.state.welcome.open && !rt.state.bar.open, "Welcome: Find");
+    }
+    for action in [Action::Settings, Action::Extensions, Action::History] {
         let mut rt = main_runtime(|_| {}, STANDARD);
         let tab = rt.state.b.current().active.unwrap();
         let sp = rt.state.b.active_space;

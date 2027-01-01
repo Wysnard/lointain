@@ -12,12 +12,6 @@
     "why": "crates/app/src/chatgpt.rs:445 crate::agent_task::stop_on_plan(s) does nothing"
   },
   {
-    "file": "crates/app/src/settings/mod.rs",
-    "find": "    pub fn open_settings(&mut self) {\n        self.close_appearance_picker();\n        self.settings.colour_space = None;",
-    "replace": "    pub fn open_settings(&mut self) {\n        {};\n        self.settings.colour_space = None;",
-    "why": "crates/app/src/settings/mod.rs:288 self.close_appearance_picker() does nothing"
-  },
-  {
     "file": "crates/app/src/extensions.rs",
     "find": "    }\n    s.engine.send(lointain_engine::Command::ClosePopover);\n    true",
     "replace": "    }\n    { let _ = (&(lointain_engine::Command::ClosePopover),); };\n    true",
@@ -58,12 +52,6 @@
     "find": "            fail(self, Request { op, reply }, \"Chromium is not running yet\");",
     "replace": "            { let _ = (&(self), &(Request { op, reply }), &(\"Chromium is not running yet\"),); };",
     "why": "crates/app/src/ext_bridge.rs:115 fail(self, Request { op, reply }, \"Chromium is not running yet\") does nothing"
-  },
-  {
-    "file": "crates/app/src/switcher.rs",
-    "find": "            s.select(id);\n        } else if was_visible && !s.bar_inline {\n            focus_active_target(s);\n        }\n    } else if was_visible && !s.bar_inline {\n        focus_active_target(s);\n    }\n    tx.animated();\n}\n\n/// Commits a specific clicked tab card immediately and closes the switcher.",
-    "replace": "            s.select(id);\n        } else if was_visible && !s.bar_inline {\n            focus_active_target(s);\n        }\n    } else if was_visible && !s.bar_inline {\n        { let _ = (&(s),); };\n    }\n    tx.animated();\n}\n\n/// Commits a specific clicked tab card immediately and closes the switcher.",
-    "why": "crates/app/src/switcher.rs:222 focus_active_target(s) does nothing"
   },
   {
     "file": "crates/app/src/agent_pill.rs",
@@ -234,12 +222,6 @@
     "why": "crates/app/src/state/tabs.rs:405 self.notify_undo(note) does nothing"
   },
   {
-    "file": "crates/app/src/spaces_footer.rs",
-    "find": "                                    s.close_appearance_picker();",
-    "replace": "                                    {};",
-    "why": "crates/app/src/spaces_footer.rs:1118 s.close_appearance_picker() does nothing"
-  },
-  {
     "file": "crates/app/src/agent_pill.rs",
     "find": "            return type_on(s, tx);",
     "replace": "            return { let _ = (&(s), &(tx),); };",
@@ -378,12 +360,6 @@
     "why": "crates/app/src/view/sidebar.rs:164 s.open_bar(BarMode::Edit, tx) does nothing"
   },
   {
-    "file": "crates/app/src/state/bar.rs",
-    "find": "        } else {\n            self.engine.send(Command::FocusUi);\n        }",
-    "replace": "        } else {\n            { let _ = (&(Command::FocusUi),); };\n        }",
-    "why": "crates/app/src/state/bar.rs:925 self.engine.send(Command::FocusUi) does nothing"
-  },
-  {
     "file": "crates/app/src/drag.rs",
     "find": "                };\n                self.undo = Some(Undo { kind: UndoKind::Snapshot { browser: snapshot, expected: None }, note: note.clone(), landed: None });\n                self.notify_undo(note);\n                self.keys_to_page(was_active.is_some());\n            }",
     "replace": "                };\n                self.undo = Some(Undo { kind: UndoKind::Snapshot { browser: snapshot, expected: None }, note: note.clone(), landed: None });\n                { let _ = (&(note),); };\n                self.keys_to_page(was_active.is_some());\n            }",
@@ -424,12 +400,6 @@
     "find": "        self.close_link_preview_quiet();",
     "replace": "        {};",
     "why": "crates/app/src/state/bar.rs:839 self.close_link_preview_quiet() does nothing"
-  },
-  {
-    "file": "crates/app/src/switcher.rs",
-    "find": "        if s.b.current().active != Some(id) {\n            s.select(id);\n        } else if was_visible && !s.bar_inline {\n            focus_active_target(s);\n        }\n    } else if was_visible && !s.bar_inline {\n        focus_active_target(s);",
-    "replace": "        if s.b.current().active != Some(id) {\n            s.select(id);\n        } else if was_visible && !s.bar_inline {\n            { let _ = (&(s),); };\n        }\n    } else if was_visible && !s.bar_inline {\n        focus_active_target(s);",
-    "why": "crates/app/src/switcher.rs:238 focus_active_target(s) does nothing"
   },
   {
     "file": "crates/app/src/agent_pill.rs",

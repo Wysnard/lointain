@@ -148,5 +148,29 @@
     "find": "        self.leave_failed_load(id);\n        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);",
     "replace": "        self.leave_failed_load(id);\n        self.close_site_info();",
     "why": "going back to a kept tab's address leaves the history list"
+  },
+  {
+    "file": "crates/app/src/welcome/mod.rs",
+    "find": "        self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);\n        self.welcome.open = true;",
+    "replace": "        self.welcome.open = true;",
+    "why": "Welcome comes up with whatever was over the page"
+  },
+  {
+    "file": "crates/app/src/history/mod.rs",
+    "find": "        self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);\n",
+    "replace": "",
+    "why": "History comes up with whatever was over the page"
+  },
+  {
+    "file": "crates/app/src/state/mod.rs",
+    "find": "        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);\n        if let Some(t) = self.b.tab_mut(id) {",
+    "replace": "        self.close_site_info();\n        if let Some(t) = self.b.tab_mut(id) {",
+    "why": "a retried page keeps the history list"
+  },
+  {
+    "file": "crates/app/src/split.rs",
+    "find": "                self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);\n                self.ensure_engine_tab(id);",
+    "replace": "                self.close_site_info();\n                self.ensure_engine_tab(id);",
+    "why": "a replaced split pane keeps the history list"
   }
 ]
