@@ -1,9 +1,9 @@
 [
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "pub const BAR_HIDE_GRACE_SECS: f64 = 0.20;",
-    "replace": "pub const BAR_HIDE_GRACE_SECS: f64 = 0.0;",
-    "why": "Disable deferred w.hide() grace so rapid Cmd+T spam races Panel::hide against reopen"
+    "find": "        fx.place = (st.up || st.coming).then_some(false);",
+    "replace": "        fx.place = st.up.then_some(false);",
+    "why": "Skip ordering out a bar closed while still coming (before its window number arrives)"
   },
   {
     "file": "crates/app/src/bar.rs",

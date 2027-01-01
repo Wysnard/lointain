@@ -104,7 +104,7 @@ fn only_a_page_holding_something_is_kept() {
         let sent = sent_by(&mut rt, &replay, undo);
         assert_eq!(sent.contains(&back(1, t)), stays, "{why}: {sent:?}");
         assert_eq!(sent.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == t.0)), !stays, "{why}: {sent:?}");
-        assert!(rt.state.created.contains(&t));
+        assert!(rt.state.pages.is_live(t));
     }
 }
 
@@ -219,7 +219,7 @@ fn closing_selected_tabs_keeps_the_page_with_text() {
     assert_eq!(rt.state.held.tabs(), vec![tabs[1]]);
     let sent = sent_by(&mut rt, &replay, undo);
     assert!(sent.contains(&back(2, tabs[1])), "{sent:?}");
-    assert!(rt.state.created.contains(&tabs[1]) && !rt.state.created.contains(&tabs[0]));
+    assert!(rt.state.pages.is_live(tabs[1]) && !rt.state.pages.is_live(tabs[0]));
     assert!(tabs.iter().all(|t| rt.state.b.tab(*t).is_some()));
 }
 
@@ -248,7 +248,7 @@ fn a_folders_undo_brings_back_its_page_with_text() {
         let f = rt.state.b.current().folders.iter().find(|f| f.name == "Trip").unwrap_or_else(|| panic!("{how}: the folder is back")).tabs.clone();
         assert!(sent.contains(&back(2, f[1])), "{how}: {sent:?}");
         assert_eq!(rt.state.b.tab(f[1]).map(|t| (t.url.as_str(), t.open)), Some(("https://b.example/", true)), "{how}");
-        assert!(rt.state.created.contains(&f[1]) && !rt.state.created.contains(&f[0]), "{how}: the other loads when shown");
+        assert!(rt.state.pages.is_live(f[1]) && !rt.state.pages.is_live(f[0]), "{how}: the other loads when shown");
         assert_eq!(rt.state.b.tab(front).map(|t| (t.title.as_str(), t.loading)), Some(("Loaded since", false)), "{how}: Undo keeps the other page's news");
         assert!(rt.state.b.check().is_empty(), "{how}: {:?}", rt.state.b.check());
     }
@@ -278,7 +278,7 @@ fn an_archived_spaces_undo_brings_back_its_page_with_text() {
     assert_ne!(again, a);
     assert!(sent.contains(&back(2, again)), "{sent:?}");
     assert_eq!(rt.state.b.tab(again).map(|t| t.url.as_str()), Some("https://a.example/"));
-    assert_eq!(rt.state.page_jars.get(&again).copied(), Some(jar));
+    assert_eq!(rt.state.pages.jar(again), Some(jar));
     assert!(jar.is_some_and(|j| j.0 != 0), "Work has a jar of its own");
 }
 
@@ -298,7 +298,7 @@ fn a_kept_tabs_undo_brings_back_its_page_with_text() {
         if reopened {
             rt.state.select(t);
             settle(&mut rt);
-            assert!(rt.state.created.contains(&t));
+            assert!(rt.state.pages.is_live(t));
             assert_eq!(rt.state.b.tab(t).map(|t| t.url.as_str()), Some("https://a.example/start"), "the link opens where it was kept");
         }
         let sent = sent_by(&mut rt, &replay, undo);
@@ -660,4 +660,571 @@ fn shelf_auto_expiry_releases_held_pages_and_drops_jar() {
         at(&let_go(1)) < at(&Command::DropJar(jar.0)),
         "held page must be closed before DropJar: {sent:?}"
     );
+}
+
+/// Held pages snapshot and preserve full per-page metadata (`nav`, `secure`, `zoom`, `favicons`,
+/// `favicon_origin`, `audio`), absorb live Chromium updates while waiting under `HELD_BASE + n`
+/// without mutating any open tab, and restore the updated metadata on `PromoteTab`.
+#[test]
+fn held_page_preserves_metadata_and_absorbs_live_updates_across_promote() {
+    let (mut rt, replay) = live();
+    let other = open(&mut rt, "https://other.example/");
+    let t = open(&mut rt, "https://draft.example/start");
+    let px = rune::Pixels::from_rgba(1, 1, vec![7, 8, 9, 255]);
+    rt.update(|s, _| {
+        s.pages.set_nav(t, lointain::state::Nav { back: true, forward: true });
+        s.pages.set_secure(t, true);
+        s.pages.set_zoom(t, lointain::zoom::ZoomLevel { percent: 150, can_in: true, can_out: true });
+        s.favicons.insert(t, px.clone());
+        s.favicon_origin.insert(t, "https://draft.example".into());
+        s.toggle_tab_mute(t);
+    });
+    settle(&mut rt);
+
+    rt.state.close(t);
+    answer(&mut rt, &replay, 1, "typing");
+    assert!(rt.state.pages.nav(t).is_none() && rt.state.pages.secure(t).is_none() && rt.state.pages.zoom(t).is_none());
+    assert!(!rt.state.favicons.contains_key(&t) && !rt.state.favicon_origin.contains_key(&t));
+
+    // Deliver live updates to the held key while it waits; open tab `other` stays untouched.
+    let held_key = HELD_BASE + 1;
+    for ev in [
+        Event::Url(held_key, "https://draft.example/saved.pdf#navpanes=0".into()),
+        Event::Title(held_key, "Saved draft".into()),
+        Event::Loading { tab: held_key, loading: false, back: true, forward: false, secure: false },
+        Event::Zoom { tab: held_key, percent: 125, can_in: true, can_out: false },
+        Event::Audio { tab: held_key, playing: true },
+    ] {
+        deliver(&mut rt, &replay, ev);
+    }
+    assert_eq!(rt.state.b.tab(other).map(|x| x.url.as_str()), Some("https://other.example/"));
+    assert!(rt.state.pages.zoom(other).is_none() && !rt.state.audio.is_playing(other));
+
+    // Undo promotes the held page back with all updated metadata intact.
+    let sent = sent_by(&mut rt, &replay, undo);
+    assert!(sent.contains(&back(1, t)), "{sent:?}");
+    let restored = rt.state.b.tab(t).expect("tab restored");
+    assert_eq!(restored.url, "https://draft.example/saved.pdf");
+    assert_eq!(restored.title, "Saved draft");
+    assert!(!restored.loading);
+    assert_eq!(rt.state.pages.nav(t).map(|n| (n.back, n.forward)), Some((true, false)));
+    assert_eq!(rt.state.pages.secure(t), Some(false));
+    assert_eq!(rt.state.pages.zoom(t), Some(lointain::zoom::ZoomLevel { percent: 125, can_in: true, can_out: false }));
+    assert!(rt.state.favicons.contains_key(&t), "favicon preserved across hold/promote");
+    assert_eq!(rt.state.favicon_origin.get(&t).map(String::as_str), Some("https://draft.example"));
+    assert!(rt.state.audio.is_tab_muted(t), "mute preserved across hold/promote");
+    assert!(rt.state.audio.is_playing(t), "audio playing updated while held and restored");
+
+    // Second close + Undo WITHOUT live events while held proves `hold_or_close` itself captured
+    // `zoom`, `nav`, `secure`, and audio mute (not merely overwritten by `on_held_event`).
+    rt.state.close(t);
+    answer(&mut rt, &replay, 2, "typing");
+    let sent = sent_by(&mut rt, &replay, undo);
+    assert!(sent.contains(&back(2, t)), "{sent:?}");
+    assert_eq!(rt.state.pages.zoom(t), Some(lointain::zoom::ZoomLevel { percent: 125, can_in: true, can_out: false }), "hold_or_close preserved zoom without live update");
+    assert_eq!(rt.state.pages.nav(t).map(|n| (n.back, n.forward)), Some((true, false)));
+    assert_eq!(rt.state.pages.secure(t), Some(false));
+    assert!(rt.state.audio.is_tab_muted(t));
+}
+
+/// Edge cases for held-page liveness and reaping:
+/// - Unreasoned `Busy { busy: true }` (e.g. CDP error, no `BusyReason`) keeps the page held;
+/// - `LoadFailed` on a held page releases it immediately;
+/// - Silent unanswered pages do not count toward `HELD_MAX` before `ANSWER_GRACE` (5 s), but do
+///   count and evict older held pages once `ANSWER_GRACE` has elapsed.
+#[test]
+fn held_page_edge_cases_error_answer_load_failed_and_answer_grace_reaping() {
+    use lointain::held::HELD_MAX;
+    let (mut rt, replay) = live();
+
+    // 1. Unreasoned Busy(true) keeps the page held with generic shelf note.
+    let err_tab = open(&mut rt, "https://err.example/");
+    rt.state.close(err_tab);
+    deliver(&mut rt, &replay, Event::Busy { tab: HELD_BASE + 1, req: 1, busy: true });
+    assert_eq!(rt.state.held.tabs(), vec![err_tab]);
+    let note = rt.state.shelf_rows("").into_iter().find(|r| r.title == "err.example").unwrap().subtitle;
+    assert!(note.contains("Page kept for now"), "unreasoned busy gets generic note: {note}");
+
+    // 2. LoadFailed while held immediately releases the page.
+    let sent = sent_by(&mut rt, &replay, |rt| deliver(rt, &replay, Event::LoadFailed(HELD_BASE + 1, "https://err.example/".into())));
+    assert_eq!(sent, [let_go(1)]);
+    assert!(rt.state.held.is_empty());
+
+    // 3. After ANSWER_GRACE (5 s), silent unanswered held pages count toward HELD_MAX and evict
+    //    older held pages once Undo is dismissed.
+    let old_tabs: Vec<TabId> = (0..HELD_MAX).map(|i| open(&mut rt, &format!("https://old{i}.example/"))).collect();
+    close_selected(&mut rt, &old_tabs);
+    for i in 0..HELD_MAX {
+        answer(&mut rt, &replay, (2 + i) as u64, "typing");
+    }
+    rt.state.dismiss_toast();
+    settle(&mut rt);
+    assert_eq!(rt.state.held.tabs(), old_tabs);
+
+    let silent = open(&mut rt, "https://silent.example/");
+    rt.state.close(silent);
+    rt.state.dismiss_toast();
+    settle(&mut rt);
+    // Before ANSWER_GRACE (5 s): silent page does not evict any older held page.
+    assert_eq!(rt.state.held.tabs().len(), HELD_MAX + 1);
+    // Past ANSWER_GRACE: silent page counts toward HELD_MAX and evicts the oldest held page.
+    let sent = sent_by(&mut rt, &replay, |rt| { rt.frame(6.0); });
+    assert!(sent.contains(&let_go(2)), "oldest held page evicted once silent page passes ANSWER_GRACE: {sent:?}");
+    assert_eq!(rt.state.held.tabs().len(), HELD_MAX);
+    assert!(rt.state.held.tabs().contains(&silent) && !rt.state.held.tabs().contains(&old_tabs[0]));
+}
+
+/// Cross-jar safety on restore and reopen:
+/// - Restoring a shelved folder into a Space with a different cookie jar closes the held page
+///   instead of promoting it across jars (`fits()` returns false), and selecting the tab opens
+///   afresh in the target Space's jar.
+/// - Reopening a closed tab via `restore_from_shelf` into a Space with a different cookie jar
+///   likewise closes the held page instead of promoting across jars.
+#[test]
+fn restoring_shelved_folder_or_reopening_tab_into_different_jar_closes_held_page_and_opens_afresh() {
+    let (mut rt, replay) = live();
+    let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
+    let personal = rt.state.b.spaces.iter().find(|s| s.name == "Personal").unwrap().id;
+    rt.state.switch_space(work);
+
+    // 1. Folder archived from Work (jar 1), then Work archived -> restoring folder lands in
+    //    Personal (jar 0). Held page from jar 1 must be closed, NEVER promoted into jar 0.
+    let ftab = open(&mut rt, "https://work-folder.example/");
+    let fid = rt.state.b.create_folder(work, "WorkDocs", Section::Regular, &[ftab]).unwrap();
+    rt.state.let_go_folder(fid);
+    answer(&mut rt, &replay, 1, "typing");
+    assert_eq!(rt.state.held.tabs(), vec![ftab]);
+
+    // Also close a standalone Work tab (jar 1) so it waits in `closed` with a held page.
+    let wtab = open(&mut rt, "https://work-tab.example/");
+    rt.state.close(wtab);
+    answer(&mut rt, &replay, 2, "typing");
+    let closed_id = rt.state.closed.last().unwrap().id;
+
+    // Archive Work so Work is gone from live Spaces (its jar 1 is still preserved on the shelf).
+    rt.state.archive_space(work);
+    assert_eq!(rt.state.b.active_space, personal);
+    assert_eq!(rt.state.held.tabs(), vec![ftab, wtab]);
+
+    // Restore folder -> falls back to Personal (jar 0) -> closes held page 1 without PromoteTab.
+    let folder_aid = rt.state.b.archived_folders[0].id;
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.restore_archived_folder(folder_aid));
+    assert!(sent.contains(&let_go(1)), "jar mismatch must close held page: {sent:?}");
+    assert!(!sent.iter().any(|c| matches!(c, Command::PromoteTab { from, .. } if *from == HELD_BASE + 1)), "must never PromoteTab across jars: {sent:?}");
+    let restored_tab = rt.state.b.current().folders[0].tabs[0];
+    assert!(!rt.state.pages.is_live(restored_tab), "restored tab starts asleep for target jar");
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.select(restored_tab));
+    assert!(sent.contains(&Command::CreateTab { tab: restored_tab.0, url: "https://work-folder.example/".into(), jar: 0 }), "opens fresh in Personal jar 0: {sent:?}");
+
+    // 2. Restore closed Work tab directly into Personal (jar 0) -> closes held page 2 and opens
+    //    fresh in Personal jar 0.
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.restore_from_shelf(lointain_core::shelf::ShelfId::Tab(closed_id)));
+    assert!(sent.contains(&let_go(2)), "jar mismatch on reopen must close held page: {sent:?}");
+    assert!(!sent.iter().any(|c| matches!(c, Command::PromoteTab { from, .. } if *from == HELD_BASE + 2)), "must never PromoteTab across jars: {sent:?}");
+    let reopened = rt.state.b.current().active.unwrap();
+    assert!(sent.contains(&Command::CreateTab { tab: reopened.0, url: "https://work-tab.example/".into(), jar: 0 }), "reopened tab opens fresh in jar 0: {sent:?}");
+    assert_eq!(rt.state.pages.jar(reopened), Some(Some(lointain_core::JarId::ORIGINAL)));
+}
+
+/// Late Chromium events addressed to an already-released or already-promoted `HELD_BASE + n` key
+/// must be silently swallowed with zero commands sent, zero tabs created, and zero corruption to
+/// the promoted tab.
+#[test]
+fn late_events_for_released_or_promoted_held_key_are_ignored_without_corruption() {
+    let (mut rt, replay) = live();
+    let t1 = open(&mut rt, "https://one.example/");
+    let t2 = open(&mut rt, "https://two.example/");
+
+    // Held key 1: released via Busy(false).
+    rt.state.close(t1);
+    answer(&mut rt, &replay, 1, "");
+    assert!(rt.state.held.is_empty());
+
+    // Held key 2: promoted back to t2 via Undo.
+    rt.state.close(t2);
+    answer(&mut rt, &replay, 2, "typing");
+    undo(&mut rt);
+    settle(&mut rt);
+    assert!(rt.state.held.is_empty() && rt.state.b.tab(t2).is_some());
+
+    let tabs_before = rt.state.b.tabs.clone();
+    let sent = sent_by(&mut rt, &replay, |rt| {
+        for key in [HELD_BASE + 1, HELD_BASE + 2] {
+            for ev in [
+                Event::Url(key, "https://late.example/".into()),
+                Event::Title(key, "Late title".into()),
+                Event::Loading { tab: key, loading: true, back: true, forward: true, secure: false },
+                Event::BusyReason { tab: key, req: 99, why: "typing".into() },
+                Event::Busy { tab: key, req: 99, busy: true },
+                Event::Crashed(key),
+                Event::LoadFailed(key, "https://late.example/".into()),
+                Event::Closed(key),
+                Event::Audio { tab: key, playing: true },
+                Event::Zoom { tab: key, percent: 200, can_in: true, can_out: true },
+                Event::OpenTab { from: key, url: "https://popup.example/".into(), foreground: true, private: false },
+            ] {
+                deliver(rt, &replay, ev);
+            }
+        }
+    });
+    assert!(sent.is_empty(), "late events on gone held keys must send no commands: {sent:?}");
+    assert_eq!(rt.state.b.tabs, tabs_before, "late held events must not mutate or create tabs");
+    assert!(rt.state.held.is_empty());
+    assert!(rt.state.pages.zoom(t2).is_none() && !rt.state.audio.is_playing(t2));
+}
+
+/// App-side download survival across tab closure: a held page answering "downloading" stays held,
+/// `forget_tab` preserves `download_jars` so Retry remains available in the originating Space's jar
+/// even after the held page expires, and subsequent `Event::Download` updates (matched by
+/// download `id` in `downloads::on_event`) finish cleanly with a "Downloaded" toast after tab
+/// self-close.
+///
+/// Headless limit: live CEF's `TABS -> LINGERING` window move, `let_lingering_page_go`, and
+/// `ask_busy`'s live-page download no-freeze early return require live CEF browsers (covered by
+/// `scripts/break-live.sh 55-clingy-closed-page 56-clingy-downloading`, not this replay test).
+#[test]
+fn download_survives_held_page_closure_and_preserves_retry_jar() {
+    use lointain_engine::{Download, DownloadState};
+    let (mut rt, replay) = live();
+    let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
+    let work_jar = rt.state.b.space_jar(work).unwrap();
+    rt.state.switch_space(work);
+    let t = open(&mut rt, "https://work.example/report");
+
+    // Start a download on Work's tab.
+    deliver(
+        &mut rt,
+        &replay,
+        Event::Download(Download {
+            id: 701,
+            tab: t.0,
+            name: "report.pdf".into(),
+            path: "/tmp/report.pdf".into(),
+            received: 200,
+            total: 1000,
+            speed: 100,
+            state: DownloadState::Going,
+            url: "https://work.example/report.pdf".into(),
+            private: false,
+        }),
+    );
+    assert_eq!(rt.state.download_jars.get(&701).copied(), Some(work_jar));
+
+    // Close the tab -> held page reports "downloading" -> stays held (never closed prematurely).
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.close(t));
+    assert_eq!(sent, [hold(t.0, 1)]);
+    let sent = sent_by(&mut rt, &replay, |rt| answer(rt, &replay, 1, "downloading"));
+    assert!(!sent.contains(&let_go(1)), "downloading held page must stay held: {sent:?}");
+    assert_eq!(rt.state.held.tabs(), vec![t]);
+    assert_eq!(rt.state.download_jars.get(&701).copied(), Some(work_jar), "forget_tab preserves download_jars");
+
+    // Even after the held page expires, subsequent download updates (matched by download `id` in
+    // `downloads::on_event`) still update the surviving row and Retry still knows Work's jar.
+    rt.state.dismiss_toast();
+    rt.frame(lointain::held::HELD_FOR + 1.0);
+    assert!(rt.state.held.is_empty());
+
+    deliver(
+        &mut rt,
+        &replay,
+        Event::Download(Download {
+            id: 701,
+            tab: t.0,
+            name: "report.pdf".into(),
+            path: "/tmp/report.pdf".into(),
+            received: 500,
+            total: 1000,
+            speed: 100,
+            state: DownloadState::Failed,
+            url: "https://work.example/report.pdf".into(),
+            private: false,
+        }),
+    );
+    let item = rt.state.downloads.iter().find(|d| d.id == 701).expect("download row survives tab close");
+    assert_eq!(item.state, DownloadState::Failed);
+    assert!(lointain::downloads::can_retry(&rt.state, item), "Retry stays available via preserved download_jars");
+
+    // A second download whose tab self-closes (`Event::Closed` -> `close_for_good`) still
+    // completes cleanly and posts its "Downloaded" toast.
+    let t2 = open(&mut rt, "https://work.example/data");
+    deliver(
+        &mut rt,
+        &replay,
+        Event::Download(Download {
+            id: 702,
+            tab: t2.0,
+            name: "data.csv".into(),
+            path: "/tmp/data.csv".into(),
+            received: 100,
+            total: 1000,
+            speed: 200,
+            state: DownloadState::Going,
+            url: "https://work.example/data.csv".into(),
+            private: false,
+        }),
+    );
+    deliver(&mut rt, &replay, Event::Closed(t2.0));
+    assert!(rt.state.b.tab(t2).is_none());
+    deliver(
+        &mut rt,
+        &replay,
+        Event::Download(Download {
+            id: 702,
+            tab: t2.0,
+            name: "data.csv".into(),
+            path: "/tmp/data.csv".into(),
+            received: 1000,
+            total: 1000,
+            speed: 0,
+            state: DownloadState::Done,
+            url: "https://work.example/data.csv".into(),
+            private: false,
+        }),
+    );
+    assert_eq!(rt.state.downloads.iter().find(|d| d.id == 702).map(|d| d.state), Some(DownloadState::Done));
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Downloaded data.csv"));
+}
+
+/// Invariant: when Undo swaps a kept link back to an older held page (`set_newer_page_aside` +
+/// `give_page`), the newer page's `nav` state is cleared so back/forward buttons do not leak from
+/// the discarded page.
+#[test]
+fn kept_link_swap_clears_nav_on_undo() {
+    let (mut rt, replay) = live();
+    let t = open(&mut rt, "https://kept.example/start");
+    rt.state.b.keep_tab(t).unwrap();
+    rt.state.close(t);
+    answer(&mut rt, &replay, 1, "typing");
+
+    rt.state.select(t);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Loading { tab: t.0, loading: false, back: false, forward: true, secure: true });
+    assert_eq!(rt.state.pages.nav(t).map(|n| (n.back, n.forward)), Some((false, true)));
+    // Hover a link with Find closed (`bar.open == false`, so `link_status::reconcile` will not
+    // clear it on its own): `hold_or_close` must clear the discarded newer page's link status.
+    deliver(&mut rt, &replay, Event::LinkStatus { tab: t.0, url: "https://newer-hover.example/".into(), pointer: None });
+    assert!(rt.state.link_status.active.is_some(), "link status active right before Undo");
+
+    undo(&mut rt);
+    settle(&mut rt);
+    assert_eq!(rt.state.pages.nav(t).map(|n| (n.back, n.forward)), None, "set_newer_page_aside must clear newer page's nav on Undo");
+    assert_eq!(rt.state.link_status.active, None, "hold_or_close must clear newer page's link_status on kept-link Undo swap");
+}
+
+/// Regression (PR A2): when Undo swaps a kept link back to an older held page whose `zoom` or
+/// `secure` was `None`, replacing the live page record atomically drops the discarded newer
+/// page's `zoom`, `secure`, `pending`, `transient_download`, and `hint_questions`.
+#[test]
+fn kept_link_swap_clears_newer_zoom_secure_and_pending() {
+    let (mut rt, replay) = live();
+    let t = open(&mut rt, "https://kept.example/start");
+    rt.state.b.keep_tab(t).unwrap();
+    assert!(rt.state.pages.zoom(t).is_none() && rt.state.pages.secure(t).is_none());
+    rt.state.close(t);
+    answer(&mut rt, &replay, 1, "typing");
+
+    rt.state.select(t);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Loading { tab: t.0, loading: false, back: false, forward: true, secure: true });
+    deliver(&mut rt, &replay, Event::Zoom { tab: t.0, percent: 150, can_in: true, can_out: true });
+    deliver(&mut rt, &replay, Event::Audio { tab: t.0, playing: true });
+    rt.state.toggle_tab_mute(t);
+    rt.state.pages.mark_transient_download(t);
+    rt.state.pages.record_hint_question(999, t);
+    rt.update(|s, tx| {
+        lointain::find::open(s, tx);
+        s.bar.query = rune::TextEdit::new("draft");
+    });
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Found { tab: t.0, count: 4, active: 2, last: true });
+    assert_eq!(rt.state.find.tab, Some(t));
+    assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 4, active: 2 }));
+    rt.state.navigate_active("https://kept.example/pending");
+    settle(&mut rt);
+    // Seed newer page's icon and hover-preview thumbnail right before Undo (after `navigate_active`)
+    // so `give_page` itself must clear them when restoring the iconless, silent, unmuted draft.
+    let newer_px = rune::Pixels::from_rgba(1, 1, vec![11, 22, 33, 255]);
+    let newer_nav_gen = rt.state.hover_preview.nav_gen(t);
+    let newer_url = rt.state.b.tab(t).unwrap().url.clone();
+    rt.state.favicons.insert(t, newer_px.clone());
+    rt.state.favicon_origin.insert(t, "https://newer-site.example".into());
+    rt.state.hover_preview.cache.insert(t, newer_url.clone(), newer_nav_gen, newer_px, 4);
+    assert!(rt.state.audio.is_playing(t) && rt.state.audio.is_tab_muted(t));
+    assert!(rt.state.favicons.contains_key(&t) && rt.state.favicon_origin.contains_key(&t));
+    assert!(rt.state.hover_preview.cache.peek(t, &newer_url, newer_nav_gen).is_some());
+    // Set hovered link status right before Undo (after opening Find / navigating) so `hold_or_close`
+    // itself is what clears it.
+    rt.state.link_status.active = Some(lointain::link_status::ActiveStatus {
+        tab: t,
+        raw_url: "https://newer-hover.example/".into(),
+        formatted: lointain_core::link_status::format_link_url("https://newer-hover.example/").unwrap(),
+        dodge_right: false,
+    });
+    assert!(rt.state.link_status.active.is_some(), "link status must still be active right before Undo");
+
+    let sent = sent_by(&mut rt, &replay, undo);
+    let mut leaked = Vec::new();
+    if rt.state.pages.zoom(t).is_some() {
+        leaked.push("zoom");
+    }
+    if rt.state.pages.secure(t).is_some() {
+        leaked.push("secure");
+    }
+    if rt.state.pages.has_pending(t) {
+        leaked.push("pending");
+    }
+    if rt.state.pages.is_transient_download(t) {
+        leaked.push("transient_download");
+    }
+    if rt.state.pages.has_hint_question_for(t) {
+        leaked.push("hint_questions");
+    }
+    if rt.state.link_status.active.is_some() {
+        leaked.push("link_status");
+    }
+    if rt.state.find.found.is_some() {
+        leaked.push("find.found");
+    }
+    if rt.state.audio.is_playing(t) || rt.state.audio.is_tab_muted(t) {
+        leaked.push("audio");
+    }
+    if rt.state.favicons.contains_key(&t) || rt.state.favicon_origin.contains_key(&t) {
+        leaked.push("favicon");
+    }
+    if rt.state.hover_preview.cache.peek(t, &newer_url, newer_nav_gen).is_some()
+        || rt.state.hover_preview.nav_gen(t) == newer_nav_gen
+    {
+        leaked.push("hover_preview");
+    }
+    assert!(
+        leaked.is_empty(),
+        "kept-link Undo swap must clear all newer page metadata atomically; leaked: {leaked:?}"
+    );
+    let stop_pos = sent.iter().position(|c| c == &Command::StopFinding(t.0));
+    let hold_pos = sent.iter().position(|c| matches!(c, Command::HoldTab { tab, .. } if *tab == t.0));
+    assert!(
+        matches!((stop_pos, hold_pos), (Some(s), Some(h)) if s < h),
+        "hold_or_close must send StopFinding before HoldTab so held pages keep no stale highlights: {sent:?}"
+    );
+    assert!(
+        sent.contains(&Command::Find { tab: t.0, text: "draft".into(), forward: true, next: false }),
+        "kept-link Undo swap with Find open must re-search the restored held page: {sent:?}"
+    );
+}
+
+/// Regression (PR A2): if a kept link is closed with typed text, reopened, and the newer page
+/// fails (`Event::LoadFailed` sets `recovery` and an owed History visit), pressing Undo atomically
+/// drops the failed newer page record (including `recovery`), clears the failed page's owed
+/// History visit (`forget_tab_visits`), and promotes the live held draft with no error screen left
+/// covering it and no phantom History visit counted.
+#[test]
+fn undo_clears_error_screen_over_a_restored_kept_link() {
+    let (mut rt, replay) = live();
+    let draft_url = "https://kept-fail.example/draft";
+    let t = open(&mut rt, draft_url);
+    deliver(&mut rt, &replay, Event::Title(t.0, "Draft comment".into()));
+    deliver(&mut rt, &replay, Event::Loaded(t.0));
+    let visits_before = rt.state.history.iter().find(|e| e.url == draft_url).map(|e| e.visits).unwrap_or(0);
+    assert_eq!(visits_before, 1, "initial draft load recorded 1 visit");
+
+    rt.state.b.keep_tab(t).unwrap();
+    rt.state.close(t);
+    answer(&mut rt, &replay, 1, "typing");
+
+    rt.state.select(t);
+    settle(&mut rt);
+    rt.state.navigate_active("https://kept-fail.example/broken");
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::LoadFailed(t.0, "https://kept-fail.example/broken".into()));
+    // Chromium reports the failed address while on the error page, marking an owed visit (`visit_owed`).
+    deliver(&mut rt, &replay, Event::Url(t.0, "https://kept-fail.example/broken".into()));
+    assert!(rt.state.is_recovery_tab(t), "newer reopened page entered recovery state");
+    let failed_texts = texts(&rt);
+    assert!(
+        failed_texts.iter().any(|s| s.contains("This page didn\u{2019}t load")),
+        "drawn view shows recovery heading before Undo: {failed_texts:?}"
+    );
+
+    let sent = sent_by(&mut rt, &replay, |rt| {
+        assert_eq!(rt.state.visible_toast().and_then(|t| t.action.clone()), Some(lointain_core::toast::ToastAction::Undo), "Undo is on offer");
+        assert!(rt.state.can_undo_move(), "and can run");
+        rt.update(|s, tx| {
+            s.undo_move();
+            tx.instant();
+        });
+    });
+    assert!(sent.contains(&Command::CloseTab(t.0)), "failed newer page is closed (not held): {sent:?}");
+    assert!(sent.contains(&Command::PromoteTab { from: HELD_BASE + 1, to: t.0 }), "held draft page is promoted back: {sent:?}");
+    assert!(
+        !rt.state.is_recovery_tab(t) && !rt.state.pages.is_failed(t),
+        "Undo must clear the newer failed page's recovery screen when promoting the held draft"
+    );
+    let restored_texts = texts(&rt);
+    assert!(
+        !restored_texts.iter().any(|s| s.contains("This page didn\u{2019}t load")),
+        "drawn view must not show recovery heading after Undo restores the held draft: {restored_texts:?}"
+    );
+    let row_texts = tab_row_texts(&rt, t.0);
+    assert!(
+        row_texts.iter().any(|s| s.contains("Draft comment")),
+        "drawn sidebar row must show the restored draft's title after Undo: {row_texts:?}"
+    );
+
+    // When the restored draft subsequently reports `Event::Loaded`, the discarded failed page's
+    // owed visit must not have leaked onto the draft and inflated History visits.
+    deliver(&mut rt, &replay, Event::Loaded(t.0));
+    let visits_after = rt.state.history.iter().find(|e| e.url == draft_url).map(|e| e.visits).unwrap_or(0);
+    assert_eq!(visits_after, visits_before, "Undo over a failed page must not leak an owed History visit onto the restored draft");
+}
+
+/// Regression (PR A2): if a kept link with typed text is closed, reopened, moved out of view, and
+/// put to sleep (so its newer page is waiting on its final Snapshot in `sleep.snapping`), pressing
+/// Undo within the 2-second snapshot window cancels that pending sleep so the restored draft is NOT
+/// closed when the snapshot timeout elapses.
+#[test]
+fn undo_cancels_pending_sleep_on_replaced_kept_link() {
+    let (mut rt, replay) = live();
+    let other = open(&mut rt, "https://other.example/");
+    let t = open(&mut rt, "https://kept-sleep.example/draft");
+    deliver(&mut rt, &replay, Event::Loaded(t.0));
+    rt.state.b.keep_tab(t).unwrap();
+    rt.state.close(t);
+    answer(&mut rt, &replay, 1, "typing");
+
+    // Reopen the kept link, let its newer page load, then switch away so it can be put to sleep.
+    rt.state.select(t);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Loaded(t.0));
+    rt.state.select(other);
+    settle(&mut rt);
+
+    // Put the newer page to sleep: it enters `sleep.snapping` waiting up to 2s for a Snapshot.
+    let now = rt.clock();
+    assert!(rt.state.sleep_tab(t, now), "out-of-view loaded kept link starts sleeping");
+    assert!(rt.state.sleep.is_snapping(t), "newer page is waiting for its final Snapshot");
+
+    // Press Undo within the 2-second snapshot window: `give_page` -> `sleep.woke(t)` must cancel
+    // the newer page's pending sleep (`snapping` and `asked`).
+    let sent = sent_by(&mut rt, &replay, |rt| {
+        assert_eq!(rt.state.visible_toast().and_then(|t| t.action.clone()), Some(lointain_core::toast::ToastAction::Undo), "Undo is on offer");
+        assert!(rt.state.can_undo_move(), "and can run");
+        rt.update(|s, tx| {
+            s.undo_move();
+            tx.instant();
+        });
+    });
+    assert!(sent.contains(&Command::PromoteTab { from: HELD_BASE + 1, to: t.0 }), "held draft is promoted back: {sent:?}");
+    assert!(rt.state.pages.is_live(t), "restored draft is live");
+    assert!(!rt.state.sleep.is_snapping(t), "Undo must cancel the newer page's pending sleep snapshot");
+
+    // Advance the virtual clock past SNAPSHOT_WAIT_SECS (2.0s): the restored draft must stay live.
+    let from = replay.borrow().sent.len();
+    rt.frame(3.0);
+    settle(&mut rt);
+    let after = replay.borrow().sent[from..].to_vec();
+    assert!(
+        !after.contains(&Command::CloseTab(t.0)),
+        "pending sleep from the discarded newer page must never close the restored draft: {after:?}"
+    );
+    assert!(rt.state.pages.is_live(t), "restored draft remains live after snapshot timeout elapses");
 }

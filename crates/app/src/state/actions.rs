@@ -354,7 +354,7 @@ impl State {
                 self.held.seal();
                 for &t in &closed {
                     self.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
-                    if self.created.contains(&t) {
+                    if self.pages.is_live(t) {
                         self.engine.send(Command::CloseTab(t.0));
                     }
                     self.forget_tab(t, false);
@@ -578,19 +578,15 @@ impl State {
         if let Some((win_num, _, _)) = self.preview_cef_rect.take() {
             self.engine.host(Host::ShowPreview { host_window: win_num, tab: None, rect: [0.0; 4], corner_radius: crate::link_preview::CARD_RADIUS as f64 });
         }
-        if self.preview_overlay_rect.take().is_some()
-            && let Some(w) = &self.preview_window
-        {
-            crate::overlay::place(w, None, false);
-        }
+        self.overlays.hide_panel(crate::Overlay::Preview);
     }
 
     pub(super) fn hide_quick_window(&mut self) {
         if let Some((win_num, _, _)) = self.quick_cef_rect.take() {
             self.engine.host(Host::ShowPreview { host_window: win_num, tab: None, rect: [0.0; 4], corner_radius: crate::link_preview::CARD_RADIUS as f64 });
         }
-        if self.quick_window_rect.take().is_some()
-            && let Some(w) = &self.quick_window
+        if self.overlays.take_rect(crate::Overlay::Quick).is_some()
+            && let Some(w) = self.overlays.window(crate::Overlay::Quick)
         {
             let _ = crate::overlay::show_quick_window(self.engine.as_mut(), w, None);
         }
@@ -705,8 +701,7 @@ impl State {
             }
             t.loading = preview.loading;
         }
-        self.secure.insert(id, preview.secure);
-        self.promote_page(preview.key, id, preview.private, preview.jar, &clean);
+        self.promote_page(preview.key, id, preview.private, preview.jar, &clean, preview.secure);
         if space != self.b.active_space {
             let _ = self.b.switch_space(space);
         }
@@ -785,11 +780,11 @@ impl State {
     /// Turns a preview's live page (`from`) into tab `id`'s page, keeping its scroll and history,
     /// when it lives in the tab's jar. Otherwise (the space it lands in has other logins) the
     /// preview closes and the tab opens its address afresh in its own jar.
-    fn promote_page(&mut self, from: lointain_engine::TabKey, id: TabId, private: bool, jar: u64, url: &str) {
+    fn promote_page(&mut self, from: lointain_engine::TabKey, id: TabId, private: bool, jar: u64, url: &str, secure: bool) {
         let made_in = if private { None } else { Some(lointain_core::JarId(jar)) };
         if self.b.tab_jar(id) == made_in {
-            self.created.insert(id);
             self.note_page_jar(id, made_in);
+            self.pages.set_secure(id, secure);
             self.engine.send(Command::PromoteTab { from, to: id.0 });
         } else {
             self.engine.send(Command::CloseTab(from));
@@ -821,8 +816,7 @@ impl State {
             }
             t.loading = quick.loading;
         }
-        self.secure.insert(id, quick.secure);
-        self.promote_page(quick.key, id, false, quick.jar, &clean);
+        self.promote_page(quick.key, id, false, quick.jar, &clean, quick.secure);
         if space != self.b.active_space {
             let _ = self.b.switch_space(space);
         }

@@ -1175,7 +1175,7 @@ impl State {
                         self.retry_recovery(target);
                     } else {
                         self.hover_preview.on_tab_navigated(target);
-                        if self.engine_live && !self.created.contains(&target) {
+                        if self.engine_live && !self.pages.is_live(target) {
                             self.ensure_engine_tab(target);
                         } else {
                             self.engine.send(Command::Reload(target.0));
@@ -1460,7 +1460,7 @@ impl State {
         let dest_name = dest_sp.name.clone();
         let was_active_here = self.b.current().active == Some(tab);
         let had_page = self.b.current().active.is_some();
-        let note = self.moved_note(format!("Moved to {dest_name}"), dst, self.created.contains(&tab));
+        let note = self.moved_note(format!("Moved to {dest_name}"), dst, self.pages.is_live(tab));
         let snap = self.snapshot_undo(note.clone(), Some(tab));
         if self.b.move_tab_to_space(tab, dst).is_err() {
             return;

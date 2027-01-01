@@ -979,9 +979,8 @@ impl State {
                 self.clear_way_for_undo();
                 // Close CEF tabs for any tab that is absent or closed in the restored snapshot.
                 let to_close: Vec<TabId> = self
-                    .created
-                    .iter()
-                    .copied()
+                    .pages
+                    .live_tabs()
                     .filter(|id| !browser.tab(*id).is_some_and(|t| t.open))
                     .collect();
                 for id in to_close {
@@ -1037,7 +1036,7 @@ impl State {
                     for (slot, tab) in before.iter().enumerate() {
                         let id = tab.id;
                         self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
-                        if self.created.contains(&id) {
+                        if self.pages.is_live(id) {
                             self.hold_or_close(tab, slot);
                         }
                         self.forget_tab(id, false);

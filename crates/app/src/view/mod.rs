@@ -185,7 +185,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             root = root.child(crate::sidebar_peek::card_view(s, cx, true));
         }
     }
-    // In headless runs (no live drag_window), draw the lifted card on root so snapshots and
+    // In headless runs (no live Overlay::Drag window), draw the lifted card on root so snapshots and
     // replay tests see it; in the live app, `drag_overlay` draws it in a click-through child
     // window above the native CEF page windows. Only read `cx.active_app_drag()` while a drag is
     // active so idle frames never rebuild.
@@ -198,22 +198,22 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                     is_pulling_out_for(s, d_live) && !crate::split::can_accept(s, tab)
                 })
             });
-        // Draw inline in headless mode (no drag_window) and until the click-through overlay window
+        // Draw inline in headless mode (no live Overlay::Drag window) and until the click-through overlay window
         // is actually attached above CEF, so the floating card never flashes blank on handoff or
         // gets drawn twice.
-        if (s.drag_window.is_none() || !s.drag_overlay_attached)
+        if (!s.overlays.has_window(crate::Overlay::Drag) || !s.overlays.is_attached(crate::Overlay::Drag))
             && let Some(card) = lifted(s, &l, live_at, (win_w, win_h))
         {
             root = root.child(card);
         }
         root = root.cursor(if not_allowed { Cursor::NotAllowed } else { Cursor::Grabbing });
     }
-    if s.nav_history.overlay_window.is_none()
+    if !s.overlays.has_window(crate::Overlay::NavHistory)
         && let Some(rail) = crate::split::controls(s, &l, true, reduced_transparency)
     {
         root = root.child(rail);
     }
-    if (s.nav_history.overlay_window.is_none() || !s.nav_history.overlay_attached)
+    if (!s.overlays.has_window(crate::Overlay::NavHistory) || !s.overlays.is_attached(crate::Overlay::NavHistory))
         && let Some(card) = crate::nav_history::panel(s, &l, (win_w, win_h), true)
     {
         root = root.child(card);
@@ -258,7 +258,7 @@ fn window_buttons(s: &State, l: &Look, cx: &mut Cx<State>) -> Option<El> {
 pub fn drag_overlay(s: &State, cx: &mut Cx<State>) -> El {
     crate::motion::still(cx);
     let mut root = el().w_full().h_full();
-    if s.drag_overlay_shown && s.drag.is_some() {
+    if s.overlays.is_shown(crate::Overlay::Drag) && s.drag.is_some() {
         let l = look(s);
         if let Some(card) = lifted(s, &l, None, cx.window_size()) {
             root = root.child(card);
@@ -285,7 +285,7 @@ fn strip_button(
 /// sidebar/back/forward controls and private status on the left, optically centered host + title
 /// (with security cue) in the middle, and extension buttons + Find trigger on the right.
 fn collapsed_strip(s: &State, l: &Look, v: f32, win_w: f32) -> El {
-    let nav = s.b.current().active.and_then(|t| s.nav.get(&t)).copied().unwrap_or_default();
+    let nav = s.b.current().active.and_then(|t| s.pages.nav(t)).unwrap_or_default();
     let peeking = !s.sidebar && s.peek.is_visible();
     let sidebar_label = if peeking { "Pin sidebar" } else { "Show sidebar" };
     let mut sidebar_btn = strip_button(l, "strip-sidebar", &icons::SIDEBAR, sidebar_label, true, peeking, |s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx))
@@ -414,11 +414,13 @@ fn strip_middle(s: &State, l: &Look, win_w: f32) -> El {
     let Some(t) = s.b.active_tab() else {
         return row().key("strip-middle").min_w(0.0);
     };
-    let shown = s.pending.get(&t.id).filter(|_| t.loading).unwrap_or(&t.url);
+    let meta = s.pages.meta(t.id);
+    let shown = meta.and_then(|m| m.pending.as_deref()).filter(|_| t.loading).unwrap_or(&t.url);
     let host = address_of(s, shown);
-    let secure = s.secure.get(&t.id).copied().unwrap_or(false) && shown == &t.url;
+    let secure_known = meta.and_then(|m| m.secure);
+    let secure = secure_known.unwrap_or(false) && shown == t.url;
     let web = shown.starts_with("http://") || shown.starts_with("https://");
-    let not_secure = web && !t.loading && !secure && s.secure.contains_key(&t.id);
+    let not_secure = web && !t.loading && !secure && secure_known.is_some();
     let title = if t.title.is_empty() { String::new() } else { t.title.clone() };
     let show_title = win_w > 560.0 && !title.is_empty() && title != host;
 
@@ -869,8 +871,8 @@ mod tests {
             s.sidebar = false;
             s.sidebar_shown = 0.0;
             if let Some(id) = s.b.current().active {
-                s.secure.insert(id, true);
-                s.nav.insert(id, crate::state::Nav { back: true, forward: true });
+                s.pages.set_secure(id, true);
+                s.pages.set_nav(id, crate::state::Nav { back: true, forward: true });
             }
             s
         };

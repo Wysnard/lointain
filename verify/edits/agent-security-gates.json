@@ -1,0 +1,62 @@
+[
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "if yes.as_ref().is_some_and(|prev| prev != &what) {",
+  "replace": "if false {",
+  "why": "risky-to-harmless mutation after approval executes without failing closed"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "if expected_origin.is_some() && current_origin != expected_origin {",
+  "replace": "if false {",
+  "why": "Type egress origin recheck after approval is bypassed on tab navigation"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "guard.note_session_cookies(origin, has_httponly);",
+  "replace": "let _ = (guard, origin, has_httponly);",
+  "why": "on_session_cookies drops HttpOnly cookie probe results"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "note_agent_read_url(s, *fid, *tab, tok, snap_url);",
+  "replace": "let _ = (fid, tab, tok, snap_url);",
+  "why": "snapshot returned URL fails to taint EgressGuard on mid-read navigation"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": ".and_then(|g| g.check(&lointain_core::agent_egress::EgressAction::Type { page_url, text }))",
+  "replace": ".and_then(|_| { let _ = (page_url, text); None })",
+  "why": "agent Type bypasses cross-origin egress check before weighing/typing"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "ActiveOp::Held { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. } if caller.load(Ordering::Acquire) => {}",
+  "replace": "ActiveOp::Held { ref caller, .. } if caller.load(Ordering::Acquire) => {}",
+  "why": "caller disconnect fails to cancel HeldEgress and release Asked"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "if !lointain_core::agent_run::may_visit(&nav_url) {",
+  "replace": "if false {",
+  "why": "agent Goto bypasses may_visit URL allowlist"
+ },
+ {
+  "file": "crates/core/src/agent_run.rs",
+  "find": "(!sp.private && f.agent_running()).then_some(fid)",
+  "replace": "f.agent_running().then_some(fid)",
+  "why": "agent token reaches folder inside a Private space"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "    if t.message {\n        return Some(Risk::Sends);\n    }\n",
+  "replace": "",
+  "why": "Type submit in a message box bypasses risk hold"
+ },
+ {
+  "file": "crates/core/src/agent_egress.rs",
+  "find": "if newly {\n                    self.confirmed.clear();\n                }",
+  "replace": "let _ = newly;",
+  "why": "mid-run HttpOnly cookie discovery fails to invalidate prior egress confirmations"
+ }
+]

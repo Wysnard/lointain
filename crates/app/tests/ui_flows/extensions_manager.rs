@@ -105,7 +105,7 @@ fn every_manager_address_and_button_opens_settings_extensions_never_chromium() {
         assert_eq!(s.settings.section, Section::Extensions, "{why}: on Extensions");
         let urls: Vec<&str> = s.b.tabs.values().map(|t| t.url.as_str()).collect();
         assert!(!urls.iter().any(|u| url::is_extensions(u)), "{why}: no tab keeps a manager address: {urls:?}");
-        assert!(!s.created.iter().any(|t| s.b.tab(*t).is_some_and(|t| url::is_extensions(&t.url))), "{why}: Chromium loaded no manager page");
+        assert!(!s.pages.live_tabs().any(|t| s.b.tab(t).is_some_and(|t| url::is_extensions(&t.url))), "{why}: Chromium loaded no manager page");
     };
     let back_to_a_page = |rt: &mut Runtime<State>| {
         rt.update(|s, _| {
@@ -741,7 +741,7 @@ fn pins_from_settings_update_the_dock_and_config() {
     st.open_extensions_page();
     let active = st.b.current().active.expect("settings tab active");
     assert!(st.is_settings_tab(active) && st.is_native_tab(active));
-    assert!(!st.created.contains(&active), "native tab never creates a Chromium tab");
+    assert!(!st.pages.is_live(active), "native tab never creates a Chromium tab");
 
     let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 900.0), Env::new(true, 1.0));
     rt.frame(0.0);

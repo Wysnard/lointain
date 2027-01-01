@@ -222,5 +222,7 @@ mod tests {
         assert!(!on_dev_tools_event(42, "Page.lifecycleEvent", br#"{"frameId":"SUBFRAME_HEX","name":"firstPaint"}"#), "subframe paint ignored");
         assert!(on_dev_tools_event(42, "Page.lifecycleEvent", br#"{"frameId":"DEVTOOLS_MAIN_HEX","name":"firstPaint"}"#), "main-frame paint accepted");
         closed(42);
+        assert!(!WAITING.with(|w| w.borrow().contains_key(&42)), "closed() removes the page from WAITING");
+        assert_eq!(ground(42), WHITE, "closed page returns WHITE ground");
     }
 }

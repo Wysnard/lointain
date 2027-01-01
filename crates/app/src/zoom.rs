@@ -81,7 +81,7 @@ pub fn active_zoom(s: &State) -> Option<(TabId, ZoomLevel)> {
 impl State {
     /// Returns Chromium's actual reported zoom state for `tab` (default 100% if unchanged).
     pub fn zoom_of(&self, tab: TabId) -> ZoomLevel {
-        self.zoom.get(&tab).copied().unwrap_or_default()
+        self.pages.zoom(tab).unwrap_or_default()
     }
 
     /// Syncs `Host::ZoomPopoverOpen` only on open/close transitions (zero idle host calls).
@@ -233,9 +233,9 @@ impl State {
             return false;
         }
         if next.is_default() {
-            self.zoom.remove(&id);
+            self.pages.clear_zoom(id);
         } else {
-            self.zoom.insert(id, next);
+            self.pages.set_zoom(id, next);
         }
         true
     }
@@ -265,9 +265,9 @@ impl State {
         let Some((id, _)) = active_zoom(self) else { return };
         let level = ZoomLevel { percent, can_in, can_out };
         if level.is_default() {
-            self.zoom.remove(&id);
+            self.pages.clear_zoom(id);
         } else {
-            self.zoom.insert(id, level);
+            self.pages.set_zoom(id, level);
         }
         if open {
             self.zoom_popover = Some(ZoomPopover {

@@ -341,7 +341,7 @@ impl Surface {
             Surface::SiteInfo => rt.state.toggle_site_info(&mut tx),
             Surface::ZoomPopover => rt.state.open_zoom_popover(active_tab, false, &mut tx),
             Surface::NavHistory => {
-                rt.state.nav.entry(active_tab).or_default().back = true;
+                rt.state.pages.set_nav(active_tab, lointain::state::Nav { back: true, ..rt.state.pages.nav(active_tab).unwrap_or_default() });
                 nav_history::open(&mut rt.state, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, false, &mut tx);
                 if let Some(open_req) = rt.state.nav_history.open.as_ref().map(|m| m.req) {
                     rt.state.on_nav_history_event(active_tab.0, open_req, 1, nav_entries());
@@ -430,13 +430,12 @@ fn setup_real_ui() -> (rune::Runtime<State>, Rc<RefCell<Replay>>, RealUiRects) {
     let active = s.b.current().active.unwrap();
     let all_tabs: Vec<_> = s.b.current().ordered().collect();
     for t in all_tabs {
-        s.created.insert(t);
-        s.page_jars.insert(t, s.b.tab_jar(t));
+        s.pages.attach_live(t, s.b.tab_jar(t));
         if let Some(tab) = s.b.tab_mut(t) {
             tab.loading = false;
         }
-        s.secure.insert(t, true);
-        s.nav.entry(t).or_default().back = true;
+        s.pages.set_secure(t, true);
+        s.pages.set_nav(t, lointain::state::Nav { back: true, ..s.pages.nav(t).unwrap_or_default() });
     }
     s.seed_zoom(125, true, true, false);
     let rt = runtime_for(s, STANDARD);

@@ -104,7 +104,7 @@ fn navigate_back_forward_reload_close() {
     settle(&mut rt);
     let title = |rt: &Runtime<State>| rt.state.b.tab(TabId(TAB)).map(|t| (t.url.clone(), t.title.clone()));
     assert_eq!(title(&rt), Some((format!("http://{NEXT}"), "Lointain test next".into())));
-    assert!(rt.state.nav.get(&TabId(TAB)).is_some_and(|n| n.back && !n.forward), "Chromium says there is a page to go back to");
+    assert!(rt.state.pages.nav(TabId(TAB)).is_some_and(|n| n.back && !n.forward), "Chromium says there is a page to go back to");
     key(&mut rt, Key::Command('['), true);
     settle(&mut rt);
     assert_eq!(title(&rt), Some((format!("http://{HOME}"), "Lointain test home".into())), "back");
@@ -149,7 +149,7 @@ fn the_address_says_not_secure_only_when_chromium_does() {
     let (mut rt, replay) = app(trace("open-page.jsonl"));
     open_from_bar(&mut rt, "www.gnu.org");
     played_to_the_end(&replay, "open-page");
-    assert_eq!(rt.state.secure.get(&TabId(TAB)), Some(&true));
+    assert_eq!(rt.state.pages.secure(TabId(TAB)), Some(true));
     assert!(!texts(&rt).iter().any(|t| t == "Not secure"), "a secure page is marked not secure");
 
     let mut steps = trace("open-page.jsonl");
@@ -290,7 +290,7 @@ fn open_a_page_against_a_trace_from_the_real_app() {
     open_from_bar(&mut rt, "www.gnu.org");
     played_to_the_end(&replay, "open-page-live");
     assert_eq!(rt.state.b.tab(TabId(TAB)).map(|t| t.title.as_str()), Some(TITLE));
-    assert_eq!(rt.state.secure.get(&TabId(TAB)), Some(&true), "the lock, as the real app saw it");
+    assert_eq!(rt.state.pages.secure(TabId(TAB)), Some(true), "the lock, as the real app saw it");
 }
 
 // ---- events from Chromium and the Mac, and flows with more than one tab ----------------------
@@ -315,7 +315,7 @@ fn switching_tabs_makes_a_page_once_and_focuses_it() {
         assert_eq!(s.b.new_tab(space, &n), Ok(TabId(4)));
     });
     settle(&mut rt);
-    assert_eq!(rt.state.created, [TabId(4)].into(), "only the active tab's page is made at start");
+    assert_eq!(rt.state.pages.live_tabs().collect::<Vec<_>>(), vec![TabId(4)], "only the active tab's page is made at start");
     key(&mut rt, Key::Command('1'), true);
     assert_eq!(rt.state.b.current().active, Some(TabId(3)));
     key(&mut rt, Key::Command('2'), true);

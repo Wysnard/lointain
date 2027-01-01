@@ -603,8 +603,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar = false;
         s.sidebar_shown = 0.0;
         if let Some(id) = s.b.current().active {
-            s.secure.insert(id, true);
-            s.nav.insert(id, state::Nav { back: true, forward: false });
+            s.pages.set_secure(id, true);
+            s.pages.set_nav(id, state::Nav { back: true, forward: false });
         }
         s.bar.open = true;
         s.bar.mode = state::BarMode::Find;
@@ -617,7 +617,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar = false;
         s.sidebar_shown = 0.0;
         if let Some(id) = s.b.current().active {
-            s.secure.insert(id, true);
+            s.pages.set_secure(id, true);
         }
         s.bar.open = true;
         s.bar.mode = state::BarMode::Find;
@@ -630,7 +630,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar = false;
         s.sidebar_shown = 0.0;
         if let Some(id) = s.b.current().active {
-            s.secure.insert(id, true);
+            s.pages.set_secure(id, true);
         }
         s.bar.open = true;
         s.bar.mode = state::BarMode::Find;
@@ -644,8 +644,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar = false;
         s.sidebar_shown = 0.0;
         if let Some(id) = s.b.current().active {
-            s.secure.insert(id, true);
-            s.nav.insert(id, state::Nav { back: true, forward: false });
+            s.pages.set_secure(id, true);
+            s.pages.set_nav(id, state::Nav { back: true, forward: false });
         }
         s.bar.open = true;
         s.bar.mode = state::BarMode::Find;
@@ -910,7 +910,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                 t.title = "confidential-brief.pdf".into();
                 t.loading = false;
             }
-            s.secure.insert(id, true);
+            s.pages.set_secure(id, true);
             let _ = s.b.select_tab(id);
         }
     }),
@@ -1074,7 +1074,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.end_private(); // sweep: allow, a headless scene's starting state, not app behaviour
         if let Some(&id) = s.b.current().tabs.iter().find(|&&id| Some(id) != s.b.current().active) {
             let url = s.b.tab(id).map(|t| t.url.clone()).unwrap_or_default();
-            s.recovery.insert(id, recovery::RecoveryState::unavailable(url));
+            s.pages.set_recovery(id, recovery::RecoveryState::unavailable(url));
         }
     }),
     ("no-sidebar", |s| {
@@ -2533,7 +2533,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             }
             let mut rec = recovery::RecoveryState::unavailable("https://fieldnotes.travel/dolomites");
             rec.apply_load_detail("https://fieldnotes.travel/dolomites", -105, "ERR_NAME_NOT_RESOLVED");
-            s.recovery.insert(id, rec);
+            s.pages.set_recovery(id, rec);
         }
     }),
     ("recovery-offline", |s| {
@@ -2544,7 +2544,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                 t.loading = false;
             }
             let rec = recovery::RecoveryState::offline("https://fieldnotes.travel/dolomites");
-            s.recovery.insert(id, rec);
+            s.pages.set_recovery(id, rec);
         }
     }),
     ("recovery-crashed", |s| {
@@ -2555,7 +2555,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                 t.loading = false;
             }
             let rec = recovery::RecoveryState::crashed("https://fieldnotes.travel/dolomites");
-            s.recovery.insert(id, rec);
+            s.pages.set_recovery(id, rec);
         }
     }),
     ("recovery-details", |s| {
@@ -2568,7 +2568,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             let mut rec = recovery::RecoveryState::unavailable("https://fieldnotes.travel/dolomites");
             rec.apply_load_detail("https://fieldnotes.travel/dolomites", -105, "ERR_NAME_NOT_RESOLVED");
             rec.details_open = true;
-            s.recovery.insert(id, rec);
+            s.pages.set_recovery(id, rec);
         }
     }),
     ("recovery-split", |s| {
@@ -2584,7 +2584,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             }
             let mut rec = recovery::RecoveryState::unavailable("https://fieldnotes.travel/dolomites");
             rec.apply_load_detail("https://fieldnotes.travel/dolomites", -105, "ERR_NAME_NOT_RESOLVED");
-            s.recovery.insert(right, rec);
+            s.pages.set_recovery(right, rec);
             let _ = s.b.select_tab(right);
         }
     }),
@@ -2599,7 +2599,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             }
             let mut rec = recovery::RecoveryState::unavailable("https://fieldnotes.travel/dolomites");
             rec.apply_load_detail("https://fieldnotes.travel/dolomites", -105, "ERR_NAME_NOT_RESOLVED");
-            s.recovery.insert(id, rec);
+            s.pages.set_recovery(id, rec);
         }
     }),
     ("recovery-private", |s| {
@@ -2611,7 +2611,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                 t.loading = false;
             }
             let rec = recovery::RecoveryState::crashed("https://fieldnotes.travel/dolomites");
-            s.recovery.insert(id, rec);
+            s.pages.set_recovery(id, rec);
         }
     }),
     ("link-preview", |s| {
@@ -2734,7 +2734,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar = false;
         s.sidebar_shown = 0.0;
         if let Some(id) = s.b.current().active {
-            s.secure.insert(id, true);
+            s.pages.set_secure(id, true);
             s.link_status.set_demo(id, "https://www.seceda.it/en/timetable-and-prices", false);
         }
     }),
@@ -2768,7 +2768,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("nav-history-back", |s| {
         s.bar_inline = true;
         if let Some(id) = s.b.current().active {
-            s.nav.insert(id, state::Nav { back: true, forward: true });
+            s.pages.set_nav(id, state::Nav { back: true, forward: true });
             s.nav_history.seed_open(id, nav_history::NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, demo_nav_stack(), 4);
         }
     }),
@@ -2776,7 +2776,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("nav-history-forward", |s| {
         s.bar_inline = true;
         if let Some(id) = s.b.current().active {
-            s.nav.insert(id, state::Nav { back: true, forward: true });
+            s.pages.set_nav(id, state::Nav { back: true, forward: true });
             s.nav_history.seed_open(id, nav_history::NavDirection::Forward, [194.0, 5.0, 30.0, 28.0], false, demo_nav_stack(), 4);
         }
     }),
@@ -2785,7 +2785,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_private(s);
         s.bar_inline = true;
         if let Some(id) = s.b.current().active {
-            s.nav.insert(id, state::Nav { back: true, forward: true });
+            s.pages.set_nav(id, state::Nav { back: true, forward: true });
             s.nav_history.seed_open(id, nav_history::NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, demo_nav_stack(), 4);
         }
     }),
@@ -2795,7 +2795,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar = false;
         s.sidebar_shown = 0.0;
         if let Some(id) = s.b.current().active {
-            s.nav.insert(id, state::Nav { back: true, forward: true });
+            s.pages.set_nav(id, state::Nav { back: true, forward: true });
             s.nav_history.seed_open(id, nav_history::NavDirection::Back, [105.0, 5.0, 27.0, 27.0], true, demo_nav_stack(), 4);
         }
     }),
@@ -2804,7 +2804,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar_inline = true;
         let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         if let Some(id) = s.b.current().active {
-            s.nav.insert(id, state::Nav { back: true, forward: true });
+            s.pages.set_nav(id, state::Nav { back: true, forward: true });
             s.nav_history.seed_open(id, nav_history::NavDirection::Back, [1184.0, 5.0, 30.0, 28.0], false, demo_nav_stack(), 4);
         }
     }),
@@ -2812,7 +2812,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("nav-history-long", |s| {
         s.bar_inline = true;
         if let Some(id) = s.b.current().active {
-            s.nav.insert(id, state::Nav { back: true, forward: false });
+            s.pages.set_nav(id, state::Nav { back: true, forward: false });
             let mut stack = demo_nav_stack();
             for i in 1..=10 {
                 stack.push(lointain_engine::NavHistoryEntry {
@@ -2837,7 +2837,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         }
         let _ = s.b.split(a, b, lointain_core::Side::Right);
         let _ = s.b.select_tab(a);
-        s.nav.insert(a, state::Nav { back: true, forward: true });
+        s.pages.set_nav(a, state::Nav { back: true, forward: true });
         s.nav_history.seed_open(a, nav_history::NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, demo_nav_stack(), 4);
     }),
     // The card that sends a crash report or feedback (`report.rs`).
@@ -2898,7 +2898,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // Quiet noninteractive "Copy link" shortcut discovery tooltip (inline on short domain, Air light).
     ("copy-hint", |s| {
         if let Some(t) = s.b.active_tab().map(|t| (t.id, t.url.clone())) {
-            s.secure.insert(t.0, true);
+            s.pages.set_secure(t.0, true);
             s.copy_hint.show_for_scene(t.0, t.1);
         }
     }),
@@ -2909,7 +2909,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                 tab.url = "https://fieldnotes.travel/italy/the-dolomites".into();
                 tab.title = "The Dolomites — Field Notes".into();
             }
-            s.secure.insert(id, true);
+            s.pages.set_secure(id, true);
             s.copy_hint.show_for_scene(id, "https://fieldnotes.travel/italy/the-dolomites");
         }
     }),
@@ -2917,7 +2917,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("copy-hint-private", |s| {
         demo_private(s);
         if let Some(t) = s.b.active_tab().map(|t| (t.id, t.url.clone())) {
-            s.secure.insert(t.0, true);
+            s.pages.set_secure(t.0, true);
             s.copy_hint.show_for_scene(t.0, t.1);
         }
     }),
@@ -2929,7 +2929,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             if let Some(tab) = s.b.tab_mut(first) {
                 tab.url = "https://proton.me/".into();
             }
-            s.secure.insert(first, true);
+            s.pages.set_secure(first, true);
             s.copy_hint.show_for_scene(first, "https://proton.me/");
         }
     }),
@@ -2939,7 +2939,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let km = lointain_core::keys::Keymap::parse("\"page.copy_url\" = \"cmd+alt+k\"\n", &actions).unwrap();
         s.set_keymap(km);
         if let Some(t) = s.b.active_tab().map(|t| (t.id, t.url.clone())) {
-            s.secure.insert(t.0, true);
+            s.pages.set_secure(t.0, true);
             s.copy_hint.show_for_scene(t.0, t.1);
         }
     }),
@@ -2947,7 +2947,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("copy-hint-right", |s| {
         let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
         if let Some(t) = s.b.active_tab().map(|t| (t.id, t.url.clone())) {
-            s.secure.insert(t.0, true);
+            s.pages.set_secure(t.0, true);
             s.copy_hint.show_for_scene(t.0, t.1);
         }
     }),
@@ -2958,7 +2958,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar_shown = 0.0;
         s.peek.show_sticky();
         if let Some(t) = s.b.active_tab().map(|t| (t.id, t.url.clone())) {
-            s.secure.insert(t.0, true);
+            s.pages.set_secure(t.0, true);
             s.copy_hint.show_for_scene(t.0, t.1);
         }
     }),
@@ -3318,15 +3318,15 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let t3 = s.b.new_tab(sp, "https://fieldnotes.co/trail-conditions").unwrap();
         s.b.tab_mut(t3).unwrap().title = "Trail conditions".into();
         s.b.tab_mut(t3).unwrap().loading = false;
-        s.created.insert(t3);
+        s.pages.attach_live(t3, s.b.tab_jar(t3));
         let t2 = s.b.new_tab(sp, "https://www.trenitalia.com/bolzano").unwrap();
         s.b.tab_mut(t2).unwrap().title = "Train to Bolzano".into();
         s.b.tab_mut(t2).unwrap().loading = false;
-        s.created.insert(t2);
+        s.pages.attach_live(t2, s.b.tab_jar(t2));
         let t1 = s.b.new_tab(sp, "https://fieldnotes.co/dolomites").unwrap();
         s.b.tab_mut(t1).unwrap().title = "The Dolomites".into();
         s.b.tab_mut(t1).unwrap().loading = false;
-        s.created.insert(t1);
+        s.pages.attach_live(t1, s.b.tab_jar(t1));
         let (px, bytes) = demo_scene_thumb_alps();
         s.hover_preview.seed_thumbnail(t1, "https://fieldnotes.co/dolomites", px, bytes);
         // Keep only these three open so the 3-card Study 06 grid is crystal clear.
@@ -3350,15 +3350,15 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let t3 = s.b.new_tab(sp, "https://fieldnotes.co/trail-conditions").unwrap();
         s.b.tab_mut(t3).unwrap().title = "Trail conditions".into();
         s.b.tab_mut(t3).unwrap().loading = false;
-        // t3 intentionally NOT in s.created => sleeping!
+        // t3 intentionally NOT live in s.pages => sleeping!
         let t2 = s.b.new_tab(sp, "https://www.trenitalia.com/bolzano").unwrap();
         s.b.tab_mut(t2).unwrap().title = "Train to Bolzano".into();
         s.b.tab_mut(t2).unwrap().loading = false;
-        s.created.insert(t2);
+        s.pages.attach_live(t2, s.b.tab_jar(t2));
         let t1 = s.b.new_tab(sp, "https://fieldnotes.co/dolomites").unwrap();
         s.b.tab_mut(t1).unwrap().title = "The Dolomites".into();
         s.b.tab_mut(t1).unwrap().loading = false;
-        s.created.insert(t1);
+        s.pages.attach_live(t1, s.b.tab_jar(t1));
         let (px, bytes) = demo_scene_thumb_alps();
         s.hover_preview.seed_thumbnail(t1, "https://fieldnotes.co/dolomites", px, bytes);
         let keep = [t1, t2, t3];
@@ -3372,7 +3372,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // 07: Native Air & Private Night web page and link context menus above CEF.
     ("page-menu", |s| {
         let t = s.b.current().active.unwrap();
-        s.nav.insert(t, state::Nav { back: true, forward: false });
+        s.pages.set_nav(t, state::Nav { back: true, forward: false });
         s.page_menu = Some(page_menu::PageMenu {
             ctx: lointain_engine::PageContextMenu {
                 req: 1,
@@ -3435,7 +3435,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("page-menu-zoom", |s| {
         let t = s.b.current().active.unwrap();
-        s.zoom.insert(t, zoom::ZoomLevel { percent: 125, can_in: true, can_out: true });
+        s.pages.set_zoom(t, zoom::ZoomLevel { percent: 125, can_in: true, can_out: true });
         s.page_menu = Some(page_menu::PageMenu {
             ctx: lointain_engine::PageContextMenu {
                 req: 3,
@@ -3509,7 +3509,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             tab.title = "The Dolomites".into();
             tab.loading = false;
         }
-        s.nav.insert(t, state::Nav { back: true, forward: false });
+        s.pages.set_nav(t, state::Nav { back: true, forward: false });
         s.page_menu = Some(page_menu::PageMenu {
             ctx: lointain_engine::PageContextMenu {
                 req: 5,
@@ -3549,7 +3549,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         }
         let _ = s.b.split(left, right, lointain_core::Side::Right);
         let _ = s.b.select_tab(left);
-        s.nav.insert(right, state::Nav { back: true, forward: true });
+        s.pages.set_nav(right, state::Nav { back: true, forward: true });
         s.page_menu = Some(page_menu::PageMenu {
             ctx: lointain_engine::PageContextMenu {
                 req: 6,
@@ -3788,7 +3788,7 @@ fn demo_sleeping(s: &mut State) -> (lointain_core::TabId, lointain_core::TabId) 
             t.title = title.into();
             t.loading = false;
         }
-        s.secure.insert(id, true);
+        s.pages.set_secure(id, true);
         id
     };
     let kept = make(s, "https://www.schgaguler.com/en/", "Hotel Schgaguler");
@@ -3802,8 +3802,8 @@ fn demo_sleeping(s: &mut State) -> (lointain_core::TabId, lointain_core::TabId) 
     s.hovered = None;
     // Chromium runs: the tab in view and the awake one have their pages, the others none.
     s.engine_live = true;
-    s.created.insert(active);
-    s.created.insert(awake);
+    s.pages.attach_live(active, s.b.tab_jar(active));
+    s.pages.attach_live(awake, s.b.tab_jar(awake));
     // Last in view two hours before the snapshot's clock; `restored` was never seen this session.
     s.sleep.seed_last_seen(asleep, -7200.0);
     (asleep, awake)
@@ -3865,7 +3865,7 @@ fn demo_shelf(s: &mut State) {
     for (url, title, why) in [("https://www.meteoswiss.admin.ch/", "MeteoSwiss", ""), ("https://forum.example.org/t/huts", "Reply: huts open in May", "typing")] {
         let t = s.b.new_tab(sp, url).unwrap();
         s.b.tab_mut(t).unwrap().title = title.into();
-        s.created.insert(t);
+        s.pages.attach_live(t, s.b.tab_jar(t));
         s.close(t); // sweep: allow, headless scene starting state, not app behaviour
         s.closed.last_mut().expect("just closed").closed_at = NOW - 60;
         let (tab, req) = (s.closed.last().and_then(|c| c.page).expect("a page kept for its text"), 1);
@@ -3992,7 +3992,7 @@ fn demo_spaces_overflow(s: &mut State, count: usize) {
         t.title = "The Dolomites — Fieldwork".into();
         t.loading = false;
     }
-    s.secure.insert(tab, true);
+    s.pages.set_secure(tab, true);
     let _ = s.b.select_tab(tab);
     s.hovered = None;
     spaces_footer::reveal_active(s);
@@ -4083,7 +4083,7 @@ fn demo_markers(s: &mut State) -> (lointain_core::TabId, lointain_core::FolderId
             t.title = title.into();
             t.loading = false;
         }
-        s.secure.insert(id, true);
+        s.pages.set_secure(id, true);
         id
     };
 
@@ -4127,7 +4127,7 @@ fn demo_markers(s: &mut State) -> (lointain_core::TabId, lointain_core::FolderId
     let r2 = make(s, "https://www.dolomiti.org/en/cortina/", "Cortina d'Ampezzo");
     let _ = s.b.select_tab(away);
     s.hovered = Some(r1);
-    s.nav.insert(away, state::Nav { back: true, forward: false });
+    s.pages.set_nav(away, state::Nav { back: true, forward: false });
     let _ = r2;
     (away, kf_open, r1)
 }
@@ -4302,7 +4302,7 @@ fn demo_welcome_run(s: &mut State) -> lointain_core::FolderId {
             t.title = title.into();
             t.loading = false;
         }
-        s.secure.insert(id, true);
+        s.pages.set_secure(id, true);
         id
     };
     let article = make(s, "https://fieldwork.press/dolomites", "The Dolomites");
@@ -4370,7 +4370,7 @@ fn demo_folder_peek(s: &mut State) {
                     t.title = (*title).into();
                     t.loading = false;
                 }
-                s.secure.insert(id, true);
+                s.pages.set_secure(id, true);
                 id
             })
             .collect();
@@ -4404,7 +4404,7 @@ fn demo_folders(s: &mut State, done: bool) -> (lointain_core::FolderId, lointain
             t.title = title.into();
             t.loading = false;
         }
-        s.secure.insert(id, true);
+        s.pages.set_secure(id, true);
     }
     if done {
         let _ = s.b.hand_back_folder(sp, agent);
@@ -4434,7 +4434,7 @@ fn demo_markers_private(s: &mut State) {
             t.title = title.into();
             t.loading = false;
         }
-        s.secure.insert(id, true);
+        s.pages.set_secure(id, true);
         id
     };
     let p1 = make(s, "https://proton.me/mail", "Proton Mail");
@@ -4465,7 +4465,7 @@ fn demo_markers_private(s: &mut State) {
     let r1 = make(s, "https://search.example/?q=private+check", "Search — Private check");
     let _ = s.b.select_tab(k1);
     s.hovered = Some(r1);
-    s.nav.insert(k1, state::Nav { back: true, forward: false });
+    s.pages.set_nav(k1, state::Nav { back: true, forward: false });
 }
 
 // ---- Fixtures: site tabs, tab search & private --------------------------------------------------
@@ -4479,7 +4479,7 @@ fn demo_site_tab(s: &mut State, url: &str, title: &str, secure: bool) {
             t.title = title.into();
             t.loading = false;
         }
-        s.secure.insert(id, secure);
+        s.pages.set_secure(id, secure);
     }
     // Add extra sidebar tabs below the floating 232pt panel so Air/right screenshots clearly show
     // the card anchored inside the live sidebar list rather than over empty space.
@@ -4493,7 +4493,7 @@ fn demo_site_tab(s: &mut State, url: &str, title: &str, secure: bool) {
                 tab.title = t.into();
                 tab.loading = false;
             }
-            s.secure.insert(extra, true);
+            s.pages.set_secure(extra, true);
         }
     }
     if let Some(id) = active {

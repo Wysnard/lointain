@@ -692,10 +692,6 @@ pub struct Reports {
     /// Shared bridge with the process-wide panic hook.
     bridge: Arc<PanicBridge>,
     pub sender: Sender,
-    pub window: Option<rune::WindowHandle>,
-    pub excluded: bool,
-    pub attached: bool,
-    pub overlay_rect: Option<[f64; 4]>,
     measured: Option<f32>,
     /// How tall the kind and the two fields are, as last laid out.
     fields: Option<f32>,
@@ -726,10 +722,6 @@ impl Default for Reports {
             answer: None,
             bridge: panic_bridge(),
             sender: over_the_network,
-            window: None,
-            excluded: false,
-            attached: false,
-            overlay_rect: None,
             measured: None,
             fields: None,
             summary_h: None,
@@ -860,7 +852,7 @@ pub fn open_feedback(s: &mut State, tx: &mut Tx) {
 
 /// "Send a report", on the page of a tab that stopped working.
 pub fn open_page(s: &mut State, id: TabId, tx: &mut Tx) {
-    let Some(rec) = s.recovery.get(&id) else { return };
+    let Some(rec) = s.pages.recovery(id) else { return };
     let private = s.b.private_space().is_some();
     let helper = if private {
         s.reports.had_private = true;
@@ -898,7 +890,12 @@ pub fn open_page(s: &mut State, id: TabId, tx: &mut Tx) {
 pub(crate) fn describe(s: &State) -> String {
     let r = &s.reports;
     let card = r.card.as_ref().map(|c| format!("{:?} reading={} sending={} problem={:?}", c.kind, c.reading, c.sending, c.problem));
-    format!("card={card:?} window={:?} shown={} measured={:?}", r.overlay_rect, r.attached, r.measured)
+    format!(
+        "card={card:?} window={:?} shown={} measured={:?}",
+        s.overlays.rect(crate::Overlay::Report),
+        s.overlays.is_attached(crate::Overlay::Report),
+        r.measured
+    )
 }
 
 /// Closed, not sent. A crash can still be reported until Lointain quits, and a notice says so.

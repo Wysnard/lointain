@@ -492,7 +492,7 @@ fn extension_submenu_entries(frame: &SubmenuFrame) -> Vec<Entry> {
 }
 
 fn zoom_state(s: &State, menu: &PageMenu) -> (u32, bool, bool) {
-    if let Some(z) = s.zoom.get(&menu.tab) {
+    if let Some(z) = s.pages.zoom(menu.tab) {
         (z.percent, z.can_in, z.can_out)
     } else {
         let p = if menu.ctx.zoom_percent == 0 { 100 } else { menu.ctx.zoom_percent };
@@ -831,7 +831,7 @@ fn root_entries(s: &State, menu: &PageMenu) -> Vec<Entry> {
     // 6. Plain web page actions (exact match to review.html start(7) page mode).
     let (percent, _, _) = zoom_state(s, menu);
     if plain_page {
-        let nav = s.nav.get(&menu.tab).copied();
+        let nav = s.pages.nav(menu.tab);
         let can_back = nav.map(|n| n.back).unwrap_or(ctx.can_back);
         let can_forward = nav.map(|n| n.forward).unwrap_or(ctx.can_forward);
         let is_loading = s.b.tab(menu.tab).map(|t| t.loading).unwrap_or(ctx.is_loading);
@@ -1094,7 +1094,7 @@ impl State {
 
         // Sync zoom snapshot from CEF if present.
         if ctx.zoom_percent > 0 {
-            self.zoom.insert(
+            self.pages.set_zoom(
                 tab,
                 crate::zoom::ZoomLevel {
                     percent: ctx.zoom_percent,

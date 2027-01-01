@@ -27,12 +27,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use lointain_core::cli::{
-    CdpKeySpec, FolderCmd, FolderInfo, IpcRequest, IpcResponse, SpaceInfo, StatusInfo, TabInfo, WaitSpec, focus_target_js, parse_key_combo,
-    resolve_target_js, scroll_js, snapshot_js, state_js, text_js, wait_condition_js,
-};
+use lointain_core::cli::{FolderCmd, FolderInfo, IpcRequest, IpcResponse, SpaceInfo, StatusInfo, TabInfo, WaitSpec};
 use lointain_core::agent_row::Verb;
 use lointain_core::commands::Action;
+use lointain_core::page_op::{self, OpEffect, OpEvent, PageOp, PageRequest, resolved_target};
 use lointain_core::url::{self, Typed};
 use lointain_core::{SpaceColor, TabId};
 use lointain_engine::Command;
@@ -383,7 +381,7 @@ fn handle_connection(mut stream: UnixStream, wake: impl Fn()) {
             IPC_PENDING.store(true, Ordering::Release);
             wake();
             match person {
-                None => rx.recv_timeout(Duration::from_secs(60)).unwrap_or_else(|_| IpcResponse::err("timed out waiting for Lointain")),
+                None => rx.recv_timeout(Duration::from_secs(65)).unwrap_or_else(|_| IpcResponse::err("timed out waiting for Lointain")),
                 Some(wait) => match wait_for_a_person(&stream, &rx, wait + Duration::from_secs(5)) {
                     Some(resp) => resp,
                     None => {
@@ -446,51 +444,87 @@ pub fn write_response(stream: &mut UnixStream, resp: &IpcResponse) {
     }
 }
 
+/// Structured transport error from [`send_request_typed`], separating connection failures
+/// ("not running") from socket read timeouts ("busy with another command") so callers never print
+/// raw OS socket errors.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IpcError {
+    Connect(String),
+    Timeout,
+    Other(String),
+}
+
+impl IpcError {
+    /// Formats this transport error for CLI output, naming `session` when talking to a named
+    /// `--session` daemon.
+    pub fn into_cli_message(self, session: Option<&str>) -> String {
+        match self {
+            IpcError::Timeout => match session {
+                Some(name) => format!("session '{name}' is busy with another command"),
+                None => "Lointain is busy with another command".into(),
+            },
+            IpcError::Connect(m) | IpcError::Other(m) => m,
+        }
+    }
+}
+
 /// Sends one `IpcRequest` to a running Unix socket and returns the parsed `IpcResponse`.
 pub fn send_request(socket_path: &Path, req: &IpcRequest, timeout: Duration) -> Result<IpcResponse, String> {
     send_request_watched(socket_path, req, timeout, |_| {})
 }
 
+/// Like [`send_request`], preserving structured connect vs read-timeout errors for CLI UX.
+pub fn send_request_typed(socket_path: &Path, req: &IpcRequest, timeout: Duration) -> Result<IpcResponse, IpcError> {
+    send_request_watched_typed(socket_path, req, timeout, |_| {})
+}
+
 /// [`send_request`], showing `connected` the connection before the request goes, so the caller
 /// can shut it down from another thread.
 pub fn send_request_watched(socket_path: &Path, req: &IpcRequest, timeout: Duration, connected: impl FnOnce(&UnixStream)) -> Result<IpcResponse, String> {
-    let mut stream = UnixStream::connect(socket_path).map_err(|e| format!("could not connect to {}: {e}", socket_path.display()))?;
+    send_request_watched_typed(socket_path, req, timeout, connected).map_err(|e| e.into_cli_message(None))
+}
+
+/// [`send_request_watched`] returning structured [`IpcError`].
+pub fn send_request_watched_typed(
+    socket_path: &Path,
+    req: &IpcRequest,
+    timeout: Duration,
+    connected: impl FnOnce(&UnixStream),
+) -> Result<IpcResponse, IpcError> {
+    let mut stream = UnixStream::connect(socket_path)
+        .map_err(|e| IpcError::Connect(format!("could not connect to {}: {e}", socket_path.display())))?;
     connected(&stream);
     let _ = stream.set_read_timeout(Some(timeout));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
-    let mut json = serde_json::to_string(req).map_err(|e| e.to_string())?;
+    let mut json = serde_json::to_string(req).map_err(|e| IpcError::Other(e.to_string()))?;
     json.push('\n');
-    stream.write_all(json.as_bytes()).map_err(|e| format!("IPC write failed: {e}"))?;
-    stream.flush().map_err(|e| format!("IPC flush failed: {e}"))?;
+    stream.write_all(json.as_bytes()).map_err(|e| IpcError::Other(format!("IPC write failed: {e}")))?;
+    stream.flush().map_err(|e| IpcError::Other(format!("IPC flush failed: {e}")))?;
     let mut line = String::new();
-    BufReader::new(&stream).read_line(&mut line).map_err(|e| format!("IPC read failed: {e}"))?;
+    BufReader::new(&stream).read_line(&mut line).map_err(|e| {
+        if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) {
+            IpcError::Timeout
+        } else {
+            IpcError::Other(format!("IPC read failed: {e}"))
+        }
+    })?;
     if line.is_empty() {
-        return Err("Lointain closed the connection without an answer: did it quit?".into());
+        return Err(IpcError::Other("Lointain closed the connection without an answer: did it quit?".into()));
     }
-    serde_json::from_str::<IpcResponse>(line.trim()).map_err(|e| format!("invalid IPC response: {e}"))
+    serde_json::from_str::<IpcResponse>(line.trim()).map_err(|e| IpcError::Other(format!("invalid IPC response: {e}")))
 }
 
 // ---- In-flight async page operations (CDP / Goto / Wait) -------------------------------------
 
 enum ActiveOp {
-    /// Waiting for a single CDP eval result (eval, snapshot, text, scroll).
-    CdpEval { cdp_id: u64, kind: EvalKind, read_run: Option<(lointain_core::FolderId, TabId, String)>, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
-    /// Waiting for `Page.captureScreenshot`.
-    Screenshot { cdp_id: u64, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
-    /// Multi-step click: resolve coords via JS, then dispatch mouse events via CDP.
-    ClickResolve { cdp_id: u64, tab: u64, target: String, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
-    ClickFinish { cdp_id: u64, tab: u64, target: String, meta: serde_json::Value, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
-    /// Multi-step type: focus/clear via JS, then `Input.insertText` (and optional Enter).
-    TypeFocus { cdp_id: u64, tab: u64, target: String, text: String, submit: bool, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
-    /// The text is on its way in; what the field then holds is asked before Enter is pressed.
-    TypeInsert { cdp_id: u64, tab: u64, target: String, submit: bool, tag: String, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
-    TypeFinish { cdp_id: u64, data: serde_json::Value, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
-    /// A click or typing is done: what the element holds now goes into the reply.
-    State { cdp_id: u64, tab: u64, enter: bool, data: serde_json::Value, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
-    /// Key press finish.
-    PressFinish { cdp_id: u64, key: String, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
-    /// Waiting for a tab load to finish (`Loading { loading: false }`).
-    GotoWait { tab: u64, saw_loading: bool, started: Instant, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    /// Shared pure page automation operation (`Click`, `Type`, `Press`, `Goto`, `Wait`, `Eval`,
+    /// `Snapshot`, `Text`, `Scroll`, `Screenshot`).
+    Page {
+        op: PageOp,
+        origin: Instant,
+        read_run: Option<(lointain_core::FolderId, TabId, String)>,
+        reply: mpsc::Sender<IpcResponse>,
+    },
     /// An agent is about to press something: the page is asked what it is.
     /// `yes`: what the person said yes to, when it is asked again before the press they allowed.
     Weigh { cdp_id: u64, fid: lointain_core::FolderId, req: Box<IpcRequest>, yes: Option<Held>, caller: Arc<AtomicBool>, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
@@ -499,8 +533,6 @@ enum ActiveOp {
     Held { answer: mpsc::Receiver<IpcResponse>, fid: lointain_core::FolderId, what: Held, asked: Asked, req: Box<IpcRequest>, caller: Arc<AtomicBool>, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
     /// A cross-origin outbound data transfer waits for the person's yes (`agent_egress`).
     HeldEgress { answer: mpsc::Receiver<IpcResponse>, fid: lointain_core::FolderId, egress_key: String, expected_origin: Option<String>, asked: Asked, req: Box<IpcRequest>, caller: Arc<AtomicBool>, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
-    /// Waiting for a condition (`WaitSpec`).
-    WaitPoll { tab: u64, spec: WaitSpec, pending_cdp: Option<u64>, next_check: Instant, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
 }
 
 /// The press the person was asked about: a yes is to this button of this page, at the amounts the
@@ -521,35 +553,13 @@ impl Drop for Asked {
     }
 }
 
-/// How a `Runtime.evaluate` answer becomes a response.
-pub enum EvalKind {
-    /// `{ value }`: what the expression returned.
-    Raw,
-    /// The snapshot as the page script built it.
-    Snapshot,
-    /// `{ text }`, or the script's error; the message is used when the script gives none.
-    Text(&'static str),
-    /// The scroll position, or the script's error.
-    Scroll,
-}
-
 impl ActiveOp {
     fn deadline(&self) -> Instant {
         match self {
-            ActiveOp::CdpEval { deadline, .. }
-            | ActiveOp::Screenshot { deadline, .. }
-            | ActiveOp::ClickResolve { deadline, .. }
-            | ActiveOp::ClickFinish { deadline, .. }
-            | ActiveOp::TypeFocus { deadline, .. }
-            | ActiveOp::TypeInsert { deadline, .. }
-            | ActiveOp::TypeFinish { deadline, .. }
-            | ActiveOp::State { deadline, .. }
-            | ActiveOp::PressFinish { deadline, .. }
-            | ActiveOp::GotoWait { deadline, .. }
-            | ActiveOp::Weigh { deadline, .. }
+            ActiveOp::Page { op, origin, .. } => *origin + Duration::from_millis(op.deadline_ms()),
+            ActiveOp::Weigh { deadline, .. }
             | ActiveOp::Held { deadline, .. }
-            | ActiveOp::HeldEgress { deadline, .. }
-            | ActiveOp::WaitPoll { deadline, .. } => *deadline,
+            | ActiveOp::HeldEgress { deadline, .. } => *deadline,
         }
     }
 
@@ -559,28 +569,15 @@ impl ActiveOp {
 
     fn reply_err(self, msg: &str) {
         match self {
-            ActiveOp::CdpEval { reply, .. }
-            | ActiveOp::Screenshot { reply, .. }
-            | ActiveOp::ClickResolve { reply, .. }
-            | ActiveOp::ClickFinish { reply, .. }
-            | ActiveOp::TypeFocus { reply, .. }
-            | ActiveOp::TypeInsert { reply, .. }
-            | ActiveOp::TypeFinish { reply, .. }
-            | ActiveOp::State { reply, .. }
-            | ActiveOp::PressFinish { reply, .. }
-            | ActiveOp::GotoWait { reply, .. }
+            ActiveOp::Page { reply, .. }
             | ActiveOp::Weigh { reply, .. }
             | ActiveOp::Held { reply, .. }
-            | ActiveOp::HeldEgress { reply, .. }
-            | ActiveOp::WaitPoll { reply, .. } => {
+            | ActiveOp::HeldEgress { reply, .. } => {
                 let _ = reply.send(IpcResponse::err(msg));
             }
         }
     }
 }
-
-/// The longest a page op may wait: the CLI's connection waits no longer than this.
-const MAX_OP: Duration = Duration::from_secs(60);
 
 /// The agent run an op serves: its token and the tab it acts on (none for a plain wait). Memory
 /// only, like the token itself.
@@ -592,8 +589,25 @@ thread_local! {
     static SERVING: std::cell::RefCell<RunTag> = const { std::cell::RefCell::new(None) };
     /// The caller flag of the request being dispatched, when it came over the socket.
     static CALLER: std::cell::RefCell<Option<Arc<AtomicBool>>> = const { std::cell::RefCell::new(None) };
+    /// Caller-specified timeout override (ms) for the request currently being dispatched.
+    static OP_TIMEOUT: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
     /// Pending `HasSessionCookies` probes (`req -> (FolderId, run_token)`) for agent egress tainting.
     static COOKIE_PROBES: std::cell::RefCell<std::collections::HashMap<u64, (lointain_core::FolderId, String)>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Scoped timeout override set while dispatching `IpcRequest::WithTimeout`.
+struct OpTimeout(Option<u64>);
+
+impl OpTimeout {
+    fn start(timeout_ms: u64) -> Self {
+        OpTimeout(OP_TIMEOUT.replace(Some(timeout_ms)))
+    }
+}
+
+impl Drop for OpTimeout {
+    fn drop(&mut self) {
+        OP_TIMEOUT.set(self.0);
+    }
 }
 
 fn next_cookie_probe_id() -> u64 {
@@ -659,6 +673,11 @@ impl Drop for Serving {
 /// Whether an op being started now would be tagged with an agent run (for tests).
 pub fn serving_a_run() -> bool {
     SERVING.with(|r| r.borrow().is_some())
+}
+
+/// Exact deadlines of currently in-flight `ActiveOp`s (for tests; read-only).
+pub fn active_op_deadlines() -> Vec<Instant> {
+    OPS.with(|o| o.borrow().iter().map(|(_, op)| op.deadline()).collect())
 }
 
 fn push_op(op: ActiveOp) {
@@ -741,149 +760,177 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
     changed
 }
 
+/// Applies side effects emitted by [`PageOp::start`] or [`PageOp::step`] on the live browser.
+fn apply_page_effects(
+    s: &mut State,
+    effects: Vec<OpEffect>,
+    is_snapshot: bool,
+    read_run: &Option<(lointain_core::FolderId, TabId, String)>,
+    reply: &mpsc::Sender<IpcResponse>,
+) -> Option<Duration> {
+    let mut wake: Option<Duration> = None;
+    for eff in effects {
+        match eff {
+            OpEffect::SendCdp { id, tab, method, params } => {
+                s.engine.send(Command::Cdp { id, tab, method, params });
+            }
+            OpEffect::WakeAfterMs(ms) => {
+                let d = Duration::from_millis(ms);
+                wake = Some(wake.map_or(d, |cur| cur.min(d)));
+            }
+            OpEffect::Complete(resp) => {
+                // Also taint from the snapshot's returned URL in case the tab navigated mid-read.
+                if is_snapshot
+                    && resp.ok
+                    && let Some((fid, tab, tok)) = read_run
+                    && s.runs.folder(tok, &s.b) == Some(*fid)
+                    && let Some(snap_url) = resp.data.as_ref().and_then(|d| d["url"].as_str())
+                {
+                    note_agent_read_url(s, *fid, *tab, tok, snap_url);
+                }
+                let _ = reply.send(resp);
+            }
+            OpEffect::CompleteGoto { tab } => {
+                if s.pages.recovery(TabId(tab)).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
+                    let _ = reply.send(IpcResponse::err(page_op::TAB_CRASHED));
+                } else {
+                    let info = tab_info(s, TabId(tab));
+                    let _ = reply.send(IpcResponse::ok(info));
+                }
+            }
+        }
+    }
+    wake
+}
+
+/// Starts a [`PageOp`] and executes its initial effects, returning any in-flight [`ActiveOp`] and
+/// requested wakeup cadence.
+fn start_page_op_raw(s: &mut State, tab: u64, req: PageRequest, reply: mpsc::Sender<IpcResponse>) -> (Option<ActiveOp>, Option<Duration>) {
+    let origin = Instant::now();
+    let is_snapshot = matches!(req, PageRequest::Snapshot { .. });
+    let read_run = if is_snapshot {
+        SERVING.with(|r| r.borrow().clone()).and_then(|(tok, t)| {
+            let fid = s.runs.folder(&tok, &s.b)?;
+            crate::agent_rows::is_task(s, fid).then(|| (fid, t.unwrap_or(TabId(tab)), tok))
+        })
+    } else {
+        None
+    };
+    let timeout_override = OP_TIMEOUT.get();
+    let (next, effects) = PageOp::start_with_timeout(tab, req, timeout_override, 0, &mut next_cdp_id);
+    let wake = apply_page_effects(s, effects, is_snapshot, &read_run, &reply);
+    let active = next.map(|op| ActiveOp::Page { op, origin, read_run, reply });
+    (active, wake)
+}
+
+/// Starts a [`PageOp`], pushes it onto `OPS` if still in flight, and arms `tx.wake_after`.
+fn start_page_op(s: &mut State, tx: &mut Tx, tab: u64, req: PageRequest, reply: mpsc::Sender<IpcResponse>) {
+    let (active, wake) = start_page_op_raw(s, tab, req, reply);
+    if let Some(op) = active {
+        push_op(op);
+    }
+    if let Some(d) = wake {
+        tx.wake_after(d);
+    }
+}
+
+/// Steps a single [`ActiveOp::Page`] with `event` at `now`, executing its emitted effects and
+/// returning the updated op (if still in flight) plus any wakeup cadence.
+fn step_page_active(
+    s: &mut State,
+    op: PageOp,
+    origin: Instant,
+    read_run: Option<(lointain_core::FolderId, TabId, String)>,
+    reply: mpsc::Sender<IpcResponse>,
+    event: OpEvent<'_>,
+    now: Instant,
+) -> (Option<ActiveOp>, Option<Duration>) {
+    let now_ms = now.saturating_duration_since(origin).as_millis().min(u64::MAX as u128) as u64;
+    let is_snapshot = op.is_snapshot();
+    let (next, effects) = op.step(event, now_ms, &mut next_cdp_id);
+    let wake = apply_page_effects(s, effects, is_snapshot, &read_run, &reply);
+    let active = next.map(|op| ActiveOp::Page { op, origin, read_run, reply });
+    (active, wake)
+}
+
+/// Forwards an engine event to every in-flight [`ActiveOp::Page`].
+fn dispatch_page_event(s: &mut State, event: OpEvent<'_>) {
+    if !HAS_ACTIVE_OPS.get() {
+        return;
+    }
+    drop_lapsed_ops(s);
+    let now = Instant::now();
+    step_ops(|op, next_ops| match op {
+        ActiveOp::Page { op, origin, read_run, reply } => {
+            if let (Some(next), _) = step_page_active(s, op, origin, read_run, reply, event, now) {
+                next_ops.push(next);
+            }
+        }
+        other => next_ops.push(other),
+    });
+}
+
 /// Called from `State::on_engine` when `Event::CdpResult` arrives.
 pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
     if !HAS_ACTIVE_OPS.get() {
         return;
     }
     drop_lapsed_ops(s);
-    step_ops(|op, next_ops| {
-        match op {
-            ActiveOp::Weigh { cdp_id, fid, req, yes, caller, reply, .. } if cdp_id == id => {
-                if let Some(next) = weighed(s, fid, req, resolved_target(ok, result), yes, caller, reply) {
-                    next_ops.push(next);
-                }
+    let now = Instant::now();
+    step_ops(|op, next_ops| match op {
+        ActiveOp::Weigh { cdp_id, fid, req, yes, caller, reply, .. } if cdp_id == id => {
+            if let Some(next) = weighed(s, fid, req, resolved_target(ok, result), yes, caller, reply) {
+                next_ops.push(next);
             }
-            ActiveOp::CdpEval { cdp_id, kind, read_run, reply, .. } if cdp_id == id => {
-                let is_snap = matches!(kind, EvalKind::Snapshot);
-                let resp = decode_eval_response(ok, result, kind);
-                // Also taint from the snapshot's returned URL in case the tab navigated mid-read.
-                if is_snap
-                    && resp.ok
-                    && let Some((fid, tab, tok)) = read_run
-                    && s.runs.folder(&tok, &s.b) == Some(fid)
-                    && let Some(snap_url) = resp.data.as_ref().and_then(|d| d["url"].as_str())
-                {
-                    note_agent_read_url(s, fid, tab, &tok, snap_url);
-                }
-                let _ = reply.send(resp);
-            }
-            ActiveOp::Screenshot { cdp_id, reply, .. } if cdp_id == id => {
-                let resp = decode_screenshot_response(ok, result);
-                let _ = reply.send(resp);
-            }
-            ActiveOp::ClickResolve { cdp_id, tab, target, deadline, reply } if cdp_id == id => match resolved_target(ok, result) {
-                Ok(v) => {
-                    let (x, y) = target_point(&v);
-                    // Where a mouse would have done more, the script has clicked already.
-                    let final_id = match v["done"] == true {
-                        true => send_eval_cdp(s.engine.as_mut(), tab, "true"),
-                        false => send_click_cdp(s.engine.as_mut(), tab, x, y),
-                    };
-                    next_ops.push(ActiveOp::ClickFinish { cdp_id: final_id, tab, target, meta: v, deadline, reply });
-                }
-                Err(e) => {
-                    let _ = reply.send(IpcResponse::err(e));
-                }
-            },
-            ActiveOp::ClickFinish { cdp_id, tab, target, meta, deadline, reply } if cdp_id == id => {
-                let data = serde_json::json!({
-                    "clicked": true,
-                    "x": meta.get("x"),
-                    "y": meta.get("y"),
-                    "tag": meta.get("tag"),
-                    "text": meta.get("text"),
-                    "was": meta.get("was"),
-                    "marked": meta.get("marked"),
-                });
-                // A box to tick says whether it is ticked now; anything else is just clicked.
-                if ok && meta["ticks"] == true {
-                    let cid = send_eval_cdp(s.engine.as_mut(), tab, &state_js(&target));
-                    next_ops.push(ActiveOp::State { cdp_id: cid, tab, enter: false, data, deadline, reply });
-                } else {
-                    let _ = reply.send(finished(ok, result, "click", data));
-                }
-            }
-            ActiveOp::TypeFocus { cdp_id, tab, target, text, submit, deadline, reply } if cdp_id == id => match resolved_target(ok, result) {
-                Ok(v) => {
-                    let tag = v.get("tag").and_then(|t| t.as_str()).unwrap_or("").to_string();
-                    let final_id = send_type_cdp(s.engine.as_mut(), tab, &text, false);
-                    next_ops.push(ActiveOp::TypeInsert { cdp_id: final_id, tab, target, submit, tag, deadline, reply });
-                }
-                Err(e) => {
-                    let _ = reply.send(IpcResponse::err(e));
-                }
-            },
-            ActiveOp::TypeInsert { cdp_id, tab, target, submit, tag, deadline, reply } if cdp_id == id => {
-                let data = serde_json::json!({ "typed": true, "tag": tag });
-                if ok {
-                    let cid = send_eval_cdp(s.engine.as_mut(), tab, &state_js(&target));
-                    next_ops.push(ActiveOp::State { cdp_id: cid, tab, enter: submit, data, deadline, reply });
-                } else {
-                    let _ = reply.send(finished(ok, result, "type", data));
-                }
-            }
-            ActiveOp::State { cdp_id, tab, enter, mut data, deadline, reply } if cdp_id == id => {
-                // A page that cannot be asked (it moved on at once) leaves the state unsaid.
-                if let Ok(state) = resolved_target(ok, result) {
-                    let key = if data["clicked"] == true { "checked" } else { "value" };
-                    data[key] = state[key].clone();
-                }
-                if enter {
-                    let spec = parse_key_combo("Enter").unwrap();
-                    let cid = send_press_cdp(s.engine.as_mut(), tab, &spec);
-                    next_ops.push(ActiveOp::TypeFinish { cdp_id: cid, data, deadline, reply });
-                } else {
-                    let _ = reply.send(IpcResponse::ok(data));
-                }
-            }
-            ActiveOp::TypeFinish { cdp_id, data, reply, .. } if cdp_id == id => {
-                let _ = reply.send(finished(ok, result, "type", data));
-            }
-            ActiveOp::PressFinish { cdp_id, key, reply, .. } if cdp_id == id => {
-                let _ = reply.send(finished(ok, result, "press", serde_json::json!({ "pressed": key })));
-            }
-            ActiveOp::WaitPoll { tab, spec, pending_cdp: Some(cid), deadline, reply, .. } if cid == id => {
-                if extract_eval_value(ok, result).ok().and_then(|v| v.as_bool()) == Some(true) {
-                    let _ = reply.send(IpcResponse::ok(serde_json::json!({ "matched": true, "spec": spec })));
-                } else {
-                    next_ops.push(ActiveOp::WaitPoll {
-                        tab,
-                        spec,
-                        pending_cdp: None,
-                        next_check: Instant::now() + Duration::from_millis(100),
-                        deadline,
-                        reply,
-                    });
-                }
-            }
-            other => next_ops.push(other),
         }
+        ActiveOp::Page { op, origin, read_run, reply } => {
+            if let (Some(next), _) = step_page_active(s, op, origin, read_run, reply, OpEvent::CdpResult { id, ok, result }, now) {
+                next_ops.push(next);
+            }
+        }
+        other => next_ops.push(other),
     });
 }
 
-/// Called from `State::on_engine` when `Event::Loading` arrives.
-pub fn on_loading(s: &State, tab: u64, loading: bool) {
-    if !HAS_ACTIVE_OPS.get() {
+/// The URL being superseded on `id`: the in-flight `pending` navigation if one has not committed
+/// yet, else the tab's currently committed URL. Matches headless `tab.url` for O -> A -> B navs.
+fn superseded_url(s: &State, id: TabId) -> Option<String> {
+    s.pages.pending(id).map(str::to_string).or_else(|| s.b.tab(id).map(|t| t.url.clone()))
+}
+
+/// Called from `State::on_engine` when `Event::Loading` arrives (after `tab.loading` is updated).
+pub fn on_loading(s: &mut State, tab: u64, loading: bool) {
+    dispatch_page_event(s, OpEvent::Loading { tab, loading });
+}
+
+/// Called from `State::on_engine` when `Event::LoadFailed` arrives.
+pub fn on_load_failed(s: &mut State, tab: u64, url: &str) {
+    dispatch_page_event(s, OpEvent::LoadFailed { tab, url });
+}
+
+/// Called from `State::on_engine` when `Event::LoadFailedDetail` arrives.
+pub fn on_load_failed_detail(s: &mut State, tab: u64, url: &str, code: i32, error: &str) {
+    if code != 0 && lointain_engine::is_ignored_load_error(code, error) {
         return;
     }
-    drop_lapsed_ops(s);
-    step_ops(|op, next_ops| {
-        match op {
-            ActiveOp::GotoWait { tab: t, mut saw_loading, started, deadline, reply } if t == tab => {
-                if loading {
-                    saw_loading = true;
-                    next_ops.push(ActiveOp::GotoWait { tab: t, saw_loading, started, deadline, reply });
-                } else if saw_loading || started.elapsed() > Duration::from_millis(150) {
-                    let info = tab_info(s, TabId(tab));
-                    let _ = reply.send(IpcResponse::ok(info));
-                } else {
-                    next_ops.push(ActiveOp::GotoWait { tab: t, saw_loading, started, deadline, reply });
-                }
-            }
-            other => next_ops.push(other),
-        }
-    });
+    dispatch_page_event(s, OpEvent::LoadFailedDetail { tab, url, error });
+}
+
+/// Called from `State::on_engine` when `Event::Crashed` arrives.
+pub fn on_crashed(s: &mut State, tab: u64) {
+    dispatch_page_event(s, OpEvent::Crashed { tab });
+}
+
+/// Called from `State::forget_tab` whenever a tab's page closes (Cmd+W, tab X, Space delete,
+/// End Private, folder close, IPC `Close`, or `Event::Closed` via `close_for_good`).
+pub fn on_closed(s: &mut State, tab: u64) {
+    dispatch_page_event(s, OpEvent::Closed { tab });
+}
+
+/// Called from `sleep::put_to_sleep` when a tab's Chromium page is released (sleeping or rehomed
+/// to another cookie jar) while the tab itself remains open.
+pub fn on_slept(s: &mut State, tab: u64) {
+    dispatch_page_event(s, OpEvent::Slept { tab });
 }
 
 /// Asks the page what an agent's press would do.
@@ -1004,32 +1051,32 @@ fn hold_egress_op(
 
 /// Starts a click or a typing that was looked at first.
 fn press_op(s: &mut State, req: IpcRequest, reply: mpsc::Sender<IpcResponse>) -> ActiveOp {
-    let deadline = Instant::now() + Duration::from_secs(15);
-    match req {
-        IpcRequest::Type { tab: Some(tab), target, text, clear, submit } => {
-            let cdp_id = send_eval_cdp(s.engine.as_mut(), tab, &focus_target_js(&target, clear));
-            ActiveOp::TypeFocus { cdp_id, tab, target, text, submit, deadline, reply }
-        }
-        IpcRequest::Click { tab: Some(tab), target } => {
-            let cdp_id = send_eval_cdp(s.engine.as_mut(), tab, &resolve_target_js(&target));
-            ActiveOp::ClickResolve { cdp_id, tab, target, deadline, reply }
-        }
-        other => unreachable!("only a click or a typing is weighed: {other:?}"),
-    }
+    let Ok((Some(tab), page_req)) = PageRequest::try_from_ipc(req) else {
+        unreachable!("only a click or a typing with a tab is weighed");
+    };
+    start_page_op_raw(s, tab, page_req, reply).0.expect("Click and Type always start async PageOp")
 }
 
 fn tick_ops(s: &mut State, tx: &mut Tx) {
     drop_lapsed_ops(s);
     let now = Instant::now();
-    let mut wake_soon = false;
+    let mut wake: Option<Duration> = None;
+    let mut note_wake = |d: Duration| {
+        wake = Some(wake.map_or(d, |cur| cur.min(d)));
+    };
     step_ops(|op, next_ops| {
-        if now >= op.deadline() {
-            match op {
-                ActiveOp::WaitPoll { spec: WaitSpec::Ms { ms }, reply, .. } => {
-                    let _ = reply.send(IpcResponse::ok(serde_json::json!({ "waited_ms": ms })));
-                }
-                other => other.reply_timeout(),
+        if let ActiveOp::Page { op, origin, read_run, reply } = op {
+            let (next, w) = step_page_active(s, op, origin, read_run, reply, OpEvent::Tick, now);
+            if let Some(d) = w {
+                note_wake(d);
             }
+            if let Some(op) = next {
+                next_ops.push(op);
+            }
+            return;
+        }
+        if now >= op.deadline() {
+            op.reply_timeout();
             return;
         }
         match op {
@@ -1038,7 +1085,7 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
             ActiveOp::HeldEgress { answer, fid, egress_key, expected_origin, asked, req, caller, deadline, reply } => match answer.try_recv() {
                 Err(mpsc::TryRecvError::Empty) => next_ops.push(ActiveOp::HeldEgress { answer, fid, egress_key, expected_origin, asked, req, caller, deadline, reply }),
                 Ok(r) if r.data.as_ref().is_some_and(|d| d["answer"] == "yes") => {
-                    wake_soon = true;
+                    note_wake(Duration::from_millis(50));
                     // For `Type`, re-check the tab's current origin before typing: if the tab
                     // navigated elsewhere while the question waited, ask again instead of typing
                     // into the new origin (M7).
@@ -1079,15 +1126,20 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                             }
                             let resolved = resolve_url(&url, &s.config().search.url);
                             let nav_url = lointain_core::agent_egress::parse_web_url(&resolved).map(|p| p.normalized).unwrap_or(resolved);
+                            let prev_url = superseded_url(s, TabId(id));
                             navigate_out_of_view(s, TabId(id), &nav_url);
-                            let now = Instant::now();
-                            next_ops.push(ActiveOp::GotoWait {
-                                tab: id,
-                                saw_loading: false,
-                                started: now,
-                                deadline: now + Duration::from_millis(timeout_ms.max(1000)).min(MAX_OP),
+                            let (active, d) = start_page_op_raw(
+                                s,
+                                id,
+                                PageRequest::Goto { timeout_ms, prev_url, target_url: Some(nav_url) },
                                 reply,
-                            });
+                            );
+                            if let Some(w) = d {
+                                note_wake(w);
+                            }
+                            if let Some(op) = active {
+                                next_ops.push(op);
+                            }
                         }
                         req @ IpcRequest::Click { .. } => {
                             // `weigh_op` checks egress once more, so keep confirmation until then.
@@ -1124,7 +1176,7 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
             ActiveOp::Held { answer, fid, what, asked, req, caller, deadline, reply } => match answer.try_recv() {
                 Err(mpsc::TryRecvError::Empty) => next_ops.push(ActiveOp::Held { answer, fid, what, asked, req, caller, deadline, reply }),
                 Ok(r) if r.data.as_ref().is_some_and(|d| d["answer"] == "yes") => {
-                    wake_soon = true;
+                    note_wake(Duration::from_millis(50));
                     next_ops.push(weigh_op(s, fid, req, Some(what), caller, reply));
                 }
                 Ok(IpcResponse { data: Some(d), .. }) if d["answer"] == "words" => {
@@ -1137,35 +1189,14 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                     let _ = reply.send(IpcResponse::err("not pressed: the person was asked and said no. Do not try it another way: go on without it, or finish and say so"));
                 }
             },
-            ActiveOp::WaitPoll { tab, spec: WaitSpec::Ms { ms }, deadline, reply, .. } => {
-                wake_soon = true;
-                next_ops.push(ActiveOp::WaitPoll {
-                    tab,
-                    spec: WaitSpec::Ms { ms },
-                    pending_cdp: None,
-                    next_check: deadline,
-                    deadline,
-                    reply,
-                });
-            }
-            ActiveOp::WaitPoll { tab, spec, pending_cdp: None, next_check, deadline, reply } => {
-                wake_soon = true;
-                if now >= next_check {
-                    let expr = wait_condition_js(&spec);
-                    let cid = send_eval_cdp(s.engine.as_mut(), tab, &expr);
-                    next_ops.push(ActiveOp::WaitPoll { tab, spec, pending_cdp: Some(cid), next_check, deadline, reply });
-                } else {
-                    next_ops.push(ActiveOp::WaitPoll { tab, spec, pending_cdp: None, next_check, deadline, reply });
-                }
-            }
             other => {
-                wake_soon = true;
+                note_wake(Duration::from_millis(50));
                 next_ops.push(other);
             }
         }
     });
-    if wake_soon {
-        tx.wake_after(Duration::from_millis(50));
+    if let Some(d) = wake {
+        tx.wake_after(d);
     }
 }
 
@@ -1173,9 +1204,18 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
 
 fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Sender<IpcResponse>) -> bool {
     match req {
+        // Explicit `--timeout` wrapper around a page automation op.
+        IpcRequest::WithTimeout { timeout_ms, req } => {
+            let _timeout = OpTimeout::start(timeout_ms);
+            dispatch_request(s, tx, *req, reply)
+        }
         // An agent run: only its own folder and the tabs in it.
         IpcRequest::AsAgent { token, req } => {
-            let (fid, tab) = match agent_gate(s, &token, &req) {
+            let (inner, _timeout) = match *req {
+                IpcRequest::WithTimeout { timeout_ms, req } => (*req, Some(OpTimeout::start(timeout_ms))),
+                other => (other, None),
+            };
+            let (fid, tab) = match agent_gate(s, &token, &inner) {
                 Ok(reach) => reach,
                 Err(e) => {
                     let _ = reply.send(IpcResponse::err(e));
@@ -1183,7 +1223,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 }
             };
             // What the run's row says it is doing while it has said nothing itself.
-            if let Some(verb) = verb_of(&req)
+            if let Some(verb) = verb_of(&inner)
                 && let Some(tab) = tab
             {
                 if crate::agent_rows::is_task(s, fid) {
@@ -1193,12 +1233,12 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
             }
             // Track read origins (and probe HttpOnly session cookies) for the cross-origin data-leak gate.
             if crate::agent_rows::is_task(s, fid)
-                && matches!(*req, IpcRequest::Text { .. } | IpcRequest::Snapshot { .. } | IpcRequest::Screenshot { .. })
+                && matches!(inner, IpcRequest::Text { .. } | IpcRequest::Snapshot { .. } | IpcRequest::Screenshot { .. })
                 && let Some(tab) = tab
             {
                 note_agent_read(s, fid, tab, &token.0);
             }
-            match *req {
+            match inner {
                 IpcRequest::Folder { cmd: FolderCmd::Ask { question, details, yes, no, wait_secs } } => {
                     let gone = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
                     crate::agent_rows::ask(s, fid, &question, yes.as_deref(), no.as_deref(), wait_secs, tx.clock(), reply, gone);
@@ -1258,16 +1298,9 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                         push_op(op);
                         return true;
                     }
+                    let prev_url = superseded_url(s, TabId(id));
                     navigate_out_of_view(s, TabId(id), &nav_url);
-                    let now = Instant::now();
-                    push_op(ActiveOp::GotoWait {
-                        tab: id,
-                        saw_loading: false,
-                        started: now,
-                        deadline: now + Duration::from_millis(timeout_ms.max(1000)).min(MAX_OP),
-                        reply,
-                    });
-                    tx.wake_after(Duration::from_millis(50));
+                    start_page_op(s, tx, id, PageRequest::Goto { timeout_ms, prev_url, target_url: Some(nav_url) }, reply);
                     true
                 }
                 // Typing into a field on a different origin after reading a sensitive origin can leak
@@ -1322,20 +1355,22 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
         // Async page automation ops:
         IpcRequest::Goto { tab, url, timeout_ms } => {
             let resolved = resolve_url(&url, &s.config().search.url);
-            let target_tab = match tab {
+            let (target_tab, prev_url) = match tab {
                 Some(id) => {
                     if s.b.tab(TabId(id)).is_none() {
                         let _ = reply.send(IpcResponse::err(format!("tab {id} not found")));
                         return false;
                     }
+                    let prev = superseded_url(s, TabId(id));
                     s.select(TabId(id));
                     s.navigate_active(&resolved);
-                    id
+                    (s.b.current().active.map(|t| t.0).unwrap_or(id), prev)
                 }
                 None => {
+                    let prev = s.b.current().active.and_then(|id| superseded_url(s, id));
                     s.navigate_active(&resolved);
                     match s.b.current().active {
-                        Some(id) => id.0,
+                        Some(id) => (id.0, prev),
                         None => {
                             let _ = reply.send(IpcResponse::err("failed to open tab"));
                             return false;
@@ -1343,106 +1378,38 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                     }
                 }
             };
-            let now = Instant::now();
-            push_op(ActiveOp::GotoWait {
-                tab: target_tab,
-                saw_loading: false,
-                started: now,
-                deadline: now + Duration::from_millis(timeout_ms.max(1000)).min(MAX_OP),
+            // Native Rune tabs (`lointain://settings`, `lointain://history`, redirected extension
+            // manager addresses) load synchronously in Rune with zero Chromium navigation.
+            if s.is_native_tab(TabId(target_tab)) {
+                let _ = reply.send(IpcResponse::ok(tab_info(s, TabId(target_tab))));
+                return true;
+            }
+            start_page_op(
+                s,
+                tx,
+                target_tab,
+                PageRequest::Goto { timeout_ms, prev_url, target_url: Some(resolved) },
                 reply,
-            });
-            tx.wake_after(Duration::from_millis(50));
+            );
             true
         }
-        IpcRequest::Snapshot { tab, interactive_only } => {
-            push_eval(s, tab, &snapshot_js(interactive_only), EvalKind::Snapshot, reply);
-            tx.wake_after(Duration::from_millis(50));
-            false
-        }
-        IpcRequest::Eval { tab, expr } => {
-            push_eval(s, tab, &expr, EvalKind::Raw, reply);
-            tx.wake_after(Duration::from_millis(50));
-            false
-        }
-        IpcRequest::Text { tab, selector } => {
-            push_eval(s, tab, &text_js(selector.as_deref()), EvalKind::Text("text extraction failed"), reply);
-            tx.wake_after(Duration::from_millis(50));
-            false
-        }
-        IpcRequest::Scroll { tab, dir, amount, selector } => {
-            push_eval(s, tab, &scroll_js(&dir, amount, selector.as_deref()), EvalKind::Scroll, reply);
-            tx.wake_after(Duration::from_millis(50));
-            false
-        }
-        IpcRequest::Screenshot { tab, full_page } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            let cid = next_cdp_id();
-            let params = serde_json::json!({ "format": "png", "captureBeyondViewport": full_page }).to_string();
-            s.engine.send(Command::Cdp { id: cid, tab: tid, method: "Page.captureScreenshot".into(), params });
-            push_op(ActiveOp::Screenshot { cdp_id: cid, deadline: Instant::now() + Duration::from_secs(15), reply });
-            tx.wake_after(Duration::from_millis(50));
-            false
-        }
-        IpcRequest::Click { tab, target } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            let cid = send_eval_cdp(s.engine.as_mut(), tid, &resolve_target_js(&target));
-            push_op(ActiveOp::ClickResolve { cdp_id: cid, tab: tid, target, deadline: Instant::now() + Duration::from_secs(15), reply });
-            tx.wake_after(Duration::from_millis(50));
-            false
-        }
-        IpcRequest::Type { tab, target, text, clear, submit } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            let cid = send_eval_cdp(s.engine.as_mut(), tid, &focus_target_js(&target, clear));
-            push_op(ActiveOp::TypeFocus { cdp_id: cid, tab: tid, target, text, submit, deadline: Instant::now() + Duration::from_secs(15), reply });
-            tx.wake_after(Duration::from_millis(50));
-            false
-        }
-        IpcRequest::Press { tab, key } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            let spec = match parse_key_combo(&key) {
-                Ok(k) => k,
-                Err(e) => {
-                    let _ = reply.send(IpcResponse::err(e));
-                    return false;
-                }
-            };
-            let cid = send_press_cdp(s.engine.as_mut(), tid, &spec);
-            push_op(ActiveOp::PressFinish { cdp_id: cid, key, deadline: Instant::now() + Duration::from_secs(10), reply });
-            tx.wake_after(Duration::from_millis(50));
-            false
-        }
-        IpcRequest::Wait { tab, spec, timeout_ms } => {
-            let now = Instant::now();
-            if let WaitSpec::Ms { ms } = spec {
-                let ms = ms.min(MAX_OP.as_millis() as u64);
-                push_op(ActiveOp::WaitPoll {
-                    tab: 0,
-                    spec: WaitSpec::Ms { ms },
-                    pending_cdp: None,
-                    next_check: now + Duration::from_millis(ms),
-                    deadline: now + Duration::from_millis(ms),
-                    reply,
-                });
-                tx.wake_after(Duration::from_millis(ms.min(50)));
-                return false;
+        other => match PageRequest::try_from_ipc(other) {
+            Ok((tab, page_req)) => {
+                let tid = if page_req.needs_tab() {
+                    let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
+                    tid
+                } else {
+                    0
+                };
+                start_page_op(s, tx, tid, page_req, reply);
+                false
             }
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            push_op(ActiveOp::WaitPoll {
-                tab: tid,
-                spec,
-                pending_cdp: None,
-                next_check: now,
-                deadline: now + Duration::from_millis(timeout_ms.max(500)).min(MAX_OP),
-                reply,
-            });
-            tx.wake_after(Duration::from_millis(10));
-            false
-        }
-        other => {
-            let (resp, changed) = handle_sync_request(s, tx, other);
-            let _ = reply.send(resp);
-            changed
-        }
+            Err(sync_req) => {
+                let (resp, changed) = handle_sync_request(s, tx, sync_req);
+                let _ = reply.send(resp);
+                changed
+            }
+        },
     }
 }
 
@@ -1470,22 +1437,6 @@ fn dispatch_for_test(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (mpsc::Rece
     let (reply, rx) = mpsc::channel();
     let changed = dispatch_request(s, tx, req, reply);
     (rx, changed)
-}
-
-/// Evaluates `expr` in the page of `tab` (or the active tab) and answers `reply` when Chromium
-/// does, decoded as `kind`; answers at once when the tab cannot run page automation.
-fn push_eval(s: &mut State, tab: Option<u64>, expr: &str, kind: EvalKind, reply: mpsc::Sender<IpcResponse>) {
-    let Some(tid) = target_engine_tab(s, tab, &reply) else { return };
-    let read_run = if matches!(kind, EvalKind::Snapshot) {
-        SERVING.with(|r| r.borrow().clone()).and_then(|(tok, t)| {
-            let fid = s.runs.folder(&tok, &s.b)?;
-            crate::agent_rows::is_task(s, fid).then(|| (fid, t.unwrap_or(TabId(tid)), tok))
-        })
-    } else {
-        None
-    };
-    let cid = send_eval_cdp(s.engine.as_mut(), tid, expr);
-    push_op(ActiveOp::CdpEval { cdp_id: cid, kind, read_run, deadline: Instant::now() + Duration::from_secs(15), reply });
 }
 
 /// Handles synchronous live-control IPC requests directly against `State`.
@@ -1631,7 +1582,7 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                     Ok(closed) => {
                         for &t in &closed {
                             s.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
-                            if s.created.contains(&t) {
+                            if s.pages.is_live(t) {
                                 s.engine.send(Command::CloseTab(t.0));
                             }
                             s.forget_tab(t, false);
@@ -1824,7 +1775,7 @@ fn navigate_out_of_view(s: &mut State, id: TabId, url: &str) {
     s.leave_failed_load(id);
     s.ensure_engine_tab(id);
     s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) });
-    s.pending.insert(id, clean);
+    s.pages.set_pending(id, clean);
     if let Some(t) = s.b.tab_mut(id) {
         t.loading = true;
     }
@@ -2152,6 +2103,7 @@ fn tab_info(s: &State, id: TabId) -> Option<TabInfo> {
         pinned: sp.pinned.contains(&t.id),
         loading: t.loading,
         private: sp.private,
+        crashed: s.pages.recovery(id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed),
     })
 }
 
@@ -2163,13 +2115,18 @@ fn target_engine_tab(s: &mut State, tab: Option<u64>, reply: &mpsc::Sender<IpcRe
             return None;
         }
         None => {
-            let _ = reply.send(IpcResponse::err("no active tab"));
+            let _ = reply.send(IpcResponse::err(page_op::NO_ACTIVE_TAB));
             return None;
         }
     };
-    let native = [("settings", s.is_settings_tab(id)), ("history", s.is_history_tab(id))];
-    if let Some((name, _)) = native.into_iter().find(|&(_, native)| native) {
-        let _ = reply.send(IpcResponse::err(format!("cannot run page automation on native lointain://{name} tab")));
+    if let Some(url) = s.b.tab(id).map(|t| t.url.as_str())
+        && let Err(msg) = page_op::check_automatable_tab(url)
+    {
+        let _ = reply.send(IpcResponse::err(msg));
+        return None;
+    }
+    if s.pages.recovery(id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
+        let _ = reply.send(IpcResponse::err(page_op::TAB_CRASHED));
         return None;
     }
     s.ensure_engine_tab(id);
@@ -2179,201 +2136,16 @@ fn target_engine_tab(s: &mut State, tab: Option<u64>, reply: &mpsc::Sender<IpcRe
 // ---- CDP commands and decoding page answers --------------------------------------------------
 
 pub fn send_eval_cdp(engine: &mut dyn lointain_engine::Engine, tab: u64, expression: &str) -> u64 {
-    let id = next_cdp_id();
-    let params = serde_json::json!({
-        "expression": expression,
-        "returnByValue": true,
-        "awaitPromise": true,
-    })
-    .to_string();
-    engine.send(Command::Cdp { id, tab, method: "Runtime.evaluate".into(), params });
+    let (id, eff) = page_op::eval_cdp(tab, expression, &mut next_cdp_id);
+    if let OpEffect::SendCdp { id, tab, method, params } = eff {
+        engine.send(Command::Cdp { id, tab, method, params });
+    }
     id
-}
-
-pub fn send_click_cdp(engine: &mut dyn lointain_engine::Engine, tab: u64, x: f64, y: f64) -> u64 {
-    let m1 = next_cdp_id();
-    engine.send(Command::Cdp {
-        id: m1,
-        tab,
-        method: "Input.dispatchMouseEvent".into(),
-        params: serde_json::json!({ "type": "mouseMoved", "x": x, "y": y }).to_string(),
-    });
-    let m2 = next_cdp_id();
-    engine.send(Command::Cdp {
-        id: m2,
-        tab,
-        method: "Input.dispatchMouseEvent".into(),
-        params: serde_json::json!({ "type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1 }).to_string(),
-    });
-    let m3 = next_cdp_id();
-    engine.send(Command::Cdp {
-        id: m3,
-        tab,
-        method: "Input.dispatchMouseEvent".into(),
-        params: serde_json::json!({ "type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1 }).to_string(),
-    });
-    m3
-}
-
-pub fn send_type_cdp(engine: &mut dyn lointain_engine::Engine, tab: u64, text: &str, submit: bool) -> u64 {
-    let id = next_cdp_id();
-    engine.send(Command::Cdp {
-        id,
-        tab,
-        method: "Input.insertText".into(),
-        params: serde_json::json!({ "text": text }).to_string(),
-    });
-    if submit {
-        let enter = parse_key_combo("Enter").unwrap();
-        send_press_cdp(engine, tab, &enter)
-    } else {
-        id
-    }
-}
-
-pub fn send_press_cdp(engine: &mut dyn lointain_engine::Engine, tab: u64, spec: &CdpKeySpec) -> u64 {
-    let down_id = next_cdp_id();
-    let mut down = serde_json::json!({
-        "type": "keyDown",
-        "modifiers": spec.modifiers,
-        "key": spec.key,
-        "code": spec.code,
-        "windowsVirtualKeyCode": spec.windows_vk,
-        "nativeVirtualKeyCode": spec.windows_vk,
-    });
-    if let Some(ref t) = spec.text {
-        down["text"] = serde_json::Value::String(t.clone());
-        down["unmodifiedText"] = serde_json::Value::String(t.clone());
-    }
-    engine.send(Command::Cdp { id: down_id, tab, method: "Input.dispatchKeyEvent".into(), params: down.to_string() });
-
-    let up_id = next_cdp_id();
-    let up = serde_json::json!({
-        "type": "keyUp",
-        "modifiers": spec.modifiers,
-        "key": spec.key,
-        "code": spec.code,
-        "windowsVirtualKeyCode": spec.windows_vk,
-        "nativeVirtualKeyCode": spec.windows_vk,
-    });
-    engine.send(Command::Cdp { id: up_id, tab, method: "Input.dispatchKeyEvent".into(), params: up.to_string() });
-    up_id
-}
-
-pub fn extract_eval_value(ok: bool, raw: &str) -> Result<serde_json::Value, String> {
-    if !ok {
-        return Err(format!("CDP error: {raw}"));
-    }
-    let v: serde_json::Value = serde_json::from_str(raw).map_err(|e| format!("invalid CDP JSON: {e}"))?;
-    if let Some(exc) = v.get("exceptionDetails") {
-        let desc = exc
-            .pointer("/exception/description")
-            .or_else(|| exc.get("text"))
-            .and_then(|s| s.as_str())
-            .unwrap_or("JavaScript exception");
-        return Err(desc.to_string());
-    }
-    if let Some(val) = v.pointer("/result/value") {
-        return Ok(val.clone());
-    }
-    if v.pointer("/result/type").and_then(|t| t.as_str()) == Some("undefined") {
-        return Ok(serde_json::Value::Null);
-    }
-    Ok(v.get("result").cloned().unwrap_or(serde_json::Value::Null))
-}
-
-/// The element a target script (`resolve_target_js`, `focus_target_js`) found, or why it found none.
-pub fn resolved_target(ok: bool, raw: &str) -> Result<serde_json::Value, String> {
-    let v = extract_eval_value(ok, raw)?;
-    if v.get("ok").and_then(|b| b.as_bool()) == Some(true) {
-        Ok(v)
-    } else {
-        Err(v.get("error").and_then(|e| e.as_str()).unwrap_or("element not found").to_string())
-    }
-}
-
-/// The viewport point a target script answered (`0, 0` where it gave none).
-pub fn target_point(v: &serde_json::Value) -> (f64, f64) {
-    (v.get("x").and_then(|n| n.as_f64()).unwrap_or(0.0), v.get("y").and_then(|n| n.as_f64()).unwrap_or(0.0))
-}
-
-/// The answer to the last input command of a click, type or press (`verb`): `data` when
-/// Chromium took it, else `<verb> failed: <raw>`.
-pub fn finished(ok: bool, raw: &str, verb: &str, data: serde_json::Value) -> IpcResponse {
-    if ok { IpcResponse::ok(data) } else { IpcResponse::err(format!("{verb} failed: {raw}")) }
-}
-
-/// Turns a `Runtime.evaluate` answer into the response for a page command (see [`EvalKind`]).
-pub fn decode_eval_response(ok: bool, raw: &str, kind: EvalKind) -> IpcResponse {
-    match extract_eval_value(ok, raw) {
-        Err(e) => IpcResponse::err(e),
-        Ok(val) => match kind {
-            EvalKind::Raw => IpcResponse::ok(serde_json::json!({ "value": val })),
-            EvalKind::Snapshot => IpcResponse::ok(val),
-            EvalKind::Text(no_error) => {
-                if val.get("ok").and_then(|b| b.as_bool()) == Some(false) {
-                    IpcResponse::err(val.get("error").and_then(|e| e.as_str()).unwrap_or(no_error))
-                } else {
-                    IpcResponse::ok(serde_json::json!({ "text": val.get("text").and_then(|t| t.as_str()).unwrap_or("") }))
-                }
-            }
-            EvalKind::Scroll => {
-                if val.get("ok").and_then(|b| b.as_bool()) == Some(false) {
-                    IpcResponse::err(val.get("error").and_then(|e| e.as_str()).unwrap_or("scroll failed"))
-                } else {
-                    IpcResponse::ok(val)
-                }
-            }
-        },
-    }
-}
-
-pub fn decode_screenshot_response(ok: bool, raw: &str) -> IpcResponse {
-    if !ok {
-        return IpcResponse::err(format!("screenshot failed: {raw}"));
-    }
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) else {
-        return IpcResponse::err("invalid screenshot JSON from Chromium");
-    };
-    let Some(data) = v.get("data").and_then(|d| d.as_str()) else {
-        return IpcResponse::err("Chromium returned no screenshot data");
-    };
-    IpcResponse::ok(serde_json::json!({ "data_base64": data }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn eval_answer(value: serde_json::Value) -> String {
-        serde_json::json!({ "result": { "type": "object", "value": value } }).to_string()
-    }
-
-    #[test]
-    fn page_answers_decode_the_same_for_the_live_app_and_hidden_chromium() {
-        let found = eval_answer(serde_json::json!({ "ok": true, "x": 4.5, "y": 8, "tag": "a" }));
-        let v = resolved_target(true, &found).unwrap();
-        assert_eq!(target_point(&v), (4.5, 8.0));
-        assert_eq!(target_point(&serde_json::json!({})), (0.0, 0.0));
-        let missing = eval_answer(serde_json::json!({ "ok": false, "error": "element not found: @e9" }));
-        assert_eq!(resolved_target(true, &missing).unwrap_err(), "element not found: @e9");
-        assert_eq!(resolved_target(true, &eval_answer(serde_json::json!({}))).unwrap_err(), "element not found");
-        assert_eq!(resolved_target(false, "boom").unwrap_err(), "CDP error: boom");
-
-        let done = finished(true, "", "click", serde_json::json!({ "clicked": true }));
-        assert!(done.ok && done.data.unwrap()["clicked"] == true);
-        assert_eq!(finished(false, "gone", "press", serde_json::Value::Null).error.as_deref(), Some("press failed: gone"));
-
-        // A text script that fails without a message falls back to the caller's own words.
-        let failed = eval_answer(serde_json::json!({ "ok": false }));
-        assert_eq!(decode_eval_response(true, &failed, EvalKind::Text("selector not found")).error.as_deref(), Some("selector not found"));
-        assert_eq!(decode_eval_response(true, &failed, EvalKind::Text("text extraction failed")).error.as_deref(), Some("text extraction failed"));
-        assert_eq!(decode_eval_response(true, &failed, EvalKind::Scroll).error.as_deref(), Some("scroll failed"));
-        let text = eval_answer(serde_json::json!({ "ok": true, "text": "Hi" }));
-        assert_eq!(decode_eval_response(true, &text, EvalKind::Text("x")).data.unwrap(), serde_json::json!({ "text": "Hi" }));
-        assert_eq!(decode_eval_response(true, &text, EvalKind::Raw).data.unwrap()["value"]["text"], "Hi");
-        assert_eq!(decode_eval_response(true, &text, EvalKind::Snapshot).data.unwrap()["text"], "Hi");
-    }
 
     #[test]
     fn a_request_line_round_trips_and_bad_lines_answer_an_error() {

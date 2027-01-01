@@ -1,0 +1,26 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- page_automation::live_ page_automation::headless_ page_automation::drift_ page_automation::depth_headless_ page_automation::depth_shared_
+# defect: crates/app/src/ipc.rs:1360 edit: live Goto stops rejecting nonexistent explicit tab id
+# exit: 101
+# digest: 4db291a4bf7a9d5c
+FAIL  page-automation-live-headless. a planted defect made the check fail at crates/app/src/ipc.rs:1360: edit: live Goto stops rejecting nonexistent explicit tab id (exit 101)
+running 34 tests
+.rune: `poll` blocked 8 ms (CPU 1 ms) on the main thread: move IO off it with `rune::Latest` or a thread. (debug builds only; RUNE_PERF_WARN=0 silences)
+ 1/34
+page_automation::drift_06_goto_nonexistent_explicit_tab --- FAILED
+................................
+failures:
+
+---- page_automation::drift_06_goto_nonexistent_explicit_tab stdout ----
+
+thread 'page_automation::drift_06_goto_nonexistent_explicit_tab' (45976002) panicked at crates/app/tests/engine_replay/page_automation.rs:1235:10:
+called `Result::unwrap()` on an `Err` value: Empty
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    page_automation::drift_06_goto_nonexistent_explicit_tab
+
+test result: FAILED. 33 passed; 1 failed; 0 ignored; 0 measured; 251 filtered out; finished in 3.80s
+
+error: test failed, to rerun pass `-p lointain --test engine_replay`

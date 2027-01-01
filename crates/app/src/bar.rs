@@ -1673,7 +1673,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 /// Keeps `Host::BarCardRect` in sync with the open command bar card or Find pill (zero host calls
 /// on idle frames), so scroll events outside the card pass through to Chromium.
 pub fn sync_card_rect(s: &mut State) {
-    if s.bar_window.is_none() {
+    if !s.overlays.has_window(crate::Overlay::Bar) {
         return;
     }
     let want = s.bar.open.then(|| s.bar.card_rect.map(|r| r.map(f64::from))).flatten();
