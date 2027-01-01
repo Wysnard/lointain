@@ -10193,3 +10193,30 @@ ts	id	event	commit	hash	note	result
 2027-01-01T18:20:59Z	surface-escape-focus	sync	fca9ed4b	aaa5f96ca3e8021e	PR B3: the card's wait after a quiet close; covered code read, check rerun green	holds
 2027-01-01T18:33:56Z	surface-escape-focus	mutate	fca9ed4b	aaa5f96ca3e8021e	killed 27, survived 4, invalid 0. 31 planted. Report in verify/mutation/surface-escape-focus.txt	killed 27 of 31
 2027-01-01T18:36:31Z	seam-sweep	mutate	fca9ed4b	1706207cc1cdaf15	killed 2, survived 2, invalid 0. 4 planted. Report in verify/mutation/seam-sweep.txt	killed 2 of 4
+2027-01-01T18:58:37Z	surface-escape-focus	amend	a5d54823	31f8fa426cedad33	was {"property":"Each Teardown closes the surfaces and supporting hints it names, moving no keys; give_keys hands a closed surface's keys to the queued element or to a page that is on screen; Escape reaching the window while an input method composes in a name field, the agent card, the Downloads filter, the bar or Find closes nothing; the agent's card takes no press for a moment after the bar or Find goes from over it, however it went","covers":"crates/app/src/surfaces.rs,crates/app/src/lib.rs,crates/app/src/settings/mod.rs,crates/app/src/welcome/mod.rs,crates/app/src/history/mod.rs,crates/app/src/state/mod.rs,crates/app/src/state/tabs.rs,crates/app/src/state/folders.rs,crates/app/src/split.rs,crates/app/src/agent_pill.rs","command":"sh verify/cargo-test.sh -q -p lointain --test ui_flows --test engine_replay","level":"sampled"} evidence: The card also waits when the close brings up another Space's card, ending private browsing included	unchecked
+2027-01-01T18:58:37Z	seam-open-page	run	a5d54823	6557357454d0a2b3	exit 0, 22 s	holds
+2027-01-01T18:58:59Z	seam-open-page	sync	a5d54823	6557357454d0a2b3	PR B3: the card's wait also when a close brings up another Space's card; covered code read, check rerun green	holds
+2027-01-01T18:58:59Z	seam-flows	run	a5d54823	7ea521719a6e57c2	exit 0, 0.3 s	holds
+2027-01-01T18:59:00Z	seam-flows	sync	a5d54823	7ea521719a6e57c2	PR B3: the card's wait also when a close brings up another Space's card; covered code read, check rerun green	holds
+2027-01-01T18:59:00Z	seam-events	run	a5d54823	1c97529e5a294e6c	exit 0, 0.3 s	holds
+2027-01-01T18:59:00Z	seam-events	sync	a5d54823	1c97529e5a294e6c	PR B3: the card's wait also when a close brings up another Space's card; covered code read, check rerun green	holds
+2027-01-01T18:59:00Z	seam-sweep	run	a5d54823	dc26700a1c236c33	exit 0, 23 s	holds
+2027-01-01T18:59:23Z	seam-sweep	sync	a5d54823	dc26700a1c236c33	PR B3: the card's wait also when a close brings up another Space's card; covered code read, check rerun green	holds
+2027-01-01T18:59:23Z	private-no-leak	run	a5d54823	0a831b7a4d253e98	exit 0, 9.1 s	holds
+2027-01-01T18:59:32Z	private-no-leak	sync	a5d54823	0a831b7a4d253e98	PR B3: the card's wait also when a close brings up another Space's card; covered code read, check rerun green	holds
+2027-01-01T18:59:32Z	private-flow	run	a5d54823	9e9eb6b1161ff4c8	exit 0, 0.3 s	holds
+2027-01-01T18:59:33Z	private-flow	sync	a5d54823	9e9eb6b1161ff4c8	PR B3: the card's wait also when a close brings up another Space's card; covered code read, check rerun green	holds
+2027-01-01T18:59:33Z	agent-words-kept	run	a5d54823	b021e5c4352efd59	exit 0, 6.7 s	holds
+2027-01-01T18:59:40Z	agent-words-kept	sync	a5d54823	b021e5c4352efd59	PR B3: the card's wait also when a close brings up another Space's card; covered code read, check rerun green	holds
+2027-01-01T18:59:40Z	agent-card-stays	run	a5d54823	02b7a94ecb3b45cb	exit 0, 6.3 s	holds
+2027-01-01T18:59:46Z	agent-card-stays	sync	a5d54823	02b7a94ecb3b45cb	PR B3: the card's wait also when a close brings up another Space's card; covered code read, check rerun green	holds
+2027-01-01T18:59:46Z	page-lifecycle-app	run	a5d54823	4fe30618129ea3c4	exit 0, 0.6 s	holds
+2027-01-01T18:59:47Z	page-lifecycle-app	sync	a5d54823	4fe30618129ea3c4	PR B3: the card's wait also when a close brings up another Space's card; covered code read, check rerun green	holds
+2027-01-01T18:59:47Z	surface-coordination-matrix	run	a5d54823	8c4cfada597028f6	exit 0, 0.9 s	holds
+2027-01-01T18:59:48Z	surface-coordination-matrix	sync	a5d54823	8c4cfada597028f6	PR B3: the card's wait also when a close brings up another Space's card; covered code read, check rerun green	holds
+2027-01-01T18:59:48Z	surface-coordinator-policy	run	a5d54823	79d5c38fae9160d3	exit 0, 11.3 s	holds
+2027-01-01T18:59:59Z	surface-coordinator-policy	sync	a5d54823	79d5c38fae9160d3	PR B3: the card's wait also when a close brings up another Space's card; covered code read, check rerun green	holds
+2027-01-01T18:59:59Z	surface-escape-focus	run	a5d54823	31f8fa426cedad33	exit 0, 15.8 s	holds
+2027-01-01T19:00:15Z	surface-escape-focus	sync	a5d54823	31f8fa426cedad33	PR B3: the card's wait also when a close brings up another Space's card; covered code read, check rerun green	holds
+2027-01-01T19:12:03Z	surface-escape-focus	mutate	a5d54823	31f8fa426cedad33	killed 29, survived 4, invalid 0. 33 planted. Report in verify/mutation/surface-escape-focus.txt	killed 29 of 33
+2027-01-01T19:13:23Z	seam-sweep	mutate	a5d54823	dc26700a1c236c33	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/seam-sweep.txt	killed 1 of 1

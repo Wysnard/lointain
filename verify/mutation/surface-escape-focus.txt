@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --test ui_flows --test engine_replay
 mutate surface-escape-focus
 files crates/app/src/lib.rs, crates/app/src/surfaces.rs, crates/app/src/settings/mod.rs, crates/app/src/state/tabs.rs, crates/app/src/state/folders.rs, crates/app/src/welcome/mod.rs, crates/app/src/history/mod.rs, crates/app/src/state/mod.rs, crates/app/src/split.rs, crates/app/src/agent_pill.rs
-planted 31 edits from the list you wrote.
-killed    27. The check failed on a planted defect.
+planted 33 edits from the list you wrote.
+killed    29. The check failed on a planted defect.
 survived  4. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     27 of 31 caught of the defects that ran, 87.1%.
+score     29 of 33 caught of the defects that ran, 87.9%.
 
 survivors. Each is a defect the check did not notice.
   crates/app/src/surfaces.rs:736  edit: a drag leaves the tab menu open
@@ -51,4 +51,6 @@ every defect
   killed    crates/app/src/state/mod.rs:759  edit: a retried page keeps the history list. exit 101
   killed    crates/app/src/split.rs:228  edit: a replaced split pane keeps the history list. exit 101
   killed    crates/app/src/surfaces.rs:791  edit: a quiet close of the bar or Find lets the card under it take a press at once. exit 101
-  killed    crates/app/src/agent_pill.rs:1206  edit: the wait after the bar goes is over before it begins. exit 101
+  killed    crates/app/src/agent_pill.rs:1207  edit: the wait after the bar goes is over before it begins. exit 101
+  killed    crates/app/src/agent_pill.rs:646  edit: only a card already in front waits, not one the close brings up. exit 101
+  killed    crates/app/src/state/tabs.rs:558  edit: ending private browsing over the bar lets the card take a press at once. exit 101
