@@ -569,7 +569,7 @@ impl State {
         if let Some((win_num, _, _)) = self.preview_cef_rect.take() {
             self.engine.host(Host::ShowPreview { host_window: win_num, tab: None, rect: [0.0; 4], corner_radius: crate::link_preview::CARD_RADIUS as f64 });
         }
-        self.overlays.hide_panel(crate::Overlay::Preview);
+        self.overlays.hide_preview();
     }
 
     pub(crate) fn hide_quick_window(&mut self) {
@@ -577,7 +577,7 @@ impl State {
             self.engine.host(Host::ShowPreview { host_window: win_num, tab: None, rect: [0.0; 4], corner_radius: crate::link_preview::CARD_RADIUS as f64 });
         }
         let engine = self.engine.as_mut();
-        self.overlays.hide_standalone(crate::Overlay::Quick, |fx| crate::apply_overlay_host_effect(engine, fx));
+        self.overlays.hide_quick(|call| engine.host(call)); // sweep: allow, needs its window, which a headless run has none of
     }
 
     /// Opens a live floating Link Preview above the originating content area.

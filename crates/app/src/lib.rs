@@ -360,39 +360,17 @@ fn event_kind(e: &lointain_engine::Event) -> &'static str {
 /// native window and releasing its Metal swapchain back to macOS.
 const OVERLAY_IDLE_CLOSE_SECS: f64 = 60.0;
 
-/// Translates a centralized [`overlay::OverlayHostEffect`] into the engine's [`Host`] call.
-pub(crate) fn apply_overlay_host_effect(engine: &mut dyn lointain_engine::Engine, effect: overlay::OverlayHostEffect) {
-    use overlay::OverlayHostEffect as E;
-    let call = match effect {
-        E::ExcludeFromParent(n) => Host::ExcludeFromParent(n),
-        E::DressOverlay(n) => Host::DressOverlay(n),
-        E::BarOverlay(n, up) => Host::Overlay(n, up),
-        E::AgentKeys(n) => Host::AgentKeys(n),
-        E::PeekWindow(up) => Host::PeekWindow(up),
-        E::NavHistoryWindow(up) => Host::NavHistoryWindow(up),
-        E::QuickWindow(n, rect) => Host::QuickWindow(n, rect),
-    };
-    engine.host(call); // sweep: allow, centralized live overlay host seam; headless runs have no live overlay windows
-}
-
-/// Live macOS/Rune runtime implementation of [`overlay::OverlayPlacer`].
+/// The app around the overlay windows. Without a `Tx` (the quiet closes) it only moves and hides them.
 struct LivePlacer<'a> {
-    tx: &'a mut Tx,
+    tx: Option<&'a mut Tx>,
     bar_inline: bool,
     scheme: Option<(bool, bool)>,
     engine: &'a mut dyn lointain_engine::Engine,
 }
 
-impl<'a> LivePlacer<'a> {
-    #[inline]
-    fn new(tx: &'a mut Tx, bar_inline: bool, scheme: Option<(bool, bool)>, engine: &'a mut dyn lointain_engine::Engine) -> Self {
-        Self { tx, bar_inline, scheme, engine }
-    }
-}
-
 impl overlay::OverlayPlacer<rune::WindowHandle> for LivePlacer<'_> {
     fn can_open(&self) -> bool {
-        !self.bar_inline && HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed)
+        self.tx.is_some() && !self.bar_inline && HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed)
     }
 
     fn window_bounds(&self) -> [f64; 4] {
@@ -401,7 +379,7 @@ impl overlay::OverlayPlacer<rune::WindowHandle> for LivePlacer<'_> {
 
     fn open_window(&mut self, o: Overlay) -> Option<rune::WindowHandle> {
         let mut spec = o.spec();
-        if o.starts_full_window() {
+        if o.is_full_window() {
             // As large from the first as it will be: it is laid over the whole browser window.
             let whole = self.window_bounds();
             spec = spec.size((whole[2] as f32, whole[3] as f32));
@@ -411,114 +389,74 @@ impl overlay::OverlayPlacer<rune::WindowHandle> for LivePlacer<'_> {
         {
             spec = spec.options(o.frame().3.transient_for(main));
         }
-        let handle = self.tx.open_shared_window(spec);
+        let handle = self.tx.as_mut()?.open_shared_window(spec);
         if let Some((dark, chrome_dark)) = self.scheme {
             apply_overlay_scheme(o, &handle, dark, chrome_dark);
         }
         Some(handle)
     }
 
-    fn host(&mut self, effect: overlay::OverlayHostEffect) {
-        apply_overlay_host_effect(self.engine, effect);
+    fn host(&mut self, call: Host) {
+        self.engine.host(call); // sweep: allow, needs the overlay windows, which a headless run has none of
     }
 
     fn wake_after(&mut self, delay: Duration) {
-        self.tx.wake_after(delay);
+        if let Some(tx) = &mut self.tx {
+            tx.wake_after(delay);
+        }
     }
 
     fn wake_at(&mut self, clock: f64) {
-        self.tx.wake_at(clock);
+        if let Some(tx) = &mut self.tx {
+            tx.wake_at(clock);
+        }
     }
 }
 
-/// No-`Tx` runtime placer for quiet dismissal paths (never opens windows or schedules wakes).
-struct NoTxPlacer<'a> {
-    engine: &'a mut dyn lointain_engine::Engine,
+/// The overlay windows, with the app around them.
+fn overlays<'a>(s: &'a mut State, tx: Option<&'a mut Tx>) -> (&'a mut overlay::OverlayRegistry, LivePlacer<'a>) {
+    (&mut s.overlays, LivePlacer { tx, bar_inline: s.bar_inline, scheme: s.scheme, engine: s.engine.as_mut() })
 }
 
-impl overlay::OverlayPlacer<rune::WindowHandle> for NoTxPlacer<'_> {
-    fn can_open(&self) -> bool {
-        false
-    }
-
-    fn window_bounds(&self) -> [f64; 4] {
-        whole_window_of(self.engine)
-    }
-
-    fn open_window(&mut self, _o: Overlay) -> Option<rune::WindowHandle> {
-        None
-    }
-
-    fn host(&mut self, effect: overlay::OverlayHostEffect) {
-        apply_overlay_host_effect(self.engine, effect);
-    }
-
-    fn wake_after(&mut self, _delay: Duration) {}
-
-    fn wake_at(&mut self, _clock: f64) {}
+pub(crate) fn place_hud_overlay(s: &mut State, o: Overlay, visible: bool, tx: &mut Tx) {
+    let (windows, mut placer) = overlays(s, Some(tx));
+    windows.step_hud(o, visible, &mut placer);
 }
 
-/// Executes one unified lifecycle step for a full-window click-through HUD (`Drag`, `Hover`, `Status`).
-pub(crate) fn place_hud_overlay(s: &mut State, o: Overlay, pres: overlay::HudPresentation, tx: &mut Tx) {
-    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
-    let _ = s.overlays.step_hud(o, pres, &mut placer);
-}
-
-/// Executes one unified lifecycle step for a positioned child panel (`Toast`, `Peek`, `Preview`,
-/// `NavHistory`, `Agent`, `Report`).
-pub(crate) fn place_panel_overlay(
-    s: &mut State,
-    o: Overlay,
-    pres: overlay::PanelPresentation,
-    clock: f64,
-    tx: &mut Tx,
-) -> overlay::PanelStep {
-    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
-    s.overlays.step_panel(o, pres, clock, &mut placer)
-}
-
-/// Runs `place_one` for every overlay in [`Overlay::PLACE_ORDER`].
-fn place_child_overlays_with(
-    s: &mut State,
-    clock: f64,
-    tx: &mut Tx,
-    mut place_one: impl FnMut(&mut State, Overlay, f64, &mut Tx) -> bool,
-) -> bool {
-    let mut changed = false;
-    for o in Overlay::PLACE_ORDER {
-        changed |= place_one(s, o, clock, tx);
-    }
-    changed
+pub(crate) fn place_panel_overlay(s: &mut State, o: Overlay, pres: overlay::PanelPresentation, clock: f64, tx: &mut Tx) -> overlay::PanelStep {
+    let (windows, mut placer) = overlays(s, Some(tx));
+    windows.step_panel(o, pres, clock, &mut placer)
 }
 
 /// Places the child overlays in [`Overlay::PLACE_ORDER`]: what is shown on the same frame stacks in
 /// that order, and the bar, synced here once more, goes back over what a page switch or a display
 /// change raised. True when a panel whose view reads its place moved.
 fn place_child_overlays(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
-    place_child_overlays_with(s, clock, tx, |s, o, clock, tx| match o {
-        Overlay::Preview => { place_link_preview(s, clock, tx); false }
-        Overlay::Peek => { sidebar_peek::place_overlay(s, clock, tx); false }
-        Overlay::NavHistory => { place_nav_history_overlay(s, clock, tx); false }
-        Overlay::Hover => { place_hover_overlay(s, tx); false }
-        Overlay::Status => { link_status::place_overlay(s, tx); false }
-        Overlay::Agent => place_agent(s, tx),
-        Overlay::Report => place_report(s, clock, tx),
-        Overlay::Toast => { place_toast(s, clock, tx); false }
-        Overlay::Bar => { sync_bar_overlay(s, false, tx); false }
-        Overlay::Drag | Overlay::Quick => unreachable!("placed outside PLACE_ORDER"),
-    })
+    let mut changed = false;
+    for o in Overlay::PLACE_ORDER {
+        match o {
+            Overlay::Preview => place_link_preview(s, clock, tx),
+            Overlay::Peek => sidebar_peek::place_overlay(s, clock, tx),
+            Overlay::NavHistory => place_nav_history_overlay(s, clock, tx),
+            Overlay::Hover => place_hud_overlay(s, o, hover_visible(s), tx),
+            Overlay::Status => link_status::place_overlay(s, tx),
+            Overlay::Agent => changed |= place_agent(s, tx),
+            Overlay::Report => changed |= place_report(s, clock, tx),
+            Overlay::Toast => place_toast(s, clock, tx),
+            Overlay::Bar => sync_bar_overlay(s, false, tx),
+            Overlay::Drag | Overlay::Quick => {}
+        }
+    }
+    changed
 }
 
-/// Grants opt-in keyboard focus (`Host::AgentKeys`) through [`OverlayRegistry::grant_panel_keys`],
-/// checking modal `Bar` dominance before running `wants_keys` so refused requests are never consumed.
-fn grant_overlay_keys(s: &mut State, o: Overlay, wants_keys: impl FnOnce(&mut State) -> bool, tx: &mut Tx) -> bool {
-    let bar_active = want_bar_overlay(s);
-    if !s.overlays.can_grant_keys(o, bar_active) {
-        return false;
+/// Gives the card in `o` the keys it asked for. While the bar is up its request waits, unread.
+fn grant_overlay_keys(s: &mut State, o: Overlay, asks: impl FnOnce(&mut State) -> bool) {
+    if let Some(n) = s.overlays.keys_window(o, want_bar_overlay(s))
+        && asks(s)
+    {
+        s.engine.host(Host::AgentKeys(n)); // sweep: allow, needs its overlay window, which a headless run has none of
     }
-    let wants = wants_keys(s);
-    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
-    s.overlays.grant_panel_keys(o, bar_active, || wants, &mut placer)
 }
 
 fn apply_overlay_scheme(o: Overlay, w: &rune::WindowHandle, dark: bool, chrome_dark: bool) {
@@ -542,28 +480,27 @@ pub(crate) fn want_bar_overlay(s: &State) -> bool {
 /// Puts the bar's window up or takes it away, as [`want_bar_overlay`] says. `refocus` gives it the
 /// keys again though it is up.
 pub(crate) fn sync_bar_overlay(s: &mut State, refocus: bool, tx: &mut Tx) {
+    sync_bar_with(s, refocus, Some(tx));
+}
+
+/// The same for paths without `&mut Tx` (e.g. `dismiss_*_quiet`), which only ever close or move it.
+pub(crate) fn sync_bar_overlay_no_tx(s: &mut State) {
+    sync_bar_with(s, false, None);
+}
+
+fn sync_bar_with(s: &mut State, refocus: bool, tx: Option<&mut Tx>) {
     // A background run (live checks) must never become the active app, and the bar's launcher
     // panel takes the keys whenever it shows: there the bar and its menus run without a window.
     if s.bar_inline || !HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) || lointain_engine::is_background() {
         return;
     }
     let want = want_bar_overlay(s);
-    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
-    let _ = s.overlays.sync_bar(want, refocus, &mut placer);
-}
-
-/// The same for paths without `&mut Tx` (e.g. `dismiss_*_quiet`), which only ever close or resize it.
-pub(crate) fn sync_bar_overlay_no_tx(s: &mut State) {
-    if s.bar_inline || !HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) || lointain_engine::is_background() {
-        return;
-    }
-    let want = want_bar_overlay(s);
-    let mut placer = NoTxPlacer { engine: s.engine.as_mut() };
-    let _ = s.overlays.sync_bar(want, false, &mut placer);
+    let (windows, mut placer) = overlays(s, tx);
+    windows.sync_bar(want, refocus, &mut placer);
 }
 
 /// Exhaustive logical-activity check used by [`reclaim_idle_overlays`] alongside each slot's
-/// own presentation state (`is_overlay_shown_or_placed`).
+/// own state.
 fn overlay_logically_active(s: &State, o: Overlay) -> bool {
     match o {
         Overlay::Bar => want_bar_overlay(s),
@@ -575,8 +512,7 @@ fn overlay_logically_active(s: &State, o: Overlay) -> bool {
         Overlay::Preview => s.link_preview.is_some(),
         Overlay::Quick => s.quick_preview.is_some(),
         Overlay::NavHistory => s.nav_history.is_visible() || s.split_hover.visible(),
-        // `place_agent` and `place_report` run earlier in `poll_inner`; while visible or opening,
-        // `is_overlay_shown_or_placed` keeps them active via their slot `rect` or `pending_show`.
+        // Placed earlier in the same poll: their own windows say it.
         Overlay::Agent | Overlay::Report => false,
     }
 }
@@ -588,17 +524,18 @@ fn reclaim_idle_overlays(s: &mut State, clock: f64, tx: &mut Tx) {
         return;
     }
     let active = Overlay::ALL.map(|o| overlay_logically_active(s, o));
-    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
-    let _ = s.overlays.reclaim_idle(|o| active[o.index()], clock, OVERLAY_IDLE_CLOSE_SECS, &mut placer);
+    let (windows, mut placer) = overlays(s, Some(tx));
+    windows.reclaim_idle(|o| active[o.index()], clock, OVERLAY_IDLE_CLOSE_SECS, &mut placer);
 }
 
 /// Takes the overlay windows `main` made into `State` and keeps them out of the page's window
 /// group once each has a window number (some get one only after they first show).
 fn attach_overlay_windows(s: &mut State) {
-    let effects = s.overlays.attach_windows(
+    let engine = s.engine.as_mut();
+    s.overlays.attach_windows(
         |o| OVERLAY_WINDOWS.with(|w| w.borrow_mut()[o.index()].take()),
-        |_o, elapsed| {
-            let ms = elapsed.as_secs_f64() * 1000.0;
+        |took| {
+            let ms = took.as_secs_f64() * 1000.0;
             UI_PERF.with(|g| {
                 let mut g = g.borrow_mut();
                 let p = g.get_or_insert_with(UiPerf::default);
@@ -606,14 +543,8 @@ fn attach_overlay_windows(s: &mut State) {
                 p.overlay_open_max_ms = p.overlay_open_max_ms.max(ms);
             });
         },
+        |call| engine.host(call), // sweep: allow, needs the overlay windows, which a headless run has none of
     );
-    for fx in effects {
-        apply_overlay_host_effect(s.engine.as_mut(), overlay::OverlayHostEffect::ExcludeFromParent(fx.window_number));
-        // The bar takes the keys at any press.
-        if fx.dress_overlay {
-            apply_overlay_host_effect(s.engine.as_mut(), overlay::OverlayHostEffect::DressOverlay(fx.window_number));
-        }
-    }
 }
 
 fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static str>) -> bool {
@@ -641,7 +572,12 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     changed |= spaces_footer::rest(s, clock, tx);
     sync_bar_overlay(s, false, tx);
-    place_hud_overlay(s, Overlay::Drag, drag_presentation(s), tx);
+    if s.drag.is_some() {
+        // Made as a drag starts, for the moment it leaves the sidebar.
+        let (windows, mut placer) = overlays(s, Some(tx));
+        windows.ensure_window(Overlay::Drag, &mut placer);
+    }
+    place_hud_overlay(s, Overlay::Drag, drag_visible(s), tx);
     // A plain load first: an idle frame reads the flags without writing to them.
     if HAS_SUGGESTER.load(Ordering::Relaxed) && HAS_SUGGESTER.swap(false, Ordering::Acquire) {
         s.suggester = SUGGESTER.with(|c| c.borrow_mut().take());
@@ -1122,8 +1058,7 @@ fn place_link_preview(s: &mut State, clock: f64, tx: &mut Tx) {
     let area = want_overlay.map(|(_, area, _)| area);
     let step = place_panel_overlay(s, Overlay::Preview, overlay::PanelPresentation::plain(area), clock, tx);
     if let Some((key, _, cef)) = want_overlay
-        && step.attached
-        && let Some(n) = step.window_number
+        && let Some(n) = step.window
     {
         sync_preview_cef(s.engine.as_mut(), &mut s.preview_cef_rect, (n, key, cef));
     }
@@ -1138,12 +1073,10 @@ fn place_quick_preview(s: &mut State, tx: &mut Tx) {
         clear_preview_cef(s.engine.as_mut(), &mut s.quick_cef_rect);
     }
     let want_frame = want.map(|(_, frame, _)| frame);
-    let step = {
-        let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
-        s.overlays.step_standalone(Overlay::Quick, want_frame, &mut placer)
-    };
+    let (windows, mut placer) = overlays(s, Some(tx));
+    let window = windows.step_quick(want_frame, &mut placer);
     if let Some((key, _, cef)) = want
-        && let Some(n) = step.window_number
+        && let Some(n) = window
     {
         sync_preview_cef(s.engine.as_mut(), &mut s.quick_cef_rect, (n, key, cef));
     }
@@ -1151,8 +1084,6 @@ fn place_quick_preview(s: &mut State, tx: &mut Tx) {
 
 // ---- Placing the notices: the agent's pill and the toast -------------------------------------------
 
-/// Pure presentation builder for `Overlay::Agent` so caller geometry and shadow deadlines are
-/// testable headlessly with `bar_inline = false`.
 fn agent_presentation(s: &State) -> overlay::PanelPresentation {
     let want = (!s.bar_inline).then(|| agent_pill::overlay_rect(s, card_rect(s, s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1])))).flatten();
     overlay::PanelPresentation {
@@ -1170,7 +1101,7 @@ pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) -> bool {
     let pres = agent_presentation(s);
     let clock = tx.clock();
     let step = place_panel_overlay(s, Overlay::Agent, pres, clock, tx);
-    grant_overlay_keys(s, Overlay::Agent, agent_pill::asks_for_keys, tx);
+    grant_overlay_keys(s, Overlay::Agent, agent_pill::asks_for_keys);
     step.rect_changed
 }
 
@@ -1180,28 +1111,13 @@ pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) -> bool {
 /// went all at once.
 fn step_shadows(s: &mut State, clock: f64, tx: &mut Tx) {
     const LATER: f64 = 0.1;
-    if !s.overlays.has_shadows() {
-        return;
-    }
-    let mut numbers = [0u32; Overlay::ALL.len()];
-    let mut count = 0usize;
-    let more = s.overlays.step_shadows(clock, LATER, |_, number| {
-        if let Some(n) = number
-            && count < numbers.len()
-        {
-            numbers[count] = n;
-            count += 1;
-        }
-    });
-    for &n in &numbers[..count] {
-        s.engine.host(Host::Reshadow(n)); // sweep: allow, needs its overlay window, which a headless run has none of
-    }
+    let engine = s.engine.as_mut();
+    let more = s.overlays.step_shadows(clock, LATER, |n| engine.host(Host::Reshadow(n))); // sweep: allow, needs its overlay window, which a headless run has none of
     if more && !s.bar_inline {
         tx.wake_after(Duration::ZERO);
     }
 }
 
-/// Pure presentation builder for `Overlay::Report`.
 fn report_presentation(s: &State) -> overlay::PanelPresentation {
     let want = (!s.bar_inline).then(|| report::overlay_rect(s, card_rect(s, s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1])))).flatten();
     overlay::PanelPresentation::plain(want)
@@ -1210,7 +1126,7 @@ fn report_presentation(s: &State) -> overlay::PanelPresentation {
 /// The report's card, in the page's corner. True when its window changed: it is drawn again.
 fn place_report(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let step = place_panel_overlay(s, Overlay::Report, report_presentation(s), clock, tx);
-    grant_overlay_keys(s, Overlay::Report, report::asks_for_keys, tx);
+    grant_overlay_keys(s, Overlay::Report, report::asks_for_keys);
     step.rect_changed
 }
 
@@ -1243,10 +1159,6 @@ fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
         tx.wake_after(Duration::ZERO);
     }
     place_panel_overlay(s, Overlay::Toast, pres, clock, tx);
-}
-
-fn mark_overlays_unattached(s: &mut State) {
-    s.overlays.mark_all_child_unattached();
 }
 
 /// Marks child overlays unattached on display configuration changes, requesting a one-shot
@@ -1308,7 +1220,7 @@ fn place_page(s: &mut State) {
         // Switching to a different page window re-adopts it above sibling child windows; mark the
         // floating overlays for re-raising on the same frame (without re-parenting on sidebar slide).
         if switched_page {
-            mark_overlays_unattached(s);
+            s.overlays.mark_all_child_unattached();
         }
     }
 }
@@ -1341,18 +1253,13 @@ pub(crate) fn whole_window(s: &State) -> [f64; 4] {
     whole_window_of(s.engine.as_ref())
 }
 
-fn drag_presentation(s: &State) -> overlay::HudPresentation {
-    let want_drag_overlay = s.drag.is_some_and(|d| view::lifted_crosses_sidebar(s, d)) && s.drop_preview.is_none();
-    overlay::HudPresentation::with_prewarm(want_drag_overlay, s.drag.is_some())
+/// The lifted card left the sidebar: it is drawn over the page.
+fn drag_visible(s: &State) -> bool {
+    s.drag.is_some_and(|d| view::lifted_crosses_sidebar(s, d)) && s.drop_preview.is_none()
 }
 
-fn hover_presentation(s: &State) -> overlay::HudPresentation {
-    let want = ((s.hover_preview.is_visible() && hover_preview::can_show_previews(s)) || poke::overlay_forced(Overlay::Hover)) && !s.bar_inline;
-    overlay::HudPresentation::visible(want)
-}
-
-fn place_hover_overlay(s: &mut State, tx: &mut Tx) {
-    place_hud_overlay(s, Overlay::Hover, hover_presentation(s), tx);
+fn hover_visible(s: &State) -> bool {
+    ((s.hover_preview.is_visible() && hover_preview::can_show_previews(s)) || poke::overlay_forced(Overlay::Hover)) && !s.bar_inline
 }
 
 // ---- Keys and focus -----------------------------------------------------------------------------
@@ -1841,34 +1748,6 @@ mod toast_overlay_tests {
     use super::*;
 
     #[test]
-    fn place_page_reraises_toast_only_on_real_page_switch() {
-        let mut s = State::demo();
-        s.engine_live = true;
-        s.slot = Some([252.0, 10.0, 1058.0, 840.0]);
-        let tabs: Vec<lointain_core::TabId> = s.b.current().tabs.clone();
-        assert!(tabs.len() >= 2, "demo state has at least two tabs");
-        let t1 = tabs[0];
-        let t2 = tabs[1];
-        s.pages.attach_live(t1, s.b.tab_jar(t1));
-        s.pages.attach_live(t2, s.b.tab_jar(t2));
-        s.b.select_tab(t1).unwrap();
-
-        // First placement establishes shown tab t1.
-        place_page(&mut s);
-        s.overlays.set_panel(Overlay::Toast, Some([500.0, 790.0, 260.0, 40.0]), true);
-
-        // Sidebar slide changes rect while staying on t1: must NOT mark toast for re-parenting (M3).
-        s.sidebar_shown = 0.5;
-        place_page(&mut s);
-        assert!(s.overlays.is_attached(Overlay::Toast), "sidebar slide must not re-parent toast overlay");
-
-        // Switching to a different page tab t2 MUST mark toast for re-raising above the new page (M2).
-        s.b.select_tab(t2).unwrap();
-        place_page(&mut s);
-        assert!(!s.overlays.is_attached(Overlay::Toast), "switching page tab must mark toast overlay to re-raise");
-    }
-
-    #[test]
     fn place_page_switch_unattaches_all_child_overlays_and_preserves_quick() {
         let mut s = State::demo();
         s.engine_live = true;
@@ -1882,18 +1761,18 @@ mod toast_overlay_tests {
 
         let r = [100.0, 100.0, 300.0, 200.0];
         for o in [Overlay::Drag, Overlay::Hover, Overlay::Status] {
-            s.overlays.set_hud(o, true, true);
+            s.overlays.seed(o, Some(r));
         }
         for o in [Overlay::Toast, Overlay::Peek, Overlay::NavHistory, Overlay::Agent, Overlay::Report, Overlay::Preview] {
-            s.overlays.set_panel(o, Some(r), true);
+            s.overlays.seed(o, Some(r));
         }
-        s.overlays.set_rect(Overlay::Quick, Some(r));
+        s.overlays.seed(Overlay::Quick, Some(r));
 
         // Sliding the sidebar without switching pages keeps every overlay attached.
         s.sidebar_shown = 0.25;
         place_page(&mut s);
         for o in Overlay::ALL {
-            if o.is_child() && !o.is_bar() {
+            if o.is_child() && o != Overlay::Bar {
                 assert!(s.overlays.is_attached(o), "{o:?} must stay attached during sidebar slide");
             }
         }
@@ -1975,26 +1854,26 @@ mod overlay_caller_tests {
         assert!(sidebar_peek::panel_presentation(&s).rect.is_none(), "bar_inline suppresses peek panel rect");
         s.bar_inline = false;
 
-        // 4. HUD callers: Status & Hover show when active and respect bar_inline; Drag prewarms
-        //    while dragging and shows once the lifted card crosses the sidebar edge.
+        // 4. HUD callers: Status & Hover show when active and respect bar_inline; Drag
+        //    shows once the lifted card crosses the sidebar edge.
         let tab = s.b.current().active.expect("demo space has an active tab");
-        assert!(link_status::hud_presentation(&s, true).visible, "Status shows over active pane");
-        assert!(!link_status::hud_presentation(&s, false).visible, "Status hides without active pane");
+        assert!(link_status::overlay_visible(&s, true), "Status shows over active pane");
+        assert!(!link_status::overlay_visible(&s, false), "Status hides without active pane");
         s.bar_inline = true;
-        assert!(!link_status::hud_presentation(&s, true).visible, "bar_inline suppresses Status HUD");
+        assert!(!link_status::overlay_visible(&s, true), "bar_inline suppresses Status HUD");
         s.bar_inline = false;
 
         s.sidebar = true;
         s.sidebar_shown = 1.0;
-        assert!(!hover_presentation(&s).visible, "Hover hides when no preview is visible");
+        assert!(!hover_visible(&s), "Hover hides when no preview is visible");
         s.hover_preview.show_at(hover_preview::PreviewTarget::Tab(tab), tab, [12.0, 120.0, 220.0, 34.0]);
-        assert!(hover_presentation(&s).visible, "Hover shows when preview is visible and eligible");
+        assert!(hover_visible(&s), "Hover shows when preview is visible and eligible");
         s.bar_inline = true;
-        assert!(!hover_presentation(&s).visible, "bar_inline suppresses Hover HUD");
+        assert!(!hover_visible(&s), "bar_inline suppresses Hover HUD");
         s.bar_inline = false;
         s.hover_preview.dismiss_hard();
 
-        assert!(!drag_presentation(&s).visible && !drag_presentation(&s).prewarm);
+        assert!(!drag_visible(&s));
         s.drag = Some(drag::Drag {
             item: drag::DragItem::Tab(tab),
             tab,
@@ -2003,19 +1882,10 @@ mod overlay_caller_tests {
             at: Some([40.0, 120.0]),
             grab: [10.0, 10.0],
         });
-        let drag_inside = drag_presentation(&s);
-        assert!(!drag_inside.visible && drag_inside.prewarm, "sidebar drag prewarms without showing HUD");
+        assert!(!drag_visible(&s), "a card in the sidebar is drawn there");
         s.drag.as_mut().unwrap().at = Some([s.theme.layout.sidebar_width + 40.0, 120.0]);
-        let drag_outside = drag_presentation(&s);
-        assert!(drag_outside.visible && drag_outside.prewarm, "drag crossing sidebar edge shows Drag HUD");
+        assert!(drag_visible(&s), "one that left it is drawn over the page");
         s.drag = None;
-
-        // 5. Centralized Overlay::policy agrees with every overlay's window spec options.
-        for o in Overlay::ALL {
-            let options = o.frame().3;
-            assert_eq!(options.click_through, o.is_click_through(), "{o:?}: click-through option matches FocusPolicy");
-            assert_eq!(options.resizable, matches!(o.focus_policy(), overlay::FocusPolicy::Standalone), "{o:?}: standalone policy matches resizable");
-        }
     }
 
     #[test]
@@ -2042,69 +1912,15 @@ mod overlay_caller_tests {
     }
 
     #[test]
-    fn apply_overlay_host_effect_maps_every_effect_to_exact_host_call() {
-        use overlay::OverlayHostEffect as E;
-        let mut replay = lointain_engine::seam::Replay::new(vec![]);
-        let q_rect = [120.0, 80.0, 560.0, 680.0];
-        let effects = [
-            E::ExcludeFromParent(10),
-            E::DressOverlay(11),
-            E::BarOverlay(12, true),
-            E::BarOverlay(12, false),
-            E::AgentKeys(13),
-            E::PeekWindow(Some(14)),
-            E::PeekWindow(None),
-            E::NavHistoryWindow(Some(15)),
-            E::NavHistoryWindow(None),
-            E::QuickWindow(16, Some(q_rect)),
-            E::QuickWindow(16, None),
-        ];
-        for fx in effects {
-            apply_overlay_host_effect(&mut replay, fx);
-        }
-        assert_eq!(
-            replay.host,
-            vec![
-                Host::ExcludeFromParent(10),
-                Host::DressOverlay(11),
-                Host::Overlay(12, true),
-                Host::Overlay(12, false),
-                Host::AgentKeys(13),
-                Host::PeekWindow(Some(14)),
-                Host::PeekWindow(None),
-                Host::NavHistoryWindow(Some(15)),
-                Host::NavHistoryWindow(None),
-                Host::QuickWindow(16, Some(q_rect)),
-                Host::QuickWindow(16, None),
-            ]
-        );
-    }
-
-    #[test]
-    fn placement_loop_order_report_keys_and_quick_hide_hold() {
-        // 1. `place_child_overlays_with` visits `PLACE_ORDER` in order and OR-combines changed
-        //    flags.
+    fn a_refused_key_request_waits_and_the_quick_window_and_a_display_change_are_told() {
         let mut rt = rune::Runtime::new(State::demo(), agent_pill::overlay_view, (700.0, 480.0), rune::Env::new(true, 1.0));
-        let mut visited = Vec::new();
-        let mut changed = false;
-        rt.update(|st, tx| {
-            changed = place_child_overlays_with(st, 1.0, tx, |_s, o, _clock, _tx| {
-                visited.push(o);
-                o == Overlay::Report
-            });
-        });
-        assert_eq!(visited.as_slice(), &Overlay::PLACE_ORDER, "child placement loop must follow PLACE_ORDER");
-        assert!(changed);
-
-        // 2. `grant_overlay_keys` refuses without consuming `report::asks_for_keys` when ineligible
-        //    (e.g. Bar open or no window), and `report::asks_for_keys` consumes `wants_keys` only
-        //    when a report card is open.
+        // While the bar is up, or the card has no window, its request stays unread.
         rt.state.bar_inline = false;
         rt.update(|st, tx| report::open_feedback(st, tx));
         assert!(rt.state.reports.card.is_some());
         rt.state.bar.open = true;
-        rt.update(|st, tx| {
-            assert!(!grant_overlay_keys(st, Overlay::Report, report::asks_for_keys, tx));
+        rt.update(|st, _| {
+            grant_overlay_keys(st, Overlay::Report, report::asks_for_keys);
         });
         rt.state.bar.open = false;
         assert!(
@@ -2116,24 +1932,22 @@ mod overlay_caller_tests {
         rt.state.reports.card = None;
         assert!(!report::asks_for_keys(&mut rt.state), "asks_for_keys returns false when no card is open");
 
-        // 3. `State::hide_quick_window` clears CEF preview rect (emitting ShowPreview None) and
-        //    clears Overlay::Quick rect via OverlayRegistry::hide_standalone.
+        // Closed at once, the external links' window lets its page go.
         let (engine, replay) = lointain_engine::seam::Replay::shared(vec![]);
         let mut s = State::demo();
         s.engine = engine;
         let q_rect = [200.0, 120.0, 560.0, 680.0];
         s.quick_cef_rect = Some((77, 9, [0.0, 40.0, 560.0, 640.0]));
-        s.overlays.set_rect(Overlay::Quick, Some(q_rect));
+        s.overlays.seed(Overlay::Quick, Some(q_rect));
         s.hide_quick_window();
-        assert!(s.quick_cef_rect.is_none(), "hide_quick_window clears quick_cef_rect");
-        assert!(s.overlays.rect(Overlay::Quick).is_none(), "hide_quick_window clears Quick rect via hide_standalone");
+        assert!(s.quick_cef_rect.is_none());
+        assert!(s.overlays.rect(Overlay::Quick).is_none());
         assert!(
             replay.borrow().host.iter().any(|h| matches!(h, Host::ShowPreview { host_window: 77, tab: None, .. })),
             "hide_quick_window detaches Quick CEF preview host"
         );
 
-        // 4. `handle_display_resync` requests one-shot Bar refocus ONLY when a confirm dialog is
-        //    open AND Lointain is the active app (never in the background or for non-confirm modals).
+        // A display change asks for the keys again only under a dialog, and only in the front app.
         let (engine, replay) = lointain_engine::seam::Replay::shared(vec![]);
         let mut s = State::demo();
         s.engine = engine;
@@ -2141,13 +1955,13 @@ mod overlay_caller_tests {
         replay.borrow_mut().world.app_active = false;
         handle_display_resync(&mut s);
         assert!(
-            !s.overlays.bar_refocus_on_resync(),
+            !s.overlays.asks_for_the_bars_keys(),
             "background display resync with confirm open must NOT request keyboard focus"
         );
         replay.borrow_mut().world.app_active = true;
         handle_display_resync(&mut s);
         assert!(
-            s.overlays.bar_refocus_on_resync(),
+            s.overlays.asks_for_the_bars_keys(),
             "active display resync with confirm open must request one-shot Bar refocus"
         );
         let (engine2, replay2) = lointain_engine::seam::Replay::shared(vec![]);
@@ -2157,7 +1971,7 @@ mod overlay_caller_tests {
         replay2.borrow_mut().world.app_active = true;
         handle_display_resync(&mut s2);
         assert!(
-            !s2.overlays.bar_refocus_on_resync(),
+            !s2.overlays.asks_for_the_bars_keys(),
             "display resync without confirm open leaves focus recovery to bar/menu settle_focus"
         );
     }
@@ -2169,7 +1983,6 @@ mod overlay_window_tests {
 
     #[test]
     fn every_overlay_window_satisfies_structural_invariants() {
-        assert_eq!(Overlay::ALL.len(), 11, "all 11 Overlay variants must be listed in Overlay::ALL");
         let mut keys = std::collections::HashSet::new();
         for o in Overlay::ALL {
             let spec = o.spec();

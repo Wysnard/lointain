@@ -1,386 +1,380 @@
 [
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "    pub const fn is_child(self) -> bool {\n        self.stacking().is_some()\n    }",
-    "replace": "    pub const fn is_child(self) -> bool {\n        true\n    }",
-    "why": "Treat standalone Quick window as a child overlay"
+    "find": "        !matches!(self, Overlay::Quick)\n",
+    "replace": "        true\n",
+    "why": "the external links' window is a child of the browser window"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "    pub fn claim_attach_exclusion(&mut self, o: Overlay, taken: bool) -> bool {\n        if !self.has_window(o) {\n            return false;\n        }\n        if o.is_bar() {",
-    "replace": "    pub fn claim_attach_exclusion(&mut self, o: Overlay, taken: bool) -> bool {\n        if o.is_bar() {",
-    "why": "Allow claiming exclusion without a registered window"
+    "find": "Overlay::Bar => !matches!(raised, Overlay::Bar | Overlay::Quick),",
+    "replace": "Overlay::Bar => false,",
+    "why": "a window shown later covers the bar"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "    fn reclaim(&mut self) -> Option<H> {\n        let handle = self.window.take();\n        self.excluded = false;\n        self.attached = false;\n        self.shown = false;\n        self.rect = None;\n        self.pending_show = false;\n        self.ready_retries = 0;\n        self.exit_until = None;\n        self.idle_since = f64::INFINITY;\n        self.open_started = None;\n        handle\n    }",
-    "replace": "    fn reclaim(&mut self) -> Option<H> {\n        let handle = self.window.take();\n        self.attached = false;\n        self.shown = false;\n        self.rect = None;\n        self.pending_show = false;\n        self.ready_retries = 0;\n        self.exit_until = None;\n        self.idle_since = f64::INFINITY;\n        self.open_started = None;\n        handle\n    }",
-    "why": "Forget to reset excluded flag on slot reclamation"
+    "find": "Overlay::Hover | Overlay::Toast => matches!(raised, Overlay::Peek),",
+    "replace": "Overlay::Hover => matches!(raised, Overlay::Peek),",
+    "why": "the peek covers the notice"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "    pub fn set_panel(&mut self, o: Overlay, rect: Option<[f64; 4]>, attached: bool) {\n        debug_assert!(matches!(o.kind(), OverlayKind::ChildPanel), \"set_panel called on non-panel overlay {o:?}\");\n        if !matches!(o.kind(), OverlayKind::ChildPanel) {\n            warn_wrong_kind_once(\"set_panel\", o);\n            return;\n        }\n        let slot = self.slot_mut(o);\n        slot.rect = rect;\n        slot.attached = rect.is_some() && attached;\n    }",
-    "replace": "    pub fn set_panel(&mut self, o: Overlay, rect: Option<[f64; 4]>, attached: bool) {\n        debug_assert!(matches!(o.kind(), OverlayKind::ChildPanel), \"set_panel called on non-panel overlay {o:?}\");\n        if !matches!(o.kind(), OverlayKind::ChildPanel) {\n            warn_wrong_kind_once(\"set_panel\", o);\n            return;\n        }\n        let slot = self.slot_mut(o);\n        slot.rect = rect;\n        slot.attached = attached;\n    }",
-    "why": "Allow marking an unplaced panel attached when rect is None"
+    "find": "            _ => false,\n        }\n    }\n\n    /// Its Rune window key.",
+    "replace": "            _ => !matches!(raised, Overlay::Quick),\n        }\n    }\n\n    /// Its Rune window key.",
+    "why": "every window is raised again after any raise"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "    pub fn set_panel_unattached(&mut self, o: Overlay) {\n        debug_assert!(matches!(o.kind(), OverlayKind::ChildPanel), \"set_panel_unattached called on non-panel overlay {o:?}\");\n        if !matches!(o.kind(), OverlayKind::ChildPanel) {\n            warn_wrong_kind_once(\"set_panel_unattached\", o);\n            return;\n        }\n        self.slot_mut(o).attached = false;\n    }",
-    "replace": "    pub fn set_panel_unattached(&mut self, o: Overlay) {\n        debug_assert!(matches!(o.kind(), OverlayKind::ChildPanel), \"set_panel_unattached called on non-panel overlay {o:?}\");\n        if !matches!(o.kind(), OverlayKind::ChildPanel) {\n            warn_wrong_kind_once(\"set_panel_unattached\", o);\n            return;\n        }\n        let slot = self.slot_mut(o);\n        slot.attached = false;\n        slot.rect = None;\n    }",
-    "why": "Wipe preserved exit/retry rect in set_panel_unattached"
+    "find": "        Overlay::Agent,\n        Overlay::Report,\n        Overlay::Toast,\n        Overlay::Bar,\n    ];",
+    "replace": "        Overlay::Toast,\n        Overlay::Agent,\n        Overlay::Report,\n        Overlay::Bar,\n    ];",
+    "why": "a card shown on the same frame covers the notice"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        let slot = self.slot_mut(o);\n        slot.attached = false;\n        slot.rect.take()",
-    "replace": "        let slot = self.slot_mut(o);\n        slot.rect.take()",
-    "why": "Leave attached=true after take_rect clears rect"
+    "find": "            if o != Overlay::Bar {\n                slot.attached = false;",
+    "replace": "            if o != Overlay::Bar {",
+    "why": "the peek is placed and the notice is not told"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "    pub fn register_window(&mut self, o: Overlay, handle: H, open_started: Option<std::time::Instant>) -> Option<H> {\n        let prev = self.reclaim(o);\n        let slot = self.slot_mut(o);\n        slot.window = Some(handle);\n        slot.open_started = open_started;\n        prev\n    }",
-    "replace": "    pub fn register_window(&mut self, o: Overlay, handle: H, open_started: Option<std::time::Instant>) -> Option<H> {\n        let slot = self.slot_mut(o);\n        let prev = slot.window.replace(handle);\n        slot.open_started = open_started;\n        prev\n    }",
-    "why": "Keep stale excluded/attached/rect/shadows when replacing a live window"
+    "find": "                slot.attached = w.place(Some(whole), true);\n                if slot.attached {\n                    slot.rect = Some(whole);\n                }",
+    "replace": "                w.place(Some(whole), true);\n                slot.rect = Some(whole);",
+    "why": "a bar macOS did not raise counts as raised"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "            OverlayKind::SharedBar => self.bar.up || self.bar.coming || self.slot(o).pending_show,",
-    "replace": "            OverlayKind::SharedBar => self.bar.up,",
-    "why": "Drop bar.coming and pending_show from is_overlay_shown_or_placed so idle reclaim closes a rising bar"
+    "find": "                if slot.attached {\n                    slot.rect = Some(whole);\n                }",
+    "replace": "",
+    "why": "the bar forgets the new size when a raise also resizes it"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        if o.is_bar() {\n            self.bar = BarOverlayState::default();\n        }",
-    "replace": "        if false && o.is_bar() {\n            self.bar = BarOverlayState::default();\n        }",
-    "why": "Leave stale BarOverlayState after reclaiming Bar"
+    "find": "if self.is_attached(o) && (raise || o == Overlay::Peek) {",
+    "replace": "if self.is_attached(o) && raise {",
+    "why": "a peek that only moved covers the notice"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        self.shadows = moving.into_iter().filter(|w| clock < w.1 + later).collect();",
-    "replace": "        self.shadows = moving.into_iter().filter(|w| clock <= w.1 + later).collect();",
-    "why": "Keep expired shadow entries at exact deadline clock == until + later"
+    "find": "if self.is_attached(o) && (raise || o == Overlay::Peek) {",
+    "replace": "if self.is_attached(o) {",
+    "why": "any panel that moves raises the bar"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "            self.slot_mut(o).attached = false;\n        }\n    }\n\n    /// The same after",
+    "replace": "            self.slot_mut(o).attached = false;\n            self.slot_mut(o).rect = None;\n        }\n    }\n\n    /// The same after",
+    "why": "a page switch forgets where the windows are, and one closed then stays up"
   },
   {
     "file": "crates/app/src/lib.rs",
-    "find": "        if switched_page {\n            mark_overlays_unattached(s);\n        }",
-    "replace": "        if false && switched_page {\n            mark_overlays_unattached(s);\n        }",
-    "why": "Skip re-raising floating child overlays after switching Chromium page tabs"
+    "find": "            s.overlays.mark_all_child_unattached();",
+    "replace": "",
+    "why": "a page switched to covers every overlay"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "    pub fn ensure_window(&mut self, o: Overlay, placer: &mut impl OverlayPlacer<H>) -> bool\n    where\n        H: OverlayHandle,\n    {\n        if !placer.can_open() {\n            return false;\n        }",
-    "replace": "    pub fn ensure_window(&mut self, o: Overlay, placer: &mut impl OverlayPlacer<H>) -> bool\n    where\n        H: OverlayHandle,\n    {\n        if false && !placer.can_open() {\n            return false;\n        }",
-    "why": "Open native overlay windows even when placer.can_open() is false"
+    "find": "        let keys = slot.rect.is_none() || asked;",
+    "replace": "        let keys = slot.rect.is_none() || asked || !slot.attached;",
+    "why": "a page switch in the background takes the keys for the bar"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        placer.wake_after(WINDOW_OPEN_WAKE);\n        true",
-    "replace": "        let _ = WINDOW_OPEN_WAKE;\n        true",
-    "why": "Skip initial wake_after after lazily opening an overlay window"
+    "find": "        let asked = refocus || self.refocus_bar;",
+    "replace": "        let asked = refocus;",
+    "why": "a dialog stays deaf after a display change"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "                    dress_overlay: o.is_child() && !o.is_bar(),",
-    "replace": "                    dress_overlay: false,",
-    "why": "Never emit DressOverlay for non-bar child overlays"
+    "find": "            (slot.attached, slot.pending_show) = (true, false);\n            self.refocus_bar = false;",
+    "replace": "            (slot.attached, slot.pending_show) = (true, false);",
+    "why": "a display change asks for the keys for ever"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "            let waiting_for_window = self.window_number(o).is_none();\n            if waiting_for_window {\n                self.schedule_ready_retry(o, placer);",
-    "replace": "            let waiting_for_window = self.window_number(o).is_none();\n            if false && waiting_for_window {\n                self.schedule_ready_retry(o, placer);",
-    "why": "Skip deferred window_number retry wake in step_hud"
+    "find": "        if !want {\n            self.refocus_bar = false;",
+    "replace": "        if !want {",
+    "why": "a closed bar still means to ask for the keys"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "            let waiting_for_window = self.window_number(o).is_none();",
-    "replace": "            let waiting_for_window = true;",
-    "why": "Spin HUD 8ms retry wakes even when window_number is already bound"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "        if *retries < MAX_WINDOW_READY_RETRIES {\n            *retries += 1;\n            placer.wake_after(WINDOW_READY_RETRY);\n        } else {",
-    "replace": "        if true || *retries < MAX_WINDOW_READY_RETRIES {\n            *retries = retries.saturating_add(1);\n            placer.wake_after(WINDOW_READY_RETRY);\n        } else {",
-    "why": "Drop MAX_WINDOW_READY_RETRIES cap and spin 8ms wakes forever in schedule_ready_retry"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "            placer.wake_after(WINDOW_READY_SLOW_RETRY);\n        }",
-    "replace": "            let _ = WINDOW_READY_SLOW_RETRY;\n        }",
-    "why": "Drop slow 250ms fallback wake after MAX_WINDOW_READY_RETRIES"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "            let resized = self.slot(o).rect != Some(target);\n            if !need_raise && !resized {",
-    "replace": "            let resized = false;\n            if !need_raise && !resized {",
-    "why": "Skip re-placing an active HUD when window dimensions change in step_hud"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "            if !need_raise && !resized {\n                return HudStep {",
-    "replace": "            if false && !need_raise && !resized {\n                return HudStep {",
-    "why": "Skip steady-state zero-work fast path in step_hud"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "            if has_window\n                && let Some(w) = self.slot(o).window.as_ref()\n            {\n                placer.place(o, w, None, false);\n            }",
-    "replace": "            if has_window\n                && let Some(w) = self.slot(o).window.as_ref()\n            {\n                placer.place(o, w, None, true);\n            }",
-    "why": "Pass raise=true even when hiding a full-window HUD"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "        let headless_noop = !has_window && want.is_some() && !self.slot(o).attached;",
-    "replace": "        let headless_noop = false;",
-    "why": "Allow headless step_panel to report placed_step=true with no native window"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "        self.slot_mut(o).exit_until = None;\n        self.slot_mut(o).ready_retries = 0;\n        self.shadows.retain(|w| w.0 != o);\n        let had_rect = self.take_rect(o).is_some();",
-    "replace": "        self.slot_mut(o).exit_until = None;\n        self.slot_mut(o).ready_retries = 0;\n        let had_rect = self.take_rect(o).is_some();",
-    "why": "Leave stale pending shadow entry when hide_panel orders a panel out"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "    pub fn schedule_shadow(&mut self, o: Overlay, until: f64) {\n        if !until.is_finite() {\n            return;\n        }",
-    "replace": "    pub fn schedule_shadow(&mut self, o: Overlay, until: f64) {\n        if false && !until.is_finite() {\n            return;\n        }",
-    "why": "Accept non-finite shadow deadlines in schedule_shadow"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "                if let (Some(secs), Some(prev)) = (valid_exit, prev_rect) {\n                    let until = *self.slot_mut(o).exit_until.get_or_insert(clock + secs);\n                    if clock < until {",
-    "replace": "                if let (Some(secs), Some(prev)) = (valid_exit, prev_rect) {\n                    let until = *self.slot_mut(o).exit_until.get_or_insert(clock + secs);\n                    if false && clock < until {",
-    "why": "Drop exit-fade keep-alive in step_panel and hide immediately"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "        let waiting_for_window = want.is_some() && has_window && !placed && self.window_number(o).is_none();\n        self.slot_mut(o).pending_show = waiting_for_window;\n        if waiting_for_window {\n            self.schedule_ready_retry(o, placer);",
-    "replace": "        let waiting_for_window = want.is_some() && has_window && !placed && self.window_number(o).is_none();\n        self.slot_mut(o).pending_show = waiting_for_window;\n        if false && waiting_for_window {\n            self.schedule_ready_retry(o, placer);",
-    "why": "Skip deferred window_number retry wake in step_panel"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "        let waiting_for_window = want.is_some() && has_window && !placed && self.window_number(o).is_none();\n        self.slot_mut(o).pending_show = waiting_for_window;",
-    "replace": "        let waiting_for_window = want.is_some() && has_window && !placed;\n        self.slot_mut(o).pending_show = waiting_for_window;",
-    "why": "Spin panel 8ms retry wakes even when window_number is already bound"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "        let pending_cancel = want.is_none() && self.slot(o).pending_show;",
-    "replace": "        let pending_cancel = false;",
-    "why": "Skip hiding a child panel cancelled while still waiting for window_number"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "    pub fn mark_all_child_unattached(&mut self) {\n        for o in Overlay::ALL.into_iter().filter(|o| o.is_child()) {\n            self.slot_mut(o).attached = false;\n        }\n    }",
-    "replace": "    pub fn mark_all_child_unattached(&mut self) {\n        for o in Overlay::ALL.into_iter().filter(|o| o.is_child()) {\n            if o == Overlay::Preview {\n                self.slot_mut(o).rect = None;\n            }\n            self.slot_mut(o).attached = false;\n        }\n    }",
-    "why": "Clear Preview rect on mark_all_child_unattached (re-introduces hide-after-unattach bug)"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "        if was_showing\n            && let Some(w) = self.slot(o).window.as_ref()\n        {\n            w.place(None, false);\n        }",
-    "replace": "        if false && was_showing\n            && let Some(w) = self.slot(o).window.as_ref()\n        {\n            w.place(None, false);\n        }",
-    "why": "Skip ordering out the native window in hide_panel"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "                IdleAction::Reclaim(handle) => {\n                    if let Some(w) = handle {\n                        placer.close(o, w);\n                        reclaimed += 1;\n                    }\n                }",
-    "replace": "                IdleAction::Reclaim(handle) => {\n                    if let Some(_w) = handle {\n                        reclaimed += 1;\n                    }\n                }",
-    "why": "Leak reclaimed overlay handles instead of closing them in reclaim_idle"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "        if earliest.is_finite() {\n            placer.wake_at(earliest);\n        }",
-    "replace": "        if false && earliest.is_finite() {\n            placer.wake_at(earliest);\n        }",
-    "why": "Skip scheduling the earliest idle-reclamation wake in reclaim_idle"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "            if !o.stays_over(raised) {\n                continue;\n",
-    "replace": "            if true || !o.stays_over(raised) {\n                continue;\n",
-    "why": "Raise nothing back after a raise"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "            if !o.stays_over(raised) {\n                continue;\n",
-    "replace": "            if o == raised {\n                continue;\n",
-    "why": "Raise every other child window after a raise, not only what stays over it"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "            Some(Stacking::OverPeek) => matches!(raised, Overlay::Peek),",
-    "replace": "            Some(Stacking::OverPeek) => false,",
-    "why": "Let the sidebar peek cover the toast and the hover card"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "            Some(Stacking::OverAll) => raised.is_child() && !raised.is_bar(),",
-    "replace": "            Some(Stacking::OverAll) => false,",
-    "why": "Let a child window raised later cover the bar"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "                if placer.place(o, w, Some(whole), true) {\n                    self.bar.over = Some(whole);\n                } else {\n                    self.slot_mut(o).attached = false;\n                }\n",
-    "replace": "                if placer.place(o, w, Some(whole), true) {\n                    self.bar.over = Some(whole);\n                    if let Some(n) = self.window_number(o) {\n                        placer.host(OverlayHostEffect::BarOverlay(n, true));\n                    }\n                } else {\n                    self.slot_mut(o).attached = false;\n                }\n",
-    "why": "Ask for the bar's keys again when it only goes back on top"
+    "find": "self.refocus_bar |= refocus_bar;",
+    "replace": "self.refocus_bar = true;",
+    "why": "any display change takes the keys for the bar"
   },
   {
     "file": "crates/app/src/lib.rs",
-    "find": "        E::PeekWindow(up) => Host::PeekWindow(up),\n        E::NavHistoryWindow(up) => Host::NavHistoryWindow(up),",
-    "replace": "        E::PeekWindow(up) => Host::NavHistoryWindow(up),\n        E::NavHistoryWindow(up) => Host::PeekWindow(up),",
-    "why": "Swap PeekWindow and NavHistoryWindow mapping inside apply_overlay_host_effect"
+    "find": "s.confirm.is_some() && s.engine.app_active()",
+    "replace": "s.confirm.is_some()",
+    "why": "a display change in the background takes the keys"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        matches!(o.focus_policy(), FocusPolicy::OptIn)\n            && !bar_active\n            && !self.bar_is_up()\n            && self.is_attached(o)\n            && self.window_number(o).is_some()",
-    "replace": "        matches!(o.focus_policy(), FocusPolicy::OptIn)\n            && self.is_attached(o)\n            && self.window_number(o).is_some()",
-    "why": "Allow Agent/Report to steal AgentKeys while Bar is active or up"
+    "find": "            slot.pending_show |= raise;\n",
+    "replace": "",
+    "why": "a bar never placed stays up after it closes"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        if !self.can_grant_keys(o, bar_active) || !wants_keys() {\n            return false;\n        }",
-    "replace": "        if !wants_keys() || !self.can_grant_keys(o, bar_active) {\n            return false;\n        }",
-    "why": "Consume wants_keys before checking can_grant_keys in grant_panel_keys"
+    "find": "        if !raise && slot.rect == Some(whole) {\n            return;\n        }\n        if !w.place(Some(whole), raise) {",
+    "replace": "        if !w.place(Some(whole), raise) {",
+    "why": "an open bar is placed on every frame"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "                if claim_keys {\n                    placer.host(OverlayHostEffect::BarOverlay(n, true));\n                }",
-    "replace": "                if need_raise {\n                    placer.host(OverlayHostEffect::BarOverlay(n, true));\n                }",
-    "why": "Reintroduce BarOverlay(n, true) / makeKeyWindow() focus steal on page-switch re-attach in sync_bar"
+    "find": "        if !raise && slot.rect == Some(whole) {\n            return;\n        }\n        if !w.place(Some(whole), raise) {",
+    "replace": "        if !raise {\n            return;\n        }\n        if !w.place(Some(whole), raise) {",
+    "why": "an open bar stays small as the window goes full screen"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "            HostBinding::PeekWindow => placer.host(OverlayHostEffect::PeekWindow(up)),\n            HostBinding::NavHistoryWindow => placer.host(OverlayHostEffect::NavHistoryWindow(up)),",
-    "replace": "            HostBinding::PeekWindow => {},\n            HostBinding::NavHistoryWindow => placer.host(OverlayHostEffect::NavHistoryWindow(up)),",
-    "why": "Drop PeekWindow host binding emission in emit_panel_host_binding"
+    "find": "        if !placer.can_open() {\n            return false;\n        }\n",
+    "replace": "",
+    "why": "windows are made in a run that has none"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "                self.slot_mut(Overlay::Bar).attached = false;\n                self.slot_mut(Overlay::Bar).pending_show = true;",
-    "replace": "                self.slot_mut(Overlay::Bar).attached = false;\n                self.slot_mut(Overlay::Bar).pending_show = false;",
-    "why": "Clear Bar pending_show on failed first numbered place so close fails to hide it"
+    "find": "        placer.wake_after(WINDOW_OPEN_WAKE);\n",
+    "replace": "",
+    "why": "nothing looks at a new window"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        if !need_raise && !outgrown {\n            return BarStep {",
-    "replace": "        if false && !need_raise && !outgrown {\n            return BarStep {",
-    "why": "Skip steady-frame zero-work fast path in sync_bar"
+    "find": "            self.slot_mut(o).idle_since = None;\n            return true;",
+    "replace": "            return true;",
+    "why": "a window asked for again still closes"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "                let was_pending = self.slot(o).pending_show;\n                let win_num = if let Some(w) = self.slot(o).window.as_ref() {\n                    if !was_pending || w.window_number().is_some() {\n                        placer.show_standalone(o, w, true);\n                    }",
-    "replace": "                let was_pending = self.slot(o).pending_show;\n                let win_num = if let Some(w) = self.slot(o).window.as_ref() {\n                    placer.show_standalone(o, w, true);",
-    "why": "Spam show_standalone(true) on every retry while Quick waits for window_number"
+    "find": "                *slot = Slot { window: taken, ..Slot::default() };",
+    "replace": "                slot.window = taken;\n                slot.excluded = true;",
+    "why": "a window main made joins the page's group"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        if was_showing {\n            if let Some(n) = self.window_number(o) {\n                host(OverlayHostEffect::QuickWindow(n, None));\n            }",
-    "replace": "        if false && was_showing {\n            if let Some(n) = self.window_number(o) {\n                host(OverlayHostEffect::QuickWindow(n, None));\n            }",
-    "why": "Skip emitting QuickWindow(n, None) and hiding window in hide_standalone"
+    "find": "(o != Overlay::Bar || was_made_by_main) && !std::mem::replace(&mut slot.excluded, true)",
+    "replace": "o != Overlay::Bar || was_made_by_main",
+    "why": "a window is kept out again on every frame"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "if o.is_child() && o != Overlay::Bar {\n                    host(Host::DressOverlay(n));",
+    "replace": "if o.is_child() {\n                    host(Host::DressOverlay(n));",
+    "why": "the bar is dressed as one that takes no keys"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "                    host(Host::DressOverlay(n));\n",
+    "replace": "",
+    "why": "no window is dressed"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "if *retries <= MAX_WINDOW_READY_RETRIES { WINDOW_READY_RETRY } else { WINDOW_READY_SLOW_RETRY }",
+    "replace": "WINDOW_READY_RETRY",
+    "why": "a window without a number keeps the app awake"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "            } else if let Some(w) = std::mem::take(slot).window {\n                w.close();",
+    "replace": "            } else if let Some(_w) = std::mem::take(slot).window {",
+    "why": "an unused window is forgotten and not closed"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        if next.is_finite() {\n            placer.wake_at(next);\n        }\n",
+    "replace": "",
+    "why": "nothing wakes to close an unused window"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "slot.shown || slot.rect.is_some() || slot.pending_show\n",
+    "replace": "slot.shown || slot.rect.is_some()\n",
+    "why": "a window still being made is not in use"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        } else if w.window_number().is_none() {\n            self.look_again(o, placer);\n        }",
+    "replace": "        }",
+    "why": "nothing looks again at a hover card without a number"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        } else if w.window_number().is_none() {\n            self.look_again(o, placer);\n        }",
+    "replace": "        } else {\n            self.look_again(o, placer);\n        }",
+    "why": "a hover card macOS does not place keeps the app awake"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let raise = !was_shown || !slot.attached;\n        if !raise && slot.rect == Some(whole) {\n            return;\n        }",
+    "replace": "        let raise = !was_shown || !slot.attached;",
+    "why": "a shown hover card is placed on every frame"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let raise = !was_shown || !slot.attached;\n        if !raise && slot.rect == Some(whole) {",
+    "replace": "        let raise = !was_shown || !slot.attached;\n        if !raise {",
+    "why": "a shown hover card stays small as the window grows"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "            if was_shown {\n                w.place(None, false);",
+    "replace": "            if was_shown {\n                w.place(None, true);",
+    "why": "a hidden hover card is raised"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "                (clock < until).then(|| {",
+    "replace": "                (false && clock < until).then(|| {",
+    "why": "a notice blinks off"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        if pres.rect.is_some() || want.is_none() {\n            slot.exit_until = None;\n        }\n",
+    "replace": "",
+    "why": "a second notice has no way out"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "(slot.window.is_none() && raise)",
+    "replace": "false",
+    "why": "a panel without a window counts as placed"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let cancelled = want.is_none() && slot.pending_show;",
+    "replace": "        let cancelled = false;",
+    "why": "a panel closed while it is made comes up later"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "slot.pending_show = want.is_some() && !placed && number.is_none();",
+    "replace": "slot.pending_show = want.is_some() && !placed;",
+    "why": "a panel macOS does not place keeps the app awake"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let rect_changed = slot.rect != was;",
+    "replace": "        let rect_changed = true;",
+    "why": "a card raised over a page is drawn again for nothing"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "            Overlay::Peek => placer.host(Host::PeekWindow(window)),\n",
+    "replace": "",
+    "why": "the pointer goes through the peek"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "            Overlay::NavHistory => placer.host(Host::NavHistoryWindow(window)),",
+    "replace": "            Overlay::NavHistory => placer.host(Host::PeekWindow(window)),",
+    "why": "the pointer goes through the history list"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        if was_up && let Some(w) = &slot.window {\n            w.place(None, false);\n        }",
+    "replace": "",
+    "why": "a link preview closed at once stays on screen"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "                .reduce(f64::max)",
+    "replace": "                .reduce(f64::min)",
+    "why": "the card's shadow stops while it grows"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "self.shadows.retain(|w| clock < w.1 + later);",
+    "replace": "self.shadows.retain(|w| clock <= w.1 + later);",
+    "why": "a shadow is taken once more than it needs"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": ".filter(|_| !bar_wanted && self.is_attached(o) && self.rect(Overlay::Bar).is_none())",
+    "replace": ".filter(|_| !bar_wanted && self.is_attached(o))",
+    "why": "a card takes the keys from the bar"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": ".filter(|_| !bar_wanted && self.is_attached(o) && self.rect(Overlay::Bar).is_none())",
+    "replace": ".filter(|_| self.is_attached(o) && self.rect(Overlay::Bar).is_none())",
+    "why": "a card takes the keys from a bar on its way"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": ".filter(|_| !bar_wanted && self.is_attached(o) && self.rect(Overlay::Bar).is_none())",
+    "replace": ".filter(|_| !bar_wanted && self.rect(Overlay::Bar).is_none())",
+    "why": "a card behind the page takes the keys"
   },
   {
     "file": "crates/app/src/lib.rs",
-    "find": "    let pres = overlay::PanelPresentation {\n        rect: active_want,\n        exit_secs: Some(motion::LEAVES),\n        shadow_secs: Some(motion::LEAVES),\n        shadow_until: None,\n    };",
-    "replace": "    let pres = overlay::PanelPresentation {\n        rect: active_want,\n        exit_secs: None,\n        shadow_secs: Some(motion::LEAVES),\n        shadow_until: None,\n    };",
-    "why": "Drop toast exit-fade keep-alive in toast_presentation caller"
+    "find": "    if let Some(n) = s.overlays.keys_window(o, want_bar_overlay(s))\n        && asks(s)\n    {",
+    "replace": "    if asks(s)\n        && let Some(n) = s.overlays.keys_window(o, want_bar_overlay(s))\n    {",
+    "why": "a refused request for the keys is lost"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        if !slot.pending_show || number.is_some() {\n            w.show_standalone(true);\n        }",
+    "replace": "        w.show_standalone(true);",
+    "why": "the external links' window is shown again at every look"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "                host(Host::QuickWindow(n, None));\n            }\n            w.show_standalone(false);",
+    "replace": "            }",
+    "why": "the external links' window stays on screen"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "        exit_secs: Some(motion::LEAVES),",
+    "replace": "        exit_secs: None,",
+    "why": "the app asks for no way out for a notice"
   },
   {
     "file": "crates/app/src/lib.rs",
     "find": "        shadow_until: agent_pill::growing_until(s),",
     "replace": "        shadow_until: None,",
-    "why": "Drop agent growing_until shadow deadline in agent_presentation caller"
+    "why": "the app forgets the card that grows"
   },
   {
     "file": "crates/app/src/lib.rs",
-    "find": "        Overlay::Toast => s.visible_toast().is_some(),",
-    "replace": "        Overlay::Toast => false,",
-    "why": "Drop Toast logical activity in overlay_logically_active"
+    "find": "Overlay::Toast => s.visible_toast().is_some(),",
+    "replace": "Overlay::Toast => false,",
+    "why": "a notice waiting to come up counts as unused"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "(s.hover_preview.is_visible() && hover_preview::can_show_previews(s))",
+    "replace": "true",
+    "why": "an empty hover card covers the window"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "s.drag.is_some_and(|d| view::lifted_crosses_sidebar(s, d)) && s.drop_preview.is_none()",
+    "replace": "s.drag.is_some()",
+    "why": "a card still in the sidebar is drawn twice"
   },
   {
     "file": "crates/app/src/sidebar_peek.rs",
-    "find": "        exit_secs: (!s.peek.reduced_motion.get()).then_some(EXIT_SECS),",
-    "replace": "        exit_secs: None,",
-    "why": "Drop Peek exit-fade keep-alive in sidebar_peek::panel_presentation caller"
-  },
-  {
-    "file": "crates/app/src/lib.rs",
-    "find": "    let want = ((s.hover_preview.is_visible() && hover_preview::can_show_previews(s)) || poke::overlay_forced(Overlay::Hover)) && !s.bar_inline;",
-    "replace": "    let want = poke::overlay_forced(Overlay::Hover) && !s.bar_inline;",
-    "why": "Drop real hover_preview visibility check in hover_presentation caller"
-  },
-  {
-    "file": "crates/app/src/lib.rs",
-    "find": "    overlay::HudPresentation::with_prewarm(want_drag_overlay, s.drag.is_some())",
-    "replace": "    overlay::HudPresentation::visible(false)",
-    "why": "Drop drag prewarm and sidebar-edge crossing visibility in drag_presentation caller"
+    "find": "exit_secs: (!s.peek.reduced_motion.get()).then_some(EXIT_SECS),",
+    "replace": "exit_secs: None,",
+    "why": "the peek blinks off"
   },
   {
     "file": "crates/app/src/link_status.rs",
-    "find": "    let want_overlay = (has_active_pane || crate::poke::overlay_forced(crate::Overlay::Status)) && !s.bar_inline;",
-    "replace": "    let want_overlay = has_active_pane || crate::poke::overlay_forced(crate::Overlay::Status);",
-    "why": "Drop bar_inline gate in link_status::hud_presentation caller"
-  },
-  {
-    "file": "crates/app/src/lib.rs",
-    "find": "    for o in Overlay::PLACE_ORDER {\n        changed |= place_one(s, o, clock, tx);\n    }",
-    "replace": "    for o in Overlay::PLACE_ORDER.into_iter().rev() {\n        changed |= place_one(s, o, clock, tx);\n    }",
-    "why": "Reverse the order the child overlays are placed in"
+    "find": "crate::poke::overlay_forced(crate::Overlay::Status)) && !s.bar_inline",
+    "replace": "crate::poke::overlay_forced(crate::Overlay::Status))",
+    "why": "a run without windows asks for the link's"
   },
   {
     "file": "crates/app/src/report.rs",
-    "find": "pub fn asks_for_keys(s: &mut State) -> bool {\n    s.reports.card.is_some() && std::mem::take(&mut s.reports.wants_keys)\n}",
-    "replace": "pub fn asks_for_keys(s: &mut State) -> bool {\n    std::mem::take(&mut s.reports.wants_keys)\n}",
-    "why": "Drop open-card guard in report::asks_for_keys"
+    "find": "s.reports.card.is_some() && std::mem::take(&mut s.reports.wants_keys)",
+    "replace": "std::mem::take(&mut s.reports.wants_keys)",
+    "why": "a card that is gone asks for the keys"
   },
   {
     "file": "crates/app/src/state/actions.rs",
-    "find": "        let engine = self.engine.as_mut();\n        self.overlays.hide_standalone(crate::Overlay::Quick, |fx| crate::apply_overlay_host_effect(engine, fx));",
-    "replace": "        let _ = self.engine.as_mut();",
-    "why": "Skip OverlayRegistry::hide_standalone in State::hide_quick_window"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "        let claim_keys = !self.bar.up || refocus || self.bar.refocus_on_resync;",
-    "replace": "        let claim_keys = !self.bar.up || refocus;",
-    "why": "Drop one-shot display-resync confirm refocus in sync_bar"
-  },
-  {
-    "file": "crates/app/src/lib.rs",
-    "find": "    s.overlays.mark_display_resync(s.confirm.is_some() && s.engine.app_active());",
-    "replace": "    s.overlays.mark_display_resync(s.confirm.is_some());",
-    "why": "Drop app_active guard in handle_display_resync so background display resync steals focus"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "        if final_attached && (need_attach || o == Overlay::Peek) {",
-    "replace": "        if final_attached && need_attach {",
-    "why": "Leave the peek over the toast when it only moved"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "        if final_attached && (need_attach || o == Overlay::Peek) {",
-    "replace": "        if final_attached {",
-    "why": "Restack after any panel that only moved"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "                if placer.place(o, w, Some(whole), true) {\n                    self.bar.over = Some(whole);\n                } else {\n                    self.slot_mut(o).attached = false;\n                }\n",
-    "replace": "                if placer.place(o, w, Some(whole), true) {\n                    self.bar.over = Some(whole);\n                } else {\n                }\n",
-    "why": "Keep the bar marked attached when raising it again failed"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "                if placer.place(o, w, Some(whole), true) {\n                    self.bar.over = Some(whole);\n                } else {\n                    self.slot_mut(o).attached = false;\n                }\n",
-    "replace": "                if placer.place(o, w, Some(whole), true) {\n                } else {\n                    self.slot_mut(o).attached = false;\n                }\n",
-    "why": "Forget the bar's new size when a raise also resizes it"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "        Overlay::Status,\n        Overlay::Agent,\n        Overlay::Report,\n        Overlay::Toast,\n        Overlay::Bar,\n",
-    "replace": "        Overlay::Status,\n        Overlay::Toast,\n        Overlay::Agent,\n        Overlay::Report,\n        Overlay::Bar,\n",
-    "why": "Place the agent's card after the toast, so a card shown on the same frame covers it"
-  },
-  {
-    "file": "crates/app/src/overlay.rs",
-    "find": "            if !o.is_bar() {\n                self.slot_mut(o).attached = false;\n",
-    "replace": "            if !o.is_bar() {\n",
-    "why": "Leave the toast and the hover card marked as raised when the peek covers them"
+    "find": "        self.overlays.hide_quick(|call| engine.host(call));",
+    "replace": "        let _ = engine;",
+    "why": "closing the external links' page leaves its window"
   }
 ]
