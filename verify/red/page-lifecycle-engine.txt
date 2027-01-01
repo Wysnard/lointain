@@ -1,18 +1,18 @@
 # made by 100x verify mutate
-# command: sh verify/cargo-test.sh -q -p lointain-engine --lib -- tests::reserved_key_ranges tests::run_tab_restrictions tests::known_bug_promote_tab_drops_run_and_left_restrictions_after_hold tests::calls_and_per_tab_maps tests::hold_tab_on_missing tests::drop_jar_and_end_private tests::lingering_page_silences tests::event_tab_key_purges tests::closing_page_saves_nothing site_cdp::tests::held_page_freeze_policy loading::tests::a_first_paint_is_told_from_the_rest
-# defect: crates/engine/src/lib.rs:126 edit: HELD and LINK_PREVIEW key ranges overlap at LINK_PREVIEW_BASE
+# command: sh verify/cargo-test.sh -q -p lointain-engine --lib -- tests::reserved_key_ranges tests::run_tab_restrictions tests::what_is_known_of_a_page tests::silenced_closing_page tests::hold_tab_on_missing tests::drop_jar_and_end_private tests::lingering_page_silences tests::event_tab_key_purges tests::closing_page_saves_nothing site_cdp::tests::held_page_freeze_policy loading::tests::a_first_paint_is_told_from_the_rest
+# defect: crates/engine/src/lib.rs:127 edit: HELD and LINK_PREVIEW key ranges overlap at LINK_PREVIEW_BASE
 # exit: 101
-# digest: 29981b5286ee50a5
-FAIL  page-lifecycle-engine. a planted defect made the check fail at crates/engine/src/lib.rs:126: edit: HELD and LINK_PREVIEW key ranges overlap at LINK_PREVIEW_BASE (exit 101)
+# digest: 4e1c235bf5f44309
+FAIL  page-lifecycle-engine. a planted defect made the check fail at crates/engine/src/lib.rs:127: edit: HELD and LINK_PREVIEW key ranges overlap at LINK_PREVIEW_BASE (exit 101)
 running 11 tests
-... 3/11
+.. 2/11
 tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel --- FAILED
-.......
+........
 failures:
 
 ---- tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel stdout ----
 
-thread 'tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel' (39034898) panicked at crates/engine/src/lib.rs:4441:13:
+thread 'tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel' (52025722) panicked at crates/engine/src/lib.rs:4332:13:
 preview key 2305843009213693952 misclassified (silenced=false, lingering=false, held=true, preview=true, helper=false)
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -20,6 +20,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     tests::reserved_key_ranges_are_disjoint_and_classify_every_sentinel
 
-test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 114 filtered out; finished in 0.00s
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 113 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-engine --lib`
