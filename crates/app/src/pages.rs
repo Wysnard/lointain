@@ -22,6 +22,7 @@
 //! `hover_preview` cache) and download-lifetime state (`download_jars`) deliberately live outside
 //! `Pages` because they must survive sleeping or tab closure.
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 
 use lointain_core::{JarId, TabId};
@@ -124,15 +125,26 @@ impl Pages {
     /// - If `id` was already live, replaces the old live page with a clean [`LivePage`] and purges
     ///   its pending hint requests so stale live-page fields never leak across replacement.
     pub fn attach_live(&mut self, id: TabId, jar: Option<JarId>) {
-        let meta = match self.entries.remove(&id) {
-            Some(PageEntry::Detached(meta)) => meta,
-            Some(PageEntry::Live(_)) => {
-                self.purge_hints(id);
-                PageMeta::default()
+        let was_live = match self.entries.entry(id) {
+            Entry::Occupied(mut occ) => match occ.get_mut() {
+                PageEntry::Detached(meta) => {
+                    let meta = std::mem::take(meta);
+                    *occ.get_mut() = PageEntry::Live(LivePage { jar, meta });
+                    false
+                }
+                PageEntry::Live(page) => {
+                    *page = LivePage { jar, meta: PageMeta::default() };
+                    true
+                }
+            },
+            Entry::Vacant(vac) => {
+                vac.insert(PageEntry::Live(LivePage { jar, meta: PageMeta::default() }));
+                false
             }
-            None => PageMeta::default(),
         };
-        self.entries.insert(id, PageEntry::Live(LivePage { jar, meta }));
+        if was_live {
+            self.purge_hints(id);
+        }
     }
 
     /// Atomically installs a restored [`LivePage`] (e.g., promoted from `HeldPages`), replacing
@@ -146,14 +158,18 @@ impl Pages {
     /// requests for `id`. Returns `None` (leaving any detached headless metadata untouched) when
     /// `id` does not currently own a live Chromium page.
     pub fn take_live(&mut self, id: TabId) -> Option<LivePage> {
-        if !self.is_live(id) {
+        let Entry::Occupied(occ) = self.entries.entry(id) else {
+            return None;
+        };
+        if !occ.get().is_live() {
             return None;
         }
+        let page = match occ.remove() {
+            PageEntry::Live(page) => page,
+            PageEntry::Detached(_) => unreachable!("checked is_live above"),
+        };
         self.purge_hints(id);
-        match self.entries.remove(&id) {
-            Some(PageEntry::Live(page)) => Some(page),
-            _ => unreachable!("checked is_live above"),
-        }
+        Some(page)
     }
 
     /// Removes all page-lifetime state for `id` (live OR detached) and purges its pending hint
@@ -164,19 +180,26 @@ impl Pages {
     }
 
     /// Drops every live page record and purges their hint requests (test helper).
-    pub fn clear_live(&mut self) {
-        let gone: Vec<TabId> = self.live_tabs().collect();
-        for id in gone {
-            self.take_live(id);
-        }
+    #[cfg(test)]
+    pub(crate) fn clear_live(&mut self) {
+        self.retain_live(|_| false);
     }
 
     /// Retains only live pages satisfying `keep`, dropping all other live pages and purging their
-    /// hint requests (test helper).
-    pub fn retain_live(&mut self, mut keep: impl FnMut(TabId) -> bool) {
-        let gone: Vec<TabId> = self.live_tabs().filter(|&id| !keep(id)).collect();
-        for id in gone {
-            self.take_live(id);
+    /// hint requests while sparing detached entries (test helper).
+    #[cfg(test)]
+    pub(crate) fn retain_live(&mut self, mut keep: impl FnMut(TabId) -> bool) {
+        let mut dropped = Vec::new();
+        self.entries.retain(|&id, e| {
+            if e.is_live() && !keep(id) {
+                dropped.push(id);
+                false
+            } else {
+                true
+            }
+        });
+        if !dropped.is_empty() && !self.hint_questions.is_empty() {
+            self.hint_questions.retain(|_, t| !dropped.contains(t));
         }
     }
 
@@ -258,9 +281,12 @@ impl Pages {
             .meta_mut()
     }
 
-    fn prune_if_empty_detached(&mut self, id: TabId) {
-        if matches!(self.entries.get(&id), Some(PageEntry::Detached(m)) if m.is_empty()) {
-            self.entries.remove(&id);
+    fn update_existing_meta(&mut self, id: TabId, f: impl FnOnce(&mut PageMeta)) {
+        if let Entry::Occupied(mut occ) = self.entries.entry(id) {
+            f(occ.get_mut().meta_mut());
+            if matches!(occ.get(), PageEntry::Detached(m) if m.is_empty()) {
+                occ.remove();
+            }
         }
     }
 
@@ -301,10 +327,7 @@ impl Pages {
     }
 
     pub fn clear_recovery(&mut self, id: TabId) {
-        if let Some(entry) = self.entries.get_mut(&id) {
-            entry.meta_mut().recovery = None;
-            self.prune_if_empty_detached(id);
-        }
+        self.update_existing_meta(id, |m| m.recovery = None);
     }
 
     pub fn pending(&self, id: TabId) -> Option<&str> {
@@ -320,10 +343,7 @@ impl Pages {
     }
 
     pub fn clear_pending(&mut self, id: TabId) {
-        if let Some(entry) = self.entries.get_mut(&id) {
-            entry.meta_mut().pending = None;
-            self.prune_if_empty_detached(id);
-        }
+        self.update_existing_meta(id, |m| m.pending = None);
     }
 
     pub fn zoom(&self, id: TabId) -> Option<ZoomLevel> {
@@ -335,10 +355,7 @@ impl Pages {
     }
 
     pub fn clear_zoom(&mut self, id: TabId) {
-        if let Some(entry) = self.entries.get_mut(&id) {
-            entry.meta_mut().zoom = None;
-            self.prune_if_empty_detached(id);
-        }
+        self.update_existing_meta(id, |m| m.zoom = None);
     }
 
     pub fn is_transient_download(&self, id: TabId) -> bool {
@@ -351,10 +368,10 @@ impl Pages {
 
     /// Clears `transient_download` for `id`, returning `true` if it had been marked.
     pub fn take_transient_download(&mut self, id: TabId) -> bool {
-        let Some(entry) = self.entries.get_mut(&id) else { return false };
-        let was = std::mem::replace(&mut entry.meta_mut().transient_download, false);
-        if was {
-            self.prune_if_empty_detached(id);
+        let Entry::Occupied(mut occ) = self.entries.entry(id) else { return false };
+        let was = std::mem::replace(&mut occ.get_mut().meta_mut().transient_download, false);
+        if was && matches!(occ.get(), PageEntry::Detached(m) if m.is_empty()) {
+            occ.remove();
         }
         was
     }

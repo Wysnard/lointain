@@ -1447,10 +1447,12 @@ fn leaked_page_maps(s: &State, id: TabId) -> Vec<&'static str> {
     leaked
 }
 
-/// Cleanup parity for `put_to_sleep` (`sleep_tab`): clears page-only maps (`created`, `page_jars`,
-/// `nav`, `secure`, `recovery`, `pending`, `zoom`, audio playing) while keeping tab identity,
-/// favicon, mute, hover thumbnail, and keep-awake pin. (Current `put_to_sleep` leftovers are
-/// pinned separately in `known_bug_put_to_sleep_leaves_transient_download_and_hint_questions`.)
+/// Cleanup parity for `put_to_sleep` (`sleep_tab`): clears all page-lifetime state in `Pages`
+/// (`live`/`jar`, `nav`, `secure`, `recovery`, `pending`, `zoom`, `transient_download`,
+/// `hint_questions`), `find.tab`, `link_status`, and audio playing while keeping tab identity,
+/// favicon, `hinted`, mute, hover thumbnail, and keep-awake pin. (Immediate cleanup of
+/// `transient_download`, `hint_questions`, `find.tab`, and `link_status` is also pinned in
+/// `put_to_sleep_clears_transient_download_hint_questions_find_and_link_status`.)
 #[test]
 fn cleanup_parity_put_to_sleep_clears_page_state_and_characterizes_leftovers() {
     let (mut rt, replay) = awake(&["https://sleep-target.example/login", "https://active-stay.example/"]);
