@@ -5,7 +5,7 @@
 //! 38pt focused title strip or page / CEF window geometry.
 //!
 //! Live macOS runs render the floating card in a dedicated non-activating child `NSPanel`
-//! (`overlay::PEEK_KEY`) ordered above every CEF child `NSWindow`, paired with `Host::PeekZone`
+//! (`Overlay::Peek`) ordered above every CEF child `NSWindow`, paired with `Host::PeekZone`
 //! and `Event::Peek(PeekSignal)` so edge hover, hover routing into the card, outside page-click
 //! dismissal, Escape while a CEF page holds focus, and reliable leave detection all work cleanly
 //! above live web pages with zero idle polling. Headless snapshots and tests (`s.bar_inline`)
@@ -656,7 +656,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> El {
     }
 }
 
-/// View for the live non-activating `Overlay::Peek` panel (`overlay::PEEK_KEY`).
+/// View for the live non-activating `Overlay::Peek` panel.
 pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     crate::motion::still(cx);
     let l = look(s);
