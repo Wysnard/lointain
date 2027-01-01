@@ -1675,6 +1675,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let id = s.agent_rows.desk.on(fid).map(|q| q.id).unwrap_or_default();
         s.agent_rows.desk.explain(fid, id, "£280");
     }),
+    // Something the agent read could go to another site with this.
+    ("agent-pill-sends", |s| {
+        let fid = demo_agent(s);
+        let (reply, _) = std::sync::mpsc::channel();
+        demo_on(s, fid, "Mill Street Hall");
+        let sent = "https://millstreethall.example/book?date=12-july&guest=Ada+Lovelace";
+        crate::agent_rows::hold_send(s, fid, "Send data to millstreethall.example?", sent, 0.0, reply, Default::default());
+    }),
     ("agent-pill-answered", |s| {
         demo_agent_answers(s);
     }),
