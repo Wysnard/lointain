@@ -493,18 +493,10 @@ pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
     }
 
     // 2. Place or detach the live interactive `Overlay::Peek` window (non-inline runs only).
+    //    `Host::PeekWindow`, and raising `Hover`, `Toast` and `Bar` back over the peek, are done by
+    //    `OverlayRegistry::step_panel`.
     let pres = panel_presentation(s);
-    let step = crate::place_panel_overlay(s, crate::Overlay::Peek, pres, clock, tx);
-    if step.placed_step {
-        let up = step.attached.then_some(step.window_number).flatten();
-        s.engine.host(Host::PeekWindow(up)); // sweep: allow, needs its overlay window, which a headless run has none of
-        if step.attached {
-            // Keep click-through hover preview and toast pill ordered above the freshly
-            // raised peek panel.
-            s.overlays.mark_child_unattached(crate::Overlay::Hover);
-            s.overlays.mark_child_unattached(crate::Overlay::Toast);
-        }
-    }
+    let _ = crate::place_panel_overlay(s, crate::Overlay::Peek, pres, clock, tx);
 }
 
 /// Keys reaching the live `Overlay::Peek` window delegate straight to the main window key handler so

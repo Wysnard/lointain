@@ -603,11 +603,8 @@ impl State {
         if let Some((win_num, _, _)) = self.quick_cef_rect.take() {
             self.engine.host(Host::ShowPreview { host_window: win_num, tab: None, rect: [0.0; 4], corner_radius: crate::link_preview::CARD_RADIUS as f64 });
         }
-        if self.overlays.take_rect(crate::Overlay::Quick).is_some()
-            && let Some(w) = self.overlays.window(crate::Overlay::Quick)
-        {
-            let _ = crate::overlay::show_quick_window(self.engine.as_mut(), w, None);
-        }
+        let engine = self.engine.as_mut();
+        self.overlays.hide_standalone(crate::Overlay::Quick, |fx| crate::apply_overlay_host_effect(engine, fx));
     }
 
     /// Opens a live floating Link Preview above the originating content area.
