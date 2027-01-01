@@ -110,7 +110,7 @@ if missing:
 unknown = [l.strip() for l in open(sys.argv[1], errors="replace") if l.startswith(("[poke] unknown step", "[poke] unknown wait", "[poke] malformed step"))]
 if unknown:
     print("UNKNOWN-STEP: " + unknown[0])
-timed_out = [l.strip() for l in open(sys.argv[1], errors="replace") if l.startswith("[poke] ") and ("TIMEOUT" in l or "FAILED" in l or ("deadline " in l and "exceeded" in l))]
+timed_out = [l.strip() for l in open(sys.argv[1], errors="replace") if l.startswith("[poke] ") and ("TIMEOUT" in l or "FAILED" in l or "keys lost:" in l or ("deadline " in l and "exceeded" in l))]
 if timed_out:
     print("WAIT-FAIL: " + timed_out[0])
 PY
