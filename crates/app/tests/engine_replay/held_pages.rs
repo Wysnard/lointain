@@ -1514,3 +1514,35 @@ fn an_undo_that_changes_the_view_closes_the_link_preview_first() {
     let keys = at(&|x| x == &Command::FocusPage(c.0));
     assert!(closed.is_some() && closed < made && made < keys, "close, make, keys: {sent:?}");
 }
+
+/// A split keeps a link preview while the page it came from is one of its two: a page dropped
+/// beside it, and an Undo that brings the other half back, leave the preview with the keys. A page
+/// dropped onto that page's own half takes the preview with it.
+#[test]
+fn a_split_keeps_a_link_preview_while_its_page_stays_in_view() {
+    use lointain_core::Side;
+    let (mut rt, replay) = live();
+    let other = open(&mut rt, "https://dropped-later.example/");
+    let beside = open(&mut rt, "https://beside.example/draft");
+    let source = open(&mut rt, "https://under-preview.example/");
+    deliver(&mut rt, &replay, Event::LinkPreview { from: source.0, url: "https://preview.example/".into(), private: false });
+    let lp = rt.state.link_preview.as_ref().expect("preview open").key;
+    let keys = |sent: &[Command]| sent.iter().rev().find(|c| matches!(c, Command::FocusPage(_) | Command::FocusUi)).cloned();
+    let stays = |rt: &Runtime<State>, sent: &[Command], what: &str| {
+        assert_eq!(rt.state.link_preview.as_ref().map(|p| p.key), Some(lp), "{what}: the preview stays");
+        assert_eq!(keys(sent), Some(Command::FocusPage(lp)), "{what}: it has the keys: {sent:?}");
+    };
+
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.drop_beside(beside, Side::Right));
+    stays(&rt, &sent, "a page dropped beside");
+
+    rt.state.close(beside);
+    answer(&mut rt, &replay, 1, "typing");
+    let sent = sent_by(&mut rt, &replay, undo);
+    assert!(sent.iter().any(|c| matches!(c, Command::PromoteTab { to, .. } if *to == beside.0)), "its page is back: {sent:?}");
+    stays(&rt, &sent, "the other half closed and brought back");
+
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.drop_beside(other, Side::Left));
+    assert!(rt.state.link_preview.is_none() && sent.contains(&Command::CloseTab(lp)), "its page left the view: {sent:?}");
+    assert_eq!(keys(&sent), Some(Command::FocusPage(other.0)), "the page dropped there has the keys: {sent:?}");
+}

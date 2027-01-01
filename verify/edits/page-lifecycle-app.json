@@ -175,8 +175,8 @@
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "            self.engine.send(Command::FocusPage(p.key));\n        } else {",
-    "replace": "        } else {",
+    "find": "        self.engine.send(Command::FocusPage(key));\n        true",
+    "replace": "        true",
     "why": "a LinkPreview that stays is not given the keys back"
   },
   {
@@ -202,5 +202,17 @@
     "find": "        self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);\n        self.tab_selection.reset_all();\n        let Ok(new_space_id)",
     "replace": "        self.tab_selection.reset_all();\n        let Ok(new_space_id)",
     "why": "a Space coming back leaves the LinkPreview open over it"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        self.close_link_preview_of_tab(id);\n        self.close_link_preview_left_behind();\n",
+    "replace": "        self.close_link_preview_quiet();\n",
+    "why": "a page coming back beside the preview's own page closes the LinkPreview"
+  },
+  {
+    "file": "crates/app/src/split.rs",
+    "find": "        if !self.keys_to_link_preview() {\n            self.focus_tab_surface(id);\n        }",
+    "replace": "        self.focus_tab_surface(id);",
+    "why": "a split drop gives the keys to the page behind an open LinkPreview"
   }
 ]

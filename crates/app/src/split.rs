@@ -182,8 +182,15 @@ impl State {
             self.close_site_info();
             self.ensure_engine_tab(base);
             self.ensure_engine_tab(other);
-            self.focus_tab_surface(other);
+            self.keys_to_pane(other);
             self.dirty = true;
+        }
+    }
+
+    /// The keys go to `id`'s pane, or to a link preview still open over the split.
+    fn keys_to_pane(&mut self, id: TabId) {
+        if !self.keys_to_link_preview() {
+            self.focus_tab_surface(id);
         }
     }
 
@@ -211,7 +218,7 @@ impl State {
                     self.swap_split();
                 }
                 if let Some(a) = self.b.current().active {
-                    self.focus_tab_surface(a);
+                    self.keys_to_pane(a);
                 }
                 return;
             }
@@ -220,7 +227,7 @@ impl State {
             if self.b.replace_in_split(keep, id).is_ok() {
                 self.close_site_info();
                 self.ensure_engine_tab(id);
-                self.focus_tab_surface(id);
+                self.keys_to_pane(id);
                 self.dirty = true;
             }
             return;

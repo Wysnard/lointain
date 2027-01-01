@@ -55,8 +55,8 @@
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        if crate::sleep::in_view(self).contains(&Some(id)) {\n            self.close_link_preview_quiet();\n        } else {\n            self.close_link_preview_of_tab(id);\n        }",
-    "replace": "        let _ = id;",
+    "find": "        self.close_link_preview_of_tab(id);\n        self.close_link_preview_left_behind();\n",
+    "replace": "",
     "why": "install_restored_page leaves open LinkPreview over swapped/restored page"
   },
   {

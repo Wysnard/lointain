@@ -97,21 +97,26 @@ impl State {
         }
     }
 
-    /// For after the sidebar changed (a move, a drop, an Undo). A `LinkPreview` belongs to the
-    /// page it was opened from: while that page is in view it stays and takes the keys, and once
-    /// it is out of view, whatever took it, the preview closes. True when one stays.
+    /// For after the sidebar or the split changed (a move, a drop, an Undo). A `LinkPreview`
+    /// belongs to the page it was opened from: while that page is in view it stays and takes the
+    /// keys, and once it is out of view, whatever took it, the preview closes. True when one stays.
     pub(crate) fn keys_to_link_preview(&mut self) -> bool {
-        let Some(p) = &self.link_preview else { return false };
-        let stays = match p.source_tab {
+        self.close_link_preview_left_behind();
+        let Some(key) = self.link_preview.as_ref().map(|p| p.key) else { return false };
+        self.engine.send(Command::FocusPage(key));
+        true
+    }
+
+    /// Closes a `LinkPreview` whose page is out of view (with no page, whose Space is).
+    fn close_link_preview_left_behind(&mut self) {
+        let Some(p) = &self.link_preview else { return };
+        let in_view = match p.source_tab {
             Some(t) => crate::sleep::in_view(self).contains(&Some(t)),
             None => p.source_space == self.b.active_space,
         };
-        if stays {
-            self.engine.send(Command::FocusPage(p.key));
-        } else {
+        if !in_view {
             self.close_link_preview_quiet();
         }
-        stays
     }
 
     // ---- 1. Sleep transition ----------------------------------------------------------------
@@ -204,11 +209,10 @@ impl State {
         // still drop any lingering live page and always detach tab-bound page popovers so stale
         // zoom/site_info/nav_history/find/link_status never leak onto the restored page.
         let now = self.sleep.now();
-        if crate::sleep::in_view(self).contains(&Some(id)) {
-            self.close_link_preview_quiet();
-        } else {
-            self.close_link_preview_of_tab(id);
-        }
+        // A preview opened from the page replaced here goes with it, and so does one whose page
+        // is out of view. A page coming back beside the preview's own leaves it open.
+        self.close_link_preview_of_tab(id);
+        self.close_link_preview_left_behind();
         if !self.sleep_live_page(id, now) {
             self.detach_page_ui(id);
         }
