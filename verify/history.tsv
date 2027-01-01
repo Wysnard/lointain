@@ -10350,3 +10350,86 @@ ts	id	event	commit	hash	note	result
 2027-01-01T23:21:02Z	agent-policy-core	mutate	afff3e55	7aa4cfda5b935ce7	killed 40, survived 0, invalid 0. 40 planted. Report in verify/mutation/agent-policy-core.txt	killed 40 of 40
 2027-01-01T23:22:32Z	page-op-state-machine	mutate	afff3e55	aa2f847107eecf8d	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/page-op-state-machine.txt	killed 26 of 26
 2027-01-01T23:24:52Z	agent-security-gates	mutate	afff3e55	f9f237b95dad3c92	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/agent-security-gates.txt	killed 1 of 1
+2027-01-01T21:35:36Z	ui-idle-no-work	amend	923da5df	d0e5cbf1b4bfd464	was {"property":"With a page loaded and nothing changing, frames of the browser UI send no command to Chromium, no host call, and ask for no redraw; the same title or loading state again costs no redraw or session save, while a new title redraws once; an agent's task, working or answered, has a wake due only when something of it is","covers":"crates/app/src/lib.rs,crates/app/src/state/events.rs,crates/app/src/agent_task.rs","command":"sh verify/cargo-test.sh -q -p lointain --test perf_gate","level":"bounded"} evidence: Every fixed delay poll asked for on every frame is keyed and counted; the history test no longer races the writer's 5 s wait	unchecked
+2027-01-01T21:35:38Z	seam-host	run	923da5df	8de5df05d1117f4f	exit 0, 1.7 s	holds
+2027-01-01T21:35:40Z	seam-host	sync	923da5df	8de5df05d1117f4f	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:35:40Z	seam-sweep	run	923da5df	28b9fe352320006a	exit 0, 37.6 s	holds
+2027-01-01T21:36:18Z	seam-sweep	sync	923da5df	28b9fe352320006a	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:36:18Z	ui-idle-no-work	run	923da5df	d0e5cbf1b4bfd464	exit 0, 9.1 s	holds
+2027-01-01T21:36:28Z	ui-idle-no-work	sync	923da5df	d0e5cbf1b4bfd464	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:36:29Z	split-flows	run	923da5df	2d13de5bc842a28b	exit 0, 3.6 s	holds
+2027-01-01T21:36:33Z	split-flows	sync	923da5df	2d13de5bc842a28b	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:36:34Z	private-no-leak	run	923da5df	e5097f0d75352a32	exit 0, 36.9 s	holds
+2027-01-01T21:37:11Z	private-no-leak	sync	923da5df	e5097f0d75352a32	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:37:11Z	minimal-icons	run	923da5df	0475d8a143decd63	exit 0, 2.6 s	holds
+2027-01-01T21:37:14Z	minimal-icons	sync	923da5df	0475d8a143decd63	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:37:14Z	folder-app-flows	run	923da5df	5380de7a3dbbbd5e	exit 0, 1.8 s	holds
+2027-01-01T21:37:16Z	folder-app-flows	sync	923da5df	5380de7a3dbbbd5e	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:37:16Z	agent-run-tokens	run	923da5df	0f9298328fd44ef7	exit 0, 15.7 s	holds
+2027-01-01T21:37:32Z	agent-run-tokens	sync	923da5df	0f9298328fd44ef7	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:37:32Z	cli-space-name-cap	run	923da5df	b44f81b8cd18574c	exit 0, 0.7 s	holds
+2027-01-01T21:37:33Z	cli-space-name-cap	sync	923da5df	b44f81b8cd18574c	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:37:33Z	history-store	run	923da5df	381508f9f9b18e07	exit 0, 3.5 s	holds
+2027-01-01T21:37:37Z	history-store	sync	923da5df	381508f9f9b18e07	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:37:38Z	agent-ask-never-hangs	run	923da5df	05ae735592c3679a	exit 0, 12.4 s	holds
+2027-01-01T21:37:50Z	agent-ask-never-hangs	sync	923da5df	05ae735592c3679a	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:37:51Z	task-run-tabs	run	923da5df	5c47480cf743682d	exit 0, 1.9 s	holds
+2027-01-01T21:37:53Z	task-run-tabs	sync	923da5df	5c47480cf743682d	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:37:54Z	agent-held-press	run	923da5df	872139667f0a428a	exit 0, 2.3 s	holds
+2027-01-01T21:37:56Z	agent-held-press	sync	923da5df	872139667f0a428a	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:37:57Z	agent-words-kept	run	923da5df	fe0224dc93ffe43f	exit 0, 12.8 s	holds
+2027-01-01T21:38:10Z	agent-words-kept	sync	923da5df	fe0224dc93ffe43f	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:38:10Z	agent-card-stays	run	923da5df	63dcc9f7d69e35f4	exit 0, 6.4 s	holds
+2027-01-01T21:38:17Z	agent-card-stays	sync	923da5df	63dcc9f7d69e35f4	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:38:17Z	dark-follows-the-mac	run	923da5df	e74d20e0fd518ba9	exit 0, 0.6 s	holds
+2027-01-01T21:38:17Z	dark-follows-the-mac	sync	923da5df	e74d20e0fd518ba9	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:38:17Z	page-lifecycle-app	run	923da5df	f151a3a50b1b3439	exit 0, 1.1 s	holds
+2027-01-01T21:38:19Z	page-lifecycle-app	sync	923da5df	f151a3a50b1b3439	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:38:19Z	page-automation-live-headless	run	923da5df	ee9333a60854eadc	exit 0, 6.4 s	holds
+2027-01-01T21:38:25Z	page-automation-live-headless	sync	923da5df	ee9333a60854eadc	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:38:26Z	agent-security-gates	run	923da5df	be0d233c20b8b605	exit 0, 4.9 s	holds
+2027-01-01T21:38:31Z	agent-security-gates	sync	923da5df	be0d233c20b8b605	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:38:31Z	overlay-registry	run	923da5df	ccdb4e1c3ec3fcb3	exit 0, 0.6 s	holds
+2027-01-01T21:38:31Z	overlay-registry	sync	923da5df	ccdb4e1c3ec3fcb3	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:38:32Z	surface-coordination-matrix	run	923da5df	794dcd541503933e	exit 0, 5.1 s	holds
+2027-01-01T21:38:38Z	surface-coordination-matrix	sync	923da5df	794dcd541503933e	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:38:38Z	surface-escape-focus	run	923da5df	1a1c34cc5717aaf5	exit 0, 36.2 s	holds
+2027-01-01T21:39:14Z	surface-escape-focus	sync	923da5df	1a1c34cc5717aaf5	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T21:45:45Z	ui-idle-no-work	mutate	923da5df	d0e5cbf1b4bfd464	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 9 of 9
+2027-01-01T21:46:10Z	ui-idle-no-work	run	923da5df	d0e5cbf1b4bfd464	exit 0, 5 s	holds
+2027-01-01T21:46:15Z	ui-idle-no-work	sync	923da5df	d0e5cbf1b4bfd464	Keyed wakes and the history test's lock; check rerun green, planted defects run	holds
+2027-01-01T22:27:49Z	ui-idle-no-work	amend	49f12eb9	1ce48a3a19964104	was {"property":"With a page loaded and nothing changing, frames of the browser UI send no command to Chromium, no host call, and ask for no redraw; the same title or loading state again costs no redraw or session save, while a new title redraws once; a wait (an agent's task, a waiting command, a press held on the agent's card, a saved setting's note, the welcome's answers) has a wake due only when something of it is; the browser UI never waits for a locked history file","covers":"crates/app/src/lib.rs,crates/app/src/state/events.rs,crates/app/src/agent_task.rs,crates/app/src/agent_pill.rs,crates/app/src/ipc.rs,crates/app/src/welcome/mod.rs,crates/app/src/history_store.rs,crates/app/src/history/mod.rs,crates/app/src/wakes.rs","command":"sh verify/cargo-test.sh -q -p lointain --test perf_gate && sh verify/cargo-test.sh -q -p lointain --lib answers_still_out","level":"bounded"} evidence: The dev pokes' 50 ms wait is keyed too, as the review found	unchecked
+2027-01-01T22:27:49Z	seam-sweep	run	49f12eb9	b5b2f75730775480	exit 0, 31.5 s	holds
+2027-01-01T22:28:21Z	seam-sweep	sync	49f12eb9	b5b2f75730775480	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T22:28:21Z	ui-idle-no-work	run	49f12eb9	1ce48a3a19964104	exit 0, 2.2 s	holds
+2027-01-01T22:28:23Z	ui-idle-no-work	sync	49f12eb9	1ce48a3a19964104	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T22:28:23Z	private-no-leak	run	49f12eb9	64ac9fcb238262ea	exit 0, 10.2 s	holds
+2027-01-01T22:28:34Z	private-no-leak	sync	49f12eb9	64ac9fcb238262ea	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T22:28:34Z	history-store	run	49f12eb9	c62ca5be6431521d	exit 0, 1 s	holds
+2027-01-01T22:28:35Z	history-store	sync	49f12eb9	c62ca5be6431521d	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T22:28:35Z	poke-truthful-gates	run	49f12eb9	cc2de33f159367cd	exit 0, 0.6 s	holds
+2027-01-01T22:28:35Z	poke-truthful-gates	sync	49f12eb9	cc2de33f159367cd	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T22:32:20Z	ui-idle-no-work	mutate	49f12eb9	1ce48a3a19964104	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 9 of 9
+2027-01-01T22:47:03Z	ui-idle-no-work	run	28be29bc	f38e93e0047646a1	exit 0, 84.2 s	holds
+2027-01-01T22:48:27Z	folder-app-flows	run	28be29bc	472cfd3d26525652	exit 0, 28.8 s	holds
+2027-01-01T22:48:56Z	agent-run-tokens	run	28be29bc	dd21ada97cd0d2fa	exit 0, 125 s	holds
+2027-01-01T22:51:01Z	cli-space-name-cap	run	28be29bc	6b5a35a1f12589a2	exit 0, 0.7 s	holds
+2027-01-01T22:51:02Z	agent-ask-never-hangs	run	28be29bc	6f82eeea454b0ad4	exit 0, 10.6 s	holds
+2027-01-01T22:51:13Z	task-run-tabs	run	28be29bc	3609bc8acc6d5963	exit 0, 21.4 s	holds
+2027-01-01T22:51:35Z	agent-held-press	run	28be29bc	2630f512733541eb	exit 0, 0.8 s	holds
+2027-01-01T22:51:36Z	agent-words-kept	run	28be29bc	45832449437748a1	exit 0, 6.7 s	holds
+2027-01-01T22:51:42Z	page-lifecycle-app	run	28be29bc	7419132a3c5a87d5	exit 0, 1.5 s	holds
+2027-01-01T22:51:44Z	page-automation-live-headless	run	28be29bc	17c7d4057a4df3df	exit 0, 7.2 s	holds
+2027-01-01T22:51:52Z	agent-security-gates	run	28be29bc	f9f97c439ece2f61	exit 0, 5 s	holds
+2027-01-01T22:51:57Z	ui-idle-no-work	run	28be29bc	f38e93e0047646a1	exit 0, 5.4 s	holds
+2027-01-01T22:52:13Z	ui-idle-no-work	sync	28be29bc	f38e93e0047646a1	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:13Z	folder-app-flows	sync	28be29bc	472cfd3d26525652	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:13Z	agent-run-tokens	sync	28be29bc	dd21ada97cd0d2fa	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:13Z	cli-space-name-cap	sync	28be29bc	6b5a35a1f12589a2	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:13Z	agent-ask-never-hangs	sync	28be29bc	6f82eeea454b0ad4	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:14Z	task-run-tabs	sync	28be29bc	3609bc8acc6d5963	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:14Z	agent-held-press	sync	28be29bc	2630f512733541eb	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:14Z	agent-words-kept	sync	28be29bc	45832449437748a1	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:14Z	page-lifecycle-app	sync	28be29bc	7419132a3c5a87d5	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:14Z	page-automation-live-headless	sync	28be29bc	17c7d4057a4df3df	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:15Z	agent-security-gates	sync	28be29bc	f9f97c439ece2f61	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds

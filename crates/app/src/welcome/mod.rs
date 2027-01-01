@@ -786,7 +786,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             keep
         });
         if !s.welcome.bg_jobs.is_empty() {
-            tx.wake_after(Duration::from_millis(120));
+            tx.wake_after_key(crate::wakes::WELCOME_JOBS, Duration::from_millis(120));
         }
         let waited = s.welcome.agent.waiting();
         for msg in msgs {
@@ -2191,5 +2191,22 @@ mod tests {
             ["welcome-back", "welcome-next"].map(|k| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(k)).unwrap().fill)
         };
         assert_eq!(fills(DEFAULT_SPACE_HUE), fills(0));
+    }
+
+    /// Answers still out are looked for from `poll`: one wake stays pending, not one more a frame.
+    #[test]
+    fn answers_still_out_wake_the_app_only_when_something_is_due() {
+        let mut rt = welcome_runtime((1320.0, 860.0), Step::Welcome);
+        let _job = rt.state.welcome.add_job();
+        for _ in 0..900 {
+            rt.frame(1.0 / 120.0);
+        }
+        let due = (0..240)
+            .filter(|_| {
+                rt.frame(1.0 / 120.0);
+                rt.wake_deadline().is_some_and(|at| at - rt.clock() < 1.0 / 120.0)
+            })
+            .count();
+        assert!(due <= 1, "{due} of 240 frames had a wake due");
     }
 }

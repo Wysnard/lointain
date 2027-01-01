@@ -1499,7 +1499,7 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
         }
     });
     if let Some(d) = wake {
-        tx.wake_after(d);
+        tx.wake_after_key(crate::wakes::COMMANDS, d);
     }
 }
 
