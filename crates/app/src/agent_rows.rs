@@ -18,7 +18,7 @@ use lointain_core::agent_task::{Fix, Outcome};
 use lointain_core::cli::IpcResponse;
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
 use lointain_core::{Folder, FolderId, TabId, url};
-use rune::Tx;
+use rune::{Tx, WakeKey};
 
 use crate::state::State;
 
@@ -74,6 +74,8 @@ fn age(now_ms: u64, started_ms: i64) -> u64 {
 
 /// How long a row says what was just answered, unless the agent says something first.
 const ANSWERED_MS: u64 = 4_000;
+/// One pending wake, moved each frame (see `agent_task`'s).
+const WAKE: WakeKey = WakeKey::new(2);
 
 // ---- What a row says ----------------------------------------------------------------------------
 
@@ -678,7 +680,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     changed |= watch_vacated(s, now, &mut wake);
     changed |= announce(s, now, &mut wake);
     if let Some(ms) = wake {
-        tx.wake_after(Duration::from_millis(ms.max(16)));
+        tx.wake_after_key(WAKE, Duration::from_millis(ms.max(16)));
     }
     changed
 }

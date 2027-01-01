@@ -19,7 +19,7 @@ use lointain_core::agent_row::{Provider, YOUR_AGENT};
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
 use lointain_core::{Folder, FolderId, SpaceId, TabId};
 use lointain_engine::seam::Host;
-use rune::Tx;
+use rune::{Tx, WakeKey};
 
 use crate::agent_proc::{self, Job, Msg};
 use crate::agent_rows::ms;
@@ -31,6 +31,8 @@ const TOAST_CHARS: usize = 72;
 const MAX_STEP_MS: u64 = 10_000;
 /// How long a program that was told its run is over has to end by itself.
 const CLOSE_MS: u64 = 60_000;
+/// `poll` asks again on every frame: a plain wake would add a timer each time, and none would end.
+const WAKE: WakeKey = WakeKey::new(1);
 /// How long a yes to the agent's question covers the press it was about.
 const GRANT_MS: u64 = 5 * 60 * 1000;
 
@@ -703,7 +705,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             }
         }
         if !s.tasks.live.is_empty() {
-            tx.wake_after(Duration::from_millis(MAX_STEP_MS / 2));
+            tx.wake_after_key(WAKE, Duration::from_millis(MAX_STEP_MS / 2));
         }
     }
     sync_tabs(s);
