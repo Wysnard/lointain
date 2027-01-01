@@ -189,7 +189,6 @@ impl State {
                     self.toast.clear_source(lointain_core::toast::ToastSource::Keychain)
                 };
                 let cleared_status = if loading { self.link_status.clear_tab(id) } else { false };
-                crate::ipc::on_loading(self, tab, loading);
                 if !loading {
                     self.visit_loaded(id);
                 }
@@ -203,11 +202,12 @@ impl State {
                     && (loading || self.pending.get(&id).is_none())
                     && !(!loading && self.recovery.get(&id).is_some_and(|r| r.retrying))
                     && !(loading && self.nothing_loaded && self.first_load.is_none());
-                if unchanged {
-                    return false;
-                }
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = loading;
+                }
+                crate::ipc::on_loading(self, tab, loading);
+                if unchanged {
+                    return false;
                 }
                 if !loading
                     && let Some(r) = self.recovery.get_mut(&id)
@@ -500,6 +500,7 @@ impl State {
                     }
                     self.recovery.insert(id, next);
                 }
+                crate::ipc::on_crashed(self, k);
             }
             E::CrashedDetail { tab, status, code, error } => {
                 let id = TabId(tab);
@@ -599,11 +600,13 @@ impl State {
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = false;
                 }
+                let err_label = target_url.clone();
                 let mut next = crate::recovery::RecoveryState::unavailable(target_url);
                 if let Some(prev) = self.recovery.get(&id) {
                     next.details_open = prev.details_open;
                 }
                 self.recovery.insert(id, next);
+                crate::ipc::on_load_failed(self, k, &err_label);
                 self.dirty = true;
             }
             E::LoadFailedDetail { tab, url, code, error } => {
@@ -611,6 +614,7 @@ impl State {
                 if !self.has_live_page(id) {
                     return false;
                 }
+                crate::ipc::on_load_failed_detail(self, tab, &error, &url);
                 if let Some(rec) = self.recovery.get_mut(&id) {
                     return rec.apply_load_detail(&url, code, &error);
                 }
@@ -683,6 +687,7 @@ impl State {
                 if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() {
                     self.close_for_good(TabId(k));
                 }
+                crate::ipc::on_closed(self, k);
             }
             E::Peek(sig) => {
                 return crate::sidebar_peek::on_signal(self, sig, tx);

@@ -11,13 +11,13 @@ use serde::Deserialize;
 
 use lointain_core::cli::{
     Cmd, ConfigCmd, ExtAction, ExtCmd, FolderCmd, FolderInfo, HELP_OVERVIEW, IpcRequest, IpcResponse, KeysCmd, ParsedCli, SessionCmd,
-    SnapshotResult, SpaceCmd, SpaceInfo, StatusInfo, TabInfo, ThemeCmd, WaitSpec, decode_base64, focus_target_js,
-    format_snapshot_human, parse_key_combo, resolve_target_js, scroll_js, snapshot_js, text_js, wait_condition_js,
+    SnapshotResult, SpaceCmd, SpaceInfo, StatusInfo, TabInfo, ThemeCmd, WaitSpec, decode_base64, format_snapshot_human,
 };
 use lointain_core::commands::Action;
 use lointain_core::config::Config;
 use lointain_core::config_edit::{self, TomlValue};
 use lointain_core::keys::Keymap;
+use lointain_core::page_op::{self, OpEffect, OpEvent, PageOp, PageRequest};
 use lointain_core::settings as settings_schema;
 use lointain_engine::{Command, Engine, Event};
 
@@ -1244,22 +1244,59 @@ struct HeadlessTab {
     loading: bool,
 }
 
+/// Owned engine event captured during `HeadlessWorld::drain_into` for the active [`PageOp`] pump.
+enum HeadlessOpEvent {
+    CdpResult { id: u64, ok: bool, result: String },
+    Loading { tab: u64, loading: bool },
+    LoadFailed { tab: u64, error: String },
+    Crashed { tab: u64 },
+    Closed { tab: u64 },
+}
+
 /// Headless Chromium automation state machine used by one-shot `--headless` and `--session`
 /// daemons. Exposed for deterministic replay characterization tests across macOS and Linux.
 pub struct HeadlessWorld {
     tabs: HashMap<u64, HeadlessTab>,
+    tab_order: Vec<u64>,
     active: Option<u64>,
     next_tab: u64,
     search_url: String,
-    cdp_results: HashMap<u64, (bool, String)>,
 }
 
 impl HeadlessWorld {
     pub fn new(search_url: String) -> Self {
-        Self { tabs: HashMap::new(), active: None, next_tab: 1, search_url, cdp_results: HashMap::new() }
+        Self { tabs: HashMap::new(), tab_order: Vec::new(), active: None, next_tab: 1, search_url }
     }
 
-    pub fn drain(&mut self, engine: &mut dyn Engine) {
+    fn alloc_tab(&mut self, url: String, activate: bool) -> u64 {
+        let id = self.next_tab;
+        self.next_tab += 1;
+        self.tabs.insert(id, HeadlessTab { url, title: String::new(), loading: true });
+        self.tab_order.push(id);
+        if activate || self.active.is_none() {
+            self.active = Some(id);
+        }
+        id
+    }
+
+    /// Removes `id` and selects its deterministic neighbour (next tab, else previous, else none).
+    fn remove_tab(&mut self, id: u64) -> bool {
+        if self.tabs.remove(&id).is_none() {
+            return false;
+        }
+        let idx = self.tab_order.iter().position(|&t| t == id);
+        if let Some(i) = idx {
+            self.tab_order.remove(i);
+            if self.active == Some(id) {
+                self.active = self.tab_order.get(i).copied().or_else(|| i.checked_sub(1).and_then(|p| self.tab_order.get(p).copied()));
+            }
+        } else if self.active == Some(id) {
+            self.active = self.tab_order.first().copied();
+        }
+        true
+    }
+
+    fn drain_into(&mut self, engine: &mut dyn Engine, mut out: Option<&mut Vec<HeadlessOpEvent>>) {
         for e in engine.take_events() {
             match e {
                 Event::Url(t, u) => {
@@ -1276,13 +1313,65 @@ impl HeadlessWorld {
                     if let Some(t) = self.tabs.get_mut(&tab) {
                         t.loading = loading;
                     }
+                    if let Some(q) = out.as_deref_mut() {
+                        q.push(HeadlessOpEvent::Loading { tab, loading });
+                    }
                 }
                 Event::CdpResult { id, ok, result, .. } => {
-                    self.cdp_results.insert(id, (ok, result));
+                    if let Some(q) = out.as_deref_mut() {
+                        q.push(HeadlessOpEvent::CdpResult { id, ok, result });
+                    }
+                }
+                Event::OpenTab { url, foreground, private, .. } => {
+                    if private || lointain_core::url::is_internal(&url) {
+                        continue;
+                    }
+                    let id = self.alloc_tab(url.clone(), foreground);
+                    engine.send(Command::CreateTab { tab: id, url, jar: 0 });
+                }
+                Event::LoadFailed(tab, info) => {
+                    if let Some(t) = self.tabs.get_mut(&tab) {
+                        t.loading = false;
+                    }
+                    if let Some(q) = out.as_deref_mut() {
+                        q.push(HeadlessOpEvent::LoadFailed { tab, error: info });
+                    }
+                }
+                Event::LoadFailedDetail { tab, url, error, .. } => {
+                    if let Some(t) = self.tabs.get_mut(&tab) {
+                        t.loading = false;
+                    }
+                    if let Some(q) = out.as_deref_mut() {
+                        let msg = if error.is_empty() { url } else { error };
+                        q.push(HeadlessOpEvent::LoadFailed { tab, error: msg });
+                    }
+                }
+                Event::Crashed(tab) => {
+                    if let Some(t) = self.tabs.get_mut(&tab) {
+                        t.loading = false;
+                    }
+                    if let Some(q) = out.as_deref_mut() {
+                        q.push(HeadlessOpEvent::Crashed { tab });
+                    }
+                }
+                Event::CrashedDetail { tab, .. } => {
+                    if let Some(t) = self.tabs.get_mut(&tab) {
+                        t.loading = false;
+                    }
+                }
+                Event::Closed(tab) => {
+                    self.remove_tab(tab);
+                    if let Some(q) = out.as_deref_mut() {
+                        q.push(HeadlessOpEvent::Closed { tab });
+                    }
                 }
                 _ => {}
             }
         }
+    }
+
+    pub fn drain(&mut self, engine: &mut dyn Engine) {
+        self.drain_into(engine, None);
     }
 
     pub fn wait_ready(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), timeout: Duration) -> Result<(), String> {
@@ -1297,40 +1386,84 @@ impl HeadlessWorld {
         Ok(())
     }
 
-    pub fn wait_load(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), tab: u64, timeout: Duration) -> Result<(), String> {
-        let start = Instant::now();
-        let deadline = start + timeout;
-        let mut saw_loading = false;
-        while Instant::now() < deadline {
+    /// Drives a shared [`PageOp`] to completion over hidden Chromium.
+    fn run_page_op(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), tab: u64, req: PageRequest) -> IpcResponse {
+        let origin = Instant::now();
+        let (mut op_opt, effects) = PageOp::start(tab, req, 0, &mut ipc::next_cdp_id);
+        if let Some(resp) = self.apply_effects(engine, turn, effects) {
+            return resp;
+        }
+        // Condition `Wait` starts with `pending_cdp: None` and `next_check_ms: 0`; tick once before
+        // the first `turn()` so the initial CDP evaluation is dispatched immediately.
+        if matches!(op_opt, Some(PageOp::WaitPoll { pending_cdp: None, .. }))
+            && let Some(op) = op_opt.take()
+        {
+            let (next, effects) = op.step(OpEvent::Tick { now_ms: 0 }, 0, &mut ipc::next_cdp_id);
+            if let Some(resp) = self.apply_effects(engine, turn, effects) {
+                return resp;
+            }
+            op_opt = next;
+        }
+        let mut batch = Vec::new();
+        while let Some(op) = op_opt.take() {
             turn();
-            self.drain(engine);
-            if let Some(t) = self.tabs.get(&tab) {
-                if t.loading {
-                    saw_loading = true;
-                } else if saw_loading || start.elapsed() > Duration::from_millis(300) {
-                    // Brief settle so DOM & title finish updating.
+            batch.clear();
+            self.drain_into(engine, Some(&mut batch));
+            let now_ms = origin.elapsed().as_millis().min(u64::MAX as u128) as u64;
+            let mut still = Some(op);
+            for ev in batch.drain(..) {
+                let Some(cur) = still.take() else { break };
+                let op_ev = match &ev {
+                    HeadlessOpEvent::CdpResult { id, ok, result } => OpEvent::CdpResult { id: *id, ok: *ok, result },
+                    HeadlessOpEvent::Loading { tab, loading } => OpEvent::Loading { tab: *tab, loading: *loading },
+                    HeadlessOpEvent::LoadFailed { tab, error } => OpEvent::LoadFailed { tab: *tab, error },
+                    HeadlessOpEvent::Crashed { tab } => OpEvent::Crashed { tab: *tab },
+                    HeadlessOpEvent::Closed { tab } => OpEvent::Closed { tab: *tab },
+                };
+                let (next, effects) = cur.step(op_ev, now_ms, &mut ipc::next_cdp_id);
+                if let Some(resp) = self.apply_effects(engine, turn, effects) {
+                    return resp;
+                }
+                still = next;
+            }
+            if let Some(cur) = still {
+                let now_ms = origin.elapsed().as_millis().min(u64::MAX as u128) as u64;
+                let (next, effects) = cur.step(OpEvent::Tick { now_ms }, now_ms, &mut ipc::next_cdp_id);
+                if let Some(resp) = self.apply_effects(engine, turn, effects) {
+                    return resp;
+                }
+                op_opt = next;
+            }
+        }
+        IpcResponse::err(lointain_core::cli::PAGE_TIMEOUT)
+    }
+
+    fn apply_effects(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), effects: Vec<OpEffect>) -> Option<IpcResponse> {
+        for eff in effects {
+            match eff {
+                OpEffect::SendCdp { id, tab, method, params } => {
+                    engine.send(Command::Cdp { id, tab, method, params });
+                }
+                OpEffect::WakeAfterMs(_) => {}
+                OpEffect::Complete(resp) => return Some(resp),
+                OpEffect::CompleteGoto { tab } => {
+                    // Brief post-load settle so DOM & title finish updating (Intentional #6).
                     let settle = Instant::now() + Duration::from_millis(120);
                     while Instant::now() < settle {
                         turn();
                         self.drain(engine);
                     }
-                    return Ok(());
+                    return Some(IpcResponse::ok(self.tab_info(tab)));
                 }
             }
         }
-        Err("page load timed out".into())
+        None
     }
 
-    pub fn wait_cdp(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), id: u64, timeout: Duration) -> Result<(bool, String), String> {
-        let deadline = Instant::now() + timeout;
-        while Instant::now() < deadline {
-            if let Some(res) = self.cdp_results.remove(&id) {
-                return Ok(res);
-            }
-            turn();
-            self.drain(engine);
-        }
-        Err("CDP command timed out".into())
+    pub fn wait_load(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), tab: u64, timeout: Duration) -> Result<(), String> {
+        let timeout_ms = timeout.as_millis().min(u64::MAX as u128) as u64;
+        let resp = self.run_page_op(engine, turn, tab, PageRequest::Goto { timeout_ms });
+        if resp.ok { Ok(()) } else { Err(resp.error.unwrap_or_else(|| lointain_core::cli::PAGE_TIMEOUT.into())) }
     }
 
     pub fn tab_info(&self, id: u64) -> Option<TabInfo> {
@@ -1348,10 +1481,25 @@ impl HeadlessWorld {
         })
     }
 
+    fn validate_space(space: Option<&str>) -> Result<(), String> {
+        match space {
+            None => Ok(()),
+            Some(name) if name.eq_ignore_ascii_case("Headless") => Ok(()),
+            Some(name) => Err(format!("space '{name}' not found")),
+        }
+    }
+
     pub fn open_or_goto(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), tab: Option<u64>, raw_url: &str, timeout: Duration) -> Result<u64, String> {
         let url = ipc::resolve_url(raw_url, &self.search_url);
-        let id = match tab.or(self.active) {
-            Some(id) if self.tabs.contains_key(&id) => {
+        if lointain_core::url::is_internal(&url) {
+            return Err("cannot open native lointain:// tab in headless mode".into());
+        }
+        let id = match tab {
+            Some(id) => {
+                if !self.tabs.contains_key(&id) {
+                    return Err(format!("tab {id} not found"));
+                }
+                self.active = Some(id);
                 if let Some(t) = self.tabs.get_mut(&id) {
                     t.url = url.clone();
                     t.loading = true;
@@ -1359,14 +1507,21 @@ impl HeadlessWorld {
                 engine.send(Command::Navigate { tab: id, url });
                 id
             }
-            _ => {
-                let id = self.next_tab;
-                self.next_tab += 1;
-                self.tabs.insert(id, HeadlessTab { url: url.clone(), title: String::new(), loading: true });
-                self.active = Some(id);
-                engine.send(Command::CreateTab { tab: id, url, jar: 0 });
-                id
-            }
+            None => match self.active.filter(|id| self.tabs.contains_key(id)) {
+                Some(id) => {
+                    if let Some(t) = self.tabs.get_mut(&id) {
+                        t.url = url.clone();
+                        t.loading = true;
+                    }
+                    engine.send(Command::Navigate { tab: id, url });
+                    id
+                }
+                None => {
+                    let id = self.alloc_tab(url.clone(), true);
+                    engine.send(Command::CreateTab { tab: id, url, jar: 0 });
+                    id
+                }
+            },
         };
         self.wait_load(engine, turn, id, timeout)?;
         Ok(id)
@@ -1379,22 +1534,21 @@ impl HeadlessWorld {
         (self.respond(engine, turn, req).unwrap_or_else(IpcResponse::err), false)
     }
 
-    /// The tab a page command runs in: `tab`, or the active one.
+    /// The tab a page command runs in: `tab`, or the active one (rejecting missing or native tabs).
     fn page_tab(&self, tab: Option<u64>) -> Result<u64, String> {
-        tab.or(self.active).ok_or_else(|| "no active tab; run `goto <url>` first".to_string())
-    }
-
-    /// Evaluates `expr` in the page of `tab` (or the active tab) and decodes the answer as `kind`.
-    fn eval(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), tab: Option<u64>, expr: &str, kind: ipc::EvalKind) -> Result<IpcResponse, String> {
-        let id = self.page_tab(tab)?;
-        let cid = ipc::send_eval_cdp(engine, id, expr);
-        let (ok, r) = self.wait_cdp(engine, turn, cid, Duration::from_secs(15))?;
-        Ok(ipc::decode_eval_response(ok, &r, kind))
+        let id = match tab {
+            Some(id) if self.tabs.contains_key(&id) => id,
+            Some(id) => return Err(format!("tab {id} not found")),
+            None => self.active.ok_or_else(|| "no active tab".to_string())?,
+        };
+        if let Some(t) = self.tabs.get(&id) {
+            page_op::check_automatable_tab(&t.url)?;
+        }
+        Ok(id)
     }
 
     /// Answers one request; an `Err` is sent back as an error response.
     fn respond(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), req: IpcRequest) -> Result<IpcResponse, String> {
-        let default_to = Duration::from_secs(15);
         match req {
             IpcRequest::Status => {
                 let active_tab = self.active.and_then(|id| self.tab_info(id));
@@ -1410,20 +1564,25 @@ impl HeadlessWorld {
                 };
                 Ok(IpcResponse::ok(info))
             }
-            IpcRequest::Open { url, .. } => {
+            IpcRequest::Open { url, space, private, .. } => {
+                if private {
+                    return Err("private browsing is not supported in headless mode".into());
+                }
+                Self::validate_space(space.as_deref())?;
                 let resolved = ipc::resolve_url(&url, &self.search_url);
-                let id = self.next_tab;
-                self.next_tab += 1;
-                self.tabs.insert(id, HeadlessTab { url: resolved.clone(), title: String::new(), loading: true });
-                self.active = Some(id);
+                if lointain_core::url::is_internal(&resolved) {
+                    return Err("cannot open native lointain:// tab in headless mode".into());
+                }
+                // Headless has no background-tab window UI (Intentional #3) and returns synchronously (Drift 20).
+                let id = self.alloc_tab(resolved.clone(), true);
                 engine.send(Command::CreateTab { tab: id, url: resolved, jar: 0 });
-                let _ = self.wait_load(engine, turn, id, default_to);
                 Ok(IpcResponse::ok(self.tab_info(id)))
             }
-            IpcRequest::Tabs { .. } => {
-                let mut ids: Vec<u64> = self.tabs.keys().copied().collect();
-                ids.sort();
-                let list: Vec<TabInfo> = ids.into_iter().filter_map(|id| self.tab_info(id)).collect();
+            IpcRequest::Tabs { space, all } => {
+                if !all {
+                    Self::validate_space(space.as_deref())?;
+                }
+                let list: Vec<TabInfo> = self.tab_order.iter().filter_map(|&id| self.tab_info(id)).collect();
                 Ok(IpcResponse::ok(list))
             }
             IpcRequest::Focus { tab } => {
@@ -1434,95 +1593,54 @@ impl HeadlessWorld {
                 Ok(IpcResponse::ok(self.tab_info(tab)))
             }
             IpcRequest::Close { tab } => {
-                let id = tab.or(self.active).ok_or("no active tab")?;
-                if self.tabs.remove(&id).is_none() {
-                    return Err(format!("tab {id} not found"));
-                }
+                let id = match tab {
+                    Some(id) if self.tabs.contains_key(&id) => id,
+                    Some(id) => return Err(format!("tab {id} not found")),
+                    None => self.active.ok_or_else(|| "no active tab to close".to_string())?,
+                };
+                self.remove_tab(id);
                 engine.send(Command::CloseTab(id));
-                if self.active == Some(id) {
-                    self.active = self.tabs.keys().copied().next();
-                }
                 Ok(IpcResponse::ok(serde_json::json!({ "closed": id })))
             }
             IpcRequest::Goto { tab, url, timeout_ms } => {
-                let id = self.open_or_goto(engine, turn, tab, &url, Duration::from_millis(timeout_ms.max(1000)))?;
+                let id = self.open_or_goto(engine, turn, tab, &url, Duration::from_millis(timeout_ms))?;
                 Ok(IpcResponse::ok(self.tab_info(id)))
             }
-            IpcRequest::Snapshot { tab, interactive_only } => self.eval(engine, turn, tab, &snapshot_js(interactive_only), ipc::EvalKind::Snapshot),
-            IpcRequest::Eval { tab, expr } => self.eval(engine, turn, tab, &expr, ipc::EvalKind::Raw),
+            IpcRequest::Snapshot { tab, interactive_only } => {
+                let id = self.page_tab(tab)?;
+                Ok(self.run_page_op(engine, turn, id, PageRequest::Snapshot { interactive_only }))
+            }
+            IpcRequest::Eval { tab, expr } => {
+                let id = self.page_tab(tab)?;
+                Ok(self.run_page_op(engine, turn, id, PageRequest::Eval { expr }))
+            }
             IpcRequest::Text { tab, selector } => {
-                self.eval(engine, turn, tab, &text_js(selector.as_deref()), ipc::EvalKind::Text("selector not found"))
+                let id = self.page_tab(tab)?;
+                Ok(self.run_page_op(engine, turn, id, PageRequest::Text { selector }))
             }
             IpcRequest::Scroll { tab, dir, amount, selector } => {
-                self.eval(engine, turn, tab, &scroll_js(&dir, amount, selector.as_deref()), ipc::EvalKind::Scroll)
+                let id = self.page_tab(tab)?;
+                Ok(self.run_page_op(engine, turn, id, PageRequest::Scroll { dir, amount, selector }))
             }
             IpcRequest::Screenshot { tab, full_page } => {
                 let id = self.page_tab(tab)?;
-                let cid = ipc::next_cdp_id();
-                let params = serde_json::json!({ "format": "png", "captureBeyondViewport": full_page }).to_string();
-                engine.send(Command::Cdp { id: cid, tab: id, method: "Page.captureScreenshot".into(), params });
-                let (ok, r) = self.wait_cdp(engine, turn, cid, default_to)?;
-                Ok(ipc::decode_screenshot_response(ok, &r))
+                Ok(self.run_page_op(engine, turn, id, PageRequest::Screenshot { full_page }))
             }
             IpcRequest::Click { tab, target } => {
                 let id = self.page_tab(tab)?;
-                let cid = ipc::send_eval_cdp(engine, id, &resolve_target_js(&target));
-                let (ok, r) = self.wait_cdp(engine, turn, cid, default_to)?;
-                let meta = ipc::resolved_target(ok, &r)?;
-                let (x, y) = ipc::target_point(&meta);
-                // Where a mouse would have done more, the script has clicked already.
-                let fin = match meta["done"] == true {
-                    true => ipc::send_eval_cdp(engine, id, "true"),
-                    false => ipc::send_click_cdp(engine, id, x, y),
-                };
-                let (ok, r) = self.wait_cdp(engine, turn, fin, default_to)?;
-                let data = serde_json::json!({ "clicked": true, "x": x, "y": y, "tag": meta.get("tag"), "text": meta.get("text") });
-                Ok(ipc::finished(ok, &r, "click", data))
+                Ok(self.run_page_op(engine, turn, id, PageRequest::Click { target }))
             }
             IpcRequest::Type { tab, target, text, clear, submit } => {
                 let id = self.page_tab(tab)?;
-                let cid = ipc::send_eval_cdp(engine, id, &focus_target_js(&target, clear));
-                let (ok, r) = self.wait_cdp(engine, turn, cid, default_to)?;
-                let meta = ipc::resolved_target(ok, &r)?;
-                let fin = ipc::send_type_cdp(engine, id, &text, submit);
-                let (ok, r) = self.wait_cdp(engine, turn, fin, default_to)?;
-                Ok(ipc::finished(ok, &r, "type", serde_json::json!({ "typed": true, "tag": meta.get("tag") })))
+                Ok(self.run_page_op(engine, turn, id, PageRequest::Type { target, text, clear, submit }))
             }
             IpcRequest::Press { tab, key } => {
                 let id = self.page_tab(tab)?;
-                let spec = parse_key_combo(&key)?;
-                let fin = ipc::send_press_cdp(engine, id, &spec);
-                let (ok, r) = self.wait_cdp(engine, turn, fin, default_to)?;
-                Ok(ipc::finished(ok, &r, "press", serde_json::json!({ "pressed": key })))
+                Ok(self.run_page_op(engine, turn, id, PageRequest::Press { key }))
             }
             IpcRequest::Wait { tab, spec, timeout_ms } => {
-                const MAX_WAIT_MS: u64 = 60_000;
-                if let WaitSpec::Ms { ms } = spec {
-                    let ms = ms.min(MAX_WAIT_MS);
-                    let until = Instant::now() + Duration::from_millis(ms);
-                    while Instant::now() < until {
-                        turn();
-                        self.drain(engine);
-                    }
-                    return Ok(IpcResponse::ok(serde_json::json!({ "waited_ms": ms })));
-                }
-                let id = self.page_tab(tab)?;
-                let expr = wait_condition_js(&spec);
-                let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(500, MAX_WAIT_MS));
-                while Instant::now() < deadline {
-                    let cid = ipc::send_eval_cdp(engine, id, &expr);
-                    if let Ok((ok, r)) = self.wait_cdp(engine, turn, cid, Duration::from_secs(3))
-                        && ipc::extract_eval_value(ok, &r).ok().and_then(|v| v.as_bool()) == Some(true)
-                    {
-                        return Ok(IpcResponse::ok(serde_json::json!({ "matched": true, "spec": spec })));
-                    }
-                    let pause = Instant::now() + Duration::from_millis(100);
-                    while Instant::now() < pause && Instant::now() < deadline {
-                        turn();
-                        self.drain(engine);
-                    }
-                }
-                Err("timed out waiting for condition".into())
+                let id = if matches!(spec, WaitSpec::Ms { .. }) { 0 } else { self.page_tab(tab)? };
+                Ok(self.run_page_op(engine, turn, id, PageRequest::Wait { spec, timeout_ms }))
             }
             _ => Err("command is only supported on the live Lointain app".into()),
         }

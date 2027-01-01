@@ -841,24 +841,31 @@ fn headless_click_type_press_and_error_propagation() {
     });
     assert_eq!(resp.error.as_deref(), Some("click failed: mouse fail"));
 
-    // 4. Type with submit: false and submit: true (batched directly without state_js).
+    // 4. Type with submit: false and submit: true (unified via shared PageOp: state_js before Enter).
     let before = cdp_calls(&replay).len();
     let (resp, _) = headless_run_cdp(
         &mut world,
         engine.as_mut(),
         &replay,
         IpcRequest::Type { tab: None, target: "#q".into(), text: "abc".into(), clear: true, submit: true },
-        |_, _, method, _| {
+        |_, _, method, params| {
             if method == "Runtime.evaluate" {
-                (true, eval_result(serde_json::json!({ "ok": true, "tag": "input" })))
+                let expr = params["expression"].as_str().unwrap_or("");
+                if expr.contains("activeElement") {
+                    (true, eval_result(serde_json::json!({ "ok": true, "tag": "input" })))
+                } else {
+                    (true, eval_result(serde_json::json!({ "ok": true, "value": "abc" })))
+                }
             } else {
                 (true, "{}".into())
             }
         },
     );
     assert!(resp.ok, "{resp:?}");
+    let d = resp.data.unwrap();
+    assert_eq!((d["typed"].as_bool(), d["tag"].as_str(), d["value"].as_str()), (Some(true), Some("input"), Some("abc")));
     let methods: Vec<String> = cdp_calls(&replay)[before..].iter().map(|c| c.2.clone()).collect();
-    assert_eq!(methods, ["Runtime.evaluate", "Input.insertText", "Input.dispatchKeyEvent", "Input.dispatchKeyEvent"]);
+    assert_eq!(methods, ["Runtime.evaluate", "Input.insertText", "Runtime.evaluate", "Input.dispatchKeyEvent", "Input.dispatchKeyEvent"]);
 
     let (resp, _) = headless_run_cdp(
         &mut world,
@@ -912,24 +919,17 @@ fn headless_goto_open_wait_and_timeouts() {
     assert_eq!(t2.id, 1);
     assert!(matches!(replay.borrow().sent.last(), Some(Command::Navigate { tab: 1, url }) if url.contains("search.example")));
 
-    // Open creates a second tab and updates active tab (unknown-space / private / sync drifts live in Section C).
-    let mut delivered = false;
-    let r_open = replay.clone();
+    // Open creates a second tab synchronously and updates active tab.
     let (resp, _) = world.handle_ipc(
         engine.as_mut(),
-        &mut || {
-            if !delivered {
-                delivered = true;
-                let mut r = r_open.borrow_mut();
-                r.deliver(Event::Loading { tab: 2, loading: true, back: false, forward: false, secure: true });
-                r.deliver(Event::Title(2, "Second".into()));
-                r.deliver(Event::Loading { tab: 2, loading: false, back: false, forward: false, secure: true });
-            }
-        },
+        &mut || {},
         IpcRequest::Open { url: "https://two.example/".into(), space: None, private: false, background: false },
     );
     let open_info: TabInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
-    assert_eq!((open_info.id, open_info.active, open_info.title.as_str()), (2, true, "Second"));
+    assert_eq!((open_info.id, open_info.active, open_info.loading), (2, true, true));
+    replay.borrow_mut().deliver(Event::Title(2, "Second".into()));
+    world.drain(engine.as_mut());
+    assert_eq!(world.tab_info(2).unwrap().title, "Second");
 
     // WaitSpec::Ms -> { waited_ms }.
     let (resp, _) = world.handle_ipc(engine.as_mut(), &mut || std::thread::sleep(Duration::from_millis(2)), IpcRequest::Wait { tab: None, spec: WaitSpec::Ms { ms: 15 }, timeout_ms: 500 });
@@ -1007,11 +1007,11 @@ fn headless_eval_snapshot_text_scroll_screenshot_and_lifecycle_commands() {
     assert!(quit && shut.ok && shut.data.unwrap()["stopped"] == true);
 }
 
-// ---- Section C: Explicit Live vs Headless Drift Characterization (Drifts 1–11) ------------------
-// Sole home for all 20 accidental drifts (one standalone test per drift) and the intentional
-// environment differences. Full disposition table: `docs/agents/page-automation-d2-d3-plan.md`.
+// ---- Section C: Live vs Headless Parity Assertions (Unified Drifts 1–11) ------------------------
+// All 20 former accidental drifts (one standalone parity test per drift) plus the 6 preserved
+// intentional environment differences. Disposition table: `docs/agents/page-automation-d2-d3-plan.md`.
 
-/// Drift 1 [accidental]: `Click` metadata (`was`/`marked`) & missing `x`/`y` (`null` live vs `0.0` headless).
+/// Drift 1 [unified]: `Click` metadata (`was`/`marked`) & missing `x`/`y` (`null`) match across live and headless.
 #[test]
 fn drift_01_click_metadata_and_missing_coords() {
     let (mut rt, live_replay) = app(vec![]);
@@ -1030,39 +1030,31 @@ fn drift_01_click_metadata_and_missing_coords() {
     let (id, _, _, _) = latest_cdp(&live_replay);
     deliver_cdp(&mut rt, &live_replay, id, live_tab, true, "{}".into());
     let live_click = rx.try_recv().unwrap().data.unwrap();
-    assert_eq!(live_click["was"].as_bool(), Some(false), "Drift 1: live emits `was` (if D2 unified this, convert to a parity assertion)");
-    assert_eq!(live_click["marked"].as_bool(), Some(true), "Drift 1: live emits `marked` (if D2 unified this, convert to a parity assertion)");
 
     let (head_click_resp, _) = headless_run_cdp(&mut world, h_engine.as_mut(), &h_replay, IpcRequest::Click { tab: None, target: "#btn".into() }, |_, _, method, _| {
         if method == "Runtime.evaluate" { (true, eval_result(click_meta.clone())) } else { (true, "{}".into()) }
     });
     let head_click = head_click_resp.data.unwrap();
-    assert!(
-        head_click.get("was").is_none() && head_click.get("marked").is_none(),
-        "Drift 1: headless omits `was`/`marked` (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(live_click, head_click, "Drift 1 parity: live and headless Click metadata must match");
+    assert_eq!((head_click["was"].as_bool(), head_click["marked"].as_bool()), (Some(false), Some(true)));
 
-    // Omitted x/y: live passes null; headless emits target_point (0.0, 0.0).
+    // Omitted x/y: both live and headless emit null x/y.
     let rx = send_live(&mut rt, IpcRequest::Click { tab: Some(live_tab), target: "@e1".into() });
     let (id, _, _, _) = latest_cdp(&live_replay);
     deliver_cdp(&mut rt, &live_replay, id, live_tab, true, eval_result(serde_json::json!({ "ok": true, "done": true })));
     let (id, _, _, _) = latest_cdp(&live_replay);
     deliver_cdp(&mut rt, &live_replay, id, live_tab, true, eval_result(serde_json::json!(true)));
     let live_no_xy = rx.try_recv().unwrap().data.unwrap();
-    assert!(live_no_xy["x"].is_null() && live_no_xy["y"].is_null(), "Drift 1: live emits null x/y when absent (if D2 unified this, convert to a parity assertion)");
 
     let (head_no_xy, _) = headless_run_cdp(&mut world, h_engine.as_mut(), &h_replay, IpcRequest::Click { tab: Some(1), target: "@e1".into() }, |_, _, _, params| {
         if params["expression"] == "true" { (true, eval_result(serde_json::json!(true))) } else { (true, eval_result(serde_json::json!({ "ok": true, "done": true }))) }
     });
     let head_no_xy = head_no_xy.data.unwrap();
-    assert_eq!(
-        (head_no_xy["x"].as_f64(), head_no_xy["y"].as_f64()),
-        (Some(0.0), Some(0.0)),
-        "Drift 1: headless defaults absent x/y to 0.0 (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(live_no_xy, head_no_xy, "Drift 1 parity: live and headless absent x/y must match");
+    assert!(head_no_xy["x"].is_null() && head_no_xy["y"].is_null());
 }
 
-/// Drift 2 [accidental]: `Click` checkbox post-click `state_js` readback (`checked` live vs skipped headless).
+/// Drift 2 [unified]: `Click` checkbox post-click `state_js` readback (`checked`) matches across live and headless.
 #[test]
 fn drift_02_click_checkbox_state_readback() {
     let (mut rt, live_replay) = app(vec![]);
@@ -1082,17 +1074,27 @@ fn drift_02_click_checkbox_state_readback() {
     let (id, _, _, _) = latest_cdp(&live_replay);
     deliver_cdp(&mut rt, &live_replay, id, live_tab, true, eval_result(serde_json::json!({ "ok": true, "checked": true })));
     let live_click = rx.try_recv().unwrap().data.unwrap();
-    assert_eq!(live_click["checked"].as_bool(), Some(true), "Drift 2: live populates `checked` via state_js (if D2 unified this, convert to a parity assertion)");
 
     let h_before = cdp_calls(&h_replay).len();
-    let (head_click_resp, _) = headless_run_cdp(&mut world, h_engine.as_mut(), &h_replay, IpcRequest::Click { tab: None, target: "#cb".into() }, |_, _, method, _| {
-        if method == "Runtime.evaluate" { (true, eval_result(click_meta.clone())) } else { (true, "{}".into()) }
+    let (head_click_resp, _) = headless_run_cdp(&mut world, h_engine.as_mut(), &h_replay, IpcRequest::Click { tab: None, target: "#cb".into() }, |_, _, method, params| {
+        if method == "Runtime.evaluate" {
+            let expr = params["expression"].as_str().unwrap_or("");
+            if expr.contains("elementFromPoint") {
+                (true, eval_result(click_meta.clone()))
+            } else {
+                (true, eval_result(serde_json::json!({ "ok": true, "checked": true })))
+            }
+        } else {
+            (true, "{}".into())
+        }
     });
-    assert_eq!(cdp_calls(&h_replay).len(), h_before + 4, "Drift 2: headless skips post-click state_js (if D2 unified this, convert to a parity assertion)");
-    assert!(head_click_resp.data.unwrap().get("checked").is_none(), "Drift 2: headless omits `checked` (if D2 unified this, convert to a parity assertion)");
+    assert_eq!(cdp_calls(&h_replay).len(), h_before + 5, "Drift 2 parity: headless runs post-click state_js");
+    let head_click = head_click_resp.data.unwrap();
+    assert_eq!(live_click, head_click, "Drift 2 parity: live and headless checkbox Click must match");
+    assert_eq!(head_click["checked"].as_bool(), Some(true));
 }
 
-/// Drift 3 [accidental]: `Type` `state_js` readback (`value` live vs absent headless) & missing `tag` (`""` vs `null`).
+/// Drift 3 [unified]: `Type` `state_js` readback (`value`) & missing `tag` (`""`) match across live and headless.
 #[test]
 fn drift_03_type_state_readback_and_tag_fallback() {
     let (mut rt, live_replay) = app(vec![]);
@@ -1109,24 +1111,31 @@ fn drift_03_type_state_readback_and_tag_fallback() {
     let (id, _, _, _) = latest_cdp(&live_replay);
     deliver_cdp(&mut rt, &live_replay, id, live_tab, true, eval_result(serde_json::json!({ "ok": true, "value": "hi" })));
     let live_type = rx.try_recv().unwrap().data.unwrap();
-    assert_eq!(live_type["value"].as_str(), Some("hi"), "Drift 3: live populates `value` via state_js (if D2 unified this, convert to a parity assertion)");
-    assert_eq!(live_type["tag"].as_str(), Some(""), "Drift 3: live defaults missing `tag` to empty string (if D2 unified this, convert to a parity assertion)");
 
     let (head_type_resp, _) = headless_run_cdp(
         &mut world,
         h_engine.as_mut(),
         &h_replay,
         IpcRequest::Type { tab: None, target: "#in".into(), text: "hi".into(), clear: true, submit: false },
-        |_, _, method, _| if method == "Runtime.evaluate" { (true, eval_result(serde_json::json!({ "ok": true }))) } else { (true, "{}".into()) },
+        |_, _, method, params| {
+            if method == "Runtime.evaluate" {
+                let expr = params["expression"].as_str().unwrap_or("");
+                if expr.contains("activeElement") {
+                    (true, eval_result(serde_json::json!({ "ok": true })))
+                } else {
+                    (true, eval_result(serde_json::json!({ "ok": true, "value": "hi" })))
+                }
+            } else {
+                (true, "{}".into())
+            }
+        },
     );
     let head_type = head_type_resp.data.unwrap();
-    assert!(
-        head_type.get("value").is_none() && head_type["tag"].is_null(),
-        "Drift 3: headless omits `value` and emits null `tag` (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(live_type, head_type, "Drift 3 parity: live and headless Type must match");
+    assert_eq!((head_type["value"].as_str(), head_type["tag"].as_str()), (Some("hi"), Some("")));
 }
 
-/// Drift 4 [accidental]: `Type { submit: true }` failed `insertText` errors live vs returns `ok: true` headless.
+/// Drift 4 [unified]: `Type { submit: true }` failed `insertText` fails closed with 0 Enter keys in both live and headless.
 #[test]
 fn drift_04_type_submit_failed_insert_text() {
     let (mut rt, live_replay) = app(vec![]);
@@ -1135,17 +1144,17 @@ fn drift_04_type_submit_failed_insert_text() {
     let live_tab = open_live_tab(&mut rt, "https://a.example/");
     assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://a.example/", "A").ok);
 
+    let live_before = cdp_calls(&live_replay).len();
     let rx = send_live(&mut rt, IpcRequest::Type { tab: Some(live_tab), target: "#q".into(), text: "abc".into(), clear: true, submit: true });
     let (id, _, _, _) = latest_cdp(&live_replay);
     deliver_cdp(&mut rt, &live_replay, id, live_tab, true, eval_result(serde_json::json!({ "ok": true, "tag": "input" })));
     let (id, _, _, _) = latest_cdp(&live_replay);
     deliver_cdp(&mut rt, &live_replay, id, live_tab, false, "insert rejected".into());
-    assert_eq!(
-        rx.try_recv().unwrap().error.as_deref(),
-        Some("type failed: insert rejected"),
-        "Drift 4: live fails immediately on insertText error without Enter (if D2 unified this, convert to a parity assertion)"
-    );
+    let live_err = rx.try_recv().unwrap();
+    assert_eq!(live_err.error.as_deref(), Some("type failed: insert rejected"));
+    assert!(!cdp_calls(&live_replay)[live_before..].iter().any(|c| c.2 == "Input.dispatchKeyEvent"));
 
+    let h_before = cdp_calls(&h_replay).len();
     let (head_type_submit, _) = headless_run_cdp(
         &mut world,
         h_engine.as_mut(),
@@ -1157,10 +1166,14 @@ fn drift_04_type_submit_failed_insert_text() {
             _ => (true, "{}".into()),
         },
     );
-    assert!(head_type_submit.ok, "Drift 4: headless Type+submit ignores failed insertText and checks only Enter keyUp (if D2 unified this, convert to a parity assertion)");
+    assert_eq!(head_type_submit.error, live_err.error, "Drift 4 parity: headless must fail closed identically to live");
+    assert!(
+        !cdp_calls(&h_replay)[h_before..].iter().any(|c| c.2 == "Input.dispatchKeyEvent"),
+        "Drift 4 parity: headless must emit 0 Enter keys after insertText failure"
+    );
 }
 
-/// Drift 5 [accidental]: `Text` fallback error wording (`"text extraction failed"` live vs `"selector not found"` headless).
+/// Drift 5 [unified]: `Text` fallback error wording matches (`"text extraction failed"`) across live and headless.
 #[test]
 fn drift_05_text_fallback_error_wording() {
     let (mut rt, live_replay) = app(vec![]);
@@ -1172,23 +1185,16 @@ fn drift_05_text_fallback_error_wording() {
     let rx = send_live(&mut rt, IpcRequest::Text { tab: Some(live_tab), selector: None });
     let (id, _, _, _) = latest_cdp(&live_replay);
     deliver_cdp(&mut rt, &live_replay, id, live_tab, true, eval_result(serde_json::json!({ "ok": false })));
-    assert_eq!(
-        rx.try_recv().unwrap().error.as_deref(),
-        Some("text extraction failed"),
-        "Drift 5: live Text fallback error (if D2 unified this, convert to a parity assertion)"
-    );
+    let live_err = rx.try_recv().unwrap().error;
 
     let (head_text, _) = headless_run_cdp(&mut world, h_engine.as_mut(), &h_replay, IpcRequest::Text { tab: None, selector: None }, |_, _, _, _| {
         (true, eval_result(serde_json::json!({ "ok": false })))
     });
-    assert_eq!(
-        head_text.error.as_deref(),
-        Some("selector not found"),
-        "Drift 5: headless Text fallback error (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(live_err.as_deref(), Some("text extraction failed"));
+    assert_eq!(head_text.error, live_err, "Drift 5 parity: live and headless Text fallback error must match");
 }
 
-/// Drift 6 [accidental]: `Goto` with nonexistent explicit `tab: Some(999)` errors live vs creates tab 1 headless.
+/// Drift 6 [unified]: `Goto` with nonexistent explicit `tab: Some(999)` fails closed in both live and headless.
 #[test]
 fn drift_06_goto_nonexistent_explicit_tab() {
     let (mut rt, _) = app(vec![]);
@@ -1198,19 +1204,13 @@ fn drift_06_goto_nonexistent_explicit_tab() {
     let live_goto_bad = send_live(&mut rt, IpcRequest::Goto { tab: Some(999), url: "https://a.example/".into(), timeout_ms: 1000 })
         .try_recv()
         .unwrap();
-    assert_eq!(
-        live_goto_bad.error.as_deref(),
-        Some("tab 999 not found"),
-        "Drift 6: live Goto rejects nonexistent tab (if D2 unified this, convert to a parity assertion)"
-    );
-    let head_goto_bad = headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, Some(999), "https://a.example/", "A");
-    assert!(
-        head_goto_bad.ok && head_goto_bad.data.unwrap()["id"] == 1,
-        "Drift 6: headless Goto silently creates tab 1 for nonexistent explicit tab (if D2 unified this, convert to a parity assertion)"
-    );
+    let (head_goto_bad, _) = world.handle_ipc(h_engine.as_mut(), &mut || {}, IpcRequest::Goto { tab: Some(999), url: "https://a.example/".into(), timeout_ms: 1000 });
+    assert_eq!(live_goto_bad.error.as_deref(), Some("tab 999 not found"));
+    assert_eq!(head_goto_bad.error, live_goto_bad.error, "Drift 6 parity: headless Goto must reject nonexistent explicit tab");
+    assert!(h_replay.borrow().sent.is_empty(), "Drift 6 parity: headless must emit 0 commands on nonexistent tab");
 }
 
-/// Drift 7 [accidental]: `Goto` on existing non-active tab selects it live vs leaves `active` unchanged headless.
+/// Drift 7 [unified]: `Goto` on existing non-active tab selects it in both live and headless.
 #[test]
 fn drift_07_goto_existing_non_active_tab_focus() {
     let (mut rt, live_replay) = app(vec![]);
@@ -1222,40 +1222,27 @@ fn drift_07_goto_existing_non_active_tab_focus() {
 
     assert_eq!(rt.state.b.current().active, Some(TabId(live_tab_2)));
     let live_goto_1 = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab_1), url: "https://one-b.example/".into(), timeout_ms: 2000 });
-    assert_eq!(
-        rt.state.b.current().active,
-        Some(TabId(live_tab_1)),
-        "Drift 7: live Goto selects target tab (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(rt.state.b.current().active, Some(TabId(live_tab_1)), "Drift 7 parity: live Goto selects target tab");
     live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab_1, loading: true, back: false, forward: false, secure: true });
     live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab_1, loading: false, back: false, forward: false, secure: true });
     settle(&mut rt);
     assert!(live_goto_1.try_recv().unwrap().ok);
 
-    let mut opened_2 = false;
-    let r_open = h_replay.clone();
     let (h_open2, _) = world.handle_ipc(
         h_engine.as_mut(),
-        &mut || {
-            if !opened_2 {
-                opened_2 = true;
-                let mut r = r_open.borrow_mut();
-                r.deliver(Event::Loading { tab: 2, loading: true, back: false, forward: false, secure: true });
-                r.deliver(Event::Loading { tab: 2, loading: false, back: false, forward: false, secure: true });
-            }
-        },
+        &mut || {},
         IpcRequest::Open { url: "https://two.example/".into(), space: None, private: false, background: true },
     );
     assert_eq!(h_open2.data.unwrap()["id"], 2);
     assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, Some(1), "https://one-b.example/", "OneB").ok);
     let (h_eval_active, _) = headless_run_cdp(&mut world, h_engine.as_mut(), &h_replay, IpcRequest::Eval { tab: None, expr: "1".into() }, |_, tab, _, _| {
-        assert_eq!(tab, 2, "Drift 7: headless Goto(Some(1)) left active=2 (if D2 unified this, convert to a parity assertion)");
+        assert_eq!(tab, 1, "Drift 7 parity: headless Goto(Some(1)) must select tab 1");
         (true, serde_json::json!({ "result": { "type": "number", "value": 1 } }).to_string())
     });
     assert!(h_eval_active.ok);
 }
 
-/// Drift 8 [accidental]: `page_tab` with nonexistent explicit `tab: Some(999)` errors with 0 CDP live vs sends CDP headless.
+/// Drift 8 [unified]: `page_tab` with nonexistent explicit `tab: Some(999)` rejects with 0 CDP in both live and headless.
 #[test]
 fn drift_08_page_tab_nonexistent_explicit_tab() {
     let (mut rt, live_replay) = app(vec![]);
@@ -1266,22 +1253,16 @@ fn drift_08_page_tab_nonexistent_explicit_tab() {
 
     let live_before = cdp_calls(&live_replay).len();
     let live_bad = send_live(&mut rt, IpcRequest::Eval { tab: Some(999), expr: "1".into() }).try_recv().unwrap();
-    assert_eq!(
-        live_bad.error.as_deref(),
-        Some("tab 999 not found"),
-        "Drift 8: live rejects nonexistent explicit tab (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(live_bad.error.as_deref(), Some("tab 999 not found"));
     assert_eq!(cdp_calls(&live_replay).len(), live_before);
 
     let h_before = cdp_calls(&h_replay).len();
-    let (head_bad, _) = headless_run_cdp(&mut world, h_engine.as_mut(), &h_replay, IpcRequest::Eval { tab: Some(999), expr: "1".into() }, |_, tab, _, _| {
-        assert_eq!(tab, 999, "Drift 8: headless page_tab sends CDP without checking self.tabs (if D2 unified this, convert to a parity assertion)");
-        (true, serde_json::json!({ "result": { "type": "number", "value": 1 } }).to_string())
-    });
-    assert!(head_bad.ok && cdp_calls(&h_replay).len() == h_before + 1);
+    let (head_bad, _) = world.handle_ipc(h_engine.as_mut(), &mut || {}, IpcRequest::Eval { tab: Some(999), expr: "1".into() });
+    assert_eq!(head_bad.error, live_bad.error, "Drift 8 parity: headless must reject nonexistent tab before CDP");
+    assert_eq!(cdp_calls(&h_replay).len(), h_before, "Drift 8 parity: 0 CDP emitted for unknown tab");
 }
 
-/// Drift 9 [accidental]: no-active-tab error wording for page ops and `Close`.
+/// Drift 9 [unified]: no-active-tab error wording for page ops and `Close` matches across live and headless.
 #[test]
 fn drift_09_no_active_tab_wording() {
     let (mut rt, _) = app(vec![]);
@@ -1290,20 +1271,16 @@ fn drift_09_no_active_tab_wording() {
 
     let live_no_tab = send_live(&mut rt, IpcRequest::Eval { tab: None, expr: "1".into() }).try_recv().unwrap();
     let (head_no_tab, _) = world.handle_ipc(h_engine.as_mut(), &mut || {}, IpcRequest::Eval { tab: None, expr: "1".into() });
-    assert_eq!(live_no_tab.error.as_deref(), Some("no active tab"), "Drift 9: live Eval no-tab wording (if D2 unified this, convert to a parity assertion)");
-    assert_eq!(
-        head_no_tab.error.as_deref(),
-        Some("no active tab; run `goto <url>` first"),
-        "Drift 9: headless Eval no-tab wording (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(live_no_tab.error.as_deref(), Some("no active tab"));
+    assert_eq!(head_no_tab.error, live_no_tab.error, "Drift 9 parity: no-active-tab page op wording must match");
 
     let live_no_close = send_live(&mut rt, IpcRequest::Close { tab: None }).try_recv().unwrap();
     let (head_no_close, _) = world.handle_ipc(h_engine.as_mut(), &mut || {}, IpcRequest::Close { tab: None });
-    assert_eq!(live_no_close.error.as_deref(), Some("no active tab to close"), "Drift 9: live Close no-tab wording (if D2 unified this, convert to a parity assertion)");
-    assert_eq!(head_no_close.error.as_deref(), Some("no active tab"), "Drift 9: headless Close no-tab wording (if D2 unified this, convert to a parity assertion)");
+    assert_eq!(live_no_close.error.as_deref(), Some("no active tab to close"));
+    assert_eq!(head_no_close.error, live_no_close.error, "Drift 9 parity: no-active-tab Close wording must match");
 }
 
-/// Drift 10 [accidental]: timeout wording (`PAGE_TIMEOUT` live vs 3 distinct strings headless).
+/// Drift 10 [unified]: timeout wording (`PAGE_TIMEOUT`) matches across live and headless for `Goto` and `Wait`.
 #[test]
 fn drift_10_timeouts_wording() {
     let (mut rt, _) = app(vec![]);
@@ -1313,23 +1290,21 @@ fn drift_10_timeouts_wording() {
     assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://a.example/", "A").ok);
 
     let timeout_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://slow.example/".into(), timeout_ms: 100 });
-    assert_eq!(
-        wait_for_reply(&mut rt, &timeout_rx, Duration::from_secs(3)).error.as_deref(),
-        Some(PAGE_TIMEOUT),
-        "Drift 10: live Goto timeout uses PAGE_TIMEOUT (if D2 unified this, convert to a parity assertion)"
+    let live_goto_to = wait_for_reply(&mut rt, &timeout_rx, Duration::from_secs(3));
+    assert_eq!(live_goto_to.error.as_deref(), Some(PAGE_TIMEOUT));
+
+    let (head_goto_to, _) = world.handle_ipc(
+        h_engine.as_mut(),
+        &mut || std::thread::sleep(Duration::from_millis(5)),
+        IpcRequest::Goto { tab: Some(1), url: "https://slow.example/".into(), timeout_ms: 100 },
     );
-    let head_load_timeout = world.wait_load(h_engine.as_mut(), &mut || std::thread::sleep(Duration::from_millis(2)), 1, Duration::from_millis(12)).unwrap_err();
-    assert_eq!(head_load_timeout, "page load timed out", "Drift 10: headless wait_load wording (if D2 unified this, convert to a parity assertion)");
-    let head_cdp_timeout = world.wait_cdp(h_engine.as_mut(), &mut || std::thread::sleep(Duration::from_millis(2)), 999, Duration::from_millis(12)).unwrap_err();
-    assert_eq!(head_cdp_timeout, "CDP command timed out", "Drift 10: headless wait_cdp wording (if D2 unified this, convert to a parity assertion)");
+    assert_eq!(head_goto_to.error, live_goto_to.error, "Drift 10 parity: headless Goto timeout must use PAGE_TIMEOUT");
 
     let live_wait_rx = send_live(&mut rt, IpcRequest::Wait { tab: Some(live_tab), spec: WaitSpec::Selector { selector: "#never".into() }, timeout_ms: 100 });
-    assert_eq!(
-        wait_for_reply(&mut rt, &live_wait_rx, Duration::from_secs(2)).error.as_deref(),
-        Some(PAGE_TIMEOUT),
-        "Drift 10: live Wait timeout uses PAGE_TIMEOUT (if D2 unified this, convert to a parity assertion)"
-    );
-    let (head_wait_timeout, _) = headless_run_cdp(
+    let live_wait_to = wait_for_reply(&mut rt, &live_wait_rx, Duration::from_secs(2));
+    assert_eq!(live_wait_to.error.as_deref(), Some(PAGE_TIMEOUT));
+
+    let (head_wait_to, _) = headless_run_cdp(
         &mut world,
         h_engine.as_mut(),
         &h_replay,
@@ -1339,14 +1314,10 @@ fn drift_10_timeouts_wording() {
             (true, eval_result(serde_json::json!(false)))
         },
     );
-    assert_eq!(
-        head_wait_timeout.error.as_deref(),
-        Some("timed out waiting for condition"),
-        "Drift 10: headless Wait wording (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(head_wait_to.error, live_wait_to.error, "Drift 10 parity: headless Wait timeout must use PAGE_TIMEOUT");
 }
 
-/// Drift 11 [accidental]: `Goto` `TabInfo.loading` ordering (`true` live before `tab.loading = false` vs `false` headless).
+/// Drift 11 [unified]: `Goto` `TabInfo.loading` is `false` in both live and headless.
 #[test]
 fn drift_11_goto_tab_info_loading_order() {
     let (mut rt, live_replay) = app(vec![]);
@@ -1360,16 +1331,12 @@ fn drift_11_goto_tab_info_loading_order() {
     settle(&mut rt);
     let live_info: TabInfo = serde_json::from_value(live_rx.try_recv().unwrap().data.unwrap()).unwrap();
     let head_info: TabInfo = serde_json::from_value(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://one.example/", "One").data.unwrap()).unwrap();
-    assert_eq!(
-        (live_info.loading, head_info.loading),
-        (true, false),
-        "Drift 11: live Goto replies loading=true vs headless loading=false (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!((live_info.loading, head_info.loading), (false, false), "Drift 11 parity: both live and headless Goto reply with loading=false");
 }
 
-// ---- Section C (continued): Drifts 12–20 & intentional environment differences ------------------
+// ---- Section C (continued): Unified Drifts 12–20 & intentional environment differences ----------
 
-/// Drift 12 [accidental]: `Close` next active tab (deterministic neighbour live vs `HashMap::keys().next()` headless).
+/// Drift 12 [unified]: `Close` deterministically selects close-neighbour (next, else previous) in both live and headless.
 #[test]
 fn drift_12_close_next_active_tab_deterministic_vs_hashmap() {
     let (mut rt, _) = app(vec![]);
@@ -1378,49 +1345,34 @@ fn drift_12_close_next_active_tab_deterministic_vs_hashmap() {
     let t3 = open_live_tab(&mut rt, "https://three.example/");
     assert!(send_live(&mut rt, IpcRequest::Focus { tab: t2 }).try_recv().unwrap().ok);
     assert!(send_live(&mut rt, IpcRequest::Close { tab: Some(t2) }).try_recv().unwrap().ok);
-    assert_eq!(
-        rt.state.b.current().active,
-        Some(TabId(t3)),
-        "Drift 12: live Close deterministically selects next neighbour (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(rt.state.b.current().active, Some(TabId(t3)), "Drift 12 parity: live Close selects next neighbour");
 
-    // Early-exits as soon as 2 distinct next tabs are observed across fresh HashMap seeds.
-    let mut seen_next = std::collections::BTreeSet::new();
+    // Headless matches live deterministically across 32 fresh HashMap seeds:
+    // closing middle tab 2 selects next neighbour 3; closing last tab 4 selects previous neighbour 3.
     for _ in 0..32 {
-        let (mut eng, rep) = Replay::shared(vec![]);
+        let (mut eng, _) = Replay::shared(vec![]);
         let mut w = HeadlessWorld::new("https://search.example/?q={}".into());
         for tab in 1..=4u64 {
-            let mut turn_i = 0usize;
-            let r = rep.clone();
             let (resp, _) = w.handle_ipc(
                 eng.as_mut(),
-                &mut || {
-                    turn_i += 1;
-                    if turn_i == 1 {
-                        r.borrow_mut().deliver(Event::Loading { tab, loading: true, back: false, forward: false, secure: true });
-                    } else if turn_i == 2 {
-                        r.borrow_mut().deliver(Event::Loading { tab, loading: false, back: false, forward: false, secure: true });
-                    }
-                },
+                &mut || {},
                 IpcRequest::Open { url: format!("https://t{tab}.example/"), space: None, private: false, background: false },
             );
             assert!(resp.ok);
         }
-        let (closed, _) = w.handle_ipc(eng.as_mut(), &mut || {}, IpcRequest::Close { tab: None });
-        assert_eq!(closed.data.unwrap()["closed"], 4);
-        let next = [1u64, 2, 3].into_iter().find(|&id| w.tab_info(id).is_some_and(|t| t.active)).unwrap();
-        seen_next.insert(next);
-        if seen_next.len() >= 2 {
-            break;
-        }
+        assert!(w.handle_ipc(eng.as_mut(), &mut || {}, IpcRequest::Focus { tab: 2 }).0.ok);
+        let (closed_mid, _) = w.handle_ipc(eng.as_mut(), &mut || {}, IpcRequest::Close { tab: Some(2) });
+        assert_eq!(closed_mid.data.unwrap()["closed"], 2);
+        assert!(w.tab_info(3).unwrap().active, "Drift 12 parity: closing tab 2 must deterministically select next neighbour 3");
+
+        assert!(w.handle_ipc(eng.as_mut(), &mut || {}, IpcRequest::Focus { tab: 4 }).0.ok);
+        let (closed_last, _) = w.handle_ipc(eng.as_mut(), &mut || {}, IpcRequest::Close { tab: None });
+        assert_eq!(closed_last.data.unwrap()["closed"], 4);
+        assert!(w.tab_info(3).unwrap().active, "Drift 12 parity: closing last tab 4 must deterministically select previous neighbour 3");
     }
-    assert!(
-        seen_next.len() >= 2,
-        "Drift 12: headless Close picks non-deterministic HashMap key, saw {seen_next:?} (if D2 unified this, convert to a parity assertion)"
-    );
 }
 
-/// Drift 13 [accidental]: premature `loading: false` guard (headless pre-set `tab.loading = true` bypasses 300 ms guard on turn 2).
+/// Drift 13 [unified]: premature `loading: false` before `loading: true` and 150 ms grace is ignored in both live and headless.
 #[test]
 fn drift_13_premature_loading_false_clock_independent() {
     let (mut h_engine, h_replay) = Replay::shared(vec![]);
@@ -1434,25 +1386,24 @@ fn drift_13_premature_loading_false_clock_independent() {
         &mut || {
             turn_n += 1;
             if turn_n == 2 {
+                // Premature loading=false (<150ms, before real loading=true) must be ignored!
                 r_early.borrow_mut().deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: true });
             } else if turn_n == 3 {
                 r_early.borrow_mut().deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: true });
+            } else if turn_n == 4 {
+                r_early.borrow_mut().deliver(Event::Title(1, "Early Real".into()));
+                r_early.borrow_mut().deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: true });
             }
         },
         IpcRequest::Goto { tab: Some(1), url: "https://early.example/".into(), timeout_ms: 1000 },
     );
-    assert!(
-        head_early.ok,
-        "Drift 13: headless entered settle on turn-2 loading=false, ignoring turn-3 loading=true (if D2 unified this, convert to a parity assertion)"
-    );
-    assert_eq!(
-        head_early.data.unwrap()["loading"],
-        true,
-        "Drift 13: turn-3 loading=true arrived during settle, proving settle began on turn 2 (if D2 unified this, convert to a parity assertion)"
-    );
+    assert!(head_early.ok, "{head_early:?}");
+    let info: TabInfo = serde_json::from_value(head_early.data.unwrap()).unwrap();
+    assert_eq!((info.loading, info.title.as_str()), (false, "Early Real"), "Drift 13 parity: headless waited for real loading=true -> loading=false");
+    assert!(turn_n >= 4, "Drift 13 parity: headless did not exit prematurely on turn 2");
 }
 
-/// Drift 14 [accidental]: unknown `space` on `Tabs` & `Open` errors live vs silently ignored headless.
+/// Drift 14 [unified]: unknown `space` on `Tabs` & `Open` fails with `"space '{x}' not found"` in both live and headless.
 #[test]
 fn drift_14_unknown_space_on_tabs_and_open() {
     let (mut rt, _) = app(vec![]);
@@ -1463,42 +1414,25 @@ fn drift_14_unknown_space_on_tabs_and_open() {
 
     let live_bad_tabs = send_live(&mut rt, IpcRequest::Tabs { space: Some("Nope".into()), all: false }).try_recv().unwrap();
     let (head_bad_tabs, _) = world.handle_ipc(h_engine.as_mut(), &mut || {}, IpcRequest::Tabs { space: Some("Nope".into()), all: false });
-    assert_eq!(
-        live_bad_tabs.error.as_deref(),
-        Some("space 'Nope' not found"),
-        "Drift 14: live Tabs rejects unknown space (if D2 unified this, convert to a parity assertion)"
-    );
-    assert!(
-        head_bad_tabs.ok && head_bad_tabs.data.unwrap().as_array().unwrap().len() == 1,
-        "Drift 14: headless Tabs ignores unknown space (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(live_bad_tabs.error.as_deref(), Some("space 'Nope' not found"));
+    assert_eq!(head_bad_tabs.error, live_bad_tabs.error, "Drift 14 parity: headless Tabs rejects unknown space");
+
+    let (head_ok_tabs, _) = world.handle_ipc(h_engine.as_mut(), &mut || {}, IpcRequest::Tabs { space: Some("Headless".into()), all: false });
+    assert!(head_ok_tabs.ok && head_ok_tabs.data.unwrap().as_array().unwrap().len() == 1);
 
     let live_bad_open = send_live(&mut rt, IpcRequest::Open { url: "https://two.example/".into(), space: Some("Nope".into()), private: false, background: false })
         .try_recv()
         .unwrap();
-    assert_eq!(
-        live_bad_open.error.as_deref(),
-        Some("space 'Nope' not found"),
-        "Drift 14: live Open rejects unknown space (if D2 unified this, convert to a parity assertion)"
-    );
-    let mut opened_2 = false;
-    let r_open2 = h_replay.clone();
     let (head_bad_open, _) = world.handle_ipc(
         h_engine.as_mut(),
-        &mut || {
-            if !opened_2 {
-                opened_2 = true;
-                let mut r = r_open2.borrow_mut();
-                r.deliver(Event::Loading { tab: 2, loading: true, back: false, forward: false, secure: true });
-                r.deliver(Event::Loading { tab: 2, loading: false, back: false, forward: false, secure: true });
-            }
-        },
+        &mut || {},
         IpcRequest::Open { url: "https://two.example/".into(), space: Some("Nope".into()), private: false, background: false },
     );
-    assert!(head_bad_open.ok, "Drift 14: headless Open ignores unknown space (if D2 unified this, convert to a parity assertion)");
+    assert_eq!(live_bad_open.error.as_deref(), Some("space 'Nope' not found"));
+    assert_eq!(head_bad_open.error, live_bad_open.error, "Drift 14 parity: headless Open rejects unknown space");
 }
 
-/// Drift 15 [accidental]: `Open { private: true }` opens private tab live vs silently returns `private: false` headless.
+/// Drift 15 [unified]: `Open { private: true }` opens private tab live and fails closed in headless.
 #[test]
 fn drift_15_open_private_silently_dropped_headless() {
     let (mut rt, _) = app(vec![]);
@@ -1508,34 +1442,22 @@ fn drift_15_open_private_silently_dropped_headless() {
     let live_priv = send_live(&mut rt, IpcRequest::Open { url: "https://priv.example/".into(), space: None, private: true, background: false })
         .try_recv()
         .unwrap();
-    assert_eq!(
-        live_priv.data.unwrap()["private"],
-        true,
-        "Drift 15: live Open honors private=true (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(live_priv.data.unwrap()["private"], true);
 
-    let mut opened = false;
-    let r_open = h_replay.clone();
     let (head_priv, _) = world.handle_ipc(
         h_engine.as_mut(),
-        &mut || {
-            if !opened {
-                opened = true;
-                let mut r = r_open.borrow_mut();
-                r.deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: true });
-                r.deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: true });
-            }
-        },
+        &mut || {},
         IpcRequest::Open { url: "https://priv.example/".into(), space: None, private: true, background: false },
     );
     assert_eq!(
-        head_priv.data.unwrap()["private"],
-        false,
-        "Drift 15: headless Open silently drops private=true (if D2 unified this, convert to a parity assertion)"
+        head_priv.error.as_deref(),
+        Some("private browsing is not supported in headless mode"),
+        "Drift 15 parity: headless Open private fails closed instead of silently dropping private=true"
     );
+    assert!(h_replay.borrow().sent.is_empty(), "Drift 15 parity: 0 commands sent when headless rejects private Open");
 }
 
-/// Drift 16 [accidental]: `Goto lointain://settings` times out live (`PAGE_TIMEOUT`, 0 Chromium nav) vs sends to Chromium headless.
+/// Drift 16 [unified]: `Goto lointain://settings` completes synchronously live (0 Chromium navs) and fails closed headless.
 #[test]
 fn drift_16_goto_native_lointain_settings() {
     let (mut rt, live_replay) = app(vec![]);
@@ -1543,21 +1465,27 @@ fn drift_16_goto_native_lointain_settings() {
     let mut world = HeadlessWorld::new("https://search.example/?q={}".into());
 
     let live_navs_before = live_replay.borrow().sent.iter().filter(|c| matches!(c, Command::Navigate { .. } | Command::CreateTab { .. })).count();
-    let live_native_rx = send_live(&mut rt, IpcRequest::Goto { tab: None, url: "lointain://settings".into(), timeout_ms: 1000 });
+    let live_native = send_live(&mut rt, IpcRequest::Goto { tab: None, url: "lointain://settings".into(), timeout_ms: 1000 })
+        .try_recv()
+        .expect("Drift 16 parity: live Goto lointain://settings must reply synchronously without GotoWait");
     let live_navs_after = live_replay.borrow().sent.iter().filter(|c| matches!(c, Command::Navigate { .. } | Command::CreateTab { .. })).count();
-    assert_eq!(live_navs_after, live_navs_before, "Drift 16: live Goto lointain://settings sends 0 Chromium navs (if D2 unified this, convert to a parity assertion)");
-    assert_eq!(
-        wait_for_reply(&mut rt, &live_native_rx, Duration::from_secs(3)).error.as_deref(),
-        Some(PAGE_TIMEOUT),
-        "Drift 16: live GotoWait on native tab times out with PAGE_TIMEOUT (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(live_navs_after, live_navs_before, "Drift 16 parity: live Goto lointain://settings sends 0 Chromium navs");
+    assert!(live_native.ok && live_native.data.unwrap()["url"] == "lointain://settings");
 
-    let head_native = headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "lointain://settings", "Settings");
-    assert!(head_native.ok, "Drift 16: headless forwards lointain://settings to Chromium (if D2 unified this, convert to a parity assertion)");
-    assert!(matches!(h_replay.borrow().sent.last(), Some(Command::CreateTab { url, .. }) if url == "lointain://settings"));
+    let (head_native, _) = world.handle_ipc(
+        h_engine.as_mut(),
+        &mut || {},
+        IpcRequest::Goto { tab: None, url: "lointain://settings".into(), timeout_ms: 1000 },
+    );
+    assert_eq!(
+        head_native.error.as_deref(),
+        Some("cannot open native lointain:// tab in headless mode"),
+        "Drift 16 parity: headless refuses lointain:// Goto"
+    );
+    assert!(h_replay.borrow().sent.is_empty(), "Drift 16 parity: headless sends 0 commands for lointain://");
 }
 
-/// Drift 17 [accidental]: page commands on `lointain://settings` refuse with 0 CDP live vs send CDP headless.
+/// Drift 17 [unified]: page commands on a `lointain://` tab refuse with 0 CDP in both live and headless.
 #[test]
 fn drift_17_page_commands_on_native_lointain_tab() {
     let (mut rt, live_replay) = app(vec![]);
@@ -1567,25 +1495,20 @@ fn drift_17_page_commands_on_native_lointain_tab() {
     let settings_tab = open_live_tab(&mut rt, "lointain://settings");
     let live_cdp_before = cdp_calls(&live_replay).len();
     let live_text = send_live(&mut rt, IpcRequest::Text { tab: Some(settings_tab), selector: None }).try_recv().unwrap();
-    assert_eq!(
-        live_text.error.as_deref(),
-        Some("cannot run page automation on native lointain://settings tab"),
-        "Drift 17: live refuses page ops on native lointain:// tab (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(live_text.error.as_deref(), Some("cannot run page automation on native lointain://settings tab"));
     assert_eq!(cdp_calls(&live_replay).len(), live_cdp_before);
 
-    assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "lointain://settings", "Settings").ok);
+    // Even if a headless tab navigates/redirects onto a lointain:// URL, shared check_automatable_tab blocks CDP.
+    assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://app.example/", "App").ok);
+    h_replay.borrow_mut().deliver(Event::Url(1, "lointain://settings".into()));
+    world.drain(h_engine.as_mut());
     let h_cdp_before = cdp_calls(&h_replay).len();
-    let (head_text, _) = headless_run_cdp(&mut world, h_engine.as_mut(), &h_replay, IpcRequest::Text { tab: Some(1), selector: None }, |_, _, _, _| {
-        (true, eval_result(serde_json::json!({ "ok": true, "text": "raw" })))
-    });
-    assert!(
-        head_text.ok && cdp_calls(&h_replay).len() == h_cdp_before + 1,
-        "Drift 17: headless sends CDP on lointain:// tab (if D2 unified this, convert to a parity assertion)"
-    );
+    let (head_text, _) = world.handle_ipc(h_engine.as_mut(), &mut || {}, IpcRequest::Text { tab: Some(1), selector: None });
+    assert_eq!(head_text.error, live_text.error, "Drift 17 parity: headless refuses page ops on native lointain:// tab");
+    assert_eq!(cdp_calls(&h_replay).len(), h_cdp_before, "Drift 17 parity: 0 CDP emitted on native tab");
 }
 
-/// Drift 18 [accidental]: `Event::OpenTab` (`target=_blank` / `window.open`) creates tab live vs dropped headless.
+/// Drift 18 [unified]: `Event::OpenTab` (`target=_blank` / `window.open`) creates a tab in both live and headless.
 #[test]
 fn drift_18_event_open_tab_dropped_headless() {
     let (mut rt, live_replay) = app(vec![]);
@@ -1597,23 +1520,18 @@ fn drift_18_event_open_tab_dropped_headless() {
     let live_tabs_before = rt.state.b.tabs.len();
     live_replay.borrow_mut().deliver(Event::OpenTab { from: live_tab, url: "https://popup.example/".into(), foreground: true, private: false });
     settle(&mut rt);
-    assert_eq!(
-        rt.state.b.tabs.len(),
-        live_tabs_before + 1,
-        "Drift 18: live creates tab on Event::OpenTab (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(rt.state.b.tabs.len(), live_tabs_before + 1);
 
     h_replay.borrow_mut().deliver(Event::OpenTab { from: 1, url: "https://popup.example/".into(), foreground: true, private: false });
     world.drain(h_engine.as_mut());
     let (h_tabs, _) = world.handle_ipc(h_engine.as_mut(), &mut || {}, IpcRequest::Tabs { space: None, all: false });
-    assert_eq!(
-        h_tabs.data.unwrap().as_array().unwrap().len(),
-        1,
-        "Drift 18: headless drain drops Event::OpenTab (if D2 unified this, convert to a parity assertion)"
-    );
+    let tabs = h_tabs.data.unwrap();
+    assert_eq!(tabs.as_array().unwrap().len(), 2, "Drift 18 parity: headless drain allocates new tab on Event::OpenTab");
+    assert_eq!(tabs[1]["url"], "https://popup.example/");
+    assert!(matches!(h_replay.borrow().sent.last(), Some(Command::CreateTab { tab: 2, url, .. }) if url == "https://popup.example/"));
 }
 
-/// Drift 19 [accidental]: `Event::LoadFailed*`, `Event::Crashed*`, and `Event::Closed` (idle and mid-`Goto`).
+/// Drift 19 [unified]: `LoadFailed*`, `Crashed*`, and `Closed` fail in-flight ops fast and update tab state in both live and headless.
 #[test]
 fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
     let (mut rt, live_replay) = app(vec![]);
@@ -1622,19 +1540,15 @@ fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
     let live_tab = open_live_tab(&mut rt, "https://origin.example/");
     assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://origin.example/", "Origin").ok);
 
-    // 1. Mid-Goto LoadFailed + loading=false: BOTH live and headless currently reply `ok: true`
-    //    because neither `ipc::on_loading` nor `HeadlessWorld::wait_load` checks `LoadFailed`!
-    //    D2 target: fail fast with `"page load failed: {error}"`.
+    // 1. Mid-Goto LoadFailedDetail + LoadFailed + loading=false: BOTH fail fast with "page load failed: ERR_NAME_NOT_RESOLVED".
     let live_fail_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://down.example/".into(), timeout_ms: 2000 });
     live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: false });
     live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: live_tab, url: "https://down.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
     live_replay.borrow_mut().deliver(Event::LoadFailed(live_tab, "https://down.example/".into()));
     live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: false });
     settle(&mut rt);
-    assert!(
-        live_fail_rx.try_recv().unwrap().ok,
-        "Drift 19: live Goto currently replies ok=true after LoadFailed + loading=false (if D2 unified this, assert page load failed error)"
-    );
+    let live_fail = live_fail_rx.try_recv().expect("live Goto fails fast on LoadFailed");
+    assert_eq!(live_fail.error.as_deref(), Some("page load failed: ERR_NAME_NOT_RESOLVED"));
     assert!(rt.state.recovery.contains_key(&TabId(live_tab)) && !rt.state.b.tab(TabId(live_tab)).unwrap().loading);
 
     let mut head_fail_turn = 0usize;
@@ -1654,79 +1568,82 @@ fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
         },
         IpcRequest::Goto { tab: Some(1), url: "https://down.example/".into(), timeout_ms: 1000 },
     );
-    assert!(
-        head_fail_resp.ok,
-        "Drift 19: headless Goto currently replies ok=true after LoadFailed + loading=false (if D2 unified this, assert page load failed error)"
-    );
+    assert_eq!(head_fail_resp.error, live_fail.error, "Drift 19 parity: headless Goto fails fast identically on LoadFailed");
+    assert!(!world.tab_info(1).unwrap().loading);
 
-    // 2. Mid-Goto Crashed + Closed on live: live records recovery and removes tab on Closed,
-    //    while an untagged (person) in-flight Goto does NOT fail fast on Closed (waits for timeout).
-    let live_closed_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://crash.example/".into(), timeout_ms: 1000 });
+    // 2. Mid-Goto Crashed: BOTH fail fast with "tab crashed".
+    let live_crash_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://crash.example/".into(), timeout_ms: 1000 });
     live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: true });
     settle(&mut rt);
     live_replay.borrow_mut().deliver(Event::CrashedDetail { tab: live_tab, status: "killed".into(), code: 9, error: "killed".into() });
     live_replay.borrow_mut().deliver(Event::Crashed(live_tab));
     settle(&mut rt);
-    assert!(
-        rt.state.recovery.contains_key(&TabId(live_tab)) && !rt.state.b.tab(TabId(live_tab)).unwrap().loading,
-        "Drift 19: live handles Event::Crashed + CrashedDetail (if D2 unified this, assert tab crashed error)"
+    let live_crash = live_crash_rx.try_recv().expect("live Goto fails fast on Crashed");
+    assert_eq!(live_crash.error.as_deref(), Some("tab crashed"));
+    assert!(rt.state.recovery.contains_key(&TabId(live_tab)) && !rt.state.b.tab(TabId(live_tab)).unwrap().loading);
+
+    let mut head_crash_sent = false;
+    let r_hc = h_replay.clone();
+    let (head_crash_resp, _) = world.handle_ipc(
+        h_engine.as_mut(),
+        &mut || {
+            if !head_crash_sent {
+                head_crash_sent = true;
+                let mut r = r_hc.borrow_mut();
+                r.deliver(Event::CrashedDetail { tab: 1, status: "killed".into(), code: 9, error: "killed".into() });
+                r.deliver(Event::Crashed(1));
+            }
+        },
+        IpcRequest::Goto { tab: Some(1), url: "https://crash.example/".into(), timeout_ms: 1000 },
     );
-    assert!(live_closed_rx.try_recv().is_err(), "Drift 19: live Goto stays pending on Crashed (if D2 unified this, assert tab crashed error)");
+    assert_eq!(head_crash_resp.error, live_crash.error, "Drift 19 parity: headless Goto fails fast identically on Crashed");
+    assert!(!world.tab_info(1).unwrap().loading);
+
+    // 3. Mid-Eval Closed on a person tab: BOTH fail fast with "tab closed" and remove the tab.
+    let live_eval_rx = send_live(&mut rt, IpcRequest::Eval { tab: Some(live_tab), expr: "1".into() });
     live_replay.borrow_mut().deliver(Event::Closed(live_tab));
     settle(&mut rt);
-    assert!(rt.state.b.tab(TabId(live_tab)).is_none(), "Drift 19: live removes tab on Event::Closed");
-    assert!(
-        live_closed_rx.try_recv().is_err(),
-        "Drift 19: untagged live Goto does not fail fast on Closed (if D2 unified this, assert tab closed error)"
-    );
-    assert_eq!(wait_for_reply(&mut rt, &live_closed_rx, Duration::from_secs(3)).error.as_deref(), Some(PAGE_TIMEOUT));
+    assert!(rt.state.b.tab(TabId(live_tab)).is_none());
+    assert_eq!(live_eval_rx.try_recv().expect("live Eval fails fast on Closed").error.as_deref(), Some("tab closed"));
 
-    // 3. Headless drain drops LoadFailed*, Crashed*, and Closed completely (leaving tab stuck loading=true).
-    h_replay.borrow_mut().deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: true });
-    world.drain(h_engine.as_mut());
-    h_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: 1, url: "https://origin.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
-    h_replay.borrow_mut().deliver(Event::LoadFailed(1, "ERR_NAME_NOT_RESOLVED".into()));
-    h_replay.borrow_mut().deliver(Event::CrashedDetail { tab: 1, status: "killed".into(), code: 9, error: "killed".into() });
-    h_replay.borrow_mut().deliver(Event::Crashed(1));
-    h_replay.borrow_mut().deliver(Event::Closed(1));
-    world.drain(h_engine.as_mut());
-    let info = world.tab_info(1).expect("Drift 19: headless drain drops LoadFailed*, Crashed*, and Closed (if D2 unified this, convert to a parity assertion)");
-    assert!(info.loading, "Drift 19: headless tab stays stuck loading=true (if D2 unified this, convert to a parity assertion)");
+    let mut head_closed_sent = false;
+    let r_hcl = h_replay.clone();
+    let (head_closed_resp, _) = world.handle_ipc(
+        h_engine.as_mut(),
+        &mut || {
+            if !head_closed_sent {
+                head_closed_sent = true;
+                r_hcl.borrow_mut().deliver(Event::Closed(1));
+            }
+        },
+        IpcRequest::Eval { tab: Some(1), expr: "1".into() },
+    );
+    assert_eq!(head_closed_resp.error.as_deref(), Some("tab closed"));
+    assert!(world.tab_info(1).is_none(), "Drift 19 parity: headless removes tab on Event::Closed");
 }
 
-/// Drift 20 [accidental]: `Open` returns synchronously live (0 load events) vs blocks in `wait_load` headless.
+/// Drift 20 [unified]: `Open` returns synchronously (0 load turns) in both live and headless.
 #[test]
 fn drift_20_open_synchronous_live_vs_wait_load_headless() {
     let (mut rt, _) = app(vec![]);
-    let (mut h_engine, h_replay) = Replay::shared(vec![]);
+    let (mut h_engine, _) = Replay::shared(vec![]);
     let mut world = HeadlessWorld::new("https://search.example/?q={}".into());
 
-    // Live Open replies immediately with zero Event::Loading delivered.
     let live_open = send_live(&mut rt, IpcRequest::Open { url: "https://sync.example/".into(), space: None, private: false, background: false })
         .try_recv()
-        .expect("Drift 20: live Open replies synchronously without waiting for load (if D2 unified this, convert to a parity assertion)");
+        .expect("Drift 20 parity: live Open replies synchronously");
     assert!(live_open.ok);
 
-    // Headless Open spins `turn` waiting for Event::Loading in `wait_load` before replying.
     let mut turns = 0usize;
-    let r_open = h_replay.clone();
     let (head_open, _) = world.handle_ipc(
         h_engine.as_mut(),
         &mut || {
             turns += 1;
-            if turns == 1 {
-                r_open.borrow_mut().deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: true });
-            } else if turns == 2 {
-                r_open.borrow_mut().deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: true });
-            }
         },
         IpcRequest::Open { url: "https://sync.example/".into(), space: None, private: false, background: false },
     );
     assert!(head_open.ok);
-    assert!(
-        turns >= 2,
-        "Drift 20: headless Open blocks in wait_load (took {turns} turns) instead of returning synchronously (if D2 unified this, convert to a parity assertion)"
-    );
+    assert_eq!(turns, 0, "Drift 20 parity: headless Open must reply synchronously with 0 wait_load turns");
 }
 
 /// Intentional environment differences preserved across live and headless adapters (Intentional #1–#5).
@@ -1751,18 +1668,9 @@ fn intentional_live_vs_headless_environment_differences() {
     assert!(!live_bg_info.active && rt.state.b.current().active == Some(TabId(live_tab)));
 
     assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://one.example/", "One").ok);
-    let mut opened_2 = false;
-    let r_open = h_replay.clone();
     let (head_bg, _) = world.handle_ipc(
         h_engine.as_mut(),
-        &mut || {
-            if !opened_2 {
-                opened_2 = true;
-                let mut r = r_open.borrow_mut();
-                r.deliver(Event::Loading { tab: 2, loading: true, back: false, forward: false, secure: true });
-                r.deliver(Event::Loading { tab: 2, loading: false, back: false, forward: false, secure: true });
-            }
-        },
+        &mut || {},
         IpcRequest::Open { url: "https://bg.example/".into(), space: None, private: false, background: true },
     );
     assert_eq!(head_bg.data.unwrap()["active"], true);
