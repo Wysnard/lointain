@@ -1,0 +1,34 @@
+$ sh verify/cargo-test.sh -q -p lointain --lib page_lifecycle::
+mutate app-page-lifecycle
+files crates/app/src/page_lifecycle.rs, crates/app/src/link_preview.rs
+planted 19 edits from the list you wrote.
+killed    19. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     19 of 19 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/app/src/page_lifecycle.rs:64  edit: detach_page_ui leaks site_info popover bound to departing tab. exit 101
+  killed    crates/app/src/page_lifecycle.rs:67  edit: detach_page_ui leaks zoom_popover bound to departing tab. exit 101
+  killed    crates/app/src/page_lifecycle.rs:72  edit: detach_page_ui leaks nav_history popover bound to departing tab. exit 101
+  killed    crates/app/src/page_lifecycle.rs:64  edit: detach_page_ui closes another tab's site_info popover. exit 101
+  killed    crates/app/src/page_lifecycle.rs:131  edit: sleep_live_page drops non-live guard and sends spurious CloseTab. exit 101
+  killed    crates/app/src/page_lifecycle.rs:138  edit: sleep_live_page drops tab-lifetime mute state instead of preserving it. exit 101
+  killed    crates/app/src/page_lifecycle.rs:172  edit: detach_for_hold holds broken recovery page instead of closing it. exit 101
+  killed    crates/app/src/page_lifecycle.rs:176  edit: detach_for_hold skips StopFinding before HoldTab. exit 101
+  killed    crates/app/src/page_lifecycle.rs:216  edit: install_restored_page skips detach_page_ui when no live page is attached. exit 101
+  killed    crates/app/src/page_lifecycle.rs:214  edit: install_restored_page leaves open LinkPreview over swapped/restored page. exit 101
+  killed    crates/app/src/page_lifecycle.rs:286  edit: rehome_pages wakes background tabs instead of leaving them asleep. exit 101
+  killed    crates/app/src/page_lifecycle.rs:390  edit: teardown_private_pages sends EndPrivate before releasing held private pages. exit 101
+  killed    crates/app/src/page_lifecycle.rs:380  edit: teardown_private_pages leaks active private LinkPreview past EndPrivate. exit 101
+  killed    crates/app/src/page_lifecycle.rs:457  edit: on_preview_event allows internal lointain:// URLs into preview. exit 101
+  killed    crates/app/src/page_lifecycle.rs:491  edit: on_preview_event records crash reports for stale preview keys. exit 101
+  killed    crates/app/src/page_lifecycle.rs:498  edit: on_preview_event Closed(LinkPreview) fails to restore focus. exit 101
+  killed    crates/app/src/page_lifecycle.rs:81  edit: restore_focus_after_link_preview ignores split-pane source_tab. exit 101
+  killed    crates/app/src/link_preview.rs:109  edit: LinkPreview::page_mut swaps url and title fields. exit 101
+  killed    crates/app/src/link_preview.rs:120  edit: QuickPreview::page_mut swaps url and title fields. exit 101

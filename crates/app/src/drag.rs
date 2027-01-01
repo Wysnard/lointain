@@ -719,8 +719,14 @@ impl State {
     }
 
     /// Gives the keys to the page on screen, making it first when needed; with no page here,
-    /// the browser takes them when a page had them (`had_page`).
+    /// the browser takes them when a page had them (`had_page`). A link preview over it comes
+    /// first ([`State::keys_to_link_preview`]).
     pub(crate) fn keys_to_page(&mut self, had_page: bool) {
+        let had_preview = self.link_preview.is_some();
+        if self.keys_to_link_preview() {
+            return;
+        }
+        let had_page = had_page || had_preview;
         match self.b.current().active {
             Some(a) if self.is_native_tab(a) => self.engine.send(lointain_engine::Command::FocusUi),
             Some(a) => {
@@ -795,7 +801,12 @@ impl State {
     /// restoring a Markers browser snapshot), closing any CEF pages no longer open and refocusing.
     pub fn undo_move(&mut self) {
         let moved_in = crate::migrate::can_take_back(self);
-        self.undo_move_inner();
+        // An open link preview had the keys: they are placed again even when the Undo asks for none.
+        let had_preview = self.link_preview.is_some();
+        let had_page = self.b.current().active.is_some();
+        if self.undo_move_inner() || had_preview {
+            self.keys_to_page(had_page || had_preview);
+        }
         if moved_in {
             crate::migrate::taken_back(self);
         }
@@ -808,20 +819,21 @@ impl State {
         self.settle_runs();
     }
 
-    fn undo_move_inner(&mut self) {
+    /// The Undo itself. Returns whether the page then on screen is to take the keys.
+    fn undo_move_inner(&mut self) -> bool {
         if !self.can_undo_move() {
             self.undo = None;
             self.toast.clear_source(lointain_core::toast::ToastSource::MoveTab);
-            return;
+            return false;
         }
-        let Some(u) = self.undo.take() else { return };
+        let Some(u) = self.undo.take() else { return false };
         self.dismiss_toast();
-        let had_page = self.b.current().active.is_some();
+        let mut keys = false;
         match u.kind {
             UndoKind::MoveTab { tab, from_space, placement, index, fallback_section, was_active } => {
-                let Some(sp) = self.b.space(from_space) else { return };
+                let Some(sp) = self.b.space(from_space) else { return false };
                 if self.b.tab(tab).is_none() {
-                    return;
+                    return false;
                 }
                 let (target, max_len) = match placement {
                     Placement::Pinned => (Placement::Pinned, sp.pinned.len()),
@@ -836,18 +848,18 @@ impl State {
                     },
                 };
                 if self.b.place_tab_at(tab, from_space, target, index.min(max_len)).is_err() {
-                    return;
+                    return false;
                 }
                 if self.b.active_space == from_space && was_active {
                     let _ = self.b.select_tab(tab);
                 }
                 self.dirty = true;
                 self.landed = Some(tab);
-                self.keys_to_page(had_page);
+                keys = true;
             }
             UndoKind::BulkMoveTabs { from_space, from_private, mut items, splits, was_active } => {
                 if !self.b.space(from_space).is_some_and(|sp| sp.private == from_private) {
-                    return;
+                    return false;
                 }
                 // Step 1: Move any items already residing in their original target list in
                 // `from_space` to the end of that list so non-moved tabs sit contiguously at
@@ -903,13 +915,11 @@ impl State {
                 }
                 self.prune_tab_selection();
                 self.dirty = true;
-                if was_active.is_some() {
-                    self.keys_to_page(had_page);
-                }
+                keys = was_active.is_some();
             }
             UndoKind::BulkCreateFolder { space, folder, private, mut origins, splits } => {
                 if !self.b.space(space).is_some_and(|sp| sp.private == private && sp.folder(folder).is_some()) {
-                    return;
+                    return false;
                 }
                 let _ = self.b.dissolve_folder(space, folder);
                 origins.sort_by_key(|it| it.index);
@@ -940,7 +950,7 @@ impl State {
             }
             UndoKind::BulkCloseTabs { space, private, entries, splits, was_active } => {
                 if !self.b.space(space).is_some_and(|sp| sp.private == private) {
-                    return;
+                    return false;
                 }
                 self.clear_way_for_undo();
                 let mut removed: Vec<(Tab, Placement, usize, Section)> = Vec::new();
@@ -966,18 +976,17 @@ impl State {
                 for sp in splits {
                     let _ = self.b.restore_split(space, sp);
                 }
-                self.bring_back_held(None);
+                // Chosen before its page comes back, so the page is known to land in view.
                 if self.b.active_space == space
                     && let Some(a) = was_active
                     && self.b.tab(a).is_some_and(|t| t.open)
                 {
                     let _ = self.b.select_tab(a);
                 }
+                self.bring_back_held(None);
                 self.prune_tab_selection();
                 self.dirty = true;
-                if was_active.is_some() {
-                    self.keys_to_page(had_page);
-                }
+                keys = was_active.is_some();
             }
             UndoKind::Snapshot { mut browser, .. } => {
                 browser.carry_jars_from(&self.b);
@@ -990,15 +999,14 @@ impl State {
                     .filter(|id| !browser.tab(*id).is_some_and(|t| t.open))
                     .collect();
                 for id in to_close {
-                    self.engine.send(lointain_engine::Command::CloseTab(id.0));
-                    self.forget_tab(id, browser.tab(id).is_some());
+                    self.close_and_forget_tab(id, browser.tab(id).is_some());
                 }
                 self.b = browser;
                 self.bring_back_held(None);
                 crate::spaces_footer::reveal_active(self);
                 self.dirty = true;
                 self.landed = u.landed;
-                self.keys_to_page(had_page);
+                keys = true;
             }
             UndoKind::HistoryRemoved { removed } => {
                 self.put_back_history(removed);
@@ -1006,15 +1014,15 @@ impl State {
             }
             UndoKind::ShelveFolder { archive, tabs, splits, was_active } => {
                 if let Ok((space, _, ids)) = self.b.restore_archived_folder(archive, self.b.active_space) {
-                    self.bring_back_held(Some(&ids));
                     let now = |id: TabId| tabs.iter().position(|t| *t == id).and_then(|i| ids.get(i).copied()).unwrap_or(id);
                     for sp in splits {
                         let _ = self.b.restore_split(space, lointain_core::Split { a: now(sp.a), b: now(sp.b), ..sp });
                     }
                     if let Some(a) = was_active.map(now).filter(|a| self.b.active_space == space && self.b.tab(*a).is_some_and(|t| t.open)) {
                         let _ = self.b.select_tab(a);
-                        self.keys_to_page(had_page);
+                        keys = true;
                     }
+                    self.bring_back_held(Some(&ids));
                     self.dirty = true;
                 }
             }
@@ -1031,29 +1039,20 @@ impl State {
                     self.closed_back_with_space(archive_id, back);
                     crate::spaces_footer::reveal_active(self);
                     self.dirty = true;
-                    if was_active_space {
-                        self.keys_to_page(had_page);
-                    }
+                    keys = was_active_space;
                 }
             }
             UndoKind::RestoreArchivedSpace { space_id, archive_id, archive_index, archived_at, .. } => {
                 let before: Vec<Tab> = self.b.space(space_id).into_iter().flat_map(|s| s.ordered()).filter_map(|t| self.b.tab(t).cloned()).collect();
                 if self.b.archive_space_with_id(space_id, archive_id, archived_at, Some(archive_index)).is_ok() {
-                    for (slot, tab) in before.iter().enumerate() {
-                        let id = tab.id;
-                        self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
-                        if self.pages.is_live(id) {
-                            self.hold_or_close(tab, slot);
-                        }
-                        self.forget_tab(id, false);
-                    }
+                    self.shelve_space_tabs(&before);
                     // What was typed in its pages since waits with it, as when it was let go.
                     self.held.went_with(archive_id);
                     self.held.seal();
                     self.closed_wait_with_space(space_id, archive_id);
                     crate::spaces_footer::reveal_active(self);
                     self.dirty = true;
-                    self.keys_to_page(had_page);
+                    keys = true;
                 }
             }
             UndoKind::ReorderSpaces { prev_order } => {
@@ -1071,6 +1070,7 @@ impl State {
                 }
             }
         }
+        keys
     }
 
     /// Advances the 480ms hover-to-expand timer on a collapsed folder during an active tab drag.

@@ -625,3 +625,62 @@ fn preview_events_replacement_self_close_and_late_events_stay_isolated_from_regu
     assert_eq!(rt.state.history, history_before);
     assert_state_invariants(&rt.state, "preview-isolation");
 }
+
+/// Regression (PR A3): unified preview event routing (`on_preview_event` + `dismiss_preview_by_key`)
+/// preserves `LinkPreviewEscape` focus restoration vs standalone `QuickPreview` close, lets
+/// `Event::OpenTab { from: preview_key, .. }` open real tabs normally, and records crash reports
+/// only for live previews (never stale preview keys).
+#[test]
+fn unified_preview_events_preserve_escape_open_tab_and_crash_report_boundaries() {
+    let (mut rt, replay) = app(vec![Step::Got(Event::Ready)]);
+    settle(&mut rt);
+
+    rt.state.open_tab("https://origin.example/home");
+    settle(&mut rt);
+    let regular = rt.state.b.current().active.unwrap();
+
+    // 1. Open both LinkPreview and QuickPreview simultaneously and confirm `OpenTab` from a preview
+    //    key passes through to regular tab creation rather than being swallowed.
+    deliver(&mut rt, &replay, Event::LinkPreview { from: regular.0, url: "https://lp.example/a".into(), private: false });
+    deliver(&mut rt, &replay, Event::OpenUrl("https://qp.example/a".into()));
+    let lp_key = rt.state.link_preview.as_ref().expect("link preview open").key;
+    let qp_key = rt.state.quick_preview.as_ref().expect("quick preview open").key;
+
+    deliver(&mut rt, &replay, Event::OpenTab { from: lp_key, url: "https://spawned-from-preview.example/".into(), foreground: false, private: false });
+    assert!(
+        rt.state.b.tabs.values().any(|t| t.url == "https://spawned-from-preview.example/"),
+        "OpenTab originating from a preview page must still create a real tab"
+    );
+
+    // 2. LinkPreviewEscape closes QuickPreview standalone (no FocusPage to main window), and closes
+    //    LinkPreview while restoring focus to `regular`.
+    let before_qp = replay.borrow().sent.len();
+    deliver(&mut rt, &replay, Event::LinkPreviewEscape { key: qp_key });
+    assert!(rt.state.quick_preview.is_none());
+    assert_eq!(replay.borrow().sent[before_qp..], vec![Command::CloseTab(qp_key)]);
+
+    let before_lp = replay.borrow().sent.len();
+    deliver(&mut rt, &replay, Event::LinkPreviewEscape { key: lp_key });
+    assert!(rt.state.link_preview.is_none());
+    assert_eq!(replay.borrow().sent[before_lp..], vec![Command::CloseTab(lp_key), Command::FocusPage(regular.0)]);
+
+    // 3. Stale CrashedDetail for dismissed preview records zero failure reports; live preview
+    //    CrashedDetail records a PageCrashed failure.
+    deliver(&mut rt, &replay, Event::CrashedDetail { tab: lp_key, status: "crashed".into(), code: 11, error: String::new() });
+    rt.update(|s, tx| lointain::report::open_feedback(s, tx));
+    assert!(
+        !rt.state.reports.card.as_ref().unwrap().report().text.contains("RECENT FAILURES"),
+        "stale preview CrashedDetail must record no crash report"
+    );
+    rt.state.reports.card = None;
+
+    deliver(&mut rt, &replay, Event::OpenUrl("https://qp-crash.example/".into()));
+    let qp2 = rt.state.quick_preview.as_ref().expect("second quick preview").key;
+    deliver(&mut rt, &replay, Event::CrashedDetail { tab: qp2, status: "crashed".into(), code: 11, error: String::new() });
+    rt.update(|s, tx| lointain::report::open_feedback(s, tx));
+    assert!(
+        rt.state.reports.card.as_ref().unwrap().report().text.contains("RECENT FAILURES"),
+        "live QuickPreview CrashedDetail must record a crash report"
+    );
+    assert_state_invariants(&rt.state, "unified-preview-boundaries");
+}

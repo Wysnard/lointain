@@ -53,6 +53,7 @@ pub mod native_apps;
 pub mod nav_history;
 pub mod overlay;
 pub mod page_ground;
+pub mod page_lifecycle;
 pub mod page_menu;
 pub mod pages;
 pub mod poke;

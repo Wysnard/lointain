@@ -375,11 +375,7 @@ impl State {
                 }
                 self.held.seal();
                 for &t in &closed {
-                    self.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
-                    if self.pages.is_live(t) {
-                        self.engine.send(Command::CloseTab(t.0));
-                    }
-                    self.forget_tab(t, false);
+                    self.close_and_forget_tab(t, false);
                 }
                 // Its logins go with it: cookies now, the jar's folder at the next start.
                 self.let_jar_go(jar);
@@ -596,7 +592,7 @@ impl State {
         self.hide_preview_overlay();
     }
 
-    pub(super) fn hide_preview_overlay(&mut self) {
+    pub(crate) fn hide_preview_overlay(&mut self) {
         if let Some((win_num, _, _)) = self.preview_cef_rect.take() {
             self.engine.host(Host::ShowPreview { host_window: win_num, tab: None, rect: [0.0; 4], corner_radius: crate::link_preview::CARD_RADIUS as f64 });
         }
@@ -677,21 +673,7 @@ impl State {
         };
         self.engine.send(Command::CloseTab(preview.key));
         self.hide_preview_overlay();
-
-        // Restore focus to the originating tab (or active page in the current space).
-        let target = preview
-            .source_tab
-            .filter(|id| self.b.tab(*id).is_some_and(|t| t.open && t.space == self.b.active_space))
-            .or(self.b.current().active);
-        if let Some(id) = target {
-            if self.is_native_tab(id) {
-                self.engine.send(Command::FocusUi);
-            } else {
-                self.engine.send(Command::FocusPage(id.0));
-            }
-        } else {
-            self.engine.send(Command::FocusUi);
-        }
+        self.restore_focus_after_link_preview(preview.source_tab);
         tx.animated();
         true
     }
@@ -728,7 +710,7 @@ impl State {
             }
             t.loading = preview.loading;
         }
-        self.promote_page(preview.key, id, preview.private, preview.jar, &clean, preview.secure);
+        self.promote_preview_page(preview.key, id, preview.private, preview.jar, &clean, preview.secure);
         if space != self.b.active_space {
             let _ = self.b.switch_space(space);
         }
@@ -744,16 +726,25 @@ impl State {
         Some(id)
     }
 
+    /// Closes an active standalone Quick Preview silently (without emitting extra focus commands).
+    pub(crate) fn close_quick_preview_quiet(&mut self) -> bool {
+        let had = if let Some(old) = self.quick_preview.take() {
+            self.engine.send(Command::CloseTab(old.key));
+            true
+        } else {
+            false
+        };
+        self.hide_quick_window();
+        had
+    }
+
     /// Opens an HTTP(S) URL received from another macOS app in the standalone lightweight browser
     /// window, always in the normal (non-private) profile so it stays isolated from Private Night.
     pub fn open_quick_preview(&mut self, url: &str, tx: &mut Tx) {
         if url::is_internal(url) || !lointain_core::link_preview::is_web_url(url) {
             return;
         }
-        if let Some(old) = self.quick_preview.take() {
-            self.engine.send(Command::CloseTab(old.key));
-        }
-        self.hide_quick_window();
+        self.close_quick_preview_quiet();
 
         let key = self.alloc_preview_key();
         let clean = url::strip_pdf_navpanes(url);
@@ -782,11 +773,9 @@ impl State {
     /// Closes the standalone lightweight external window without touching the main browser's tabs,
     /// spaces, session, or recents.
     pub fn dismiss_quick_preview(&mut self, tx: &mut Tx) -> bool {
-        let Some(quick) = self.quick_preview.take() else {
+        if !self.close_quick_preview_quiet() {
             return false;
-        };
-        self.engine.send(Command::CloseTab(quick.key));
-        self.hide_quick_window();
+        }
         tx.animated();
         true
     }
@@ -802,23 +791,6 @@ impl State {
         } else {
             Some(self.b.active_space)
         }
-    }
-
-    /// Turns a preview's live page (`from`) into tab `id`'s page, keeping its scroll and history,
-    /// when it lives in the tab's jar. Otherwise (the space it lands in has other logins) the
-    /// preview closes and the tab opens its address afresh in its own jar.
-    fn promote_page(&mut self, from: lointain_engine::TabKey, id: TabId, private: bool, jar: u64, url: &str, secure: bool) {
-        let made_in = if private { None } else { Some(lointain_core::JarId(jar)) };
-        if self.b.tab_jar(id) == made_in {
-            self.note_page_jar(id, made_in);
-            self.pages.set_secure(id, secure);
-            self.engine.send(Command::PromoteTab { from, to: id.0 });
-        } else {
-            self.engine.send(Command::CloseTab(from));
-            self.create_page(id, url::with_pdf_navpanes_hidden(url));
-        }
-        self.sleep.woke(id);
-        self.sync_tab_audio_mute(id);
     }
 
     /// Promotes the standalone lightweight external window into a real tab in a normal (non-private)
@@ -843,7 +815,7 @@ impl State {
             }
             t.loading = quick.loading;
         }
-        self.promote_page(quick.key, id, false, quick.jar, &clean, quick.secure);
+        self.promote_preview_page(quick.key, id, false, quick.jar, &clean, quick.secure);
         if space != self.b.active_space {
             let _ = self.b.switch_space(space);
         }

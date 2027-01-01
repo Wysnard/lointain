@@ -310,22 +310,6 @@ impl State {
         self.mirror_page_opens(jar.map_or(0, |j| j.0));
     }
 
-    /// Lets go every page whose tab now belongs to a space with another jar, and makes the ones
-    /// in view again at once, in their new jar. Call after tabs move between spaces (a drop, the
-    /// bar's "Move tab to", an undo). Returns how many pages it reopened or let go.
-    pub fn rehome_pages(&mut self) -> usize {
-        let moved: Vec<TabId> = self.pages.live_jars().filter(|&(id, jar)| self.b.tab(id).is_some() && self.b.tab_jar(id) != jar).map(|(id, _)| id).collect();
-        for &id in &moved {
-            crate::sleep::let_page_go(self, id);
-        }
-        let view = crate::sleep::in_view(self);
-        for id in view.into_iter().flatten().filter(|id| moved.contains(id)) {
-            self.ensure_engine_tab(id);
-            self.engine.send(Command::FocusPage(id.0));
-        }
-        moved.len()
-    }
-
     /// A move's toast: "Moved to Work · reloaded with Work's logins" when a page was open (it
     /// reloads in the new space's jar), the plain note when none was (nothing reloaded).
     pub(crate) fn moved_note(&self, note: String, dst: SpaceId, reloaded: bool) -> String {

@@ -1,9 +1,9 @@
 [
   {
-    "file": "crates/app/src/held.rs",
+    "file": "crates/app/src/page_lifecycle.rs",
     "find": "        if session_over || broken {\n            self.engine.send(Command::CloseTab(id.0));\n            return None;\n        }",
     "replace": "        if session_over || broken {\n            { let _ = (&(Command::CloseTab(id.0)),); };\n            return None;\n        }",
-    "why": "crates/app/src/held.rs:191 self.engine.send(Command::CloseTab(id.0)) does nothing"
+    "why": "crates/app/src/page_lifecycle.rs:150 self.engine.send(Command::CloseTab(id.0)) does nothing"
   },
   {
     "file": "crates/app/src/chatgpt.rs",
@@ -36,10 +36,10 @@
     "why": "crates/app/src/state/tabs.rs:259 self.ensure_engine_tab(id) does nothing"
   },
   {
-    "file": "crates/app/src/state/tabs.rs",
+    "file": "crates/app/src/page_lifecycle.rs",
     "find": "        if self.link_preview.as_ref().is_some_and(|p| p.private) {\n            self.close_link_preview_quiet();\n        }",
     "replace": "        if self.link_preview.as_ref().is_some_and(|p| p.private) {\n            {};\n        }",
-    "why": "crates/app/src/state/tabs.rs:596 self.close_link_preview_quiet() does nothing"
+    "why": "crates/app/src/page_lifecycle.rs:354 self.close_link_preview_quiet() does nothing"
   },
   {
     "file": "crates/app/src/state/bar.rs",

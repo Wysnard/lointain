@@ -1473,16 +1473,9 @@ impl State {
         self.landed = Some(tab);
         self.undo = Some(snap);
         self.notify_undo(note);
-        if was_active_here {
-            match self.b.current().active {
-                Some(a) if self.is_native_tab(a) => self.engine.send(Command::FocusUi),
-                Some(a) => {
-                    self.ensure_engine_tab(a);
-                    self.engine.send(Command::FocusPage(a.0));
-                }
-                None if had_page => self.engine.send(Command::FocusUi),
-                None => {}
-            }
+        // With a link preview open the keys are placed too: it stays only while its page does.
+        if was_active_here || self.link_preview.is_some() {
+            self.keys_to_page(had_page);
         } else if !self.bar_inline {
             self.focus_active_target();
         }
