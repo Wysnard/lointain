@@ -1066,6 +1066,10 @@ impl State {
         self.close_appearance_picker();
         self.copy_hint.on_private_ended();
         self.private_info_open = false;
+        // The tab switched to has the keys; a draft kept across it does not ask for them back.
+        if boundary == Boundary::TabSwitch {
+            self.folder_editor_lost_keys();
+        }
     }
 
     // ---- Escape, key routing, focus restoration & teardown execution ----------------------------
@@ -1404,14 +1408,14 @@ impl State {
 
     // ---- Focus restoration & teardown execution -------------------------------------------------
 
-    /// True when a kept duplicate `FolderEditor` belongs to the active Space and its field is drawn
-    /// where this window can focus it: not under Welcome or the Downloads view (which replaces the
+    /// True when a kept duplicate `FolderEditor` belongs to the active Space, its field had the keys
+    /// last (`FolderEditor::holds_keys`) and it is drawn where this window can focus it: not under Welcome or the Downloads view (which replaces the
     /// tab list), in the docked sidebar or an inline peek (a live peek is a window of its own).
     pub fn has_kept_folder_editor_in_active_space(&self) -> bool {
         !self.welcome.open
             && !self.downloads_drawer.open
             && (self.sidebar || (self.bar_inline && self.peek.is_visible()))
-            && self.folder_editor.as_ref().is_some_and(|ed| ed.space == self.b.active_space)
+            && self.folder_editor.as_ref().is_some_and(|ed| ed.holds_keys && ed.space == self.b.active_space)
     }
 
     /// Evaluates [`decide_focus_restore`] from a [`FocusClose`] builder and executes the resulting
@@ -1440,6 +1444,7 @@ impl State {
                     && let Some(ed) = &mut self.folder_editor
                 {
                     ed.input.focused = true;
+                    ed.holds_keys = true;
                 }
                 if cross_window {
                     self.restore_focus = Some((key.clone(), ring));
@@ -1458,9 +1463,11 @@ impl State {
             }
             // Keeping an empty Space's focus is the old `keys_to_page`, which also makes the page.
             FocusTarget::PageOrUi { preferred_tab: None, focus_ui_if_empty: false } => {
+                self.folder_editor_lost_keys();
                 self.keys_to_page(self.b.current().active.is_some());
             }
             FocusTarget::PageOrUi { preferred_tab, focus_ui_if_empty } => {
+                self.folder_editor_lost_keys();
                 self.focus_active_page_or_ui(preferred_tab, focus_ui_if_empty);
             }
         }
@@ -1532,6 +1539,9 @@ impl State {
                 closed |= self.cancel_space_reorder();
             }
             Teardown::SpaceReorderStart | Teardown::PageFocused => {
+                if trigger == Teardown::PageFocused {
+                    self.folder_editor_lost_keys();
+                }
                 closed |= self.hover_preview.dismiss_hard();
                 self.close_appearance_picker();
                 closed |= self.copy_hint.dismiss_clear_interaction();
@@ -1546,7 +1556,8 @@ impl State {
             Teardown::SidebarBackgroundClick | Teardown::OpenNativePage => {
                 self.close_appearance_picker();
             }
-            Teardown::TabNavigate | Teardown::NavHistoryJump | Teardown::ForegroundTabOpened => {}
+            Teardown::ForegroundTabOpened => self.folder_editor_lost_keys(),
+            Teardown::TabNavigate | Teardown::NavHistoryJump => {}
         }
 
         closed

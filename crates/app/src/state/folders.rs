@@ -111,6 +111,7 @@ impl State {
                 && cur.initial_tabs == initial_tabs
             {
                 tx.focus_when_shown("folder-editor-input", false);
+                self.folder_editor_took_keys();
                 tx.animated();
                 return;
             }
@@ -134,9 +135,24 @@ impl State {
             initial_tabs,
             input,
             error: None,
+            holds_keys: true,
         });
         tx.focus_when_shown("folder-editor-input", false);
         tx.animated();
+    }
+
+    /// The folder field got the keys (focused, or typed in).
+    pub(crate) fn folder_editor_took_keys(&mut self) {
+        if let Some(ed) = &mut self.folder_editor {
+            ed.holds_keys = true;
+        }
+    }
+
+    /// A page has the keys now, so a kept draft no longer asks for them back.
+    pub(crate) fn folder_editor_lost_keys(&mut self) {
+        if let Some(ed) = &mut self.folder_editor {
+            ed.holds_keys = false;
+        }
     }
 
     /// Commits the inline sidebar folder editor. Returns `true` on success, `false` on validation error.
@@ -146,6 +162,7 @@ impl State {
         if name.is_empty() {
             if let Some(cur) = &mut self.folder_editor {
                 cur.error = Some("Enter a folder name.".into());
+                cur.holds_keys = true;
             }
             tx.focus("folder-editor-input", false);
             return false;
@@ -165,6 +182,7 @@ impl State {
             Err(lointain_core::Refused::DuplicateFolderName) => {
                 if let Some(cur) = &mut self.folder_editor {
                     cur.error = Some("Choose a different folder name.".into());
+                    cur.holds_keys = true;
                 }
                 tx.focus("folder-editor-input", false);
                 tx.animated();

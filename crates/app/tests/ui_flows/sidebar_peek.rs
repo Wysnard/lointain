@@ -535,6 +535,7 @@ fn nested_escape_priorities_inside_peek_including_cef_escape_signal() {
             initial_tabs: vec![],
             input: rune::TextEdit::new("Research"),
             error: None,
+            holds_keys: true,
         });
     });
     send_key(&mut rt, Key::Escape, Mods::default());

@@ -271,6 +271,7 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
         initial_tabs: vec![],
         input: rune::TextEdit::new("Docs"),
         error: None,
+        holds_keys: true,
     });
     rt.state.welcome.open = true;
     rt.state.settings.recording_key = Some("bar.open".into());
@@ -1655,6 +1656,7 @@ fn space_tab_switch_and_private_boundary_teardown() {
             initial_tabs: vec![],
             input: rune::TextEdit::new("Draft"),
             error: None,
+            holds_keys: true,
         });
 
         rt.state.select(other);
@@ -1685,6 +1687,7 @@ fn space_tab_switch_and_private_boundary_teardown() {
             initial_tabs: vec![],
             input: rune::TextEdit::new("Folder"),
             error: None,
+            holds_keys: true,
         });
         rt.state.confirm = Some(lointain::confirm::SpaceConfirm::Archive { space: sp1, return_focus: None });
 
@@ -1765,6 +1768,7 @@ fn supporting_surfaces_coexistence_and_teardown() {
             initial_tabs: vec![],
             input: rune::TextEdit::new("X"),
             error: None,
+            holds_keys: true,
         });
         rt.state.renaming = Some((sp, rune::TextEdit::new("Y")));
         rt.state.creating_space = Some(rune::TextEdit::new("Z"));
@@ -2928,4 +2932,115 @@ fn closing_the_bar_gives_the_page_the_keys_when_the_kept_folder_field_is_not_dra
             "{case}: the page gets the keys back, as it does without a draft"
         );
     }
+}
+
+/// A draft left behind does not take the keys from a page that has had them since.
+#[test]
+fn a_kept_folder_draft_asks_for_the_keys_back_only_while_its_field_had_them_last() {
+    let draft = |rt: &mut rune::Runtime<State>| {
+        let sp = rt.state.b.active_space;
+        rt.state.b.create_folder(sp, "Work", Section::Regular, &[]).expect("seed Work folder");
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
+        rt.update(|s, tx| {
+            s.commit_folder_editor(tx);
+        });
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.has_kept_folder_editor_in_active_space(), "a fresh draft has the keys");
+    };
+    type Left = fn(&mut rune::Runtime<State>);
+    let ways: [(&str, Left); 4] = [
+        ("a press in the page", |rt| {
+            rt.update(|s, _| {
+                s.dismiss_for_teardown(lointain::surfaces::Teardown::PageFocused);
+            });
+        }),
+        ("a new foreground tab from the page", |rt| {
+            rt.update(|s, _| {
+                s.dismiss_for_teardown(lointain::surfaces::Teardown::ForegroundTabOpened);
+            });
+        }),
+        ("a tab switch", |rt| {
+            let active = rt.state.b.current().active;
+            let other = rt.state.b.current().ordered().find(|&t| Some(t) != active).expect("a second tab");
+            rt.update(|s, _| s.select(other));
+        }),
+        ("an address run from the bar", |rt| {
+            rt.update(|s, tx| s.open_bar(BarMode::Edit, tx));
+            rt.state.bar.query = rune::TextEdit::new("https://example.org/next");
+            let enter = KeyEvent { key: Key::Enter, mods: Mods::default() };
+            rt.update(|s, tx| assert!(lointain::bar::on_key(s, &enter, tx)));
+            assert!(!rt.state.bar.open);
+        }),
+    ];
+    for (case, leave) in ways {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        draft(&mut rt);
+        leave(&mut rt);
+        assert!(rt.state.folder_editor.is_some(), "{case}: the draft stays");
+        let active = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.state.restore_focus = None;
+        let before = replay.borrow().sent.len();
+        let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
+        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+        assert_eq!(rt.state.restore_focus, None, "{case}: the draft must not take the keys");
+        assert!(
+            replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)),
+            "{case}: the page gets them back"
+        );
+
+        // Going back to the field gives it the claim again: by focusing it,
+        rt.update(|_, tx| tx.blur());
+        rt.frame(1.0 / 60.0);
+        rt.update(|_, tx| tx.focus("folder-editor-input", false));
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.has_kept_folder_editor_in_active_space(), "{case}: focused again, so it has the keys");
+        // or by typing in it, when Rune never saw it lose focus (the page is another window).
+        rt.update(|s, _| {
+            s.dismiss_for_teardown(lointain::surfaces::Teardown::PageFocused);
+        });
+        press(&mut rt, Key::Text("s".into()));
+        assert!(rt.state.has_kept_folder_editor_in_active_space(), "{case}: typed in, so it has the keys");
+    }
+}
+
+#[test]
+fn giving_the_keys_back_to_a_kept_folder_draft_scrolls_its_field_into_view() {
+    let size = (1000.0, 560.0);
+    let mut rt = main_runtime(
+        |s| {
+            for i in 0..40 {
+                s.open_tab(&format!("https://example.org/{i}"));
+            }
+        },
+        size,
+    );
+    let sp = rt.state.b.active_space;
+    rt.state.b.create_folder(sp, "Work", Section::Regular, &[]).expect("seed Work folder");
+    rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+    rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
+    rt.update(|s, tx| {
+        s.commit_folder_editor(tx);
+    });
+    for _ in 0..30 {
+        rt.frame(1.0 / 30.0);
+    }
+    let field_y = |rt: &rune::Runtime<State>| rect_of(rt, "folder-editor-input").map(|r| r[1]);
+    rt.update(|_, tx| tx.scroll_into_view(format!("tab-{}", 1)));
+    let tail = rt.state.b.current().active.unwrap();
+    rt.update(|_, tx| tx.scroll_into_view(format!("tab-{}", tail.0)));
+    for _ in 0..60 {
+        rt.frame(1.0 / 30.0);
+    }
+    assert!(field_y(&rt).is_none_or(|y| y < 0.0 || y > size.1), "precondition: field scrolled away, at {:?}", field_y(&rt));
+    rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
+    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+    for _ in 0..60 {
+        rt.frame(1.0 / 30.0);
+    }
+    assert!(field_y(&rt).is_some_and(|y| y >= 0.0 && y < size.1), "field has the keys on screen, at {:?}", field_y(&rt));
 }

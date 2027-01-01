@@ -645,6 +645,10 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= nav_history::poll(s, clock, tx);
     changed |= sleep::poll(s, clock, tx);
     if let Some((key, ring)) = s.restore_focus.take() {
+        // The keys never go to a folder field scrolled out of sight.
+        if key == "folder-editor-input" {
+            tx.scroll_into_view(key.clone());
+        }
         tx.focus(key, ring);
     }
     changed |= ipc::poll(s, tx);

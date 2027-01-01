@@ -113,6 +113,9 @@ pub struct FolderEditor {
     pub input: TextEdit,
     /// Inline validation error (cleared on edit).
     pub error: Option<String>,
+    /// The field had the keys last: no page has taken them since. Only then does closing a modal
+    /// over a kept draft give them back to it.
+    pub holds_keys: bool,
 }
 
 /// Where the page windows are: the active tab's (none: no page) and a split partner's.

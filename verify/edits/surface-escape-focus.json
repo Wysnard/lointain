@@ -166,5 +166,53 @@
     "find": "(self.bar_inline && self.peek.is_visible())",
     "replace": "self.peek.is_visible()",
     "why": "returns focus to a folder field in a peek window of its own"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "ed.holds_keys && ed.space == self.b.active_space",
+    "replace": "ed.space == self.b.active_space",
+    "why": "gives the keys to a forgotten draft after a page has had them"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "                if trigger == Teardown::PageFocused {\n                    self.folder_editor_lost_keys();\n",
+    "replace": "                if trigger == Teardown::PageFocused {\n",
+    "why": "keeps the draft's claim after a press in the page"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            Teardown::ForegroundTabOpened => self.folder_editor_lost_keys(),",
+    "replace": "            Teardown::ForegroundTabOpened => {}",
+    "why": "keeps the draft's claim after the page opens a foreground tab"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "        if boundary == Boundary::TabSwitch {\n            self.folder_editor_lost_keys();\n",
+    "replace": "        if boundary == Boundary::TabSwitch {\n",
+    "why": "keeps the draft's claim across a tab switch"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "                self.folder_editor_lost_keys();\n                self.focus_active_page_or_ui(preferred_tab, focus_ui_if_empty);\n",
+    "replace": "                self.focus_active_page_or_ui(preferred_tab, focus_ui_if_empty);\n",
+    "why": "keeps the draft's claim after the bar sends the keys to a page"
+  },
+  {
+    "file": "crates/app/src/view/sidebar.rs",
+    "find": "            if focused {\n                s.folder_editor_took_keys();\n",
+    "replace": "            if focused {\n",
+    "why": "loses the claim when the field is focused again"
+  },
+  {
+    "file": "crates/app/src/view/sidebar.rs",
+    "find": "        .on_input_change(|s: &mut State, tx| {\n            s.folder_editor_took_keys();\n",
+    "replace": "        .on_input_change(|s: &mut State, tx| {\n",
+    "why": "loses the claim when the field is typed in again"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "        if key == \"folder-editor-input\" {\n            tx.scroll_into_view(key.clone());\n        }\n",
+    "replace": "",
+    "why": "gives the keys to a folder field scrolled out of sight"
   }
 ]
