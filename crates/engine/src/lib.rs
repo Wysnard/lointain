@@ -35,6 +35,7 @@ pub fn jars_with_history(root: &std::path::Path) -> Vec<u64> {
 pub fn jar_seed_failures() -> Vec<u64> {
     jars::take_seed_failures()
 }
+mod page;
 mod page_menu;
 mod recovery;
 mod site_cdp;
@@ -138,35 +139,30 @@ pub(crate) fn is_silenced_key(key: TabKey) -> bool {
 }
 
 /// The pages an agent's run works in ([`seam::Host::RunTabs`]): they download nothing, open no
-/// window of their own, and out of view ask the person for nothing. The second set holds the
-/// kept pages of closed ones, which the app's list does not name.
+/// window of their own, and out of view ask the person for nothing.
 static RUN_TABS: Mutex<std::collections::BTreeSet<TabKey>> = Mutex::new(std::collections::BTreeSet::new());
-static HELD_RUN_TABS: Mutex<std::collections::BTreeSet<TabKey>> = Mutex::new(std::collections::BTreeSet::new());
-/// The pages a run left that the person has been shown since ([`seam::Host::RunLeft`]): a download
-/// the run started may still be on its way, so they save nothing until the person clicks or types
-/// in them, or sends them somewhere (`true` once they have).
+/// The pages that save nothing until the person clicks or types in them, or sends them somewhere
+/// (`true` once they have): those a run left that the person has been shown since
+/// ([`seam::Host::RunLeft`]), whose download may still be on its way, and the kept pages of closed
+/// tabs that saved nothing, which the app's list does not name.
 static LEFT_TABS: Mutex<std::collections::BTreeMap<TabKey, bool>> = Mutex::new(std::collections::BTreeMap::new());
-/// Last protected security/policy main-frame load error per tab (e.g. certificate error or unsafe
-/// port) that Chromium handles with its own interstitial instead of Lointain's recovery screen.
-/// Cleared on next navigation, load end, or tab close so `poke`'s `wait-loaded` gate can fail loudly.
-static LAST_LOAD_ERROR: Mutex<std::collections::BTreeMap<TabKey, String>> = Mutex::new(std::collections::BTreeMap::new());
 
 pub(crate) fn record_load_error(key: TabKey, err: String) {
-    LAST_LOAD_ERROR.lock().unwrap().insert(key, err);
+    page::update(key, |p| p.load_error = Some(err));
 }
 
 pub(crate) fn clear_load_error(key: TabKey) {
-    LAST_LOAD_ERROR.lock().unwrap().remove(&key);
+    page::existing(key, |p| p.load_error = None);
 }
 
 /// Last Chromium main-frame security/policy load error on `key`, if any (dev/test gate helper).
 pub fn last_load_error(key: TabKey) -> Option<String> {
-    LAST_LOAD_ERROR.lock().unwrap().get(&key).cloned()
+    page::existing(key, |p| p.load_error.clone()).flatten()
 }
 
 pub(crate) fn set_left_tabs(tabs: Vec<TabKey>) {
     let mut left = LEFT_TABS.lock().unwrap();
-    left.retain(|k, _| tabs.contains(k));
+    left.retain(|k, _| is_held_key(*k) || tabs.contains(k));
     for t in tabs {
         left.entry(t).or_insert(false);
     }
@@ -211,15 +207,19 @@ pub(crate) fn set_run_tabs(tabs: Vec<TabKey>) {
 
 /// Whether an agent's run works in `key`'s page.
 pub fn is_run_tab(key: TabKey) -> bool {
-    RUN_TABS.lock().unwrap().contains(&key) || HELD_RUN_TABS.lock().unwrap().contains(&key)
+    RUN_TABS.lock().unwrap().contains(&key)
 }
 
-/// A page that takes another key takes being a run's with it.
-fn rekey_run_tab(from: TabKey, to: TabKey) {
-    let was = saves_nothing(from);
-    HELD_RUN_TABS.lock().unwrap().remove(&from);
-    if was && is_held_key(to) {
-        HELD_RUN_TABS.lock().unwrap().insert(to);
+/// A page that takes another key takes what the person did with it along. One that saved nothing
+/// when it was closed still saves nothing once it is back.
+fn rekey_left_tab(from: TabKey, to: TabKey) {
+    let closing_restricted = is_held_key(to) && saves_nothing(from);
+    let mut left = LEFT_TABS.lock().unwrap();
+    if let Some(acted) = left.remove(&from) {
+        left.insert(to, acted);
+    }
+    if closing_restricted {
+        left.insert(to, false);
     }
 }
 
@@ -1442,14 +1442,11 @@ thread_local! {
     /// Each space's cookie jar that has a page made, by jar number (never 0: the original
     /// profile is Chromium's global context). Made on first use, kept until the jar is dropped.
     static JARS: RefCell<HashMap<u64, RequestContext>> = RefCell::new(HashMap::new());
-    /// Pages asked for in a jar whose profile Chromium is still setting up, by jar: a page made
-    /// before its profile is ready never loads its first address. Made when it is
-    /// ([`JarReady`]). A jar is listed here from the moment its context is asked for.
-    static JAR_WAIT: RefCell<HashMap<u64, Vec<(TabKey, String)>>> = RefCell::new(HashMap::new());
-    /// Pages asked for in a jar that is held ([`hold_jar`]), by jar.
-    static HELD: RefCell<HashMap<u64, Vec<(TabKey, String)>>> = RefCell::new(HashMap::new());
-    /// When each jar in [`JAR_WAIT`] was asked for: a profile not up within [`JAR_READY_WITHIN`]
-    /// fails its waiting pages ([`expire_jar_waits`]) instead of leaving them loading for ever.
+    /// The jars held back ([`hold_jar`]).
+    static HELD_JARS: RefCell<std::collections::HashSet<u64>> = RefCell::new(std::collections::HashSet::new());
+    /// The jars whose profile Chromium is still setting up, and since when: a page made before its
+    /// profile is ready never loads its first address, so it waits in [`QUEUED`]. A profile not up
+    /// within [`JAR_READY_WITHIN`] fails its waiting pages ([`expire_jar_waits`]).
     static JAR_ASKED: RefCell<HashMap<u64, std::time::Instant>> = RefCell::new(HashMap::new());
     /// Pages were made after their jar's profile came up: [`flush_pending`] says so once.
     static LATE_MADE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -1482,9 +1479,8 @@ fn expire_jar_waits() {
     for jar in late {
         JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
         JARS.with(|j| j.borrow_mut().remove(&jar));
-        let waiting = JAR_WAIT.with(|w| w.borrow_mut().remove(&jar)).unwrap_or_default();
         eprintln!("lointain: the cookie jar {jar} did not open in time; its pages were not opened");
-        for (key, url) in waiting {
+        for (key, url) in take_queued(jar) {
             emit(Event::LoadFailed(key, url));
         }
         drop_waiting_popover(jar);
@@ -1497,7 +1493,7 @@ fn jar_ready(jar: u64) {
     if let Some(ctx) = live_jar_context(jar) {
         set_up_profile(&ctx, jar);
     }
-    let waiting = JAR_WAIT.with(|w| w.borrow_mut().remove(&jar)).unwrap_or_default();
+    let waiting = take_queued(jar);
     if debug() {
         eprintln!("[jar] ready jar={jar} waiting={}", waiting.len());
     }
@@ -1558,11 +1554,11 @@ struct TabWin {
 
 thread_local! {
     static TABS: RefCell<HashMap<TabKey, TabWin>> = RefCell::new(HashMap::new());
-    static PENDING: RefCell<Vec<(TabKey, String, Jar)>> = const { RefCell::new(Vec::new()) };
+    /// Pages asked for and not made yet, in the order asked: Chromium is not ready, or their jar's
+    /// profile is still being set up, or their jar is held.
+    static QUEUED: RefCell<Vec<(TabKey, String, Jar)>> = const { RefCell::new(Vec::new()) };
     /// Currently pinned tab keys (`Placement::Pinned`) reported by the app via `Host::PinnedTabs`.
     static PINNED_TABS: RefCell<std::collections::HashSet<TabKey>> = RefCell::new(std::collections::HashSet::new());
-    /// Active preview tab key attached per host Rune window number (for cleanup/hiding).
-    static PREVIEW_HOST_TAB: RefCell<HashMap<u32, TabKey>> = RefCell::new(HashMap::new());
     /// The private session's request context: an in-memory profile (no cache path), made with
     /// the first private tab and let go by [`end_private`].
     static PRIVATE: RefCell<Option<RequestContext>> = const { RefCell::new(None) };
@@ -1667,7 +1663,6 @@ thread_local! {
     static BAR_OVERLAY_WINDOW: std::cell::Cell<Option<isize>> = const { std::cell::Cell::new(None) };
     static BAR_CARD_RECT: std::cell::Cell<Option<[f64; 4]>> = const { std::cell::Cell::new(None) };
     static PEEK_REGION: std::cell::Cell<pointer::PeekRegion> = const { std::cell::Cell::new(pointer::PeekRegion::Outside) };
-    static LAST_LINK_STATUS: RefCell<HashMap<TabKey, String>> = RefCell::new(HashMap::new());
     static STATUS_DODGE_ZONE: std::cell::Cell<Option<(TabKey, [f64; 4])>> = const { std::cell::Cell::new(None) };
     static STATUS_DODGING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -1772,11 +1767,9 @@ fn jar_context(jar: u64) -> Option<RequestContext> {
     let path = jars::folder(&root, jar);
     let settings = RequestContextSettings { cache_path: CefString::from(path.to_string_lossy().as_ref()), persist_session_cookies: 1, ..Default::default() };
     // Waiting from now: Chromium may say the profile is ready before this returns.
-    JAR_WAIT.with(|w| w.borrow_mut().insert(jar, vec![]));
     JAR_ASKED.with(|a| a.borrow_mut().insert(jar, std::time::Instant::now()));
     let mut handler = JarReady::new(jar);
     let Some(ctx) = request_context_create_context(Some(&settings), Some(&mut handler)) else {
-        JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));
         JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
         return None;
     };
@@ -1793,14 +1786,18 @@ fn jar_context(jar: u64) -> Option<RequestContext> {
 /// Keeps pages out of jar `jar` until [`release_jar`]: its extensions are about to change, and
 /// must not see a page before. Its profile opens, and the hidden helpers' pages are made.
 pub fn hold_jar(jar: u64) {
-    HELD.with(|h| {
-        h.borrow_mut().entry(jar).or_default();
-    });
+    HELD_JARS.with(|h| h.borrow_mut().insert(jar));
+}
+
+/// Takes jar `jar`'s queued pages out, in the order they were asked for.
+fn take_queued(jar: u64) -> Vec<(TabKey, String)> {
+    QUEUED.with(|q| q.borrow_mut().extract_if(.., |(_, _, j)| *j == Jar::Space(jar)).map(|(key, url, _)| (key, url)).collect())
 }
 
 /// Makes the pages that waited, and the popup.
 pub fn release_jar(jar: u64) {
-    let pages = HELD.with(|h| h.borrow_mut().remove(&jar)).unwrap_or_default();
+    HELD_JARS.with(|h| h.borrow_mut().remove(&jar));
+    let pages = take_queued(jar);
     if !pages.is_empty() {
         LATE_MADE.with(|l| l.set(true));
     }
@@ -1811,16 +1808,19 @@ pub fn release_jar(jar: u64) {
 }
 
 fn is_held(jar: u64) -> bool {
-    HELD.with(|h| h.borrow().contains_key(&jar))
+    HELD_JARS.with(|h| h.borrow().contains(&jar))
+}
+
+fn is_waiting(jar: u64) -> bool {
+    JAR_ASKED.with(|a| a.borrow().contains_key(&jar))
 }
 
 /// Lets jar `jar` go: its cookies are deleted now (Chromium keeps its folder open, so the
 /// folder goes at the next start, when the session no longer names it). Jar 0, the original
 /// profile, loses its cookies and stays.
 pub fn drop_jar(jar: u64) {
-    HELD.with(|h| h.borrow_mut().remove(&jar));
-    PENDING.with(|p| p.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));
-    JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));
+    HELD_JARS.with(|h| h.borrow_mut().remove(&jar));
+    QUEUED.with(|q| q.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));
     JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
     drop_waiting_popover(jar);
     let ctx = if jar == 0 { request_context_get_global_context() } else { JARS.with(|j| j.borrow_mut().remove(&jar)) };
@@ -1882,6 +1882,12 @@ thread_local! {
 
 static PRIVATE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
+/// Whether a download scope belongs to a private session that has ended. Its downloads say nothing
+/// more: a private session opened since is another one.
+pub(crate) fn from_ended_private_session(scope: (bool, u64)) -> bool {
+    scope.0 && scope.1 != PRIVATE_GEN.load(std::sync::atomic::Ordering::Acquire)
+}
+
 thread_local! {
     /// Settled `(is_private, scope_id)` per CEF browser identifier, recorded once when a browser
     /// is created (or first starts a download) so ending private browsing while a download is
@@ -1934,7 +1940,7 @@ pub fn end_private() {
         }
     }
     let had = PRIVATE.with(|p| p.borrow_mut().take()).is_some();
-    PENDING.with(|p| p.borrow_mut().retain(|(_, _, jar)| *jar != Jar::Private));
+    QUEUED.with(|q| q.borrow_mut().retain(|(_, _, jar)| *jar != Jar::Private));
     if debug() {
         eprintln!("[private] ended (had a context: {had})");
     }
@@ -1945,7 +1951,7 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
         eprintln!("[create_tab] key={key:?} ready={} jar={jar:?} url={url}", ready());
     }
     if !ready() {
-        PENDING.with(|p| p.borrow_mut().push((key, url.into(), jar)));
+        QUEUED.with(|q| q.borrow_mut().push((key, url.into(), jar)));
         return;
     }
     let sk = shared_key(key);
@@ -1969,12 +1975,8 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
         },
         Jar::Space(n) => match jar_context(n) {
             // Its profile is still being set up: the page is made when it is ready.
-            Some(_) if JAR_WAIT.with(|w| w.borrow().contains_key(&n)) => {
-                JAR_WAIT.with(|w| w.borrow_mut().get_mut(&n).expect("checked").push((key, url.to_string())));
-                return;
-            }
-            Some(_) if is_held(n) && !is_hidden_helper(key) => {
-                HELD.with(|h| h.borrow_mut().entry(n).or_default().push((key, url.to_string())));
+            Some(_) if is_waiting(n) || (is_held(n) && !is_hidden_helper(key)) => {
+                QUEUED.with(|q| q.borrow_mut().push((key, url.to_string(), jar)));
                 return;
             }
             Some(c) => Some(c),
@@ -2019,12 +2021,10 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
     if let Jar::Space(n) = jar
         && let Some((shadow, initial_url)) = take_pending_shadow(url, n)
     {
-        let sid = shadow.identifier();
-        SHADOW_BY_TAB.with(|m| m.borrow_mut().insert(key, (shadow, initial_url)));
-        TAB_BY_SHADOW.with(|m| m.borrow_mut().insert(sid, key));
         if debug() {
-            eprintln!("[shadow] bound Lointain tab {key} <-> shadow browser id={sid}");
+            eprintln!("[shadow] bound Lointain tab {key} <-> shadow browser id={}", shadow.identifier());
         }
+        page::update(key, |p| p.shadow = Some((shadow.identifier(), shadow, initial_url)));
     }
     TABS.with(|t| t.borrow_mut().insert(key, TabWin { view, window, ns, visible: false, shared_key: sk }));
 }
@@ -2047,23 +2047,11 @@ fn is_pinned_tab(key: TabKey) -> bool {
 /// scroll position, DOM state, and navigation history intact: a preview made a real tab, a closed
 /// tab's page brought back by Undo. The page is off screen after it, until the next [`show`].
 pub fn promote_tab(from: TabKey, to: TabKey) {
-    // If the preview was still queued before Chromium became ready, rename the pending entry.
-    PENDING.with(|p| {
-        for (k, _, _) in p.borrow_mut().iter_mut() {
-            if *k == from {
-                *k = to;
-            }
-        }
-    });
-    for waits in [&JAR_WAIT, &HELD] {
-        waits.with(|w| w.borrow_mut().values_mut().flatten().filter(|(k, _)| *k == from).for_each(|(k, _)| *k = to));
-    }
-    PREVIEW_HOST_TAB.with(|m| {
-        m.borrow_mut().retain(|_, k| *k != from);
-    });
+    // A page still waiting to be made is made under its new key.
+    QUEUED.with(|q| q.borrow_mut().iter_mut().filter(|(k, _, _)| *k == from).for_each(|(k, _, _)| *k = to));
     // A question asked under the old key would be answered with it.
     forget_busy_questions(from);
-    rekey_run_tab(from, to);
+    rekey_left_tab(from, to);
     if is_held_key(from) {
         set_frozen(from, false);
         eval(from, LET_PRINT);
@@ -2081,39 +2069,17 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
             map.insert(to, win);
         }
     });
-    fn rekey<V>(map: &mut HashMap<TabKey, V>, from: TabKey, to: TabKey) {
-        if let Some(v) = map.remove(&from) {
-            map.insert(to, v);
-        }
-    }
-    TAB_ZOOM.with(|z| rekey(&mut z.borrow_mut(), from, to));
-    PENDING_MUTE.with(|m| rekey(&mut m.borrow_mut(), from, to));
-    AUDIO_CDP_REG.with(|r| rekey(&mut r.borrow_mut(), from, to));
-    LAST_LINK_STATUS.with(|m| rekey(&mut m.borrow_mut(), from, to));
-    {
-        let mut errs = LAST_LOAD_ERROR.lock().unwrap();
-        if let Some(err) = errs.remove(&from) {
-            errs.insert(to, err);
-        }
-    }
-    {
-        let mut left = LEFT_TABS.lock().unwrap();
-        if let Some(acted) = left.remove(&from) {
-            left.insert(to, acted);
-        }
-    }
+    page::rekey(from, to);
     rekey_site_cdp(from, to);
-    rekey_tab_audio(from, to);
-    loading::rekey(from, to);
-    // The hidden tab an extension sees for this page, and the page's running downloads.
-    SHADOW_BY_TAB.with(|m| rekey(&mut m.borrow_mut(), from, to));
-    TAB_BY_SHADOW.with(|m| m.borrow_mut().values_mut().filter(|k| **k == from).for_each(|k| *k = to));
     DOWNLOAD_TABS.lock().unwrap().values_mut().filter(|k| **k == from).for_each(|k| *k = to);
-    if let Ok(mut media) = MEDIA_ACCESS.lock()
-        && media.remove(&from)
-    {
-        media.insert(to);
-    }
+}
+
+/// Takes the queued pages no jar keeps waiting: the rest stay queued, so a poll that finds only
+/// those makes nothing and asks for no redraw.
+fn take_unblocked() -> Vec<(TabKey, String, Jar)> {
+    QUEUED.with(|q| {
+        q.borrow_mut().extract_if(.., |(key, _, jar)| !matches!(*jar, Jar::Space(n) if is_waiting(n) || (is_held(n) && !is_hidden_helper(*key)))).collect()
+    })
 }
 
 /// Creates the tabs that were asked for before Chromium was ready. True when it made any, or
@@ -2125,7 +2091,7 @@ pub fn flush_pending() -> bool {
     }
     expire_jar_waits();
     let late = LATE_MADE.with(|l| l.replace(false));
-    let pending = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
+    let pending = take_unblocked();
     let made = late || !pending.is_empty();
     for (k, u, jar) in pending {
         create_tab_in(k, &u, jar);
@@ -2149,11 +2115,11 @@ pub(crate) fn pointer_over_page(over: bool) {
     }
     if !over {
         STATUS_DODGING.with(|d| d.set(false));
-        let stale: Vec<TabKey> = LAST_LINK_STATUS.with(|m| {
-            let mut m = m.borrow_mut();
-            let keys: Vec<TabKey> = m.keys().copied().collect();
-            m.clear();
-            keys
+        let mut stale = Vec::new();
+        page::each(|tab, p| {
+            if p.link_status.take().is_some() {
+                stale.push(tab);
+            }
         });
         for tab in stale {
             emit(Event::LinkStatus { tab, url: String::new(), pointer: None });
@@ -2275,12 +2241,6 @@ pub fn zoom_level_to_percent(level: f64) -> u32 {
     (1.2_f64.powf(level) * 100.0).round().clamp(1.0, 1000.0) as u32
 }
 
-thread_local! {
-    /// Last emitted `(percent, can_in, can_out)` per tab. Unseen tabs default to `(100, true, true)`
-    /// so normal 100% pages emit zero zoom events and zero idle work.
-    static TAB_ZOOM: RefCell<HashMap<TabKey, (u32, bool, bool)>> = RefCell::new(HashMap::new());
-}
-
 fn read_browser_zoom(b: &Browser) -> Option<(u32, bool, bool)> {
     let h = b.host()?;
     let percent = zoom_level_to_percent(h.zoom_level());
@@ -2294,17 +2254,15 @@ fn sync_tab_zoom(key: TabKey, b: &Browser) {
         return;
     }
     let Some(next) = read_browser_zoom(b) else { return };
-    let changed = TAB_ZOOM.with(|z| {
-        let mut map = z.borrow_mut();
-        let prev = map.get(&key).copied().unwrap_or((100, true, true));
-        if prev == next {
-            false
-        } else {
-            map.insert(key, next);
-            true
+    // A page never zoomed is at 100% and says nothing.
+    let changed = page::update(key, |p| {
+        let prev = p.zoom.unwrap_or((100, true, true));
+        if prev != next {
+            p.zoom = Some(next);
         }
+        prev != next
     });
-    if changed {
+    if changed == Some(true) {
         emit(Event::Zoom { tab: key, percent: next.0, can_in: next.1, can_out: next.2 });
     }
 }
@@ -2407,31 +2365,21 @@ pub fn hold_tab(key: TabKey, hold: TabKey, req: u64) {
 }
 
 pub fn close_tab(key: TabKey) {
-    loading::closed(key);
-    // A page still waiting for Chromium or its jar's profile is never made.
-    PENDING.with(|p| p.borrow_mut().retain(|(k, _, _)| *k != key));
-    for waits in [&JAR_WAIT, &HELD] {
-        waits.with(|w| w.borrow_mut().values_mut().for_each(|v| v.retain(|(k, _)| *k != key)));
+    // A page still waiting to be made never is.
+    QUEUED.with(|q| q.borrow_mut().retain(|(k, _, _)| *k != key));
+    // A kept page that goes takes its restriction with it. A tab's own is the app's to lift.
+    if is_held_key(key) {
+        LEFT_TABS.lock().unwrap().remove(&key);
     }
-    PREVIEW_HOST_TAB.with(|m| m.borrow_mut().retain(|_, k| *k != key));
-    LAST_LINK_STATUS.with(|m| m.borrow_mut().remove(&key));
-    HELD_RUN_TABS.lock().unwrap().remove(&key);
-    if let Some((shadow, _)) = SHADOW_BY_TAB.with(|m| m.borrow_mut().remove(&key)) {
-        TAB_BY_SHADOW.with(|m| m.borrow_mut().remove(&shadow.identifier()));
-        if let Some(h) = shadow.host() {
-            h.close_browser(1);
-        }
+    // The page is gone: a later page under the same key (a tab woken from sleep) starts clean.
+    if let Some((_, shadow, _)) = page::remove(key).and_then(|p| p.shadow)
+        && let Some(h) = shadow.host()
+    {
+        h.close_browser(1);
     }
     let tab = TABS.with(|t| t.borrow_mut().remove(&key));
     leave_page_slot(key);
-    // The page is gone: a later page under the same key (a tab woken from sleep) starts clean.
-    MEDIA_ACCESS.lock().unwrap().remove(&key);
     forget_site_cdp_for_tab(key);
-    clear_tab_audio(key, false);
-    clear_load_error(key);
-    PENDING_MUTE.with(|m| m.borrow_mut().remove(&key));
-    AUDIO_CDP_REG.with(|r| r.borrow_mut().remove(&key));
-    TAB_ZOOM.with(|z| z.borrow_mut().remove(&key));
     cancel_page_menu_for_tab(key);
     // Drop events already queued for this page so they can never land on a reopened tab reusing
     // the same key. Internal singletons (`is_hidden_helper`) still report their own `Closed`.
@@ -2743,9 +2691,7 @@ thread_local! {
     /// Shadow browsers already handed off to Lointain via `Event::OpenTab`.
     static ADOPTED_SHADOWS: RefCell<std::collections::HashSet<i32>> = RefCell::new(std::collections::HashSet::new());
     /// Lointain `TabKey` -> `(hidden shadow Browser, last mirrored URL)`.
-    static SHADOW_BY_TAB: RefCell<HashMap<TabKey, (Browser, String)>> = RefCell::new(HashMap::new());
     /// Shadow `browser.identifier()` -> Lointain `TabKey`.
-    static TAB_BY_SHADOW: RefCell<HashMap<i32, TabKey>> = RefCell::new(HashMap::new());
     /// The tab on screen and its rect (content points), from the last [`show`].
     static SHOWN: std::cell::Cell<Option<(Option<TabKey>, [f64; 4])>> = const { std::cell::Cell::new(None) };
     /// The split partner on screen and its rect, from the last [`show`].
@@ -3184,15 +3130,15 @@ fn mirror_url_to_shadow(key: TabKey, url: &str) {
     if url.is_empty() || url.starts_with("chrome-error:") {
         return;
     }
-    let target = SHADOW_BY_TAB.with(|m| {
-        let mut m = m.borrow_mut();
-        let (b, last) = m.get_mut(&key)?;
+    let target = page::existing(key, |p| {
+        let (_, b, last) = p.shadow.as_mut()?;
         if last == url {
             return None;
         }
         *last = url.to_string();
         Some(b.clone())
-    });
+    })
+    .flatten();
     if let Some(b) = target
         && let Some(f) = b.main_frame()
     {
@@ -3413,7 +3359,7 @@ pub fn open_popover(over: PopoverOver, url: &str) -> bool {
                 0 => None,
                 _ => match jar_context(n) {
                     // Its profile is still being set up: `jar_ready` opens the popup.
-                    Some(_) if is_held(n) || JAR_WAIT.with(|w| w.borrow().contains_key(&n)) => {
+                    Some(_) if is_held(n) || is_waiting(n) => {
                         POP_WAITS.with(|w| *w.borrow_mut() = Some(PopWaits { jar: n, url: url.into(), tile }));
                         return true;
                     }
@@ -4223,34 +4169,21 @@ mod tests {
         assert_eq!(answer(b, true, r#"{"result":{"type":"boolean","value":false}}"#), Event::Busy { tab: 74, req: 6, busy: false });
     }
 
-    /// Per-tab engine metadata (media access, zoom, mute, load error, left-page flag, link status,
-    /// preview host mapping, queued creation tables `PENDING`/`JAR_WAIT`/`HELD`, `DOWNLOAD_TABS`,
-    /// audio trackers, and non-busy `PENDING_SITE_CDP` ops) transfers cleanly across `promote_tab`
-    /// and cleans up on `close_tab`.
-    /// Note: CEF-handle tables (`AUDIO_CDP_REG`, `SHADOW_BY_TAB`) require live CEF objects;
-    /// `loading::WAITING` rekey and close cleanup are verified in `loading::tests`. On `close_tab`,
-    /// `LEFT_TABS` is owned by `Host::RunLeft`, and `DOWNLOAD_TABS` stays under `to` here only
-    /// because no live `TabWin` exists in `TABS` (with a live `TabWin`, `close_tab` moves the page
-    /// to `LINGERING` and rekeys `DOWNLOAD_TABS` to that `LINGERING` key).
+    /// What the engine knows of a page goes where the page goes, and goes when it does. The
+    /// observer and the shadow tab need live Chromium objects: they are fields of the same record.
     #[test]
-    fn calls_and_per_tab_maps_follow_close_and_promote() {
+    fn what_is_known_of_a_page_follows_promote_and_goes_with_close() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
-        MEDIA_ACCESS.lock().unwrap().insert(81);
-        close_tab(81);
-        assert!(!MEDIA_ACCESS.lock().unwrap().contains(&81), "a closed page holds no camera");
-
-        // Promote tab 82 -> 83 and confirm all pure-Rust per-tab tables rekey cleanly.
-        let from: TabKey = 82;
-        let to: TabKey = 83;
-        let jar: u64 = 77;
-        PENDING.with(|p| p.borrow_mut().push((from, "https://pending.example/".into(), Jar::Space(jar))));
-        JAR_WAIT.with(|w| w.borrow_mut().insert(jar, vec![(from, "https://wait.example/".into())]));
-        HELD.with(|h| h.borrow_mut().insert(jar, vec![(from, "https://held-jar.example/".into())]));
-        PREVIEW_HOST_TAB.with(|m| m.borrow_mut().insert(999, from));
-        LAST_LINK_STATUS.with(|m| m.borrow_mut().insert(from, "https://hover.example/".into()));
-        MEDIA_ACCESS.lock().unwrap().insert(from);
-        PENDING_MUTE.with(|m| m.borrow_mut().insert(from, true));
-        TAB_ZOOM.with(|z| z.borrow_mut().insert(from, (125, true, true)));
+        let (from, to, jar): (TabKey, TabKey, u64) = (82, 83, 77);
+        let queued = || QUEUED.with(|q| q.borrow().iter().map(|(k, _, _)| *k).collect::<Vec<_>>());
+        QUEUED.with(|q| q.borrow_mut().push((from, "https://queued.example/".into(), Jar::Space(jar))));
+        page::update(from, |p| {
+            p.muted = true;
+            p.zoom = Some((125, true, true));
+            p.link_status = Some("https://hover.example/".into());
+            p.media_access = true;
+            p.preview_host = Some(999);
+        });
         record_load_error(from, "ERR_TEST".into());
         LEFT_TABS.lock().unwrap().insert(from, false);
         DOWNLOAD_TABS.lock().unwrap().insert(9901, from);
@@ -4262,72 +4195,29 @@ mod tests {
 
         promote_tab(from, to);
 
-        PENDING.with(|p| assert!(p.borrow().iter().any(|(k, _, _)| *k == to) && !p.borrow().iter().any(|(k, _, _)| *k == from)));
-        JAR_WAIT.with(|w| assert_eq!(w.borrow().get(&jar).map(|v| v[0].0), Some(to)));
-        HELD.with(|h| assert_eq!(h.borrow().get(&jar).map(|v| v[0].0), Some(to)));
-        PREVIEW_HOST_TAB.with(|m| assert!(!m.borrow().contains_key(&999), "promote_tab detaches preview host mapping"));
-        LAST_LINK_STATUS.with(|m| assert!(!m.borrow().contains_key(&from) && m.borrow().get(&to).map(String::as_str) == Some("https://hover.example/")));
-        assert!(!MEDIA_ACCESS.lock().unwrap().contains(&from) && MEDIA_ACCESS.lock().unwrap().contains(&to));
-        assert!(PENDING_MUTE.with(|m| !m.borrow().contains_key(&from) && m.borrow().get(&to) == Some(&true)));
-        assert!(TAB_ZOOM.with(|z| !z.borrow().contains_key(&from) && z.borrow().get(&to) == Some(&(125, true, true))));
-        assert_eq!(last_load_error(from), None);
+        assert_eq!(queued(), vec![to]);
+        page::existing(to, |p| {
+            assert!(p.muted && p.media_access && p.zoom == Some((125, true, true)));
+            assert_eq!(p.link_status.as_deref(), Some("https://hover.example/"));
+            assert_eq!(p.preview_host, None, "the preview window no longer shows it");
+        })
+        .expect("the record moved");
+        assert!(page::existing(from, |_| ()).is_none());
         assert_eq!(last_load_error(to).as_deref(), Some("ERR_TEST"));
-        assert!(!LEFT_TABS.lock().unwrap().contains_key(&from) && LEFT_TABS.lock().unwrap().get(&to) == Some(&false));
+        assert_eq!(LEFT_TABS.lock().unwrap().get(&to), Some(&false));
         assert_eq!(DOWNLOAD_TABS.lock().unwrap().get(&9901).copied(), Some(to), "running downloads follow promote_tab");
         assert!(!PENDING_SITE_CDP.lock().unwrap().contains_key(&busy_id), "promote_tab drops in-flight Busy questions");
         assert!(matches!(PENDING_SITE_CDP.lock().unwrap().get(&usage_id), Some(SiteCdpOp::Usage { tab, .. }) if *tab == to));
         assert_eq!(on_audio_cdp_event(to, "Media.playerEventsAdded", r#"{"playerId":"p1","events":[{"value":"\"kPause\""}]}"#), Some(false));
 
-        // Seed PREVIEW_HOST_TAB again to verify close_tab clears it too.
-        PREVIEW_HOST_TAB.with(|m| m.borrow_mut().insert(998, to));
         close_tab(to);
 
-        let mut leftovers = Vec::new();
-        if PENDING.with(|p| p.borrow().iter().any(|(k, _, _)| *k == to)) {
-            leftovers.push("PENDING");
-        }
-        if JAR_WAIT.with(|w| w.borrow().get(&jar).is_some_and(|v| !v.is_empty())) {
-            leftovers.push("JAR_WAIT");
-        }
-        if HELD.with(|h| h.borrow().get(&jar).is_some_and(|v| !v.is_empty())) {
-            leftovers.push("HELD");
-        }
-        if PREVIEW_HOST_TAB.with(|m| m.borrow().contains_key(&998)) {
-            leftovers.push("PREVIEW_HOST_TAB");
-        }
-        if LAST_LINK_STATUS.with(|m| m.borrow().contains_key(&to)) {
-            leftovers.push("LAST_LINK_STATUS");
-        }
-        if TAB_ZOOM.with(|z| z.borrow().contains_key(&to)) {
-            leftovers.push("TAB_ZOOM");
-        }
-        if PENDING_MUTE.with(|m| m.borrow().contains_key(&to)) {
-            leftovers.push("PENDING_MUTE");
-        }
-        if MEDIA_ACCESS.lock().unwrap().contains(&to) {
-            leftovers.push("MEDIA_ACCESS");
-        }
-        if last_load_error(to).is_some() {
-            leftovers.push("LAST_LOAD_ERROR");
-        }
-        if PENDING_SITE_CDP.lock().unwrap().contains_key(&usage_id) {
-            leftovers.push("PENDING_SITE_CDP");
-        }
-        assert_eq!(leftovers, Vec::<&str>::new(), "close_tab leaked engine per-tab tables");
-        // Current parity (PR A4): LEFT_TABS is managed by Host::RunLeft (not close_tab).
-        // DOWNLOAD_TABS stays keyed to `to` ONLY in this headless unit test because `TABS` has no
-        // live `TabWin`; with a live `TabWin`, `close_tab` moves the page to `LINGERING` and rekeys
-        // DOWNLOAD_TABS.
-        assert!(
-            LEFT_TABS.lock().unwrap().contains_key(&to),
-            "This A4 parity note looks updated: close_tab now cleans LEFT_TABS directly. Flip this assertion to assert!(!contains_key) and update verify/ledger.tsv."
-        );
-        assert_eq!(DOWNLOAD_TABS.lock().unwrap().get(&9901).copied(), Some(to), "headless no-TabWin path does not delete DOWNLOAD_TABS");
+        assert!(page::existing(to, |_| ()).is_none(), "the record goes with the page");
+        assert_eq!(queued(), Vec::<TabKey>::new(), "a closed page is never made");
+        assert!(!PENDING_SITE_CDP.lock().unwrap().contains_key(&usage_id));
 
-        // Clean up global/thread-local test state.
-        JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));
-        HELD.with(|h| h.borrow_mut().remove(&jar));
-        LEFT_TABS.lock().unwrap().remove(&to);
+        // A tab's place in the left list is the app's to lift, not a close's.
+        assert!(LEFT_TABS.lock().unwrap().remove(&to).is_some());
         DOWNLOAD_TABS.lock().unwrap().remove(&9901);
     }
 
@@ -4375,8 +4265,11 @@ mod tests {
         // new page sets mute and zoom under key 93; old page's `shared_key` was detached to `CLOSING`.
         let old_key = shared_key(93);
         old_key.store(CLOSING, Ordering::Relaxed);
-        PENDING_MUTE.with(|m| m.borrow_mut().insert(93, true));
-        TAB_ZOOM.with(|z| z.borrow_mut().insert(93, (150, true, true)));
+        page::update(93, |p| {
+            p.muted = true;
+            p.zoom = Some((150, true, true));
+        });
+        assert!(page::update(key_of(&old_key), |p| p.muted = true).is_none(), "a closed page has no record");
 
         // Old page's late callbacks + `on_before_close` must emit nothing and leave tab 93 intact.
         emit(Event::Loading { tab: key_of(&old_key), loading: true, back: false, forward: false, secure: false });
@@ -4386,14 +4279,12 @@ mod tests {
         on_page_before_close(LINGERING_BASE + 1);
 
         assert_eq!(take_events(), vec![], "silenced closing/lingering pages must emit no events");
-        assert_eq!(PENDING_MUTE.with(|m| m.borrow().get(&93).copied()), Some(true), "new page's mute preserved");
-        assert_eq!(TAB_ZOOM.with(|z| z.borrow().get(&93).copied()), Some((150, true, true)), "new page's zoom preserved");
+        assert_eq!(page::existing(93, |p| (p.muted, p.zoom)), Some((true, Some((150, true, true)))), "the new page's are kept");
 
         // A real self-close (`window.close()`) on the new page (key 93) cleans up and emits `Closed(93)`.
         on_page_before_close(93);
         assert_eq!(take_events(), vec![Event::Closed(93)]);
-        assert_eq!(PENDING_MUTE.with(|m| m.borrow().get(&93).copied()), None);
-        assert_eq!(TAB_ZOOM.with(|z| z.borrow().get(&93).copied()), None);
+        assert_eq!(page::existing(93, |p| (p.muted, p.zoom)), Some((false, None)));
 
         // Internal singletons (`SWEEPER`, `MANAGER`) still report `Closed` when destroyed.
         on_page_before_close(SWEEPER);
@@ -4458,74 +4349,33 @@ mod tests {
         }
     }
 
-    /// Agent-owned page restrictions (`RUN_TABS`, `HELD_RUN_TABS`, `LEFT_TABS`, `saves_nothing`)
-    /// transfer into `HELD_RUN_TABS` when a tab is held, clear on `close_tab`, and unlock when
-    /// `person_acted` fires on an open left page. (Promoting a held page back drops `HELD_RUN_TABS`
-    /// without re-adding to `RUN_TABS`/`LEFT_TABS`; pinned separately in
-    /// `known_bug_promote_tab_drops_run_and_left_restrictions_after_hold` for PR A4.)
+    /// A closed page that saved nothing (a run worked in it, or left it untouched) saves nothing
+    /// while it is held and once it is back, whatever the app's lists say meanwhile.
     #[test]
     fn run_tab_restrictions_follow_hold_promote_and_close() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         let tab: TabKey = 501;
         let held_key: TabKey = HELD_BASE + 501;
+        let lists: [fn(Vec<TabKey>); 2] = [set_run_tabs, set_left_tabs];
 
-        // 1. Active run tab -> held -> app removes original from RUN_TABS -> held page stays
-        //    protected by HELD_RUN_TABS until closed.
+        for list in lists {
+            list(vec![tab]);
+            assert!(saves_nothing(tab));
+            promote_tab(tab, held_key);
+            list(vec![]);
+            assert!(!saves_nothing(tab) && saves_nothing(held_key), "the held page keeps it");
+            promote_tab(held_key, tab);
+            assert!(saves_nothing(tab) && !saves_nothing(held_key), "and brings it back");
+            person_acted(tab);
+            assert_eq!(saves_nothing(tab), is_run_tab(tab), "the person lifts it");
+            set_left_tabs(vec![]);
+        }
+
         set_run_tabs(vec![tab]);
-        assert!(is_run_tab(tab) && saves_nothing(tab));
         promote_tab(tab, held_key);
         set_run_tabs(vec![]);
-        assert!(!is_run_tab(tab) && !saves_nothing(tab));
-        assert!(is_run_tab(held_key) && saves_nothing(held_key), "HELD_RUN_TABS keeps held run page restricted");
         close_tab(held_key);
-        assert!(!is_run_tab(held_key) && !saves_nothing(held_key), "close_tab clears HELD_RUN_TABS");
-
-        // 2. Open left page stays restricted until `person_acted` unlocks downloads.
-        set_left_tabs(vec![tab]);
-        assert!(saves_nothing(tab) && !is_run_tab(tab));
-        person_acted(tab);
-        assert!(!saves_nothing(tab), "person_acted unlocks downloads on an open left page");
-        set_left_tabs(vec![]);
-        set_run_tabs(vec![]);
-    }
-
-    /// Known P0 bug (owner: PR A4): promoting a held agent-owned or untouched left page back to a
-    /// regular tab key drops `HELD_RUN_TABS` without restoring `RUN_TABS` or `LEFT_TABS`. For an
-    /// active run this opens a transient unprotected window until the next `Host::RunTabs` poll;
-    /// for a finished run's untouched left page, `set_left_tabs(vec![])` already erased `held_key`
-    /// while held so `saves_nothing(restored)` is permanently `false` after Undo.
-    #[test]
-    fn known_bug_promote_tab_drops_run_and_left_restrictions_after_hold() {
-        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
-        let tab: TabKey = 505;
-        let held_key: TabKey = HELD_BASE + 505;
-        let restored: TabKey = 506;
-
-        // 1. Active run tab -> held -> promoted back: transient unprotected gap until Host::RunTabs.
-        set_run_tabs(vec![tab]);
-        promote_tab(tab, held_key);
-        set_run_tabs(vec![]);
-        promote_tab(held_key, restored);
-        assert!(!is_run_tab(held_key), "HELD_RUN_TABS cleared when promoted off held key");
-        assert!(
-            !saves_nothing(restored),
-            "This A4 bug looks fixed! Active run tab kept saves_nothing across promote_tab. Flip this assertion to assert!(saves_nothing(restored)), rename this test, and update verify/ledger.tsv."
-        );
-
-        // 2. Finished run's untouched left page -> held -> app sends Host::RunLeft([]) -> promoted
-        //    back -> download protection is permanently lost.
-        set_left_tabs(vec![tab]);
-        promote_tab(tab, held_key);
-        assert!(is_run_tab(held_key) && saves_nothing(held_key));
-        set_left_tabs(vec![]);
-        assert!(is_run_tab(held_key) && saves_nothing(held_key), "HELD_RUN_TABS keeps held key protected even after RunLeft([])");
-        promote_tab(held_key, restored);
-        assert!(
-            !saves_nothing(restored),
-            "This A4 P0 bug looks fixed! Finished-run untouched page kept saves_nothing after Close+Undo. Flip this assertion to assert!(saves_nothing(restored)), rename this test, and update verify/ledger.tsv."
-        );
-        set_left_tabs(vec![]);
-        set_run_tabs(vec![]);
+        assert!(!saves_nothing(held_key), "a held page that goes takes it along");
     }
 
     /// Calling `hold_tab` for a key with no live page cleans up queued state and immediately
@@ -4537,53 +4387,44 @@ mod tests {
         take_events();
         let tab: TabKey = 610;
         let held_key: TabKey = HELD_BASE + 610;
-        PENDING.with(|p| p.borrow_mut().push((tab, "https://missing.example/".into(), Jar::Space(0))));
+        QUEUED.with(|q| q.borrow_mut().push((tab, "https://missing.example/".into(), Jar::Space(0))));
         hold_tab(tab, held_key, 42);
-        PENDING.with(|p| assert!(!p.borrow().iter().any(|(k, _, _)| *k == tab)));
+        assert!(QUEUED.with(|q| !q.borrow().iter().any(|(k, _, _)| *k == tab)));
         assert_eq!(take_events(), vec![Event::Busy { tab: held_key, req: 42, busy: false }]);
     }
 
-    /// `drop_jar` purges only that jar's queued pages (`PENDING`, `JAR_WAIT`, `HELD`), leaving
-    /// other spaces and private pages untouched; `end_private` bumps `PRIVATE_GEN` and purges
-    /// only `Jar::Private` pending pages.
+    /// `drop_jar` purges only that jar's queued pages; a page its jar keeps waiting stays queued;
+    /// `end_private` purges only private pages and ends what its session may still report.
     #[test]
     fn drop_jar_and_end_private_purge_only_matching_pending_queues() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         let (j1, j2) = (81u64, 82u64);
-        PENDING.with(|p| {
-            let mut p = p.borrow_mut();
-            p.push((701, "https://j1.example/".into(), Jar::Space(j1)));
-            p.push((702, "https://j2.example/".into(), Jar::Space(j2)));
-            p.push((703, "https://priv.example/".into(), Jar::Private));
+        let queued = || QUEUED.with(|q| q.borrow().iter().map(|(k, _, _)| *k).collect::<Vec<_>>());
+        QUEUED.with(|q| {
+            let mut q = q.borrow_mut();
+            q.push((701, "https://j1.example/".into(), Jar::Space(j1)));
+            q.push((702, "https://j2.example/".into(), Jar::Space(j2)));
+            q.push((703, "https://priv.example/".into(), Jar::Private));
+            q.push((704, "https://free.example/".into(), Jar::Space(0)));
         });
-        JAR_WAIT.with(|w| {
-            let mut w = w.borrow_mut();
-            w.insert(j1, vec![(704, "https://w1.example/".into())]);
-            w.insert(j2, vec![(705, "https://w2.example/".into())]);
-        });
-        HELD.with(|h| {
-            let mut h = h.borrow_mut();
-            h.insert(j1, vec![(706, "https://h1.example/".into())]);
-            h.insert(j2, vec![(707, "https://h2.example/".into())]);
-        });
+        hold_jar(j1);
+        JAR_ASKED.with(|a| a.borrow_mut().insert(j2, std::time::Instant::now()));
+        let keys = |pages: Vec<(TabKey, String, Jar)>| pages.into_iter().map(|(k, _, _)| k).collect::<Vec<_>>();
+        assert_eq!(keys(take_unblocked()), vec![703, 704], "a held jar and one still opening keep their pages");
+        assert_eq!((keys(take_unblocked()), queued()), (vec![], vec![701, 702]));
 
         drop_jar(j1);
-        PENDING.with(|p| {
-            let keys: Vec<TabKey> = p.borrow().iter().map(|(k, _, _)| *k).collect();
-            assert!(!keys.contains(&701) && keys.contains(&702) && keys.contains(&703), "{keys:?}");
-        });
-        JAR_WAIT.with(|w| assert!(!w.borrow().contains_key(&j1) && w.borrow().contains_key(&j2)));
-        HELD.with(|h| assert!(!h.borrow().contains_key(&j1) && h.borrow().contains_key(&j2)));
+        assert_eq!(queued(), vec![702]);
+        assert!(!is_held(j1));
 
-        let gen_before = PRIVATE_GEN.load(Ordering::Acquire);
+        QUEUED.with(|q| q.borrow_mut().push((703, "https://priv.example/".into(), Jar::Private)));
+        let scope = (true, PRIVATE_GEN.load(Ordering::Acquire));
+        assert!(!from_ended_private_session(scope));
         end_private();
-        assert_eq!(PRIVATE_GEN.load(Ordering::Acquire), gen_before + 1);
-        PENDING.with(|p| {
-            let keys: Vec<TabKey> = p.borrow().iter().map(|(k, _, _)| *k).collect();
-            assert!(!keys.contains(&703) && keys.contains(&702), "{keys:?}");
-        });
+        assert_eq!(queued(), vec![702]);
+        assert!(from_ended_private_session(scope), "its downloads say nothing more");
+        assert!(!from_ended_private_session((false, 0)) && !from_ended_private_session((false, j2)));
 
-        // Clean up remaining test entries.
         drop_jar(j2);
     }
 
@@ -4910,7 +4751,12 @@ pub fn set_nav_history_window(window_number: Option<u32>) {
 pub fn show_preview(host_window: u32, key: Option<TabKey>, rect: [f64; 4], corner_radius: f64) {
     #[cfg(target_os = "macos")]
     {
-        let prev = PREVIEW_HOST_TAB.with(|m| m.borrow().get(&host_window).copied());
+        let mut prev = None;
+        page::each(|k, p| {
+            if p.preview_host.take_if(|w| *w == host_window).is_some() {
+                prev = Some(k);
+            }
+        });
         if let Some(old_k) = prev
             && Some(old_k) != key
         {
@@ -4928,12 +4774,9 @@ pub fn show_preview(host_window: u32, key: Option<TabKey>, rect: [f64; 4], corne
                 }
             });
         }
-        let Some(k) = key else {
-            PREVIEW_HOST_TAB.with(|m| m.borrow_mut().remove(&host_window));
-            return;
-        };
+        let Some(k) = key else { return };
         let Some(host) = mac::window_numbered(host_window as isize) else { return };
-        PREVIEW_HOST_TAB.with(|m| m.borrow_mut().insert(host_window, k));
+        page::update(k, |p| p.preview_host = Some(host_window));
         TABS.with(|t| {
             let mut map = t.borrow_mut();
             let Some(tab) = map.get_mut(&k) else { return };

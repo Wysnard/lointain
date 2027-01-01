@@ -562,7 +562,9 @@ wrap_download_handler! {
             // person's, the address is not kept ("Retry" is not offered for it).
             let private = scope.0 || PRIVATE_DOWNLOADS.with(|d| d.borrow().contains(&id));
             let url = if private { String::new() } else { CefString::from(&item.original_url()).to_string() };
-            emit(Event::Download(Download { id, tab: key_of(&self.key), name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state, url, private }));
+            if !crate::from_ended_private_session(scope) {
+                emit(Event::Download(Download { id, tab: key_of(&self.key), name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state, url, private }));
+            }
             // Chrome opens its download bubble over the page as a download starts and ends; the
             // sidebar shows it instead. No setting turns the bubble off in this CEF, so it is
             // ordered out as it appears.
@@ -704,13 +706,7 @@ wrap_display_handler! {
             if debug() {
                 eprintln!("[media] tab={} camera={} microphone={}", key, has_video_access != 0, has_audio_access != 0);
             }
-            let mut tabs = MEDIA_ACCESS.lock().unwrap();
-            if using {
-                tabs.insert(key);
-            } else {
-                tabs.remove(&key);
-            }
-            drop(tabs);
+            page::update(key, |p| p.media_access = using);
             if using && is_held_key(key) {
                 // A closed tab's page never holds the camera or the microphone: the app lets it go.
                 emit(Event::BusyReason { tab: key, req: 0, why: "in a call".into() });
@@ -754,18 +750,9 @@ wrap_display_handler! {
                 return;
             }
             let url = value.map(|v| v.to_string()).unwrap_or_default();
-            let changed = LAST_LINK_STATUS.with(|m| {
-                let mut m = m.borrow_mut();
-                if url.is_empty() {
-                    m.remove(&key).is_some()
-                } else if m.get(&key).is_some_and(|prev| prev == &url) {
-                    false
-                } else {
-                    m.insert(key, url.clone());
-                    true
-                }
-            });
-            if !changed {
+            let next = (!url.is_empty()).then(|| url.clone());
+            let changed = page::update(key, |p| std::mem::replace(&mut p.link_status, next.clone()) != next);
+            if changed != Some(true) {
                 return;
             }
             #[cfg(target_os = "macos")]
@@ -994,7 +981,7 @@ wrap_life_span_handler! {
             if key != POPUP && key != POPOVER && key != STRAY && !is_silenced_key(key)
                 && let Some(h) = browser.and_then(|b| b.host())
             {
-                if PENDING_MUTE.with(|m| m.borrow().get(&key).copied()).unwrap_or(false) {
+                if page::existing(key, |p| p.muted) == Some(true) {
                     h.set_audio_muted(1);
                 }
                 subscribe_audio_events(&self.key, &h);
@@ -1023,8 +1010,13 @@ wrap_life_span_handler! {
                     ANCHOR_PENDING.with(|p| p.set(false));
                 } else if let Some(sid) = closing_id {
                     ADOPTED_SHADOWS.with(|s| s.borrow_mut().remove(&sid));
-                    if let Some(lointain_key) = TAB_BY_SHADOW.with(|m| m.borrow_mut().remove(&sid)) {
-                        SHADOW_BY_TAB.with(|m| m.borrow_mut().remove(&lointain_key));
+                    let mut found = None;
+                    page::each(|tab, p| {
+                        if p.shadow.as_ref().is_some_and(|(id, _, _)| *id == sid) {
+                            found = Some((tab, p.shadow.take()));
+                        }
+                    });
+                    if let Some((lointain_key, _shadow)) = found {
                         if debug() {
                             eprintln!("[shadow] extension closed shadow id={sid} -> closing Lointain tab {lointain_key}");
                         }
@@ -1046,9 +1038,12 @@ pub(crate) fn on_page_before_close(key: TabKey) {
         return;
     }
     clear_tab_audio(key, false);
-    PENDING_MUTE.with(|m| m.borrow_mut().remove(&key));
-    AUDIO_CDP_REG.with(|r| r.borrow_mut().remove(&key));
-    TAB_ZOOM.with(|z| z.borrow_mut().remove(&key));
+    // The rest of the record stays for `close_tab`, which closes the shadow tab.
+    let _observer = page::existing(key, |p| {
+        p.muted = false;
+        p.zoom = None;
+        p.observer.take()
+    });
     emit(Event::Closed(key));
 }
 

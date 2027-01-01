@@ -214,5 +214,23 @@
     "find": "        if !self.keys_to_link_preview() {\n            self.focus_tab_surface(id);\n        }",
     "replace": "        self.focus_tab_surface(id);",
     "why": "a split drop gives the keys to the page behind an open LinkPreview"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if r.ran {\n            self.tasks.came_back(id);\n        }\n",
+    "replace": "",
+    "why": "a page brought back forgets it saved nothing for a run"
+  },
+  {
+    "file": "crates/app/src/held.rs",
+    "find": "            ran: self.tasks.saves_nothing(id),\n",
+    "replace": "            ran: false,\n",
+    "why": "a held page does not note that it saved nothing"
+  },
+  {
+    "file": "crates/app/src/agent_task.rs",
+    "find": "        self.tabs.contains_key(&id) || self.left.contains(&id)\n",
+    "replace": "        self.left.contains(&id)\n",
+    "why": "a finished run's unseen tab comes back saving again"
   }
 ]

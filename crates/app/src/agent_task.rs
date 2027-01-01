@@ -111,6 +111,18 @@ pub struct Tasks {
     pub sign_in: Option<(Provider, PathBuf)>,
 }
 
+impl Tasks {
+    /// Whether `id`'s page saves nothing for a run's sake.
+    pub(crate) fn saves_nothing(&self, id: TabId) -> bool {
+        self.tabs.contains_key(&id) || self.left.contains(&id)
+    }
+
+    /// A closed page that saved nothing is back on `id`: a run's still, or one a run left.
+    pub(crate) fn came_back(&mut self, id: TabId) {
+        self.left.insert(id);
+    }
+}
+
 /// Whether the bar offers to hand words over: the setting is on, and this is not private
 /// browsing, which a run never enters.
 pub fn offered(s: &State) -> bool {
