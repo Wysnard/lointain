@@ -8689,3 +8689,29 @@ ts	id	event	commit	hash	note	result
 2026-12-31T15:48:31Z	tab-row-memo	sync	62013deb	6089233579eef6ea	Verified after merging origin/main (34916a99) and Round 3 fixes	holds
 2026-12-31T15:48:31Z	cmd-t-bar-overlay-and-battle-invariants	run	62013deb	0e18bc0ca82f94e1	exit 0, 1 s	holds
 2026-12-31T15:48:32Z	cmd-t-bar-overlay-and-battle-invariants	sync	62013deb	0e18bc0ca82f94e1	Verified after merging origin/main (34916a99) and Round 3 fixes	holds
+2027-01-01T03:58:21Z	overlay-registry	amend	382bb014	34e8aa5f2ce6f4a0	was {"property":"OverlayRegistry holds one private slot per Overlay (all 11 variants, unique keys, exact Bar/FullWindowHud/ChildPanel/Standalone classification) with a single exclusion flag; register_window resets stale state and returns any replaced handle; claim_attach_exclusion requires a live window and never repeats for the same window; kind-checked setters enforce attached=>shown / attached=>rect; mark_all_child_unattached unattaches child overlays while preserving HUD shown, panel rects, Quick standalone, and Bar; step_idle_reclaim tracks independent deadlines and resets all state including Bar and shadows on reclaim; step_shadows is O(1) idle and expires at clock>=until+later","covers":"crates/app/src/overlay.rs,crates/app/src/lib.rs","command":"sh verify/cargo-test.sh -q -p lointain --lib -- overlay:: overlay_window_tests toast_overlay_tests","level":"bounded"} evidence: PR C2 unified OverlayPlacer lifecycle seam (ensure_window, attach_windows, step_hud, step_panel, hide_panel, reclaim_idle) and capped WINDOW_READY_RETRY	unchecked
+2027-01-01T04:01:51Z	overlay-registry	mutate	382bb014	34e8aa5f2ce6f4a0	killed 31, survived 0, invalid 0. 31 planted. Report in verify/mutation/overlay-registry.txt	killed 31 of 31
+2027-01-01T04:02:12Z	overlay-registry	run	382bb014	34e8aa5f2ce6f4a0	exit 0, 40 s	holds
+2027-01-01T04:02:52Z	overlay-registry	sync	382bb014	34e8aa5f2ce6f4a0	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:02:52Z	cmd-t-bar-overlay-and-battle-invariants	run	382bb014	0f1897c5439a7c81	exit 0, 17 s	holds
+2027-01-01T04:03:09Z	cmd-t-bar-overlay-and-battle-invariants	sync	382bb014	0f1897c5439a7c81	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:09Z	seam-host	run	382bb014	ebb15d8721c4f736	exit 0, 5 s	holds
+2027-01-01T04:03:15Z	seam-host	sync	382bb014	ebb15d8721c4f736	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:15Z	ui-idle-no-work	run	382bb014	c27bae565dc192b5	exit 0, 4 s	holds
+2027-01-01T04:03:19Z	ui-idle-no-work	sync	382bb014	c27bae565dc192b5	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:19Z	split-flows	run	382bb014	c542bdb9da8f7264	exit 0, 0.5 s	holds
+2027-01-01T04:03:20Z	split-flows	sync	382bb014	c542bdb9da8f7264	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:20Z	dark-follows-the-mac	run	382bb014	e5517853fc2143ef	exit 0, 0.4 s	holds
+2027-01-01T04:03:20Z	dark-follows-the-mac	sync	382bb014	e5517853fc2143ef	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:20Z	seam-open-page	run	382bb014	68f95e45460433b6	exit 0, 0.4 s	holds
+2027-01-01T04:03:21Z	seam-open-page	sync	382bb014	68f95e45460433b6	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:21Z	seam-flows	run	382bb014	7df6ac683ebae78e	exit 0, 0.3 s	holds
+2027-01-01T04:03:21Z	seam-flows	sync	382bb014	7df6ac683ebae78e	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:21Z	seam-app-side	run	382bb014	a753e5733c7afcdf	exit 0, 0.4 s	holds
+2027-01-01T04:03:22Z	seam-app-side	sync	382bb014	a753e5733c7afcdf	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:22Z	seam-events	run	382bb014	212ef375916b076b	exit 0, 0.6 s	holds
+2027-01-01T04:03:23Z	seam-events	sync	382bb014	212ef375916b076b	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:23Z	private-flow	run	382bb014	28c134957b2ffe54	exit 0, 1 s	holds
+2027-01-01T04:03:24Z	private-flow	sync	382bb014	28c134957b2ffe54	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:25Z	seam-sweep	run	382bb014	88ef0a509244ded2	exit 0, 31.8 s	holds
+2027-01-01T04:03:57Z	seam-sweep	sync	382bb014	88ef0a509244ded2	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds

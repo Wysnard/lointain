@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 
 /// Retry interval while waiting for macOS to assign a native window number to a newly opened overlay.
 pub const WINDOW_READY_RETRY: Duration = Duration::from_millis(8);
+/// Maximum 8 ms retry wakes while waiting for macOS to assign a native window number (~512 ms).
+pub const MAX_WINDOW_READY_RETRIES: u8 = 64;
 /// Initial wakeup scheduled right after lazily opening a new overlay window.
 pub const WINDOW_OPEN_WAKE: Duration = Duration::from_millis(16);
 
@@ -313,6 +315,8 @@ struct OverlaySlot<H = rune::WindowHandle> {
     /// True while a child panel asked its handle to materialize (`place` returned `false` while
     /// `window_number()` was `None`) so cancelling before the window binds still orders it hidden.
     pending_show: bool,
+    /// Number of consecutive `WINDOW_READY_RETRY` wakes issued while `window_number()` is `None`.
+    ready_retries: u8,
     /// Rune clock deadline keeping a live child panel mounted while its exit animation runs.
     exit_until: Option<f64>,
     /// Rune clock timestamp when this overlay became hidden (`f64::INFINITY` while active or unallocated).
@@ -330,6 +334,7 @@ impl<H> Default for OverlaySlot<H> {
             shown: false,
             rect: None,
             pending_show: false,
+            ready_retries: 0,
             exit_until: None,
             idle_since: f64::INFINITY,
             open_started: None,
@@ -381,6 +386,7 @@ impl<H> OverlaySlot<H> {
         self.shown = false;
         self.rect = None;
         self.pending_show = false;
+        self.ready_retries = 0;
         self.exit_until = None;
         self.idle_since = f64::INFINITY;
         self.open_started = None;
@@ -761,9 +767,15 @@ impl<H> OverlayRegistry<H> {
         };
         let attached = pres.visible && placed;
         self.set_hud(o, pres.visible, attached);
-        let waiting_for_window = pres.visible && has_window && !placed;
+        let waiting_for_window = pres.visible && has_window && !placed && self.window_number(o).is_none();
         if waiting_for_window {
-            placer.wake_after(WINDOW_READY_RETRY);
+            let retries = &mut self.slot_mut(o).ready_retries;
+            if *retries < MAX_WINDOW_READY_RETRIES {
+                *retries += 1;
+                placer.wake_after(WINDOW_READY_RETRY);
+            }
+        } else {
+            self.slot_mut(o).ready_retries = 0;
         }
         HudStep { placed_step: true, shown: pres.visible, attached, waiting_for_window }
     }
@@ -857,10 +869,16 @@ impl<H> OverlayRegistry<H> {
         } else {
             self.set_panel_unattached(o);
         }
-        let waiting_for_window = want.is_some() && has_window && !placed;
+        let waiting_for_window = want.is_some() && has_window && !placed && self.window_number(o).is_none();
         self.slot_mut(o).pending_show = waiting_for_window;
         if waiting_for_window {
-            placer.wake_after(WINDOW_READY_RETRY);
+            let retries = &mut self.slot_mut(o).ready_retries;
+            if *retries < MAX_WINDOW_READY_RETRIES {
+                *retries += 1;
+                placer.wake_after(WINDOW_READY_RETRY);
+            }
+        } else {
+            self.slot_mut(o).ready_retries = 0;
         }
         PanelStep {
             placed_step: true,
@@ -885,6 +903,7 @@ impl<H> OverlayRegistry<H> {
             return false;
         }
         self.slot_mut(o).exit_until = None;
+        self.slot_mut(o).ready_retries = 0;
         self.shadows.retain(|w| w.0 != o);
         let had_rect = self.take_rect(o).is_some();
         let was_pending = std::mem::replace(&mut self.slot_mut(o).pending_show, false);
@@ -1547,6 +1566,7 @@ mod tests {
     #[derive(Clone, Debug, PartialEq)]
     struct MockHandle {
         number: std::rc::Rc<std::cell::Cell<Option<u32>>>,
+        force_place_fail: std::rc::Rc<std::cell::Cell<bool>>,
         places: std::rc::Rc<std::cell::RefCell<Vec<(Option<[f64; 4]>, bool)>>>,
         closes: std::rc::Rc<std::cell::Cell<usize>>,
     }
@@ -1555,9 +1575,14 @@ mod tests {
         fn new(number: Option<u32>) -> Self {
             Self {
                 number: std::rc::Rc::new(std::cell::Cell::new(number)),
+                force_place_fail: std::rc::Rc::new(std::cell::Cell::new(false)),
                 places: std::rc::Rc::new(std::cell::RefCell::new(Vec::new())),
                 closes: std::rc::Rc::new(std::cell::Cell::new(0)),
             }
+        }
+
+        fn set_force_place_fail(&self, fail: bool) {
+            self.force_place_fail.set(fail);
         }
 
         fn set_number(&self, number: Option<u32>) {
@@ -1580,7 +1605,7 @@ mod tests {
 
         fn place(&self, rect: Option<[f64; 4]>, raise: bool) -> bool {
             self.places.borrow_mut().push((rect, raise));
-            self.number.get().is_some()
+            !self.force_place_fail.get() && self.number.get().is_some()
         }
 
         fn close(&self) {
@@ -2249,6 +2274,58 @@ mod tests {
         assert_eq!(reg.reclaim_idle(|_| false, 1000.0, 60.0, &mut disabled), 0);
         assert!(disabled.wakes_at.is_empty() && disabled.closes.is_empty());
         assert!(reg.has_window(Overlay::NavHistory));
+    }
+
+    #[test]
+    fn placer_retry_wakes_require_missing_window_number_and_stop_at_cap() {
+        let whole = [0.0, 0.0, 1320.0, 860.0];
+        let rect = [100.0, 120.0, 300.0, 160.0];
+
+        // 1. A numbered handle whose `place()` fails (e.g., closed/missing parent) MUST NOT spin 8 ms retry wakes.
+        let mut reg = OverlayRegistry::<MockHandle>::new();
+        let mut placer = MockPlacer::new(true, Some(1));
+        assert!(reg.ensure_window(Overlay::Hover, &mut placer));
+        assert!(reg.ensure_window(Overlay::Toast, &mut placer));
+        placer.handle(Overlay::Hover).set_force_place_fail(true);
+        placer.handle(Overlay::Toast).set_force_place_fail(true);
+        placer.clear_log();
+
+        let hud = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), || whole, &mut placer);
+        assert!(hud.placed_step && !hud.attached && !hud.waiting_for_window);
+        let panel = reg.step_panel(Overlay::Toast, PanelPresentation::plain(Some(rect)), 1.0, &mut placer);
+        assert!(panel.placed_step && !panel.attached && !panel.waiting_for_window && !reg.is_pending_show(Overlay::Toast));
+        assert!(placer.wakes_after.is_empty(), "numbered place failure must not schedule 8ms retry wakes");
+
+        // 2. An unnumbered handle that never binds stops waking after MAX_WINDOW_READY_RETRIES,
+        //    and resets its budget after hiding.
+        let mut reg2 = OverlayRegistry::<MockHandle>::new();
+        let mut unnum = MockPlacer::new(true, None);
+        assert!(reg2.ensure_window(Overlay::Status, &mut unnum));
+        assert!(reg2.ensure_window(Overlay::Peek, &mut unnum));
+        unnum.clear_log();
+
+        for _ in 0..(MAX_WINDOW_READY_RETRIES as usize + 5) {
+            let s = reg2.step_hud(Overlay::Status, HudPresentation::visible(true), || whole, &mut unnum);
+            assert!(s.waiting_for_window);
+        }
+        assert_eq!(unnum.wakes_after.len(), MAX_WINDOW_READY_RETRIES as usize, "HUD retry wakes must stop at cap");
+
+        unnum.clear_log();
+        let _ = reg2.step_hud(Overlay::Status, HudPresentation::visible(false), || whole, &mut unnum);
+        let _ = reg2.step_hud(Overlay::Status, HudPresentation::visible(true), || whole, &mut unnum);
+        assert_eq!(unnum.wakes_after, vec![WINDOW_READY_RETRY], "hiding resets HUD retry budget");
+
+        unnum.clear_log();
+        for _ in 0..(MAX_WINDOW_READY_RETRIES as usize + 5) {
+            let s = reg2.step_panel(Overlay::Peek, PanelPresentation::plain(Some(rect)), 2.0, &mut unnum);
+            assert!(s.waiting_for_window);
+        }
+        assert_eq!(unnum.wakes_after.len(), MAX_WINDOW_READY_RETRIES as usize, "panel retry wakes must stop at cap");
+
+        unnum.clear_log();
+        let _ = reg2.step_panel(Overlay::Peek, PanelPresentation::plain(None), 2.1, &mut unnum);
+        let _ = reg2.step_panel(Overlay::Peek, PanelPresentation::plain(Some(rect)), 2.2, &mut unnum);
+        assert_eq!(unnum.wakes_after, vec![WINDOW_READY_RETRY], "hiding resets panel retry budget");
     }
 
     #[cfg(debug_assertions)]

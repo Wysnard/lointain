@@ -13,8 +13,8 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "    fn reclaim(&mut self) -> Option<H> {\n        let handle = self.window.take();\n        self.excluded = false;\n        self.attached = false;\n        self.shown = false;\n        self.rect = None;\n        self.pending_show = false;\n        self.exit_until = None;\n        self.idle_since = f64::INFINITY;\n        self.open_started = None;\n        handle\n    }",
-    "replace": "    fn reclaim(&mut self) -> Option<H> {\n        let handle = self.window.take();\n        self.attached = false;\n        self.shown = false;\n        self.rect = None;\n        self.pending_show = false;\n        self.exit_until = None;\n        self.idle_since = f64::INFINITY;\n        self.open_started = None;\n        handle\n    }",
+    "find": "    fn reclaim(&mut self) -> Option<H> {\n        let handle = self.window.take();\n        self.excluded = false;\n        self.attached = false;\n        self.shown = false;\n        self.rect = None;\n        self.pending_show = false;\n        self.ready_retries = 0;\n        self.exit_until = None;\n        self.idle_since = f64::INFINITY;\n        self.open_started = None;\n        handle\n    }",
+    "replace": "    fn reclaim(&mut self) -> Option<H> {\n        let handle = self.window.take();\n        self.attached = false;\n        self.shown = false;\n        self.rect = None;\n        self.pending_show = false;\n        self.ready_retries = 0;\n        self.exit_until = None;\n        self.idle_since = f64::INFINITY;\n        self.open_started = None;\n        handle\n    }",
     "why": "Forget to reset excluded flag on slot reclamation"
   },
   {
@@ -91,9 +91,15 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        let waiting_for_window = pres.visible && has_window && !placed;\n        if waiting_for_window {\n            placer.wake_after(WINDOW_READY_RETRY);\n        }",
-    "replace": "        let waiting_for_window = pres.visible && has_window && !placed;\n        if false && waiting_for_window {\n            placer.wake_after(WINDOW_READY_RETRY);\n        }",
+    "find": "        let waiting_for_window = pres.visible && has_window && !placed && self.window_number(o).is_none();\n        if waiting_for_window {\n            let retries = &mut self.slot_mut(o).ready_retries;\n            if *retries < MAX_WINDOW_READY_RETRIES {\n                *retries += 1;\n                placer.wake_after(WINDOW_READY_RETRY);\n            }",
+    "replace": "        let waiting_for_window = pres.visible && has_window && !placed && self.window_number(o).is_none();\n        if false && waiting_for_window {\n            let retries = &mut self.slot_mut(o).ready_retries;\n            if *retries < MAX_WINDOW_READY_RETRIES {\n                *retries += 1;\n                placer.wake_after(WINDOW_READY_RETRY);\n            }",
     "why": "Skip deferred window_number retry wake in step_hud"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let waiting_for_window = pres.visible && has_window && !placed && self.window_number(o).is_none();",
+    "replace": "        let waiting_for_window = pres.visible && has_window && !placed;",
+    "why": "Spin HUD 8ms retry wakes even when window_number is already bound"
   },
   {
     "file": "crates/app/src/overlay.rs",
@@ -115,8 +121,8 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        self.slot_mut(o).exit_until = None;\n        self.shadows.retain(|w| w.0 != o);\n        let had_rect = self.take_rect(o).is_some();",
-    "replace": "        self.slot_mut(o).exit_until = None;\n        let had_rect = self.take_rect(o).is_some();",
+    "find": "        self.slot_mut(o).exit_until = None;\n        self.slot_mut(o).ready_retries = 0;\n        self.shadows.retain(|w| w.0 != o);\n        let had_rect = self.take_rect(o).is_some();",
+    "replace": "        self.slot_mut(o).exit_until = None;\n        self.slot_mut(o).ready_retries = 0;\n        let had_rect = self.take_rect(o).is_some();",
     "why": "Leave stale pending shadow entry when hide_panel orders a panel out"
   },
   {
@@ -133,9 +139,21 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        let waiting_for_window = want.is_some() && has_window && !placed;\n        self.slot_mut(o).pending_show = waiting_for_window;\n        if waiting_for_window {\n            placer.wake_after(WINDOW_READY_RETRY);\n        }",
-    "replace": "        let waiting_for_window = want.is_some() && has_window && !placed;\n        self.slot_mut(o).pending_show = waiting_for_window;\n        if false && waiting_for_window {\n            placer.wake_after(WINDOW_READY_RETRY);\n        }",
+    "find": "        let waiting_for_window = want.is_some() && has_window && !placed && self.window_number(o).is_none();\n        self.slot_mut(o).pending_show = waiting_for_window;\n        if waiting_for_window {\n            let retries = &mut self.slot_mut(o).ready_retries;\n            if *retries < MAX_WINDOW_READY_RETRIES {\n                *retries += 1;\n                placer.wake_after(WINDOW_READY_RETRY);\n            }",
+    "replace": "        let waiting_for_window = want.is_some() && has_window && !placed && self.window_number(o).is_none();\n        self.slot_mut(o).pending_show = waiting_for_window;\n        if false && waiting_for_window {\n            let retries = &mut self.slot_mut(o).ready_retries;\n            if *retries < MAX_WINDOW_READY_RETRIES {\n                *retries += 1;\n                placer.wake_after(WINDOW_READY_RETRY);\n            }",
     "why": "Skip deferred window_number retry wake in step_panel"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let waiting_for_window = want.is_some() && has_window && !placed && self.window_number(o).is_none();\n        self.slot_mut(o).pending_show = waiting_for_window;\n        if waiting_for_window {\n            let retries = &mut self.slot_mut(o).ready_retries;\n            if *retries < MAX_WINDOW_READY_RETRIES {",
+    "replace": "        let waiting_for_window = want.is_some() && has_window && !placed;\n        self.slot_mut(o).pending_show = waiting_for_window;\n        if waiting_for_window {\n            let retries = &mut self.slot_mut(o).ready_retries;\n            if *retries < MAX_WINDOW_READY_RETRIES {",
+    "why": "Spin panel 8ms retry wakes even when window_number is already bound"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let waiting_for_window = want.is_some() && has_window && !placed && self.window_number(o).is_none();\n        self.slot_mut(o).pending_show = waiting_for_window;\n        if waiting_for_window {\n            let retries = &mut self.slot_mut(o).ready_retries;\n            if *retries < MAX_WINDOW_READY_RETRIES {\n                *retries += 1;\n                placer.wake_after(WINDOW_READY_RETRY);\n            }\n        } else {",
+    "replace": "        let waiting_for_window = want.is_some() && has_window && !placed && self.window_number(o).is_none();\n        self.slot_mut(o).pending_show = waiting_for_window;\n        if waiting_for_window {\n            placer.wake_after(WINDOW_READY_RETRY);\n        } else {",
+    "why": "Drop MAX_WINDOW_READY_RETRIES cap in step_panel"
   },
   {
     "file": "crates/app/src/overlay.rs",
