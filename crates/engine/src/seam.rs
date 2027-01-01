@@ -25,7 +25,7 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Event, PermissionSetting, SitePermission, PageKey};
+use crate::{Event, PageKey, PermissionSetting, SitePermission};
 
 // ---- Commands, host calls and the Engine trait -------------------------------------------------
 

@@ -56,11 +56,15 @@ fn a_run_s_pages_and_the_ones_they_open_save_nothing_until_the_person_looks_afte
     let opened = as_run(&mut rt, &token, FolderCmd::Open { url: "https://ferries.example/".into() })["id"].as_u64().unwrap();
     assert_eq!(told(&replay), [opened], "before its page loads");
 
-    // The number of the engine's extension manager page is only a tab's to an agent, and no tab's.
+    // The number of the engine's extension manager page, asked for as a tab: an agent is refused,
+    // and for anyone else the model holds no such tab. Neither reaches the engine.
+    let read = IpcRequest::Text { tab: Some(18_446_744_073_709_551_611), selector: None };
     let before = replay.borrow().sent.len();
-    let resp = ask(&mut rt, IpcRequest::AsAgent { token: token.clone(), req: Box::new(IpcRequest::Close { tab: Some(18_446_744_073_709_551_611) }) });
-    assert!(!resp.ok, "{resp:?}");
-    assert_eq!(replay.borrow().sent.len(), before, "nothing reaches the engine");
+    let resp = ask(&mut rt, IpcRequest::AsAgent { token: token.clone(), req: Box::new(read.clone()) });
+    assert_eq!(resp.error.as_deref(), Some(lointain_core::agent_run::REFUSED));
+    let resp = ask(&mut rt, read);
+    assert_eq!(resp.error.as_deref(), Some("tab 18446744073709551611 not found"));
+    assert_eq!(replay.borrow().sent.len(), before);
 
     // Its page opens a tab: the run's too.
     replay.borrow_mut().deliver(Event::OpenTab { from: tab_page(opened), url: "https://ferries.example/sunday".into(), foreground: true, private: false });

@@ -110,7 +110,7 @@
   {
     "file": "crates/app/src/surfaces.rs",
     "find": "Keys::Page(tab) => self.focus_page_or_ui(tab),",
-    "replace": "Keys::Page(tab) => { let t = tab.or(self.b.current().active); if let Some(t) = t { self.engine.send(lointain_engine::Command::FocusPage(t.0)) } }",
+    "replace": "Keys::Page(tab) => { let t = tab.or(self.b.current().active); if let Some(t) = t { self.engine.send(lointain_engine::Command::FocusPage(t.into())) } }",
     "why": "keys go to a named tab that is no longer open, or nowhere on an empty Space"
   },
   {

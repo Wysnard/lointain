@@ -32,7 +32,7 @@ pub enum PageKey {
     /// that every change is made and enforced by Chromium. Never shown.
     Manager,
     /// A hidden window of Chrome's normal type, made when an extension popup opens so extensions
-    /// asking for one find it. It shows only once an extension opens a tab in it.
+    /// asking for one find it. It is never shown: a tab opened in it is handed to Lointain.
     Anchor,
     /// The extension popup panel.
     Popover,
@@ -55,6 +55,8 @@ const ANCHOR: u64 = POPUP - 3;
 const MANAGER: u64 = POPUP - 4;
 const SWEEPER: u64 = POPUP - 5;
 const MIRROR: u64 = POPUP - 6;
+// No tab the model restores is numbered among these.
+const _: () = assert!(lointain_core::model::ID_LIMIT <= CLOSING);
 
 /// A key as a trace or the shared atomic holds it.
 #[derive(Clone, Copy, Serialize, Deserialize)]

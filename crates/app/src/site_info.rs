@@ -12,7 +12,7 @@
 use crate::look::Text;
 use lointain_core::TabId;
 use lointain_core::url;
-use lointain_engine::{Command, PermissionSetting, SitePermission, SitePermissions, PageKey};
+use lointain_engine::{Command, PageKey, PermissionSetting, SitePermission, SitePermissions};
 use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::menu::MenuItem;
