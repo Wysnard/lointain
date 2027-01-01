@@ -3,7 +3,7 @@
 //!
 //! Every surface keeps its own typed state struct on [`State`]; this module owns the interaction
 //! rules between them in one readable, Rune-free policy table ([`policy`], [`decide_open`],
-//! [`boundary_dismisses`]) and routes preparation ([`State::prepare_open`]) and navigation/session
+//! [`boundary_reaction`]) and routes preparation ([`State::prepare_open`]) and navigation/session
 //! boundary teardown ([`State::dismiss_for_boundary`]) through it while preserving every
 //! surface-specific Chromium / Host cleanup hook verbatim.
 
@@ -388,6 +388,20 @@ pub const fn boundary_dismisses(boundary: Boundary, surface: Surface) -> bool {
     !matches!(boundary_reaction(boundary, surface), Reaction::Coexist)
 }
 
+/// Bitmask of all page-covering [`SurfaceKind::WindowModal`] surfaces, derived from [`Surface::covers_page`].
+pub const fn modal_mask() -> u16 {
+    let mut mask = 0u16;
+    let mut i = 0;
+    while i < Surface::ALL.len() {
+        let s = Surface::ALL[i];
+        if s.covers_page() {
+            mask |= s.bit();
+        }
+        i += 1;
+    }
+    mask
+}
+
 /// Whether `boundary` hides the peeking sidebar (`SpaceSwitch` and `OpenPrivate` preserve peek).
 pub const fn boundary_hides_peek(boundary: Boundary) -> bool {
     matches!(boundary, Boundary::TabSwitch | Boundary::EndPrivate)
@@ -479,20 +493,18 @@ impl State {
     /// True when any page-covering modal (`Bar`, `Find`, `Confirm`, `Switcher`, `TabMenu`,
     /// `PageMenu`) is currently active.
     pub fn has_page_covering_modal(&self) -> bool {
-        let mask = self.active_surfaces_mask();
-        const MODAL_MASK: u16 = Surface::Bar.bit()
-            | Surface::Find.bit()
-            | Surface::Confirm.bit()
-            | Surface::Switcher.bit()
-            | Surface::TabMenu.bit()
-            | Surface::PageMenu.bit();
-        (mask & MODAL_MASK) != 0
+        (self.active_surfaces_mask() & modal_mask()) != 0
     }
 
-    /// True when opening `next` from `origin` would be refused by an active surface, without
-    /// mutating state (used by hover timers like `nav_history::on_arrow_hover` to avoid arming
-    /// wasted wakeups under a refusing modal).
-    pub fn would_refuse_open(&self, next: Surface, origin: OpenOrigin) -> bool {
+    /// True when opening `next` from the current `surface_origin` would be refused by an active
+    /// surface, without mutating state.
+    pub fn would_refuse_open(&self, next: Surface) -> bool {
+        self.would_refuse_open_with_origin(next, self.surface_origin)
+    }
+
+    /// True when opening `next` from an explicit `origin` would be refused by an active surface,
+    /// without mutating state.
+    pub fn would_refuse_open_with_origin(&self, next: Surface, origin: OpenOrigin) -> bool {
         would_refuse(self.active_surfaces_mask(), next, origin)
     }
 
@@ -541,22 +553,31 @@ impl State {
         (mask & BLOCK_MASK) != 0
     }
 
-    /// Prepares `State` to open `next` from `origin` according to [`policy`].
+    /// Prepares `State` to open `next` using the current `self.surface_origin` (`ChromiumEvent`
+    /// inside `State::on_engine`, `WindowUi` everywhere else) according to [`policy`].
+    pub fn prepare_open(&mut self, next: Surface, tx: &mut Tx) -> bool {
+        self.prepare_open_with_origin(next, self.surface_origin, tx)
+    }
+
+    /// Prepares `State` to open `next` from an explicit `origin` according to [`policy`].
     ///
     /// Returns `false` (with zero mutations) if any currently active surface refuses `next`.
-    /// Otherwise atomically commits/cancels active inline editors, quietly dismisses competing
-    /// surfaces (preserving every cleanup hook), and updates supporting surfaces (`peek`,
-    /// `hover_preview`, `appearance`, `agent_pill`, `copy_hint`, `open_menu`, `private_info_open`).
-    pub fn prepare_open(&mut self, next: Surface, origin: OpenOrigin, tx: &mut Tx) -> bool {
+    /// Otherwise atomically commits/cancels active inline editors (preserving `tab_selection` when
+    /// `next == Surface::TabMenu` so right-clicking selected tabs or clicking Move still opens the
+    /// selection menu), quietly dismisses competing surfaces (preserving every cleanup hook), and
+    /// updates supporting surfaces (`peek`, `hover_preview`, `appearance`, `agent_pill`,
+    /// `copy_hint`, `open_menu`, `private_info_open`).
+    pub fn prepare_open_with_origin(&mut self, next: Surface, origin: OpenOrigin, tx: &mut Tx) -> bool {
         let mask = self.active_surfaces_mask();
         let OpenPlan::Proceed { commit_inline, dismiss_quiet } = decide_open(mask, next, origin) else {
             return false;
         };
 
         // 1. Commit valid non-empty inline edits (or cancel quietly if empty) before replacing.
+        let keep_selection = next == Surface::TabMenu;
         for s in Surface::ALL {
             if (commit_inline & s.bit()) != 0 {
-                self.commit_or_cancel_inline_quiet(s);
+                self.commit_or_cancel_inline_quiet(s, keep_selection);
             }
         }
 
@@ -600,9 +621,11 @@ impl State {
 
     /// Quietly tears down transient surfaces when crossing a navigation or session [`Boundary`].
     ///
-    /// Inline editors cancel quietly without hijacking the navigation, `queued_moves` is never
-    /// drained here, `EndPrivate` preserves non-private `link_preview` while synchronously sending
-    /// `PageMenuCancel` for any open `page_menu`, and `SpaceSwitch`/`OpenPrivate` preserve `peek`.
+    /// `TabSwitch` commits valid in-place inline edits (`Renaming`, `FolderEditor`) and cancels
+    /// `CreatingSpace` quietly; `SpaceSwitch`, `OpenPrivate`, and `EndPrivate` cancel all inline
+    /// editors and dismiss `Find`/`Confirm` quietly without hijacking the navigation; `queued_moves`
+    /// is never drained here; `EndPrivate` preserves non-private `link_preview` while synchronously
+    /// sending `PageMenuCancel` for any open `page_menu`; `SpaceSwitch`/`OpenPrivate` preserve `peek`.
     pub fn dismiss_for_boundary(&mut self, boundary: Boundary) {
         self.link_status.clear();
         if boundary_hides_peek(boundary) {
@@ -623,7 +646,7 @@ impl State {
                 continue;
             }
             match reaction {
-                Reaction::CommitOrCancelInline => self.commit_or_cancel_inline_quiet(s),
+                Reaction::CommitOrCancelInline => self.commit_or_cancel_inline_quiet(s, false),
                 Reaction::DismissQuiet => self.dismiss_surface_quiet(s, None),
                 Reaction::Refuse | Reaction::Coexist => {}
             }
@@ -694,10 +717,10 @@ impl State {
         }
     }
 
-    fn commit_or_cancel_inline_quiet(&mut self, surface: Surface) {
+    fn commit_or_cancel_inline_quiet(&mut self, surface: Surface, keep_selection: bool) {
         match surface {
             Surface::Renaming => self.commit_space_rename_quiet(),
-            Surface::FolderEditor => self.commit_folder_editor_quiet(),
+            Surface::FolderEditor => self.commit_folder_editor_quiet(keep_selection),
             _ => {}
         }
     }
@@ -942,10 +965,10 @@ mod tests {
         assert!(s.is_surface_active(Surface::Confirm));
         assert!(s.has_page_covering_modal());
         assert!(s.blocks_queued_moves());
-        assert!(s.would_refuse_open(Surface::NavHistory, OpenOrigin::WindowUi));
-        assert!(s.would_refuse_open(Surface::ZoomPopover, OpenOrigin::WindowUi));
-        assert!(s.would_refuse_open(Surface::Bar, OpenOrigin::ChromiumEvent));
-        assert!(!s.would_refuse_open(Surface::Bar, OpenOrigin::WindowUi));
+        assert!(s.would_refuse_open_with_origin(Surface::NavHistory, OpenOrigin::WindowUi));
+        assert!(s.would_refuse_open_with_origin(Surface::ZoomPopover, OpenOrigin::WindowUi));
+        assert!(s.would_refuse_open_with_origin(Surface::Bar, OpenOrigin::ChromiumEvent));
+        assert!(!s.would_refuse_open_with_origin(Surface::Bar, OpenOrigin::WindowUi));
         s.confirm = None;
 
         // NavHistory pending_open is Pending and active (so prepare_open cancels it), but does not
@@ -1049,11 +1072,14 @@ mod tests {
             zoom_can_out: true,
             native_items: vec![],
         };
-        assert!(!s.open_page_menu_from(ctx, OpenOrigin::ChromiumEvent, &mut tx));
+        assert!(!s.on_engine(lointain_engine::Event::PageContextMenu(ctx), &mut tx));
         assert!(s.page_menu.is_none());
         assert!(s.is_surface_active(Surface::Confirm));
 
-        s.open_link_preview_from(Some(tab), "https://example.com/p", false, OpenOrigin::ChromiumEvent, &mut tx);
+        s.on_engine(
+            lointain_engine::Event::LinkPreview { from: tab.0, url: "https://example.com/p".into(), private: false },
+            &mut tx,
+        );
         assert!(s.link_preview.is_none());
         assert!(s.is_surface_active(Surface::Confirm));
 
@@ -1061,9 +1087,10 @@ mod tests {
         assert!(s.zoom_popover.is_none());
         assert!(s.is_surface_active(Surface::Confirm));
 
-        s.shortcut_from("page.find", OpenOrigin::ChromiumEvent, &mut tx);
+        s.on_engine(lointain_engine::Event::Shortcut("page.find".into()), &mut tx);
         assert!(!s.bar.open);
         assert!(s.is_surface_active(Surface::Confirm));
+        assert_eq!(s.surface_origin, OpenOrigin::WindowUi);
     }
 
     #[test]
@@ -1076,7 +1103,7 @@ mod tests {
         // Non-empty CreatingSpace draft cancels quietly with zero phantom Spaces.
         s.start_new_space(&mut tx);
         s.creating_space = Some(rune::TextEdit::new("Draft"));
-        assert!(s.prepare_open(Surface::SiteInfo, OpenOrigin::WindowUi, &mut tx));
+        assert!(s.prepare_open(Surface::SiteInfo, &mut tx));
         assert!(s.creating_space.is_none());
         assert_eq!(s.b.spaces.len(), spaces_before);
         assert_eq!(s.b.active_space, sp);
@@ -1084,7 +1111,7 @@ mod tests {
         // Non-empty Renaming commits in place without switching Space.
         s.start_space_rename(sp, &mut tx);
         s.renaming.as_mut().unwrap().1 = rune::TextEdit::new("Renamed");
-        assert!(s.prepare_open(Surface::SiteInfo, OpenOrigin::WindowUi, &mut tx));
+        assert!(s.prepare_open(Surface::SiteInfo, &mut tx));
         assert!(s.renaming.is_none());
         assert_eq!(s.b.space(sp).unwrap().name, "Renamed");
         assert_eq!(s.b.active_space, sp);
@@ -1092,7 +1119,7 @@ mod tests {
         // Non-empty FolderEditor commits in place without switching Space.
         s.start_folder_editor(None, lointain_core::Section::Regular, vec![], &mut tx);
         s.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Reading");
-        assert!(s.prepare_open(Surface::SiteInfo, OpenOrigin::WindowUi, &mut tx));
+        assert!(s.prepare_open(Surface::SiteInfo, &mut tx));
         assert!(s.folder_editor.is_none());
         assert!(s.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Reading"));
         assert_eq!(s.b.active_space, sp);

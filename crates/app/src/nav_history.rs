@@ -418,7 +418,7 @@ pub fn open(s: &mut State, dir: NavDirection, anchor: [f32; 4], strip: bool, key
         s.close_nav_history();
         return;
     }
-    if !s.prepare_open(crate::surfaces::Surface::NavHistory, crate::surfaces::OpenOrigin::WindowUi, tx) {
+    if !s.prepare_open(crate::surfaces::Surface::NavHistory, tx) {
         s.close_nav_history();
         return;
     }
@@ -480,7 +480,7 @@ pub fn on_arrow_hover(s: &mut State, dir: NavDirection, inside: bool, enabled: b
     if !enabled
         || s.drag.is_some()
         || s.divider_held
-        || s.would_refuse_open(crate::surfaces::Surface::NavHistory, crate::surfaces::OpenOrigin::WindowUi)
+        || s.would_refuse_open(crate::surfaces::Surface::NavHistory)
     {
         s.close_nav_history();
         return;

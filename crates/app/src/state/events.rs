@@ -4,6 +4,8 @@ impl State {
     // ---- engine events ----------------------------------------------------------------------
 
     pub fn on_engine(&mut self, e: engine::Event, tx: &mut Tx) -> bool {
+        let prev_origin = std::mem::replace(&mut self.surface_origin, crate::surfaces::OpenOrigin::ChromiumEvent);
+        let dirty = (|| -> bool {
         use engine::Event as E;
         // Chromium's hidden extension manager page is no tab: its events go to the bridge. Nor is
         // the page that clears Chromium's history.
@@ -380,7 +382,7 @@ impl State {
                     self.dirty = true;
                 }
             }
-            E::Shortcut(s) => self.shortcut_from(&s, crate::surfaces::OpenOrigin::ChromiumEvent, tx),
+            E::Shortcut(s) => self.shortcut(&s, tx),
             E::PopoverClosed => self.popover = None,
             E::DownloadRefused { tab } => crate::agent_task::refused(self, TabId(tab)),
             E::Download(d) => {
@@ -636,7 +638,7 @@ impl State {
                 }
             }
             E::LinkPreview { from, url, private } => {
-                self.open_link_preview_from(Some(TabId(from)), &url, private, crate::surfaces::OpenOrigin::ChromiumEvent, tx);
+                self.open_link_preview(Some(TabId(from)), &url, private, tx);
             }
             E::LinkPreviewEscape { key } => {
                 if self.link_preview.as_ref().is_some_and(|p| p.key == key) {
@@ -724,7 +726,7 @@ impl State {
                 return self.close_nav_history();
             }
             E::SwitcherStep { reverse } => {
-                crate::switcher::step_from(self, reverse, crate::surfaces::OpenOrigin::ChromiumEvent, tx);
+                crate::switcher::step(self, reverse, tx);
             }
             E::SwitcherCommit => {
                 crate::switcher::commit(self, tx);
@@ -736,12 +738,15 @@ impl State {
                 return crate::tab_numbers::on_held(self, held, tx);
             }
             E::PageContextMenu(ctx) => {
-                return self.open_page_menu_from(ctx, crate::surfaces::OpenOrigin::ChromiumEvent, tx);
+                return self.open_page_menu(ctx, tx);
             }
             E::PageContextMenuDismiss { req } => {
                 return self.on_page_menu_dismissed(req, tx);
             }
         }
         true
+        })();
+        self.surface_origin = prev_origin;
+        dirty
     }
 }

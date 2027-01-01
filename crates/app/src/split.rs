@@ -291,15 +291,11 @@ impl State {
 
     /// "Split with…": the bar, listing this space's other tabs.
     pub fn open_split_bar(&mut self, tx: &mut Tx) {
-        self.open_split_bar_from(crate::surfaces::OpenOrigin::WindowUi, tx);
-    }
-
-    pub(crate) fn open_split_bar_from(&mut self, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) {
         if self.b.current().ordered().count() < 2 {
             // Nothing to pair with: a new tab beside this one is the only split there is.
-            let _ = self.open_bar_from(BarMode::NewSplit, origin, tx);
+            self.open_bar(BarMode::NewSplit, tx);
         } else {
-            let _ = self.open_bar_from(BarMode::SplitWith, origin, tx);
+            self.open_bar(BarMode::SplitWith, tx);
         }
     }
 

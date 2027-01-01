@@ -358,7 +358,12 @@ impl Surface {
                     *edit = rune::TextEdit::new("Draft");
                 }
             }
-            Surface::FolderEditor => rt.state.start_folder_editor(None, Section::Regular, vec![], &mut tx),
+            Surface::FolderEditor => {
+                rt.state.start_folder_editor(None, Section::Regular, vec![], &mut tx);
+                if let Some(ed) = &mut rt.state.folder_editor {
+                    ed.input = rune::TextEdit::new("DraftFolder");
+                }
+            }
         }
         rt.frame(1.0 / 60.0);
     }

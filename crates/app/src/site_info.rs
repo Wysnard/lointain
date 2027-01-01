@@ -240,7 +240,7 @@ impl State {
         if active_site(self).is_none() {
             return;
         }
-        if !self.prepare_open(crate::surfaces::Surface::SiteInfo, crate::surfaces::OpenOrigin::WindowUi, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::SiteInfo, tx) {
             return;
         }
         let Some(site) = active_site(self) else { return };

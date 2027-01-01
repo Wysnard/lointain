@@ -1078,16 +1078,12 @@ pub fn card_rect(pos: [f32; 2], w: f32, h: f32, win_w: f32, win_h: f32) -> [f32;
 impl State {
     /// Opens the native page/link context menu for `ctx` (triggered by CEF's `run_context_menu`).
     pub fn open_page_menu(&mut self, ctx: PageContextMenu, tx: &mut Tx) -> bool {
-        self.open_page_menu_from(ctx, crate::surfaces::OpenOrigin::WindowUi, tx)
-    }
-
-    pub(crate) fn open_page_menu_from(&mut self, ctx: PageContextMenu, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) -> bool {
         let tab = TabId(ctx.tab);
         if self.b.tab(tab).is_none() || self.is_native_tab(tab) {
             self.engine.send(Command::PageMenuCancel { req: ctx.req });
             return false;
         }
-        if !self.prepare_open(crate::surfaces::Surface::PageMenu, origin, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::PageMenu, tx) {
             self.engine.send(Command::PageMenuCancel { req: ctx.req });
             return false;
         }

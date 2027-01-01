@@ -97,18 +97,14 @@ impl State {
     /// - `auto_dismiss = true` (keyboard shortcuts): sets/restarts the 1.5s inactivity timer.
     /// - `auto_dismiss = false` (badge click / context menu): stays open until explicitly dismissed.
     pub fn open_zoom_popover(&mut self, tab: TabId, auto_dismiss: bool, tx: &mut Tx) {
-        let _ = self.open_zoom_popover_from(tab, auto_dismiss, crate::surfaces::OpenOrigin::WindowUi, tx);
-    }
-
-    pub(crate) fn open_zoom_popover_from(&mut self, tab: TabId, auto_dismiss: bool, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) -> bool {
         if self.is_native_tab(tab) {
-            return false;
+            return;
         }
-        if !self.prepare_open(crate::surfaces::Surface::ZoomPopover, origin, tx) {
-            return false;
+        if !self.prepare_open(crate::surfaces::Surface::ZoomPopover, tx) {
+            return;
         }
         if self.b.tab(tab).is_none() || self.is_native_tab(tab) {
-            return false;
+            return;
         }
 
         let now = tx.clock();
@@ -124,7 +120,7 @@ impl State {
             }
             self.sync_zoom_host();
             tx.animated();
-            return true;
+            return;
         }
 
         let mut revealed_peek = false;
@@ -148,7 +144,6 @@ impl State {
         });
         self.sync_zoom_host();
         tx.animated();
-        true
     }
 
     /// Toggles the Zoom popover for the active non-native tab (used by clicking the zoom badge).
@@ -200,10 +195,6 @@ impl State {
     /// non-native tab. When `reveal` is true (keyboard shortcut), briefly reveals the zoom popover
     /// and restarts its 1.5s inactivity timer.
     pub fn step_zoom(&mut self, dir: i32, reveal: bool, tx: &mut Tx) {
-        self.step_zoom_from(dir, reveal, crate::surfaces::OpenOrigin::WindowUi, tx);
-    }
-
-    pub(crate) fn step_zoom_from(&mut self, dir: i32, reveal: bool, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) {
         if self.b.current().active.is_some_and(|id| self.is_native_tab(id)) {
             // Lointain's own page: its text is the interface's, which has a size of its own.
             let (now, to) = (self.config().text_size.as_str(), self.config().text_size_step(dir));
@@ -216,7 +207,7 @@ impl State {
         let Some((id, _)) = active_zoom(self) else { return };
         self.engine.send(Command::Zoom { tab: id.0, dir });
         if reveal && !self.bar.open {
-            let _ = self.open_zoom_popover_from(id, true, origin, tx);
+            self.open_zoom_popover(id, true, tx);
         } else if let Some(pop) = &mut self.zoom_popover
             && pop.tab == id
             && pop.auto_dismiss
@@ -247,19 +238,23 @@ impl State {
     }
 
     /// Handles a Zoom action triggered from `tab`'s native CEF right-click context menu.
+    /// Handles Chromium's native zoom menu click (`Event::ZoomMenu`).
     /// Focuses/selects the clicked split pane when needed and reveals the zoom popover.
     pub fn on_zoom_menu(&mut self, tab: u64, tx: &mut Tx) -> bool {
         let id = TabId(tab);
         if self.b.tab(id).is_none()
             || self.is_native_tab(id)
-            || self.would_refuse_open(crate::surfaces::Surface::ZoomPopover, crate::surfaces::OpenOrigin::ChromiumEvent)
+            || self.would_refuse_open_with_origin(crate::surfaces::Surface::ZoomPopover, crate::surfaces::OpenOrigin::ChromiumEvent)
         {
             return false;
         }
         if self.b.current().active != Some(id) {
             self.page_focused(id);
         }
-        self.open_zoom_popover_from(id, false, crate::surfaces::OpenOrigin::ChromiumEvent, tx)
+        let prev = std::mem::replace(&mut self.surface_origin, crate::surfaces::OpenOrigin::ChromiumEvent);
+        self.open_zoom_popover(id, false, tx);
+        self.surface_origin = prev;
+        self.zoom_popover.is_some()
     }
 
     /// Seeds real zoom state + optional open popover for deterministic headless scenes and tests.

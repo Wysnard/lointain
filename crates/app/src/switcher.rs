@@ -129,12 +129,8 @@ pub fn mru_candidates(s: &State) -> Vec<TabId> {
 /// Starts or advances the Ctrl+Tab switcher by one step (`reverse = false` for `Ctrl+Tab`,
 /// `reverse = true` for `Ctrl+Shift+Tab`).
 pub fn step(s: &mut State, reverse: bool, tx: &mut Tx) {
-    step_from(s, reverse, crate::surfaces::OpenOrigin::WindowUi, tx);
-}
-
-pub(crate) fn step_from(s: &mut State, reverse: bool, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) {
     if !s.switcher.is_active() {
-        start(s, reverse, origin, tx);
+        start(s, reverse, tx);
         return;
     }
     if s.switcher.space != Some(s.b.active_space) {
@@ -157,13 +153,13 @@ pub(crate) fn step_from(s: &mut State, reverse: bool, origin: crate::surfaces::O
     }
 }
 
-fn start(s: &mut State, reverse: bool, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) {
+fn start(s: &mut State, reverse: bool, tx: &mut Tx) {
     let tabs = mru_candidates(s);
     if tabs.len() < 2 {
         s.engine.host(Host::SwitcherActive(false));
         return;
     }
-    if !s.prepare_open(crate::surfaces::Surface::Switcher, origin, tx) {
+    if !s.prepare_open(crate::surfaces::Surface::Switcher, tx) {
         s.engine.host(Host::SwitcherActive(false));
         return;
     }

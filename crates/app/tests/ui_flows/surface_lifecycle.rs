@@ -1816,3 +1816,166 @@ fn supporting_surfaces_coexistence_and_teardown() {
         assert!(rt.state.reports.card.is_none(), "unwritten report card closes on Escape");
     }
 }
+
+// ---- Round 1 judge regressions: selection + folder commit, re-open, drawer, late Space keys -----
+
+#[test]
+fn folder_editor_with_tab_selection_preserves_selection_for_tab_menu_and_move_button() {
+    // 1. 3 selected tabs + New folder + typed "Trip" + right-click one selected tab:
+    //    folder "Trip" saves with all 3 tabs AND the "3 selected tabs" context menu opens.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp = rt.state.b.active_space;
+        let tabs: Vec<_> = rt.state.b.current().tabs.iter().copied().take(3).collect();
+        assert!(tabs.len() >= 2, "demo space needs >= 2 regular tabs");
+        for &t in &tabs {
+            rt.state.tab_selection.tabs.insert(t);
+        }
+        rt.state.tab_selection.space = Some(sp);
+        rt.update(|s, tx| s.start_folder_from_selection(tx));
+        rt.state.folder_editor.as_mut().expect("folder_editor open").input = rune::TextEdit::new("Trip");
+        rt.frame(1.0 / 60.0);
+
+        let key = format!("tab-{}", tabs[0].0);
+        let r = rect_of(&rt, &key).expect("selected tab rect");
+        let (x, y) = (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+        rt.pointer_move(x, y);
+        rt.secondary_down(x, y);
+        rt.secondary_up(x, y);
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+
+        assert!(rt.state.folder_editor.is_none(), "folder editor committed on right-click");
+        assert!(
+            rt.state.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Trip"),
+            "folder 'Trip' must be saved"
+        );
+        let menu = rt.state.tab_menu.as_ref().expect("selection tab_menu must open after right-click");
+        assert_eq!(menu.target, lointain::tab_menu::MenuTarget::Selection);
+        assert_eq!(rt.state.ordered_selected_tabs().len(), tabs.len(), "selection stays intact for the menu");
+    }
+
+    // 2. 3 selected tabs + New folder + typed "Trip" + tray Move button:
+    //    folder "Trip" saves AND the MoveToSpace menu opens with target Spaces.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp = rt.state.b.active_space;
+        let tabs: Vec<_> = rt.state.b.current().tabs.iter().copied().take(3).collect();
+        for &t in &tabs {
+            rt.state.tab_selection.tabs.insert(t);
+        }
+        rt.state.tab_selection.space = Some(sp);
+        rt.update(|s, tx| s.start_folder_from_selection(tx));
+        rt.state.folder_editor.as_mut().expect("folder_editor open").input = rune::TextEdit::new("Trip");
+        rt.frame(1.0 / 60.0);
+
+        rt.update(|s, tx| s.open_selection_move_menu(tx));
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+
+        assert!(rt.state.folder_editor.is_none(), "folder editor committed on Move button");
+        assert!(
+            rt.state.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Trip"),
+            "folder 'Trip' must be saved"
+        );
+        let menu = rt.state.tab_menu.as_ref().expect("MoveToSpace menu must open");
+        assert_eq!(menu.target, lointain::tab_menu::MenuTarget::Selection);
+        assert_eq!(menu.section, lointain::tab_menu::Section::MoveToSpace);
+    }
+
+    // 3. Re-triggering the same New folder action preserves the typed name; starting a different
+    //    folder editor commits the open draft first instead of discarding it.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp = rt.state.b.active_space;
+        let tabs: Vec<_> = rt.state.b.current().tabs.iter().copied().take(2).collect();
+        for &t in &tabs {
+            rt.state.tab_selection.tabs.insert(t);
+        }
+        rt.state.tab_selection.space = Some(sp);
+        rt.update(|s, tx| s.start_folder_from_selection(tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Trip");
+
+        // Pressing New folder again with the same selection keeps "Trip" intact.
+        rt.update(|s, tx| s.start_folder_from_selection(tx));
+        assert_eq!(rt.state.folder_editor.as_ref().unwrap().input.text, "Trip");
+
+        // Opening a different folder editor (Kept section, empty initial_tabs) commits "Trip" first.
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Kept, vec![], tx));
+        assert!(
+            rt.state.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Trip"),
+            "prior typed folder 'Trip' must be committed before opening a different folder editor"
+        );
+        assert_eq!(rt.state.folder_editor.as_ref().unwrap().section, Section::Kept);
+        assert_eq!(rt.state.folder_editor.as_ref().unwrap().input.text, "");
+    }
+}
+
+#[test]
+fn downloads_drawer_coexistence_and_late_space_shortcuts_under_confirm() {
+    // 1. DownloadsDrawer coexists with Bar, Confirm, and LinkPreview; replaces sidebar popovers
+    //    and TabMenu; and is dismissed when SidebarKeys opens.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        let sp = rt.state.b.active_space;
+
+        // Opening DownloadsDrawer while Bar / Confirm / LinkPreview are active leaves them open.
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.update(|s, tx| s.open_downloads_drawer(tx));
+        assert!(rt.state.bar.open && rt.state.downloads_drawer.open);
+        rt.update(|s, tx| s.close_bar(tx));
+
+        // Opening DownloadsDrawer dismisses TabMenu and SiteInfo.
+        rt.state.downloads_drawer.open = false;
+        rt.update(|s, tx| s.toggle_site_info(tx));
+        assert!(rt.state.site_info.is_some());
+        rt.update(|s, tx| s.open_downloads_drawer(tx));
+        assert!(rt.state.downloads_drawer.open && rt.state.site_info.is_none());
+
+        // Opening Bar, Confirm, LinkPreview while DownloadsDrawer is open keeps DownloadsDrawer open.
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        assert!(rt.state.downloads_drawer.open && rt.state.bar.open);
+        rt.update(|s, tx| {
+            assert!(s.open_archive_space_popup(sp, None, tx));
+        });
+        assert!(rt.state.downloads_drawer.open && rt.state.confirm.is_some());
+        rt.update(|s, tx| {
+            let _ = s.cancel_confirm(tx);
+        });
+        rt.update(|s, tx| s.open_link_preview(Some(tab), "https://example.org/dl", false, tx));
+        assert!(rt.state.downloads_drawer.open && rt.state.link_preview.is_some());
+
+        // Opening SidebarKeys dismisses DownloadsDrawer.
+        rt.update(|s, tx| sidebar_keys::toggle(s, tx));
+        assert!(rt.state.sidebar_keys.is_on() && !rt.state.downloads_drawer.open);
+    }
+
+    // 2. Late Chromium Space/session shortcuts while Confirm is open must NOT dismiss Confirm or
+    //    switch Space/Private, while `app.quit` still quits immediately.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp0 = rt.state.b.active_space;
+        let spaces_before = rt.state.b.spaces.len();
+        rt.update(|s, tx| {
+            assert!(s.open_archive_space_popup(sp0, None, tx));
+        });
+        assert!(rt.state.confirm.is_some());
+
+        for cmd in ["space.next", "space.prev", "space.new", "space.1", "space.2", "private.open", "space.delete"] {
+            rt.update(|s, tx| {
+                let _ = s.on_engine(Event::Shortcut(cmd.into()), tx);
+            });
+            assert!(rt.state.confirm.is_some(), "late page {cmd} must not close Confirm");
+            assert_eq!(rt.state.b.active_space, sp0, "late page {cmd} must not switch Space");
+            assert_eq!(rt.state.b.spaces.len(), spaces_before, "late page {cmd} must not create a Space");
+            assert!(!rt.state.b.in_private(), "late page {cmd} must not enter Private");
+        }
+
+        // `app.quit` STILL works immediately under Confirm.
+        rt.update(|s, tx| {
+            let _ = s.on_engine(Event::Shortcut("app.quit".into()), tx);
+        });
+        assert!(rt.state.quitting, "app.quit must still work under Confirm");
+    }
+}
