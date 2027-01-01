@@ -251,7 +251,10 @@ pub fn send_key(key: TabKey, mac: u16, ch: char, mods: u32, repeats: u32) {
     if !PENDING_KEY.with(|p| p.borrow().iter().any(|t| t.key == key))
         && let Err(why) = page_takes_keys(key)
     {
-        let asked = FOCUS_ASKED.with(|a| a.borrow().get(&key).map_or("the app never asked it to".into(), |t| format!("the app asked it to {} ms before", t.elapsed().as_millis())));
+        let asked = match FOCUS_ASKED.get() {
+            Some((last, at)) if last == key => format!("the app asked it to {} ms before", at.elapsed().as_millis()),
+            _ => "the app's last focus request was not for it".into(),
+        };
         let background = if is_background() { ", in a background run" } else { "" };
         eprintln!("[poke] keys: page {key} did not take them as typing began: {why} ({asked}{background})");
     }
@@ -295,12 +298,12 @@ struct Typed {
 
 thread_local! {
     static PENDING_KEY: std::cell::RefCell<std::collections::VecDeque<Typed>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
-    static FOCUS_ASKED: std::cell::RefCell<HashMap<TabKey, std::time::Instant>> = std::cell::RefCell::default();
+    static FOCUS_ASKED: std::cell::Cell<Option<(TabKey, std::time::Instant)>> = const { std::cell::Cell::new(None) };
 }
 
-/// The app asks `key`'s page to take the keys: kept for [`send_key`]'s report.
-pub(crate) fn focus_asked(key: TabKey) {
-    FOCUS_ASKED.with(|a| a.borrow_mut().insert(key, std::time::Instant::now()));
+/// The app's last focus request, for [`send_key`]'s report: a page's, or (`None`) its own UI's.
+pub(crate) fn focus_asked(page: Option<TabKey>) {
+    FOCUS_ASKED.set(page.map(|key| (key, std::time::Instant::now())));
 }
 
 /// The keys still waiting for their page.
