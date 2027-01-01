@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use lointain::state::State;
 use lointain::{INITIAL, SCENES, spec};
 use lointain_core::config::Config;
+use lointain_engine::tab_page;
 use lointain_engine::seam::Replay;
 use lointain_engine::{Command, Event};
 use rune::{App, ElementInfo, Env, Key, KeyEvent, Mods, Runtime, Tx};
@@ -365,10 +366,4 @@ pub fn nav_entries() -> Vec<lointain_engine::NavHistoryEntry> {
         lointain_engine::NavHistoryEntry { id: 1, url: "https://prev.example/".into(), title: "Previous Page".into() },
         lointain_engine::NavHistoryEntry { id: 2, url: "https://current.example/".into(), title: "Current Page".into() },
     ]
-}
-
-/// Tab `n`'s page, as the engine names it.
-#[allow(dead_code)] // each test target uses its own part of this module
-pub fn tab_page(n: u64) -> lointain_engine::PageKey {
-    lointain_core::TabId(n).into()
 }

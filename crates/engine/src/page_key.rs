@@ -9,7 +9,7 @@ use lointain_core::{HeldPage, TabId};
 use serde::{Deserialize, Serialize};
 
 /// A page. The variants are in the order of their numbers, so sorted lists and maps keep theirs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(from = "Number", into = "Number")]
 pub enum PageKey {
     /// A tab of the model's.
@@ -111,20 +111,30 @@ impl From<HeldPage> for PageKey {
     }
 }
 
-/// Tab `n`'s page.
-#[cfg(test)]
-pub(crate) const fn tab(n: u64) -> PageKey {
+/// Tab `n`'s page: what tests write.
+pub const fn tab_page(n: u64) -> PageKey {
     PageKey::Tab(TabId(n))
 }
 
-/// The number, as logs print it.
+/// The number, as logs print it and the live checks read it: `{:?}` too.
 impl std::fmt::Display for PageKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         Number::from(*self).0.fmt(f)
     }
 }
 
+impl std::fmt::Debug for PageKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
 impl PageKey {
+    /// Whether its number reads back as it: not so for a tab numbered where another kind is.
+    pub(crate) fn has_own_number(self) -> bool {
+        Self::from(Number::from(self)) == self
+    }
+
     /// The tab whose page this is, if it is a tab's.
     pub fn tab(self) -> Option<TabId> {
         match self {
@@ -182,21 +192,39 @@ impl SharedKey {
 mod tests {
     use super::*;
 
-    /// The numbers the traces hold read as the same kinds and write back unchanged, and a tab's
-    /// number that falls among them is written as no tab's.
+    /// A trace or an atomic written by an earlier build reads as the same kinds, logs print the
+    /// numbers, and a tab numbered among the other kinds is written as no tab's.
     #[test]
     fn a_key_and_its_number_keep_the_kind() {
-        let keys = [PageKey::Tab(TabId(7)), PageKey::Closing, PageKey::Lingering(1), PageKey::Held(HeldPage(1)), PageKey::Preview(0), PageKey::Mirror, PageKey::Sweeper, PageKey::Manager, PageKey::Anchor, PageKey::Popover, PageKey::Stray, PageKey::Popup];
-        let number = |key: PageKey| Number::from(key).0;
-        for key in keys {
-            assert_eq!(PageKey::from(Number(number(key))), key);
+        let held_end = 576_460_752_303_423_487;
+        let table = [
+            (1_152_921_504_606_846_974, tab_page(1_152_921_504_606_846_974)),
+            (1_152_921_504_606_846_975, PageKey::Closing),
+            (1_152_921_504_606_846_976, PageKey::Lingering(0)),
+            (1_729_382_256_910_270_463, PageKey::Lingering(held_end)),
+            (1_729_382_256_910_270_464, PageKey::Held(HeldPage(0))),
+            (2_305_843_009_213_693_951, PageKey::Held(HeldPage(held_end))),
+            (2_305_843_009_213_693_952, PageKey::Preview(0)),
+            (18_446_744_073_709_551_608, PageKey::Preview(16_140_901_064_495_857_656)),
+            (18_446_744_073_709_551_609, PageKey::Mirror),
+            (18_446_744_073_709_551_610, PageKey::Sweeper),
+            (18_446_744_073_709_551_611, PageKey::Manager),
+            (18_446_744_073_709_551_612, PageKey::Anchor),
+            (18_446_744_073_709_551_613, PageKey::Popover),
+            (18_446_744_073_709_551_614, PageKey::Stray),
+            (18_446_744_073_709_551_615, PageKey::Popup),
+        ];
+        for (number, key) in table {
+            assert_eq!((PageKey::from(Number(number)), Number::from(key).0), (key, number));
+            assert!(key.has_own_number());
         }
-        assert!(keys.is_sorted() && keys.map(number).is_sorted(), "the order of the variants is the order of the numbers");
+        assert!(table.is_sorted_by_key(|&(_, key)| key), "the order of the variants is the order of the numbers");
         let line = r#"{"Closed":1729382256910270465}"#;
         let got: crate::Event = serde_json::from_str(line).unwrap();
         assert_eq!(got, crate::Event::Closed(PageKey::Held(HeldPage(1))));
         assert_eq!(serde_json::to_string(&got).unwrap(), line);
-        let aimed_at_the_manager = PageKey::Tab(TabId(MANAGER));
-        assert_eq!(number(aimed_at_the_manager), 0);
+        assert_eq!(format!("{:?} {}", tab_page(3), tab_page(3)), "3 3");
+        let aimed_at_the_manager = tab_page(18_446_744_073_709_551_611);
+        assert_eq!((Number::from(aimed_at_the_manager).0, aimed_at_the_manager.has_own_number()), (0, false));
     }
 }

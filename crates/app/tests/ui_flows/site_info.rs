@@ -9,7 +9,7 @@
 //! - Exact 232pt sidebar geometry on left sidebar, right sidebar, and compact 720×480
 //! - Zero idle redraws / commands / host calls while open
 
-use crate::common::tab_page;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 

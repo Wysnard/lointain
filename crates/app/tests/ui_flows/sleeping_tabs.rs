@@ -15,7 +15,7 @@
 //! - nothing reads as asleep in a browser with no Chromium, and a starting one does not flicker;
 //! - idle frames, counting or all asleep, send nothing, place nothing and redraw nothing.
 
-use crate::common::tab_page;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 

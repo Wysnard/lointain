@@ -2,7 +2,7 @@
 //! after every step the active Space and tab exist, splits are sound, one overlay at most is open
 //! and nothing private is kept.
 
-use crate::common::tab_page;
+use lointain_engine::tab_page;
 use std::collections::VecDeque;
 
 use crate::common::*;

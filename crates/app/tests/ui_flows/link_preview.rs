@@ -1,7 +1,7 @@
 //! Seam, replay, lifecycle, privacy, and UI interaction tests for Lointain's native Link Preview
 //! and standalone lightweight external-URL window.
 
-use crate::common::tab_page;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 

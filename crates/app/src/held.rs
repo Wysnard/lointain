@@ -23,9 +23,8 @@
 //! camera, the microphone and the connection from one page and leave the rest of it alive. Nor is
 //! a page that only plays sound or video kept, and text inside another site's frame is not seen.
 
-use lointain_core::{ArchiveId, JarId, Tab, TabId};
+use lointain_core::{HeldPage, ArchiveId, JarId, Tab, TabId};
 use lointain_engine::{Command, Event, PageKey};
-use lointain_core::HeldPage;
 
 use crate::page_lifecycle::RestoredPage;
 use crate::state::{Nav, State};

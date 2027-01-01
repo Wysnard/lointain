@@ -39,14 +39,10 @@ use lointain_core::Browser;
 use lointain_core::config::Config;
 use lointain_core::theme::Theme;
 use lointain_core::TabId;
+use lointain_engine::tab_page;
 use lointain_engine::seam::{Host, Replay, Step, World, read_trace};
 use lointain_engine::{Command, Event, PopoverOver};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
-
-/// Tab `n`'s page, as the engine names it.
-fn tab_page(n: u64) -> lointain_engine::PageKey {
-    lointain_core::TabId(n).into()
-}
 
 fn trace(name: &str) -> Vec<Step> {
     read_trace(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/traces").join(name)).unwrap()

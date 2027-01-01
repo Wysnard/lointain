@@ -1,4 +1,4 @@
-use crate::tab_page;
+use lointain_engine::tab_page;
 use super::*;
 
 // ---- dragging tabs in the sidebar (drag.rs) ------------------------------------------------

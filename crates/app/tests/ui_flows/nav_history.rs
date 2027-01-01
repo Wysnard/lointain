@@ -4,7 +4,7 @@
 //! true per-tab Chromium stack (nearest first, no global history), direct jump preserving stack,
 //! private isolation, stale guards, keyboard ArrowDown/Up/Enter/Escape & a11y, and zero idle polling.
 
-use crate::common::tab_page;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 

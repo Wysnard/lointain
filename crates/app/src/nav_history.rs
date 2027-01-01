@@ -12,7 +12,6 @@
 //! - Renders in a non-activating floating overlay window above CEF in live runs (and inline in
 //!   headless runs), working with left/right sidebar, focused strip, peek, split, and short windows.
 
-use lointain_engine::PageKey;
 use crate::look::Text;
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -24,7 +23,7 @@ use lointain_core::commands::Action;
 use lointain_core::url;
 use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
 use lointain_engine::seam::Host;
-use lointain_engine::{Command, NavHistoryEntry};
+use lointain_engine::{Command, NavHistoryEntry, PageKey};
 use rune::{Cursor, El, Key, KeyEvent, Pixels, ScrollSpec, Transition, Tx, col, el, row, text};
 
 use crate::look::{Edges, Look};

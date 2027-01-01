@@ -1,7 +1,7 @@
 //! Focused headless & replay tests for native Lointain Air / Private Night web page and link
 //! context menus (`07` in `target/air-twelve/review.html` `start(7)`).
 
-use crate::common::tab_page;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 

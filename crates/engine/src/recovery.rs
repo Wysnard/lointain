@@ -133,7 +133,7 @@ pub(crate) fn termination_status_summary(status: TerminationStatus) -> &'static 
 
 #[cfg(test)]
 mod recovery_tests {
-    use crate::page_key::tab;
+    use crate::tab_page as tab;
     use super::*;
 
     #[test]

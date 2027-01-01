@@ -1196,7 +1196,7 @@ pub fn record_expecting(commands: &[Command], engine: &mut dyn Engine, mut turn:
 
 #[cfg(test)]
 mod tests {
-    use crate::page_key::tab;
+    use crate::tab_page as tab;
     use super::*;
 
     const TRACE: &str = r#"

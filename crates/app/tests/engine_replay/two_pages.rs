@@ -1,6 +1,6 @@
 use lointain_core::TabId;
 use lointain_engine::PageKey;
-use crate::tab_page;
+use lointain_engine::tab_page;
 use super::*;
 
 // ---- split view ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-use crate::tab_page;
+use lointain_engine::tab_page;
 use super::*;
 
 // ---- every way in: clicks, the toolbar, spaces, settings (from the sweep, verify/sweep.py) ---

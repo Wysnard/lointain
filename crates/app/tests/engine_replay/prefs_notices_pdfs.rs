@@ -1,4 +1,4 @@
-use crate::tab_page;
+use lointain_engine::tab_page;
 use super::*;
 
 /// Settings opens as a real tab (`lointain://settings`) via ⌘,, the sidebar gear button, and the

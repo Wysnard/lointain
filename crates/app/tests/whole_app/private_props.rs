@@ -5,7 +5,7 @@
 //! is a substring search. Sampled: a fixed seed list, many steps each (see `SEQUENCES`).
 
 use lointain_engine::PageKey;
-use crate::tab_page;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 

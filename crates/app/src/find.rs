@@ -8,9 +8,8 @@
 //! and `K::Find => {}`, and match `BarMode::NewTab` alone in `open_bar`; in poke.rs drop the
 //! `find`/`find-next` steps and the find line of `dump`.
 
-use lointain_engine::PageKey;
 use crate::look::Text;
-use lointain_engine::Command;
+use lointain_engine::{Command, PageKey};
 use lointain_ui::button::IconButton;
 use rune::{El, Key, KeyEvent, Tx, el, icon, row, text, text_input};
 

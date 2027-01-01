@@ -1060,7 +1060,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
 
 #[cfg(test)]
 mod tests {
-    use crate::tab_page;
+    use lointain_engine::tab_page;
     use super::*;
 
     fn item(received: i64, total: i64, speed: i64, state: DownloadState) -> Item {

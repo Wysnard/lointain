@@ -9,11 +9,10 @@
 //! the active tab's own CEF `RequestContext` (preserving normal vs. private profile isolation and
 //! never allowing permission grants on insecure origins).
 
-use lointain_engine::PageKey;
 use crate::look::Text;
 use lointain_core::TabId;
 use lointain_core::url;
-use lointain_engine::{Command, PermissionSetting, SitePermission, SitePermissions};
+use lointain_engine::{Command, PermissionSetting, SitePermission, SitePermissions, PageKey};
 use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::menu::MenuItem;

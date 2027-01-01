@@ -1732,12 +1732,6 @@ pub fn report_window() -> rune::SharedWindowSpec<State> {
 
 // ---- Tests --------------------------------------------------------------------------------------
 
-/// Tab `n`'s page, as the engine names it.
-#[cfg(test)]
-pub(crate) fn tab_page(n: u64) -> lointain_engine::PageKey {
-    lointain_core::TabId(n).into()
-}
-
 #[cfg(test)]
 mod sidebar_slide_tests {
     use super::*;
@@ -1922,6 +1916,7 @@ mod toast_overlay_tests {
 
 #[cfg(test)]
 mod overlay_caller_tests {
+    use lointain_engine::tab_page;
     use super::*;
 
     #[test]

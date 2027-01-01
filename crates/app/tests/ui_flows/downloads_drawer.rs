@@ -1,7 +1,7 @@
 //! Headless integration tests for the in-place Downloads sidebar drawer (`downloads_drawer`)
 //! and native local file drag seam (`file_drag`).
 
-use crate::common::tab_page;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;

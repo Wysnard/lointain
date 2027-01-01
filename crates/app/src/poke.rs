@@ -1075,7 +1075,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 *outcome = StepOutcome::Err("open-ext: no extension with a popup page is loaded".into());
             }
         }
-        "popup-place" => eprintln!("[poke] popup-place {:?} page {:?} state={:?} tabs={}", engine::popover_place().map(|(k, r)| (k, r.map(f64::round))), s.b.current().active.and_then(|t| engine::page_rect(t.into())).map(|r| r.map(f64::round)), s.popover, s.b.tabs.len()),
+        "popup-place" => eprintln!("[poke] popup-place {:?} page {:?} state={:?} tabs={}", engine::popover_place().map(|(k, r)| (k.and_then(engine::PageKey::tab).map_or(0, |t| t.0), r.map(f64::round))), s.b.current().active.and_then(|t| engine::page_rect(t.into())).map(|r| r.map(f64::round)), s.popover, s.b.tabs.len()),
         "downloads" => {
             for d in &s.downloads {
                 eprintln!("[poke] download {:?} {} {}/{} {:?}", d.name, d.path, d.received, d.total, d.state);

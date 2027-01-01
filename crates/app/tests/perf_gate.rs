@@ -17,14 +17,10 @@ use lointain::state::State;
 use lointain_core::Browser;
 use lointain_core::config::Config;
 use lointain_core::theme::Theme;
+use lointain_engine::tab_page;
 use lointain_engine::seam::{Replay, Step, World, read_trace};
 use lointain_engine::Event;
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
-
-/// Tab `n`'s page, as the engine names it.
-fn tab_page(n: u64) -> lointain_engine::PageKey {
-    lointain_core::TabId(n).into()
-}
 
 fn app(steps: Vec<Step>) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
@@ -531,4 +527,3 @@ fn agent_pill_memo_and_poll_skip_unchanged_work() {
     let formats = lointain::agent_rows::poll_formats() - formats_before;
     assert_eq!(formats, 0, "100 same-second polls reformatted the running agent {formats} times");
 }
-

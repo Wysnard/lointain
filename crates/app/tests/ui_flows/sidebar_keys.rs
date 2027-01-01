@@ -1,7 +1,7 @@
 //! The keys in the sidebar (`crates/app/src/sidebar_keys.rs`): where they start, what each does to
 //! a row, and that no letter lands anywhere else, however the sidebar loses them.
 
-use crate::common::tab_page;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 

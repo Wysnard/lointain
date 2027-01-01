@@ -43,7 +43,7 @@ mod site_cdp;
 mod site_scripts;
 mod switcher;
 
-pub use page_key::PageKey;
+pub use page_key::{PageKey, tab_page};
 pub use pointer::PeekZone;
 pub use seam::{Command, Engine, PopoverOver};
 pub use audio::*;
@@ -1864,6 +1864,12 @@ fn create_tab_in(key: PageKey, url: &str, jar: Jar) {
     if std::env::var_os("LOINTAIN_DEBUG").is_some() {
         eprintln!("[create_tab] key={key:?} ready={} jar={jar:?} url={url}", ready());
     }
+    // A tab numbered where another kind of page is would reach its CEF handlers as no tab, past
+    // what a run's page may not do: it gets no page.
+    if !key.has_own_number() {
+        emit(Event::LoadFailed(key, url.to_string()));
+        return;
+    }
     if !ready() {
         QUEUED.with(|q| q.borrow_mut().push((key, url.into(), jar)));
         return;
@@ -3227,7 +3233,7 @@ impl PopoverOver {
 
 #[test]
 fn a_popup_stays_only_while_what_it_opened_over_is_on_screen() {
-    use crate::page_key::tab;
+    use crate::tab_page as tab;
     assert!(PopoverOver::Page(tab(3)).fits(Some(tab(3))));
     assert!(!PopoverOver::Page(tab(3)).fits(Some(tab(4))));
     assert!(!PopoverOver::Page(tab(3)).fits(None), "its page left the screen");
@@ -3956,7 +3962,7 @@ wrap_download_image_callback! {
 #[cfg(test)]
 mod tests {
     use lointain_core::HeldPage;
-    use crate::page_key::tab;
+    use crate::tab_page as tab;
     use super::*;
 
     /// The page keys and the event queue are globals: tests that use them take turns.
@@ -4275,6 +4281,12 @@ mod tests {
     fn hold_tab_on_missing_page_emits_not_busy_immediately() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         take_events();
+        // A tab numbered where the manager is gets no page, queued or made.
+        let taken = tab(u64::MAX - 4);
+        create_tab(taken, "https://taken.example/");
+        assert_eq!(take_events(), vec![Event::LoadFailed(taken, "https://taken.example/".into())]);
+        assert!(QUEUED.with(|q| !q.borrow().iter().any(|(k, _, _)| *k == taken)));
+
         let tab: PageKey = tab(610);
         let held_key: PageKey = PageKey::Held(HeldPage(610));
         QUEUED.with(|q| q.borrow_mut().push((tab, "https://missing.example/".into(), Jar::Space(0))));
@@ -4997,7 +5009,7 @@ mod left_page_tests {
 
 #[cfg(test)]
 mod zoom_tests {
-    use crate::page_key::tab;
+    use crate::tab_page as tab;
     use super::{Event, zoom_level_to_percent};
 
     #[test]

@@ -13,7 +13,7 @@
 //! - `cargo test -p lointain-core --lib page_sanitize::`
 
 use lointain_engine::PageKey;
-use crate::tab_page;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;

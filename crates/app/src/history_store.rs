@@ -1221,7 +1221,7 @@ fn set_aside(path: &Path) -> std::io::Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use crate::tab_page;
+    use lointain_engine::tab_page;
     use std::collections::BTreeMap;
 
     use super::*;

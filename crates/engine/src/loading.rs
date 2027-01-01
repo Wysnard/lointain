@@ -140,7 +140,7 @@ fn settle(key: PageKey) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
-    use crate::page_key::tab;
+    use crate::tab_page as tab;
     use super::*;
 
     #[test]

@@ -11,7 +11,7 @@
 //!   `Keep link`, `Move to regular tabs`, `Return to original URL`, `Update saved URL`), preserved
 //!   shortcuts, and Private Night isolation.
 
-use crate::common::tab_page;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 

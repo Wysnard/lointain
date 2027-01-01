@@ -7,7 +7,7 @@
 //! which words count: `lointain_core::agent_risk`).
 
 use lointain_core::HeldPage;
-use crate::tab_page;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 
 use lointain::ipc;
@@ -55,6 +55,12 @@ fn a_run_s_pages_and_the_ones_they_open_save_nothing_until_the_person_looks_afte
     let token = RunToken::from(made.data.unwrap()["token"].as_str().unwrap());
     let opened = as_run(&mut rt, &token, FolderCmd::Open { url: "https://ferries.example/".into() })["id"].as_u64().unwrap();
     assert_eq!(told(&replay), [opened], "before its page loads");
+
+    // The number of the engine's extension manager page is only a tab's to an agent, and no tab's.
+    let before = replay.borrow().sent.len();
+    let resp = ask(&mut rt, IpcRequest::AsAgent { token: token.clone(), req: Box::new(IpcRequest::Close { tab: Some(18_446_744_073_709_551_611) }) });
+    assert!(!resp.ok, "{resp:?}");
+    assert_eq!(replay.borrow().sent.len(), before, "nothing reaches the engine");
 
     // Its page opens a tab: the run's too.
     replay.borrow_mut().deliver(Event::OpenTab { from: tab_page(opened), url: "https://ferries.example/sunday".into(), foreground: true, private: false });

@@ -3,7 +3,7 @@
 //! and the bar's folder commands (keep, search in this folder, archive and restore, duplicate,
 //! split).
 
-use crate::common::tab_page;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 

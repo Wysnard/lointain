@@ -20,8 +20,3 @@ mod cli_ipc;
 mod large_history;
 #[path = "whole_app/private_props.rs"]
 mod private_props;
-
-/// Tab `n`'s page, as the engine names it.
-fn tab_page(n: u64) -> lointain_engine::PageKey {
-    lointain_core::TabId(n).into()
-}

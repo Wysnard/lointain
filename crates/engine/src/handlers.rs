@@ -131,7 +131,7 @@ fn leaving_page(key: PageKey, page_kept: bool) -> bool {
 #[cfg(test)]
 mod unload_tests {
     use lointain_core::HeldPage;
-    use crate::page_key::tab;
+    use crate::tab_page as tab;
     use super::*;
 
     #[test]

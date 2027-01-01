@@ -964,7 +964,7 @@ pub fn has_session_cookies(_tab: PageKey, url: &str, jar: u64, req: u64) {
 #[cfg(test)]
 mod tests {
     use lointain_core::HeldPage;
-    use crate::page_key::tab;
+    use crate::tab_page as tab;
     use super::*;
 
     #[test]

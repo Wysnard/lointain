@@ -10,12 +10,11 @@
 //!   after `1.5s` of inactivity, restarting the timer on repeat and staying open while hovered
 //!   or keyboard-focused. Badge click toggles manually. Escape and outside clicks dismiss.
 
-use lointain_engine::PageKey;
 use crate::look::Text;
 use std::time::Duration;
 
 use lointain_core::TabId;
-use lointain_engine::Command;
+use lointain_engine::{Command, PageKey};
 use lointain_engine::seam::Host;
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::popover::Popover;

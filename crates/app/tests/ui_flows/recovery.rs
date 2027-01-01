@@ -7,7 +7,7 @@
 //! - keyboard/a11y attributes and zero idle redraws / engine calls
 
 use lointain_engine::PageKey;
-use crate::common::tab_page;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 
