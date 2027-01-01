@@ -8,9 +8,10 @@
 //! [`OverlayRegistry`] is the single source of truth for every overlay's native window handle,
 //! exclusion flag, attachment status, last shown/rect state, exit-fade deadline, idle-reclamation
 //! timer, lazy-open latency timer, shared bar visibility state, and dynamic shadow resync queue.
-//! Recurring lifecycle transitions (lazy creation, attachment/exclusion registration, full-window
-//! HUD placement, positioned child panel placement with exit-fade keep-alive, and idle
-//! reclamation) execute uniformly through [`OverlayPlacer`] so every path can be tested headlessly.
+//! Recurring lifecycle transitions (lazy creation, full-window HUD placement, positioned child
+//! panel placement with exit-fade keep-alive, and idle reclamation) execute uniformly through
+//! [`OverlayPlacer`] so every path can be tested headlessly; startup/attachment effects return from
+//! [`OverlayRegistry::attach_windows`] and no-`Tx` quiet panel dismissal uses [`OverlayRegistry::hide_panel`].
 
 use std::time::{Duration, Instant};
 
@@ -18,7 +19,10 @@ use std::time::{Duration, Instant};
 
 /// Retry interval while waiting for macOS to assign a native window number to a newly opened overlay.
 pub const WINDOW_READY_RETRY: Duration = Duration::from_millis(8);
-/// Maximum 8 ms retry wakes while waiting for macOS to assign a native window number (~512 ms).
+/// Slow fallback retry interval once [`MAX_WINDOW_READY_RETRIES`] fast steps elapse without a window number.
+pub const WINDOW_READY_SLOW_RETRY: Duration = Duration::from_millis(250);
+/// Number of fast 8 ms retry steps while waiting for macOS to assign a native window number before
+/// logging once and stepping down to [`WINDOW_READY_SLOW_RETRY`] (250 ms).
 pub const MAX_WINDOW_READY_RETRIES: u8 = 64;
 /// Initial wakeup scheduled right after lazily opening a new overlay window.
 pub const WINDOW_OPEN_WAKE: Duration = Duration::from_millis(16);
@@ -277,12 +281,12 @@ pub struct PanelStep {
 }
 
 /// Host-side registration effect emitted once a native overlay window reports its OS window number.
+/// Every emitted effect requests `Host::ExcludeFromParent(window_number)`, plus
+/// `Host::DressOverlay(window_number)` when `dress_overlay` is true.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AttachEffect {
     pub overlay: Overlay,
     pub window_number: u32,
-    /// Always true when emitted: send `Host::ExcludeFromParent(window_number)`.
-    pub exclude_from_parent: bool,
     /// True for non-bar child overlays (`o.is_child() && !o.is_bar()`): send `Host::DressOverlay`.
     pub dress_overlay: bool,
 }
@@ -480,11 +484,13 @@ impl<H> OverlayRegistry<H> {
         self.slot(o).rect
     }
 
+    #[cfg(test)]
     #[inline]
     pub fn is_exiting(&self, o: Overlay) -> bool {
         self.slot(o).exit_until.is_some()
     }
 
+    #[cfg(test)]
     #[inline]
     pub fn is_pending_show(&self, o: Overlay) -> bool {
         self.slot(o).pending_show
@@ -684,24 +690,24 @@ impl<H> OverlayRegistry<H> {
     }
 
     /// Adopts any pre-allocated overlay windows, records lazy-open latency once each window binds
-    /// its native OS window number, and emits one-time `ExcludeFromParent` / `DressOverlay` host
-    /// effects per native window instance.
+    /// its native OS window number, and returns one-time `ExcludeFromParent` / `DressOverlay` host
+    /// effects per native window instance (empty `Vec` with zero allocation on steady frames).
     pub fn attach_windows(
         &mut self,
         mut take_preallocated: impl FnMut(Overlay) -> Option<H>,
         mut on_open_latency: impl FnMut(Overlay, Duration),
-        mut on_effect: impl FnMut(AttachEffect),
-        mut on_close: impl FnMut(Overlay, H),
-    ) where
+    ) -> Vec<AttachEffect>
+    where
         H: OverlayHandle,
     {
+        let mut effects = Vec::new();
         for o in Overlay::ALL {
             let taken = if !self.has_window(o) {
                 if let Some(handle) = take_preallocated(o) {
                     let prev = self.register_window(o, handle, None);
                     debug_assert!(prev.is_none(), "attach_windows replaced a live handle for {o:?}");
                     if let Some(prev) = prev {
-                        on_close(o, prev);
+                        prev.close();
                     }
                     true
                 } else {
@@ -716,13 +722,36 @@ impl<H> OverlayRegistry<H> {
                 on_open_latency(o, started.elapsed());
             }
             if due {
-                on_effect(AttachEffect {
+                effects.push(AttachEffect {
                     overlay: o,
                     window_number: n,
-                    exclude_from_parent: true,
                     dress_overlay: o.is_child() && !o.is_bar(),
                 });
             }
+        }
+        effects
+    }
+
+    /// Schedules the next retry wake while a newly opened overlay handle still has no OS window
+    /// number: fast 8 ms wakes for [`MAX_WINDOW_READY_RETRIES`] steps, then logs once and steps
+    /// down to [`WINDOW_READY_SLOW_RETRY`] (250 ms) so late numbers still attach without spinning.
+    fn schedule_ready_retry(&mut self, o: Overlay, placer: &mut impl OverlayPlacer<H>)
+    where
+        H: OverlayHandle,
+    {
+        let retries = &mut self.slot_mut(o).ready_retries;
+        if *retries < MAX_WINDOW_READY_RETRIES {
+            *retries += 1;
+            placer.wake_after(WINDOW_READY_RETRY);
+        } else {
+            if *retries == MAX_WINDOW_READY_RETRIES {
+                *retries = MAX_WINDOW_READY_RETRIES.saturating_add(1);
+                eprintln!(
+                    "lointain: overlay {o:?} still waiting for native window number after {MAX_WINDOW_READY_RETRIES} retries; stepping down to {}ms poll",
+                    WINDOW_READY_SLOW_RETRY.as_millis()
+                );
+            }
+            placer.wake_after(WINDOW_READY_SLOW_RETRY);
         }
     }
 
@@ -769,11 +798,7 @@ impl<H> OverlayRegistry<H> {
         self.set_hud(o, pres.visible, attached);
         let waiting_for_window = pres.visible && has_window && !placed && self.window_number(o).is_none();
         if waiting_for_window {
-            let retries = &mut self.slot_mut(o).ready_retries;
-            if *retries < MAX_WINDOW_READY_RETRIES {
-                *retries += 1;
-                placer.wake_after(WINDOW_READY_RETRY);
-            }
+            self.schedule_ready_retry(o, placer);
         } else {
             self.slot_mut(o).ready_retries = 0;
         }
@@ -872,11 +897,7 @@ impl<H> OverlayRegistry<H> {
         let waiting_for_window = want.is_some() && has_window && !placed && self.window_number(o).is_none();
         self.slot_mut(o).pending_show = waiting_for_window;
         if waiting_for_window {
-            let retries = &mut self.slot_mut(o).ready_retries;
-            if *retries < MAX_WINDOW_READY_RETRIES {
-                *retries += 1;
-                placer.wake_after(WINDOW_READY_RETRY);
-            }
+            self.schedule_ready_retry(o, placer);
         } else {
             self.slot_mut(o).ready_retries = 0;
         }
@@ -1731,13 +1752,9 @@ mod tests {
         preallocated[Overlay::Drag.index()] = Some(MockHandle::new(Some(900)));
 
         let mut latencies = Vec::new();
-        let mut effects = Vec::new();
-        let mut closed = Vec::new();
-        reg.attach_windows(
+        let effects = reg.attach_windows(
             |o| preallocated[o.index()].take(),
             |o, d| latencies.push((o, d)),
-            |fx| effects.push(fx),
-            |o, h| closed.push((o, h.window_number())),
         );
         // Only pre-allocated numbered Drag emitted ExcludeFromParent + DressOverlay; unnumbered lazy windows wait.
         assert_eq!(
@@ -1745,23 +1762,19 @@ mod tests {
             vec![AttachEffect {
                 overlay: Overlay::Drag,
                 window_number: 900,
-                exclude_from_parent: true,
                 dress_overlay: true,
             }]
         );
-        assert!(latencies.is_empty() && closed.is_empty());
+        assert!(latencies.is_empty());
 
         // Bind OS window numbers on the 4 lazy windows.
         let n_bar = placer.bind_window_number(Overlay::Bar);
         let n_hover = placer.bind_window_number(Overlay::Hover);
         let n_toast = placer.bind_window_number(Overlay::Toast);
         let n_quick = placer.bind_window_number(Overlay::Quick);
-        effects.clear();
-        reg.attach_windows(
+        let effects = reg.attach_windows(
             |o| preallocated[o.index()].take(),
             |o, d| latencies.push((o, d)),
-            |fx| effects.push(fx),
-            |o, h| closed.push((o, h.window_number())),
         );
         // All 4 lazy windows record open latency once; lazy Bar waits for step_bar for exclusion;
         // Hover/Toast get ExcludeFromParent + DressOverlay; standalone Quick gets ExcludeFromParent only.
@@ -1770,39 +1783,33 @@ mod tests {
         assert_eq!(
             effects,
             vec![
-                AttachEffect { overlay: Overlay::Hover, window_number: n_hover, exclude_from_parent: true, dress_overlay: true },
-                AttachEffect { overlay: Overlay::Toast, window_number: n_toast, exclude_from_parent: true, dress_overlay: true },
-                AttachEffect { overlay: Overlay::Quick, window_number: n_quick, exclude_from_parent: true, dress_overlay: false },
+                AttachEffect { overlay: Overlay::Hover, window_number: n_hover, dress_overlay: true },
+                AttachEffect { overlay: Overlay::Toast, window_number: n_toast, dress_overlay: true },
+                AttachEffect { overlay: Overlay::Quick, window_number: n_quick, dress_overlay: false },
             ]
         );
         assert_eq!(reg.step_bar(true, false).exclude_from_parent, Some(n_bar));
 
         // Second attach pass is a complete no-op: no duplicate exclusions, no duplicate latencies.
         latencies.clear();
-        effects.clear();
-        reg.attach_windows(
+        let effects = reg.attach_windows(
             |o| preallocated[o.index()].take(),
             |o, d| latencies.push((o, d)),
-            |fx| effects.push(fx),
-            |o, h| closed.push((o, h.window_number())),
         );
-        assert!(latencies.is_empty() && effects.is_empty() && closed.is_empty());
+        assert!(latencies.is_empty() && effects.is_empty());
 
         // Pre-allocated numbered Bar claims exclusion on take with dress_overlay == false.
         let _ = reg.reclaim(Overlay::Bar);
         preallocated[Overlay::Bar.index()] = Some(MockHandle::new(Some(901)));
-        reg.attach_windows(
+        let effects = reg.attach_windows(
             |o| preallocated[o.index()].take(),
             |o, d| latencies.push((o, d)),
-            |fx| effects.push(fx),
-            |o, h| closed.push((o, h.window_number())),
         );
         assert_eq!(
             effects,
             vec![AttachEffect {
                 overlay: Overlay::Bar,
                 window_number: 901,
-                exclude_from_parent: true,
                 dress_overlay: false,
             }]
         );
@@ -2296,36 +2303,52 @@ mod tests {
         assert!(panel.placed_step && !panel.attached && !panel.waiting_for_window && !reg.is_pending_show(Overlay::Toast));
         assert!(placer.wakes_after.is_empty(), "numbered place failure must not schedule 8ms retry wakes");
 
-        // 2. An unnumbered handle that never binds stops waking after MAX_WINDOW_READY_RETRIES,
-        //    and resets its budget after hiding.
+        // 2. An unnumbered handle steps down from fast 8 ms wakes to 250 ms slow fallback after
+        //    MAX_WINDOW_READY_RETRIES, still attaches if a late window number arrives, and resets
+        //    its fast budget after hiding or attaching.
         let mut reg2 = OverlayRegistry::<MockHandle>::new();
         let mut unnum = MockPlacer::new(true, None);
         assert!(reg2.ensure_window(Overlay::Status, &mut unnum));
         assert!(reg2.ensure_window(Overlay::Peek, &mut unnum));
         unnum.clear_log();
 
-        for _ in 0..(MAX_WINDOW_READY_RETRIES as usize + 5) {
+        let extra = 5usize;
+        for _ in 0..(MAX_WINDOW_READY_RETRIES as usize + extra) {
             let s = reg2.step_hud(Overlay::Status, HudPresentation::visible(true), || whole, &mut unnum);
             assert!(s.waiting_for_window);
         }
-        assert_eq!(unnum.wakes_after.len(), MAX_WINDOW_READY_RETRIES as usize, "HUD retry wakes must stop at cap");
+        let fast_hud = unnum.wakes_after.iter().filter(|d| **d == WINDOW_READY_RETRY).count();
+        let slow_hud = unnum.wakes_after.iter().filter(|d| **d == WINDOW_READY_SLOW_RETRY).count();
+        assert_eq!(fast_hud, MAX_WINDOW_READY_RETRIES as usize, "HUD fast wakes must stop at cap");
+        assert_eq!(slow_hud, extra, "HUD must step down to slow 250ms fallback after cap");
+
+        // Late window number arriving after the cap still attaches and resets retry count.
+        unnum.bind_window_number(Overlay::Status);
+        unnum.clear_log();
+        let late_hud = reg2.step_hud(Overlay::Status, HudPresentation::visible(true), || whole, &mut unnum);
+        assert!(late_hud.attached && !late_hud.waiting_for_window && unnum.wakes_after.is_empty());
 
         unnum.clear_log();
-        let _ = reg2.step_hud(Overlay::Status, HudPresentation::visible(false), || whole, &mut unnum);
-        let _ = reg2.step_hud(Overlay::Status, HudPresentation::visible(true), || whole, &mut unnum);
-        assert_eq!(unnum.wakes_after, vec![WINDOW_READY_RETRY], "hiding resets HUD retry budget");
-
-        unnum.clear_log();
-        for _ in 0..(MAX_WINDOW_READY_RETRIES as usize + 5) {
+        for _ in 0..(MAX_WINDOW_READY_RETRIES as usize + extra) {
             let s = reg2.step_panel(Overlay::Peek, PanelPresentation::plain(Some(rect)), 2.0, &mut unnum);
             assert!(s.waiting_for_window);
         }
-        assert_eq!(unnum.wakes_after.len(), MAX_WINDOW_READY_RETRIES as usize, "panel retry wakes must stop at cap");
+        let fast_panel = unnum.wakes_after.iter().filter(|d| **d == WINDOW_READY_RETRY).count();
+        let slow_panel = unnum.wakes_after.iter().filter(|d| **d == WINDOW_READY_SLOW_RETRY).count();
+        assert_eq!(fast_panel, MAX_WINDOW_READY_RETRIES as usize, "panel fast wakes must stop at cap");
+        assert_eq!(slow_panel, extra, "panel must step down to slow 250ms fallback after cap");
 
+        // Hiding resets panel retry budget back to fast 8 ms wakes.
         unnum.clear_log();
         let _ = reg2.step_panel(Overlay::Peek, PanelPresentation::plain(None), 2.1, &mut unnum);
         let _ = reg2.step_panel(Overlay::Peek, PanelPresentation::plain(Some(rect)), 2.2, &mut unnum);
         assert_eq!(unnum.wakes_after, vec![WINDOW_READY_RETRY], "hiding resets panel retry budget");
+
+        // Late window number arriving after cap attaches panel cleanly.
+        unnum.bind_window_number(Overlay::Peek);
+        unnum.clear_log();
+        let late_panel = reg2.step_panel(Overlay::Peek, PanelPresentation::plain(Some(rect)), 2.5, &mut unnum);
+        assert!(late_panel.attached && !late_panel.waiting_for_window && unnum.wakes_after.is_empty());
     }
 
     #[cfg(debug_assertions)]

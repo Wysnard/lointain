@@ -448,6 +448,26 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
 }
 
+/// Computes the unified [`PanelPresentation`] for `Overlay::Peek` from `State` without touching
+/// native windows so caller geometry, exit-fade, and reduced-motion rules are headless-testable.
+pub(crate) fn panel_presentation(s: &State) -> crate::overlay::PanelPresentation {
+    let (win_w, win_h) = window_size(s);
+    let on_right = sidebar_on_right(s);
+    let visible = (s.peek.is_visible() && !s.sidebar && !s.welcome.open)
+        || crate::poke::overlay_forced(crate::Overlay::Peek);
+    let active_want = if visible && !s.bar_inline {
+        Some(card_rect(win_w, win_h, s.theme.layout.sidebar_width, on_right).map(f64::from))
+    } else {
+        None
+    };
+    crate::overlay::PanelPresentation {
+        rect: active_want,
+        exit_secs: (!s.peek.reduced_motion.get()).then_some(EXIT_SECS),
+        shadow_secs: Some(EXIT_SECS),
+        shadow_until: None,
+    }
+}
+
 /// Places or hides the live native `Overlay::Peek` panel above CEF page windows and updates
 /// `Host::PeekZone` ONLY when geometry or visibility changes (zero host calls on idle frames).
 pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
@@ -475,17 +495,7 @@ pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
     }
 
     // 2. Place or detach the live interactive `Overlay::Peek` window (non-inline runs only).
-    let active_want = if visible && !s.bar_inline {
-        Some(card_rect(win_w, win_h, s.theme.layout.sidebar_width, on_right).map(f64::from))
-    } else {
-        None
-    };
-    let pres = crate::overlay::PanelPresentation {
-        rect: active_want,
-        exit_secs: (!s.peek.reduced_motion.get()).then_some(EXIT_SECS),
-        shadow_secs: Some(EXIT_SECS),
-        shadow_until: None,
-    };
+    let pres = panel_presentation(s);
     let step = crate::place_panel_overlay(s, crate::Overlay::Peek, pres, clock, tx);
     if step.placed_step {
         let up = step.attached.then_some(step.window_number).flatten();

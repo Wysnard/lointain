@@ -413,15 +413,10 @@ pub(crate) fn ensure_overlay(s: &mut State, o: Overlay, tx: &mut Tx) -> bool {
 }
 
 /// Executes one unified lifecycle step for a full-window click-through HUD (`Drag`, `Hover`, `Status`).
-pub(crate) fn place_hud_overlay(
-    s: &mut State,
-    o: Overlay,
-    pres: overlay::HudPresentation,
-    tx: &mut Tx,
-) -> overlay::HudStep {
+pub(crate) fn place_hud_overlay(s: &mut State, o: Overlay, pres: overlay::HudPresentation, tx: &mut Tx) {
     let engine = s.engine.as_ref();
     let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, engine);
-    s.overlays.step_hud(o, pres, || whole_window_of(engine), &mut placer)
+    let _ = s.overlays.step_hud(o, pres, || whole_window_of(engine), &mut placer);
 }
 
 /// Executes one unified lifecycle step for a positioned child panel (`Toast`, `Peek`, `Preview`,
@@ -548,6 +543,9 @@ fn overlay_logically_active(s: &State, o: Overlay) -> bool {
 /// Closes lazily-opened secondary overlay windows that have been hidden for
 /// [`OVERLAY_IDLE_CLOSE_SECS`], freeing their Metal swapchains during long sessions.
 fn reclaim_idle_overlays(s: &mut State, clock: f64, tx: &mut Tx) {
+    if s.bar_inline || !HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) {
+        return;
+    }
     let active = Overlay::ALL.map(|o| overlay_logically_active(s, o));
     let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_ref());
     let _ = s.overlays.reclaim_idle(|o| active[o.index()], clock, OVERLAY_IDLE_CLOSE_SECS, &mut placer);
@@ -556,9 +554,7 @@ fn reclaim_idle_overlays(s: &mut State, clock: f64, tx: &mut Tx) {
 /// Takes the overlay windows `main` made into `State` and keeps them out of the page's window
 /// group once each has a window number (some get one only after they first show).
 fn attach_overlay_windows(s: &mut State) {
-    let mut effects = [None; Overlay::ALL.len()];
-    let mut count = 0usize;
-    s.overlays.attach_windows(
+    let effects = s.overlays.attach_windows(
         |o| OVERLAY_WINDOWS.with(|w| w.borrow_mut()[o.index()].take()),
         |_o, elapsed| {
             let ms = elapsed.as_secs_f64() * 1000.0;
@@ -569,15 +565,8 @@ fn attach_overlay_windows(s: &mut State) {
                 p.overlay_open_max_ms = p.overlay_open_max_ms.max(ms);
             });
         },
-        |fx| {
-            if count < effects.len() {
-                effects[count] = Some(fx);
-                count += 1;
-            }
-        },
-        |_o, prev| prev.close(),
     );
-    for fx in effects[..count].iter().flatten() {
+    for fx in effects {
         s.engine.host(Host::ExcludeFromParent(fx.window_number)); // sweep: allow, needs the overlay windows `main` makes (bar, drag, hover preview, link status, toast, peek, link preview, quick window, nav history), which a headless run has none of; the bar's: check-live-focus.sh run 2 and check-live.sh run 1
         // The bar takes the keys at any press.
         if fx.dress_overlay {
@@ -611,8 +600,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     changed |= spaces_footer::rest(s, clock, tx);
     sync_bar_overlay(s, false, tx);
-    let want_drag_overlay = s.drag.is_some_and(|d| view::lifted_crosses_sidebar(s, d)) && s.drop_preview.is_none();
-    place_hud_overlay(s, Overlay::Drag, overlay::HudPresentation::with_prewarm(want_drag_overlay, s.drag.is_some()), tx);
+    place_hud_overlay(s, Overlay::Drag, drag_presentation(s), tx);
     // A plain load first: an idle frame reads the flags without writing to them.
     if HAS_SUGGESTER.load(Ordering::Relaxed) && HAS_SUGGESTER.swap(false, Ordering::Acquire) {
         s.suggester = SUGGESTER.with(|c| c.borrow_mut().take());
@@ -1140,21 +1128,34 @@ fn place_quick_preview(s: &mut State, tx: &mut Tx) {
 
 // ---- Placing the notices: the agent's pill and the toast -------------------------------------------
 
-/// The agent's pill or its card: where the person put it over the page, or nowhere. Called on every
-/// step of a drag too, so it goes with the hand and not a frame after it. True when its window
-/// changed: what is in it is laid out from the window's corner, so it is drawn again.
-pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) -> bool {
+/// Pure presentation builder for `Overlay::Agent` so caller geometry and shadow deadlines are
+/// testable headlessly with `bar_inline = false`.
+fn agent_presentation(s: &State) -> overlay::PanelPresentation {
     let want = (!s.bar_inline).then(|| agent_pill::overlay_rect(s, card_rect(s, s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1])))).flatten();
-    let pres = overlay::PanelPresentation {
+    overlay::PanelPresentation {
         rect: want,
         exit_secs: None,
         shadow_secs: Some(motion::LEAVES),
         shadow_until: agent_pill::growing_until(s),
-    };
+    }
+}
+
+/// Whether raising a floating panel over the page requires re-raising the shared `Overlay::Bar`
+/// back on top of it (scoped for PR C3 stacking policy centralization).
+#[inline]
+fn should_reraise_bar_over(step: overlay::PanelStep, want_bar: bool) -> bool {
+    step.placed_step && step.raised && step.attached && want_bar
+}
+
+/// The agent's pill or its card: where the person put it over the page, or nowhere. Called on every
+/// step of a drag too, so it goes with the hand and not a frame after it. True when its window
+/// changed: what is in it is laid out from the window's corner, so it is drawn again.
+pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) -> bool {
+    let pres = agent_presentation(s);
     let clock = tx.clock();
     let step = place_panel_overlay(s, Overlay::Agent, pres, clock, tx);
     // Raised over the page, it is over the bar and the menus too: they go back on top.
-    if step.placed_step && step.raised && step.attached && want_bar_overlay(s) {
+    if should_reraise_bar_over(step, want_bar_overlay(s)) {
         bar_on_top(s);
     }
     if step.attached
@@ -1193,12 +1194,17 @@ fn step_shadows(s: &mut State, clock: f64, tx: &mut Tx) {
     }
 }
 
+/// Pure presentation builder for `Overlay::Report`.
+fn report_presentation(s: &State) -> overlay::PanelPresentation {
+    let want = (!s.bar_inline).then(|| report::overlay_rect(s, card_rect(s, s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1])))).flatten();
+    overlay::PanelPresentation::plain(want)
+}
+
 /// The report's card, in the page's corner. True when its window changed: it is drawn again.
 fn place_report(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
-    let want = (!s.bar_inline).then(|| report::overlay_rect(s, card_rect(s, s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1])))).flatten();
-    let step = place_panel_overlay(s, Overlay::Report, overlay::PanelPresentation::plain(want), clock, tx);
+    let step = place_panel_overlay(s, Overlay::Report, report_presentation(s), clock, tx);
     // Raised over the page, it is over the bar and the menus too: they go back on top.
-    if step.placed_step && step.raised && step.attached && want_bar_overlay(s) {
+    if should_reraise_bar_over(step, want_bar_overlay(s)) {
         bar_on_top(s);
     }
     if step.attached
@@ -1210,15 +1216,16 @@ fn place_report(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     step.rect_changed
 }
 
-fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
+/// Pure presentation builder for `Overlay::Toast` plus whether the agent pill is mid-growth and
+/// needs an immediate frame wake.
+fn toast_presentation(s: &State, clock: f64) -> (overlay::PanelPresentation, bool) {
+    let mut need_wake = false;
     let active_want = if s.visible_toast().is_some() && !s.bar_inline && !s.welcome.open {
         let laid = s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1]);
         let mut card = card_rect(s, laid);
         card[3] -= agent_pill::clearance_at(s, clock);
         card[2] -= report::beside(s, card[2]);
-        if agent_pill::growing(s) {
-            tx.wake_after(Duration::ZERO);
-        }
+        need_wake = agent_pill::growing(s);
         Some(toast::overlay_rect(card, s.toast_measured_size, toast::cap(s)))
     } else {
         None
@@ -1229,6 +1236,14 @@ fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
         shadow_secs: Some(motion::LEAVES),
         shadow_until: None,
     };
+    (pres, need_wake)
+}
+
+fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
+    let (pres, need_wake) = toast_presentation(s, clock);
+    if need_wake {
+        tx.wake_after(Duration::ZERO);
+    }
     place_panel_overlay(s, Overlay::Toast, pres, clock, tx);
 }
 
@@ -1332,9 +1347,18 @@ pub(crate) fn whole_window(s: &State) -> [f64; 4] {
     whole_window_of(s.engine.as_ref())
 }
 
+fn drag_presentation(s: &State) -> overlay::HudPresentation {
+    let want_drag_overlay = s.drag.is_some_and(|d| view::lifted_crosses_sidebar(s, d)) && s.drop_preview.is_none();
+    overlay::HudPresentation::with_prewarm(want_drag_overlay, s.drag.is_some())
+}
+
+fn hover_presentation(s: &State) -> overlay::HudPresentation {
+    let want = ((s.hover_preview.is_visible() && hover_preview::can_show_previews(s)) || poke::overlay_forced(Overlay::Hover)) && !s.bar_inline;
+    overlay::HudPresentation::visible(want)
+}
+
 fn place_hover_overlay(s: &mut State, tx: &mut Tx) {
-    let want = s.hover_preview.is_visible() && hover_preview::can_show_previews(s) && !s.bar_inline;
-    place_hud_overlay(s, Overlay::Hover, overlay::HudPresentation::visible(want), tx);
+    place_hud_overlay(s, Overlay::Hover, hover_presentation(s), tx);
 }
 
 // ---- Keys and focus -----------------------------------------------------------------------------
@@ -1898,6 +1922,112 @@ mod toast_overlay_tests {
         }
         assert_eq!(s.overlays.rect(Overlay::Quick), Some(r), "Quick standalone window keeps its rect on page switch");
         assert!(!s.overlays.bar_outgrown(r), "Bar state is preserved");
+    }
+}
+
+#[cfg(test)]
+mod overlay_caller_tests {
+    use super::*;
+
+    #[test]
+    fn caller_presentations_preserve_exit_fade_shadows_inline_gates_and_reraise_policy() {
+        let mut s = State::demo();
+        s.bar_inline = false;
+        s.slot = Some([252.0, 10.0, 1058.0, 840.0]);
+
+        // 1. Toast presentation: exit_secs and shadow_secs stay armed, respects bar_inline and welcome.
+        s.notify("Saved");
+        let (tp, wake) = toast_presentation(&s, 5.0);
+        assert!(tp.rect.is_some(), "visible toast produces a placement rect");
+        assert_eq!(tp.exit_secs, Some(motion::LEAVES), "toast keeps LEAVES exit-fade");
+        assert_eq!(tp.shadow_secs, Some(motion::LEAVES), "toast keeps LEAVES shadow window");
+        assert!(!wake);
+        s.bar_inline = true;
+        assert!(toast_presentation(&s, 5.0).0.rect.is_none(), "bar_inline suppresses toast panel rect");
+        s.bar_inline = false;
+        s.welcome.open = true;
+        assert!(toast_presentation(&s, 5.0).0.rect.is_none(), "welcome suppresses toast panel rect");
+        s.welcome.open = false;
+
+        // 2. Agent presentation: propagates growing_until shadow deadline and LEAVES shadow window.
+        let mut s_agent = State::demo();
+        s_agent.bar_inline = false;
+        s_agent.slot = Some([252.0, 10.0, 1058.0, 840.0]);
+        let sp = s_agent.b.active_space;
+        let fid = s_agent.b.create_agent_folder(sp, "Check flights", "claude").unwrap();
+        s_agent.runs.start(fid, &[3; 32]);
+        s_agent.pills.begin(sp, fid);
+        let mut rt = rune::Runtime::new(s_agent, agent_pill::overlay_view, (700.0, 480.0), rune::Env::new(true, 1.0));
+        rt.set_system_reduced_motion(false);
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+        rt.update(|st, tx| agent_pill::open(st, tx));
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+        let expected_grow = agent_pill::growing_until(&rt.state);
+        assert!(expected_grow.is_some(), "opening agent card arms growing_until");
+        let ap = agent_presentation(&rt.state);
+        assert!(ap.rect.is_some(), "working agent pill produces a placement rect");
+        assert_eq!(ap.exit_secs, None);
+        assert_eq!(ap.shadow_secs, Some(motion::LEAVES));
+        assert_eq!(ap.shadow_until, expected_grow, "agent presentation must forward growing_until");
+
+        // 3. Peek presentation: respects reduced motion for exit_secs and bar_inline gate.
+        s.sidebar = false;
+        s.peek.phase = sidebar_peek::Phase::Visible;
+        s.peek.reduced_motion.set(false);
+        let pp = sidebar_peek::panel_presentation(&s);
+        assert!(pp.rect.is_some(), "visible peek produces a card rect");
+        assert_eq!(pp.exit_secs, Some(sidebar_peek::EXIT_SECS), "peek keeps EXIT_SECS fade without reduced motion");
+        assert_eq!(pp.shadow_secs, Some(sidebar_peek::EXIT_SECS));
+        s.peek.reduced_motion.set(true);
+        assert_eq!(sidebar_peek::panel_presentation(&s).exit_secs, None, "reduced motion clears peek exit_secs");
+        s.bar_inline = true;
+        assert!(sidebar_peek::panel_presentation(&s).rect.is_none(), "bar_inline suppresses peek panel rect");
+        s.bar_inline = false;
+
+        // 4. HUD callers: Status & Hover respect bar_inline; Drag prewarms while dragging.
+        assert!(link_status::hud_presentation(&s, true).visible);
+        assert!(!link_status::hud_presentation(&s, false).visible);
+        assert!(!hover_presentation(&s).visible);
+        assert!(!drag_presentation(&s).visible && !drag_presentation(&s).prewarm);
+
+        // 5. Bar re-raise policy helper requires placed_step && raised && attached && want_bar.
+        let raised_attached = overlay::PanelStep {
+            placed_step: true,
+            rect_changed: true,
+            raised: true,
+            attached: true,
+            window_number: Some(10),
+            waiting_for_window: false,
+        };
+        assert!(should_reraise_bar_over(raised_attached, true));
+        assert!(!should_reraise_bar_over(raised_attached, false));
+        assert!(!should_reraise_bar_over(overlay::PanelStep { raised: false, ..raised_attached }, true));
+        assert!(!should_reraise_bar_over(overlay::PanelStep { attached: false, ..raised_attached }, true));
+    }
+
+    #[test]
+    fn overlay_logically_active_tracks_each_overlays_live_feature_state() {
+        let mut s = State::demo();
+        s.bar_inline = false;
+        assert!(!overlay_logically_active(&s, Overlay::Bar));
+        assert!(!overlay_logically_active(&s, Overlay::Toast));
+        assert!(!overlay_logically_active(&s, Overlay::Peek));
+        assert!(!overlay_logically_active(&s, Overlay::NavHistory));
+
+        s.bar.open = true;
+        assert!(overlay_logically_active(&s, Overlay::Bar));
+        s.bar.open = false;
+
+        s.notify("Copied");
+        assert!(overlay_logically_active(&s, Overlay::Toast), "queued toast keeps Toast overlay warm");
+
+        s.peek.phase = sidebar_peek::Phase::Visible;
+        assert!(overlay_logically_active(&s, Overlay::Peek), "visible peek keeps Peek overlay warm");
+
+        s.split_hover.grip = true;
+        assert!(overlay_logically_active(&s, Overlay::NavHistory), "split hover keeps shared NavHistory overlay warm");
     }
 }
 
