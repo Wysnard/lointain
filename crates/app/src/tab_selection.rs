@@ -210,13 +210,6 @@ pub fn tray(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
         if s.tab_selection.move_anchor != Some(rect) {
             s.tab_selection.move_anchor = Some(rect);
         }
-        if let Some(m) = &mut s.tab_menu
-            && m.target == crate::tab_menu::MenuTarget::Selection
-            && m.return_key == "selection-move"
-            && m.anchor.iter().zip(rect).any(|(a, b)| (a - b).abs() > 0.5)
-        {
-            m.anchor = rect;
-        }
     });
     let clear_btn = tray_button(
         l,
@@ -517,6 +510,9 @@ impl State {
             let was_settings = self.is_settings_tab(id);
             let Some(kind) = self.kind_of(id) else { continue };
             let Some(&(placement, index, fallback_section)) = origins.get(&id) else { continue };
+            if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
+                self.close_link_preview_quiet();
+            }
             match self.b.close_page(id) {
                 Ok(CloseOutcome::Removed) => {
                     self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));

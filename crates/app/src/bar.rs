@@ -1497,7 +1497,23 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
             return true;
         }
-        Key::Escape => return s.escape_bar(tx),
+        Key::Escape => {
+            if s.bar.query.preedit().is_some() {
+                return false;
+            }
+            if s.bar.from_space_header && matches!(s.bar.scope, Some(BarScope::Command(CommandScope::Spaces))) {
+                s.close_space_picker(tx);
+                return true;
+            }
+            if scoped && s.pop_bar_scope() {
+                let prefix = if s.bar.scope.is_some() { "followup" } else { "result" };
+                tx.scroll_into_view(format!("{prefix}-{}", s.bar.sel));
+                tx.instant();
+                return true;
+            }
+            s.close_bar(tx);
+            return true;
+        }
         _ => {
             if let Some(id) = crate::chord_of(ev).and_then(|c| s.keymap().lookup(&c).map(str::to_string)) {
                 match id.as_str() {
@@ -1523,7 +1539,7 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     }
                     "sidebar.focus" => {
                         if !tx.key_repeat() {
-                            s.close_bar_for_action(tx);
+                            s.close_bar(tx);
                             crate::sidebar_keys::toggle(s, tx);
                         }
                         return true;
@@ -1531,7 +1547,7 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     "find.open" => {
                         if !tx.key_repeat() {
                             if s.settings_active() || s.history_active() {
-                                s.close_bar_for_action(tx);
+                                s.close_bar(tx);
                                 s.shortcut("find.open", tx);
                             } else {
                                 crate::find::open(s, tx);
@@ -1665,7 +1681,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if active {
         crate::sync_bar_overlay(s, true, tx);
     } else {
-        s.close_bar_for_action(tx);
+        s.close_bar(tx);
     }
     true
 }

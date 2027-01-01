@@ -229,7 +229,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             if !s.sidebar && s.peek.is_visible() {
                 crate::sidebar_peek::dismiss(s, tx);
             } else {
-                s.dismiss_for_teardown_tx(crate::surfaces::Teardown::SidebarBackgroundClick, tx);
+                s.close_zoom_popover_with_tx(tx);
+                s.dismiss_for_teardown(crate::surfaces::Teardown::BackgroundPress);
             }
         });
     }

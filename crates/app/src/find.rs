@@ -151,7 +151,10 @@ pub fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             step(s, !ev.mods.shift);
             true
         }
-        Key::Escape => s.escape_bar(tx),
+        Key::Escape => {
+            close(s, tx);
+            true
+        }
         _ if ev.is_command('f') => {
             if !tx.key_repeat() {
                 close(s, tx);

@@ -489,19 +489,17 @@ impl State {
             | SpaceConfirm::EndPrivate { return_focus }
             | SpaceConfirm::SignOut { return_focus, .. }
             | SpaceConfirm::ForgetJars { return_focus, .. } => {
-                self.restore_focus_on_close(
-                    crate::surfaces::FocusClose::new(crate::surfaces::Surface::Confirm)
-                        .explicit_ui_opt(return_focus.map(|key| (key, false)))
-                        .keep_empty_focus(),
-                    tx,
-                );
+                if let Some(key) = return_focus {
+                    self.give_keys(crate::surfaces::Keys::Element(key, false), tx);
+                } else {
+                    self.keys_to_page(self.b.current().active.is_some());
+                }
             }
-            SpaceConfirm::Answer { .. } | SpaceConfirm::MoveBusy { .. } => {
-                // Nothing moved: keys go back to the page on screen (or kept duplicate folder editor).
-                self.restore_focus_on_close(
-                    crate::surfaces::FocusClose::new(crate::surfaces::Surface::Confirm).keep_empty_focus(),
-                    tx,
-                );
+            SpaceConfirm::Answer { .. } => self.keys_to_page(self.b.current().active.is_some()),
+            // Nothing moved: the keys go back to the page on screen.
+            SpaceConfirm::MoveBusy { .. } => {
+                self.keys_to_page(self.b.current().active.is_some());
+                // Cancelled: the moves that waited their turn still run.
             }
         }
         // Moves that waited their turn behind any confirmation run now.
@@ -541,20 +539,14 @@ impl State {
                 let ids: Vec<u64> = jars.iter().map(|(_, j)| *j).collect();
                 self.forget_jars(&ids);
                 if let Some(key) = return_focus {
-                    self.restore_focus_on_close(
-                        crate::surfaces::FocusClose::new(crate::surfaces::Surface::Confirm).explicit_ui(key, false),
-                        tx,
-                    );
+                    self.give_keys(crate::surfaces::Keys::Element(key, false), tx);
                 }
             }
             SpaceConfirm::SignOut { space, return_focus } => {
                 self.clear_space_logins(space);
                 // The keys go back where Cancel would put them, never to the next button down.
                 if let Some(key) = return_focus {
-                    self.restore_focus_on_close(
-                        crate::surfaces::FocusClose::new(crate::surfaces::Surface::Confirm).explicit_ui(key, false),
-                        tx,
-                    );
+                    self.give_keys(crate::surfaces::Keys::Element(key, false), tx);
                 }
             }
             SpaceConfirm::DeleteSpace { space, .. } => self.delete_confirmed_space(space),

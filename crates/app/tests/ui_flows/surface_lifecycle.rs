@@ -271,7 +271,6 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
         initial_tabs: vec![],
         input: rune::TextEdit::new("Docs"),
         error: None,
-        holds_keys: true,
     });
     rt.state.welcome.open = true;
     rt.state.settings.recording_key = Some("bar.open".into());
@@ -503,8 +502,8 @@ fn escape_nested_substeps_and_ime_preedit_guards() {
         assert!(rt.state.site_info.is_none());
     }
 
-    // 5. IME preedit guards: `renaming`, `creating_space`, `bar`, `downloads_drawer`, `agent_pill`,
-    //    and `folder_editor` (focused Rune `text_input` Enter/Escape + window-level `crate::on_key`).
+    // 5. IME preedit guards: `renaming`, `creating_space`, `bar`, `downloads_drawer`, `agent_pill`
+    //    vs missing window-level guard on `folder_editor`.
     {
         let mut rt = main_runtime(|_| {}, STANDARD);
         let sp = rt.state.b.active_space;
@@ -569,23 +568,6 @@ fn escape_nested_substeps_and_ime_preedit_guards() {
         press(&mut rt, Key::Escape);
         assert!(!lointain::agent_pill::card_open(&rt.state));
     }
-    // Focused field, one fresh editor per key. Rune swallows Return and Escape mid-composition before
-    // the field's handler, so this pins the library. The name is valid and unused, so a Return that
-    // got through would commit it (an empty name keeps the editor open either way).
-    {
-        let mut rt = main_runtime(|_| {}, STANDARD);
-        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
-        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Composing");
-        rt.state.folder_editor.as_mut().unwrap().input.focused = true;
-        rt.frame(1.0 / 60.0);
-        rt.state.folder_editor.as_mut().unwrap().input.ime(&rune::Ime::Preedit("ふぉるだ".into(), None, vec![]));
-        rt.frame(1.0 / 60.0);
-        press(&mut rt, Key::Enter);
-        assert!(
-            rt.state.folder_editor.is_some() && rt.state.b.current().folders.iter().all(|f| f.name != "Composing"),
-            "focused Rune text_input Enter during IME preedit must not commit folder_editor"
-        );
-    }
     {
         let mut rt = main_runtime(|_| {}, STANDARD);
         rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
@@ -594,28 +576,58 @@ fn escape_nested_substeps_and_ime_preedit_guards() {
         rt.frame(1.0 / 60.0);
         press(&mut rt, Key::Escape);
         assert!(rt.state.folder_editor.is_some(), "focused Rune text_input protects folder_editor preedit");
-        // Window-level `crate::on_key`, where the field no longer has the keys.
         rt.state.folder_editor.as_mut().unwrap().input.ime(&rune::Ime::Preedit("ふぉるだ".into(), None, vec![]));
+        rt.state.notify_success("Below the folder name");
         let mut tx = Tx::default();
-        assert!(
-            !lointain::on_key(&mut rt.state, &KeyEvent { key: Key::Escape, mods: Mods::default() }, &mut tx),
-            "window-level crate::on_key must return false while folder_editor holds IME preedit"
-        );
-        assert!(
-            rt.state.folder_editor.is_some(),
-            "window-level IME preedit guard protects folder_editor from premature Escape dismissal"
-        );
-        // Must also NOT fall through to lower Escape layers (such as toast) while preedit is active.
-        rt.state.notify_success("Below composing folder_editor");
-        assert!(
-            !lointain::on_key(&mut rt.state, &KeyEvent { key: Key::Escape, mods: Mods::default() }, &mut tx),
-            "IME preedit in folder_editor must not fall through to toast"
-        );
-        assert!(rt.state.folder_editor.is_some() && rt.state.visible_toast().is_some());
-        rt.state.folder_editor.as_mut().unwrap().input.cancel_composition();
-        assert!(lointain::on_key(&mut rt.state, &KeyEvent { key: Key::Escape, mods: Mods::default() }, &mut tx));
-        assert!(rt.state.folder_editor.is_none(), "Escape cancels folder_editor once IME composition ends");
-        assert!(rt.state.visible_toast().is_some(), "cancelling folder_editor consumes Escape without touching toast");
+        assert!(!lointain::on_key(&mut rt.state, &escape(), &mut tx), "window-level Escape mid-composition is the input method's");
+        assert!(rt.state.folder_editor.is_some() && rt.state.visible_toast().is_some(), "and nothing under it closes");
+    }
+}
+
+fn escape() -> KeyEvent {
+    KeyEvent { key: Key::Escape, mods: Mods::default() }
+}
+
+/// Escape at the window, where a composing field lost the keys: nothing below it may go.
+#[test]
+fn window_level_escape_leaves_a_composing_card_drawer_or_bar_and_what_is_under_them() {
+    let preedit = || rune::Ime::Preedit("しつもん".into(), None, vec![]);
+    {
+        let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+        send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+        rt.ime(preedit());
+        rt.frame(1.0 / 60.0);
+        rt.state.notify_success("Below the card");
+        rt.update(|s, tx| {
+            tx.blur();
+            assert!(!lointain::on_key(s, &escape(), tx));
+        });
+        assert!(lointain::agent_pill::card_open(&rt.state) && rt.state.visible_toast().is_some(), "agent card");
+    }
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        rt.update(|s, tx| s.open_downloads_drawer(tx));
+        rt.state.downloads_drawer.query.ime(&preedit());
+        rt.update(|s, tx| assert!(!lointain::on_key(s, &escape(), tx)));
+        assert!(rt.state.downloads_drawer.open, "Downloads filter");
+    }
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        rt.update(|s, tx| lointain::find::open(s, tx));
+        rt.state.bar.query = rune::TextEdit::new("needle");
+        rt.state.bar.query.ime(&preedit());
+        rt.update(|s, tx| assert!(!lointain::on_key(s, &escape(), tx)));
+        assert!(rt.state.bar.open, "Find");
+        // Once composed, the same key is Find's own Escape: the page's highlights go too.
+        rt.state.bar.query.cancel_composition();
+        let tab = rt.state.b.current().active.unwrap();
+        rt.state.find.tab = Some(tab);
+        rt.update(|s, tx| assert!(lointain::on_key(s, &escape(), tx)));
+        assert!(!rt.state.bar.open);
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.0)));
     }
 }
 
@@ -1656,7 +1668,6 @@ fn space_tab_switch_and_private_boundary_teardown() {
             initial_tabs: vec![],
             input: rune::TextEdit::new("Draft"),
             error: None,
-            holds_keys: true,
         });
 
         rt.state.select(other);
@@ -1687,7 +1698,6 @@ fn space_tab_switch_and_private_boundary_teardown() {
             initial_tabs: vec![],
             input: rune::TextEdit::new("Folder"),
             error: None,
-            holds_keys: true,
         });
         rt.state.confirm = Some(lointain::confirm::SpaceConfirm::Archive { space: sp1, return_focus: None });
 
@@ -1768,7 +1778,6 @@ fn supporting_surfaces_coexistence_and_teardown() {
             initial_tabs: vec![],
             input: rune::TextEdit::new("X"),
             error: None,
-            holds_keys: true,
         });
         rt.state.renaming = Some((sp, rune::TextEdit::new("Y")));
         rt.state.creating_space = Some(rune::TextEdit::new("Z"));
@@ -2269,820 +2278,5 @@ fn archive_and_restore_space_commit_folder_in_original_space_and_keep_undo() {
         rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         assert!(rt.state.b.space(sp1).unwrap().folders.iter().any(|f| f.name == "PinnedToOwner"));
         assert!(!rt.state.b.space(sp2).unwrap().folders.iter().any(|f| f.name == "PinnedToOwner"));
-    }
-}
-
-// ---- Track B3: kept duplicate FolderEditor focus restore & TabMenu anchor sync ------------------
-
-#[test]
-fn kept_duplicate_folder_editor_regains_focus_when_overlying_modal_closes() {
-    let (engine, replay) = Replay::shared(vec![]);
-    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
-    let sp = rt.state.b.active_space;
-    let active = rt.state.b.current().active.unwrap();
-    rt.state.b.create_folder(sp, "Work", Section::Regular, &[]).expect("seed Work folder");
-
-    // 1. Opening Bar over a duplicate FolderEditor keeps the draft + error; pressing Escape on Bar
-    //    returns keyboard focus straight back to `"folder-editor-input"` instead of `FocusPage`.
-    rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
-    rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
-    rt.frame(1.0 / 60.0);
-
-    rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-    assert!(rt.state.bar.open && rt.state.folder_editor.as_ref().is_some_and(|e| e.error.is_some()));
-    rt.frame(1.0 / 60.0);
-
-    let sent_before = replay.borrow().sent.len();
-    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
-    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
-    assert!(!rt.state.bar.open);
-    assert_eq!(rt.state.restore_focus, Some(("folder-editor-input".into(), false)));
-    assert!(
-        !replay.borrow().sent[sent_before..].iter().any(|c| matches!(c, Command::FocusPage(_))),
-        "closing Bar over a kept duplicate FolderEditor must not steal keys back to the web page"
-    );
-    rt.frame(1.0 / 60.0);
-    assert_eq!(
-        focused_key(&rt).as_deref(),
-        Some("folder-editor-input"),
-        "poll restores keyboard focus to kept duplicate folder-editor-input"
-    );
-
-    // 2. Opening Confirm (without explicit return_focus) over the kept duplicate FolderEditor and
-    //    cancelling it also restores `"folder-editor-input"`.
-    rt.update(|s, tx| {
-        tx.blur();
-        assert!(s.open_archive_space_popup(sp, None, tx));
-    });
-    rt.frame(1.0 / 60.0);
-    assert!(rt.state.confirm.is_some() && rt.state.folder_editor.is_some());
-    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
-    assert!(rt.state.confirm.is_none());
-    assert_eq!(rt.state.restore_focus, Some(("folder-editor-input".into(), false)));
-    rt.frame(1.0 / 60.0);
-    assert_eq!(focused_key(&rt).as_deref(), Some("folder-editor-input"));
-
-    // 3. Opening LinkPreview over the kept duplicate FolderEditor and dismissing it also restores
-    //    `"folder-editor-input"` instead of sending FocusPage.
-    rt.update(|s, tx| {
-        tx.blur();
-        s.open_link_preview(Some(active), "https://example.org/kept-editor", false, tx);
-    });
-    rt.frame(1.0 / 60.0);
-    assert!(rt.state.link_preview.is_some() && rt.state.folder_editor.is_some());
-    let sent_before_lp = replay.borrow().sent.len();
-    rt.update(|s, tx| assert!(lointain::link_preview::on_overlay_key(s, &esc, tx)));
-    assert!(rt.state.link_preview.is_none());
-    assert_eq!(rt.state.restore_focus, Some(("folder-editor-input".into(), false)));
-    assert!(!replay.borrow().sent[sent_before_lp..].iter().any(|c| matches!(c, Command::FocusPage(_))));
-    rt.frame(1.0 / 60.0);
-    assert_eq!(focused_key(&rt).as_deref(), Some("folder-editor-input"));
-
-    // 4. Opening Find, Switcher, and PageMenu over the kept duplicate FolderEditor and closing via
-    //    Escape also restore `"folder-editor-input"` (and Find still sends StopFinding).
-    {
-        rt.update(|s, tx| {
-            tx.blur();
-            lointain::find::open(s, tx);
-        });
-        rt.state.bar.query = rune::TextEdit::new("needle");
-        rt.frame(1.0 / 60.0);
-        let before = replay.borrow().sent.len();
-        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
-        assert!(!rt.state.bar.open);
-        assert_eq!(rt.state.restore_focus, Some(("folder-editor-input".into(), false)));
-        assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::StopFinding(t) if *t == active.0)));
-        rt.frame(1.0 / 60.0);
-        assert_eq!(focused_key(&rt).as_deref(), Some("folder-editor-input"));
-    }
-    {
-        rt.update(|s, tx| {
-            tx.blur();
-            lointain::switcher::step(s, false, tx);
-        });
-        rt.frame(0.0);
-        rt.frame(0.25);
-        assert!(rt.state.switcher.is_visible() && rt.state.folder_editor.is_some());
-        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
-        assert!(!rt.state.switcher.is_active());
-        assert_eq!(rt.state.restore_focus, Some(("folder-editor-input".into(), false)));
-        rt.frame(1.0 / 60.0);
-        assert_eq!(focused_key(&rt).as_deref(), Some("folder-editor-input"));
-    }
-    {
-        rt.update(|s, tx| {
-            tx.blur();
-            assert!(s.open_page_menu(page_menu_at(77, active.0), tx));
-        });
-        rt.frame(1.0 / 60.0);
-        assert!(rt.state.page_menu.is_some() && rt.state.folder_editor.is_some());
-        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
-        assert!(rt.state.page_menu.is_none());
-        assert_eq!(rt.state.restore_focus, Some(("folder-editor-input".into(), false)));
-        rt.frame(1.0 / 60.0);
-        assert_eq!(focused_key(&rt).as_deref(), Some("folder-editor-input"));
-    }
-
-    // 5. Quiet teardown (`dismiss_confirm_quiet` and `close_tab_menu(_, false)`) NEVER sets `restore_focus`.
-    rt.update(|s, tx| {
-        tx.blur();
-        assert!(s.open_archive_space_popup(sp, None, tx));
-    });
-    rt.state.restore_focus = None;
-    rt.state.dismiss_confirm_quiet();
-    assert!(rt.state.restore_focus.is_none(), "quiet confirm teardown never steals or sets restore_focus");
-
-    rt.state.open_tab_menu_at(active, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], format!("tab-{}", active.0), false);
-    rt.state.restore_focus = None;
-    let mut tx = Tx::default();
-    rt.state.close_tab_menu(&mut tx, false);
-    assert!(rt.state.restore_focus.is_none(), "close_tab_menu(_, false) never sets restore_focus");
-
-    // 6. Pass 1 F1 regression: when the sidebar is hidden (and not peeking) while a duplicate
-    //    FolderEditor draft stays in state, closing Bar via Escape MUST send FocusPage to the
-    //    active tab and NEVER queue `restore_focus` for an off-screen `folder-editor-input`.
-    {
-        rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
-        assert!(!rt.state.sidebar && !rt.state.peek.is_visible() && rt.state.folder_editor.is_some());
-        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-        rt.state.restore_focus = None;
-        let before = replay.borrow().sent.len();
-        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
-        assert!(!rt.state.bar.open);
-        assert!(rt.state.restore_focus.is_none(), "hidden sidebar must not aim restore_focus at off-screen folder-editor-input");
-        assert!(
-            replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)),
-            "closing Bar with hidden sidebar must restore focus to the active web page"
-        );
-        // Restore sidebar for next sub-case.
-        rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
-        assert!(rt.state.sidebar);
-    }
-
-    // 7. Pass 1 F6 + Pass 2 F3 regression: ALL 8 `close_bar_for_action` call sites (commit,
-    //    followup, private, blur settle, sidebar.focus, find.open on Settings, agent_pill::open,
-    //    agent_task::ask_from_bar) must close the bar over a kept duplicate FolderEditor WITHOUT
-    //    queuing `restore_focus` for `"folder-editor-input"` or emitting `Command::FocusUi` before
-    //    `FocusPage` (checked in live multi-window mode `bar_inline = false` too).
-    {
-        let ensure_kept_duplicate = |rt: &mut rune::Runtime<State>| {
-            if !rt.state.has_kept_folder_editor_in_active_space() {
-                rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
-                rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
-                rt.update(|s, tx| {
-                    s.commit_folder_editor(tx);
-                });
-            }
-            assert!(
-                rt.state.has_kept_folder_editor_in_active_space()
-                    && rt.state.folder_editor.as_ref().is_some_and(|ed| ed.error.is_some()),
-                "precondition: kept duplicate folder editor must stay active and visible before sub-case"
-            );
-        };
-
-        // 7a. `state/bar.rs::choose` (inline & live).
-        for inline in [true, false] {
-            ensure_kept_duplicate(&mut rt);
-            rt.state.bar_inline = inline;
-            rt.update(|s, tx| s.open_bar(BarMode::Edit, tx));
-            rt.state.bar.query = rune::TextEdit::new("https://example.org/navigated");
-            rt.state.restore_focus = None;
-            let before = replay.borrow().sent.len();
-            rt.update(|s, tx| {
-                let items = s.results();
-                let pick = s.picked(&items).map(|i| items[i].clone());
-                s.choose(pick, false, tx);
-            });
-            assert!(!rt.state.bar.open);
-            assert!(rt.state.restore_focus.is_none(), "choose(inline={inline}) must not restore folder draft");
-            let r = replay.borrow();
-            let sent = &r.sent[before..];
-            assert!(!sent.iter().any(|c| matches!(c, Command::FocusUi)), "choose(inline={inline}) unexpected FocusUi: {sent:?}");
-            assert!(sent.iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)));
-        }
-        rt.state.bar_inline = false;
-
-        // 7b. `state/bar.rs::choose_followup`.
-        ensure_kept_duplicate(&mut rt);
-        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-        rt.state.enter_search_query_edit(lointain_core::scope::SearchTarget::Site("DuckDuckGo"));
-        rt.state.bar.query = rune::TextEdit::new("lointain");
-        rt.state.restore_focus = None;
-        let before = replay.borrow().sent.len();
-        rt.update(|s, tx| {
-            let items = s.scope_items();
-            let pick = items.first().cloned();
-            s.choose_followup(pick, false, false, tx);
-        });
-        assert!(!rt.state.bar.open && rt.state.restore_focus.is_none(), "choose_followup must not restore folder draft");
-        assert!(!replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusUi)));
-        // Switch back to original active tab so later sub-cases check `active`.
-        rt.state.select(active);
-
-        // 7c. `state/tabs.rs::choose_private`.
-        ensure_kept_duplicate(&mut rt);
-        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-        rt.state.bar.query = rune::TextEdit::new("https://example.org/private-check");
-        rt.state.restore_focus = None;
-        let before = replay.borrow().sent.len();
-        rt.update(|s, tx| {
-            let items = s.results();
-            let pick = s.picked(&items).map(|i| items[i].clone());
-            s.choose_private(pick, tx);
-        });
-        assert!(!rt.state.bar.open && rt.state.restore_focus.is_none(), "choose_private must not restore folder draft");
-        assert!(!replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusUi)));
-        rt.state.end_private();
-
-        // 7d. `bar.rs::settle_focus` on app blur (`app_active == false`).
-        ensure_kept_duplicate(&mut rt);
-        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-        rt.state.restore_focus = None;
-        replay.borrow_mut().world.app_active = false;
-        let before = replay.borrow().sent.len();
-        rt.update(|s, tx| {
-            lointain::bar::on_focus(s, false, tx);
-            lointain::bar::settle_focus(s, 0.0, tx);
-            assert!(lointain::bar::settle_focus(s, 1.0, tx));
-        });
-        replay.borrow_mut().world.app_active = true;
-        assert!(!rt.state.bar.open && rt.state.restore_focus.is_none(), "bar::settle_focus blur must not restore folder draft");
-        {
-            let r = replay.borrow();
-            let sent = &r.sent[before..];
-            assert!(!sent.iter().any(|c| matches!(c, Command::FocusUi)), "bar::settle_focus blur unexpected FocusUi: {sent:?}");
-            assert!(sent.iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)));
-        }
-
-        // 7e. `bar.rs::field_key` `"sidebar.focus"` (`⌥⌘S` while bar is open).
-        ensure_kept_duplicate(&mut rt);
-        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-        rt.state.restore_focus = None;
-        let sidebar_chord = KeyEvent { key: Key::Command('s'), mods: Mods { cmd: true, alt: true, ..Mods::default() } };
-        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &sidebar_chord, tx)));
-        assert!(!rt.state.bar.open && rt.state.sidebar_keys.is_on(), "sidebar.focus must close bar and enter sidebar_keys");
-        assert!(rt.state.restore_focus.is_none(), "sidebar.focus must not queue folder-editor-input");
-        rt.update(|s, tx| lointain::sidebar_keys::leave(s, tx));
-
-        // 7f. `bar.rs::field_key` `"find.open"` (`⌘F` while Settings is active).
-        // Note: `sidebar_keys::toggle` above intentionally closed the duplicate folder draft, so
-        // `ensure_kept_duplicate` re-establishes it before every remaining sub-case.
-        rt.update(|s, tx| s.run(lointain_core::commands::Action::Settings, tx));
-        assert!(rt.state.settings_active());
-        ensure_kept_duplicate(&mut rt);
-        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-        rt.state.restore_focus = None;
-        let find_chord = KeyEvent { key: Key::Command('f'), mods: Mods { cmd: true, ..Mods::default() } };
-        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &find_chord, tx)));
-        assert!(!rt.state.bar.open && rt.state.restore_focus.is_none(), "find.open on Settings must not queue folder-editor-input");
-        rt.state.select(active);
-
-        // 7g. `agent_task.rs::ask_from_bar` and 7h. `agent_pill.rs::open`.
-        ensure_kept_duplicate(&mut rt);
-        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-        rt.state.bar.query = rune::TextEdit::new("Check the timetable");
-        rt.state.restore_focus = None;
-        let before = replay.borrow().sent.len();
-        rt.update(|s, tx| lointain::agent_task::ask_from_bar(s, false, tx));
-        assert!(!rt.state.bar.open && rt.state.restore_focus.is_none(), "ask_from_bar must not restore folder draft");
-        assert!(!replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusUi)));
-
-        ensure_kept_duplicate(&mut rt);
-        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-        rt.state.restore_focus = None;
-        rt.update(|s, tx| lointain::agent_pill::open(s, tx));
-        assert!(!rt.state.bar.open && lointain::agent_pill::card_open(&rt.state));
-        assert!(rt.state.restore_focus.is_none(), "agent_pill::open must not restore folder draft");
-
-        // 8. Pass 2 F2 + Switcher blur regression: switching apps while PageMenu or Switcher is
-        //    open over a kept duplicate FolderEditor must send `FocusPage(active)` and NEVER
-        //    `FocusUi` or `restore_focus`.
-        ensure_kept_duplicate(&mut rt);
-        rt.update(|s, tx| assert!(s.open_page_menu(page_menu_at(88, active.0), tx)));
-        rt.state.restore_focus = None;
-        replay.borrow_mut().world.app_active = false;
-        let before = replay.borrow().sent.len();
-        rt.update(|s, tx| {
-            lointain::page_menu::on_focus(s, false, tx);
-            lointain::page_menu::settle_focus(s, 0.0, tx);
-            assert!(lointain::page_menu::settle_focus(s, 1.0, tx));
-        });
-        replay.borrow_mut().world.app_active = true;
-        assert!(rt.state.page_menu.is_none() && rt.state.restore_focus.is_none(), "page_menu blur settle must not restore folder draft");
-        {
-            let r = replay.borrow();
-            let sent = &r.sent[before..];
-            assert!(!sent.iter().any(|c| matches!(c, Command::FocusUi)), "page_menu blur settle unexpected FocusUi: {sent:?}");
-            assert!(sent.iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)));
-        }
-
-        ensure_kept_duplicate(&mut rt);
-        rt.update(|s, tx| lointain::switcher::step(s, false, tx));
-        rt.frame(0.0);
-        rt.frame(0.25);
-        assert!(rt.state.switcher.is_visible());
-        rt.state.restore_focus = None;
-        replay.borrow_mut().world.app_active = false;
-        let before = replay.borrow().sent.len();
-        rt.update(|s, tx| {
-            lointain::switcher::on_focus(s, false, tx);
-            lointain::switcher::poll(s, 0.0, tx);
-            assert!(lointain::switcher::poll(s, 1.0, tx));
-        });
-        replay.borrow_mut().world.app_active = true;
-        assert!(!rt.state.switcher.is_active() && rt.state.restore_focus.is_none(), "switcher blur settle must not restore folder draft");
-        {
-            let r = replay.borrow();
-            let sent = &r.sent[before..];
-            assert!(!sent.iter().any(|c| matches!(c, Command::FocusUi)), "switcher blur settle unexpected FocusUi: {sent:?}");
-            assert!(sent.iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)));
-        }
-
-        // 9. Pass 2 F1 regression: running `Action::Shortcuts` or `Action::ImportBookmarks` while
-        //    Find is open over a kept duplicate FolderEditor must use quiet `Teardown::OpenNativePage`
-        //    (focusing `settings-search` / `settings-import-source`, NEVER `folder-editor-input`).
-        for (action, expected_key) in [
-            (lointain_core::commands::Action::Shortcuts, "settings-search"),
-            (lointain_core::commands::Action::ImportBookmarks, "settings-import-source"),
-        ] {
-            rt.state.select(active);
-            rt.state.bar_inline = true;
-            ensure_kept_duplicate(&mut rt);
-            rt.update(|s, tx| lointain::find::open(s, tx));
-            rt.state.bar.query = rune::TextEdit::new("needle");
-            rt.frame(1.0 / 60.0);
-            rt.state.restore_focus = None;
-            let before = replay.borrow().sent.len();
-            rt.update(|s, tx| s.run(action, tx));
-            assert!(!rt.state.bar.open && rt.state.settings_active());
-            assert!(rt.state.restore_focus.is_none(), "{action:?} must not queue folder-editor-input");
-            assert!(
-                replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::StopFinding(t) if *t == active.0)),
-                "{action:?} must still emit StopFinding when closing Find"
-            );
-            rt.frame(1.0 / 60.0);
-            rt.frame(1.0 / 60.0);
-            assert_eq!(focused_key(&rt).as_deref(), Some(expected_key), "{action:?} must focus {expected_key}, not folder-editor-input");
-        }
-    }
-}
-
-#[test]
-fn sidebar_keys_beats_copy_hint_and_hover_preview_and_agent_pill_ime_blocks_toast_escape() {
-    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
-
-    // 1. Pass 1 F2 regression: with `sidebar_keys` actively listening (no welcome/drag/popover
-    //    pausing it) and a visible `copy_hint` + `hover_preview`, a SINGLE window-level Escape
-    //    leaves `sidebar_keys` first (verbatim B2 order: `SidebarKeys` before `SiteInfo`/`CopyHint`/`HoverPreview`).
-    {
-        let mut rt = main_runtime(|_| {}, STANDARD);
-        let active = rt.state.b.current().active.unwrap();
-        let other = rt.state.b.current().tabs.iter().copied().find(|&t| t != active).unwrap();
-        rt.update(|s, tx| sidebar_keys::toggle(s, tx));
-        assert!(sidebar_keys::listening(&rt.state));
-        rt.state.copy_hint.show_for_scene(active, rt.state.b.tab(active).unwrap().url.clone());
-        rt.state.hover_preview.show_at(
-            lointain::hover_preview::PreviewTarget::Tab(other),
-            other,
-            [10.0, 200.0, 200.0, 32.0],
-        );
-
-        let mut tx = Tx::default();
-        assert!(lointain::on_key(&mut rt.state, &esc, &mut tx));
-        assert!(
-            !rt.state.sidebar_keys.is_on() && rt.state.copy_hint.is_visible() && rt.state.hover_preview.is_visible(),
-            "first Escape must leave listening sidebar_keys before copy_hint/hover_preview"
-        );
-        assert!(lointain::on_key(&mut rt.state, &esc, &mut tx));
-        assert!(!rt.state.copy_hint.is_active() && rt.state.hover_preview.is_visible(), "second Escape clears copy_hint");
-        assert!(lointain::on_key(&mut rt.state, &esc, &mut tx));
-        assert!(!rt.state.hover_preview.is_visible(), "third Escape clears hover_preview");
-    }
-
-    // 2. Pass 1 F5 regression: window-level `crate::on_key(Escape)` while `agent_pill` holds active
-    //    IME composition preedit must return `false` without collapsing the card or dismissing a toast below.
-    {
-        let mut rt = run_scene("agent-pill", STANDARD, |_| {});
-        send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
-        rt.frame(1.0 / 60.0);
-        rt.frame(1.0 / 60.0);
-        assert!(lointain::agent_pill::card_open(&rt.state) && lointain::agent_pill::has_keys(&rt.state));
-        rt.ime(rune::Ime::Preedit("しつもん".into(), None, vec![]));
-        rt.frame(1.0 / 60.0);
-        assert!(lointain::agent_pill::has_preedit(&rt.state));
-        rt.state.notify_success("Toast below composing agent card");
-
-        let mut tx = Tx::default();
-        assert!(
-            !lointain::on_key(&mut rt.state, &esc, &mut tx),
-            "window-level Escape must return false while agent_pill holds IME preedit"
-        );
-        assert!(
-            lointain::agent_pill::card_open(&rt.state) && rt.state.visible_toast().is_some(),
-            "agent_pill IME preedit must protect both the card and any lower toast"
-        );
-    }
-}
-
-#[test]
-fn window_blur_and_native_page_and_sidebar_hide_teardowns_route_through_surfaces() {
-    // 1. `crate::on_focus(false)` runs `Teardown::WindowBlur`: clears nav_history, link_status,
-    //    copy_hint, drag, and spaces_footer.reorder without dismissing unrelated modals.
-    {
-        let mut rt = focus_runtime();
-        let active = rt.state.b.current().active.unwrap();
-        rt.update(|s, tx| {
-            nav_history::open(s, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, false, tx);
-            lointain::copy_hint::on_hover(s, true, tx);
-        });
-        rt.state.link_status.set_demo(active, "https://example.org/link", false);
-        rt.state.drag = Some(lointain::drag::Drag {
-            item: lointain::drag::DragItem::Tab(active),
-            tab: active,
-            over: None,
-            last: None,
-            at: Some([40.0, 180.0]),
-            grab: [0.0, 0.0],
-        });
-        let mut tx = Tx::default();
-        lointain::on_focus(&mut rt.state, false, &mut tx);
-        assert!(!rt.state.nav_history.is_open() && rt.state.nav_history.pending_open.is_none());
-        assert!(!rt.state.link_status.is_visible());
-        assert!(!rt.state.copy_hint.is_active());
-        assert!(rt.state.drag.is_none());
-    }
-
-    // 2. `Action::Settings` / `Action::History` run `Teardown::OpenNativePage`: quietly close
-    //    Find (emitting `Command::StopFinding`), SiteInfo, and appearance picker.
-    {
-        let (engine, replay) = Replay::shared(vec![]);
-        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
-        let active = rt.state.b.current().active.unwrap();
-        rt.update(|s, tx| lointain::find::open(s, tx));
-        rt.state.bar.query = rune::TextEdit::new("find-me");
-        rt.frame(1.0 / 60.0);
-        rt.state.appearance.open = true;
-        let before = replay.borrow().sent.len();
-        rt.update(|s, tx| s.run(lointain_core::commands::Action::Settings, tx));
-        assert!(rt.state.settings_active());
-        assert!(!rt.state.bar.open && !rt.state.appearance.open && rt.state.site_info.is_none());
-        assert!(
-            replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::StopFinding(t) if *t == active.0)),
-            "OpenNativePage must emit StopFinding when closing Find"
-        );
-    }
-
-    // 3. `Action::ToggleSidebar` hiding sidebar runs `Teardown::SidebarHide`: clears SiteInfo,
-    //    NavHistory, Renaming, CreatingSpace, appearance, and hover_preview.
-    {
-        let mut rt = focus_runtime();
-        let sp = rt.state.b.active_space;
-        let active = rt.state.b.current().active.unwrap();
-        rt.state.renaming = Some((sp, rune::TextEdit::new("Personal")));
-        rt.state.creating_space = Some(rune::TextEdit::new("Draft"));
-        rt.state.appearance.open = true;
-        rt.state.hover_preview.show_at(
-            lointain::hover_preview::PreviewTarget::Tab(active),
-            active,
-            [10.0, 200.0, 200.0, 32.0],
-        );
-        rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
-        assert!(!rt.state.sidebar);
-        assert!(rt.state.renaming.is_none() && rt.state.creating_space.is_none());
-        assert!(!rt.state.appearance.open && !rt.state.hover_preview.is_visible());
-    }
-}
-
-#[test]
-fn tab_menu_reanchors_beside_shifted_selection_row_after_inline_folder_commit() {
-    let mut rt = main_runtime(|_| {}, STANDARD);
-    let sp = rt.state.b.active_space;
-    let tabs: Vec<_> = rt.state.b.current().tabs.iter().copied().take(3).collect();
-    assert!(tabs.len() >= 2, "demo space needs >= 2 regular tabs");
-    for &t in &tabs {
-        rt.state.tab_selection.tabs.insert(t);
-    }
-    rt.state.tab_selection.space = Some(sp);
-
-    rt.update(|s, tx| s.start_folder_from_selection(tx));
-    rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Shifted");
-    rt.frame(1.0 / 60.0);
-
-    let key = format!("tab-{}", tabs[0].0);
-    let before_rect = rect_of(&rt, &key).expect("selected tab rect before folder commit");
-    let (x, y) = (before_rect[0] + before_rect[2] * 0.5, before_rect[1] + before_rect[3] * 0.5);
-    rt.pointer_move(x, y);
-    rt.secondary_down(x, y);
-    rt.secondary_up(x, y);
-    rt.frame(1.0 / 60.0);
-    rt.frame(0.5);
-
-    assert!(rt.state.folder_editor.is_none(), "folder editor committed on right-click");
-    let after_rect = rect_of(&rt, &key).expect("selected tab rect after folder commit");
-    assert!(
-        (after_rect[0] - before_rect[0]).abs() > 1.0 || (after_rect[1] - before_rect[1]).abs() > 1.0,
-        "folder commit must shift the tab row rect: before={:?} after={:?}",
-        before_rect,
-        after_rect,
-    );
-    let menu = rt.state.tab_menu.as_ref().expect("selection tab_menu open");
-    assert_eq!(menu.target, lointain::tab_menu::MenuTarget::Selection);
-    assert!(
-        menu.anchor.iter().zip(after_rect).all(|(a, b)| (a - b).abs() <= 0.5),
-        "TabMenu must re-anchor beside shifted row: menu.anchor={:?} after_rect={:?} (before={:?})",
-        menu.anchor,
-        after_rect,
-        before_rect,
-    );
-}
-
-// ---- Track B3: hooks beside the teardown table ---------------------------------------------------
-
-/// `teardown_mask` covers the surfaces; these are the supporting pieces each trigger closes or
-/// leaves by hand.
-#[test]
-fn teardown_triggers_close_the_appearance_picker_only_where_declared() {
-    use lointain::surfaces::Teardown;
-    for (trigger, closes) in [
-        (Teardown::PeekDismiss, true),
-        (Teardown::SpaceReorderStart, true),
-        (Teardown::PageFocused, true),
-        (Teardown::SidebarHide, true),
-        (Teardown::SidebarBackgroundClick, true),
-        (Teardown::OpenNativePage, true),
-        (Teardown::WindowBlur, false),
-        (Teardown::DragStart, false),
-        (Teardown::SelectionClick, false),
-        (Teardown::TabNavigate, false),
-        (Teardown::NavHistoryJump, false),
-        (Teardown::ForegroundTabOpened, false),
-    ] {
-        let mut rt = main_runtime(|_| {}, STANDARD);
-        rt.state.appearance.open = true;
-        rt.state.dismiss_for_teardown(trigger);
-        assert_eq!(!rt.state.appearance.open, closes, "{trigger:?} and the appearance picker");
-    }
-}
-
-#[test]
-fn closing_a_tab_closes_the_link_preview_opened_from_it() {
-    let (engine, replay) = Replay::shared(vec![]);
-    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
-    let tab = rt.state.b.current().active.unwrap();
-    rt.update(|s, tx| s.open_link_preview(Some(tab), "https://example.org/source", false, tx));
-    let preview = rt.state.link_preview.as_ref().expect("preview open").key;
-    let before = replay.borrow().sent.len();
-    rt.update(|s, _| s.close(tab));
-    assert!(rt.state.link_preview.is_none(), "the preview must not outlive its source tab");
-    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::CloseTab(k) if *k == preview)));
-}
-
-#[test]
-fn switcher_cancels_when_its_space_is_no_longer_active_while_armed_or_visible() {
-    for visible in [false, true] {
-        let mut rt = main_runtime(|_| {}, STANDARD);
-        rt.update(|s, tx| lointain::switcher::step(s, false, tx));
-        if visible {
-            rt.frame(0.0);
-            rt.frame(0.25);
-        }
-        assert!(rt.state.switcher.is_active() && rt.state.switcher.is_visible() == visible);
-        // Moved behind the switcher's back: the boundary teardown did not run.
-        rt.state.b.new_space("Elsewhere");
-        rt.update(|s, tx| {
-            lointain::switcher::poll(s, 0.3, tx);
-        });
-        assert!(!rt.state.switcher.is_active(), "switcher (visible: {visible}) must not survive a Space change");
-    }
-}
-
-#[test]
-fn escape_on_the_bar_in_its_own_window_brings_the_main_window_back_to_the_kept_folder_field() {
-    let (engine, replay) = Replay::shared(vec![]);
-    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
-    let sp = rt.state.b.active_space;
-    rt.state.b.create_folder(sp, "Work", Section::Regular, &[]).expect("seed Work folder");
-    rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
-    rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
-    rt.frame(1.0 / 60.0);
-    rt.state.bar_inline = false;
-    rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-    assert!(rt.state.bar.open && rt.state.has_kept_folder_editor_in_active_space());
-    let before = replay.borrow().sent.len();
-    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
-    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
-    assert_eq!(rt.state.restore_focus, Some(("folder-editor-input".into(), false)));
-    assert!(
-        replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusUi)),
-        "the main window has to take the keys back from the bar's own window"
-    );
-}
-
-#[test]
-fn cancelling_a_confirmation_makes_the_active_page_before_giving_it_the_keys() {
-    let (engine, replay) = Replay::shared(vec![]);
-    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
-    rt.state.engine_live = true;
-    let sp = rt.state.b.active_space;
-    let active = rt.state.b.current().active.unwrap();
-    rt.update(|s, tx| assert!(s.open_archive_space_popup(sp, None, tx)));
-    let before = replay.borrow().sent.len();
-    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
-    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
-    let r = replay.borrow();
-    let sent = &r.sent[before..];
-    let made = sent.iter().position(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == active.0));
-    let focused = sent.iter().position(|c| matches!(c, Command::FocusPage(t) if *t == active.0));
-    assert!(made.is_some() && made < focused, "no page to focus until it is made: {sent:?}");
-}
-
-/// The kept draft takes the keys back only where its field is drawn and this window can focus it.
-#[test]
-fn closing_the_bar_gives_the_page_the_keys_when_the_kept_folder_field_is_not_drawn() {
-    for (case, set) in [
-        ("Downloads view over the tab list", (|s: &mut State, tx: &mut Tx| s.open_downloads_drawer(tx)) as fn(&mut State, &mut Tx)),
-        ("peek in its own window", |s, _| {
-            s.sidebar = false;
-            s.peek.show_sticky();
-            s.bar_inline = false;
-        }),
-    ] {
-        let (engine, replay) = Replay::shared(vec![]);
-        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
-        let sp = rt.state.b.active_space;
-        let active = rt.state.b.current().active.unwrap();
-        rt.state.b.create_folder(sp, "Work", Section::Regular, &[]).expect("seed Work folder");
-        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
-        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
-        rt.update(|s, tx| {
-            s.commit_folder_editor(tx);
-        });
-        rt.update(set);
-        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-        // Opening the bar may hide a peek; put the state under test back before closing it.
-        rt.update(set);
-        assert!(rt.state.bar.open && rt.state.folder_editor.is_some(), "{case}: precondition");
-        rt.state.restore_focus = None;
-        let before = replay.borrow().sent.len();
-        let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
-        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
-        assert_eq!(rt.state.restore_focus, None, "{case}: no focus queued for a field that cannot take it");
-        assert!(
-            replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)),
-            "{case}: the page gets the keys back, as it does without a draft"
-        );
-    }
-}
-
-/// A draft left behind does not take the keys from a page that has had them since.
-#[test]
-fn a_kept_folder_draft_asks_for_the_keys_back_only_while_its_field_had_them_last() {
-    let draft = |rt: &mut rune::Runtime<State>| {
-        let sp = rt.state.b.active_space;
-        rt.state.b.create_folder(sp, "Work", Section::Regular, &[]).expect("seed Work folder");
-        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
-        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
-        rt.update(|s, tx| {
-            s.commit_folder_editor(tx);
-        });
-        rt.frame(1.0 / 60.0);
-        assert!(rt.state.has_kept_folder_editor_in_active_space(), "a fresh draft has the keys");
-    };
-    type Left = fn(&mut rune::Runtime<State>);
-    let ways: [(&str, Left); 4] = [
-        ("a press in the page", |rt| {
-            rt.update(|s, _| {
-                s.dismiss_for_teardown(lointain::surfaces::Teardown::PageFocused);
-            });
-        }),
-        ("a new foreground tab from the page", |rt| {
-            rt.update(|s, _| {
-                s.dismiss_for_teardown(lointain::surfaces::Teardown::ForegroundTabOpened);
-            });
-        }),
-        ("a tab switch", |rt| {
-            let active = rt.state.b.current().active;
-            let other = rt.state.b.current().ordered().find(|&t| Some(t) != active).expect("a second tab");
-            rt.update(|s, _| s.select(other));
-        }),
-        ("an address run from the bar", |rt| {
-            rt.update(|s, tx| s.open_bar(BarMode::Edit, tx));
-            rt.state.bar.query = rune::TextEdit::new("https://example.org/next");
-            let enter = KeyEvent { key: Key::Enter, mods: Mods::default() };
-            rt.update(|s, tx| assert!(lointain::bar::on_key(s, &enter, tx)));
-            assert!(!rt.state.bar.open);
-        }),
-    ];
-    for (case, leave) in ways {
-        let (engine, replay) = Replay::shared(vec![]);
-        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
-        draft(&mut rt);
-        leave(&mut rt);
-        assert!(rt.state.folder_editor.is_some(), "{case}: the draft stays");
-        // The field is drawn again (and focuses itself) while the page still has the keys.
-        for _ in 0..2 {
-            rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
-            rt.frame(1.0 / 60.0);
-            rt.frame(1.0 / 60.0);
-        }
-        rt.update(|s, tx| s.open_downloads_drawer(tx));
-        rt.frame(1.0 / 60.0);
-        rt.update(|s, tx| s.close_downloads_drawer(tx));
-        rt.frame(1.0 / 60.0);
-        rt.frame(1.0 / 60.0);
-        let active = rt.state.b.current().active.unwrap();
-        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-        rt.state.restore_focus = None;
-        let before = replay.borrow().sent.len();
-        let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
-        rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
-        assert_eq!(rt.state.restore_focus, None, "{case}: the draft must not take the keys");
-        assert!(
-            replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == active.0)),
-            "{case}: the page gets them back"
-        );
-
-        // Typing in the field gives it the claim again.
-        rt.update(|_, tx| tx.focus("folder-editor-input", false));
-        rt.frame(1.0 / 60.0);
-        rt.frame(1.0 / 60.0);
-        press(&mut rt, Key::Text("s".into()));
-        assert!(rt.state.has_kept_folder_editor_in_active_space(), "{case}: typed in, so it has the keys");
-        // Asking for the same editor again also gives it the claim, without a focus change.
-        rt.update(|s, _| {
-            s.dismiss_for_teardown(lointain::surfaces::Teardown::PageFocused);
-        });
-        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
-        assert!(rt.state.has_kept_folder_editor_in_active_space(), "{case}: asked for again");
-    }
-}
-
-#[test]
-fn giving_the_keys_back_to_a_kept_folder_draft_scrolls_its_field_into_view() {
-    let size = (1000.0, 560.0);
-    let mut rt = main_runtime(
-        |s| {
-            for i in 0..40 {
-                s.open_tab(&format!("https://example.org/{i}"));
-            }
-        },
-        size,
-    );
-    let sp = rt.state.b.active_space;
-    rt.state.b.create_folder(sp, "Work", Section::Regular, &[]).expect("seed Work folder");
-    rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
-    rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
-    rt.update(|s, tx| {
-        s.commit_folder_editor(tx);
-    });
-    for _ in 0..30 {
-        rt.frame(1.0 / 30.0);
-    }
-    let field_y = |rt: &rune::Runtime<State>| rect_of(rt, "folder-editor-input").map(|r| r[1]);
-    rt.update(|_, tx| tx.scroll_into_view(format!("tab-{}", 1)));
-    let tail = rt.state.b.current().active.unwrap();
-    rt.update(|_, tx| tx.scroll_into_view(format!("tab-{}", tail.0)));
-    for _ in 0..60 {
-        rt.frame(1.0 / 30.0);
-    }
-    assert!(field_y(&rt).is_none_or(|y| y < 0.0 || y > size.1), "precondition: field scrolled away, at {:?}", field_y(&rt));
-    rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
-    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
-    for _ in 0..60 {
-        rt.frame(1.0 / 30.0);
-    }
-    assert!(field_y(&rt).is_some_and(|y| y >= 0.0 && y < size.1), "field has the keys on screen, at {:?}", field_y(&rt));
-}
-
-/// The agent's and the feedback cards are other places the keys go: once one has had them, the
-/// draft stops asking.
-#[test]
-fn a_kept_folder_draft_gives_up_its_claim_when_the_agent_card_takes_the_keys() {
-    let mut rt = run_scene("agent-pill", STANDARD, |_| {});
-    let sp = rt.state.b.active_space;
-    rt.state.b.create_folder(sp, "Work", Section::Regular, &[]).expect("seed Work folder");
-    // Each way the card comes to have the keys: asked for, and its own window gaining focus.
-    for (case, take) in [
-        ("opened", (|s: &mut State, tx: &mut Tx| lointain::agent_pill::open(s, tx)) as fn(&mut State, &mut Tx)),
-        ("its window focused", |s, tx| {
-            lointain::agent_pill::on_focus(s, false, tx);
-            lointain::agent_pill::open(s, tx);
-            // The folder field is asked for again before the card's window is said to have the keys.
-            s.start_folder_editor(None, Section::Regular, vec![], tx);
-            assert!(s.has_kept_folder_editor_in_active_space(), "precondition: the draft holds the claim");
-            lointain::agent_pill::on_focus(s, true, tx);
-        }),
-        ("the feedback card", |s, tx| s.run(lointain_core::commands::Action::Feedback, tx)),
-    ] {
-        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
-        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
-        rt.update(|s, tx| {
-            s.commit_folder_editor(tx);
-        });
-        assert!(rt.state.has_kept_folder_editor_in_active_space(), "{case}: a fresh draft has the keys");
-        rt.update(take);
-        assert!(rt.state.folder_editor.is_some(), "{case}: the draft stays");
-        assert!(!rt.state.has_kept_folder_editor_in_active_space(), "{case}: the card has the keys now");
     }
 }

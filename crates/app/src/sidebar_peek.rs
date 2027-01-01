@@ -303,11 +303,11 @@ pub fn reveal_now(s: &mut State, sticky: bool, tx: &mut Tx) -> bool {
 /// attached to it, and returning keyboard focus to the active page when appropriate.
 pub fn dismiss(s: &mut State, tx: &mut Tx) -> bool {
     let was_visible = s.peek.hide_now();
-    let closed_any = s.dismiss_for_teardown(crate::surfaces::Teardown::PeekDismiss);
+    let closed = s.dismiss_for_teardown(crate::surfaces::Teardown::PeekDismiss);
     if was_visible && !s.bar.open && !s.welcome.open {
-        s.focus_active_page_or_ui(None, true);
+        s.give_keys(crate::surfaces::Keys::Page(None), tx);
     }
-    if was_visible || closed_any {
+    if was_visible || closed {
         if s.peek.reduced_motion.get() {
             tx.instant();
         } else {
@@ -635,7 +635,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> El {
             }
         })
         .on_background_press(|s: &mut State| {
-            s.dismiss_for_teardown(crate::surfaces::Teardown::SidebarBackgroundClick);
+            s.dismiss_for_teardown(crate::surfaces::Teardown::BackgroundPress);
         })
         .child(surface);
 

@@ -237,11 +237,7 @@ impl State {
     pub fn toggle_site_info(&mut self, tx: &mut Tx) {
         if self.site_info.is_some() {
             self.close_site_info();
-            self.restore_focus_on_close(
-                crate::surfaces::FocusClose::new(crate::surfaces::Surface::SiteInfo)
-                    .explicit_ui("site-info-button", tx.focus_visible()),
-                tx,
-            );
+            tx.focus("site-info-button", tx.focus_visible());
             tx.animated();
             return;
         }
@@ -581,11 +577,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Escape => {
             s.close_site_info();
-            s.restore_focus_on_close(
-                crate::surfaces::FocusClose::new(crate::surfaces::Surface::SiteInfo)
-                    .explicit_ui("site-info-button", true),
-                tx,
-            );
+            tx.focus("site-info-button", true);
             tx.animated();
             true
         }

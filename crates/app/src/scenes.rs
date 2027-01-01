@@ -1532,7 +1532,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             initial_tabs: vec![],
             input: rune::TextEdit::new("Refuges"),
             error: None,
-            holds_keys: true,
         });
     }),
     ("markers-bar-folder", |s| {

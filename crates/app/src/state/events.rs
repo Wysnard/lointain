@@ -375,7 +375,7 @@ impl State {
                     self.ensure_engine_tab(id);
                     self.pages.mark_transient_download(id);
                     if foreground && space == self.b.active_space {
-                        self.dismiss_for_teardown(crate::surfaces::Teardown::ForegroundTabOpened);
+                        self.dismiss_for_teardown(crate::surfaces::Teardown::PagePopovers);
                     } else if !foreground && let Some(b) = before {
                         let _ = self.b.select_tab(b);
                     }
@@ -445,12 +445,12 @@ impl State {
                     // a tab) must keep peek open while the pointer remains on the sidebar.
                     let dismissed_peek = !self.peek.in_card && self.peek.hide_now();
                     let cleared_focus = self.focused_tab.take().is_some();
-                    let closed_surfaces = self.dismiss_for_teardown(crate::surfaces::Teardown::PageFocused);
+                    let closed = self.dismiss_for_teardown(crate::surfaces::Teardown::PageFocused);
                     // A click in the other page of a split: it takes the keys and the sidebar.
                     // Only when its window has them: Chromium also focuses a page it has just
                     // made (a restored split's second page), which must not take them.
                     return self.page_focused(TabId(k))
-                        || closed_surfaces
+                        || closed
                         || cleared_focus
                         || dismissed_peek;
                 } else {
@@ -480,7 +480,12 @@ impl State {
                 self.hover_preview.on_tab_navigated(id);
                 self.audio.on_tab_crashed(id);
                 self.toast.clear_source(lointain_core::toast::ToastSource::Tab(k));
-                self.dismiss_tab_popovers(id);
+                if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
+                    self.close_site_info();
+                }
+                if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
+                    self.close_zoom_popover();
+                }
                 if let Some(t) = self.b.tab_mut(id) {
                     let url = t.url.clone();
                     t.loading = false;
@@ -559,7 +564,12 @@ impl State {
                 }
                 self.hover_preview.on_tab_navigated(id);
                 // Not a visit worth finding again: keep it out of history, and mark the tab.
-                self.dismiss_tab_popovers(id);
+                if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
+                    self.close_site_info();
+                }
+                if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
+                    self.close_zoom_popover();
+                }
                 self.visit_failed(id, &u);
                 let target_url = if !u.is_empty() {
                     u

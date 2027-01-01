@@ -111,7 +111,6 @@ impl State {
                 && cur.initial_tabs == initial_tabs
             {
                 tx.focus_when_shown("folder-editor-input", false);
-                self.folder_editor_took_keys();
                 tx.animated();
                 return;
             }
@@ -135,24 +134,9 @@ impl State {
             initial_tabs,
             input,
             error: None,
-            holds_keys: true,
         });
         tx.focus_when_shown("folder-editor-input", false);
         tx.animated();
-    }
-
-    /// The folder field got the keys (asked for, or typed in).
-    pub(crate) fn folder_editor_took_keys(&mut self) {
-        if let Some(ed) = &mut self.folder_editor {
-            ed.holds_keys = true;
-        }
-    }
-
-    /// A page has the keys now, so a kept draft no longer asks for them back.
-    pub(crate) fn folder_editor_lost_keys(&mut self) {
-        if let Some(ed) = &mut self.folder_editor {
-            ed.holds_keys = false;
-        }
     }
 
     /// Commits the inline sidebar folder editor. Returns `true` on success, `false` on validation error.
@@ -162,7 +146,6 @@ impl State {
         if name.is_empty() {
             if let Some(cur) = &mut self.folder_editor {
                 cur.error = Some("Enter a folder name.".into());
-                cur.holds_keys = true;
             }
             tx.focus("folder-editor-input", false);
             return false;
@@ -182,7 +165,6 @@ impl State {
             Err(lointain_core::Refused::DuplicateFolderName) => {
                 if let Some(cur) = &mut self.folder_editor {
                     cur.error = Some("Choose a different folder name.".into());
-                    cur.holds_keys = true;
                 }
                 tx.focus("folder-editor-input", false);
                 tx.animated();
@@ -429,11 +411,7 @@ impl State {
     pub fn cancel_space_rename(&mut self, tx: &mut Tx) {
         self.renaming_focused = false;
         if self.renaming.take().is_some() {
-            self.restore_focus_on_close(
-                crate::surfaces::FocusClose::new(crate::surfaces::Surface::Renaming)
-                    .explicit_ui("space-name", false),
-                tx,
-            );
+            tx.focus("space-name", false);
             tx.animated();
         }
     }
@@ -489,11 +467,7 @@ impl State {
     /// Cancels an active inline New Space creation without creating any Space.
     pub fn cancel_new_space(&mut self, tx: &mut Tx) {
         if self.clear_new_space() {
-            self.restore_focus_on_close(
-                crate::surfaces::FocusClose::new(crate::surfaces::Surface::CreatingSpace)
-                    .explicit_ui("new-space-button", false),
-                tx,
-            );
+            tx.focus("new-space-button", false);
             tx.animated();
         }
     }
@@ -875,7 +849,18 @@ impl State {
         if self.focused_tab == Some(id) {
             self.focused_tab = None;
         }
-        self.dismiss_surfaces_for_tab(id);
+        if self.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id)) {
+            self.dismiss_tab_menu_quiet();
+        }
+        if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
+            self.close_site_info();
+        }
+        if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
+            self.close_zoom_popover();
+        }
+        self.nav_history.forget_tab(id);
+        self.sync_nav_history_host();
+        self.hover_preview.on_tab_closed(id);
         self.sleep.forget(id);
         self.audio.forget_tab(id);
         crate::ipc::on_closed(self, id.0);

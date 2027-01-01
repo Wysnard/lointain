@@ -218,16 +218,10 @@ pub fn leave(s: &mut State, tx: &mut Tx) {
     let Some(on) = s.sidebar_keys.0.clone() else { return };
     end(s);
     tx.blur();
-    let explicit = match on.back {
-        Back::Ui(key) => Some((key, true)),
-        Back::Page => None,
-    };
-    s.restore_focus_on_close(
-        crate::surfaces::FocusClose::new(crate::surfaces::Surface::SidebarKeys)
-            .explicit_ui_opt(explicit)
-            .allow_kept_folder(false),
-        tx,
-    );
+    match on.back {
+        Back::Ui(key) => tx.focus(key, true),
+        Back::Page => s.give_keys(crate::surfaces::Keys::Page(None), tx),
+    }
     tx.animated();
 }
 

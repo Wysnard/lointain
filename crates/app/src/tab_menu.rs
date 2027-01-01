@@ -127,12 +127,6 @@ impl TabMenu {
         self.target == MenuTarget::Tab(id)
     }
 
-    /// True when this menu is visually anchored beside tab row `id` (either a single-tab menu
-    /// targeting `id` or a multi-tab selection menu opened by right-clicking `id`).
-    pub fn anchors_tab(&self, id: TabId) -> bool {
-        self.target == MenuTarget::Tab(id) || (self.target == MenuTarget::Selection && self.tab == id)
-    }
-
     pub fn targets_folder(&self, id: FolderId) -> bool {
         self.target == MenuTarget::Folder(id)
     }
@@ -1041,19 +1035,17 @@ impl State {
         let menu_tab = (matches!(menu.target, MenuTarget::Tab(_)) && menu.pointer_over_anchor()).then_some(menu.tab);
         self.hover_preview.on_menu_closed(menu_tab, self.hovered);
         crate::sync_bar_overlay(self, false, tx);
-        let explicit = (restore_tab_focus && !menu.return_key.is_empty() && self.can_return(&menu)).then(|| {
+        if restore_tab_focus && !menu.return_key.is_empty() && self.can_return(&menu) {
             // The ring comes back only when the keyboard was driving (as a web menu's trigger):
             // a click outside the menu dismisses it too, and must not leave a ring on the tab row.
             let ring = menu.keyboard || tx.focus_visible();
-            (menu.return_key, ring)
-        });
-        self.restore_focus_on_close(
-            crate::surfaces::FocusClose::new(crate::surfaces::Surface::TabMenu)
-                .explicit_ui_opt(explicit)
-                .only_live_page_focus()
-                .allow_kept_folder(restore_tab_focus),
-            tx,
-        );
+            self.give_keys(crate::surfaces::Keys::Element(menu.return_key, ring), tx);
+            if !self.bar_inline {
+                self.engine.send(Command::FocusUi);
+            }
+        } else if !self.bar_inline {
+            self.give_keys(crate::surfaces::Keys::Page(None), tx);
+        }
         tx.animated();
     }
 
@@ -1066,10 +1058,6 @@ impl State {
             self.hover_preview.on_menu_closed(menu_tab, self.hovered);
             crate::sync_bar_overlay_no_tx(self);
         }
-    }
-
-    fn focus_active_target(&mut self) {
-        self.focus_active_page_or_ui(None, true);
     }
 
     /// Switches between root and submenu sections in place.
@@ -1200,17 +1188,12 @@ impl State {
                         self.dirty = true;
                         self.undo = Some(snap);
                         self.notify_undo(if was_pinned { "Tab unpinned" } else { "Tab pinned" });
-                        let explicit = menu.keyboard.then(|| {
+                        if menu.keyboard {
                             let next_key = if was_pinned { format!("tab-{}", target.0) } else { format!("pin-{}", target.0) };
-                            (next_key, true)
-                        });
-                        self.restore_focus_on_close(
-                            crate::surfaces::FocusClose::new(crate::surfaces::Surface::TabMenu)
-                                .explicit_ui_opt(explicit)
-                                .only_live_page_focus()
-                                .allow_kept_folder(false),
-                            tx,
-                        );
+                            self.give_keys(crate::surfaces::Keys::Element(next_key, true), tx);
+                        } else if !self.bar_inline {
+                            self.give_keys(crate::surfaces::Keys::Page(None), tx);
+                        }
                     }
                 }
             }
@@ -1301,13 +1284,13 @@ impl State {
             Action::CloseTab => {
                 self.close(target);
                 if !self.bar_inline {
-                    self.focus_active_target();
+                    self.give_keys(crate::surfaces::Keys::Page(None), tx);
                 }
             }
             Action::RemoveFromSpace => {
                 self.remove_tab(target);
                 if !self.bar_inline {
-                    self.focus_active_target();
+                    self.give_keys(crate::surfaces::Keys::Page(None), tx);
                 }
             }
             Action::RenameFolder => {
@@ -1435,15 +1418,15 @@ impl State {
     }
 
     fn restore_menu_focus(&mut self, menu: &TabMenu, tx: &mut Tx) {
-        let explicit = (menu.keyboard && !menu.return_key.is_empty() && self.can_return(menu))
-            .then(|| (menu.return_key.clone(), true));
-        self.restore_focus_on_close(
-            crate::surfaces::FocusClose::new(crate::surfaces::Surface::TabMenu)
-                .explicit_ui_opt(explicit)
-                .only_live_page_focus()
-                .allow_kept_folder(false),
-            tx,
-        );
+        if menu.keyboard && !menu.return_key.is_empty() {
+            if self.can_return(menu) {
+                self.give_keys(crate::surfaces::Keys::Element(menu.return_key.clone(), true), tx);
+                return;
+            }
+        }
+        if !self.bar_inline {
+            self.give_keys(crate::surfaces::Keys::Page(None), tx);
+        }
     }
 
     /// Moves `tab` into `dst` (retaining pinned/kept/regular type, never auto-keeping, with Undo),
@@ -1482,7 +1465,7 @@ impl State {
                 None => {}
             }
         } else if !self.bar_inline {
-            self.focus_active_target();
+            self.keys_to_page(true);
         }
     }
 }

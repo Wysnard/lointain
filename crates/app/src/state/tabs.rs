@@ -359,6 +359,9 @@ impl State {
     }
 
     fn close_page_of(&mut self, id: TabId, hold: bool) {
+        if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
+            self.close_link_preview_quiet();
+        }
         let was_private = self.b.is_private(id);
         let was_settings = self.is_settings_tab(id);
         let was_native = self.is_native_tab(id);
@@ -541,7 +544,7 @@ impl State {
             // Commands, spaces and mods have no page to open privately: run them as Enter does.
             return self.choose(item, false, tx);
         };
-        self.close_bar_for_action(tx);
+        self.close_bar(tx);
         if !self.b.in_private() {
             self.enter_private();
         }

@@ -67,7 +67,6 @@ use lointain_core::agent_program::{next_step, what_happened};
 use lointain_core::claude_code::NAME;
 use lointain_core::keys::AgentKey;
 use lointain_core::{Folder, FolderId, SpaceId, TabId, url};
-use lointain_engine::Command;
 use lointain_engine::seam::Host;
 use lointain_ui::agent_pill::{self as ui_pill, AgentCard, AgentPill, CARD_W, HEAD_H, PILL_W};
 use lointain_ui::button::{Button, IconButton};
@@ -480,6 +479,11 @@ pub fn has_keys(s: &State) -> bool {
     s.pills.keys && card_open(s)
 }
 
+/// An input method is composing on the card that has the keys.
+pub(crate) fn composing(s: &State) -> bool {
+    has_keys(s) && !s.bar.open && front(s).is_some_and(|k| k.typed.preedit().is_some())
+}
+
 /// What is typed on the card on screen, and the row chosen there.
 pub fn typed(s: &State) -> &str {
     front(s).map_or("", |k| &k.typed.text)
@@ -600,18 +604,13 @@ pub fn toggle(s: &mut State, tx: &mut Tx) {
     }
 }
 
-/// True when the active Space's front agent card holds an active IME composition preedit.
-pub fn has_preedit(s: &State) -> bool {
-    front(s).is_some_and(|k| k.typed.preedit().is_some())
-}
-
 /// The person opens the card: what they type next goes there.
 pub fn open(s: &mut State, tx: &mut Tx) {
     if here(s).is_none() {
         return;
     }
     if s.bar.open {
-        s.close_bar_for_action(tx);
+        s.close_bar(tx);
     }
     wanted_open(s);
     if let Some(k) = front_mut(s) {
@@ -676,7 +675,6 @@ fn wanted_open(s: &mut State) {
 /// Gives the card the keys: at once in the browser's window, and live when its own is up.
 fn take_keys(s: &mut State, tx: &mut Tx) {
     crate::sidebar_keys::end(s);
-    s.folder_editor_lost_keys();
     s.pills.took_keys = now(s, tx);
     s.pills.wants_keys = true;
     if s.bar_inline {
@@ -708,10 +706,7 @@ fn give_back(s: &mut State, tx: &mut Tx) {
         // Given back on purpose: the pointer resting on it does not hold them.
         s.pills.under = false;
     }
-    match s.b.current().active {
-        Some(t) if !s.is_native_tab(t) => s.engine.send(Command::FocusPage(t.0)),
-        _ => s.engine.send(Command::FocusUi),
-    }
+    s.give_keys(crate::surfaces::Keys::Page(None), tx);
 }
 
 fn lost_keys(s: &mut State) {
@@ -753,7 +748,6 @@ pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
     let theirs = std::mem::take(&mut s.pills.asked_keys) | s.pills.wants_keys | (focused && std::mem::take(&mut s.pills.away));
     if focused && theirs && card_open(s) {
         (s.pills.keys, s.pills.wants_keys) = (true, false);
-        s.folder_editor_lost_keys();
         if let Some(k) = front_mut(s) {
             k.typed.focused = true;
         }

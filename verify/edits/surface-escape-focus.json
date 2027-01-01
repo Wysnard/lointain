@@ -1,230 +1,122 @@
 [
   {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "    SidebarKeys,\n    SiteInfo,\n",
-    "replace": "    SiteInfo,\n    SidebarKeys,\n",
-    "why": "reorders SidebarKeys after SiteInfo in the declared Escape order"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "                self.tab_menu.is_none() && self.page_menu.is_none() && crate::agent_pill::has_keys(self) && !self.bar.open\n",
-    "replace": "                false && crate::agent_pill::has_keys(self) && !self.bar.open\n",
-    "why": "drops AgentPill from escape_layers_mask so Escape skips the open agent card"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "            if (ime_mask & bit) != 0 {\n                return EscapeDecision::BlockedByIme(layer);\n            }",
-    "replace": "            if false && (ime_mask & bit) != 0 {\n                return EscapeDecision::BlockedByIme(layer);\n            }",
-    "why": "drops BlockedByIme guard in decide_escape"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "            EscapeLayer::FolderEditor => self.folder_editor.as_ref().is_some_and(|ed| ed.input.preedit().is_some()),",
-    "replace": "            EscapeLayer::FolderEditor => false,",
-    "why": "drops window-level FolderEditor IME preedit protection"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "                self.is_escape_layer_active(layer) && crate::agent_pill::has_preedit(self)\n",
-    "replace": "                false && crate::agent_pill::has_preedit(self)\n",
-    "why": "drops window-level AgentPill IME preedit protection"
-  },
-  {
-    "file": "crates/app/src/view/rows.rs",
-    "find": "            if let Some(m) = &mut s.tab_menu\n                && m.anchors_tab(id)\n                && m.anchor.iter().zip(rect).any(|(a, b)| (a - b).abs() > 0.5)\n            {\n                m.anchor = rect;\n            }\n            s.hover_preview.set_anchor(id, rect);",
-    "replace": "            if false\n                && let Some(m) = &mut s.tab_menu\n                && m.anchors_tab(id)\n                && m.anchor.iter().zip(rect).any(|(a, b)| (a - b).abs() > 0.5)\n            {\n                m.anchor = rect;\n            }\n            s.hover_preview.set_anchor(id, rect);",
-    "why": "drops on_layout TabMenu anchor sync in kept_tab_row when inline folder commit shifts sidebar rows"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "    if req.quiet {\n        return FocusTarget::None;\n    }",
-    "replace": "    if false && req.quiet {\n        return FocusTarget::None;\n    }",
-    "why": "allows quiet teardown to steal focus in decide_focus_restore"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "    if req.kept_folder_editor && cross_window {\n        return FocusTarget::UiElement {\n            key: \"folder-editor-input\".into(),\n            ring: false,\n            cross_window: true,\n        };\n    }",
-    "replace": "    if false && req.kept_folder_editor && cross_window {\n        return FocusTarget::UiElement {\n            key: \"folder-editor-input\".into(),\n            ring: false,\n            cross_window: true,\n        };\n    }",
-    "why": "drops kept duplicate FolderEditor focus restoration when an overlying modal closes"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "            && (self.sidebar || (self.bar_inline && self.peek.is_visible()))\n",
-    "replace": "            && true\n",
-    "why": "drops hidden-sidebar visibility guard, causing dead focus on off-screen folder-editor-input"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "    if req.only_live_page_focus && req.bar_inline {\n        return FocusTarget::None;\n    }",
-    "replace": "    if false && req.only_live_page_focus && req.bar_inline {\n        return FocusTarget::None;\n    }",
-    "why": "drops inline-vs-live page focus gating in decide_focus_restore"
-  },
-  {
-    "file": "crates/app/src/state/bar.rs",
-    "find": "        let picked = item.as_ref().and_then(|it| self.picked_page(it));\n        self.close_bar_for_action(tx);",
-    "replace": "        let picked = item.as_ref().and_then(|it| self.picked_page(it));\n        self.close_bar(tx);",
-    "why": "uses cancel close_bar on Bar navigation commit, hijacking focus back to kept folder draft"
-  },
-  {
-    "file": "crates/app/src/state/bar.rs",
-    "find": "        let mode = self.bar.mode;\n        self.close_bar_for_action(tx);",
-    "replace": "        let mode = self.bar.mode;\n        self.close_bar(tx);",
-    "why": "uses cancel close_bar on Bar followup commit, hijacking focus back to kept folder draft"
-  },
-  {
-    "file": "crates/app/src/state/tabs.rs",
-    "find": "        };\n        self.close_bar_for_action(tx);\n        if !self.b.in_private() {",
-    "replace": "        };\n        self.close_bar(tx);\n        if !self.b.in_private() {",
-    "why": "uses cancel close_bar on private navigation commit, hijacking focus back to kept folder draft"
-  },
-  {
-    "file": "crates/app/src/bar.rs",
-    "find": "    if active {\n        crate::sync_bar_overlay(s, true, tx);\n    } else {\n        s.close_bar_for_action(tx);\n    }",
-    "replace": "    if active {\n        crate::sync_bar_overlay(s, true, tx);\n    } else {\n        s.close_bar(tx);\n    }",
-    "why": "uses cancel close_bar on Bar app-blur settle, hijacking focus back to kept folder draft"
-  },
-  {
-    "file": "crates/app/src/bar.rs",
-    "find": "                    \"sidebar.focus\" => {\n                        if !tx.key_repeat() {\n                            s.close_bar_for_action(tx);",
-    "replace": "                    \"sidebar.focus\" => {\n                        if !tx.key_repeat() {\n                            s.close_bar(tx);",
-    "why": "uses cancel close_bar on sidebar.focus from Bar, hijacking focus back to kept folder draft"
-  },
-  {
-    "file": "crates/app/src/bar.rs",
-    "find": "                            if s.settings_active() || s.history_active() {\n                                s.close_bar_for_action(tx);",
-    "replace": "                            if s.settings_active() || s.history_active() {\n                                s.close_bar(tx);",
-    "why": "uses cancel close_bar on find.open over Settings from Bar, hijacking focus back to kept folder draft"
-  },
-  {
-    "file": "crates/app/src/agent_pill.rs",
-    "find": "    if s.bar.open {\n        s.close_bar_for_action(tx);\n    }",
-    "replace": "    if s.bar.open {\n        s.close_bar(tx);\n    }",
-    "why": "uses cancel close_bar in agent_pill::open, hijacking focus back to kept folder draft"
-  },
-  {
-    "file": "crates/app/src/agent_task.rs",
-    "find": "    if done {\n        s.close_bar_for_action(tx);\n    }",
-    "replace": "    if done {\n        s.close_bar(tx);\n    }",
-    "why": "uses cancel close_bar in agent_task::ask_from_bar, hijacking focus back to kept folder draft"
-  },
-  {
-    "file": "crates/app/src/page_menu.rs",
-    "find": "    if s.engine.app_active() {\n        crate::sync_bar_overlay(s, true, tx);\n    } else {\n        s.close_page_menu_for_blur(tx);\n    }",
-    "replace": "    if s.engine.app_active() {\n        crate::sync_bar_overlay(s, true, tx);\n    } else {\n        s.close_page_menu(tx);\n    }",
-    "why": "uses cancel close_page_menu on app-blur settle, hijacking focus back to kept folder draft"
-  },
-  {
-    "file": "crates/app/src/switcher.rs",
-    "find": "            if s.engine.app_active() {\n                crate::sync_bar_overlay(s, true, tx);\n                false\n            } else {\n                cancel_for_blur(s, tx);\n                true\n            }",
-    "replace": "            if s.engine.app_active() {\n                crate::sync_bar_overlay(s, true, tx);\n                false\n            } else {\n                cancel(s, tx);\n                true\n            }",
-    "why": "uses cancel instead of cancel_for_blur on Switcher app-blur settle, hijacking focus back to kept folder draft"
-  },
-  {
-    "file": "crates/app/src/state/actions.rs",
-    "find": "            Action::Shortcuts => {\n                self.dismiss_for_teardown_tx(crate::surfaces::Teardown::OpenNativePage, tx);\n                self.open_settings_section(crate::settings::Section::Shortcuts);",
-    "replace": "            Action::Shortcuts => {\n                if self.bar.open && self.bar.mode == BarMode::Find { crate::find::close(self, tx); }\n                self.open_settings_section(crate::settings::Section::Shortcuts);",
-    "why": "reverts Action::Shortcuts to cancel find::close, hijacking Settings focus to kept folder draft"
-  },
-  {
-    "file": "crates/app/src/tab_menu.rs",
-    "find": "    pub fn anchors_tab(&self, id: TabId) -> bool {\n        self.target == MenuTarget::Tab(id) || (self.target == MenuTarget::Selection && self.tab == id)\n    }",
-    "replace": "    pub fn anchors_tab(&self, id: TabId) -> bool {\n        self.target == MenuTarget::Tab(id)\n    }",
-    "why": "drops MenuTarget::Selection anchor tracking when inline folder commit shifts sidebar rows"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "        Teardown::WindowBlur => Surface::NavHistory.bit(),",
-    "replace": "        Teardown::WindowBlur => 0,",
-    "why": "drops NavHistory dismissal on WindowBlur teardown"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "        Teardown::SidebarHide => {\n            Surface::SiteInfo.bit()\n                | Surface::NavHistory.bit()\n                | Surface::Renaming.bit()\n                | Surface::CreatingSpace.bit()\n        }",
-    "replace": "        Teardown::SidebarHide => {\n            Surface::SiteInfo.bit()\n                | Surface::NavHistory.bit()\n                | Surface::CreatingSpace.bit()\n        }",
-    "why": "drops Renaming dismissal on SidebarHide teardown"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "                    if (layer as u8) > (EscapeLayer::CopyHint as u8) && !cleared_pending_copy_hint {\n                        cleared_pending_copy_hint = true;\n                        if self.copy_hint.is_active() && !self.copy_hint.is_visible() {\n                            let _ = self.copy_hint.dismiss_escape();\n                        }\n                    }",
-    "replace": "                    if false && (layer as u8) > (EscapeLayer::CopyHint as u8) && !cleared_pending_copy_hint {\n                        cleared_pending_copy_hint = true;\n                        if self.copy_hint.is_active() && !self.copy_hint.is_visible() {\n                            let _ = self.copy_hint.dismiss_escape();\n                        }\n                    }",
-    "why": "drops quiet pending copy_hint clear when Escape falls through to lower layers"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "                self.keys_to_page(self.b.current().active.is_some());\n            }\n            FocusTarget::PageOrUi",
-    "replace": "                self.focus_active_page_or_ui(None, false);\n            }\n            FocusTarget::PageOrUi",
-    "why": "skips making the active page before focusing it after a cancelled confirmation"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "            && !self.downloads_drawer.open\n",
-    "replace": "            && true\n",
-    "why": "returns focus to a folder field the Downloads view covers"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "(self.bar_inline && self.peek.is_visible())",
-    "replace": "self.peek.is_visible()",
-    "why": "returns focus to a folder field in a peek window of its own"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "ed.holds_keys && ed.space == self.b.active_space",
-    "replace": "ed.space == self.b.active_space",
-    "why": "gives the keys to a forgotten draft after a page has had them"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "                if trigger == Teardown::PageFocused {\n                    self.folder_editor_lost_keys();\n",
-    "replace": "                if trigger == Teardown::PageFocused {\n",
-    "why": "keeps the draft's claim after a press in the page"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "            Teardown::ForegroundTabOpened => self.folder_editor_lost_keys(),",
-    "replace": "            Teardown::ForegroundTabOpened => {}",
-    "why": "keeps the draft's claim after the page opens a foreground tab"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "        if boundary == Boundary::TabSwitch {\n            self.folder_editor_lost_keys();\n",
-    "replace": "        if boundary == Boundary::TabSwitch {\n",
-    "why": "keeps the draft's claim across a tab switch"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "                self.folder_editor_lost_keys();\n                self.focus_active_page_or_ui(preferred_tab, focus_ui_if_empty);\n",
-    "replace": "                self.focus_active_page_or_ui(preferred_tab, focus_ui_if_empty);\n",
-    "why": "keeps the draft's claim after the bar sends the keys to a page"
-  },
-  {
-    "file": "crates/app/src/view/sidebar.rs",
-    "find": "        .on_input_change(|s: &mut State, tx| {\n            s.folder_editor_took_keys();\n",
-    "replace": "        .on_input_change(|s: &mut State, tx| {\n",
-    "why": "loses the claim when the field is typed in again"
+    "file": "crates/app/src/lib.rs",
+    "find": "return s.bar.query.preedit().is_none() && bar::on_key(s, ev, tx);",
+    "replace": "return bar::on_key(s, ev, tx);",
+    "why": "window Escape closes Find while an input method composes"
   },
   {
     "file": "crates/app/src/lib.rs",
-    "find": "        if key == \"folder-editor-input\" {\n            tx.scroll_into_view(key.clone());\n        }\n",
+    "find": "if ev.key == rune::Key::Escape && agent_pill::composing(s) {",
+    "replace": "if false && agent_pill::composing(s) {",
+    "why": "window Escape passes a composing agent card and closes what is under it"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "if ev.key != rune::Key::Escape || field.preedit().is_some() {",
+    "replace": "if ev.key != rune::Key::Escape {",
+    "why": "window Escape cancels a name field mid-composition"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "        if s.downloads_drawer.query.preedit().is_some() {\n            return false;\n        }\n",
     "replace": "",
-    "why": "gives the keys to a folder field scrolled out of sight"
+    "why": "window Escape closes Downloads mid-composition"
   },
   {
-    "file": "crates/app/src/agent_pill.rs",
-    "find": "    crate::sidebar_keys::end(s);\n    s.folder_editor_lost_keys();\n",
-    "replace": "    crate::sidebar_keys::end(s);\n",
-    "why": "keeps the draft's claim after the agent card asks for the keys"
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::Drag => &[TabMenu, Renaming, CreatingSpace],",
+    "replace": "T::Drag => &[Renaming, CreatingSpace],",
+    "why": "a drag leaves the tab menu open"
   },
   {
-    "file": "crates/app/src/agent_pill.rs",
-    "find": "        (s.pills.keys, s.pills.wants_keys) = (true, false);\n        s.folder_editor_lost_keys();\n",
-    "replace": "        (s.pills.keys, s.pills.wants_keys) = (true, false);\n",
-    "why": "keeps the draft's claim after the agent card's window gets the keys"
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::PeekDismiss => &[TabMenu, SiteInfo, ZoomPopover, NavHistory, Renaming, CreatingSpace, FolderEditor],",
+    "replace": "T::PeekDismiss => &[TabMenu, SiteInfo, ZoomPopover, NavHistory, Renaming, CreatingSpace],",
+    "why": "a dismissed peek leaves the folder editor"
   },
   {
-    "file": "crates/app/src/report.rs",
-    "find": "    s.folder_editor_lost_keys();\n    s.reports.took_keys",
-    "replace": "    s.reports.took_keys",
-    "why": "keeps the draft's claim after the feedback card asks for the keys"
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::BackgroundPress => &[SiteInfo, ZoomPopover, NavHistory],",
+    "replace": "T::BackgroundPress => &[ZoomPopover, NavHistory],",
+    "why": "a background press leaves the site panel"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::SpaceReorder => &[TabMenu, SiteInfo, ZoomPopover, NavHistory],",
+    "replace": "T::SpaceReorder => &[SiteInfo, ZoomPopover, NavHistory],",
+    "why": "a Space reorder leaves the tab menu"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::SelectionClick => &[TabMenu],",
+    "replace": "T::SelectionClick => &[],",
+    "why": "a selection click leaves the tab menu"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::PageFocused | T::PagePopovers => &[SiteInfo, ZoomPopover],",
+    "replace": "T::PageFocused | T::PagePopovers => &[SiteInfo],",
+    "why": "a press in the page leaves the zoom popover"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::TabNavigate => &[SiteInfo, NavHistory],",
+    "replace": "T::TabNavigate => &[SiteInfo],",
+    "why": "navigating leaves the Back and Forward list open"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::NativePage => &[SiteInfo, TabMenu, Find],",
+    "replace": "T::NativePage => &[SiteInfo, TabMenu],",
+    "why": "Settings opens with Find still up"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::SidebarHide => &[SiteInfo, Renaming, CreatingSpace],",
+    "replace": "T::SidebarHide => &[SiteInfo, CreatingSpace],",
+    "why": "hiding the sidebar keeps the Space rename"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            closed |= self.hover_preview.dismiss_hard();\n",
+    "replace": "",
+    "why": "a teardown leaves the hover preview"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            self.close_appearance_picker();\n        }\n        if matches!(why, T::SpaceReorder",
+    "replace": "        }\n        if matches!(why, T::SpaceReorder",
+    "why": "a teardown leaves the colour picker"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            closed |= self.copy_hint.dismiss_clear_interaction();\n",
+    "replace": "",
+    "why": "a teardown leaves the copy hint"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            closed |= self.clear_tab_selection();\n",
+    "replace": "",
+    "why": "a dismissed peek keeps the tab selection"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "                self.restore_focus = Some((key.clone(), ring));\n",
+    "replace": "",
+    "why": "closing a menu or confirmation queues no element for the main window"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "is_some_and(|x| x.open));",
+    "replace": "is_some_and(|_| true));",
+    "why": "a page menu over a closed tab gives it the keys"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            self.dismiss_tab_menu_quiet();\n        }\n    }\n\n    /// Gives the keys back",
+    "replace": "        }\n    }\n\n    /// Gives the keys back",
+    "why": "letting a folder go leaves its menu open"
   }
 ]

@@ -15,6 +15,7 @@ use crate::look::Text;
 use std::time::Duration;
 
 use lointain_core::{SpaceId, TabId};
+use lointain_engine::Command;
 use lointain_engine::seam::Host;
 use rune::{
     Align, Color, Cx, El, Key, KeyEvent, SurfaceFit, Tx, col, el, row, spacer, text,
@@ -241,29 +242,14 @@ pub fn commit_tab(s: &mut State, id: TabId, tx: &mut Tx) {
 
 /// Cancels the switcher without changing the active tab or waking any sleeping tab.
 pub fn cancel(s: &mut State, tx: &mut Tx) {
-    cancel_with_focus(s, tx, true);
-}
-
-/// Cancels the switcher on app blur or Space mismatch without restoring focus back to a kept
-/// duplicate `FolderEditor` (matching `bar::settle_focus`, `tab_menu::settle_focus`, and
-/// `page_menu::settle_focus`).
-fn cancel_for_blur(s: &mut State, tx: &mut Tx) {
-    cancel_with_focus(s, tx, false);
-}
-
-fn cancel_with_focus(s: &mut State, tx: &mut Tx, allow_kept_folder: bool) {
     if !s.switcher.is_active() {
         return;
     }
     let was_visible = s.switcher.is_visible();
     reset_overlay(s, was_visible);
-    s.restore_focus_on_close(
-        crate::surfaces::FocusClose::new(crate::surfaces::Surface::Switcher)
-            .quiet(!was_visible)
-            .only_live_page_focus()
-            .allow_kept_folder(allow_kept_folder),
-        tx,
-    );
+    if was_visible && !s.bar_inline {
+        focus_active_target(s);
+    }
     tx.animated();
 }
 
@@ -286,7 +272,13 @@ fn reset_overlay(s: &mut State, was_visible: bool) {
 }
 
 fn focus_active_target(s: &mut State) {
-    s.focus_active_page_or_ui(None, true);
+    if let Some(t) = s.b.current().active
+        && !s.is_native_tab(t)
+    {
+        s.engine.send(Command::FocusPage(t.0));
+    } else {
+        s.engine.send(Command::FocusUi);
+    }
 }
 
 fn prune_closed(s: &mut State) {
@@ -389,7 +381,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         Phase::Idle => false,
         Phase::Armed { since } => {
             if s.switcher.space != Some(s.b.active_space) {
-                cancel_for_blur(s, tx);
+                cancel(s, tx);
                 return true;
             }
             if since.is_nan() {
@@ -408,7 +400,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
         Phase::Visible { blurred } => {
             if s.switcher.space != Some(s.b.active_space) {
-                cancel_for_blur(s, tx);
+                cancel(s, tx);
                 return true;
             }
             let Some(at) = blurred else { return false };
@@ -427,7 +419,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 crate::sync_bar_overlay(s, true, tx);
                 false
             } else {
-                cancel_for_blur(s, tx);
+                cancel(s, tx);
                 true
             }
         }

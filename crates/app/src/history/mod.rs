@@ -587,7 +587,7 @@ impl State {
     /// Opens or focuses the native History tab (`lointain://history`) in the current Space.
     /// Never creates duplicate History tabs in the same Space; retains filters & scroll on return.
     pub fn open_history(&mut self) -> Option<TabId> {
-        self.dismiss_for_teardown(crate::surfaces::Teardown::OpenNativePage);
+        self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);
         let existing = self.b.current().ordered().find(|&id| self.is_history_tab(id));
         if let Some(existing) = existing {
             self.select(existing);

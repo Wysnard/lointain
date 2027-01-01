@@ -875,7 +875,6 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
         .autofocus()
         .on_edit(|s: &mut State| &mut s.folder_editor.as_mut().expect("editor active").input)
         .on_input_change(|s: &mut State, tx| {
-            s.folder_editor_took_keys();
             if let Some(ed) = &mut s.folder_editor {
                 if ed.input.text.chars().count() > lointain_core::model::MAX_FOLDER_NAME {
                     let trimmed: String = ed.input.text.chars().take(lointain_core::model::MAX_FOLDER_NAME).collect();

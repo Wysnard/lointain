@@ -1112,7 +1112,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                                     }
                                     s.spaces_footer.scroll.settle();
                                     s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
-                                    s.dismiss_for_teardown(crate::surfaces::Teardown::SpaceReorderStart);
+                                    s.dismiss_for_teardown(crate::surfaces::Teardown::SpaceReorder);
                                     s.toast.clear_source_for(
                                         s.b.in_private(),
                                         lointain_core::toast::ToastSource::MoveTab,
