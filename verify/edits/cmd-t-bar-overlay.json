@@ -12,9 +12,9 @@
     "why": "Reintroduce bar::on_key swallowing Cmd+T when bar is closed"
   },
   {
-    "file": "crates/app/src/state/bar.rs",
-    "find": "        self.confirm = None;\n        self.dismiss_tab_menu_quiet();",
-    "replace": "        self.dismiss_tab_menu_quiet();",
+    "file": "crates/app/src/confirm.rs",
+    "find": "        if self.confirm.take().is_some() {\n            crate::sync_bar_overlay_no_tx(self);",
+    "replace": "        if false && self.confirm.take().is_some() {\n            crate::sync_bar_overlay_no_tx(self);",
     "why": "Reintroduce open_bar leaving active confirm modal open"
   },
   {
