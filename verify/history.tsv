@@ -10271,3 +10271,6 @@ ts	id	event	commit	hash	note	result
 2027-01-01T20:34:02Z	page-lifecycle-app	run	3e9005cd	0dacb6bd25dde1dc	exit 0, 2.3 s	holds
 2027-01-01T20:34:04Z	page-lifecycle-app	sync	3e9005cd	0dacb6bd25dde1dc	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
 2027-01-01T20:38:43Z	ui-idle-no-work	mutate	3e9005cd	c161cc6ab364e5c2	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 4 of 4
+2027-01-01T21:02:48Z	ui-idle-no-work	mutate	3c227bd4	c161cc6ab364e5c2	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 4 of 4
+2027-01-01T21:03:04Z	ui-idle-no-work	run	3c227bd4	c161cc6ab364e5c2	exit 0, 87.7 s	holds
+2027-01-01T21:04:32Z	ui-idle-no-work	sync	3c227bd4	c161cc6ab364e5c2	Gate starts its task off the zero mark; check rerun green	holds
