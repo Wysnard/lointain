@@ -2790,6 +2790,8 @@ fn depth_agent_policy_edge_cases() {
     assert!(t.rt.state.agent_rows.desk.is_empty(), "tab cap must fail fast before egress hold");
 }
 
+// ---- Section F (continued): A link's yes, answers with page words, pages that are leaving ---------
+
 const EVIL_PAY: &str = "https://evil-pay.test/charge?d=1";
 
 /// A weighed button, link to `href`, that pays.
