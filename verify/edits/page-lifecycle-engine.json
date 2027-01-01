@@ -49,12 +49,6 @@
   },
   {
     "file": "crates/engine/src/lib.rs",
-    "find": "    left.retain(|k, _| is_held_key(*k) || tabs.contains(k));\n",
-    "replace": "    left.retain(|k, _| tabs.contains(k));\n",
-    "why": "the app's next left list lifts a held page's restriction"
-  },
-  {
-    "file": "crates/engine/src/lib.rs",
     "find": "    if is_held_key(key) {\n        LEFT_TABS.lock().unwrap().remove(&key);\n    }\n",
     "replace": "",
     "why": "close_tab leaks a held page's restriction"
@@ -115,14 +109,20 @@
   },
   {
     "file": "crates/engine/src/lib.rs",
-    "find": "    LEFT_TABS.lock().unwrap().retain(|k, _| !tabs.contains(k));\n",
+    "find": "    LEFT_TABS.lock().unwrap().extend(run.iter().map(|&key| (key, false)));\n",
     "replace": "",
-    "why": "a run page brought back keeps a left entry of its own, and is free when the run ends"
+    "why": "a page a run lets go of saves again"
   },
   {
     "file": "crates/engine/src/lib.rs",
-    "find": "    if !is_run_tab(key)\n        && let",
-    "replace": "    if let",
-    "why": "the agent's navigation takes a run page over"
+    "find": "    LEFT_TABS.lock().unwrap().extend(run.iter().map(|&key| (key, false)));\n",
+    "replace": "    for &key in run.iter() {\n        LEFT_TABS.lock().unwrap().entry(key).or_insert(false);\n    }\n",
+    "why": "what was noted of a page while a run had it frees the page it lets go"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    let waiting = if is_held(jar) { Vec::new() } else { take_queued(jar) };\n",
+    "replace": "    let waiting = take_queued(jar);\n",
+    "why": "a held jar's profile coming up makes the pages that wait for release_jar"
   }
 ]
