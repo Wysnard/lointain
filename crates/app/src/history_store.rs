@@ -328,6 +328,12 @@ impl HistoryStore {
         Answer { rx, _wanted: alive }
     }
 
+    /// For a test that works while it holds the file locked: writes wait `limit` for it, not
+    /// [`LOCKED`], however slow the work.
+    pub fn wait_for_lock(&self, limit: Duration) {
+        let _ = self.ask(move |db, _| db.conn.busy_timeout(limit).map(Some)).rx.recv();
+    }
+
     /// The newest pages, once everything sent before is written. Waits: for the start, and tests.
     pub fn pages(&self) -> Vec<HistoryEntry> {
         self.lists().0
