@@ -477,7 +477,11 @@ pub fn on_arrow_hover(s: &mut State, dir: NavDirection, inside: bool, enabled: b
 
     // Pointer entered arrow: cancel any pending leave grace immediately.
     s.nav_history.leave_due = None;
-    if !enabled || s.drag.is_some() || s.divider_held || s.bar.open {
+    if !enabled
+        || s.drag.is_some()
+        || s.divider_held
+        || s.would_refuse_open(crate::surfaces::Surface::NavHistory, crate::surfaces::OpenOrigin::WindowUi)
+    {
         s.close_nav_history();
         return;
     }

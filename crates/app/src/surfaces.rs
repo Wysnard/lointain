@@ -335,6 +335,11 @@ pub const fn decide_open(active_mask: u16, next: Surface, origin: OpenOrigin) ->
     OpenPlan::Proceed { commit_inline, dismiss_quiet }
 }
 
+/// True when opening `next` from `origin` would be refused given `active_mask`, with zero side effects.
+pub const fn would_refuse(active_mask: u16, next: Surface, origin: OpenOrigin) -> bool {
+    matches!(decide_open(active_mask, next, origin), OpenPlan::Refused(_))
+}
+
 /// Whether `boundary` quietly dismisses `surface`.
 pub const fn boundary_dismisses(boundary: Boundary, surface: Surface) -> bool {
     match surface {
@@ -453,6 +458,29 @@ impl State {
             | Surface::TabMenu.bit()
             | Surface::PageMenu.bit();
         (mask & MODAL_MASK) != 0
+    }
+
+    /// True when opening `next` from `origin` would be refused by an active surface, without
+    /// mutating state (used by hover timers like `nav_history::on_arrow_hover` to avoid arming
+    /// wasted wakeups under a refusing modal).
+    pub fn would_refuse_open(&self, next: Surface, origin: OpenOrigin) -> bool {
+        would_refuse(self.active_surfaces_mask(), next, origin)
+    }
+
+    /// True when any sidebar-anchored transient surface is currently open and must keep the
+    /// peeking sidebar open (`sidebar_peek::is_held_open`).
+    ///
+    /// Checks `nav_history.is_open()` rather than `pending_open` so hovering a Back/Forward arrow
+    /// before the menu opens does not pin peek open.
+    pub fn has_peek_holding_surface(&self) -> bool {
+        Surface::ALL.into_iter().any(|s| {
+            s.holds_peek_open()
+                && s != Surface::DownloadsDrawer
+                && match s {
+                    Surface::NavHistory => self.nav_history.is_open(),
+                    _ => self.is_surface_active(s),
+                }
+        })
     }
 
     /// True when any active surface should pause draining `queued_moves` in `poll_pending_move`.
@@ -852,5 +880,175 @@ mod tests {
         assert!(Surface::Bar.leaves_agent_pill_keys());
         assert!(Surface::Find.leaves_agent_pill_keys());
         assert!(!Surface::Confirm.leaves_agent_pill_keys());
+    }
+
+    #[test]
+    fn would_refuse_matches_decide_open_across_all_450_triples() {
+        for &active in &Surface::ALL {
+            for &next in &Surface::ALL {
+                for origin in [OpenOrigin::WindowUi, OpenOrigin::ChromiumEvent] {
+                    let plan = decide_open(active.bit(), next, origin);
+                    assert_eq!(
+                        would_refuse(active.bit(), next, origin),
+                        matches!(plan, OpenPlan::Refused(_)),
+                        "would_refuse mismatch for {active:?} -> {next:?} ({origin:?})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn surface_phase_and_blocks_queued_moves_match_pending_and_visible_semantics() {
+        let mut s = State::demo();
+        assert_eq!(s.active_surfaces_mask(), 0);
+        assert!(!s.has_page_covering_modal());
+        assert!(!s.blocks_queued_moves());
+        assert!(!s.has_peek_holding_surface());
+
+        // Pending move is Confirm::Pending, NOT active (never triggers Confirm modal refusal).
+        s.pending_move = Some(crate::jars::PendingMove {
+            op: crate::jars::MoveOp::Menu(lointain_core::TabId(1), s.b.active_space),
+            req: 99,
+            dst: s.b.active_space,
+            waiting: vec![],
+            busy: vec![],
+            since: Some(0.0),
+        });
+        assert_eq!(s.surface_phase(Surface::Confirm), SurfacePhase::Pending);
+        assert!(!s.is_surface_active(Surface::Confirm));
+        assert!(!s.has_page_covering_modal());
+        assert!(!s.blocks_queued_moves());
+        s.pending_move = None;
+
+        // Visible confirm is active, covers page, and blocks queued moves.
+        let sp = s.b.active_space;
+        s.confirm = Some(crate::confirm::SpaceConfirm::Archive { space: sp, return_focus: None });
+        assert_eq!(s.surface_phase(Surface::Confirm), SurfacePhase::Visible);
+        assert!(s.is_surface_active(Surface::Confirm));
+        assert!(s.has_page_covering_modal());
+        assert!(s.blocks_queued_moves());
+        assert!(s.would_refuse_open(Surface::NavHistory, OpenOrigin::WindowUi));
+        assert!(s.would_refuse_open(Surface::ZoomPopover, OpenOrigin::WindowUi));
+        assert!(s.would_refuse_open(Surface::Bar, OpenOrigin::ChromiumEvent));
+        assert!(!s.would_refuse_open(Surface::Bar, OpenOrigin::WindowUi));
+        s.confirm = None;
+
+        // NavHistory pending_open is Pending and active (so prepare_open cancels it), but does not
+        // hold peek open or block queued moves.
+        let tab = s.b.current().active.expect("demo active tab");
+        s.nav_history.pending_open = Some(crate::nav_history::PendingOpen {
+            tab,
+            dir: crate::nav_history::NavDirection::Back,
+            anchor: [0.0; 4],
+            strip: false,
+            due_at: 1.0,
+        });
+        assert_eq!(s.surface_phase(Surface::NavHistory), SurfacePhase::Pending);
+        assert!(s.is_surface_active(Surface::NavHistory));
+        assert!(!s.has_peek_holding_surface());
+        assert!(!s.blocks_queued_moves());
+        s.nav_history.pending_open = None;
+
+        // SiteInfo pending (awaiting permissions) is Pending, active, holds peek open, and blocks queued moves.
+        s.site_info = Some(crate::site_info::SiteInfo {
+            tab,
+            origin: "https://example.com".into(),
+            url: "https://example.com/".into(),
+            host: "example.com".into(),
+            private: false,
+            secure: true,
+            req: 1,
+            step: crate::site_info::Step::Overview,
+            open_perm: None,
+            options: Default::default(),
+            permissions: None,
+            cookies: None,
+            storage_bytes: None,
+            clearing: false,
+            cleared: false,
+            error: None,
+            space: Some("Personal".into()),
+        });
+        assert_eq!(s.surface_phase(Surface::SiteInfo), SurfacePhase::Pending);
+        assert!(s.is_surface_active(Surface::SiteInfo));
+        assert!(s.has_peek_holding_surface());
+        assert!(s.blocks_queued_moves());
+        assert!(!s.has_page_covering_modal());
+        s.site_info = None;
+
+        // ZoomPopover, SidebarKeys, Renaming, CreatingSpace, FolderEditor, DownloadsDrawer do NOT block queued moves.
+        s.downloads_drawer.open = true;
+        assert!(!s.blocks_queued_moves());
+        assert!(!s.has_peek_holding_surface());
+        s.downloads_drawer.open = false;
+
+        s.creating_space = Some(rune::TextEdit::new("Draft"));
+        assert!(!s.blocks_queued_moves());
+        assert!(s.has_peek_holding_surface());
+        s.creating_space = None;
+    }
+
+    #[test]
+    fn move_busy_confirm_replaces_bar_while_late_chromium_events_are_refused() {
+        let mut s = State::demo();
+        let tab = s.b.current().active.expect("demo active tab");
+        let dst = s.b.spaces[1].id;
+        let mut tx = rune::Tx::default();
+
+        // Open Bar, then trigger MoveBusy confirm (app-initiated WindowUi): Bar is quietly
+        // dismissed and Confirm opens cleanly without dropping the cross-jar move.
+        s.open_bar(BarMode::NewTab, &mut tx);
+        assert!(s.is_surface_active(Surface::Bar));
+        s.open_move_busy_popup(
+            crate::jars::MoveOp::Menu(tab, dst),
+            "Inbox".into(),
+            "in a call".into(),
+            "Work".into(),
+            0,
+            &mut tx,
+        );
+        assert!(!s.is_surface_active(Surface::Bar));
+        assert!(s.is_surface_active(Surface::Confirm));
+
+        // While Confirm is active, late Chromium events (PageContextMenu, LinkPreview, ZoomMenu,
+        // Shortcut) MUST be refused cleanly without closing Confirm.
+        let ctx = lointain_engine::PageContextMenu {
+            req: 77,
+            tab: tab.0,
+            pos: [200.0, 200.0],
+            page_x: 200,
+            page_y: 200,
+            private: false,
+            page_url: "https://example.com".into(),
+            link_url: "https://example.com/a".into(),
+            selection_text: String::new(),
+            media_type: 0,
+            source_url: String::new(),
+            is_editable: false,
+            has_image: false,
+            can_back: false,
+            can_forward: false,
+            is_loading: false,
+            zoom_percent: 100,
+            zoom_can_in: true,
+            zoom_can_out: true,
+            native_items: vec![],
+        };
+        assert!(!s.open_page_menu_from(ctx, OpenOrigin::ChromiumEvent, &mut tx));
+        assert!(s.page_menu.is_none());
+        assert!(s.is_surface_active(Surface::Confirm));
+
+        s.open_link_preview_from(Some(tab), "https://example.com/p", false, OpenOrigin::ChromiumEvent, &mut tx);
+        assert!(s.link_preview.is_none());
+        assert!(s.is_surface_active(Surface::Confirm));
+
+        assert!(!s.on_zoom_menu(tab.0, &mut tx));
+        assert!(s.zoom_popover.is_none());
+        assert!(s.is_surface_active(Surface::Confirm));
+
+        s.shortcut_from("page.find", OpenOrigin::ChromiumEvent, &mut tx);
+        assert!(!s.bar.open);
+        assert!(s.is_surface_active(Surface::Confirm));
     }
 }
