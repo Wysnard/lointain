@@ -253,10 +253,11 @@ pub enum Reaction {
 ///    active is refused (`Reaction::Refuse`).
 /// 2. Same-surface requests (`active == next`) are left to the surface's own toggle/refresh entry.
 /// 3. `Confirm` refuses non-modal surfaces even from `WindowUi`; `Bar` and `Find` refuse
-///    `NavHistory` and `ZoomPopover`; inline editors refuse `NavHistory` so hovering Back/Forward
-///    while typing never steals focus or truncates a half-typed name.
+///    `NavHistory` and `ZoomPopover`; inline editors and `LinkPreview` refuse `NavHistory` so
+///    hovering Back/Forward while typing or reading a preview never steals focus or closes it.
 /// 4. Intentional coexistence: `SidebarKeys` pauses under `{Switcher, TabMenu, PageMenu, SiteInfo,
-///    ZoomPopover, NavHistory}`; `DownloadsDrawer` coexists with everything except `SidebarKeys`
+///    ZoomPopover, NavHistory}`; `LinkPreview` coexists with `ZoomPopover` so `⌘+`/`⌘-`/`⌘0` never
+///    destroys an open preview; `DownloadsDrawer` coexists with everything except `SidebarKeys`
 ///    (and opening `DownloadsDrawer` leaves non-TabMenu modals and `LinkPreview` alone).
 /// 5. In-place, undoable inline editors (`Renaming`, `FolderEditor`) commit valid non-empty edits
 ///    or cancel quietly before opening `next`. `CreatingSpace` cancels quietly (`DismissQuiet`) so
@@ -285,7 +286,15 @@ pub const fn policy(active: Surface, next: Surface, origin: OpenOrigin) -> React
         return Reaction::Refuse;
     }
 
+    if matches!(active, Surface::LinkPreview) && matches!(next, Surface::NavHistory) {
+        return Reaction::Refuse;
+    }
+
     if matches!(active, Surface::SidebarKeys) && next.pauses_sidebar_keys() {
+        return Reaction::Coexist;
+    }
+
+    if matches!(active, Surface::LinkPreview) && matches!(next, Surface::ZoomPopover) {
         return Reaction::Coexist;
     }
 
@@ -351,8 +360,8 @@ pub const fn would_refuse(active_mask: u16, next: Surface, origin: OpenOrigin) -
 /// - `Find` and `Confirm` survive `TabSwitch` (so Find re-searches the new tab and Confirm stays
 ///   put), and dismiss quietly on `SpaceSwitch`, `OpenPrivate`, and `EndPrivate`.
 /// - In-place inline editors (`Renaming`, `FolderEditor`) commit valid non-empty edits on
-///   `TabSwitch` (same Space — never silently losing a typed folder or Space name) and cancel
-///   quietly on `SpaceSwitch` / `OpenPrivate` / `EndPrivate`.
+///   `TabSwitch` and `SpaceSwitch` (before the Space changes — never silently losing a typed
+///   folder or Space name) and cancel quietly on `OpenPrivate` / `EndPrivate`.
 /// - `CreatingSpace` and all other transient surfaces dismiss quietly on every boundary.
 pub const fn boundary_reaction(boundary: Boundary, surface: Surface) -> Reaction {
     match surface {
@@ -365,7 +374,7 @@ pub const fn boundary_reaction(boundary: Boundary, surface: Surface) -> Reaction
             }
         }
         Surface::Renaming | Surface::FolderEditor => {
-            if matches!(boundary, Boundary::TabSwitch) {
+            if matches!(boundary, Boundary::TabSwitch | Boundary::SpaceSwitch) {
                 Reaction::CommitOrCancelInline
             } else {
                 Reaction::DismissQuiet
@@ -575,9 +584,13 @@ impl State {
 
         // 1. Commit valid non-empty inline edits (or cancel quietly if empty) before replacing.
         let keep_selection = next == Surface::TabMenu;
+        let keep_on_duplicate = matches!(
+            next.kind(),
+            SurfaceKind::WindowModal | SurfaceKind::PageModal | SurfaceKind::SidebarDrawer
+        );
         for s in Surface::ALL {
             if (commit_inline & s.bit()) != 0 {
-                self.commit_or_cancel_inline_quiet(s, keep_selection);
+                self.commit_or_cancel_inline_quiet(s, keep_selection, keep_on_duplicate);
             }
         }
 
@@ -621,11 +634,13 @@ impl State {
 
     /// Quietly tears down transient surfaces when crossing a navigation or session [`Boundary`].
     ///
-    /// `TabSwitch` commits valid in-place inline edits (`Renaming`, `FolderEditor`) and cancels
-    /// `CreatingSpace` quietly; `SpaceSwitch`, `OpenPrivate`, and `EndPrivate` cancel all inline
-    /// editors and dismiss `Find`/`Confirm` quietly without hijacking the navigation; `queued_moves`
-    /// is never drained here; `EndPrivate` preserves non-private `link_preview` while synchronously
-    /// sending `PageMenuCancel` for any open `page_menu`; `SpaceSwitch`/`OpenPrivate` preserve `peek`.
+    /// `TabSwitch` and `SpaceSwitch` commit valid in-place inline edits (`Renaming`, `FolderEditor`)
+    /// before switching (and `TabSwitch` preserves a duplicate folder draft with its error);
+    /// `CreatingSpace` cancels quietly on every boundary; `OpenPrivate` and `EndPrivate` cancel all
+    /// inline editors; `SpaceSwitch`, `OpenPrivate`, and `EndPrivate` dismiss `Find`/`Confirm`
+    /// quietly; `queued_moves` is never drained here; `EndPrivate` preserves non-private
+    /// `link_preview` while synchronously sending `PageMenuCancel` for any open `page_menu`;
+    /// `SpaceSwitch`/`OpenPrivate` preserve `peek`.
     pub fn dismiss_for_boundary(&mut self, boundary: Boundary) {
         self.link_status.clear();
         if boundary_hides_peek(boundary) {
@@ -646,7 +661,9 @@ impl State {
                 continue;
             }
             match reaction {
-                Reaction::CommitOrCancelInline => self.commit_or_cancel_inline_quiet(s, false),
+                Reaction::CommitOrCancelInline => {
+                    self.commit_or_cancel_inline_quiet(s, false, boundary == Boundary::TabSwitch);
+                }
                 Reaction::DismissQuiet => self.dismiss_surface_quiet(s, None),
                 Reaction::Refuse | Reaction::Coexist => {}
             }
@@ -717,10 +734,10 @@ impl State {
         }
     }
 
-    fn commit_or_cancel_inline_quiet(&mut self, surface: Surface, keep_selection: bool) {
+    fn commit_or_cancel_inline_quiet(&mut self, surface: Surface, keep_selection: bool, keep_on_duplicate: bool) {
         match surface {
             Surface::Renaming => self.commit_space_rename_quiet(),
-            Surface::FolderEditor => self.commit_folder_editor_quiet(keep_selection),
+            Surface::FolderEditor => self.commit_folder_editor_quiet(keep_selection, keep_on_duplicate),
             _ => {}
         }
     }
@@ -760,13 +777,17 @@ mod tests {
                         assert_eq!(r, Reaction::Refuse, "{active:?} must refuse {next:?}");
                         continue;
                     }
-                    if active.kind() == SurfaceKind::InlineEditor && next == Surface::NavHistory {
-                        assert_eq!(r, Reaction::Refuse, "inline editor {active:?} must refuse NavHistory");
+                    if (active.kind() == SurfaceKind::InlineEditor || active == Surface::LinkPreview)
+                        && next == Surface::NavHistory
+                    {
+                        assert_eq!(r, Reaction::Refuse, "{active:?} must refuse NavHistory");
                         continue;
                     }
-                    // 5. Intentional coexistence is strictly limited to sidebar_keys pause and downloads_drawer.
+                    // 5. Intentional coexistence is strictly limited to sidebar_keys pause,
+                    //    LinkPreview + ZoomPopover, and downloads_drawer.
                     if r == Reaction::Coexist {
                         let allowed = (active == Surface::SidebarKeys && next.pauses_sidebar_keys())
+                            || (active == Surface::LinkPreview && next == Surface::ZoomPopover)
                             || (active == Surface::DownloadsDrawer && next != Surface::SidebarKeys)
                             || (next == Surface::DownloadsDrawer
                                 && matches!(active.kind(), SurfaceKind::WindowModal | SurfaceKind::PageModal)
@@ -845,11 +866,14 @@ mod tests {
             assert!(!boundary_dismisses(b, Surface::Bar));
             assert!(!boundary_dismisses(b, Surface::DownloadsDrawer));
         }
-        // TabSwitch commits in-place inline editors (`Renaming`, `FolderEditor`) and cancels `CreatingSpace`.
-        assert_eq!(boundary_reaction(Boundary::TabSwitch, Surface::Renaming), Reaction::CommitOrCancelInline);
-        assert_eq!(boundary_reaction(Boundary::TabSwitch, Surface::FolderEditor), Reaction::CommitOrCancelInline);
-        assert_eq!(boundary_reaction(Boundary::TabSwitch, Surface::CreatingSpace), Reaction::DismissQuiet);
-        for b in [Boundary::SpaceSwitch, Boundary::OpenPrivate, Boundary::EndPrivate] {
+        // TabSwitch and SpaceSwitch commit in-place inline editors (`Renaming`, `FolderEditor`)
+        // and cancel `CreatingSpace`; private boundaries cancel all inline editors quietly.
+        for b in [Boundary::TabSwitch, Boundary::SpaceSwitch] {
+            assert_eq!(boundary_reaction(b, Surface::Renaming), Reaction::CommitOrCancelInline);
+            assert_eq!(boundary_reaction(b, Surface::FolderEditor), Reaction::CommitOrCancelInline);
+            assert_eq!(boundary_reaction(b, Surface::CreatingSpace), Reaction::DismissQuiet);
+        }
+        for b in [Boundary::OpenPrivate, Boundary::EndPrivate] {
             assert_eq!(boundary_reaction(b, Surface::Renaming), Reaction::DismissQuiet);
             assert_eq!(boundary_reaction(b, Surface::FolderEditor), Reaction::DismissQuiet);
             assert_eq!(boundary_reaction(b, Surface::CreatingSpace), Reaction::DismissQuiet);

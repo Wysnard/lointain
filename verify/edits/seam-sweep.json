@@ -4801,315 +4801,315 @@
  },
  {
   "file": "crates/app/src/state/folders.rs",
-  "find": "            self.commit_folder_editor_quiet(false);",
-  "replace": "            { let _ = (&(false),); };",
-  "why": "crates/app/src/state/folders.rs:113 self.commit_folder_editor_quiet(false) does nothing"
+  "find": "            self.commit_folder_editor_quiet(false, false);",
+  "replace": "            { let _ = (&(false), &(false),); };",
+  "why": "crates/app/src/state/folders.rs:113 self.commit_folder_editor_quiet(false, false) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.notify_undo(\"Folder saved\");",
   "replace": "        { let _ = (&(\"Folder saved\"),); };",
-  "why": "crates/app/src/state/folders.rs:259 self.notify_undo(\"Folder saved\") does nothing"
+  "why": "crates/app/src/state/folders.rs:272 self.notify_undo(\"Folder saved\") does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.renaming_focused = false;\n        self.engine.send(Command::FocusUi);\n        tx.focus_when_shown(\"space-rename-input\", false);",
   "replace": "        self.renaming_focused = false;\n        { let _ = (&(Command::FocusUi),); };\n        tx.focus_when_shown(\"space-rename-input\", false);",
-  "why": "crates/app/src/state/folders.rs:295 self.engine.send(Command::FocusUi) does nothing"
+  "why": "crates/app/src/state/folders.rs:308 self.engine.send(Command::FocusUi) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.notify_undo(\"Space renamed\");",
   "replace": "        { let _ = (&(\"Space renamed\"),); };",
-  "why": "crates/app/src/state/folders.rs:328 self.notify_undo(\"Space renamed\") does nothing"
+  "why": "crates/app/src/state/folders.rs:341 self.notify_undo(\"Space renamed\") does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.commit_space_rename_quiet();",
   "replace": "        {};",
-  "why": "crates/app/src/state/folders.rs:378 self.commit_space_rename_quiet() does nothing"
+  "why": "crates/app/src/state/folders.rs:391 self.commit_space_rename_quiet() does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.creating_space_empty_tried = false;\n        self.engine.send(Command::FocusUi);\n        tx.focus_when_shown(\"space-create-input\", false);",
   "replace": "        self.creating_space_empty_tried = false;\n        { let _ = (&(Command::FocusUi),); };\n        tx.focus_when_shown(\"space-create-input\", false);",
-  "why": "crates/app/src/state/folders.rs:411 self.engine.send(Command::FocusUi) does nothing"
+  "why": "crates/app/src/state/folders.rs:424 self.engine.send(Command::FocusUi) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.start_folder_editor(Some(fid), section, vec![], tx);",
   "replace": "        { let _ = (&(Some(fid)), &(section), &(vec![]), &(tx),); };",
-  "why": "crates/app/src/state/folders.rs:460 self.start_folder_editor(Some(fid), section, vec![], tx) does nothing"
+  "why": "crates/app/src/state/folders.rs:473 self.start_folder_editor(Some(fid), section, vec![], tx) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "    pub fn convert_folder(&mut self, fid: FolderId, target: Section) {\n        self.end_run(fid);\n        let Some(sp) = self.b.folder_space(fid) else { return };",
   "replace": "    pub fn convert_folder(&mut self, fid: FolderId, target: Section) {\n        { let _ = (&(fid),); };\n        let Some(sp) = self.b.folder_space(fid) else { return };",
-  "why": "crates/app/src/state/folders.rs:464 self.end_run(fid) does nothing"
+  "why": "crates/app/src/state/folders.rs:477 self.end_run(fid) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        if self.b.convert_folder(sp, fid, target).is_ok() {\n            self.undo = Some(snap);\n            self.notify_undo(note);\n            self.dirty = true;\n        }",
   "replace": "        if self.b.convert_folder(sp, fid, target).is_ok() {\n            self.undo = Some(snap);\n            { let _ = (&(note),); };\n            self.dirty = true;\n        }",
-  "why": "crates/app/src/state/folders.rs:471 self.notify_undo(note) does nothing"
+  "why": "crates/app/src/state/folders.rs:484 self.notify_undo(note) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            self.rehome_pages();\n            self.undo = Some(snap);\n            self.notify_undo(note);\n            self.dirty = true;\n            self.keys_to_page(had_page);",
   "replace": "            self.rehome_pages();\n            self.undo = Some(snap);\n            { let _ = (&(note),); };\n            self.dirty = true;\n            self.keys_to_page(had_page);",
-  "why": "crates/app/src/state/folders.rs:512 self.notify_undo(note) does nothing"
+  "why": "crates/app/src/state/folders.rs:525 self.notify_undo(note) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "    pub fn dissolve_folder(&mut self, fid: FolderId) {\n        self.end_run(fid);\n        let sp = self.b.active_space;",
   "replace": "    pub fn dissolve_folder(&mut self, fid: FolderId) {\n        { let _ = (&(fid),); };\n        let sp = self.b.active_space;",
-  "why": "crates/app/src/state/folders.rs:542 self.end_run(fid) does nothing"
+  "why": "crates/app/src/state/folders.rs:555 self.end_run(fid) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        if self.b.dissolve_folder(sp, fid).is_ok() {\n            self.undo = Some(snap);\n            self.notify_undo(note);\n            self.dirty = true;\n        }",
   "replace": "        if self.b.dissolve_folder(sp, fid).is_ok() {\n            self.undo = Some(snap);\n            { let _ = (&(note),); };\n            self.dirty = true;\n        }",
-  "why": "crates/app/src/state/folders.rs:549 self.notify_undo(note) does nothing"
+  "why": "crates/app/src/state/folders.rs:562 self.notify_undo(note) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "                    self.ensure_engine_tab(id);",
   "replace": "                    { let _ = (&(id),); };",
-  "why": "crates/app/src/state/folders.rs:562 self.ensure_engine_tab(id) does nothing"
+  "why": "crates/app/src/state/folders.rs:575 self.ensure_engine_tab(id) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            self.notify_undo(\"Folder opened\");",
   "replace": "            { let _ = (&(\"Folder opened\"),); };",
-  "why": "crates/app/src/state/folders.rs:566 self.notify_undo(\"Folder opened\") does nothing"
+  "why": "crates/app/src/state/folders.rs:579 self.notify_undo(\"Folder opened\") does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "                    self.engine.send(Command::FocusUi);",
   "replace": "                    { let _ = (&(Command::FocusUi),); };",
-  "why": "crates/app/src/state/folders.rs:569 self.engine.send(Command::FocusUi) does nothing"
+  "why": "crates/app/src/state/folders.rs:582 self.engine.send(Command::FocusUi) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "                    self.ensure_engine_tab(active);",
   "replace": "                    { let _ = (&(active),); };",
-  "why": "crates/app/src/state/folders.rs:571 self.ensure_engine_tab(active) does nothing"
+  "why": "crates/app/src/state/folders.rs:584 self.ensure_engine_tab(active) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "                    self.engine.send(Command::FocusPage(active.0));",
   "replace": "                    { let _ = (&(Command::FocusPage(active.0)),); };",
-  "why": "crates/app/src/state/folders.rs:572 self.engine.send(Command::FocusPage(active.0)) does nothing"
+  "why": "crates/app/src/state/folders.rs:585 self.engine.send(Command::FocusPage(active.0)) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            self.drop_tab_pages(&closed, &pages, Went::Pages);",
   "replace": "            { let _ = (&(&closed), &(&pages), &(Went::Pages),); };",
-  "why": "crates/app/src/state/folders.rs:586 self.drop_tab_pages(&closed, &pages, Went::Pages) does nothing"
+  "why": "crates/app/src/state/folders.rs:599 self.drop_tab_pages(&closed, &pages, Went::Pages) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            self.notify_undo(\"Tabs closed · Links kept\");",
   "replace": "            { let _ = (&(\"Tabs closed · Links kept\"),); };",
-  "why": "crates/app/src/state/folders.rs:588 self.notify_undo(\"Tabs closed · Links kept\") does nothing"
+  "why": "crates/app/src/state/folders.rs:601 self.notify_undo(\"Tabs closed · Links kept\") does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            self.notify_undo(\"Tabs closed · Links kept\");\n            self.sync_focus_after_close(false);\n            self.dirty = true;",
   "replace": "            self.notify_undo(\"Tabs closed · Links kept\");\n            { let _ = (&(false),); };\n            self.dirty = true;",
-  "why": "crates/app/src/state/folders.rs:589 self.sync_focus_after_close(false) does nothing"
+  "why": "crates/app/src/state/folders.rs:602 self.sync_focus_after_close(false) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            self.drop_tab_pages(&removed, &pages, Went::Tabs);",
   "replace": "            { let _ = (&(&removed), &(&pages), &(Went::Tabs),); };",
-  "why": "crates/app/src/state/folders.rs:602 self.drop_tab_pages(&removed, &pages, Went::Tabs) does nothing"
+  "why": "crates/app/src/state/folders.rs:615 self.drop_tab_pages(&removed, &pages, Went::Tabs) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "                self.end_private();",
   "replace": "                {};",
-  "why": "crates/app/src/state/folders.rs:604 self.end_private() does nothing"
+  "why": "crates/app/src/state/folders.rs:617 self.end_private() does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            self.notify_undo(\"Tabs closed\");",
   "replace": "            { let _ = (&(\"Tabs closed\"),); };",
-  "why": "crates/app/src/state/folders.rs:608 self.notify_undo(\"Tabs closed\") does nothing"
+  "why": "crates/app/src/state/folders.rs:621 self.notify_undo(\"Tabs closed\") does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            self.notify_undo(\"Tabs closed\");\n            self.sync_focus_after_close(false);\n            self.dirty = true;",
   "replace": "            self.notify_undo(\"Tabs closed\");\n            { let _ = (&(false),); };\n            self.dirty = true;",
-  "why": "crates/app/src/state/folders.rs:609 self.sync_focus_after_close(false) does nothing"
+  "why": "crates/app/src/state/folders.rs:622 self.sync_focus_after_close(false) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            self.forget_tab(id, matches!(went, Went::Pages));",
   "replace": "            { let _ = (&(id), &(matches!(went, Went::Pages)),); };",
-  "why": "crates/app/src/state/folders.rs:641 self.forget_tab(id, matches!(went, Went::Pages)) does nothing"
+  "why": "crates/app/src/state/folders.rs:654 self.forget_tab(id, matches!(went, Went::Pages)) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            Some(Section::Kept) => self.close_all_keeping_links(fid),",
   "replace": "            Some(Section::Kept) => { let _ = (&(fid),); },",
-  "why": "crates/app/src/state/folders.rs:649 self.close_all_keeping_links(fid) does nothing"
+  "why": "crates/app/src/state/folders.rs:662 self.close_all_keeping_links(fid) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            Some(Section::Regular) => self.close_all_regular_in_folder(fid),",
   "replace": "            Some(Section::Regular) => { let _ = (&(fid),); },",
-  "why": "crates/app/src/state/folders.rs:650 self.close_all_regular_in_folder(fid) does nothing"
+  "why": "crates/app/src/state/folders.rs:663 self.close_all_regular_in_folder(fid) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "    pub fn let_go_folder(&mut self, fid: FolderId) {\n        self.end_run(fid);\n        let Some(sp) = self.b.folder_space(fid) else { return };",
   "replace": "    pub fn let_go_folder(&mut self, fid: FolderId) {\n        { let _ = (&(fid),); };\n        let Some(sp) = self.b.folder_space(fid) else { return };",
-  "why": "crates/app/src/state/folders.rs:659 self.end_run(fid) does nothing"
+  "why": "crates/app/src/state/folders.rs:672 self.end_run(fid) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            self.let_go_private_folder(sp, fid);",
   "replace": "            { let _ = (&(sp), &(fid),); };",
-  "why": "crates/app/src/state/folders.rs:662 self.let_go_private_folder(sp, fid) does nothing"
+  "why": "crates/app/src/state/folders.rs:675 self.let_go_private_folder(sp, fid) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.drop_tab_pages(&removed, &pages, Went::Folder);",
   "replace": "        { let _ = (&(&removed), &(&pages), &(Went::Folder),); };",
-  "why": "crates/app/src/state/folders.rs:671 self.drop_tab_pages(&removed, &pages, Went::Folder) does nothing"
+  "why": "crates/app/src/state/folders.rs:684 self.drop_tab_pages(&removed, &pages, Went::Folder) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::ShelveFolder { archive, tabs, splits, was_active }, note: note.clone(), landed: None });\n        self.notify_undo(note);\n        self.sync_focus_after_close(false);",
   "replace": "        self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::ShelveFolder { archive, tabs, splits, was_active }, note: note.clone(), landed: None });\n        { let _ = (&(note),); };\n        self.sync_focus_after_close(false);",
-  "why": "crates/app/src/state/folders.rs:678 self.notify_undo(note) does nothing"
+  "why": "crates/app/src/state/folders.rs:691 self.notify_undo(note) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::ShelveFolder { archive, tabs, splits, was_active }, note: note.clone(), landed: None });\n        self.notify_undo(note);\n        self.sync_focus_after_close(false);\n        self.dirty = true;\n    }",
   "replace": "        self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::ShelveFolder { archive, tabs, splits, was_active }, note: note.clone(), landed: None });\n        self.notify_undo(note);\n        { let _ = (&(false),); };\n        self.dirty = true;\n    }",
-  "why": "crates/app/src/state/folders.rs:679 self.sync_focus_after_close(false) does nothing"
+  "why": "crates/app/src/state/folders.rs:692 self.sync_focus_after_close(false) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        let Ok(removed) = self.b.remove_folder_and_tabs(sp, fid) else { return };\n        self.drop_tab_pages(&removed, &pages, Went::Tabs);\n        if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {",
   "replace": "        let Ok(removed) = self.b.remove_folder_and_tabs(sp, fid) else { return };\n        { let _ = (&(&removed), &(&pages), &(Went::Tabs),); };\n        if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {",
-  "why": "crates/app/src/state/folders.rs:687 self.drop_tab_pages(&removed, &pages, Went::Tabs) does nothing"
+  "why": "crates/app/src/state/folders.rs:700 self.drop_tab_pages(&removed, &pages, Went::Tabs) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        if self.b.space(sp).is_some_and(|p| p.is_empty()) {\n            self.end_private();\n            return;",
   "replace": "        if self.b.space(sp).is_some_and(|p| p.is_empty()) {\n            {};\n            return;",
-  "why": "crates/app/src/state/folders.rs:692 self.end_private() does nothing"
+  "why": "crates/app/src/state/folders.rs:705 self.end_private() does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::LetGoFolder { space: sp, folder: Box::new(folder), position }, note: note.clone(), landed: None });\n        self.notify_undo(note);\n        self.sync_focus_after_close(false);",
   "replace": "        self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::LetGoFolder { space: sp, folder: Box::new(folder), position }, note: note.clone(), landed: None });\n        { let _ = (&(note),); };\n        self.sync_focus_after_close(false);",
-  "why": "crates/app/src/state/folders.rs:697 self.notify_undo(note) does nothing"
+  "why": "crates/app/src/state/folders.rs:710 self.notify_undo(note) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::LetGoFolder { space: sp, folder: Box::new(folder), position }, note: note.clone(), landed: None });\n        self.notify_undo(note);\n        self.sync_focus_after_close(false);\n        self.dirty = true;\n    }",
   "replace": "        self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::LetGoFolder { space: sp, folder: Box::new(folder), position }, note: note.clone(), landed: None });\n        self.notify_undo(note);\n        { let _ = (&(false),); };\n        self.dirty = true;\n    }",
-  "why": "crates/app/src/state/folders.rs:698 self.sync_focus_after_close(false) does nothing"
+  "why": "crates/app/src/state/folders.rs:711 self.sync_focus_after_close(false) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.settle_runs();",
   "replace": "        {};",
-  "why": "crates/app/src/state/folders.rs:723 self.settle_runs() does nothing"
+  "why": "crates/app/src/state/folders.rs:736 self.settle_runs() does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            self.switch_space(into);",
   "replace": "            { let _ = (&(into),); };",
-  "why": "crates/app/src/state/folders.rs:726 self.switch_space(into) does nothing"
+  "why": "crates/app/src/state/folders.rs:739 self.switch_space(into) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.notify_success(format!(\"Restored “{name}”\"));",
   "replace": "        { let _ = (&(format!(\"Restored “{name}”\")),); };",
-  "why": "crates/app/src/state/folders.rs:728 self.notify_success(format!(\"Restored “{name}”\")) does nothing"
+  "why": "crates/app/src/state/folders.rs:741 self.notify_success(format!(\"Restored “{name}”\")) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "                self.ensure_engine_tab(a);",
   "replace": "                { let _ = (&(a),); };",
-  "why": "crates/app/src/state/folders.rs:738 self.ensure_engine_tab(a) does nothing"
+  "why": "crates/app/src/state/folders.rs:751 self.ensure_engine_tab(a) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "                self.ensure_engine_tab(b);",
   "replace": "                { let _ = (&(b),); };",
-  "why": "crates/app/src/state/folders.rs:739 self.ensure_engine_tab(b) does nothing"
+  "why": "crates/app/src/state/folders.rs:752 self.ensure_engine_tab(b) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "                self.engine.send(Command::FocusPage(b.0));",
   "replace": "                { let _ = (&(Command::FocusPage(b.0)),); };",
-  "why": "crates/app/src/state/folders.rs:740 self.engine.send(Command::FocusPage(b.0)) does nothing"
+  "why": "crates/app/src/state/folders.rs:753 self.engine.send(Command::FocusPage(b.0)) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        if self.b.duplicate_folder(sp, fid).is_ok() {\n            self.undo = Some(snap);\n            self.notify_undo(note);\n            self.dirty = true;\n        }",
   "replace": "        if self.b.duplicate_folder(sp, fid).is_ok() {\n            self.undo = Some(snap);\n            { let _ = (&(note),); };\n            self.dirty = true;\n        }",
-  "why": "crates/app/src/state/folders.rs:756 self.notify_undo(note) does nothing"
+  "why": "crates/app/src/state/folders.rs:769 self.notify_undo(note) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            Action::KeepFolder => self.toggle_keep_folder(fid),",
   "replace": "            Action::KeepFolder => { let _ = (&(fid),); },",
-  "why": "crates/app/src/state/folders.rs:773 self.toggle_keep_folder(fid) does nothing"
+  "why": "crates/app/src/state/folders.rs:786 self.toggle_keep_folder(fid) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            Action::ReleaseFolder => self.convert_folder(fid, Section::Regular),",
   "replace": "            Action::ReleaseFolder => { let _ = (&(fid), &(Section::Regular),); },",
-  "why": "crates/app/src/state/folders.rs:774 self.convert_folder(fid, Section::Regular) does nothing"
+  "why": "crates/app/src/state/folders.rs:787 self.convert_folder(fid, Section::Regular) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            Action::CloseFolderTabs => self.close_folder_tabs(fid),",
   "replace": "            Action::CloseFolderTabs => { let _ = (&(fid),); },",
-  "why": "crates/app/src/state/folders.rs:775 self.close_folder_tabs(fid) does nothing"
+  "why": "crates/app/src/state/folders.rs:788 self.close_folder_tabs(fid) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            Action::LetGoFolder => self.let_go_folder(fid),",
   "replace": "            Action::LetGoFolder => { let _ = (&(fid),); },",
-  "why": "crates/app/src/state/folders.rs:776 self.let_go_folder(fid) does nothing"
+  "why": "crates/app/src/state/folders.rs:789 self.let_go_folder(fid) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            Action::SplitInFolder => self.split_in_folder(fid),",
   "replace": "            Action::SplitInFolder => { let _ = (&(fid),); },",
-  "why": "crates/app/src/state/folders.rs:777 self.split_in_folder(fid) does nothing"
+  "why": "crates/app/src/state/folders.rs:790 self.split_in_folder(fid) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            Action::DuplicateFolder => self.duplicate_folder(fid),",
   "replace": "            Action::DuplicateFolder => { let _ = (&(fid),); },",
-  "why": "crates/app/src/state/folders.rs:778 self.duplicate_folder(fid) does nothing"
+  "why": "crates/app/src/state/folders.rs:791 self.duplicate_folder(fid) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            Action::SearchInFolder => self.open_folder_scope(fid, tx),",
   "replace": "            Action::SearchInFolder => { let _ = (&(fid), &(tx),); },",
-  "why": "crates/app/src/state/folders.rs:779 self.open_folder_scope(fid, tx) does nothing"
+  "why": "crates/app/src/state/folders.rs:792 self.open_folder_scope(fid, tx) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "            Action::FolderColour => self.open_folder_colour(fid, tx),",
   "replace": "            Action::FolderColour => { let _ = (&(fid), &(tx),); },",
-  "why": "crates/app/src/state/folders.rs:780 self.open_folder_colour(fid, tx) does nothing"
+  "why": "crates/app/src/state/folders.rs:793 self.open_folder_colour(fid, tx) does nothing"
  },
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.enter_command_scope(CommandScope::FolderColour);",
   "replace": "        { let _ = (&(CommandScope::FolderColour),); };",
-  "why": "crates/app/src/state/folders.rs:806 self.enter_command_scope(CommandScope::FolderColour) does nothing"
+  "why": "crates/app/src/state/folders.rs:819 self.enter_command_scope(CommandScope::FolderColour) does nothing"
  },
  {
   "file": "crates/app/src/state/mod.rs",
@@ -5703,61 +5703,61 @@
   "file": "crates/app/src/surfaces.rs",
   "find": "            crate::agent_pill::leave_keys(self);",
   "replace": "            { let _ = (&(self),); };",
-  "why": "crates/app/src/surfaces.rs:594 crate::agent_pill::leave_keys(self) does nothing"
+  "why": "crates/app/src/surfaces.rs:607 crate::agent_pill::leave_keys(self) does nothing"
  },
  {
   "file": "crates/app/src/surfaces.rs",
   "find": "        }\n        self.close_appearance_picker();\n        if next.closes_open_menu() {",
   "replace": "        }\n        {};\n        if next.closes_open_menu() {",
-  "why": "crates/app/src/surfaces.rs:605 self.close_appearance_picker() does nothing"
+  "why": "crates/app/src/surfaces.rs:618 self.close_appearance_picker() does nothing"
  },
  {
   "file": "crates/app/src/surfaces.rs",
   "find": "                    self.close_link_preview_quiet();",
   "replace": "                    {};",
-  "why": "crates/app/src/surfaces.rs:644 self.close_link_preview_quiet() does nothing"
+  "why": "crates/app/src/surfaces.rs:659 self.close_link_preview_quiet() does nothing"
  },
  {
   "file": "crates/app/src/surfaces.rs",
   "find": "        }\n        self.close_appearance_picker();\n        self.copy_hint.on_private_ended();",
   "replace": "        }\n        {};\n        self.copy_hint.on_private_ended();",
-  "why": "crates/app/src/surfaces.rs:654 self.close_appearance_picker() does nothing"
+  "why": "crates/app/src/surfaces.rs:671 self.close_appearance_picker() does nothing"
  },
  {
   "file": "crates/app/src/surfaces.rs",
   "find": "            crate::agent_pill::uncovered(self, tx);",
   "replace": "            { let _ = (&(self), &(tx),); };",
-  "why": "crates/app/src/surfaces.rs:662 crate::agent_pill::uncovered(self, tx) does nothing"
+  "why": "crates/app/src/surfaces.rs:679 crate::agent_pill::uncovered(self, tx) does nothing"
  },
  {
   "file": "crates/app/src/surfaces.rs",
   "find": "                    crate::find::stop_active(self);",
   "replace": "                    { let _ = (&(self),); };",
-  "why": "crates/app/src/surfaces.rs:684 crate::find::stop_active(self) does nothing"
+  "why": "crates/app/src/surfaces.rs:701 crate::find::stop_active(self) does nothing"
  },
  {
   "file": "crates/app/src/surfaces.rs",
   "find": "            Surface::Switcher => crate::switcher::dismiss_quiet(self),",
   "replace": "            Surface::Switcher => { let _ = (&(self),); },",
-  "why": "crates/app/src/surfaces.rs:689 crate::switcher::dismiss_quiet(self) does nothing"
+  "why": "crates/app/src/surfaces.rs:706 crate::switcher::dismiss_quiet(self) does nothing"
  },
  {
   "file": "crates/app/src/surfaces.rs",
   "find": "            Surface::LinkPreview => self.close_link_preview_quiet(),",
   "replace": "            Surface::LinkPreview => {},",
-  "why": "crates/app/src/surfaces.rs:701 self.close_link_preview_quiet() does nothing"
+  "why": "crates/app/src/surfaces.rs:718 self.close_link_preview_quiet() does nothing"
  },
  {
   "file": "crates/app/src/surfaces.rs",
   "find": "            Surface::Renaming => self.commit_space_rename_quiet(),",
   "replace": "            Surface::Renaming => {},",
-  "why": "crates/app/src/surfaces.rs:722 self.commit_space_rename_quiet() does nothing"
+  "why": "crates/app/src/surfaces.rs:739 self.commit_space_rename_quiet() does nothing"
  },
  {
   "file": "crates/app/src/surfaces.rs",
-  "find": "            Surface::FolderEditor => self.commit_folder_editor_quiet(keep_selection),",
-  "replace": "            Surface::FolderEditor => { let _ = (&(keep_selection),); },",
-  "why": "crates/app/src/surfaces.rs:723 self.commit_folder_editor_quiet(keep_selection) does nothing"
+  "find": "            Surface::FolderEditor => self.commit_folder_editor_quiet(keep_selection, keep_on_duplicate),",
+  "replace": "            Surface::FolderEditor => { let _ = (&(keep_selection), &(keep_on_duplicate),); },",
+  "why": "crates/app/src/surfaces.rs:740 self.commit_folder_editor_quiet(keep_selection, keep_on_duplicate) does nothing"
  },
  {
   "file": "crates/app/src/switcher.rs",

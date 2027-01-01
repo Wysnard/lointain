@@ -23,7 +23,7 @@
 //! - `ok-`  exclusive on direct call only: real clicks hit A's backdrop/guard (`DismissedOnly`/`Blocked`)
 //! - `ok*`  explicit focus/shortcut replaces: direct/hover refused (`renaming -> nav_history` refuses hover/direct; moving focus to Back blurs/commits rename first, then ArrowDown opens `nav_history`)
 //! - `ref`  refused: both direct and real routes keep A open and ignore B
-//! - `int`  intended coexistence: `sidebar_keys` pauses under A so closing A returns row focus
+//! - `int`  intended coexistence: `sidebar_keys` pauses under A so closing A returns row focus, or `link_preview` stays open while `zoom_popover` briefly appears on ⌘+/⌘-/⌘0
 //! - `unr`  unreachable in real UI: direct call overlaps, but every real route has zero overlap
 //! - `WIN`  overlap (P1): reachable via real browser-window input (click, hover, shortcut, bound key)
 //! - `CEF`  overlap (P2): reachable via an immediate Chromium event from the visible page beside sidebar
@@ -35,7 +35,7 @@
 //! |---|---|---|
 //! | Inline editors (`renaming`, `creating_space`, `folder_editor`) <-> sidebar popovers/menus (`site_info`, `zoom_popover`, `nav_history`, `tab_menu`) & page events (`page_menu`, `switcher`, `bar`, `find`) | Popover/menu drops onto the sidebar and collides with the open text field, splitting keyboard focus. Before B2, clicking `site_info`/`new_space`/`folder` committed a half-typed Space name while right-clicking a tab or a page shortcut discarded it. | **In-place editors commit, New Space cancels, Back/Forward hover refuses**: opening a menu/modal/other popover commits a non-empty `renaming`/`folder_editor` edit (cancelling if empty, notifying on duplicate folder name) and cancels `creating_space` quietly (zero phantom Spaces); `nav_history` is refused while any inline editor is active so resting the pointer on Back/Forward never steals typing focus. |
 //! | Sidebar popovers (`zoom_popover`, `nav_history`, `site_info`) <-> other popovers & menus (`tab_menu`, `page_menu`, `site_info`) | Two popovers or a popover plus a context menu stay open together with competing Escape/focus targets. | **Replace**: at most one sidebar popover or context menu at a time; opening a new one closes the previous quietly with its cleanup (`Host::*`, `PageMenuCancel`). |
-//! | `link_preview` <-> sidebar menus, popovers, and inline editors (`tab_menu`, `site_info`, `zoom_popover`, `nav_history`, `renaming`, `creating_space`, `folder_editor`) | Settled explicitly as **accidental**: even when side-by-side visually, `link_preview` sits above all of them in `crate::on_key` (#4), so pressing Escape closes the preview instead of the sidebar menu/popover/editor just opened. | **Replace**: opening a sidebar menu, popover, or inline editor closes `link_preview` quietly (`Command::CloseTab`), matching `open_bar` and `open_page_menu`; opening `link_preview` closes open popovers/editors. |
+//! | `link_preview` <-> sidebar menus, popovers, and inline editors (`tab_menu`, `site_info`, `zoom_popover`, `nav_history`, `renaming`, `creating_space`, `folder_editor`) | Opening a sidebar menu or editor beside `link_preview` left Escape closing the preview instead of the sidebar menu/editor just opened; conversely, zooming (`⌘=`/`⌘-`/`⌘0`) or accidentally resting the pointer on Back for 350ms must not throw away an open preview. | **Replace on explicit actions; preserve on zoom & Back hover**: explicit clicks (`tab_menu`, `site_info`, inline editors) close `link_preview` quietly (`Command::CloseTab`), `zoom_popover` coexists briefly (`int`), and `nav_history` hover is refused (`ref`) while `link_preview` is open; opening `link_preview` closes open popovers/editors. |
 //! | Late/in-flight Chromium events (`ZoomMenu`, `LinkPreview`, `Shortcut`) while a page-covering modal (`bar`, `find`, `confirm`, `switcher`, `page_menu`) is open (`LATE` and `confirm` `ok!` rows) | A late event from the page can pop `zoom_popover`/`link_preview`/`folder_editor` beside a full-window modal or discard an active `confirm` prompt (`confirm -> bar/find/switcher/link_preview`). | **Refuse**: drop late Chromium events while any page-covering modal (`bar`, `find`, `confirm`, `switcher`, `page_menu`) owns the window. Explicit `PageMenu -> ZoomControls` already closes `page_menu` before opening zoom. |
 //!
 //! # Reconciling the Earlier 31-Pair Exploratory Probe
@@ -96,7 +96,7 @@ use rune::{Key, KeyEvent, Mods, Tx};
 /// Single source of truth for all 182 ordered transitions (row A -> col B).
 /// Parsed directly by every `matrix_from_*` test and `matrix_grid_is_well_formed_and_consistent`.
 /// Post-B2 (`crates/app/src/surfaces.rs`): 0 `WIN`, 0 `CEF`, 0 `LATE`, 0 `unr`; all 6 intentional
-/// `sidebar_keys` pause pairs (`int`) preserved.
+/// `sidebar_keys` pause pairs + `link_preview -> zoom_popover` coexistence (`int`) preserved.
 const SURFACE_GRID: &str = "\
                  bar find conf swit tab_ page site zoom nav_ link side rena crea fold
 bar                .   ok  ok!  ok-  ok-  ok-  ok-  ref  ref  ok-   ok  ok-  ok-  ok-
@@ -108,7 +108,7 @@ page_menu        ok-  ok-  ok!  ok-  ok-    .  ok-  ok-  ok-  ok-  ok-  ok-  ok-
 site_info         ok   ok   ok   ok  ok-   ok    .   ok   ok   ok   ok   ok   ok   ok
 zoom_popover      ok   ok   ok   ok   ok   ok   ok    .   ok   ok   ok   ok   ok   ok
 nav_history       ok   ok   ok   ok   ok   ok   ok   ok    .   ok   ok   ok   ok   ok
-link_preview      ok   ok   ok   ok   ok   ok   ok   ok   ok    .   ok   ok   ok   ok
+link_preview      ok   ok   ok   ok   ok   ok   ok  int  ref    .   ok   ok   ok   ok
 sidebar_keys      ok   ok   ok  int  int  int  int  int  int   ok    .   ok  ok-   ok
 renaming         ok!  ok!  ok!  ok!   ok   ok   ok   ok  ok*   ok  ok!    .   ok   ok
 creating_space   ok!  ok!  ok!  ok!   ok   ok   ok   ok  ref   ok  ok!  ok!    .   ok
@@ -867,8 +867,10 @@ fn verify_row(a: Surface) {
             } else {
                 Outcome::RefusedByGuard
             }
-        } else if a == Surface::SidebarKeys && !sidebar_keys::listening(&rt.state) {
-            assert!(any_overlap, "{label}: intended sidebar_keys pause should be reachable: {cells:?}");
+        } else if (a == Surface::SidebarKeys && !sidebar_keys::listening(&rt.state))
+            || (a == Surface::LinkPreview && b == Surface::ZoomPopover)
+        {
+            assert!(any_overlap, "{label}: intended coexistence should be reachable: {cells:?}");
             Outcome::IntentionalSidebarKeysPause
         } else if win_overlap {
             Outcome::Overlap(Reach::WindowUi)
@@ -965,8 +967,8 @@ fn matrix_grid_is_well_formed_and_consistent() {
     }
     assert_eq!(pairs, 91, "C(14, 2) = 91 unordered pairs");
     // Post-B2 invariants: zero accidental overlaps (WIN/CEF/LATE), zero unreachable direct overlaps (unr),
-    // and all 6 intended `sidebar_keys` pause pairs preserved.
-    assert_eq!(pause_pairs, 6, "6 intentional sidebar_keys pause pairs");
+    // and all 7 intended coexistence pairs (6 `sidebar_keys` pause + `link_preview -> zoom_popover`) preserved.
+    assert_eq!(pause_pairs, 7, "6 intentional sidebar_keys pause pairs + 1 link_preview -> zoom_popover coexistence");
     assert_eq!(win_pairs, 0, "B2 coordinator must leave 0 WIN overlap pairs");
     assert_eq!(cef_pairs, 0, "B2 coordinator must leave 0 CEF overlap pairs");
     assert_eq!(late_pairs, 0, "B2 coordinator must leave 0 LATE overlap pairs");

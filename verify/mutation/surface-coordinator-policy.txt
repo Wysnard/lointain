@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle:: overlays::modal_collision
 mutate surface-coordinator-policy
 files crates/app/src/surfaces.rs
-planted 16 edits from the list you wrote.
-killed    16. The check failed on a planted defect.
+planted 18 edits from the list you wrote.
+killed    18. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     16 of 16 caught of the defects that ran, 100%.
+score     18 of 18 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,19 +13,21 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/surfaces.rs:266  edit: drops late Chromium event refusal while a page-covering WindowModal is active. exit 101
-  killed    crates/app/src/surfaces.rs:274  edit: drops Confirm refusal of non-modal surfaces. exit 101
-  killed    crates/app/src/surfaces.rs:278  edit: drops Bar/Find refusal of NavHistory and ZoomPopover. exit 101
-  killed    crates/app/src/surfaces.rs:284  edit: allows Back/Forward hover to steal active inline editors while typing. exit 101
-  killed    crates/app/src/surfaces.rs:288  edit: breaks intentional sidebar_keys pause coexistence under menus/popovers/switcher. exit 101
-  killed    crates/app/src/surfaces.rs:292  edit: breaks DownloadsDrawer coexistence when opening other surfaces. exit 101
-  killed    crates/app/src/surfaces.rs:303  edit: treats CreatingSpace as CommitOrCancelInline instead of cancelling quietly. exit 101
-  killed    crates/app/src/surfaces.rs:303  edit: discards valid in-place Renaming and FolderEditor edits instead of committing them. exit 101
-  killed    crates/app/src/surfaces.rs:333  edit: breaks decide_open atomic refusal across multiple active surfaces. exit 101
-  killed    crates/app/src/surfaces.rs:360  edit: leaves Find and Confirm open across SpaceSwitch/OpenPrivate/EndPrivate boundaries. exit 101
-  killed    crates/app/src/surfaces.rs:367  edit: silently discards typed FolderEditor/Renaming names on TabSwitch. exit 101
-  killed    crates/app/src/surfaces.rs:392  edit: hides peeking sidebar on SpaceSwitch/OpenPrivate instead of preserving peek. exit 101
-  killed    crates/app/src/surfaces.rs:463  edit: treats pending_move (Confirm::Pending) as active Confirm, falsely triggering refusal. exit 101
-  killed    crates/app/src/surfaces.rs:659  edit: drops StopFinding Chromium cleanup when quietly dismissing Find. exit 101
-  killed    crates/app/src/surfaces.rs:668  edit: drops PageMenuCancel callback cleanup when quietly dismissing PageMenu. exit 101
-  killed    crates/app/src/surfaces.rs:572  edit: steals focus back to the page via agent_pill::give_back instead of leave_keys when Bar/Find opens. exit 101
+  killed    crates/app/src/surfaces.rs:267  edit: drops late Chromium event refusal while a page-covering WindowModal is active. exit 101
+  killed    crates/app/src/surfaces.rs:275  edit: drops Confirm refusal of non-modal surfaces. exit 101
+  killed    crates/app/src/surfaces.rs:279  edit: drops Bar/Find refusal of NavHistory and ZoomPopover. exit 101
+  killed    crates/app/src/surfaces.rs:285  edit: allows Back/Forward hover to steal active inline editors while typing. exit 101
+  killed    crates/app/src/surfaces.rs:289  edit: allows Back/Forward hover to close an open LinkPreview. exit 101
+  killed    crates/app/src/surfaces.rs:297  edit: destroys an open LinkPreview when pressing Cmd+ to zoom. exit 101
+  killed    crates/app/src/surfaces.rs:293  edit: breaks intentional sidebar_keys pause coexistence under menus/popovers/switcher. exit 101
+  killed    crates/app/src/surfaces.rs:301  edit: breaks DownloadsDrawer coexistence when opening other surfaces. exit 101
+  killed    crates/app/src/surfaces.rs:312  edit: treats CreatingSpace as CommitOrCancelInline instead of cancelling quietly. exit 101
+  killed    crates/app/src/surfaces.rs:312  edit: discards valid in-place Renaming and FolderEditor edits instead of committing them. exit 101
+  killed    crates/app/src/surfaces.rs:342  edit: breaks decide_open atomic refusal across multiple active surfaces. exit 101
+  killed    crates/app/src/surfaces.rs:369  edit: leaves Find and Confirm open across SpaceSwitch/OpenPrivate/EndPrivate boundaries. exit 101
+  killed    crates/app/src/surfaces.rs:376  edit: silently discards typed FolderEditor/Renaming names on TabSwitch and SpaceSwitch. exit 101
+  killed    crates/app/src/surfaces.rs:415  edit: hides peeking sidebar on SpaceSwitch/OpenPrivate instead of preserving peek. exit 101
+  killed    crates/app/src/surfaces.rs:486  edit: treats pending_move (Confirm::Pending) as active Confirm, falsely triggering refusal. exit 101
+  killed    crates/app/src/surfaces.rs:699  edit: drops StopFinding Chromium cleanup when quietly dismissing Find. exit 101
+  killed    crates/app/src/surfaces.rs:708  edit: drops PageMenuCancel callback cleanup when quietly dismissing PageMenu. exit 101
+  killed    crates/app/src/surfaces.rs:606  edit: steals focus back to the page via agent_pill::give_back instead of leave_keys when Bar/Find opens. exit 101

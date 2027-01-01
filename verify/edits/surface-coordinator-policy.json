@@ -25,6 +25,18 @@
   },
   {
     "file": "crates/app/src/surfaces.rs",
+    "find": "    if matches!(active, Surface::LinkPreview) && matches!(next, Surface::NavHistory) {\n        return Reaction::Refuse;\n    }",
+    "replace": "    if false && matches!(active, Surface::LinkPreview) && matches!(next, Surface::NavHistory) {\n        return Reaction::Refuse;\n    }",
+    "why": "allows Back/Forward hover to close an open LinkPreview"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "    if matches!(active, Surface::LinkPreview) && matches!(next, Surface::ZoomPopover) {\n        return Reaction::Coexist;\n    }",
+    "replace": "    if false && matches!(active, Surface::LinkPreview) && matches!(next, Surface::ZoomPopover) {\n        return Reaction::Coexist;\n    }",
+    "why": "destroys an open LinkPreview when pressing Cmd+ to zoom"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
     "find": "    if matches!(active, Surface::SidebarKeys) && next.pauses_sidebar_keys() {\n        return Reaction::Coexist;\n    }",
     "replace": "    if false && matches!(active, Surface::SidebarKeys) && next.pauses_sidebar_keys() {\n        return Reaction::Coexist;\n    }",
     "why": "breaks intentional sidebar_keys pause coexistence under menus/popovers/switcher"
@@ -61,9 +73,9 @@
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "        Surface::Renaming | Surface::FolderEditor => {\n            if matches!(boundary, Boundary::TabSwitch) {\n                Reaction::CommitOrCancelInline\n            } else {\n                Reaction::DismissQuiet\n            }\n        }",
+    "find": "        Surface::Renaming | Surface::FolderEditor => {\n            if matches!(boundary, Boundary::TabSwitch | Boundary::SpaceSwitch) {\n                Reaction::CommitOrCancelInline\n            } else {\n                Reaction::DismissQuiet\n            }\n        }",
     "replace": "        Surface::Renaming | Surface::FolderEditor => Reaction::DismissQuiet,",
-    "why": "silently discards typed FolderEditor/Renaming names on TabSwitch"
+    "why": "silently discards typed FolderEditor/Renaming names on TabSwitch and SpaceSwitch"
   },
   {
     "file": "crates/app/src/surfaces.rs",

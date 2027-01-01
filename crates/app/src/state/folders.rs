@@ -110,7 +110,7 @@ impl State {
                 tx.animated();
                 return;
             }
-            self.commit_folder_editor_quiet(false);
+            self.commit_folder_editor_quiet(false, false);
         }
         if !self.sidebar && !self.peek.is_visible() {
             self.sidebar = true;
@@ -175,17 +175,30 @@ impl State {
 
     /// Quietly commits a valid non-empty folder edit before replacing the editor with another
     /// surface (sharing [`Self::apply_folder_editor`] so bulk-create Undo and unsplit stay exact).
-    /// Empty drafts cancel silently; duplicate folder names notify so nothing is lost silently.
-    /// When `keep_selection` is true (e.g. opening `TabMenu` on a multi-tab selection), preserves
-    /// `tab_selection` so the menu still targets the selected tabs.
-    pub(crate) fn commit_folder_editor_quiet(&mut self, keep_selection: bool) {
-        let Some(ed) = self.folder_editor.take() else { return };
+    /// Empty drafts cancel silently.
+    /// - When `keep_selection` is true (e.g. opening `TabMenu` on a multi-tab selection), preserves
+    ///   `tab_selection` so the menu still targets the selected tabs.
+    /// - When `keep_on_duplicate` is true (same-Space transitions that do not take the sidebar text
+    ///   field, such as `Bar` or `TabSwitch`), keeps the editor and its typed draft + inline error
+    ///   open on `DuplicateFolderName` so neither the typed name nor selected tabs are lost.
+    /// - Otherwise (`SpaceSwitch` or competing sidebar editor/popover), closes the editor and posts
+    ///   `"Name not changed — “{name}” already exists"` (rename) or `"Folder not saved — “{name}”
+    ///   already exists"` (new folder).
+    pub(crate) fn commit_folder_editor_quiet(&mut self, keep_selection: bool, keep_on_duplicate: bool) {
+        let Some(mut ed) = self.folder_editor.take() else { return };
         let name = ed.input.text.trim();
         if name.is_empty() {
             return;
         }
         if let Err(lointain_core::Refused::DuplicateFolderName) = self.apply_folder_editor(&ed, !keep_selection) {
-            self.notify(format!("Folder not saved — “{name}” already exists"));
+            if keep_on_duplicate {
+                ed.error = Some("Choose a different folder name.".into());
+                self.folder_editor = Some(ed);
+            } else if ed.folder.is_some() {
+                self.notify(format!("Name not changed — “{name}” already exists"));
+            } else {
+                self.notify(format!("Folder not saved — “{name}” already exists"));
+            }
         }
     }
 

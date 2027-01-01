@@ -8712,3 +8712,15 @@ ts	id	event	commit	hash	note	result
 2027-01-01T05:02:40Z	surface-coordinator-policy	run	b068a684	ba54f3d0f50a17dd	exit 0, 1.1 s	holds
 2027-01-01T05:02:41Z	surface-coordinator-policy	sync	b068a684	ba54f3d0f50a17dd	Verified after Stage 6 Round 1 judge fixes	holds
 2027-01-01T05:02:41Z	surface-coordinator-policy	run	b068a684	ba54f3d0f50a17dd	exit 0, 1.4 s	holds
+2027-01-01T08:48:21Z	surface-coordinator-policy	mutate	e838bd55	43cb7d51c7d8e1a5	killed 18, survived 0, invalid 0. 18 planted. Report in verify/mutation/surface-coordinator-policy.txt	killed 18 of 18
+2027-01-01T08:48:27Z	surface-coordinator-policy	run	e838bd55	43cb7d51c7d8e1a5	exit 0, 37.8 s	holds
+2027-01-01T08:49:05Z	surface-coordination-matrix	run	e838bd55	92e52056b9127f2c	exit 0, 0.9 s	holds
+2027-01-01T08:49:06Z	private-no-leak	run	e838bd55	32f6dd7cdbe99483	exit 0, 6.3 s	holds
+2027-01-01T08:49:13Z	folder-app-flows	run	e838bd55	b45c65143cb2f6ce	exit 0, 0.9 s	holds
+2027-01-01T08:49:14Z	seam-sweep	run	e838bd55	29d83666bc4e550b	exit 0, 15.3 s	holds
+2027-01-01T08:49:39Z	surface-coordinator-policy	sync	e838bd55	43cb7d51c7d8e1a5	Round 2 fixes: LinkPreview zoom Coexist & Back hover Refuse, SpaceSwitch folder commit, duplicate draft preservation (18/18 mutations killed)	holds
+2027-01-01T08:49:39Z	surface-coordination-matrix	sync	e838bd55	92e52056b9127f2c	Round 2 fixes: LinkPreview zoom Coexist & Back hover Refuse, SpaceSwitch folder commit, duplicate draft preservation (18/18 mutations killed)	holds
+2027-01-01T08:49:39Z	private-no-leak	sync	e838bd55	32f6dd7cdbe99483	Round 2 fixes: LinkPreview zoom Coexist & Back hover Refuse, SpaceSwitch folder commit, duplicate draft preservation (18/18 mutations killed)	holds
+2027-01-01T08:49:39Z	folder-app-flows	sync	e838bd55	b45c65143cb2f6ce	Round 2 fixes: LinkPreview zoom Coexist & Back hover Refuse, SpaceSwitch folder commit, duplicate draft preservation (18/18 mutations killed)	holds
+2027-01-01T08:49:39Z	seam-sweep	sync	e838bd55	29d83666bc4e550b	Round 2 fixes: LinkPreview zoom Coexist & Back hover Refuse, SpaceSwitch folder commit, duplicate draft preservation (18/18 mutations killed)	holds
+2027-01-01T08:49:39Z	surface-coordinator-policy	run	e838bd55	43cb7d51c7d8e1a5	exit 0, 1.1 s	holds
