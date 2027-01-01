@@ -143,8 +143,18 @@ fn scenario_10_multi_overlay_teardown_race() {
     rt.frame(1.0 / 60.0);
     assert_state_invariants(&rt.state, "after confirm");
 
-    // Open Link Preview via real Event::LinkPreview and run rapid Cmd+T, Esc, Cmd+W, Shift+Cmd+T cascade
+    // Late Chromium Event::LinkPreview must be refused while confirm modal is open; once confirm
+    // is dismissed, Event::LinkPreview opens cleanly and survives rapid Cmd+T/Esc/Cmd+W/Shift+Cmd+T.
     let active = rt.state.b.current().active.unwrap();
+    rt.state.on_engine(
+        Event::LinkPreview { from: active.0, url: "https://example.com/late-refused".into(), private: false },
+        &mut tx,
+    );
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.confirm.is_some() && rt.state.link_preview.is_none(), "late LinkPreview refused under confirm");
+
+    press(&mut rt, Key::Escape);
+    assert!(rt.state.confirm.is_none());
     rt.state.on_engine(
         Event::LinkPreview { from: active.0, url: "https://example.com/article".into(), private: false },
         &mut tx,
@@ -181,14 +191,19 @@ fn scenario_10_multi_overlay_teardown_race() {
     });
     rt2.state.queued_moves.push_back(lointain::jars::MoveOp::Menu(tab_b, sp2));
 
-    // Trigger real Ctrl+Tab switcher from page focus (calls dismiss_confirm_quiet()):
-    // 1) While switcher is held active, poll_pending_move must NOT interrupt it with a new modal.
-    // 2) Once switcher closes (Escape), poll_pending_move must drain queued_moves so tab_b moves.
+    // 1) A late page Event::SwitcherStep must be refused while MoveBusy confirm is open.
     r2.borrow_mut().deliver(Event::SwitcherStep { reverse: false });
+    rt2.frame(1.0 / 60.0);
+    assert!(rt2.state.confirm.is_some() && !rt2.state.switcher.is_active(), "late SwitcherStep refused under MoveBusy confirm");
+
+    // 2) Dismissing MoveBusy confirm quietly via WindowUi Ctrl+Tab switcher:
+    //    - While switcher is held active, poll_pending_move must NOT interrupt it with a new modal.
+    //    - Once switcher closes (Escape), poll_pending_move must drain queued_moves so tab_b moves.
+    rt2.update(|s, tx| lointain::switcher::step(s, false, tx));
     for _ in 0..15 {
         rt2.frame(0.02);
     }
-    assert!(rt2.state.confirm.is_none(), "Ctrl+Tab switcher dismissed MoveBusy confirm");
+    assert!(rt2.state.confirm.is_none(), "WindowUi Ctrl+Tab switcher dismissed MoveBusy confirm");
     assert!(rt2.state.switcher.is_active(), "queued_moves must not interrupt an active Ctrl+Tab switcher");
     press(&mut rt2, Key::Escape);
     for _ in 0..4 {

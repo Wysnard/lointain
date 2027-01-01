@@ -75,6 +75,7 @@ pub mod state;
 #[cfg(feature = "tooling")]
 pub mod stories;
 pub mod suggest;
+pub mod surfaces;
 pub mod switcher;
 pub mod tab_menu;
 pub mod tab_numbers;

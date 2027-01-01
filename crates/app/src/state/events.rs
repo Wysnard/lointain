@@ -4,6 +4,8 @@ impl State {
     // ---- engine events ----------------------------------------------------------------------
 
     pub fn on_engine(&mut self, e: engine::Event, tx: &mut Tx) -> bool {
+        let prev_origin = std::mem::replace(&mut self.surface_origin, crate::surfaces::OpenOrigin::ChromiumEvent);
+        let dirty = (|| -> bool {
         use engine::Event as E;
         // Chromium's hidden extension manager page is no tab: its events go to the bridge. Nor is
         // the page that clears Chromium's history.
@@ -743,5 +745,8 @@ impl State {
             }
         }
         true
+        })();
+        self.surface_origin = prev_origin;
+        dirty
     }
 }

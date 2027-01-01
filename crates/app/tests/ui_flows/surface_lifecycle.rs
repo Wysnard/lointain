@@ -265,6 +265,7 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
     rt.state.renaming = Some((active_space, rune::TextEdit::new("Personal")));
     rt.state.creating_space = Some(rune::TextEdit::new("Draft"));
     rt.state.folder_editor = Some(lointain::state::FolderEditor {
+        space: active_space,
         folder: None,
         section: Section::Regular,
         initial_tabs: vec![],
@@ -907,10 +908,9 @@ fn focus_returns_after_escape_link_preview_overlay() {
 
 #[test]
 fn inline_rename_half_typed_text_commit_vs_discard() {
-    // Characterizes today's split behaviour when a person types a new Space name ("Zed") and then
-    // triggers another surface (B2 policy target: commit valid names consistently):
-    // - Clicking `site-info-button`, `new-space-button`, or a folder blur-commits "Zed".
-    // - Right-clicking a tab or receiving page `Event::Shortcut("bar.open")` discards "Zed".
+    // Verifies B2's consistent inline-editor policy when a person types a valid name ("Zed") and
+    // triggers another surface: every surface transition commits valid non-empty edits cleanly
+    // (cancelling quietly if empty) before opening the next surface.
     let setup = || {
         let (engine, replay) = Replay::shared(vec![]);
         let mut s = State::demo();
@@ -932,7 +932,7 @@ fn inline_rename_half_typed_text_commit_vs_discard() {
         (rt, replay, sp, active, fid)
     };
 
-    // Clicking `site-info-button` blur-commits "Zed".
+    // Clicking `site-info-button` commits "Zed".
     {
         let (mut rt, _replay, sp, _active, _fid) = setup();
         let r = rect_of(&rt, "site-info-button").expect("site-info-button");
@@ -941,7 +941,7 @@ fn inline_rename_half_typed_text_commit_vs_discard() {
         assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "clicking site-info commits half-typed Space name");
     }
 
-    // Clicking `new-space-button` blur-commits "Zed".
+    // Clicking `new-space-button` commits "Zed".
     {
         let (mut rt, _replay, sp, _active, _fid) = setup();
         let r = rect_of(&rt, "new-space-button").expect("new-space-button");
@@ -950,23 +950,433 @@ fn inline_rename_half_typed_text_commit_vs_discard() {
         assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "clicking new-space commits half-typed Space name");
     }
 
-    // Right-clicking a tab row discards "Zed" today (B2 target: commit before opening menu).
+    // Right-clicking a tab row commits "Zed" before opening `tab_menu`.
     {
         let (mut rt, _replay, sp, active, _fid) = setup();
-        let orig = rt.state.b.space(sp).unwrap().name.clone();
         right_click_key(&mut rt, &format!("tab-{}", active.0));
         assert!(rt.state.renaming.is_none() && rt.state.tab_menu.is_some());
-        assert_eq!(rt.state.b.space(sp).unwrap().name, orig, "right-clicking tab currently discards half-typed rename");
+        assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "right-clicking tab commits half-typed rename");
     }
 
-    // Page `Event::Shortcut("bar.open")` discards "Zed" today (B2 target: commit before opening bar).
+    // Page `Event::Shortcut("bar.open")` commits "Zed" before opening `bar`.
     {
         let (mut rt, replay, sp, _active, _fid) = setup();
-        let orig = rt.state.b.space(sp).unwrap().name.clone();
         replay.borrow_mut().deliver(Event::Shortcut("bar.open".into()));
         rt.frame(1.0 / 60.0);
         assert!(rt.state.renaming.is_none() && rt.state.bar.open);
-        assert_eq!(rt.state.b.space(sp).unwrap().name, orig, "page bar.open shortcut currently discards half-typed rename");
+        assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "page bar.open shortcut commits half-typed rename");
+    }
+
+    // Empty inline rename cancels quietly without changing Space name.
+    {
+        let (mut rt, replay, sp, _active, _fid) = setup();
+        let orig = rt.state.b.space(sp).unwrap().name.clone();
+        if let Some((_, edit)) = &mut rt.state.renaming {
+            *edit = rune::TextEdit::new("   ");
+        }
+        replay.borrow_mut().deliver(Event::Shortcut("bar.open".into()));
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.renaming.is_none() && rt.state.bar.open);
+        assert_eq!(rt.state.b.space(sp).unwrap().name, orig, "empty inline rename cancels quietly");
+    }
+}
+
+#[test]
+fn folder_editor_quiet_commit_duplicate_and_bulk_undo() {
+    let setup = || {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.bar_inline = true;
+        s.engine = engine;
+        let sp = s.b.active_space;
+        let fid = s.b.create_folder(sp, "Work", Section::Regular, &[]).unwrap();
+        let active = s.b.current().active.unwrap();
+        let rt = runtime_for(s, STANDARD);
+        (rt, replay, sp, active, fid)
+    };
+
+    // Non-empty folder rename commits before opening bar; empty new-folder cancels quietly.
+    {
+        let (mut rt, _replay, sp, _active, fid) = setup();
+        let mut tx = Tx::default();
+        rt.state.start_folder_editor(Some(fid), Section::Regular, vec![], &mut tx);
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Projects");
+        rt.state.open_bar(BarMode::NewTab, &mut tx);
+        assert!(rt.state.folder_editor.is_none() && rt.state.bar.open);
+        assert_eq!(rt.state.b.space(sp).unwrap().folder(fid).unwrap().name, "Projects");
+
+        let count_before = rt.state.b.space(sp).unwrap().folders.len();
+        rt.state.start_folder_editor(None, Section::Regular, vec![], &mut tx);
+        rt.state.open_bar(BarMode::NewTab, &mut tx);
+        assert!(rt.state.folder_editor.is_none() && rt.state.bar.open);
+        assert_eq!(rt.state.b.space(sp).unwrap().folders.len(), count_before, "empty new-folder editor cancels quietly");
+    }
+
+    // Duplicate folder name on same-Space Bar open keeps editor + typed draft + inline error open
+    // (never losing the draft or selected tabs); on SpaceSwitch or competing sidebar editor, closes
+    // cleanly and posts an accurate rename vs new-folder notice.
+    {
+        let (mut rt, _replay, sp, _active, fid) = setup();
+        let sp2 = rt.state.b.spaces[1].id;
+        let fid2 = rt.state.b.create_folder(sp, "Trains", Section::Regular, &[]).unwrap();
+        let mut tx = Tx::default();
+        let count_before = rt.state.b.space(sp).unwrap().folders.len();
+
+        // Same-Space `open_bar` while renaming "Trains" -> duplicate "Work": editor + draft stay.
+        rt.state.start_folder_editor(Some(fid2), Section::Regular, vec![], &mut tx);
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
+        rt.state.open_bar(BarMode::NewTab, &mut tx);
+        assert!(rt.state.bar.open);
+        let ed = rt.state.folder_editor.as_ref().expect("duplicate draft stays open behind Bar");
+        assert_eq!(ed.input.text, "Work");
+        assert!(ed.error.is_some(), "duplicate draft surfaces inline error");
+        assert_eq!(rt.state.b.space(sp).unwrap().folders.len(), count_before);
+        assert_eq!(rt.state.b.space(sp).unwrap().folder(fid2).unwrap().name, "Trains");
+        rt.state.close_bar(&mut tx);
+
+        // Switching Space with duplicate rename closes editor (no cross-Space leak) and notifies
+        // "Name not changed — “Work” already exists".
+        rt.state.switch_space(sp2);
+        assert!(rt.state.folder_editor.is_none());
+        let notice = rt.state.visible_toast().expect("duplicate rename on SpaceSwitch must notify");
+        assert!(
+            notice.message.contains("Name not changed") && notice.message.contains("Work"),
+            "got: {}",
+            notice.message
+        );
+
+        // Competing sidebar editor (new folder duplicate "Work" -> Space rename) closes editor and
+        // notifies "Folder not saved — “Work” already exists".
+        rt.state.switch_space(sp);
+        rt.state.start_folder_editor(None, Section::Regular, vec![], &mut tx);
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
+        rt.state.start_space_rename(sp, &mut tx);
+        assert!(rt.state.folder_editor.is_none() && rt.state.renaming.is_some());
+        let notice2 = rt.state.visible_toast().expect("duplicate new folder must notify");
+        assert!(
+            notice2.message.contains("Folder not saved") && notice2.message.contains("Work"),
+            "got: {}",
+            notice2.message
+        );
+        let _ = fid;
+    }
+
+    // Quiet folder commit with `initial_tabs` preserves targeted `BulkCreateFolder` Undo.
+    {
+        let (mut rt, _replay, _sp, active, _fid) = setup();
+        let mut tx = Tx::default();
+        rt.state.start_folder_editor(None, Section::Regular, vec![active], &mut tx);
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Grouped");
+        rt.state.open_bar(BarMode::NewTab, &mut tx);
+        assert!(rt.state.folder_editor.is_none() && rt.state.bar.open);
+        assert!(
+            matches!(rt.state.undo.as_ref().map(|u| &u.kind), Some(lointain::drag::UndoKind::BulkCreateFolder { .. })),
+            "quiet folder commit with initial_tabs must preserve BulkCreateFolder targeted undo"
+        );
+    }
+}
+
+#[test]
+fn creating_space_typed_draft_cancels_cleanly_on_replacement() {
+    // Typed "Draft" in `creating_space` cancels quietly on every replacement (zero phantom Spaces,
+    // no active-space switch, and the requested surface opens cleanly on the original Space/tab).
+    let new_space_draft = || {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.bar_inline = true;
+        s.engine = engine;
+        let sp = s.b.active_space;
+        let _fid = s.b.create_folder(sp, "Work", Section::Regular, &[]).unwrap();
+        let active = s.b.current().active.unwrap();
+        if let Some(t) = s.b.tab_mut(active) {
+            t.loading = false;
+        }
+        s.secure.insert(active, true);
+        s.seed_zoom(125, true, true, false);
+        let mut rt = runtime_for(s, STANDARD);
+        rt.update(|s, tx| s.start_new_space(tx));
+        rt.state.creating_space = Some(rune::TextEdit::new("Draft"));
+        rt.frame(1.0 / 60.0);
+        let spaces_before = rt.state.b.spaces.len();
+        (rt, replay, sp, active, spaces_before)
+    };
+
+    // 1. Site info opens on the original tab; zero phantom Spaces.
+    {
+        let (mut rt, _replay, sp, active, spaces_before) = new_space_draft();
+        let r = rect_of(&rt, "site-info-button").expect("site-info-button");
+        click_point(&mut rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+        assert!(rt.state.creating_space.is_none() && rt.state.site_info.is_some());
+        assert_eq!(rt.state.b.spaces.len(), spaces_before);
+        assert_eq!(rt.state.b.active_space, sp);
+        assert_eq!(rt.state.b.current().active, Some(active));
+    }
+    // 2. Right-click tab opens tab_menu on the original tab; zero phantom Spaces.
+    {
+        let (mut rt, _replay, sp, active, spaces_before) = new_space_draft();
+        right_click_key(&mut rt, &format!("tab-{}", active.0));
+        assert!(rt.state.creating_space.is_none() && rt.state.tab_menu.is_some());
+        assert_eq!(rt.state.b.spaces.len(), spaces_before);
+        assert_eq!(rt.state.b.active_space, sp);
+    }
+    // 3. Page ZoomMenu opens zoom_popover on the original tab; zero phantom Spaces.
+    {
+        let (mut rt, replay, sp, active, spaces_before) = new_space_draft();
+        replay.borrow_mut().deliver(Event::ZoomMenu { tab: active.0 });
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.creating_space.is_none() && rt.state.zoom_popover.is_some());
+        assert_eq!(rt.state.b.spaces.len(), spaces_before);
+        assert_eq!(rt.state.b.active_space, sp);
+    }
+    // 4. Folder editor carrying a chosen tab saves 1 folder in the original Space; zero phantom Spaces.
+    {
+        let (mut rt, _replay, sp, active, spaces_before) = new_space_draft();
+        let folders_before = rt.state.b.space(sp).unwrap().folders.len();
+        let mut tx = Tx::default();
+        rt.state.start_folder_editor(None, Section::Regular, vec![active], &mut tx);
+        assert!(rt.state.creating_space.is_none() && rt.state.folder_editor.is_some());
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Carried");
+        assert!(rt.state.commit_folder_editor(&mut tx));
+        assert_eq!(rt.state.b.spaces.len(), spaces_before);
+        assert_eq!(rt.state.b.active_space, sp);
+        assert_eq!(rt.state.b.space(sp).unwrap().folders.len(), folders_before + 1);
+    }
+    // 5. Command Bar Edit opens with the original tab's URL; zero phantom Spaces.
+    {
+        let (mut rt, _replay, sp, active, spaces_before) = new_space_draft();
+        let expected_url = rt.state.b.tab(active).unwrap().url.clone();
+        let mut tx = Tx::default();
+        rt.state.open_bar(BarMode::Edit, &mut tx);
+        assert!(rt.state.creating_space.is_none() && rt.state.bar.open);
+        assert_eq!(rt.state.bar.query.text, expected_url);
+        assert_eq!(rt.state.b.spaces.len(), spaces_before);
+        assert_eq!(rt.state.b.active_space, sp);
+    }
+}
+
+#[test]
+fn app_quit_and_non_surface_page_shortcuts_work_under_modals_while_surface_opens_refuse() {
+    // 1. `Event::Shortcut("app.quit")` (⌘Q and process-end `ask_quit`) MUST succeed under every
+    //    page-covering modal: Bar, Find, Confirm, Switcher, TabMenu, PageMenu (6/6).
+    for label in ["bar", "find", "confirm", "switcher", "tab_menu", "page_menu"] {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let active = rt.state.b.current().active.unwrap();
+        let sp = rt.state.b.active_space;
+        let mut tx = Tx::default();
+        match label {
+            "bar" => rt.state.open_bar(BarMode::NewTab, &mut tx),
+            "find" => lointain::find::open(&mut rt.state, &mut tx),
+            "confirm" => assert!(rt.state.open_archive_space_popup(sp, None, &mut tx)),
+            "switcher" => {
+                lointain::switcher::step(&mut rt.state, false, &mut tx);
+                rt.frame(0.0);
+                rt.frame(0.25);
+            }
+            "tab_menu" => rt.state.press_space_name("space-name", Some([10.0, 88.0, 200.0, 28.0]), &mut tx),
+            "page_menu" => assert!(rt.state.open_page_menu(page_menu_at(88, active.0), &mut tx)),
+            _ => unreachable!(),
+        }
+        assert!(rt.state.has_page_covering_modal(), "{label} should be active before app.quit");
+        replay.borrow_mut().deliver(Event::Shortcut("app.quit".into()));
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.quitting, "Event::Shortcut(\"app.quit\") must quit while {label} is open");
+    }
+
+    // 2. With Find open, non-surface page shortcuts (`tab.next`, `page.reload`, `page.zoom_in`,
+    //    `tab.close`) still run, while page-sent surface opens (`bar.edit`, `folder.new_regular`,
+    //    `sidebar.focus`, `space.rename`, `space.let_go`) are refused by `prepare_open`.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let first = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| lointain::find::open(s, tx));
+        assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find);
+
+        // Refused surface-opening page shortcuts leave Find open and open nothing else.
+        for cmd in ["bar.edit", "folder.new_regular", "sidebar.focus", "space.rename", "space.let_go"] {
+            replay.borrow_mut().deliver(Event::Shortcut(cmd.into()));
+            rt.frame(1.0 / 60.0);
+            assert!(
+                rt.state.bar.open && rt.state.bar.mode == BarMode::Find
+                    && rt.state.folder_editor.is_none()
+                    && !rt.state.sidebar_keys.is_on()
+                    && rt.state.renaming.is_none()
+                    && rt.state.confirm.is_none(),
+                "late Chromium shortcut {cmd} must be refused while Find is open"
+            );
+        }
+
+        // Non-surface page commands execute cleanly while Find is open.
+        replay.borrow_mut().deliver(Event::Shortcut("page.reload".into()));
+        rt.frame(1.0 / 60.0);
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::Reload(t) if *t == first.0)), "page.reload works under Find");
+
+        replay.borrow_mut().deliver(Event::Shortcut("page.zoom_in".into()));
+        rt.frame(1.0 / 60.0);
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::Zoom { tab, dir: 1 } if *tab == first.0)), "page.zoom_in steps zoom under Find");
+        assert!(rt.state.zoom_popover.is_none(), "zoom_popover stays closed while Find is open");
+
+        replay.borrow_mut().deliver(Event::Shortcut("tab.next".into()));
+        rt.frame(1.0 / 60.0);
+        assert_ne!(rt.state.b.current().active, Some(first), "tab.next advances tab under Find");
+
+        let tabs_before = rt.state.b.current().ordered().count();
+        replay.borrow_mut().deliver(Event::Shortcut("tab.close".into()));
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.b.current().ordered().count(), tabs_before - 1, "tab.close closes tab under Find");
+    }
+}
+
+#[test]
+fn hovering_back_arrow_while_typing_in_inline_editors_keeps_editor_and_full_name() {
+    let setup = || {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.bar_inline = true;
+        s.engine = engine;
+        let sp = s.b.active_space;
+        let active = s.b.current().active.unwrap();
+        s.nav.entry(active).or_default().back = true;
+        let rt = runtime_for(s, STANDARD);
+        (rt, replay, sp, active)
+    };
+
+    // 1. New Space: type "Dra", rest pointer on Back >350ms, type "ft", press Enter -> creates "Draft".
+    {
+        let (mut rt, _replay, _sp, active) = setup();
+        let spaces_before = rt.state.b.spaces.len();
+        rt.update(|s, tx| s.start_new_space(tx));
+        rt.frame(1.0 / 60.0);
+        type_text(&mut rt, "Dra");
+        let back = rect_of(&rt, "nav-back").expect("nav-back");
+        rt.pointer_move(back[0] + back[2] * 0.5, back[1] + back[3] * 0.5);
+        rt.frame(1.0 / 60.0);
+        rt.frame(0.45);
+        assert!(rt.state.creating_space.is_some(), "hovering Back must not close creating_space");
+        assert!(!rt.state.nav_history.is_open() && rt.state.nav_history.pending_open.is_none());
+        type_text(&mut rt, "ft");
+        press(&mut rt, Key::Enter);
+        assert!(rt.state.creating_space.is_none());
+        assert_eq!(rt.state.b.spaces.len(), spaces_before + 1);
+        assert_eq!(rt.state.b.current().name, "Draft");
+        assert_ne!(rt.state.b.current().active, Some(active));
+    }
+
+    // 2. New Folder: type "Recip", rest pointer on Back >350ms, type "es", press Enter -> saves "Recipes".
+    {
+        let (mut rt, _replay, sp, _active) = setup();
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.frame(1.0 / 60.0);
+        type_text(&mut rt, "Recip");
+        let back = rect_of(&rt, "nav-back").expect("nav-back");
+        rt.pointer_move(back[0] + back[2] * 0.5, back[1] + back[3] * 0.5);
+        rt.frame(1.0 / 60.0);
+        rt.frame(0.45);
+        assert!(rt.state.folder_editor.is_some(), "hovering Back must not close folder_editor");
+        assert!(!rt.state.nav_history.is_open() && rt.state.nav_history.pending_open.is_none());
+        type_text(&mut rt, "es");
+        press(&mut rt, Key::Enter);
+        assert!(rt.state.folder_editor.is_none());
+        assert!(rt.state.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Recipes"));
+    }
+
+    // 3. Space Rename: type "PersonalX", rest pointer on Back >350ms, type "Y", press Enter -> saves "PersonalXY".
+    {
+        let (mut rt, _replay, sp, _active) = setup();
+        rt.update(|s, tx| s.start_space_rename(sp, tx));
+        rt.frame(1.0 / 60.0);
+        type_text(&mut rt, "PersonalX");
+        let back = rect_of(&rt, "nav-back").expect("nav-back");
+        rt.pointer_move(back[0] + back[2] * 0.5, back[1] + back[3] * 0.5);
+        rt.frame(1.0 / 60.0);
+        rt.frame(0.45);
+        assert!(rt.state.renaming.is_some(), "hovering Back must not close renaming");
+        assert!(!rt.state.nav_history.is_open() && rt.state.nav_history.pending_open.is_none());
+        type_text(&mut rt, "Y");
+        press(&mut rt, Key::Enter);
+        assert!(rt.state.renaming.is_none());
+        assert_eq!(rt.state.b.space(sp).unwrap().name, "PersonalXY");
+    }
+}
+
+#[test]
+fn clicking_tab_commits_typed_folder_and_new_space_shortcut_obeys_space_switch_boundary() {
+    // 1. Clicking another tab while typing a folder name commits the folder (never lost silently),
+    //    and cancels a typed New Space draft cleanly with zero phantom Spaces.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp = rt.state.b.active_space;
+        let active = rt.state.b.current().active.unwrap();
+        let other = rt.state.b.current().tabs.iter().copied().find(|&t| t != active).unwrap();
+
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.frame(1.0 / 60.0);
+        type_text(&mut rt, "Recip");
+        let other_rect = rect_of(&rt, &format!("tab-{}", other.0)).expect("other tab rect");
+        click_point(&mut rt, other_rect[0] + other_rect[2] * 0.5, other_rect[1] + other_rect[3] * 0.5);
+        assert!(rt.state.folder_editor.is_none());
+        assert_eq!(rt.state.b.current().active, Some(other));
+        assert!(
+            rt.state.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Recip"),
+            "clicking another tab must save valid typed folder name"
+        );
+
+        let spaces_before = rt.state.b.spaces.len();
+        rt.update(|s, tx| s.start_new_space(tx));
+        rt.frame(1.0 / 60.0);
+        type_text(&mut rt, "Draft");
+        let active_rect = rect_of(&rt, &format!("tab-{}", active.0)).expect("active tab rect");
+        click_point(&mut rt, active_rect[0] + active_rect[2] * 0.5, active_rect[1] + active_rect[3] * 0.5);
+        assert!(rt.state.creating_space.is_none());
+        assert_eq!(rt.state.b.spaces.len(), spaces_before, "clicking tab cancels creating_space with zero phantom Spaces");
+        assert_eq!(rt.state.b.current().active, Some(active));
+    }
+
+    // 2. `⌘N` (`Action::NewSpace`) obeys `Boundary::SpaceSwitch`: closes Confirm, and Find stays as the bar does.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let sp = rt.state.b.active_space;
+        let spaces_before = rt.state.b.spaces.len();
+        rt.update(|s, tx| {
+            assert!(s.open_archive_space_popup(sp, None, tx));
+        });
+        assert!(rt.state.confirm.is_some());
+        rt.update(|s, tx| s.run(lointain_core::commands::Action::NewSpace, tx));
+        assert!(rt.state.confirm.is_none(), "NewSpace must dismiss open Confirm via Boundary::SpaceSwitch");
+        assert_eq!(rt.state.b.spaces.len(), spaces_before + 1);
+        assert_ne!(rt.state.b.active_space, sp);
+
+        // Find stays open, and lets the page it searched go (StopFinding).
+        rt.state.switch_space(sp);
+        let tab = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| lointain::find::open(s, tx));
+        type_text(&mut rt, "abc");
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find);
+        // Straight into a Space with a page: the same words are searched there at once.
+        let work = rt.state.b.spaces.iter().find(|s| s.id != sp && s.active.is_some()).map(|s| s.id).unwrap();
+        let from = replay.borrow().sent.len();
+        rt.state.switch_space(work);
+        rt.frame(1.0 / 60.0);
+        let there = rt.state.b.current().active.unwrap();
+        assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find, "Find stays open when the Space changes");
+        assert!(
+            replay.borrow().sent[from..].iter().any(|c| matches!(c, Command::Find { tab: t, text, .. } if *t == there.0 && text == "abc")),
+            "Find must search the page of the Space it is now over"
+        );
+        rt.state.switch_space(sp);
+        rt.frame(1.0 / 60.0);
+
+        rt.update(|s, tx| s.run(lointain_core::commands::Action::NewSpace, tx));
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find, "Find stays open in the new Space");
+        assert_eq!(rt.state.find.tab, None, "with no page there to search");
+        assert!(
+            replay.borrow().sent.iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.0)),
+            "the page left behind must not keep its highlights"
+        );
     }
 }
 
@@ -1207,6 +1617,7 @@ fn space_tab_switch_and_private_boundary_teardown() {
         rt.state.seed_zoom(125, true, true, true);
         rt.state.renaming = Some((sp, rune::TextEdit::new("Personal")));
         rt.state.folder_editor = Some(lointain::state::FolderEditor {
+            space: sp,
             folder: None,
             section: Section::Regular,
             initial_tabs: vec![],
@@ -1216,7 +1627,11 @@ fn space_tab_switch_and_private_boundary_teardown() {
 
         rt.state.select(other);
         assert!(rt.state.link_preview.is_none() && rt.state.page_menu.is_none() && rt.state.zoom_popover.is_none() && rt.state.renaming.is_none());
-        assert!(rt.state.folder_editor.is_some(), "CHARACTERIZED B2 TARGET: State::select forgets folder_editor");
+        assert!(rt.state.folder_editor.is_none(), "Boundary::TabSwitch cleanly closes folder_editor");
+        assert!(
+            rt.state.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Draft"),
+            "Boundary::TabSwitch commits valid non-empty folder name instead of silently discarding it"
+        );
         let r = replay.borrow();
         assert!(r.sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == lp_key)));
         assert!(r.sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 41 })));
@@ -1232,6 +1647,7 @@ fn space_tab_switch_and_private_boundary_teardown() {
         let sp2 = rt.state.b.spaces[1].id;
         rt.state.peek.show_sticky();
         rt.state.folder_editor = Some(lointain::state::FolderEditor {
+            space: sp1,
             folder: None,
             section: Section::Regular,
             initial_tabs: vec![],
@@ -1242,21 +1658,26 @@ fn space_tab_switch_and_private_boundary_teardown() {
 
         rt.state.switch_space(sp2);
         assert!(rt.state.folder_editor.is_none());
+        assert!(
+            rt.state.b.space(sp1).unwrap().folders.iter().any(|f| f.name == "Folder"),
+            "Boundary::SpaceSwitch commits valid typed folder name into the prior Space before switching"
+        );
         assert!(rt.state.peek.is_visible(), "switch_space preserves peek by design");
-        assert!(rt.state.confirm.is_some(), "CHARACTERIZED B2 TARGET: switch_space does not call dismiss_confirm_quiet()");
+        assert!(rt.state.confirm.is_none(), "Boundary::SpaceSwitch quietly dismisses confirm");
     }
 
-    // 3. `open_private()` vs `end_private()` (clean non-stacked checks + next-frame `settle_focus`).
+    // 3. `open_private()` vs `end_private()` (synchronous boundary teardown via `surfaces.rs`).
     {
         let (engine, replay) = Replay::shared(vec![]);
         let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
         let active = rt.state.b.current().active.unwrap();
         let mut tx = Tx::default();
         rt.state.open_link_preview(Some(active), "https://normal.example/doc", false, &mut tx);
+        let normal_lp_key = rt.state.link_preview.as_ref().unwrap().key;
         rt.state.open_private();
         assert!(rt.state.b.in_private());
-        assert!(rt.state.link_preview.is_some(), "CHARACTERIZED B2 TARGET: open_private forgets close_link_preview_quiet()");
-        rt.state.close_link_preview_quiet();
+        assert!(rt.state.link_preview.is_none(), "Boundary::OpenPrivate quietly closes link_preview");
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == normal_lp_key)));
 
         // Private Find + private LinkPreview wiped cleanly by `end_private()`.
         rt.state.open_tab("https://secret.example/");
@@ -1268,23 +1689,20 @@ fn space_tab_switch_and_private_boundary_teardown() {
         assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == priv_lp_key)));
 
         // Clean separate `page_menu` + `end_private()` check:
-        // Synchronously `end_private()` omits `dismiss_page_menu_quiet()`, leaving `page_menu`
-        // open until the very next frame when `page_menu::settle_focus` sees its tab disappeared
-        // and closes it + emits `PageMenuCancel`.
+        // Synchronously tears down `page_menu` and emits `PageMenuCancel { req: 99 }` immediately
+        // without waiting for next-frame `page_menu::settle_focus`.
         rt.state.open_private();
         rt.state.open_tab("https://secret2.example/");
         let priv_tab2 = rt.state.b.current().active.unwrap();
         assert!(rt.state.open_page_menu(page_menu_at(99, priv_tab2.0), &mut tx));
         rt.state.end_private();
         assert!(
-            rt.state.page_menu.is_some(),
-            "CHARACTERIZED B2 TARGET: end_private does not synchronously call dismiss_page_menu_quiet()"
+            rt.state.page_menu.is_none(),
+            "Boundary::EndPrivate synchronously dismisses page_menu"
         );
-        rt.frame(1.0 / 60.0);
-        assert!(rt.state.page_menu.is_none(), "next-frame page_menu::settle_focus closes orphaned private page_menu");
         assert!(
             replay.borrow().sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 99 })),
-            "next-frame settle_focus sends PageMenuCancel for orphaned private page_menu"
+            "Boundary::EndPrivate synchronously emits PageMenuCancel"
         );
     }
 }
@@ -1309,6 +1727,7 @@ fn supporting_surfaces_coexistence_and_teardown() {
         rt.state.tab_selection.tabs.insert(tab);
         rt.state.tab_selection.space = Some(sp);
         rt.state.folder_editor = Some(lointain::state::FolderEditor {
+            space: sp,
             folder: None,
             section: Section::Regular,
             initial_tabs: vec![],
@@ -1453,5 +1872,366 @@ fn supporting_surfaces_coexistence_and_teardown() {
         rt.state.reports.card.as_mut().unwrap().note = rune::TextEdit::new("");
         assert!(lointain::report::on_window_key(&mut rt.state, &ev, &mut tx));
         assert!(rt.state.reports.card.is_none(), "unwritten report card closes on Escape");
+    }
+}
+
+// ---- Round 1 judge regressions: selection + folder commit, re-open, drawer, late Space keys -----
+
+#[test]
+fn folder_editor_with_tab_selection_preserves_selection_for_tab_menu_and_move_button() {
+    // 1. 3 selected tabs + New folder + typed "Trip" + right-click one selected tab:
+    //    folder "Trip" saves with all 3 tabs AND the "3 selected tabs" context menu opens.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp = rt.state.b.active_space;
+        let tabs: Vec<_> = rt.state.b.current().tabs.iter().copied().take(3).collect();
+        assert!(tabs.len() >= 2, "demo space needs >= 2 regular tabs");
+        for &t in &tabs {
+            rt.state.tab_selection.tabs.insert(t);
+        }
+        rt.state.tab_selection.space = Some(sp);
+        rt.update(|s, tx| s.start_folder_from_selection(tx));
+        rt.state.folder_editor.as_mut().expect("folder_editor open").input = rune::TextEdit::new("Trip");
+        rt.frame(1.0 / 60.0);
+
+        let key = format!("tab-{}", tabs[0].0);
+        let r = rect_of(&rt, &key).expect("selected tab rect");
+        let (x, y) = (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+        rt.pointer_move(x, y);
+        rt.secondary_down(x, y);
+        rt.secondary_up(x, y);
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+
+        assert!(rt.state.folder_editor.is_none(), "folder editor committed on right-click");
+        assert!(
+            rt.state.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Trip"),
+            "folder 'Trip' must be saved"
+        );
+        let menu = rt.state.tab_menu.as_ref().expect("selection tab_menu must open after right-click");
+        assert_eq!(menu.target, lointain::tab_menu::MenuTarget::Selection);
+        assert_eq!(rt.state.ordered_selected_tabs().len(), tabs.len(), "selection stays intact for the menu");
+    }
+
+    // 2. 3 selected tabs + New folder + typed "Trip" + tray Move button:
+    //    folder "Trip" saves AND the MoveToSpace menu opens with target Spaces.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp = rt.state.b.active_space;
+        let tabs: Vec<_> = rt.state.b.current().tabs.iter().copied().take(3).collect();
+        for &t in &tabs {
+            rt.state.tab_selection.tabs.insert(t);
+        }
+        rt.state.tab_selection.space = Some(sp);
+        rt.update(|s, tx| s.start_folder_from_selection(tx));
+        rt.state.folder_editor.as_mut().expect("folder_editor open").input = rune::TextEdit::new("Trip");
+        rt.frame(1.0 / 60.0);
+
+        rt.update(|s, tx| s.open_selection_move_menu(tx));
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+
+        assert!(rt.state.folder_editor.is_none(), "folder editor committed on Move button");
+        assert!(
+            rt.state.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Trip"),
+            "folder 'Trip' must be saved"
+        );
+        let menu = rt.state.tab_menu.as_ref().expect("MoveToSpace menu must open");
+        assert_eq!(menu.target, lointain::tab_menu::MenuTarget::Selection);
+        assert_eq!(menu.section, lointain::tab_menu::Section::MoveToSpace);
+    }
+
+    // 3. Re-triggering the same New folder action preserves the typed name; starting a different
+    //    folder editor commits the open draft first instead of discarding it.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp = rt.state.b.active_space;
+        let tabs: Vec<_> = rt.state.b.current().tabs.iter().copied().take(2).collect();
+        for &t in &tabs {
+            rt.state.tab_selection.tabs.insert(t);
+        }
+        rt.state.tab_selection.space = Some(sp);
+        rt.update(|s, tx| s.start_folder_from_selection(tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Trip");
+
+        // Pressing New folder again with the same selection keeps "Trip" intact.
+        rt.update(|s, tx| s.start_folder_from_selection(tx));
+        assert_eq!(rt.state.folder_editor.as_ref().unwrap().input.text, "Trip");
+
+        // Opening a different folder editor (Kept section, empty initial_tabs) commits "Trip" first.
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Kept, vec![], tx));
+        assert!(
+            rt.state.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Trip"),
+            "prior typed folder 'Trip' must be committed before opening a different folder editor"
+        );
+        assert_eq!(rt.state.folder_editor.as_ref().unwrap().section, Section::Kept);
+        assert_eq!(rt.state.folder_editor.as_ref().unwrap().input.text, "");
+    }
+}
+
+#[test]
+fn downloads_drawer_coexistence_and_late_space_shortcuts_under_confirm() {
+    // 1. DownloadsDrawer coexists with Bar, Confirm, and LinkPreview; replaces sidebar popovers
+    //    and TabMenu; and is dismissed when SidebarKeys opens.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        let sp = rt.state.b.active_space;
+
+        // Opening DownloadsDrawer while Bar / Confirm / LinkPreview are active leaves them open.
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.update(|s, tx| s.open_downloads_drawer(tx));
+        assert!(rt.state.bar.open && rt.state.downloads_drawer.open);
+        rt.update(|s, tx| s.close_bar(tx));
+
+        // Opening DownloadsDrawer dismisses TabMenu and SiteInfo.
+        rt.state.downloads_drawer.open = false;
+        rt.update(|s, tx| s.toggle_site_info(tx));
+        assert!(rt.state.site_info.is_some());
+        rt.update(|s, tx| s.open_downloads_drawer(tx));
+        assert!(rt.state.downloads_drawer.open && rt.state.site_info.is_none());
+
+        // Opening Bar, Confirm, LinkPreview while DownloadsDrawer is open keeps DownloadsDrawer open.
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        assert!(rt.state.downloads_drawer.open && rt.state.bar.open);
+        rt.update(|s, tx| {
+            assert!(s.open_archive_space_popup(sp, None, tx));
+        });
+        assert!(rt.state.downloads_drawer.open && rt.state.confirm.is_some());
+        rt.update(|s, tx| {
+            let _ = s.cancel_confirm(tx);
+        });
+        rt.update(|s, tx| s.open_link_preview(Some(tab), "https://example.org/dl", false, tx));
+        assert!(rt.state.downloads_drawer.open && rt.state.link_preview.is_some());
+
+        // Opening SidebarKeys dismisses DownloadsDrawer.
+        rt.update(|s, tx| sidebar_keys::toggle(s, tx));
+        assert!(rt.state.sidebar_keys.is_on() && !rt.state.downloads_drawer.open);
+    }
+
+    // 2. Late Chromium Space/session shortcuts while Confirm is open must NOT dismiss Confirm or
+    //    switch Space/Private, while `app.quit` still quits immediately.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp0 = rt.state.b.active_space;
+        let spaces_before = rt.state.b.spaces.len();
+        rt.update(|s, tx| {
+            assert!(s.open_archive_space_popup(sp0, None, tx));
+        });
+        assert!(rt.state.confirm.is_some());
+
+        for cmd in ["space.next", "space.prev", "space.new", "space.1", "space.2", "private.open", "space.delete"] {
+            rt.update(|s, tx| {
+                let _ = s.on_engine(Event::Shortcut(cmd.into()), tx);
+            });
+            assert!(rt.state.confirm.is_some(), "late page {cmd} must not close Confirm");
+            assert_eq!(rt.state.b.active_space, sp0, "late page {cmd} must not switch Space");
+            assert_eq!(rt.state.b.spaces.len(), spaces_before, "late page {cmd} must not create a Space");
+            assert!(!rt.state.b.in_private(), "late page {cmd} must not enter Private");
+        }
+
+        // `app.quit` STILL works immediately under Confirm.
+        rt.update(|s, tx| {
+            let _ = s.on_engine(Event::Shortcut("app.quit".into()), tx);
+        });
+        assert!(rt.state.quitting, "app.quit must still work under Confirm");
+    }
+}
+
+#[test]
+fn link_preview_survives_zoom_and_back_hover_and_space_switch_commits_folder_draft() {
+    // 1. Pressing ⌘= (page.zoom_in) while LinkPreview is open keeps LinkPreview open (no CloseTab)
+    //    and shows ZoomPopover beside it.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let active = rt.state.b.current().active.unwrap();
+        rt.state.nav.entry(active).or_default().back = true;
+        rt.state.seed_zoom(100, true, true, false);
+        rt.update(|s, tx| s.open_link_preview(Some(active), "https://example.org/article", false, tx));
+        let lp_key = rt.state.link_preview.as_ref().expect("link_preview open").key;
+        replay.borrow_mut().sent.clear();
+
+        rt.update(|s, tx| s.shortcut("page.zoom_in", tx));
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.link_preview.is_some(), "⌘= must keep LinkPreview open");
+        assert!(rt.state.zoom_popover.is_some(), "⌘= reveals ZoomPopover beside LinkPreview");
+        assert!(
+            !replay.borrow().sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == lp_key)),
+            "⌘= must NOT send CloseTab for LinkPreview"
+        );
+    }
+
+    // 2. Resting the pointer on Back for >350ms while LinkPreview is open refuses NavHistory and
+    //    keeps LinkPreview open (no CloseTab).
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let active = rt.state.b.current().active.unwrap();
+        rt.state.nav.entry(active).or_default().back = true;
+        rt.update(|s, tx| s.open_link_preview(Some(active), "https://example.org/read", false, tx));
+        let lp_key = rt.state.link_preview.as_ref().expect("link_preview open").key;
+        replay.borrow_mut().sent.clear();
+
+        let back = rect_of(&rt, "nav-back").expect("nav-back");
+        rt.pointer_move(back[0] + back[2] * 0.5, back[1] + back[3] * 0.5);
+        rt.frame(1.0 / 60.0);
+        rt.frame(0.45);
+        assert!(rt.state.link_preview.is_some(), "hovering Back must keep LinkPreview open");
+        assert!(!rt.state.nav_history.is_open() && rt.state.nav_history.pending_open.is_none());
+        assert!(
+            !replay.borrow().sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == lp_key)),
+            "hovering Back must NOT send CloseTab for LinkPreview"
+        );
+    }
+
+    // 3. Typing a folder name with selected tabs (or renaming an existing folder) and clicking
+    //    another Space saves the folder in the original Space before switching; OpenPrivate still
+    //    cancels quietly without leaking into Private.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp1 = rt.state.b.spaces[0].id;
+        let sp2 = rt.state.b.spaces[1].id;
+        let tabs: Vec<_> = rt.state.b.current().tabs.iter().copied().take(2).collect();
+        for &t in &tabs {
+            rt.state.tab_selection.tabs.insert(t);
+        }
+        rt.state.tab_selection.space = Some(sp1);
+        rt.update(|s, tx| s.start_folder_from_selection(tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Trip");
+
+        rt.state.switch_space(sp2);
+        assert_eq!(rt.state.b.active_space, sp2);
+        assert!(rt.state.folder_editor.is_none());
+        assert!(
+            rt.state.b.space(sp1).unwrap().folders.iter().any(|f| f.name == "Trip"),
+            "switching Space must commit valid typed folder into original Space"
+        );
+        let note = rt.state.toast.active().map(|t| t.message.as_str()).unwrap_or("");
+        assert!(
+            note.contains("Folder saved in"),
+            "SpaceSwitch folder commit toast must name which Space received the folder, got: {note:?}"
+        );
+
+        // Entering Private with a typed folder cancels quietly (never creates folder across private boundary).
+        rt.state.switch_space(sp1);
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("PrivateCancel");
+        rt.state.open_private();
+        assert!(rt.state.b.in_private() && rt.state.folder_editor.is_none());
+        assert!(
+            !rt.state.b.space(sp1).unwrap().folders.iter().any(|f| f.name == "PrivateCancel"),
+            "OpenPrivate must cancel folder editor quietly"
+        );
+    }
+}
+
+#[test]
+fn archive_and_restore_space_commit_folder_in_original_space_and_keep_undo() {
+    // 1. Bringing an archived Space back from the shelf while typing a folder name (both plain
+    //    and with selected tabs) saves the folder into the ORIGINAL Space (never the restored
+    //    Space) and leaves the restored Space's Undo intact and working.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp_personal = rt.state.b.spaces[0].id;
+        let sp_kyoto = rt.state.b.new_space("Kyoto");
+        rt.state.switch_space(sp_personal);
+        rt.state.archive_space(sp_kyoto);
+        let archive_id = rt.state.b.archived.iter().find(|a| a.name == "Kyoto").expect("Kyoto archived").id;
+
+        // 1a. Plain typed folder name in Personal, then restore Kyoto.
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Trip");
+        rt.state.restore_archived_space(archive_id);
+
+        let restored_id = rt.state.b.active_space;
+        assert_eq!(rt.state.b.space(restored_id).unwrap().name, "Kyoto");
+        assert!(rt.state.folder_editor.is_none());
+        assert!(
+            rt.state.b.space(sp_personal).unwrap().folders.iter().any(|f| f.name == "Trip"),
+            "typed folder must be saved in Personal, not Kyoto"
+        );
+        assert!(
+            !rt.state.b.space(restored_id).unwrap().folders.iter().any(|f| f.name == "Trip"),
+            "restored Space Kyoto must NOT receive Personal's typed folder"
+        );
+        assert!(
+            rt.state.toast.active().is_some_and(|t| t.message == "Kyoto restored"),
+            "Kyoto restored notice must show"
+        );
+        assert!(rt.state.can_undo_move(), "Kyoto restored notice must keep its Undo button");
+        rt.state.undo_move();
+        assert!(rt.state.b.archived.iter().any(|a| a.name == "Kyoto"), "Undo on Kyoto restored must re-archive Kyoto cleanly");
+
+        // 1b. Selected tabs + typed folder in Personal, then restore Kyoto.
+        let archive_id2 = rt.state.b.archived.iter().find(|a| a.name == "Kyoto").expect("Kyoto re-archived").id;
+        rt.state.switch_space(sp_personal);
+        let sel_tabs: Vec<_> = rt.state.b.current().tabs.iter().copied().take(2).collect();
+        assert_eq!(sel_tabs.len(), 2);
+        for &t in &sel_tabs {
+            rt.state.tab_selection.tabs.insert(t);
+        }
+        rt.state.tab_selection.space = Some(sp_personal);
+        rt.update(|s, tx| s.start_folder_from_selection(tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("SelectedTrip");
+        rt.state.restore_archived_space(archive_id2);
+
+        let restored_id2 = rt.state.b.active_space;
+        let saved = rt.state.b.space(sp_personal).unwrap().folders.iter().find(|f| f.name == "SelectedTrip").expect("SelectedTrip saved in Personal");
+        assert_eq!(saved.tabs.len(), 2, "selected tabs must move into Personal's saved folder");
+        assert!(!rt.state.b.space(restored_id2).unwrap().folders.iter().any(|f| f.name == "SelectedTrip"));
+        assert!(rt.state.can_undo_move(), "Undo on second Kyoto restore must also be available");
+        rt.state.undo_move();
+        assert!(rt.state.b.archived.iter().any(|a| a.name == "Kyoto"));
+    }
+
+    // 2. Letting go of Personal while a duplicate folder draft ("Trip") is still open behind the
+    //    Confirm dialog must NEVER create "Trip" in the next Space (Work), and Archive Undo works.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp_personal = rt.state.b.spaces[0].id;
+        let sp_work = rt.state.b.spaces[1].id;
+        rt.state.b.create_folder(sp_personal, "Trip", Section::Regular, &[]).expect("create Trip");
+
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Trip");
+        // Opening the Archive Space confirm keeps the duplicate draft open (same-Space WindowModal).
+        rt.update(|s, tx| {
+            assert!(s.open_archive_space_popup(sp_personal, None, tx));
+        });
+        assert!(rt.state.confirm.is_some());
+        assert!(rt.state.folder_editor.is_some(), "duplicate draft stayed open behind Confirm");
+
+        // Confirming "Let go" archives Personal and switches to Work.
+        rt.state.archive_space(sp_personal);
+        assert_eq!(rt.state.b.active_space, sp_work);
+        assert!(rt.state.folder_editor.is_none());
+        assert!(
+            !rt.state.b.space(sp_work).unwrap().folders.iter().any(|f| f.name == "Trip"),
+            "Work must NEVER receive Personal's duplicate folder draft on archive_space"
+        );
+        assert!(
+            rt.state.toast.active().is_some_and(|t| t.message.starts_with("Let go of")),
+            "Let go notice must show"
+        );
+        assert!(rt.state.can_undo_move(), "Let go notice must keep its Undo button");
+        rt.state.undo_move();
+        assert!(rt.state.b.spaces.iter().any(|s| s.name == "Personal"), "Undo on Let go of Personal must restore Personal cleanly");
+    }
+
+    // 3. Defense-in-depth: FolderEditor stores its owning Space (`ed.space`), so even if active_space
+    //    already changed before commit, `apply_folder_editor` still writes to `ed.space`, never active_space.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp1 = rt.state.b.spaces[0].id;
+        let sp2 = rt.state.b.spaces[1].id;
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("PinnedToOwner");
+        assert_eq!(rt.state.folder_editor.as_ref().unwrap().space, sp1);
+        // Simulate raw model active_space change without boundary call, then trigger commit via Bar open.
+        rt.state.b.active_space = sp2;
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        assert!(rt.state.b.space(sp1).unwrap().folders.iter().any(|f| f.name == "PinnedToOwner"));
+        assert!(!rt.state.b.space(sp2).unwrap().folders.iter().any(|f| f.name == "PinnedToOwner"));
     }
 }

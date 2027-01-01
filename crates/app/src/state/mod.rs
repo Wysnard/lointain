@@ -102,6 +102,8 @@ pub struct Nav {
 /// Inline sidebar folder create or rename editor state.
 #[derive(Clone, Debug)]
 pub struct FolderEditor {
+    /// Space this editor belongs to, so quiet commits never save into another Space.
+    pub space: SpaceId,
     /// `Some(fid)` when renaming an existing folder; `None` when creating a new folder.
     pub folder: Option<FolderId>,
     /// Target section when creating a new folder.
@@ -248,6 +250,9 @@ pub struct State {
     /// The card that sends a crash report or feedback (`report.rs`).
     pub reports: crate::report::Reports,
     pub confirm: Option<crate::confirm::SpaceConfirm>,
+    /// Origin of the currently executing surface-open call (`ChromiumEvent` inside `on_engine`,
+    /// `WindowUi` everywhere else) so every opener refuses late page races by default.
+    pub(crate) surface_origin: crate::surfaces::OpenOrigin,
     /// A move between Spaces waiting for its pages to say whether they are busy (`jars.rs`).
     pub pending_move: Option<crate::jars::PendingMove>,
     /// Moves made while another waited on its busy question: run in order once it settles.
@@ -594,6 +599,7 @@ impl State {
             undo: None,
             reports: Default::default(),
             confirm: None,
+            surface_origin: crate::surfaces::OpenOrigin::WindowUi,
             pending_move: None,
             queued_moves: std::collections::VecDeque::new(),
             draining_moves: false,
