@@ -10333,3 +10333,13 @@ ts	id	event	commit	hash	note	result
 2027-01-01T21:28:28Z	agent-run-tokens	run	b90ebe7d	a12a63f16ac5283f	exit 0, 23.3 s	holds
 2027-01-01T21:28:52Z	ui-idle-no-work	run	b90ebe7d	02f2f867988f9ff9	exit 0, 9.3 s	holds
 2027-01-01T21:29:02Z	page-lifecycle-app	run	b90ebe7d	ec17f2ba4709e6a5	exit 0, 1.9 s	holds
+2027-01-01T21:29:13Z	task-run-tabs	sync	6588e75f	adc3a2031a0e6af9	Read both sides of the merge: an approval keeps its page, and a double click in the bar no longer stops a task. What this row promises holds with both	holds
+2027-01-01T21:29:13Z	task-run-tabs	run	6588e75f	adc3a2031a0e6af9	exit 0, 2.1 s	holds
+2027-01-01T21:29:15Z	agent-held-press	sync	6588e75f	d7aa2069f26bc716	Read both sides of the merge: an approval keeps its page, and a double click in the bar no longer stops a task. What this row promises holds with both	holds
+2027-01-01T21:29:16Z	agent-held-press	run	6588e75f	d7aa2069f26bc716	exit 0, 1.7 s	holds
+2027-01-01T21:29:18Z	agent-words-kept	sync	6588e75f	05ba62fc21b6cc9c	Read both sides of the merge: an approval keeps its page, and a double click in the bar no longer stops a task. What this row promises holds with both	holds
+2027-01-01T21:29:18Z	agent-words-kept	run	6588e75f	05ba62fc21b6cc9c	exit 0, 13.5 s	holds
+2027-01-01T21:29:31Z	ui-idle-no-work	sync	6588e75f	02f2f867988f9ff9	Read both sides of the merge: an approval keeps its page, and a double click in the bar no longer stops a task. What this row promises holds with both	holds
+2027-01-01T21:29:32Z	ui-idle-no-work	run	6588e75f	02f2f867988f9ff9	exit 0, 3.8 s	holds
+2027-01-01T21:29:36Z	page-lifecycle-app	sync	6588e75f	ec17f2ba4709e6a5	Read both sides of the merge: an approval keeps its page, and a double click in the bar no longer stops a task. What this row promises holds with both	holds
+2027-01-01T21:29:36Z	page-lifecycle-app	run	6588e75f	ec17f2ba4709e6a5	exit 0, 1.7 s	holds
