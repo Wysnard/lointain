@@ -1318,3 +1318,44 @@ fn kept_link_swap_closes_link_preview_opened_from_replaced_page() {
         "LinkPreview must close before restoring and focusing the swapped page: {sent:?}"
     );
 }
+
+/// Regression (PR A3 Pass 2 finding 1): closing tab B, opening a LinkPreview from neighbor tab A,
+/// and then pressing Undo or ⇧⌘T (`reopen`) must close the LinkPreview from A BEFORE promoting
+/// and focusing B so keys never go underneath a lingering preview.
+#[test]
+fn undo_and_reopen_close_link_preview_opened_from_neighbor_tab() {
+    let (mut rt, replay) = live();
+    let a = open(&mut rt, "https://neighbor-a.example/");
+    let b = open(&mut rt, "https://closed-b.example/draft");
+
+    // 1. Undo path: close B (held), open LinkPreview from neighbor A, then press Undo.
+    rt.state.close(b);
+    answer(&mut rt, &replay, 1, "typing");
+    assert_eq!(rt.state.b.current().active, Some(a));
+    deliver(&mut rt, &replay, Event::LinkPreview { from: a.0, url: "https://preview-from-a.example/".into(), private: false });
+    let lp1 = rt.state.link_preview.as_ref().expect("preview from A open").key;
+
+    let sent = sent_by(&mut rt, &replay, undo);
+    assert!(rt.state.link_preview.is_none(), "Undo must close LinkPreview opened from neighbor tab");
+    let close_pos = sent.iter().position(|c| c == &Command::CloseTab(lp1));
+    let promote_pos = sent.iter().position(|c| matches!(c, Command::PromoteTab { to, .. } if *to == b.0));
+    assert!(
+        matches!((close_pos, promote_pos), (Some(c), Some(p)) if c < p),
+        "neighbor LinkPreview must close before PromoteTab on Undo: {sent:?}"
+    );
+
+    // 2. ⇧⌘T (`reopen`) path: close B again (held), open LinkPreview from A, then call reopen().
+    rt.state.close(b);
+    answer(&mut rt, &replay, 2, "typing");
+    deliver(&mut rt, &replay, Event::LinkPreview { from: a.0, url: "https://preview-from-a-2.example/".into(), private: false });
+    let lp2 = rt.state.link_preview.as_ref().expect("second preview from A open").key;
+
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.reopen());
+    assert!(rt.state.link_preview.is_none(), "reopen (⇧⌘T) must close LinkPreview opened from neighbor tab");
+    let close_pos = sent.iter().position(|c| c == &Command::CloseTab(lp2));
+    let promote_pos = sent.iter().position(|c| matches!(c, Command::PromoteTab { .. }));
+    assert!(
+        matches!((close_pos, promote_pos), (Some(c), Some(p)) if c < p),
+        "neighbor LinkPreview must close before PromoteTab on reopen: {sent:?}"
+    );
+}

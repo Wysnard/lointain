@@ -74,6 +74,19 @@ impl State {
         }
     }
 
+    /// Restores focus after an in-app `LinkPreview` closes (either dismissed or self-closed),
+    /// targeting its still-open `source_tab` in the active Space, else the active tab, or
+    /// `Command::FocusUi` for native tabs and empty Spaces.
+    pub(crate) fn restore_focus_after_link_preview(&mut self, source_tab: Option<TabId>) {
+        let target = source_tab
+            .filter(|id| self.b.tab(*id).is_some_and(|t| t.open && t.space == self.b.active_space))
+            .or(self.b.current().active);
+        match target {
+            Some(id) if !self.is_native_tab(id) => self.engine.send(Command::FocusPage(id.0)),
+            _ => self.engine.send(Command::FocusUi),
+        }
+    }
+
     /// Closes any active in-app `LinkPreview` whose `source_tab` is `id`. Called on close, hold,
     /// restore/swap, and forget transitions — deliberately NOT in `detach_page_ui` or
     /// `sleep_live_page`, because `rehome_pages` keeps an open `LinkPreview` alive so promotion
@@ -172,7 +185,11 @@ impl State {
         // still drop any lingering live page and always detach tab-bound page popovers so stale
         // zoom/site_info/nav_history/find/link_status never leak onto the restored page.
         let now = self.sleep.now();
-        self.close_link_preview_of_tab(id);
+        if crate::sleep::in_view(self).contains(&Some(id)) {
+            self.close_link_preview_quiet();
+        } else {
+            self.close_link_preview_of_tab(id);
+        }
         if !self.sleep_live_page(id, now) {
             self.detach_page_ui(id);
         }
@@ -384,7 +401,7 @@ impl State {
     ///   mutate through [`PreviewPageMut`].
     /// - `CrashedDetail` records a crash report only for a currently live preview.
     /// - `Closed` clears the matching preview and hides its window (`LinkPreview` also restores
-    ///   focus via `FocusPage` on an active web tab or `FocusUi` on a native tab/empty Space;
+    ///   focus via [`Self::restore_focus_after_link_preview`], matching `dismiss_link_preview`;
     ///   `QuickPreview` is standalone).
     /// - `PageFocused` is absorbed silently so preview focus never disrupts the main window.
     ///
@@ -452,13 +469,9 @@ impl State {
                 Some(false)
             }
             E::Closed(_) => {
-                if self.link_preview.as_ref().is_some_and(|p| p.key == key) {
-                    self.link_preview = None;
+                if let Some(preview) = self.link_preview.take_if(|p| p.key == key) {
                     self.hide_preview_overlay();
-                    match self.b.current().active {
-                        Some(id) if !self.is_native_tab(id) => self.engine.send(Command::FocusPage(id.0)),
-                        _ => self.engine.send(Command::FocusUi),
-                    }
+                    self.restore_focus_after_link_preview(preview.source_tab);
                     return Some(true);
                 }
                 if self.quick_preview.as_ref().is_some_and(|q| q.key == key) {
@@ -661,10 +674,20 @@ mod tests {
         assert_eq!(replay.borrow().sent[before_lp..], vec![Command::FocusPage(tab.0)]);
 
         // Self-closing LinkPreview when active tab is native (Settings) or Space is empty restores
-        // focus to the UI (`Command::FocusUi`) just like `dismiss_link_preview`.
+        // focus via `restore_focus_after_link_preview`, matching `dismiss_link_preview` (including
+        // targeting `source_tab` when open in the same Space in a split).
+        let split_partner = s.b.new_tab(sp, "https://partner.test/").unwrap();
+        s.pages.attach_live(split_partner, s.b.tab_jar(split_partner));
+        s.b.select_tab(tab).unwrap();
+        s.open_link_preview(Some(split_partner), "https://lp-split.test/", false, &mut tx);
+        let lp_split_key = s.link_preview.as_ref().unwrap().key;
+        let before_split = replay.borrow().sent.len();
+        assert_eq!(s.on_preview_event(&Event::Closed(lp_split_key)), Some(true));
+        assert_eq!(replay.borrow().sent[before_split..], vec![Command::FocusPage(split_partner.0)]);
+
         let settings = s.b.new_tab(sp, lointain_core::url::SETTINGS_URL).unwrap();
         s.b.select_tab(settings).unwrap();
-        s.open_link_preview(Some(tab), "https://lp-native.test/", false, &mut tx);
+        s.open_link_preview(Some(settings), "https://lp-native.test/", false, &mut tx);
         let lp_native_key = s.link_preview.as_ref().unwrap().key;
         let before_native = replay.borrow().sent.len();
         assert_eq!(s.on_preview_event(&Event::Closed(lp_native_key)), Some(true));

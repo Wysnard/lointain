@@ -671,21 +671,7 @@ impl State {
         };
         self.engine.send(Command::CloseTab(preview.key));
         self.hide_preview_overlay();
-
-        // Restore focus to the originating tab (or active page in the current space).
-        let target = preview
-            .source_tab
-            .filter(|id| self.b.tab(*id).is_some_and(|t| t.open && t.space == self.b.active_space))
-            .or(self.b.current().active);
-        if let Some(id) = target {
-            if self.is_native_tab(id) {
-                self.engine.send(Command::FocusUi);
-            } else {
-                self.engine.send(Command::FocusPage(id.0));
-            }
-        } else {
-            self.engine.send(Command::FocusUi);
-        }
+        self.restore_focus_after_link_preview(preview.source_tab);
         tx.animated();
         true
     }

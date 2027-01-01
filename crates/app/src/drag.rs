@@ -816,6 +816,7 @@ impl State {
         }
         let Some(u) = self.undo.take() else { return };
         self.dismiss_toast();
+        self.close_link_preview_quiet();
         let had_page = self.b.current().active.is_some();
         match u.kind {
             UndoKind::MoveTab { tab, from_space, placement, index, fallback_section, was_active } => {
