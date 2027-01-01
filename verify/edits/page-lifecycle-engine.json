@@ -91,8 +91,8 @@
   },
   {
     "file": "crates/engine/src/lib.rs",
-    "find": "!matches!(*jar, Jar::Space(n) if is_waiting(n) || (is_held(n) && !is_hidden_helper(*key)))",
-    "replace": "!matches!(*jar, Jar::Space(n) if is_waiting(n) && *key != 0)",
+    "find": "!matches!(*jar, Jar::Space(n @ 1..) if is_waiting(n) || (is_held(n) && !is_hidden_helper(*key)))",
+    "replace": "!matches!(*jar, Jar::Space(n @ 1..) if is_waiting(n) && *key != 0)",
     "why": "a poll takes the pages a held jar keeps back"
   },
   {

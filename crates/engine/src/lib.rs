@@ -2078,7 +2078,7 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
 /// those makes nothing and asks for no redraw.
 fn take_unblocked() -> Vec<(TabKey, String, Jar)> {
     QUEUED.with(|q| {
-        q.borrow_mut().extract_if(.., |(key, _, jar)| !matches!(*jar, Jar::Space(n) if is_waiting(n) || (is_held(n) && !is_hidden_helper(*key)))).collect()
+        q.borrow_mut().extract_if(.., |(key, _, jar)| !matches!(*jar, Jar::Space(n @ 1..) if is_waiting(n) || (is_held(n) && !is_hidden_helper(*key)))).collect()
     })
 }
 
