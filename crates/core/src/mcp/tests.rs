@@ -359,8 +359,12 @@ fn a_tool_says_what_the_page_holds_afterwards() {
     assert_eq!(said("click", click.clone(), json!({ "tag": "input", "checked": false, "was": true })), (true, "Clicked @e1: it is now not ticked.".into()));
     let (_, t) = said("click", click.clone(), json!({ "tag": "div", "checked": false, "was": false }));
     assert!(t.contains("has not changed"), "a switch that answers late is not clicked twice: {t}");
-    let (_, t) = said("click", click, json!({ "tag": "a", "marked": true }));
+    let (_, t) = said("click", click.clone(), json!({ "tag": "a", "marked": true }));
     assert!(t.contains("marks it as disabled"), "{t}");
+    // The element's words are the page's own: invisible and direction-changing characters go.
+    let click = json!({ "tab": 7, "target": "@e1" });
+    let (_, t) = said("click", click, json!({ "tag": "button", "text": "Book\u{202e}\u{200b}\u{e0041}\nnow" }));
+    assert!(t.starts_with("Clicked @e1 \"Book now\"."), "{t:?}");
     let scroll = json!({ "tab": 7, "direction": "bottom" });
     let (_, t) = said("scroll", scroll.clone(), json!({ "y": 800.0, "maxY": 1500.0, "viewH": 700.0 }));
     assert!(t.ends_with("this is its end."), "{t}");

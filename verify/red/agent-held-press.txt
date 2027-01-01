@@ -1,26 +1,27 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay -- agent_pages::
-# defect: crates/app/src/ipc.rs:853 edit: a yes presses whatever is there by then
+# defect: crates/core/src/agent_policy.rs:632 edit: a yes presses whatever is there by then
 # exit: 101
-# digest: 6daa66e6e23a54ef
-FAIL  agent-held-press. a planted defect made the check fail at crates/app/src/ipc.rs:853: edit: a yes presses whatever is there by then (exit 101)
-running 7 tests
-.. 2/7
+# digest: 2b89db32d25e2964
+FAIL  agent-held-press. a planted defect made the check fail at crates/core/src/agent_policy.rs:632: edit: a yes presses whatever is there by then (exit 101)
+running 13 tests
+.rune: paint keep (scroll): inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll/agent-folders/folder-block-4/folder-children-4/tab-cell-6/tab-6/#0/#0 would have copied what differs: instances, drawn rects, inh cold, atlas pages (set RUNE_PAINT_KEEP_STRICT=1 to panic)
+.. 3/13
 agent_pages::a_yes_is_to_the_amount_the_person_was_shown --- FAILED
-.. 5/7
+..... 9/13
 agent_pages::a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it --- FAILED
-.
+...
 failures:
 
 ---- agent_pages::a_yes_is_to_the_amount_the_person_was_shown stdout ----
 
-thread 'agent_pages::a_yes_is_to_the_amount_the_person_was_shown' (15600635) panicked at crates/app/tests/engine_replay/agent_pages.rs:277:5:
+thread 'agent_pages::a_yes_is_to_the_amount_the_person_was_shown' (50363545) panicked at crates/app/tests/engine_replay/agent_pages.rs:283:5:
 the page changed its price while the question waited
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- agent_pages::a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it stdout ----
 
-thread 'agent_pages::a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it' (15600632) panicked at crates/app/tests/engine_replay/agent_pages.rs:210:59:
+thread 'agent_pages::a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it' (50363542) panicked at crates/app/tests/engine_replay/agent_pages.rs:216:59:
 asked again
 
 
@@ -28,6 +29,6 @@ failures:
     agent_pages::a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it
     agent_pages::a_yes_is_to_the_amount_the_person_was_shown
 
-test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 230 filtered out; finished in 0.20s
+test result: FAILED. 11 passed; 2 failed; 0 ignored; 0 measured; 297 filtered out; finished in 0.36s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

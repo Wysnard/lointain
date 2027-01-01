@@ -1,32 +1,32 @@
 [
  {
-  "file": "crates/app/src/ipc.rs",
-  "find": "if yes.as_ref() == Some(&what) ||",
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "if yes == Some(&what) ||",
   "replace": "if yes.is_some() ||",
   "why": "a yes presses whatever is there by then"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "            ActiveOp::Held { ref caller, .. } if caller.load(Ordering::Acquire) => {}\n",
-  "replace": "",
+  "find": "            ActiveOp::Weigh { ref caller, .. } | ActiveOp::Held { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. }\n",
+  "replace": "            ActiveOp::Weigh { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. }\n",
   "why": "a yes presses behind the back of an agent that left"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "if r.data.as_ref().is_some_and(|d| d[\"answer\"] == \"yes\") => {\n                    wake_soon = true;\n                    next_ops.push(weigh_op",
-  "replace": "if r.ok => {\n                    wake_soon = true;\n                    next_ops.push(weigh_op",
+  "find": "Ok(r) if r.data.as_ref().is_some_and(|d| d[\"answer\"] == \"yes\") => {\n                    note_wake(Duration::from_millis(50));\n                    next_ops.push(weigh_op",
+  "replace": "Ok(r) if r.ok => {\n                    note_wake(Duration::from_millis(50));\n                    next_ops.push(weigh_op",
   "why": "a no presses it"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "        self.0.store(true, Ordering::Release);\n    }\n}\n\n/// How a",
-  "replace": "    }\n}\n\n/// How a",
+  "find": "        self.0.store(true, Ordering::Release);\n    }\n}\n\nimpl ActiveOp {",
+  "replace": "    }\n}\n\nimpl ActiveOp {",
   "why": "the question outlives its press"
  },
  {
-  "file": "crates/app/src/ipc.rs",
-  "find": "let Some(risk) = agent_risk::risk(&what.target) else { return press_op(s, *req, reply) };",
-  "replace": "let Some(risk) = agent_risk::risk(&what.target).filter(|_| false) else { return press_op(s, *req, reply) };",
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "let Some(risk) = agent_risk::risk(&what.target) else {",
+  "replace": "let Some(risk) = agent_risk::risk(&what.target).filter(|_| false) else {",
   "why": "nothing is held"
  }
 ]

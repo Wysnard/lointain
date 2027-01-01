@@ -7,7 +7,7 @@
 //! explicitly in the user's task, `type` into a field on another origin, or a cross-origin link
 //! `click` not explicitly in the user's task) is held for the person's confirmation with the exact
 //! destination and data shown (head + tail when long). Each approval is keyed on the full
-//! normalized URL / payload and consumed once.
+//! normalized URL / payload and covers one transfer.
 
 use std::collections::BTreeSet;
 
@@ -67,6 +67,8 @@ pub struct EgressGuard {
     /// One-shot confirmations granted by the person; invalidated whenever a new sensitive origin
     /// is added.
     confirmed: BTreeSet<String>,
+    /// How many times a newly sensitive origin has taken every approval back.
+    revocations: u64,
 }
 
 impl EgressGuard {
@@ -94,7 +96,7 @@ impl EgressGuard {
         if pre_existing_tab {
             self.pre_existing_origins.insert(origin.clone());
             if !was_sensitive {
-                self.confirmed.clear();
+                self.revoke();
             }
             // Pre-existing tabs stay sensitive regardless of HttpOnly probe (covers localStorage
             // and api.* cookies), so no probe is needed to clear them.
@@ -106,7 +108,7 @@ impl EgressGuard {
         // Fail-closed while the probe is in flight.
         self.pending_origins.insert(origin.clone());
         if !was_sensitive {
-            self.confirmed.clear();
+            self.revoke();
         }
         Some(origin)
     }
@@ -123,7 +125,7 @@ impl EgressGuard {
                 self.pending_origins.remove(&origin);
                 let newly = self.cookie_sensitive_origins.insert(origin);
                 if newly {
-                    self.confirmed.clear();
+                    self.revoke();
                 }
             }
             Some(false) => {
@@ -134,6 +136,17 @@ impl EgressGuard {
                 self.pending_origins.insert(origin);
             }
         }
+    }
+
+    fn revoke(&mut self) {
+        self.confirmed.clear();
+        self.revocations += 1;
+    }
+
+    /// Goes up each time a newly sensitive origin takes every approval back, so an approval held
+    /// outside the guard (`agent_policy::LinkApproval`) can tell that it was.
+    pub fn revocations(&self) -> u64 {
+        self.revocations
     }
 
     fn is_origin_sensitive(&self, origin: &str) -> bool {
@@ -210,8 +223,8 @@ impl EgressGuard {
         }
 
         let question = match kind {
-            "type" => agent_text(&format!("Type into {dest_host}?"), MAX_QUESTION),
-            _ => agent_text(&format!("Send data to {dest_host}?"), MAX_QUESTION),
+            "type" => agent_text(&format!("Type into {}?", short_host(&dest_host, 60)), MAX_QUESTION),
+            _ => agent_text(&format!("Send data to {}?", short_host(&dest_host, 60)), MAX_QUESTION),
         };
         let details = format_details(&raw_details);
 
@@ -229,6 +242,18 @@ impl EgressGuard {
     pub fn consume_confirmation(&mut self, key: &str) -> bool {
         self.confirmed.remove(key)
     }
+}
+
+/// A host for a question, at most `max` characters, cut from the left: the end says who owns the
+/// site, and whoever runs it picks the start.
+pub fn short_host(host: &str, max: usize) -> String {
+    let clean = agent_text(host, host.chars().count() + 1);
+    let len = clean.chars().count();
+    if len <= max {
+        return clean;
+    }
+    let tail: String = clean.chars().skip(len - max.saturating_sub(1)).collect();
+    format!("…{tail}")
 }
 
 /// Formats details up to [`MAX_RESULT`] characters, preserving BOTH the start and end (plus total
