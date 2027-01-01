@@ -1,0 +1,30 @@
+$ sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle:: overlays::modal_collision
+mutate surface-coordination-matrix
+files crates/app/src/page_menu.rs, crates/app/src/state/bar.rs, crates/app/src/state/actions.rs, crates/app/src/lib.rs, crates/app/src/confirm.rs, crates/app/src/state/folders.rs, crates/app/src/site_info.rs, crates/app/src/zoom.rs, crates/app/src/nav_history.rs, crates/app/src/agent_pill.rs, crates/app/src/tab_menu.rs, crates/app/src/link_preview.rs
+planted 15 edits from the list you wrote.
+killed    15. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     15 of 15 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/app/src/page_menu.rs:1145  edit: quiet page menu dismissal drops Chromium PageMenuCancel callback cleanup. exit 101
+  killed    crates/app/src/state/bar.rs:872  edit: opening the command bar forgets to dismiss an open page context menu. exit 101
+  killed    crates/app/src/state/actions.rs:583  edit: closing a link preview leaks its ephemeral Chromium page instead of sending CloseTab. exit 101
+  killed    crates/app/src/lib.rs:1548  edit: Escape precedence skips extension shortcut recording layer. exit 101
+  killed    crates/app/src/confirm.rs:490  edit: cancelling a confirmation fails to drain queued cross-jar tab moves. exit 101
+  killed    crates/app/src/state/folders.rs:335  edit: cancel_space_rename drops focus restoration to space-name. exit 101
+  killed    crates/app/src/state/folders.rs:410  edit: cancel_new_space drops focus restoration to new-space-button. exit 101
+  killed    crates/app/src/site_info.rs:572  edit: site_info Escape drops focus restoration to site-info-button. exit 101
+  killed    crates/app/src/zoom.rs:307  edit: zoom_popover Escape drops focus restoration to zoom-badge. exit 101
+  killed    crates/app/src/nav_history.rs:646  edit: keyboard-opened nav_history Escape drops focus restoration to nav-back/nav-forward. exit 101
+  killed    crates/app/src/agent_pill.rs:709  edit: agent_pill::give_back drops FocusPage return to active web tab. exit 101
+  killed    crates/app/src/confirm.rs:559  edit: confirm Escape closes quietly instead of calling cancel_confirm (loses restore_focus and FocusPage). exit 101
+  killed    crates/app/src/tab_menu.rs:1589  edit: tab_menu Escape drops restore_focus flag. exit 101
+  killed    crates/app/src/lib.rs:653  edit: poll never applies s.restore_focus to the window. exit 101
+  killed    crates/app/src/link_preview.rs:472  edit: link_preview::on_overlay_key ignores Escape in the preview window. exit 101

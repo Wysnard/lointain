@@ -11,6 +11,7 @@ pub const MENUS: OverlayTarget = OverlayTarget::new("menus");
 /// The card is keyed `key-menu` and the layer `key-away`.
 pub struct Popup {
     anchor: String,
+    anchor_rect: Option<[f32; 4]>,
     place: FloatingPlacement,
 }
 
@@ -18,12 +19,19 @@ impl Popup {
     /// Under the element keyed `key`, their left edges in line. It goes over it, or to the side,
     /// where there is no room.
     pub fn under(key: impl Into<String>) -> Self {
-        Popup { anchor: key.into(), place: FloatingPlacement::new(Placement::BottomStart).gap(4.0) }
+        Popup { anchor: key.into(), anchor_rect: None, place: FloatingPlacement::new(Placement::BottomStart).gap(4.0) }
     }
 
     /// Right at the element keyed `key`, which marks a point that was pressed.
     pub fn at(key: impl Into<String>) -> Self {
-        Popup { anchor: key.into(), place: FloatingPlacement::new(Placement::BottomStart).gap(0.0).margin(6.0) }
+        Popup { anchor: key.into(), anchor_rect: None, place: FloatingPlacement::new(Placement::BottomStart).gap(0.0).margin(6.0) }
+    }
+
+    /// Places the card relative to an explicit rectangle instead of the anchor element's own
+    /// layout rect (e.g. when a sticky header pins the opener while the document is scrolled).
+    pub fn from_rect(mut self, rect: [f32; 4]) -> Self {
+        self.anchor_rect = Some(rect);
+        self
     }
 
     /// The key of an element it stays inside, such as half of a split: a web page beside it would
@@ -36,7 +44,11 @@ impl Popup {
     /// `card` in its place, there at once and gone at once. Mounting and closing it is the
     /// caller's: for a card that takes every press itself, such as a `Menu`.
     pub fn place(&self, card: El) -> El {
-        self.place.apply(card.transition(Transition::none()), &self.anchor)
+        let card = card.transition(Transition::none());
+        match self.anchor_rect {
+            Some(rect) => self.place.apply_rect(card, rect),
+            None => self.place.apply(card, &self.anchor),
+        }
     }
 
     /// `opener` with `card` floating by it. `close` runs for Escape and for a press elsewhere. The

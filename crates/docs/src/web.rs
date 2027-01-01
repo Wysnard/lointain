@@ -62,6 +62,7 @@ export function store_look(look, scheme, colour, tint) {
   // What is drawn by the page itself, not by Rune (index.html).
   window.wearLook?.(look, scheme, tint);
 }
+export function scroll_y() { return window.scrollY || 0; }
 export function set_title(title) { document.title = title; }
 export function save_scroll() {
   activeKey = urlKey(location.href);
@@ -70,12 +71,25 @@ export function save_scroll() {
 }
 export function scroll_top_for(dest) {
   restoring = true;
+  if (!dest && location.hash) {
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   activeKey = urlKey(dest || location.href);
   window.scrollTo(0, 0);
   requestAnimationFrame(() => { restoring = false; });
 }
 export function scroll_top() {
   scroll_top_for('');
+}
+export function scroll_top_smooth() {
+  restoring = true;
+  if (location.hash) {
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  activeKey = urlKey(location.href);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+  setTimeout(() => { restoring = false; }, reduced ? 50 : 600);
 }
 export function restore_scroll(url) {
   const href = (url && url.includes('#')) ? url : location.href;
@@ -100,7 +114,7 @@ export function restore_scroll(url) {
     if (hash) {
       const el = document.getElementById(hash) || document.querySelector(`[data-rune-a11y] [id='${CSS.escape(hash)}']`);
       if (el) {
-        const y = el.getBoundingClientRect().top + window.scrollY - 80;
+        const y = el.getBoundingClientRect().top + window.scrollY - 84;
         window.scrollTo(0, Math.max(0, Math.round(y)));
         requestAnimationFrame(() => { restoring = false; });
         return;
@@ -123,9 +137,11 @@ extern "C" {
     fn stored_scheme() -> String;
     fn stored_colour() -> String;
     fn store_look(look: &str, scheme: &str, colour: &str, tint: &str);
+    pub fn scroll_y() -> f32;
     pub fn set_title(title: &str);
     pub fn save_scroll();
     pub fn scroll_top();
+    pub fn scroll_top_smooth();
     pub fn scroll_top_for(dest: &str);
     pub fn restore_scroll(url: &str);
 }
@@ -198,11 +214,15 @@ mod native {
         lointain_core::theme::DEFAULT_SPACE_COLOR.into()
     }
     pub fn write_look(_: bool, _: Appearance, _: &str) {}
+    pub fn scroll_y() -> f32 {
+        0.0
+    }
     pub fn set_title(_: &str) {}
     pub fn save_scroll() {}
     pub fn scroll_top() {}
+    pub fn scroll_top_smooth() {}
     pub fn scroll_top_for(_: &str) {}
     pub fn restore_scroll(_: &str) {}
 }
 #[cfg(not(target_arch = "wasm32"))]
-pub use native::{is_static_export, path, read_colour, read_night, read_scheme, restore_scroll, save_scroll, scroll_top, scroll_top_for, set_static_export, set_title, write_look};
+pub use native::{is_static_export, path, read_colour, read_night, read_scheme, restore_scroll, save_scroll, scroll_top, scroll_top_for, scroll_top_smooth, scroll_y, set_static_export, set_title, write_look};

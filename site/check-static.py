@@ -2,16 +2,11 @@
 """What a crawler must find in the built page: python3 -I site/check-static.py URL_OR_FILE.
 
 Fetches the page (or reads a file) with no JavaScript and checks the head's tags and that the
-page's copy, taken from the Rust sources, sits in the right tags. Prints PASS/FAIL lines and exits
-1 on any FAIL."""
+page's copy sits in the right tags. Prints PASS/FAIL lines and exits 1 on any FAIL."""
 import html, pathlib, re, sys, urllib.request
 
 src = sys.argv[1]
 page = urllib.request.urlopen(src).read().decode() if src.startswith("http") else pathlib.Path(src).read_text()
-root = pathlib.Path(__file__).resolve().parent
-lib = (root / "src/lib.rs").read_text()
-title = re.search(r'pub const TITLE: &str = "(.*)";', lib).group(1)
-description = re.search(r'pub const DESCRIPTION: &str = "(.*)";', lib).group(1)
 
 def text_of(tag):
     return [html.unescape(re.sub(r"<[^>]+>", "", m)).strip() for m in re.findall(rf"<{tag}\b[^>]*>(.*?)</{tag}>", page, re.S)]
@@ -25,8 +20,15 @@ def check(ok, what):
 head_end = page.find("</head>")
 check(head_end != -1, "</head> closing tag present")
 head = page[:head_end] if head_end != -1 else ""
-check(f"<title>{html.escape(title, quote=False)}</title>" in head, "title")
-check(re.search(r'<meta name="description" content="[^"]{80,}"', head) is not None and html.escape(description) in head, "meta description is the one in lib.rs")
+def meta(key):
+    m = re.search(rf'<meta {key} content="([^"]*)"', head)
+    return m and m.group(1)
+
+title = re.search(r"<title>(Lointain[^<]+)</title>", head)
+check(title is not None and meta('property="og:title"') == title.group(1), "title, the same when shared")
+description = meta('name="description"') or ""
+check(len(description) >= 80 and meta('property="og:description"') == description, "meta description, the same when shared")
+check("__" not in page, "every placeholder is filled in")
 check(re.search(r'<link rel="canonical" href="https://[^"]+/"', head) is not None, "canonical URL")
 for p in ["og:type", "og:title", "og:description", "og:url", "og:site_name"]:
     check(f'property="{p}"' in head, p)

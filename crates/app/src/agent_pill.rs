@@ -194,10 +194,6 @@ pub struct Pills {
     drafts: BTreeMap<FolderId, String>,
     /// What waits in each Space for its agent to be free.
     pub next: BTreeMap<SpaceId, VecDeque<String>>,
-    pub window: Option<rune::WindowHandle>,
-    pub excluded: bool,
-    pub attached: bool,
-    pub overlay_rect: Option<[f64; 4]>,
     /// The size it was last laid out at.
     pub(crate) measured: Option<[f32; 2]>,
     /// Whose ⌥↵ is, as the engine was last told.
@@ -469,7 +465,7 @@ pub fn describe(s: &State) -> String {
         None => "none".into(),
         Some((fid, phase, shape)) => {
             let asks = s.agent_rows.desk.on(fid).map(|q| q.text.clone()).unwrap_or_default();
-            format!("shape={shape:?} phase={phase:?} window={:?} shown={} deaf={} page={:?} keys={} typed={:?} asks={asks:?}", s.pills.overlay_rect.map(|r| r.map(f64::round)), s.pills.attached, s.pills.window.as_ref().and_then(|w| w.window_number()).is_some_and(|n| s.engine.ignores_mouse(n)), page(s).map(f32::round), s.pills.keys, typed(s))
+            format!("shape={shape:?} phase={phase:?} window={:?} shown={} deaf={} page={:?} keys={} typed={:?} asks={asks:?}", s.overlays.rect(crate::Overlay::Agent).map(|r| r.map(f64::round)), s.overlays.is_attached(crate::Overlay::Agent), s.overlays.window_number(crate::Overlay::Agent).is_some_and(|n| s.engine.ignores_mouse(n)), page(s).map(f32::round), s.pills.keys, typed(s))
         }
     }
 }
@@ -1820,7 +1816,7 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     let on = page(s);
     // The page, from the window's own corner: laid out in all of it, not in the window, which
     // follows its size. A longer line must not be cut to fit the last one.
-    let Some([x, y, ..]) = s.pills.overlay_rect.or_else(|| overlay_rect(s, on)) else { return root };
+    let Some([x, y, ..]) = s.overlays.rect(crate::Overlay::Agent).or_else(|| overlay_rect(s, on)) else { return root };
     root.children(layer(s, &l, on, [on[0] - x as f32, on[1] - y as f32], false, pill_h(s), reduced_motion))
 }
 
@@ -2102,14 +2098,14 @@ mod tests {
             s.bar_inline = false;
             s.pills.place = place;
             let at = page(&s);
-            s.pills.overlay_rect = overlay_rect(&s, at);
+            s.overlays.set_rect(crate::Overlay::Agent, overlay_rect(&s, at));
             // Laid out once, for its size.
             let mut rt = rune::Runtime::new(s, overlay_view, (700.0, 480.0), rune::Env::new(true, 1.0));
             rt.frame(0.1);
             rt.frame(0.1);
             let mut s = std::mem::replace(&mut rt.state, State::demo());
             let rect = overlay_rect(&s, at).unwrap();
-            s.pills.overlay_rect = Some(rect);
+            s.overlays.set_rect(crate::Overlay::Agent, Some(rect));
             let mut rt = rune::Runtime::new(s, overlay_view, (rect[2] as f32, rect[3] as f32), rune::Env::new(true, 1.0));
             rt.frame(0.1);
             rt.frame(0.1);
@@ -2171,20 +2167,22 @@ mod tests {
                 .map(|_| {
                     rt.frame(1.0 / 60.0);
                     // The window as it was when this was drawn in it.
-                    let w = rt.state.pills.overlay_rect;
+                    let w = rt.state.overlays.rect(crate::Overlay::Agent);
                     rt.update(|s, tx| {
                         let clock = tx.clock();
                         let changed = poll(s, clock, tx);
                         let on = page(s);
                         let want = overlay_rect(s, on);
                         // As `place_agent` and the app's own `poll` do.
-                        if std::mem::replace(&mut s.pills.overlay_rect, want) != want || changed {
+                        let was = s.overlays.rect(crate::Overlay::Agent);
+                        s.overlays.set_rect(crate::Overlay::Agent, want);
+                        if was != want || changed {
                             tx.animated();
                         } else {
                             tx.live_only();
                         }
                     });
-                    let (b, w) = (drawn(rt), w.or(rt.state.pills.overlay_rect).unwrap().map(|v| v as f32));
+                    let (b, w) = (drawn(rt), w.or(rt.state.overlays.rect(crate::Overlay::Agent)).unwrap().map(|v| v as f32));
                     [w[0] + b[0], b[2], (-b[0]).max(b[0] + b[2] - w[2]).max(0.0)]
                 })
                 .collect()

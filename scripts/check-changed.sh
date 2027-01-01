@@ -268,7 +268,6 @@ need_engine_lib = False
 need_app_lib_all = False
 need_perf_gate = False
 need_docs = False
-need_site = False
 broad_ui = False
 broad_replay = False
 broad_whole_app = False
@@ -319,14 +318,12 @@ for f in files:
     if f == "design/board-finder.js":
         extra_cmds.add("node verify/board-finder-check.mjs")
         continue
-    if f == "site/horizon/tour.js":
-        need_site = True
-        extra_cmds.add("node site/check-tour.cjs")
-        continue
     if f.startswith("site/"):
-        need_site = True
-        if f == "site/Cargo.toml":
-            need_ui_lib = True
+        extra_cmds.add("node site/check-tour.cjs")
+        extra_cmds.add("site/build.sh && python3 -I site/check-static.py target/site/index.html")
+        if f.endswith((".css", ".html")):
+            ui_lib_filters.add("colour_guard::")
+            core_filters.add("every_colour_is_drawn")
         continue
     if f.startswith("inbox/"):
         extra_cmds.add("node --test inbox/test/inbox.test.mjs")
@@ -500,8 +497,6 @@ if need_perf_gate:
     test_specs.append(("perf_gate", "lointain", "crates/app", ["--features", "tooling", "--test", "perf_gate"], [], ["cargo", "test", "-q", "-p", "lointain", "--features", "tooling", "--test", "perf_gate"]))
 if need_docs:
     test_specs.append(("docs", "lointain-docs", "crates/docs", ["--lib", "--test", "export"], [], ["cargo", "test", "-q", "-p", "lointain-docs"]))
-if need_site:
-    test_specs.append(("site", "lointain-site", "site", ["--lib"], [], ["cargo", "test", "-q", "-p", "lointain-site"]))
 
 fast_cmds = [spec[5] for spec in test_specs]
 
