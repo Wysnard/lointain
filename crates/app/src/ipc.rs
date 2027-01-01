@@ -943,7 +943,7 @@ fn step_page_active(
         };
         let click_already_done = stage == page_op::ActionGuardStage::BeforeClickDispatch
             && page_op::click_resolve_already_done(ok, result);
-        match agent_policy::check_action_guard(
+        let decision = match agent_policy::check_action_guard(
             stage,
             &guard.pin,
             &current_url,
@@ -953,6 +953,10 @@ fn step_page_active(
             click_already_done,
             s.runs.egress(guard.fid),
         ) {
+            ActionGuardDecision::Proceed => agent_policy::check_answer_address(stage, &guard.pin, op.answer_address(ok, result).as_deref()),
+            no => no,
+        };
+        match decision {
             ActionGuardDecision::Cancelled => return (None, None),
             ActionGuardDecision::Proceed => {
                 action_guard = Some(guard);

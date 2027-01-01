@@ -33,6 +33,9 @@
 //!   has executed cannot be recalled from the browser main thread. Pinning and caller liveness stop
 //!   every URL/origin transition *before* `Input.dispatchMouseEvent` (exact URL for `Click`),
 //!   *before* `Input.insertText` (origin for `Type`, exact URL once approved), and *before* `Enter`.
+//! - **Between the page's answer and the press**: an approved press also compares the address the page
+//!   gives itself ([`check_answer_address`]). What the page does in the moment after that answer is
+//!   seen at the next step: the text may have gone in elsewhere, and Enter is then not pressed.
 //! - **Another conversation at the same address**: an approved press is asked what it is again after
 //!   the yes, but that says the button, the amounts and the kind of field, not whose conversation it
 //!   is. When a page changes that without its address, nothing here can tell.
@@ -82,7 +85,7 @@ pub const TYPE_SUBMIT_ORIGIN_MOVED: &str = "typed, but not submitted: the page m
 /// The page is no longer the one the person said yes to, on the same site, before the text went in
 /// and after: another address, or on its way to one.
 pub const TYPE_APPROVED_PAGE_MOVED: &str = "not typed: the page is no longer the one the person said yes to (its address changed); read the page again before trying again";
-pub const TYPE_SUBMIT_APPROVED_PAGE_MOVED: &str = "typed, but not sent: the text went in, then the page's address changed from the one the person said yes to. Read the page again before trying again: the text may still be in its field";
+pub const TYPE_SUBMIT_APPROVED_PAGE_MOVED: &str = "typed, but not sent: the text went in, but the page is no longer the one the person said yes to (its address changed). Read the page again before trying again: the text may still be in its field";
 
 /// The same three while the tab has only been asked to go elsewhere and has not got there
 /// ([`is_leaving`]): reading waits for the load, so it is the next step.
@@ -566,6 +569,33 @@ pub fn check_action_guard(
             ActionGuardDecision::Proceed
         }
     }
+}
+
+/// `url` as a page's own `location.href` has it: with no name or password, and no text to highlight
+/// (`#:~:text=`).
+fn as_the_page_says(url: &str) -> String {
+    let url = match url.find('#').and_then(|hash| url[hash..].find(":~:").map(|at| &url[..hash + at])) {
+        Some(before) => before.strip_suffix('#').unwrap_or(before),
+        None => url,
+    };
+    let Some((scheme, rest)) = url.split_once("://") else { return url.to_string() };
+    let host = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let login = rest[..host].rfind('@').map_or(0, |at| at + 1);
+    format!("{scheme}://{}", &rest[login..])
+}
+
+/// Asked after [`check_action_guard`], of an approved press: `says`, the address the page gave with
+/// its answer ([`crate::page_op::PageOp::answer_address`]), is the approved one too. A page that
+/// changes its address as its field is focused is known to have only later.
+pub fn check_answer_address(stage: ActionGuardStage, pin: &TypeOriginPin, says: Option<&str>) -> ActionGuardDecision {
+    if !pin.approved || says.is_none_or(|page| page == as_the_page_says(&pin.expected_url)) {
+        return ActionGuardDecision::Proceed;
+    }
+    ActionGuardDecision::FailClosed(match stage {
+        ActionGuardStage::BeforeClickDispatch => CLICK_URL_MOVED,
+        ActionGuardStage::BeforeInsertText => TYPE_APPROVED_PAGE_MOVED,
+        ActionGuardStage::BeforeSubmitEnter => TYPE_SUBMIT_APPROVED_PAGE_MOVED,
+    })
 }
 
 /// Pure decision produced by [`decide_weigh`] for an agent `Click` or `Type { submit: true }`.
@@ -1153,6 +1183,28 @@ mod tests {
             }
             assert_eq!(guard(stage, &approved, alice, None), ActionGuardDecision::Proceed);
             assert_eq!(guard(stage, &approved, alice, Some(alice)), ActionGuardDecision::Proceed, "the same page again");
+        }
+        // The page's own word for its address counts too, for an approved press and no other.
+        for (stage, why) in [(BeforeClickDispatch, CLICK_URL_MOVED), (BeforeInsertText, TYPE_APPROVED_PAGE_MOVED), (BeforeSubmitEnter, TYPE_SUBMIT_APPROVED_PAGE_MOVED)] {
+            for (says, want) in [
+                (Some("https://chat.example/c/bob"), ActionGuardDecision::FailClosed(why)),
+                (Some(""), ActionGuardDecision::FailClosed(why)),
+                (Some(alice), ActionGuardDecision::Proceed),
+                (None, ActionGuardDecision::Proceed),
+            ] {
+                assert_eq!(check_answer_address(stage, &approved, says), want, "{stage:?} {says:?}");
+                assert_eq!(check_answer_address(stage, &asked_nobody, says), ActionGuardDecision::Proceed, "{stage:?} {says:?}");
+            }
+        }
+        for (kept, page) in [
+            ("https://a.example/p#:~:text=hi", "https://a.example/p"),
+            ("https://a.example/p#x:~:text=hi", "https://a.example/p#x"),
+            ("https://a.example/p?q=:~:#x", "https://a.example/p?q=:~:#x"),
+            ("https://a.example/p#", "https://a.example/p#"),
+            ("http://u:p@a.example/@x?y=@z", "http://a.example/@x?y=@z"),
+            ("about:blank", "about:blank"),
+        ] {
+            assert_eq!(as_the_page_says(kept), page);
         }
         // A click is held to the address anyway; once approved, to where the tab is going too.
         let heading = Some("https://chat.example/c/bob");

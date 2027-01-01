@@ -178,5 +178,23 @@
   "find": "                note_refused_press(s, guard.fid, &guard.req);\n                let _ = reply.send(IpcResponse::err(msg));",
   "replace": "                let _ = reply.send(IpcResponse::err(msg));",
   "why": "a press refused after the page moved does not count the page the tab shows now"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "_ if approved => TypeOriginPin::approved(&current_url),",
+  "replace": "_ if approved => TypeOriginPin::from_url(&current_url),",
+  "why": "an approved message may go to any page of the site"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "                _ if approved => TypeOriginPin::approved(&current_url),\n",
+  "replace": "                Some(pin) if approved => TypeOriginPin { approved: true, ..pin },\n",
+  "why": "an approved message is held to the page the command came in on, not the one the person was shown"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "ActionGuardDecision::Proceed => agent_policy::check_answer_address(stage, &guard.pin, op.answer_address(ok, result).as_deref()),",
+  "replace": "ActionGuardDecision::Proceed => ActionGuardDecision::Proceed,",
+  "why": "an address changed on focus is missed: Chromium reports it after the page's answer"
  }
 ]
