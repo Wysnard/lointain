@@ -12,6 +12,12 @@
     "why": "crates/app/src/chatgpt.rs:445 crate::agent_task::stop_on_plan(s) does nothing"
   },
   {
+    "file": "crates/app/src/settings/mod.rs",
+    "find": "                self.close(existing);",
+    "replace": "                { let _ = (&(existing),); };",
+    "why": "crates/app/src/settings/mod.rs:293 self.close(existing) does nothing"
+  },
+  {
     "file": "crates/app/src/extensions.rs",
     "find": "    }\n    s.engine.send(lointain_engine::Command::ClosePopover);\n    true",
     "replace": "    }\n    { let _ = (&(lointain_engine::Command::ClosePopover),); };\n    true",
@@ -52,6 +58,12 @@
     "find": "            fail(self, Request { op, reply }, \"Chromium is not running yet\");",
     "replace": "            { let _ = (&(self), &(Request { op, reply }), &(\"Chromium is not running yet\"),); };",
     "why": "crates/app/src/ext_bridge.rs:115 fail(self, Request { op, reply }, \"Chromium is not running yet\") does nothing"
+  },
+  {
+    "file": "crates/app/src/switcher.rs",
+    "find": "    let was_visible = s.switcher.is_visible();\n    reset_overlay(s, was_visible);\n    if s.b.tab(id).is_some() && s.b.current().contains(id) {",
+    "replace": "    let was_visible = s.switcher.is_visible();\n    { let _ = (&(s), &(was_visible),); };\n    if s.b.tab(id).is_some() && s.b.current().contains(id) {",
+    "why": "crates/app/src/switcher.rs:229 reset_overlay(s, was_visible) does nothing"
   },
   {
     "file": "crates/app/src/agent_pill.rs",
@@ -222,6 +234,12 @@
     "why": "crates/app/src/state/tabs.rs:405 self.notify_undo(note) does nothing"
   },
   {
+    "file": "crates/app/src/spaces_footer.rs",
+    "find": "                                    s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));",
+    "replace": "                                    { let _ = (&(lointain_engine::seam::Host::PagesIgnoreMouse(true)),); };",
+    "why": "crates/app/src/spaces_footer.rs:1114 s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true)) does nothing"
+  },
+  {
     "file": "crates/app/src/agent_pill.rs",
     "find": "            return type_on(s, tx);",
     "replace": "            return { let _ = (&(s), &(tx),); };",
@@ -360,6 +378,12 @@
     "why": "crates/app/src/view/sidebar.rs:164 s.open_bar(BarMode::Edit, tx) does nothing"
   },
   {
+    "file": "crates/app/src/state/bar.rs",
+    "find": "        self.close_bar_with_focus(tx, self.sidebar);",
+    "replace": "        { let _ = (&(tx), &(self.sidebar),); };",
+    "why": "crates/app/src/state/bar.rs:922 self.close_bar_with_focus(tx, self.sidebar) does nothing"
+  },
+  {
     "file": "crates/app/src/drag.rs",
     "find": "                };\n                self.undo = Some(Undo { kind: UndoKind::Snapshot { browser: snapshot, expected: None }, note: note.clone(), landed: None });\n                self.notify_undo(note);\n                self.keys_to_page(was_active.is_some());\n            }",
     "replace": "                };\n                self.undo = Some(Undo { kind: UndoKind::Snapshot { browser: snapshot, expected: None }, note: note.clone(), landed: None });\n                { let _ = (&(note),); };\n                self.keys_to_page(was_active.is_some());\n            }",
@@ -400,6 +424,12 @@
     "find": "        self.close_link_preview_quiet();",
     "replace": "        {};",
     "why": "crates/app/src/state/bar.rs:839 self.close_link_preview_quiet() does nothing"
+  },
+  {
+    "file": "crates/app/src/switcher.rs",
+    "find": "        if s.b.current().active != Some(id) {\n            s.select(id);\n        } else if was_visible && !s.bar_inline {",
+    "replace": "        if s.b.current().active != Some(id) {\n            { let _ = (&(id),); };\n        } else if was_visible && !s.bar_inline {",
+    "why": "crates/app/src/switcher.rs:232 s.select(id) does nothing"
   },
   {
     "file": "crates/app/src/agent_pill.rs",
