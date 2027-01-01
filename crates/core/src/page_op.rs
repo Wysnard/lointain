@@ -293,17 +293,14 @@ impl PageOp {
     /// Classifies an incoming `CdpResult` on a `Click` or `Type` state machine step so the live
     /// agent policy layer can enforce origin/URL pinning and caller liveness immediately before
     /// `Input.dispatchMouseEvent` (`ClickResolve`), `Input.insertText` (`TypeFocus`), and `Enter`
-    /// (`TypeInsert { submit: true }` / `StateReadback { enter: true }`).
-    pub fn action_guard_stage(&self, cdp_id: u64) -> Option<ActionGuardStage> {
+    /// (`TypeInsert { submit: true }` / `StateReadback { enter: true }`). Text Chromium could not put in
+    /// (`ok` false) ends the command by itself, and no Enter follows.
+    pub fn action_guard_stage(&self, cdp_id: u64, ok: bool) -> Option<ActionGuardStage> {
         match self {
             PageOp::ClickResolve { cdp_id: id, .. } if *id == cdp_id => Some(ActionGuardStage::BeforeClickDispatch),
             PageOp::TypeFocus { cdp_id: id, .. } if *id == cdp_id => Some(ActionGuardStage::BeforeInsertText),
-            PageOp::TypeInsert { cdp_id: id, submit: true, .. }
-            | PageOp::StateReadback { cdp_id: id, enter: true, .. }
-                if *id == cdp_id =>
-            {
-                Some(ActionGuardStage::BeforeSubmitEnter)
-            }
+            PageOp::TypeInsert { cdp_id: id, submit: true, .. } if *id == cdp_id && ok => Some(ActionGuardStage::BeforeSubmitEnter),
+            PageOp::StateReadback { cdp_id: id, enter: true, .. } if *id == cdp_id => Some(ActionGuardStage::BeforeSubmitEnter),
             _ => None,
         }
     }

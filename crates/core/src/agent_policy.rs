@@ -35,7 +35,8 @@
 //!   *before* `Input.insertText` (origin for `Type`, exact URL once approved), and *before* `Enter`.
 //! - **Between the page's answer and the press**: an approved press also compares the address the page
 //!   gives itself ([`check_answer_address`]). What the page does in the moment after that answer is
-//!   seen at the next step: the text may have gone in elsewhere, and Enter is then not pressed.
+//!   seen at the next step: the text may have gone in elsewhere, and Enter is then not pressed. A page
+//!   made to deceive can lie in its answer, as it can about everything else it shows.
 //! - **Another conversation at the same address**: an approved press is asked what it is again after
 //!   the yes, but that says the button, the amounts and the kind of field, not whose conversation it
 //!   is. When a page changes that without its address, nothing here can tell.
@@ -83,9 +84,9 @@ pub const TYPE_ORIGIN_MOVED: &str = "not typed: the page moved to another origin
 pub const TYPE_SUBMIT_ORIGIN_MOVED: &str = "typed, but not submitted: the page moved to another origin; read the page again before trying again";
 
 /// The page is no longer the one the person said yes to, on the same site, before the text went in
-/// and after: another address, or on its way to one.
-pub const TYPE_APPROVED_PAGE_MOVED: &str = "not typed: the page is no longer the one the person said yes to (its address changed); read the page again before trying again";
-pub const TYPE_SUBMIT_APPROVED_PAGE_MOVED: &str = "typed, but not sent: the text went in, but the page is no longer the one the person said yes to (its address changed). Read the page again before trying again: the text may still be in its field";
+/// and after: another address, on its way to one, or it could not say.
+pub const TYPE_APPROVED_PAGE_MOVED: &str = "not typed: this may no longer be the page the person said yes to (its address changed, is changing, or could not be checked); read the page again before trying again";
+pub const TYPE_SUBMIT_APPROVED_PAGE_MOVED: &str = "typed, but not sent: the text went in, but this may no longer be the page the person said yes to (its address changed, is changing, or could not be checked). Read the page again: the text may still be in its field. On a site that changes its address as you type, type without `submit` and click its send button";
 
 /// The same three while the tab has only been asked to go elsewhere and has not got there
 /// ([`is_leaving`]): reading waits for the load, so it is the next step.
@@ -688,7 +689,7 @@ pub fn decide_weigh(
         return WeighDecision::Proceed { approved: false };
     };
 
-    if yes == Some(&what) || (yes.is_none() && take_grant(risk, &host, &what.target)) {
+    if yes == Some(&what) || (yes.is_none() && take_grant(risk, &what.url, &what.target)) {
         return WeighDecision::Proceed { approved: true };
     }
 

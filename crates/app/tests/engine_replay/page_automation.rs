@@ -3318,6 +3318,18 @@ fn security_an_approved_message_stays_on_the_page_it_was_approved_on() {
             assert_eq!(type_and_move(false, when, told), (None, vec![text.into(), enter.into(), enter.into()]), "a search goes on: {when}");
         }
     }
+    // Text Chromium could not put in is not said to be there.
+    let mut t = TaskHarness::new();
+    let rx = t.send_agent(IpcRequest::Type { tab: Some(t.tab), target: "#m".into(), text: "hi".into(), clear: true, submit: true });
+    t.reply_latest_eval(field(true));
+    t.answer_yes_no(true);
+    t.reply_latest_eval(field(true));
+    t.reply_latest_eval(serde_json::json!({ "ok": true, "tag": "textarea", "page": "https://hall.example/" }));
+    let (id, tab, _, _) = latest_cdp(&t.replay);
+    go(&mut t, BOB);
+    deliver_cdp(&mut t.rt, &t.replay, id, tab, false, "target navigated".into());
+    assert_eq!(rx.try_recv().unwrap().error.as_deref(), Some("type failed: target navigated"));
+    assert_eq!(sent(&t), vec![text]);
     assert_eq!(type_and_move(true, "never", true), (None, vec![text.into(), enter.into(), enter.into()]), "it holds on the page shown");
 }
 

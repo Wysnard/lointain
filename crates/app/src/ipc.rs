@@ -933,7 +933,7 @@ fn step_page_active(
     now: Instant,
 ) -> (Option<ActiveOp>, Option<Duration>) {
     if let OpEvent::CdpResult { id, ok, result } = event
-        && let Some(stage) = op.action_guard_stage(id)
+        && let Some(stage) = op.action_guard_stage(id, ok)
         && let Some(guard) = action_guard.take()
     {
         let current_url = s.b.tab(TabId(op.tab())).map(|t| t.url.clone()).unwrap_or_default();
@@ -1121,7 +1121,7 @@ fn weighed(
         type_context,
         yes.as_ref(),
         egress.as_ref(),
-        |risk, host, target| crate::agent_task::take_grant(s, fid, risk, host, target),
+        |risk, page, target| crate::agent_task::take_grant(s, fid, risk, page, target),
     );
     match decision {
         WeighDecision::Cancelled => None,

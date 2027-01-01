@@ -328,6 +328,23 @@ fn a_yes_the_agent_asked_for_covers_the_one_press_it_was_about() {
     t.page_says(button("Confirm booking"));
     assert!(!t.pressed());
 
+    // Nor on another page of the same site, gone to after the yes or before it: another chat.
+    for before_the_yes in [true, false] {
+        let mut t = task();
+        let _ask_rx = t.ask_only("Send the message to Alice?");
+        if !before_the_yes {
+            t.answer(true);
+        }
+        let tab = TabId(t.tab);
+        t.rt.update(|s, _| s.b.tab_mut(tab).unwrap().url.push_str("chat/bob"));
+        if before_the_yes {
+            t.answer(true);
+        }
+        let _rx = t.press();
+        t.page_says(button("Send"));
+        assert!(!t.pressed() && t.rt.state.agent_rows.desk.on(t.fid).is_some(), "asked again: {before_the_yes}");
+    }
+
     // Host is bound at ASK time, not when Yes is clicked: navigating away before clicking Yes
     // must NOT grant approval for the new site.
     let mut t = task();

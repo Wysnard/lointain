@@ -196,5 +196,11 @@
   "find": "ActionGuardDecision::Proceed => agent_policy::check_answer_address(stage, &guard.pin, op.answer_address(ok, result).as_deref()),",
   "replace": "ActionGuardDecision::Proceed => ActionGuardDecision::Proceed,",
   "why": "an address changed on focus is missed: Chromium reports it after the page's answer"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "if *id == cdp_id && ok => Some(",
+  "replace": "if *id == cdp_id => Some(",
+  "why": "the agent is told its text went in when Chromium refused it"
  }
 ]
