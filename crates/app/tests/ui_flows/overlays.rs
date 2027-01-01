@@ -1,37 +1,16 @@
 //! One overlay at a time: the command bar, Find, a confirmation, the switcher, the tab menu and the
 //! page menu replace each other and clean up after themselves, whatever order they open in.
+//!
+//! For the full 14-surface interactive taxonomy, 182-transition direct + real-UI collision matrix,
+//! and 91-pair classification, see `tests/ui_flows/surface_matrix.rs`. For pending-vs-visible
+//! phases, full Escape precedence, IME preedit guards, cleanup, focus restoration, navigation
+//! teardown, and supporting surfaces, see `tests/ui_flows/surface_lifecycle.rs`.
 
 use crate::common::*;
 use lointain::state::{BarMode, State};
 use lointain_engine::Event;
 use lointain_engine::seam::{Command, Replay};
 use rune::{Key, KeyEvent, Mods, Tx};
-
-fn page_menu_at(req: u64, tab: u64) -> lointain_engine::PageContextMenu {
-    use lointain_engine::PageContextMenu;
-    PageContextMenu {
-        req,
-        tab,
-        pos: [300.0, 200.0],
-        page_x: 300,
-        page_y: 200,
-        private: false,
-        can_back: false,
-        can_forward: false,
-        is_loading: false,
-        zoom_percent: 100,
-        zoom_can_in: true,
-        zoom_can_out: true,
-        page_url: "https://example.com".into(),
-        link_url: String::new(),
-        source_url: String::new(),
-        selection_text: String::new(),
-        is_editable: false,
-        has_image: false,
-        media_type: 0,
-        native_items: vec![],
-    }
-}
 
 #[test]
 fn modal_collision_matrix_enforces_exclusivity_and_cleanup() {
