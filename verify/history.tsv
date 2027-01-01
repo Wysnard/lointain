@@ -10259,3 +10259,15 @@ ts	id	event	commit	hash	note	result
 2027-01-01T19:58:45Z	surface-escape-focus	sync	1f9fbae8	c4b5425b1c618159	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
 2027-01-01T20:16:05Z	surface-escape-focus	mutate	1f9fbae8	c4b5425b1c618159	killed 31, survived 4, invalid 0. 35 planted. Report in verify/mutation/surface-escape-focus.txt	killed 31 of 35
 2027-01-01T20:17:57Z	ui-idle-no-work	mutate	1f9fbae8	91223cb325bbccf5	killed 4, survived 1, invalid 0. 5 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 4 of 5
+2027-01-01T20:30:15Z	ui-idle-no-work	amend	3e9005cd	c161cc6ab364e5c2	was {"property":"With a page loaded and nothing changing, frames of the browser UI send no command to Chromium, no host call, and ask for no redraw; the same title or loading state again costs no redraw or session save, while a new title redraws once; an agent's task, working or answered, has a wake due only when something of it is","covers":"crates/app/src/lib.rs,crates/app/src/state/events.rs,crates/app/src/agent_task.rs,crates/app/src/agent_rows.rs","command":"sh verify/cargo-test.sh -q -p lointain --test perf_gate","level":"bounded"} evidence: The run clock keeps its plain wake: measured, it adds no growing load, so only the task's changed	unchecked
+2027-01-01T20:30:16Z	seam-sweep	run	3e9005cd	6a61edef54d3464f	exit 0, 195.6 s	holds
+2027-01-01T20:33:32Z	seam-sweep	sync	3e9005cd	6a61edef54d3464f	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T20:33:33Z	ui-idle-no-work	run	3e9005cd	c161cc6ab364e5c2	exit 0, 9.5 s	holds
+2027-01-01T20:33:43Z	ui-idle-no-work	sync	3e9005cd	c161cc6ab364e5c2	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T20:33:43Z	task-run-tabs	run	3e9005cd	76a0640c5d1e848c	exit 0, 2.1 s	holds
+2027-01-01T20:33:46Z	task-run-tabs	sync	3e9005cd	76a0640c5d1e848c	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T20:33:46Z	agent-words-kept	run	3e9005cd	998f2cf41409fe62	exit 0, 15.5 s	holds
+2027-01-01T20:34:02Z	agent-words-kept	sync	3e9005cd	998f2cf41409fe62	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T20:34:02Z	page-lifecycle-app	run	3e9005cd	0dacb6bd25dde1dc	exit 0, 2.3 s	holds
+2027-01-01T20:34:04Z	page-lifecycle-app	sync	3e9005cd	0dacb6bd25dde1dc	Card buttons wait and agent wakes are keyed; covered code read, check rerun green	holds
+2027-01-01T20:38:43Z	ui-idle-no-work	mutate	3e9005cd	c161cc6ab364e5c2	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 4 of 4
