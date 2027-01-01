@@ -7,7 +7,7 @@
  },
  {
   "file": "crates/app/src/held.rs",
-  "find": "        self.engine.send(Command::HoldTab { tab: id.0, hold: key, req: self.held.seq });",
+  "find": "        self.engine.send(Command::HoldTab { tab: id.into(), hold: key.into(), req: self.held.seq });",
   "replace": "",
   "why": "a closed tab's page stays in Chromium"
  }

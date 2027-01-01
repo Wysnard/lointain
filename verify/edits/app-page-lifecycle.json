@@ -25,8 +25,8 @@
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        if self.pages.take_live(id).is_none() {\n            return false;\n        }\n        self.engine.send(Command::CloseTab(id.0));",
-    "replace": "        let _ = self.pages.take_live(id);\n        self.engine.send(Command::CloseTab(id.0));",
+    "find": "        if self.pages.take_live(id).is_none() {\n            return false;\n        }\n        self.engine.send(Command::CloseTab(id.into()));",
+    "replace": "        let _ = self.pages.take_live(id);\n        self.engine.send(Command::CloseTab(id.into()));",
     "why": "sleep_live_page drops non-live guard and sends spurious CloseTab"
   },
   {
@@ -37,13 +37,13 @@
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        if session_over || broken {\n            self.engine.send(Command::CloseTab(id.0));\n            return None;\n        }",
-    "replace": "        if session_over {\n            self.engine.send(Command::CloseTab(id.0));\n            return None;\n        }",
+    "find": "        if session_over || broken {\n            self.engine.send(Command::CloseTab(id.into()));\n            return None;\n        }",
+    "replace": "        if session_over {\n            self.engine.send(Command::CloseTab(id.into()));\n            return None;\n        }",
     "why": "detach_for_hold holds broken recovery page instead of closing it"
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        if had_find {\n            self.engine.send(Command::StopFinding(id.0));\n        }",
+    "find": "        if had_find {\n            self.engine.send(Command::StopFinding(id.into()));\n        }",
     "replace": "        let _ = had_find;",
     "why": "detach_for_hold skips StopFinding before HoldTab"
   },
@@ -61,8 +61,8 @@
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        let view = crate::sleep::in_view(self);\n        for id in view.into_iter().flatten().filter(|id| moved.contains(id)) {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.0));\n        }",
-    "replace": "        for &id in &moved {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.0));\n        }",
+    "find": "        let view = crate::sleep::in_view(self);\n        for id in view.into_iter().flatten().filter(|id| moved.contains(id)) {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.into()));\n        }",
+    "replace": "        for &id in &moved {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.into()));\n        }",
     "why": "rehome_pages wakes background tabs instead of leaving them asleep"
   },
   {
