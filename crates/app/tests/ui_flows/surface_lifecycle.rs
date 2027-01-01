@@ -978,12 +978,26 @@ fn inline_rename_half_typed_text_commit_vs_discard() {
         assert!(rt.state.renaming.is_none() && rt.state.bar.open);
         assert_eq!(rt.state.b.space(sp).unwrap().name, orig, "empty inline rename cancels quietly");
     }
+}
+
+#[test]
+fn folder_editor_quiet_commit_duplicate_and_bulk_undo() {
+    let setup = || {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.bar_inline = true;
+        s.engine = engine;
+        let sp = s.b.active_space;
+        let fid = s.b.create_folder(sp, "Work", Section::Regular, &[]).unwrap();
+        let active = s.b.current().active.unwrap();
+        let rt = runtime_for(s, STANDARD);
+        (rt, replay, sp, active, fid)
+    };
 
     // Non-empty folder rename commits before opening bar; empty new-folder cancels quietly.
     {
         let (mut rt, _replay, sp, _active, fid) = setup();
         let mut tx = Tx::default();
-        rt.state.cancel_space_rename(&mut tx);
         rt.state.start_folder_editor(Some(fid), Section::Regular, vec![], &mut tx);
         rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Projects");
         rt.state.open_bar(BarMode::NewTab, &mut tx);
@@ -995,6 +1009,187 @@ fn inline_rename_half_typed_text_commit_vs_discard() {
         rt.state.open_bar(BarMode::NewTab, &mut tx);
         assert!(rt.state.folder_editor.is_none() && rt.state.bar.open);
         assert_eq!(rt.state.b.space(sp).unwrap().folders.len(), count_before, "empty new-folder editor cancels quietly");
+    }
+
+    // Duplicate folder name on quiet replacement closes editor without creating a duplicate AND
+    // posts a visible notice so the name is never lost silently.
+    {
+        let (mut rt, _replay, sp, _active, _fid) = setup();
+        let mut tx = Tx::default();
+        let count_before = rt.state.b.space(sp).unwrap().folders.len();
+        rt.state.start_folder_editor(None, Section::Regular, vec![], &mut tx);
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
+        rt.state.open_bar(BarMode::NewTab, &mut tx);
+        assert!(rt.state.folder_editor.is_none() && rt.state.bar.open);
+        assert_eq!(rt.state.b.space(sp).unwrap().folders.len(), count_before);
+        let notice = rt.state.visible_toast().expect("duplicate folder quiet discard must notify");
+        assert!(notice.message.contains("Work") && notice.message.contains("already exists"), "got: {}", notice.message);
+    }
+
+    // Quiet folder commit with `initial_tabs` preserves targeted `BulkCreateFolder` Undo.
+    {
+        let (mut rt, _replay, _sp, active, _fid) = setup();
+        let mut tx = Tx::default();
+        rt.state.start_folder_editor(None, Section::Regular, vec![active], &mut tx);
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Grouped");
+        rt.state.open_bar(BarMode::NewTab, &mut tx);
+        assert!(rt.state.folder_editor.is_none() && rt.state.bar.open);
+        assert!(
+            matches!(rt.state.undo.as_ref().map(|u| &u.kind), Some(lointain::drag::UndoKind::BulkCreateFolder { .. })),
+            "quiet folder commit with initial_tabs must preserve BulkCreateFolder targeted undo"
+        );
+    }
+}
+
+#[test]
+fn creating_space_typed_draft_cancels_cleanly_on_replacement() {
+    // Typed "Draft" in `creating_space` cancels quietly on every replacement (zero phantom Spaces,
+    // no active-space switch, and the requested surface opens cleanly on the original Space/tab).
+    let new_space_draft = || {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.bar_inline = true;
+        s.engine = engine;
+        let sp = s.b.active_space;
+        let _fid = s.b.create_folder(sp, "Work", Section::Regular, &[]).unwrap();
+        let active = s.b.current().active.unwrap();
+        if let Some(t) = s.b.tab_mut(active) {
+            t.loading = false;
+        }
+        s.secure.insert(active, true);
+        s.seed_zoom(125, true, true, false);
+        let mut rt = runtime_for(s, STANDARD);
+        rt.update(|s, tx| s.start_new_space(tx));
+        rt.state.creating_space = Some(rune::TextEdit::new("Draft"));
+        rt.frame(1.0 / 60.0);
+        let spaces_before = rt.state.b.spaces.len();
+        (rt, replay, sp, active, spaces_before)
+    };
+
+    // 1. Site info opens on the original tab; zero phantom Spaces.
+    {
+        let (mut rt, _replay, sp, active, spaces_before) = new_space_draft();
+        let r = rect_of(&rt, "site-info-button").expect("site-info-button");
+        click_point(&mut rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+        assert!(rt.state.creating_space.is_none() && rt.state.site_info.is_some());
+        assert_eq!(rt.state.b.spaces.len(), spaces_before);
+        assert_eq!(rt.state.b.active_space, sp);
+        assert_eq!(rt.state.b.current().active, Some(active));
+    }
+    // 2. Right-click tab opens tab_menu on the original tab; zero phantom Spaces.
+    {
+        let (mut rt, _replay, sp, active, spaces_before) = new_space_draft();
+        right_click_key(&mut rt, &format!("tab-{}", active.0));
+        assert!(rt.state.creating_space.is_none() && rt.state.tab_menu.is_some());
+        assert_eq!(rt.state.b.spaces.len(), spaces_before);
+        assert_eq!(rt.state.b.active_space, sp);
+    }
+    // 3. Page ZoomMenu opens zoom_popover on the original tab; zero phantom Spaces.
+    {
+        let (mut rt, replay, sp, active, spaces_before) = new_space_draft();
+        replay.borrow_mut().deliver(Event::ZoomMenu { tab: active.0 });
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.creating_space.is_none() && rt.state.zoom_popover.is_some());
+        assert_eq!(rt.state.b.spaces.len(), spaces_before);
+        assert_eq!(rt.state.b.active_space, sp);
+    }
+    // 4. Folder editor carrying a chosen tab saves 1 folder in the original Space; zero phantom Spaces.
+    {
+        let (mut rt, _replay, sp, active, spaces_before) = new_space_draft();
+        let folders_before = rt.state.b.space(sp).unwrap().folders.len();
+        let mut tx = Tx::default();
+        rt.state.start_folder_editor(None, Section::Regular, vec![active], &mut tx);
+        assert!(rt.state.creating_space.is_none() && rt.state.folder_editor.is_some());
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Carried");
+        assert!(rt.state.commit_folder_editor(&mut tx));
+        assert_eq!(rt.state.b.spaces.len(), spaces_before);
+        assert_eq!(rt.state.b.active_space, sp);
+        assert_eq!(rt.state.b.space(sp).unwrap().folders.len(), folders_before + 1);
+    }
+    // 5. Command Bar Edit opens with the original tab's URL; zero phantom Spaces.
+    {
+        let (mut rt, _replay, sp, active, spaces_before) = new_space_draft();
+        let expected_url = rt.state.b.tab(active).unwrap().url.clone();
+        let mut tx = Tx::default();
+        rt.state.open_bar(BarMode::Edit, &mut tx);
+        assert!(rt.state.creating_space.is_none() && rt.state.bar.open);
+        assert_eq!(rt.state.bar.query.text, expected_url);
+        assert_eq!(rt.state.b.spaces.len(), spaces_before);
+        assert_eq!(rt.state.b.active_space, sp);
+    }
+}
+
+#[test]
+fn app_quit_and_non_surface_page_shortcuts_work_under_modals_while_surface_opens_refuse() {
+    // 1. `Event::Shortcut("app.quit")` (⌘Q and process-end `ask_quit`) MUST succeed under every
+    //    page-covering modal: Bar, Find, Confirm, Switcher, TabMenu, PageMenu (6/6).
+    for label in ["bar", "find", "confirm", "switcher", "tab_menu", "page_menu"] {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let active = rt.state.b.current().active.unwrap();
+        let sp = rt.state.b.active_space;
+        let mut tx = Tx::default();
+        match label {
+            "bar" => rt.state.open_bar(BarMode::NewTab, &mut tx),
+            "find" => lointain::find::open(&mut rt.state, &mut tx),
+            "confirm" => assert!(rt.state.open_archive_space_popup(sp, None, &mut tx)),
+            "switcher" => {
+                lointain::switcher::step(&mut rt.state, false, &mut tx);
+                rt.frame(0.0);
+                rt.frame(0.25);
+            }
+            "tab_menu" => rt.state.press_space_name("space-name", Some([10.0, 88.0, 200.0, 28.0]), &mut tx),
+            "page_menu" => assert!(rt.state.open_page_menu(page_menu_at(88, active.0), &mut tx)),
+            _ => unreachable!(),
+        }
+        assert!(rt.state.has_page_covering_modal(), "{label} should be active before app.quit");
+        replay.borrow_mut().deliver(Event::Shortcut("app.quit".into()));
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.quitting, "Event::Shortcut(\"app.quit\") must quit while {label} is open");
+    }
+
+    // 2. With Find open, non-surface page shortcuts (`tab.next`, `page.reload`, `page.zoom_in`,
+    //    `tab.close`) still run, while page-sent surface opens (`bar.edit`, `folder.new_regular`,
+    //    `sidebar.focus`, `space.rename`, `space.let_go`) are refused by `prepare_open`.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let first = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| lointain::find::open(s, tx));
+        assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find);
+
+        // Refused surface-opening page shortcuts leave Find open and open nothing else.
+        for cmd in ["bar.edit", "folder.new_regular", "sidebar.focus", "space.rename", "space.let_go"] {
+            replay.borrow_mut().deliver(Event::Shortcut(cmd.into()));
+            rt.frame(1.0 / 60.0);
+            assert!(
+                rt.state.bar.open && rt.state.bar.mode == BarMode::Find
+                    && rt.state.folder_editor.is_none()
+                    && !rt.state.sidebar_keys.is_on()
+                    && rt.state.renaming.is_none()
+                    && rt.state.confirm.is_none(),
+                "late Chromium shortcut {cmd} must be refused while Find is open"
+            );
+        }
+
+        // Non-surface page commands execute cleanly while Find is open.
+        replay.borrow_mut().deliver(Event::Shortcut("page.reload".into()));
+        rt.frame(1.0 / 60.0);
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::Reload(t) if *t == first.0)), "page.reload works under Find");
+
+        replay.borrow_mut().deliver(Event::Shortcut("page.zoom_in".into()));
+        rt.frame(1.0 / 60.0);
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::Zoom { tab, dir: 1 } if *tab == first.0)), "page.zoom_in steps zoom under Find");
+        assert!(rt.state.zoom_popover.is_none(), "zoom_popover stays closed while Find is open");
+
+        replay.borrow_mut().deliver(Event::Shortcut("tab.next".into()));
+        rt.frame(1.0 / 60.0);
+        assert_ne!(rt.state.b.current().active, Some(first), "tab.next advances tab under Find");
+
+        let tabs_before = rt.state.b.current().ordered().count();
+        replay.borrow_mut().deliver(Event::Shortcut("tab.close".into()));
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.b.current().ordered().count(), tabs_before - 1, "tab.close closes tab under Find");
     }
 }
 

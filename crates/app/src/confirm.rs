@@ -327,6 +327,10 @@ impl State {
     /// Opens the compact confirmation popup for letting normal Space `space` go.
     /// Refuses in Private browsing or when `space` is the last normal Space.
     pub fn open_archive_space_popup(&mut self, space: SpaceId, return_focus: Option<String>, tx: &mut Tx) -> bool {
+        self.open_archive_space_popup_from(space, return_focus, crate::surfaces::OpenOrigin::WindowUi, tx)
+    }
+
+    pub(crate) fn open_archive_space_popup_from(&mut self, space: SpaceId, return_focus: Option<String>, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) -> bool {
         if self.b.in_private() || !self.b.space(space).is_some_and(|s| !s.private) {
             return false;
         }
@@ -334,7 +338,7 @@ impl State {
             self.notify("The last Space stays: make another one first");
             return false;
         }
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm(origin, tx) {
             return false;
         }
         self.confirm = Some(SpaceConfirm::Archive { space, return_focus });
@@ -345,12 +349,16 @@ impl State {
     /// Asks before ending private browsing, from inside it or from its dot in another Space. An
     /// empty session holds nothing to lose: it ends at once.
     pub fn open_end_private_popup(&mut self, return_focus: Option<String>, tx: &mut Tx) -> bool {
+        self.open_end_private_popup_from(return_focus, crate::surfaces::OpenOrigin::WindowUi, tx)
+    }
+
+    pub(crate) fn open_end_private_popup_from(&mut self, return_focus: Option<String>, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) -> bool {
         let Some(sp) = self.b.private_space().and_then(|id| self.b.space(id)) else { return false };
         if sp.is_empty() {
             self.end_private();
             return false;
         }
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm(origin, tx) {
             return false;
         }
         self.confirm = Some(SpaceConfirm::EndPrivate { return_focus });
@@ -364,7 +372,7 @@ impl State {
         if self.b.in_private() || self.shelf_name(item).is_none() {
             return false;
         }
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm(crate::surfaces::OpenOrigin::WindowUi, tx) {
             return false;
         }
         self.confirm = Some(SpaceConfirm::DeleteShelved { item, return_filter, return_focus });
@@ -375,6 +383,10 @@ impl State {
     /// Opens the compact confirmation popup for permanently deleting normal Space `space`.
     /// Refuses in Private browsing or when `space` is the last normal Space.
     pub fn open_delete_space_popup(&mut self, space: SpaceId, return_focus: Option<String>, tx: &mut Tx) -> bool {
+        self.open_delete_space_popup_from(space, return_focus, crate::surfaces::OpenOrigin::WindowUi, tx)
+    }
+
+    pub(crate) fn open_delete_space_popup_from(&mut self, space: SpaceId, return_focus: Option<String>, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) -> bool {
         if self.b.in_private() || !self.b.space(space).is_some_and(|s| !s.private) {
             return false;
         }
@@ -382,7 +394,7 @@ impl State {
             self.notify("The last Space stays: make another one first");
             return false;
         }
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm(origin, tx) {
             return false;
         }
         self.confirm = Some(SpaceConfirm::DeleteSpace { space, return_focus });
@@ -393,10 +405,14 @@ impl State {
     /// Opens the compact confirmation popup for resetting normal Space `space`'s logins and site
     /// data. Works during private browsing too (it names the Space); refuses the private one.
     pub fn open_sign_out_space_popup(&mut self, space: SpaceId, return_focus: Option<String>, tx: &mut Tx) -> bool {
+        self.open_sign_out_space_popup_from(space, return_focus, crate::surfaces::OpenOrigin::WindowUi, tx)
+    }
+
+    pub(crate) fn open_sign_out_space_popup_from(&mut self, space: SpaceId, return_focus: Option<String>, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) -> bool {
         if !self.b.space(space).is_some_and(|s| !s.private) {
             return false;
         }
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm(origin, tx) {
             return false;
         }
         self.confirm = Some(SpaceConfirm::SignOut { space, return_focus });
@@ -406,11 +422,15 @@ impl State {
 
     /// Asks before forgetting kept logins (Settings → Spaces and logins, the bar).
     pub(crate) fn open_forget_jars_popup(&mut self, jars: Vec<(String, u64)>, return_focus: Option<String>, tx: &mut Tx) {
+        self.open_forget_jars_popup_from(jars, return_focus, crate::surfaces::OpenOrigin::WindowUi, tx);
+    }
+
+    pub(crate) fn open_forget_jars_popup_from(&mut self, jars: Vec<(String, u64)>, return_focus: Option<String>, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) {
         if jars.is_empty() {
             self.notify("No unused logins: every set belongs to a Space");
             return;
         }
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm(origin, tx) {
             return;
         }
         self.confirm = Some(SpaceConfirm::ForgetJars { jars, return_focus });
@@ -419,7 +439,7 @@ impl State {
 
     /// Asks before a move between Spaces reloads a busy page (see `jars.rs`).
     pub(crate) fn open_move_busy_popup(&mut self, op: crate::jars::MoveOp, title: String, why: String, dst: String, others: usize, tx: &mut Tx) {
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm(crate::surfaces::OpenOrigin::WindowUi, tx) {
             return;
         }
         self.confirm = Some(SpaceConfirm::MoveBusy { op, title, why, dst, others });
@@ -428,7 +448,7 @@ impl State {
 
     /// Opens the answer of the task on `fid` over the page.
     pub(crate) fn open_answer_popup(&mut self, fid: lointain_core::FolderId, tx: &mut Tx) {
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm(crate::surfaces::OpenOrigin::WindowUi, tx) {
             return;
         }
         self.confirm = Some(SpaceConfirm::Answer { folder: fid });
@@ -446,8 +466,8 @@ impl State {
         self.notify_success("Answer copied");
     }
 
-    fn prepare_for_confirm(&mut self, tx: &mut Tx) -> bool {
-        self.prepare_open(crate::surfaces::Surface::Confirm, crate::surfaces::OpenOrigin::WindowUi, tx)
+    fn prepare_for_confirm(&mut self, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) -> bool {
+        self.prepare_open(crate::surfaces::Surface::Confirm, origin, tx)
     }
 
     fn show_confirm_overlay(&mut self, tx: &mut Tx) {

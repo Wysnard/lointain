@@ -200,6 +200,10 @@ impl State {
     /// non-native tab. When `reveal` is true (keyboard shortcut), briefly reveals the zoom popover
     /// and restarts its 1.5s inactivity timer.
     pub fn step_zoom(&mut self, dir: i32, reveal: bool, tx: &mut Tx) {
+        self.step_zoom_from(dir, reveal, crate::surfaces::OpenOrigin::WindowUi, tx);
+    }
+
+    pub(crate) fn step_zoom_from(&mut self, dir: i32, reveal: bool, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) {
         if self.b.current().active.is_some_and(|id| self.is_native_tab(id)) {
             // Lointain's own page: its text is the interface's, which has a size of its own.
             let (now, to) = (self.config().text_size.as_str(), self.config().text_size_step(dir));
@@ -212,7 +216,7 @@ impl State {
         let Some((id, _)) = active_zoom(self) else { return };
         self.engine.send(Command::Zoom { tab: id.0, dir });
         if reveal && !self.bar.open {
-            self.open_zoom_popover(id, true, tx);
+            let _ = self.open_zoom_popover_from(id, true, origin, tx);
         } else if let Some(pop) = &mut self.zoom_popover
             && pop.tab == id
             && pop.auto_dismiss

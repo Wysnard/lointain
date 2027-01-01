@@ -4,6 +4,10 @@ impl State {
     // ---- actions ----------------------------------------------------------------------------
 
     pub fn run(&mut self, a: Action, tx: &mut Tx) {
+        self.run_from(a, crate::surfaces::OpenOrigin::WindowUi, tx);
+    }
+
+    pub(crate) fn run_from(&mut self, a: Action, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) {
         self.reports.note(self.b.private_space().is_some(), a.id());
         let active = self.b.current().active;
         match a {
@@ -18,9 +22,9 @@ impl State {
                 if !self.b.in_private() {
                     let cur = self.b.active_space;
                     if self.sidebar || self.peek.is_visible() {
-                        self.start_space_rename(cur, tx);
+                        self.start_space_rename_from(cur, origin, tx);
                     } else {
-                        self.open_rename_space_bar(cur, tx);
+                        self.open_rename_space_bar_from(cur, origin, tx);
                     }
                 }
             }
@@ -34,30 +38,30 @@ impl State {
             }
             Action::DeleteSpace if self.b.in_private() => self.end_private(),
             Action::DeleteSpace => {
-                self.open_delete_space_popup(self.b.active_space, None, tx);
+                let _ = self.open_delete_space_popup_from(self.b.active_space, None, origin, tx);
             }
             Action::ArchiveSpace => {
                 // Nothing private goes to the shelf: letting go of that Space ends it.
                 if self.b.in_private() {
-                    self.open_end_private_popup(None, tx);
+                    let _ = self.open_end_private_popup_from(None, origin, tx);
                 } else {
                     let cur = self.b.active_space;
-                    self.open_archive_space_popup(cur, None, tx);
+                    let _ = self.open_archive_space_popup_from(cur, None, origin, tx);
                 }
             }
             Action::ForgetUnusedLogins => {
                 if !self.b.in_private() {
                     let jars = self.jar_map.kept.clone();
-                    self.open_forget_jars_popup(jars, None, tx);
+                    self.open_forget_jars_popup_from(jars, None, origin, tx);
                 }
             }
             Action::SignOutSpace => {
                 if !self.b.in_private() {
                     let cur = self.b.active_space;
-                    self.open_sign_out_space_popup(cur, None, tx);
+                    let _ = self.open_sign_out_space_popup_from(cur, None, origin, tx);
                 }
             }
-            Action::Shelf => self.open_shelf(tx),
+            Action::Shelf => self.open_shelf_from(origin, tx),
             Action::NextSpace => self.cycle_space(1),
             Action::PrevSpace => self.cycle_space(-1),
             Action::ToggleSidebar => {
@@ -77,14 +81,13 @@ impl State {
                 }
                 self.sidebar_anim = None;
             }
-            Action::FocusSidebar => crate::sidebar_keys::toggle(self, tx),
+            Action::FocusSidebar => crate::sidebar_keys::toggle_from(self, origin, tx),
             // The bar's own list of colours and transparency; again, and it closes.
             Action::Appearance => {
                 let scope = CommandScope::Appearance;
                 if self.bar.open && self.bar.scope == Some(BarScope::Command(scope)) {
                     self.close_bar(tx);
-                } else {
-                    self.open_bar(BarMode::NewTab, tx);
+                } else if self.open_bar_from(BarMode::NewTab, origin, tx) {
                     self.enter_command_scope(scope);
                     tx.instant();
                 }
@@ -109,7 +112,9 @@ impl State {
                 self.open_welcome();
                 tx.animated();
             }
-            Action::NewTab => self.open_bar(BarMode::NewTab, tx),
+            Action::NewTab => {
+                let _ = self.open_bar_from(BarMode::NewTab, origin, tx);
+            }
             Action::MuteTab => {
                 if let Some(t) = active {
                     self.toggle_tab_mute(t);
@@ -149,10 +154,10 @@ impl State {
                 }
             }
             Action::NewKeptFolder => {
-                self.start_folder_editor(None, Section::Kept, vec![], tx);
+                self.start_folder_editor_from(None, Section::Kept, vec![], origin, tx);
             }
             Action::NewRegularFolder => {
-                self.start_folder_editor(None, Section::Regular, vec![], tx);
+                self.start_folder_editor_from(None, Section::Regular, vec![], origin, tx);
             }
             Action::KeepFolder
             | Action::ReleaseFolder
@@ -163,7 +168,7 @@ impl State {
             | Action::SearchInFolder
             | Action::FolderColour => {
                 if let Some(f) = self.bar_folder() {
-                    self.run_folder_action(f, a, tx);
+                    self.run_folder_action_from(f, a, origin, tx);
                 }
             }
             Action::MoveTabUp | Action::MoveTabDown => {
@@ -209,7 +214,7 @@ impl State {
                     self.history_ui.context = None;
                     tx.focus_when_shown(crate::history::SEARCH_KEY, false);
                 } else {
-                    crate::find::open(self, tx);
+                    let _ = crate::find::open_from(self, origin, tx);
                 }
             }
             Action::Shortcuts => {
@@ -285,7 +290,7 @@ impl State {
                 crate::bookmark_import::open(self);
                 tx.focus_when_shown(crate::bookmark_import::SOURCE_KEY, tx.focus_visible());
             }
-            Action::Downloads => self.open_downloads_drawer(tx),
+            Action::Downloads => self.open_downloads_drawer_from(origin, tx),
             Action::ChromiumSettings => self.open_tab("chrome://settings"),
             Action::SavedPasswords => self.open_tab("chrome://password-manager/passwords"),
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => {
@@ -294,7 +299,7 @@ impl State {
                     Action::ZoomOut => -1,
                     _ => 0,
                 };
-                self.step_zoom(dir, false, tx);
+                self.step_zoom_from(dir, false, origin, tx);
             }
             Action::Print => {
                 if let Some(id) = self.b.current().active.filter(|t| !self.is_native_tab(*t)) {
@@ -306,8 +311,10 @@ impl State {
                     self.engine.send(Command::DevTools(id.0));
                 }
             }
-            Action::SplitWith => self.open_split_bar(tx),
-            Action::NewTabInSplit => self.open_bar(BarMode::NewSplit, tx),
+            Action::SplitWith => self.open_split_bar_from(origin, tx),
+            Action::NewTabInSplit => {
+                let _ = self.open_bar_from(BarMode::NewSplit, origin, tx);
+            }
             Action::FlipSplit => self.flip_split(),
             Action::SwapSplit => self.swap_split(),
             Action::FocusOtherSplit => self.focus_other_split(),
@@ -897,13 +904,6 @@ impl State {
     }
 
     pub(crate) fn shortcut_from(&mut self, id: &str, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) {
-        // Closing the open bar with its own shortcut (`bar.open`) is allowed even when Chromium
-        // delivered the key just as the bar took focus (`the_bar_key_from_the_page_closes_the_bar`).
-        // Any other late Chromium page shortcut is refused while a page-covering modal is active.
-        let closing_open_bar = id == "bar.open" && self.bar.open && self.bar.mode != BarMode::Find;
-        if origin == crate::surfaces::OpenOrigin::ChromiumEvent && self.has_page_covering_modal() && !closing_open_bar {
-            return;
-        }
         // A question on screen is answered first: nothing is kept or let go under it.
         if self.confirm.is_some() && (lointain_core::keys::page_first(id) || matches!(id, "space.let_go" | "agent.open")) {
             return;
@@ -934,9 +934,9 @@ impl State {
             "tab.reopen" => self.reopen(),
             "tab.next" => self.cycle_tab(1),
             "tab.prev" => self.cycle_tab(-1),
-            "page.zoom_in" => self.step_zoom(1, true, tx),
-            "page.zoom_out" => self.step_zoom(-1, true, tx),
-            "page.zoom_reset" => self.step_zoom(0, true, tx),
+            "page.zoom_in" => self.step_zoom_from(1, true, origin, tx),
+            "page.zoom_out" => self.step_zoom_from(-1, true, origin, tx),
+            "page.zoom_reset" => self.step_zoom_from(0, true, origin, tx),
             "extension.popup" => {
                 if let Some(e) = self.extensions.iter().find(|e| e.page.is_some()).map(|e| e.id.clone()) {
                     crate::extensions::toggle_popup(self, &e);
@@ -945,7 +945,7 @@ impl State {
             n if tab_number(n).is_some() => self.nth_tab(tab_number(n).unwrap()), // sweep: allow, the argument's type comes from the call, so it cannot be planted; three_tabs_next_previous_and_last checks ⌘1 and ⌘9
             n if space_number(n).is_some() => self.nth_space(space_number(n).unwrap()),
             other => match Action::from_id(other) {
-                Some(a) => self.run(a, tx),
+                Some(a) => self.run_from(a, origin, tx),
                 None => eprintln!("lointain: no command {other:?} for a key"),
             },
         }
@@ -954,7 +954,11 @@ impl State {
 
     /// Opens the in-place Downloads sidebar view without leaving the current web page.
     pub fn open_downloads_drawer(&mut self, tx: &mut rune::Tx) {
-        if !self.prepare_open(crate::surfaces::Surface::DownloadsDrawer, crate::surfaces::OpenOrigin::WindowUi, tx) {
+        self.open_downloads_drawer_from(crate::surfaces::OpenOrigin::WindowUi, tx);
+    }
+
+    pub(crate) fn open_downloads_drawer_from(&mut self, origin: crate::surfaces::OpenOrigin, tx: &mut rune::Tx) {
+        if !self.prepare_open(crate::surfaces::Surface::DownloadsDrawer, origin, tx) {
             return;
         }
         if !self.sidebar {

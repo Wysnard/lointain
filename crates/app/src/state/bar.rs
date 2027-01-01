@@ -365,20 +365,32 @@ impl State {
     /// Opens the command bar directly into the Rename Space scope for `space` (used for background
     /// Spaces from the footer context menu, or when the sidebar is hidden in Focused Mode).
     pub fn open_rename_space_bar(&mut self, space: SpaceId, tx: &mut Tx) {
+        self.open_rename_space_bar_from(space, crate::surfaces::OpenOrigin::WindowUi, tx);
+    }
+
+    pub(crate) fn open_rename_space_bar_from(&mut self, space: SpaceId, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) {
         if self.b.in_private() || !self.b.space(space).is_some_and(|s| !s.private) {
             return;
         }
-        self.open_bar(BarMode::NewTab, tx);
+        if !self.open_bar_from(BarMode::NewTab, origin, tx) {
+            return;
+        }
         self.enter_command_scope(CommandScope::RenameSpace { space: Some(space), from_space_scope: false });
         tx.instant();
     }
 
     /// Opens the command bar on the shelf.
     pub fn open_shelf(&mut self, tx: &mut Tx) {
+        self.open_shelf_from(crate::surfaces::OpenOrigin::WindowUi, tx);
+    }
+
+    pub(crate) fn open_shelf_from(&mut self, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) {
         if self.b.in_private() {
             return;
         }
-        self.open_bar(BarMode::NewTab, tx);
+        if !self.open_bar_from(BarMode::NewTab, origin, tx) {
+            return;
+        }
         self.enter_command_scope(CommandScope::Shelf);
         tx.instant();
     }

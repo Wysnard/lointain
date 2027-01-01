@@ -33,7 +33,7 @@
 //!
 //! | Overlap group | What hurts today | Wanted B2 result |
 //! |---|---|---|
-//! | Inline editors (`renaming`, `creating_space`, `folder_editor`) <-> sidebar popovers/menus (`site_info`, `zoom_popover`, `nav_history`, `tab_menu`) & page events (`page_menu`, `switcher`, `bar`, `find`) | Popover/menu drops onto the sidebar and collides with the open text field, splitting keyboard focus. Today clicking `site_info`/`new_space`/`folder` commits a half-typed Space name while right-clicking a tab or a page shortcut discards it. | **Commit valid name, then replace**: opening any popover, menu, or modal commits a non-empty inline edit (cancelling if empty) before opening the new surface; opening an editor closes any popover/menu/modal. |
+//! | Inline editors (`renaming`, `creating_space`, `folder_editor`) <-> sidebar popovers/menus (`site_info`, `zoom_popover`, `nav_history`, `tab_menu`) & page events (`page_menu`, `switcher`, `bar`, `find`) | Popover/menu drops onto the sidebar and collides with the open text field, splitting keyboard focus. Before B2, clicking `site_info`/`new_space`/`folder` committed a half-typed Space name while right-clicking a tab or a page shortcut discarded it. | **In-place editors commit, New Space cancels**: opening any popover, menu, or modal commits a non-empty `renaming`/`folder_editor` edit (cancelling if empty, notifying on duplicate folder name) and cancels `creating_space` quietly (leaving zero phantom Spaces and preserving the current Space/tab so the requested surface opens cleanly). |
 //! | Sidebar popovers (`zoom_popover`, `nav_history`, `site_info`) <-> other popovers & menus (`tab_menu`, `page_menu`, `site_info`) | Two popovers or a popover plus a context menu stay open together with competing Escape/focus targets. | **Replace**: at most one sidebar popover or context menu at a time; opening a new one closes the previous quietly with its cleanup (`Host::*`, `PageMenuCancel`). |
 //! | `link_preview` <-> sidebar menus, popovers, and inline editors (`tab_menu`, `site_info`, `zoom_popover`, `nav_history`, `renaming`, `creating_space`, `folder_editor`) | Settled explicitly as **accidental**: even when side-by-side visually, `link_preview` sits above all of them in `crate::on_key` (#4), so pressing Escape closes the preview instead of the sidebar menu/popover/editor just opened. | **Replace**: opening a sidebar menu, popover, or inline editor closes `link_preview` quietly (`Command::CloseTab`), matching `open_bar` and `open_page_menu`; opening `link_preview` closes open popovers/editors. |
 //! | Late/in-flight Chromium events (`ZoomMenu`, `LinkPreview`, `Shortcut`) while a page-covering modal (`bar`, `find`, `confirm`, `switcher`, `page_menu`) is open (`LATE` and `confirm` `ok!` rows) | A late event from the page can pop `zoom_popover`/`link_preview`/`folder_editor` beside a full-window modal or discard an active `confirm` prompt (`confirm -> bar/find/switcher/link_preview`). | **Refuse**: drop late Chromium events while any page-covering modal (`bar`, `find`, `confirm`, `switcher`, `page_menu`) owns the window. Explicit `PageMenu -> ZoomControls` already closes `page_menu` before opening zoom. |
@@ -352,7 +352,12 @@ impl Surface {
             }
             Surface::SidebarKeys => sidebar_keys::toggle(&mut rt.state, &mut tx),
             Surface::Renaming => rt.state.start_space_rename(active_space, &mut tx),
-            Surface::CreatingSpace => rt.state.start_new_space(&mut tx),
+            Surface::CreatingSpace => {
+                rt.state.start_new_space(&mut tx);
+                if let Some(edit) = &mut rt.state.creating_space {
+                    *edit = rune::TextEdit::new("Draft");
+                }
+            }
             Surface::FolderEditor => rt.state.start_folder_editor(None, Section::Regular, vec![], &mut tx),
         }
         rt.frame(1.0 / 60.0);

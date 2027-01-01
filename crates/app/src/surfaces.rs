@@ -257,8 +257,9 @@ pub enum Reaction {
 /// 4. Intentional coexistence: `SidebarKeys` pauses under `{Switcher, TabMenu, PageMenu, SiteInfo,
 ///    ZoomPopover, NavHistory}`; `DownloadsDrawer` coexists with everything except `SidebarKeys`
 ///    (and opening `DownloadsDrawer` leaves non-TabMenu modals and `LinkPreview` alone).
-/// 5. Inline editors (`Renaming`, `CreatingSpace`, `FolderEditor`) commit valid non-empty edits or
-///    cancel quietly before opening `next`.
+/// 5. In-place, undoable inline editors (`Renaming`, `FolderEditor`) commit valid non-empty edits
+///    or cancel quietly before opening `next`. `CreatingSpace` cancels quietly (`DismissQuiet`) so
+///    clicking another surface never creates a phantom Space or switches away from the current tab.
 /// 6. Every other pair is mutually exclusive (`Reaction::DismissQuiet`).
 pub const fn policy(active: Surface, next: Surface, origin: OpenOrigin) -> Reaction {
     if matches!(origin, OpenOrigin::ChromiumEvent) && active.covers_page() {
@@ -294,7 +295,7 @@ pub const fn policy(active: Surface, next: Surface, origin: OpenOrigin) -> React
         return Reaction::Coexist;
     }
 
-    if matches!(active.kind(), SurfaceKind::InlineEditor) {
+    if matches!(active, Surface::Renaming | Surface::FolderEditor) {
         return Reaction::CommitOrCancelInline;
     }
 
@@ -662,60 +663,8 @@ impl State {
 
     fn commit_or_cancel_inline_quiet(&mut self, surface: Surface) {
         match surface {
-            Surface::Renaming => {
-                self.renaming_focused = false;
-                if let Some((sid, edit)) = self.renaming.take()
-                    && !self.b.in_private()
-                    && self.b.active_space == sid
-                    && self.b.space(sid).is_some_and(|s| !s.private)
-                    && !edit.text.trim().is_empty()
-                {
-                    self.rename_space_to(sid, &edit.text);
-                }
-            }
-            Surface::CreatingSpace => {
-                self.creating_space_empty_tried = false;
-                if let Some(edit) = self.creating_space.take()
-                    && let Ok(clean) = lointain_core::Browser::normalize_space_name(&edit.text)
-                {
-                    self.b.new_space(&clean);
-                    crate::spaces_footer::reveal_active(self);
-                    self.dirty = true;
-                }
-            }
-            Surface::FolderEditor => {
-                let Some(ed) = self.folder_editor.take() else { return };
-                let name = ed.input.text.trim();
-                if name.is_empty() {
-                    return;
-                }
-                let sp = self.b.active_space;
-                match ed.folder {
-                    Some(fid) => {
-                        let unchanged = self.b.space(sp).and_then(|s| s.folder(fid)).is_some_and(|f| f.name == name);
-                        if !unchanged {
-                            let snap = self.snapshot_undo("Folder saved", None);
-                            if self.b.rename_folder(sp, fid, name).is_ok() {
-                                self.undo = Some(snap);
-                                self.notify_undo("Folder saved");
-                                self.dirty = true;
-                            }
-                        }
-                    }
-                    None => {
-                        let snap = self.snapshot_undo("Folder saved", None);
-                        if self.b.create_folder(sp, name, ed.section, &ed.initial_tabs).is_ok() {
-                            for &tid in &ed.initial_tabs {
-                                let _ = self.b.unsplit(tid);
-                            }
-                            self.clear_tab_selection();
-                            self.undo = Some(snap);
-                            self.notify_undo("Folder saved");
-                            self.dirty = true;
-                        }
-                    }
-                }
-            }
+            Surface::Renaming => self.commit_space_rename_quiet(),
+            Surface::FolderEditor => self.commit_folder_editor_quiet(),
             _ => {}
         }
     }
@@ -764,9 +713,12 @@ mod tests {
                                 && active != Surface::TabMenu);
                         assert!(allowed, "unexpected Coexist for {active:?} -> {next:?} ({origin:?})");
                     }
-                    // 6. Inline editors always commit-or-cancel before opening another surface.
-                    if active.kind() == SurfaceKind::InlineEditor && next != Surface::DownloadsDrawer {
+                    // 6. In-place inline editors (`Renaming`, `FolderEditor`) commit-or-cancel before
+                    //    opening another surface; `CreatingSpace` cancels quietly (`DismissQuiet`).
+                    if matches!(active, Surface::Renaming | Surface::FolderEditor) {
                         assert_eq!(r, Reaction::CommitOrCancelInline, "inline {active:?} -> {next:?}");
+                    } else if active == Surface::CreatingSpace {
+                        assert_eq!(r, Reaction::DismissQuiet, "creating_space {active:?} -> {next:?}");
                     }
                 }
             }

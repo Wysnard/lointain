@@ -170,7 +170,14 @@ fn start_row(s: &State) -> Option<Row> {
 /// Puts the keys in the sidebar, on the tab on screen's row, showing a hidden sidebar for it.
 /// Pressed again, gives them back.
 pub fn toggle(s: &mut State, tx: &mut Tx) {
+    toggle_from(s, crate::surfaces::OpenOrigin::WindowUi, tx);
+}
+
+pub(crate) fn toggle_from(s: &mut State, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) {
     if s.sidebar_keys.is_on() {
+        if origin == crate::surfaces::OpenOrigin::ChromiumEvent && s.has_page_covering_modal() {
+            return;
+        }
         leave(s, tx);
         return;
     }
@@ -186,7 +193,7 @@ pub fn toggle(s: &mut State, tx: &mut Tx) {
         Some(k) if !page_has_keys && !tx.focus_within("sidebar") && !tx.focus_within("sidebar-peek") && !tx.focus_within("bar-root") => Back::Ui(k.to_string()),
         _ => Back::Page,
     };
-    if !s.prepare_open(crate::surfaces::Surface::SidebarKeys, crate::surfaces::OpenOrigin::WindowUi, tx) {
+    if !s.prepare_open(crate::surfaces::Surface::SidebarKeys, origin, tx) {
         return;
     }
     let Some(row) = start_row(s) else { return };
