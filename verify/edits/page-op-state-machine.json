@@ -73,8 +73,8 @@
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "if tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(\"tab crashed\"))]);",
-  "replace": "if false && tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(\"tab crashed\"))]);",
+  "find": "if tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(TAB_CRASHED))]);",
+  "replace": "if false && tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(TAB_CRASHED))]);",
   "why": "OpEvent::Crashed stops failing ops on crashed tab"
  },
  {
@@ -97,8 +97,8 @@
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "let deadline_ms = now_ms.saturating_add(PRESS_TIMEOUT_MS);",
-  "replace": "let deadline_ms = now_ms.saturating_add(DEFAULT_CDP_TIMEOUT_MS);",
+  "find": "let deadline_ms = now_ms.saturating_add(cdp_budget(PRESS_TIMEOUT_MS));",
+  "replace": "let deadline_ms = now_ms.saturating_add(cdp_budget(DEFAULT_CDP_TIMEOUT_MS));",
   "why": "Press loses its 10s deadline budget"
  },
  {
@@ -112,5 +112,29 @@
   "find": "if let Some(exc) = v.get(\"exceptionDetails\") {",
   "replace": "if false && let Some(exc) = v.get(\"exceptionDetails\") {",
   "why": "extract_eval_value ignores JS exceptionDetails"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "PageOp::GotoWait(g) if g.early_done && now_ms.saturating_sub(g.started_ms) > GOTO_GRACE_MS => {",
+  "replace": "PageOp::GotoWait(g) if false && g.early_done && now_ms.saturating_sub(g.started_ms) > GOTO_GRACE_MS => {",
+  "why": "GotoWait forgets early loading:false on an already-loading tab and times out (R2 F1)"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "timeout_override_ms\n                .map(|ms| ms.clamp(WAIT_MIN_TIMEOUT_MS, MAX_OP_MS))\n                .unwrap_or(default_ms)",
+  "replace": "{ let _ = timeout_override_ms; default_ms }",
+  "why": "start_with_timeout ignores caller timeout override for CDP ops (R2 F2)"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "if let Ok(v) = extract_eval_value(ok, result)\n                        && v[\"ok\"] == false",
+  "replace": "if false && let Ok(v) = extract_eval_value(ok, result)\n                        && v[\"ok\"] == false",
+  "why": "GotoVerify ignores chrome-error:// failure and reports ok:true (R2 F3)"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "if matches!(&spec, WaitSpec::Selector { .. })\n                                && (err.contains(\"SyntaxError\") || err.contains(\"not a valid selector\")) =>",
+  "replace": "if false && matches!(&spec, WaitSpec::Selector { .. })\n                                && (err.contains(\"SyntaxError\") || err.contains(\"not a valid selector\")) =>",
+  "why": "WaitPoll ignores SyntaxError on invalid CSS selector and hangs until timeout (R2 F9)"
  }
 ]

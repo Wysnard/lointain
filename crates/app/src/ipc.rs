@@ -381,7 +381,7 @@ fn handle_connection(mut stream: UnixStream, wake: impl Fn()) {
             IPC_PENDING.store(true, Ordering::Release);
             wake();
             match person {
-                None => rx.recv_timeout(Duration::from_secs(60)).unwrap_or_else(|_| IpcResponse::err("timed out waiting for Lointain")),
+                None => rx.recv_timeout(Duration::from_secs(65)).unwrap_or_else(|_| IpcResponse::err("timed out waiting for Lointain")),
                 Some(wait) => match wait_for_a_person(&stream, &rx, wait + Duration::from_secs(5)) {
                     Some(resp) => resp,
                     None => {
@@ -444,28 +444,74 @@ pub fn write_response(stream: &mut UnixStream, resp: &IpcResponse) {
     }
 }
 
+/// Structured transport error from [`send_request_typed`], separating connection failures
+/// ("not running") from socket read timeouts ("busy with another command") so callers never print
+/// raw OS socket errors.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IpcError {
+    Connect(String),
+    Timeout,
+    Other(String),
+}
+
+impl IpcError {
+    /// Formats this transport error for CLI output, naming `session` when talking to a named
+    /// `--session` daemon.
+    pub fn into_cli_message(self, session: Option<&str>) -> String {
+        match self {
+            IpcError::Timeout => match session {
+                Some(name) => format!("session '{name}' is busy with another command"),
+                None => "Lointain is busy with another command".into(),
+            },
+            IpcError::Connect(m) | IpcError::Other(m) => m,
+        }
+    }
+}
+
 /// Sends one `IpcRequest` to a running Unix socket and returns the parsed `IpcResponse`.
 pub fn send_request(socket_path: &Path, req: &IpcRequest, timeout: Duration) -> Result<IpcResponse, String> {
     send_request_watched(socket_path, req, timeout, |_| {})
 }
 
+/// Like [`send_request`], preserving structured connect vs read-timeout errors for CLI UX.
+pub fn send_request_typed(socket_path: &Path, req: &IpcRequest, timeout: Duration) -> Result<IpcResponse, IpcError> {
+    send_request_watched_typed(socket_path, req, timeout, |_| {})
+}
+
 /// [`send_request`], showing `connected` the connection before the request goes, so the caller
 /// can shut it down from another thread.
 pub fn send_request_watched(socket_path: &Path, req: &IpcRequest, timeout: Duration, connected: impl FnOnce(&UnixStream)) -> Result<IpcResponse, String> {
-    let mut stream = UnixStream::connect(socket_path).map_err(|e| format!("could not connect to {}: {e}", socket_path.display()))?;
+    send_request_watched_typed(socket_path, req, timeout, connected).map_err(|e| e.into_cli_message(None))
+}
+
+/// [`send_request_watched`] returning structured [`IpcError`].
+pub fn send_request_watched_typed(
+    socket_path: &Path,
+    req: &IpcRequest,
+    timeout: Duration,
+    connected: impl FnOnce(&UnixStream),
+) -> Result<IpcResponse, IpcError> {
+    let mut stream = UnixStream::connect(socket_path)
+        .map_err(|e| IpcError::Connect(format!("could not connect to {}: {e}", socket_path.display())))?;
     connected(&stream);
     let _ = stream.set_read_timeout(Some(timeout));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
-    let mut json = serde_json::to_string(req).map_err(|e| e.to_string())?;
+    let mut json = serde_json::to_string(req).map_err(|e| IpcError::Other(e.to_string()))?;
     json.push('\n');
-    stream.write_all(json.as_bytes()).map_err(|e| format!("IPC write failed: {e}"))?;
-    stream.flush().map_err(|e| format!("IPC flush failed: {e}"))?;
+    stream.write_all(json.as_bytes()).map_err(|e| IpcError::Other(format!("IPC write failed: {e}")))?;
+    stream.flush().map_err(|e| IpcError::Other(format!("IPC flush failed: {e}")))?;
     let mut line = String::new();
-    BufReader::new(&stream).read_line(&mut line).map_err(|e| format!("IPC read failed: {e}"))?;
+    BufReader::new(&stream).read_line(&mut line).map_err(|e| {
+        if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) {
+            IpcError::Timeout
+        } else {
+            IpcError::Other(format!("IPC read failed: {e}"))
+        }
+    })?;
     if line.is_empty() {
-        return Err("Lointain closed the connection without an answer: did it quit?".into());
+        return Err(IpcError::Other("Lointain closed the connection without an answer: did it quit?".into()));
     }
-    serde_json::from_str::<IpcResponse>(line.trim()).map_err(|e| format!("invalid IPC response: {e}"))
+    serde_json::from_str::<IpcResponse>(line.trim()).map_err(|e| IpcError::Other(format!("invalid IPC response: {e}")))
 }
 
 // ---- In-flight async page operations (CDP / Goto / Wait) -------------------------------------
@@ -543,8 +589,25 @@ thread_local! {
     static SERVING: std::cell::RefCell<RunTag> = const { std::cell::RefCell::new(None) };
     /// The caller flag of the request being dispatched, when it came over the socket.
     static CALLER: std::cell::RefCell<Option<Arc<AtomicBool>>> = const { std::cell::RefCell::new(None) };
+    /// Caller-specified timeout override (ms) for the request currently being dispatched.
+    static OP_TIMEOUT: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
     /// Pending `HasSessionCookies` probes (`req -> (FolderId, run_token)`) for agent egress tainting.
     static COOKIE_PROBES: std::cell::RefCell<std::collections::HashMap<u64, (lointain_core::FolderId, String)>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Scoped timeout override set while dispatching `IpcRequest::WithTimeout`.
+struct OpTimeout(Option<u64>);
+
+impl OpTimeout {
+    fn start(timeout_ms: u64) -> Self {
+        OpTimeout(OP_TIMEOUT.replace(Some(timeout_ms)))
+    }
+}
+
+impl Drop for OpTimeout {
+    fn drop(&mut self) {
+        OP_TIMEOUT.set(self.0);
+    }
 }
 
 fn next_cookie_probe_id() -> u64 {
@@ -728,8 +791,12 @@ fn apply_page_effects(
                 let _ = reply.send(resp);
             }
             OpEffect::CompleteGoto { tab } => {
-                let info = tab_info(s, TabId(tab));
-                let _ = reply.send(IpcResponse::ok(info));
+                if s.recovery.get(&TabId(tab)).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
+                    let _ = reply.send(IpcResponse::err(page_op::TAB_CRASHED));
+                } else {
+                    let info = tab_info(s, TabId(tab));
+                    let _ = reply.send(IpcResponse::ok(info));
+                }
             }
         }
     }
@@ -749,7 +816,8 @@ fn start_page_op_raw(s: &mut State, tab: u64, req: PageRequest, reply: mpsc::Sen
     } else {
         None
     };
-    let (next, effects) = PageOp::start(tab, req, 0, &mut next_cdp_id);
+    let timeout_override = OP_TIMEOUT.get();
+    let (next, effects) = PageOp::start_with_timeout(tab, req, timeout_override, 0, &mut next_cdp_id);
     let wake = apply_page_effects(s, effects, is_snapshot, &read_run, &reply);
     let active = next.map(|op| ActiveOp::Page { op, origin, read_run, reply });
     (active, wake)
@@ -1136,9 +1204,18 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
 
 fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Sender<IpcResponse>) -> bool {
     match req {
+        // Explicit `--timeout` wrapper around a page automation op.
+        IpcRequest::WithTimeout { timeout_ms, req } => {
+            let _timeout = OpTimeout::start(timeout_ms);
+            dispatch_request(s, tx, *req, reply)
+        }
         // An agent run: only its own folder and the tabs in it.
         IpcRequest::AsAgent { token, req } => {
-            let (fid, tab) = match agent_gate(s, &token, &req) {
+            let (inner, _timeout) = match *req {
+                IpcRequest::WithTimeout { timeout_ms, req } => (*req, Some(OpTimeout::start(timeout_ms))),
+                other => (other, None),
+            };
+            let (fid, tab) = match agent_gate(s, &token, &inner) {
                 Ok(reach) => reach,
                 Err(e) => {
                     let _ = reply.send(IpcResponse::err(e));
@@ -1146,7 +1223,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 }
             };
             // What the run's row says it is doing while it has said nothing itself.
-            if let Some(verb) = verb_of(&req)
+            if let Some(verb) = verb_of(&inner)
                 && let Some(tab) = tab
             {
                 if crate::agent_rows::is_task(s, fid) {
@@ -1156,12 +1233,12 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
             }
             // Track read origins (and probe HttpOnly session cookies) for the cross-origin data-leak gate.
             if crate::agent_rows::is_task(s, fid)
-                && matches!(*req, IpcRequest::Text { .. } | IpcRequest::Snapshot { .. } | IpcRequest::Screenshot { .. })
+                && matches!(inner, IpcRequest::Text { .. } | IpcRequest::Snapshot { .. } | IpcRequest::Screenshot { .. })
                 && let Some(tab) = tab
             {
                 note_agent_read(s, fid, tab, &token.0);
             }
-            match *req {
+            match inner {
                 IpcRequest::Folder { cmd: FolderCmd::Ask { question, details, yes, no, wait_secs } } => {
                     let gone = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
                     crate::agent_rows::ask(s, fid, &question, yes.as_deref(), no.as_deref(), wait_secs, tx.clock(), reply, gone);
@@ -2026,6 +2103,7 @@ fn tab_info(s: &State, id: TabId) -> Option<TabInfo> {
         pinned: sp.pinned.contains(&t.id),
         loading: t.loading,
         private: sp.private,
+        crashed: s.recovery.get(&id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed),
     })
 }
 
@@ -2037,7 +2115,7 @@ fn target_engine_tab(s: &mut State, tab: Option<u64>, reply: &mpsc::Sender<IpcRe
             return None;
         }
         None => {
-            let _ = reply.send(IpcResponse::err("no active tab"));
+            let _ = reply.send(IpcResponse::err(page_op::NO_ACTIVE_TAB));
             return None;
         }
     };
@@ -2048,7 +2126,7 @@ fn target_engine_tab(s: &mut State, tab: Option<u64>, reply: &mpsc::Sender<IpcRe
         return None;
     }
     if s.recovery.get(&id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
-        let _ = reply.send(IpcResponse::err("tab crashed"));
+        let _ = reply.send(IpcResponse::err(page_op::TAB_CRASHED));
         return None;
     }
     s.ensure_engine_tab(id);

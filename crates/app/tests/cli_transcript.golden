@@ -15,7 +15,8 @@ GLOBAL FLAGS:
 
 LIVE BROWSER CONTROL:
   status               Show running status, active space, and active tab
-  open <url>           Open a URL in a new tab (does not wait; follow with wait) [--space NAME] [--private] [--background]
+  open <url>           Open a URL in a new tab (returns at once; use goto to wait for load)
+                       [--space NAME] [--private] [--background]
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
@@ -54,7 +55,7 @@ PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
   eval [--url U] <js>  Evaluate JavaScript and print the result
   text [url]           Extract page text [--selector CSS]
   screenshot [url]     Capture PNG screenshot [-o path.png] [--full-page]
-  wait <cond>          Wait for --selector CSS | --text STR | --url SUBSTR | --ms N
+  wait <cond>          Wait for --selector CSS | --text STR | --url SUBSTR | --ms N (max 60000)
 
 APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]
@@ -91,7 +92,8 @@ GLOBAL FLAGS:
 
 LIVE BROWSER CONTROL:
   status               Show running status, active space, and active tab
-  open <url>           Open a URL in a new tab (does not wait; follow with wait) [--space NAME] [--private] [--background]
+  open <url>           Open a URL in a new tab (returns at once; use goto to wait for load)
+                       [--space NAME] [--private] [--background]
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
@@ -130,7 +132,7 @@ PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
   eval [--url U] <js>  Evaluate JavaScript and print the result
   text [url]           Extract page text [--selector CSS]
   screenshot [url]     Capture PNG screenshot [-o path.png] [--full-page]
-  wait <cond>          Wait for --selector CSS | --text STR | --url SUBSTR | --ms N
+  wait <cond>          Wait for --selector CSS | --text STR | --url SUBSTR | --ms N (max 60000)
 
 APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]
@@ -167,7 +169,8 @@ GLOBAL FLAGS:
 
 LIVE BROWSER CONTROL:
   status               Show running status, active space, and active tab
-  open <url>           Open a URL in a new tab (does not wait; follow with wait) [--space NAME] [--private] [--background]
+  open <url>           Open a URL in a new tab (returns at once; use goto to wait for load)
+                       [--space NAME] [--private] [--background]
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
@@ -206,7 +209,7 @@ PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
   eval [--url U] <js>  Evaluate JavaScript and print the result
   text [url]           Extract page text [--selector CSS]
   screenshot [url]     Capture PNG screenshot [-o path.png] [--full-page]
-  wait <cond>          Wait for --selector CSS | --text STR | --url SUBSTR | --ms N
+  wait <cond>          Wait for --selector CSS | --text STR | --url SUBSTR | --ms N (max 60000)
 
 APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]

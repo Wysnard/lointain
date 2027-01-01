@@ -8670,3 +8670,12 @@ ts	id	event	commit	hash	note	result
 2027-01-01T05:05:10Z	agent-security-gates	sync	1b404c26	3114f96acd65a1fa	Round 1 fixes removed dead ipc.rs re-exports/tests and added already-crashed tab refusal before CDP; all agent security gates and G1-G7 pins remain untouched and passing	holds
 2027-01-01T05:09:35Z	page-op-state-machine	mutate	1b404c26	7bd68a1cddc87947	killed 19, survived 0, invalid 0. 19 planted. Report in verify/mutation/page-op-state-machine.txt	killed 19 of 19
 2027-01-01T05:16:25Z	page-automation-live-headless	mutate	1b404c26	e098a49b420cb884	killed 25, survived 0, invalid 0. 25 planted. Report in verify/mutation/page-automation-live-headless.txt	killed 25 of 25
+2027-01-01T09:06:52Z	page-op-state-machine	run	39610e24	c44a082664716f0a	exit 0, 1.4 s	holds
+2027-01-01T09:07:03Z	page-op-state-machine	sync	39610e24	c44a082664716f0a	Round 2 fixes: added GotoWaitState.early_done (F1), PageOp::start_with_timeout (F2), PageOp::GotoVerify for chrome-error:// (F3/F6), contextual PAGE_TIMEOUT (F5), actionable TAB_CRASHED/NO_ACTIVE_TAB (F7), immediate invalid selector error in WaitPoll (F9); all 15 unit tests pass	holds
+2027-01-01T09:09:23Z	page-op-state-machine	mutate	39610e24	c44a082664716f0a	killed 23, survived 0, invalid 0. 23 planted. Report in verify/mutation/page-op-state-machine.txt	killed 23 of 23
+2027-01-01T09:09:24Z	page-automation-live-headless	run	39610e24	441994c43cbd2796	exit 0, 8 s	holds
+2027-01-01T09:09:32Z	page-automation-live-headless	sync	39610e24	441994c43cbd2796	Round 2 fixes: wired WithTimeout, IpcError::Timeout, TabInfo.crashed, HeadlessTab.pending_url, and GotoVerify parity across ipc.rs and cli.rs; all 42 page_automation tests pass	holds
+2027-01-01T09:15:23Z	page-automation-live-headless	mutate	39610e24	441994c43cbd2796	killed 27, survived 1, invalid 0. 28 planted. Report in verify/mutation/page-automation-live-headless.txt	killed 27 of 28
+2027-01-01T09:18:21Z	page-automation-live-headless	mutate	39610e24	441994c43cbd2796	killed 28, survived 0, invalid 0. 28 planted. Report in verify/mutation/page-automation-live-headless.txt	killed 28 of 28
+2027-01-01T09:18:21Z	agent-security-gates	run	39610e24	b1774647177a1c45	exit 0, 0.9 s	holds
+2027-01-01T09:18:22Z	agent-security-gates	sync	39610e24	b1774647177a1c45	Verified WithTimeout unwrapping inside AsAgent preserves agent_gate, Weigh, Held, HeldEgress, and all D1 security tests	holds

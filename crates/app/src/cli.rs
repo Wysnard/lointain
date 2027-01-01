@@ -119,8 +119,9 @@ fn page_url(cmd: &Cmd) -> Option<&String> {
 /// The request a page command sends to the live app, a `--session` daemon or one-shot hidden
 /// Chromium, aimed at `tab`; `None` for a command that is not a page command.
 fn page_request(cmd: &Cmd, tab: Option<u64>, timeout_ms: u64) -> Option<IpcRequest> {
-    Some(match cmd {
-        Cmd::Goto { url } => IpcRequest::Goto { tab, url: url.clone(), timeout_ms },
+    let req = match cmd {
+        Cmd::Goto { url } => return Some(IpcRequest::Goto { tab, url: url.clone(), timeout_ms }),
+        Cmd::Wait(spec) => return Some(IpcRequest::Wait { tab, spec: spec.clone(), timeout_ms }),
         Cmd::Snapshot { interactive_only, .. } => IpcRequest::Snapshot { tab, interactive_only: *interactive_only },
         Cmd::Click { target } => IpcRequest::Click { tab, target: target.clone() },
         Cmd::Type { target, text, clear, submit } => {
@@ -131,9 +132,13 @@ fn page_request(cmd: &Cmd, tab: Option<u64>, timeout_ms: u64) -> Option<IpcReque
         Cmd::Eval { expr, .. } => IpcRequest::Eval { tab, expr: expr.clone() },
         Cmd::Text { selector, .. } => IpcRequest::Text { tab, selector: selector.clone() },
         Cmd::Screenshot { full_page, .. } => IpcRequest::Screenshot { tab, full_page: *full_page },
-        Cmd::Wait(spec) => IpcRequest::Wait { tab, spec: spec.clone(), timeout_ms },
         _ => return None,
-    })
+    };
+    if timeout_ms != page_op::DEFAULT_CDP_TIMEOUT_MS {
+        Some(IpcRequest::WithTimeout { timeout_ms, req: Box::new(req) })
+    } else {
+        Some(req)
+    }
 }
 
 /// Prints what a page command answered (`data`), the same way for the live app, a session and
@@ -213,7 +218,7 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
         }
         Cmd::Status => {
             let sock = target_socket(dir, parsed)?;
-            match ipc::send_request(&sock, &IpcRequest::Status, timeout) {
+            match ipc::send_request_typed(&sock, &IpcRequest::Status, timeout) {
                 Ok(resp) if resp.ok => {
                     let data = resp.data.unwrap_or(serde_json::Value::Null);
                     if json {
@@ -226,11 +231,13 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                             println!("  space:  {sp} ({} spaces, {} tabs)", st.spaces, st.tabs);
                         }
                         if let Some(t) = st.active_tab {
-                            println!("  active: [{}] {} — {}", t.id, t.title, t.url);
+                            let crash = if t.crashed { " [crashed]" } else { "" };
+                            println!("  active: [{}]{crash} {} — {}", t.id, t.title, t.url);
                         }
                     }
                     Ok(0)
                 }
+                Err(ipc::IpcError::Timeout) => Err(ipc::IpcError::Timeout.into_cli_message(session_label(parsed))),
                 _ => {
                     let info = StatusInfo {
                         running: false,
@@ -273,8 +280,9 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                         for t in tabs {
                             let mark = if t.active { "*" } else { " " };
                             let pin = if t.pinned { " [pin]" } else { "" };
+                            let crash = if t.crashed { " [crashed]" } else { "" };
                             let title = if t.title.is_empty() { "(untitled)" } else { &t.title };
-                            println!("{mark} [{}] ({}){pin} {title} — {}", t.id, t.space, t.url);
+                            println!("{mark} [{}] ({}){pin}{crash} {title} — {}", t.id, t.space, t.url);
                         }
                     }
                 }
@@ -541,6 +549,10 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
 
 // ---- Sockets, session daemons & screenshots -----------------------------------------------------
 
+fn session_label(parsed: &ParsedCli) -> Option<&str> {
+    parsed.global.session.as_deref().or_else(|| parsed.global.headless.then_some("default"))
+}
+
 fn target_socket(dir: &Path, parsed: &ParsedCli) -> Result<PathBuf, String> {
     if let Some(ref name) = parsed.global.session {
         Ok(ipc::session_socket_path(dir, name))
@@ -572,7 +584,8 @@ fn call_target(dir: &Path, parsed: &ParsedCli, req: &IpcRequest, timeout: Durati
         }
         None => req,
     };
-    response_data(ipc::send_request(&sock, req, timeout)?, "unknown error")
+    let resp = ipc::send_request_typed(&sock, req, timeout).map_err(|e| e.into_cli_message(session_label(parsed)))?;
+    response_data(resp, "unknown error")
 }
 
 fn ensure_session_daemon(dir: &Path, name: &str) -> Result<PathBuf, String> {
@@ -1237,20 +1250,25 @@ fn run_install_cli(target_dir: Option<&str>, json: bool) -> Result<i32, String> 
 // ---- Hidden Chromium automation: one-shot `--headless` & `--headless-daemon` --------------------
 
 /// Socket read timeout for a page command: always outwaits the server's [`PageOp`] budget by 2 s
-/// so callers receive the shared `PAGE_TIMEOUT` message rather than a raw client socket timeout.
-fn page_socket_wait(req: &IpcRequest, timeout: Duration) -> Duration {
+/// so callers receive the shared `PAGE_TIMEOUT` message rather than a client socket timeout,
+/// while still honoring explicit `--timeout` values sent via [`IpcRequest::WithTimeout`].
+fn page_socket_wait(req: &IpcRequest, _timeout: Duration) -> Duration {
     let op_ms = match req {
+        IpcRequest::WithTimeout { timeout_ms, .. } => (*timeout_ms).clamp(page_op::WAIT_MIN_TIMEOUT_MS, page_op::MAX_OP_MS),
         IpcRequest::Goto { timeout_ms, .. } => (*timeout_ms).clamp(page_op::GOTO_MIN_TIMEOUT_MS, page_op::MAX_OP_MS),
         IpcRequest::Wait { spec: lointain_core::cli::WaitSpec::Ms { ms }, .. } => (*ms).min(page_op::MAX_OP_MS),
         IpcRequest::Wait { timeout_ms, .. } => (*timeout_ms).clamp(page_op::WAIT_MIN_TIMEOUT_MS, page_op::MAX_OP_MS),
         IpcRequest::Press { .. } => page_op::PRESS_TIMEOUT_MS,
         _ => page_op::DEFAULT_CDP_TIMEOUT_MS,
     };
-    timeout.max(Duration::from_millis(op_ms)) + Duration::from_secs(2)
+    Duration::from_millis(op_ms) + Duration::from_secs(2)
 }
 
 struct HeadlessTab {
     url: String,
+    /// Uncommitted target URL while a navigation is in flight; promoted only on `Event::Url` or
+    /// successful `CompleteGoto` so a timed-out `goto` leaves `tabs` on the committed URL.
+    pending_url: Option<String>,
     title: String,
     loading: bool,
     crashed: bool,
@@ -1284,7 +1302,7 @@ impl HeadlessWorld {
     fn alloc_tab(&mut self, url: String, activate: bool) -> u64 {
         let id = self.next_tab;
         self.next_tab += 1;
-        self.tabs.insert(id, HeadlessTab { url, title: String::new(), loading: true, crashed: false });
+        self.tabs.insert(id, HeadlessTab { url, pending_url: None, title: String::new(), loading: true, crashed: false });
         self.tab_order.push(id);
         if activate || self.active.is_none() {
             self.active = Some(id);
@@ -1315,6 +1333,7 @@ impl HeadlessWorld {
                 Event::Url(t, u) => {
                     if let Some(tab) = self.tabs.get_mut(&t) {
                         tab.url = u;
+                        tab.pending_url = None;
                     }
                 }
                 Event::Title(t, title) => {
@@ -1412,9 +1431,16 @@ impl HeadlessWorld {
     }
 
     /// Drives a shared [`PageOp`] to completion over hidden Chromium.
-    fn run_page_op(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), tab: u64, req: PageRequest) -> IpcResponse {
+    fn run_page_op(
+        &mut self,
+        engine: &mut dyn Engine,
+        turn: &mut dyn FnMut(),
+        tab: u64,
+        req: PageRequest,
+        timeout_override_ms: Option<u64>,
+    ) -> IpcResponse {
         let origin = Instant::now();
-        let (mut op_opt, effects) = PageOp::start(tab, req, 0, &mut ipc::next_cdp_id);
+        let (mut op_opt, effects) = PageOp::start_with_timeout(tab, req, timeout_override_ms, 0, &mut ipc::next_cdp_id);
         if let Some(resp) = self.apply_effects(engine, turn, effects) {
             return resp;
         }
@@ -1478,7 +1504,7 @@ impl HeadlessWorld {
                                     return Some(IpcResponse::err("tab closed"));
                                 }
                                 HeadlessOpEvent::Crashed { tab: t } if *t == tab => {
-                                    return Some(IpcResponse::err("tab crashed"));
+                                    return Some(IpcResponse::err(page_op::TAB_CRASHED));
                                 }
                                 HeadlessOpEvent::LoadFailedDetail { tab: t, url, error } if *t == tab => {
                                     let detail = if !error.trim().is_empty() { error.as_str() } else { url.as_str() };
@@ -1493,6 +1519,14 @@ impl HeadlessWorld {
                     }
                     if let Some(fallback) = load_fail {
                         return Some(IpcResponse::err(page_op::format_load_failed(&fallback)));
+                    }
+                    if self.tabs.get(&tab).is_some_and(|t| t.crashed) {
+                        return Some(IpcResponse::err(page_op::TAB_CRASHED));
+                    }
+                    if let Some(t) = self.tabs.get_mut(&tab)
+                        && let Some(pending) = t.pending_url.take()
+                    {
+                        t.url = pending;
                     }
                     let Some(info) = self.tab_info(tab) else {
                         return Some(IpcResponse::err("tab closed"));
@@ -1514,7 +1548,7 @@ impl HeadlessWorld {
         target_url: Option<String>,
     ) -> Result<(), String> {
         let timeout_ms = timeout.as_millis().min(u64::MAX as u128) as u64;
-        let resp = self.run_page_op(engine, turn, tab, PageRequest::Goto { timeout_ms, prev_url, target_url });
+        let resp = self.run_page_op(engine, turn, tab, PageRequest::Goto { timeout_ms, prev_url, target_url }, None);
         if resp.ok { Ok(()) } else { Err(resp.error.unwrap_or_else(|| lointain_core::cli::PAGE_TIMEOUT.into())) }
     }
 
@@ -1530,6 +1564,7 @@ impl HeadlessWorld {
             pinned: false,
             loading: t.loading,
             private: false,
+            crashed: t.crashed,
         })
     }
 
@@ -1544,7 +1579,7 @@ impl HeadlessWorld {
     fn navigate_existing(&mut self, engine: &mut dyn Engine, id: u64, url: String) {
         self.active = Some(id);
         if let Some(t) = self.tabs.get_mut(&id) {
-            t.url = url.clone();
+            t.pending_url = Some(url.clone());
             t.loading = true;
             t.crashed = false;
         }
@@ -1556,28 +1591,36 @@ impl HeadlessWorld {
         if lointain_core::url::is_internal(&url) {
             return Err("cannot open native lointain:// tab in headless mode".into());
         }
-        let (id, prev_url) = match tab {
+        let (id, prev_url, existing) = match tab {
             Some(id) => {
-                let Some(prev) = self.tabs.get(&id).map(|t| t.url.clone()) else {
+                let Some(prev) = self.tabs.get(&id).map(|t| t.pending_url.clone().unwrap_or_else(|| t.url.clone())) else {
                     return Err(format!("tab {id} not found"));
                 };
                 self.navigate_existing(engine, id, url.clone());
-                (id, Some(prev))
+                (id, Some(prev), true)
             }
             None => match self.active.filter(|id| self.tabs.contains_key(id)) {
                 Some(id) => {
-                    let prev = self.tabs.get(&id).map(|t| t.url.clone());
+                    let prev = self.tabs.get(&id).map(|t| t.pending_url.clone().unwrap_or_else(|| t.url.clone()));
                     self.navigate_existing(engine, id, url.clone());
-                    (id, prev)
+                    (id, prev, true)
                 }
                 None => {
                     let id = self.alloc_tab(url.clone(), true);
                     engine.send(Command::CreateTab { tab: id, url: url.clone(), jar: 0 });
-                    (id, None)
+                    (id, None, false)
                 }
             },
         };
-        self.wait_load_for(engine, turn, id, timeout, prev_url, Some(url))?;
+        if let Err(e) = self.wait_load_for(engine, turn, id, timeout, prev_url, Some(url)) {
+            if existing
+                && let Some(t) = self.tabs.get_mut(&id)
+            {
+                t.pending_url = None;
+                t.loading = false;
+            }
+            return Err(e);
+        }
         Ok(id)
     }
 
@@ -1585,7 +1628,7 @@ impl HeadlessWorld {
         if let IpcRequest::Shutdown = req {
             return (IpcResponse::ok(serde_json::json!({ "stopped": true })), true);
         }
-        (self.respond(engine, turn, req).unwrap_or_else(IpcResponse::err), false)
+        (self.respond(engine, turn, req, None).unwrap_or_else(IpcResponse::err), false)
     }
 
     /// The tab a page command runs in: `tab`, or the active one (rejecting missing or native tabs).
@@ -1593,20 +1636,27 @@ impl HeadlessWorld {
         let id = match tab {
             Some(id) if self.tabs.contains_key(&id) => id,
             Some(id) => return Err(format!("tab {id} not found")),
-            None => self.active.ok_or_else(|| "no active tab".to_string())?,
+            None => self.active.ok_or_else(|| page_op::NO_ACTIVE_TAB.to_string())?,
         };
         if let Some(t) = self.tabs.get(&id) {
             page_op::check_automatable_tab(&t.url)?;
             if t.crashed {
-                return Err("tab crashed".into());
+                return Err(page_op::TAB_CRASHED.into());
             }
         }
         Ok(id)
     }
 
     /// Answers one request; an `Err` is sent back as an error response.
-    fn respond(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), req: IpcRequest) -> Result<IpcResponse, String> {
+    fn respond(
+        &mut self,
+        engine: &mut dyn Engine,
+        turn: &mut dyn FnMut(),
+        req: IpcRequest,
+        timeout_override_ms: Option<u64>,
+    ) -> Result<IpcResponse, String> {
         match req {
+            IpcRequest::WithTimeout { timeout_ms, req } => self.respond(engine, turn, *req, Some(timeout_ms)),
             IpcRequest::Status => {
                 let active_tab = self.active.and_then(|id| self.tab_info(id));
                 let info = StatusInfo {
@@ -1666,7 +1716,7 @@ impl HeadlessWorld {
             other => match PageRequest::try_from_ipc(other) {
                 Ok((tab, page_req)) => {
                     let id = if page_req.needs_tab() { self.page_tab(tab)? } else { 0 };
-                    Ok(self.run_page_op(engine, turn, id, page_req))
+                    Ok(self.run_page_op(engine, turn, id, page_req, timeout_override_ms))
                 }
                 Err(_) => Err("command is only supported on the live Lointain app".into()),
             },
@@ -2019,14 +2069,36 @@ mod tests {
     #[test]
     fn page_socket_wait_outwaits_every_page_op_budget() {
         let eval = IpcRequest::Eval { tab: None, expr: "1+1".into() };
-        assert_eq!(page_socket_wait(&eval, Duration::from_secs(4)), Duration::from_secs(17));
         assert_eq!(page_socket_wait(&eval, Duration::from_secs(15)), Duration::from_secs(17));
+        let eval_short = IpcRequest::WithTimeout { timeout_ms: 4_000, req: Box::new(eval.clone()) };
+        assert_eq!(page_socket_wait(&eval_short, Duration::from_secs(4)), Duration::from_secs(6));
+        let eval_long = IpcRequest::WithTimeout { timeout_ms: 40_000, req: Box::new(eval) };
+        assert_eq!(page_socket_wait(&eval_long, Duration::from_secs(40)), Duration::from_secs(42));
         let press = IpcRequest::Press { tab: None, key: "Enter".into() };
-        assert_eq!(page_socket_wait(&press, Duration::from_secs(3)), Duration::from_secs(12));
+        assert_eq!(page_socket_wait(&press, Duration::from_secs(15)), Duration::from_secs(12));
         let wait_short = IpcRequest::Wait { tab: None, spec: lointain_core::cli::WaitSpec::Selector { selector: "#x".into() }, timeout_ms: 1000 };
         assert_eq!(page_socket_wait(&wait_short, Duration::from_secs(1)), Duration::from_secs(3));
         let goto_long = IpcRequest::Goto { tab: None, url: "https://a.example/".into(), timeout_ms: 120_000 };
-        assert_eq!(page_socket_wait(&goto_long, Duration::from_secs(120)), Duration::from_secs(122));
+        assert_eq!(page_socket_wait(&goto_long, Duration::from_secs(60)), Duration::from_secs(62));
+    }
+
+    #[test]
+    fn busy_session_socket_timeout_maps_to_plain_message() {
+        let dir = temp_dir("busy-sock");
+        let sock = dir.join("busy.sock");
+        let listener = UnixListener::bind(&sock).unwrap();
+        let hold = std::thread::spawn(move || {
+            let (_stream, _) = listener.accept().unwrap();
+            std::thread::sleep(Duration::from_millis(250));
+        });
+        let err = ipc::send_request_typed(&sock, &IpcRequest::Status, Duration::from_millis(40)).unwrap_err();
+        assert_eq!(err, ipc::IpcError::Timeout);
+        assert_eq!(err.clone().into_cli_message(Some("c")), "session 'c' is busy with another command");
+        assert_eq!(err.into_cli_message(None), "Lointain is busy with another command");
+        hold.join().unwrap();
+        let missing = ipc::send_request_typed(&dir.join("missing.sock"), &IpcRequest::Status, Duration::from_millis(40)).unwrap_err();
+        assert!(matches!(missing, ipc::IpcError::Connect(_)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

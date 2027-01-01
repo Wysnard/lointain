@@ -411,6 +411,9 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
                 if !secs.is_finite() || secs <= 0.0 {
                     return Err("--timeout must be a positive number".into());
                 }
+                if secs > 60.0 {
+                    return Err("--timeout must be at most 60 seconds".into());
+                }
                 global.timeout_secs = secs;
                 i += 2;
             }
@@ -937,10 +940,16 @@ fn parse_wait(args: &[String]) -> Result<WaitSpec, String> {
         "--ms" => {
             let v = arg_at(args, 1, "--ms requires milliseconds")?;
             let ms: u64 = v.parse().map_err(|_| format!("invalid --ms value: {v}"))?;
+            if ms > 60_000 {
+                return Err("wait --ms must be at most 60000 ms (60 s)".into());
+            }
             Ok(WaitSpec::Ms { ms })
         }
         other => {
             if let Ok(ms) = other.parse::<u64>() {
+                if ms > 60_000 {
+                    return Err("wait --ms must be at most 60000 ms (60 s)".into());
+                }
                 Ok(WaitSpec::Ms { ms })
             } else {
                 Ok(WaitSpec::Selector { selector: other.to_string() })
@@ -1154,7 +1163,8 @@ GLOBAL FLAGS:
 
 LIVE BROWSER CONTROL:
   status               Show running status, active space, and active tab
-  open <url>           Open a URL in a new tab (does not wait; follow with wait) [--space NAME] [--private] [--background]
+  open <url>           Open a URL in a new tab (returns at once; use goto to wait for load)
+                       [--space NAME] [--private] [--background]
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
@@ -1193,7 +1203,7 @@ PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
   eval [--url U] <js>  Evaluate JavaScript and print the result
   text [url]           Extract page text [--selector CSS]
   screenshot [url]     Capture PNG screenshot [-o path.png] [--full-page]
-  wait <cond>          Wait for --selector CSS | --text STR | --url SUBSTR | --ms N
+  wait <cond>          Wait for --selector CSS | --text STR | --url SUBSTR | --ms N (max 60000)
 
 APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]
@@ -1240,6 +1250,8 @@ pub enum IpcRequest {
     /// An agent run's request: answered only when `token` is live and `req` stays inside the
     /// run's folder (its own folder steps, page steps on its tabs).
     AsAgent { token: RunToken, req: Box<IpcRequest> },
+    /// Wraps a page automation request with an explicit caller `--timeout` budget (clamped to 60 s).
+    WithTimeout { timeout_ms: u64, req: Box<IpcRequest> },
     // Page automation
     Goto { tab: Option<u64>, url: String, timeout_ms: u64 },
     Snapshot { tab: Option<u64>, interactive_only: bool },
@@ -1271,7 +1283,7 @@ impl IpcRequest {
     /// agent's press that pays or sends, wait for a person, and ends early when the caller goes away.
     pub fn waits_for_a_person(&self) -> Option<std::time::Duration> {
         match self {
-            IpcRequest::AsAgent { req, .. } => req.waits_for_a_person(),
+            IpcRequest::AsAgent { req, .. } | IpcRequest::WithTimeout { req, .. } => req.waits_for_a_person(),
             // Lointain may hold clicks, typing, or cross-origin opens until the person says yes;
             // any other is answered at once.
             IpcRequest::Click { .. }
@@ -1304,6 +1316,8 @@ pub struct TabInfo {
     pub pinned: bool,
     pub loading: bool,
     pub private: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub crashed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

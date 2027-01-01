@@ -26,8 +26,8 @@
  {
   "file": "crates/app/src/state/events.rs",
   "find": "if let Some(t) = self.b.tab_mut(id) {\n                    t.loading = loading;\n                }\n                crate::ipc::on_loading(self, tab, loading);",
-  "replace": "crate::ipc::on_loading(self, tab, loading);\n                if let Some(t) = self.b.tab_mut(id) {\n                    t.loading = loading;\n                }",
-  "why": "live on_loading fires before tab.loading is updated (Drift 11)"
+  "replace": "if let Some(t) = self.b.tab_mut(id) {\n                    t.loading = loading;\n                }",
+  "why": "live State::on_engine stops forwarding Event::Loading to ipc"
  },
  {
   "file": "crates/app/src/state/events.rs",
@@ -133,8 +133,8 @@
  },
  {
   "file": "crates/app/src/cli.rs",
-  "find": "if t.crashed {",
-  "replace": "if false && t.crashed {",
+  "find": "if t.crashed {\n                return Err(page_op::TAB_CRASHED.into());",
+  "replace": "if false && t.crashed {\n                return Err(page_op::TAB_CRASHED.into());",
   "why": "HeadlessWorld page_tab stops refusing page ops on already-crashed tab (F2)"
  },
  {
@@ -145,8 +145,26 @@
  },
  {
   "file": "crates/app/src/cli.rs",
-  "find": "HeadlessOpEvent::Crashed { tab: t } if *t == tab => {",
-  "replace": "HeadlessOpEvent::Crashed { tab: t } if false && *t == tab => {",
-  "why": "HeadlessWorld CompleteGoto settle drops Crashed events (F8)"
+  "find": "            private: false,\n            crashed: t.crashed,",
+  "replace": "            private: false,\n            crashed: false,",
+  "why": "HeadlessWorld tab_info drops crashed flag (R2 F7)"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let timeout_override = OP_TIMEOUT.get();",
+  "replace": "let timeout_override = None;",
+  "why": "live start_page_op_raw ignores WithTimeout override (R2 F2)"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "IpcRequest::WithTimeout { timeout_ms, req } => self.respond(engine, turn, *req, Some(timeout_ms)),",
+  "replace": "IpcRequest::WithTimeout { timeout_ms: _, req } => self.respond(engine, turn, *req, None),",
+  "why": "headless respond drops WithTimeout override (R2 F2)"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "t.pending_url = Some(url.clone());",
+  "replace": "t.url = url.clone();",
+  "why": "headless navigate_existing overwrites committed URL before load finishes (R2 F10)"
  }
 ]
