@@ -176,10 +176,7 @@ pub fn source(e: El, id: TabId) -> El {
             };
             s.drag = Some(Drag { item, tab: id, over: None, last: None, at, grab });
             s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
-            s.hover_preview.dismiss_hard();
-            s.dismiss_tab_menu_quiet();
-            s.renaming = None;
-            s.clear_new_space();
+            s.dismiss_for_teardown(crate::surfaces::Teardown::DragStart);
             s.space_dot_rects.clear();
             s.spaces_footer.on_drag_start();
             s.pin_slot_rect = None;
@@ -206,10 +203,7 @@ pub fn folder_source(e: El, id: FolderId) -> El {
             let grab = info.map(|d| d.grab_offset()).unwrap_or([0.0, 0.0]);
             s.drag = Some(Drag { item: DragItem::Folder(id), tab: TabId(0), over: None, last: None, at, grab });
             s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
-            s.hover_preview.dismiss_hard();
-            s.dismiss_tab_menu_quiet();
-            s.renaming = None;
-            s.clear_new_space();
+            s.dismiss_for_teardown(crate::surfaces::Teardown::DragStart);
             s.space_dot_rects.clear();
             s.spaces_footer.on_drag_start();
             s.pin_slot_rect = None;

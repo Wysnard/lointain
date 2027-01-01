@@ -127,6 +127,12 @@ impl TabMenu {
         self.target == MenuTarget::Tab(id)
     }
 
+    /// True when this menu is visually anchored beside tab row `id` (either a single-tab menu
+    /// targeting `id` or a multi-tab selection menu opened by right-clicking `id`).
+    pub fn anchors_tab(&self, id: TabId) -> bool {
+        self.target == MenuTarget::Tab(id) || (self.target == MenuTarget::Selection && self.tab == id)
+    }
+
     pub fn targets_folder(&self, id: FolderId) -> bool {
         self.target == MenuTarget::Folder(id)
     }
@@ -1035,20 +1041,23 @@ impl State {
         let menu_tab = (matches!(menu.target, MenuTarget::Tab(_)) && menu.pointer_over_anchor()).then_some(menu.tab);
         self.hover_preview.on_menu_closed(menu_tab, self.hovered);
         crate::sync_bar_overlay(self, false, tx);
-        if restore_tab_focus && !menu.return_key.is_empty() && self.can_return(&menu) {
+        let explicit = (restore_tab_focus && !menu.return_key.is_empty() && self.can_return(&menu)).then(|| {
             // The ring comes back only when the keyboard was driving (as a web menu's trigger):
             // a click outside the menu dismisses it too, and must not leave a ring on the tab row.
             let ring = menu.keyboard || tx.focus_visible();
-            self.restore_focus = Some((menu.return_key.clone(), ring));
-            if self.bar_inline {
-                tx.focus(menu.return_key, ring);
-            }
-            if !self.bar_inline {
-                self.engine.send(Command::FocusUi);
-            }
-        } else if !self.bar_inline {
-            self.focus_active_target();
-        }
+            (menu.return_key, ring)
+        });
+        let target = self.decide_focus_restore_for(
+            crate::surfaces::Surface::TabMenu,
+            false,
+            explicit,
+            None,
+            None,
+            true,
+            true,
+            restore_tab_focus,
+        );
+        self.restore_focus_after_close(target, tx);
         tx.animated();
     }
 

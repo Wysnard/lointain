@@ -61,7 +61,6 @@ fn tab_label(s: &State, id: TabId, active: bool) -> String {
 /// One tab's half of a split row.
 fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
     let Some(t) = s.b.tab(id) else { return el() };
-    let chosen = s.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id));
     let number = crate::tab_numbers::of(s, id);
     let row_label = tab_label(s, id, active);
     let line = tab_state(s, l, id, active).half(true);
@@ -77,10 +76,12 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
     let end = if close.is_some() { 3.0 } else { 7.0 };
     let r = line.view([title, number.and_then(|keys| line.number(&keys)), close]).pr(end).focus_ring(2.0, 0.0, l.ring);
     let mut r = opens_tab(s, r, id).label(row_label);
-    if chosen {
+    let anchors_menu = s.tab_menu.as_ref().is_some_and(|m| m.anchors_tab(id));
+    if anchors_menu {
         r = r.on_layout(move |s: &mut State, rect: [f32; 4]| {
+            let rect = crate::sidebar_peek::to_main_rect(s, rect);
             if let Some(m) = &mut s.tab_menu
-                && m.tab == id
+                && m.anchors_tab(id)
                 && m.anchor.iter().zip(rect).any(|(a, b)| (a - b).abs() > 0.5)
             {
                 m.anchor = rect;
@@ -185,6 +186,7 @@ pub(super) fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active
         | (u32::from(s.is_failed(id)) << 20)
         | (u32::from(s.sidebar_keys.on_tab(id)) << 21)
         | (u32::from(crate::agent_task::working(s, id).is_some()) << 22)
+        | (u32::from(s.tab_menu.as_ref().is_some_and(|m| m.anchors_tab(id))) << 23)
         | (u32::from(crate::agent_task::working(s, id) == Some(lointain_core::agent_row::Provider::Codex)) << 29)
         | ((s.row_motion.borrow().arrival_of(id) as u32) << 26)
         | (u32::from(s.row_motion.borrow().went_out(id)) << 28);
@@ -208,7 +210,6 @@ pub(super) fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active
 fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested: bool) -> El {
     let Some(t) = s.b.tab(id) else { return el() };
     let dragging = s.dragging();
-    let chosen = s.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id));
     let failed = s.is_failed(id);
     let row_label = tab_label(s, id, active);
     let line = tab_state(s, l, id, active);
@@ -230,12 +231,13 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
 
     let r = line.view([line.title(favicon(s, l, id, l.sign(16.0)), t.label()), mark, audio, end]);
     let mut r = opens_tab(s, r, id).label(row_label);
+    let anchors_menu = s.tab_menu.as_ref().is_some_and(|m| m.anchors_tab(id));
     let needs_hover_anchor = s.hover_preview.needs_anchor(id);
-    if chosen || needs_hover_anchor {
+    if anchors_menu || needs_hover_anchor {
         r = r.on_layout(move |s: &mut State, rect: [f32; 4]| {
             let rect = crate::sidebar_peek::to_main_rect(s, rect);
             if let Some(m) = &mut s.tab_menu
-                && m.targets_tab(id)
+                && m.anchors_tab(id)
                 && m.anchor.iter().zip(rect).any(|(a, b)| (a - b).abs() > 0.5)
             {
                 m.anchor = rect;

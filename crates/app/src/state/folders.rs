@@ -59,7 +59,7 @@ impl State {
         let Ok(orig) = self.b.return_to_original(id) else { return };
         self.hover_preview.on_tab_navigated(id);
         self.leave_failed_load(id);
-        self.close_site_info();
+        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
         if self.created.contains(&id) {
             let engine_url = url::with_pdf_navpanes_hidden(&orig);
             self.engine.send(Command::Navigate { tab: id.0, url: engine_url });
@@ -411,7 +411,17 @@ impl State {
     pub fn cancel_space_rename(&mut self, tx: &mut Tx) {
         self.renaming_focused = false;
         if self.renaming.take().is_some() {
-            tx.focus("space-name", false);
+            let target = self.decide_focus_restore_for(
+                crate::surfaces::Surface::Renaming,
+                false,
+                Some(("space-name".into(), false)),
+                None,
+                None,
+                false,
+                false,
+                false,
+            );
+            self.restore_focus_after_close(target, tx);
             tx.animated();
         }
     }
@@ -467,7 +477,17 @@ impl State {
     /// Cancels an active inline New Space creation without creating any Space.
     pub fn cancel_new_space(&mut self, tx: &mut Tx) {
         if self.clear_new_space() {
-            tx.focus("new-space-button", false);
+            let target = self.decide_focus_restore_for(
+                crate::surfaces::Surface::CreatingSpace,
+                false,
+                Some(("new-space-button".into(), false)),
+                None,
+                None,
+                false,
+                false,
+                false,
+            );
+            self.restore_focus_after_close(target, tx);
             tx.animated();
         }
     }
@@ -698,9 +718,7 @@ impl State {
         let Ok((archive, removed)) = self.b.archive_folder(sp, fid, now) else { return };
         self.drop_tab_pages(&removed, &pages, Went::Folder);
         self.held.went_with(archive);
-        if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
-            self.dismiss_tab_menu_quiet();
-        }
+        self.dismiss_surfaces_for_folder(fid);
         let note = format!("Let go of “{name}”");
         self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::ShelveFolder { archive, tabs, splits, was_active }, note: note.clone(), landed: None });
         self.notify_undo(note);
@@ -713,9 +731,7 @@ impl State {
         let pages = self.folder_pages(sp, fid);
         let Ok(removed) = self.b.remove_folder_and_tabs(sp, fid) else { return };
         self.drop_tab_pages(&removed, &pages, Went::Tabs);
-        if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
-            self.dismiss_tab_menu_quiet();
-        }
+        self.dismiss_surfaces_for_folder(fid);
         if self.b.space(sp).is_some_and(|p| p.is_empty()) {
             self.end_private();
             return;
@@ -762,7 +778,7 @@ impl State {
         let Some(sp) = self.b.folder_space(fid) else { return };
         match self.b.split_in_folder(sp, fid) {
             Ok((a, b)) => {
-                self.close_site_info();
+                self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
                 self.ensure_engine_tab(a);
                 self.ensure_engine_tab(b);
                 self.engine.send(Command::FocusPage(b.0));
@@ -863,18 +879,7 @@ impl State {
         if self.focused_tab == Some(id) {
             self.focused_tab = None;
         }
-        if self.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id)) {
-            self.dismiss_tab_menu_quiet();
-        }
-        if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
-            self.close_site_info();
-        }
-        if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
-            self.close_zoom_popover();
-        }
-        self.nav_history.forget_tab(id);
-        self.sync_nav_history_host();
-        self.hover_preview.on_tab_closed(id);
+        self.dismiss_surfaces_for_tab(id);
         self.sleep.forget(id);
         self.audio.forget_tab(id);
     }

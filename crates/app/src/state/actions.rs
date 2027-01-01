@@ -75,12 +75,8 @@ impl State {
                 self.nav_history.suppress_until_leave = true;
                 self.sidebar = if was_peeking { true } else { !self.sidebar };
                 if !self.sidebar {
-                    self.hover_preview.dismiss_hard();
                     self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
-                    self.close_appearance_picker();
-                    self.close_site_info();
-                    self.renaming = None;
-                    self.clear_new_space();
+                    self.dismiss_for_teardown(crate::surfaces::Teardown::SidebarHide);
                 }
                 self.sidebar_anim = None;
             }
@@ -96,22 +92,14 @@ impl State {
                 }
             }
             Action::Settings => {
-                self.close_appearance_picker();
-                self.close_site_info();
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::close(self, tx);
-                }
+                self.dismiss_for_teardown_tx(crate::surfaces::Teardown::OpenNativePage, tx);
                 self.open_settings();
                 if self.settings_active() {
                     tx.focus_when_shown("settings-search", false);
                 }
             }
             Action::Welcome => {
-                self.close_appearance_picker();
-                self.close_site_info();
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::close(self, tx);
-                }
+                self.dismiss_for_teardown_tx(crate::surfaces::Teardown::OpenNativePage, tx);
                 self.open_welcome();
                 tx.animated();
             }
@@ -195,16 +183,14 @@ impl State {
             Action::Back => {
                 if let Some(t) = active.filter(|t| !self.is_native_tab(*t)) {
                     self.hover_preview.on_tab_navigated(t);
-                    self.close_site_info();
-                    self.close_nav_history();
+                    self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
                     self.engine.send(Command::Back(t.0));
                 }
             }
             Action::Forward => {
                 if let Some(t) = active.filter(|t| !self.is_native_tab(*t)) {
                     self.hover_preview.on_tab_navigated(t);
-                    self.close_site_info();
-                    self.close_nav_history();
+                    self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
                     self.engine.send(Command::Forward(t.0));
                 }
             }
@@ -269,11 +255,7 @@ impl State {
                 }
             }
             Action::History => {
-                self.close_appearance_picker();
-                self.close_site_info();
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::close(self, tx);
-                }
+                self.dismiss_for_teardown_tx(crate::surfaces::Teardown::OpenNativePage, tx);
                 self.open_history();
                 if self.history_active() {
                     tx.focus_when_shown(crate::history::SEARCH_KEY, false);
@@ -685,20 +667,18 @@ impl State {
         self.engine.send(Command::CloseTab(preview.key));
         self.hide_preview_overlay();
 
-        // Restore focus to the originating tab (or active page in the current space).
-        let target = preview
-            .source_tab
-            .filter(|id| self.b.tab(*id).is_some_and(|t| t.open && t.space == self.b.active_space))
-            .or(self.b.current().active);
-        if let Some(id) = target {
-            if self.is_native_tab(id) {
-                self.engine.send(Command::FocusUi);
-            } else {
-                self.engine.send(Command::FocusPage(id.0));
-            }
-        } else {
-            self.engine.send(Command::FocusUi);
-        }
+        // Restore focus to the originating tab (or kept duplicate folder editor / active page).
+        let target = self.decide_focus_restore_for(
+            crate::surfaces::Surface::LinkPreview,
+            false,
+            None,
+            None,
+            preview.source_tab,
+            false,
+            true,
+            true,
+        );
+        self.restore_focus_after_close(target, tx);
         tx.animated();
         true
     }

@@ -771,30 +771,30 @@
   "file": "crates/app/src/find.rs",
   "find": "        _ if ev.is_command('f') => {\n            if !tx.key_repeat() {\n                close(s, tx);",
   "replace": "        _ if ev.is_command('f') => {\n            if !(!tx.key_repeat()) {\n                close(s, tx);",
-  "why": "crates/app/src/find.rs:146 if !tx.key_repeat() turned round"
+  "why": "crates/app/src/find.rs:143 if !tx.key_repeat() turned round"
  },
  {
   "file": "crates/app/src/find.rs",
   "find": "                    \"find.open\" => {\n                        if !tx.key_repeat() {\n                            close(s, tx);",
   "replace": "                    \"find.open\" => {\n                        if !(!tx.key_repeat()) {\n                            close(s, tx);",
-  "why": "crates/app/src/find.rs:155 if !tx.key_repeat() turned round"
+  "why": "crates/app/src/find.rs:152 if !tx.key_repeat() turned round"
  },
  {
   "file": "crates/app/src/find.rs",
   "find": "                    \"sidebar.focus\" => {\n                        if !tx.key_repeat() {\n                            close(s, tx);",
   "replace": "                    \"sidebar.focus\" => {\n                        if !(!tx.key_repeat()) {\n                            close(s, tx);",
-  "why": "crates/app/src/find.rs:161 if !tx.key_repeat() turned round"
+  "why": "crates/app/src/find.rs:158 if !tx.key_repeat() turned round"
  },
  {
   "file": "crates/app/src/find.rs",
   "find": "                    \"bar.open\" => {\n                        if !tx.key_repeat() {\n                            s.open_bar(BarMode::NewTab, tx);",
   "replace": "                    \"bar.open\" => {\n                        if !(!tx.key_repeat()) {\n                            s.open_bar(BarMode::NewTab, tx);",
-  "why": "crates/app/src/find.rs:168 if !tx.key_repeat() turned round"
+  "why": "crates/app/src/find.rs:165 if !tx.key_repeat() turned round"
  },
  {
   "file": "crates/app/src/find.rs",
   "find": "                    \"bar.edit\" => {\n                        if !tx.key_repeat() {\n                            s.open_bar(BarMode::Edit, tx);",
   "replace": "                    \"bar.edit\" => {\n                        if !(!tx.key_repeat()) {\n                            s.open_bar(BarMode::Edit, tx);",
-  "why": "crates/app/src/find.rs:174 if !tx.key_repeat() turned round"
+  "why": "crates/app/src/find.rs:171 if !tx.key_repeat() turned round"
  }
 ]

@@ -247,9 +247,17 @@ pub fn cancel(s: &mut State, tx: &mut Tx) {
     }
     let was_visible = s.switcher.is_visible();
     reset_overlay(s, was_visible);
-    if was_visible && !s.bar_inline {
-        focus_active_target(s);
-    }
+    let target = s.decide_focus_restore_for(
+        crate::surfaces::Surface::Switcher,
+        !was_visible,
+        None,
+        None,
+        None,
+        true,
+        true,
+        true,
+    );
+    s.restore_focus_after_close(target, tx);
     tx.animated();
 }
 

@@ -576,13 +576,29 @@ fn escape_nested_substeps_and_ime_preedit_guards() {
         rt.frame(1.0 / 60.0);
         press(&mut rt, Key::Escape);
         assert!(rt.state.folder_editor.is_some(), "focused Rune text_input protects folder_editor preedit");
+        // 5. IME preedit guards: `renaming`, `creating_space`, `bar`, `downloads_drawer`, `agent_pill`,
+        //    and `folder_editor` (both focused Rune `text_input` and direct window-level `crate::on_key`).
         rt.state.folder_editor.as_mut().unwrap().input.ime(&rune::Ime::Preedit("ふぉるだ".into(), None, vec![]));
         let mut tx = Tx::default();
-        assert!(lointain::on_key(&mut rt.state, &KeyEvent { key: Key::Escape, mods: Mods::default() }, &mut tx));
         assert!(
-            rt.state.folder_editor.is_none(),
-            "CHARACTERIZED B3 TARGET: window-level crate::on_key lacks IME preedit guard on folder_editor"
+            !lointain::on_key(&mut rt.state, &KeyEvent { key: Key::Escape, mods: Mods::default() }, &mut tx),
+            "window-level crate::on_key must return false while folder_editor holds IME preedit"
         );
+        assert!(
+            rt.state.folder_editor.is_some(),
+            "window-level IME preedit guard protects folder_editor from premature Escape dismissal"
+        );
+        // Must also NOT fall through to lower Escape layers (such as toast) while preedit is active.
+        rt.state.notify_success("Below composing folder_editor");
+        assert!(
+            !lointain::on_key(&mut rt.state, &KeyEvent { key: Key::Escape, mods: Mods::default() }, &mut tx),
+            "IME preedit in folder_editor must not fall through to toast"
+        );
+        assert!(rt.state.folder_editor.is_some() && rt.state.visible_toast().is_some());
+        rt.state.folder_editor.as_mut().unwrap().input.cancel_composition();
+        assert!(lointain::on_key(&mut rt.state, &KeyEvent { key: Key::Escape, mods: Mods::default() }, &mut tx));
+        assert!(rt.state.folder_editor.is_none(), "Escape cancels folder_editor once IME composition ends");
+        assert!(rt.state.visible_toast().is_some(), "cancelling folder_editor consumes Escape without touching toast");
     }
 }
 
@@ -2218,4 +2234,123 @@ fn archive_and_restore_space_commit_folder_in_original_space_and_keep_undo() {
         assert!(rt.state.b.space(sp1).unwrap().folders.iter().any(|f| f.name == "PinnedToOwner"));
         assert!(!rt.state.b.space(sp2).unwrap().folders.iter().any(|f| f.name == "PinnedToOwner"));
     }
+}
+
+// ---- Track B3: kept duplicate FolderEditor focus restore & TabMenu anchor sync ------------------
+
+#[test]
+fn kept_duplicate_folder_editor_regains_focus_when_overlying_modal_closes() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+    let sp = rt.state.b.active_space;
+    let active = rt.state.b.current().active.unwrap();
+    rt.state.b.create_folder(sp, "Work", Section::Regular, &[]).expect("seed Work folder");
+
+    // 1. Opening Bar over a duplicate FolderEditor keeps the draft + error; pressing Escape on Bar
+    //    returns keyboard focus straight back to `"folder-editor-input"` instead of `FocusPage`.
+    rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+    rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
+    rt.frame(1.0 / 60.0);
+
+    rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+    assert!(rt.state.bar.open && rt.state.folder_editor.as_ref().is_some_and(|e| e.error.is_some()));
+    rt.frame(1.0 / 60.0);
+
+    let sent_before = replay.borrow().sent.len();
+    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
+    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+    assert!(!rt.state.bar.open);
+    assert_eq!(rt.state.restore_focus, Some(("folder-editor-input".into(), false)));
+    assert!(
+        !replay.borrow().sent[sent_before..].iter().any(|c| matches!(c, Command::FocusPage(_))),
+        "closing Bar over a kept duplicate FolderEditor must not steal keys back to the web page"
+    );
+    rt.frame(1.0 / 60.0);
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some("folder-editor-input"),
+        "poll restores keyboard focus to kept duplicate folder-editor-input"
+    );
+
+    // 2. Opening Confirm (without explicit return_focus) over the kept duplicate FolderEditor and
+    //    cancelling it also restores `"folder-editor-input"`.
+    rt.update(|s, tx| {
+        tx.blur();
+        assert!(s.open_archive_space_popup(sp, None, tx));
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.confirm.is_some() && rt.state.folder_editor.is_some());
+    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+    assert!(rt.state.confirm.is_none());
+    assert_eq!(rt.state.restore_focus, Some(("folder-editor-input".into(), false)));
+    rt.frame(1.0 / 60.0);
+    assert_eq!(focused_key(&rt).as_deref(), Some("folder-editor-input"));
+
+    // 3. Opening LinkPreview over the kept duplicate FolderEditor and dismissing it also restores
+    //    `"folder-editor-input"` instead of sending FocusPage.
+    rt.update(|s, tx| {
+        tx.blur();
+        s.open_link_preview(Some(active), "https://example.org/kept-editor", false, tx);
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.link_preview.is_some() && rt.state.folder_editor.is_some());
+    let sent_before_lp = replay.borrow().sent.len();
+    rt.update(|s, tx| assert!(lointain::link_preview::on_overlay_key(s, &esc, tx)));
+    assert!(rt.state.link_preview.is_none());
+    assert_eq!(rt.state.restore_focus, Some(("folder-editor-input".into(), false)));
+    assert!(!replay.borrow().sent[sent_before_lp..].iter().any(|c| matches!(c, Command::FocusPage(_))));
+    rt.frame(1.0 / 60.0);
+    assert_eq!(focused_key(&rt).as_deref(), Some("folder-editor-input"));
+
+    // 4. Quiet teardown (`dismiss_confirm_quiet`) does NOT set `restore_focus`.
+    rt.update(|s, tx| {
+        tx.blur();
+        assert!(s.open_archive_space_popup(sp, None, tx));
+    });
+    rt.state.restore_focus = None;
+    rt.state.dismiss_confirm_quiet();
+    assert!(rt.state.restore_focus.is_none(), "quiet teardown never steals or sets restore_focus");
+}
+
+#[test]
+fn tab_menu_reanchors_beside_shifted_selection_row_after_inline_folder_commit() {
+    let mut rt = main_runtime(|_| {}, STANDARD);
+    let sp = rt.state.b.active_space;
+    let tabs: Vec<_> = rt.state.b.current().tabs.iter().copied().take(3).collect();
+    assert!(tabs.len() >= 2, "demo space needs >= 2 regular tabs");
+    for &t in &tabs {
+        rt.state.tab_selection.tabs.insert(t);
+    }
+    rt.state.tab_selection.space = Some(sp);
+
+    rt.update(|s, tx| s.start_folder_from_selection(tx));
+    rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Shifted");
+    rt.frame(1.0 / 60.0);
+
+    let key = format!("tab-{}", tabs[0].0);
+    let before_rect = rect_of(&rt, &key).expect("selected tab rect before folder commit");
+    let (x, y) = (before_rect[0] + before_rect[2] * 0.5, before_rect[1] + before_rect[3] * 0.5);
+    rt.pointer_move(x, y);
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.frame(0.5);
+
+    assert!(rt.state.folder_editor.is_none(), "folder editor committed on right-click");
+    let after_rect = rect_of(&rt, &key).expect("selected tab rect after folder commit");
+    assert!(
+        (after_rect[0] - before_rect[0]).abs() > 1.0 || (after_rect[1] - before_rect[1]).abs() > 1.0,
+        "folder commit must shift the tab row rect: before={:?} after={:?}",
+        before_rect,
+        after_rect,
+    );
+    let menu = rt.state.tab_menu.as_ref().expect("selection tab_menu open");
+    assert_eq!(menu.target, lointain::tab_menu::MenuTarget::Selection);
+    assert!(
+        menu.anchor.iter().zip(after_rect).all(|(a, b)| (a - b).abs() <= 0.5),
+        "TabMenu must re-anchor beside shifted row: menu.anchor={:?} after_rect={:?} (before={:?})",
+        menu.anchor,
+        after_rect,
+        before_rect,
+    );
 }

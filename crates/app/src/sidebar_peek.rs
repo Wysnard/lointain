@@ -314,30 +314,11 @@ pub fn reveal_now(s: &mut State, sticky: bool, tx: &mut Tx) -> bool {
 /// attached to it, and returning keyboard focus to the active page when appropriate.
 pub fn dismiss(s: &mut State, tx: &mut Tx) -> bool {
     let was_visible = s.peek.hide_now();
-    let dismissed_hover = s.hover_preview.dismiss_hard();
-    s.close_appearance_picker();
-    let closed_site = s.close_site_info();
-    let closed_zoom = s.close_zoom_popover();
-    let closed_nav = s.close_nav_history();
-    let had_menu = s.tab_menu.is_some();
-    if had_menu {
-        s.dismiss_tab_menu_quiet();
-    }
-    let had_selection = s.clear_tab_selection();
-    let had_reorder = s.cancel_space_reorder();
-    let had_editor = s.folder_editor.take().is_some();
-    let had_rename = s.renaming.take().is_some();
-    let had_create = s.clear_new_space();
+    let closed_any = s.dismiss_for_teardown(crate::surfaces::Teardown::PeekDismiss);
     if was_visible && !s.bar.open && !s.welcome.open {
-        if let Some(t) = s.b.current().active
-            && !s.is_native_tab(t)
-        {
-            s.engine.send(lointain_engine::Command::FocusPage(t.0));
-        } else {
-            s.engine.send(lointain_engine::Command::FocusUi);
-        }
+        s.focus_active_page_or_ui(None, true);
     }
-    if was_visible || dismissed_hover || closed_site || closed_zoom || closed_nav || had_menu || had_editor || had_rename || had_create || had_selection || had_reorder {
+    if was_visible || closed_any {
         if s.peek.reduced_motion.get() {
             tx.instant();
         } else {
@@ -697,10 +678,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> El {
             }
         })
         .on_background_press(|s: &mut State| {
-            s.close_appearance_picker();
-            s.close_site_info();
-            s.close_zoom_popover();
-            s.close_nav_history();
+            s.dismiss_for_teardown(crate::surfaces::Teardown::SidebarBackgroundClick);
         })
         .child(surface);
 

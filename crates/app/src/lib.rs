@@ -1491,121 +1491,14 @@ pub fn chord_of(ev: &KeyEvent) -> Option<lointain_core::keys::Chord> {
 /// Keys that reach the browser window itself (the page has its own handler in the engine).
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     use lointain_core::keys;
-    if s.confirm.is_some() && confirm::on_key(s, ev, tx) {
-        return true;
-    }
-    if s.switcher.is_active() && switcher::on_key(s, ev, tx) {
-        return true;
-    }
-    if ev.key == rune::Key::Escape && s.bar.open {
-        s.close_bar(tx); // sweep: allow, Escape reaches the window only when the bar field lost the keys; the field's own Escape is tested
-        return true;
-    }
-    if ev.key == rune::Key::Escape && s.link_preview.is_some() {
-        s.dismiss_link_preview(tx);
-        return true;
-    }
-    if s.tab_menu.is_none() && s.page_menu.is_none() && agent_pill::key_beside(s, ev, tx) {
-        return true;
-    }
-    if s.tab_menu.is_some() && tab_menu::on_key(s, ev, tx) {
-        return true;
-    }
-    if s.page_menu.is_some() && page_menu::on_key(s, ev, tx) {
-        return true;
-    }
-    if s.renaming.is_some() {
-        if s.renaming.as_ref().is_some_and(|(_, ed)| ed.preedit().is_some()) {
-            return false;
+    if ev.key == rune::Key::Escape {
+        match s.handle_escape(ev, tx) {
+            surfaces::EscapeResult::Consumed => return true,
+            surfaces::EscapeResult::BlockedByIme => return false,
+            surfaces::EscapeResult::Unhandled => {}
         }
-        if ev.key == rune::Key::Escape {
-            s.cancel_space_rename(tx);
-            return true;
-        }
-        return false;
-    }
-    if s.creating_space.is_some() {
-        if s.creating_space.as_ref().is_some_and(|ed| ed.preedit().is_some()) {
-            return false;
-        }
-        if ev.key == rune::Key::Escape {
-            s.cancel_new_space(tx);
-            return true;
-        }
-        return false;
-    }
-    if s.folder_editor.is_some() {
-        if ev.key == rune::Key::Escape {
-            s.cancel_folder_editor();
-            tx.animated();
-            return true;
-        }
-        return false;
-    }
-    if welcome::on_key(s, ev, tx) {
-        return true;
-    }
-    // Recording a shortcut (keys.toml's, or an extension's): the keys go to it before the keymap.
-    if (s.settings.recording_key.is_some() || s.ext_manager.recording_shortcut.is_some()) && settings::on_key(s, ev, tx) {
-        return true;
-    }
-    if sidebar_keys::on_key(s, ev, tx) {
-        return true;
-    }
-    if site_info::on_key(s, ev, tx) {
-        return true;
-    }
-    if zoom::on_key(s, ev, tx) {
-        return true;
-    }
-    if nav_history::on_key(s, ev, tx) {
-        return true;
-    }
-    if ev.key == rune::Key::Escape && s.downloads_drawer.open {
-        s.close_downloads_drawer(tx);
-        return true;
-    }
-    if ev.key == rune::Key::Escape && s.copy_hint.is_active() {
-        let was_visible = s.copy_hint.dismiss_escape();
-        if was_visible {
-            tx.animated();
-            return true;
-        }
-    }
-    if ev.key == rune::Key::Escape && s.hover_preview.is_visible() {
-        s.hover_preview.dismiss_escape(s.hovered);
-        tx.animated();
-        return true;
-    }
-    if ev.key == rune::Key::Escape && (s.drag.is_some() || s.spaces_footer.reorder.is_some()) {
-        s.cancel_drag();
-        tx.animated();
-        return true;
-    }
-    if ev.key == rune::Key::Escape && !s.tab_selection.is_empty() {
-        s.clear_tab_selection();
-        tx.animated();
-        return true;
-    }
-    if ev.key == rune::Key::Escape && s.peek.is_visible() {
-        sidebar_peek::dismiss(s, tx);
-        return true;
-    }
-    if settings::on_key(s, ev, tx) {
-        return true;
-    }
-    if history::on_key(s, ev, tx) {
-        return true;
-    }
-    if ev.key == rune::Key::Escape && s.visible_toast().is_some() {
-        s.dismiss_toast();
-        tx.animated();
-        return true;
-    }
-    if ev.key == rune::Key::Escape && s.private_info_open && s.b.in_private() && s.b.current().active.is_none() {
-        s.private_info_open = false;
-        tx.animated();
-        return true;
+    } else if let Some(handled) = s.handle_surface_key(ev, tx) {
+        return handled;
     }
     if ev.mods.alt
         && !ev.mods.cmd
@@ -1654,25 +1547,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// Main window focus changes: cancels any pending peek reveal or hides a visible peek card when
 /// Lointain loses app activation. The welcome looks at the person's agent when they come back.
 pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
-    if focused {
-        welcome::came_back(s);
-    } else {
-        sidebar_keys::on_window_blur(s, tx);
-        if s.link_status.clear() {
-            tx.instant();
-        }
-        if s.close_nav_history() {
-            tx.instant();
-        }
-        if s.copy_hint.dismiss_clear_interaction() {
-            tx.instant();
-        }
-        if s.drag.is_some() || s.divider_held || s.spaces_footer.reorder.is_some() {
-            s.cancel_drag();
-            tx.instant();
-        }
-    }
-    sidebar_peek::on_main_focus(s, focused, tx);
+    s.on_main_window_focus(focused, tx);
 }
 
 // ---- Overlay windows ----------------------------------------------------------------------------

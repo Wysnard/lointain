@@ -489,18 +489,31 @@ impl State {
             | SpaceConfirm::EndPrivate { return_focus }
             | SpaceConfirm::SignOut { return_focus, .. }
             | SpaceConfirm::ForgetJars { return_focus, .. } => {
-                if let Some(key) = return_focus {
-                    self.restore_focus = Some((key.clone(), false));
-                    tx.focus(key, false);
-                } else {
-                    self.keys_to_page(self.b.current().active.is_some());
-                }
+                let target = self.decide_focus_restore_for(
+                    crate::surfaces::Surface::Confirm,
+                    false,
+                    return_focus.map(|key| (key, false)),
+                    None,
+                    None,
+                    false,
+                    false,
+                    true,
+                );
+                self.restore_focus_after_close(target, tx);
             }
-            SpaceConfirm::Answer { .. } => self.keys_to_page(self.b.current().active.is_some()),
-            // Nothing moved: the keys go back to the page on screen.
-            SpaceConfirm::MoveBusy { .. } => {
-                self.keys_to_page(self.b.current().active.is_some());
-                // Cancelled: the moves that waited their turn still run.
+            SpaceConfirm::Answer { .. } | SpaceConfirm::MoveBusy { .. } => {
+                // Nothing moved: keys go back to the page on screen (or kept duplicate folder editor).
+                let target = self.decide_focus_restore_for(
+                    crate::surfaces::Surface::Confirm,
+                    false,
+                    None,
+                    None,
+                    None,
+                    false,
+                    false,
+                    true,
+                );
+                self.restore_focus_after_close(target, tx);
             }
         }
         // Moves that waited their turn behind any confirmation run now.

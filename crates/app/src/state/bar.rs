@@ -926,6 +926,11 @@ impl State {
         if !self.bar.open {
             return;
         }
+        let surface = if self.bar.mode == BarMode::Find {
+            crate::surfaces::Surface::Find
+        } else {
+            crate::surfaces::Surface::Bar
+        };
         self.bar.open = false;
         crate::agent_pill::uncovered(self, tx);
         self.bar.card_rect = None;
@@ -937,16 +942,9 @@ impl State {
         self.bar.pop_swallow_repeat = false;
         crate::suggest::clear(self);
         crate::sync_bar_overlay(self, false, tx);
-        if focus_header {
-            self.engine.send(Command::FocusUi);
-            tx.focus_when_shown("show-all-spaces", false);
-        } else if let Some(t) = self.b.current().active
-            && !self.is_native_tab(t)
-        {
-            self.engine.send(Command::FocusPage(t.0));
-        } else {
-            self.engine.send(Command::FocusUi);
-        }
+        let when_shown = focus_header.then(|| ("show-all-spaces".into(), false));
+        let target = self.decide_focus_restore_for(surface, false, None, when_shown, None, false, true, true);
+        self.restore_focus_after_close(target, tx);
         tx.animated();
     }
 

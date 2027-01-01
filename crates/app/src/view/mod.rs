@@ -229,10 +229,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             if !s.sidebar && s.peek.is_visible() {
                 crate::sidebar_peek::dismiss(s, tx);
             } else {
-                s.close_appearance_picker();
-                s.close_site_info();
-                s.close_zoom_popover_with_tx(tx);
-                s.close_nav_history();
+                s.dismiss_for_teardown_tx(crate::surfaces::Teardown::SidebarBackgroundClick, tx);
             }
         });
     }

@@ -218,11 +218,21 @@ pub fn leave(s: &mut State, tx: &mut Tx) {
     let Some(on) = s.sidebar_keys.0.clone() else { return };
     end(s);
     tx.blur();
-    match (on.back, s.b.current().active) {
-        (Back::Ui(key), _) => tx.focus(key, true),
-        (Back::Page, Some(t)) if !s.is_native_tab(t) => s.engine.send(Command::FocusPage(t.0)),
-        _ => s.engine.send(Command::FocusUi),
-    }
+    let explicit = match on.back {
+        Back::Ui(key) => Some((key, true)),
+        Back::Page => None,
+    };
+    let target = s.decide_focus_restore_for(
+        crate::surfaces::Surface::SidebarKeys,
+        false,
+        explicit,
+        None,
+        None,
+        false,
+        true,
+        false,
+    );
+    s.restore_focus_after_close(target, tx);
     tx.animated();
 }
 

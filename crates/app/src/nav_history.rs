@@ -567,8 +567,7 @@ pub fn select_entry(s: &mut State, index: usize, tx: &mut Tx) {
         return;
     }
     s.hover_preview.on_tab_navigated(tab);
-    s.close_site_info();
-    s.close_zoom_popover();
+    s.dismiss_for_teardown(crate::surfaces::Teardown::NavHistoryJump);
     s.engine.send(Command::NavHistoryJump { tab: tab.0, entry_id });
     tx.animated();
 }
@@ -649,9 +648,18 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Hit::Close => {
             s.close_nav_history();
-            if menu.keyboard_driven {
-                tx.focus(menu.dir.button_key(menu.strip), true);
-            }
+            let explicit = menu.keyboard_driven.then(|| (menu.dir.button_key(menu.strip).into(), true));
+            let target = s.decide_focus_restore_for(
+                crate::surfaces::Surface::NavHistory,
+                false,
+                explicit,
+                None,
+                None,
+                false,
+                false,
+                false,
+            );
+            s.restore_focus_after_close(target, tx);
             true
         }
         _ => false,

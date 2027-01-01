@@ -195,7 +195,7 @@ impl State {
     pub fn open_new_tab(&mut self, url: &str) -> Option<TabId> {
         self.peek.hide_now();
         self.hover_preview.dismiss_hard();
-        self.close_site_info();
+        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
         self.private_info_open = false;
         let space = self.b.active_space;
         // Every extension manager's address is Settings → Extensions, the only one.
@@ -266,8 +266,7 @@ impl State {
 
     pub fn navigate_active(&mut self, url: &str) {
         self.link_status.clear();
-        self.close_site_info();
-        self.close_nav_history();
+        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
         // An extension manager's address or a Settings section: Settings, on that section.
         if url::is_extensions(url) || url::settings_target(url).is_some() {
             self.open_new_tab(url);
@@ -360,9 +359,6 @@ impl State {
     }
 
     fn close_page_of(&mut self, id: TabId, hold: bool) {
-        if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
-            self.close_link_preview_quiet();
-        }
         let was_private = self.b.is_private(id);
         let was_settings = self.is_settings_tab(id);
         let was_native = self.is_native_tab(id);

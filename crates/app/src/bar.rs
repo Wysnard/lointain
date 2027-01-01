@@ -1497,23 +1497,7 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
             return true;
         }
-        Key::Escape => {
-            if s.bar.query.preedit().is_some() {
-                return false;
-            }
-            if s.bar.from_space_header && matches!(s.bar.scope, Some(BarScope::Command(CommandScope::Spaces))) {
-                s.close_space_picker(tx);
-                return true;
-            }
-            if scoped && s.pop_bar_scope() {
-                let prefix = if s.bar.scope.is_some() { "followup" } else { "result" };
-                tx.scroll_into_view(format!("{prefix}-{}", s.bar.sel));
-                tx.instant();
-                return true;
-            }
-            s.close_bar(tx);
-            return true;
-        }
+        Key::Escape => return s.escape_bar(tx),
         _ => {
             if let Some(id) = crate::chord_of(ev).and_then(|c| s.keymap().lookup(&c).map(str::to_string)) {
                 match id.as_str() {

@@ -1,13 +1,24 @@
-//! Single app-level coordinator for opening, replacing, refusing, and quietly dismissing
-//! interactive surfaces in `crates/app`.
+//! Single app-level coordinator for opening, replacing, refusing, escaping, focusing, and quietly
+//! dismissing interactive surfaces in `crates/app`.
 //!
 //! Every surface keeps its own typed state struct on [`State`]; this module owns the interaction
-//! rules between them in one readable, Rune-free policy table ([`policy`], [`decide_open`],
-//! [`boundary_reaction`]) and routes preparation ([`State::prepare_open`]) and navigation/session
-//! boundary teardown ([`State::dismiss_for_boundary`]) through it while preserving every
-//! surface-specific Chromium / Host cleanup hook verbatim.
+//! rules between them in pure, Rune-free policy tables:
+//! - Open collision & boundary rules ([`policy`], [`decide_open`], [`boundary_reaction`])
+//! - Escape precedence & IME preedit protection ([`ESCAPE_ORDER`], [`decide_escape`])
+//! - Explicit-close focus restoration vs quiet teardown ([`decide_focus_restore`])
+//! - Window blur & interaction teardown rules ([`teardown_mask`])
+//!
+//! App-level execution routes preparation ([`State::prepare_open`]), Escape/key dispatch
+//! ([`State::handle_escape`], [`State::handle_surface_key`]), window focus blur
+//! ([`State::on_main_window_focus`]), explicit-close focus restoration
+//! ([`State::restore_focus_after_close`]), and boundary/teardown dismissal
+//! ([`State::dismiss_for_boundary`], [`State::dismiss_for_teardown`],
+//! [`State::dismiss_surfaces_for_tab`], [`State::dismiss_surfaces_for_folder`]) through these
+//! tables while preserving every surface-specific Chromium / Host cleanup hook verbatim.
 
-use rune::Tx;
+use lointain_core::{FolderId, TabId};
+use lointain_engine::Command;
+use rune::{KeyEvent, Tx};
 
 use crate::state::{BarMode, State};
 
@@ -416,6 +427,307 @@ pub const fn boundary_hides_peek(boundary: Boundary) -> bool {
     matches!(boundary, Boundary::TabSwitch | Boundary::EndPrivate)
 }
 
+// ---- Escape precedence, focus restoration & teardown tables -------------------------------------
+
+/// Every ordered Escape-handling layer in Lointain's main/peek window key dispatch, from highest
+/// priority (topmost modal) to lowest priority (private start info card).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum EscapeLayer {
+    Confirm = 0,
+    Switcher = 1,
+    Bar = 2,
+    LinkPreview = 3,
+    TabMenu = 4,
+    PageMenu = 5,
+    AgentPill = 6,
+    Renaming = 7,
+    CreatingSpace = 8,
+    FolderEditor = 9,
+    ShortcutRecording = 10,
+    SiteInfo = 11,
+    ZoomPopover = 12,
+    NavHistory = 13,
+    DownloadsDrawer = 14,
+    CopyHint = 15,
+    HoverPreview = 16,
+    Drag = 17,
+    SidebarKeys = 18,
+    TabSelection = 19,
+    Peek = 20,
+    Settings = 21,
+    History = 22,
+    Toast = 23,
+    PrivateInfo = 24,
+}
+
+impl EscapeLayer {
+    /// Complete Escape precedence order from highest priority (`Confirm`) to lowest (`PrivateInfo`).
+    ///
+    /// Note: `welcome::on_key` intentionally passes Escape through and is therefore excluded.
+    pub const ORDER: [EscapeLayer; 25] = [
+        EscapeLayer::Confirm,
+        EscapeLayer::Switcher,
+        EscapeLayer::Bar,
+        EscapeLayer::LinkPreview,
+        EscapeLayer::TabMenu,
+        EscapeLayer::PageMenu,
+        EscapeLayer::AgentPill,
+        EscapeLayer::Renaming,
+        EscapeLayer::CreatingSpace,
+        EscapeLayer::FolderEditor,
+        EscapeLayer::ShortcutRecording,
+        EscapeLayer::SiteInfo,
+        EscapeLayer::ZoomPopover,
+        EscapeLayer::NavHistory,
+        EscapeLayer::DownloadsDrawer,
+        EscapeLayer::CopyHint,
+        EscapeLayer::HoverPreview,
+        EscapeLayer::Drag,
+        EscapeLayer::SidebarKeys,
+        EscapeLayer::TabSelection,
+        EscapeLayer::Peek,
+        EscapeLayer::Settings,
+        EscapeLayer::History,
+        EscapeLayer::Toast,
+        EscapeLayer::PrivateInfo,
+    ];
+
+    /// Compact bitmask bit for pure Escape precedence evaluation.
+    pub const fn bit(self) -> u32 {
+        1u32 << (self as u8)
+    }
+
+    /// True when this Escape layer can hold an active IME composition preedit that must block
+    /// Escape (returning `false` without dismissing the layer or falling through below it).
+    pub const fn supports_ime_preedit(self) -> bool {
+        matches!(
+            self,
+            EscapeLayer::Bar
+                | EscapeLayer::AgentPill
+                | EscapeLayer::Renaming
+                | EscapeLayer::CreatingSpace
+                | EscapeLayer::FolderEditor
+                | EscapeLayer::DownloadsDrawer
+        )
+    }
+}
+
+/// Pure decision produced by [`decide_escape`] for a snapshot of active Escape layers and active
+/// IME composition preedits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EscapeDecision {
+    /// No active layer handles Escape.
+    None,
+    /// The highest-priority active layer is composing IME preedit; Escape must return `false`
+    /// without dismissing this layer or falling through to lower layers.
+    BlockedByIme(EscapeLayer),
+    /// Dispatch Escape to this highest-priority active layer.
+    Handle(EscapeLayer),
+}
+
+/// Outcome of running [`State::handle_escape`] across [`EscapeLayer::ORDER`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EscapeResult {
+    /// A layer consumed Escape.
+    Consumed,
+    /// An active IME-composing editor intercepted Escape; caller must return `false` without
+    /// falling through to global shortcuts.
+    BlockedByIme,
+    /// No layer consumed Escape; caller may check modified keybindings (`chord_of`).
+    Unhandled,
+}
+
+/// Pure, Rune-free Escape precedence evaluator.
+///
+/// Walks [`EscapeLayer::ORDER`] from highest priority to lowest:
+/// - `AgentPill` is gated off while `TabMenu` or `PageMenu` is active (those layers also sit above
+///   `AgentPill`, and the explicit gate guarantees the invariant even under custom masks).
+/// - The first active layer whose bit is set in `ime_mask` returns [`EscapeDecision::BlockedByIme`]
+///   so IME composition can never be dismissed prematurely and never leaks Escape to lower layers.
+/// - Otherwise returns [`EscapeDecision::Handle`] for the first active layer.
+pub const fn decide_escape(active_mask: u32, ime_mask: u32) -> EscapeDecision {
+    let mut i = 0;
+    while i < EscapeLayer::ORDER.len() {
+        let layer = EscapeLayer::ORDER[i];
+        let bit = layer.bit();
+        let active = (active_mask & bit) != 0;
+        if matches!(layer, EscapeLayer::AgentPill)
+            && ((active_mask & (EscapeLayer::TabMenu.bit() | EscapeLayer::PageMenu.bit())) != 0)
+        {
+            i += 1;
+            continue;
+        }
+        if active {
+            if (ime_mask & bit) != 0 {
+                return EscapeDecision::BlockedByIme(layer);
+            }
+            return EscapeDecision::Handle(layer);
+        }
+        i += 1;
+    }
+    EscapeDecision::None
+}
+
+// ---- Focus restoration policy -------------------------------------------------------------------
+
+/// Where keyboard focus should go when a surface closes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FocusTarget {
+    /// Quiet teardown or replacement: leave keyboard focus untouched.
+    None,
+    /// Restore focus to a specific Rune UI element (`key`, `ring`).
+    /// When `cross_window` is true (e.g. closing a `bar_window` modal back to the main window),
+    /// records `State::restore_focus` for the main window's `poll` and emits `Command::FocusUi`
+    /// in live multi-window runs.
+    UiElement {
+        key: String,
+        ring: bool,
+        cross_window: bool,
+    },
+    /// Focus a UI element via `tx.focus_when_shown` and send `Command::FocusUi`.
+    UiWhenShown {
+        key: String,
+        ring: bool,
+    },
+    /// Restore focus to `preferred_tab` (if still open & non-native in the active Space), else
+    /// the active web tab's page, else `Command::FocusUi` when `focus_ui_if_empty` (or native tab).
+    PageOrUi {
+        preferred_tab: Option<TabId>,
+        focus_ui_if_empty: bool,
+    },
+}
+
+/// Pure inputs to [`decide_focus_restore`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FocusRestoreRequest {
+    pub surface: Surface,
+    pub quiet: bool,
+    pub explicit_ui: Option<(String, bool)>,
+    pub when_shown_ui: Option<(String, bool)>,
+    pub preferred_tab: Option<TabId>,
+    pub kept_folder_editor: bool,
+    pub only_live_page_focus: bool,
+    pub focus_ui_if_empty: bool,
+    pub bar_inline: bool,
+}
+
+/// Pure, Rune-free focus restoration rule for every closing surface:
+/// 1. Quiet teardown (`quiet == true`) ALWAYS returns [`FocusTarget::None`].
+/// 2. An explicit UI return key (e.g. `Confirm::return_focus`, `TabMenu::return_key`,
+///    `"site-info-button"`, `"zoom-badge"`, `"nav-back"`, `"space-name"`, `"new-space-button"`,
+///    `SidebarKeys` `Back::Ui`) returns [`FocusTarget::UiElement`].
+/// 3. A deferred UI target (`when_shown_ui`, e.g. `"show-all-spaces"`) returns
+///    [`FocusTarget::UiWhenShown`].
+/// 4. If a kept duplicate `FolderEditor` is still open in the active Space beneath a closing
+///    modal (`WindowModal` or `PageModal`), focus returns to `"folder-editor-input"` instead of
+///    abandoning the duplicate draft behind the web page.
+/// 5. Surfaces that only push `Command::FocusPage` in live multi-window runs (`only_live_page_focus`
+///    such as `Switcher`, `TabMenu` without restore, `PageMenu`) return [`FocusTarget::None`] when
+///    `bar_inline` is true.
+/// 6. Otherwise modals and `SidebarKeys` return [`FocusTarget::PageOrUi`]; sidebar popovers,
+///    inline editors, and drawers with no explicit UI key return [`FocusTarget::None`].
+pub fn decide_focus_restore(req: FocusRestoreRequest) -> FocusTarget {
+    if req.quiet {
+        return FocusTarget::None;
+    }
+    let cross_window = matches!(req.surface.kind(), SurfaceKind::WindowModal | SurfaceKind::PageModal);
+    if let Some((key, ring)) = req.explicit_ui {
+        return FocusTarget::UiElement { key, ring, cross_window };
+    }
+    if let Some((key, ring)) = req.when_shown_ui {
+        return FocusTarget::UiWhenShown { key, ring };
+    }
+    if req.kept_folder_editor && cross_window {
+        return FocusTarget::UiElement {
+            key: "folder-editor-input".into(),
+            ring: false,
+            cross_window: true,
+        };
+    }
+    if req.only_live_page_focus && req.bar_inline {
+        return FocusTarget::None;
+    }
+    match req.surface.kind() {
+        SurfaceKind::WindowModal | SurfaceKind::PageModal | SurfaceKind::SidebarMode => FocusTarget::PageOrUi {
+            preferred_tab: req.preferred_tab,
+            focus_ui_if_empty: req.focus_ui_if_empty,
+        },
+        SurfaceKind::SidebarPopover | SurfaceKind::InlineEditor | SurfaceKind::SidebarDrawer => FocusTarget::None,
+    }
+}
+
+// ---- Quiet teardown policy ----------------------------------------------------------------------
+
+/// Non-boundary interaction triggers that quietly tear down specific sets of transient surfaces
+/// without stealing keyboard focus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Teardown {
+    /// Main browser window lost focus (`crate::on_focus(false)`).
+    WindowBlur,
+    /// Peeking floating sidebar dismissed (`sidebar_peek::dismiss`).
+    PeekDismiss,
+    /// Footer Space-dot drag reorder crossed its drag threshold (`spaces_footer`).
+    SpaceReorderStart,
+    /// Sidebar tab or folder drag started (`drag::source`, `drag::folder_source`).
+    DragStart,
+    /// Docked sidebar toggled hidden (`Action::ToggleSidebar`).
+    SidebarHide,
+    /// Background click on main chrome or peeking sidebar card (`view/mod.rs`, `sidebar_peek::card_view`).
+    SidebarBackgroundClick,
+    /// Active tab navigated, reloaded, opened, split, or focused in split (`tabs.rs`, `actions.rs`, `folders.rs`, `split.rs`).
+    TabNavigate,
+    /// Jumping to an entry in the Back/Forward history popover (`nav_history::select_entry`).
+    NavHistoryJump,
+    /// Opening a native Lointain page (`Settings`, `Welcome`, `History`).
+    OpenNativePage,
+    /// `⌘`-click or `⇧`-click multi-tab selection in the sidebar (`tab_selection.rs`).
+    SelectionClick,
+}
+
+/// Pure, Rune-free table mapping each [`Teardown`] trigger to the exact bitmask of coordinated
+/// [`Surface`]s it quietly dismisses.
+pub const fn teardown_mask(trigger: Teardown) -> u16 {
+    match trigger {
+        Teardown::WindowBlur => Surface::NavHistory.bit(),
+        Teardown::PeekDismiss => {
+            Surface::TabMenu.bit()
+                | Surface::SiteInfo.bit()
+                | Surface::ZoomPopover.bit()
+                | Surface::NavHistory.bit()
+                | Surface::Renaming.bit()
+                | Surface::CreatingSpace.bit()
+                | Surface::FolderEditor.bit()
+        }
+        Teardown::SpaceReorderStart => {
+            Surface::TabMenu.bit()
+                | Surface::SiteInfo.bit()
+                | Surface::ZoomPopover.bit()
+                | Surface::NavHistory.bit()
+        }
+        Teardown::DragStart => {
+            Surface::TabMenu.bit() | Surface::Renaming.bit() | Surface::CreatingSpace.bit()
+        }
+        Teardown::SidebarHide => {
+            Surface::SiteInfo.bit()
+                | Surface::NavHistory.bit()
+                | Surface::Renaming.bit()
+                | Surface::CreatingSpace.bit()
+        }
+        Teardown::SidebarBackgroundClick => {
+            Surface::SiteInfo.bit() | Surface::ZoomPopover.bit() | Surface::NavHistory.bit()
+        }
+        Teardown::TabNavigate => Surface::SiteInfo.bit() | Surface::NavHistory.bit(),
+        Teardown::NavHistoryJump => {
+            Surface::NavHistory.bit() | Surface::SiteInfo.bit() | Surface::ZoomPopover.bit()
+        }
+        Teardown::OpenNativePage => {
+            Surface::SiteInfo.bit() | Surface::TabMenu.bit() | Surface::Find.bit()
+        }
+        Teardown::SelectionClick => Surface::TabMenu.bit(),
+    }
+}
+
 // ---- App-level execution on State ---------------------------------------------------------------
 
 impl State {
@@ -678,6 +990,494 @@ impl State {
         self.private_info_open = false;
     }
 
+    // ---- Escape, key routing, focus restoration & teardown execution ----------------------------
+
+    /// Bitmask of currently active Escape layers corresponding to [`EscapeLayer::ORDER`].
+    pub fn escape_layers_mask(&self) -> u32 {
+        let mut mask = 0u32;
+        if self.confirm.is_some() {
+            mask |= EscapeLayer::Confirm.bit();
+        }
+        if self.switcher.is_active() {
+            mask |= EscapeLayer::Switcher.bit();
+        }
+        if self.bar.open {
+            mask |= EscapeLayer::Bar.bit();
+        }
+        if self.link_preview.is_some() {
+            mask |= EscapeLayer::LinkPreview.bit();
+        }
+        if self.tab_menu.is_some() {
+            mask |= EscapeLayer::TabMenu.bit();
+        }
+        if self.page_menu.is_some() {
+            mask |= EscapeLayer::PageMenu.bit();
+        }
+        if self.tab_menu.is_none() && self.page_menu.is_none() && crate::agent_pill::has_keys(self) && !self.bar.open {
+            mask |= EscapeLayer::AgentPill.bit();
+        }
+        if self.renaming.is_some() {
+            mask |= EscapeLayer::Renaming.bit();
+        }
+        if self.creating_space.is_some() {
+            mask |= EscapeLayer::CreatingSpace.bit();
+        }
+        if self.folder_editor.is_some() {
+            mask |= EscapeLayer::FolderEditor.bit();
+        }
+        if self.settings.recording_key.is_some() || self.ext_manager.recording_shortcut.is_some() {
+            mask |= EscapeLayer::ShortcutRecording.bit();
+        }
+        if self.site_info.is_some() {
+            mask |= EscapeLayer::SiteInfo.bit();
+        }
+        if self.zoom_popover.is_some() {
+            mask |= EscapeLayer::ZoomPopover.bit();
+        }
+        if self.nav_history.is_open() {
+            mask |= EscapeLayer::NavHistory.bit();
+        }
+        if self.downloads_drawer.open {
+            mask |= EscapeLayer::DownloadsDrawer.bit();
+        }
+        if self.copy_hint.is_visible() {
+            mask |= EscapeLayer::CopyHint.bit();
+        }
+        if self.hover_preview.is_visible() {
+            mask |= EscapeLayer::HoverPreview.bit();
+        }
+        if self.drag.is_some() || self.spaces_footer.reorder.is_some() {
+            mask |= EscapeLayer::Drag.bit();
+        }
+        if crate::sidebar_keys::listening(self) {
+            mask |= EscapeLayer::SidebarKeys.bit();
+        }
+        if !self.tab_selection.is_empty() {
+            mask |= EscapeLayer::TabSelection.bit();
+        }
+        if self.peek.is_visible() {
+            mask |= EscapeLayer::Peek.bit();
+        }
+        if self.settings_active() {
+            mask |= EscapeLayer::Settings.bit();
+        }
+        if self.history_active() {
+            mask |= EscapeLayer::History.bit();
+        }
+        if self.visible_toast().is_some() {
+            mask |= EscapeLayer::Toast.bit();
+        }
+        if self.private_info_open && self.b.in_private() && self.b.current().active.is_none() {
+            mask |= EscapeLayer::PrivateInfo.bit();
+        }
+        mask
+    }
+
+    /// Bitmask of Escape layers currently holding an active IME composition preedit.
+    pub fn escape_ime_mask(&self) -> u32 {
+        let mut mask = 0u32;
+        if self.bar.open && self.bar.query.preedit().is_some() {
+            mask |= EscapeLayer::Bar.bit();
+        }
+        if self.renaming.as_ref().is_some_and(|(_, ed)| ed.preedit().is_some()) {
+            mask |= EscapeLayer::Renaming.bit();
+        }
+        if self.creating_space.as_ref().is_some_and(|ed| ed.preedit().is_some()) {
+            mask |= EscapeLayer::CreatingSpace.bit();
+        }
+        if self.folder_editor.as_ref().is_some_and(|ed| ed.input.preedit().is_some()) {
+            mask |= EscapeLayer::FolderEditor.bit();
+        }
+        if self.downloads_drawer.open && self.downloads_drawer.query.preedit().is_some() {
+            mask |= EscapeLayer::DownloadsDrawer.bit();
+        }
+        mask
+    }
+
+    /// Shared Escape handler for the Command Bar and Find pill (used by both `bar::field_key` /
+    /// `find::field_key` and window-level [`State::handle_escape`]).
+    ///
+    /// Returns `false` when active IME composition preedit is present so Escape cancels preedit
+    /// instead of closing the bar.
+    pub fn escape_bar(&mut self, tx: &mut Tx) -> bool {
+        if !self.bar.open || self.bar.query.preedit().is_some() {
+            return false;
+        }
+        if self.bar.mode == BarMode::Find {
+            crate::find::close(self, tx);
+            return true;
+        }
+        if self.bar.from_space_header
+            && matches!(
+                self.bar.scope,
+                Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Spaces))
+            )
+        {
+            self.close_space_picker(tx);
+            return true;
+        }
+        if self.bar.scope.is_some() && self.pop_bar_scope() {
+            let prefix = if self.bar.scope.is_some() { "followup" } else { "result" };
+            tx.scroll_into_view(format!("{prefix}-{}", self.bar.sel));
+            tx.instant();
+            return true;
+        }
+        self.close_bar(tx);
+        true
+    }
+
+    /// Dispatches `Key::Escape` through [`EscapeLayer::ORDER`] and [`decide_escape`], preserving
+    /// every nested sub-step, `agent_pill` gating, pending `copy_hint` fall-through, IME preedit
+    /// protection (including `folder_editor`), and cancellation vs quiet teardown semantics.
+    pub fn handle_escape(&mut self, ev: &KeyEvent, tx: &mut Tx) -> EscapeResult {
+        let mut remaining = self.escape_layers_mask();
+        let ime = self.escape_ime_mask();
+        // Pending `copy_hint` clears quietly on Escape without consuming the key; only a visible
+        // `copy_hint` (which appears in `remaining`) consumes Escape.
+        let mut cleared_pending_copy_hint = false;
+
+        loop {
+            match decide_escape(remaining, ime) {
+                EscapeDecision::BlockedByIme(_) => return EscapeResult::BlockedByIme,
+                EscapeDecision::None => {
+                    if !cleared_pending_copy_hint && self.copy_hint.is_active() {
+                        let _ = self.copy_hint.dismiss_escape();
+                    }
+                    return EscapeResult::Unhandled;
+                }
+                EscapeDecision::Handle(layer) => {
+                    remaining &= !layer.bit();
+                    // Before falling below `CopyHint`, clear any pending-not-visible `copy_hint`
+                    // just as the linear chain did, without consuming Escape.
+                    if (layer as u8) > (EscapeLayer::CopyHint as u8) && !cleared_pending_copy_hint {
+                        cleared_pending_copy_hint = true;
+                        if self.copy_hint.is_active() && !self.copy_hint.is_visible() {
+                            let _ = self.copy_hint.dismiss_escape();
+                        }
+                    }
+                    if self.dispatch_escape_layer(layer, ev, tx) {
+                        return EscapeResult::Consumed;
+                    }
+                }
+            }
+        }
+    }
+
+    fn dispatch_escape_layer(&mut self, layer: EscapeLayer, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        match layer {
+            EscapeLayer::Confirm => crate::confirm::on_key(self, ev, tx),
+            EscapeLayer::Switcher => crate::switcher::on_key(self, ev, tx),
+            EscapeLayer::Bar => self.escape_bar(tx),
+            EscapeLayer::LinkPreview => self.dismiss_link_preview(tx),
+            EscapeLayer::TabMenu => crate::tab_menu::on_key(self, ev, tx),
+            EscapeLayer::PageMenu => crate::page_menu::on_key(self, ev, tx),
+            EscapeLayer::AgentPill => crate::agent_pill::key_beside(self, ev, tx),
+            EscapeLayer::Renaming => {
+                self.cancel_space_rename(tx);
+                true
+            }
+            EscapeLayer::CreatingSpace => {
+                self.cancel_new_space(tx);
+                true
+            }
+            EscapeLayer::FolderEditor => {
+                self.cancel_folder_editor();
+                tx.animated();
+                true
+            }
+            EscapeLayer::ShortcutRecording => crate::settings::on_key(self, ev, tx),
+            EscapeLayer::SiteInfo => crate::site_info::on_key(self, ev, tx),
+            EscapeLayer::ZoomPopover => crate::zoom::on_key(self, ev, tx),
+            EscapeLayer::NavHistory => crate::nav_history::on_key(self, ev, tx),
+            EscapeLayer::DownloadsDrawer => {
+                self.close_downloads_drawer(tx);
+                true
+            }
+            EscapeLayer::CopyHint => {
+                if self.copy_hint.dismiss_escape() {
+                    tx.animated();
+                    true
+                } else {
+                    false
+                }
+            }
+            EscapeLayer::HoverPreview => {
+                self.hover_preview.dismiss_escape(self.hovered);
+                tx.animated();
+                true
+            }
+            EscapeLayer::Drag => {
+                self.cancel_drag();
+                tx.animated();
+                true
+            }
+            EscapeLayer::SidebarKeys => crate::sidebar_keys::on_key(self, ev, tx),
+            EscapeLayer::TabSelection => {
+                self.clear_tab_selection();
+                tx.animated();
+                true
+            }
+            EscapeLayer::Peek => crate::sidebar_peek::dismiss(self, tx),
+            EscapeLayer::Settings => crate::settings::on_key(self, ev, tx),
+            EscapeLayer::History => crate::history::on_key(self, ev, tx),
+            EscapeLayer::Toast => {
+                self.dismiss_toast();
+                tx.animated();
+                true
+            }
+            EscapeLayer::PrivateInfo => {
+                self.private_info_open = false;
+                tx.animated();
+                true
+            }
+        }
+    }
+
+    /// Routes non-Escape keys to active surfaces in the exact same precedence order as
+    /// [`EscapeLayer::ORDER`]. Returns `Some(true)` if consumed, `Some(false)` if an active inline
+    /// editor owns non-Escape typing and must block global shortcuts, or `None` to continue to
+    /// window/keymap shortcuts.
+    pub fn handle_surface_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> Option<bool> {
+        if self.confirm.is_some() && crate::confirm::on_key(self, ev, tx) {
+            return Some(true);
+        }
+        if self.switcher.is_active() && crate::switcher::on_key(self, ev, tx) {
+            return Some(true);
+        }
+        if self.tab_menu.is_none() && self.page_menu.is_none() && crate::agent_pill::key_beside(self, ev, tx) {
+            return Some(true);
+        }
+        if self.tab_menu.is_some() && crate::tab_menu::on_key(self, ev, tx) {
+            return Some(true);
+        }
+        if self.page_menu.is_some() && crate::page_menu::on_key(self, ev, tx) {
+            return Some(true);
+        }
+        if self.renaming.is_some() || self.creating_space.is_some() || self.folder_editor.is_some() {
+            return Some(false);
+        }
+        if crate::welcome::on_key(self, ev, tx) {
+            return Some(true);
+        }
+        if (self.settings.recording_key.is_some() || self.ext_manager.recording_shortcut.is_some())
+            && crate::settings::on_key(self, ev, tx)
+        {
+            return Some(true);
+        }
+        if crate::sidebar_keys::on_key(self, ev, tx) {
+            return Some(true);
+        }
+        if crate::site_info::on_key(self, ev, tx) {
+            return Some(true);
+        }
+        if crate::zoom::on_key(self, ev, tx) {
+            return Some(true);
+        }
+        if crate::nav_history::on_key(self, ev, tx) {
+            return Some(true);
+        }
+        if crate::settings::on_key(self, ev, tx) {
+            return Some(true);
+        }
+        if crate::history::on_key(self, ev, tx) {
+            return Some(true);
+        }
+        None
+    }
+
+    // ---- Focus restoration & teardown execution -------------------------------------------------
+
+    /// True when a kept duplicate `FolderEditor` belongs to the active Space and should regain
+    /// keyboard focus when an overlying modal (`Bar`, `Find`, `Confirm`, `Switcher`, `PageMenu`,
+    /// `LinkPreview`, or `TabMenu`) closes explicitly.
+    pub fn has_kept_folder_editor_in_active_space(&self) -> bool {
+        self.folder_editor
+            .as_ref()
+            .is_some_and(|ed| ed.space == self.b.active_space)
+    }
+
+    /// Builds a [`FocusRestoreRequest`] from current `State` and evaluates [`decide_focus_restore`].
+    pub fn decide_focus_restore_for(
+        &self,
+        surface: Surface,
+        quiet: bool,
+        explicit_ui: Option<(String, bool)>,
+        when_shown_ui: Option<(String, bool)>,
+        preferred_tab: Option<TabId>,
+        only_live_page_focus: bool,
+        focus_ui_if_empty: bool,
+        allow_kept_folder_restore: bool,
+    ) -> FocusTarget {
+        decide_focus_restore(FocusRestoreRequest {
+            surface,
+            quiet,
+            explicit_ui,
+            when_shown_ui,
+            preferred_tab,
+            kept_folder_editor: allow_kept_folder_restore && self.has_kept_folder_editor_in_active_space(),
+            only_live_page_focus,
+            focus_ui_if_empty,
+            bar_inline: self.bar_inline,
+        })
+    }
+
+    /// Executes a [`FocusTarget`] decided by [`decide_focus_restore`].
+    pub fn restore_focus_after_close(&mut self, target: FocusTarget, tx: &mut Tx) {
+        match target {
+            FocusTarget::None => {}
+            FocusTarget::UiElement { key, ring, cross_window } => {
+                if key == "folder-editor-input"
+                    && let Some(ed) = &mut self.folder_editor
+                {
+                    ed.input.focused = true;
+                }
+                if cross_window {
+                    self.restore_focus = Some((key.clone(), ring));
+                    if self.bar_inline {
+                        tx.focus(key, ring);
+                    } else {
+                        self.engine.send(Command::FocusUi);
+                    }
+                } else {
+                    tx.focus(key, ring);
+                }
+            }
+            FocusTarget::UiWhenShown { key, ring } => {
+                self.engine.send(Command::FocusUi);
+                tx.focus_when_shown(key, ring);
+            }
+            FocusTarget::PageOrUi { preferred_tab, focus_ui_if_empty } => {
+                self.focus_active_page_or_ui(preferred_tab, focus_ui_if_empty);
+            }
+        }
+    }
+
+    /// Focuses `preferred_tab` (when still open & in the active Space), else the active web tab's
+    /// page, else `Command::FocusUi` (when the active tab is native or `focus_ui_if_empty` is set).
+    pub(crate) fn focus_active_page_or_ui(&mut self, preferred_tab: Option<TabId>, focus_ui_if_empty: bool) {
+        let target = preferred_tab
+            .filter(|id| {
+                self.b.tab(*id).is_some_and(|t| t.open && t.space == self.b.active_space)
+                    && self.b.current().contains(*id)
+            })
+            .or(self.b.current().active);
+        match target {
+            Some(id) if self.is_native_tab(id) => self.engine.send(Command::FocusUi),
+            Some(id) => self.engine.send(Command::FocusPage(id.0)),
+            None if focus_ui_if_empty => self.engine.send(Command::FocusUi),
+            None => {}
+        }
+    }
+
+    /// Quietly tears down the transient surfaces declared for `trigger` in [`teardown_mask`],
+    /// without stealing keyboard focus. Returns `true` if any surface or supporting overlay closed.
+    pub fn dismiss_for_teardown(&mut self, trigger: Teardown) -> bool {
+        self.dismiss_for_teardown_inner(trigger, None)
+    }
+
+    /// Same as [`State::dismiss_for_teardown`], forwarding `tx` for hooks that animate or notify
+    /// `agent_pill::uncovered` / `close_zoom_popover_with_tx` when `tx` is available.
+    pub fn dismiss_for_teardown_tx(&mut self, trigger: Teardown, tx: &mut Tx) -> bool {
+        self.dismiss_for_teardown_inner(trigger, Some(tx))
+    }
+
+    fn dismiss_for_teardown_inner(&mut self, trigger: Teardown, mut tx: Option<&mut Tx>) -> bool {
+        let mask = teardown_mask(trigger);
+        let mut closed = false;
+        for s in Surface::ALL {
+            if (mask & s.bit()) == 0 {
+                continue;
+            }
+            if !self.is_surface_active(s) {
+                continue;
+            }
+            closed = true;
+            if trigger == Teardown::SidebarBackgroundClick
+                && s == Surface::ZoomPopover
+                && let Some(tx) = tx.as_deref_mut()
+            {
+                self.close_zoom_popover_with_tx(tx);
+            } else {
+                self.dismiss_surface_quiet(s, tx.as_deref_mut());
+            }
+        }
+
+        match trigger {
+            Teardown::WindowBlur => {
+                closed |= self.link_status.clear();
+                closed |= self.copy_hint.dismiss_clear_interaction();
+                if self.drag.is_some() || self.divider_held || self.spaces_footer.reorder.is_some() {
+                    self.cancel_drag();
+                    closed = true;
+                }
+            }
+            Teardown::PeekDismiss => {
+                closed |= self.hover_preview.dismiss_hard();
+                self.close_appearance_picker();
+                closed |= self.clear_tab_selection();
+                closed |= self.cancel_space_reorder();
+            }
+            Teardown::SpaceReorderStart => {
+                closed |= self.hover_preview.dismiss_hard();
+                self.close_appearance_picker();
+                closed |= self.copy_hint.dismiss_clear_interaction();
+            }
+            Teardown::DragStart | Teardown::SelectionClick => {
+                closed |= self.hover_preview.dismiss_hard();
+            }
+            Teardown::SidebarHide => {
+                closed |= self.hover_preview.dismiss_hard();
+                self.close_appearance_picker();
+            }
+            Teardown::SidebarBackgroundClick | Teardown::OpenNativePage => {
+                self.close_appearance_picker();
+            }
+            Teardown::TabNavigate | Teardown::NavHistoryJump => {}
+        }
+
+        closed
+    }
+
+    /// Main browser window focus-change coordinator (`crate::on_focus`): wakes welcome on regain,
+    /// runs [`Teardown::WindowBlur`] + `sidebar_keys::on_window_blur` on blur, and updates peek.
+    pub fn on_main_window_focus(&mut self, focused: bool, tx: &mut Tx) {
+        if focused {
+            crate::welcome::came_back(self);
+        } else {
+            crate::sidebar_keys::on_window_blur(self, tx);
+            if self.dismiss_for_teardown(Teardown::WindowBlur) {
+                tx.instant();
+            }
+        }
+        crate::sidebar_peek::on_main_focus(self, focused, tx);
+    }
+
+    /// Quietly dismisses every surface targeting tab `id` (used when closing or forgetting a tab).
+    pub fn dismiss_surfaces_for_tab(&mut self, id: TabId) {
+        if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
+            self.close_link_preview_quiet();
+        }
+        if self.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id)) {
+            self.dismiss_tab_menu_quiet();
+        }
+        if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
+            self.close_site_info();
+        }
+        if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
+            self.close_zoom_popover();
+        }
+        self.nav_history.forget_tab(id);
+        self.sync_nav_history_host();
+        self.hover_preview.on_tab_closed(id);
+    }
+
+    /// Quietly dismisses every surface targeting folder `fid` (used when removing/shelving a folder).
+    pub fn dismiss_surfaces_for_folder(&mut self, fid: FolderId) {
+        if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
+            self.dismiss_tab_menu_quiet();
+        }
+    }
+
     fn dismiss_bar_quiet(&mut self, tx: Option<&mut Tx>) {
         self.bar.open = false;
         if let Some(tx) = tx {
@@ -753,6 +1553,8 @@ impl State {
         }
     }
 }
+
+// ---- Tests --------------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -1158,5 +1960,215 @@ mod tests {
         assert!(s.folder_editor.is_none());
         assert!(s.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Reading"));
         assert_eq!(s.b.active_space, sp);
+    }
+
+    #[test]
+    fn escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards() {
+        let mut seen = 0u32;
+        for (idx, &layer) in EscapeLayer::ORDER.iter().enumerate() {
+            assert_eq!(layer as usize, idx, "{layer:?} discriminant must match ESCAPE_ORDER index");
+            assert_eq!(seen & layer.bit(), 0, "duplicate EscapeLayer {layer:?}");
+            seen |= layer.bit();
+        }
+        assert_eq!(EscapeLayer::ORDER.len(), 25);
+        assert_eq!(seen, (1u32 << 25) - 1);
+
+        // Empty mask -> None.
+        assert_eq!(decide_escape(0, 0), EscapeDecision::None);
+
+        // Unwinding every layer in exact order from full stack.
+        let mut mask = seen;
+        for &expected in &EscapeLayer::ORDER {
+            assert_eq!(decide_escape(mask, 0), EscapeDecision::Handle(expected));
+            mask &= !expected.bit();
+        }
+        assert_eq!(decide_escape(mask, 0), EscapeDecision::None);
+
+        // AgentPill is gated off whenever TabMenu or PageMenu is active.
+        assert_eq!(
+            decide_escape(EscapeLayer::AgentPill.bit() | EscapeLayer::TabMenu.bit(), 0),
+            EscapeDecision::Handle(EscapeLayer::TabMenu)
+        );
+        assert_eq!(
+            decide_escape(EscapeLayer::AgentPill.bit() | EscapeLayer::PageMenu.bit(), 0),
+            EscapeDecision::Handle(EscapeLayer::PageMenu)
+        );
+        assert_eq!(
+            decide_escape(EscapeLayer::AgentPill.bit() | EscapeLayer::Renaming.bit(), 0),
+            EscapeDecision::Handle(EscapeLayer::AgentPill)
+        );
+
+        // IME preedit on any composing layer (including FolderEditor) blocks Escape without
+        // falling through to lower layers like Toast.
+        for layer in [
+            EscapeLayer::Bar,
+            EscapeLayer::Renaming,
+            EscapeLayer::CreatingSpace,
+            EscapeLayer::FolderEditor,
+            EscapeLayer::DownloadsDrawer,
+        ] {
+            assert!(layer.supports_ime_preedit());
+            let active = layer.bit() | EscapeLayer::Toast.bit();
+            assert_eq!(
+                decide_escape(active, layer.bit()),
+                EscapeDecision::BlockedByIme(layer),
+                "IME preedit on {layer:?} must block Escape without falling through to Toast"
+            );
+            // Higher-priority non-IME layer above still handles Escape first.
+            let with_higher = EscapeLayer::Confirm.bit() | active;
+            assert_eq!(
+                decide_escape(with_higher, layer.bit()),
+                EscapeDecision::Handle(EscapeLayer::Confirm)
+            );
+        }
+    }
+
+    #[test]
+    fn decide_focus_restore_unifies_quiet_explicit_kept_folder_and_page_rules() {
+        let base = |surface: Surface| FocusRestoreRequest {
+            surface,
+            quiet: false,
+            explicit_ui: None,
+            when_shown_ui: None,
+            preferred_tab: None,
+            kept_folder_editor: false,
+            only_live_page_focus: false,
+            focus_ui_if_empty: true,
+            bar_inline: true,
+        };
+
+        // 1. Quiet teardown ALWAYS returns FocusTarget::None for every surface, even with explicit
+        //    UI keys or a kept duplicate FolderEditor.
+        for s in Surface::ALL {
+            let mut req = base(s);
+            req.quiet = true;
+            req.explicit_ui = Some(("space-name".into(), true));
+            req.kept_folder_editor = true;
+            assert_eq!(decide_focus_restore(req), FocusTarget::None, "quiet {s:?} must never steal focus");
+        }
+
+        // 2. Explicit UI key beats kept duplicate FolderEditor; cross_window follows modal kind.
+        let mut confirm_req = base(Surface::Confirm);
+        confirm_req.explicit_ui = Some(("space-name".into(), false));
+        confirm_req.kept_folder_editor = true;
+        assert_eq!(
+            decide_focus_restore(confirm_req),
+            FocusTarget::UiElement { key: "space-name".into(), ring: false, cross_window: true }
+        );
+
+        let mut site_req = base(Surface::SiteInfo);
+        site_req.explicit_ui = Some(("site-info-button".into(), true));
+        assert_eq!(
+            decide_focus_restore(site_req),
+            FocusTarget::UiElement { key: "site-info-button".into(), ring: true, cross_window: false }
+        );
+
+        // 3. Kept duplicate FolderEditor regains focus when any WindowModal or PageModal closes
+        //    without an explicit UI override, even when `only_live_page_focus && bar_inline`.
+        for s in [
+            Surface::Bar,
+            Surface::Find,
+            Surface::Confirm,
+            Surface::Switcher,
+            Surface::TabMenu,
+            Surface::PageMenu,
+            Surface::LinkPreview,
+        ] {
+            let mut req = base(s);
+            req.kept_folder_editor = true;
+            req.only_live_page_focus = true;
+            assert_eq!(
+                decide_focus_restore(req),
+                FocusTarget::UiElement {
+                    key: "folder-editor-input".into(),
+                    ring: false,
+                    cross_window: true,
+                },
+                "closing {s:?} over a kept duplicate FolderEditor must restore folder-editor-input"
+            );
+        }
+
+        // 4. `when_shown_ui` (space picker header) beats kept duplicate FolderEditor.
+        let mut bar_hdr = base(Surface::Bar);
+        bar_hdr.when_shown_ui = Some(("show-all-spaces".into(), false));
+        bar_hdr.kept_folder_editor = true;
+        assert_eq!(
+            decide_focus_restore(bar_hdr),
+            FocusTarget::UiWhenShown { key: "show-all-spaces".into(), ring: false }
+        );
+
+        // 5. `only_live_page_focus` skips FocusPage when `bar_inline` is true, and restores PageOrUi live.
+        let mut pm_inline = base(Surface::PageMenu);
+        pm_inline.only_live_page_focus = true;
+        pm_inline.preferred_tab = Some(TabId(7));
+        assert_eq!(decide_focus_restore(pm_inline.clone()), FocusTarget::None);
+        pm_inline.bar_inline = false;
+        assert_eq!(
+            decide_focus_restore(pm_inline),
+            FocusTarget::PageOrUi { preferred_tab: Some(TabId(7)), focus_ui_if_empty: true }
+        );
+
+        // 6. Popovers / inline editors / drawer with no explicit UI key leave focus untouched.
+        for s in [
+            Surface::SiteInfo,
+            Surface::ZoomPopover,
+            Surface::NavHistory,
+            Surface::Renaming,
+            Surface::CreatingSpace,
+            Surface::FolderEditor,
+            Surface::DownloadsDrawer,
+        ] {
+            assert_eq!(decide_focus_restore(base(s)), FocusTarget::None);
+        }
+    }
+
+    #[test]
+    fn teardown_masks_match_every_caller_contract() {
+        assert_eq!(teardown_mask(Teardown::WindowBlur), Surface::NavHistory.bit());
+        assert_eq!(
+            teardown_mask(Teardown::PeekDismiss),
+            Surface::TabMenu.bit()
+                | Surface::SiteInfo.bit()
+                | Surface::ZoomPopover.bit()
+                | Surface::NavHistory.bit()
+                | Surface::Renaming.bit()
+                | Surface::CreatingSpace.bit()
+                | Surface::FolderEditor.bit()
+        );
+        assert_eq!(
+            teardown_mask(Teardown::SpaceReorderStart),
+            Surface::TabMenu.bit()
+                | Surface::SiteInfo.bit()
+                | Surface::ZoomPopover.bit()
+                | Surface::NavHistory.bit()
+        );
+        assert_eq!(
+            teardown_mask(Teardown::DragStart),
+            Surface::TabMenu.bit() | Surface::Renaming.bit() | Surface::CreatingSpace.bit()
+        );
+        assert_eq!(
+            teardown_mask(Teardown::SidebarHide),
+            Surface::SiteInfo.bit()
+                | Surface::NavHistory.bit()
+                | Surface::Renaming.bit()
+                | Surface::CreatingSpace.bit()
+        );
+        assert_eq!(
+            teardown_mask(Teardown::SidebarBackgroundClick),
+            Surface::SiteInfo.bit() | Surface::ZoomPopover.bit() | Surface::NavHistory.bit()
+        );
+        assert_eq!(
+            teardown_mask(Teardown::TabNavigate),
+            Surface::SiteInfo.bit() | Surface::NavHistory.bit()
+        );
+        assert_eq!(
+            teardown_mask(Teardown::NavHistoryJump),
+            Surface::NavHistory.bit() | Surface::SiteInfo.bit() | Surface::ZoomPopover.bit()
+        );
+        assert_eq!(
+            teardown_mask(Teardown::OpenNativePage),
+            Surface::SiteInfo.bit() | Surface::TabMenu.bit() | Surface::Find.bit()
+        );
+        assert_eq!(teardown_mask(Teardown::SelectionClick), Surface::TabMenu.bit());
     }
 }
