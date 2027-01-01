@@ -3256,6 +3256,63 @@ fn security_a_page_on_its_way_elsewhere_takes_no_click_or_typing() {
     drop(rx);
 }
 
+/// A yes to sending a message is to the page it was asked on. Moved to another page of the same site
+/// before the text goes in, or after it and before Enter, the message is not sent. Typing nobody was
+/// asked about goes on: a search changes its address as it is typed.
+#[test]
+fn security_an_approved_message_stays_on_the_page_it_was_approved_on() {
+    use lointain_core::agent_policy::{TYPE_APPROVED_PAGE_MOVED, TYPE_SUBMIT_APPROVED_PAGE_MOVED};
+    const ALICE: &str = "https://hall.example/chat/alice";
+    const BOB: &str = "https://hall.example/chat/bob";
+    fn go(t: &mut TaskHarness, url: &str) {
+        t.replay.borrow_mut().deliver(Event::Url(t.tab, url.into()));
+        settle(&mut t.rt);
+    }
+    let field = |message: bool| serde_json::json!({
+        "ok": true, "words": "", "link": false, "href": "", "card": false, "search": !message, "message": message, "prices": [], "totals": []
+    });
+    let sent = |t: &TaskHarness| cdp_calls(&t.replay).iter().filter(|c| c.2.starts_with("Input.")).map(|c| c.2.clone()).collect::<Vec<_>>();
+    // `approved`: a message the person is asked about, or a search. The page goes to `BOB` at `when`.
+    let type_and_move = |approved: bool, when: &str| {
+        let mut t = TaskHarness::new();
+        // The command comes in on another page than the one the person is shown.
+        go(&mut t, "https://hall.example/chat");
+        let rx = t.send_agent(IpcRequest::Type { tab: Some(t.tab), target: "#m".into(), text: "hi".into(), clear: true, submit: true });
+        go(&mut t, ALICE);
+        t.reply_latest_eval(field(approved));
+        if approved {
+            assert_eq!(question(&t), "Send this message on hall.example?");
+            t.answer_yes_no(true);
+            t.reply_latest_eval(field(true));
+        }
+        for (step, answer) in [
+            ("focus", serde_json::json!({ "ok": true, "tag": "textarea" })),
+            ("text", serde_json::json!({})),
+            ("state", serde_json::json!({ "ok": true, "value": "hi" })),
+            ("enter", serde_json::json!({})),
+        ] {
+            if step == when {
+                go(&mut t, BOB);
+            }
+            if let Ok(resp) = rx.try_recv() {
+                return (resp.error, sent(&t));
+            }
+            let (id, tab, _, _) = latest_cdp(&t.replay);
+            deliver_cdp(&mut t.rt, &t.replay, id, tab, true, eval_result(answer));
+        }
+        (rx.try_recv().expect("answered").error, sent(&t))
+    };
+    let (text, enter) = ("Input.insertText", "Input.dispatchKeyEvent");
+    assert_eq!(type_and_move(true, "focus"), (Some(TYPE_APPROVED_PAGE_MOVED.into()), vec![]));
+    for when in ["text", "state"] {
+        assert_eq!(type_and_move(true, when), (Some(TYPE_SUBMIT_APPROVED_PAGE_MOVED.into()), vec![text.into()]), "{when}");
+    }
+    assert_eq!(type_and_move(true, "never"), (None, vec![text.into(), enter.into(), enter.into()]), "the page shown is the one it holds on");
+    for when in ["focus", "text", "state"] {
+        assert_eq!(type_and_move(false, when), (None, vec![text.into(), enter.into(), enter.into()]), "a search goes on: {when}");
+    }
+}
+
 #[test]
 fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     let (mut rt, live_replay) = app(vec![]);

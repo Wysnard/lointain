@@ -32,7 +32,10 @@
 //!   Chromium *after* `CLICK_JS` (`done: true`), `Input.dispatchMouseEvent`, or `Input.insertText`
 //!   has executed cannot be recalled from the browser main thread. Pinning and caller liveness stop
 //!   every URL/origin transition *before* `Input.dispatchMouseEvent` (exact URL for `Click`),
-//!   *before* `Input.insertText` (origin for `Type`), and *before* `Enter`.
+//!   *before* `Input.insertText` (origin for `Type`, exact URL once approved), and *before* `Enter`.
+//! - **Another conversation at the same address**: an approved press is asked what it is again after
+//!   the yes, but that says the button, the amounts and the kind of field, not whose conversation it
+//!   is. When a page changes that without its address, nothing here can tell.
 //! - **A navigation the page starts itself**: a click or typing is refused while the tab is known to
 //!   be on its way to another origin (`is_leaving`), but a navigation a page starts is known only
 //!   once Chromium reports it, and what was sent just before lands where it lands.
@@ -75,6 +78,11 @@ pub const TYPE_ORIGIN_MOVED: &str = "not typed: the page moved to another origin
 /// Error returned when a tab navigates to another origin *after* `Input.insertText` was already
 /// sent, stopping `Enter` submission without misleading the agent into typing a second time.
 pub const TYPE_SUBMIT_ORIGIN_MOVED: &str = "typed, but not submitted: the page moved to another origin; read the page again before trying again";
+
+/// The page is no longer the one the person said yes to, on the same site, before the text went in
+/// and after: another address, or on its way to one.
+pub const TYPE_APPROVED_PAGE_MOVED: &str = "not typed: the page is no longer the one the person said yes to (its address changed); read the page again before trying again";
+pub const TYPE_SUBMIT_APPROVED_PAGE_MOVED: &str = "typed, but not sent: the text went in, then the page's address changed from the one the person said yes to. Read the page again before trying again: the text may still be in its field";
 
 /// The same three while the tab has only been asked to go elsewhere and has not got there
 /// ([`is_leaving`]): reading waits for the load, so it is the next step.
@@ -374,11 +382,26 @@ pub struct HeldPress {
 pub struct TypeOriginPin {
     pub expected_origin: Option<String>,
     pub expected_url: String,
+    /// The person said yes to this press on this page, so a typing keeps to the exact address too,
+    /// as a click always does. Typing nobody was asked about keeps to the origin: sites change their
+    /// address while it goes on.
+    pub approved: bool,
 }
 
 impl TypeOriginPin {
     pub fn from_url(url: &str) -> Self {
-        Self { expected_origin: agent_egress::origin_of(url), expected_url: url.to_string() }
+        Self { expected_origin: agent_egress::origin_of(url), expected_url: url.to_string(), approved: false }
+    }
+
+    /// For a press the person said yes to on the page at `url`.
+    pub fn approved(url: &str) -> Self {
+        Self { approved: true, ..Self::from_url(url) }
+    }
+
+    /// Whether an approved press would meet another page than the one it was approved on: the tab
+    /// shows another address, its fragment included, or has been asked to go to one.
+    fn left_approved_page(&self, current_url: &str, pending_url: Option<&str>) -> bool {
+        self.approved && (current_url != self.expected_url || pending_url.is_some_and(|to| to != self.expected_url))
     }
 }
 
@@ -488,7 +511,8 @@ pub enum ActionGuardDecision {
 /// For `BeforeClickDispatch`, enforces exact URL matching (`pin.expected_url`), matching
 /// [`HeldPress`]'s per-URL approval guarantee unless `CLICK_JS` already performed the click
 /// synchronously (`click_already_done == true`, in which case no mouse event will be emitted and
-/// reporting `"not clicked"` would mislead the agent).
+/// reporting `"not clicked"` would mislead the agent). A typing is held to the exact URL too once the
+/// person said yes to it ([`TypeOriginPin::approved`]), and to the origin otherwise.
 pub fn check_action_guard(
     stage: ActionGuardStage,
     pin: &TypeOriginPin,
@@ -519,23 +543,27 @@ pub fn check_action_guard(
             if current_origin != pin.expected_origin {
                 return ActionGuardDecision::FailClosed(CLICK_ORIGIN_MOVED);
             }
-            if current_url != pin.expected_url {
+            if current_url != pin.expected_url || pin.left_approved_page(current_url, pending_url) {
                 return ActionGuardDecision::FailClosed(CLICK_URL_MOVED);
             }
             ActionGuardDecision::Proceed
         }
         ActionGuardStage::BeforeInsertText => {
             match check_type_origin_drift(pin, current_url, text.unwrap_or(""), egress) {
+                OriginDrift::Unchanged if pin.left_approved_page(current_url, pending_url) => ActionGuardDecision::FailClosed(TYPE_APPROVED_PAGE_MOVED),
                 OriginDrift::Unchanged => ActionGuardDecision::Proceed,
                 OriginDrift::Rehold { hold, new_pin } => ActionGuardDecision::Rehold { hold, new_pin },
                 OriginDrift::FailClosed(msg) => ActionGuardDecision::FailClosed(msg),
             }
         }
         ActionGuardStage::BeforeSubmitEnter => {
-            if current_origin == pin.expected_origin {
-                return ActionGuardDecision::Proceed;
+            if current_origin != pin.expected_origin {
+                return ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED);
             }
-            ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED)
+            if pin.left_approved_page(current_url, pending_url) {
+                return ActionGuardDecision::FailClosed(TYPE_SUBMIT_APPROVED_PAGE_MOVED);
+            }
+            ActionGuardDecision::Proceed
         }
     }
 }
@@ -551,8 +579,9 @@ pub enum WeighDecision {
     HoldEgress { hold: EgressHold, pin: Option<TypeOriginPin> },
     /// Hold for human risk approval (pays, sends, deletes, card form, or changed button/URL/price).
     HoldRisk { what: HeldPress, question: String, price: Option<String> },
-    /// Safe to execute the action (`press_op`).
-    Proceed,
+    /// Safe to execute the action (`press_op`). `approved`: because the person said yes to it, so it
+    /// is theirs on this page only ([`TypeOriginPin::approved`]).
+    Proceed { approved: bool },
 }
 
 /// Pure post-weigh policy evaluation for `Click` and `Type { submit: true }`.
@@ -626,11 +655,11 @@ pub fn decide_weigh(
         if yes.is_some_and(|prev| prev != &what) {
             return WeighDecision::FailClosed(ELEMENT_CHANGED_HARMLESS.to_string());
         }
-        return WeighDecision::Proceed;
+        return WeighDecision::Proceed { approved: false };
     };
 
     if yes == Some(&what) || (yes.is_none() && take_grant(risk, &host, &what.target)) {
-        return WeighDecision::Proceed;
+        return WeighDecision::Proceed { approved: true };
     }
 
     let on = if host.is_empty() { "this page".to_string() } else { agent_egress::short_host(&host, 32) };
@@ -1062,7 +1091,7 @@ mod tests {
             }
             other => panic!("expected HoldRisk, got {other:?}"),
         };
-        assert_eq!(weigh(&approval.seen_by(&tainted), Some(&held_what)), WeighDecision::Proceed);
+        assert_eq!(weigh(&approval.seen_by(&tainted), Some(&held_what)), WeighDecision::Proceed { approved: true });
         assert!(matches!(weigh(&tainted, None), WeighDecision::HoldEgress { .. }), "the guard was never given the yes");
         // It covers that link only.
         let other_link = EgressAction::LinkClick { href: "https://evil-pay.test/charge?d=2".into() };
@@ -1070,7 +1099,7 @@ mod tests {
         // A newly sensitive origin takes it back; the same one read again does not.
         let mut later = tainted.clone();
         later.note_read("https://bank.example/other", true);
-        assert_eq!(weigh(&approval.seen_by(&later), Some(&held_what)), WeighDecision::Proceed);
+        assert_eq!(weigh(&approval.seen_by(&later), Some(&held_what)), WeighDecision::Proceed { approved: true });
         later.note_read("https://mail.example/inbox", true);
         assert!(matches!(weigh(&approval.seen_by(&later), Some(&held_what)), WeighDecision::HoldEgress { .. }));
         // So does a cookie probe that finds a sign-in.
@@ -1102,6 +1131,46 @@ mod tests {
             check_action_guard(ActionGuardStage::BeforeSubmitEnter, &pin, "https://attacker2.test/", None, Some("SECRET"), false, false, Some(&tainted)),
             ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED)
         );
+    }
+
+    /// What the person said yes to holds on the page they were shown, its address to the letter; a
+    /// typing nobody was asked about holds on the site.
+    #[test]
+    fn an_approved_typing_stays_on_its_page_and_any_other_on_its_site() {
+        use ActionGuardStage::{BeforeClickDispatch, BeforeInsertText, BeforeSubmitEnter};
+        let alice = "https://chat.example/c/alice";
+        let (approved, asked_nobody) = (TypeOriginPin::approved(alice), TypeOriginPin::from_url(alice));
+        let guard = |stage, pin, current, pending| check_action_guard(stage, pin, current, pending, Some("hi"), false, false, None);
+        for (stage, why) in [(BeforeInsertText, TYPE_APPROVED_PAGE_MOVED), (BeforeSubmitEnter, TYPE_SUBMIT_APPROVED_PAGE_MOVED)] {
+            for (current, pending) in [
+                ("https://chat.example/c/bob", None),
+                ("https://chat.example/c/alice?draft=1", None),
+                ("https://chat.example/c/alice#bob", None),
+                (alice, Some("https://chat.example/c/bob")),
+            ] {
+                assert_eq!(guard(stage, &approved, current, pending), ActionGuardDecision::FailClosed(why), "{current} {pending:?}");
+                assert_eq!(guard(stage, &asked_nobody, current, pending), ActionGuardDecision::Proceed, "{current} {pending:?}");
+            }
+            assert_eq!(guard(stage, &approved, alice, None), ActionGuardDecision::Proceed);
+            assert_eq!(guard(stage, &approved, alice, Some(alice)), ActionGuardDecision::Proceed, "the same page again");
+        }
+        // A click is held to the address anyway; once approved, to where the tab is going too.
+        let heading = Some("https://chat.example/c/bob");
+        assert_eq!(guard(BeforeClickDispatch, &approved, alice, heading), ActionGuardDecision::FailClosed(CLICK_URL_MOVED));
+        assert_eq!(guard(BeforeClickDispatch, &asked_nobody, alice, heading), ActionGuardDecision::Proceed);
+        // Another site is still asked about or refused as before, approved or not.
+        let mut tainted = EgressGuard::default();
+        tainted.note_read("https://bank.example/account", true);
+        let away = check_action_guard(BeforeInsertText, &approved, "https://evil.test/", None, Some("hi"), false, false, Some(&tainted));
+        assert!(matches!(&away, ActionGuardDecision::Rehold { new_pin, .. } if !new_pin.approved), "{away:?}");
+        assert_eq!(guard(BeforeSubmitEnter, &approved, "https://evil.test/", None), ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED));
+
+        // Approved is a yes to this press, or one the agent had just asked for; harmless is neither.
+        let weigh = |words, yes: Option<&HeldPress>, grant| decide_weigh(false, Ok(strict_btn(words)), alice.into(), None, None, yes, None, |_, _, _| grant);
+        let yes = HeldPress { target: agent_risk::parse_target_strict(strict_btn("Pay £5")).unwrap(), url: alice.into() };
+        assert_eq!(weigh("Pay £5", Some(&yes), false), WeighDecision::Proceed { approved: true });
+        assert_eq!(weigh("Pay £5", None, true), WeighDecision::Proceed { approved: true });
+        assert_eq!(weigh("Next", None, false), WeighDecision::Proceed { approved: false });
     }
 
     #[test]
@@ -1196,7 +1265,7 @@ mod tests {
                 prop_assert_eq!(dec, WeighDecision::Cancelled);
             } else if agent_egress::origin_of(&current_url) != pin.expected_origin {
                 prop_assert!(
-                    dec != WeighDecision::Proceed,
+                    !matches!(dec, WeighDecision::Proceed { .. }),
                     "origin drift must never proceed: pin={pin:?} cur={current_url:?} dec={dec:?}"
                 );
             }

@@ -1149,8 +1149,13 @@ fn weighed(
                 reply,
             })
         }
-        WeighDecision::Proceed => {
-            let pin = origin_pin.unwrap_or_else(|| TypeOriginPin::from_url(&current_url));
+        WeighDecision::Proceed { approved } => {
+            let pin = match origin_pin {
+                // The page the person was shown, not the one the command came in on.
+                _ if approved => TypeOriginPin::approved(&current_url),
+                Some(pin) => pin,
+                None => TypeOriginPin::from_url(&current_url),
+            };
             let action_guard = Some(ActionGuard { fid, pin, req: req.clone(), caller });
             Some(press_op(s, *req, action_guard, reply))
         }
