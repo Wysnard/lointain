@@ -701,7 +701,8 @@ impl FocusClose {
         self
     }
 
-    /// Leaves engine focus untouched when the Space has no active tab (matching `keys_to_page`).
+    /// Focuses as `keys_to_page` does: makes the active tab's page if it has none, and leaves
+    /// engine focus untouched when the Space has no active tab.
     pub fn keep_empty_focus(mut self) -> Self {
         self.focus_ui_if_empty = false;
         self
@@ -1515,6 +1516,10 @@ impl State {
             FocusTarget::UiWhenShown { key, ring } => {
                 self.engine.send(Command::FocusUi);
                 tx.focus_when_shown(key, ring);
+            }
+            // Keeping an empty Space's focus is the old `keys_to_page`, which also makes the page.
+            FocusTarget::PageOrUi { preferred_tab: None, focus_ui_if_empty: false } => {
+                self.keys_to_page(self.b.current().active.is_some());
             }
             FocusTarget::PageOrUi { preferred_tab, focus_ui_if_empty } => {
                 self.focus_active_page_or_ui(preferred_tab, focus_ui_if_empty);

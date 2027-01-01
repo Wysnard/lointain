@@ -2874,3 +2874,21 @@ fn escape_on_the_bar_in_its_own_window_brings_the_main_window_back_to_the_kept_f
         "the main window has to take the keys back from the bar's own window"
     );
 }
+
+#[test]
+fn cancelling_a_confirmation_makes_the_active_page_before_giving_it_the_keys() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+    rt.state.engine_live = true;
+    let sp = rt.state.b.active_space;
+    let active = rt.state.b.current().active.unwrap();
+    rt.update(|s, tx| assert!(s.open_archive_space_popup(sp, None, tx)));
+    let before = replay.borrow().sent.len();
+    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
+    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+    let r = replay.borrow();
+    let sent = &r.sent[before..];
+    let made = sent.iter().position(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == active.0));
+    let focused = sent.iter().position(|c| matches!(c, Command::FocusPage(t) if *t == active.0));
+    assert!(made.is_some() && made < focused, "no page to focus until it is made: {sent:?}");
+}

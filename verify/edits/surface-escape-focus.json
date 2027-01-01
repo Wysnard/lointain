@@ -148,5 +148,11 @@
     "find": "                    if (layer as u8) > (EscapeLayer::CopyHint as u8) && !cleared_pending_copy_hint {\n                        cleared_pending_copy_hint = true;\n                        if self.copy_hint.is_active() && !self.copy_hint.is_visible() {\n                            let _ = self.copy_hint.dismiss_escape();\n                        }\n                    }",
     "replace": "                    if false && (layer as u8) > (EscapeLayer::CopyHint as u8) && !cleared_pending_copy_hint {\n                        cleared_pending_copy_hint = true;\n                        if self.copy_hint.is_active() && !self.copy_hint.is_visible() {\n                            let _ = self.copy_hint.dismiss_escape();\n                        }\n                    }",
     "why": "drops quiet pending copy_hint clear when Escape falls through to lower layers"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "                self.keys_to_page(self.b.current().active.is_some());\n            }\n            FocusTarget::PageOrUi",
+    "replace": "                self.focus_active_page_or_ui(None, false);\n            }\n            FocusTarget::PageOrUi",
+    "why": "skips making the active page before focusing it after a cancelled confirmation"
   }
 ]
