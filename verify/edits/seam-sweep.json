@@ -5676,66 +5676,6 @@
   "why": "crates/app/src/state/tabs.rs:771 self.switch_space(id) does nothing"
  },
  {
-  "file": "crates/app/src/surfaces.rs",
-  "find": "            crate::agent_pill::leave_keys(self);",
-  "replace": "            { let _ = (&(self),); };",
-  "why": "crates/app/src/surfaces.rs:607 crate::agent_pill::leave_keys(self) does nothing"
- },
- {
-  "file": "crates/app/src/surfaces.rs",
-  "find": "        }\n        self.close_appearance_picker();\n        if next.closes_open_menu() {",
-  "replace": "        }\n        {};\n        if next.closes_open_menu() {",
-  "why": "crates/app/src/surfaces.rs:618 self.close_appearance_picker() does nothing"
- },
- {
-  "file": "crates/app/src/surfaces.rs",
-  "find": "                    self.close_link_preview_quiet();",
-  "replace": "                    {};",
-  "why": "crates/app/src/surfaces.rs:659 self.close_link_preview_quiet() does nothing"
- },
- {
-  "file": "crates/app/src/surfaces.rs",
-  "find": "        }\n        self.close_appearance_picker();\n        self.copy_hint.on_private_ended();",
-  "replace": "        }\n        {};\n        self.copy_hint.on_private_ended();",
-  "why": "crates/app/src/surfaces.rs:676 self.close_appearance_picker() does nothing"
- },
- {
-  "file": "crates/app/src/surfaces.rs",
-  "find": "            crate::agent_pill::uncovered(self, tx);",
-  "replace": "            { let _ = (&(self), &(tx),); };",
-  "why": "crates/app/src/surfaces.rs:684 crate::agent_pill::uncovered(self, tx) does nothing"
- },
- {
-  "file": "crates/app/src/surfaces.rs",
-  "find": "                    crate::find::stop_active(self);",
-  "replace": "                    { let _ = (&(self),); };",
-  "why": "crates/app/src/surfaces.rs:706 crate::find::stop_active(self) does nothing"
- },
- {
-  "file": "crates/app/src/surfaces.rs",
-  "find": "            Surface::Switcher => crate::switcher::dismiss_quiet(self),",
-  "replace": "            Surface::Switcher => { let _ = (&(self),); },",
-  "why": "crates/app/src/surfaces.rs:711 crate::switcher::dismiss_quiet(self) does nothing"
- },
- {
-  "file": "crates/app/src/surfaces.rs",
-  "find": "            Surface::LinkPreview => self.close_link_preview_quiet(),",
-  "replace": "            Surface::LinkPreview => {},",
-  "why": "crates/app/src/surfaces.rs:723 self.close_link_preview_quiet() does nothing"
- },
- {
-  "file": "crates/app/src/surfaces.rs",
-  "find": "            Surface::Renaming => self.commit_space_rename_quiet(),",
-  "replace": "            Surface::Renaming => {},",
-  "why": "crates/app/src/surfaces.rs:750 self.commit_space_rename_quiet() does nothing"
- },
- {
-  "file": "crates/app/src/surfaces.rs",
-  "find": "            Surface::FolderEditor => self.commit_folder_editor_quiet(keep_selection, keep_on_duplicate, space_changed_note),",
-  "replace": "            Surface::FolderEditor => { let _ = (&(keep_selection), &(keep_on_duplicate), &(space_changed_note),); },",
-  "why": "crates/app/src/surfaces.rs:751 self.commit_folder_editor_quiet(keep_selection, keep_on_duplicate, space_changed_note) does nothing"
- },
- {
   "file": "crates/app/src/switcher.rs",
   "find": "        start(s, reverse, tx);",
   "replace": "        { let _ = (&(s), &(reverse), &(tx),); };",
